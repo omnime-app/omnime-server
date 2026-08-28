@@ -5,6 +5,8 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
+import com.jaeychoi.omnime.domain.inquiry.SubmitInquiry;
 import com.jaeychoi.omnime.domain.interpretation.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
@@ -96,5 +98,10 @@ public class DomainConfig {
     @Bean
     GetNotice getNotice(NoticeRepository notices) {
         return new GetNotice(notices, Clock.systemUTC());
+    }
+
+    @Bean
+    SubmitInquiry submitInquiry(InquiryRepository inquiries) {
+        return new SubmitInquiry(inquiries);
     }
 }

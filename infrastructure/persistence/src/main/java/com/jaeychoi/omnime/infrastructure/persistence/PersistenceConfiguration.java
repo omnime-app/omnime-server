@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.user.UserRepository;
@@ -36,5 +37,10 @@ public class PersistenceConfiguration {
     @Bean
     NoticeRepository noticeRepository(NoticeJpaRepository notices) {
         return new JpaNoticeRepository(notices);
+    }
+
+    @Bean
+    InquiryRepository inquiryRepository(InquiryJpaRepository inquiries) {
+        return new JpaInquiryRepository(inquiries);
     }
 }
