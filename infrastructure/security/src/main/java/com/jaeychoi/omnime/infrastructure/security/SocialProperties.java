@@ -29,7 +29,7 @@ public record SocialProperties(Map<SocialProvider, Provider> providers, JwkCache
     public Provider provider(SocialProvider provider) {
         Provider config = providers.get(provider);
         if (config == null) {
-            throw new IllegalStateException("소셜 제공자 설정이 없다: " + provider);
+            throw new IllegalStateException("No configuration for social provider: " + provider);
         }
         return config;
     }

@@ -45,7 +45,7 @@ final class OidcIdTokenVerifier implements SocialIdTokenVerifier {
 
         if (!JWSAlgorithm.RS256.equals(jwt.getHeader().getAlgorithm())) {
             throw new InvalidSocialIdTokenException(
-                    "지원하지 않는 서명 알고리즘이다: " + jwt.getHeader().getAlgorithm());
+                    "Unsupported signing algorithm: " + jwt.getHeader().getAlgorithm());
         }
 
         verifySignature(provider, jwt);
@@ -59,7 +59,7 @@ final class OidcIdTokenVerifier implements SocialIdTokenVerifier {
         try {
             return SignedJWT.parse(idToken);
         } catch (ParseException e) {
-            throw new InvalidSocialIdTokenException("id_token을 파싱하지 못했다", e);
+            throw new InvalidSocialIdTokenException("Failed to parse id_token", e);
         }
     }
 
@@ -73,15 +73,15 @@ final class OidcIdTokenVerifier implements SocialIdTokenVerifier {
             key = findKey(jwkSetCache.get(provider), keyId);
         }
         if (key == null) {
-            throw new InvalidSocialIdTokenException(provider + " 공개키에서 kid를 찾지 못했다: " + keyId);
+            throw new InvalidSocialIdTokenException(provider + " JWKS has no key for kid: " + keyId);
         }
 
         try {
             if (!jwt.verify(new RSASSAVerifier(key))) {
-                throw new InvalidSocialIdTokenException(provider + " id_token 서명이 유효하지 않다");
+                throw new InvalidSocialIdTokenException(provider + " id_token signature is invalid");
             }
         } catch (JOSEException e) {
-            throw new InvalidSocialIdTokenException(provider + " id_token 서명을 검증하지 못했다", e);
+            throw new InvalidSocialIdTokenException(provider + " id_token signature could not be verified", e);
         }
     }
 
@@ -97,31 +97,32 @@ final class OidcIdTokenVerifier implements SocialIdTokenVerifier {
         try {
             return jwt.getJWTClaimsSet();
         } catch (ParseException e) {
-            throw new InvalidSocialIdTokenException("id_token 클레임을 읽지 못했다", e);
+            throw new InvalidSocialIdTokenException("Failed to read id_token claims", e);
         }
     }
 
     private void verifyClaims(SocialProvider provider, SocialProperties.Provider config, JWTClaimsSet claims) {
         if (!config.issuer().equals(claims.getIssuer())) {
-            throw new InvalidSocialIdTokenException(provider + " id_token의 iss가 다르다: " + claims.getIssuer());
+            throw new InvalidSocialIdTokenException(
+                    provider + " id_token has an unexpected iss: " + claims.getIssuer());
         }
 
         List<String> audiences = claims.getAudience();
         if (audiences == null || config.audiences().stream().noneMatch(audiences::contains)) {
-            throw new InvalidSocialIdTokenException(provider + " id_token의 aud가 허용 목록에 없다: " + audiences);
+            throw new InvalidSocialIdTokenException(provider + " id_token aud is not in the allow list: " + audiences);
         }
 
         Date expiresAt = claims.getExpirationTime();
         if (expiresAt == null) {
-            throw new InvalidSocialIdTokenException(provider + " id_token에 exp가 없다");
+            throw new InvalidSocialIdTokenException(provider + " id_token has no exp");
         }
         Instant now = clock.instant();
         if (expiresAt.toInstant().plus(properties.clockSkew()).isBefore(now)) {
-            throw new InvalidSocialIdTokenException(provider + " id_token이 만료됐다");
+            throw new InvalidSocialIdTokenException(provider + " id_token has expired");
         }
 
         if (claims.getSubject() == null || claims.getSubject().isBlank()) {
-            throw new InvalidSocialIdTokenException(provider + " id_token에 sub이 없다");
+            throw new InvalidSocialIdTokenException(provider + " id_token has no sub");
         }
     }
 

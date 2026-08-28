@@ -6,6 +6,6 @@ import com.jaeychoi.omnime.support.common.DomainException;
 public class SocialIdentityAlreadyRegisteredException extends DomainException {
 
     public SocialIdentityAlreadyRegisteredException(SocialProvider provider) {
-        super("이미 가입된 소셜 신원이다: " + provider);
+        super("Social identity is already registered: " + provider);
     }
 }

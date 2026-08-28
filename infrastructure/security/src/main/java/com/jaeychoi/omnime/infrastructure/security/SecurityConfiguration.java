@@ -74,7 +74,8 @@ public class SecurityConfiguration {
 
         byte[] key = secret.getBytes(StandardCharsets.UTF_8);
         if (key.length < MIN_SECRET_BYTES) {
-            throw new IllegalStateException("security.jwt.secret은 HS256에 필요한 최소 " + MIN_SECRET_BYTES + "바이트보다 짧다");
+            throw new IllegalStateException(
+                    "security.jwt.secret is shorter than the " + MIN_SECRET_BYTES + " bytes HS256 requires");
         }
         return new SecretKeySpec(key, "HmacSHA256");
     }

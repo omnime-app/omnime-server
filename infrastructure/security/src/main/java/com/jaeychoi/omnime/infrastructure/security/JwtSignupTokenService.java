@@ -71,17 +71,17 @@ final class JwtSignupTokenService implements SignupTokenService {
         try {
             jwt = decoder.decode(signupToken);
         } catch (JwtException e) {
-            throw new InvalidSignupTokenException("가입 토큰이 유효하지 않다", e);
+            throw new InvalidSignupTokenException("Signup token is invalid", e);
         }
 
         // 액세스 토큰에는 aud가 access 하나뿐이다. null 가능성까지 막는다.
         if (jwt.getAudience() == null || !jwt.getAudience().contains(AUDIENCE)) {
-            throw new InvalidSignupTokenException("가입 토큰이 아니다");
+            throw new InvalidSignupTokenException("Not a signup token");
         }
 
         String provider = jwt.getClaimAsString("provider");
         if (provider == null) {
-            throw new InvalidSignupTokenException("가입 토큰에 provider가 없다");
+            throw new InvalidSignupTokenException("Signup token has no provider claim");
         }
 
         return new VerifiedIdentity(

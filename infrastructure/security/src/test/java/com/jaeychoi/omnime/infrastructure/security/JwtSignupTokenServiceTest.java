@@ -52,7 +52,7 @@ class JwtSignupTokenServiceTest {
 
         assertThatThrownBy(() -> signupTokens.verify(accessToken.value()))
                 .isInstanceOf(InvalidSignupTokenException.class)
-                .hasMessageContaining("가입 토큰이 아니다");
+                .hasMessageContaining("Not a signup token");
     }
 
     @Test

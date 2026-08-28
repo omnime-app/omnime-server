@@ -93,7 +93,7 @@ class OidcIdTokenVerifierTest {
 
         assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.KAKAO, idToken))
                 .isInstanceOf(InvalidSocialIdTokenException.class)
-                .hasMessageContaining("iss");
+                .hasMessageContaining("unexpected iss");
     }
 
     @Test
@@ -105,7 +105,7 @@ class OidcIdTokenVerifierTest {
 
         assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.KAKAO, idToken))
                 .isInstanceOf(InvalidSocialIdTokenException.class)
-                .hasMessageContaining("aud");
+                .hasMessageContaining("aud is not in the allow list");
     }
 
     @Test
@@ -120,7 +120,7 @@ class OidcIdTokenVerifierTest {
 
         assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.KAKAO, idToken))
                 .isInstanceOf(InvalidSocialIdTokenException.class)
-                .hasMessageContaining("만료");
+                .hasMessageContaining("expired");
     }
 
     @Test
@@ -133,7 +133,7 @@ class OidcIdTokenVerifierTest {
 
         assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.KAKAO, idToken))
                 .isInstanceOf(InvalidSocialIdTokenException.class)
-                .hasMessageContaining("서명");
+                .hasMessageContaining("signature is invalid");
     }
 
     @Test

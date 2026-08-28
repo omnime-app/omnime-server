@@ -21,7 +21,7 @@ final class HttpJwkSetFetcher implements JwkSetFetcher {
         try {
             return JWKSet.parse(body);
         } catch (ParseException e) {
-            throw new IllegalStateException("JWKS 응답을 파싱하지 못했다: " + jwksUri, e);
+            throw new IllegalStateException("Failed to parse JWKS response from " + jwksUri, e);
         }
     }
 }
