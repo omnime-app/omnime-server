@@ -22,6 +22,7 @@ include(
         'domain:asset',
         'domain:policy',
         'domain:notice',
+        'domain:inquiry',
         'infrastructure:persistence',
         'infrastructure:ai',
         'infrastructure:redis',
