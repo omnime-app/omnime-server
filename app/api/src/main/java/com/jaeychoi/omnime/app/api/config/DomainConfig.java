@@ -16,8 +16,10 @@ import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.ListPolicyVersions;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.user.ChangeNickname;
+import com.jaeychoi.omnime.domain.user.GetNotificationSettings;
 import com.jaeychoi.omnime.domain.user.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.NicknameGenerator;
+import com.jaeychoi.omnime.domain.user.NotificationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.RefreshAccessToken;
 import com.jaeychoi.omnime.domain.user.RefreshTokenStore;
 import com.jaeychoi.omnime.domain.user.SignInWithSocialIdToken;
@@ -26,6 +28,7 @@ import com.jaeychoi.omnime.domain.user.SignupTokenService;
 import com.jaeychoi.omnime.domain.user.SocialIdTokenVerifier;
 import com.jaeychoi.omnime.domain.user.TokenIssuer;
 import com.jaeychoi.omnime.domain.user.TokenPairIssuer;
+import com.jaeychoi.omnime.domain.user.UpdateNotificationSettings;
 import com.jaeychoi.omnime.domain.user.UserRepository;
 import com.jaeychoi.omnime.domain.user.WithdrawUser;
 
@@ -103,5 +106,17 @@ public class DomainConfig {
     @Bean
     SubmitInquiry submitInquiry(InquiryRepository inquiries) {
         return new SubmitInquiry(inquiries);
+    }
+
+    @Bean
+    GetNotificationSettings getNotificationSettings(
+            UserRepository users, NotificationSettingsRepository notificationSettings) {
+        return new GetNotificationSettings(users, notificationSettings);
+    }
+
+    @Bean
+    UpdateNotificationSettings updateNotificationSettings(
+            UserRepository users, NotificationSettingsRepository notificationSettings) {
+        return new UpdateNotificationSettings(users, notificationSettings, Clock.systemUTC());
     }
 }
