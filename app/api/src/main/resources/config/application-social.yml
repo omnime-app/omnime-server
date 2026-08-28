@@ -17,7 +17,3 @@ social:
       issuer: https://kauth.kakao.com
       jwks-uri: https://kauth.kakao.com/.well-known/jwks.json
       audiences: ${KAKAO_CLIENT_IDS:}
-    naver:
-      issuer: https://nid.naver.com
-      jwks-uri: https://nid.naver.com/oauth2/jwks
-      audiences: ${NAVER_CLIENT_IDS:}

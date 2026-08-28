@@ -42,21 +42,25 @@ stateless JWT다. 앱 클라이언트라 세션을 쓸 수 없다.
 
 ## 소셜 로그인
 
-Google / Apple / Kakao / Naver 네 곳 모두 OIDC를 지원한다. 앱 SDK가 받은 id_token만 받고
-authorization code 플로우는 쓰지 않는다. 서명 알고리즘은 네 곳 다 RS256이다.
+Google / Apple / Kakao 세 곳을 지원한다. 앱 SDK가 받은 id_token만 받고 authorization code
+플로우는 쓰지 않는다. 서명 알고리즘은 세 곳 다 RS256이다.
 
 | provider | issuer |
 |---|---|
 | GOOGLE | `https://accounts.google.com` |
 | APPLE | `https://appleid.apple.com` |
 | KAKAO | `https://kauth.kakao.com` |
-| NAVER | `https://nid.naver.com` |
+
+**네이버는 지원하지 않는다.** `https://nid.naver.com/.well-known/openid-configuration`이 JWKS까지
+정상 응답하지만 일반 애플리케이션에 id_token을 발급하지 않는다. 디스커버리 문서가 있다는 이유로
+다시 추가하지 않는다.
 
 - 계정 식별 키는 `(provider, subject)`다. **이메일로 계정을 병합하지 않는다.** 네이버는 이메일을
   안 줄 수 있고 Apple은 프라이빗 릴레이 주소를 준다.
 - `aud`는 제공자마다 여러 개일 수 있다(플랫폼별 client id). 허용 목록으로 검사한다.
-- **네이버 JWKS의 키에는 `alg` 필드가 없다.** 알고리즘 매칭으로 키를 고르는 선택기를 쓰면 네이버만
-  검증에 실패한다. `kid`로 고르고 헤더가 RS256인지를 따로 강제한다.
+- 키는 `kid`로 고르고 헤더가 RS256인지를 따로 강제한다. 알고리즘 매칭 기반 선택기를 쓰지 않는
+  이유는 캐시와 로테이션 갱신 정책을 우리가 소유해야 하고, JWK에 `alg`가 없어도 검증되어야 하기
+  때문이다.
 - 공개키는 Caffeine으로 캐시하되, 모르는 `kid`를 만나면 로테이션으로 보고 1회 강제 갱신한다.
   TTL만 두면 제공자가 키를 돌린 순간부터 TTL이 끝날 때까지 그 제공자 로그인이 전부 실패한다.
   강제 갱신에는 최소 간격을 둔다 — 없으면 아무 `kid`나 넣은 토큰으로 제공자를 두들기게 만들 수 있다.

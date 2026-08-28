@@ -39,15 +39,15 @@ class JwkSetCacheSpringTest {
 
     @Test
     void cachesPerProviderAndRefetchesOnlyAfterEvict() {
-        cache.get(SocialProvider.NAVER);
-        cache.get(SocialProvider.NAVER);
+        cache.get(SocialProvider.GOOGLE);
+        cache.get(SocialProvider.GOOGLE);
         assertThat(fetches).as("두 번째 호출은 캐시에서 나와야 한다").hasValue(1);
 
         cache.get(SocialProvider.KAKAO);
         assertThat(fetches).as("제공자별로 따로 캐시된다").hasValue(2);
 
-        cache.evict(SocialProvider.NAVER);
-        cache.get(SocialProvider.NAVER);
+        cache.evict(SocialProvider.GOOGLE);
+        cache.get(SocialProvider.GOOGLE);
         assertThat(fetches).as("비운 뒤에는 다시 받아야 한다").hasValue(3);
 
         cache.get(SocialProvider.KAKAO);
@@ -58,7 +58,7 @@ class JwkSetCacheSpringTest {
     void skipsForcedRefreshWithinMinimumInterval() {
         assertThat(cache.allowForcedRefresh(SocialProvider.APPLE)).isTrue();
         assertThat(cache.allowForcedRefresh(SocialProvider.APPLE)).isFalse();
-        assertThat(cache.allowForcedRefresh(SocialProvider.GOOGLE)).isTrue();
+        assertThat(cache.allowForcedRefresh(SocialProvider.KAKAO)).isTrue();
     }
 
     @Configuration
@@ -76,7 +76,6 @@ class JwkSetCacheSpringTest {
                     "https://example.com", URI.create("https://example.com/jwks"), List.of("aud"));
             return new SocialProperties(
                     Map.of(
-                            SocialProvider.NAVER, provider,
                             SocialProvider.KAKAO, provider,
                             SocialProvider.APPLE, provider,
                             SocialProvider.GOOGLE, provider),

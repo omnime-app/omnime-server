@@ -30,23 +30,23 @@ import com.nimbusds.jwt.SignedJWT;
 class OidcIdTokenVerifierTest {
 
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
-    private static final String ISSUER = "https://nid.naver.com";
+    private static final String ISSUER = "https://kauth.kakao.com";
     private static final String AUDIENCE = "omnime-ios-client";
 
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
     @Test
     void verifiesTokenSignedWithAJwkThatHasNoAlgField() throws Exception {
-        // 네이버 JWKS의 키에는 alg가 없다. 알고리즘 매칭 기반 선택기라면 여기서 탈락한다.
-        RSAKey signing = generateKey("naver-key-1", false);
+        // JWK에 alg가 없어도 검증되어야 한다. 알고리즘 매칭 기반 선택기라면 여기서 탈락한다.
+        RSAKey signing = generateKey("key-without-alg", false);
         Fixture fixture = fixtureWith(new JWKSet(signing.toPublicJWK()));
 
         String idToken = sign(signing, claims().build());
 
-        VerifiedIdentity identity = fixture.verifier.verify(SocialProvider.NAVER, idToken);
+        VerifiedIdentity identity = fixture.verifier.verify(SocialProvider.KAKAO, idToken);
 
-        assertThat(identity.provider()).isEqualTo(SocialProvider.NAVER);
-        assertThat(identity.subject()).isEqualTo("naver-subject-1");
+        assertThat(identity.provider()).isEqualTo(SocialProvider.KAKAO);
+        assertThat(identity.subject()).isEqualTo("kakao-subject-1");
         assertThat(fixture.fetches).hasValue(1);
     }
 
@@ -60,9 +60,9 @@ class OidcIdTokenVerifierTest {
 
         String idToken = sign(rotated, claims().build());
 
-        VerifiedIdentity identity = fixture.verifier.verify(SocialProvider.NAVER, idToken);
+        VerifiedIdentity identity = fixture.verifier.verify(SocialProvider.KAKAO, idToken);
 
-        assertThat(identity.subject()).isEqualTo("naver-subject-1");
+        assertThat(identity.subject()).isEqualTo("kakao-subject-1");
         assertThat(fixture.fetches).hasValue(2);
     }
 
@@ -74,9 +74,9 @@ class OidcIdTokenVerifierTest {
 
         String idToken = sign(foreign, claims().build());
 
-        assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.NAVER, idToken))
+        assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.KAKAO, idToken))
                 .isInstanceOf(InvalidSocialIdTokenException.class);
-        assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.NAVER, idToken))
+        assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.KAKAO, idToken))
                 .isInstanceOf(InvalidSocialIdTokenException.class);
 
         // 첫 호출: 최초 조회 + 강제 갱신 = 2회. 두 번째 호출은 최소 간격에 걸려 갱신하지 않는다.
@@ -91,7 +91,7 @@ class OidcIdTokenVerifierTest {
         String idToken =
                 sign(signing, claims().issuer("https://evil.example.com").build());
 
-        assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.NAVER, idToken))
+        assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.KAKAO, idToken))
                 .isInstanceOf(InvalidSocialIdTokenException.class)
                 .hasMessageContaining("iss");
     }
@@ -103,7 +103,7 @@ class OidcIdTokenVerifierTest {
 
         String idToken = sign(signing, claims().audience("someone-elses-client").build());
 
-        assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.NAVER, idToken))
+        assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.KAKAO, idToken))
                 .isInstanceOf(InvalidSocialIdTokenException.class)
                 .hasMessageContaining("aud");
     }
@@ -118,7 +118,7 @@ class OidcIdTokenVerifierTest {
                 claims().expirationTime(Date.from(NOW.minus(Duration.ofMinutes(10))))
                         .build());
 
-        assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.NAVER, idToken))
+        assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.KAKAO, idToken))
                 .isInstanceOf(InvalidSocialIdTokenException.class)
                 .hasMessageContaining("만료");
     }
@@ -131,7 +131,7 @@ class OidcIdTokenVerifierTest {
 
         String idToken = sign(attacker, claims().build());
 
-        assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.NAVER, idToken))
+        assertThatThrownBy(() -> fixture.verifier.verify(SocialProvider.KAKAO, idToken))
                 .isInstanceOf(InvalidSocialIdTokenException.class)
                 .hasMessageContaining("서명");
     }
@@ -147,7 +147,7 @@ class OidcIdTokenVerifierTest {
                         .claim("email_verified", "true")
                         .build());
 
-        VerifiedIdentity identity = fixture.verifier.verify(SocialProvider.NAVER, idToken);
+        VerifiedIdentity identity = fixture.verifier.verify(SocialProvider.KAKAO, idToken);
 
         assertThat(identity.email()).isEqualTo("a@example.com");
         assertThat(identity.emailVerified()).isTrue();
@@ -156,7 +156,7 @@ class OidcIdTokenVerifierTest {
     private JWTClaimsSet.Builder claims() {
         return new JWTClaimsSet.Builder()
                 .issuer(ISSUER)
-                .subject("naver-subject-1")
+                .subject("kakao-subject-1")
                 .audience(AUDIENCE)
                 .issueTime(Date.from(NOW))
                 .expirationTime(Date.from(NOW.plus(Duration.ofMinutes(10))));
@@ -181,8 +181,9 @@ class OidcIdTokenVerifierTest {
     private Fixture fixtureWith(JWKSet... responses) {
         SocialProperties properties = new SocialProperties(
                 Map.of(
-                        SocialProvider.NAVER,
-                        new SocialProperties.Provider(ISSUER, URI.create(ISSUER + "/oauth2/jwks"), List.of(AUDIENCE))),
+                        SocialProvider.KAKAO,
+                        new SocialProperties.Provider(
+                                ISSUER, URI.create(ISSUER + "/.well-known/jwks.json"), List.of(AUDIENCE))),
                 new SocialProperties.JwkCache(Duration.ofHours(6), Duration.ofMinutes(1)),
                 Duration.ofSeconds(60));
 

@@ -22,8 +22,8 @@ import com.nimbusds.jwt.SignedJWT;
 /**
  * 제공자 공개키로 id_token 서명과 클레임을 검증한다.
  *
- * <p>Nimbus의 {@code JWSVerificationKeySelector}를 쓰지 않고 kid로 직접 고르는 이유는,
- * 네이버 JWKS의 키에 {@code alg} 필드가 없어서 알고리즘 매칭 기반 선택기가 네이버만 탈락시키기
+ * <p>Nimbus의 {@code JWSVerificationKeySelector}를 쓰지 않고 kid로 직접 고른다. 공개키 캐시와
+ * 로테이션 갱신 정책을 우리가 소유하기 위해서고, JWK에 {@code alg}가 없어도 검증되어야 하기
  * 때문이다. 대신 헤더 알고리즘이 RS256인지를 여기서 명시적으로 강제한다.
  */
 final class OidcIdTokenVerifier implements SocialIdTokenVerifier {
