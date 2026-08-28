@@ -51,3 +51,5 @@ Thumbs.db
 
 # ---- Claude Code ----
 .claude/settings.local.json
+# 서브에이전트 작업용 git worktree. 저장소에 포함하지 않는다.
+.claude/worktrees/

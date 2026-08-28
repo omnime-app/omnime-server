@@ -53,6 +53,12 @@ public class SecurityConfiguration {
                         .permitAll()
                         .requestMatchers("/v1/auth/**")
                         .permitAll()
+                        // 약관·개인정보처리방침은 가입 화면에서 로그인 전에 보여야 한다.
+                        .requestMatchers("/v1/policies/**")
+                        .permitAll()
+                        // 점검 공지는 로그인하지 못하는 상황에서도 보여야 한다.
+                        .requestMatchers("/v1/notices/**")
+                        .permitAll()
                         .anyRequest()
                         .authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))

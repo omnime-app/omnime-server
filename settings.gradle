@@ -20,6 +20,8 @@ include(
         'domain:schedule',
         'domain:interpretation',
         'domain:asset',
+        'domain:policy',
+        'domain:notice',
         'infrastructure:persistence',
         'infrastructure:ai',
         'infrastructure:redis',
