@@ -45,6 +45,11 @@ subprojects {
     }
 
     dependencies {
+        compileOnly 'org.projectlombok:lombok'
+        annotationProcessor 'org.projectlombok:lombok'
+        testCompileOnly 'org.projectlombok:lombok'
+        testAnnotationProcessor 'org.projectlombok:lombok'
+
         // Gradle 9 requires the launcher on the test runtime classpath explicitly.
         testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     }

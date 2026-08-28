@@ -5,13 +5,13 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 
 import com.jaeychoi.omnime.domain.user.SocialProvider;
 import com.nimbusds.jose.jwk.JWKSet;
+
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * 제공자 공개키 캐시.
@@ -25,11 +25,10 @@ import com.nimbusds.jose.jwk.JWKSet;
  * <p>메서드가 public인 것은 Spring 캐시 프록시가 오버라이드할 수 있어야 하기 때문이고,
  * {@code refresh}가 {@code get}을 직접 부르지 않는 것은 자기호출이 프록시를 타지 않기 때문이다.
  */
+@Slf4j
 public class JwkSetCache {
 
     static final String CACHE_NAME = "socialJwkSets";
-
-    private static final Logger log = LoggerFactory.getLogger(JwkSetCache.class);
 
     private final JwkSetFetcher fetcher;
     private final SocialProperties properties;

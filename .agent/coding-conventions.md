@@ -2,7 +2,8 @@
 
 - Java 21 문법을 우선한다. 불변 데이터는 `record`.
 - 포맷은 Spotless(palantir)가 소유한다. 손으로 맞추지 않는다.
-- Lombok을 쓰지 않는다.
+- 로깅은 `@Slf4j`를 쓴다. `LoggerFactory.getLogger(...)`를 손으로 선언하지 않는다.
+- 그 외 Lombok 애너테이션(`@Data`, `@Builder`, `@Getter` 등)은 쓰지 않는다. record와 생성자 주입으로 충분하다.
 - 생성자 주입만 쓴다. 필드는 `private final`이고 `@Autowired`를 쓰지 않는다.
 - 도메인 모듈은 Spring을 `compileOnly spring-context`까지만 안다.
 - 포트 구현은 package-private `final`로 두고 `*Configuration`이 도메인 포트 타입으로만 노출한다.

@@ -7,8 +7,6 @@ import java.time.Clock;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,11 +23,13 @@ import org.springframework.security.web.SecurityFilterChain;
 import com.jaeychoi.omnime.domain.user.TokenIssuer;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
+import lombok.extern.slf4j.Slf4j;
+
 @Configuration
 @EnableConfigurationProperties(JwtProperties.class)
+@Slf4j
 public class SecurityConfiguration {
 
-    private static final Logger log = LoggerFactory.getLogger(SecurityConfiguration.class);
     private static final int MIN_SECRET_BYTES = 32;
 
     @Bean
