@@ -15,6 +15,8 @@ paths:
   호출자가 생길 때만 별도 파일로 승격한다.
 - 요청 본문은 `@Valid` + Jakarta 제약으로 검증한다.
 - 경로는 버전 + 복수형 kebab-case다: `/v1/schedule-interpretations`.
+- 인증이 기본이다. 컨트롤러는 `@AuthenticationPrincipal Jwt`의 `sub`에서 사용자 id를 읽는다
+  (`MeController` 참고). 공개 엔드포인트가 필요하면 `SecurityConfiguration`에 이유와 함께 추가한다.
 - `application.yml`은 `spring.application.name`과 `spring.config.import`만 갖는다. 새 관심사는
   `resources/config/application-<concern>.yml` 파일 하나 + import 한 줄이다. 최상위 키를
   `application.yml`에 직접 추가하지 않는다.

@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.user.InvalidSignupTokenException;
 import com.jaeychoi.omnime.domain.user.InvalidSocialIdTokenException;
 import com.jaeychoi.omnime.domain.user.RefreshTokenReusedException;
 import com.jaeychoi.omnime.domain.user.SocialIdentityAlreadyRegisteredException;
+import com.jaeychoi.omnime.domain.user.UserNotFoundException;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -37,6 +38,11 @@ public class ApiExceptionHandler {
         log.warn("Refresh token reuse detected; the session family was revoked");
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(ErrorResponse.of(HttpStatus.UNAUTHORIZED, e.getMessage()));
+    }
+
+    @ExceptionHandler(UserNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleUserNotFound(UserNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
     }
 
     @ExceptionHandler(SocialIdentityAlreadyRegisteredException.class)

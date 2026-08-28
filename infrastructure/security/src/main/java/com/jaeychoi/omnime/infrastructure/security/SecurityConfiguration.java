@@ -53,8 +53,6 @@ public class SecurityConfiguration {
                         .permitAll()
                         .requestMatchers("/v1/auth/**")
                         .permitAll()
-                        .requestMatchers("/v1/schedule-interpretations/**")
-                        .permitAll() // TODO 클라이언트가 액세스 토큰을 보내기 시작하면 authenticated()
                         .anyRequest()
                         .authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))

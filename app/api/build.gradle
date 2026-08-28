@@ -16,6 +16,9 @@ dependencies {
     implementation project(':support:common')
 
     implementation 'org.springframework.boot:spring-boot-starter-web'
+    // 컨트롤러가 @AuthenticationPrincipal Jwt 를 직접 쓴다. infrastructure:security 를 통해
+    // 새어 들어오는 것에 기대지 않고 명시한다.
+    implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
 

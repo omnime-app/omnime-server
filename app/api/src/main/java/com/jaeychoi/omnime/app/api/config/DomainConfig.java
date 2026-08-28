@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 
 import com.jaeychoi.omnime.domain.interpretation.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.user.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.RefreshAccessToken;
 import com.jaeychoi.omnime.domain.user.RefreshTokenStore;
 import com.jaeychoi.omnime.domain.user.SignInWithSocialIdToken;
@@ -21,6 +22,11 @@ public class DomainConfig {
     @Bean
     ScheduleInterpretationService scheduleInterpretationService(AiGateway aiGateway) {
         return new ScheduleInterpretationService(aiGateway);
+    }
+
+    @Bean
+    GetUserProfile getUserProfile(UserRepository users) {
+        return new GetUserProfile(users);
     }
 
     @Bean

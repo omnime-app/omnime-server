@@ -135,10 +135,15 @@ class SocialSignInTest {
         }
     }
 
-    private static final class InMemoryUsers implements UserRepository {
+    static final class InMemoryUsers implements UserRepository {
 
         private final Map<UUID, User> saved = new HashMap<>();
         private final Map<UUID, SocialIdentity> identities = new HashMap<>();
+
+        @Override
+        public Optional<User> findById(UUID userId) {
+            return Optional.ofNullable(saved.get(userId));
+        }
 
         @Override
         public Optional<User> findBySocial(SocialProvider provider, String subject) {

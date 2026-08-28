@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -26,6 +27,11 @@ final class JpaUserRepository implements UserRepository {
         this.users = users;
         this.identities = identities;
         this.transactionTemplate = transactionTemplate;
+    }
+
+    @Override
+    public Optional<User> findById(UUID userId) {
+        return users.findById(userId).map(UserEntity::toDomain);
     }
 
     @Override
