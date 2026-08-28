@@ -61,6 +61,13 @@ class JwtTokenIssuerTest {
         assertThatThrownBy(() -> afterExpiry.decode(token.value())).isInstanceOf(JwtException.class);
     }
 
+    @Test
+    void marksTokenWithAccessAudience() {
+        AccessToken token = issuer.issueAccessToken(UUID.randomUUID());
+
+        assertThat(decoder.decode(token.value()).getAudience()).containsExactly(JwtTokenIssuer.AUDIENCE);
+    }
+
     private static SecretKey key(String secret) {
         return new SecretKeySpec(secret.getBytes(), "HmacSHA256");
     }

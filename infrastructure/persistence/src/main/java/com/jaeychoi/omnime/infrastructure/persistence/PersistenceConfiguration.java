@@ -1,0 +1,28 @@
+package com.jaeychoi.omnime.infrastructure.persistence;
+
+import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.jaeychoi.omnime.domain.user.UserRepository;
+
+/**
+ * 엔티티와 Spring Data 리포지터리가 {@code app:api} 패키지 밖에 있어 자동 탐지 범위를 벗어난다.
+ * 스캔 범위를 이 설정에서 명시한다.
+ */
+@Configuration
+@EntityScan(basePackageClasses = PersistenceConfiguration.class)
+@EnableJpaRepositories(basePackageClasses = PersistenceConfiguration.class)
+public class PersistenceConfiguration {
+
+    @Bean
+    UserRepository userRepository(
+            UserJpaRepository users,
+            SocialIdentityJpaRepository identities,
+            PlatformTransactionManager transactionManager) {
+        return new JpaUserRepository(users, identities, new TransactionTemplate(transactionManager));
+    }
+}

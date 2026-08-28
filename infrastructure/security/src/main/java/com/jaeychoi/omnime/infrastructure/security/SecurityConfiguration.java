@@ -3,9 +3,12 @@ package com.jaeychoi.omnime.infrastructure.security;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.util.List;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
+
+import jakarta.servlet.DispatcherType;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -13,13 +16,18 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
+import com.jaeychoi.omnime.domain.user.SignupTokenService;
 import com.jaeychoi.omnime.domain.user.TokenIssuer;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
@@ -36,7 +44,12 @@ public class SecurityConfiguration {
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.requestMatchers("/actuator/health")
+                .authorizeHttpRequests(auth -> auth
+                        // 에러 디스패치에 인증을 요구하면 Spring Security가 /error 포워드를 가로채
+                        // 실제 400/500을 본문 없는 401로 바꿔 버린다. 상태 코드를 그대로 내보내기 위한 줄이다.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC)
+                        .permitAll()
+                        .requestMatchers("/actuator/health")
                         .permitAll()
                         .requestMatchers("/v1/auth/**")
                         .permitAll()
@@ -71,11 +84,42 @@ public class SecurityConfiguration {
         return new NimbusJwtEncoder(new ImmutableSecret<>(jwtSecretKey));
     }
 
+    /**
+     * Resource server가 쓰는 디코더. {@code aud=access}를 요구한다.
+     *
+     * <p>이 검사가 없으면 같은 키로 서명된 가입 토큰을 {@code Authorization: Bearer}로 제시해
+     * 인증된 요청을 만들 수 있다.
+     */
     @Bean
     JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
-        return NimbusJwtDecoder.withSecretKey(jwtSecretKey)
+        return decoderRequiringAudience(jwtSecretKey, JwtTokenIssuer.AUDIENCE);
+    }
+
+    static NimbusJwtDecoder decoderRequiringAudience(SecretKey key, String audience) {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefault(),
+                new JwtClaimValidator<List<String>>(JwtClaimNames.AUD, aud -> aud != null && aud.contains(audience))));
+        return decoder;
+    }
+
+    /** 가입 토큰 전용 디코더. aud 검사는 {@link JwtSignupTokenService}가 한다. */
+    private static NimbusJwtDecoder signupTokenDecoder(SecretKey key) {
+        return NimbusJwtDecoder.withSecretKey(key)
+                .macAlgorithm(MacAlgorithm.HS256)
+                .build();
+    }
+
+    @Bean
+    SignupTokenService signupTokenService(JwtEncoder jwtEncoder, SecretKey jwtSecretKey, JwtProperties properties) {
+        return new JwtSignupTokenService(
+                jwtEncoder,
+                signupTokenDecoder(jwtSecretKey),
+                properties.issuer(),
+                properties.signupTokenTtl(),
+                Clock.systemUTC());
     }
 
     @Bean

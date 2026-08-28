@@ -1,0 +1,127 @@
+package com.jaeychoi.omnime.domain.user;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+class SocialSignInTest {
+
+    private static final VerifiedIdentity KAKAO_IDENTITY =
+            new VerifiedIdentity(SocialProvider.KAKAO, "kakao-sub-1", "a@example.com", true);
+
+    private final InMemoryUsers users = new InMemoryUsers();
+    private final SocialIdTokenVerifier verifier = (provider, idToken) -> {
+        if (!"valid".equals(idToken)) {
+            throw new InvalidSocialIdTokenException("서명이 유효하지 않다");
+        }
+        return KAKAO_IDENTITY;
+    };
+    private final TokenIssuer tokenIssuer =
+            userId -> new AccessToken("access-for-" + userId, Instant.parse("2026-01-01T00:30:00Z"));
+    private final FakeSignupTokens signupTokens = new FakeSignupTokens();
+
+    private final SignInWithSocialIdToken signIn =
+            new SignInWithSocialIdToken(verifier, users, tokenIssuer, signupTokens);
+    private final SignUpWithSignupToken signUp = new SignUpWithSignupToken(signupTokens, users, tokenIssuer);
+
+    @Test
+    void firstSignInAsksForSignupInsteadOfCreatingAnAccount() {
+        SignInResult result = signIn.signIn(SocialProvider.KAKAO, "valid");
+
+        assertThat(result).isInstanceOf(SignInResult.SignupRequired.class);
+        assertThat(users.saved).as("가입 전에는 계정을 만들지 않는다").isEmpty();
+    }
+
+    @Test
+    void signUpCreatesTheAccountAndSignInReturnsItAfterwards() {
+        SignInResult.SignupRequired required =
+                (SignInResult.SignupRequired) signIn.signIn(SocialProvider.KAKAO, "valid");
+
+        SignInResult.SignedIn created = signUp.signUp(required.signupToken(), "재영", ZoneId.of("Asia/Seoul"));
+
+        assertThat(created.user().nickname()).isEqualTo("재영");
+        assertThat(created.accessToken().value())
+                .isEqualTo("access-for-" + created.user().id());
+
+        SignInResult second = signIn.signIn(SocialProvider.KAKAO, "valid");
+
+        assertThat(second).isInstanceOf(SignInResult.SignedIn.class);
+        assertThat(((SignInResult.SignedIn) second).user().id())
+                .isEqualTo(created.user().id());
+    }
+
+    @Test
+    void signUpTrustsOnlyTheSignupTokenForIdentity() {
+        SignInResult.SignupRequired required =
+                (SignInResult.SignupRequired) signIn.signIn(SocialProvider.KAKAO, "valid");
+
+        signUp.signUp(required.signupToken(), "재영", ZoneId.of("Asia/Seoul"));
+
+        assertThat(users.identities).hasSize(1);
+        SocialIdentity stored = users.identities.values().iterator().next();
+        assertThat(stored.provider()).isEqualTo(SocialProvider.KAKAO);
+        assertThat(stored.subject()).isEqualTo("kakao-sub-1");
+    }
+
+    @Test
+    void invalidIdTokenNeverReachesTheRepository() {
+        assertThatThrownBy(() -> signIn.signIn(SocialProvider.KAKAO, "forged"))
+                .isInstanceOf(InvalidSocialIdTokenException.class);
+
+        assertThat(users.saved).isEmpty();
+    }
+
+    private static final class FakeSignupTokens implements SignupTokenService {
+
+        private final Map<String, VerifiedIdentity> issued = new HashMap<>();
+
+        @Override
+        public String issue(VerifiedIdentity identity) {
+            String token = "signup-" + identity.provider() + "-" + identity.subject();
+            issued.put(token, identity);
+            return token;
+        }
+
+        @Override
+        public VerifiedIdentity verify(String signupToken) {
+            VerifiedIdentity identity = issued.get(signupToken);
+            if (identity == null) {
+                throw new InvalidSignupTokenException("알 수 없는 가입 토큰이다");
+            }
+            return identity;
+        }
+    }
+
+    private static final class InMemoryUsers implements UserRepository {
+
+        private final Map<UUID, User> saved = new HashMap<>();
+        private final Map<UUID, SocialIdentity> identities = new HashMap<>();
+
+        @Override
+        public Optional<User> findBySocial(SocialProvider provider, String subject) {
+            return identities.values().stream()
+                    .filter(identity -> identity.provider() == provider
+                            && identity.subject().equals(subject))
+                    .findFirst()
+                    .map(identity -> saved.get(identity.userId()));
+        }
+
+        @Override
+        public User register(User user, SocialIdentity identity) {
+            if (findBySocial(identity.provider(), identity.subject()).isPresent()) {
+                throw new SocialIdentityAlreadyRegisteredException(identity.provider());
+            }
+            saved.put(user.id(), user);
+            identities.put(identity.id(), identity);
+            return user;
+        }
+    }
+}
