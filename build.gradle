@@ -32,6 +32,12 @@ subprojects {
         }
     }
 
+    // Spring Boot 플러그인은 app:api에만 붙어 있다. SpEL(@Cacheable key 등)과 생성자 바인딩이
+    // 파라미터 이름을 요구하므로 모든 모듈에서 이름을 유지한다.
+    tasks.withType(JavaCompile).configureEach {
+        options.compilerArgs << '-parameters'
+    }
+
     dependencyManagement {
         imports {
             mavenBom org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES

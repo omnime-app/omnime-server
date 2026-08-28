@@ -7,8 +7,6 @@ import java.time.Clock;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
-import jakarta.servlet.DispatcherType;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -38,11 +36,7 @@ public class SecurityConfiguration {
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth
-                        // 에러/비동기 디스패치까지 인증을 요구하면 permitAll 엔드포인트의 5xx가 빈 401로 둔갑한다.
-                        .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC)
-                        .permitAll()
-                        .requestMatchers("/actuator/health")
+                .authorizeHttpRequests(auth -> auth.requestMatchers("/actuator/health")
                         .permitAll()
                         .requestMatchers("/v1/auth/**")
                         .permitAll()

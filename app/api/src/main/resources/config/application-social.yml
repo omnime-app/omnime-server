@@ -1,0 +1,23 @@
+social:
+  clock-skew: 60s
+  jwk-cache:
+    ttl: ${SOCIAL_JWK_CACHE_TTL:6h}
+    # 모르는 kid를 만났을 때 강제 갱신하는 최소 간격. 증폭 공격 방지용.
+    min-refresh-interval: ${SOCIAL_JWK_MIN_REFRESH_INTERVAL:1m}
+  providers:
+    google:
+      issuer: https://accounts.google.com
+      jwks-uri: https://www.googleapis.com/oauth2/v3/certs
+      audiences: ${GOOGLE_CLIENT_IDS:}
+    apple:
+      issuer: https://appleid.apple.com
+      jwks-uri: https://appleid.apple.com/auth/keys
+      audiences: ${APPLE_CLIENT_IDS:}
+    kakao:
+      issuer: https://kauth.kakao.com
+      jwks-uri: https://kauth.kakao.com/.well-known/jwks.json
+      audiences: ${KAKAO_CLIENT_IDS:}
+    naver:
+      issuer: https://nid.naver.com
+      jwks-uri: https://nid.naver.com/oauth2/jwks
+      audiences: ${NAVER_CLIENT_IDS:}
