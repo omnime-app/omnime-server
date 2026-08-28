@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: omnime
+  config:
+    import:
+      - classpath:config/application-datasource.yml
+      - classpath:config/application-jpa.yml
+      - classpath:config/application-management.yml
+      - classpath:config/application-ai.yml

@@ -1,0 +1,11 @@
+plugins {
+    id 'java-library'
+    id 'java-test-fixtures'
+}
+
+dependencies {
+    api 'org.junit.jupiter:junit-jupiter'
+    api 'org.assertj:assertj-core'
+    api 'org.testcontainers:junit-jupiter'
+    api 'org.testcontainers:postgresql'
+}

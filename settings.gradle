@@ -1,0 +1,29 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'omnime'
+
+include(
+        'app:api',
+        'domain:user',
+        'domain:schedule',
+        'domain:interpretation',
+        'domain:asset',
+        'infrastructure:persistence',
+        'infrastructure:ai',
+        'infrastructure:storage',
+        'infrastructure:security',
+        'support:common',
+        'support:test'
+)

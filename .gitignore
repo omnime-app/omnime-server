@@ -1,0 +1,53 @@
+# ---- Gradle ----
+.gradle/
+build/
+**/build/
+gradle-app.setting
+
+# ---- Java / JVM ----
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+*.war
+*.ear
+*.log
+hs_err_pid*
+replay_pid*
+
+# ---- Spring Boot ----
+out/
+*.pid
+application-local.yml
+application-local.yaml
+application-local.properties
+application-secret.yml
+
+# ---- Env / secrets ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.jks
+
+# ---- IntelliJ IDEA ----
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# ---- Eclipse / VS Code ----
+.classpath
+.project
+.settings/
+bin/
+.vscode/
+
+# ---- OS ----
+.DS_Store
+Thumbs.db
+
+# ---- Claude Code ----
+.claude/settings.local.json

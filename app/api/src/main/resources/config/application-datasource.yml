@@ -1,0 +1,7 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/omnime}
+    username: ${DB_USERNAME:omnime}
+    password: ${DB_PASSWORD:omnime}
+  flyway:
+    enabled: true

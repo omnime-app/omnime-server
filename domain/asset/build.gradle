@@ -1,0 +1,9 @@
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    implementation project(':support:common')
+    compileOnly 'org.springframework:spring-context'
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+}
