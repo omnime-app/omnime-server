@@ -8,6 +8,7 @@ dependencies {
     implementation project(':domain:interpretation')
     implementation project(':domain:asset')
     implementation project(':domain:inquiry')
+    implementation project(':domain:notice')
     implementation project(':domain:policy')
     implementation project(':support:common')
 

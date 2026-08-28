@@ -1,10 +1,15 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.time.Clock;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import com.jaeychoi.omnime.domain.interpretation.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.notice.GetNotice;
+import com.jaeychoi.omnime.domain.notice.ListNotices;
+import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.ListPolicyVersions;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
@@ -81,5 +86,15 @@ public class DomainConfig {
     @Bean
     WithdrawUser withdrawUser(UserRepository users, RefreshTokenStore refreshTokens) {
         return new WithdrawUser(users, refreshTokens);
+    }
+
+    @Bean
+    ListNotices listNotices(NoticeRepository notices) {
+        return new ListNotices(notices, Clock.systemUTC());
+    }
+
+    @Bean
+    GetNotice getNotice(NoticeRepository notices) {
+        return new GetNotice(notices, Clock.systemUTC());
     }
 }

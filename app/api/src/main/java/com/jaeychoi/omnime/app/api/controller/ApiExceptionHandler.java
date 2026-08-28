@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
 import com.jaeychoi.omnime.domain.user.InvalidRefreshTokenException;
 import com.jaeychoi.omnime.domain.user.InvalidSignupTokenException;
@@ -54,6 +55,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(SocialIdentityAlreadyRegisteredException.class)
     ResponseEntity<ErrorResponse> handleAlreadyRegistered(SocialIdentityAlreadyRegisteredException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.of(HttpStatus.CONFLICT, e.getMessage()));
+    }
+
+    @ExceptionHandler(NoticeNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleNoticeNotFound(NoticeNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
     }
 
     public record ErrorResponse(Instant timestamp, int status, String error, String message) {
