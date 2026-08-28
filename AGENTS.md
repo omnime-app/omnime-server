@@ -1,100 +1,97 @@
 # AGENTS.md
 
-Instructions for any AI coding agent working in this repository. Tool-specific entry points
-(`CLAUDE.md`, and any equivalent for other agents) should point here rather than duplicate it.
+이 저장소에서 작업하는 AI coding agent를 위한 지침이다. Claude Code는 `CLAUDE.md`를 통해 이 파일을 읽는다.
 
-## Project
+클라이언트는 `~/workspace/omnime-ios`다. 두 저장소는 AI 관련 규약(문서 배치, rules/hooks 3계층,
+커밋 규칙, 문서 100줄 제한)을 공유한다. 언어·툴체인 종속적인 것만 각자 가져간다.
 
-Omnime — Spring Boot 3.5 / Java 21 multi-module backend for an AI-first multimodal scheduling service.
-Group `com.jaeychoi`, base package `com.jaeychoi.omnime`. Every module's sources live under
-`<module>/src/main/java/com/jaeychoi/omnime/...`.
+## 제품/도메인 컨텍스트는 `.agent/`에 있다
 
-## Build
+아래 순서로 먼저 읽는다. 이 파일은 그 내용을 반복하지 않는다.
 
-Gradle wrapper (Gradle 9.3, Java 21 toolchain):
+@.agent/README.md
+
+- `.agent/product.md` — 서버의 역할, 확정 일정과 AI 제안의 분리
+- `.agent/architecture.md` — 모듈 의존 방향, AI 가용성 전략, 멀티모달 경계
+- `.agent/domain-rules.md` — 폴백 정책 표, 해석 결과 계약
+- `.agent/coding-conventions.md` — 코딩 규칙 11개
+- `.agent/commit-conventions.md` — 커밋 / 브랜치 / PR 규칙
+- `.agent/harness.md` — 규칙을 어디서 강제하고 어떻게 개선하는지
+
+## 빌드
 
 ```bash
-./gradlew build                  # compile + test + spotlessCheck, all modules
-./gradlew :app:api:bootRun       # run the API
-./gradlew spotlessApply          # fix formatting before committing
+docker compose up -d                                  # 영속성을 건드리면 필수
+./gradlew build                                       # compile + test + spotlessCheck
+./gradlew spotlessApply                               # 커밋 전 항상. 손으로 포맷하지 않는다
+./gradlew :app:api:bootRun
 ./gradlew :infrastructure:ai:test --tests FallbackAiGatewayTest
+scripts/check-architecture.sh                         # 의존 규칙 + 설정 레이아웃
+scripts/check-docs.sh                                 # 에이전트 문서 100줄 제한
 ```
 
-Formatting is enforced by Spotless (palantir-java-format) and `spotlessCheck` runs as part of
-`build` — a formatting drift fails the build. Run `./gradlew spotlessApply` rather than hand-fixing.
+Spotless(palantir)가 `build`에 포함되어 있어 **포맷이 어긋나면 빌드가 깨진다.** 편집하면 hook이
+해당 모듈에 자동으로 `spotlessApply`를 건다.
 
-Postgres must be running for anything that touches persistence: `docker compose up -d`.
-Credentials default to `omnime/omnime` on db `omnime`; override via `DB_URL` / `DB_USERNAME` /
-`DB_PASSWORD` (see `.env.example`).
+`/verify`로 아키텍처 검사 → 포맷 → 빌드 → 테스트를 한 번에 돌릴 수 있다.
 
-## Module dependency rule — enforced
+## 모듈과 의존 규칙
 
 ```text
-app:api  ──>  domain:*   and   infrastructure:*
+app:api  ──>  domain:*   그리고   infrastructure:*
 infrastructure:*  ──>  domain:*
-domain:*  ──X──>  infrastructure:*     FORBIDDEN
+domain:*  ──X──>  infrastructure:*     금지
 ```
 
-`app:api` is the only composition root. Domain modules define models, use cases, and **ports**
-(e.g. `AiGateway`, `ScheduleRepository`); infrastructure modules implement those ports and are wired
-in `app/api/.../config/DomainConfig.java`.
+`app:api`가 유일한 composition root다. 도메인은 모델·유스케이스·**포트**만 갖고, 인프라가 그 포트를
+구현하며, 조립은 `app/api/src/main/java/com/jaeychoi/omnime/app/api/config/DomainConfig.java`
+한 곳에서만 한다.
 
-A `domain/**` class must never import `com.jaeychoi.omnime.infrastructure.*`, and never depend on
-Spring beyond `compileOnly 'org.springframework:spring-context'`. If a domain change seems to need
-infrastructure, add a port to the domain module instead. Check this before writing the code, not after.
+도메인 변경에 인프라가 필요해 보이면 **도메인에 포트를 추가**한다. 코드를 쓰기 전에 확인한다, 쓰고 나서가
+아니라. 이 저장소에서 가장 자주 놓치는 지점이다.
 
-## AI provider policy
+## 네이밍 (실제 코드 기준)
 
-OpenRouter is primary; OpenAI is an availability escape hatch only. `FallbackAiGateway` falls back
-**only** on `RetryableAiException` — timeouts, connection failures, HTTP 408/409/429/5xx. Auth,
-authorization, and malformed-request errors must propagate, never silently fall back. Do not widen
-this catch to `Exception`.
+| 대상 | 규칙 | 예시 |
+|---|---|---|
+| 포트 | 역할 명사, `I` 접두사 없음 | `AiGateway`, `ScheduleRepository` |
+| 포트 구현 | `<특성><포트명>`, package-private `final` | `FallbackAiGateway` |
+| 유스케이스 | `<대상><행위>Service` | `ScheduleInterpretationService` |
+| 인프라 설정 | `*Configuration` | `AiConfiguration` |
+| 앱 조립 | `*Config` | `DomainConfig` |
+| 설정 프로퍼티 | `*Properties` record | `AiProperties` |
+| 예외 | 처리 방식이 이름에 드러남 | `RetryableAiException` |
+| 도메인 모델 | `record` + 정적 팩터리 | `Schedule.create(...)` |
 
-The domain sees `AiRequest(text, imageUrls)`, never provider DTOs. New modalities extend that
-contract; provider JSON stays inside `infrastructure:ai`.
+약어를 쓰지 않는다(`req`, `svc`, `cfg`). `id`, `url`, `ai`는 예외다. boolean은 술어로 읽히게
+쓴다: `fallbackEnabled`.
 
-## Configuration layout
+## 설정과 스키마
 
-`app/api/src/main/resources/application.yml` holds only `spring.application.name` and a
-`spring.config.import` list. Each concern lives in its own file under `resources/config/`:
-`application-datasource.yml`, `application-jpa.yml`, `application-management.yml`,
-`application-ai.yml`. Add a new concern as a new file plus one
-import line — do not grow `application.yml`.
+`app/api/src/main/resources/application.yml`은 `spring.application.name`과 `spring.config.import`만
+갖는다. 새 관심사는 `resources/config/application-<concern>.yml` 파일 하나 + import 한 줄이다.
 
-## Schema
+스키마는 Flyway가 소유하고 `ddl-auto`는 `validate`다. 변경은
+`infrastructure/persistence/src/main/resources/db/migration/`에 `V<n>__*.sql`을 **추가**하는 것뿐이고,
+이미 적용된 파일은 수정하지 않는다.
 
-Flyway with `ddl-auto: validate`. Schema changes are new `V<n>__*.sql` files in
-`infrastructure/persistence/src/main/resources/db/migration/`; never edit an applied migration and
-never rely on Hibernate to create tables.
+비밀값은 환경변수로 받는다. 새 키는 `.env.example`에 등록한다.
 
-## Deliberately deferred
+## 하네스
 
-Apple Sign In / JWT, S3 presigned upload, pgvector, Redis, Kafka, a separate AI worker. The security
-chain currently permits `/v1/schedule-interpretations/**` with a TODO. Don't add these preemptively —
-they land when a use case requires them.
+컨벤션은 3계층(기계 강제 / 적시 주입 / 상시 문맥)으로 나뉘고, 에이전트 문서는 100줄을 넘지 않는다.
+반복된 실수와 사용자 교정은 그때그때 규칙에 반영한다. 상세와 개선 절차는 `.agent/harness.md`.
 
-## Conventions
+경로별 규칙은 `.claude/rules/*.md`에 있고 `paths:` 스코프로 자동 주입된다. Claude Code 외의
+에이전트를 쓴다면 편집 대상에 해당하는 파일을 직접 읽는다.
 
-Code style, naming, layering, logging, and test rules: [`docs/coding-convention.md`](docs/coding-convention.md).
-Commit, branch, and PR rules: [`docs/commit-convention.md`](docs/commit-convention.md).
-Follow both; do not invent a local style.
+## 현재 상태에서 알아둘 것
 
-## Verification
-
-`scripts/check-architecture.sh` is the agent-neutral checker for the rules above (dependency rule,
-Spring leakage into domain, `application.yml` growth). Run it with no arguments to scan the repo, or
-pass specific files to check only those:
-
-```bash
-scripts/check-architecture.sh                       # whole repo
-scripts/check-architecture.sh domain/schedule/src/main/java/.../Schedule.java
-./gradlew spotlessApply && ./gradlew build          # then the full build
-```
-
-It exits non-zero on a violation, so CI, editors, and agent hooks can all use the same source of
-truth. `.claude/` holds only the Claude Code adapters that call it.
-
-## Working style
-
-For anything beyond a localized change, propose the approach before implementing it. State which
-modules are touched and confirm the dependency rule above holds.
+- 구현된 엔드포인트는 `POST /v1/schedule-interpretations` 하나다. 나머지는 골격이다.
+- `infrastructure:storage`는 `README.java` 자리표시자뿐이고, `infrastructure:security`는
+  `/v1/schedule-interpretations/**`를 TODO와 함께 열어 두고 있다. **의도된 로드맵 자리표시자**이므로
+  같은 역할을 새로 만들지 말고 이것들을 채운다.
+- Apple Sign In/JWT, S3 presigned upload, pgvector, Redis, Kafka, 별도 AI worker는 의도적으로
+  미룬 것이다. 유스케이스가 생기기 전에 미리 추가하지 않는다.
+- 국소적 변경을 넘어서는 작업은 먼저 접근 방식을 제안한다. 어떤 모듈을 건드리는지, 의존 규칙이
+  유지되는지 밝힌다.

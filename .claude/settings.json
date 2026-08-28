@@ -6,9 +6,21 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/check-domain-boundary.sh\"",
-            "timeout": 10,
-            "statusMessage": "Checking domain/infrastructure boundary..."
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/java-guard.sh",
+            "timeout": 60,
+            "statusMessage": "Java 포맷 · 아키텍처 검사 중"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/turn-gate.sh",
+            "timeout": 60,
+            "statusMessage": "저장소 클린 상태 확인 중"
           }
         ]
       }

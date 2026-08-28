@@ -32,16 +32,17 @@ domain:* -X-> infrastructure:*
 - `support:common`: tiny cross-cutting primitives only
 - `support:test`: shared Testcontainers/JUnit fixtures
 
-## Conventions
+## Documentation
 
-- [Coding convention](docs/coding-convention.md)
-- [Commit convention](docs/commit-convention.md)
-- [Architecture](docs/architecture.md)
-- [AGENTS.md](AGENTS.md) — instructions for AI coding agents
+- 사람용: 이 파일과 아래 구조 설명
+- AI coding agent용: [`AGENTS.md`](AGENTS.md) → [`.agent/README.md`](.agent/README.md)
+
+AI coding agent를 사용할 경우 `.agent/README.md`부터 읽으세요. 클라이언트 저장소 `omnime-ios`와
+같은 구조(`AGENTS.md` + `.agent/` + `.claude/rules/` + `.claude/hooks/`)를 공유합니다.
 
 ```bash
-scripts/check-architecture.sh    # dependency rule + config layout check
-./gradlew spotlessApply          # formatting, before every commit
+scripts/check-architecture.sh    # 의존 규칙 + 설정 레이아웃 검사
+./gradlew spotlessApply          # 커밋 전 포맷
 ```
 
 ## AI fallback policy
