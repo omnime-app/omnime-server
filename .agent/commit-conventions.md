@@ -1,7 +1,5 @@
 # Commit Conventions
 
-`omnime-ios`와 동일한 규약이다. 한쪽을 바꾸면 다른 쪽도 맞춘다.
-
 ## 커밋 메시지
 
 Conventional Commits, 제목은 한국어 명령형.

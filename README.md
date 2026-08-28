@@ -37,8 +37,7 @@ domain:* -X-> infrastructure:*
 - 사람용: 이 파일과 아래 구조 설명
 - AI coding agent용: [`AGENTS.md`](AGENTS.md) → [`.agent/README.md`](.agent/README.md)
 
-AI coding agent를 사용할 경우 `.agent/README.md`부터 읽으세요. 클라이언트 저장소 `omnime-ios`와
-같은 구조(`AGENTS.md` + `.agent/` + `.claude/rules/` + `.claude/hooks/`)를 공유합니다.
+AI coding agent를 사용할 경우 `.agent/README.md`부터 읽으세요.
 
 ```bash
 scripts/check-architecture.sh    # 의존 규칙 + 설정 레이아웃 검사
