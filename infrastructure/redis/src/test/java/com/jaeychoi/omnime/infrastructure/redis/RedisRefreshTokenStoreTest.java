@@ -110,6 +110,20 @@ class RedisRefreshTokenStoreTest {
         assertThat(store.find(other.value())).as("다른 계열은 살아 있어야 한다").isPresent();
     }
 
+    @Test
+    void revokingAllForAUserDeletesEveryFamilyTheyHaveButLeavesOtherUsersAlone() {
+        UUID userId = UUID.randomUUID();
+        RefreshToken firstFamily = store.issue(userId, UUID.randomUUID());
+        RefreshToken secondFamily = store.issue(userId, UUID.randomUUID());
+        RefreshToken otherUser = store.issue(UUID.randomUUID(), UUID.randomUUID());
+
+        store.revokeAllForUser(userId);
+
+        assertThat(store.find(firstFamily.value())).as("사용자의 첫 번째 계열은 폐기돼야 한다").isEmpty();
+        assertThat(store.find(secondFamily.value())).as("사용자의 두 번째 계열도 폐기돼야 한다").isEmpty();
+        assertThat(store.find(otherUser.value())).as("다른 사용자의 계열은 살아 있어야 한다").isPresent();
+    }
+
     private static Boolean get(Future<Boolean> future) {
         try {
             return future.get();

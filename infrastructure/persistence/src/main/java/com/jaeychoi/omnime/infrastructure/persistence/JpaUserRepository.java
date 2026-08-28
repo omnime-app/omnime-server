@@ -61,4 +61,16 @@ final class JpaUserRepository implements UserRepository {
     public User save(User user) {
         return users.saveAndFlush(UserEntity.from(user)).toDomain();
     }
+
+    /**
+     * users 행 하나만 지운다. social_identities/schedules/assets/interpretations는 V4 마이그레이션의
+     * {@code ON DELETE CASCADE}가 지운다. 이 모듈은 그중 social_identities만 엔티티로 알고 있고
+     * schedules/assets/interpretations는 아직 영속화 코드조차 없어서, 애플리케이션이 테이블을 하나씩
+     * 나열해 지우는 방식은 여기서 성립하지 않는다.
+     */
+    @Override
+    public void deleteById(UUID userId) {
+        transactionTemplate.executeWithoutResult(
+                status -> users.findById(userId).ifPresent(users::delete));
+    }
 }

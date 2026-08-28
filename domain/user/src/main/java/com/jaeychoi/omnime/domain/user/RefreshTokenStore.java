@@ -23,4 +23,12 @@ public interface RefreshTokenStore {
 
     /** 한 계열을 통째로 폐기한다. 재사용이 감지됐을 때 쓴다. */
     void revokeFamily(UUID familyId);
+
+    /**
+     * 그 사용자가 발급받은 모든 계열을 폐기한다. 회원 탈퇴처럼 사용자 전체를 로그아웃시켜야 할 때 쓴다.
+     *
+     * <p>{@code revokeFamily}는 계열 하나만 알아서, 한 사용자가 여러 기기에서 로그인해 여러 계열을
+     * 갖고 있으면 전부 지울 수 없다. 이 메서드는 그 사용자가 가진 계열 전체를 폐기한다.
+     */
+    void revokeAllForUser(UUID userId);
 }

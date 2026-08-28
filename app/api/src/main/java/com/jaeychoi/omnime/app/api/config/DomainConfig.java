@@ -17,6 +17,7 @@ import com.jaeychoi.omnime.domain.user.SocialIdTokenVerifier;
 import com.jaeychoi.omnime.domain.user.TokenIssuer;
 import com.jaeychoi.omnime.domain.user.TokenPairIssuer;
 import com.jaeychoi.omnime.domain.user.UserRepository;
+import com.jaeychoi.omnime.domain.user.WithdrawUser;
 
 @Configuration
 public class DomainConfig {
@@ -62,5 +63,10 @@ public class DomainConfig {
     @Bean
     RefreshAccessToken refreshAccessToken(RefreshTokenStore refreshTokens, TokenPairIssuer tokenPairs) {
         return new RefreshAccessToken(refreshTokens, tokenPairs);
+    }
+
+    @Bean
+    WithdrawUser withdrawUser(UserRepository users, RefreshTokenStore refreshTokens) {
+        return new WithdrawUser(users, refreshTokens);
     }
 }

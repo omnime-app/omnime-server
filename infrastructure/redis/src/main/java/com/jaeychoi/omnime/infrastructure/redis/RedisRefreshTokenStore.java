@@ -22,15 +22,19 @@ import com.jaeychoi.omnime.domain.user.RefreshTokenStore;
  * <ul>
  *   <li>{@code refresh:{value}} → {@code userId:familyId:used} (TTL = 토큰 수명)
  *   <li>{@code refresh-family:{familyId}} → 그 계열이 발급한 토큰 값들의 SET
+ *   <li>{@code refresh-user:{userId}} → 그 사용자가 가진 계열 id들의 SET
  * </ul>
  *
  * <p>계열 SET이 있어야 재사용 감지 시 계열 전체를 지울 수 있다. 토큰 하나만 지우면 공격자가 이미
- * 받아 간 다른 회전본이 살아남는다.
+ * 받아 간 다른 회전본이 살아남는다. 사용자 SET이 있어야 회원 탈퇴처럼 한 사용자의 모든 계열(여러
+ * 기기에서의 로그인)을 한 번에 폐기할 수 있다 — familyId만으로는 그 계열이 누구 것인지 역으로
+ * 찾을 수 없다.
  */
 final class RedisRefreshTokenStore implements RefreshTokenStore {
 
     private static final String TOKEN_PREFIX = "refresh:";
     private static final String FAMILY_PREFIX = "refresh-family:";
+    private static final String USER_PREFIX = "refresh-user:";
     private static final int TOKEN_BYTES = 32;
 
     private final StringRedisTemplate redis;
@@ -53,6 +57,8 @@ final class RedisRefreshTokenStore implements RefreshTokenStore {
         redis.opsForValue().set(TOKEN_PREFIX + value, userId + ":" + familyId + ":false", ttl);
         redis.opsForSet().add(FAMILY_PREFIX + familyId, value);
         redis.expire(FAMILY_PREFIX + familyId, ttl);
+        redis.opsForSet().add(USER_PREFIX + userId, familyId.toString());
+        redis.expire(USER_PREFIX + userId, ttl);
 
         return new RefreshToken(value, familyId, clock.instant().plus(ttl));
     }
@@ -97,6 +103,16 @@ final class RedisRefreshTokenStore implements RefreshTokenStore {
             members.forEach(value -> redis.delete(TOKEN_PREFIX + value));
         }
         redis.delete(familyKey);
+    }
+
+    @Override
+    public void revokeAllForUser(UUID userId) {
+        String userKey = USER_PREFIX + userId;
+        Set<String> familyIds = redis.opsForSet().members(userKey);
+        if (familyIds != null) {
+            familyIds.forEach(familyId -> revokeFamily(UUID.fromString(familyId)));
+        }
+        redis.delete(userKey);
     }
 
     private static RefreshTokenRecord parse(String value, String stored) {

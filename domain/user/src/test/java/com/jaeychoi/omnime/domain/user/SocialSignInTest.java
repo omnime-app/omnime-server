@@ -113,6 +113,11 @@ class SocialSignInTest {
         public void revokeFamily(UUID familyId) {
             stored.values().removeIf(record -> record.familyId().equals(familyId));
         }
+
+        @Override
+        public void revokeAllForUser(UUID userId) {
+            stored.values().removeIf(record -> record.userId().equals(userId));
+        }
     }
 
     private static final class FakeSignupTokens implements SignupTokenService {
@@ -169,6 +174,12 @@ class SocialSignInTest {
         public User save(User user) {
             saved.put(user.id(), user);
             return user;
+        }
+
+        @Override
+        public void deleteById(UUID userId) {
+            saved.remove(userId);
+            identities.values().removeIf(identity -> identity.userId().equals(userId));
         }
     }
 }
