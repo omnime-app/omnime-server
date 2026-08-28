@@ -1,6 +1,9 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.Instant;
+import java.util.stream.Collectors;
+
+import jakarta.validation.ConstraintViolationException;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -40,6 +43,27 @@ public class ApiExceptionHandler {
         log.warn("Refresh token reuse detected; the session family was revoked");
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(ErrorResponse.of(HttpStatus.UNAUTHORIZED, e.getMessage()));
+    }
+
+    /**
+     * {@code @Validated} 가 붙은 컨트롤러의 쿼리 파라미터 검증 실패. 핸들러가 없으면 500이 된다.
+     *
+     * <p>Hibernate Validator의 기본 메시지는 요청 로케일을 타므로 그대로 내보내지 않고, 어긋난
+     * 파라미터 이름만 영어로 조립한다.
+     */
+    @ExceptionHandler(ConstraintViolationException.class)
+    ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException e) {
+        String invalid = e.getConstraintViolations().stream()
+                .map(violation -> lastNode(violation.getPropertyPath().toString()))
+                .distinct()
+                .collect(Collectors.joining(", "));
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(HttpStatus.BAD_REQUEST, "Invalid request parameter: " + invalid));
+    }
+
+    private static String lastNode(String propertyPath) {
+        int lastDot = propertyPath.lastIndexOf('.');
+        return lastDot < 0 ? propertyPath : propertyPath.substring(lastDot + 1);
     }
 
     @ExceptionHandler(UserNotFoundException.class)
