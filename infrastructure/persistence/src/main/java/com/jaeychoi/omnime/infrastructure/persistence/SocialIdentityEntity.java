@@ -30,20 +30,24 @@ class SocialIdentityEntity {
     @Column(nullable = false)
     private String subject;
 
+    private String email;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
     protected SocialIdentityEntity() {}
 
-    private SocialIdentityEntity(UUID id, UUID userId, SocialProvider provider, String subject) {
+    private SocialIdentityEntity(UUID id, UUID userId, SocialProvider provider, String subject, String email) {
         this.id = id;
         this.userId = userId;
         this.provider = provider;
         this.subject = subject;
+        this.email = email;
     }
 
     static SocialIdentityEntity from(SocialIdentity identity) {
-        return new SocialIdentityEntity(identity.id(), identity.userId(), identity.provider(), identity.subject());
+        return new SocialIdentityEntity(
+                identity.id(), identity.userId(), identity.provider(), identity.subject(), identity.email());
     }
 
     UUID userId() {
