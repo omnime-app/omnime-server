@@ -27,6 +27,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
+import com.jaeychoi.omnime.domain.user.NicknameGenerator;
 import com.jaeychoi.omnime.domain.user.SignupTokenService;
 import com.jaeychoi.omnime.domain.user.TokenIssuer;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
@@ -125,6 +126,11 @@ public class SecurityConfiguration {
                 properties.issuer(),
                 properties.signupTokenTtl(),
                 Clock.systemUTC());
+    }
+
+    @Bean
+    NicknameGenerator nicknameGenerator() {
+        return new SecureRandomNicknameGenerator(new SecureRandom());
     }
 
     @Bean

@@ -29,10 +29,11 @@ class SocialSignInTest {
     private final InMemoryRefreshTokens refreshTokens = new InMemoryRefreshTokens();
     private final TokenPairIssuer tokenPairs = new TokenPairIssuer(tokenIssuer, refreshTokens);
     private final FakeSignupTokens signupTokens = new FakeSignupTokens();
+    private final NicknameGenerator nicknames = () -> "generated-nickname";
 
     private final SignInWithSocialIdToken signIn =
             new SignInWithSocialIdToken(verifier, users, tokenPairs, signupTokens);
-    private final SignUpWithSignupToken signUp = new SignUpWithSignupToken(signupTokens, users, tokenPairs);
+    private final SignUpWithSignupToken signUp = new SignUpWithSignupToken(signupTokens, users, tokenPairs, nicknames);
 
     @Test
     void firstSignInAsksForSignupInsteadOfCreatingAnAccount() {
@@ -47,9 +48,9 @@ class SocialSignInTest {
         SignInResult.SignupRequired required =
                 (SignInResult.SignupRequired) signIn.signIn(SocialProvider.KAKAO, "valid");
 
-        SignInResult.SignedIn created = signUp.signUp(required.signupToken(), "재영", ZoneId.of("Asia/Seoul"));
+        SignInResult.SignedIn created = signUp.signUp(required.signupToken(), ZoneId.of("Asia/Seoul"));
 
-        assertThat(created.user().nickname()).isEqualTo("재영");
+        assertThat(created.user().nickname()).isEqualTo("generated-nickname");
         assertThat(created.tokens().accessToken().value())
                 .isEqualTo("access-for-" + created.user().id());
 
@@ -65,7 +66,7 @@ class SocialSignInTest {
         SignInResult.SignupRequired required =
                 (SignInResult.SignupRequired) signIn.signIn(SocialProvider.KAKAO, "valid");
 
-        signUp.signUp(required.signupToken(), "재영", ZoneId.of("Asia/Seoul"));
+        signUp.signUp(required.signupToken(), ZoneId.of("Asia/Seoul"));
 
         assertThat(users.identities).hasSize(1);
         SocialIdentity stored = users.identities.values().iterator().next();

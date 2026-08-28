@@ -7,7 +7,6 @@ import java.time.ZoneId;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -54,8 +53,7 @@ public class AuthController {
 
     @PostMapping("/sign-up")
     public ResponseEntity<TokenResponse> signUp(@Valid @RequestBody SignUpRequest request) {
-        SignInResult.SignedIn signedIn =
-                signUp.signUp(request.signupToken(), request.nickname(), ZoneId.of(request.timezone()));
+        SignInResult.SignedIn signedIn = signUp.signUp(request.signupToken(), ZoneId.of(request.timezone()));
 
         return ResponseEntity.status(HttpStatus.CREATED).body(TokenResponse.from(signedIn));
     }
@@ -76,8 +74,7 @@ public class AuthController {
 
     public record RefreshRequest(@NotBlank String refreshToken) {}
 
-    public record SignUpRequest(
-            @NotBlank String signupToken, @NotBlank @Size(max = 50) String nickname, @NotBlank String timezone) {}
+    public record SignUpRequest(@NotBlank String signupToken, @NotBlank String timezone) {}
 
     public record TokenResponse(String accessToken, String refreshToken, String tokenType, long expiresIn) {
 

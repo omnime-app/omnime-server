@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Configuration;
 import com.jaeychoi.omnime.domain.interpretation.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.user.GetUserProfile;
+import com.jaeychoi.omnime.domain.user.NicknameGenerator;
 import com.jaeychoi.omnime.domain.user.RefreshAccessToken;
 import com.jaeychoi.omnime.domain.user.RefreshTokenStore;
 import com.jaeychoi.omnime.domain.user.SignInWithSocialIdToken;
@@ -45,8 +46,11 @@ public class DomainConfig {
 
     @Bean
     SignUpWithSignupToken signUpWithSignupToken(
-            SignupTokenService signupTokens, UserRepository users, TokenPairIssuer tokenPairs) {
-        return new SignUpWithSignupToken(signupTokens, users, tokenPairs);
+            SignupTokenService signupTokens,
+            UserRepository users,
+            TokenPairIssuer tokenPairs,
+            NicknameGenerator nicknames) {
+        return new SignUpWithSignupToken(signupTokens, users, tokenPairs, nicknames);
     }
 
     @Bean
