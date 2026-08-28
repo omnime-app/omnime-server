@@ -5,6 +5,9 @@ import org.springframework.context.annotation.Configuration;
 
 import com.jaeychoi.omnime.domain.interpretation.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
+import com.jaeychoi.omnime.domain.policy.ListPolicyVersions;
+import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.user.ChangeNickname;
 import com.jaeychoi.omnime.domain.user.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.NicknameGenerator;
@@ -35,6 +38,16 @@ public class DomainConfig {
     @Bean
     ChangeNickname changeNickname(UserRepository users) {
         return new ChangeNickname(users);
+    }
+
+    @Bean
+    GetCurrentPolicy getCurrentPolicy(PolicyRepository policies) {
+        return new GetCurrentPolicy(policies);
+    }
+
+    @Bean
+    ListPolicyVersions listPolicyVersions(PolicyRepository policies) {
+        return new ListPolicyVersions(policies);
     }
 
     @Bean

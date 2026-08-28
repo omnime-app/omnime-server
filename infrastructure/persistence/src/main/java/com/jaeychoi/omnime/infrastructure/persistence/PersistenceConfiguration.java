@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.user.UserRepository;
 
 /**
@@ -24,5 +25,10 @@ public class PersistenceConfiguration {
             SocialIdentityJpaRepository identities,
             PlatformTransactionManager transactionManager) {
         return new JpaUserRepository(users, identities, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    PolicyRepository policyRepository(PolicyJpaRepository policies) {
+        return new JpaPolicyRepository(policies);
     }
 }
