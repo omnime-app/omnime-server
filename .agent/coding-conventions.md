@@ -13,3 +13,19 @@
 - 프롬프트 원문·모델 응답·사용자 입력·자격 증명을 로그에 남기지 않는다.
 - 유틸 클래스를 만들지 않는다. 동작은 데이터를 가진 타입에 둔다.
 - 빈 모듈을 미리 만들지 않는다. 실제 역할이 생길 때 추가한다.
+
+## 네이밍 (실제 코드 기준)
+
+| 대상 | 규칙 | 예시 |
+|---|---|---|
+| 포트 | 역할 명사, `I` 접두사 없음 | `AiGateway`, `ScheduleRepository` |
+| 포트 구현 | `<특성><포트명>`, package-private `final` | `FallbackAiGateway` |
+| 유스케이스 | `<대상><행위>Service` | `ScheduleInterpretationService` |
+| 인프라 설정 | `*Configuration` | `AiConfiguration` |
+| 앱 조립 | `*Config` | `DomainConfig` |
+| 설정 프로퍼티 | `*Properties` record | `AiProperties` |
+| 예외 | 처리 방식이 이름에 드러남 | `RetryableAiException` |
+| 도메인 모델 | `record` + 정적 팩터리 | `Schedule.create(...)` |
+
+약어를 쓰지 않는다(`req`, `svc`, `cfg`). `id`, `url`, `ai`는 예외다. boolean은 술어로 읽히게
+쓴다: `fallbackEnabled`.

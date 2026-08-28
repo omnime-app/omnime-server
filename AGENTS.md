@@ -14,7 +14,7 @@ API 계약을 확인할 일이 있으면 추측하지 말고 사용자에게 묻
 - `.agent/product.md` — 서버의 역할, 확정 일정과 AI 제안의 분리
 - `.agent/architecture.md` — 모듈 의존 방향, AI 가용성 전략, 멀티모달 경계
 - `.agent/domain-rules.md` — 폴백 정책 표, 해석 결과 계약
-- `.agent/coding-conventions.md` — 코딩 규칙 11개
+- `.agent/coding-conventions.md` — 코딩 규칙과 네이밍 표
 - `.agent/commit-conventions.md` — 커밋 / 브랜치 / PR 규칙
 - `.agent/harness.md` — 규칙을 어디서 강제하고 어떻게 개선하는지
 
@@ -49,22 +49,6 @@ domain:*  ──X──>  infrastructure:*     금지
 
 도메인 변경에 인프라가 필요해 보이면 **도메인에 포트를 추가**한다. 코드를 쓰기 전에 확인한다, 쓰고 나서가
 아니라. 이 저장소에서 가장 자주 놓치는 지점이다.
-
-## 네이밍 (실제 코드 기준)
-
-| 대상 | 규칙 | 예시 |
-|---|---|---|
-| 포트 | 역할 명사, `I` 접두사 없음 | `AiGateway`, `ScheduleRepository` |
-| 포트 구현 | `<특성><포트명>`, package-private `final` | `FallbackAiGateway` |
-| 유스케이스 | `<대상><행위>Service` | `ScheduleInterpretationService` |
-| 인프라 설정 | `*Configuration` | `AiConfiguration` |
-| 앱 조립 | `*Config` | `DomainConfig` |
-| 설정 프로퍼티 | `*Properties` record | `AiProperties` |
-| 예외 | 처리 방식이 이름에 드러남 | `RetryableAiException` |
-| 도메인 모델 | `record` + 정적 팩터리 | `Schedule.create(...)` |
-
-약어를 쓰지 않는다(`req`, `svc`, `cfg`). `id`, `url`, `ai`는 예외다. boolean은 술어로 읽히게
-쓴다: `fallbackEnabled`.
 
 ## 설정과 스키마
 
