@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 
 import com.jaeychoi.omnime.domain.interpretation.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.user.ChangeNickname;
 import com.jaeychoi.omnime.domain.user.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.NicknameGenerator;
 import com.jaeychoi.omnime.domain.user.RefreshAccessToken;
@@ -28,6 +29,11 @@ public class DomainConfig {
     @Bean
     GetUserProfile getUserProfile(UserRepository users) {
         return new GetUserProfile(users);
+    }
+
+    @Bean
+    ChangeNickname changeNickname(UserRepository users) {
+        return new ChangeNickname(users);
     }
 
     @Bean

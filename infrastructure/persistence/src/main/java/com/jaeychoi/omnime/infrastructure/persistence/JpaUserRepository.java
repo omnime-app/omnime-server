@@ -56,4 +56,9 @@ final class JpaUserRepository implements UserRepository {
             }
         });
     }
+
+    @Override
+    public User save(User user) {
+        return users.saveAndFlush(UserEntity.from(user)).toDomain();
+    }
 }

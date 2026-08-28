@@ -2,12 +2,19 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import java.util.UUID;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.domain.user.ChangeNickname;
 import com.jaeychoi.omnime.domain.user.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.User;
 
@@ -16,14 +23,23 @@ import com.jaeychoi.omnime.domain.user.User;
 public class MeController {
 
     private final GetUserProfile getUserProfile;
+    private final ChangeNickname changeNickname;
 
-    public MeController(GetUserProfile getUserProfile) {
+    public MeController(GetUserProfile getUserProfile, ChangeNickname changeNickname) {
         this.getUserProfile = getUserProfile;
+        this.changeNickname = changeNickname;
     }
 
     @GetMapping
     public MeResponse me(@AuthenticationPrincipal Jwt accessToken) {
         User user = getUserProfile.byId(userIdOf(accessToken));
+        return new MeResponse(user.id(), user.nickname(), user.timezone().getId());
+    }
+
+    @PatchMapping("/nickname")
+    public MeResponse changeNickname(
+            @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody ChangeNicknameRequest request) {
+        User user = changeNickname.changeNickname(userIdOf(accessToken), request.nickname());
         return new MeResponse(user.id(), user.nickname(), user.timezone().getId());
     }
 
@@ -42,4 +58,6 @@ public class MeController {
     }
 
     public record MeResponse(UUID id, String nickname, String timezone) {}
+
+    public record ChangeNicknameRequest(@NotBlank @Size(max = 50) String nickname) {}
 }

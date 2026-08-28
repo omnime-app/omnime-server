@@ -164,5 +164,11 @@ class SocialSignInTest {
             identities.put(identity.id(), identity);
             return user;
         }
+
+        @Override
+        public User save(User user) {
+            saved.put(user.id(), user);
+            return user;
+        }
     }
 }
