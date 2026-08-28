@@ -89,7 +89,8 @@ domain:*  ──X──>  infrastructure:*     금지
 
 - 구현된 엔드포인트는 `POST /v1/schedule-interpretations` 하나다. 나머지는 골격이다.
 - 인증은 stateless JWT다. 세션을 쓰지 않으므로 `SessionCreationPolicy.STATELESS`를 되돌리지 않는다.
-  현재는 액세스 토큰 발급/검증까지만 있고, 소셜 로그인(OIDC id_token)과 리프레시 회전은 작업 중이다.
+  소셜 로그인(Google/Apple/Kakao id_token)과 Redis 리프레시 회전까지 구현돼 있다.
+- **예외 메시지는 영어로 쓴다.** 이 저장소의 예외는 클래스명·메시지·관련 로그를 전부 영어로 관리한다.
 - `infrastructure:storage`는 `README.java` 자리표시자뿐이고, `/v1/schedule-interpretations/**`는
   클라이언트가 토큰을 보내기 전까지 TODO와 함께 열려 있다. **의도된 로드맵 자리표시자**이므로
   같은 역할을 새로 만들지 말고 이것들을 채운다.

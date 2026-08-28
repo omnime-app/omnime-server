@@ -1,0 +1,26 @@
+package com.jaeychoi.omnime.domain.user;
+
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * 리프레시 토큰 저장소 포트.
+ *
+ * <p>토큰 값 생성은 저장소가 한다. 도메인은 난수를 만들지 않는다.
+ */
+public interface RefreshTokenStore {
+
+    RefreshToken issue(UUID userId, UUID familyId);
+
+    Optional<RefreshTokenRecord> find(String value);
+
+    /**
+     * 토큰을 사용됨으로 표시한다. 이미 사용된 토큰이면 {@code false}.
+     *
+     * <p>동시 요청에서도 한 쪽만 {@code true}를 받아야 한다. 구현은 원자적이어야 한다.
+     */
+    boolean markUsed(String value);
+
+    /** 한 계열을 통째로 폐기한다. 재사용이 감지됐을 때 쓴다. */
+    void revokeFamily(UUID familyId);
+}

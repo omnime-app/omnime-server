@@ -12,6 +12,7 @@
 
 핵심 원칙:
 - Spring Boot 3.5 / Java 21 / Gradle 멀티모듈.
+- 예외는 클래스명·메시지·로그를 전부 영어로 쓴다.
 - Ports & Adapters 의존 방향을 지킨다. `domain`은 `infrastructure`를 절대 알지 못한다.
 - `app:api`가 유일한 composition root다.
 - 도메인은 provider DTO가 아니라 `AiRequest` 계약만 본다. 새 모달리티는 그 계약을 확장한다.

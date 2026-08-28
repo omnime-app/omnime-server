@@ -22,6 +22,7 @@ include(
         'domain:asset',
         'infrastructure:persistence',
         'infrastructure:ai',
+        'infrastructure:redis',
         'infrastructure:storage',
         'infrastructure:security',
         'support:common',

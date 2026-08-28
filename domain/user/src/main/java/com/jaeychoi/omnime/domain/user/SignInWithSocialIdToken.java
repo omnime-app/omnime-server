@@ -5,17 +5,17 @@ public class SignInWithSocialIdToken {
 
     private final SocialIdTokenVerifier verifier;
     private final UserRepository users;
-    private final TokenIssuer tokenIssuer;
+    private final TokenPairIssuer tokenPairs;
     private final SignupTokenService signupTokens;
 
     public SignInWithSocialIdToken(
             SocialIdTokenVerifier verifier,
             UserRepository users,
-            TokenIssuer tokenIssuer,
+            TokenPairIssuer tokenPairs,
             SignupTokenService signupTokens) {
         this.verifier = verifier;
         this.users = users;
-        this.tokenIssuer = tokenIssuer;
+        this.tokenPairs = tokenPairs;
         this.signupTokens = signupTokens;
     }
 
@@ -23,7 +23,7 @@ public class SignInWithSocialIdToken {
         VerifiedIdentity identity = verifier.verify(provider, idToken);
 
         return users.findBySocial(provider, identity.subject())
-                .<SignInResult>map(user -> new SignInResult.SignedIn(user, tokenIssuer.issueAccessToken(user.id())))
+                .<SignInResult>map(user -> new SignInResult.SignedIn(user, tokenPairs.issueNewSession(user.id())))
                 .orElseGet(() -> new SignInResult.SignupRequired(signupTokens.issue(identity), identity));
     }
 }

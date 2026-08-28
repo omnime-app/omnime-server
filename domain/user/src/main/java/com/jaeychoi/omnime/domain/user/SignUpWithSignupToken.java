@@ -13,12 +13,12 @@ public class SignUpWithSignupToken {
 
     private final SignupTokenService signupTokens;
     private final UserRepository users;
-    private final TokenIssuer tokenIssuer;
+    private final TokenPairIssuer tokenPairs;
 
-    public SignUpWithSignupToken(SignupTokenService signupTokens, UserRepository users, TokenIssuer tokenIssuer) {
+    public SignUpWithSignupToken(SignupTokenService signupTokens, UserRepository users, TokenPairIssuer tokenPairs) {
         this.signupTokens = signupTokens;
         this.users = users;
-        this.tokenIssuer = tokenIssuer;
+        this.tokenPairs = tokenPairs;
     }
 
     public SignInResult.SignedIn signUp(String signupToken, String nickname, ZoneId timezone) {
@@ -27,6 +27,6 @@ public class SignUpWithSignupToken {
         User user = User.create(nickname, timezone);
         User registered = users.register(user, SocialIdentity.of(user.id(), identity));
 
-        return new SignInResult.SignedIn(registered, tokenIssuer.issueAccessToken(registered.id()));
+        return new SignInResult.SignedIn(registered, tokenPairs.issueNewSession(registered.id()));
     }
 }

@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.domain.user.IssuedTokens;
+import com.jaeychoi.omnime.domain.user.RefreshAccessToken;
 import com.jaeychoi.omnime.domain.user.SignInResult;
 import com.jaeychoi.omnime.domain.user.SignInWithSocialIdToken;
 import com.jaeychoi.omnime.domain.user.SignUpWithSignupToken;
@@ -29,10 +31,13 @@ public class AuthController {
 
     private final SignInWithSocialIdToken signIn;
     private final SignUpWithSignupToken signUp;
+    private final RefreshAccessToken refreshTokens;
 
-    public AuthController(SignInWithSocialIdToken signIn, SignUpWithSignupToken signUp) {
+    public AuthController(
+            SignInWithSocialIdToken signIn, SignUpWithSignupToken signUp, RefreshAccessToken refreshTokens) {
         this.signIn = signIn;
         this.signUp = signUp;
+        this.refreshTokens = refreshTokens;
     }
 
     /** 기존 회원이면 200과 토큰, 계정이 없으면 202와 가입 토큰. */
@@ -55,18 +60,37 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(TokenResponse.from(signedIn));
     }
 
+    /** 리프레시 토큰을 회전시킨다. 이미 쓰인 토큰이 오면 그 세션 전체가 폐기된다. */
+    @PostMapping("/refresh")
+    public ResponseEntity<TokenResponse> refresh(@Valid @RequestBody RefreshRequest request) {
+        return ResponseEntity.ok(TokenResponse.from(refreshTokens.refresh(request.refreshToken())));
+    }
+
+    @PostMapping("/sign-out")
+    public ResponseEntity<Void> signOut(@Valid @RequestBody RefreshRequest request) {
+        refreshTokens.signOut(request.refreshToken());
+        return ResponseEntity.noContent().build();
+    }
+
     public record SignInRequest(@NotNull SocialProvider provider, @NotBlank String idToken) {}
+
+    public record RefreshRequest(@NotBlank String refreshToken) {}
 
     public record SignUpRequest(
             @NotBlank String signupToken, @NotBlank @Size(max = 50) String nickname, @NotBlank String timezone) {}
 
-    public record TokenResponse(String accessToken, String tokenType, long expiresIn) {
+    public record TokenResponse(String accessToken, String refreshToken, String tokenType, long expiresIn) {
 
         static TokenResponse from(SignInResult.SignedIn signedIn) {
+            return from(signedIn.tokens());
+        }
+
+        static TokenResponse from(IssuedTokens tokens) {
             long expiresIn = Duration.between(
-                            Instant.now(), signedIn.accessToken().expiresAt())
+                            Instant.now(), tokens.accessToken().expiresAt())
                     .toSeconds();
-            return new TokenResponse(signedIn.accessToken().value(), TOKEN_TYPE, expiresIn);
+            return new TokenResponse(
+                    tokens.accessToken().value(), tokens.refreshToken().value(), TOKEN_TYPE, expiresIn);
         }
     }
 

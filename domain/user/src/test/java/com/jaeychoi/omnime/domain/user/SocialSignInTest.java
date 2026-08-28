@@ -26,11 +26,13 @@ class SocialSignInTest {
     };
     private final TokenIssuer tokenIssuer =
             userId -> new AccessToken("access-for-" + userId, Instant.parse("2026-01-01T00:30:00Z"));
+    private final InMemoryRefreshTokens refreshTokens = new InMemoryRefreshTokens();
+    private final TokenPairIssuer tokenPairs = new TokenPairIssuer(tokenIssuer, refreshTokens);
     private final FakeSignupTokens signupTokens = new FakeSignupTokens();
 
     private final SignInWithSocialIdToken signIn =
-            new SignInWithSocialIdToken(verifier, users, tokenIssuer, signupTokens);
-    private final SignUpWithSignupToken signUp = new SignUpWithSignupToken(signupTokens, users, tokenIssuer);
+            new SignInWithSocialIdToken(verifier, users, tokenPairs, signupTokens);
+    private final SignUpWithSignupToken signUp = new SignUpWithSignupToken(signupTokens, users, tokenPairs);
 
     @Test
     void firstSignInAsksForSignupInsteadOfCreatingAnAccount() {
@@ -48,7 +50,7 @@ class SocialSignInTest {
         SignInResult.SignedIn created = signUp.signUp(required.signupToken(), "재영", ZoneId.of("Asia/Seoul"));
 
         assertThat(created.user().nickname()).isEqualTo("재영");
-        assertThat(created.accessToken().value())
+        assertThat(created.tokens().accessToken().value())
                 .isEqualTo("access-for-" + created.user().id());
 
         SignInResult second = signIn.signIn(SocialProvider.KAKAO, "valid");
@@ -77,6 +79,39 @@ class SocialSignInTest {
                 .isInstanceOf(InvalidSocialIdTokenException.class);
 
         assertThat(users.saved).isEmpty();
+    }
+
+    static final class InMemoryRefreshTokens implements RefreshTokenStore {
+
+        private final Map<String, RefreshTokenRecord> stored = new HashMap<>();
+        private int sequence;
+
+        @Override
+        public RefreshToken issue(UUID userId, UUID familyId) {
+            String value = "refresh-" + (++sequence);
+            stored.put(value, new RefreshTokenRecord(value, userId, familyId, false));
+            return new RefreshToken(value, familyId, Instant.parse("2026-01-15T00:00:00Z"));
+        }
+
+        @Override
+        public Optional<RefreshTokenRecord> find(String value) {
+            return Optional.ofNullable(stored.get(value));
+        }
+
+        @Override
+        public boolean markUsed(String value) {
+            RefreshTokenRecord record = stored.get(value);
+            if (record == null || record.used()) {
+                return false;
+            }
+            stored.put(value, new RefreshTokenRecord(value, record.userId(), record.familyId(), true));
+            return true;
+        }
+
+        @Override
+        public void revokeFamily(UUID familyId) {
+            stored.values().removeIf(record -> record.familyId().equals(familyId));
+        }
     }
 
     private static final class FakeSignupTokens implements SignupTokenService {

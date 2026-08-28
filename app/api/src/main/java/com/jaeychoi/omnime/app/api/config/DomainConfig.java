@@ -5,11 +5,14 @@ import org.springframework.context.annotation.Configuration;
 
 import com.jaeychoi.omnime.domain.interpretation.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.user.RefreshAccessToken;
+import com.jaeychoi.omnime.domain.user.RefreshTokenStore;
 import com.jaeychoi.omnime.domain.user.SignInWithSocialIdToken;
 import com.jaeychoi.omnime.domain.user.SignUpWithSignupToken;
 import com.jaeychoi.omnime.domain.user.SignupTokenService;
 import com.jaeychoi.omnime.domain.user.SocialIdTokenVerifier;
 import com.jaeychoi.omnime.domain.user.TokenIssuer;
+import com.jaeychoi.omnime.domain.user.TokenPairIssuer;
 import com.jaeychoi.omnime.domain.user.UserRepository;
 
 @Configuration
@@ -21,17 +24,27 @@ public class DomainConfig {
     }
 
     @Bean
+    TokenPairIssuer tokenPairIssuer(TokenIssuer tokenIssuer, RefreshTokenStore refreshTokens) {
+        return new TokenPairIssuer(tokenIssuer, refreshTokens);
+    }
+
+    @Bean
     SignInWithSocialIdToken signInWithSocialIdToken(
             SocialIdTokenVerifier verifier,
             UserRepository users,
-            TokenIssuer tokenIssuer,
+            TokenPairIssuer tokenPairs,
             SignupTokenService signupTokens) {
-        return new SignInWithSocialIdToken(verifier, users, tokenIssuer, signupTokens);
+        return new SignInWithSocialIdToken(verifier, users, tokenPairs, signupTokens);
     }
 
     @Bean
     SignUpWithSignupToken signUpWithSignupToken(
-            SignupTokenService signupTokens, UserRepository users, TokenIssuer tokenIssuer) {
-        return new SignUpWithSignupToken(signupTokens, users, tokenIssuer);
+            SignupTokenService signupTokens, UserRepository users, TokenPairIssuer tokenPairs) {
+        return new SignUpWithSignupToken(signupTokens, users, tokenPairs);
+    }
+
+    @Bean
+    RefreshAccessToken refreshAccessToken(RefreshTokenStore refreshTokens, TokenPairIssuer tokenPairs) {
+        return new RefreshAccessToken(refreshTokens, tokenPairs);
     }
 }

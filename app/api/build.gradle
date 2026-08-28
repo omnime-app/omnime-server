@@ -10,6 +10,7 @@ dependencies {
 
     implementation project(':infrastructure:persistence')
     implementation project(':infrastructure:ai')
+    implementation project(':infrastructure:redis')
     implementation project(':infrastructure:storage')
     implementation project(':infrastructure:security')
     implementation project(':support:common')
