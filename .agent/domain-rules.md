@@ -31,8 +31,18 @@
 - 확정 일정(`Schedule`)과 AI 제안(`ScheduleDraft`)을 한 모델로 합치지 않는다.
 - 자동 확정 여부는 서버 정책이 아니라 클라이언트 정책이다. 서버는 confidence를 정직하게 내려보낸다.
 
+## 인증
+
+stateless JWT다. 앱 클라이언트라 세션을 쓸 수 없다.
+
+- 액세스 토큰은 HS256, 기본 TTL 30분. `iss`는 평문 `omnime`(StringOrURI)이다.
+- `security.jwt.secret`이 비어 있으면 기동 시 임시 키를 만들고 경고한다. 개발 편의용이며
+  운영에서는 `JWT_SECRET`을 반드시 설정한다.
+- 에러/비동기 디스패치는 `permitAll`이다. 이걸 빼면 permitAll 엔드포인트의 5xx가 빈 401로 둔갑한다.
+
+소셜 로그인(Google/Apple/Kakao/Naver id_token 검증)과 리프레시 토큰 회전은 작업 중이다.
+
 ## 아직 없는 것
 
-인증/인가(Apple Sign In, JWT), S3 presigned upload, pgvector, Redis, Kafka, 별도 AI worker.
-시큐리티 체인이 `/v1/schedule-interpretations/**`를 TODO와 함께 열어 두고 있다.
+S3 presigned upload, pgvector, Kafka, 별도 AI worker.
 필요한 유스케이스가 생기기 전에 미리 만들지 않는다.

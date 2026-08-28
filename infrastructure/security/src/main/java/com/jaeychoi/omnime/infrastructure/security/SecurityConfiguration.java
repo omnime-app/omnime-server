@@ -1,24 +1,91 @@
 package com.jaeychoi.omnime.infrastructure.security;
 
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.time.Clock;
+
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+
+import jakarta.servlet.DispatcherType;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
+import com.jaeychoi.omnime.domain.user.TokenIssuer;
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
+
 @Configuration
+@EnableConfigurationProperties(JwtProperties.class)
 public class SecurityConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfiguration.class);
+    private static final int MIN_SECRET_BYTES = 32;
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http.csrf(csrf -> csrf.disable())
-                .authorizeHttpRequests(auth -> auth.requestMatchers("/actuator/health")
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        // 에러/비동기 디스패치까지 인증을 요구하면 permitAll 엔드포인트의 5xx가 빈 401로 둔갑한다.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC)
+                        .permitAll()
+                        .requestMatchers("/actuator/health")
+                        .permitAll()
+                        .requestMatchers("/v1/auth/**")
                         .permitAll()
                         .requestMatchers("/v1/schedule-interpretations/**")
-                        .permitAll() // TODO auth 연결 후 authenticated()
+                        .permitAll() // TODO 클라이언트가 액세스 토큰을 보내기 시작하면 authenticated()
                         .anyRequest()
                         .authenticated())
-                .httpBasic(Customizer.withDefaults())
+                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
                 .build();
+    }
+
+    @Bean
+    SecretKey jwtSecretKey(JwtProperties properties) {
+        String secret = properties.secret();
+        if (secret == null || secret.isBlank()) {
+            log.warn("security.jwt.secret이 비어 있어 임시 키를 생성했다. "
+                    + "재시작하면 발급된 토큰이 모두 무효가 된다. 운영에서는 JWT_SECRET을 반드시 설정할 것.");
+            byte[] generated = new byte[MIN_SECRET_BYTES];
+            new SecureRandom().nextBytes(generated);
+            return new SecretKeySpec(generated, "HmacSHA256");
+        }
+
+        byte[] key = secret.getBytes(StandardCharsets.UTF_8);
+        if (key.length < MIN_SECRET_BYTES) {
+            throw new IllegalStateException("security.jwt.secret은 HS256에 필요한 최소 " + MIN_SECRET_BYTES + "바이트보다 짧다");
+        }
+        return new SecretKeySpec(key, "HmacSHA256");
+    }
+
+    @Bean
+    JwtEncoder jwtEncoder(SecretKey jwtSecretKey) {
+        return new NimbusJwtEncoder(new ImmutableSecret<>(jwtSecretKey));
+    }
+
+    @Bean
+    JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
+        return NimbusJwtDecoder.withSecretKey(jwtSecretKey)
+                .macAlgorithm(MacAlgorithm.HS256)
+                .build();
+    }
+
+    @Bean
+    TokenIssuer tokenIssuer(JwtEncoder jwtEncoder, JwtProperties properties) {
+        return new JwtTokenIssuer(jwtEncoder, properties.issuer(), properties.accessTokenTtl(), Clock.systemUTC());
     }
 }
