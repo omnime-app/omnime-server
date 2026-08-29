@@ -33,6 +33,7 @@ import com.jaeychoi.omnime.domain.integration.IntegrationRoomRepository;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationRooms;
+import com.jaeychoi.omnime.domain.integration.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.StartIntegrationAuthorization;
@@ -382,6 +383,12 @@ public class DomainConfig {
             IntegrationRoomLookup roomLookup,
             RefreshIntegrationConnection refresh) {
         return new ListIntegrationRooms(connections, rooms, roomLookup, refresh);
+    }
+
+    @Bean
+    ListSelectedIntegrationRooms listSelectedIntegrationRooms(
+            IntegrationConnectionRepository connections, IntegrationRoomRepository rooms) {
+        return new ListSelectedIntegrationRooms(connections, rooms);
     }
 
     /** 선택 저장은 목록 조회 위에 선다. 이름과 소유권 확인이 두 곳에서 어긋나면 안 된다. */

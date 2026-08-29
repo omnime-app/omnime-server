@@ -54,6 +54,7 @@ import com.jaeychoi.omnime.domain.integration.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationRooms;
+import com.jaeychoi.omnime.domain.integration.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.StartIntegrationAuthorization;
@@ -96,6 +97,7 @@ class IntegrationControllerTest {
             refreshIntegrationConnection,
             new DisconnectIntegration(connections, oauth),
             listIntegrationRooms,
+            new ListSelectedIntegrationRooms(connections, rooms),
             new ReplaceIntegrationRooms(listIntegrationRooms, rooms));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
@@ -263,7 +265,7 @@ class IntegrationControllerTest {
         roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"), new IntegrationRoom("room-2", "잡담"));
         rooms.replaceAll(connectionId, List.of(new IntegrationRoom("room-2", "잡담")));
 
-        mockMvc.perform(get("/v1/integrations/" + connectionId + "/rooms"))
+        mockMvc.perform(get("/v1/integrations/" + connectionId + "/rooms/available"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].externalRoomId").value("room-1"))
                 .andExpect(jsonPath("$[0].name").value("Sprint 0"))
@@ -323,7 +325,8 @@ class IntegrationControllerTest {
         UUID connectionId = connect().id();
         roomLookup.failure = new IntegrationAccessTokenRejectedException("webex rejected the access token with 401");
 
-        mockMvc.perform(get("/v1/integrations/" + connectionId + "/rooms")).andExpect(status().isConflict());
+        mockMvc.perform(get("/v1/integrations/" + connectionId + "/rooms/available"))
+                .andExpect(status().isConflict());
 
         mockMvc.perform(get("/v1/integrations"))
                 .andExpect(jsonPath("$[0].status").value("NEEDS_RECONSENT"));
@@ -335,7 +338,8 @@ class IntegrationControllerTest {
         UUID connectionId = connect().id();
         roomLookup.failure = new IntegrationRoomsUnavailableException("webex room endpoint answered 503");
 
-        mockMvc.perform(get("/v1/integrations/" + connectionId + "/rooms")).andExpect(status().isBadGateway());
+        mockMvc.perform(get("/v1/integrations/" + connectionId + "/rooms/available"))
+                .andExpect(status().isBadGateway());
 
         mockMvc.perform(get("/v1/integrations"))
                 .andExpect(jsonPath("$[0].status").value("CONNECTED"));

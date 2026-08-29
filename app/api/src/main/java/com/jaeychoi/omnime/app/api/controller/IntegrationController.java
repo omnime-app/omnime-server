@@ -35,6 +35,7 @@ import com.jaeychoi.omnime.domain.integration.IntegrationRoomSelection;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationRooms;
+import com.jaeychoi.omnime.domain.integration.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.StartIntegrationAuthorization;
@@ -61,6 +62,7 @@ public class IntegrationController implements IntegrationApiSpec {
     private final RefreshIntegrationConnection refreshIntegrationConnection;
     private final DisconnectIntegration disconnectIntegration;
     private final ListIntegrationRooms listIntegrationRooms;
+    private final ListSelectedIntegrationRooms listSelectedIntegrationRooms;
     private final ReplaceIntegrationRooms replaceIntegrationRooms;
 
     @Override
@@ -156,9 +158,20 @@ public class IntegrationController implements IntegrationApiSpec {
         return ResponseEntity.noContent().build();
     }
 
+    /** 우리 테이블만 읽는다. 외부를 부르지 않으므로 화면이 곧바로 그려진다. */
     @Override
     @GetMapping("/{id}/rooms")
     public List<IntegrationRoomResponse> rooms(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        return listSelectedIntegrationRooms.list(userIdOf(accessToken), id).stream()
+                .map(IntegrationRoomResponse::from)
+                .toList();
+    }
+
+    /** 제공자에게 물어 전체를 가져온다. 외부 호출이라 느릴 수 있고, 고를 때만 부른다. */
+    @Override
+    @GetMapping("/{id}/rooms/available")
+    public List<IntegrationRoomResponse> availableRooms(
+            @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         return listIntegrationRooms.list(userIdOf(accessToken), id).stream()
                 .map(IntegrationRoomResponse::from)
                 .toList();

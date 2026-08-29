@@ -62,16 +62,17 @@ public interface IntegrationApiSpec {
     @ApiResponse(responseCode = "404", description = "없는 연동")
     ResponseEntity<Void> disconnect(Jwt accessToken, UUID id);
 
-    @Operation(
-            summary = "대화방 목록",
-            description = "연동한 계정이 참여 중인 방을 제공자에게 물어 돌려준다. 목록은 저장하지 않는다 —"
-                    + " 사용자가 방에 들어가고 나가는 것은 제공자 쪽에서 일어나므로 사본은 곧 낡는다."
-                    + " selected에 사용자가 고른 방인지 함께 실어, 클라이언트가 선택 상태를 따로 조회하지 않게 한다.")
+    @Operation(summary = "고른 대화방", description = "우리 저장소만 읽는다. 외부를 부르지 않으므로 빠르다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "404", description = "없는 연동")
+    List<IntegrationRoomResponse> rooms(Jwt accessToken, UUID id);
+
+    @Operation(summary = "연동 계정이 참여 중인 대화방 전체", description = "제공자에게 물어 온다. 외부 호출이라 느릴 수 있다. 이미 고른 방은 selected로 표시된다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "없는 연동")
     @ApiResponse(responseCode = "409", description = "제공자가 토큰을 거절했다. 다시 연결해야 한다")
-    @ApiResponse(responseCode = "502", description = "제공자가 목록을 주지 못했다. 연동 상태는 그대로다")
-    List<IntegrationRoomResponse> rooms(Jwt accessToken, UUID id);
+    @ApiResponse(responseCode = "502", description = "제공자와 통신하지 못했다")
+    List<IntegrationRoomResponse> availableRooms(Jwt accessToken, UUID id);
 
     @Operation(
             summary = "대화방 선택 저장",
