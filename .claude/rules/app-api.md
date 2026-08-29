@@ -11,6 +11,8 @@ paths:
 - 모든 빈 조립은 `config/DomainConfig.java`에서 한다. 컨트롤러나 새 설정 클래스에 `@Bean`을 흩뿌리지
   않는다.
 - 컨트롤러는 얇게 유지한다: 검증 → 유스케이스 호출 → 응답 매핑. 비즈니스 분기를 두지 않는다.
+- **OpenAPI 애너테이션은 컨트롤러에 붙이지 않는다.** `controller/spec/<이름>ApiSpec` 인터페이스에
+  모으고 컨트롤러가 그것을 구현한다. 구현체에 `io.swagger` import가 있으면 잘못된 것이다.
 - 요청/응답 DTO는 컨트롤러 안의 중첩 `record`다 (`InterpretationController.Request`). 두 번째
   호출자가 생길 때만 별도 파일로 승격한다.
 - 요청 본문은 `@Valid` + Jakarta 제약으로 검증한다.
