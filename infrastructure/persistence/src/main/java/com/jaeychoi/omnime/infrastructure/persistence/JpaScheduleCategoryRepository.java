@@ -60,14 +60,4 @@ final class JpaScheduleCategoryRepository implements ScheduleCategoryRepository 
     public void deleteById(UUID id) {
         categories.deleteById(id);
     }
-
-    /**
-     * {@code schedules.category_id} 컬럼이 아직 없어(다른 작업에서 추가 예정) 지금은 옮길 일정이 없다.
-     * 컬럼이 생기면 여기서 실제 UPDATE를 실행하고, {@link #deleteById(UUID)}와 함께 하나의
-     * {@code TransactionTemplate} 블록으로 묶는다({@code JpaScheduleRepository.save} 참고).
-     */
-    @Override
-    public void reassignSchedules(UUID categoryId, UUID reassignToCategoryId) {
-        // 의도적으로 비워둔다.
-    }
 }

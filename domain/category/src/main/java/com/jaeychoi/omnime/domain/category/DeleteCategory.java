@@ -10,8 +10,10 @@ public class DeleteCategory {
     private final ScheduleCategoryRepository categories;
 
     /**
-     * 사용자 생성 카테고리를 지운다. 그 카테고리를 쓰던 일정은 이 사용자의 {@code MEETING} 기본
-     * 카테고리로 옮긴 뒤 지운다.
+     * 사용자 생성 카테고리를 지운다. 그 카테고리를 쓰던 일정은 무카테고리가 된다
+     * ({@code schedules.category_id} 의 {@code ON DELETE SET NULL}).
+     *
+     * <p>다른 카테고리로 옮기지 않는다. 사용자가 지운 분류를 서버가 대신 골라주지 않는다.
      */
     public void delete(UUID userId, UUID categoryId) {
         ScheduleCategory category = categories
@@ -22,12 +24,6 @@ public class DeleteCategory {
             throw new BuiltInCategoryCannotBeDeletedException(categoryId);
         }
 
-        // 가입 시 항상 시드되고 지울 수 없으므로 이 사용자에게 없을 수 없다.
-        ScheduleCategory meeting = categories
-                .findByUserIdAndBuiltInKey(userId, BuiltInCategory.MEETING)
-                .orElseThrow(() -> new IllegalStateException("Meeting category missing for user: " + userId));
-
-        categories.reassignSchedules(category.id(), meeting.id());
         categories.deleteById(category.id());
     }
 }

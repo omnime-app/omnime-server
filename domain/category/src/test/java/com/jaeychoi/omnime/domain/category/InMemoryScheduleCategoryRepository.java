@@ -1,6 +1,5 @@
 package com.jaeychoi.omnime.domain.category;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -18,8 +17,6 @@ final class InMemoryScheduleCategoryRepository implements ScheduleCategoryReposi
     private final Map<UUID, ScheduleCategory> stored = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> insertionOrder = new ConcurrentHashMap<>();
     private final AtomicInteger sequence = new AtomicInteger();
-
-    final List<ReassignCall> reassignedCalls = new ArrayList<>();
 
     @Override
     public List<ScheduleCategory> findAllByUserId(UUID userId) {
@@ -68,11 +65,4 @@ final class InMemoryScheduleCategoryRepository implements ScheduleCategoryReposi
     public void deleteById(UUID id) {
         stored.remove(id);
     }
-
-    @Override
-    public void reassignSchedules(UUID categoryId, UUID reassignToCategoryId) {
-        reassignedCalls.add(new ReassignCall(categoryId, reassignToCategoryId));
-    }
-
-    record ReassignCall(UUID from, UUID to) {}
 }

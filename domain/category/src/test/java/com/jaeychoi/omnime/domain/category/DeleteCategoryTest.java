@@ -28,19 +28,17 @@ class DeleteCategoryTest {
     }
 
     @Test
-    void userCategoryIsDeletedAndItsSchedulesAreReassignedToMeeting() {
+    void userCategoryIsDeletedAndOtherCategoriesRemain() {
         UUID userId = UUID.randomUUID();
         seedDefaultCategories.seed(userId);
-        ScheduleCategory meeting = categories
-                .findByUserIdAndBuiltInKey(userId, BuiltInCategory.MEETING)
-                .orElseThrow();
         ScheduleCategory custom = createCategory.create(userId, new NewCategory("스터디", "teal"));
 
         deleteCategory.delete(userId, custom.id());
 
+        // 그 카테고리를 쓰던 일정은 무카테고리가 된다. 다른 카테고리로 옮기지 않으므로
+        // 여기서 확인할 것은 삭제뿐이고, 기본 카테고리는 그대로 남아야 한다.
         assertThat(categories.findByIdAndUserId(custom.id(), userId)).isEmpty();
-        assertThat(categories.reassignedCalls)
-                .containsExactly(new InMemoryScheduleCategoryRepository.ReassignCall(custom.id(), meeting.id()));
+        assertThat(categories.findAllByUserId(userId)).hasSize(4);
     }
 
     @Test
