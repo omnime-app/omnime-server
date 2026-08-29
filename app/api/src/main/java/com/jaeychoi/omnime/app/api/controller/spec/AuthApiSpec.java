@@ -5,13 +5,10 @@ import org.springframework.http.ResponseEntity;
 import com.jaeychoi.omnime.app.api.controller.AuthController;
 import com.jaeychoi.omnime.app.api.controller.AuthController.RefreshRequest;
 import com.jaeychoi.omnime.app.api.controller.AuthController.SignInRequest;
+import com.jaeychoi.omnime.app.api.controller.AuthController.SignInResponse;
 import com.jaeychoi.omnime.app.api.controller.AuthController.SignUpRequest;
-import com.jaeychoi.omnime.app.api.controller.AuthController.SignupRequiredResponse;
-import com.jaeychoi.omnime.app.api.controller.AuthController.TokenResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,17 +17,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @SecurityRequirements // 인증 없이 호출한다
 public interface AuthApiSpec {
 
-    @Operation(summary = "소셜 로그인", description = "기존 회원이면 토큰을, 계정이 없으면 가입 토큰을 돌려준다.")
-    @ApiResponse(
-            responseCode = "200",
-            description = "기존 회원 로그인",
-            content = @Content(schema = @Schema(implementation = TokenResponse.class)))
-    @ApiResponse(
-            responseCode = "202",
-            description = "계정 없음. 온보딩을 거쳐 sign-up 으로 돌아온다",
-            content = @Content(schema = @Schema(implementation = SignupRequiredResponse.class)))
+    @Operation(summary = "소셜 로그인", description = "기존 회원이면 토큰을, 계정이 없으면 가입 토큰을 돌려준다. 두 경우 모두 200이고 result 필드로 구분한다.")
+    @ApiResponse(responseCode = "200", description = "로그인 성공(SIGNED_IN) 또는 가입 필요(SIGNUP_REQUIRED)")
     @ApiResponse(responseCode = "401", description = "id_token 검증 실패")
-    ResponseEntity<?> signIn(SignInRequest request);
+    SignInResponse signIn(SignInRequest request);
 
     @Operation(summary = "회원가입", description = "가입 토큰과 프로필 정보로 계정을 만들고 토큰 쌍을 발급한다.")
     @ApiResponse(responseCode = "201", description = "가입 성공")

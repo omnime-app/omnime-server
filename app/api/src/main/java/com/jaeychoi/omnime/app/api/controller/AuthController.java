@@ -38,13 +38,13 @@ public class AuthController implements AuthApiSpec {
 
     @Override
     @PostMapping("/sign-in")
-    public ResponseEntity<?> signIn(@Valid @RequestBody SignInRequest request) {
+    public SignInResponse signIn(@Valid @RequestBody SignInRequest request) {
         SignInResult result = signIn.signIn(request.provider(), request.idToken());
 
         return switch (result) {
-            case SignInResult.SignedIn signedIn -> ResponseEntity.ok(TokenResponse.from(signedIn));
-            case SignInResult.SignupRequired signupRequired -> ResponseEntity.accepted()
-                    .body(new SignupRequiredResponse(signupRequired.signupToken()));
+            case SignInResult.SignedIn signedIn -> SignInResponse.signedIn(signedIn);
+            case SignInResult.SignupRequired signupRequired -> SignInResponse.signupRequired(
+                    signupRequired.signupToken());
         };
     }
 
@@ -90,6 +90,39 @@ public class AuthController implements AuthApiSpec {
         }
     }
 
-    /** 소셜 인증은 끝났지만 계정이 없다. 앱은 온보딩을 거쳐 sign-up으로 돌아온다. */
-    public record SignupRequiredResponse(String signupToken) {}
+    /**
+     * 로그인 응답. 기존 회원이면 토큰이, 계정이 없으면 가입 토큰이 채워지고 나머지는 {@code null}이다.
+     *
+     * <p>두 결과를 상태 코드가 아니라 {@code result} 필드로 구분한다. 앱 클라이언트는 2xx를 하나의
+     * 스키마로 디코딩하므로, 분기마다 응답 타입이 달라지면 디코딩 자체가 실패한다.
+     */
+    public record SignInResponse(
+            SignInResultType result,
+            String accessToken,
+            String refreshToken,
+            String tokenType,
+            Long expiresIn,
+            String signupToken) {
+
+        static SignInResponse signedIn(SignInResult.SignedIn signedIn) {
+            TokenResponse tokens = TokenResponse.from(signedIn);
+            return new SignInResponse(
+                    SignInResultType.SIGNED_IN,
+                    tokens.accessToken(),
+                    tokens.refreshToken(),
+                    tokens.tokenType(),
+                    tokens.expiresIn(),
+                    null);
+        }
+
+        /** 소셜 인증은 끝났지만 계정이 없다. 앱은 온보딩을 거쳐 sign-up으로 돌아온다. */
+        static SignInResponse signupRequired(String signupToken) {
+            return new SignInResponse(SignInResultType.SIGNUP_REQUIRED, null, null, null, null, signupToken);
+        }
+    }
+
+    public enum SignInResultType {
+        SIGNED_IN,
+        SIGNUP_REQUIRED
+    }
 }
