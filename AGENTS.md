@@ -28,7 +28,12 @@ docker compose up -d                                  # 영속성을 건드리�
 ./gradlew :infrastructure:ai:test --tests FallbackAiGatewayTest
 scripts/check-architecture.sh                         # 의존 규칙 + 설정 레이아웃
 scripts/check-docs.sh                                 # 에이전트 문서 100줄 제한
+scripts/export-openapi.sh                             # API 스펙 재생성 (엔드포인트를 바꾸면 실행)
 ```
+
+**API 스펙**: `api/API.md`(엔드포인트 요약, 먼저 읽는다)와 `api/openapi.json`(전체 스펙).
+둘 다 생성물이므로 손으로 고치지 않는다. 엔드포인트를 추가·변경했으면
+`scripts/export-openapi.sh`를 돌려 갱신한다.
 
 Spotless(palantir)가 `build`에 포함되어 있어 **포맷이 어긋나면 빌드가 깨진다.** 편집하면 hook이
 해당 모듈에 자동으로 `spotlessApply`를 건다.

@@ -22,6 +22,12 @@ import com.jaeychoi.omnime.domain.user.SignInWithSocialIdToken;
 import com.jaeychoi.omnime.domain.user.SignUpWithSignupToken;
 import com.jaeychoi.omnime.domain.user.SocialProvider;
 
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+
+@SecurityRequirements // 인증 없이 호출한다
 @RestController
 @RequestMapping("/v1/auth")
 public class AuthController {
@@ -40,6 +46,14 @@ public class AuthController {
     }
 
     /** 기존 회원이면 200과 토큰, 계정이 없으면 202와 가입 토큰. */
+    @ApiResponse(
+            responseCode = "200",
+            description = "기존 회원 로그인",
+            content = @Content(schema = @Schema(implementation = TokenResponse.class)))
+    @ApiResponse(
+            responseCode = "202",
+            description = "계정 없음. 온보딩을 거쳐 sign-up 으로 돌아온다",
+            content = @Content(schema = @Schema(implementation = SignupRequiredResponse.class)))
     @PostMapping("/sign-in")
     public ResponseEntity<?> signIn(@Valid @RequestBody SignInRequest request) {
         SignInResult result = signIn.signIn(request.provider(), request.idToken());

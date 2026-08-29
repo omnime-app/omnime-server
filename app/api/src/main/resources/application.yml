@@ -10,3 +10,4 @@ spring:
       - classpath:config/application-security.yml
       - classpath:config/application-social.yml
       - classpath:config/application-redis.yml
+      - classpath:config/application-openapi.yml

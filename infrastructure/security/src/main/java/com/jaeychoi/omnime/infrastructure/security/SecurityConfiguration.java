@@ -60,6 +60,9 @@ public class SecurityConfiguration {
                         // 점검 공지는 로그인하지 못하는 상황에서도 보여야 한다.
                         .requestMatchers("/v1/notices/**")
                         .permitAll()
+                        // API 스펙. 운영에서 닫으려면 springdoc.api-docs.enabled=false 로 끈다.
+                        .requestMatchers("/v3/api-docs/**")
+                        .permitAll()
                         .anyRequest()
                         .authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))

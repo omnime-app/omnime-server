@@ -21,8 +21,11 @@ import com.jaeychoi.omnime.domain.notice.NoticeSummary;
 import com.jaeychoi.omnime.domain.notice.PageRequest;
 import com.jaeychoi.omnime.domain.notice.PageResult;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+
 /** 인증 없이 열려 있다({@code SecurityConfiguration}의 {@code /v1/notices/**}). 점검 공지는 로그인 전에도 보여야 한다. */
 @Validated
+@SecurityRequirements // 인증 없이 호출한다
 @RestController
 @RequestMapping("/v1/notices")
 public class NoticeController {

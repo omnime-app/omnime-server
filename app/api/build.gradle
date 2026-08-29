@@ -24,6 +24,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    // Swagger UI(-ui)가 아니라 스펙만 내는 -api 를 쓴다. 에이전트가 읽는 건 JSON이지 HTML이 아니다.
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-api:2.8.13'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation project(':support:test')

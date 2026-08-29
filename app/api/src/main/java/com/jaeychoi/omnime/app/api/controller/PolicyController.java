@@ -15,6 +15,9 @@ import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicySummary;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+
+@SecurityRequirements // 인증 없이 호출한다
 @RestController
 @RequestMapping("/v1/policies")
 public class PolicyController {
