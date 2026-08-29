@@ -19,6 +19,9 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 /**
  * 제공자 공개키로 id_token 서명과 클레임을 검증한다.
  *
@@ -26,17 +29,12 @@ import com.nimbusds.jwt.SignedJWT;
  * 로테이션 갱신 정책을 우리가 소유하기 위해서고, JWK에 {@code alg}가 없어도 검증되어야 하기
  * 때문이다. 대신 헤더 알고리즘이 RS256인지를 여기서 명시적으로 강제한다.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class OidcIdTokenVerifier implements SocialIdTokenVerifier {
 
     private final JwkSetCache jwkSetCache;
     private final SocialProperties properties;
     private final Clock clock;
-
-    OidcIdTokenVerifier(JwkSetCache jwkSetCache, SocialProperties properties, Clock clock) {
-        this.jwkSetCache = jwkSetCache;
-        this.properties = properties;
-        this.clock = clock;
-    }
 
     @Override
     public VerifiedIdentity verify(SocialProvider provider, String idToken) {

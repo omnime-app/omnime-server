@@ -13,20 +13,15 @@ import com.jaeychoi.omnime.domain.user.AutomationSettings;
 import com.jaeychoi.omnime.domain.user.AutomationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.InputSourceKind;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaAutomationSettingsRepository implements AutomationSettingsRepository {
 
     private final AutomationSettingsJpaRepository automationSettings;
     private final AutomationSourceOverrideJpaRepository sourceOverrides;
     private final TransactionTemplate transactionTemplate;
-
-    JpaAutomationSettingsRepository(
-            AutomationSettingsJpaRepository automationSettings,
-            AutomationSourceOverrideJpaRepository sourceOverrides,
-            TransactionTemplate transactionTemplate) {
-        this.automationSettings = automationSettings;
-        this.sourceOverrides = sourceOverrides;
-        this.transactionTemplate = transactionTemplate;
-    }
 
     @Override
     public Optional<AutomationSettings> findByUserId(UUID userId) {

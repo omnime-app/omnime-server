@@ -6,13 +6,13 @@ import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaPolicyRepository implements PolicyRepository {
 
     private final PolicyJpaRepository policies;
-
-    JpaPolicyRepository(PolicyJpaRepository policies) {
-        this.policies = policies;
-    }
 
     @Override
     public List<Policy> findByType(PolicyType type) {

@@ -26,7 +26,9 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import lombok.RequiredArgsConstructor;
 
+@RequiredArgsConstructor
 @SecurityRequirements // 인증 없이 호출한다
 @RestController
 @RequestMapping("/v1/auth")
@@ -37,13 +39,6 @@ public class AuthController {
     private final SignInWithSocialIdToken signIn;
     private final SignUpWithSignupToken signUp;
     private final RefreshAccessToken refreshTokens;
-
-    public AuthController(
-            SignInWithSocialIdToken signIn, SignUpWithSignupToken signUp, RefreshAccessToken refreshTokens) {
-        this.signIn = signIn;
-        this.signUp = signUp;
-        this.refreshTokens = refreshTokens;
-    }
 
     /** 기존 회원이면 200과 토큰, 계정이 없으면 202와 가입 토큰. */
     @ApiResponse(

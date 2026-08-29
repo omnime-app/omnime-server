@@ -11,6 +11,8 @@ import org.springframework.cache.annotation.Cacheable;
 import com.jaeychoi.omnime.domain.user.SocialProvider;
 import com.nimbusds.jose.jwk.JWKSet;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -26,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
  * {@code refresh}가 {@code get}을 직접 부르지 않는 것은 자기호출이 프록시를 타지 않기 때문이다.
  */
 @Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class JwkSetCache {
 
     static final String CACHE_NAME = "socialJwkSets";
@@ -34,12 +37,6 @@ public class JwkSetCache {
     private final SocialProperties properties;
     private final Clock clock;
     private final Map<SocialProvider, Instant> lastForcedRefresh = new ConcurrentHashMap<>();
-
-    JwkSetCache(JwkSetFetcher fetcher, SocialProperties properties, Clock clock) {
-        this.fetcher = fetcher;
-        this.properties = properties;
-        this.clock = clock;
-    }
 
     @Cacheable(cacheNames = CACHE_NAME, key = "#provider")
     public JWKSet get(SocialProvider provider) {

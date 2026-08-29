@@ -9,13 +9,13 @@ import com.jaeychoi.omnime.domain.user.ConsentType;
 import com.jaeychoi.omnime.domain.user.UserConsent;
 import com.jaeychoi.omnime.domain.user.UserConsentRepository;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaUserConsentRepository implements UserConsentRepository {
 
     private final UserConsentJpaRepository userConsents;
-
-    JpaUserConsentRepository(UserConsentJpaRepository userConsents) {
-        this.userConsents = userConsents;
-    }
 
     @Override
     public List<UserConsent> saveAll(List<UserConsent> consents) {

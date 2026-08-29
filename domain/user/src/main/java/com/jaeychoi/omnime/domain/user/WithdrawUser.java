@@ -2,6 +2,8 @@ package com.jaeychoi.omnime.domain.user;
 
 import java.util.UUID;
 
+import lombok.RequiredArgsConstructor;
+
 /**
  * 회원 탈퇴. 계정과 그 계정이 로그인에 쓰던 모든 세션을 함께 지운다.
  *
@@ -9,15 +11,11 @@ import java.util.UUID;
  * 성공했는데 토큰 폐기가 실패하는 경우 이미 사라진 사용자로 계속 액세스 토큰을 재발급받을 수 있다.
  * 반대로 폐기만 성공하고 삭제가 실패하면 사용자는 다시 로그인해야 하지만 데이터가 새는 일은 없다.
  */
+@RequiredArgsConstructor
 public class WithdrawUser {
 
     private final UserRepository users;
     private final RefreshTokenStore refreshTokens;
-
-    public WithdrawUser(UserRepository users, RefreshTokenStore refreshTokens) {
-        this.users = users;
-        this.refreshTokens = refreshTokens;
-    }
 
     public void withdraw(UUID userId) {
         users.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));

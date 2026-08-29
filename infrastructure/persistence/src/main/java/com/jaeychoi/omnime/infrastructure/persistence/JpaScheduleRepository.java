@@ -15,20 +15,15 @@ import com.jaeychoi.omnime.domain.schedule.Schedule;
 import com.jaeychoi.omnime.domain.schedule.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaScheduleRepository implements ScheduleRepository {
 
     private final ScheduleJpaRepository schedules;
     private final ScheduleReminderJpaRepository reminders;
     private final TransactionTemplate transactionTemplate;
-
-    JpaScheduleRepository(
-            ScheduleJpaRepository schedules,
-            ScheduleReminderJpaRepository reminders,
-            TransactionTemplate transactionTemplate) {
-        this.schedules = schedules;
-        this.reminders = reminders;
-        this.transactionTemplate = transactionTemplate;
-    }
 
     @Override
     public Schedule save(Schedule schedule) {

@@ -3,20 +3,17 @@ package com.jaeychoi.omnime.infrastructure.ai;
 import com.jaeychoi.omnime.domain.interpretation.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.AiRequest;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class FallbackAiGateway implements AiGateway {
 
     private final AiGateway primary;
     private final AiGateway fallback;
     private final boolean fallbackEnabled;
-
-    FallbackAiGateway(AiGateway primary, AiGateway fallback, boolean fallbackEnabled) {
-        this.primary = primary;
-        this.fallback = fallback;
-        this.fallbackEnabled = fallbackEnabled;
-    }
 
     @Override
     public String generate(AiRequest request) {

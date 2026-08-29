@@ -15,15 +15,14 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleInterpretationService;
 
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/schedule-interpretations")
 public class InterpretationController {
 
     private final ScheduleInterpretationService service;
-
-    public InterpretationController(ScheduleInterpretationService service) {
-        this.service = service;
-    }
 
     @PostMapping
     public ResponseEntity<ScheduleDraft> interpret(@Valid @RequestBody Request request) {

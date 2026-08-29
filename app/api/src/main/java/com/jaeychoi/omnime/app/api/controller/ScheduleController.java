@@ -37,6 +37,9 @@ import com.jaeychoi.omnime.domain.schedule.Schedule;
 import com.jaeychoi.omnime.domain.schedule.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.UpdateSchedule;
 
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
 @Validated
 @RestController
 @RequestMapping("/v1/schedules")
@@ -50,21 +53,6 @@ public class ScheduleController {
     private final ListSchedulesInRange listSchedulesInRange;
     private final UpdateSchedule updateSchedule;
     private final DeleteSchedule deleteSchedule;
-
-    public ScheduleController(
-            CreateSchedule createSchedule,
-            GetSchedule getSchedule,
-            ListSchedules listSchedules,
-            ListSchedulesInRange listSchedulesInRange,
-            UpdateSchedule updateSchedule,
-            DeleteSchedule deleteSchedule) {
-        this.createSchedule = createSchedule;
-        this.getSchedule = getSchedule;
-        this.listSchedules = listSchedules;
-        this.listSchedulesInRange = listSchedulesInRange;
-        this.updateSchedule = updateSchedule;
-        this.deleteSchedule = deleteSchedule;
-    }
 
     @PostMapping
     public ResponseEntity<ScheduleResponse> create(

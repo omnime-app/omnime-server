@@ -7,6 +7,8 @@ import java.time.Duration;
 import com.jaeychoi.omnime.domain.asset.AssetStorage;
 import com.jaeychoi.omnime.domain.asset.PresignedUpload;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
@@ -19,15 +21,11 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
  * 크기의 본문으로 PUT하면 서명이 맞지 않아 S3가 요청을 거부한다 — presigned 조건으로 최대 크기를
  * 강제하는 실질적인 수단이다.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class S3AssetStorage implements AssetStorage {
 
     private final S3Presigner presigner;
     private final StorageProperties properties;
-
-    S3AssetStorage(S3Presigner presigner, StorageProperties properties) {
-        this.presigner = presigner;
-        this.properties = properties;
-    }
 
     @Override
     public PresignedUpload presignedUpload(String objectKey, String mimeType, long maxSizeBytes, Duration ttl) {

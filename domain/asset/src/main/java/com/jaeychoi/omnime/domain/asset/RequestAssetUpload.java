@@ -4,6 +4,9 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
 public class RequestAssetUpload {
 
     /** MIME 타입 -> 확장자. object key는 서버가 정하므로 클라이언트가 준 파일명을 쓰지 않는다. */
@@ -18,12 +21,6 @@ public class RequestAssetUpload {
     private final AssetRepository assets;
     private final AssetStorage storage;
     private final Duration uploadUrlTtl;
-
-    public RequestAssetUpload(AssetRepository assets, AssetStorage storage, Duration uploadUrlTtl) {
-        this.assets = assets;
-        this.storage = storage;
-        this.uploadUrlTtl = uploadUrlTtl;
-    }
 
     public RequestedAssetUpload requestUpload(UUID userId, AssetType type, String mimeType, long sizeBytes) {
         if (!type.supportsMimeType(mimeType)) {

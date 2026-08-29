@@ -22,15 +22,14 @@ import com.jaeychoi.omnime.domain.inquiry.InquiryCategory;
 import com.jaeychoi.omnime.domain.inquiry.InquiryStatus;
 import com.jaeychoi.omnime.domain.inquiry.SubmitInquiry;
 
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/inquiries")
 public class InquiryController {
 
     private final SubmitInquiry submitInquiry;
-
-    public InquiryController(SubmitInquiry submitInquiry) {
-        this.submitInquiry = submitInquiry;
-    }
 
     @PostMapping
     public ResponseEntity<InquiryResponse> submit(

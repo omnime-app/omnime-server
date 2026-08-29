@@ -6,13 +6,13 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaAssetRepository implements AssetRepository {
 
     private final AssetJpaRepository assets;
-
-    JpaAssetRepository(AssetJpaRepository assets) {
-        this.assets = assets;
-    }
 
     @Override
     public Asset save(Asset asset) {

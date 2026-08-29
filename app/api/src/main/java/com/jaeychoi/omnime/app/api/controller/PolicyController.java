@@ -13,17 +13,15 @@ import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import lombok.RequiredArgsConstructor;
 
+@RequiredArgsConstructor
 @SecurityRequirements // 인증 없이 호출한다
 @RestController
 @RequestMapping("/v1/policies")
 public class PolicyController {
 
     private final GetCurrentPolicy getCurrentPolicy;
-
-    public PolicyController(GetCurrentPolicy getCurrentPolicy) {
-        this.getCurrentPolicy = getCurrentPolicy;
-    }
 
     @GetMapping("/{type}")
     public PolicyResponse current(@PathVariable String type) {

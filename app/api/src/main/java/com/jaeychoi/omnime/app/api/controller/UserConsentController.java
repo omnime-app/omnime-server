@@ -22,18 +22,16 @@ import com.jaeychoi.omnime.domain.user.GetConsents;
 import com.jaeychoi.omnime.domain.user.RecordConsents;
 import com.jaeychoi.omnime.domain.user.UserConsent;
 
+import lombok.RequiredArgsConstructor;
+
 /** 온보딩 약관 동의 이력. 만 14세 이상/이용약관/개인정보 수집·이용은 필수, 마케팅 수신은 선택이다. */
+@RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/me/consents")
 public class UserConsentController {
 
     private final RecordConsents recordConsents;
     private final GetConsents getConsents;
-
-    public UserConsentController(RecordConsents recordConsents, GetConsents getConsents) {
-        this.recordConsents = recordConsents;
-        this.getConsents = getConsents;
-    }
 
     @PutMapping
     public List<ConsentResponse> record(

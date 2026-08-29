@@ -12,22 +12,19 @@ import com.jaeychoi.omnime.domain.user.SocialProvider;
 import com.jaeychoi.omnime.domain.user.User;
 import com.jaeychoi.omnime.domain.user.UserRepository;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 /**
  * {@code @Transactional} 대신 {@link TransactionTemplate}를 쓴다. 애너테이션은 CGLIB 프록시를
  * 요구해서 이 클래스가 {@code final}일 수 없게 만든다. 포트 구현을 final로 유지하는 쪽을 택했다.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaUserRepository implements UserRepository {
 
     private final UserJpaRepository users;
     private final SocialIdentityJpaRepository identities;
     private final TransactionTemplate transactionTemplate;
-
-    JpaUserRepository(
-            UserJpaRepository users, SocialIdentityJpaRepository identities, TransactionTemplate transactionTemplate) {
-        this.users = users;
-        this.identities = identities;
-        this.transactionTemplate = transactionTemplate;
-    }
 
     @Override
     public Optional<User> findById(UUID userId) {

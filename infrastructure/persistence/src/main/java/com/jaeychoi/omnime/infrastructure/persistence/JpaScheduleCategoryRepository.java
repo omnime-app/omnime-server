@@ -9,13 +9,13 @@ import com.jaeychoi.omnime.domain.category.BuiltInCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaScheduleCategoryRepository implements ScheduleCategoryRepository {
 
     private final ScheduleCategoryJpaRepository categories;
-
-    JpaScheduleCategoryRepository(ScheduleCategoryJpaRepository categories) {
-        this.categories = categories;
-    }
 
     @Override
     public List<ScheduleCategory> findAllByUserId(UUID userId) {

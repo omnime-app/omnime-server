@@ -1,6 +1,9 @@
 package com.jaeychoi.omnime.domain.category;
 
+import lombok.RequiredArgsConstructor;
+
 /** 가입 직후 코드로 만들어지는 기본 카테고리 4개. 순서가 {@link ScheduleCategory#sortOrder()}의 초기값이 된다. */
+@RequiredArgsConstructor
 public enum BuiltInCategory {
     MEETING("회의", CategoryColor.INDIGO),
     DEADLINE("마감", CategoryColor.ORANGE),
@@ -9,11 +12,6 @@ public enum BuiltInCategory {
 
     private final String defaultName;
     private final CategoryColor defaultColor;
-
-    BuiltInCategory(String defaultName, CategoryColor defaultColor) {
-        this.defaultName = defaultName;
-        this.defaultColor = defaultColor;
-    }
 
     public String defaultName() {
         return defaultName;

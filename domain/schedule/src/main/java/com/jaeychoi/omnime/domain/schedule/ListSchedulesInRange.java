@@ -4,6 +4,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import lombok.RequiredArgsConstructor;
+
 /**
  * 월간 캘린더 그리드용 기간 조회. 커서 페이징({@link ListSchedules})과는 접근 패턴이 다르다 — 페이지 메타
  * 없이 기간과 겹치는 일정을 전부 반환한다.
@@ -13,15 +15,12 @@ import java.util.UUID;
  * 포함한다. 경계에 딱 닿는 일정({@code endAt == from} 또는 {@code startAt == to})은 겹치지 않은 것으로
  * 본다.
  */
+@RequiredArgsConstructor
 public class ListSchedulesInRange {
 
     static final int MAX_RANGE_DAYS = 400;
 
     private final ScheduleRepository schedules;
-
-    public ListSchedulesInRange(ScheduleRepository schedules) {
-        this.schedules = schedules;
-    }
 
     public List<Schedule> list(UUID userId, OffsetDateTime from, OffsetDateTime to) {
         validate(from, to);

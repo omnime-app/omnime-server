@@ -6,6 +6,9 @@ import java.util.List;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
 public class ScheduleInterpretationService {
 
     private static final String SYSTEM_PROMPT =
@@ -20,10 +23,6 @@ public class ScheduleInterpretationService {
 
     private final AiGateway aiGateway;
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
-
-    public ScheduleInterpretationService(AiGateway aiGateway) {
-        this.aiGateway = aiGateway;
-    }
 
     public ScheduleDraft interpret(String text, List<URI> imageUrls) {
         String raw = aiGateway.generate(new AiRequest(SYSTEM_PROMPT, text, imageUrls));

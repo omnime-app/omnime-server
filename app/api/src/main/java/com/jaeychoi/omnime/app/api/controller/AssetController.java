@@ -26,17 +26,15 @@ import com.jaeychoi.omnime.domain.asset.CompletedAssetUpload;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
 import com.jaeychoi.omnime.domain.asset.RequestedAssetUpload;
 
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/assets")
 public class AssetController {
 
     private final RequestAssetUpload requestAssetUpload;
     private final CompleteAssetUpload completeAssetUpload;
-
-    public AssetController(RequestAssetUpload requestAssetUpload, CompleteAssetUpload completeAssetUpload) {
-        this.requestAssetUpload = requestAssetUpload;
-        this.completeAssetUpload = completeAssetUpload;
-    }
 
     @PostMapping("/upload-url")
     public ResponseEntity<UploadUrlResponse> requestUploadUrl(

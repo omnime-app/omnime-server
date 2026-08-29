@@ -15,13 +15,13 @@ import com.jaeychoi.omnime.domain.notice.NoticeSummary;
 import com.jaeychoi.omnime.domain.notice.PageRequest;
 import com.jaeychoi.omnime.domain.notice.PageResult;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaNoticeRepository implements NoticeRepository {
 
     private final NoticeJpaRepository notices;
-
-    JpaNoticeRepository(NoticeJpaRepository notices) {
-        this.notices = notices;
-    }
 
     @Override
     public PageResult<NoticeSummary> findPublished(PageRequest pageRequest, Instant now) {

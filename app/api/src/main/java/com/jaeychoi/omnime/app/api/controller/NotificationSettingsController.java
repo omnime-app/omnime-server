@@ -16,18 +16,15 @@ import com.jaeychoi.omnime.domain.user.NotificationSettings;
 import com.jaeychoi.omnime.domain.user.NotificationSettingsUpdate;
 import com.jaeychoi.omnime.domain.user.UpdateNotificationSettings;
 
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/me/notification-settings")
 public class NotificationSettingsController {
 
     private final GetNotificationSettings getNotificationSettings;
     private final UpdateNotificationSettings updateNotificationSettings;
-
-    public NotificationSettingsController(
-            GetNotificationSettings getNotificationSettings, UpdateNotificationSettings updateNotificationSettings) {
-        this.getNotificationSettings = getNotificationSettings;
-        this.updateNotificationSettings = updateNotificationSettings;
-    }
 
     @GetMapping
     public NotificationSettingsResponse get(@AuthenticationPrincipal Jwt accessToken) {

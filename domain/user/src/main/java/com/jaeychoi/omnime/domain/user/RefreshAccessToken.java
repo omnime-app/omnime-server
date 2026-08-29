@@ -1,20 +1,18 @@
 package com.jaeychoi.omnime.domain.user;
 
+import lombok.RequiredArgsConstructor;
+
 /**
  * 리프레시 토큰을 회전시키며 새 토큰 쌍을 발급한다.
  *
  * <p>회전만 하고 재사용 감지를 하지 않으면 회전의 보안 이득이 절반만 남는다. 이미 사용된 토큰이
  * 다시 오면 탈취로 보고 그 세션 계열을 통째로 폐기한다.
  */
+@RequiredArgsConstructor
 public class RefreshAccessToken {
 
     private final RefreshTokenStore refreshTokens;
     private final TokenPairIssuer tokenPairs;
-
-    public RefreshAccessToken(RefreshTokenStore refreshTokens, TokenPairIssuer tokenPairs) {
-        this.refreshTokens = refreshTokens;
-        this.tokenPairs = tokenPairs;
-    }
 
     public IssuedTokens refresh(String refreshTokenValue) {
         RefreshTokenRecord stored = refreshTokens

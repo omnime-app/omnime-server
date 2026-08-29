@@ -7,13 +7,13 @@ import org.springframework.web.client.RestClient;
 
 import com.nimbusds.jose.jwk.JWKSet;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class HttpJwkSetFetcher implements JwkSetFetcher {
 
     private final RestClient restClient;
-
-    HttpJwkSetFetcher(RestClient restClient) {
-        this.restClient = restClient;
-    }
 
     @Override
     public JWKSet fetch(URI jwksUri) {

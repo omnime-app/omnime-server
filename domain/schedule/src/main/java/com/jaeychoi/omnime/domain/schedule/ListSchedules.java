@@ -5,6 +5,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 
+import lombok.RequiredArgsConstructor;
+
 /**
  * 무한 스크롤용 커서 페이징. 정렬은 {@code startAt ASC, id ASC}로 고정이다.
  *
@@ -16,15 +18,11 @@ import java.util.UUID;
  * 이유로 목록에서 빠진다. 이 anchor는 첫 페이지에서 정해져 커서에 실리고, 이후 페이지에도 그대로
  * 적용된다 — 그렇지 않으면 진행 중인 일정보다 늦게 시작했지만 이미 끝난 일정이 다음 페이지에 끼어든다.
  */
+@RequiredArgsConstructor
 public class ListSchedules {
 
     private final ScheduleRepository schedules;
     private final Clock clock;
-
-    public ListSchedules(ScheduleRepository schedules, Clock clock) {
-        this.schedules = schedules;
-        this.clock = clock;
-    }
 
     public CursorPage<Schedule> list(UUID userId, OffsetDateTime from, String cursor, int limit) {
         if (cursor != null && !cursor.isBlank()) {

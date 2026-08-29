@@ -6,13 +6,13 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.user.NotificationSettings;
 import com.jaeychoi.omnime.domain.user.NotificationSettingsRepository;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaNotificationSettingsRepository implements NotificationSettingsRepository {
 
     private final NotificationSettingsJpaRepository notificationSettings;
-
-    JpaNotificationSettingsRepository(NotificationSettingsJpaRepository notificationSettings) {
-        this.notificationSettings = notificationSettings;
-    }
 
     @Override
     public Optional<NotificationSettings> findByUserId(UUID userId) {

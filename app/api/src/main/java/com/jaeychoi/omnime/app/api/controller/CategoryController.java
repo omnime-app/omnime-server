@@ -28,6 +28,9 @@ import com.jaeychoi.omnime.domain.category.NewCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
 
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/categories")
 public class CategoryController {
@@ -36,17 +39,6 @@ public class CategoryController {
     private final CreateCategory createCategory;
     private final UpdateCategory updateCategory;
     private final DeleteCategory deleteCategory;
-
-    public CategoryController(
-            ListCategories listCategories,
-            CreateCategory createCategory,
-            UpdateCategory updateCategory,
-            DeleteCategory deleteCategory) {
-        this.listCategories = listCategories;
-        this.createCategory = createCategory;
-        this.updateCategory = updateCategory;
-        this.deleteCategory = deleteCategory;
-    }
 
     @GetMapping
     public List<CategoryResponse> list(@AuthenticationPrincipal Jwt accessToken) {

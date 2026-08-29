@@ -21,6 +21,9 @@ import com.jaeychoi.omnime.domain.user.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.User;
 import com.jaeychoi.omnime.domain.user.WithdrawUser;
 
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/me")
 public class MeController {
@@ -28,12 +31,6 @@ public class MeController {
     private final GetUserProfile getUserProfile;
     private final ChangeNickname changeNickname;
     private final WithdrawUser withdrawUser;
-
-    public MeController(GetUserProfile getUserProfile, ChangeNickname changeNickname, WithdrawUser withdrawUser) {
-        this.getUserProfile = getUserProfile;
-        this.changeNickname = changeNickname;
-        this.withdrawUser = withdrawUser;
-    }
 
     @GetMapping
     public MeResponse me(@AuthenticationPrincipal Jwt accessToken) {

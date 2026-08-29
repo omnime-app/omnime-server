@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import lombok.RequiredArgsConstructor;
+
 /**
  * 온보딩 동의를 일괄 기록한다. 동의 이력은 덮어쓰지 않고 append하므로, 철회했다가 다시 동의한 이력도
  * 그대로 남는다.
@@ -19,6 +21,7 @@ import java.util.stream.Collectors;
  *
  * <p>시각은 {@link Clock}을 주입받아 서버가 찍는다. 클라이언트가 보낸 시각을 믿지 않는다.
  */
+@RequiredArgsConstructor
 public class RecordConsents {
 
     private static final Set<ConsentType> REQUIRED =
@@ -27,12 +30,6 @@ public class RecordConsents {
     private final UserRepository users;
     private final UserConsentRepository consents;
     private final Clock clock;
-
-    public RecordConsents(UserRepository users, UserConsentRepository consents, Clock clock) {
-        this.users = users;
-        this.consents = consents;
-        this.clock = clock;
-    }
 
     public List<UserConsent> record(UUID userId, List<ConsentSubmission> submissions) {
         users.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));

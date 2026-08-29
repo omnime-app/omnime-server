@@ -2,13 +2,12 @@ package com.jaeychoi.omnime.domain.category;
 
 import java.util.UUID;
 
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
 public class DeleteCategory {
 
     private final ScheduleCategoryRepository categories;
-
-    public DeleteCategory(ScheduleCategoryRepository categories) {
-        this.categories = categories;
-    }
 
     /**
      * 사용자 생성 카테고리를 지운다. 그 카테고리를 쓰던 일정은 이 사용자의 {@code MEETING} 기본

@@ -18,18 +18,15 @@ import com.jaeychoi.omnime.domain.user.GetAutomationSettings;
 import com.jaeychoi.omnime.domain.user.InputSourceKind;
 import com.jaeychoi.omnime.domain.user.UpdateAutomationSettings;
 
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/me/automation-settings")
 public class AutomationSettingsController {
 
     private final GetAutomationSettings getAutomationSettings;
     private final UpdateAutomationSettings updateAutomationSettings;
-
-    public AutomationSettingsController(
-            GetAutomationSettings getAutomationSettings, UpdateAutomationSettings updateAutomationSettings) {
-        this.getAutomationSettings = getAutomationSettings;
-        this.updateAutomationSettings = updateAutomationSettings;
-    }
 
     @GetMapping
     public AutomationSettingsResponse get(@AuthenticationPrincipal Jwt accessToken) {

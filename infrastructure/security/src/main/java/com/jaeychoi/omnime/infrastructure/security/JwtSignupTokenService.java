@@ -16,12 +16,16 @@ import com.jaeychoi.omnime.domain.user.SignupTokenService;
 import com.jaeychoi.omnime.domain.user.SocialProvider;
 import com.jaeychoi.omnime.domain.user.VerifiedIdentity;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 /**
  * 검증된 소셜 신원을 우리 서명으로 봉인한 단기 토큰.
  *
  * <p>액세스 토큰과 같은 키로 서명하므로 {@code aud}로 용도를 구분한다. 이 검사가 없으면 가입
  * 토큰을 액세스 토큰 자리에 끼워 넣을 수 있다.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JwtSignupTokenService implements SignupTokenService {
 
     static final String AUDIENCE = "signup";
@@ -31,19 +35,6 @@ final class JwtSignupTokenService implements SignupTokenService {
     private final String issuer;
     private final Duration ttl;
     private final Clock clock;
-
-    JwtSignupTokenService(
-            JwtEncoder encoder,
-            org.springframework.security.oauth2.jwt.JwtDecoder decoder,
-            String issuer,
-            Duration ttl,
-            Clock clock) {
-        this.encoder = encoder;
-        this.decoder = decoder;
-        this.issuer = issuer;
-        this.ttl = ttl;
-        this.clock = clock;
-    }
 
     @Override
     public String issue(VerifiedIdentity identity) {
