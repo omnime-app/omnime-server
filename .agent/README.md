@@ -5,7 +5,7 @@
 작업 전 다음 문서를 순서대로 읽는다.
 1. `product.md`
 2. `architecture.md`
-3. `domain-rules.md`
+3. `domain-rules.md`, `auth-rules.md`
 4. `coding-conventions.md`
 5. `commit-conventions.md` — 커밋할 때
 6. `harness.md` — 규칙 자체를 고칠 때
