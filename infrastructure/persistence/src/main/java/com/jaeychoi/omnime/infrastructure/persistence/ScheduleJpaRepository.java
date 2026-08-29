@@ -17,22 +17,33 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     @Query(
             """
             SELECT s FROM ScheduleEntity s
-            WHERE s.userId = :userId AND s.startAt >= :from
+            WHERE s.userId = :userId AND COALESCE(s.endAt, s.startAt) > :anchor
             ORDER BY s.startAt ASC, s.id ASC
             """)
-    List<ScheduleEntity> findFromStart(
-            @Param("userId") UUID userId, @Param("from") OffsetDateTime from, Pageable pageable);
+    List<ScheduleEntity> findFromAnchor(
+            @Param("userId") UUID userId, @Param("anchor") OffsetDateTime anchor, Pageable pageable);
 
     @Query(
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.userId = :userId
+              AND COALESCE(s.endAt, s.startAt) > :anchor
               AND (s.startAt > :cursorStartAt OR (s.startAt = :cursorStartAt AND s.id > :cursorId))
             ORDER BY s.startAt ASC, s.id ASC
             """)
     List<ScheduleEntity> findAfterCursor(
             @Param("userId") UUID userId,
+            @Param("anchor") OffsetDateTime anchor,
             @Param("cursorStartAt") OffsetDateTime cursorStartAt,
             @Param("cursorId") UUID cursorId,
             Pageable pageable);
+
+    @Query(
+            """
+            SELECT s FROM ScheduleEntity s
+            WHERE s.userId = :userId AND s.startAt < :to AND COALESCE(s.endAt, s.startAt) > :from
+            ORDER BY s.startAt ASC, s.id ASC
+            """)
+    List<ScheduleEntity> findOverlapping(
+            @Param("userId") UUID userId, @Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
 }

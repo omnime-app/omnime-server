@@ -347,6 +347,29 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
+## GET /v1/schedules/range
+인증: 필요 (Bearer)
+
+파라미터:
+- `from` (query, 필수): string(date-time)
+- `to` (query, 필수): string(date-time)
+
+응답 200:
+```json
+[
+  {
+    "allDay": "boolean",
+    "color": "string",
+    "endAt": "string(date-time)",
+    "id": "string(uuid)",
+    "location": "string",
+    "startAt": "string(date-time)",
+    "status": "string",
+    "title": "string"
+  }
+]
+```
+
 ## GET /v1/schedules/{id}
 인증: 필요 (Bearer)
 

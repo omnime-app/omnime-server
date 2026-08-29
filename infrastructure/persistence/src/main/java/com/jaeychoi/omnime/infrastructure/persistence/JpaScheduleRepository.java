@@ -51,16 +51,25 @@ final class JpaScheduleRepository implements ScheduleRepository {
     }
 
     @Override
-    public CursorPage<Schedule> findFromStart(UUID userId, OffsetDateTime from, int limit) {
-        List<ScheduleEntity> fetched = schedules.findFromStart(userId, from, Pageable.ofSize(limit + 1));
-        return toCursorPage(fetched, limit);
+    public CursorPage<Schedule> findFromAnchor(UUID userId, OffsetDateTime anchor, int limit) {
+        List<ScheduleEntity> fetched = schedules.findFromAnchor(userId, anchor, Pageable.ofSize(limit + 1));
+        return toCursorPage(fetched, limit, anchor);
     }
 
     @Override
     public CursorPage<Schedule> findAfterCursor(UUID userId, ScheduleCursor cursor, int limit) {
-        List<ScheduleEntity> fetched =
-                schedules.findAfterCursor(userId, cursor.startAt(), cursor.id(), Pageable.ofSize(limit + 1));
-        return toCursorPage(fetched, limit);
+        List<ScheduleEntity> fetched = schedules.findAfterCursor(
+                userId, cursor.anchor(), cursor.startAt(), cursor.id(), Pageable.ofSize(limit + 1));
+        return toCursorPage(fetched, limit, cursor.anchor());
+    }
+
+    @Override
+    public List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to) {
+        List<ScheduleEntity> fetched = schedules.findOverlapping(userId, from, to);
+        Map<UUID, List<Integer>> remindersByScheduleId = remindersByScheduleId(fetched);
+        return fetched.stream()
+                .map(entity -> entity.toDomain(remindersByScheduleId.getOrDefault(entity.id(), List.of())))
+                .toList();
     }
 
     @Override
@@ -69,18 +78,11 @@ final class JpaScheduleRepository implements ScheduleRepository {
         schedules.deleteById(id);
     }
 
-    private CursorPage<Schedule> toCursorPage(List<ScheduleEntity> fetched, int limit) {
+    private CursorPage<Schedule> toCursorPage(List<ScheduleEntity> fetched, int limit, OffsetDateTime anchor) {
         boolean hasNext = fetched.size() > limit;
         List<ScheduleEntity> pageEntities = hasNext ? fetched.subList(0, limit) : fetched;
 
-        Map<UUID, List<Integer>> remindersByScheduleId =
-                reminders
-                        .findByScheduleIdIn(
-                                pageEntities.stream().map(ScheduleEntity::id).toList())
-                        .stream()
-                        .collect(Collectors.groupingBy(
-                                ScheduleReminderEntity::scheduleId,
-                                Collectors.mapping(ScheduleReminderEntity::minutesBefore, Collectors.toList())));
+        Map<UUID, List<Integer>> remindersByScheduleId = remindersByScheduleId(pageEntities);
 
         List<Schedule> content = pageEntities.stream()
                 .map(entity -> entity.toDomain(remindersByScheduleId.getOrDefault(entity.id(), List.of())))
@@ -88,12 +90,22 @@ final class JpaScheduleRepository implements ScheduleRepository {
 
         String nextCursor = hasNext
                 ? new ScheduleCursor(
+                                anchor,
                                 pageEntities.get(pageEntities.size() - 1).startAt(),
                                 pageEntities.get(pageEntities.size() - 1).id())
                         .encode()
                 : null;
 
         return new CursorPage<>(content, nextCursor, hasNext);
+    }
+
+    private Map<UUID, List<Integer>> remindersByScheduleId(List<ScheduleEntity> entities) {
+        return reminders
+                .findByScheduleIdIn(entities.stream().map(ScheduleEntity::id).toList())
+                .stream()
+                .collect(Collectors.groupingBy(
+                        ScheduleReminderEntity::scheduleId,
+                        Collectors.mapping(ScheduleReminderEntity::minutesBefore, Collectors.toList())));
     }
 
     private Schedule toDomainWithReminders(ScheduleEntity entity) {

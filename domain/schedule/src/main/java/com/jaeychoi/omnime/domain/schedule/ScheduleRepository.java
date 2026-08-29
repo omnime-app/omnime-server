@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.schedule;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,16 +14,25 @@ public interface ScheduleRepository {
     Optional<Schedule> findByIdAndUserId(UUID id, UUID userId);
 
     /**
-     * {@code startAt >= from}인 일정을 {@code startAt ASC, id ASC}로 최대 {@code limit}개 반환한다.
-     * 첫 페이지(커서 없음) 조회에 쓴다.
+     * {@code COALESCE(endAt, startAt) > anchor}인, 즉 아직 끝나지 않은 일정을 {@code startAt ASC, id
+     * ASC}로 최대 {@code limit}개 반환한다. 첫 페이지(커서 없음) 조회에 쓴다.
      */
-    CursorPage<Schedule> findFromStart(UUID userId, OffsetDateTime from, int limit);
+    CursorPage<Schedule> findFromAnchor(UUID userId, OffsetDateTime anchor, int limit);
 
     /**
-     * {@code (startAt, id) > (cursor.startAt(), cursor.id())}인 일정을 {@code startAt ASC, id ASC}로
-     * 최대 {@code limit}개 반환한다. 같은 시각에 시작하는 일정이 흔해서 id를 타이브레이커로 쓴다.
+     * {@code COALESCE(endAt, startAt) > cursor.anchor()}이면서 {@code (startAt, id) >
+     * (cursor.startAt(), cursor.id())}인 일정을 {@code startAt ASC, id ASC}로 최대 {@code limit}개
+     * 반환한다. 같은 시각에 시작하는 일정이 흔해서 id를 타이브레이커로 쓴다. {@code anchor}는 페이지가
+     * 넘어가도 첫 페이지 기준 그대로 유지해야 이미 끝난 일정이 뒤늦게 끼어들지 않는다.
      */
     CursorPage<Schedule> findAfterCursor(UUID userId, ScheduleCursor cursor, int limit);
+
+    /**
+     * {@code startAt < to AND COALESCE(endAt, startAt) > from}인, 즉 {@code [from, to)}와 겹치는
+     * 일정을 {@code startAt ASC, id ASC}로 전부 반환한다. 페이징하지 않는다 — 호출자가 조회 기간 상한을
+     * 강제한다.
+     */
+    List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to);
 
     /** 소유권 확인은 호출자 책임이다. 존재를 이미 확인한 id만 넘긴다. */
     void deleteById(UUID id);

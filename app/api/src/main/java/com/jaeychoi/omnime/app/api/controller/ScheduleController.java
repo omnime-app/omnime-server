@@ -31,6 +31,7 @@ import com.jaeychoi.omnime.domain.schedule.CursorPage;
 import com.jaeychoi.omnime.domain.schedule.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.ListSchedules;
+import com.jaeychoi.omnime.domain.schedule.ListSchedulesInRange;
 import com.jaeychoi.omnime.domain.schedule.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.Schedule;
 import com.jaeychoi.omnime.domain.schedule.ScheduleUpdate;
@@ -46,6 +47,7 @@ public class ScheduleController {
     private final CreateSchedule createSchedule;
     private final GetSchedule getSchedule;
     private final ListSchedules listSchedules;
+    private final ListSchedulesInRange listSchedulesInRange;
     private final UpdateSchedule updateSchedule;
     private final DeleteSchedule deleteSchedule;
 
@@ -53,11 +55,13 @@ public class ScheduleController {
             CreateSchedule createSchedule,
             GetSchedule getSchedule,
             ListSchedules listSchedules,
+            ListSchedulesInRange listSchedulesInRange,
             UpdateSchedule updateSchedule,
             DeleteSchedule deleteSchedule) {
         this.createSchedule = createSchedule;
         this.getSchedule = getSchedule;
         this.listSchedules = listSchedules;
+        this.listSchedulesInRange = listSchedulesInRange;
         this.updateSchedule = updateSchedule;
         this.deleteSchedule = deleteSchedule;
     }
@@ -78,6 +82,19 @@ public class ScheduleController {
             @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_LIMIT) int limit) {
         CursorPage<Schedule> page = listSchedules.list(userIdOf(accessToken), from, cursor, limit);
         return ScheduleCursorPageResponse.from(page);
+    }
+
+    /**
+     * 월간 캘린더 그리드용 기간 조회. 기간과 겹치는 일정을 페이지 메타 없이 전부 반환한다. {@code from},
+     * {@code to} 둘 다 필수이고 정렬은 {@code startAt ASC, id ASC}로 고정이다.
+     */
+    @GetMapping("/range")
+    public List<ScheduleSummaryResponse> range(
+            @AuthenticationPrincipal Jwt accessToken,
+            @RequestParam OffsetDateTime from,
+            @RequestParam OffsetDateTime to) {
+        List<Schedule> schedules = listSchedulesInRange.list(userIdOf(accessToken), from, to);
+        return schedules.stream().map(ScheduleSummaryResponse::from).toList();
     }
 
     @GetMapping("/{id}")

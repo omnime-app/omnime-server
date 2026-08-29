@@ -14,10 +14,12 @@ import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.InvalidReminderOffsetException;
 import com.jaeychoi.omnime.domain.schedule.InvalidScheduleCursorException;
+import com.jaeychoi.omnime.domain.schedule.InvalidScheduleRangeException;
 import com.jaeychoi.omnime.domain.schedule.InvalidScheduleTimeRangeException;
 import com.jaeychoi.omnime.domain.schedule.InvalidTimezoneException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.ScheduleRangeTooLargeException;
 import com.jaeychoi.omnime.domain.user.InvalidRefreshTokenException;
 import com.jaeychoi.omnime.domain.user.InvalidSignupTokenException;
 import com.jaeychoi.omnime.domain.user.InvalidSocialIdTokenException;
@@ -106,6 +108,12 @@ public class ApiExceptionHandler {
         InvalidScheduleCursorException.class
     })
     ResponseEntity<ErrorResponse> handleInvalidSchedule(RuntimeException e) {
+        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
+    }
+
+    /** 기간 조회({@code GET /v1/schedules/range})의 {@code from}/{@code to} 검증 실패다. */
+    @ExceptionHandler({InvalidScheduleRangeException.class, ScheduleRangeTooLargeException.class})
+    ResponseEntity<ErrorResponse> handleInvalidScheduleRange(RuntimeException e) {
         return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
     }
 

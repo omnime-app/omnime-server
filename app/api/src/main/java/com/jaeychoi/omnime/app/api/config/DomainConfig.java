@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.schedule.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.ListSchedules;
+import com.jaeychoi.omnime.domain.schedule.ListSchedulesInRange;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.UpdateSchedule;
 import com.jaeychoi.omnime.domain.user.ChangeNickname;
@@ -139,6 +140,11 @@ public class DomainConfig {
     @Bean
     ListSchedules listSchedules(ScheduleRepository schedules) {
         return new ListSchedules(schedules, Clock.systemUTC());
+    }
+
+    @Bean
+    ListSchedulesInRange listSchedulesInRange(ScheduleRepository schedules) {
+        return new ListSchedulesInRange(schedules);
     }
 
     @Bean
