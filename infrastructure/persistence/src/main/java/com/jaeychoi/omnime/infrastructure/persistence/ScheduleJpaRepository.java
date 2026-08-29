@@ -38,10 +38,19 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             @Param("cursorId") UUID cursorId,
             Pageable pageable);
 
+    /**
+     * 겹치는 단일 일정과, 기간 안에 회차가 남아 있는 반복 계열을 함께 반환한다. 반복 계열은 첫 회차가
+     * 기간보다 앞서도 포함해야 해서 겹침 조건만으로는 걸러진다.
+     */
     @Query(
             """
             SELECT s FROM ScheduleEntity s
-            WHERE s.userId = :userId AND s.startAt < :to AND COALESCE(s.endAt, s.startAt) > :from
+            WHERE s.userId = :userId
+              AND ((s.startAt < :to AND COALESCE(s.endAt, s.startAt) > :from)
+                   OR (s.recurrenceRule IS NOT NULL
+                       AND s.recurrenceRule <> 'NONE'
+                       AND s.startAt <= :to
+                       AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from)))
             ORDER BY s.startAt ASC, s.id ASC
             """)
     List<ScheduleEntity> findOverlapping(

@@ -12,12 +12,13 @@ import jakarta.persistence.Table;
 
 import com.jaeychoi.omnime.domain.schedule.Schedule;
 import com.jaeychoi.omnime.domain.schedule.ScheduleOrigin;
+import com.jaeychoi.omnime.domain.schedule.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.ScheduleStatus;
 
 /**
- * {@code recurrence_rule}/{@code recurrence_end_at}은 이 어댑터가 아직 읽거나 쓰지 않는다. 컬럼은
- * 있지만 엔티티에 매핑하지 않는다 — 반복 일정은 별도 작업이다.
+ * {@code recurrence_rule}에는 {@link ScheduleRecurrence} 이름을 그대로 담는다. 회차로 펼치는 일은
+ * 클라이언트가 하므로 계열은 언제나 한 행이다. V9 이전 행은 값이 없어 {@code NONE}으로 읽는다.
  */
 @Entity
 @Table(name = "schedules")
@@ -71,6 +72,12 @@ class ScheduleEntity {
     @Column(nullable = false)
     private String status;
 
+    @Column(name = "recurrence_rule")
+    private String recurrenceRule;
+
+    @Column(name = "recurrence_end_at")
+    private OffsetDateTime recurrenceEndAt;
+
     protected ScheduleEntity() {}
 
     private ScheduleEntity(
@@ -90,7 +97,9 @@ class ScheduleEntity {
             String sourcePlatform,
             String sourceChannelName,
             String sourceExternalMessageId,
-            String status) {
+            String status,
+            String recurrenceRule,
+            OffsetDateTime recurrenceEndAt) {
         this.id = id;
         this.userId = userId;
         this.title = title;
@@ -108,6 +117,8 @@ class ScheduleEntity {
         this.sourceChannelName = sourceChannelName;
         this.sourceExternalMessageId = sourceExternalMessageId;
         this.status = status;
+        this.recurrenceRule = recurrenceRule;
+        this.recurrenceEndAt = recurrenceEndAt;
     }
 
     static ScheduleEntity from(Schedule schedule) {
@@ -128,7 +139,9 @@ class ScheduleEntity {
                 schedule.origin().platform(),
                 schedule.origin().channelName(),
                 schedule.origin().externalMessageId(),
-                schedule.status().name());
+                schedule.status().name(),
+                schedule.recurrence().name(),
+                schedule.recurrenceEndAt());
     }
 
     Schedule toDomain(List<Integer> reminderMinutesBeforeList) {
@@ -148,7 +161,9 @@ class ScheduleEntity {
                 interpretationId,
                 new ScheduleOrigin(sourcePlatform, sourceChannelName, sourceExternalMessageId),
                 ScheduleStatus.valueOf(status),
-                reminderMinutesBeforeList);
+                reminderMinutesBeforeList,
+                recurrenceRule == null ? ScheduleRecurrence.NONE : ScheduleRecurrence.valueOf(recurrenceRule),
+                recurrenceEndAt);
     }
 
     UUID id() {

@@ -32,6 +32,7 @@ import com.jaeychoi.omnime.domain.schedule.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.ListSchedulesInRange;
 import com.jaeychoi.omnime.domain.schedule.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.Schedule;
+import com.jaeychoi.omnime.domain.schedule.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.UpdateSchedule;
 
@@ -125,7 +126,9 @@ public class ScheduleController implements ScheduleApiSpec {
             @Size(max = 255) String location,
             @Size(max = 16) String color,
             UUID categoryId,
-            List<Integer> reminderMinutesBeforeList) {
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt) {
 
         NewSchedule toNewSchedule() {
             return new NewSchedule(
@@ -138,7 +141,9 @@ public class ScheduleController implements ScheduleApiSpec {
                     location,
                     color,
                     categoryId,
-                    reminderMinutesBeforeList);
+                    reminderMinutesBeforeList,
+                    recurrence,
+                    recurrenceEndAt);
         }
     }
 
@@ -153,7 +158,9 @@ public class ScheduleController implements ScheduleApiSpec {
             @Size(max = 16) String color,
             UUID categoryId,
             boolean clearCategory,
-            List<Integer> reminderMinutesBeforeList) {
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt) {
 
         ScheduleUpdate toScheduleUpdate() {
             return new ScheduleUpdate(
@@ -167,7 +174,9 @@ public class ScheduleController implements ScheduleApiSpec {
                     color,
                     categoryId,
                     clearCategory,
-                    reminderMinutesBeforeList);
+                    reminderMinutesBeforeList,
+                    recurrence,
+                    recurrenceEndAt);
         }
     }
 
@@ -188,7 +197,9 @@ public class ScheduleController implements ScheduleApiSpec {
             String sourceChannelName,
             String sourceExternalMessageId,
             String status,
-            List<Integer> reminderMinutesBeforeList) {
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt) {
 
         static ScheduleResponse from(Schedule schedule) {
             return new ScheduleResponse(
@@ -208,7 +219,9 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.origin().channelName(),
                     schedule.origin().externalMessageId(),
                     schedule.status().name(),
-                    schedule.reminderMinutesBeforeList());
+                    schedule.reminderMinutesBeforeList(),
+                    schedule.recurrence(),
+                    schedule.recurrenceEndAt());
         }
     }
 
@@ -222,7 +235,9 @@ public class ScheduleController implements ScheduleApiSpec {
             String location,
             String color,
             UUID categoryId,
-            String status) {
+            String status,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt) {
 
         static ScheduleSummaryResponse from(Schedule schedule) {
             return new ScheduleSummaryResponse(
@@ -234,7 +249,9 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.location(),
                     schedule.color(),
                     schedule.categoryId(),
-                    schedule.status().name());
+                    schedule.status().name(),
+                    schedule.recurrence(),
+                    schedule.recurrenceEndAt());
         }
     }
 

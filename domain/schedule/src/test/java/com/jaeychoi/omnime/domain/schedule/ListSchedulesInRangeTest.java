@@ -87,6 +87,34 @@ class ListSchedulesInRangeTest {
     }
 
     @Test
+    void includesADailySeriesThatStartedLongBeforeTheRange() {
+        Schedule series = saveRecurring(FROM.minusDays(30), ScheduleRecurrence.DAILY, null);
+
+        assertThat(idsInRange()).as("지난달에 만든 매일 반복은 이번 주 조회에도 나와야 한다").containsExactly(series.id());
+    }
+
+    @Test
+    void excludesASeriesThatAlreadyEndedBeforeTheRange() {
+        saveRecurring(FROM.minusDays(30), ScheduleRecurrence.DAILY, FROM.minusDays(1));
+
+        assertThat(idsInRange()).isEmpty();
+    }
+
+    @Test
+    void includesASeriesThatEndsInsideTheRange() {
+        Schedule series = saveRecurring(FROM.minusDays(30), ScheduleRecurrence.WEEKLY, FROM.plusDays(3));
+
+        assertThat(idsInRange()).containsExactly(series.id());
+    }
+
+    @Test
+    void excludesASeriesThatStartsAfterTheRange() {
+        saveRecurring(TO.plusDays(1), ScheduleRecurrence.DAILY, null);
+
+        assertThat(idsInRange()).isEmpty();
+    }
+
+    @Test
     void anotherUsersScheduleIsExcluded() {
         NewSchedule newSchedule = allDayAt(FROM.plusDays(1));
         schedules.save(Schedule.create(UUID.randomUUID(), newSchedule));
@@ -140,6 +168,25 @@ class ListSchedulesInRangeTest {
         boolean allDay = endAt == null;
         return schedules.save(Schedule.create(
                 USER_ID, new NewSchedule("title", null, startAt, endAt, allDay, "UTC", null, null, List.of())));
+    }
+
+    private Schedule saveRecurring(
+            OffsetDateTime startAt, ScheduleRecurrence recurrence, OffsetDateTime recurrenceEndAt) {
+        return schedules.save(Schedule.create(
+                USER_ID,
+                new NewSchedule(
+                        "title",
+                        null,
+                        startAt,
+                        startAt.plusHours(1),
+                        false,
+                        "UTC",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        recurrence,
+                        recurrenceEndAt)));
     }
 
     private static NewSchedule allDayAt(OffsetDateTime startAt) {

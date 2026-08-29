@@ -14,8 +14,8 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * <p>id는 UUIDv7이다. 값 자체가 생성 시각순으로 정렬되어 인덱스 삽입이 한쪽 끝에 모인다. 다만 그
  * 순서는 <b>생성 시각</b>이지 일정 시각이 아니므로, 목록 정렬에는 여전히 {@code startAt}을 쓴다.
  *
- * <p>반복 일정 컬럼({@code recurrenceRule}, {@code recurrenceEndAt})은 이 모듈이 아직 읽거나 쓰지 않는다.
- * 스키마에만 자리를 만들어 뒀다.
+ * <p>{@code recurrence}는 규칙만 담는다. 개별 회차로 펼치는 일은 클라이언트가 하고, 서버는 계열을
+ * 한 행으로 유지한다. {@code recurrenceEndAt}이 {@code null}이면 끝나지 않는 계열이다.
  */
 public record Schedule(
         UUID id,
@@ -33,15 +33,28 @@ public record Schedule(
         UUID interpretationId,
         ScheduleOrigin origin,
         ScheduleStatus status,
-        List<Integer> reminderMinutesBeforeList) {
+        List<Integer> reminderMinutesBeforeList,
+        ScheduleRecurrence recurrence,
+        OffsetDateTime recurrenceEndAt) {
 
     public Schedule {
         reminderMinutesBeforeList = normalizeReminders(reminderMinutesBeforeList);
+        recurrence = recurrence == null ? ScheduleRecurrence.NONE : recurrence;
     }
 
     public static Schedule create(UUID userId, NewSchedule input) {
+        return create(userId, input, ScheduleSource.MANUAL, null);
+    }
+
+    /** 사용자가 AI 제안을 수락해 만든 일정. 원본 해석으로 되돌아갈 수 있게 {@code interpretationId}를 남긴다. */
+    public static Schedule createFromInterpretation(UUID userId, NewSchedule input, UUID interpretationId) {
+        return create(userId, input, ScheduleSource.AI, interpretationId);
+    }
+
+    private static Schedule create(UUID userId, NewSchedule input, ScheduleSource source, UUID interpretationId) {
         ZoneId zoneId = parseTimezone(input.timezone());
         validateTimeRange(input.allDay(), input.startAt(), input.endAt());
+        validateRecurrenceEndAt(input.startAt(), input.recurrenceEndAt());
         return new Schedule(
                 UuidV7.generate(),
                 userId,
@@ -54,11 +67,13 @@ public record Schedule(
                 input.location(),
                 input.color(),
                 input.categoryId(),
-                ScheduleSource.MANUAL,
-                null,
+                source,
+                interpretationId,
                 ScheduleOrigin.none(),
                 ScheduleStatus.ACTIVE,
-                input.reminderMinutesBeforeList());
+                input.reminderMinutesBeforeList(),
+                input.recurrence(),
+                input.recurrenceEndAt());
     }
 
     /**
@@ -81,8 +96,12 @@ public record Schedule(
         List<Integer> newReminders = update.reminderMinutesBeforeList() != null
                 ? update.reminderMinutesBeforeList()
                 : reminderMinutesBeforeList;
+        ScheduleRecurrence newRecurrence = update.recurrence() != null ? update.recurrence() : recurrence;
+        OffsetDateTime newRecurrenceEndAt =
+                update.recurrenceEndAt() != null ? update.recurrenceEndAt() : recurrenceEndAt;
 
         validateTimeRange(newAllDay, newStartAt, newEndAt);
+        validateRecurrenceEndAt(newStartAt, newRecurrenceEndAt);
 
         return new Schedule(
                 id,
@@ -100,7 +119,9 @@ public record Schedule(
                 interpretationId,
                 origin,
                 status,
-                newReminders);
+                newReminders,
+                newRecurrence,
+                newRecurrenceEndAt);
     }
 
     private UUID resolveCategoryId(ScheduleUpdate update) {
@@ -117,8 +138,15 @@ public record Schedule(
         if (endAt == null) {
             throw new ScheduleEndAtRequiredException();
         }
-        if (!endAt.isAfter(startAt)) {
+        // 길이가 0인 일정(endAt == startAt)은 유효하다. 시각 하나를 찍어 두는 쓰임이 있다.
+        if (endAt.isBefore(startAt)) {
             throw new InvalidScheduleTimeRangeException();
+        }
+    }
+
+    private static void validateRecurrenceEndAt(OffsetDateTime startAt, OffsetDateTime recurrenceEndAt) {
+        if (recurrenceEndAt != null && recurrenceEndAt.isBefore(startAt)) {
+            throw new InvalidRecurrenceEndAtException();
         }
     }
 

@@ -37,8 +37,17 @@ class ScheduleTest {
     }
 
     @Test
-    void rejectsEndAtNotAfterStartAt() {
+    void allowsAZeroLengthSchedule() {
         NewSchedule input = newSchedule(START_AT, START_AT, false);
+
+        Schedule schedule = Schedule.create(USER_ID, input);
+
+        assertEquals(START_AT, schedule.endAt());
+    }
+
+    @Test
+    void rejectsEndAtBeforeStartAt() {
+        NewSchedule input = newSchedule(START_AT, START_AT.minusSeconds(1), false);
 
         assertThrows(InvalidScheduleTimeRangeException.class, () -> Schedule.create(USER_ID, input));
     }
@@ -77,6 +86,49 @@ class ScheduleTest {
                 new NewSchedule("title", null, START_AT, START_AT.plusHours(1), false, "UTC", null, null, List.of(-1));
 
         assertThrows(InvalidReminderOffsetException.class, () -> Schedule.create(USER_ID, input));
+    }
+
+    @Test
+    void defaultsToNoRecurrenceWhenNoneIsGiven() {
+        Schedule schedule = Schedule.create(USER_ID, newSchedule(START_AT, START_AT.plusHours(1), false));
+
+        assertEquals(ScheduleRecurrence.NONE, schedule.recurrence());
+        assertNull(schedule.recurrenceEndAt());
+    }
+
+    @Test
+    void keepsTheRecurrenceRuleItWasCreatedWith() {
+        Schedule schedule = Schedule.create(USER_ID, recurring(ScheduleRecurrence.WEEKLY, START_AT.plusDays(30)));
+
+        assertEquals(ScheduleRecurrence.WEEKLY, schedule.recurrence());
+        assertEquals(START_AT.plusDays(30), schedule.recurrenceEndAt());
+    }
+
+    @Test
+    void rejectsRecurrenceEndAtBeforeStartAt() {
+        NewSchedule input = recurring(ScheduleRecurrence.DAILY, START_AT.minusDays(1));
+
+        assertThrows(InvalidRecurrenceEndAtException.class, () -> Schedule.create(USER_ID, input));
+    }
+
+    @Test
+    void applyingKeepsTheRecurrenceWhenItIsNotGiven() {
+        Schedule original = Schedule.create(USER_ID, recurring(ScheduleRecurrence.DAILY, null));
+
+        Schedule updated =
+                original.applying(new ScheduleUpdate("새 제목", null, null, null, null, null, null, null, null));
+
+        assertEquals(ScheduleRecurrence.DAILY, updated.recurrence());
+    }
+
+    @Test
+    void applyingStopsTheRecurrenceWhenNoneIsGivenExplicitly() {
+        Schedule original = Schedule.create(USER_ID, recurring(ScheduleRecurrence.DAILY, null));
+
+        Schedule updated = original.applying(new ScheduleUpdate(
+                null, null, null, null, null, null, null, null, null, false, null, ScheduleRecurrence.NONE, null));
+
+        assertEquals(ScheduleRecurrence.NONE, updated.recurrence());
     }
 
     @Test
@@ -128,6 +180,22 @@ class ScheduleTest {
                 original.applying(new ScheduleUpdate("변경 제목", null, null, null, null, null, null, null, null));
 
         assertEquals(List.of(10, 30), updated.reminderMinutesBeforeList());
+    }
+
+    private static NewSchedule recurring(ScheduleRecurrence recurrence, OffsetDateTime recurrenceEndAt) {
+        return new NewSchedule(
+                "title",
+                null,
+                START_AT,
+                START_AT.plusHours(1),
+                false,
+                "UTC",
+                null,
+                null,
+                null,
+                List.of(),
+                recurrence,
+                recurrenceEndAt);
     }
 
     private static NewSchedule newSchedule(OffsetDateTime startAt, OffsetDateTime endAt, boolean allDay) {

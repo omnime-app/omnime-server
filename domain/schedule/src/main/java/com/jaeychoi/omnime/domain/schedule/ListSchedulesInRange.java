@@ -14,6 +14,9 @@ import lombok.RequiredArgsConstructor;
  * 들어가는 일정뿐 아니라 기간을 가로지르는 일정(기간 시작 전에 시작하거나 기간 후에 끝나는 경우)도
  * 포함한다. 경계에 딱 닿는 일정({@code endAt == from} 또는 {@code startAt == to})은 겹치지 않은 것으로
  * 본다.
+ *
+ * <p>반복 일정은 계열이 아직 끝나지 않았으면 첫 회차가 기간보다 앞서도 포함한다
+ * ({@link ScheduleRepository#findOverlapping}). 회차로 펼치지 않고 계열 행을 그대로 내려보낸다.
  */
 @RequiredArgsConstructor
 public class ListSchedulesInRange {

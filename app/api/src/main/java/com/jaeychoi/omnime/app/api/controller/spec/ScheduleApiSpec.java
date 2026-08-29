@@ -28,7 +28,10 @@ public interface ScheduleApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     ScheduleCursorPageResponse list(Jwt accessToken, OffsetDateTime from, String cursor, int limit);
 
-    @Operation(summary = "기간 내 일정 조회", description = "월간 캘린더 그리드용. from~to 기간과 겹치는 일정을 페이지 메타 없이 전부 반환한다. 둘 다 필수다.")
+    @Operation(
+            summary = "기간 내 일정 조회",
+            description =
+                    "월간 캘린더 그리드용. from~to 기간과 겹치는 일정을 페이지 메타 없이 전부 반환한다. 둘 다 필수다. 반복 일정은 계열이 아직 끝나지 않았으면 첫 회차가 기간보다 앞서도 포함하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "to가 from보다 앞서거나 기간이 허용 범위를 초과함")
     List<ScheduleSummaryResponse> range(Jwt accessToken, OffsetDateTime from, OffsetDateTime to);

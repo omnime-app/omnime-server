@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>실제 어댑터({@code infrastructure:persistence})가 SQL로 지켜야 할 계약 — 소유자 일치, {@code
  * startAt ASC, id ASC} 정렬, 커서 튜플 비교, {@code limit+1}로 다음 페이지 존재 여부 판단, {@code
- * COALESCE(endAt, startAt)}로 진행/겹침 판정 — 을 그대로 흉내낸다.
+ * COALESCE(endAt, startAt)}로 진행/겹침 판정, 반복 계열의 기간 포함 판정 — 을 그대로 흉내낸다.
  */
 final class InMemoryScheduleRepository implements ScheduleRepository {
 
@@ -52,7 +52,7 @@ final class InMemoryScheduleRepository implements ScheduleRepository {
     @Override
     public List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to) {
         return sortedForUser(userId).stream()
-                .filter(schedule -> overlaps(schedule, from, to))
+                .filter(schedule -> overlaps(schedule, from, to) || seriesReachesInto(schedule, from, to))
                 .toList();
     }
 
@@ -76,6 +76,17 @@ final class InMemoryScheduleRepository implements ScheduleRepository {
     /** {@code startAt < to AND COALESCE(endAt, startAt) > from} — 기간과 겹치는 일정이다. */
     private static boolean overlaps(Schedule schedule, OffsetDateTime from, OffsetDateTime to) {
         return schedule.startAt().isBefore(to) && effectiveEnd(schedule).isAfter(from);
+    }
+
+    /**
+     * {@code recurrence <> NONE AND startAt <= to AND (recurrenceEndAt IS NULL OR recurrenceEndAt >=
+     * from)} — 아직 끝나지 않은 반복 계열이다.
+     */
+    private static boolean seriesReachesInto(Schedule schedule, OffsetDateTime from, OffsetDateTime to) {
+        return schedule.recurrence() != ScheduleRecurrence.NONE
+                && !schedule.startAt().isAfter(to)
+                && (schedule.recurrenceEndAt() == null
+                        || !schedule.recurrenceEndAt().isBefore(from));
     }
 
     private static OffsetDateTime effectiveEnd(Schedule schedule) {

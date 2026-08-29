@@ -11,6 +11,8 @@ import java.util.List;
  *
  * <p>{@code categoryId}도 {@code null}이 "그대로 두기"라서 무카테고리로 되돌릴 수단이 없다.
  * 그래서 {@code clearCategory}를 따로 둔다. 이 값이 참이면 {@code categoryId}는 무시된다.
+ *
+ * <p>반복을 없애려면 {@code recurrence}에 {@link ScheduleRecurrence#NONE}을 명시한다.
  */
 public record ScheduleUpdate(
         String title,
@@ -23,9 +25,11 @@ public record ScheduleUpdate(
         String color,
         java.util.UUID categoryId,
         boolean clearCategory,
-        List<Integer> reminderMinutesBeforeList) {
+        List<Integer> reminderMinutesBeforeList,
+        ScheduleRecurrence recurrence,
+        OffsetDateTime recurrenceEndAt) {
 
-    /** 카테고리를 건드리지 않는 수정. */
+    /** 카테고리도 반복도 건드리지 않는 수정. */
     public ScheduleUpdate(
             String title,
             String description,
@@ -47,6 +51,8 @@ public record ScheduleUpdate(
                 color,
                 null,
                 false,
-                reminderMinutesBeforeList);
+                reminderMinutesBeforeList,
+                null,
+                null);
     }
 }
