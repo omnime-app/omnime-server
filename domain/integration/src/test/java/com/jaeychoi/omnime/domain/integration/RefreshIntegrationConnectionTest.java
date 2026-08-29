@@ -99,6 +99,36 @@ class RefreshIntegrationConnectionTest {
                 .isEqualTo(IntegrationConnectionStatus.NEEDS_RECONSENT);
     }
 
+    /**
+     * 만료를 주지 않는 제공자가 있다. 그 토큰은 폐기하기 전까지 살아 있으므로 갱신할 이유가 없고,
+     * 갱신하려 들면 리프레시 토큰도 없어 멀쩡한 연동이 재동의로 떨어진다.
+     */
+    @Test
+    void neverRefreshesATokenThatHasNoExpiry() {
+        IntegrationConnection connection = connections.save(IntegrationConnection.connect(
+                USER_ID, WEBEX, identity(), new IntegrationTokens("access-1", null, null, null), NOW));
+        oauth.refreshFailure = new IllegalStateException("provider must not be called");
+
+        IntegrationConnection result = refresh.refresh(USER_ID, connection.id());
+
+        assertThat(result.accessToken()).isEqualTo("access-1");
+        assertThat(result.accessTokenExpiresAt()).isNull();
+        assertThat(result.status()).isEqualTo(IntegrationConnectionStatus.CONNECTED);
+    }
+
+    /** 만료가 있는데 갱신할 토큰이 없으면 물어볼 곳이 없다. 빈 값으로 제공자를 두들기지 않는다. */
+    @Test
+    void movesToNeedsReconsentWhenAnExpiringTokenHasNoRefreshToken() {
+        IntegrationConnection connection = connections.save(IntegrationConnection.connect(
+                USER_ID, WEBEX, identity(), new IntegrationTokens("access-1", null, Duration.ofMinutes(1), null), NOW));
+        oauth.refreshFailure = new IllegalStateException("provider must not be called");
+
+        assertThatThrownBy(() -> refresh.refresh(USER_ID, connection.id()))
+                .isInstanceOf(IntegrationNeedsReconsentException.class);
+        assertThat(connections.saved.get(connection.id()).status())
+                .isEqualTo(IntegrationConnectionStatus.NEEDS_RECONSENT);
+    }
+
     @Test
     void refusesAnotherUsersConnection() {
         IntegrationConnection connection = store(Duration.ofMinutes(1), Duration.ofDays(60));

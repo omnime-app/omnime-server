@@ -42,8 +42,11 @@ public class CompleteIntegrationAuthorization {
         IntegrationTokens tokens = oauth.exchangeCode(provider.key(), code);
         IntegrationIdentity identity = accounts.lookup(provider.key(), tokens.accessToken());
 
+        // 같은 계정을 다시 연동했으면 그 행을 갈아 끼우고, 다른 계정이면 새 연동이 된다. 계정을 보지 않고
+        // 제공자만 보면 Slack에서 두 번째 워크스페이스가 첫 번째를 덮어쓴다 — 토큰이 워크스페이스마다
+        // 따로여서, 덮어쓰는 순간 앞의 워크스페이스는 읽을 방법이 사라진다.
         return connections.save(connections
-                .findByUserIdAndProviderKey(userId, provider.key())
+                .findByUserIdAndProviderKeyAndExternalAccountId(userId, provider.key(), identity.subject())
                 .map(existing -> existing.reconnectedWith(identity, tokens, now))
                 .orElseGet(() -> IntegrationConnection.connect(userId, provider.key(), identity, tokens, now)));
     }

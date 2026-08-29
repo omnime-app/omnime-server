@@ -18,6 +18,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -28,6 +29,8 @@ import com.jaeychoi.omnime.domain.integration.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.IntegrationProviderRepository;
+import com.jaeychoi.omnime.domain.integration.IntegrationRoom;
+import com.jaeychoi.omnime.domain.integration.IntegrationRoomRepository;
 import com.jaeychoi.omnime.domain.integration.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.SecretCipher;
 
@@ -64,6 +67,9 @@ class IntegrationPersistenceTest {
     private IntegrationConnectionJpaRepository connectionJpaRepository;
 
     @Autowired
+    private IntegrationRoomJpaRepository roomJpaRepository;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -71,12 +77,14 @@ class IntegrationPersistenceTest {
 
     private IntegrationProviderRepository providers;
     private IntegrationConnectionRepository connections;
+    private IntegrationRoomRepository rooms;
     private UUID userId;
 
     @BeforeEach
     void setUp() {
         providers = new JpaIntegrationProviderRepository(providerJpaRepository);
         connections = new JpaIntegrationConnectionRepository(connectionJpaRepository, new ReversingCipher());
+        rooms = new JpaIntegrationRoomRepository(roomJpaRepository, new TransactionTemplate(transactionManager));
         userId = insertUser();
     }
 
@@ -99,6 +107,61 @@ class IntegrationPersistenceTest {
                 .isEqualTo(false);
     }
 
+    /**
+     * 다중 연결 가능 여부는 제공자의 성질이지 앱의 지식이 아니다. Slack 토큰은 워크스페이스 하나에만
+     * 통해서 여러 번 연동해야 하고, Webex는 계정이 하나뿐이다.
+     */
+    @Test
+    void seedsOnlySlackAsConnectableMoreThanOnce() {
+        assertThat(providers.findAll())
+                .extracting(IntegrationProvider::key, IntegrationProvider::supportsMultiple)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("webex", false),
+                        org.assertj.core.groups.Tuple.tuple("slack", true),
+                        org.assertj.core.groups.Tuple.tuple("discord", false));
+    }
+
+    /**
+     * Slack 토큰은 워크스페이스 하나에만 통한다. (user_id, provider_key)만 유니크면 두 번째
+     * 워크스페이스가 첫 번째를 덮어쓰고, 앞의 워크스페이스는 읽을 방법이 사라진다.
+     */
+    @Test
+    void keepsOneConnectionPerAccountNotPerProvider() {
+        connections.save(slackConnection("T1:U1", "회사"));
+        connections.save(slackConnection("T2:U1", "사이드"));
+
+        assertThat(connections.findAllByUserId(userId))
+                .extracting(IntegrationConnection::accountLabel)
+                .containsExactly("회사", "사이드");
+    }
+
+    /** 사용자가 고른 방은 연동에 딸려 있다. 연동이 사라지면 그 선택은 아무 의미가 없다. */
+    @Test
+    void deletesTheChosenRoomsAlongWithTheConnection() {
+        IntegrationConnection saved = connections.save(connection());
+        rooms.replaceAll(saved.id(), List.of(new IntegrationRoom("room-1", "Sprint 0")));
+
+        connections.deleteById(saved.id());
+
+        assertThat(rooms.findAllByConnectionId(saved.id())).isEmpty();
+    }
+
+    /** 전체 교체다. 같은 방을 다시 골라도 유니크 제약에 걸리지 않아야 한다. */
+    @Test
+    void replacesTheWholeRoomSelectionIncludingRoomsChosenAgain() {
+        IntegrationConnection saved = connections.save(connection());
+        rooms.replaceAll(
+                saved.id(), List.of(new IntegrationRoom("room-1", "Sprint 0"), new IntegrationRoom("room-2", "잡담")));
+
+        rooms.replaceAll(
+                saved.id(), List.of(new IntegrationRoom("room-1", "Sprint 1"), new IntegrationRoom("room-3", "공지")));
+
+        assertThat(rooms.findAllByConnectionId(saved.id()))
+                .as("이름이 바뀐 방은 새 이름으로 남고, 빠진 방은 사라진다")
+                .containsExactlyInAnyOrder(
+                        new IntegrationRoom("room-1", "Sprint 1"), new IntegrationRoom("room-3", "공지"));
+    }
+
     @Test
     void roundTripsAConnectionWithoutLeavingTokensInPlaintext() {
         IntegrationConnection saved = connections.save(connection());
@@ -114,15 +177,37 @@ class IntegrationPersistenceTest {
         assertThat(storedColumn(saved.id(), "refresh_token")).doesNotContain("refresh-1");
     }
 
+    /**
+     * 만료 시각을 주지 않는 제공자가 있다(Slack). NOT NULL로 두면 그런 연결을 아예 저장할 수 없고,
+     * 문서에 적힌 수명을 지어 넣으면 멀쩡한 연동이 갱신 대상이 되어 재동의로 떨어진다.
+     */
+    @Test
+    void storesAConnectionWhoseAccessTokenHasNoExpiry() {
+        IntegrationConnection saved = connections.save(IntegrationConnection.connect(
+                userId,
+                "slack",
+                new IntegrationIdentity("U065VRX1T0", null, "Omnime"),
+                new IntegrationTokens("xoxp-user-1", null, null, null),
+                NOW));
+
+        assertThat(connections.findByIdAndUserId(saved.id(), userId))
+                .get()
+                .extracting(
+                        IntegrationConnection::accessTokenExpiresAt,
+                        IntegrationConnection::refreshToken,
+                        IntegrationConnection::email)
+                .containsExactly(null, null, null);
+    }
+
     @Test
     void keepsOneConnectionPerUserAndProvider() {
         IntegrationConnection saved = connections.save(connection());
 
         connections.save(saved.reconnectedWith(
-                new IntegrationIdentity("webex-user-1", "a@example.com"), tokens("access-2", "refresh-2"), NOW));
+                new IntegrationIdentity("webex-user-1", "a@example.com", null), tokens("access-2", "refresh-2"), NOW));
 
         assertThat(connections.findAllByUserId(userId)).hasSize(1);
-        assertThat(connections.findByUserIdAndProviderKey(userId, "webex"))
+        assertThat(connections.findByUserIdAndProviderKeyAndExternalAccountId(userId, "webex", "webex-user-1"))
                 .get()
                 .extracting(IntegrationConnection::accessToken)
                 .isEqualTo("access-2");
@@ -135,11 +220,20 @@ class IntegrationPersistenceTest {
         assertThat(connections.findByIdAndUserId(saved.id(), UUID.randomUUID())).isEmpty();
     }
 
+    private IntegrationConnection slackConnection(String externalAccountId, String label) {
+        return IntegrationConnection.connect(
+                userId,
+                "slack",
+                new IntegrationIdentity(externalAccountId, null, label),
+                new IntegrationTokens("xoxp-" + externalAccountId, null, null, null),
+                NOW);
+    }
+
     private IntegrationConnection connection() {
         return IntegrationConnection.connect(
                 userId,
                 "webex",
-                new IntegrationIdentity("webex-user-1", "a@example.com"),
+                new IntegrationIdentity("webex-user-1", "a@example.com", null),
                 tokens("access-1", "refresh-1"),
                 NOW);
     }

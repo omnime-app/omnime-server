@@ -11,6 +11,10 @@ import java.time.Instant;
  *
  * <p>{@code refreshToken}은 갱신 응답에서 비어 있을 수 있다.
  * 둘 다 없음은 {@code null}이 아니라 비어 있는 값으로 다루지 않고 호출자가 명시적으로 판단한다.
+ *
+ * <p>{@code expiresIn}도 비어 있을 수 있다. 만료 시각을 주지 않는 제공자가 있고, 그것은 응답이 잘못된
+ * 것이 아니라 <b>만료가 없다</b>는 뜻이다 — Slack은 token rotation을 켜지 않는 한 {@code expires_in}을
+ * 주지 않고, 그렇게 받은 토큰은 폐기하기 전까지 살아 있다.
  */
 public record IntegrationTokens(
         String accessToken, String refreshToken, Duration expiresIn, Duration refreshTokenExpiresIn) {
@@ -19,8 +23,12 @@ public record IntegrationTokens(
         return refreshToken != null && !refreshToken.isBlank();
     }
 
+    /**
+     * 만료가 없는 토큰이면 비어 있다. 임의의 수명을 지어내지 않는다 — 그러면 갱신할 리프레시 토큰도
+     * 없는 연동이 갱신 대상이 되고, 결국 멀쩡한 연동이 재동의 상태로 떨어진다.
+     */
     public Instant accessTokenExpiresAt(Instant now) {
-        return now.plus(expiresIn);
+        return expiresIn == null ? null : now.plus(expiresIn);
     }
 
     /**

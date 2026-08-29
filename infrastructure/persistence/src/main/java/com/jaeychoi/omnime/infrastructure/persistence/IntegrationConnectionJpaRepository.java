@@ -12,5 +12,6 @@ interface IntegrationConnectionJpaRepository extends JpaRepository<IntegrationCo
 
     Optional<IntegrationConnectionEntity> findByIdAndUserId(UUID id, UUID userId);
 
-    Optional<IntegrationConnectionEntity> findByUserIdAndProviderKey(UUID userId, String providerKey);
+    Optional<IntegrationConnectionEntity> findByUserIdAndProviderKeyAndExternalAccountId(
+            UUID userId, String providerKey, String externalAccountId);
 }

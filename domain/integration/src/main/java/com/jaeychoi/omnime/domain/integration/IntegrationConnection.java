@@ -11,6 +11,13 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  *
  * <p>만료 시각은 토큰 응답의 값으로만 계산한다. 제공자가 "보통 14일"이라고 말해도 그 숫자를 여기에
  * 박지 않는다.
+ *
+ * <p>{@code accountLabel}은 사용자가 목록에서 이 연동을 알아볼 이름이다(Slack 워크스페이스 이름 등).
+ * 주지 않는 제공자도 있으므로 비어 있을 수 있다.
+ *
+ * <p>{@code accessTokenExpiresAt}은 비어 있을 수 있고, 그것은 <b>만료가 없는 토큰</b>이라는 뜻이다.
+ * 만료가 없으면 갱신할 것도 없으므로 {@link #needsRefreshAt}이 언제나 거짓이고 상태는 CONNECTED로
+ * 남는다.
  */
 public record IntegrationConnection(
         UUID id,
@@ -18,6 +25,7 @@ public record IntegrationConnection(
         String providerKey,
         String externalAccountId,
         String email,
+        String accountLabel,
         IntegrationConnectionStatus status,
         String accessToken,
         String refreshToken,
@@ -33,6 +41,7 @@ public record IntegrationConnection(
                 providerKey,
                 identity.subject(),
                 identity.email(),
+                identity.label(),
                 IntegrationConnectionStatus.CONNECTED,
                 tokens.accessToken(),
                 tokens.refreshToken(),
@@ -53,6 +62,7 @@ public record IntegrationConnection(
                 providerKey,
                 externalAccountId,
                 email,
+                accountLabel,
                 IntegrationConnectionStatus.CONNECTED,
                 tokens.accessToken(),
                 tokens.hasRefreshToken() ? tokens.refreshToken() : refreshToken,
@@ -72,6 +82,7 @@ public record IntegrationConnection(
                 providerKey,
                 identity.subject(),
                 identity.email(),
+                identity.label(),
                 IntegrationConnectionStatus.CONNECTED,
                 tokens.accessToken(),
                 tokens.refreshToken(),
@@ -88,6 +99,7 @@ public record IntegrationConnection(
                 providerKey,
                 externalAccountId,
                 email,
+                accountLabel,
                 IntegrationConnectionStatus.NEEDS_RECONSENT,
                 accessToken,
                 refreshToken,
@@ -113,8 +125,17 @@ public record IntegrationConnection(
         return effective == status ? this : needingReconsent();
     }
 
-    /** 만료 직전의 토큰으로 요청을 보내면 도착할 때쯤 죽어 있다. 여유를 두고 미리 갱신한다. */
+    public boolean hasRefreshToken() {
+        return refreshToken != null && !refreshToken.isBlank();
+    }
+
+    /**
+     * 만료 직전의 토큰으로 요청을 보내면 도착할 때쯤 죽어 있다. 여유를 두고 미리 갱신한다.
+     *
+     * <p>만료 시각이 없으면 갱신할 이유도 없다. 그런 토큰을 갱신 대상으로 보면 리프레시 토큰 없이
+     * 제공자를 두들기게 되고, 그 실패가 멀쩡한 연동을 재동의 상태로 떨어뜨린다.
+     */
     public boolean needsRefreshAt(Instant now, Duration leeway) {
-        return !accessTokenExpiresAt.isAfter(now.plus(leeway));
+        return accessTokenExpiresAt != null && !accessTokenExpiresAt.isAfter(now.plus(leeway));
     }
 }

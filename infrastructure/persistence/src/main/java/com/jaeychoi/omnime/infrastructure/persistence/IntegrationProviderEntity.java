@@ -26,6 +26,9 @@ class IntegrationProviderEntity {
     @Column(nullable = false)
     private boolean available;
 
+    @Column(name = "supports_multiple", nullable = false)
+    private boolean supportsMultiple;
+
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
@@ -33,6 +36,11 @@ class IntegrationProviderEntity {
 
     IntegrationProvider toDomain() {
         return new IntegrationProvider(
-                providerKey, displayName, logoUrl == null ? null : URI.create(logoUrl), available, sortOrder);
+                providerKey,
+                displayName,
+                logoUrl == null ? null : URI.create(logoUrl),
+                available,
+                supportsMultiple,
+                sortOrder);
     }
 }

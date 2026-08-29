@@ -27,11 +27,14 @@ class CompleteIntegrationAuthorizationTest {
     private final IntegrationFixture.StubOAuth oauth = new IntegrationFixture.StubOAuth();
     private boolean accountLookupFails;
 
+    /** 제공자가 돌려줄 신원. 워크스페이스를 바꿔 가며 연동하는 테스트가 여기를 바꾼다. */
+    private IntegrationIdentity account = identity();
+
     private final IntegrationAccountLookup accounts = (providerKey, accessToken) -> {
         if (accountLookupFails) {
             throw new IntegrationTokenExchangeFailedException(providerKey + " account endpoint answered 401");
         }
-        return identity();
+        return account;
     };
 
     private final CompleteIntegrationAuthorization complete = new CompleteIntegrationAuthorization(
@@ -52,6 +55,41 @@ class CompleteIntegrationAuthorizationTest {
         assertThat(connection.accessTokenExpiresAt()).isEqualTo(NOW.plus(Duration.ofDays(14)));
         assertThat(connection.refreshTokenExpiresAt()).isEqualTo(NOW.plus(Duration.ofDays(90)));
         assertThat(connections.saved).hasSize(1);
+    }
+
+    /**
+     * Slack 토큰은 워크스페이스 하나에만 통한다. 계정을 보지 않고 제공자만 보면 두 번째 워크스페이스가
+     * 첫 번째를 덮어쓰고, 앞의 워크스페이스는 읽을 방법이 사라진다.
+     */
+    @Test
+    void addsARowForEachAccountOfTheSameProvider() {
+        account = new IntegrationIdentity("T1:U1", null, "회사");
+        complete.complete(WEBEX, "code-1", "state-1");
+
+        requests.save(new AuthorizationRequest("state-2", USER_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
+        account = new IntegrationIdentity("T2:U1", null, "사이드");
+        complete.complete(WEBEX, "code-2", "state-2");
+
+        assertThat(connections.saved.values())
+                .extracting(IntegrationConnection::externalAccountId, IntegrationConnection::accountLabel)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("T1:U1", "회사"),
+                        org.assertj.core.groups.Tuple.tuple("T2:U1", "사이드"));
+    }
+
+    /** 같은 계정을 다시 연동하면 행이 늘지 않는다. id가 바뀌면 앱이 다른 연동으로 보기 때문이다. */
+    @Test
+    void replacesTheRowWhenTheSameAccountIsConnectedAgain() {
+        account = new IntegrationIdentity("T1:U1", null, "회사");
+        IntegrationConnection first = complete.complete(WEBEX, "code-1", "state-1");
+
+        requests.save(new AuthorizationRequest("state-2", USER_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
+        oauth.exchanged = tokens("access-9", "refresh-9");
+        IntegrationConnection again = complete.complete(WEBEX, "code-2", "state-2");
+
+        assertThat(connections.saved).hasSize(1);
+        assertThat(again.id()).isEqualTo(first.id());
+        assertThat(again.accessToken()).isEqualTo("access-9");
     }
 
     /** 같은 콜백을 두 번 보내도 두 번째는 통과하지 못한다. */

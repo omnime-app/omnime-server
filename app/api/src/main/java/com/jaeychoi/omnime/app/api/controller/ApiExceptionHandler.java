@@ -30,6 +30,7 @@ import com.jaeychoi.omnime.domain.integration.IntegrationConnectionNotFoundExcep
 import com.jaeychoi.omnime.domain.integration.IntegrationNeedsReconsentException;
 import com.jaeychoi.omnime.domain.integration.IntegrationProviderNotAvailableException;
 import com.jaeychoi.omnime.domain.integration.IntegrationProviderNotFoundException;
+import com.jaeychoi.omnime.domain.integration.IntegrationRoomsUnavailableException;
 import com.jaeychoi.omnime.domain.integration.IntegrationTokenExchangeFailedException;
 import com.jaeychoi.omnime.domain.integration.InvalidAuthorizationStateException;
 import com.jaeychoi.omnime.domain.interpretation.InterpretationInputRequiredException;
@@ -318,7 +319,7 @@ public class ApiExceptionHandler {
      * 우리 잘못도 클라이언트 잘못도 아니고 제공자가 쓸 수 있는 답을 주지 않았다. 502로 구분해야 앱이
      * "잠시 후 다시" 와 "설정을 고치세요"를 섞지 않는다.
      */
-    @ExceptionHandler(IntegrationTokenExchangeFailedException.class)
+    @ExceptionHandler({IntegrationTokenExchangeFailedException.class, IntegrationRoomsUnavailableException.class})
     ResponseEntity<ErrorResponse> handleIntegrationUpstreamFailure(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_GATEWAY, e, request);
     }
