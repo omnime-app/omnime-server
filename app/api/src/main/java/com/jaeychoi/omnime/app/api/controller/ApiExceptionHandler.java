@@ -26,6 +26,12 @@ import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
 import com.jaeychoi.omnime.domain.category.CategoryNameAlreadyExistsException;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
+import com.jaeychoi.omnime.domain.integration.IntegrationConnectionNotFoundException;
+import com.jaeychoi.omnime.domain.integration.IntegrationNeedsReconsentException;
+import com.jaeychoi.omnime.domain.integration.IntegrationProviderNotAvailableException;
+import com.jaeychoi.omnime.domain.integration.IntegrationProviderNotFoundException;
+import com.jaeychoi.omnime.domain.integration.IntegrationTokenExchangeFailedException;
+import com.jaeychoi.omnime.domain.integration.InvalidAuthorizationStateException;
 import com.jaeychoi.omnime.domain.interpretation.InterpretationInputRequiredException;
 import com.jaeychoi.omnime.domain.interpretation.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleProposalAlreadyResolvedException;
@@ -285,6 +291,36 @@ public class ApiExceptionHandler {
     @ExceptionHandler({UnsupportedAssetMimeTypeException.class, AssetSizeLimitExceededException.class})
     ResponseEntity<ErrorResponse> handleInvalidAssetUploadRequest(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    @ExceptionHandler({IntegrationProviderNotFoundException.class, IntegrationConnectionNotFoundException.class})
+    ResponseEntity<ErrorResponse> handleIntegrationNotFound(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /**
+     * 요청은 올바른데 지금은 할 수 없다. 아직 열지 않은 제공자이거나, 다시 동의를 받아야 하는 연동이다.
+     * 둘 다 클라이언트가 값을 고쳐서 해결할 일이 아니므로 400이 아니다.
+     */
+    @ExceptionHandler({IntegrationProviderNotAvailableException.class, IntegrationNeedsReconsentException.class})
+    ResponseEntity<ErrorResponse> handleIntegrationConflict(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, request);
+    }
+
+    /** state 원문은 응답에도 로그에도 남기지 않는다. 어느 이유로 막혔는지 알려 주지 않는다. */
+    @ExceptionHandler(InvalidAuthorizationStateException.class)
+    ResponseEntity<ErrorResponse> handleInvalidAuthorizationState(
+            InvalidAuthorizationStateException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /**
+     * 우리 잘못도 클라이언트 잘못도 아니고 제공자가 쓸 수 있는 답을 주지 않았다. 502로 구분해야 앱이
+     * "잠시 후 다시" 와 "설정을 고치세요"를 섞지 않는다.
+     */
+    @ExceptionHandler(IntegrationTokenExchangeFailedException.class)
+    ResponseEntity<ErrorResponse> handleIntegrationUpstreamFailure(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_GATEWAY, e, request);
     }
 
     private static ResponseEntity<ErrorResponse> respond(HttpStatus status, Exception e, HttpServletRequest request) {

@@ -1,0 +1,16 @@
+package com.jaeychoi.omnime.infrastructure.persistence;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+interface IntegrationConnectionJpaRepository extends JpaRepository<IntegrationConnectionEntity, UUID> {
+
+    List<IntegrationConnectionEntity> findByUserIdOrderByConnectedAtAsc(UUID userId);
+
+    Optional<IntegrationConnectionEntity> findByIdAndUserId(UUID id, UUID userId);
+
+    Optional<IntegrationConnectionEntity> findByUserIdAndProviderKey(UUID userId, String providerKey);
+}

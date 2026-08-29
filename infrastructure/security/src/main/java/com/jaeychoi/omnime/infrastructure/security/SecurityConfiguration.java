@@ -54,6 +54,9 @@ public class SecurityConfiguration {
                         .permitAll()
                         .requestMatchers("/v1/auth/**")
                         .permitAll()
+                        // 제공자가 브라우저를 되돌리는 자리다. 로그인 토큰이 실릴 수 없고, 주인은 state로 찾는다.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/v1/integrations/*/callback")
+                        .permitAll()
                         // 약관·개인정보처리방침은 가입 화면에서 로그인 전에 보여야 한다.
                         .requestMatchers("/v1/policies/**")
                         .permitAll()

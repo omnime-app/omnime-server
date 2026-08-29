@@ -11,6 +11,7 @@ dependencies {
     implementation project(':domain:notice')
     implementation project(':domain:inquiry')
     implementation project(':domain:category')
+    implementation project(':domain:integration')
 
     implementation project(':infrastructure:persistence')
     implementation project(':infrastructure:ai')

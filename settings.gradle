@@ -24,6 +24,7 @@ include(
         'domain:notice',
         'domain:inquiry',
         'domain:category',
+        'domain:integration',
         'infrastructure:persistence',
         'infrastructure:ai',
         'infrastructure:redis',

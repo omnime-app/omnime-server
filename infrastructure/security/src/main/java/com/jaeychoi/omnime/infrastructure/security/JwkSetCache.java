@@ -8,7 +8,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 
-import com.jaeychoi.omnime.domain.user.SocialProvider;
 import com.nimbusds.jose.jwk.JWKSet;
 
 import lombok.AccessLevel;
@@ -36,28 +35,28 @@ public class JwkSetCache {
     private final JwkSetFetcher fetcher;
     private final SocialProperties properties;
     private final Clock clock;
-    private final Map<SocialProvider, Instant> lastForcedRefresh = new ConcurrentHashMap<>();
+    private final Map<String, Instant> lastForcedRefresh = new ConcurrentHashMap<>();
 
-    @Cacheable(cacheNames = CACHE_NAME, key = "#provider")
-    public JWKSet get(SocialProvider provider) {
-        return fetcher.fetch(properties.provider(provider).jwksUri());
+    @Cacheable(cacheNames = CACHE_NAME, key = "#providerKey")
+    public JWKSet get(String providerKey) {
+        return fetcher.fetch(properties.provider(providerKey).jwksUri());
     }
 
     /** 최소 갱신 간격 안이면 갱신을 건너뛴다. 건너뛴 경우 {@code false}. */
-    public boolean allowForcedRefresh(SocialProvider provider) {
+    public boolean allowForcedRefresh(String providerKey) {
         Instant now = clock.instant();
-        Instant last = lastForcedRefresh.get(provider);
+        Instant last = lastForcedRefresh.get(providerKey);
         if (last != null
                 && last.plus(properties.jwkCache().minRefreshInterval()).isAfter(now)) {
-            log.debug("{} 공개키 강제 갱신을 최소 간격 때문에 건너뛴다", provider);
+            log.debug("{} 공개키 강제 갱신을 최소 간격 때문에 건너뛴다", providerKey);
             return false;
         }
-        lastForcedRefresh.put(provider, now);
+        lastForcedRefresh.put(providerKey, now);
         return true;
     }
 
-    @CacheEvict(cacheNames = CACHE_NAME, key = "#provider")
-    public void evict(SocialProvider provider) {
-        log.info("{} 공개키 캐시를 비웠다. 키 로테이션으로 보고 다시 받는다", provider);
+    @CacheEvict(cacheNames = CACHE_NAME, key = "#providerKey")
+    public void evict(String providerKey) {
+        log.info("{} 공개키 캐시를 비웠다. 키 로테이션으로 보고 다시 받는다", providerKey);
     }
 }

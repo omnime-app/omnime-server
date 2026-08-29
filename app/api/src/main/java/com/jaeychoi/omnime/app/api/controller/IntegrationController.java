@@ -1,0 +1,203 @@
+package com.jaeychoi.omnime.app.api.controller;
+
+import java.net.URI;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.UriComponentsBuilder;
+
+import com.jaeychoi.omnime.app.api.controller.spec.IntegrationApiSpec;
+import com.jaeychoi.omnime.domain.integration.CompleteIntegrationAuthorization;
+import com.jaeychoi.omnime.domain.integration.DisconnectIntegration;
+import com.jaeychoi.omnime.domain.integration.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.IntegrationConnectionStatus;
+import com.jaeychoi.omnime.domain.integration.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.ListIntegrationConnections;
+import com.jaeychoi.omnime.domain.integration.ListIntegrationProviders;
+import com.jaeychoi.omnime.domain.integration.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.StartIntegrationAuthorization;
+import com.jaeychoi.omnime.domain.integration.StartedAuthorization;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+@RequiredArgsConstructor
+@Slf4j
+@RestController
+@RequestMapping("/v1/integrations")
+public class IntegrationController implements IntegrationApiSpec {
+
+    private static final String ACCESS_DENIED = "access_denied";
+
+    @Value("${integration.app-return-uri}")
+    private String appReturnUri;
+
+    private final ListIntegrationProviders listIntegrationProviders;
+    private final StartIntegrationAuthorization startIntegrationAuthorization;
+    private final CompleteIntegrationAuthorization completeIntegrationAuthorization;
+    private final ListIntegrationConnections listIntegrationConnections;
+    private final RefreshIntegrationConnection refreshIntegrationConnection;
+    private final DisconnectIntegration disconnectIntegration;
+
+    @Override
+    @GetMapping("/providers")
+    public List<IntegrationProviderResponse> providers() {
+        return listIntegrationProviders.list().stream()
+                .map(IntegrationProviderResponse::from)
+                .toList();
+    }
+
+    @Override
+    @GetMapping
+    public List<IntegrationConnectionResponse> connections(@AuthenticationPrincipal Jwt accessToken) {
+        return listIntegrationConnections.list(userIdOf(accessToken)).stream()
+                .map(IntegrationConnectionResponse::from)
+                .toList();
+    }
+
+    @Override
+    @PostMapping("/{providerKey}/authorization")
+    public AuthorizationResponse startAuthorization(
+            @AuthenticationPrincipal Jwt accessToken, @PathVariable String providerKey) {
+        return AuthorizationResponse.from(startIntegrationAuthorization.start(userIdOf(accessToken), providerKey));
+    }
+
+    /**
+     * 제공자가 브라우저를 여기로 되돌린다. 로그인 토큰이 없는 요청이므로 주인은 {@code state}로 되찾는다.
+     *
+     * <p>연동을 마치면 앱 스킴으로 다시 302를 보낸다. 브라우저 세션은 그 주소를 보고 닫히고 앱이 결과를
+     * 읽는다. 실패해도 같은 자리로 보낸다 — 사용자를 브라우저 안에 남겨두면 빠져나올 방법이 없다.
+     */
+    @Override
+    @GetMapping("/{providerKey}/callback")
+    public ResponseEntity<Void> completeAuthorization(
+            @PathVariable String providerKey,
+            @RequestParam(required = false) String code,
+            @RequestParam(required = false) String state,
+            @RequestParam(required = false) String error) {
+        log.info(
+                "{} callback in: code={} state={} error={}",
+                providerKey,
+                code == null ? "none" : "present",
+                state == null ? "none" : "present",
+                error == null ? "none" : error);
+
+        CallbackOutcome outcome = complete(providerKey, code, state, error);
+        UriComponentsBuilder location =
+                UriComponentsBuilder.fromUriString(appReturnUri).queryParam("status", outcome.status());
+        if (outcome.reason() != null) {
+            location.queryParam("reason", outcome.reason());
+        }
+        URI target = location.build(true).toUri();
+        log.info("{} callback out: 302 -> {}", providerKey, target);
+        return ResponseEntity.status(HttpStatus.FOUND).location(target).build();
+    }
+
+    /**
+     * 사용자가 거절한 것과 요청이 잘못된 것은 다르다. 둘을 모두 {@code denied}로 보내면 앱은 취소로
+     * 읽고 아무 말도 하지 않는다 — 사용자는 왜 연동이 안 됐는지 알 수 없다. 제공자가 준 오류 코드는
+     * 그대로 실어 보낸다. OAuth 오류 코드는 민감한 값이 아니고, 이게 없으면 원인을 좁힐 수 없다.
+     */
+    private CallbackOutcome complete(String providerKey, String code, String state, String error) {
+        if (error != null && !error.isBlank()) {
+            log.warn("{} authorization callback carried error={}", providerKey, error);
+            return ACCESS_DENIED.equals(error)
+                    ? new CallbackOutcome("denied", null)
+                    : new CallbackOutcome("failed", error);
+        }
+        if (code == null || code.isBlank() || state == null || state.isBlank()) {
+            return new CallbackOutcome("failed", "missing_code");
+        }
+        try {
+            completeIntegrationAuthorization.complete(providerKey, code, state);
+            return new CallbackOutcome("connected", null);
+        } catch (RuntimeException e) {
+            log.warn("{} authorization callback failed: {}", providerKey, e.toString());
+            return new CallbackOutcome("failed", null);
+        }
+    }
+
+    private record CallbackOutcome(String status, String reason) {}
+
+    @Override
+    @PostMapping("/{id}/refresh")
+    public IntegrationConnectionResponse refresh(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        return IntegrationConnectionResponse.from(refreshIntegrationConnection.refresh(userIdOf(accessToken), id));
+    }
+
+    @Override
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> disconnect(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        disconnectIntegration.disconnect(userIdOf(accessToken), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    private static UUID userIdOf(Jwt accessToken) {
+        try {
+            return UUID.fromString(accessToken.getSubject());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Access token subject is not a user id", e);
+        }
+    }
+
+    /** {@code logoUrl}은 아직 채워지지 않았을 수 있다. 클라이언트는 비어 있으면 자리표시자를 그린다. */
+    public record IntegrationProviderResponse(
+            String key, String displayName, String logoUrl, boolean available, int sortOrder) {
+
+        static IntegrationProviderResponse from(IntegrationProvider provider) {
+            return new IntegrationProviderResponse(
+                    provider.key(),
+                    provider.displayName(),
+                    provider.logoUrl() == null ? null : provider.logoUrl().toString(),
+                    provider.available(),
+                    provider.sortOrder());
+        }
+    }
+
+    public record AuthorizationResponse(String authorizeUrl, String state) {
+
+        static AuthorizationResponse from(StartedAuthorization started) {
+            return new AuthorizationResponse(started.authorizeUrl().toString(), started.state());
+        }
+    }
+
+    /**
+     * 토큰은 절대 실리지 않는다. 앱은 만료 시각과 상태만 알면 되고, 토큰을 내려보내는 순간 서버가
+     * 암호화해 보관하는 의미가 없어진다.
+     */
+    public record IntegrationConnectionResponse(
+            UUID id,
+            String providerKey,
+            String externalAccountId,
+            String email,
+            IntegrationConnectionStatus status,
+            Instant accessTokenExpiresAt,
+            Instant refreshTokenExpiresAt,
+            Instant connectedAt) {
+
+        static IntegrationConnectionResponse from(IntegrationConnection connection) {
+            return new IntegrationConnectionResponse(
+                    connection.id(),
+                    connection.providerKey(),
+                    connection.externalAccountId(),
+                    connection.email(),
+                    connection.status(),
+                    connection.accessTokenExpiresAt(),
+                    connection.refreshTokenExpiresAt(),
+                    connection.connectedAt());
+        }
+    }
+}

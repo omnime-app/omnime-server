@@ -1,0 +1,12 @@
+package com.jaeychoi.omnime.domain.integration;
+
+import java.net.URI;
+
+/**
+ * 연동할 수 있는 외부 서비스 하나. 서버가 목록을 소유하므로 새 서비스를 붙일 때 앱을 새로 내보내지
+ * 않아도 된다.
+ *
+ * <p>{@code available}이 거짓이면 목록에는 보이되 아직 연결할 수 없다. 클라이언트는 모르는 키를
+ * "준비 중"으로 그리므로 행을 더하는 것만으로 안전하다.
+ */
+public record IntegrationProvider(String key, String displayName, URI logoUrl, boolean available, int sortOrder) {}

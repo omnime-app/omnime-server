@@ -20,6 +20,18 @@ import com.jaeychoi.omnime.domain.category.SeedDefaultCategories;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
 import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
 import com.jaeychoi.omnime.domain.inquiry.SubmitInquiry;
+import com.jaeychoi.omnime.domain.integration.AuthorizationRequestStore;
+import com.jaeychoi.omnime.domain.integration.AuthorizationStateGenerator;
+import com.jaeychoi.omnime.domain.integration.CompleteIntegrationAuthorization;
+import com.jaeychoi.omnime.domain.integration.DisconnectIntegration;
+import com.jaeychoi.omnime.domain.integration.IntegrationAccountLookup;
+import com.jaeychoi.omnime.domain.integration.IntegrationConnectionRepository;
+import com.jaeychoi.omnime.domain.integration.IntegrationOAuthGateway;
+import com.jaeychoi.omnime.domain.integration.IntegrationProviderRepository;
+import com.jaeychoi.omnime.domain.integration.ListIntegrationConnections;
+import com.jaeychoi.omnime.domain.integration.ListIntegrationProviders;
+import com.jaeychoi.omnime.domain.integration.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.StartIntegrationAuthorization;
 import com.jaeychoi.omnime.domain.interpretation.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ConfirmedScheduleCreator;
@@ -311,5 +323,51 @@ public class DomainConfig {
     @Bean
     CompleteAssetUpload completeAssetUpload(AssetRepository assets, AssetStorage assetStorage) {
         return new CompleteAssetUpload(assets, assetStorage);
+    }
+
+    @Bean
+    ListIntegrationProviders listIntegrationProviders(IntegrationProviderRepository providers) {
+        return new ListIntegrationProviders(providers);
+    }
+
+    @Bean
+    StartIntegrationAuthorization startIntegrationAuthorization(
+            IntegrationProviderRepository providers,
+            AuthorizationRequestStore authorizationRequests,
+            AuthorizationStateGenerator states,
+            IntegrationOAuthGateway oauth,
+            @Value("${integration.state-ttl}") Duration stateTtl) {
+        return new StartIntegrationAuthorization(
+                providers, authorizationRequests, states, oauth, stateTtl, Clock.systemUTC());
+    }
+
+    @Bean
+    CompleteIntegrationAuthorization completeIntegrationAuthorization(
+            IntegrationProviderRepository providers,
+            AuthorizationRequestStore authorizationRequests,
+            IntegrationOAuthGateway oauth,
+            IntegrationAccountLookup accounts,
+            IntegrationConnectionRepository connections) {
+        return new CompleteIntegrationAuthorization(
+                providers, authorizationRequests, oauth, accounts, connections, Clock.systemUTC());
+    }
+
+    @Bean
+    ListIntegrationConnections listIntegrationConnections(IntegrationConnectionRepository connections) {
+        return new ListIntegrationConnections(connections, Clock.systemUTC());
+    }
+
+    @Bean
+    RefreshIntegrationConnection refreshIntegrationConnection(
+            IntegrationConnectionRepository connections,
+            IntegrationOAuthGateway oauth,
+            @Value("${integration.refresh-leeway}") Duration refreshLeeway) {
+        return new RefreshIntegrationConnection(connections, oauth, refreshLeeway, Clock.systemUTC());
+    }
+
+    @Bean
+    DisconnectIntegration disconnectIntegration(
+            IntegrationConnectionRepository connections, IntegrationOAuthGateway oauth) {
+        return new DisconnectIntegration(connections, oauth);
     }
 }

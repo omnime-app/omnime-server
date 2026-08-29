@@ -181,7 +181,7 @@ class OidcIdTokenVerifierTest {
     private Fixture fixtureWith(JWKSet... responses) {
         SocialProperties properties = new SocialProperties(
                 Map.of(
-                        SocialProvider.KAKAO,
+                        "kakao",
                         new SocialProperties.Provider(
                                 ISSUER, URI.create(ISSUER + "/.well-known/jwks.json"), List.of(AUDIENCE))),
                 new SocialProperties.JwkCache(Duration.ofHours(6), Duration.ofMinutes(1)),

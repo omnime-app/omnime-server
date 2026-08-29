@@ -28,6 +28,10 @@ import lombok.RequiredArgsConstructor;
  * <p>Nimbus의 {@code JWSVerificationKeySelector}를 쓰지 않고 kid로 직접 고른다. 공개키 캐시와
  * 로테이션 갱신 정책을 우리가 소유하기 위해서고, JWK에 {@code alg}가 없어도 검증되어야 하기
  * 때문이다. 대신 헤더 알고리즘이 RS256인지를 여기서 명시적으로 강제한다.
+ *
+ * 캐시·키 로테이션 정책을 두 벌 갖지 않기 위해서다. 대신 {@link SocialProvider} enum은 건드리지
+ * 않는다 — 거기에 Webex를 넣으면 Webex로 우리 서비스에 <b>가입</b>할 수 있게 되는데 그건 이 기능이
+ * 요구하는 바가 아니다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class OidcIdTokenVerifier implements SocialIdTokenVerifier {
@@ -38,7 +42,12 @@ final class OidcIdTokenVerifier implements SocialIdTokenVerifier {
 
     @Override
     public VerifiedIdentity verify(SocialProvider provider, String idToken) {
-        SocialProperties.Provider config = properties.provider(provider);
+        JWTClaimsSet claims = verifiedClaims(SocialProperties.keyOf(provider), idToken);
+        return new VerifiedIdentity(provider, claims.getSubject(), stringClaim(claims, "email"), emailVerified(claims));
+    }
+
+    private JWTClaimsSet verifiedClaims(String providerKey, String idToken) {
+        SocialProperties.Provider config = properties.provider(providerKey);
         SignedJWT jwt = parse(idToken);
 
         if (!JWSAlgorithm.RS256.equals(jwt.getHeader().getAlgorithm())) {
@@ -46,11 +55,10 @@ final class OidcIdTokenVerifier implements SocialIdTokenVerifier {
                     "Unsupported signing algorithm: " + jwt.getHeader().getAlgorithm());
         }
 
-        verifySignature(provider, jwt);
+        verifySignature(providerKey, jwt);
         JWTClaimsSet claims = claimsOf(jwt);
-        verifyClaims(provider, config, claims);
-
-        return new VerifiedIdentity(provider, claims.getSubject(), stringClaim(claims, "email"), emailVerified(claims));
+        verifyClaims(providerKey, config, claims);
+        return claims;
     }
 
     private SignedJWT parse(String idToken) {
@@ -61,25 +69,25 @@ final class OidcIdTokenVerifier implements SocialIdTokenVerifier {
         }
     }
 
-    private void verifySignature(SocialProvider provider, SignedJWT jwt) {
+    private void verifySignature(String providerKey, SignedJWT jwt) {
         String keyId = jwt.getHeader().getKeyID();
-        RSAKey key = findKey(jwkSetCache.get(provider), keyId);
+        RSAKey key = findKey(jwkSetCache.get(providerKey), keyId);
 
         // 모르는 kid면 키 로테이션으로 보고 1회 강제 갱신한다.
-        if (key == null && jwkSetCache.allowForcedRefresh(provider)) {
-            jwkSetCache.evict(provider);
-            key = findKey(jwkSetCache.get(provider), keyId);
+        if (key == null && jwkSetCache.allowForcedRefresh(providerKey)) {
+            jwkSetCache.evict(providerKey);
+            key = findKey(jwkSetCache.get(providerKey), keyId);
         }
         if (key == null) {
-            throw new InvalidSocialIdTokenException(provider + " JWKS has no key for kid: " + keyId);
+            throw new InvalidSocialIdTokenException(providerKey + " JWKS has no key for kid: " + keyId);
         }
 
         try {
             if (!jwt.verify(new RSASSAVerifier(key))) {
-                throw new InvalidSocialIdTokenException(provider + " id_token signature is invalid");
+                throw new InvalidSocialIdTokenException(providerKey + " id_token signature is invalid");
             }
         } catch (JOSEException e) {
-            throw new InvalidSocialIdTokenException(provider + " id_token signature could not be verified", e);
+            throw new InvalidSocialIdTokenException(providerKey + " id_token signature could not be verified", e);
         }
     }
 
@@ -99,28 +107,29 @@ final class OidcIdTokenVerifier implements SocialIdTokenVerifier {
         }
     }
 
-    private void verifyClaims(SocialProvider provider, SocialProperties.Provider config, JWTClaimsSet claims) {
+    private void verifyClaims(String providerKey, SocialProperties.Provider config, JWTClaimsSet claims) {
         if (!config.issuer().equals(claims.getIssuer())) {
             throw new InvalidSocialIdTokenException(
-                    provider + " id_token has an unexpected iss: " + claims.getIssuer());
+                    providerKey + " id_token has an unexpected iss: " + claims.getIssuer());
         }
 
         List<String> audiences = claims.getAudience();
         if (audiences == null || config.audiences().stream().noneMatch(audiences::contains)) {
-            throw new InvalidSocialIdTokenException(provider + " id_token aud is not in the allow list: " + audiences);
+            throw new InvalidSocialIdTokenException(
+                    providerKey + " id_token aud is not in the allow list: " + audiences);
         }
 
         Date expiresAt = claims.getExpirationTime();
         if (expiresAt == null) {
-            throw new InvalidSocialIdTokenException(provider + " id_token has no exp");
+            throw new InvalidSocialIdTokenException(providerKey + " id_token has no exp");
         }
         Instant now = clock.instant();
         if (expiresAt.toInstant().plus(properties.clockSkew()).isBefore(now)) {
-            throw new InvalidSocialIdTokenException(provider + " id_token has expired");
+            throw new InvalidSocialIdTokenException(providerKey + " id_token has expired");
         }
 
         if (claims.getSubject() == null || claims.getSubject().isBlank()) {
-            throw new InvalidSocialIdTokenException(provider + " id_token has no sub");
+            throw new InvalidSocialIdTokenException(providerKey + " id_token has no sub");
         }
     }
 

@@ -1,0 +1,126 @@
+package com.jaeychoi.omnime.domain.integration;
+
+import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.WEBEX;
+import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.identity;
+import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.tokens;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class CompleteIntegrationAuthorizationTest {
+
+    private static final Instant NOW = Instant.parse("2026-08-29T00:00:00Z");
+    private static final UUID USER_ID = UUID.randomUUID();
+
+    private final IntegrationFixture.InMemoryProviders providers = new IntegrationFixture.InMemoryProviders();
+    private final IntegrationFixture.InMemoryAuthorizationRequests requests =
+            new IntegrationFixture.InMemoryAuthorizationRequests();
+    private final IntegrationFixture.InMemoryConnections connections = new IntegrationFixture.InMemoryConnections();
+    private final IntegrationFixture.StubOAuth oauth = new IntegrationFixture.StubOAuth();
+    private boolean accountLookupFails;
+
+    private final IntegrationAccountLookup accounts = (providerKey, accessToken) -> {
+        if (accountLookupFails) {
+            throw new IntegrationTokenExchangeFailedException(providerKey + " account endpoint answered 401");
+        }
+        return identity();
+    };
+
+    private final CompleteIntegrationAuthorization complete = new CompleteIntegrationAuthorization(
+            providers, requests, oauth, accounts, connections, Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @BeforeEach
+    void startedFlow() {
+        requests.save(new AuthorizationRequest("state-1", USER_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
+    }
+
+    @Test
+    void storesTheConnectionWithExpiriesTakenFromTheTokenResponse() {
+        IntegrationConnection connection = complete.complete(WEBEX, "code-1", "state-1");
+
+        assertThat(connection.status()).isEqualTo(IntegrationConnectionStatus.CONNECTED);
+        assertThat(connection.externalAccountId()).isEqualTo("webex-user-1");
+        assertThat(connection.accessToken()).isEqualTo("access-1");
+        assertThat(connection.accessTokenExpiresAt()).isEqualTo(NOW.plus(Duration.ofDays(14)));
+        assertThat(connection.refreshTokenExpiresAt()).isEqualTo(NOW.plus(Duration.ofDays(90)));
+        assertThat(connections.saved).hasSize(1);
+    }
+
+    /** 같은 콜백을 두 번 보내도 두 번째는 통과하지 못한다. */
+    @Test
+    void usesTheStateOnlyOnce() {
+        complete.complete(WEBEX, "code-1", "state-1");
+
+        assertThatThrownBy(() -> complete.complete(WEBEX, "code-1", "state-1"))
+                .isInstanceOf(InvalidAuthorizationStateException.class);
+        assertThat(connections.saved).hasSize(1);
+    }
+
+    /**
+     * 콜백에는 로그인 토큰이 없다. 연동의 주인은 흐름을 시작할 때 state에 묶어 둔 사용자여야 한다 —
+     * 여기서 틀리면 남의 계정에 연동이 붙는다.
+     */
+    @Test
+    void attachesTheConnectionToTheUserBoundToTheState() {
+        IntegrationConnection connection = complete.complete(WEBEX, "code-1", "state-1");
+
+        assertThat(connection.userId()).isEqualTo(USER_ID);
+    }
+
+    @Test
+    void refusesAStateStartedForAnotherProvider() {
+        requests.save(new AuthorizationRequest("state-2", USER_ID, "slack", NOW.plus(Duration.ofMinutes(10))));
+
+        assertThatThrownBy(() -> complete.complete(WEBEX, "code-1", "state-2"))
+                .isInstanceOf(InvalidAuthorizationStateException.class);
+    }
+
+    @Test
+    void refusesAnExpiredState() {
+        requests.save(new AuthorizationRequest("state-3", USER_ID, WEBEX, NOW.minusSeconds(1)));
+
+        assertThatThrownBy(() -> complete.complete(WEBEX, "code-1", "state-3"))
+                .isInstanceOf(InvalidAuthorizationStateException.class);
+    }
+
+    @Test
+    void refusesAnUnknownState() {
+        assertThatThrownBy(() -> complete.complete(WEBEX, "code-1", "never-issued"))
+                .isInstanceOf(InvalidAuthorizationStateException.class);
+    }
+
+    /** 재동의는 새 연동을 만들지 않는다. id가 바뀌면 앱이 다른 연동으로 본다. */
+    @Test
+    void reconnectingReplacesTheExistingConnectionInPlace() {
+        IntegrationConnection first = complete.complete(WEBEX, "code-1", "state-1");
+        connections.save(first.needingReconsent());
+
+        requests.save(new AuthorizationRequest("state-9", USER_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
+        oauth.exchanged = tokens("access-9", "refresh-9");
+
+        IntegrationConnection again = complete.complete(WEBEX, "code-9", "state-9");
+
+        assertThat(again.id()).isEqualTo(first.id());
+        assertThat(again.status()).isEqualTo(IntegrationConnectionStatus.CONNECTED);
+        assertThat(again.accessToken()).isEqualTo("access-9");
+        assertThat(connections.saved).hasSize(1);
+    }
+
+    /** 계정을 확인하지 못하면 연동을 만들지 않는다. 누구 것인지 모르는 토큰을 저장해 둘 이유가 없다. */
+    @Test
+    void doesNotStoreAConnectionWhenTheAccountLookupFails() {
+        accountLookupFails = true;
+
+        assertThatThrownBy(() -> complete.complete(WEBEX, "code-1", "state-1"))
+                .isInstanceOf(IntegrationTokenExchangeFailedException.class);
+        assertThat(connections.saved).isEmpty();
+    }
+}
