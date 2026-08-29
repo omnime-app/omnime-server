@@ -111,18 +111,21 @@ OpenAPI 3.1.0 · 버전 v1
   "accessToken": "string",
   "expiresIn": "integer(int64)",
   "refreshToken": "string",
+  "result": "SIGNED_IN | SIGNUP_REQUIRED",
+  "signupToken": "string",
   "tokenType": "string"
-}
-```
-응답 202:
-```json
-{
-  "signupToken": "string"
 }
 ```
 응답 401:
 ```json
-{}
+{
+  "accessToken": "string",
+  "expiresIn": "integer(int64)",
+  "refreshToken": "string",
+  "result": "SIGNED_IN | SIGNUP_REQUIRED",
+  "signupToken": "string",
+  "tokenType": "string"
+}
 ```
 
 ## POST /v1/auth/sign-out
@@ -314,8 +317,10 @@ OpenAPI 3.1.0 · 버전 v1
 응답 200:
 ```json
 {
+  "email": "string",
   "id": "string(uuid)",
   "nickname": "string",
+  "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
 ```
@@ -384,13 +389,10 @@ OpenAPI 3.1.0 · 버전 v1
 요청 본문:
 ```json
 {
-  "consents": [
-    {
-      "agreed": "...",
-      "policyVersion": "...",
-      "type": "..."
-    }
-  ]
+  "agreedToAge": "boolean",
+  "agreedToMarketing": "boolean",
+  "agreedToPrivacy": "boolean",
+  "agreedToTerms": "boolean"
 }
 ```
 
@@ -431,8 +433,10 @@ OpenAPI 3.1.0 · 버전 v1
 응답 200:
 ```json
 {
+  "email": "string",
   "id": "string(uuid)",
   "nickname": "string",
+  "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
 ```
@@ -444,10 +448,9 @@ OpenAPI 3.1.0 · 버전 v1
 응답 200:
 ```json
 {
-  "aiSuggestionEnabled": "boolean",
   "marketingAgreedAt": "string(date-time)",
   "marketingEnabled": "boolean",
-  "scheduleReminderEnabled": "boolean"
+  "pushEnabled": "boolean"
 }
 ```
 
@@ -458,19 +461,17 @@ OpenAPI 3.1.0 · 버전 v1
 요청 본문:
 ```json
 {
-  "aiSuggestionEnabled": "boolean",
   "marketingEnabled": "boolean",
-  "scheduleReminderEnabled": "boolean"
+  "pushEnabled": "boolean"
 }
 ```
 
 응답 200:
 ```json
 {
-  "aiSuggestionEnabled": "boolean",
   "marketingAgreedAt": "string(date-time)",
   "marketingEnabled": "boolean",
-  "scheduleReminderEnabled": "boolean"
+  "pushEnabled": "boolean"
 }
 ```
 
@@ -589,12 +590,185 @@ OpenAPI 3.1.0 · 버전 v1
 ```json
 {
   "confidence": "number(double)",
+  "id": "string(uuid)",
+  "originalMessage": "string",
+  "proposedSchedule": {
+    "allDay": "boolean",
+    "categoryId": "string(uuid)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "location": "string",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "status": "PENDING | ACCEPTED | REJECTED",
+  "type": "CREATE | UPDATE | CANCEL | NEEDS_REVIEW"
+}
+```
+응답 400:
+```json
+{
+  "confidence": "number(double)",
+  "id": "string(uuid)",
+  "originalMessage": "string",
+  "proposedSchedule": {
+    "allDay": "boolean",
+    "categoryId": "string(uuid)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "location": "string",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "status": "PENDING | ACCEPTED | REJECTED",
+  "type": "CREATE | UPDATE | CANCEL | NEEDS_REVIEW"
+}
+```
+응답 422:
+```json
+{
+  "confidence": "number(double)",
+  "id": "string(uuid)",
+  "originalMessage": "string",
+  "proposedSchedule": {
+    "allDay": "boolean",
+    "categoryId": "string(uuid)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "location": "string",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "status": "PENDING | ACCEPTED | REJECTED",
+  "type": "CREATE | UPDATE | CANCEL | NEEDS_REVIEW"
+}
+```
+
+## GET /v1/schedule-proposals
+제안 목록 조회
+인증: 필요 (Bearer)
+
+파라미터:
+- `status` (query, 선택): PENDING | ACCEPTED | REJECTED
+
+응답 200:
+```json
+[
+  {
+    "confidence": "number(double)",
+    "id": "string(uuid)",
+    "originalMessage": "string",
+    "proposedSchedule": {
+      "allDay": "...",
+      "categoryId": "...",
+      "description": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    },
+    "status": "PENDING | ACCEPTED | REJECTED",
+    "type": "CREATE | UPDATE | CANCEL | NEEDS_REVIEW"
+  }
+]
+```
+
+## POST /v1/schedule-proposals/{id}/accept
+제안 수락
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200:
+```json
+{
+  "allDay": "boolean",
+  "categoryId": "string(uuid)",
+  "color": "string",
+  "description": "string",
   "endAt": "string(date-time)",
+  "id": "string(uuid)",
+  "interpretationId": "string(uuid)",
   "location": "string",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "source": "string",
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourcePlatform": "string",
   "startAt": "string(date-time)",
+  "status": "string",
+  "timezone": "string",
   "title": "string"
 }
 ```
+응답 404:
+```json
+{
+  "allDay": "boolean",
+  "categoryId": "string(uuid)",
+  "color": "string",
+  "description": "string",
+  "endAt": "string(date-time)",
+  "id": "string(uuid)",
+  "interpretationId": "string(uuid)",
+  "location": "string",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "source": "string",
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourcePlatform": "string",
+  "startAt": "string(date-time)",
+  "status": "string",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 409:
+```json
+{
+  "allDay": "boolean",
+  "categoryId": "string(uuid)",
+  "color": "string",
+  "description": "string",
+  "endAt": "string(date-time)",
+  "id": "string(uuid)",
+  "interpretationId": "string(uuid)",
+  "location": "string",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "source": "string",
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourcePlatform": "string",
+  "startAt": "string(date-time)",
+  "status": "string",
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+## POST /v1/schedule-proposals/{id}/reject
+제안 거절
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 204: (본문 없음)
+응답 404: (본문 없음)
+응답 409: (본문 없음)
 
 ## GET /v1/schedules
 일정 커서 페이지 조회
@@ -611,10 +785,13 @@ OpenAPI 3.1.0 · 버전 v1
   "content": [
     {
       "allDay": "...",
+      "categoryId": "...",
       "color": "...",
       "endAt": "...",
       "id": "...",
       "location": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
       "startAt": "...",
       "status": "...",
       "title": "..."
@@ -633,10 +810,13 @@ OpenAPI 3.1.0 · 버전 v1
 ```json
 {
   "allDay": "boolean",
+  "categoryId": "string(uuid)",
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",
   "location": "string",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
@@ -650,16 +830,22 @@ OpenAPI 3.1.0 · 버전 v1
 ```json
 {
   "allDay": "boolean",
+  "categoryId": "string(uuid)",
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
   "source": "string",
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
   "timezone": "string",
@@ -680,10 +866,13 @@ OpenAPI 3.1.0 · 버전 v1
 [
   {
     "allDay": "boolean",
+    "categoryId": "string(uuid)",
     "color": "string",
     "endAt": "string(date-time)",
     "id": "string(uuid)",
     "location": "string",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
     "startAt": "string(date-time)",
     "status": "string",
     "title": "string"
@@ -695,10 +884,13 @@ OpenAPI 3.1.0 · 버전 v1
 [
   {
     "allDay": "boolean",
+    "categoryId": "string(uuid)",
     "color": "string",
     "endAt": "string(date-time)",
     "id": "string(uuid)",
     "location": "string",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
     "startAt": "string(date-time)",
     "status": "string",
     "title": "string"
@@ -717,16 +909,22 @@ OpenAPI 3.1.0 · 버전 v1
 ```json
 {
   "allDay": "boolean",
+  "categoryId": "string(uuid)",
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
   "source": "string",
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
   "timezone": "string",
@@ -737,16 +935,22 @@ OpenAPI 3.1.0 · 버전 v1
 ```json
 {
   "allDay": "boolean",
+  "categoryId": "string(uuid)",
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
   "source": "string",
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
   "timezone": "string",
@@ -765,10 +969,14 @@ OpenAPI 3.1.0 · 버전 v1
 ```json
 {
   "allDay": "boolean",
+  "categoryId": "string(uuid)",
+  "clearCategory": "boolean",
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",
   "location": "string",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
@@ -782,16 +990,22 @@ OpenAPI 3.1.0 · 버전 v1
 ```json
 {
   "allDay": "boolean",
+  "categoryId": "string(uuid)",
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
   "source": "string",
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
   "timezone": "string",
@@ -802,16 +1016,22 @@ OpenAPI 3.1.0 · 버전 v1
 ```json
 {
   "allDay": "boolean",
+  "categoryId": "string(uuid)",
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
   "source": "string",
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
   "timezone": "string",
