@@ -1,0 +1,135 @@
+package com.jaeychoi.omnime.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+/**
+ * {@code marketing_enabled}를 지우는 마이그레이션은 boolean만 켜져 있던 행의 유일한 진실을 함께 버릴 수
+ * 있다. 지우기 전에 두 컬럼을 맞추는지 실제 Postgres에 걸어 확인한다.
+ */
+@Testcontainers
+class NotificationSettingsSchemaTest {
+
+    private static final OffsetDateTime SETTINGS_WRITTEN_AT = OffsetDateTime.parse("2026-01-01T00:00:00Z");
+    private static final OffsetDateTime ALREADY_AGREED_AT = OffsetDateTime.parse("2026-03-03T00:00:00Z");
+    private static final OffsetDateTime WITHDRAWN_AGREED_AT = OffsetDateTime.parse("2026-02-02T00:00:00Z");
+
+    @Container
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+
+    @Test
+    void reconcilesTheTwoMarketingColumnsBeforeDroppingTheBoolean() throws SQLException {
+        String schema = "marketing_timestamp_only";
+        migrate(schema, MigrationVersion.fromVersion("18"));
+
+        UUID stampedFromBoolean;
+        UUID withdrawn;
+        UUID alreadyAgreed;
+        UUID neverAgreed;
+        try (Connection connection = connect(schema)) {
+            stampedFromBoolean = insertSettings(connection, true, null);
+            withdrawn = insertSettings(connection, false, WITHDRAWN_AGREED_AT);
+            alreadyAgreed = insertSettings(connection, true, ALREADY_AGREED_AT);
+            neverAgreed = insertSettings(connection, false, null);
+        }
+
+        migrate(schema, MigrationVersion.LATEST);
+
+        try (Connection connection = connect(schema)) {
+            assertThat(marketingAgreedAtOf(connection, stampedFromBoolean))
+                    .as("boolean만 켜져 있던 행의 동의 사실을 버리지 않는다")
+                    .isEqualTo(SETTINGS_WRITTEN_AT);
+            assertThat(marketingAgreedAtOf(connection, withdrawn))
+                    .as("철회한 행에 시각이 남아 있으면 수신 동의로 되살아난다")
+                    .isNull();
+            assertThat(marketingAgreedAtOf(connection, alreadyAgreed)).isEqualTo(ALREADY_AGREED_AT);
+            assertThat(marketingAgreedAtOf(connection, neverAgreed)).isNull();
+            assertThat(hasColumn(connection, schema, "marketing_enabled")).isFalse();
+        }
+    }
+
+    private static void migrate(String schema, MigrationVersion target) {
+        Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .schemas(schema)
+                .locations("classpath:db/migration")
+                .target(target)
+                .load()
+                .migrate();
+    }
+
+    private static Connection connect(String schema) throws SQLException {
+        Connection connection =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("SET search_path TO " + schema);
+        }
+        return connection;
+    }
+
+    private static UUID insertSettings(Connection connection, boolean marketingEnabled, OffsetDateTime agreedAt)
+            throws SQLException {
+        UUID userId = UUID.randomUUID();
+        try (PreparedStatement statement =
+                connection.prepareStatement("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, ?)")) {
+            statement.setObject(1, userId);
+            statement.setString(2, "재영");
+            statement.setString(3, "Asia/Seoul");
+            statement.executeUpdate();
+        }
+        try (PreparedStatement statement = connection.prepareStatement(
+                """
+                INSERT INTO notification_settings (user_id, push_enabled, marketing_enabled, marketing_agreed_at,
+                    updated_at)
+                VALUES (?, TRUE, ?, ?, ?)
+                """)) {
+            statement.setObject(1, userId);
+            statement.setBoolean(2, marketingEnabled);
+            statement.setObject(3, agreedAt);
+            statement.setObject(4, SETTINGS_WRITTEN_AT);
+            statement.executeUpdate();
+        }
+        return userId;
+    }
+
+    private static OffsetDateTime marketingAgreedAtOf(Connection connection, UUID userId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT marketing_agreed_at FROM notification_settings WHERE user_id = ?")) {
+            statement.setObject(1, userId);
+            try (ResultSet rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getObject(1, OffsetDateTime.class);
+            }
+        }
+    }
+
+    private static boolean hasColumn(Connection connection, String schema, String column) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                """
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema = ? AND table_name = 'notification_settings' AND column_name = ?
+                """)) {
+            statement.setString(1, schema);
+            statement.setString(2, column);
+            try (ResultSet rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getInt(1) > 0;
+            }
+        }
+    }
+}

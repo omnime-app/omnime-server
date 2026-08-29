@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.infrastructure.persistence;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,7 +14,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jaeychoi.omnime.domain.schedule.CursorPage;
 import com.jaeychoi.omnime.domain.schedule.Schedule;
 import com.jaeychoi.omnime.domain.schedule.ScheduleCursor;
+import com.jaeychoi.omnime.domain.schedule.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.ScheduleSearchCriteria;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -65,6 +68,44 @@ final class JpaScheduleRepository implements ScheduleRepository {
         return fetched.stream()
                 .map(entity -> entity.toDomain(remindersByScheduleId.getOrDefault(entity.id(), List.of())))
                 .toList();
+    }
+
+    @Override
+    public CursorPage<Schedule> search(UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit) {
+        return searchPage(userId, criteria, anchor, null, limit);
+    }
+
+    @Override
+    public CursorPage<Schedule> searchAfterCursor(
+            UUID userId, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit) {
+        return searchPage(userId, criteria, cursor.anchor(), cursor, limit);
+    }
+
+    /**
+     * {@code UPCOMING}은 가까운 일정부터, 나머지는 최근 일정부터 읽는다. 정렬 방향이 다르면 커서 비교
+     * 방향도 달라야 해서 쿼리를 둘로 나눠 둔다.
+     *
+     * <p>검색어는 여기서 소문자로 낮춘다. {@code LOWER()}가 걸린 컬럼과 같은 기준으로 비교해야 대소문자
+     * 구분 없는 일치가 된다. {@code Locale.ROOT}로 낮추는 것은 터키어 로케일에서 {@code I}가 점 없는
+     * {@code ı}로 내려가 Postgres의 {@code LOWER()}와 어긋나는 것을 막기 위해서다. 검색어 없음은
+     * {@code null}이 아니라 빈 문자열로 넘긴다 — 이유는 {@link ScheduleJpaRepository#searchAscending}에
+     * 적혀 있다.
+     */
+    private CursorPage<Schedule> searchPage(
+            UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, ScheduleCursor cursor, int limit) {
+        String text = criteria.text() == null ? "" : criteria.text().toLowerCase(Locale.ROOT);
+        String period = criteria.period().name();
+        OffsetDateTime cursorStartAt = cursor == null ? null : cursor.startAt();
+        UUID cursorId = cursor == null ? null : cursor.id();
+        Pageable pageable = Pageable.ofSize(limit + 1);
+
+        List<ScheduleEntity> fetched = criteria.period() == SchedulePeriod.UPCOMING
+                ? schedules.searchAscending(
+                        userId, text, criteria.categoryId(), period, anchor, cursorStartAt, cursorId, pageable)
+                : schedules.searchDescending(
+                        userId, text, criteria.categoryId(), period, anchor, cursorStartAt, cursorId, pageable);
+
+        return toCursorPage(fetched, limit, anchor);
     }
 
     @Override

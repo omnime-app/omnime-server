@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -57,8 +58,79 @@ final class InMemoryScheduleRepository implements ScheduleRepository {
     }
 
     @Override
+    public CursorPage<Schedule> search(UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit) {
+        return searchPage(userId, criteria, anchor, null, limit);
+    }
+
+    @Override
+    public CursorPage<Schedule> searchAfterCursor(
+            UUID userId, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit) {
+        return searchPage(userId, criteria, cursor.anchor(), cursor, limit);
+    }
+
+    @Override
     public void deleteById(UUID id) {
         stored.remove(id);
+    }
+
+    private CursorPage<Schedule> searchPage(
+            UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, ScheduleCursor cursor, int limit) {
+        boolean ascending = criteria.period() == SchedulePeriod.UPCOMING;
+        Comparator<Schedule> order = Comparator.comparing(Schedule::startAt).thenComparing(Schedule::id);
+        List<Schedule> matched = stored.values().stream()
+                .filter(schedule -> schedule.userId().equals(userId))
+                .filter(schedule -> matchesText(schedule, criteria.text()))
+                .filter(schedule -> matchesCategory(schedule, criteria.categoryId()))
+                .filter(schedule -> matchesPeriod(schedule, criteria.period(), anchor))
+                .filter(schedule -> cursor == null || isBeyondCursor(schedule, cursor, ascending))
+                .sorted(ascending ? order : order.reversed())
+                .toList();
+        return slice(matched, limit, anchor);
+    }
+
+    /** 제목·장소·설명 중 하나에 부분 일치. 대소문자를 가리지 않고 {@code %}/{@code _}도 그냥 문자다. */
+    private static boolean matchesText(Schedule schedule, String text) {
+        if (text == null) {
+            return true;
+        }
+        String needle = text.toLowerCase(Locale.ROOT);
+        return contains(schedule.title(), needle)
+                || contains(schedule.location(), needle)
+                || contains(schedule.description(), needle);
+    }
+
+    private static boolean contains(String field, String needle) {
+        return field != null && field.toLowerCase(Locale.ROOT).contains(needle);
+    }
+
+    private static boolean matchesCategory(Schedule schedule, UUID categoryId) {
+        return categoryId == null || categoryId.equals(schedule.categoryId());
+    }
+
+    /**
+     * 반복 계열은 {@code startAt}이 첫 회차의 시각일 뿐이라 계열이 끝났는지로 판정한다.
+     * {@code UPCOMING}과 {@code PAST}는 서로의 여집합이다.
+     */
+    private static boolean matchesPeriod(Schedule schedule, SchedulePeriod period, OffsetDateTime anchor) {
+        if (period == SchedulePeriod.ALL) {
+            return true;
+        }
+        boolean upcoming = !effectiveEnd(schedule).isBefore(anchor) || seriesStillRuns(schedule, anchor);
+        return period == SchedulePeriod.UPCOMING ? upcoming : !upcoming;
+    }
+
+    private static boolean seriesStillRuns(Schedule schedule, OffsetDateTime anchor) {
+        return schedule.recurrence() != ScheduleRecurrence.NONE
+                && (schedule.recurrenceEndAt() == null
+                        || !schedule.recurrenceEndAt().isBefore(anchor));
+    }
+
+    private static boolean isBeyondCursor(Schedule schedule, ScheduleCursor cursor, boolean ascending) {
+        int comparison = schedule.startAt().compareTo(cursor.startAt());
+        if (comparison == 0) {
+            comparison = schedule.id().compareTo(cursor.id());
+        }
+        return ascending ? comparison > 0 : comparison < 0;
     }
 
     private List<Schedule> sortedForUser(UUID userId) {
@@ -79,12 +151,13 @@ final class InMemoryScheduleRepository implements ScheduleRepository {
     }
 
     /**
-     * {@code recurrence <> NONE AND startAt <= to AND (recurrenceEndAt IS NULL OR recurrenceEndAt >=
-     * from)} — 아직 끝나지 않은 반복 계열이다.
+     * {@code recurrence <> NONE AND startAt < to AND (recurrenceEndAt IS NULL OR recurrenceEndAt >=
+     * from)} — 아직 끝나지 않은 반복 계열이다. 기간은 {@code [from, to)}이므로 {@code to}에 시작하는
+     * 계열은 다음 기간의 것이다.
      */
     private static boolean seriesReachesInto(Schedule schedule, OffsetDateTime from, OffsetDateTime to) {
         return schedule.recurrence() != ScheduleRecurrence.NONE
-                && !schedule.startAt().isAfter(to)
+                && schedule.startAt().isBefore(to)
                 && (schedule.recurrenceEndAt() == null
                         || !schedule.recurrenceEndAt().isBefore(from));
     }

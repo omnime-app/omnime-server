@@ -32,8 +32,11 @@ import com.jaeychoi.omnime.domain.schedule.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.ListSchedulesInRange;
 import com.jaeychoi.omnime.domain.schedule.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.Schedule;
+import com.jaeychoi.omnime.domain.schedule.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.ScheduleSearchCriteria;
 import com.jaeychoi.omnime.domain.schedule.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.SearchSchedules;
 import com.jaeychoi.omnime.domain.schedule.UpdateSchedule;
 
 import lombok.RequiredArgsConstructor;
@@ -47,6 +50,7 @@ public class ScheduleController implements ScheduleApiSpec {
     private final GetSchedule getSchedule;
     private final ListSchedules listSchedules;
     private final ListSchedulesInRange listSchedulesInRange;
+    private final SearchSchedules searchSchedules;
     private final UpdateSchedule updateSchedule;
     private final DeleteSchedule deleteSchedule;
 
@@ -77,6 +81,20 @@ public class ScheduleController implements ScheduleApiSpec {
             @RequestParam OffsetDateTime to) {
         List<Schedule> schedules = listSchedulesInRange.list(userIdOf(accessToken), from, to);
         return schedules.stream().map(ScheduleSummaryResponse::from).toList();
+    }
+
+    @Override
+    @GetMapping("/search")
+    public ScheduleCursorPageResponse search(
+            @AuthenticationPrincipal Jwt accessToken,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(required = false) SchedulePeriod period,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "20") int limit) {
+        ScheduleSearchCriteria criteria = new ScheduleSearchCriteria(q, categoryId, period);
+        CursorPage<Schedule> page = searchSchedules.search(userIdOf(accessToken), criteria, cursor, limit);
+        return ScheduleCursorPageResponse.from(page);
     }
 
     @Override

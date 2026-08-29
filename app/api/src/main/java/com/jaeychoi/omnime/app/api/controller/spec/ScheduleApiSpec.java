@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleCursorP
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleSummaryResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.UpdateScheduleRequest;
+import com.jaeychoi.omnime.domain.schedule.SchedulePeriod;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -35,6 +36,15 @@ public interface ScheduleApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "to가 from보다 앞서거나 기간이 허용 범위를 초과함")
     List<ScheduleSummaryResponse> range(Jwt accessToken, OffsetDateTime from, OffsetDateTime to);
+
+    @Operation(
+            summary = "일정 검색",
+            description =
+                    "제목·장소·설명 부분 일치(q), 카테고리(categoryId), 기간(period)을 AND로 묶어 검색한다. q는 대소문자를 가리지 않고 %·_ 도 그냥 문자로 다룬다. period는 ALL(기본)·UPCOMING·PAST이고, UPCOMING은 startAt 오름차순, ALL·PAST는 내림차순으로 정렬한다. 세 조건이 모두 비어 있으면 사용자의 일정 전체를 페이지로 돌려준다. 반복 일정은 계열이 끝났는지로 기간을 판정하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다. 페이징은 GET /v1/schedules와 같은 커서 방식이고, 조건을 바꾸면 커서 없이 다시 시작한다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "limit이 허용 범위를 벗어났거나 cursor·period 형식이 잘못됨")
+    ScheduleCursorPageResponse search(
+            Jwt accessToken, String q, UUID categoryId, SchedulePeriod period, String cursor, int limit);
 
     @Operation(summary = "일정 상세 조회", description = "일정 하나를 id로 조회한다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")

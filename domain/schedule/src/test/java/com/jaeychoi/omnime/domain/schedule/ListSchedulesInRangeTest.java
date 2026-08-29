@@ -108,6 +108,13 @@ class ListSchedulesInRangeTest {
     }
 
     @Test
+    void excludesASeriesThatStartsExactlyAtTo() {
+        saveRecurring(TO, ScheduleRecurrence.DAILY, null);
+
+        assertThat(idsInRange()).as("기간은 [from, to)라 to에 시작하는 계열은 다음 기간의 것이다").isEmpty();
+    }
+
+    @Test
     void excludesASeriesThatStartsAfterTheRange() {
         saveRecurring(TO.plusDays(1), ScheduleRecurrence.DAILY, null);
 

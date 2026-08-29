@@ -44,6 +44,40 @@ public interface ScheduleRepository {
      */
     List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to);
 
+    /**
+     * {@code criteria}에 맞는 일정을 최대 {@code limit}개 반환한다. 검색의 첫 페이지(커서 없음)에 쓴다.
+     *
+     * <p>세 조건은 AND로 묶인다.
+     *
+     * <ul>
+     *   <li>{@code text}: {@code title}·{@code location}·{@code description} 중 하나에 부분 일치.
+     *       대소문자를 가리지 않고, 사용자가 넣은 {@code %}/{@code _}는 와일드카드가 아니라 그 문자
+     *       자체로 다룬다.
+     *   <li>{@code categoryId}: 정확히 일치. 비어 있으면 모든 카테고리.
+     *   <li>{@code period}: {@code anchor}를 기준으로 {@code UPCOMING}은 아직 끝나지 않은 일정,
+     *       {@code PAST}는 이미 끝난 일정이다. 두 값은 서로의 여집합이므로 {@code ALL}은 정확히 그
+     *       합집합이다.
+     * </ul>
+     *
+     * <p>정렬은 {@code period}가 정한다 — {@code UPCOMING}은 {@code startAt ASC, id ASC}, 나머지는
+     * {@code startAt DESC, id DESC}다. 같은 시각에 시작하는 일정이 흔해서 id를 타이브레이커로 쓴다.
+     *
+     * <p>반복 계열은 {@code startAt}이 첫 회차의 시각일 뿐이라 그것만으로 끝났는지 판정하면 아직
+     * 돌고 있는 계열이 {@code PAST}로 빠진다. 계열은 {@code recurrenceEndAt}으로 판정한다 — 비어
+     * 있으면 끝나지 않는 계열이라 언제나 {@code UPCOMING}이다. 회차로 펼치지 않으므로 정렬 위치는
+     * 여전히 계열의 {@code startAt}이다.
+     */
+    CursorPage<Schedule> search(UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit);
+
+    /**
+     * {@link #search}와 같은 조건에 커서 이후 조건을 더한다. 비교 방향은 {@code criteria.period()}가
+     * 정한 정렬 방향을 따른다. {@code anchor}는 {@code cursor}에 실려 온 첫 페이지 기준 그대로 쓴다.
+     *
+     * <p>커서는 {@code criteria}를 담지 않는다. 조건이 바뀌면 클라이언트는 커서 없이 다시 시작한다.
+     */
+    CursorPage<Schedule> searchAfterCursor(
+            UUID userId, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit);
+
     /** 소유권 확인은 호출자 책임이다. 존재를 이미 확인한 id만 넘긴다. */
     void deleteById(UUID id);
 }

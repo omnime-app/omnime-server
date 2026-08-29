@@ -17,4 +17,8 @@ dependencies {
     implementation 'org.flywaydb:flyway-core'
     implementation 'org.flywaydb:flyway-database-postgresql'
     runtimeOnly 'org.postgresql:postgresql'
+
+    // 마이그레이션이 소유한 제약과 JPQL이 만들어내는 SQL은 실제 Postgres에서만 확인할 수 있다.
+    testImplementation project(':support:test')
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
 }
