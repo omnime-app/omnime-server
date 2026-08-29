@@ -88,6 +88,7 @@ public class CategoryController implements CategoryApiSpec {
         }
     }
 
+    /** 색 형식({@code #RRGGBB})은 도메인이 검증한다. 여기서 다시 막으면 오류 본문이 두 갈래가 된다. */
     public record CreateCategoryRequest(@NotBlank @Size(max = 10) String name, @NotBlank String color) {
 
         NewCategory toNewCategory() {
@@ -102,15 +103,10 @@ public class CategoryController implements CategoryApiSpec {
         }
     }
 
-    public record CategoryResponse(UUID id, String name, String color, String builtInKey, int sortOrder) {
+    public record CategoryResponse(UUID id, String name, String color, int sortOrder) {
 
         static CategoryResponse from(ScheduleCategory category) {
-            return new CategoryResponse(
-                    category.id(),
-                    category.name(),
-                    category.color().value(),
-                    category.builtInKey() != null ? category.builtInKey().name() : null,
-                    category.sortOrder());
+            return new CategoryResponse(category.id(), category.name(), category.color(), category.sortOrder());
         }
     }
 }

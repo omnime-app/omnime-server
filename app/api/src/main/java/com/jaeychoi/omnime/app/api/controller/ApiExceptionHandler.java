@@ -1,19 +1,27 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.Instant;
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.stream.Collectors;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetSizeLimitExceededException;
 import com.jaeychoi.omnime.domain.asset.UnsupportedAssetMimeTypeException;
-import com.jaeychoi.omnime.domain.category.BuiltInCategoryCannotBeDeletedException;
 import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
 import com.jaeychoi.omnime.domain.category.CategoryNameAlreadyExistsException;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
@@ -50,22 +58,27 @@ import lombok.extern.slf4j.Slf4j;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
+    /** 정상 동작 중에도 나올 수 있는 결과라 INFO로 남긴다. 나머지 처리된 예외는 WARN이다. */
+    private static final Set<HttpStatus> EXPECTED_CLIENT_OUTCOMES = EnumSet.of(
+            HttpStatus.UNAUTHORIZED, HttpStatus.NOT_FOUND, HttpStatus.CONFLICT, HttpStatus.UNPROCESSABLE_ENTITY);
+
     @ExceptionHandler({
         InvalidSocialIdTokenException.class,
         InvalidSignupTokenException.class,
         InvalidRefreshTokenException.class
     })
-    ResponseEntity<ErrorResponse> handleInvalidToken(RuntimeException e) {
+    ResponseEntity<ErrorResponse> handleInvalidToken(RuntimeException e, HttpServletRequest request) {
         // 토큰 원문은 남기지 않는다. 사유만 기록한다.
-        log.info("Token validation failed: {}", e.getMessage());
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ErrorResponse.of(HttpStatus.UNAUTHORIZED, e.getMessage()));
+        return respond(HttpStatus.UNAUTHORIZED, e, request);
     }
 
-    /** 재사용은 단순 무효와 구분해서 남긴다. 세션 하나가 통째로 폐기됐다는 뜻이다. */
+    /** 재사용은 단순 무효와 구분해서 남긴다. 세션 하나가 통째로 폐기됐다는 뜻이라 WARN이다. */
     @ExceptionHandler(RefreshTokenReusedException.class)
-    ResponseEntity<ErrorResponse> handleRefreshTokenReuse(RefreshTokenReusedException e) {
-        log.warn("Refresh token reuse detected; the session family was revoked");
+    ResponseEntity<ErrorResponse> handleRefreshTokenReuse(RefreshTokenReusedException e, HttpServletRequest request) {
+        log.warn(
+                "{} {} -> 401 refresh token reuse detected; the session family was revoked",
+                request.getMethod(),
+                request.getRequestURI());
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(ErrorResponse.of(HttpStatus.UNAUTHORIZED, e.getMessage()));
     }
@@ -77,13 +90,59 @@ public class ApiExceptionHandler {
      * 파라미터 이름만 영어로 조립한다.
      */
     @ExceptionHandler(ConstraintViolationException.class)
-    ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException e) {
+    ResponseEntity<ErrorResponse> handleConstraintViolation(
+            ConstraintViolationException e, HttpServletRequest request) {
         String invalid = e.getConstraintViolations().stream()
                 .map(violation -> lastNode(violation.getPropertyPath().toString()))
                 .distinct()
                 .collect(Collectors.joining(", "));
-        return ResponseEntity.badRequest()
-                .body(ErrorResponse.of(HttpStatus.BAD_REQUEST, "Invalid request parameter: " + invalid));
+        return respond(HttpStatus.BAD_REQUEST, e, "Invalid request parameter: " + invalid, request);
+    }
+
+    /**
+     * 필수 쿼리 파라미터 누락({@code GET /v1/schedules/range}의 {@code from}/{@code to}). 핸들러가 없으면
+     * Spring 기본 오류 본문이 나가는데, 클라이언트는 {@link ErrorResponse} 하나만 디코딩한다.
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    ResponseEntity<ErrorResponse> handleMissingRequestParameter(
+            MissingServletRequestParameterException e, HttpServletRequest request) {
+        return respond(
+                HttpStatus.BAD_REQUEST, e, "Missing required request parameter: " + e.getParameterName(), request);
+    }
+
+    /** 파라미터 타입 변환 실패. 어긋난 값 자체는 사용자 입력이라 남기지 않고 이름만 알린다. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ErrorResponse> handleTypeMismatch(
+            MethodArgumentTypeMismatchException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "Invalid request parameter: " + e.getName(), request);
+    }
+
+    /** {@code @Valid @RequestBody} 검증 실패. 어긋난 필드 이름만 알리고 값은 알리지 않는다. */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ResponseEntity<ErrorResponse> handleInvalidRequestBody(
+            MethodArgumentNotValidException e, HttpServletRequest request) {
+        String invalid = e.getBindingResult().getFieldErrors().stream()
+                .map(FieldError::getField)
+                .distinct()
+                .collect(Collectors.joining(", "));
+        return respond(HttpStatus.BAD_REQUEST, e, "Invalid request body: " + invalid, request);
+    }
+
+    /** 컨트롤러 파라미터에 직접 붙은 제약의 검증 실패(Spring 6.1+). */
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    ResponseEntity<ErrorResponse> handleHandlerMethodValidation(
+            HandlerMethodValidationException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "Invalid request parameter", request);
+    }
+
+    /**
+     * 본문 파싱 실패(잘린 JSON, 빈 본문, 타입이 맞지 않는 값). 예외 메시지가 본문 일부를 인용하므로
+     * 그대로 쓰지 않는다.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<ErrorResponse> handleUnreadableRequestBody(
+            HttpMessageNotReadableException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "Malformed request body", request);
     }
 
     private static String lastNode(String propertyPath) {
@@ -93,64 +152,68 @@ public class ApiExceptionHandler {
 
     /** 페이지·커서 요청이 규칙을 벗어났다. 상한은 컨트롤러가 아니라 도메인이 판단한다. */
     @ExceptionHandler({PageRequest.InvalidPageRequestException.class, InvalidScheduleLimitException.class})
-    ResponseEntity<ErrorResponse> handleInvalidPaging(RuntimeException e) {
-        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleInvalidPaging(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
     @ExceptionHandler(UserNotFoundException.class)
-    ResponseEntity<ErrorResponse> handleUserNotFound(UserNotFoundException e) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleUserNotFound(UserNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
     @ExceptionHandler(InvalidMinimumConfidenceException.class)
-    ResponseEntity<ErrorResponse> handleInvalidMinimumConfidence(InvalidMinimumConfidenceException e) {
-        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleInvalidMinimumConfidence(
+            InvalidMinimumConfidenceException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
     @ExceptionHandler(PolicyNotFoundException.class)
-    ResponseEntity<ErrorResponse> handlePolicyNotFound(PolicyNotFoundException e) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
+    ResponseEntity<ErrorResponse> handlePolicyNotFound(PolicyNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
     @ExceptionHandler(SocialIdentityAlreadyRegisteredException.class)
-    ResponseEntity<ErrorResponse> handleAlreadyRegistered(SocialIdentityAlreadyRegisteredException e) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.of(HttpStatus.CONFLICT, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleAlreadyRegistered(
+            SocialIdentityAlreadyRegisteredException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, request);
     }
 
     @ExceptionHandler(NoticeNotFoundException.class)
-    ResponseEntity<ErrorResponse> handleNoticeNotFound(NoticeNotFoundException e) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleNoticeNotFound(NoticeNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
     /** 다른 사용자의 제안에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
     @ExceptionHandler(ScheduleProposalNotFoundException.class)
-    ResponseEntity<ErrorResponse> handleScheduleProposalNotFound(ScheduleProposalNotFoundException e) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleScheduleProposalNotFound(
+            ScheduleProposalNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
     @ExceptionHandler(ScheduleProposalAlreadyResolvedException.class)
-    ResponseEntity<ErrorResponse> handleScheduleProposalAlreadyResolved(ScheduleProposalAlreadyResolvedException e) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.of(HttpStatus.CONFLICT, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleScheduleProposalAlreadyResolved(
+            ScheduleProposalAlreadyResolvedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, request);
     }
 
     @ExceptionHandler(InterpretationInputRequiredException.class)
-    ResponseEntity<ErrorResponse> handleInterpretationInputRequired(InterpretationInputRequiredException e) {
-        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleInterpretationInputRequired(
+            InterpretationInputRequiredException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
     /**
      * 요청은 멀쩡한데 입력에 일정이 없었다. 클라이언트가 고칠 것이 없으므로 400이 아니라 422로 구분한다.
      */
     @ExceptionHandler(NoScheduleFoundException.class)
-    ResponseEntity<ErrorResponse> handleNoScheduleFound(NoScheduleFoundException e) {
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
-                .body(ErrorResponse.of(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleNoScheduleFound(NoScheduleFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, request);
     }
 
     /** 다른 사용자의 일정에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
     @ExceptionHandler(ScheduleNotFoundException.class)
-    ResponseEntity<ErrorResponse> handleScheduleNotFound(ScheduleNotFoundException e) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleScheduleNotFound(ScheduleNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
     @ExceptionHandler({
@@ -161,50 +224,79 @@ public class ApiExceptionHandler {
         InvalidTimezoneException.class,
         InvalidScheduleCursorException.class
     })
-    ResponseEntity<ErrorResponse> handleInvalidSchedule(RuntimeException e) {
-        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleInvalidSchedule(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
     /** 기간 조회({@code GET /v1/schedules/range})의 {@code from}/{@code to} 검증 실패다. */
     @ExceptionHandler({InvalidScheduleRangeException.class, ScheduleRangeTooLargeException.class})
-    ResponseEntity<ErrorResponse> handleInvalidScheduleRange(RuntimeException e) {
-        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleInvalidScheduleRange(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
     /** 다른 사용자의 카테고리에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
     @ExceptionHandler(CategoryNotFoundException.class)
-    ResponseEntity<ErrorResponse> handleCategoryNotFound(CategoryNotFoundException e) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleCategoryNotFound(CategoryNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
-    @ExceptionHandler({
-        CategoryNameAlreadyExistsException.class,
-        CategoryLimitExceededException.class,
-        BuiltInCategoryCannotBeDeletedException.class
-    })
-    ResponseEntity<ErrorResponse> handleCategoryConflict(RuntimeException e) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.of(HttpStatus.CONFLICT, e.getMessage()));
+    @ExceptionHandler({CategoryNameAlreadyExistsException.class, CategoryLimitExceededException.class})
+    ResponseEntity<ErrorResponse> handleCategoryConflict(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, request);
     }
 
     @ExceptionHandler(InvalidCategoryColorException.class)
-    ResponseEntity<ErrorResponse> handleInvalidCategoryColor(InvalidCategoryColorException e) {
-        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleInvalidCategoryColor(
+            InvalidCategoryColorException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
     @ExceptionHandler(RequiredConsentsNotAgreedException.class)
-    ResponseEntity<ErrorResponse> handleRequiredConsentsNotAgreed(RequiredConsentsNotAgreedException e) {
-        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleRequiredConsentsNotAgreed(
+            RequiredConsentsNotAgreedException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
     /** 다른 사용자의 asset에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
     @ExceptionHandler(AssetNotFoundException.class)
-    ResponseEntity<ErrorResponse> handleAssetNotFound(AssetNotFoundException e) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleAssetNotFound(AssetNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
     @ExceptionHandler({UnsupportedAssetMimeTypeException.class, AssetSizeLimitExceededException.class})
-    ResponseEntity<ErrorResponse> handleInvalidAssetUploadRequest(RuntimeException e) {
-        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
+    ResponseEntity<ErrorResponse> handleInvalidAssetUploadRequest(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    private static ResponseEntity<ErrorResponse> respond(HttpStatus status, Exception e, HttpServletRequest request) {
+        return respond(status, e, e.getMessage(), request);
+    }
+
+    /**
+     * 처리된 예외를 한 곳에서 기록하고 응답으로 바꾼다. 요청 본문·토큰·개인정보는 남기지 않고 메서드,
+     * 경로, 상태, 예외 타입, 응답 메시지만 남긴다 — 응답으로 나가는 메시지는 이미 사용자에게 보이는
+     * 값이라 새로 새는 정보가 없다.
+     */
+    private static ResponseEntity<ErrorResponse> respond(
+            HttpStatus status, Exception e, String message, HttpServletRequest request) {
+        if (EXPECTED_CLIENT_OUTCOMES.contains(status)) {
+            log.info(
+                    "{} {} -> {} {}: {}",
+                    request.getMethod(),
+                    request.getRequestURI(),
+                    status.value(),
+                    e.getClass().getSimpleName(),
+                    message);
+        } else {
+            log.warn(
+                    "{} {} -> {} {}: {}",
+                    request.getMethod(),
+                    request.getRequestURI(),
+                    status.value(),
+                    e.getClass().getSimpleName(),
+                    message);
+        }
+        return ResponseEntity.status(status).body(ErrorResponse.of(status, message));
     }
 
     public record ErrorResponse(Instant timestamp, int status, String error, String message) {

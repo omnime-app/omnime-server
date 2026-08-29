@@ -15,28 +15,39 @@ class DeleteCategoryTest {
     private final DeleteCategory deleteCategory = new DeleteCategory(categories);
 
     @Test
-    void builtInCategoryCannotBeDeleted() {
+    void aSeededCategoryIsDeletedLikeAnyOther() {
         UUID userId = UUID.randomUUID();
         seedDefaultCategories.seed(userId);
         ScheduleCategory meeting = categories
                 .findByUserIdAndBuiltInKey(userId, BuiltInCategory.MEETING)
                 .orElseThrow();
 
-        assertThatThrownBy(() -> deleteCategory.delete(userId, meeting.id()))
-                .isInstanceOf(BuiltInCategoryCannotBeDeletedException.class);
-        assertThat(categories.findByIdAndUserId(meeting.id(), userId)).isPresent();
+        deleteCategory.delete(userId, meeting.id());
+
+        assertThat(categories.findByIdAndUserId(meeting.id(), userId)).isEmpty();
+        assertThat(categories.findAllByUserId(userId)).hasSize(3);
+    }
+
+    @Test
+    void everySeededCategoryCanBeDeleted() {
+        UUID userId = UUID.randomUUID();
+        seedDefaultCategories.seed(userId);
+
+        categories.findAllByUserId(userId).forEach(category -> deleteCategory.delete(userId, category.id()));
+
+        assertThat(categories.findAllByUserId(userId)).isEmpty();
     }
 
     @Test
     void userCategoryIsDeletedAndOtherCategoriesRemain() {
         UUID userId = UUID.randomUUID();
         seedDefaultCategories.seed(userId);
-        ScheduleCategory custom = createCategory.create(userId, new NewCategory("스터디", "teal"));
+        ScheduleCategory custom = createCategory.create(userId, new NewCategory("스터디", "#1AA6AD"));
 
         deleteCategory.delete(userId, custom.id());
 
         // 그 카테고리를 쓰던 일정은 무카테고리가 된다. 다른 카테고리로 옮기지 않으므로
-        // 여기서 확인할 것은 삭제뿐이고, 기본 카테고리는 그대로 남아야 한다.
+        // 여기서 확인할 것은 삭제뿐이다.
         assertThat(categories.findByIdAndUserId(custom.id(), userId)).isEmpty();
         assertThat(categories.findAllByUserId(userId)).hasSize(4);
     }
@@ -46,7 +57,7 @@ class DeleteCategoryTest {
         UUID owner = UUID.randomUUID();
         UUID intruder = UUID.randomUUID();
         seedDefaultCategories.seed(owner);
-        ScheduleCategory custom = createCategory.create(owner, new NewCategory("스터디", "teal"));
+        ScheduleCategory custom = createCategory.create(owner, new NewCategory("스터디", "#1AA6AD"));
 
         assertThatThrownBy(() -> deleteCategory.delete(intruder, custom.id()))
                 .isInstanceOf(CategoryNotFoundException.class);

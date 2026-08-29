@@ -29,5 +29,7 @@ class SeedDefaultCategoriesTest {
                         BuiltInCategory.TASK,
                         BuiltInCategory.PERSONAL);
         assertThat(seeded.stream().map(ScheduleCategory::name)).containsExactly("회의", "마감", "할 일", "개인");
+        assertThat(seeded.stream().map(ScheduleCategory::color))
+                .containsExactly("#6366F2", "#F2941A", "#21B273", "#637387");
     }
 }

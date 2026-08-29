@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class UpdateCategoryTest {
 
@@ -14,28 +16,41 @@ class UpdateCategoryTest {
     private final UpdateCategory updateCategory = new UpdateCategory(categories);
 
     @Test
-    void builtInCategoryNameAndColorCanBeChanged() {
+    void aSeededCategoryNameAndColorCanBeChanged() {
         UUID userId = UUID.randomUUID();
-        seedDefaultCategories.seed(userId);
-        ScheduleCategory meeting = categories
-                .findByUserIdAndBuiltInKey(userId, BuiltInCategory.MEETING)
-                .orElseThrow();
+        ScheduleCategory meeting = seedAndFindMeeting(userId);
 
-        ScheduleCategory updated = updateCategory.update(userId, meeting.id(), new CategoryUpdate("업무 회의", "red"));
+        ScheduleCategory updated = updateCategory.update(userId, meeting.id(), new CategoryUpdate("업무 회의", "#E64545"));
 
         assertThat(updated.name()).isEqualTo("업무 회의");
-        assertThat(updated.color()).isEqualTo(CategoryColor.RED);
-        assertThat(updated.isBuiltIn()).isTrue();
+        assertThat(updated.color()).isEqualTo("#E64545");
         assertThat(updated.builtInKey()).isEqualTo(BuiltInCategory.MEETING);
+    }
+
+    @Test
+    void storesTheColorInUppercaseWhateverCaseWasGiven() {
+        UUID userId = UUID.randomUUID();
+        ScheduleCategory meeting = seedAndFindMeeting(userId);
+
+        ScheduleCategory updated = updateCategory.update(userId, meeting.id(), new CategoryUpdate(null, "#e64545"));
+
+        assertThat(updated.color()).isEqualTo("#E64545");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"#FFF", "red", "#GGGGGG", "#FFFFFFFF", "FFFFFF", ""})
+    void aColorThatIsNotASixDigitHexIsRejected(String color) {
+        UUID userId = UUID.randomUUID();
+        ScheduleCategory meeting = seedAndFindMeeting(userId);
+
+        assertThatThrownBy(() -> updateCategory.update(userId, meeting.id(), new CategoryUpdate(null, color)))
+                .isInstanceOf(InvalidCategoryColorException.class);
     }
 
     @Test
     void renamingToAnExistingNameIsRejected() {
         UUID userId = UUID.randomUUID();
-        seedDefaultCategories.seed(userId);
-        ScheduleCategory meeting = categories
-                .findByUserIdAndBuiltInKey(userId, BuiltInCategory.MEETING)
-                .orElseThrow();
+        ScheduleCategory meeting = seedAndFindMeeting(userId);
 
         assertThatThrownBy(() -> updateCategory.update(userId, meeting.id(), new CategoryUpdate("마감", null)))
                 .isInstanceOf(CategoryNameAlreadyExistsException.class);
@@ -45,12 +60,16 @@ class UpdateCategoryTest {
     void anotherUsersCategoryIsReportedAsNotFound() {
         UUID owner = UUID.randomUUID();
         UUID intruder = UUID.randomUUID();
-        seedDefaultCategories.seed(owner);
-        ScheduleCategory meeting = categories
-                .findByUserIdAndBuiltInKey(owner, BuiltInCategory.MEETING)
-                .orElseThrow();
+        ScheduleCategory meeting = seedAndFindMeeting(owner);
 
         assertThatThrownBy(() -> updateCategory.update(intruder, meeting.id(), new CategoryUpdate("탈취", null)))
                 .isInstanceOf(CategoryNotFoundException.class);
+    }
+
+    private ScheduleCategory seedAndFindMeeting(UUID userId) {
+        seedDefaultCategories.seed(userId);
+        return categories
+                .findByUserIdAndBuiltInKey(userId, BuiltInCategory.MEETING)
+                .orElseThrow();
     }
 }

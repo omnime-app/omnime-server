@@ -12,11 +12,15 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "NotificationSettings", description = "알림 수신 설정 조회·변경")
 public interface NotificationSettingsApiSpec {
 
-    @Operation(summary = "알림 설정 조회", description = "푸시 수신 여부와 마케팅 수신 여부를 조회한다. 설정이 없으면 기본값으로 만들어 돌려준다.")
+    @Operation(
+            summary = "알림 설정 조회",
+            description = "푸시 수신 여부와 마케팅 동의 시각을 조회한다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     NotificationSettingsResponse get(Jwt accessToken);
 
-    @Operation(summary = "알림 설정 변경", description = "준 필드만 바꾼다. null인 필드는 값을 유지한다.")
+    @Operation(
+            summary = "알림 설정 변경",
+            description = "준 필드만 바꾼다. null인 필드는 값을 유지한다. marketingEnabled를 켜면 서버가 동의 시각을 찍고 끄면 비운다.")
     @ApiResponse(responseCode = "200", description = "변경 성공")
     NotificationSettingsResponse update(Jwt accessToken, NotificationSettingsPatchRequest request);
 }

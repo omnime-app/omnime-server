@@ -54,15 +54,17 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
         }
     }
 
-    /** 준 필드만 바꾼다. {@code null}은 값 유지를 뜻한다. */
+    /**
+     * 준 필드만 바꾼다. {@code null}은 값 유지를 뜻한다. 마케팅은 켜고 끄겠다는 의사만 받는다 — 동의
+     * 시각은 서버가 찍는다.
+     */
     public record NotificationSettingsPatchRequest(Boolean pushEnabled, Boolean marketingEnabled) {}
 
-    public record NotificationSettingsResponse(
-            boolean pushEnabled, boolean marketingEnabled, Instant marketingAgreedAt) {
+    /** 마케팅 수신 여부는 {@code marketingAgreedAt}이 있는지로 정해진다. 같은 사실을 두 번 내려보내지 않는다. */
+    public record NotificationSettingsResponse(boolean pushEnabled, Instant marketingAgreedAt) {
 
         static NotificationSettingsResponse from(NotificationSettings settings) {
-            return new NotificationSettingsResponse(
-                    settings.pushEnabled(), settings.marketingEnabled(), settings.marketingAgreedAt());
+            return new NotificationSettingsResponse(settings.pushEnabled(), settings.marketingAgreedAt());
         }
     }
 }

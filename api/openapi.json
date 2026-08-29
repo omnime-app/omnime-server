@@ -291,7 +291,7 @@
     },
     "/v1/categories" : {
       "get" : {
-        "description" : "사용자의 카테고리를 정렬 순서대로 돌려준다. 기본 카테고리 4개를 포함한다.",
+        "description" : "사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 4개를 포함한다.",
         "operationId" : "list_1",
         "responses" : {
           "200" : {
@@ -312,7 +312,7 @@
         "tags" : [ "Category" ]
       },
       "post" : {
-        "description" : "사용자 정의 카테고리를 만든다. 이름 중복이거나 최대 개수(기본 4개 포함 20개)를 넘으면 거부한다.",
+        "description" : "카테고리를 만든다. 색은 #RRGGBB 헥스다. 이름 중복이거나 최대 개수(가입 시 만들어진 4개 포함 20개)를 넘으면 거부한다.",
         "operationId" : "create_1",
         "requestBody" : {
           "content" : {
@@ -335,6 +335,16 @@
             },
             "description" : "생성 성공"
           },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description" : "색이 #RRGGBB 형식이 아님"
+          },
           "409" : {
             "content" : {
               "*/*" : {
@@ -352,7 +362,7 @@
     },
     "/v1/categories/{id}" : {
       "delete" : {
-        "description" : "사용자 정의 카테고리를 지운다. 그 카테고리를 쓰던 일정은 기본 MEETING 카테고리로 옮겨진다.",
+        "description" : "카테고리를 지운다. 그 카테고리를 쓰던 일정은 무카테고리가 된다.",
         "operationId" : "delete_1",
         "parameters" : [ {
           "in" : "path",
@@ -369,16 +379,13 @@
           },
           "404" : {
             "description" : "다른 사용자의 카테고리이거나 존재하지 않음"
-          },
-          "409" : {
-            "description" : "기본 카테고리는 삭제할 수 없음"
           }
         },
         "summary" : "카테고리 삭제",
         "tags" : [ "Category" ]
       },
       "patch" : {
-        "description" : "이름·색을 바꾼다. 기본 카테고리도 수정 대상이다.",
+        "description" : "이름·색을 바꾼다. 색은 #RRGGBB 헥스다.",
         "operationId" : "update_3",
         "parameters" : [ {
           "in" : "path",
@@ -409,6 +416,16 @@
               }
             },
             "description" : "수정 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description" : "색이 #RRGGBB 형식이 아님"
           },
           "404" : {
             "content" : {
@@ -643,7 +660,7 @@
     },
     "/v1/me/notification-settings" : {
       "get" : {
-        "description" : "푸시 수신 여부와 마케팅 수신 여부를 조회한다. 설정이 없으면 기본값으로 만들어 돌려준다.",
+        "description" : "푸시 수신 여부와 마케팅 동의 시각을 조회한다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.",
         "operationId" : "get_1",
         "responses" : {
           "200" : {
@@ -661,7 +678,7 @@
         "tags" : [ "NotificationSettings" ]
       },
       "patch" : {
-        "description" : "준 필드만 바꾼다. null인 필드는 값을 유지한다.",
+        "description" : "준 필드만 바꾼다. null인 필드는 값을 유지한다. marketingEnabled를 켜면 서버가 동의 시각을 찍고 끄면 비운다.",
         "operationId" : "update_1",
         "requestBody" : {
           "content" : {
@@ -1104,6 +1121,76 @@
         "tags" : [ "Schedule" ]
       }
     },
+    "/v1/schedules/search" : {
+      "get" : {
+        "description" : "제목·장소·설명 부분 일치(q), 카테고리(categoryId), 기간(period)을 AND로 묶어 검색한다. q는 대소문자를 가리지 않고 %·_ 도 그냥 문자로 다룬다. period는 ALL(기본)·UPCOMING·PAST이고, UPCOMING은 startAt 오름차순, ALL·PAST는 내림차순으로 정렬한다. 세 조건이 모두 비어 있으면 사용자의 일정 전체를 페이지로 돌려준다. 반복 일정은 계열이 끝났는지로 기간을 판정하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다. 페이징은 GET /v1/schedules와 같은 커서 방식이고, 조건을 바꾸면 커서 없이 다시 시작한다.",
+        "operationId" : "search",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "categoryId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "period",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "ALL", "UPCOMING", "PAST" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleCursorPageResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleCursorPageResponse"
+                }
+              }
+            },
+            "description" : "limit이 허용 범위를 벗어났거나 cursor·period 형식이 잘못됨"
+          }
+        },
+        "summary" : "일정 검색",
+        "tags" : [ "Schedule" ]
+      }
+    },
     "/v1/schedules/{id}" : {
       "delete" : {
         "description" : "일정을 지운다.",
@@ -1259,9 +1346,6 @@
       "CategoryResponse" : {
         "type" : "object",
         "properties" : {
-          "builtInKey" : {
-            "type" : "string"
-          },
           "color" : {
             "type" : "string"
           },
@@ -1514,9 +1598,6 @@
           "marketingAgreedAt" : {
             "type" : "string",
             "format" : "date-time"
-          },
-          "marketingEnabled" : {
-            "type" : "boolean"
           },
           "pushEnabled" : {
             "type" : "boolean"

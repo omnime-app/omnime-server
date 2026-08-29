@@ -189,7 +189,6 @@ OpenAPI 3.1.0 · 버전 v1
 ```json
 [
   {
-    "builtInKey": "string",
     "color": "string",
     "id": "string(uuid)",
     "name": "string",
@@ -213,7 +212,15 @@ OpenAPI 3.1.0 · 버전 v1
 응답 201:
 ```json
 {
-  "builtInKey": "string",
+  "color": "string",
+  "id": "string(uuid)",
+  "name": "string",
+  "sortOrder": "integer(int32)"
+}
+```
+응답 400:
+```json
+{
   "color": "string",
   "id": "string(uuid)",
   "name": "string",
@@ -223,7 +230,6 @@ OpenAPI 3.1.0 · 버전 v1
 응답 409:
 ```json
 {
-  "builtInKey": "string",
   "color": "string",
   "id": "string(uuid)",
   "name": "string",
@@ -249,7 +255,15 @@ OpenAPI 3.1.0 · 버전 v1
 응답 200:
 ```json
 {
-  "builtInKey": "string",
+  "color": "string",
+  "id": "string(uuid)",
+  "name": "string",
+  "sortOrder": "integer(int32)"
+}
+```
+응답 400:
+```json
+{
   "color": "string",
   "id": "string(uuid)",
   "name": "string",
@@ -259,7 +273,6 @@ OpenAPI 3.1.0 · 버전 v1
 응답 404:
 ```json
 {
-  "builtInKey": "string",
   "color": "string",
   "id": "string(uuid)",
   "name": "string",
@@ -269,7 +282,6 @@ OpenAPI 3.1.0 · 버전 v1
 응답 409:
 ```json
 {
-  "builtInKey": "string",
   "color": "string",
   "id": "string(uuid)",
   "name": "string",
@@ -286,7 +298,6 @@ OpenAPI 3.1.0 · 버전 v1
 
 응답 204: (본문 없음)
 응답 404: (본문 없음)
-응답 409: (본문 없음)
 
 ## POST /v1/inquiries
 문의 접수
@@ -449,7 +460,6 @@ OpenAPI 3.1.0 · 버전 v1
 ```json
 {
   "marketingAgreedAt": "string(date-time)",
-  "marketingEnabled": "boolean",
   "pushEnabled": "boolean"
 }
 ```
@@ -470,7 +480,6 @@ OpenAPI 3.1.0 · 버전 v1
 ```json
 {
   "marketingAgreedAt": "string(date-time)",
-  "marketingEnabled": "boolean",
   "pushEnabled": "boolean"
 }
 ```
@@ -896,6 +905,62 @@ OpenAPI 3.1.0 · 버전 v1
     "title": "string"
   }
 ]
+```
+
+## GET /v1/schedules/search
+일정 검색
+인증: 필요 (Bearer)
+
+파라미터:
+- `q` (query, 선택): string
+- `categoryId` (query, 선택): string(uuid)
+- `period` (query, 선택): ALL | UPCOMING | PAST
+- `cursor` (query, 선택): string
+- `limit` (query, 선택): integer(int32)
+
+응답 200:
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "categoryId": "...",
+      "color": "...",
+      "endAt": "...",
+      "id": "...",
+      "location": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "startAt": "...",
+      "status": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string"
+}
+```
+응답 400:
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "categoryId": "...",
+      "color": "...",
+      "endAt": "...",
+      "id": "...",
+      "location": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "startAt": "...",
+      "status": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string"
+}
 ```
 
 ## GET /v1/schedules/{id}

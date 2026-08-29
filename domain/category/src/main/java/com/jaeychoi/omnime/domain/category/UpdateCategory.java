@@ -4,7 +4,7 @@ import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
 
-/** 이름·색 수정. 기본 카테고리도 대상이다 — 삭제만 막혀 있다({@code DeleteCategory} 참고). */
+/** 이름·색 수정. 가입 시드가 만든 카테고리도 사용자 소유라 같은 규칙으로 바꿀 수 있다. */
 @RequiredArgsConstructor
 public class UpdateCategory {
 

@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -19,6 +20,9 @@ import lombok.RequiredArgsConstructor;
  * {@link ConsentType#PRIVACY_POLICY})이 이번 요청에서 모두 {@code agreed=true}가 아니면 아무 것도
  * 저장하지 않고 거부한다. 온보딩을 통과할 수 없는 상태를 저장하지 않기 위해서다.
  *
+ * <p>{@link ConsentType#MARKETING}은 이력만 남기면 실제 수신 여부가 따라오지 않아, 동의한 사용자가
+ * 설정상 거부로 남는다. 그래서 {@link NotificationSettings}까지 함께 반영한다.
+ *
  * <p>시각은 {@link Clock}을 주입받아 서버가 찍는다. 클라이언트가 보낸 시각을 믿지 않는다.
  */
 @RequiredArgsConstructor
@@ -29,6 +33,7 @@ public class RecordConsents {
 
     private final UserRepository users;
     private final UserConsentRepository consents;
+    private final NotificationSettingsRepository notificationSettings;
     private final PolicyVersionResolver policyVersions;
     private final Clock clock;
 
@@ -41,7 +46,30 @@ public class RecordConsents {
                 .map(submission ->
                         new UserConsent(userId, submission.type(), submission.agreed(), versionOf(submission), now))
                 .toList();
-        return consents.saveAll(toSave);
+        List<UserConsent> recorded = consents.saveAll(toSave);
+        applyMarketingConsent(userId, submissions, now);
+        return recorded;
+    }
+
+    /**
+     * 마케팅 수신 설정을 동의 이력과 같은 시각으로 맞춘다. 동의 시각({@code marketing_agreed_at})은
+     * 정보통신망법상 근거로 쓰이므로, 이 경로와 {@code PATCH /v1/me/notification-settings}가 다른
+     * 규칙으로 찍으면 안 된다 — 그래서 판단을 {@link NotificationSettings#applying}에 맡긴다.
+     */
+    private void applyMarketingConsent(UUID userId, List<ConsentSubmission> submissions, Instant now) {
+        marketingAgreementIn(submissions).ifPresent(agreed -> {
+            NotificationSettings current =
+                    notificationSettings.findByUserId(userId).orElseGet(() -> NotificationSettings.defaults(userId));
+            notificationSettings.save(current.applying(new NotificationSettingsUpdate(null, agreed), now));
+        });
+    }
+
+    /** 마케팅 항목이 이번 요청에 없으면 기존 수신 설정을 건드리지 않는다. */
+    private static Optional<Boolean> marketingAgreementIn(List<ConsentSubmission> submissions) {
+        return submissions.stream()
+                .filter(submission -> submission.type() == ConsentType.MARKETING)
+                .map(ConsentSubmission::agreed)
+                .reduce(Boolean::logicalOr);
     }
 
     /** 동의한 버전은 서버가 정한다. 클라이언트에는 약관 조회 화면이 없고, 받더라도 위조할 수 있다. */

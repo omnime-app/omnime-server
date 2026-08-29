@@ -19,13 +19,15 @@ class RecordConsentsTest {
 
     private final SocialSignInTest.InMemoryUsers users = new SocialSignInTest.InMemoryUsers();
     private final InMemoryUserConsents consents = new InMemoryUserConsents();
+    private final InMemoryNotificationSettings notificationSettings = new InMemoryNotificationSettings();
     private final Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
     private final PolicyVersionResolver policyVersions = type -> switch (type) {
         case TERMS_OF_SERVICE -> Optional.of("1.1");
         case PRIVACY_POLICY -> Optional.of("1.0");
         case AGE_14_OVER, MARKETING -> Optional.empty();
     };
-    private final RecordConsents recordConsents = new RecordConsents(users, consents, policyVersions, clock);
+    private final RecordConsents recordConsents =
+            new RecordConsents(users, consents, notificationSettings, policyVersions, clock);
 
     private static List<ConsentSubmission> allMandatoryAgreed() {
         return List.of(
@@ -91,7 +93,8 @@ class RecordConsentsTest {
     void recordsWithoutAVersionWhenNoPolicyDocumentIsEffectiveYet() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        RecordConsents withoutPolicies = new RecordConsents(users, consents, type -> Optional.empty(), clock);
+        RecordConsents withoutPolicies =
+                new RecordConsents(users, consents, notificationSettings, type -> Optional.empty(), clock);
 
         List<UserConsent> result = withoutPolicies.record(user.id(), allMandatoryAgreed());
 
@@ -122,6 +125,62 @@ class RecordConsentsTest {
     }
 
     @Test
+    void turnsMarketingNotificationsOnAndStampsTheAgreedAtWhenMarketingIsAgreed() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.save(user);
+
+        recordConsents.record(user.id(), withMarketing(true));
+
+        NotificationSettings settings =
+                notificationSettings.findByUserId(user.id()).orElseThrow();
+        assertThat(settings.marketingEnabled()).isTrue();
+        assertThat(settings.marketingAgreedAt())
+                .as("동의 시각은 정보통신망법상 근거라 동의 기록만 남기고 끝내면 안 된다")
+                .isEqualTo(FIXED_NOW);
+    }
+
+    @Test
+    void turnsMarketingNotificationsOffAndClearsTheAgreedAtWhenMarketingIsWithdrawn() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.save(user);
+        recordConsents.record(user.id(), withMarketing(true));
+
+        recordConsents.record(user.id(), withMarketing(false));
+
+        NotificationSettings settings =
+                notificationSettings.findByUserId(user.id()).orElseThrow();
+        assertThat(settings.marketingEnabled()).isFalse();
+        assertThat(settings.marketingAgreedAt()).isNull();
+    }
+
+    @Test
+    void leavesOtherNotificationSettingsAloneWhenMarketingIsAgreed() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.save(user);
+        notificationSettings.save(new NotificationSettings(user.id(), false, null));
+
+        recordConsents.record(user.id(), withMarketing(true));
+
+        NotificationSettings settings =
+                notificationSettings.findByUserId(user.id()).orElseThrow();
+        assertThat(settings.pushEnabled()).isFalse();
+    }
+
+    @Test
+    void keepsTheOriginalAgreedAtWhenMarketingIsRecordedAgainWithoutChanging() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.save(user);
+        Instant agreedAt = Instant.parse("2026-01-01T00:00:00Z");
+        notificationSettings.save(new NotificationSettings(user.id(), true, agreedAt));
+
+        recordConsents.record(user.id(), withMarketing(true));
+
+        NotificationSettings settings =
+                notificationSettings.findByUserId(user.id()).orElseThrow();
+        assertThat(settings.marketingAgreedAt()).isEqualTo(agreedAt);
+    }
+
+    @Test
     void failsWhenTheUserDoesNotExist() {
         UUID gone = UUID.randomUUID();
 
@@ -129,6 +188,14 @@ class RecordConsentsTest {
                 .isInstanceOf(UserNotFoundException.class)
                 .hasMessageContaining(gone.toString());
         assertThat(consents.saved).isEmpty();
+    }
+
+    private static List<ConsentSubmission> withMarketing(boolean agreed) {
+        return List.of(
+                new ConsentSubmission(ConsentType.AGE_14_OVER, true),
+                new ConsentSubmission(ConsentType.TERMS_OF_SERVICE, true),
+                new ConsentSubmission(ConsentType.PRIVACY_POLICY, true),
+                new ConsentSubmission(ConsentType.MARKETING, agreed));
     }
 
     private static UserConsent byType(List<UserConsent> consents, ConsentType type) {

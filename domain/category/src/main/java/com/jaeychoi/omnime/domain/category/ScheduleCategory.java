@@ -1,21 +1,33 @@
 package com.jaeychoi.omnime.domain.category;
 
+import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
- * 일정 카테고리. {@code builtInKey}가 있으면 가입 시 자동으로 만들어진 기본 카테고리이고, 이름·색은
- * 바꿀 수 있어도 지울 수는 없다({@link #isBuiltIn()}).
+ * 일정 카테고리. {@code builtInKey}가 있으면 가입 시드가 만든 항목이지만, 그 뒤로는 사용자가 직접 만든
+ * 카테고리와 완전히 같다 — 이름·색을 바꿀 수 있고 지울 수도 있다.
+ *
+ * <p>색은 고정 팔레트가 아니라 {@code #RRGGBB} 헥스 문자열이고, 저장 전에 대문자로 정규화한다. 같은
+ * 색이 {@code #6366f2}와 {@code #6366F2} 두 형태로 남으면 클라이언트가 색을 비교할 수 없다.
  */
 public record ScheduleCategory(
-        UUID id, UUID userId, String name, CategoryColor color, BuiltInCategory builtInKey, int sortOrder) {
+        UUID id, UUID userId, String name, String color, BuiltInCategory builtInKey, int sortOrder) {
+
+    private static final Pattern HEX_COLOR = Pattern.compile("#[0-9A-Fa-f]{6}");
 
     public static ScheduleCategory createUserCategory(UUID userId, String name, String color, int sortOrder) {
-        return new ScheduleCategory(UUID.randomUUID(), userId, name, CategoryColor.fromValue(color), null, sortOrder);
+        return new ScheduleCategory(UUID.randomUUID(), userId, name, normalizedColor(color), null, sortOrder);
     }
 
     public static ScheduleCategory createBuiltIn(UUID userId, BuiltInCategory builtInKey, int sortOrder) {
         return new ScheduleCategory(
-                UUID.randomUUID(), userId, builtInKey.defaultName(), builtInKey.defaultColor(), builtInKey, sortOrder);
+                UUID.randomUUID(),
+                userId,
+                builtInKey.defaultName(),
+                normalizedColor(builtInKey.defaultColor()),
+                builtInKey,
+                sortOrder);
     }
 
     public boolean isBuiltIn() {
@@ -25,7 +37,15 @@ public record ScheduleCategory(
     /** 준 필드만 바꾼 새 카테고리를 만든다. {@code builtInKey}/{@code sortOrder}는 이 수정 범위 밖이라 바뀌지 않는다. */
     public ScheduleCategory applying(CategoryUpdate update) {
         String newName = update.name() != null ? update.name() : name;
-        CategoryColor newColor = update.color() != null ? CategoryColor.fromValue(update.color()) : color;
+        String newColor = update.color() != null ? normalizedColor(update.color()) : color;
         return new ScheduleCategory(id, userId, newName, newColor, builtInKey, sortOrder);
+    }
+
+    /** {@code #RGB} 축약, 색 이름, 알파 채널은 모두 거부한다. 저장 형태는 하나뿐이어야 한다. */
+    private static String normalizedColor(String color) {
+        if (color == null || !HEX_COLOR.matcher(color).matches()) {
+            throw new InvalidCategoryColorException(color);
+        }
+        return color.toUpperCase(Locale.ROOT);
     }
 }

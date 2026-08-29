@@ -41,6 +41,7 @@ import com.jaeychoi.omnime.domain.schedule.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.ListSchedulesInRange;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.SearchSchedules;
 import com.jaeychoi.omnime.domain.schedule.UpdateSchedule;
 import com.jaeychoi.omnime.domain.user.AutomationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.ChangeNickname;
@@ -222,6 +223,11 @@ public class DomainConfig {
     }
 
     @Bean
+    SearchSchedules searchSchedules(ScheduleRepository schedules) {
+        return new SearchSchedules(schedules, Clock.systemUTC());
+    }
+
+    @Bean
     UpdateSchedule updateSchedule(ScheduleRepository schedules) {
         return new UpdateSchedule(schedules);
     }
@@ -258,8 +264,11 @@ public class DomainConfig {
 
     @Bean
     RecordConsents recordConsents(
-            UserRepository users, UserConsentRepository userConsents, PolicyVersionResolver policyVersions) {
-        return new RecordConsents(users, userConsents, policyVersions, Clock.systemUTC());
+            UserRepository users,
+            UserConsentRepository userConsents,
+            NotificationSettingsRepository notificationSettings,
+            PolicyVersionResolver policyVersions) {
+        return new RecordConsents(users, userConsents, notificationSettings, policyVersions, Clock.systemUTC());
     }
 
     /**

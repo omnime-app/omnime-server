@@ -25,13 +25,13 @@ class UpdateNotificationSettingsTest {
     void changesOnlyTheFieldsGivenInTheRequest() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        settings.save(new NotificationSettings(user.id(), true, true, Instant.parse("2026-01-01T00:00:00Z")));
+        settings.save(new NotificationSettings(user.id(), true, Instant.parse("2026-01-01T00:00:00Z")));
 
         NotificationSettings updated =
                 updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(false, null));
 
         assertThat(updated.pushEnabled()).isFalse();
-        assertThat(updated.marketingEnabled()).as("주지 않은 필드는 그대로다").isTrue();
+        assertThat(updated.marketingAgreedAt()).as("주지 않은 필드는 그대로다").isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
     }
 
     @Test
@@ -43,14 +43,14 @@ class UpdateNotificationSettingsTest {
                 updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(false, null));
 
         assertThat(updated.pushEnabled()).isFalse();
-        assertThat(updated.marketingEnabled()).isFalse();
+        assertThat(updated.marketingAgreedAt()).isNull();
     }
 
     @Test
     void recordsTheAgreedAtTimestampWhenMarketingTurnsOn() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        settings.save(new NotificationSettings(user.id(), true, false, null));
+        settings.save(new NotificationSettings(user.id(), true, null));
 
         NotificationSettings updated =
                 updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(null, true));
@@ -63,7 +63,7 @@ class UpdateNotificationSettingsTest {
     void clearsTheAgreedAtTimestampWhenMarketingTurnsOff() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        settings.save(new NotificationSettings(user.id(), true, true, Instant.parse("2026-01-01T00:00:00Z")));
+        settings.save(new NotificationSettings(user.id(), true, Instant.parse("2026-01-01T00:00:00Z")));
 
         NotificationSettings updated =
                 updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(null, false));
@@ -77,12 +77,23 @@ class UpdateNotificationSettingsTest {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
         Instant agreedAt = Instant.parse("2026-01-01T00:00:00Z");
-        settings.save(new NotificationSettings(user.id(), true, true, agreedAt));
+        settings.save(new NotificationSettings(user.id(), true, agreedAt));
 
         NotificationSettings updated =
                 updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(null, true));
 
         assertThat(updated.marketingAgreedAt()).isEqualTo(agreedAt);
+    }
+
+    @Test
+    void marketingIsOnExactlyWhenTheAgreedAtTimestampIsSet() {
+        UUID userId = UUID.randomUUID();
+
+        assertThat(new NotificationSettings(userId, true, FIXED_NOW).marketingEnabled())
+                .isTrue();
+        assertThat(new NotificationSettings(userId, true, null).marketingEnabled())
+                .as("수신 여부와 동의 시각이 어긋날 수 있는 표현 자체가 없어야 한다")
+                .isFalse();
     }
 
     @Test

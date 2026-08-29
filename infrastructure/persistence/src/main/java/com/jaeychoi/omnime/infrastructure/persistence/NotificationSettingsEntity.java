@@ -22,9 +22,6 @@ class NotificationSettingsEntity {
     @Column(name = "push_enabled", nullable = false)
     private boolean pushEnabled;
 
-    @Column(name = "marketing_enabled", nullable = false)
-    private boolean marketingEnabled;
-
     @Column(name = "marketing_agreed_at")
     private Instant marketingAgreedAt;
 
@@ -33,20 +30,17 @@ class NotificationSettingsEntity {
 
     protected NotificationSettingsEntity() {}
 
-    private NotificationSettingsEntity(
-            UUID userId, boolean pushEnabled, boolean marketingEnabled, Instant marketingAgreedAt) {
+    private NotificationSettingsEntity(UUID userId, boolean pushEnabled, Instant marketingAgreedAt) {
         this.userId = userId;
         this.pushEnabled = pushEnabled;
-        this.marketingEnabled = marketingEnabled;
         this.marketingAgreedAt = marketingAgreedAt;
     }
 
     static NotificationSettingsEntity from(NotificationSettings settings) {
-        return new NotificationSettingsEntity(
-                settings.userId(), settings.pushEnabled(), settings.marketingEnabled(), settings.marketingAgreedAt());
+        return new NotificationSettingsEntity(settings.userId(), settings.pushEnabled(), settings.marketingAgreedAt());
     }
 
     NotificationSettings toDomain() {
-        return new NotificationSettings(userId, pushEnabled, marketingEnabled, marketingAgreedAt);
+        return new NotificationSettings(userId, pushEnabled, marketingAgreedAt);
     }
 }

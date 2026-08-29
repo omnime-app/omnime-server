@@ -9,7 +9,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.jaeychoi.omnime.domain.category.BuiltInCategory;
-import com.jaeychoi.omnime.domain.category.CategoryColor;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 
 @Entity
@@ -62,7 +61,7 @@ class ScheduleCategoryEntity {
                 category.id(),
                 category.userId(),
                 category.name(),
-                category.color().name(),
+                category.color(),
                 category.builtInKey() != null ? category.builtInKey().name() : null,
                 category.sortOrder(),
                 createdAt);
@@ -70,12 +69,7 @@ class ScheduleCategoryEntity {
 
     ScheduleCategory toDomain() {
         return new ScheduleCategory(
-                id,
-                userId,
-                name,
-                CategoryColor.valueOf(color),
-                builtInKey != null ? BuiltInCategory.valueOf(builtInKey) : null,
-                sortOrder);
+                id, userId, name, color, builtInKey != null ? BuiltInCategory.valueOf(builtInKey) : null, sortOrder);
     }
 
     OffsetDateTime createdAt() {
