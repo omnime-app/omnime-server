@@ -7,7 +7,64 @@ OpenAPI 3.1.0 · 버전 v1
 
 인증이 필요한 엔드포인트는 `Authorization: Bearer <accessToken>` 를 요구한다.
 
+## POST /v1/assets/upload-url
+업로드용 presigned URL 발급
+인증: 필요 (Bearer)
+
+요청 본문:
+```json
+{
+  "mimeType": "string",
+  "sizeBytes": "integer(int64)",
+  "type": "IMAGE | AUDIO | DOCUMENT"
+}
+```
+
+응답 201:
+```json
+{
+  "assetId": "string(uuid)",
+  "expiresAt": "string(date-time)",
+  "objectKey": "string",
+  "uploadUrl": "string(uri)"
+}
+```
+응답 400:
+```json
+{
+  "assetId": "string(uuid)",
+  "expiresAt": "string(date-time)",
+  "objectKey": "string",
+  "uploadUrl": "string(uri)"
+}
+```
+
+## POST /v1/assets/{id}/complete
+업로드 완료 처리
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200:
+```json
+{
+  "assetId": "string(uuid)",
+  "status": "PENDING | UPLOADED",
+  "url": "string(uri)"
+}
+```
+응답 404:
+```json
+{
+  "assetId": "string(uuid)",
+  "status": "PENDING | UPLOADED",
+  "url": "string(uri)"
+}
+```
+
 ## POST /v1/auth/refresh
+토큰 재발급
 인증: 불필요 (공개)
 
 요청 본문:
@@ -26,8 +83,18 @@ OpenAPI 3.1.0 · 버전 v1
   "tokenType": "string"
 }
 ```
+응답 401:
+```json
+{
+  "accessToken": "string",
+  "expiresIn": "integer(int64)",
+  "refreshToken": "string",
+  "tokenType": "string"
+}
+```
 
 ## POST /v1/auth/sign-in
+소셜 로그인
 인증: 불필요 (공개)
 
 요청 본문:
@@ -53,8 +120,13 @@ OpenAPI 3.1.0 · 버전 v1
   "signupToken": "string"
 }
 ```
+응답 401:
+```json
+{}
+```
 
 ## POST /v1/auth/sign-out
+로그아웃
 인증: 불필요 (공개)
 
 요청 본문:
@@ -64,9 +136,10 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 200: (본문 없음)
+응답 204: (본문 없음)
 
 ## POST /v1/auth/sign-up
+회원가입
 인증: 불필요 (공개)
 
 요청 본문:
@@ -77,7 +150,25 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 200:
+응답 201:
+```json
+{
+  "accessToken": "string",
+  "expiresIn": "integer(int64)",
+  "refreshToken": "string",
+  "tokenType": "string"
+}
+```
+응답 401:
+```json
+{
+  "accessToken": "string",
+  "expiresIn": "integer(int64)",
+  "refreshToken": "string",
+  "tokenType": "string"
+}
+```
+응답 409:
 ```json
 {
   "accessToken": "string",
@@ -88,6 +179,7 @@ OpenAPI 3.1.0 · 버전 v1
 ```
 
 ## GET /v1/categories
+카테고리 목록 조회
 인증: 필요 (Bearer)
 
 응답 200:
@@ -104,6 +196,7 @@ OpenAPI 3.1.0 · 버전 v1
 ```
 
 ## POST /v1/categories
+카테고리 생성
 인증: 필요 (Bearer)
 
 요청 본문:
@@ -114,7 +207,17 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 200:
+응답 201:
+```json
+{
+  "builtInKey": "string",
+  "color": "string",
+  "id": "string(uuid)",
+  "name": "string",
+  "sortOrder": "integer(int32)"
+}
+```
+응답 409:
 ```json
 {
   "builtInKey": "string",
@@ -126,6 +229,7 @@ OpenAPI 3.1.0 · 버전 v1
 ```
 
 ## PATCH /v1/categories/{id}
+카테고리 수정
 인증: 필요 (Bearer)
 
 파라미터:
@@ -149,16 +253,40 @@ OpenAPI 3.1.0 · 버전 v1
   "sortOrder": "integer(int32)"
 }
 ```
+응답 404:
+```json
+{
+  "builtInKey": "string",
+  "color": "string",
+  "id": "string(uuid)",
+  "name": "string",
+  "sortOrder": "integer(int32)"
+}
+```
+응답 409:
+```json
+{
+  "builtInKey": "string",
+  "color": "string",
+  "id": "string(uuid)",
+  "name": "string",
+  "sortOrder": "integer(int32)"
+}
+```
 
 ## DELETE /v1/categories/{id}
+카테고리 삭제
 인증: 필요 (Bearer)
 
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 200: (본문 없음)
+응답 204: (본문 없음)
+응답 404: (본문 없음)
+응답 409: (본문 없음)
 
 ## POST /v1/inquiries
+문의 접수
 인증: 필요 (Bearer)
 
 요청 본문:
@@ -171,7 +299,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 200:
+응답 201:
 ```json
 {
   "id": "string(uuid)",
@@ -180,6 +308,7 @@ OpenAPI 3.1.0 · 버전 v1
 ```
 
 ## GET /v1/me
+내 프로필 조회
 인증: 필요 (Bearer)
 
 응답 200:
@@ -192,11 +321,104 @@ OpenAPI 3.1.0 · 버전 v1
 ```
 
 ## DELETE /v1/me
+회원 탈퇴
 인증: 필요 (Bearer)
 
-응답 200: (본문 없음)
+응답 204: (본문 없음)
+
+## GET /v1/me/automation-settings
+자동화 설정 조회
+인증: 필요 (Bearer)
+
+응답 200:
+```json
+{
+  "defaultMode": "AUTOMATIC | SEMI_AUTOMATIC | MANUAL",
+  "minimumConfidence": "number(double)",
+  "sourceOverrides": {}
+}
+```
+
+## PATCH /v1/me/automation-settings
+자동화 설정 변경
+인증: 필요 (Bearer)
+
+요청 본문:
+```json
+{
+  "defaultMode": "AUTOMATIC | SEMI_AUTOMATIC | MANUAL",
+  "minimumConfidence": "number(double)",
+  "sourceOverrides": {}
+}
+```
+
+응답 200:
+```json
+{
+  "defaultMode": "AUTOMATIC | SEMI_AUTOMATIC | MANUAL",
+  "minimumConfidence": "number(double)",
+  "sourceOverrides": {}
+}
+```
+
+## GET /v1/me/consents
+동의 이력 조회
+인증: 필요 (Bearer)
+
+응답 200:
+```json
+[
+  {
+    "agreed": "boolean",
+    "agreedAt": "string(date-time)",
+    "policyVersion": "string",
+    "type": "AGE_14_OVER | TERMS_OF_SERVICE | PRIVACY_POLICY | MARKETING"
+  }
+]
+```
+
+## PUT /v1/me/consents
+약관 동의 일괄 기록
+인증: 필요 (Bearer)
+
+요청 본문:
+```json
+{
+  "consents": [
+    {
+      "agreed": "...",
+      "policyVersion": "...",
+      "type": "..."
+    }
+  ]
+}
+```
+
+응답 200:
+```json
+[
+  {
+    "agreed": "boolean",
+    "agreedAt": "string(date-time)",
+    "policyVersion": "string",
+    "type": "AGE_14_OVER | TERMS_OF_SERVICE | PRIVACY_POLICY | MARKETING"
+  }
+]
+```
+응답 400:
+```json
+[
+  {
+    "agreed": "boolean",
+    "agreedAt": "string(date-time)",
+    "policyVersion": "string",
+    "type": "AGE_14_OVER | TERMS_OF_SERVICE | PRIVACY_POLICY | MARKETING"
+  }
+]
+```
 
 ## PATCH /v1/me/nickname
+닉네임 변경
 인증: 필요 (Bearer)
 
 요청 본문:
@@ -216,6 +438,7 @@ OpenAPI 3.1.0 · 버전 v1
 ```
 
 ## GET /v1/me/notification-settings
+알림 설정 조회
 인증: 필요 (Bearer)
 
 응답 200:
@@ -229,6 +452,7 @@ OpenAPI 3.1.0 · 버전 v1
 ```
 
 ## PATCH /v1/me/notification-settings
+알림 설정 변경
 인증: 필요 (Bearer)
 
 요청 본문:
@@ -251,6 +475,7 @@ OpenAPI 3.1.0 · 버전 v1
 ```
 
 ## GET /v1/notices
+공지사항 목록 조회
 인증: 불필요 (공개)
 
 파라미터:
@@ -273,8 +498,25 @@ OpenAPI 3.1.0 · 버전 v1
   "totalElements": "integer(int64)"
 }
 ```
+응답 400:
+```json
+{
+  "content": [
+    {
+      "id": "...",
+      "pinned": "...",
+      "publishedAt": "...",
+      "title": "..."
+    }
+  ],
+  "page": "integer(int32)",
+  "size": "integer(int32)",
+  "totalElements": "integer(int64)"
+}
+```
 
 ## GET /v1/notices/{id}
+공지사항 상세 조회
 인증: 불필요 (공개)
 
 파라미터:
@@ -290,8 +532,19 @@ OpenAPI 3.1.0 · 버전 v1
   "title": "string"
 }
 ```
+응답 404:
+```json
+{
+  "content": "string",
+  "id": "string(uuid)",
+  "pinned": "boolean",
+  "publishedAt": "string(date-time)",
+  "title": "string"
+}
+```
 
 ## GET /v1/policies/{type}
+현재 시행 중인 정책 문서 조회
 인증: 불필요 (공개)
 
 파라미터:
@@ -307,25 +560,19 @@ OpenAPI 3.1.0 · 버전 v1
   "version": "string"
 }
 ```
-
-## GET /v1/policies/{type}/versions
-인증: 불필요 (공개)
-
-파라미터:
-- `type` (path, 필수): string
-
-응답 200:
+응답 404:
 ```json
-[
-  {
-    "effectiveAt": "string(date-time)",
-    "id": "string(uuid)",
-    "version": "string"
-  }
-]
+{
+  "content": "string",
+  "effectiveAt": "string(date-time)",
+  "id": "string(uuid)",
+  "type": "string",
+  "version": "string"
+}
 ```
 
 ## POST /v1/schedule-interpretations
+일정 해석
 인증: 필요 (Bearer)
 
 요청 본문:
@@ -350,6 +597,7 @@ OpenAPI 3.1.0 · 버전 v1
 ```
 
 ## GET /v1/schedules
+일정 커서 페이지 조회
 인증: 필요 (Bearer)
 
 파라미터:
@@ -378,6 +626,7 @@ OpenAPI 3.1.0 · 버전 v1
 ```
 
 ## POST /v1/schedules
+일정 생성
 인증: 필요 (Bearer)
 
 요청 본문:
@@ -397,7 +646,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 200:
+응답 201:
 ```json
 {
   "allDay": "boolean",
@@ -419,6 +668,7 @@ OpenAPI 3.1.0 · 버전 v1
 ```
 
 ## GET /v1/schedules/range
+기간 내 일정 조회
 인증: 필요 (Bearer)
 
 파라미터:
@@ -440,8 +690,24 @@ OpenAPI 3.1.0 · 버전 v1
   }
 ]
 ```
+응답 400:
+```json
+[
+  {
+    "allDay": "boolean",
+    "color": "string",
+    "endAt": "string(date-time)",
+    "id": "string(uuid)",
+    "location": "string",
+    "startAt": "string(date-time)",
+    "status": "string",
+    "title": "string"
+  }
+]
+```
 
 ## GET /v1/schedules/{id}
+일정 상세 조회
 인증: 필요 (Bearer)
 
 파라미터:
@@ -467,8 +733,29 @@ OpenAPI 3.1.0 · 버전 v1
   "title": "string"
 }
 ```
+응답 404:
+```json
+{
+  "allDay": "boolean",
+  "color": "string",
+  "description": "string",
+  "endAt": "string(date-time)",
+  "id": "string(uuid)",
+  "interpretationId": "string(uuid)",
+  "location": "string",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "source": "string",
+  "startAt": "string(date-time)",
+  "status": "string",
+  "timezone": "string",
+  "title": "string"
+}
+```
 
 ## PATCH /v1/schedules/{id}
+일정 수정
 인증: 필요 (Bearer)
 
 파라미터:
@@ -511,11 +798,33 @@ OpenAPI 3.1.0 · 버전 v1
   "title": "string"
 }
 ```
+응답 404:
+```json
+{
+  "allDay": "boolean",
+  "color": "string",
+  "description": "string",
+  "endAt": "string(date-time)",
+  "id": "string(uuid)",
+  "interpretationId": "string(uuid)",
+  "location": "string",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "source": "string",
+  "startAt": "string(date-time)",
+  "status": "string",
+  "timezone": "string",
+  "title": "string"
+}
+```
 
 ## DELETE /v1/schedules/{id}
+일정 삭제
 인증: 필요 (Bearer)
 
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 200: (본문 없음)
+응답 204: (본문 없음)
+응답 404: (본문 없음)

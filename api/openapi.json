@@ -12,9 +12,126 @@
   "security" : [ {
     "bearerAuth" : [ ]
   } ],
+  "tags" : [ {
+    "description" : "고객 문의 접수",
+    "name" : "Inquiry"
+  }, {
+    "description" : "이미지·오디오 첨부 파일 업로드",
+    "name" : "Asset"
+  }, {
+    "description" : "소셜 로그인과 토큰 발급",
+    "name" : "Auth"
+  }, {
+    "description" : "공지사항 목록·상세 조회",
+    "name" : "Notice"
+  }, {
+    "description" : "텍스트·이미지에서 일정 초안을 추출하는 AI 해석",
+    "name" : "Interpretation"
+  }, {
+    "description" : "확정 일정 생성·조회·수정·삭제",
+    "name" : "Schedule"
+  }, {
+    "description" : "이용약관·개인정보 처리방침 문서 조회",
+    "name" : "Policy"
+  }, {
+    "description" : "AI 자동 처리 모드 설정 조회·변경",
+    "name" : "AutomationSettings"
+  }, {
+    "description" : "내 계정 프로필 조회·수정·탈퇴",
+    "name" : "Me"
+  }, {
+    "description" : "온보딩 약관 동의 이력 기록·조회",
+    "name" : "UserConsent"
+  }, {
+    "description" : "일정 카테고리 조회·생성·수정·삭제",
+    "name" : "Category"
+  }, {
+    "description" : "알림 수신 설정 조회·변경",
+    "name" : "NotificationSettings"
+  } ],
   "paths" : {
+    "/v1/assets/upload-url" : {
+      "post" : {
+        "description" : "타입·MIME 타입·크기를 검증하고 S3에 직접 PUT할 수 있는 presigned URL을 발급한다.",
+        "operationId" : "requestUploadUrl",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UploadUrlRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UploadUrlResponse"
+                }
+              }
+            },
+            "description" : "발급 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UploadUrlResponse"
+                }
+              }
+            },
+            "description" : "지원하지 않는 MIME 타입이거나 크기가 허용 범위를 벗어남"
+          }
+        },
+        "summary" : "업로드용 presigned URL 발급",
+        "tags" : [ "Asset" ]
+      }
+    },
+    "/v1/assets/{id}/complete" : {
+      "post" : {
+        "description" : "클라이언트가 presigned URL로 업로드를 마친 뒤 호출한다. 자산 상태를 완료로 바꾸고 공개 URL을 돌려준다.",
+        "operationId" : "complete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CompleteUploadResponse"
+                }
+              }
+            },
+            "description" : "완료 처리 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CompleteUploadResponse"
+                }
+              }
+            },
+            "description" : "다른 사용자의 자산이거나 존재하지 않음"
+          }
+        },
+        "summary" : "업로드 완료 처리",
+        "tags" : [ "Asset" ]
+      }
+    },
     "/v1/auth/refresh" : {
       "post" : {
+        "description" : "리프레시 토큰을 회전시켜 새 액세스·리프레시 토큰 쌍을 발급한다.",
         "operationId" : "refresh",
         "requestBody" : {
           "content" : {
@@ -35,15 +152,27 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "재발급 성공"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TokenResponse"
+                }
+              }
+            },
+            "description" : "리프레시 토큰이 없거나 이미 사용되어 세션이 폐기됨"
           }
         },
         "security" : [ ],
-        "tags" : [ "auth-controller" ]
+        "summary" : "토큰 재발급",
+        "tags" : [ "Auth" ]
       }
     },
     "/v1/auth/sign-in" : {
       "post" : {
+        "description" : "기존 회원이면 토큰을, 계정이 없으면 가입 토큰을 돌려준다.",
         "operationId" : "signIn",
         "requestBody" : {
           "content" : {
@@ -75,14 +204,26 @@
               }
             },
             "description" : "계정 없음. 온보딩을 거쳐 sign-up 으로 돌아온다"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "id_token 검증 실패"
           }
         },
         "security" : [ ],
-        "tags" : [ "auth-controller" ]
+        "summary" : "소셜 로그인",
+        "tags" : [ "Auth" ]
       }
     },
     "/v1/auth/sign-out" : {
       "post" : {
+        "description" : "리프레시 토큰이 속한 세션 계열을 통째로 폐기한다.",
         "operationId" : "signOut",
         "requestBody" : {
           "content" : {
@@ -95,16 +236,18 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "로그아웃 성공"
           }
         },
         "security" : [ ],
-        "tags" : [ "auth-controller" ]
+        "summary" : "로그아웃",
+        "tags" : [ "Auth" ]
       }
     },
     "/v1/auth/sign-up" : {
       "post" : {
+        "description" : "가입 토큰과 프로필 정보로 계정을 만들고 토큰 쌍을 발급한다.",
         "operationId" : "signUp",
         "requestBody" : {
           "content" : {
@@ -117,7 +260,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "*/*" : {
                 "schema" : {
@@ -125,15 +268,37 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "가입 성공"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TokenResponse"
+                }
+              }
+            },
+            "description" : "가입 토큰이 유효하지 않음"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TokenResponse"
+                }
+              }
+            },
+            "description" : "이미 같은 소셜 계정으로 가입됨"
           }
         },
         "security" : [ ],
-        "tags" : [ "auth-controller" ]
+        "summary" : "회원가입",
+        "tags" : [ "Auth" ]
       }
     },
     "/v1/categories" : {
       "get" : {
+        "description" : "사용자의 카테고리를 정렬 순서대로 돌려준다. 기본 카테고리 4개를 포함한다.",
         "operationId" : "list_1",
         "responses" : {
           "200" : {
@@ -147,12 +312,14 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "조회 성공"
           }
         },
-        "tags" : [ "category-controller" ]
+        "summary" : "카테고리 목록 조회",
+        "tags" : [ "Category" ]
       },
       "post" : {
+        "description" : "사용자 정의 카테고리를 만든다. 이름 중복이거나 최대 개수(기본 4개 포함 20개)를 넘으면 거부한다.",
         "operationId" : "create_1",
         "requestBody" : {
           "content" : {
@@ -165,7 +332,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "*/*" : {
                 "schema" : {
@@ -173,14 +340,26 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "생성 성공"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description" : "이름이 이미 있거나 카테고리 개수 상한을 초과함"
           }
         },
-        "tags" : [ "category-controller" ]
+        "summary" : "카테고리 생성",
+        "tags" : [ "Category" ]
       }
     },
     "/v1/categories/{id}" : {
       "delete" : {
+        "description" : "사용자 정의 카테고리를 지운다. 그 카테고리를 쓰던 일정은 기본 MEETING 카테고리로 옮겨진다.",
         "operationId" : "delete_1",
         "parameters" : [ {
           "in" : "path",
@@ -192,14 +371,22 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "삭제 성공"
+          },
+          "404" : {
+            "description" : "다른 사용자의 카테고리이거나 존재하지 않음"
+          },
+          "409" : {
+            "description" : "기본 카테고리는 삭제할 수 없음"
           }
         },
-        "tags" : [ "category-controller" ]
+        "summary" : "카테고리 삭제",
+        "tags" : [ "Category" ]
       },
       "patch" : {
-        "operationId" : "update_2",
+        "description" : "이름·색을 바꾼다. 기본 카테고리도 수정 대상이다.",
+        "operationId" : "update_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -228,14 +415,36 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "수정 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description" : "다른 사용자의 카테고리이거나 존재하지 않음"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description" : "바꾸려는 이름이 이미 있음"
           }
         },
-        "tags" : [ "category-controller" ]
+        "summary" : "카테고리 수정",
+        "tags" : [ "Category" ]
       }
     },
     "/v1/inquiries" : {
       "post" : {
+        "description" : "사용자의 문의를 접수한다.",
         "operationId" : "submit",
         "requestBody" : {
           "content" : {
@@ -248,7 +457,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "*/*" : {
                 "schema" : {
@@ -256,23 +465,27 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "접수 성공"
           }
         },
-        "tags" : [ "inquiry-controller" ]
+        "summary" : "문의 접수",
+        "tags" : [ "Inquiry" ]
       }
     },
     "/v1/me" : {
       "delete" : {
+        "description" : "계정과 그 계정의 모든 리프레시 토큰(로그인 세션)을 함께 폐기한다.",
         "operationId" : "withdraw",
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "탈퇴 성공"
           }
         },
-        "tags" : [ "me-controller" ]
+        "summary" : "회원 탈퇴",
+        "tags" : [ "Me" ]
       },
       "get" : {
+        "description" : "액세스 토큰의 사용자 id로 프로필을 조회한다.",
         "operationId" : "me",
         "responses" : {
           "200" : {
@@ -283,14 +496,131 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "조회 성공"
           }
         },
-        "tags" : [ "me-controller" ]
+        "summary" : "내 프로필 조회",
+        "tags" : [ "Me" ]
+      }
+    },
+    "/v1/me/automation-settings" : {
+      "get" : {
+        "description" : "입력 소스별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값으로 만들어 돌려준다.",
+        "operationId" : "get_2",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AutomationSettingsResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "자동화 설정 조회",
+        "tags" : [ "AutomationSettings" ]
+      },
+      "patch" : {
+        "description" : "준 필드만 바꾼다. sourceOverrides는 준 키만 갱신하고 값이 null이면 그 소스의 재정의를 제거한다.",
+        "operationId" : "update_2",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AutomationSettingsPatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AutomationSettingsResponse"
+                }
+              }
+            },
+            "description" : "변경 성공"
+          }
+        },
+        "summary" : "자동화 설정 변경",
+        "tags" : [ "AutomationSettings" ]
+      }
+    },
+    "/v1/me/consents" : {
+      "get" : {
+        "description" : "타입별 가장 최근 동의 상태를 조회한다.",
+        "operationId" : "get",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ConsentResponse"
+                  }
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "동의 이력 조회",
+        "tags" : [ "UserConsent" ]
+      },
+      "put" : {
+        "description" : "만 14세 이상/이용약관/개인정보 수집·이용 필수 3종이 모두 동의되지 않으면 아무 것도 저장하지 않고 거부한다.",
+        "operationId" : "record",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RecordConsentsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ConsentResponse"
+                  }
+                }
+              }
+            },
+            "description" : "기록 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ConsentResponse"
+                  }
+                }
+              }
+            },
+            "description" : "필수 동의 항목이 모두 agreed=true가 아님"
+          }
+        },
+        "summary" : "약관 동의 일괄 기록",
+        "tags" : [ "UserConsent" ]
       }
     },
     "/v1/me/nickname" : {
       "patch" : {
+        "description" : "내 닉네임을 바꾼다.",
         "operationId" : "changeNickname",
         "requestBody" : {
           "content" : {
@@ -311,15 +641,17 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "변경 성공"
           }
         },
-        "tags" : [ "me-controller" ]
+        "summary" : "닉네임 변경",
+        "tags" : [ "Me" ]
       }
     },
     "/v1/me/notification-settings" : {
       "get" : {
-        "operationId" : "get",
+        "description" : "일정 알림·AI 제안·마케팅 수신 여부를 조회한다. 설정이 없으면 기본값으로 만들어 돌려준다.",
+        "operationId" : "get_1",
         "responses" : {
           "200" : {
             "content" : {
@@ -329,12 +661,14 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "조회 성공"
           }
         },
-        "tags" : [ "notification-settings-controller" ]
+        "summary" : "알림 설정 조회",
+        "tags" : [ "NotificationSettings" ]
       },
       "patch" : {
+        "description" : "준 필드만 바꾼다. null인 필드는 값을 유지한다.",
         "operationId" : "update_1",
         "requestBody" : {
           "content" : {
@@ -355,14 +689,16 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "변경 성공"
           }
         },
-        "tags" : [ "notification-settings-controller" ]
+        "summary" : "알림 설정 변경",
+        "tags" : [ "NotificationSettings" ]
       }
     },
     "/v1/notices" : {
       "get" : {
+        "description" : "발행된 공지를 고정 우선, 발행일 최신순으로 페이지네이션해 돌려준다.",
         "operationId" : "list_2",
         "parameters" : [ {
           "in" : "query",
@@ -395,15 +731,27 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticePageResponse"
+                }
+              }
+            },
+            "description" : "page 또는 size 파라미터가 허용 범위를 벗어남"
           }
         },
         "security" : [ ],
-        "tags" : [ "notice-controller" ]
+        "summary" : "공지사항 목록 조회",
+        "tags" : [ "Notice" ]
       }
     },
     "/v1/notices/{id}" : {
       "get" : {
+        "description" : "발행된 공지 하나의 본문을 돌려준다.",
         "operationId" : "detail_1",
         "parameters" : [ {
           "in" : "path",
@@ -423,15 +771,27 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoticeResponse"
+                }
+              }
+            },
+            "description" : "해당 id의 발행된 공지가 없음"
           }
         },
         "security" : [ ],
-        "tags" : [ "notice-controller" ]
+        "summary" : "공지사항 상세 조회",
+        "tags" : [ "Notice" ]
       }
     },
     "/v1/policies/{type}" : {
       "get" : {
+        "description" : "약관 종류(kebab-case 경로)로 지금 시행 중인 버전을 돌려준다.",
         "operationId" : "current",
         "parameters" : [ {
           "in" : "path",
@@ -450,45 +810,27 @@
                 }
               }
             },
-            "description" : "OK"
-          }
-        },
-        "security" : [ ],
-        "tags" : [ "policy-controller" ]
-      }
-    },
-    "/v1/policies/{type}/versions" : {
-      "get" : {
-        "operationId" : "versions",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "type",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
+            "description" : "조회 성공"
+          },
+          "404" : {
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/PolicyVersionResponse"
-                  }
+                  "$ref" : "#/components/schemas/PolicyResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "해당 종류의 시행 중인 정책 문서가 없음"
           }
         },
         "security" : [ ],
-        "tags" : [ "policy-controller" ]
+        "summary" : "현재 시행 중인 정책 문서 조회",
+        "tags" : [ "Policy" ]
       }
     },
     "/v1/schedule-interpretations" : {
       "post" : {
+        "description" : "텍스트와 이미지 URL 목록에서 일정 초안(제목·시간·장소·신뢰도)을 AI로 추출한다. 확정 저장은 별도 API가 담당한다.",
         "operationId" : "interpret",
         "requestBody" : {
           "content" : {
@@ -509,14 +851,16 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "해석 성공"
           }
         },
-        "tags" : [ "interpretation-controller" ]
+        "summary" : "일정 해석",
+        "tags" : [ "Interpretation" ]
       }
     },
     "/v1/schedules" : {
       "get" : {
+        "description" : "정렬은 startAt ASC, id ASC로 고정이다. cursor가 있으면 from은 무시한다.",
         "operationId" : "list",
         "parameters" : [ {
           "in" : "query",
@@ -554,12 +898,14 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "조회 성공"
           }
         },
-        "tags" : [ "schedule-controller" ]
+        "summary" : "일정 커서 페이지 조회",
+        "tags" : [ "Schedule" ]
       },
       "post" : {
+        "description" : "확정 일정을 만든다.",
         "operationId" : "create",
         "requestBody" : {
           "content" : {
@@ -572,7 +918,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "*/*" : {
                 "schema" : {
@@ -580,14 +926,16 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "생성 성공"
           }
         },
-        "tags" : [ "schedule-controller" ]
+        "summary" : "일정 생성",
+        "tags" : [ "Schedule" ]
       }
     },
     "/v1/schedules/range" : {
       "get" : {
+        "description" : "월간 캘린더 그리드용. from~to 기간과 겹치는 일정을 페이지 메타 없이 전부 반환한다. 둘 다 필수다.",
         "operationId" : "range",
         "parameters" : [ {
           "in" : "query",
@@ -618,14 +966,29 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ScheduleSummaryResponse"
+                  }
+                }
+              }
+            },
+            "description" : "to가 from보다 앞서거나 기간이 허용 범위를 초과함"
           }
         },
-        "tags" : [ "schedule-controller" ]
+        "summary" : "기간 내 일정 조회",
+        "tags" : [ "Schedule" ]
       }
     },
     "/v1/schedules/{id}" : {
       "delete" : {
+        "description" : "일정을 지운다.",
         "operationId" : "delete",
         "parameters" : [ {
           "in" : "path",
@@ -637,13 +1000,18 @@
           }
         } ],
         "responses" : {
-          "200" : {
-            "description" : "OK"
+          "204" : {
+            "description" : "삭제 성공"
+          },
+          "404" : {
+            "description" : "다른 사용자의 일정이거나 존재하지 않음"
           }
         },
-        "tags" : [ "schedule-controller" ]
+        "summary" : "일정 삭제",
+        "tags" : [ "Schedule" ]
       },
       "get" : {
+        "description" : "일정 하나를 id로 조회한다.",
         "operationId" : "detail",
         "parameters" : [ {
           "in" : "path",
@@ -663,12 +1031,24 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleResponse"
+                }
+              }
+            },
+            "description" : "다른 사용자의 일정이거나 존재하지 않음"
           }
         },
-        "tags" : [ "schedule-controller" ]
+        "summary" : "일정 상세 조회",
+        "tags" : [ "Schedule" ]
       },
       "patch" : {
+        "description" : "준 필드만 바꾼다.",
         "operationId" : "update",
         "parameters" : [ {
           "in" : "path",
@@ -698,15 +1078,66 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "수정 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleResponse"
+                }
+              }
+            },
+            "description" : "다른 사용자의 일정이거나 존재하지 않음"
           }
         },
-        "tags" : [ "schedule-controller" ]
+        "summary" : "일정 수정",
+        "tags" : [ "Schedule" ]
       }
     }
   },
   "components" : {
     "schemas" : {
+      "AutomationSettingsPatchRequest" : {
+        "type" : "object",
+        "properties" : {
+          "defaultMode" : {
+            "type" : "string",
+            "enum" : [ "AUTOMATIC", "SEMI_AUTOMATIC", "MANUAL" ]
+          },
+          "minimumConfidence" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "sourceOverrides" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string",
+              "enum" : [ "AUTOMATIC", "SEMI_AUTOMATIC", "MANUAL" ]
+            }
+          }
+        }
+      },
+      "AutomationSettingsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "defaultMode" : {
+            "type" : "string",
+            "enum" : [ "AUTOMATIC", "SEMI_AUTOMATIC", "MANUAL" ]
+          },
+          "minimumConfidence" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "sourceOverrides" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string",
+              "enum" : [ "AUTOMATIC", "SEMI_AUTOMATIC", "MANUAL" ]
+            }
+          }
+        }
+      },
       "CategoryResponse" : {
         "type" : "object",
         "properties" : {
@@ -739,6 +1170,58 @@
           }
         },
         "required" : [ "nickname" ]
+      },
+      "CompleteUploadResponse" : {
+        "type" : "object",
+        "properties" : {
+          "assetId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "UPLOADED" ]
+          },
+          "url" : {
+            "type" : "string",
+            "format" : "uri"
+          }
+        }
+      },
+      "ConsentItem" : {
+        "type" : "object",
+        "properties" : {
+          "agreed" : {
+            "type" : "boolean"
+          },
+          "policyVersion" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "AGE_14_OVER", "TERMS_OF_SERVICE", "PRIVACY_POLICY", "MARKETING" ]
+          }
+        },
+        "required" : [ "agreed", "type" ]
+      },
+      "ConsentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "agreed" : {
+            "type" : "boolean"
+          },
+          "agreedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "policyVersion" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "AGE_14_OVER", "TERMS_OF_SERVICE", "PRIVACY_POLICY", "MARKETING" ]
+          }
+        }
       },
       "CreateCategoryRequest" : {
         "type" : "object",
@@ -947,21 +1430,18 @@
           }
         }
       },
-      "PolicyVersionResponse" : {
+      "RecordConsentsRequest" : {
         "type" : "object",
         "properties" : {
-          "effectiveAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "id" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "version" : {
-            "type" : "string"
+          "consents" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConsentItem"
+            },
+            "minItems" : 1
           }
-        }
+        },
+        "required" : [ "consents" ]
       },
       "RefreshRequest" : {
         "type" : "object",
@@ -1222,6 +1702,44 @@
             "type" : "string",
             "maxLength" : 255,
             "minLength" : 0
+          }
+        }
+      },
+      "UploadUrlRequest" : {
+        "type" : "object",
+        "properties" : {
+          "mimeType" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "sizeBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "IMAGE", "AUDIO", "DOCUMENT" ]
+          }
+        },
+        "required" : [ "mimeType", "type" ]
+      },
+      "UploadUrlResponse" : {
+        "type" : "object",
+        "properties" : {
+          "assetId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "objectKey" : {
+            "type" : "string"
+          },
+          "uploadUrl" : {
+            "type" : "string",
+            "format" : "uri"
           }
         }
       }
