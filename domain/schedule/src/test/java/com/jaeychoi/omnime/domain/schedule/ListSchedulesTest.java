@@ -168,6 +168,24 @@ class ListSchedulesTest {
         assertThat(page.content()).extracting(Schedule::id).doesNotContain(pastAllDay.id());
     }
 
+    /**
+     * 목록 조회는 캘린더의 페이징 경로다. 총 개수를 쓰지 않으므로 매 호출마다 {@code COUNT(*)}를
+     * 물리지 않는다 — 개수를 채우는 곳은 검색의 첫 페이지 하나뿐이다.
+     */
+    @Test
+    void theListEndpointCarriesNoTotal() {
+        UUID userId = UUID.randomUUID();
+        OffsetDateTime startAt = OffsetDateTime.parse("2026-09-01T09:00:00Z");
+        schedules.save(Schedule.create(userId, scheduleAt(startAt)));
+        schedules.save(Schedule.create(userId, scheduleAt(startAt.plusDays(1))));
+
+        CursorPage<Schedule> firstPage = listSchedules.list(userId, startAt, null, 1);
+        CursorPage<Schedule> secondPage = listSchedules.list(userId, startAt, firstPage.nextCursor(), 1);
+
+        assertThat(firstPage.totalElements()).isEmpty();
+        assertThat(secondPage.totalElements()).isEmpty();
+    }
+
     private static NewSchedule scheduleAt(OffsetDateTime startAt) {
         return new NewSchedule("title", null, startAt, startAt.plusHours(1), false, "UTC", null, null, List.of());
     }

@@ -40,7 +40,7 @@ public interface ScheduleApiSpec {
     @Operation(
             summary = "일정 검색",
             description =
-                    "제목·장소·설명 부분 일치(q), 카테고리(categoryId), 기간(period)을 AND로 묶어 검색한다. q는 대소문자를 가리지 않고 %·_ 도 그냥 문자로 다룬다. period는 ALL(기본)·UPCOMING·PAST이고, UPCOMING은 startAt 오름차순, ALL·PAST는 내림차순으로 정렬한다. 세 조건이 모두 비어 있으면 사용자의 일정 전체를 페이지로 돌려준다. 반복 일정은 계열이 끝났는지로 기간을 판정하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다. 페이징은 GET /v1/schedules와 같은 커서 방식이고, 조건을 바꾸면 커서 없이 다시 시작한다.")
+                    "제목·장소·설명 부분 일치(q), 카테고리(categoryId), 기간(period)을 AND로 묶어 검색한다. q는 대소문자를 가리지 않고 %·_ 도 그냥 문자로 다룬다. period는 ALL(기본)·UPCOMING·PAST이고, UPCOMING은 startAt 오름차순, ALL·PAST는 내림차순으로 정렬한다. 세 조건이 모두 비어 있으면 사용자의 일정 전체를 페이지로 돌려준다. 반복 일정은 계열이 끝났는지로 기간을 판정하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다. 페이징은 GET /v1/schedules와 같은 커서 방식이고, 조건을 바꾸면 커서 없이 다시 시작한다. totalElements는 조건에 맞는 전체 개수로 첫 페이지(cursor 없음)에서만 채워지고 limit과 무관하다 — 이후 페이지와 GET /v1/schedules에서는 null이다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "limit이 허용 범위를 벗어났거나 cursor·period 형식이 잘못됨")
     ScheduleCursorPageResponse search(

@@ -51,14 +51,14 @@ final class JpaScheduleRepository implements ScheduleRepository {
     @Override
     public CursorPage<Schedule> findFromAnchor(UUID userId, OffsetDateTime anchor, int limit) {
         List<ScheduleEntity> fetched = schedules.findFromAnchor(userId, anchor, Pageable.ofSize(limit + 1));
-        return toCursorPage(fetched, limit, anchor);
+        return toCursorPage(fetched, limit, anchor, Optional.empty());
     }
 
     @Override
     public CursorPage<Schedule> findAfterCursor(UUID userId, ScheduleCursor cursor, int limit) {
         List<ScheduleEntity> fetched = schedules.findAfterCursor(
                 userId, cursor.anchor(), cursor.startAt(), cursor.id(), Pageable.ofSize(limit + 1));
-        return toCursorPage(fetched, limit, cursor.anchor());
+        return toCursorPage(fetched, limit, cursor.anchor(), Optional.empty());
     }
 
     @Override
@@ -72,13 +72,19 @@ final class JpaScheduleRepository implements ScheduleRepository {
 
     @Override
     public CursorPage<Schedule> search(UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit) {
-        return searchPage(userId, criteria, anchor, null, limit);
+        long totalElements = schedules.countMatchingSearch(
+                userId,
+                needle(criteria),
+                criteria.categoryId(),
+                criteria.period().name(),
+                anchor);
+        return searchPage(userId, criteria, anchor, null, limit, Optional.of(totalElements));
     }
 
     @Override
     public CursorPage<Schedule> searchAfterCursor(
             UUID userId, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit) {
-        return searchPage(userId, criteria, cursor.anchor(), cursor, limit);
+        return searchPage(userId, criteria, cursor.anchor(), cursor, limit, Optional.empty());
     }
 
     /**
@@ -92,8 +98,13 @@ final class JpaScheduleRepository implements ScheduleRepository {
      * 적혀 있다.
      */
     private CursorPage<Schedule> searchPage(
-            UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, ScheduleCursor cursor, int limit) {
-        String text = criteria.text() == null ? "" : criteria.text().toLowerCase(Locale.ROOT);
+            UUID userId,
+            ScheduleSearchCriteria criteria,
+            OffsetDateTime anchor,
+            ScheduleCursor cursor,
+            int limit,
+            Optional<Long> totalElements) {
+        String text = needle(criteria);
         String period = criteria.period().name();
         OffsetDateTime cursorStartAt = cursor == null ? null : cursor.startAt();
         UUID cursorId = cursor == null ? null : cursor.id();
@@ -105,7 +116,11 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 : schedules.searchDescending(
                         userId, text, criteria.categoryId(), period, anchor, cursorStartAt, cursorId, pageable);
 
-        return toCursorPage(fetched, limit, anchor);
+        return toCursorPage(fetched, limit, anchor, totalElements);
+    }
+
+    private static String needle(ScheduleSearchCriteria criteria) {
+        return criteria.text() == null ? "" : criteria.text().toLowerCase(Locale.ROOT);
     }
 
     @Override
@@ -114,7 +129,8 @@ final class JpaScheduleRepository implements ScheduleRepository {
         schedules.deleteById(id);
     }
 
-    private CursorPage<Schedule> toCursorPage(List<ScheduleEntity> fetched, int limit, OffsetDateTime anchor) {
+    private CursorPage<Schedule> toCursorPage(
+            List<ScheduleEntity> fetched, int limit, OffsetDateTime anchor, Optional<Long> totalElements) {
         boolean hasNext = fetched.size() > limit;
         List<ScheduleEntity> pageEntities = hasNext ? fetched.subList(0, limit) : fetched;
 
@@ -132,7 +148,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
                         .encode()
                 : null;
 
-        return new CursorPage<>(content, nextCursor, hasNext);
+        return new CursorPage<>(content, nextCursor, hasNext, totalElements);
     }
 
     private Map<UUID, List<Integer>> remindersByScheduleId(List<ScheduleEntity> entities) {

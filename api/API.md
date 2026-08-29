@@ -807,7 +807,8 @@ OpenAPI 3.1.0 · 버전 v1
     }
   ],
   "hasNext": "boolean",
-  "nextCursor": "string"
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
 }
 ```
 
@@ -937,7 +938,8 @@ OpenAPI 3.1.0 · 버전 v1
     }
   ],
   "hasNext": "boolean",
-  "nextCursor": "string"
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
 }
 ```
 응답 400:
@@ -959,7 +961,8 @@ OpenAPI 3.1.0 · 버전 v1
     }
   ],
   "hasNext": "boolean",
-  "nextCursor": "string"
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
 }
 ```
 

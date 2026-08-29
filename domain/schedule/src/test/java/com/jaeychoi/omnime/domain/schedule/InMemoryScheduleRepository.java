@@ -38,7 +38,7 @@ final class InMemoryScheduleRepository implements ScheduleRepository {
         List<Schedule> sorted = sortedForUser(userId).stream()
                 .filter(schedule -> notEndedBefore(schedule, anchor))
                 .toList();
-        return slice(sorted, limit, anchor);
+        return slice(sorted, limit, anchor, Optional.empty());
     }
 
     @Override
@@ -47,7 +47,7 @@ final class InMemoryScheduleRepository implements ScheduleRepository {
                 .filter(schedule -> notEndedBefore(schedule, cursor.anchor()))
                 .filter(schedule -> isAfterCursor(schedule, cursor))
                 .toList();
-        return slice(sorted, limit, cursor.anchor());
+        return slice(sorted, limit, cursor.anchor(), Optional.empty());
     }
 
     @Override
@@ -82,10 +82,14 @@ final class InMemoryScheduleRepository implements ScheduleRepository {
                 .filter(schedule -> matchesText(schedule, criteria.text()))
                 .filter(schedule -> matchesCategory(schedule, criteria.categoryId()))
                 .filter(schedule -> matchesPeriod(schedule, criteria.period(), anchor))
+                .toList();
+        List<Schedule> page = matched.stream()
                 .filter(schedule -> cursor == null || isBeyondCursor(schedule, cursor, ascending))
                 .sorted(ascending ? order : order.reversed())
                 .toList();
-        return slice(matched, limit, anchor);
+        // 개수는 커서를 적용하기 전의 전체 일치 집합이고, 첫 페이지에서만 싣는다.
+        Optional<Long> totalElements = cursor == null ? Optional.of((long) matched.size()) : Optional.empty();
+        return slice(page, limit, anchor, totalElements);
     }
 
     /** 제목·장소·설명 중 하나에 부분 일치. 대소문자를 가리지 않고 {@code %}/{@code _}도 그냥 문자다. */
@@ -174,7 +178,8 @@ final class InMemoryScheduleRepository implements ScheduleRepository {
         return schedule.id().compareTo(cursor.id()) > 0;
     }
 
-    private static CursorPage<Schedule> slice(List<Schedule> sorted, int limit, OffsetDateTime anchor) {
+    private static CursorPage<Schedule> slice(
+            List<Schedule> sorted, int limit, OffsetDateTime anchor, Optional<Long> totalElements) {
         boolean hasNext = sorted.size() > limit;
         List<Schedule> content = new ArrayList<>(hasNext ? sorted.subList(0, limit) : sorted);
         String nextCursor = hasNext
@@ -184,6 +189,6 @@ final class InMemoryScheduleRepository implements ScheduleRepository {
                                 content.get(content.size() - 1).id())
                         .encode()
                 : null;
-        return new CursorPage<>(content, nextCursor, hasNext);
+        return new CursorPage<>(content, nextCursor, hasNext, totalElements);
     }
 }

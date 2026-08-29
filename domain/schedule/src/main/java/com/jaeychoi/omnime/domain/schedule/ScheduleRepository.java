@@ -66,6 +66,10 @@ public interface ScheduleRepository {
      * 돌고 있는 계열이 {@code PAST}로 빠진다. 계열은 {@code recurrenceEndAt}으로 판정한다 — 비어
      * 있으면 끝나지 않는 계열이라 언제나 {@code UPCOMING}이다. 회차로 펼치지 않으므로 정렬 위치는
      * 여전히 계열의 {@code startAt}이다.
+     *
+     * <p>돌려주는 페이지는 {@code totalElements}를 채운다 — {@code limit}과 무관하게 조건에 맞는 전체
+     * 개수다. 클라이언트가 "37개 찾았어요"를 그릴 수 있어야 해서 목록과 별개로 한 번 더 센다. 세는
+     * 조건은 목록을 고르는 조건과 같은 것이어야 하므로 구현은 조건절을 한 곳에서 공유한다.
      */
     CursorPage<Schedule> search(UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit);
 
@@ -74,6 +78,10 @@ public interface ScheduleRepository {
      * 정한 정렬 방향을 따른다. {@code anchor}는 {@code cursor}에 실려 온 첫 페이지 기준 그대로 쓴다.
      *
      * <p>커서는 {@code criteria}를 담지 않는다. 조건이 바뀌면 클라이언트는 커서 없이 다시 시작한다.
+     *
+     * <p>{@code totalElements}는 비어 있다. 총 개수는 첫 페이지에서 한 번만 세고 클라이언트가 들고
+     * 간다 — 페이지를 넘길 때마다 다시 세면 조건이 그대로인데도 같은 값을 위해 매번 한 번씩 더
+     * 조회하게 된다.
      */
     CursorPage<Schedule> searchAfterCursor(
             UUID userId, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit);

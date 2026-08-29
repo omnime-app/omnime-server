@@ -211,6 +211,91 @@ class SearchSchedulesTest {
         assertThat(page.nextCursor()).isNotNull();
     }
 
+    /** 헤더가 "37개 찾았어요"를 그리려면 지금 실어 보낸 개수가 아니라 전체 개수여야 한다. */
+    @Test
+    void theFirstPageCarriesTheTotalCountOfEveryMatchRegardlessOfLimit() {
+        for (int day = 1; day <= 7; day++) {
+            save(schedule("검색 대상", null, null, FUTURE.plusDays(day)));
+        }
+        save(schedule("걸리지 않는 일정", null, null, FUTURE));
+
+        CursorPage<Schedule> firstPage =
+                searchSchedules.search(userId, criteria("검색 대상", null, SchedulePeriod.UPCOMING), null, 2);
+
+        assertThat(firstPage.content()).hasSize(2);
+        assertThat(firstPage.totalElements()).contains(7L);
+    }
+
+    /** 개수는 페이징을 끝까지 걸었을 때 나오는 행 수와 같아야 한다. */
+    @Test
+    void theTotalMatchesTheNumberOfRowsAFullPagingWalkReturns() {
+        for (int day = 1; day <= 5; day++) {
+            save(schedule("회의", null, null, FUTURE.plusDays(day)));
+            save(schedule("회의", null, null, PAST.minusDays(day)));
+        }
+
+        CursorPage<Schedule> firstPage =
+                searchSchedules.search(userId, criteria("회의", null, SchedulePeriod.ALL), null, 3);
+
+        List<UUID> walked = new ArrayList<>();
+        CursorPage<Schedule> page = firstPage;
+        while (true) {
+            page.content().forEach(schedule -> walked.add(schedule.id()));
+            if (!page.hasNext()) {
+                break;
+            }
+            page = searchSchedules.search(userId, criteria("회의", null, SchedulePeriod.ALL), page.nextCursor(), 3);
+        }
+
+        assertThat(firstPage.totalElements()).contains((long) walked.size());
+        assertThat(walked).hasSize(10);
+    }
+
+    /** 두 번째 페이지부터는 세지 않는다. 클라이언트가 첫 응답의 값을 들고 간다. */
+    @Test
+    void laterPagesCarryNoTotal() {
+        for (int day = 1; day <= 4; day++) {
+            save(schedule("회의", null, null, FUTURE.plusDays(day)));
+        }
+
+        CursorPage<Schedule> firstPage =
+                searchSchedules.search(userId, criteria("회의", null, SchedulePeriod.UPCOMING), null, 2);
+        CursorPage<Schedule> secondPage = searchSchedules.search(
+                userId, criteria("회의", null, SchedulePeriod.UPCOMING), firstPage.nextCursor(), 2);
+
+        assertThat(firstPage.totalElements()).contains(4L);
+        assertThat(secondPage.content()).isNotEmpty();
+        assertThat(secondPage.totalElements()).isEmpty();
+    }
+
+    @Test
+    void theTotalRespectsEveryFilterAndTheirCombination() {
+        UUID healthId = UUID.randomUUID();
+        save(schedule("치과 검진", null, null, FUTURE, healthId, ScheduleRecurrence.NONE, null));
+        save(schedule("치과 검진", null, null, FUTURE.plusDays(1), healthId, ScheduleRecurrence.NONE, null));
+        save(schedule("치과 검진", null, null, PAST, healthId, ScheduleRecurrence.NONE, null));
+        save(schedule("치과 검진", null, null, FUTURE, UUID.randomUUID(), ScheduleRecurrence.NONE, null));
+        save(schedule("팀 회의", null, null, FUTURE, healthId, ScheduleRecurrence.NONE, null));
+
+        assertThat(search(null, null, SchedulePeriod.ALL).totalElements()).contains(5L);
+        assertThat(search("치과", null, SchedulePeriod.ALL).totalElements()).contains(4L);
+        assertThat(search(null, healthId, SchedulePeriod.ALL).totalElements()).contains(4L);
+        assertThat(search(null, null, SchedulePeriod.UPCOMING).totalElements()).contains(4L);
+        assertThat(search("치과", healthId, SchedulePeriod.UPCOMING).totalElements())
+                .contains(2L);
+    }
+
+    /** 다른 사용자의 일정은 목록에서만이 아니라 개수에서도 빠져야 한다. */
+    @Test
+    void theTotalNeverCountsAnotherUsersSchedules() {
+        save(schedule("치과 예약", null, null, FUTURE));
+        UUID otherUserId = UUID.randomUUID();
+        schedules.save(Schedule.create(otherUserId, schedule("치과 예약", null, null, FUTURE)));
+        schedules.save(Schedule.create(otherUserId, schedule("치과 예약", null, null, PAST)));
+
+        assertThat(search("치과", null, SchedulePeriod.ALL).totalElements()).contains(1L);
+    }
+
     @Test
     void limitOutsideTheAllowedRangeIsRejected() {
         assertThrows(

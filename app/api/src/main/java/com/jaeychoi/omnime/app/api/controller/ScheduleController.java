@@ -273,14 +273,28 @@ public class ScheduleController implements ScheduleApiSpec {
         }
     }
 
+    /**
+     * {@code totalElements}는 <b>{@code GET /v1/schedules/search}의 첫 페이지에서만</b> 값이 있다.
+     * 검색 화면이 "37개 찾았어요"를 그리는 데 쓰는 값이라 조건에 맞는 전체 개수이고 {@code limit}과
+     * 무관하다.
+     *
+     * <p>{@code GET /v1/schedules}와 검색의 두 번째 이후 페이지에서는 {@code null}이다. 목록 조회는
+     * 캘린더의 페이징 경로라 총 개수를 쓰지 않으며, 매 호출마다 {@code COUNT(*)}를 물리는 것은 이득
+     * 없는 비용이다. 검색도 첫 페이지에서 한 번만 세고 클라이언트가 그 값을 들고 간다.
+     *
+     * <p>두 엔드포인트가 같은 항목({@link ScheduleSummaryResponse})을 돌려주므로 응답 타입을 나누지
+     * 않는다. 클라이언트가 같은 행을 위해 디코더를 둘 유지하게 만드는 것보다, 누가 채우는지 여기
+     * 적어 두고 필드 하나를 nullable로 두는 편이 낫다.
+     */
     public record ScheduleCursorPageResponse(
-            List<ScheduleSummaryResponse> content, String nextCursor, boolean hasNext) {
+            List<ScheduleSummaryResponse> content, String nextCursor, boolean hasNext, Long totalElements) {
 
         static ScheduleCursorPageResponse from(CursorPage<Schedule> page) {
             return new ScheduleCursorPageResponse(
                     page.content().stream().map(ScheduleSummaryResponse::from).toList(),
                     page.nextCursor(),
-                    page.hasNext());
+                    page.hasNext(),
+                    page.totalElements().orElse(null));
         }
     }
 }

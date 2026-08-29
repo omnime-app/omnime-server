@@ -25,6 +25,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import com.jaeychoi.omnime.domain.schedule.CursorPage;
 import com.jaeychoi.omnime.domain.schedule.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.Schedule;
+import com.jaeychoi.omnime.domain.schedule.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
@@ -217,6 +218,88 @@ class ScheduleSearchQueryTest {
         assertThat(page.nextCursor()).isNotNull();
     }
 
+    /** 헤더에 쓰는 값이라 이번 페이지에 실린 개수가 아니라 조건에 맞는 전체 개수여야 한다. */
+    @Test
+    void countsEveryMatchOnTheFirstPageRegardlessOfLimit() {
+        for (int day = 1; day <= 7; day++) {
+            save(schedule("검색 대상", null, null, FUTURE.plusDays(day)));
+        }
+        save(schedule("걸리지 않는 일정", null, null, FUTURE));
+
+        assertThat(search("검색 대상", null, SchedulePeriod.UPCOMING, 2).totalElements())
+                .contains(7L);
+        assertThat(search("검색 대상", null, SchedulePeriod.UPCOMING, 100).totalElements())
+                .contains(7L);
+    }
+
+    /** 개수와 목록이 어긋나면 헤더가 거짓말을 한다. 조건절을 한 곳에서 공유하는 이유다. */
+    @Test
+    void theCountMatchesTheNumberOfRowsAFullPagingWalkReturns() {
+        for (int day = 1; day <= 5; day++) {
+            save(schedule("회의", null, null, FUTURE.plusDays(day)));
+            save(schedule("회의", null, null, PAST.minusDays(day)));
+        }
+        save(schedule("치과", null, null, FUTURE));
+
+        List<UUID> walked = collectAllPages("회의", SchedulePeriod.ALL, 3);
+
+        assertThat(search("회의", null, SchedulePeriod.ALL, 3).totalElements()).contains((long) walked.size());
+        assertThat(walked).hasSize(10);
+    }
+
+    @Test
+    void countsOnlyOnTheFirstPage() {
+        for (int day = 1; day <= 4; day++) {
+            save(schedule("회의", null, null, FUTURE.plusDays(day)));
+        }
+
+        CursorPage<Schedule> firstPage = search("회의", null, SchedulePeriod.UPCOMING, 2);
+        CursorPage<Schedule> secondPage = schedules.searchAfterCursor(
+                userId,
+                new ScheduleSearchCriteria("회의", null, SchedulePeriod.UPCOMING),
+                ScheduleCursor.decode(firstPage.nextCursor()),
+                2);
+
+        assertThat(firstPage.totalElements()).contains(4L);
+        assertThat(secondPage.content()).isNotEmpty();
+        assertThat(secondPage.totalElements()).isEmpty();
+    }
+
+    @Test
+    void theCountRespectsEveryFilterAndTheirCombination() {
+        UUID healthId = insertCategory("건강");
+        save(schedule("치과 검진", null, null, FUTURE, healthId, ScheduleRecurrence.NONE, null));
+        save(schedule("치과 검진", null, null, FUTURE.plusDays(1), healthId, ScheduleRecurrence.NONE, null));
+        save(schedule("치과 검진", null, null, PAST, healthId, ScheduleRecurrence.NONE, null));
+        save(schedule("치과 검진", null, null, FUTURE));
+        save(schedule("팀 회의", null, null, FUTURE, healthId, ScheduleRecurrence.NONE, null));
+
+        assertThat(search(null, null, SchedulePeriod.ALL).totalElements()).contains(5L);
+        assertThat(search("치과", null, SchedulePeriod.ALL).totalElements()).contains(4L);
+        assertThat(search(null, healthId, SchedulePeriod.ALL).totalElements()).contains(4L);
+        assertThat(search(null, null, SchedulePeriod.UPCOMING).totalElements()).contains(4L);
+        assertThat(search("치과", healthId, SchedulePeriod.UPCOMING).totalElements())
+                .contains(2L);
+    }
+
+    @Test
+    void theCountNeverIncludesAnotherUsersSchedules() {
+        UUID otherUserId = insertUser();
+        save(schedule("치과 예약", null, null, FUTURE));
+        schedules.save(Schedule.create(otherUserId, schedule("치과 예약", null, null, FUTURE)));
+        schedules.save(Schedule.create(otherUserId, schedule("치과 예약", null, null, PAST)));
+
+        assertThat(search("치과", null, SchedulePeriod.ALL).totalElements()).contains(1L);
+    }
+
+    /** 목록 조회는 총 개수를 세지 않는다. 캘린더 페이징이 매 호출마다 COUNT(*)를 물면 안 된다. */
+    @Test
+    void theListQueryCarriesNoTotal() {
+        save(schedule("회의", null, null, FUTURE));
+
+        assertThat(schedules.findFromAnchor(userId, ANCHOR, 20).totalElements()).isEmpty();
+    }
+
     private List<UUID> collectAllPages(String text, SchedulePeriod period, int limit) {
         List<UUID> collected = new ArrayList<>();
         CursorPage<Schedule> page = search(text, null, period, limit);
@@ -228,7 +311,7 @@ class ScheduleSearchQueryTest {
             page = schedules.searchAfterCursor(
                     userId,
                     new ScheduleSearchCriteria(text, null, period),
-                    com.jaeychoi.omnime.domain.schedule.ScheduleCursor.decode(page.nextCursor()),
+                    ScheduleCursor.decode(page.nextCursor()),
                     limit);
         }
     }

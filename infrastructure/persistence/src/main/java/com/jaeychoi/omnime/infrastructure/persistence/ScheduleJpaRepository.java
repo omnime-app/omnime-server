@@ -14,6 +14,32 @@ import com.jaeychoi.omnime.domain.schedule.SchedulePeriod;
 
 interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
 
+    /**
+     * 검색이 고르는 조건. 목록 쿼리 둘과 개수 쿼리가 이 문자열 하나를 함께 쓴다 — 조건절을 따로 적으면
+     * 어긋난 순간 "37개 찾았어요"가 실제 결과와 다른 말을 하게 된다. 커서 조건은 정렬 방향마다 다르고
+     * 개수에는 아예 없어야 하므로 여기 넣지 않는다.
+     */
+    String MATCHES_SEARCH_CRITERIA =
+            """
+            s.userId = :userId
+              AND (:categoryId IS NULL OR s.categoryId = :categoryId)
+              AND (:text = ''
+                   OR LOCATE(:text, LOWER(s.title)) > 0
+                   OR LOCATE(:text, LOWER(s.location)) > 0
+                   OR LOCATE(:text, LOWER(s.description)) > 0)
+              AND (:period = 'ALL'
+                   OR (:period = 'UPCOMING'
+                       AND (COALESCE(s.endAt, s.startAt) >= :anchor
+                            OR (s.recurrenceRule IS NOT NULL
+                                AND s.recurrenceRule <> 'NONE'
+                                AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :anchor))))
+                   OR (:period = 'PAST'
+                       AND COALESCE(s.endAt, s.startAt) < :anchor
+                       AND (s.recurrenceRule IS NULL
+                            OR s.recurrenceRule = 'NONE'
+                            OR (s.recurrenceEndAt IS NOT NULL AND s.recurrenceEndAt < :anchor))))
+            """;
+
     Optional<ScheduleEntity> findByIdAndUserId(UUID id, UUID userId);
 
     @Query(
@@ -80,25 +106,8 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
      * {@code PAST}는 서로의 여집합이라 {@code ALL}이 정확히 그 합집합이 된다.
      */
     @Query(
-            """
-            SELECT s FROM ScheduleEntity s
-            WHERE s.userId = :userId
-              AND (:categoryId IS NULL OR s.categoryId = :categoryId)
-              AND (:text = ''
-                   OR LOCATE(:text, LOWER(s.title)) > 0
-                   OR LOCATE(:text, LOWER(s.location)) > 0
-                   OR LOCATE(:text, LOWER(s.description)) > 0)
-              AND (:period = 'ALL'
-                   OR (:period = 'UPCOMING'
-                       AND (COALESCE(s.endAt, s.startAt) >= :anchor
-                            OR (s.recurrenceRule IS NOT NULL
-                                AND s.recurrenceRule <> 'NONE'
-                                AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :anchor))))
-                   OR (:period = 'PAST'
-                       AND COALESCE(s.endAt, s.startAt) < :anchor
-                       AND (s.recurrenceRule IS NULL
-                            OR s.recurrenceRule = 'NONE'
-                            OR (s.recurrenceEndAt IS NOT NULL AND s.recurrenceEndAt < :anchor))))
+            "SELECT s FROM ScheduleEntity s WHERE " + MATCHES_SEARCH_CRITERIA
+                    + """
               AND (:cursorId IS NULL
                    OR s.startAt > :cursorStartAt
                    OR (s.startAt = :cursorStartAt AND s.id > :cursorId))
@@ -123,25 +132,8 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
      * 경계에서 항목이 중복되거나 누락된다.
      */
     @Query(
-            """
-            SELECT s FROM ScheduleEntity s
-            WHERE s.userId = :userId
-              AND (:categoryId IS NULL OR s.categoryId = :categoryId)
-              AND (:text = ''
-                   OR LOCATE(:text, LOWER(s.title)) > 0
-                   OR LOCATE(:text, LOWER(s.location)) > 0
-                   OR LOCATE(:text, LOWER(s.description)) > 0)
-              AND (:period = 'ALL'
-                   OR (:period = 'UPCOMING'
-                       AND (COALESCE(s.endAt, s.startAt) >= :anchor
-                            OR (s.recurrenceRule IS NOT NULL
-                                AND s.recurrenceRule <> 'NONE'
-                                AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :anchor))))
-                   OR (:period = 'PAST'
-                       AND COALESCE(s.endAt, s.startAt) < :anchor
-                       AND (s.recurrenceRule IS NULL
-                            OR s.recurrenceRule = 'NONE'
-                            OR (s.recurrenceEndAt IS NOT NULL AND s.recurrenceEndAt < :anchor))))
+            "SELECT s FROM ScheduleEntity s WHERE " + MATCHES_SEARCH_CRITERIA
+                    + """
               AND (:cursorId IS NULL
                    OR s.startAt < :cursorStartAt
                    OR (s.startAt = :cursorStartAt AND s.id < :cursorId))
@@ -156,4 +148,16 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             @Param("cursorStartAt") OffsetDateTime cursorStartAt,
             @Param("cursorId") UUID cursorId,
             Pageable pageable);
+
+    /**
+     * 조건에 맞는 전체 개수. {@code cursor}와 {@code limit}에 영향받지 않는다 — 클라이언트가 결과
+     * 헤더에 쓰는 값이라 이번 페이지에 몇 개를 실어 보냈는지가 아니라 다 합쳐 몇 개인지를 세야 한다.
+     */
+    @Query("SELECT COUNT(s) FROM ScheduleEntity s WHERE " + MATCHES_SEARCH_CRITERIA)
+    long countMatchingSearch(
+            @Param("userId") UUID userId,
+            @Param("text") String text,
+            @Param("categoryId") UUID categoryId,
+            @Param("period") String period,
+            @Param("anchor") OffsetDateTime anchor);
 }
