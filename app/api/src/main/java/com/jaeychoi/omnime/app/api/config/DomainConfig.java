@@ -45,6 +45,7 @@ import com.jaeychoi.omnime.domain.schedule.SearchSchedules;
 import com.jaeychoi.omnime.domain.schedule.UpdateSchedule;
 import com.jaeychoi.omnime.domain.user.AutomationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.ChangeNickname;
+import com.jaeychoi.omnime.domain.user.CheckNicknameAvailability;
 import com.jaeychoi.omnime.domain.user.ConsentType;
 import com.jaeychoi.omnime.domain.user.GetAutomationSettings;
 import com.jaeychoi.omnime.domain.user.GetConsents;
@@ -117,6 +118,11 @@ public class DomainConfig {
     @Bean
     ChangeNickname changeNickname(UserRepository users) {
         return new ChangeNickname(users);
+    }
+
+    @Bean
+    CheckNicknameAvailability checkNicknameAvailability(UserRepository users) {
+        return new CheckNicknameAvailability(users);
     }
 
     @Bean

@@ -332,12 +332,13 @@ class ScheduleSearchQueryTest {
         return schedules.save(Schedule.create(userId, input));
     }
 
+    /** 닉네임은 사용자 사이에서 유일하다. 한 테스트가 두 사용자를 넣으므로 id에서 이름을 만든다. */
     private UUID insertUser() {
         UUID id = UUID.randomUUID();
         entityManager
                 .createNativeQuery("INSERT INTO users (id, nickname, timezone) VALUES (:id, :nickname, :timezone)")
                 .setParameter("id", id)
-                .setParameter("nickname", "재영")
+                .setParameter("nickname", "재영-" + id)
                 .setParameter("timezone", "Asia/Seoul")
                 .executeUpdate();
         return id;

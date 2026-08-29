@@ -44,9 +44,11 @@ import com.jaeychoi.omnime.domain.schedule.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRangeTooLargeException;
 import com.jaeychoi.omnime.domain.user.InvalidMinimumConfidenceException;
+import com.jaeychoi.omnime.domain.user.InvalidNicknameException;
 import com.jaeychoi.omnime.domain.user.InvalidRefreshTokenException;
 import com.jaeychoi.omnime.domain.user.InvalidSignupTokenException;
 import com.jaeychoi.omnime.domain.user.InvalidSocialIdTokenException;
+import com.jaeychoi.omnime.domain.user.NicknameAlreadyTakenException;
 import com.jaeychoi.omnime.domain.user.RefreshTokenReusedException;
 import com.jaeychoi.omnime.domain.user.RequiredConsentsNotAgreedException;
 import com.jaeychoi.omnime.domain.user.SocialIdentityAlreadyRegisteredException;
@@ -165,6 +167,23 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleInvalidMinimumConfidence(
             InvalidMinimumConfidenceException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /** 정규화하고 나면 빈 이름이거나 컬럼 길이를 넘는다. 클라이언트가 고칠 수 있으므로 400이다. */
+    @ExceptionHandler(InvalidNicknameException.class)
+    ResponseEntity<ErrorResponse> handleInvalidNickname(InvalidNicknameException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /**
+     * 요청 자체는 올바른데 지금 다른 사용자가 그 이름을 쓰고 있다. 값을 고치면 통과하지만 무엇이
+     * 잘못됐는지가 아니라 무엇과 부딪혔는지가 원인이므로 400이 아니라 409다 — 카테고리 이름 중복과
+     * 같은 선이다.
+     */
+    @ExceptionHandler(NicknameAlreadyTakenException.class)
+    ResponseEntity<ErrorResponse> handleNicknameAlreadyTaken(
+            NicknameAlreadyTakenException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, request);
     }
 
     @ExceptionHandler(PolicyNotFoundException.class)

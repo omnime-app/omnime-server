@@ -52,7 +52,7 @@ class SocialSignInTest {
 
         SignInResult.SignedIn created = signUp.signUp(required.signupToken(), ZoneId.of("Asia/Seoul"));
 
-        assertThat(created.user().nickname()).isEqualTo("generated-nickname");
+        assertThat(created.user().nickname()).isEqualTo(Nickname.of("generated-nickname"));
         assertThat(created.tokens().accessToken().value())
                 .isEqualTo("access-for-" + created.user().id());
 
@@ -61,6 +61,23 @@ class SocialSignInTest {
         assertThat(second).isInstanceOf(SignInResult.SignedIn.class);
         assertThat(((SignInResult.SignedIn) second).user().id())
                 .isEqualTo(created.user().id());
+    }
+
+    /** 계정을 못 만드는 것이 이름이 못생긴 것보다 나쁘다. 충돌하면 숫자 꼬리를 붙여 비켜 간다. */
+    @Test
+    void signUpStillCreatesTheAccountWhenTheGeneratedNicknameIsTaken() {
+        User squatter = User.create("generated-nickname", ZoneId.of("Asia/Seoul"));
+        users.register(
+                squatter,
+                SocialIdentity.of(
+                        squatter.id(), new VerifiedIdentity(SocialProvider.GOOGLE, "google-sub-1", null, false)));
+
+        SignInResult.SignupRequired required =
+                (SignInResult.SignupRequired) signIn.signIn(SocialProvider.KAKAO, "valid");
+        SignInResult.SignedIn created = signUp.signUp(required.signupToken(), ZoneId.of("Asia/Seoul"));
+
+        assertThat(created.user().nickname()).isEqualTo(Nickname.of("generated-nickname2"));
+        assertThat(users.findById(created.user().id())).isPresent();
     }
 
     @Test
@@ -165,6 +182,13 @@ class SocialSignInTest {
         }
 
         @Override
+        public boolean existsOtherUserWithNickname(Nickname nickname, UUID userId) {
+            return saved.values().stream()
+                    .anyMatch(user ->
+                            !user.id().equals(userId) && user.nickname().key().equals(nickname.key()));
+        }
+
+        @Override
         public Optional<SocialIdentity> findIdentityByUserId(UUID userId) {
             return identities.values().stream()
                     .filter(identity -> identity.userId().equals(userId))
@@ -176,6 +200,10 @@ class SocialSignInTest {
             if (findBySocial(identity.provider(), identity.subject()).isPresent()) {
                 throw new SocialIdentityAlreadyRegisteredException(identity.provider());
             }
+            // 실제 저장소에서는 유니크 인덱스가 하는 일이다. 확인을 통과하고도 저장이 막힐 수 있어야 한다.
+            if (existsOtherUserWithNickname(user.nickname(), user.id())) {
+                throw new NicknameAlreadyTakenException(user.nickname());
+            }
             saved.put(user.id(), user);
             identities.put(identity.id(), identity);
             return user;
@@ -183,6 +211,9 @@ class SocialSignInTest {
 
         @Override
         public User save(User user) {
+            if (existsOtherUserWithNickname(user.nickname(), user.id())) {
+                throw new NicknameAlreadyTakenException(user.nickname());
+            }
             saved.put(user.id(), user);
             return user;
         }
