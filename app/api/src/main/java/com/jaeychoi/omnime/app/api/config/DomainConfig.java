@@ -19,7 +19,6 @@ import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
-import com.jaeychoi.omnime.domain.policy.ListPolicyVersions;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.schedule.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.DeleteSchedule;
@@ -73,11 +72,6 @@ public class DomainConfig {
     @Bean
     GetCurrentPolicy getCurrentPolicy(PolicyRepository policies) {
         return new GetCurrentPolicy(policies);
-    }
-
-    @Bean
-    ListPolicyVersions listPolicyVersions(PolicyRepository policies) {
-        return new ListPolicyVersions(policies);
     }
 
     @Bean
