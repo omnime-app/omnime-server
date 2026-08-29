@@ -23,7 +23,7 @@ public class RefreshAccessToken {
 
         // markUsed가 원자적이므로 동시 요청 중 한 쪽만 통과한다. 나머지는 재사용으로 처리된다.
         if (!refreshTokens.markUsed(refreshTokenValue)) {
-            refreshTokens.revokeFamily(stored.familyId());
+            refreshTokens.revokeFamily(stored.userId(), stored.familyId());
             throw new RefreshTokenReusedException();
         }
 
@@ -32,6 +32,8 @@ public class RefreshAccessToken {
 
     /** 로그아웃. 계열 전체를 폐기해 회전 사슬을 끊는다. */
     public void signOut(String refreshTokenValue) {
-        refreshTokens.find(refreshTokenValue).ifPresent(stored -> refreshTokens.revokeFamily(stored.familyId()));
+        refreshTokens
+                .find(refreshTokenValue)
+                .ifPresent(stored -> refreshTokens.revokeFamily(stored.userId(), stored.familyId()));
     }
 }

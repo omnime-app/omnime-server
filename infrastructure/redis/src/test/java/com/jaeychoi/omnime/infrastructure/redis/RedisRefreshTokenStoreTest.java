@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -97,17 +98,94 @@ class RedisRefreshTokenStoreTest {
     }
 
     @Test
-    void revokingAFamilyDeletesEveryTokenItIssued() {
+    void revokingAFamilyDeletesEveryTokenItIssuedButLeavesOtherFamiliesAlone() {
+        UUID userId = UUID.randomUUID();
         UUID familyId = UUID.randomUUID();
-        RefreshToken first = store.issue(UUID.randomUUID(), familyId);
-        RefreshToken second = store.issue(UUID.randomUUID(), familyId);
-        RefreshToken other = store.issue(UUID.randomUUID(), UUID.randomUUID());
+        RefreshToken first = store.issue(userId, familyId);
+        RefreshToken second = store.issue(userId, familyId);
+        RefreshToken otherFamily = store.issue(userId, UUID.randomUUID());
 
-        store.revokeFamily(familyId);
+        store.revokeFamily(userId, familyId);
 
         assertThat(store.find(first.value())).isEmpty();
         assertThat(store.find(second.value())).isEmpty();
-        assertThat(store.find(other.value())).as("다른 계열은 살아 있어야 한다").isPresent();
+        assertThat(store.find(otherFamily.value())).as("다른 계열은 살아 있어야 한다").isPresent();
+    }
+
+    @Test
+    void revokingAFamilyRemovesItFromTheUsersFamilySet() {
+        UUID userId = UUID.randomUUID();
+        UUID familyId = UUID.randomUUID();
+        store.issue(userId, familyId);
+
+        store.revokeFamily(userId, familyId);
+
+        assertThat(redis.opsForSet().members("refresh-user:{u:" + userId + "}"))
+                .as("폐기된 계열은 사용자 SET에서도 빠져야 한다")
+                .doesNotContain(familyId.toString());
+    }
+
+    @Test
+    void issuingATokenCreatesTheTokenFamilyAndUserKeysAtomically() {
+        UUID userId = UUID.randomUUID();
+        UUID familyId = UUID.randomUUID();
+
+        RefreshToken token = store.issue(userId, familyId);
+
+        String tokenKey = RedisRefreshTokenStore.tokenKeyFor(token.value()).orElseThrow();
+        assertThat(redis.hasKey(tokenKey)).as("토큰 키가 있어야 한다").isTrue();
+        assertThat(redis.hasKey("refresh-family:{u:" + userId + "}:" + familyId))
+                .as("계열 키가 있어야 한다")
+                .isTrue();
+        assertThat(redis.hasKey("refresh-user:{u:" + userId + "}"))
+                .as("사용자 키가 있어야 한다")
+                .isTrue();
+    }
+
+    @Test
+    void allThreeKeysForAUserShareTheSameHashTag() {
+        UUID userId = UUID.randomUUID();
+        String hashTag = "{u:" + userId + "}";
+
+        store.issue(userId, UUID.randomUUID());
+
+        Set<String> keys = redis.keys("*" + hashTag + "*");
+        assertThat(keys).as("토큰/계열/사용자 키 셋이 모두 있어야 한다").hasSize(3);
+        assertThat(keys).allSatisfy(key -> assertThat(key).contains(hashTag));
+    }
+
+    @Test
+    void theUserIdRoundTripsThroughTheTokenValue() {
+        UUID userId = UUID.randomUUID();
+
+        RefreshToken token = store.issue(userId, UUID.randomUUID());
+
+        assertThat(store.find(token.value()).orElseThrow().userId()).isEqualTo(userId);
+    }
+
+    @Test
+    void malformedTokenValuesFailLookupInsteadOfThrowing() {
+        assertThat(store.find("not-a-valid-token")).isEmpty();
+        assertThat(store.markUsed("not-a-valid-token")).isFalse();
+        assertThat(store.find("")).isEmpty();
+        assertThat(store.markUsed("")).isFalse();
+    }
+
+    @Test
+    void findingOrMarkingATokenUsedDoesNotExtendItsTtl() throws InterruptedException {
+        RefreshToken token = store.issue(UUID.randomUUID(), UUID.randomUUID());
+        String tokenKey = RedisRefreshTokenStore.tokenKeyFor(token.value()).orElseThrow();
+        Long ttlAfterIssue = redis.getExpire(tokenKey);
+
+        Thread.sleep(1000);
+        store.find(token.value());
+        Long ttlAfterFind = redis.getExpire(tokenKey);
+
+        store.markUsed(token.value());
+        Long ttlAfterMarkUsed = redis.getExpire(tokenKey);
+
+        assertThat(ttlAfterFind).as("조회는 TTL을 늘리면 안 된다").isLessThanOrEqualTo(ttlAfterIssue);
+        assertThat(ttlAfterMarkUsed).as("사용 표시도 TTL을 늘리면 안 된다").isLessThanOrEqualTo(ttlAfterIssue);
     }
 
     @Test

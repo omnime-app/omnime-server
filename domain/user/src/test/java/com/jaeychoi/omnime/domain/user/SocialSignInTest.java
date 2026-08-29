@@ -112,8 +112,10 @@ class SocialSignInTest {
         }
 
         @Override
-        public void revokeFamily(UUID familyId) {
-            stored.values().removeIf(record -> record.familyId().equals(familyId));
+        public void revokeFamily(UUID userId, UUID familyId) {
+            stored.values()
+                    .removeIf(record ->
+                            record.userId().equals(userId) && record.familyId().equals(familyId));
         }
 
         @Override

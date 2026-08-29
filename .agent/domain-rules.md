@@ -87,6 +87,12 @@ Redis에 불투명 토큰으로 저장하고 재발급마다 회전시킨다.
 - `markUsed`는 원자적이어야 한다. 읽고 나서 쓰면 동시 요청 둘 다 회전에 성공한다.
 - 액세스 토큰은 폐기 검사를 하지 않는다. 탈취되면 `exp`까지 유효하므로 TTL을 짧게(30분) 둔다.
 - Redis 재시작 시 전원 로그아웃되지 않도록 AOF를 켠다.
+- 토큰/계열/사용자 세 종류의 키는 사용자별로 해시 태그 `{u:<userId>}`를 공유한다. Redis Cluster가
+  이 태그만으로 슬롯을 정하므로, `issue`/`markUsed`/`revokeFamily`/`revokeAllForUser`를 각각 EVAL
+  한 번으로 원자화할 수 있다. `revokeFamily`는 `familyId`만으로 키를 조립할 수 없어
+  `(userId, familyId)`를 받는다.
+- 토큰 값은 `Base64URL(userId 16바이트 ‖ random 32바이트)`다. 토큰 키의 TTL은 발급 시에만 정하고
+  조회·사용 표시로 늘리지 않는다 — 슬라이딩 윈도우가 되면 만료 정책이 무의미해진다.
 
 ## 아직 없는 것
 
