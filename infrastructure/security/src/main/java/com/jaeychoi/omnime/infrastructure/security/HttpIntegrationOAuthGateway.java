@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.security;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
@@ -24,34 +25,49 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 표준 authorization code 흐름을 설정대로 수행한다. 제공자마다 클래스를 만들지 않는 이유는
- * 차이가 엔드포인트와 스코프뿐이기 때문이다.
+ * 표준 authorization code 흐름을 설정대로 수행한다. 제공자마다 클래스를 만들지 않는 이유는 차이가
+ * 엔드포인트·스코프와 {@link IntegrationProperties.Dialect}에 담긴 몇 가지 방언뿐이기 때문이다.
  *
  * <p>client secret은 이 모듈 안에서만 존재한다. 앱은 authorize URL만 받고 토큰 교환은 서버가 한다.
  *
- * <p>토큰·코드·검증자는 로그에 남기지 않는다. 남는 것은 제공자 키와 상태 코드뿐이다.
+ * <p>토큰·코드는 로그에 남기지 않는다. 남는 것은 제공자 키와 상태 코드, 그리고 제공자가 준 OAuth 오류
+ * 코드뿐이다 — 오류 코드가 없으면 실패 원인을 좁힐 수 없다.
  */
 @Slf4j
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class HttpIntegrationOAuthGateway implements IntegrationOAuthGateway {
 
-    private static final String INVALID_GRANT = "invalid_grant";
+    /**
+     * "이 리프레시 토큰은 끝났다"로 읽을 오류 코드. {@code invalid_grant}는 RFC 6749와 Webex가,
+     * {@code invalid_refresh_token}("The given refresh token is invalid.")은 Slack이 쓴다. 나머지 실패는
+     * 설정 오류이거나 제공자 사정이므로 연동을 재동의 상태로 내릴 근거가 되지 않는다.
+     */
+    private static final Set<String> DEAD_REFRESH_TOKEN_ERRORS = Set.of("invalid_grant", "invalid_refresh_token");
 
     private final RestClient restClient;
     private final IntegrationProperties properties;
 
     /**
      * 값은 직접 퍼센트 인코딩한다. {@code UriComponentsBuilder.encode()}는 query 값의 {@code :}와
-     * {@code /}를 예약문자로 보지 않아 그대로 남기는데, Webex 문서는 URL 인코딩된 파라미터를 요구한다.
+     * {@code /}를 예약문자로 보지 않아 그대로 남기는데, 제공자 문서는 URL 인코딩된 파라미터를 요구한다.
+     *
+     * <p>파라미터 이름과 스코프 구분자를 설정에서 받는 이유는 같은 흐름을 제공자마다 다르게 말하기
+     * 때문이다. Slack은 사용자 스코프를 {@code user_scope}에 쉼표로 받고 {@code response_type}을 문서에
+     * 두지 않았다 — 봇 스코프를 뜻하는 {@code scope}로 보내면 거절당하지 않은 채로 봇 토큰이 발급되고,
+     * 봇은 채널에 초대되기 전에는 아무것도 읽지 못한다.
      */
     @Override
     public URI authorizeUrl(String providerKey, String state) {
         IntegrationProperties.Provider provider = properties.provider(providerKey);
-        UriComponentsBuilder builder = UriComponentsBuilder.fromUri(provider.authorizeUrl())
-                .queryParam("response_type", "code")
-                .queryParam("client_id", encoded(provider.clientId()))
+        IntegrationProperties.Dialect dialect = provider.dialect();
+
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUri(provider.authorizeUrl());
+        if (dialect.sendsResponseType()) {
+            builder.queryParam("response_type", encoded(dialect.responseType()));
+        }
+        builder.queryParam("client_id", encoded(provider.clientId()))
                 .queryParam("redirect_uri", encoded(provider.redirectUri().toString()))
-                .queryParam("scope", encoded(String.join(" ", provider.scopes())))
+                .queryParam(dialect.scopeParameter(), encoded(String.join(dialect.scopeSeparator(), provider.scopes())))
                 .queryParam("state", encoded(state));
         return builder.build(true).toUri();
     }
@@ -89,9 +105,14 @@ final class HttpIntegrationOAuthGateway implements IntegrationOAuthGateway {
     }
 
     /**
-     * Webex에는 RFC 7009 폐기 엔드포인트가 없다. 대신 Authorizations API로 이 clientId에 대한 사용자의
-     * 인가 자체를 지운다 — 문서상 {@code identity:tokens_read}·{@code identity:tokens_write} 스코프가
-     * 동의에 포함되어 있어야 한다.
+     * 제공자 쪽 인가를 지운다. 폐기 엔드포인트가 없는 제공자는 {@code revoke-url}을 비워 두므로 아무
+     * 데도 부르지 않는다.
+     *
+     * <p>요청 형태가 제공자마다 다르다. Webex에는 RFC 7009 폐기 엔드포인트가 없어 Authorizations
+     * API({@code DELETE})에 clientId를 실어 이 클라이언트에 대한 인가 자체를 지우고 — 문서상
+     * {@code identity:tokens_read}·{@code identity:tokens_write}가 동의에 포함되어 있어야 한다 — Slack은
+     * {@code GET auth.revoke}로 토큰 하나를 폐기한다(필요 스코프 없음). 어느 쪽이든 토큰은
+     * Authorization 헤더로 간다.
      *
      * <p>실패해도 예외를 올리지 않는다. 사용자가 끊겠다고 했는데 제공자가 응답하지 않는다는 이유로
      * 우리가 토큰을 계속 들고 있는 것이 더 나쁘다.
@@ -102,14 +123,17 @@ final class HttpIntegrationOAuthGateway implements IntegrationOAuthGateway {
         if (provider.revokeUrl() == null) {
             return;
         }
+        IntegrationProperties.Dialect dialect = provider.dialect();
+
+        UriComponentsBuilder uri = UriComponentsBuilder.fromUri(provider.revokeUrl());
+        if (dialect.sendsClientIdOnRevoke()) {
+            uri.queryParam(dialect.revokeClientIdParameter(), encoded(provider.clientId()));
+        }
 
         try {
             restClient
-                    .delete()
-                    .uri(UriComponentsBuilder.fromUri(provider.revokeUrl())
-                            .queryParam("clientId", encoded(provider.clientId()))
-                            .build(true)
-                            .toUri())
+                    .method(dialect.revokeHttpMethod())
+                    .uri(uri.build(true).toUri())
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                     .retrieve()
                     .toBodilessEntity();
@@ -152,7 +176,15 @@ final class HttpIntegrationOAuthGateway implements IntegrationOAuthGateway {
             throw new IntegrationTokenExchangeFailedException(providerKey + " token endpoint could not be reached", e);
         }
 
-        if (response == null || !response.isUsable()) {
+        if (response == null) {
+            throw new IntegrationTokenExchangeFailedException(providerKey + " token endpoint answered with no body");
+        }
+        // Slack은 실패도 HTTP 200으로 답하고 ok=false에만 싣는다. 상태 코드만 보면 실패가 성공으로 읽히고,
+        // 뒤이어 "access_token 없음"이라는 엉뚱한 이유로 끝나 원인을 알 수 없게 된다.
+        if (response.isFailure()) {
+            throw rejected(providerKey, refreshing, response.error());
+        }
+        if (!response.isUsable()) {
             throw new IntegrationTokenExchangeFailedException(
                     providerKey + " token response had no usable access_token");
         }
@@ -160,19 +192,31 @@ final class HttpIntegrationOAuthGateway implements IntegrationOAuthGateway {
     }
 
     /**
-     * {@code invalid_grant}만 "이 리프레시 토큰은 끝났다"는 뜻이다. 나머지 4xx는 설정 오류일 수 있고
-     * 5xx는 제공자 사정이다 — 둘 다 연동을 재동의 상태로 내릴 근거가 되지 않는다.
+     * 4xx 본문이 죽은 리프레시 토큰을 말할 때만 재동의로 읽는다. 나머지 4xx는 설정 오류일 수 있고 5xx는
+     * 제공자 사정이다 — 둘 다 연동을 재동의 상태로 내릴 근거가 되지 않는다.
      */
     private static RuntimeException failure(String providerKey, boolean refreshing, RestClientResponseException e) {
         HttpStatusCode status = e.getStatusCode();
-        if (refreshing
-                && status.is4xxClientError()
-                && e.getResponseBodyAsString().contains(INVALID_GRANT)) {
+        if (refreshing && status.is4xxClientError() && saysRefreshTokenIsDead(e.getResponseBodyAsString())) {
             return new IntegrationRefreshRejectedException(
                     providerKey + " rejected the refresh token with " + status.value());
         }
         log.warn("{} token endpoint answered {}", providerKey, status.value());
         return new IntegrationTokenExchangeFailedException(
                 providerKey + " token endpoint answered " + status.value(), e);
+    }
+
+    /** 상태 코드 대신 {@code ok=false}로 실패를 말하는 제공자. 판정 기준은 4xx일 때와 같다. */
+    private static RuntimeException rejected(String providerKey, boolean refreshing, String error) {
+        if (refreshing && saysRefreshTokenIsDead(error)) {
+            return new IntegrationRefreshRejectedException(providerKey + " rejected the refresh token: " + error);
+        }
+        log.warn("{} token endpoint answered ok=false with {}", providerKey, error);
+        return new IntegrationTokenExchangeFailedException(
+                providerKey + " token endpoint answered ok=false with " + error);
+    }
+
+    private static boolean saysRefreshTokenIsDead(String body) {
+        return body != null && DEAD_REFRESH_TOKEN_ERRORS.stream().anyMatch(body::contains);
     }
 }

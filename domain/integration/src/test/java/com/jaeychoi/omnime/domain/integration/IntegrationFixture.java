@@ -22,7 +22,7 @@ final class IntegrationFixture {
     }
 
     static IntegrationIdentity identity() {
-        return new IntegrationIdentity("webex-user-1", "a@example.com");
+        return new IntegrationIdentity("webex-user-1", "a@example.com", null);
     }
 
     static final class InMemoryProviders implements IntegrationProviderRepository {
@@ -30,8 +30,8 @@ final class IntegrationFixture {
         private final Map<String, IntegrationProvider> byKey = new LinkedHashMap<>();
 
         InMemoryProviders() {
-            add(new IntegrationProvider(WEBEX, "Webex", null, true, 0));
-            add(new IntegrationProvider("slack", "Slack", URI.create("https://example.com/slack.png"), false, 1));
+            add(new IntegrationProvider(WEBEX, "Webex", null, true, false, 0));
+            add(new IntegrationProvider("slack", "Slack", URI.create("https://example.com/slack.png"), false, true, 1));
         }
 
         void add(IntegrationProvider provider) {
@@ -83,10 +83,12 @@ final class IntegrationFixture {
         }
 
         @Override
-        public Optional<IntegrationConnection> findByUserIdAndProviderKey(UUID userId, String providerKey) {
+        public Optional<IntegrationConnection> findByUserIdAndProviderKeyAndExternalAccountId(
+                UUID userId, String providerKey, String externalAccountId) {
             return saved.values().stream()
                     .filter(connection -> connection.userId().equals(userId)
-                            && connection.providerKey().equals(providerKey))
+                            && connection.providerKey().equals(providerKey)
+                            && connection.externalAccountId().equals(externalAccountId))
                     .findFirst();
         }
 
@@ -99,6 +101,36 @@ final class IntegrationFixture {
         @Override
         public void deleteById(UUID id) {
             saved.remove(id);
+        }
+    }
+
+    static final class InMemoryRooms implements IntegrationRoomRepository {
+
+        final Map<UUID, List<IntegrationRoom>> byConnection = new LinkedHashMap<>();
+
+        @Override
+        public List<IntegrationRoom> findAllByConnectionId(UUID connectionId) {
+            return byConnection.getOrDefault(connectionId, List.of());
+        }
+
+        @Override
+        public void replaceAll(UUID connectionId, List<IntegrationRoom> selected) {
+            byConnection.put(connectionId, List.copyOf(selected));
+        }
+    }
+
+    /** 제공자가 지금 돌려주는 방. 테스트가 {@code rooms}를 바꿔 방이 사라지거나 이름이 바뀐 상황을 만든다. */
+    static final class StubRoomLookup implements IntegrationRoomLookup {
+
+        List<IntegrationRoom> rooms = List.of();
+        RuntimeException failure;
+
+        @Override
+        public List<IntegrationRoom> lookup(String providerKey, String accessToken) {
+            if (failure != null) {
+                throw failure;
+            }
+            return rooms;
         }
     }
 

@@ -15,6 +15,10 @@ import lombok.RequiredArgsConstructor;
  * 내리고 사용자에게 보여 준다. 타임아웃이나 5xx 같은 일시적 실패는 상태를 건드리지 않고 그대로
  * 올린다 — 제공자가 잠깐 흔들렸을 뿐인데 멀쩡한 연동을 끊어 놓으면 안 된다.
  *
+ * <p>만료가 없는 액세스 토큰은 여기 들어오지 않는다. 갱신할 이유가 없으니 제공자를 부르지도 않고
+ * 상태를 내리지도 않는다 — Slack처럼 {@code expires_in}을 주지 않는 제공자의 연동은 사용자가 끊기
+ * 전까지 그대로 쓴다.
+ *
  * <p>연동은 지우지 않는다. 사라진 연동은 사용자에게 아무것도 설명해 주지 못한다.
  */
 @RequiredArgsConstructor
@@ -43,6 +47,12 @@ public class RefreshIntegrationConnection {
         if (!connection.needsRefreshAt(now, refreshLeeway)) {
             return connection;
         }
+        // 만료가 있는데 갱신할 토큰이 없으면 물어볼 곳이 없다. 빈 값으로 제공자를 부르면 무슨 오류가
+        // 오든 원인이 가려지므로, 여기서 재동의로 끝낸다.
+        if (!connection.hasRefreshToken()) {
+            markNeedingReconsent(connection);
+            throw new IntegrationNeedsReconsentException(connection.id());
+        }
 
         try {
             IntegrationTokens tokens = oauth.refresh(connection.providerKey(), connection.refreshToken());
@@ -51,6 +61,18 @@ public class RefreshIntegrationConnection {
             markNeedingReconsent(connection);
             throw new IntegrationNeedsReconsentException(connection.id());
         }
+    }
+
+    /**
+     * 제공자가 이 토큰을 거절했다. 갱신이 거절된 것과 결말이 같으므로 상태 전이도 같은 자리에서 한다 —
+     * 두 곳에서 하면 한쪽만 고쳐지고 사용자는 왜 어떤 경로에서는 재연결 안내가 안 뜨는지 알 수 없다.
+     *
+     * <p>던질 예외를 돌려준다. 호출자가 {@code throw}를 직접 쓰게 해야 그 자리에서 흐름이 끝난다는 것이
+     * 읽힌다.
+     */
+    public IntegrationNeedsReconsentException reject(IntegrationConnection connection) {
+        markNeedingReconsent(connection);
+        return new IntegrationNeedsReconsentException(connection.id());
     }
 
     private void markNeedingReconsent(IntegrationConnection connection) {

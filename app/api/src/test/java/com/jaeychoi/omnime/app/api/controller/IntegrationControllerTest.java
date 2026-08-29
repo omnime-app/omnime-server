@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -37,6 +38,7 @@ import com.jaeychoi.omnime.domain.integration.AuthorizationRequest;
 import com.jaeychoi.omnime.domain.integration.AuthorizationRequestStore;
 import com.jaeychoi.omnime.domain.integration.CompleteIntegrationAuthorization;
 import com.jaeychoi.omnime.domain.integration.DisconnectIntegration;
+import com.jaeychoi.omnime.domain.integration.IntegrationAccessTokenRejectedException;
 import com.jaeychoi.omnime.domain.integration.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.IntegrationIdentity;
@@ -44,10 +46,16 @@ import com.jaeychoi.omnime.domain.integration.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.IntegrationRefreshRejectedException;
+import com.jaeychoi.omnime.domain.integration.IntegrationRoom;
+import com.jaeychoi.omnime.domain.integration.IntegrationRoomLookup;
+import com.jaeychoi.omnime.domain.integration.IntegrationRoomRepository;
+import com.jaeychoi.omnime.domain.integration.IntegrationRoomsUnavailableException;
 import com.jaeychoi.omnime.domain.integration.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationProviders;
+import com.jaeychoi.omnime.domain.integration.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.StartIntegrationAuthorization;
 
 /**
@@ -64,23 +72,31 @@ class IntegrationControllerTest {
     private final FakeAuthorizationRequests requests = new FakeAuthorizationRequests();
     private final FakeConnections connections = new FakeConnections();
     private final FakeOAuth oauth = new FakeOAuth();
+    private final FakeRooms rooms = new FakeRooms();
+    private final FakeRoomLookup roomLookup = new FakeRoomLookup();
 
     private static final String APP_RETURN_URI = "omnime://integration-callback";
+
+    /** 콜백이 만들어 낼 신원. 워크스페이스를 바꿔 가며 연동하는 테스트가 여기를 바꾼다. */
+    private IntegrationIdentity identity = new IntegrationIdentity("webex-user-1", "a@example.com", null);
+
+    private final RefreshIntegrationConnection refreshIntegrationConnection =
+            new RefreshIntegrationConnection(connections, oauth, Duration.ofMinutes(5), CLOCK);
+
+    private final ListIntegrationRooms listIntegrationRooms =
+            new ListIntegrationRooms(connections, rooms, roomLookup, refreshIntegrationConnection);
 
     private final IntegrationController controller = new IntegrationController(
             new ListIntegrationProviders(providers),
             new StartIntegrationAuthorization(
                     providers, requests, () -> "state-1", oauth, Duration.ofMinutes(10), CLOCK),
             new CompleteIntegrationAuthorization(
-                    providers,
-                    requests,
-                    oauth,
-                    (providerKey, idToken) -> new IntegrationIdentity("webex-user-1", "a@example.com"),
-                    connections,
-                    CLOCK),
+                    providers, requests, oauth, (providerKey, idToken) -> identity, connections, CLOCK),
             new ListIntegrationConnections(connections, CLOCK),
-            new RefreshIntegrationConnection(connections, oauth, Duration.ofMinutes(5), CLOCK),
-            new DisconnectIntegration(connections, oauth));
+            refreshIntegrationConnection,
+            new DisconnectIntegration(connections, oauth),
+            listIntegrationRooms,
+            new ReplaceIntegrationRooms(listIntegrationRooms, rooms));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID))
@@ -152,7 +168,14 @@ class IntegrationControllerTest {
 
     @Test
     void aRejectedRefreshTokenAsksTheUserToReconnect() throws Exception {
-        UUID connectionId = connect().id();
+        UUID connectionId = connections
+                .save(IntegrationConnection.connect(
+                        USER_ID,
+                        "webex",
+                        new IntegrationIdentity("webex-user-1", "a@example.com", null),
+                        new IntegrationTokens("access-1", "refresh-1", Duration.ZERO, Duration.ofDays(90)),
+                        NOW))
+                .id();
         oauth.refreshFailure = new IntegrationRefreshRejectedException("invalid_grant");
 
         mockMvc.perform(post("/v1/integrations/" + connectionId + "/refresh"))
@@ -173,12 +196,162 @@ class IntegrationControllerTest {
         mockMvc.perform(delete("/v1/integrations/" + connectionId)).andExpect(status().isNotFound());
     }
 
+    /**
+     * 카탈로그가 다중 연결 가능 여부를 들고 있어야 앱이 "연동하기"와 "계정 추가"를 구분해 그린다.
+     * 앱에 하드코딩하면 제공자가 늘 때마다 앱을 다시 내야 한다.
+     */
+    @Test
+    void tellsTheAppWhichProvidersCanBeConnectedMoreThanOnce() throws Exception {
+        mockMvc.perform(get("/v1/integrations/providers"))
+                .andExpect(jsonPath("$[0].key").value("webex"))
+                .andExpect(jsonPath("$[0].supportsMultiple").value(false))
+                .andExpect(jsonPath("$[1].key").value("slack"))
+                .andExpect(jsonPath("$[1].supportsMultiple").value(true));
+    }
+
+    /**
+     * Slack 토큰은 워크스페이스 하나에만 통한다. 계정을 보지 않고 제공자만 보면 두 번째 워크스페이스가
+     * 첫 번째를 덮어쓰고, 앞의 워크스페이스는 읽을 방법이 사라진다.
+     */
+    @Test
+    void keepsEachWorkspaceAsItsOwnConnection() throws Exception {
+        identity = new IntegrationIdentity("T1:U1", null, "회사");
+        authorize();
+        identity = new IntegrationIdentity("T2:U1", null, "사이드");
+        authorize();
+
+        mockMvc.perform(get("/v1/integrations"))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].accountLabel").value("회사"))
+                .andExpect(jsonPath("$[1].accountLabel").value("사이드"));
+    }
+
+    /** 같은 워크스페이스를 다시 연동하면 행이 늘지 않고 토큰만 갈린다. */
+    @Test
+    void replacesTheSameWorkspaceInsteadOfAddingARow() throws Exception {
+        identity = new IntegrationIdentity("T1:U1", null, "회사");
+        authorize();
+        UUID first = connections.saved.values().iterator().next().id();
+
+        authorize();
+
+        mockMvc.perform(get("/v1/integrations"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(first.toString()));
+    }
+
+    /** 하나를 끊어도 다른 워크스페이스는 남아야 한다. */
+    @Test
+    void disconnectingOneWorkspaceLeavesTheOthers() throws Exception {
+        identity = new IntegrationIdentity("T1:U1", null, "회사");
+        authorize();
+        UUID first = connections.saved.values().iterator().next().id();
+        identity = new IntegrationIdentity("T2:U1", null, "사이드");
+        authorize();
+
+        mockMvc.perform(delete("/v1/integrations/" + first)).andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/v1/integrations"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].accountLabel").value("사이드"));
+    }
+
+    /** 목록과 선택 상태를 함께 준다. 나누면 클라이언트가 두 번 조회하고 그 사이에 어긋난다. */
+    @Test
+    void marksWhichRoomsTheUserHasAlreadyChosen() throws Exception {
+        UUID connectionId = connect().id();
+        roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"), new IntegrationRoom("room-2", "잡담"));
+        rooms.replaceAll(connectionId, List.of(new IntegrationRoom("room-2", "잡담")));
+
+        mockMvc.perform(get("/v1/integrations/" + connectionId + "/rooms"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].externalRoomId").value("room-1"))
+                .andExpect(jsonPath("$[0].name").value("Sprint 0"))
+                .andExpect(jsonPath("$[0].selected").value(false))
+                .andExpect(jsonPath("$[1].externalRoomId").value("room-2"))
+                .andExpect(jsonPath("$[1].selected").value(true));
+    }
+
+    /** 전체 교체다. 빈 배열을 보내면 고른 것이 하나도 남지 않아야 한다. */
+    @Test
+    void replacingWithAnEmptyListClearsEveryChoice() throws Exception {
+        UUID connectionId = connect().id();
+        roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
+        rooms.replaceAll(connectionId, List.of(new IntegrationRoom("room-1", "Sprint 0")));
+
+        mockMvc.perform(put("/v1/integrations/" + connectionId + "/rooms")
+                        .contentType("application/json")
+                        .content("{\"externalRoomIds\":[]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].selected").value(false));
+
+        assertThat(rooms.byConnection.get(connectionId)).isEmpty();
+    }
+
+    /** 이름은 요청이 아니라 제공자 목록에서 가져온다. 클라이언트가 보낸 문자열을 믿으면 아무거나 들어간다. */
+    @Test
+    void storesTheRoomNameTheProviderReturned() throws Exception {
+        UUID connectionId = connect().id();
+        roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
+
+        mockMvc.perform(put("/v1/integrations/" + connectionId + "/rooms")
+                        .contentType("application/json")
+                        .content("{\"externalRoomIds\":[\"room-1\",\"never-heard-of-it\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].selected").value(true));
+
+        assertThat(rooms.byConnection.get(connectionId))
+                .as("제공자가 주지 않은 id는 이름을 알 수 없어 저장할 수도 없다")
+                .containsExactly(new IntegrationRoom("room-1", "Sprint 0"));
+    }
+
+    /** 빈 문자열이나 null이 섞인 요청은 저장에 닿기 전에 막는다. 그런 id는 어떤 방도 가리키지 않는다. */
+    @Test
+    void refusesARoomSelectionWithAnEmptyId() throws Exception {
+        UUID connectionId = connect().id();
+
+        mockMvc.perform(put("/v1/integrations/" + connectionId + "/rooms")
+                        .contentType("application/json")
+                        .content("{\"externalRoomIds\":[\"\"]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    /** 제공자가 토큰을 거절하면 다시 시도해도 같은 답이다. 재동의 상태로 내리고 409를 준다. */
+    @Test
+    void aRejectedAccessTokenAsksTheUserToReconnect() throws Exception {
+        UUID connectionId = connect().id();
+        roomLookup.failure = new IntegrationAccessTokenRejectedException("webex rejected the access token with 401");
+
+        mockMvc.perform(get("/v1/integrations/" + connectionId + "/rooms")).andExpect(status().isConflict());
+
+        mockMvc.perform(get("/v1/integrations"))
+                .andExpect(jsonPath("$[0].status").value("NEEDS_RECONSENT"));
+    }
+
+    /** 제공자가 잠깐 흔들린 것뿐이다. 502로 알리고 연동 상태는 건드리지 않는다. */
+    @Test
+    void anUpstreamFailureLeavesTheConnectionAlone() throws Exception {
+        UUID connectionId = connect().id();
+        roomLookup.failure = new IntegrationRoomsUnavailableException("webex room endpoint answered 503");
+
+        mockMvc.perform(get("/v1/integrations/" + connectionId + "/rooms")).andExpect(status().isBadGateway());
+
+        mockMvc.perform(get("/v1/integrations"))
+                .andExpect(jsonPath("$[0].status").value("CONNECTED"));
+    }
+
+    private void authorize() throws Exception {
+        mockMvc.perform(post("/v1/integrations/webex/authorization")).andExpect(status().isOk());
+        mockMvc.perform(callback("code-1", "state-1")).andExpect(status().isFound());
+    }
+
     private IntegrationConnection connect() {
         return connections.save(IntegrationConnection.connect(
                 USER_ID,
                 "webex",
-                new IntegrationIdentity("webex-user-1", "a@example.com"),
-                new IntegrationTokens("access-1", "refresh-1", Duration.ZERO, Duration.ofDays(90)),
+                new IntegrationIdentity("webex-user-1", "a@example.com", null),
+                new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),
                 NOW));
     }
 
@@ -214,8 +387,8 @@ class IntegrationControllerTest {
         private final Map<String, IntegrationProvider> byKey = new LinkedHashMap<>();
 
         private FakeProviders() {
-            byKey.put("webex", new IntegrationProvider("webex", "Webex", null, true, 0));
-            byKey.put("slack", new IntegrationProvider("slack", "Slack", null, false, 1));
+            byKey.put("webex", new IntegrationProvider("webex", "Webex", null, true, false, 0));
+            byKey.put("slack", new IntegrationProvider("slack", "Slack", null, false, true, 1));
         }
 
         @Override
@@ -259,9 +432,11 @@ class IntegrationControllerTest {
         }
 
         @Override
-        public Optional<IntegrationConnection> findByUserIdAndProviderKey(UUID userId, String providerKey) {
+        public Optional<IntegrationConnection> findByUserIdAndProviderKeyAndExternalAccountId(
+                UUID userId, String providerKey, String externalAccountId) {
             return saved.values().stream()
-                    .filter(connection -> connection.providerKey().equals(providerKey))
+                    .filter(connection -> connection.providerKey().equals(providerKey)
+                            && connection.externalAccountId().equals(externalAccountId))
                     .findFirst();
         }
 
@@ -274,6 +449,35 @@ class IntegrationControllerTest {
         @Override
         public void deleteById(UUID id) {
             saved.remove(id);
+        }
+    }
+
+    private static final class FakeRooms implements IntegrationRoomRepository {
+
+        private final Map<UUID, List<IntegrationRoom>> byConnection = new LinkedHashMap<>();
+
+        @Override
+        public List<IntegrationRoom> findAllByConnectionId(UUID connectionId) {
+            return byConnection.getOrDefault(connectionId, List.of());
+        }
+
+        @Override
+        public void replaceAll(UUID connectionId, List<IntegrationRoom> selected) {
+            byConnection.put(connectionId, List.copyOf(selected));
+        }
+    }
+
+    private static final class FakeRoomLookup implements IntegrationRoomLookup {
+
+        private List<IntegrationRoom> rooms = List.of();
+        private RuntimeException failure;
+
+        @Override
+        public List<IntegrationRoom> lookup(String providerKey, String accessToken) {
+            if (failure != null) {
+                throw failure;
+            }
+            return rooms;
         }
     }
 

@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
 import com.jaeychoi.omnime.domain.integration.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.IntegrationProviderRepository;
+import com.jaeychoi.omnime.domain.integration.IntegrationRoomRepository;
 import com.jaeychoi.omnime.domain.integration.SecretCipher;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
@@ -107,5 +108,11 @@ public class PersistenceConfiguration {
     IntegrationConnectionRepository integrationConnectionRepository(
             IntegrationConnectionJpaRepository connections, SecretCipher cipher) {
         return new JpaIntegrationConnectionRepository(connections, cipher);
+    }
+
+    @Bean
+    IntegrationRoomRepository integrationRoomRepository(
+            IntegrationRoomJpaRepository rooms, PlatformTransactionManager transactionManager) {
+        return new JpaIntegrationRoomRepository(rooms, new TransactionTemplate(transactionManager));
     }
 }

@@ -23,6 +23,9 @@ integration:
       revoke-url: ${WEBEX_REVOKE_URL:}
       # 연동한 계정이 누구인지 확인하는 곳. id_token을 쓰지 않는 이유는 아래 scopes 주석에 있다.
       account-url: https://webexapis.com/v1/people/me
+      # 사용자가 참여 중인 대화방. 문서상 max는 1~1000이고 기본값 100이라, 방이 많은 사용자에게 목록이
+      # 잘려 보이지 않도록 상한을 함께 박아 둔다. Link 헤더 페이징은 아직 따라가지 않는다.
+      rooms-url: https://webexapis.com/v1/rooms?max=1000
       # OIDC 스코프(openid/email/profile)는 쓰지 않는다. Webex Integration의 스코프 카탈로그에
       # 그 항목들이 없어서 요청하면 invalid_scope로 거절당한다 — OIDC는 Webex 조직이 SSO를 붙일 때
       # 쓰는 경로이고 서드파티 Integration에는 열려 있지 않다. 대신 spark:people_read로 /people/me를
@@ -38,3 +41,49 @@ integration:
       # spark:all 은 쓰지 않는다. 동의 화면이 넓어지는 만큼 사용자가 떨어지고 개인정보처리방침이
       # 설명해야 할 범위도 함께 넓어진다. 지금 필요 없는 것도 나중에 다시 동의받지 않으려고 함께 받는다.
       scopes: ${WEBEX_SCOPES:spark:kms spark:memberships_read spark:messages_read spark:people_read spark:rooms_read spark:team_memberships_read spark:teams_read spark:webhooks_read spark:webhooks_write meeting:schedules_read}
+      # 제공자가 같은 흐름을 어떻게 말하는지. 적지 않은 항목은 기본값(scope / 공백 / GET / DELETE)이다.
+      dialect:
+        # Webex authorize 문서가 규정하는 다섯 파라미터 중 하나다. 문서에 없는 제공자에게는 보내지 않는다.
+        response-type: code
+        # revoke-url을 채웠을 때만 쓰인다. Webex Authorizations API는 지울 인가를 clientId로 지정한다.
+        revoke-client-id-parameter: clientId
+
+    # 자격 증명이 채워지기 전까지 꺼 둔다. 켜져 있는데 값이 비면 사용자가 연동을 누르는 순간에야
+    # 실패하고, 그 전까지는 카탈로그에 멀쩡해 보인다. 앱에는 integration_providers.available=false로
+    # "준비 중"으로 남는다.
+    slack:
+      enabled: ${SLACK_ENABLED:false}
+      client-id: ${SLACK_CLIENT_ID:}
+      client-secret: ${SLACK_CLIENT_SECRET:}
+      # https만 받는다. 커스텀 스킴(omnime://)은 PKCE를 켜야 허용되는데, PKCE를 켜면 앱이 public
+      # client로 표시되고 Slack 지원팀 없이는 되돌릴 수 없다. 우리는 서버가 code를 교환하므로 이 주소는
+      # 우리 콜백(.../v1/integrations/slack/callback)이고, 앱 스킴은 그다음 302에서만 쓰인다.
+      # 앱 콘솔의 OAuth & Permissions > Redirect URLs에 등록된 값과 정확히 같아야 한다.
+      redirect-uri: ${SLACK_REDIRECT_URI:}
+      authorize-url: https://slack.com/oauth/v2/authorize
+      token-url: https://slack.com/api/oauth.v2.access
+      # Webex와 달리 실제로 동작하는 폐기 API가 있고 필요한 스코프도 없다.
+      revoke-url: ${SLACK_REVOKE_URL:https://slack.com/api/auth.revoke}
+      # auth.test는 user_id/team_id만 준다. 이메일은 오지 않지만 계정을 특정하는 것은 id이므로 충분하다.
+      account-url: https://slack.com/api/auth.test
+      # Slack Events API의 웹훅 서명 검증용. client secret과 다른 값이고 아직 아무도 읽지 않는다 —
+      # 수신 엔드포인트를 붙이는 슬라이스에서 쓴다. 앱 콘솔 Basic Information에 있다.
+      signing-secret: ${SLACK_SIGNING_SECRET:}
+      # 전부 user scope다. 봇 스코프로 받으면 봇이 채널마다 초대되기 전에는 아무것도 읽지 못한다.
+      # *:read 는 사용자가 속한 대화 목록(users.conversations), *:history 는 그 대화의 메시지와
+      # message_changed / message_deleted 이벤트에 필요하다. 공개(channels) / 비공개(groups) /
+      # DM(im) / 그룹 DM(mpim)이 각각 다른 스코프다.
+      # users:read 는 메시지의 작성자 표시용이다. 나중에 넣으면 이미 연동한 사용자 전원이 다시
+      # 동의해야 하므로 처음부터 함께 받는다.
+      scopes: ${SLACK_SCOPES:channels:read,channels:history,groups:read,groups:history,im:read,im:history,mpim:read,mpim:history,users:read}
+      # authorize에 team 파라미터를 보내지 않는다. 어느 워크스페이스에 붙일지는 Slack 동의 화면의
+      # 선택기에서 사용자가 고른다. 우리가 미리 물으려면 워크스페이스 목록이 필요하고 그걸 얻으려면
+      # 이미 토큰이 있어야 해서 순환이다.
+      dialect:
+        # Slack authorize 문서에는 response_type이 없다. 규정에 없는 파라미터는 보내지 않는다.
+        # 스코프는 scope(봇)가 아니라 user_scope에, 공백이 아니라 쉼표로 구분해 보낸다.
+        scope-parameter: user_scope
+        scope-separator: ","
+        # auth.test / auth.revoke는 Web API 메서드다. 문서가 각각 POST / GET으로 규정한다.
+        account-method: POST
+        revoke-method: GET

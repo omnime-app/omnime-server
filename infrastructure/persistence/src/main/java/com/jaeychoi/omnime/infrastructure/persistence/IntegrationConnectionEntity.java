@@ -40,6 +40,10 @@ class IntegrationConnectionEntity {
     @Column
     private String email;
 
+    /** 사용자가 목록에서 이 연동을 알아볼 이름. 주지 않는 제공자도 있어 비어 있을 수 있다. */
+    @Column(name = "account_label")
+    private String accountLabel;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private IntegrationConnectionStatus status;
@@ -56,7 +60,8 @@ class IntegrationConnectionEntity {
     @Column(name = "refresh_token_iv")
     private byte[] refreshTokenIv;
 
-    @Column(name = "access_token_expires_at", nullable = false)
+    /** 비어 있으면 만료가 없는 토큰이다. 제공자가 수명을 주지 않는 경우이고, 오류가 아니다. */
+    @Column(name = "access_token_expires_at")
     private OffsetDateTime accessTokenExpiresAt;
 
     @Column(name = "refresh_token_expires_at")
@@ -73,6 +78,7 @@ class IntegrationConnectionEntity {
         this.providerKey = connection.providerKey();
         this.externalAccountId = connection.externalAccountId();
         this.email = connection.email();
+        this.accountLabel = connection.accountLabel();
         this.status = connection.status();
         EncryptedSecret access = cipher.encrypt(connection.accessToken());
         this.accessToken = access.ciphertext();
@@ -98,10 +104,11 @@ class IntegrationConnectionEntity {
                 providerKey,
                 externalAccountId,
                 email,
+                accountLabel,
                 status,
                 cipher.decrypt(new EncryptedSecret(accessTokenIv, accessToken)),
                 refreshToken == null ? null : cipher.decrypt(new EncryptedSecret(refreshTokenIv, refreshToken)),
-                accessTokenExpiresAt.toInstant(),
+                accessTokenExpiresAt == null ? null : accessTokenExpiresAt.toInstant(),
                 refreshTokenExpiresAt == null ? null : refreshTokenExpiresAt.toInstant(),
                 connectedAt.toInstant());
     }

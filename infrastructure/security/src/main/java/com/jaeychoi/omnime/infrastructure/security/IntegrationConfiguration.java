@@ -10,6 +10,7 @@ import org.springframework.web.client.RestClient;
 import com.jaeychoi.omnime.domain.integration.AuthorizationStateGenerator;
 import com.jaeychoi.omnime.domain.integration.IntegrationAccountLookup;
 import com.jaeychoi.omnime.domain.integration.IntegrationOAuthGateway;
+import com.jaeychoi.omnime.domain.integration.IntegrationRoomLookup;
 import com.jaeychoi.omnime.domain.integration.SecretCipher;
 
 @Configuration
@@ -38,5 +39,10 @@ public class IntegrationConfiguration {
     @Bean
     IntegrationAccountLookup integrationAccountLookup(RestClient.Builder builder, IntegrationProperties properties) {
         return new HttpIntegrationAccountLookup(builder.build(), properties);
+    }
+
+    @Bean
+    IntegrationRoomLookup integrationRoomLookup(RestClient.Builder builder, IntegrationProperties properties) {
+        return new HttpIntegrationRoomLookup(builder.build(), properties);
     }
 }

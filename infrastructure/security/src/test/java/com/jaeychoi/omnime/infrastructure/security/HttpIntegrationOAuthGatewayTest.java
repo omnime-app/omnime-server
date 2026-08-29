@@ -1,5 +1,11 @@
 package com.jaeychoi.omnime.infrastructure.security;
 
+import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.SLACK_AUTHORIZE_URL;
+import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.SLACK_REVOKE_URL;
+import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.SLACK_TOKEN_URL;
+import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.WEBEX_AUTHORIZE_URL;
+import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.WEBEX_REVOKE_URL;
+import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.WEBEX_TOKEN_URL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
@@ -12,9 +18,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import java.net.URI;
 import java.time.Duration;
-import java.util.List;
-import java.util.Map;
 
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -28,18 +33,20 @@ import com.jaeychoi.omnime.domain.integration.IntegrationTokenExchangeFailedExce
 import com.jaeychoi.omnime.domain.integration.IntegrationTokens;
 
 /**
- * 토큰 엔드포인트와의 계약. 무엇을 보내는지(PKCE 검증자와 client secret)와, 응답의 어떤 값으로 만료를
- * 계산하는지, 그리고 어떤 실패를 "이 리프레시 토큰은 끝났다"로 읽는지를 고정한다.
+ * 토큰 엔드포인트와의 계약. 무엇을 보내는지, 응답의 어떤 값으로 만료를 계산하는지, 그리고 어떤 실패를
+ * "이 리프레시 토큰은 끝났다"로 읽는지를 고정한다.
+ *
+ * <p>두 제공자를 나란히 둔 이유는 차이가 설정으로만 표현되는지 보기 위해서다 — 스코프 파라미터와
+ * 구분자, response_type 전송 여부, 실패를 상태 코드로 말하는지 {@code ok=false}로 말하는지, 그리고
+ * 만료 없는 토큰.
  */
 class HttpIntegrationOAuthGatewayTest {
-
-    private static final String TOKEN_URL = "https://webexapis.com/v1/access_token";
-    private static final String REVOKE_URL = "https://webexapis.com/v1/authorizations";
 
     private final RestClient.Builder builder = RestClient.builder();
     private final MockRestServiceServer server =
             MockRestServiceServer.bindTo(builder).build();
-    private final HttpIntegrationOAuthGateway gateway = new HttpIntegrationOAuthGateway(builder.build(), properties());
+    private final HttpIntegrationOAuthGateway gateway =
+            new HttpIntegrationOAuthGateway(builder.build(), IntegrationPropertiesFixture.bothProviders());
 
     /**
      * Webex 문서가 규정하는 파라미터는 다섯 개뿐이고, 모두 URL 인코딩되어야 한다. {@code :}와 {@code /}를
@@ -50,7 +57,7 @@ class HttpIntegrationOAuthGatewayTest {
         URI url = gateway.authorizeUrl("webex", "state-1");
 
         assertThat(url.toString())
-                .startsWith("https://webexapis.com/v1/authorize?")
+                .startsWith(WEBEX_AUTHORIZE_URL + "?")
                 .contains("response_type=code")
                 .contains("client_id=client-1")
                 .contains("redirect_uri=omnime%3A%2F%2Fintegration-callback")
@@ -62,12 +69,32 @@ class HttpIntegrationOAuthGatewayTest {
         assertThat(url.toString()).as("PKCE를 지원하지 않는 제공자에게는 보내지 않는다").doesNotContain("code_challenge");
     }
 
+    /**
+     * Slack authorize 문서에는 {@code response_type}이 없고, 스코프는 봇을 뜻하는 {@code scope}가 아니라
+     * {@code user_scope}에 쉼표로 구분해 넣는다. {@code scope}로 보내면 거절당하지 않은 채 봇 토큰이
+     * 발급되고, 봇은 채널에 초대되기 전에는 아무것도 읽지 못한다.
+     */
+    @Test
+    void putsSlackScopesInUserScopeSeparatedByCommasAndSendsNoResponseType() {
+        URI url = gateway.authorizeUrl("slack", "state-2");
+
+        assertThat(url.toString())
+                .startsWith(SLACK_AUTHORIZE_URL + "?")
+                .contains("client_id=slack-client-1")
+                .contains("user_scope=channels%3Aread%2Cchannels%3Ahistory")
+                .contains("state=state-2")
+                .contains("redirect_uri=https%3A%2F%2Fapi.example.com%2Fv1%2Fintegrations%2Fslack%2Fcallback");
+        assertThat(url.toString()).as("문서에 없는 파라미터는 보내지 않는다").doesNotContain("response_type");
+        assertThat(url.toString()).as("봇 스코프 파라미터를 함께 보내지 않는다").doesNotContain("&scope=");
+        // PKCE를 켜면 앱이 public client로 표시되고 Slack 지원팀 없이는 되돌릴 수 없다.
+        assertThat(url.toString()).doesNotContain("code_challenge");
+    }
+
     /** PKCE를 끈 제공자에게는 토큰 교환에서도 검증자를 보내지 않는다. */
     @Test
     void omitsTheCodeVerifierWhenTheProviderDoesNotSupportPkce() {
-        server.expect(requestTo(TOKEN_URL))
-                .andExpect(content()
-                        .string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("code_verifier"))))
+        server.expect(requestTo(WEBEX_TOKEN_URL))
+                .andExpect(content().string(Matchers.not(Matchers.containsString("code_verifier"))))
                 .andRespond(withSuccess(
                         "{\"access_token\":\"access-1\",\"expires_in\":1209600}", MediaType.APPLICATION_JSON));
 
@@ -79,10 +106,10 @@ class HttpIntegrationOAuthGatewayTest {
     /** 만료는 응답값으로만 계산한다. 문서에 적힌 14일/90일을 코드에 박지 않는다. */
     @Test
     void takesBothExpiriesFromTheTokenResponse() {
-        server.expect(requestTo(TOKEN_URL))
+        server.expect(requestTo(WEBEX_TOKEN_URL))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("client_secret=secret-1")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("grant_type=authorization_code")))
+                .andExpect(content().string(Matchers.containsString("client_secret=secret-1")))
+                .andExpect(content().string(Matchers.containsString("grant_type=authorization_code")))
                 .andRespond(withSuccess(
                         """
                         {
@@ -105,7 +132,7 @@ class HttpIntegrationOAuthGatewayTest {
     /** 제공자가 리프레시 토큰 수명을 주지 않으면 비워 둔다. 90일을 지어내면 멀쩡한 연동이 끊긴다. */
     @Test
     void leavesTheRefreshTokenLifetimeEmptyWhenTheResponseOmitsIt() {
-        server.expect(requestTo(TOKEN_URL))
+        server.expect(requestTo(WEBEX_TOKEN_URL))
                 .andRespond(withSuccess(
                         "{\"access_token\":\"access-2\",\"expires_in\":1209600}", MediaType.APPLICATION_JSON));
 
@@ -115,9 +142,125 @@ class HttpIntegrationOAuthGatewayTest {
         assertThat(tokens.hasRefreshToken()).isFalse();
     }
 
+    /**
+     * Slack은 사용자 토큰을 {@code authed_user}에 중첩해 넣고 최상위에는 봇 토큰을 담는다. 최상위만 읽으면
+     * 사용자 대화를 읽을 수 없는 봇 토큰을 저장하게 된다.
+     */
+    @Test
+    void takesTheSlackUserTokenFromAuthedUserRatherThanTheBotToken() {
+        server.expect(requestTo(SLACK_TOKEN_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess(
+                        """
+                        {
+                          "ok": true,
+                          "access_token": "xoxb-bot-1",
+                          "token_type": "bot",
+                          "app_id": "A0118NQPZZC",
+                          "team": { "id": "T024BE7LD", "name": "Omnime" },
+                          "authed_user": {
+                            "id": "U065VRX1T0",
+                            "scope": "channels:history",
+                            "access_token": "xoxp-user-1",
+                            "token_type": "user"
+                          }
+                        }
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        IntegrationTokens tokens = gateway.exchangeCode("slack", "code-1");
+
+        server.verify();
+        assertThat(tokens.accessToken()).isEqualTo("xoxp-user-1");
+    }
+
+    /**
+     * Slack은 token rotation을 켜지 않는 한 {@code expires_in}을 주지 않는다. 없음은 오류가 아니라 만료가
+     * 없다는 뜻이므로, 응답을 거절하지도 수명을 지어내지도 않는다.
+     */
+    @Test
+    void readsAMissingExpiresInAsNoExpiryInsteadOfRejectingTheResponse() {
+        server.expect(requestTo(SLACK_TOKEN_URL))
+                .andRespond(withSuccess(
+                        """
+                        {
+                          "ok": true,
+                          "authed_user": { "access_token": "xoxp-user-1", "token_type": "user" }
+                        }
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        IntegrationTokens tokens = gateway.exchangeCode("slack", "code-1");
+
+        assertThat(tokens.accessToken()).isEqualTo("xoxp-user-1");
+        assertThat(tokens.expiresIn()).isNull();
+        assertThat(tokens.accessTokenExpiresAt(java.time.Instant.now())).isNull();
+    }
+
+    /** rotation을 켜면 수명과 리프레시 토큰이 사용자 토큰과 같은 자리에 온다. 셋을 함께 가져와야 한다. */
+    @Test
+    void takesTheUserTokenLifetimeAndRefreshTokenFromTheSameNestedObject() {
+        server.expect(requestTo(SLACK_TOKEN_URL))
+                .andRespond(withSuccess(
+                        """
+                        {
+                          "ok": true,
+                          "access_token": "xoxe.xoxb-1",
+                          "expires_in": 43200,
+                          "refresh_token": "xoxe-1-bot",
+                          "authed_user": {
+                            "access_token": "xoxe.xoxp-1",
+                            "expires_in": 43200,
+                            "refresh_token": "xoxe-1-user",
+                            "token_type": "user"
+                          }
+                        }
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        IntegrationTokens tokens = gateway.exchangeCode("slack", "code-1");
+
+        assertThat(tokens.accessToken()).isEqualTo("xoxe.xoxp-1");
+        assertThat(tokens.refreshToken()).isEqualTo("xoxe-1-user");
+        assertThat(tokens.expiresIn()).isEqualTo(Duration.ofHours(12));
+    }
+
+    /** Slack은 실패도 HTTP 200으로 답한다. 상태 코드만 보면 실패가 성공으로 읽힌다. */
+    @Test
+    void readsAnOkFalseBodyAsAFailureEvenThoughTheStatusIs200() {
+        server.expect(requestTo(SLACK_TOKEN_URL))
+                .andRespond(withSuccess("{\"ok\":false,\"error\":\"invalid_code\"}", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> gateway.exchangeCode("slack", "code-1"))
+                .isInstanceOf(IntegrationTokenExchangeFailedException.class)
+                .hasMessageContaining("invalid_code");
+    }
+
+    /** Slack이 죽은 리프레시 토큰에 쓰는 코드는 invalid_grant가 아니라 invalid_refresh_token이다. */
+    @Test
+    void readsInvalidRefreshTokenOnRefreshAsADeadRefreshToken() {
+        server.expect(requestTo(SLACK_TOKEN_URL))
+                .andRespond(
+                        withSuccess("{\"ok\":false,\"error\":\"invalid_refresh_token\"}", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> gateway.refresh("slack", "xoxe-1-user"))
+                .isInstanceOf(IntegrationRefreshRejectedException.class);
+    }
+
+    /** 교환 단계의 ok=false는 리프레시 토큰과 무관하다. 재동의로 읽지 않는다. */
+    @Test
+    void neverReadsAnOkFalseExchangeFailureAsADeadRefreshToken() {
+        server.expect(requestTo(SLACK_TOKEN_URL))
+                .andRespond(
+                        withSuccess("{\"ok\":false,\"error\":\"invalid_refresh_token\"}", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> gateway.exchangeCode("slack", "code-1"))
+                .isInstanceOf(IntegrationTokenExchangeFailedException.class);
+    }
+
     @Test
     void readsInvalidGrantOnRefreshAsADeadRefreshToken() {
-        server.expect(requestTo(TOKEN_URL))
+        server.expect(requestTo(WEBEX_TOKEN_URL))
                 .andRespond(withStatus(HttpStatus.BAD_REQUEST)
                         .contentType(MediaType.APPLICATION_JSON)
                         .body("{\"error\":\"invalid_grant\",\"error_description\":\"expired\"}"));
@@ -129,7 +272,7 @@ class HttpIntegrationOAuthGatewayTest {
     /** 5xx는 제공자 사정이다. 연동을 재동의로 내릴 근거가 아니다. */
     @Test
     void readsAServerErrorAsATransientFailure() {
-        server.expect(requestTo(TOKEN_URL)).andRespond(withServerError());
+        server.expect(requestTo(WEBEX_TOKEN_URL)).andRespond(withServerError());
 
         assertThatThrownBy(() -> gateway.refresh("webex", "refresh-1"))
                 .isInstanceOf(IntegrationTokenExchangeFailedException.class);
@@ -138,7 +281,7 @@ class HttpIntegrationOAuthGatewayTest {
     /** 교환 단계의 4xx는 리프레시 토큰과 무관하다. invalid_grant 여도 재동의로 읽지 않는다. */
     @Test
     void neverReadsAnExchangeFailureAsADeadRefreshToken() {
-        server.expect(requestTo(TOKEN_URL))
+        server.expect(requestTo(WEBEX_TOKEN_URL))
                 .andRespond(withStatus(HttpStatus.BAD_REQUEST)
                         .contentType(MediaType.APPLICATION_JSON)
                         .body("{\"error\":\"invalid_grant\"}"));
@@ -149,7 +292,7 @@ class HttpIntegrationOAuthGatewayTest {
 
     @Test
     void refusesAResponseWithoutAnAccessToken() {
-        server.expect(requestTo(TOKEN_URL))
+        server.expect(requestTo(WEBEX_TOKEN_URL))
                 .andRespond(withSuccess("{\"expires_in\":1209600}", MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() -> gateway.exchangeCode("webex", "code-1"))
@@ -167,9 +310,12 @@ class HttpIntegrationOAuthGatewayTest {
     /** 연동 해제는 제공자 쪽 인가까지 지운다. 우리 행만 지우면 사용자는 여전히 승인된 상태로 남는다. */
     @Test
     void deletesTheAuthorizationForOurClientWhenRevoking() {
-        HttpIntegrationOAuthGateway revoking = new HttpIntegrationOAuthGateway(builder.build(), revocable());
+        HttpIntegrationOAuthGateway revoking = new HttpIntegrationOAuthGateway(
+                builder.build(),
+                IntegrationPropertiesFixture.properties(
+                        "webex", IntegrationPropertiesFixture.webexRevocableAt(URI.create(WEBEX_REVOKE_URL))));
 
-        server.expect(requestTo(REVOKE_URL + "?clientId=client-1"))
+        server.expect(requestTo(WEBEX_REVOKE_URL + "?clientId=client-1"))
                 .andExpect(method(HttpMethod.DELETE))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer access-1"))
                 .andRespond(withStatus(HttpStatus.NO_CONTENT));
@@ -179,53 +325,26 @@ class HttpIntegrationOAuthGatewayTest {
         server.verify();
     }
 
-    /** 제공자가 폐기에 실패해도 예외를 올리지 않는다. 끊겠다는 요청이 여기서 막히면 안 된다. */
+    /** Slack의 auth.revoke는 GET이고 clientId를 받지 않는다. 토큰만 Authorization 헤더로 간다. */
     @Test
-    void swallowsARevocationFailure() {
-        HttpIntegrationOAuthGateway revoking = new HttpIntegrationOAuthGateway(builder.build(), revocable());
-        server.expect(requestTo(REVOKE_URL + "?clientId=client-1")).andRespond(withServerError());
+    void revokesASlackTokenWithAGetAndNoClientId() {
+        server.expect(requestTo(SLACK_REVOKE_URL))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer xoxp-user-1"))
+                .andRespond(withSuccess("{\"ok\":true,\"revoked\":true}", MediaType.APPLICATION_JSON));
 
-        revoking.revoke("webex", "access-1");
+        gateway.revoke("slack", "xoxp-user-1");
 
         server.verify();
     }
 
-    private static IntegrationProperties revocable() {
-        IntegrationProperties.Provider base = properties().oauth().get("webex");
-        return new IntegrationProperties(
-                null,
-                Duration.ofMinutes(10),
-                Duration.ofMinutes(5),
-                Map.of(
-                        "webex",
-                        new IntegrationProperties.Provider(
-                                base.enabled(),
-                                base.clientId(),
-                                base.clientSecret(),
-                                base.redirectUri(),
-                                base.authorizeUrl(),
-                                base.tokenUrl(),
-                                URI.create(REVOKE_URL),
-                                base.accountUrl(),
-                                base.scopes())));
-    }
+    /** 제공자가 폐기에 실패해도 예외를 올리지 않는다. 끊겠다는 요청이 여기서 막히면 안 된다. */
+    @Test
+    void swallowsARevocationFailure() {
+        server.expect(requestTo(SLACK_REVOKE_URL)).andRespond(withServerError());
 
-    private static IntegrationProperties properties() {
-        return new IntegrationProperties(
-                null,
-                Duration.ofMinutes(10),
-                Duration.ofMinutes(5),
-                Map.of(
-                        "webex",
-                        new IntegrationProperties.Provider(
-                                true,
-                                "client-1",
-                                "secret-1",
-                                URI.create("omnime://integration-callback"),
-                                URI.create("https://webexapis.com/v1/authorize"),
-                                URI.create(TOKEN_URL),
-                                null,
-                                URI.create("https://webexapis.com/v1/people/me"),
-                                List.of("spark:people_read", "spark:messages_read"))));
+        gateway.revoke("slack", "xoxp-user-1");
+
+        server.verify();
     }
 }

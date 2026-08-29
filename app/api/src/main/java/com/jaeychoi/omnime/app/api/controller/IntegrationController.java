@@ -5,6 +5,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +18,8 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,9 +31,12 @@ import com.jaeychoi.omnime.domain.integration.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.IntegrationRoomSelection;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationProviders;
+import com.jaeychoi.omnime.domain.integration.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.StartIntegrationAuthorization;
 import com.jaeychoi.omnime.domain.integration.StartedAuthorization;
 
@@ -51,6 +60,8 @@ public class IntegrationController implements IntegrationApiSpec {
     private final ListIntegrationConnections listIntegrationConnections;
     private final RefreshIntegrationConnection refreshIntegrationConnection;
     private final DisconnectIntegration disconnectIntegration;
+    private final ListIntegrationRooms listIntegrationRooms;
+    private final ReplaceIntegrationRooms replaceIntegrationRooms;
 
     @Override
     @GetMapping("/providers")
@@ -145,6 +156,39 @@ public class IntegrationController implements IntegrationApiSpec {
         return ResponseEntity.noContent().build();
     }
 
+    @Override
+    @GetMapping("/{id}/rooms")
+    public List<IntegrationRoomResponse> rooms(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        return listIntegrationRooms.list(userIdOf(accessToken), id).stream()
+                .map(IntegrationRoomResponse::from)
+                .toList();
+    }
+
+    @Override
+    @PutMapping("/{id}/rooms")
+    public List<IntegrationRoomResponse> replaceRooms(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody RoomSelectionRequest request) {
+        return replaceIntegrationRooms.replace(userIdOf(accessToken), id, request.externalRoomIds()).stream()
+                .map(IntegrationRoomResponse::from)
+                .toList();
+    }
+
+    /**
+     * 고른 방 전체를 담는다. 추가·삭제를 따로 받으면 클라이언트가 순서를 틀렸을 때 서버 상태가 화면과
+     * 어긋난다. 빈 배열은 "아무것도 고르지 않았다"는 뜻이고 그대로 반영된다.
+     */
+    public record RoomSelectionRequest(@NotNull List<@NotBlank String> externalRoomIds) {}
+
+    /** 목록과 선택 상태를 함께 싣는다. 나누면 클라이언트가 두 번 조회하고 그 사이에 어긋난다. */
+    public record IntegrationRoomResponse(String externalRoomId, String name, boolean selected) {
+
+        static IntegrationRoomResponse from(IntegrationRoomSelection room) {
+            return new IntegrationRoomResponse(room.externalId(), room.name(), room.selected());
+        }
+    }
+
     private static UUID userIdOf(Jwt accessToken) {
         try {
             return UUID.fromString(accessToken.getSubject());
@@ -153,9 +197,20 @@ public class IntegrationController implements IntegrationApiSpec {
         }
     }
 
-    /** {@code logoUrl}은 아직 채워지지 않았을 수 있다. 클라이언트는 비어 있으면 자리표시자를 그린다. */
+    /**
+     * {@code logoUrl}은 아직 채워지지 않았을 수 있다. 클라이언트는 비어 있으면 자리표시자를 그린다.
+     *
+     * <p>{@code supportsMultiple}이 참이면 이미 연동이 있어도 하나 더 붙일 수 있다(Slack 워크스페이스).
+     * 앱은 이 값으로 "연동하기"와 "계정 추가"를 다르게 그린다 — 하드코딩하면 제공자가 늘 때마다 앱을
+     * 다시 내야 한다.
+     */
     public record IntegrationProviderResponse(
-            String key, String displayName, String logoUrl, boolean available, int sortOrder) {
+            String key,
+            String displayName,
+            String logoUrl,
+            boolean available,
+            boolean supportsMultiple,
+            int sortOrder) {
 
         static IntegrationProviderResponse from(IntegrationProvider provider) {
             return new IntegrationProviderResponse(
@@ -163,6 +218,7 @@ public class IntegrationController implements IntegrationApiSpec {
                     provider.displayName(),
                     provider.logoUrl() == null ? null : provider.logoUrl().toString(),
                     provider.available(),
+                    provider.supportsMultiple(),
                     provider.sortOrder());
         }
     }
@@ -177,12 +233,16 @@ public class IntegrationController implements IntegrationApiSpec {
     /**
      * 토큰은 절대 실리지 않는다. 앱은 만료 시각과 상태만 알면 되고, 토큰을 내려보내는 순간 서버가
      * 암호화해 보관하는 의미가 없어진다.
+     *
+     * <p>{@code accountLabel}은 같은 제공자를 여러 번 연동했을 때 무엇이 무엇인지 보여줄 이름이다
+     * (Slack 워크스페이스 이름). 주지 않는 제공자는 비어 있고, 그러면 앱이 제공자 이름만 보여준다.
      */
     public record IntegrationConnectionResponse(
             UUID id,
             String providerKey,
             String externalAccountId,
             String email,
+            String accountLabel,
             IntegrationConnectionStatus status,
             Instant accessTokenExpiresAt,
             Instant refreshTokenExpiresAt,
@@ -194,6 +254,7 @@ public class IntegrationController implements IntegrationApiSpec {
                     connection.providerKey(),
                     connection.externalAccountId(),
                     connection.email(),
+                    connection.accountLabel(),
                     connection.status(),
                     connection.accessTokenExpiresAt(),
                     connection.refreshTokenExpiresAt(),

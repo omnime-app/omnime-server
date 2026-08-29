@@ -9,6 +9,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import com.jaeychoi.omnime.app.api.controller.IntegrationController.AuthorizationResponse;
 import com.jaeychoi.omnime.app.api.controller.IntegrationController.IntegrationConnectionResponse;
 import com.jaeychoi.omnime.app.api.controller.IntegrationController.IntegrationProviderResponse;
+import com.jaeychoi.omnime.app.api.controller.IntegrationController.IntegrationRoomResponse;
+import com.jaeychoi.omnime.app.api.controller.IntegrationController.RoomSelectionRequest;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -29,8 +31,9 @@ public interface IntegrationApiSpec {
 
     @Operation(
             summary = "OAuth 인증 시작",
-            description = "서버가 state와 PKCE 검증자를 만들어 저장하고 authorize URL을 조립해 준다."
-                    + " 앱은 이 주소를 ASWebAuthenticationSession으로 연다. client secret은 앱에 내려가지 않는다.")
+            description = "서버가 state를 만들어 저장하고 authorize URL을 조립해 준다."
+                    + " 앱은 이 주소를 ASWebAuthenticationSession으로 연다. client secret은 앱에 내려가지 않는다."
+                    + " supportsMultiple이 참인 제공자는 이미 연동이 있어도 계정을 하나 더 붙일 수 있다.")
     @ApiResponse(responseCode = "200", description = "시작 성공")
     @ApiResponse(responseCode = "404", description = "카탈로그에 없는 provider")
     @ApiResponse(responseCode = "409", description = "아직 연결할 수 없는 provider")
@@ -58,4 +61,27 @@ public interface IntegrationApiSpec {
     @ApiResponse(responseCode = "204", description = "해제 성공")
     @ApiResponse(responseCode = "404", description = "없는 연동")
     ResponseEntity<Void> disconnect(Jwt accessToken, UUID id);
+
+    @Operation(
+            summary = "대화방 목록",
+            description = "연동한 계정이 참여 중인 방을 제공자에게 물어 돌려준다. 목록은 저장하지 않는다 —"
+                    + " 사용자가 방에 들어가고 나가는 것은 제공자 쪽에서 일어나므로 사본은 곧 낡는다."
+                    + " selected에 사용자가 고른 방인지 함께 실어, 클라이언트가 선택 상태를 따로 조회하지 않게 한다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "404", description = "없는 연동")
+    @ApiResponse(responseCode = "409", description = "제공자가 토큰을 거절했다. 다시 연결해야 한다")
+    @ApiResponse(responseCode = "502", description = "제공자가 목록을 주지 못했다. 연동 상태는 그대로다")
+    List<IntegrationRoomResponse> rooms(Jwt accessToken, UUID id);
+
+    @Operation(
+            summary = "대화방 선택 저장",
+            description = "고른 방 전체를 받아 통째로 갈아 끼운다. 추가·삭제를 따로 받으면 클라이언트가 순서를 틀렸을 때"
+                    + " 서버 상태가 화면과 어긋난다. 빈 배열은 아무것도 고르지 않았다는 뜻이다."
+                    + " 이름은 요청이 아니라 제공자 목록에서 가져오고, 제공자가 주지 않은 id는 무시한다."
+                    + " 응답은 저장 결과가 반영된 전체 목록이다.")
+    @ApiResponse(responseCode = "200", description = "저장 성공")
+    @ApiResponse(responseCode = "404", description = "없는 연동")
+    @ApiResponse(responseCode = "409", description = "제공자가 토큰을 거절했다. 다시 연결해야 한다")
+    @ApiResponse(responseCode = "502", description = "제공자가 목록을 주지 못했다. 연동 상태는 그대로다")
+    List<IntegrationRoomResponse> replaceRooms(Jwt accessToken, UUID id, RoomSelectionRequest request);
 }

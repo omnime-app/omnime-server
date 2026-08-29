@@ -28,9 +28,13 @@ import com.jaeychoi.omnime.domain.integration.IntegrationAccountLookup;
 import com.jaeychoi.omnime.domain.integration.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.IntegrationProviderRepository;
+import com.jaeychoi.omnime.domain.integration.IntegrationRoomLookup;
+import com.jaeychoi.omnime.domain.integration.IntegrationRoomRepository;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationProviders;
+import com.jaeychoi.omnime.domain.integration.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.StartIntegrationAuthorization;
 import com.jaeychoi.omnime.domain.interpretation.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.AiGateway;
@@ -369,5 +373,21 @@ public class DomainConfig {
     DisconnectIntegration disconnectIntegration(
             IntegrationConnectionRepository connections, IntegrationOAuthGateway oauth) {
         return new DisconnectIntegration(connections, oauth);
+    }
+
+    @Bean
+    ListIntegrationRooms listIntegrationRooms(
+            IntegrationConnectionRepository connections,
+            IntegrationRoomRepository rooms,
+            IntegrationRoomLookup roomLookup,
+            RefreshIntegrationConnection refresh) {
+        return new ListIntegrationRooms(connections, rooms, roomLookup, refresh);
+    }
+
+    /** 선택 저장은 목록 조회 위에 선다. 이름과 소유권 확인이 두 곳에서 어긋나면 안 된다. */
+    @Bean
+    ReplaceIntegrationRooms replaceIntegrationRooms(
+            ListIntegrationRooms listIntegrationRooms, IntegrationRoomRepository rooms) {
+        return new ReplaceIntegrationRooms(listIntegrationRooms, rooms);
     }
 }
