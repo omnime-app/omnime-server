@@ -7,6 +7,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.jaeychoi.omnime.support.common.UuidV7;
+
 @Entity
 @Table(name = "schedule_reminders")
 class ScheduleReminderEntity {
@@ -23,7 +25,7 @@ class ScheduleReminderEntity {
     protected ScheduleReminderEntity() {}
 
     ScheduleReminderEntity(UUID scheduleId, int minutesBefore) {
-        this.id = UUID.randomUUID();
+        this.id = UuidV7.generate();
         this.scheduleId = scheduleId;
         this.minutesBefore = minutesBefore;
     }

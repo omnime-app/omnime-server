@@ -6,8 +6,13 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.support.common.UuidV7;
+
 /**
  * 확정된 일정. AI가 해석한 제안({@code ScheduleDraft})과는 별도 타입이다.
+ *
+ * <p>id는 UUIDv7이다. 값 자체가 생성 시각순으로 정렬되어 인덱스 삽입이 한쪽 끝에 모인다. 다만 그
+ * 순서는 <b>생성 시각</b>이지 일정 시각이 아니므로, 목록 정렬에는 여전히 {@code startAt}을 쓴다.
  *
  * <p>반복 일정 컬럼({@code recurrenceRule}, {@code recurrenceEndAt})은 이 모듈이 아직 읽거나 쓰지 않는다.
  * 스키마에만 자리를 만들어 뒀다.
@@ -36,7 +41,7 @@ public record Schedule(
         ZoneId zoneId = parseTimezone(input.timezone());
         validateTimeRange(input.allDay(), input.startAt(), input.endAt());
         return new Schedule(
-                UUID.randomUUID(),
+                UuidV7.generate(),
                 userId,
                 input.title(),
                 input.description(),
