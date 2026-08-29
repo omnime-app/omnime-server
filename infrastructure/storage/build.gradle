@@ -3,5 +3,13 @@ plugins { id 'java-library' }
 dependencies {
     implementation project(':domain:asset')
     implementation project(':support:common')
-    compileOnly 'org.springframework:spring-context'
+
+    implementation 'org.springframework.boot:spring-boot-starter'
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    implementation platform('software.amazon.awssdk:bom:2.31.78')
+    implementation 'software.amazon.awssdk:s3'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core'
 }

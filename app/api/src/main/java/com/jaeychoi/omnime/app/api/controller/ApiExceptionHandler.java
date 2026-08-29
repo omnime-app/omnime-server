@@ -10,6 +10,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
+import com.jaeychoi.omnime.domain.asset.AssetSizeLimitExceededException;
+import com.jaeychoi.omnime.domain.asset.UnsupportedAssetMimeTypeException;
 import com.jaeychoi.omnime.domain.category.BuiltInCategoryCannotBeDeletedException;
 import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
 import com.jaeychoi.omnime.domain.category.CategoryNameAlreadyExistsException;
@@ -151,6 +154,17 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(RequiredConsentsNotAgreedException.class)
     ResponseEntity<ErrorResponse> handleRequiredConsentsNotAgreed(RequiredConsentsNotAgreedException e) {
+        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
+    }
+
+    /** 다른 사용자의 asset에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
+    @ExceptionHandler(AssetNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleAssetNotFound(AssetNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
+    }
+
+    @ExceptionHandler({UnsupportedAssetMimeTypeException.class, AssetSizeLimitExceededException.class})
+    ResponseEntity<ErrorResponse> handleInvalidAssetUploadRequest(RuntimeException e) {
         return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
     }
 

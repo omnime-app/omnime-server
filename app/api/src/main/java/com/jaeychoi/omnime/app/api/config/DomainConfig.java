@@ -1,10 +1,16 @@
 package com.jaeychoi.omnime.app.api.config;
 
 import java.time.Clock;
+import java.time.Duration;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.jaeychoi.omnime.domain.asset.AssetRepository;
+import com.jaeychoi.omnime.domain.asset.AssetStorage;
+import com.jaeychoi.omnime.domain.asset.CompleteAssetUpload;
+import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
 import com.jaeychoi.omnime.domain.category.ListCategories;
@@ -215,5 +221,18 @@ public class DomainConfig {
     @Bean
     GetConsents getConsents(UserRepository users, UserConsentRepository userConsents) {
         return new GetConsents(users, userConsents);
+    }
+
+    @Bean
+    RequestAssetUpload requestAssetUpload(
+            AssetRepository assets,
+            AssetStorage assetStorage,
+            @Value("${storage.upload-url-ttl}") Duration uploadUrlTtl) {
+        return new RequestAssetUpload(assets, assetStorage, uploadUrlTtl);
+    }
+
+    @Bean
+    CompleteAssetUpload completeAssetUpload(AssetRepository assets, AssetStorage assetStorage) {
+        return new CompleteAssetUpload(assets, assetStorage);
     }
 }

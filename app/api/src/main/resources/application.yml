@@ -7,6 +7,7 @@ spring:
       - classpath:config/application-jpa.yml
       - classpath:config/application-management.yml
       - classpath:config/application-ai.yml
+      - classpath:config/application-storage.yml
       - classpath:config/application-security.yml
       - classpath:config/application-social.yml
       - classpath:config/application-redis.yml

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.asset.AssetRepository;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
@@ -80,5 +81,10 @@ public class PersistenceConfiguration {
             PlatformTransactionManager transactionManager) {
         return new JpaAutomationSettingsRepository(
                 automationSettings, sourceOverrides, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    AssetRepository assetRepository(AssetJpaRepository assets) {
+        return new JpaAssetRepository(assets);
     }
 }

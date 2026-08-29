@@ -1,0 +1,7 @@
+storage:
+  bucket: ${STORAGE_BUCKET:omnime-assets}
+  region: ${STORAGE_REGION:ap-northeast-2}
+  # 비워 두면 서명은 여전히 계산되지만(오프라인) 실제 업로드는 S3에서 거부된다. 운영에서는 반드시 설정한다.
+  access-key: ${STORAGE_ACCESS_KEY:}
+  secret-key: ${STORAGE_SECRET_KEY:}
+  upload-url-ttl: ${STORAGE_UPLOAD_URL_TTL:10m}
