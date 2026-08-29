@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.domain.schedule.InvalidTimezoneException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRangeTooLargeException;
+import com.jaeychoi.omnime.domain.user.InvalidMinimumConfidenceException;
 import com.jaeychoi.omnime.domain.user.InvalidRefreshTokenException;
 import com.jaeychoi.omnime.domain.user.InvalidSignupTokenException;
 import com.jaeychoi.omnime.domain.user.InvalidSocialIdTokenException;
@@ -83,6 +84,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(UserNotFoundException.class)
     ResponseEntity<ErrorResponse> handleUserNotFound(UserNotFoundException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
+    }
+
+    @ExceptionHandler(InvalidMinimumConfidenceException.class)
+    ResponseEntity<ErrorResponse> handleInvalidMinimumConfidence(InvalidMinimumConfidenceException e) {
+        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
     }
 
     @ExceptionHandler(PolicyNotFoundException.class)

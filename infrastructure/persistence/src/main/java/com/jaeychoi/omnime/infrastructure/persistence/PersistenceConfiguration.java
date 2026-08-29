@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
+import com.jaeychoi.omnime.domain.user.AutomationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.NotificationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.UserConsentRepository;
 import com.jaeychoi.omnime.domain.user.UserRepository;
@@ -70,5 +71,14 @@ public class PersistenceConfiguration {
     @Bean
     UserConsentRepository userConsentRepository(UserConsentJpaRepository userConsents) {
         return new JpaUserConsentRepository(userConsents);
+    }
+
+    @Bean
+    AutomationSettingsRepository automationSettingsRepository(
+            AutomationSettingsJpaRepository automationSettings,
+            AutomationSourceOverrideJpaRepository sourceOverrides,
+            PlatformTransactionManager transactionManager) {
+        return new JpaAutomationSettingsRepository(
+                automationSettings, sourceOverrides, new TransactionTemplate(transactionManager));
     }
 }

@@ -28,7 +28,9 @@ import com.jaeychoi.omnime.domain.schedule.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.ListSchedulesInRange;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.UpdateSchedule;
+import com.jaeychoi.omnime.domain.user.AutomationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.ChangeNickname;
+import com.jaeychoi.omnime.domain.user.GetAutomationSettings;
 import com.jaeychoi.omnime.domain.user.GetConsents;
 import com.jaeychoi.omnime.domain.user.GetNotificationSettings;
 import com.jaeychoi.omnime.domain.user.GetUserProfile;
@@ -43,6 +45,7 @@ import com.jaeychoi.omnime.domain.user.SignupTokenService;
 import com.jaeychoi.omnime.domain.user.SocialIdTokenVerifier;
 import com.jaeychoi.omnime.domain.user.TokenIssuer;
 import com.jaeychoi.omnime.domain.user.TokenPairIssuer;
+import com.jaeychoi.omnime.domain.user.UpdateAutomationSettings;
 import com.jaeychoi.omnime.domain.user.UpdateNotificationSettings;
 import com.jaeychoi.omnime.domain.user.UserConsentRepository;
 import com.jaeychoi.omnime.domain.user.UserProvisioner;
@@ -142,6 +145,17 @@ public class DomainConfig {
     UpdateNotificationSettings updateNotificationSettings(
             UserRepository users, NotificationSettingsRepository notificationSettings) {
         return new UpdateNotificationSettings(users, notificationSettings, Clock.systemUTC());
+    }
+
+    @Bean
+    GetAutomationSettings getAutomationSettings(UserRepository users, AutomationSettingsRepository automationSettings) {
+        return new GetAutomationSettings(users, automationSettings);
+    }
+
+    @Bean
+    UpdateAutomationSettings updateAutomationSettings(
+            UserRepository users, AutomationSettingsRepository automationSettings) {
+        return new UpdateAutomationSettings(users, automationSettings);
     }
 
     @Bean
