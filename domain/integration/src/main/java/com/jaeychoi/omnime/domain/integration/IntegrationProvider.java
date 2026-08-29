@@ -18,10 +18,4 @@ import java.net.URI;
  * 앱에 하드코딩하면 제공자가 늘 때마다 앱을 다시 내야 하므로 카탈로그가 들고 있는다.
  */
 public record IntegrationProvider(
-        String key,
-        String displayName,
-        URI logoUrl,
-        boolean available,
-        boolean supportsMultiple,
-        String consentNotice,
-        int sortOrder) {}
+        String key, String displayName, URI logoUrl, boolean available, String consentNotice, int sortOrder) {}

@@ -108,20 +108,6 @@ class IntegrationPersistenceTest {
     }
 
     /**
-     * 다중 연결 가능 여부는 제공자의 성질이지 앱의 지식이 아니다. Slack 토큰은 워크스페이스 하나에만
-     * 통해서 여러 번 연동해야 하고, Webex는 계정이 하나뿐이다.
-     */
-    @Test
-    void seedsOnlySlackAsConnectableMoreThanOnce() {
-        assertThat(providers.findAll())
-                .extracting(IntegrationProvider::key, IntegrationProvider::supportsMultiple)
-                .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple("webex", false),
-                        org.assertj.core.groups.Tuple.tuple("slack", true),
-                        org.assertj.core.groups.Tuple.tuple("discord", false));
-    }
-
-    /**
      * Slack 토큰은 워크스페이스 하나에만 통한다. (user_id, provider_key)만 유니크면 두 번째
      * 워크스페이스가 첫 번째를 덮어쓰고, 앞의 워크스페이스는 읽을 방법이 사라진다.
      */

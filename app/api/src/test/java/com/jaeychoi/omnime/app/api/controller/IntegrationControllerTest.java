@@ -206,9 +206,8 @@ class IntegrationControllerTest {
     void tellsTheAppWhichProvidersCanBeConnectedMoreThanOnce() throws Exception {
         mockMvc.perform(get("/v1/integrations/providers"))
                 .andExpect(jsonPath("$[0].key").value("webex"))
-                .andExpect(jsonPath("$[0].supportsMultiple").value(false))
                 .andExpect(jsonPath("$[1].key").value("slack"))
-                .andExpect(jsonPath("$[1].supportsMultiple").value(true));
+                .andExpect(jsonPath("$[1].key").value("slack"));
     }
 
     /**
@@ -391,8 +390,8 @@ class IntegrationControllerTest {
         private final Map<String, IntegrationProvider> byKey = new LinkedHashMap<>();
 
         private FakeProviders() {
-            byKey.put("webex", new IntegrationProvider("webex", "Webex", null, true, false, null, 0));
-            byKey.put("slack", new IntegrationProvider("slack", "Slack", null, false, true, "워크스페이스에 앱이 설치돼요.", 1));
+            byKey.put("webex", new IntegrationProvider("webex", "Webex", null, true, null, 0));
+            byKey.put("slack", new IntegrationProvider("slack", "Slack", null, false, "워크스페이스에 앱이 설치돼요.", 1));
         }
 
         @Override

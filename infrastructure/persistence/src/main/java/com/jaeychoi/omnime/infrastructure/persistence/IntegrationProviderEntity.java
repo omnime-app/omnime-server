@@ -26,9 +26,6 @@ class IntegrationProviderEntity {
     @Column(nullable = false)
     private boolean available;
 
-    @Column(name = "supports_multiple", nullable = false)
-    private boolean supportsMultiple;
-
     @Column(name = "consent_notice")
     private String consentNotice;
 
@@ -43,7 +40,6 @@ class IntegrationProviderEntity {
                 displayName,
                 logoUrl == null ? null : URI.create(logoUrl),
                 available,
-                supportsMultiple,
                 consentNotice,
                 sortOrder);
     }

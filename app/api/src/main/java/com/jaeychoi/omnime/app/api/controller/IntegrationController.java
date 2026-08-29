@@ -213,18 +213,11 @@ public class IntegrationController implements IntegrationApiSpec {
     /**
      * {@code logoUrl}은 아직 채워지지 않았을 수 있다. 클라이언트는 비어 있으면 자리표시자를 그린다.
      *
-     * <p>{@code supportsMultiple}이 참이면 이미 연동이 있어도 하나 더 붙일 수 있다(Slack 워크스페이스).
      * 앱은 이 값으로 "연동하기"와 "계정 추가"를 다르게 그린다 — 하드코딩하면 제공자가 늘 때마다 앱을
      * 다시 내야 한다.
      */
     public record IntegrationProviderResponse(
-            String key,
-            String displayName,
-            String logoUrl,
-            boolean available,
-            boolean supportsMultiple,
-            String consentNotice,
-            int sortOrder) {
+            String key, String displayName, String logoUrl, boolean available, String consentNotice, int sortOrder) {
 
         static IntegrationProviderResponse from(IntegrationProvider provider) {
             return new IntegrationProviderResponse(
@@ -232,7 +225,6 @@ public class IntegrationController implements IntegrationApiSpec {
                     provider.displayName(),
                     provider.logoUrl() == null ? null : provider.logoUrl().toString(),
                     provider.available(),
-                    provider.supportsMultiple(),
                     provider.consentNotice(),
                     provider.sortOrder());
         }

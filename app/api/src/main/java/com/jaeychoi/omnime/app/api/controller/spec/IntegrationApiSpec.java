@@ -32,8 +32,7 @@ public interface IntegrationApiSpec {
     @Operation(
             summary = "OAuth 인증 시작",
             description = "서버가 state를 만들어 저장하고 authorize URL을 조립해 준다."
-                    + " 앱은 이 주소를 ASWebAuthenticationSession으로 연다. client secret은 앱에 내려가지 않는다."
-                    + " supportsMultiple이 참인 제공자는 이미 연동이 있어도 계정을 하나 더 붙일 수 있다.")
+                    + " 앱은 이 주소를 ASWebAuthenticationSession으로 연다. client secret은 앱에 내려가지 않는다.")
     @ApiResponse(responseCode = "200", description = "시작 성공")
     @ApiResponse(responseCode = "404", description = "카탈로그에 없는 provider")
     @ApiResponse(responseCode = "409", description = "아직 연결할 수 없는 provider")
