@@ -12,6 +12,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.InvalidReminderOffsetException;
+import com.jaeychoi.omnime.domain.schedule.InvalidScheduleCursorException;
+import com.jaeychoi.omnime.domain.schedule.InvalidScheduleTimeRangeException;
+import com.jaeychoi.omnime.domain.schedule.InvalidTimezoneException;
+import com.jaeychoi.omnime.domain.schedule.ScheduleEndAtRequiredException;
+import com.jaeychoi.omnime.domain.schedule.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.user.InvalidRefreshTokenException;
 import com.jaeychoi.omnime.domain.user.InvalidSignupTokenException;
 import com.jaeychoi.omnime.domain.user.InvalidSocialIdTokenException;
@@ -84,6 +90,23 @@ public class ApiExceptionHandler {
     @ExceptionHandler(NoticeNotFoundException.class)
     ResponseEntity<ErrorResponse> handleNoticeNotFound(NoticeNotFoundException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
+    }
+
+    /** 다른 사용자의 일정에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
+    @ExceptionHandler(ScheduleNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleScheduleNotFound(ScheduleNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
+    }
+
+    @ExceptionHandler({
+        ScheduleEndAtRequiredException.class,
+        InvalidScheduleTimeRangeException.class,
+        InvalidReminderOffsetException.class,
+        InvalidTimezoneException.class,
+        InvalidScheduleCursorException.class
+    })
+    ResponseEntity<ErrorResponse> handleInvalidSchedule(RuntimeException e) {
+        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
     }
 
     public record ErrorResponse(Instant timestamp, int status, String error, String message) {

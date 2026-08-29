@@ -15,6 +15,12 @@ import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.ListPolicyVersions;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
+import com.jaeychoi.omnime.domain.schedule.CreateSchedule;
+import com.jaeychoi.omnime.domain.schedule.DeleteSchedule;
+import com.jaeychoi.omnime.domain.schedule.GetSchedule;
+import com.jaeychoi.omnime.domain.schedule.ListSchedules;
+import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.UpdateSchedule;
 import com.jaeychoi.omnime.domain.user.ChangeNickname;
 import com.jaeychoi.omnime.domain.user.GetNotificationSettings;
 import com.jaeychoi.omnime.domain.user.GetUserProfile;
@@ -118,5 +124,30 @@ public class DomainConfig {
     UpdateNotificationSettings updateNotificationSettings(
             UserRepository users, NotificationSettingsRepository notificationSettings) {
         return new UpdateNotificationSettings(users, notificationSettings, Clock.systemUTC());
+    }
+
+    @Bean
+    CreateSchedule createSchedule(ScheduleRepository schedules) {
+        return new CreateSchedule(schedules);
+    }
+
+    @Bean
+    GetSchedule getSchedule(ScheduleRepository schedules) {
+        return new GetSchedule(schedules);
+    }
+
+    @Bean
+    ListSchedules listSchedules(ScheduleRepository schedules) {
+        return new ListSchedules(schedules, Clock.systemUTC());
+    }
+
+    @Bean
+    UpdateSchedule updateSchedule(ScheduleRepository schedules) {
+        return new UpdateSchedule(schedules);
+    }
+
+    @Bean
+    DeleteSchedule deleteSchedule(ScheduleRepository schedules) {
+        return new DeleteSchedule(schedules);
     }
 }

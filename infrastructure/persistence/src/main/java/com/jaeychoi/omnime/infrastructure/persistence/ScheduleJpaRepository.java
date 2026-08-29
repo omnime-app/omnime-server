@@ -1,0 +1,38 @@
+package com.jaeychoi.omnime.infrastructure.persistence;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
+
+    Optional<ScheduleEntity> findByIdAndUserId(UUID id, UUID userId);
+
+    @Query(
+            """
+            SELECT s FROM ScheduleEntity s
+            WHERE s.userId = :userId AND s.startAt >= :from
+            ORDER BY s.startAt ASC, s.id ASC
+            """)
+    List<ScheduleEntity> findFromStart(
+            @Param("userId") UUID userId, @Param("from") OffsetDateTime from, Pageable pageable);
+
+    @Query(
+            """
+            SELECT s FROM ScheduleEntity s
+            WHERE s.userId = :userId
+              AND (s.startAt > :cursorStartAt OR (s.startAt = :cursorStartAt AND s.id > :cursorId))
+            ORDER BY s.startAt ASC, s.id ASC
+            """)
+    List<ScheduleEntity> findAfterCursor(
+            @Param("userId") UUID userId,
+            @Param("cursorStartAt") OffsetDateTime cursorStartAt,
+            @Param("cursorId") UUID cursorId,
+            Pageable pageable);
+}

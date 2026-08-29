@@ -1,0 +1,218 @@
+package com.jaeychoi.omnime.app.api.controller;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.jaeychoi.omnime.domain.schedule.CreateSchedule;
+import com.jaeychoi.omnime.domain.schedule.CursorPage;
+import com.jaeychoi.omnime.domain.schedule.DeleteSchedule;
+import com.jaeychoi.omnime.domain.schedule.GetSchedule;
+import com.jaeychoi.omnime.domain.schedule.ListSchedules;
+import com.jaeychoi.omnime.domain.schedule.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.Schedule;
+import com.jaeychoi.omnime.domain.schedule.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.UpdateSchedule;
+
+@Validated
+@RestController
+@RequestMapping("/v1/schedules")
+public class ScheduleController {
+
+    private static final int MAX_LIMIT = 100;
+
+    private final CreateSchedule createSchedule;
+    private final GetSchedule getSchedule;
+    private final ListSchedules listSchedules;
+    private final UpdateSchedule updateSchedule;
+    private final DeleteSchedule deleteSchedule;
+
+    public ScheduleController(
+            CreateSchedule createSchedule,
+            GetSchedule getSchedule,
+            ListSchedules listSchedules,
+            UpdateSchedule updateSchedule,
+            DeleteSchedule deleteSchedule) {
+        this.createSchedule = createSchedule;
+        this.getSchedule = getSchedule;
+        this.listSchedules = listSchedules;
+        this.updateSchedule = updateSchedule;
+        this.deleteSchedule = deleteSchedule;
+    }
+
+    @PostMapping
+    public ResponseEntity<ScheduleResponse> create(
+            @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CreateScheduleRequest request) {
+        Schedule schedule = createSchedule.create(userIdOf(accessToken), request.toNewSchedule());
+        return ResponseEntity.status(HttpStatus.CREATED).body(ScheduleResponse.from(schedule));
+    }
+
+    /** 정렬은 {@code startAt ASC, id ASC}로 고정이다. {@code cursor}가 있으면 {@code from}은 무시한다. */
+    @GetMapping
+    public ScheduleCursorPageResponse list(
+            @AuthenticationPrincipal Jwt accessToken,
+            @RequestParam(required = false) OffsetDateTime from,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_LIMIT) int limit) {
+        CursorPage<Schedule> page = listSchedules.list(userIdOf(accessToken), from, cursor, limit);
+        return ScheduleCursorPageResponse.from(page);
+    }
+
+    @GetMapping("/{id}")
+    public ScheduleResponse detail(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        return ScheduleResponse.from(getSchedule.byIdForUser(userIdOf(accessToken), id));
+    }
+
+    @PatchMapping("/{id}")
+    public ScheduleResponse update(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateScheduleRequest request) {
+        Schedule schedule = updateSchedule.update(userIdOf(accessToken), id, request.toScheduleUpdate());
+        return ScheduleResponse.from(schedule);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        deleteSchedule.delete(userIdOf(accessToken), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다.
+     *
+     * <p>{@code aud=access} 검사를 통과했으므로 여기 오는 토큰은 우리가 발급한 액세스 토큰뿐이지만,
+     * 형식이 어긋나면 500이 아니라 인증 실패로 다룬다({@code MeController} 참고).
+     */
+    private static UUID userIdOf(Jwt accessToken) {
+        try {
+            return UUID.fromString(accessToken.getSubject());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Access token subject is not a user id", e);
+        }
+    }
+
+    public record CreateScheduleRequest(
+            @NotBlank @Size(max = 255) String title,
+            String description,
+            @NotNull OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            @NotBlank String timezone,
+            @Size(max = 255) String location,
+            @Size(max = 16) String color,
+            List<Integer> reminderMinutesBeforeList) {
+
+        NewSchedule toNewSchedule() {
+            return new NewSchedule(
+                    title, description, startAt, endAt, allDay, timezone, location, color, reminderMinutesBeforeList);
+        }
+    }
+
+    public record UpdateScheduleRequest(
+            @Size(max = 255) String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            String timezone,
+            @Size(max = 255) String location,
+            @Size(max = 16) String color,
+            List<Integer> reminderMinutesBeforeList) {
+
+        ScheduleUpdate toScheduleUpdate() {
+            return new ScheduleUpdate(
+                    title, description, startAt, endAt, allDay, timezone, location, color, reminderMinutesBeforeList);
+        }
+    }
+
+    public record ScheduleResponse(
+            UUID id,
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            String timezone,
+            String location,
+            String color,
+            String source,
+            UUID interpretationId,
+            String status,
+            List<Integer> reminderMinutesBeforeList) {
+
+        static ScheduleResponse from(Schedule schedule) {
+            return new ScheduleResponse(
+                    schedule.id(),
+                    schedule.title(),
+                    schedule.description(),
+                    schedule.startAt(),
+                    schedule.endAt(),
+                    schedule.allDay(),
+                    schedule.timezone().getId(),
+                    schedule.location(),
+                    schedule.color(),
+                    schedule.source().name(),
+                    schedule.interpretationId(),
+                    schedule.status().name(),
+                    schedule.reminderMinutesBeforeList());
+        }
+    }
+
+    /** 목록 항목은 상세보다 가볍다. 본문 성격의 필드({@code description}, 알림 목록)는 담지 않는다. */
+    public record ScheduleSummaryResponse(
+            UUID id,
+            String title,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            String location,
+            String color,
+            String status) {
+
+        static ScheduleSummaryResponse from(Schedule schedule) {
+            return new ScheduleSummaryResponse(
+                    schedule.id(),
+                    schedule.title(),
+                    schedule.startAt(),
+                    schedule.endAt(),
+                    schedule.allDay(),
+                    schedule.location(),
+                    schedule.color(),
+                    schedule.status().name());
+        }
+    }
+
+    public record ScheduleCursorPageResponse(
+            List<ScheduleSummaryResponse> content, String nextCursor, boolean hasNext) {
+
+        static ScheduleCursorPageResponse from(CursorPage<Schedule> page) {
+            return new ScheduleCursorPageResponse(
+                    page.content().stream().map(ScheduleSummaryResponse::from).toList(),
+                    page.nextCursor(),
+                    page.hasNext());
+        }
+    }
+}

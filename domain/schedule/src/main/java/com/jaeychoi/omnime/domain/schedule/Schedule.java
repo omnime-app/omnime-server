@@ -1,8 +1,17 @@
 package com.jaeychoi.omnime.domain.schedule;
 
+import java.time.DateTimeException;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
 
+/**
+ * 확정된 일정. AI가 해석한 제안({@code ScheduleDraft})과는 별도 타입이다.
+ *
+ * <p>반복 일정 컬럼({@code recurrenceRule}, {@code recurrenceEndAt})은 이 모듈이 아직 읽거나 쓰지 않는다.
+ * 스키마에만 자리를 만들어 뒀다.
+ */
 public record Schedule(
         UUID id,
         UUID userId,
@@ -10,11 +19,99 @@ public record Schedule(
         String description,
         OffsetDateTime startAt,
         OffsetDateTime endAt,
-        String timezone,
+        boolean allDay,
+        ZoneId timezone,
         String location,
-        ScheduleStatus status) {
-    public static Schedule create(UUID userId, String title, OffsetDateTime startAt, String timezone) {
+        String color,
+        ScheduleSource source,
+        UUID interpretationId,
+        ScheduleStatus status,
+        List<Integer> reminderMinutesBeforeList) {
+
+    public Schedule {
+        reminderMinutesBeforeList = normalizeReminders(reminderMinutesBeforeList);
+    }
+
+    public static Schedule create(UUID userId, NewSchedule input) {
+        ZoneId zoneId = parseTimezone(input.timezone());
+        validateTimeRange(input.allDay(), input.startAt(), input.endAt());
         return new Schedule(
-                UUID.randomUUID(), userId, title, null, startAt, null, timezone, null, ScheduleStatus.ACTIVE);
+                UUID.randomUUID(),
+                userId,
+                input.title(),
+                input.description(),
+                input.startAt(),
+                input.endAt(),
+                input.allDay(),
+                zoneId,
+                input.location(),
+                input.color(),
+                ScheduleSource.MANUAL,
+                null,
+                ScheduleStatus.ACTIVE,
+                input.reminderMinutesBeforeList());
+    }
+
+    /** 준 필드만 바꾼 새 일정을 만든다. {@code source}/{@code interpretationId}/{@code status}는 이 CRUD 범위 밖이라 바뀌지 않는다. */
+    public Schedule applying(ScheduleUpdate update) {
+        String newTitle = update.title() != null ? update.title() : title;
+        String newDescription = update.description() != null ? update.description() : description;
+        OffsetDateTime newStartAt = update.startAt() != null ? update.startAt() : startAt;
+        OffsetDateTime newEndAt = update.endAt() != null ? update.endAt() : endAt;
+        boolean newAllDay = update.allDay() != null ? update.allDay() : allDay;
+        ZoneId newTimezone = update.timezone() != null ? parseTimezone(update.timezone()) : timezone;
+        String newLocation = update.location() != null ? update.location() : location;
+        String newColor = update.color() != null ? update.color() : color;
+        List<Integer> newReminders = update.reminderMinutesBeforeList() != null
+                ? update.reminderMinutesBeforeList()
+                : reminderMinutesBeforeList;
+
+        validateTimeRange(newAllDay, newStartAt, newEndAt);
+
+        return new Schedule(
+                id,
+                userId,
+                newTitle,
+                newDescription,
+                newStartAt,
+                newEndAt,
+                newAllDay,
+                newTimezone,
+                newLocation,
+                newColor,
+                source,
+                interpretationId,
+                status,
+                newReminders);
+    }
+
+    private static void validateTimeRange(boolean allDay, OffsetDateTime startAt, OffsetDateTime endAt) {
+        if (allDay) {
+            return;
+        }
+        if (endAt == null) {
+            throw new ScheduleEndAtRequiredException();
+        }
+        if (!endAt.isAfter(startAt)) {
+            throw new InvalidScheduleTimeRangeException();
+        }
+    }
+
+    private static ZoneId parseTimezone(String timezone) {
+        try {
+            return ZoneId.of(timezone);
+        } catch (DateTimeException e) {
+            throw new InvalidTimezoneException(timezone, e);
+        }
+    }
+
+    /** 중복 오프셋은 제거하고, 음수 오프셋은 거부한다. */
+    private static List<Integer> normalizeReminders(List<Integer> reminderMinutesBeforeList) {
+        for (Integer minutesBefore : reminderMinutesBeforeList) {
+            if (minutesBefore == null || minutesBefore < 0) {
+                throw new InvalidReminderOffsetException(minutesBefore);
+            }
+        }
+        return reminderMinutesBeforeList.stream().distinct().toList();
     }
 }
