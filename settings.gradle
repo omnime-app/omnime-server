@@ -23,6 +23,7 @@ include(
         'domain:policy',
         'domain:notice',
         'domain:inquiry',
+        'domain:category',
         'infrastructure:persistence',
         'infrastructure:ai',
         'infrastructure:redis',
