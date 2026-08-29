@@ -28,8 +28,10 @@ public record Schedule(
         ZoneId timezone,
         String location,
         String color,
+        UUID categoryId,
         ScheduleSource source,
         UUID interpretationId,
+        ScheduleOrigin origin,
         ScheduleStatus status,
         List<Integer> reminderMinutesBeforeList) {
 
@@ -51,13 +53,21 @@ public record Schedule(
                 zoneId,
                 input.location(),
                 input.color(),
+                input.categoryId(),
                 ScheduleSource.MANUAL,
                 null,
+                ScheduleOrigin.none(),
                 ScheduleStatus.ACTIVE,
                 input.reminderMinutesBeforeList());
     }
 
-    /** 준 필드만 바꾼 새 일정을 만든다. {@code source}/{@code interpretationId}/{@code status}는 이 CRUD 범위 밖이라 바뀌지 않는다. */
+    /**
+     * 준 필드만 바꾼 새 일정을 만든다. {@code source}/{@code interpretationId}/{@code origin}/
+     * {@code status}는 이 CRUD 범위 밖이라 바뀌지 않는다.
+     *
+     * <p>{@code categoryId}는 예외다. {@code null}을 "그대로 두기"로 해석하면 무카테고리로 되돌릴
+     * 방법이 없으므로, {@link ScheduleUpdate#clearCategory()}로 명시적으로 비운다.
+     */
     public Schedule applying(ScheduleUpdate update) {
         String newTitle = update.title() != null ? update.title() : title;
         String newDescription = update.description() != null ? update.description() : description;
@@ -67,6 +77,7 @@ public record Schedule(
         ZoneId newTimezone = update.timezone() != null ? parseTimezone(update.timezone()) : timezone;
         String newLocation = update.location() != null ? update.location() : location;
         String newColor = update.color() != null ? update.color() : color;
+        UUID newCategoryId = resolveCategoryId(update);
         List<Integer> newReminders = update.reminderMinutesBeforeList() != null
                 ? update.reminderMinutesBeforeList()
                 : reminderMinutesBeforeList;
@@ -84,10 +95,19 @@ public record Schedule(
                 newTimezone,
                 newLocation,
                 newColor,
+                newCategoryId,
                 source,
                 interpretationId,
+                origin,
                 status,
                 newReminders);
+    }
+
+    private UUID resolveCategoryId(ScheduleUpdate update) {
+        if (update.clearCategory()) {
+            return null;
+        }
+        return update.categoryId() != null ? update.categoryId() : categoryId;
     }
 
     private static void validateTimeRange(boolean allDay, OffsetDateTime startAt, OffsetDateTime endAt) {

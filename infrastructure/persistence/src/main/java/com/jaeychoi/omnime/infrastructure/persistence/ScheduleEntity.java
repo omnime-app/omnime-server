@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.jaeychoi.omnime.domain.schedule.Schedule;
+import com.jaeychoi.omnime.domain.schedule.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.ScheduleStatus;
 
@@ -52,8 +53,20 @@ class ScheduleEntity {
     @Column(nullable = false)
     private String source;
 
+    @Column(name = "category_id")
+    private UUID categoryId;
+
     @Column(name = "interpretation_id")
     private UUID interpretationId;
+
+    @Column(name = "source_platform")
+    private String sourcePlatform;
+
+    @Column(name = "source_channel_name")
+    private String sourceChannelName;
+
+    @Column(name = "source_external_message_id")
+    private String sourceExternalMessageId;
 
     @Column(nullable = false)
     private String status;
@@ -71,8 +84,12 @@ class ScheduleEntity {
             String timezone,
             String location,
             String color,
+            UUID categoryId,
             String source,
             UUID interpretationId,
+            String sourcePlatform,
+            String sourceChannelName,
+            String sourceExternalMessageId,
             String status) {
         this.id = id;
         this.userId = userId;
@@ -84,8 +101,12 @@ class ScheduleEntity {
         this.timezone = timezone;
         this.location = location;
         this.color = color;
+        this.categoryId = categoryId;
         this.source = source;
         this.interpretationId = interpretationId;
+        this.sourcePlatform = sourcePlatform;
+        this.sourceChannelName = sourceChannelName;
+        this.sourceExternalMessageId = sourceExternalMessageId;
         this.status = status;
     }
 
@@ -101,8 +122,12 @@ class ScheduleEntity {
                 schedule.timezone().getId(),
                 schedule.location(),
                 schedule.color(),
+                schedule.categoryId(),
                 schedule.source().name(),
                 schedule.interpretationId(),
+                schedule.origin().platform(),
+                schedule.origin().channelName(),
+                schedule.origin().externalMessageId(),
                 schedule.status().name());
     }
 
@@ -118,8 +143,10 @@ class ScheduleEntity {
                 ZoneId.of(timezone),
                 location,
                 color,
+                categoryId,
                 ScheduleSource.valueOf(source),
                 interpretationId,
+                new ScheduleOrigin(sourcePlatform, sourceChannelName, sourceExternalMessageId),
                 ScheduleStatus.valueOf(status),
                 reminderMinutesBeforeList);
     }

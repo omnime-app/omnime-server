@@ -4,10 +4,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
-
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,12 +22,9 @@ import lombok.RequiredArgsConstructor;
 
 /** 인증 없이 열려 있다({@code SecurityConfiguration}의 {@code /v1/notices/**}). 점검 공지는 로그인 전에도 보여야 한다. */
 @RequiredArgsConstructor
-@Validated
 @RestController
 @RequestMapping("/v1/notices")
 public class NoticeController implements NoticeApiSpec {
-
-    private static final int MAX_PAGE_SIZE = 100;
 
     private final ListNotices listNotices;
     private final GetNotice getNotice;
@@ -39,8 +32,7 @@ public class NoticeController implements NoticeApiSpec {
     @Override
     @GetMapping
     public NoticePageResponse list(
-            @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return NoticePageResponse.from(listNotices.list(new PageRequest(page, size)));
     }
 

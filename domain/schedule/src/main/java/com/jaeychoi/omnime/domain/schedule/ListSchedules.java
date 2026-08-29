@@ -24,7 +24,14 @@ public class ListSchedules {
     private final ScheduleRepository schedules;
     private final Clock clock;
 
+    /** 한 번에 가져올 수 있는 최대 개수. 컨트롤러가 아니라 여기서 막는다. */
+    public static final int MAX_LIMIT = 100;
+
     public CursorPage<Schedule> list(UUID userId, OffsetDateTime from, String cursor, int limit) {
+        if (limit < 1 || limit > MAX_LIMIT) {
+            throw new InvalidScheduleLimitException(limit);
+        }
+
         if (cursor != null && !cursor.isBlank()) {
             return schedules.findAfterCursor(userId, ScheduleCursor.decode(cursor), limit);
         }

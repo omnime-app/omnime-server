@@ -19,9 +19,11 @@ import com.jaeychoi.omnime.domain.category.CategoryNameAlreadyExistsException;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
+import com.jaeychoi.omnime.domain.notice.PageRequest;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.InvalidReminderOffsetException;
 import com.jaeychoi.omnime.domain.schedule.InvalidScheduleCursorException;
+import com.jaeychoi.omnime.domain.schedule.InvalidScheduleLimitException;
 import com.jaeychoi.omnime.domain.schedule.InvalidScheduleRangeException;
 import com.jaeychoi.omnime.domain.schedule.InvalidScheduleTimeRangeException;
 import com.jaeychoi.omnime.domain.schedule.InvalidTimezoneException;
@@ -82,6 +84,12 @@ public class ApiExceptionHandler {
     private static String lastNode(String propertyPath) {
         int lastDot = propertyPath.lastIndexOf('.');
         return lastDot < 0 ? propertyPath : propertyPath.substring(lastDot + 1);
+    }
+
+    /** 페이지·커서 요청이 규칙을 벗어났다. 상한은 컨트롤러가 아니라 도메인이 판단한다. */
+    @ExceptionHandler({PageRequest.InvalidPageRequestException.class, InvalidScheduleLimitException.class})
+    ResponseEntity<ErrorResponse> handleInvalidPaging(RuntimeException e) {
+        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
     }
 
     @ExceptionHandler(UserNotFoundException.class)

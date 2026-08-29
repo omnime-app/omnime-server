@@ -8,6 +8,9 @@ import java.util.List;
  *
  * <p>{@code reminderMinutesBeforeList}는 예외적으로 준 경우 통째로 교체한다(빈 리스트를 주면
  * 알림을 전부 지운다는 뜻).
+ *
+ * <p>{@code categoryId}도 {@code null}이 "그대로 두기"라서 무카테고리로 되돌릴 수단이 없다.
+ * 그래서 {@code clearCategory}를 따로 둔다. 이 값이 참이면 {@code categoryId}는 무시된다.
  */
 public record ScheduleUpdate(
         String title,
@@ -18,4 +21,32 @@ public record ScheduleUpdate(
         String timezone,
         String location,
         String color,
-        List<Integer> reminderMinutesBeforeList) {}
+        java.util.UUID categoryId,
+        boolean clearCategory,
+        List<Integer> reminderMinutesBeforeList) {
+
+    /** 카테고리를 건드리지 않는 수정. */
+    public ScheduleUpdate(
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            String timezone,
+            String location,
+            String color,
+            List<Integer> reminderMinutesBeforeList) {
+        this(
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                null,
+                false,
+                reminderMinutesBeforeList);
+    }
+}

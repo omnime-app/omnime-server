@@ -5,8 +5,6 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -15,7 +13,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -41,12 +38,9 @@ import com.jaeychoi.omnime.domain.schedule.UpdateSchedule;
 import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor
-@Validated
 @RestController
 @RequestMapping("/v1/schedules")
 public class ScheduleController implements ScheduleApiSpec {
-
-    private static final int MAX_LIMIT = 100;
 
     private final CreateSchedule createSchedule;
     private final GetSchedule getSchedule;
@@ -69,7 +63,7 @@ public class ScheduleController implements ScheduleApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @RequestParam(required = false) OffsetDateTime from,
             @RequestParam(required = false) String cursor,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_LIMIT) int limit) {
+            @RequestParam(defaultValue = "20") int limit) {
         CursorPage<Schedule> page = listSchedules.list(userIdOf(accessToken), from, cursor, limit);
         return ScheduleCursorPageResponse.from(page);
     }
@@ -130,11 +124,21 @@ public class ScheduleController implements ScheduleApiSpec {
             @NotBlank String timezone,
             @Size(max = 255) String location,
             @Size(max = 16) String color,
+            UUID categoryId,
             List<Integer> reminderMinutesBeforeList) {
 
         NewSchedule toNewSchedule() {
             return new NewSchedule(
-                    title, description, startAt, endAt, allDay, timezone, location, color, reminderMinutesBeforeList);
+                    title,
+                    description,
+                    startAt,
+                    endAt,
+                    allDay,
+                    timezone,
+                    location,
+                    color,
+                    categoryId,
+                    reminderMinutesBeforeList);
         }
     }
 
@@ -147,11 +151,23 @@ public class ScheduleController implements ScheduleApiSpec {
             String timezone,
             @Size(max = 255) String location,
             @Size(max = 16) String color,
+            UUID categoryId,
+            boolean clearCategory,
             List<Integer> reminderMinutesBeforeList) {
 
         ScheduleUpdate toScheduleUpdate() {
             return new ScheduleUpdate(
-                    title, description, startAt, endAt, allDay, timezone, location, color, reminderMinutesBeforeList);
+                    title,
+                    description,
+                    startAt,
+                    endAt,
+                    allDay,
+                    timezone,
+                    location,
+                    color,
+                    categoryId,
+                    clearCategory,
+                    reminderMinutesBeforeList);
         }
     }
 
@@ -165,8 +181,12 @@ public class ScheduleController implements ScheduleApiSpec {
             String timezone,
             String location,
             String color,
+            UUID categoryId,
             String source,
             UUID interpretationId,
+            String sourcePlatform,
+            String sourceChannelName,
+            String sourceExternalMessageId,
             String status,
             List<Integer> reminderMinutesBeforeList) {
 
@@ -181,8 +201,12 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.timezone().getId(),
                     schedule.location(),
                     schedule.color(),
+                    schedule.categoryId(),
                     schedule.source().name(),
                     schedule.interpretationId(),
+                    schedule.origin().platform(),
+                    schedule.origin().channelName(),
+                    schedule.origin().externalMessageId(),
                     schedule.status().name(),
                     schedule.reminderMinutesBeforeList());
         }
@@ -197,6 +221,7 @@ public class ScheduleController implements ScheduleApiSpec {
             boolean allDay,
             String location,
             String color,
+            UUID categoryId,
             String status) {
 
         static ScheduleSummaryResponse from(Schedule schedule) {
@@ -208,6 +233,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.allDay(),
                     schedule.location(),
                     schedule.color(),
+                    schedule.categoryId(),
                     schedule.status().name());
         }
     }
