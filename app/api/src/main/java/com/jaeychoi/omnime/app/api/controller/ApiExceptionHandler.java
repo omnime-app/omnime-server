@@ -10,6 +10,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import com.jaeychoi.omnime.domain.category.BuiltInCategoryCannotBeDeletedException;
+import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
+import com.jaeychoi.omnime.domain.category.CategoryNameAlreadyExistsException;
+import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
+import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.InvalidReminderOffsetException;
@@ -114,6 +119,26 @@ public class ApiExceptionHandler {
     /** 기간 조회({@code GET /v1/schedules/range})의 {@code from}/{@code to} 검증 실패다. */
     @ExceptionHandler({InvalidScheduleRangeException.class, ScheduleRangeTooLargeException.class})
     ResponseEntity<ErrorResponse> handleInvalidScheduleRange(RuntimeException e) {
+        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
+    }
+
+    /** 다른 사용자의 카테고리에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
+    @ExceptionHandler(CategoryNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleCategoryNotFound(CategoryNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
+    }
+
+    @ExceptionHandler({
+        CategoryNameAlreadyExistsException.class,
+        CategoryLimitExceededException.class,
+        BuiltInCategoryCannotBeDeletedException.class
+    })
+    ResponseEntity<ErrorResponse> handleCategoryConflict(RuntimeException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.of(HttpStatus.CONFLICT, e.getMessage()));
+    }
+
+    @ExceptionHandler(InvalidCategoryColorException.class)
+    ResponseEntity<ErrorResponse> handleInvalidCategoryColor(InvalidCategoryColorException e) {
         return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
     }
 

@@ -5,6 +5,12 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.jaeychoi.omnime.domain.category.CreateCategory;
+import com.jaeychoi.omnime.domain.category.DeleteCategory;
+import com.jaeychoi.omnime.domain.category.ListCategories;
+import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
+import com.jaeychoi.omnime.domain.category.SeedDefaultCategories;
+import com.jaeychoi.omnime.domain.category.UpdateCategory;
 import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
 import com.jaeychoi.omnime.domain.inquiry.SubmitInquiry;
 import com.jaeychoi.omnime.domain.interpretation.AiGateway;
@@ -36,6 +42,7 @@ import com.jaeychoi.omnime.domain.user.SocialIdTokenVerifier;
 import com.jaeychoi.omnime.domain.user.TokenIssuer;
 import com.jaeychoi.omnime.domain.user.TokenPairIssuer;
 import com.jaeychoi.omnime.domain.user.UpdateNotificationSettings;
+import com.jaeychoi.omnime.domain.user.UserProvisioner;
 import com.jaeychoi.omnime.domain.user.UserRepository;
 import com.jaeychoi.omnime.domain.user.WithdrawUser;
 
@@ -86,8 +93,15 @@ public class DomainConfig {
             SignupTokenService signupTokens,
             UserRepository users,
             TokenPairIssuer tokenPairs,
-            NicknameGenerator nicknames) {
-        return new SignUpWithSignupToken(signupTokens, users, tokenPairs, nicknames);
+            NicknameGenerator nicknames,
+            UserProvisioner userProvisioner) {
+        return new SignUpWithSignupToken(signupTokens, users, tokenPairs, nicknames, userProvisioner);
+    }
+
+    /** {@code domain:user}와 {@code domain:category}를 엮는 유일한 지점. 둘 다 아는 건 app:api뿐이다. */
+    @Bean
+    UserProvisioner userProvisioner(SeedDefaultCategories seedDefaultCategories) {
+        return seedDefaultCategories::seed;
     }
 
     @Bean
@@ -155,5 +169,30 @@ public class DomainConfig {
     @Bean
     DeleteSchedule deleteSchedule(ScheduleRepository schedules) {
         return new DeleteSchedule(schedules);
+    }
+
+    @Bean
+    ListCategories listCategories(ScheduleCategoryRepository categories) {
+        return new ListCategories(categories);
+    }
+
+    @Bean
+    CreateCategory createCategory(ScheduleCategoryRepository categories) {
+        return new CreateCategory(categories);
+    }
+
+    @Bean
+    UpdateCategory updateCategory(ScheduleCategoryRepository categories) {
+        return new UpdateCategory(categories);
+    }
+
+    @Bean
+    DeleteCategory deleteCategory(ScheduleCategoryRepository categories) {
+        return new DeleteCategory(categories);
+    }
+
+    @Bean
+    SeedDefaultCategories seedDefaultCategories(ScheduleCategoryRepository categories) {
+        return new SeedDefaultCategories(categories);
     }
 }

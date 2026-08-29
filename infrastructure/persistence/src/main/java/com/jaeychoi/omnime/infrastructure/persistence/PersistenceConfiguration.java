@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
@@ -58,5 +59,10 @@ public class PersistenceConfiguration {
             ScheduleReminderJpaRepository reminders,
             PlatformTransactionManager transactionManager) {
         return new JpaScheduleRepository(schedules, reminders, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    ScheduleCategoryRepository scheduleCategoryRepository(ScheduleCategoryJpaRepository categories) {
+        return new JpaScheduleCategoryRepository(categories);
     }
 }

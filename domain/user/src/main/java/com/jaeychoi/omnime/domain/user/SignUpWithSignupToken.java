@@ -15,16 +15,19 @@ public class SignUpWithSignupToken {
     private final UserRepository users;
     private final TokenPairIssuer tokenPairs;
     private final NicknameGenerator nicknames;
+    private final UserProvisioner userProvisioner;
 
     public SignUpWithSignupToken(
             SignupTokenService signupTokens,
             UserRepository users,
             TokenPairIssuer tokenPairs,
-            NicknameGenerator nicknames) {
+            NicknameGenerator nicknames,
+            UserProvisioner userProvisioner) {
         this.signupTokens = signupTokens;
         this.users = users;
         this.tokenPairs = tokenPairs;
         this.nicknames = nicknames;
+        this.userProvisioner = userProvisioner;
     }
 
     public SignInResult.SignedIn signUp(String signupToken, ZoneId timezone) {
@@ -32,6 +35,7 @@ public class SignUpWithSignupToken {
 
         User user = User.create(nicknames.generate(), timezone);
         User registered = users.register(user, SocialIdentity.of(user.id(), identity));
+        userProvisioner.provision(registered.id());
 
         return new SignInResult.SignedIn(registered, tokenPairs.issueNewSession(registered.id()));
     }

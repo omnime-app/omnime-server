@@ -30,10 +30,12 @@ class SocialSignInTest {
     private final TokenPairIssuer tokenPairs = new TokenPairIssuer(tokenIssuer, refreshTokens);
     private final FakeSignupTokens signupTokens = new FakeSignupTokens();
     private final NicknameGenerator nicknames = () -> "generated-nickname";
+    private final UserProvisioner userProvisioner = userId -> {};
 
     private final SignInWithSocialIdToken signIn =
             new SignInWithSocialIdToken(verifier, users, tokenPairs, signupTokens);
-    private final SignUpWithSignupToken signUp = new SignUpWithSignupToken(signupTokens, users, tokenPairs, nicknames);
+    private final SignUpWithSignupToken signUp =
+            new SignUpWithSignupToken(signupTokens, users, tokenPairs, nicknames, userProvisioner);
 
     @Test
     void firstSignInAsksForSignupInsteadOfCreatingAnAccount() {
