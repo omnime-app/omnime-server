@@ -1,0 +1,16 @@
+# HTTP 경계만 확인하는 테스트용. 저장소에 붙지 않고 컨텍스트를 띄운다 — 그래야 "점검 중에는
+# Postgres도 Redis도 건드리지 않는다"가 주장이 아니라 테스트로 증명된다. 방언을 명시하지 않으면
+# Hibernate가 기동 중에 커넥션을 열어 방언을 알아내려 한다.
+spring:
+  flyway:
+    enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: none
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+management:
+  health:
+    db:
+      enabled: false
+    redis:
+      enabled: false
