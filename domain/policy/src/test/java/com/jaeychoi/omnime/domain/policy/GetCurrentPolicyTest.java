@@ -45,6 +45,13 @@ class GetCurrentPolicyTest {
     }
 
     @Test
+    void findCurrentIsEmptyInsteadOfThrowingWhenNoVersionIsEffective() {
+        policies.add(policyEffectiveAt("1.0", Instant.now().plus(1, ChronoUnit.DAYS)));
+
+        assertThat(getCurrentPolicy.findCurrent(PolicyType.TERMS_OF_SERVICE)).isEmpty();
+    }
+
+    @Test
     void failsWhenNoVersionExistsAtAll() {
         assertThatThrownBy(() -> getCurrentPolicy.current(PolicyType.PRIVACY_POLICY))
                 .isInstanceOf(PolicyNotFoundException.class);

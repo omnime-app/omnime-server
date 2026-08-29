@@ -29,6 +29,7 @@ public class RecordConsents {
 
     private final UserRepository users;
     private final UserConsentRepository consents;
+    private final PolicyVersionResolver policyVersions;
     private final Clock clock;
 
     public List<UserConsent> record(UUID userId, List<ConsentSubmission> submissions) {
@@ -43,12 +44,9 @@ public class RecordConsents {
         return consents.saveAll(toSave);
     }
 
-    /** 버전이 없는 타입은 클라이언트가 뭘 보냈든 저장하지 않는다. */
-    private static String versionOf(ConsentSubmission submission) {
-        return switch (submission.type()) {
-            case TERMS_OF_SERVICE, PRIVACY_POLICY -> submission.policyVersion();
-            case AGE_14_OVER, MARKETING -> null;
-        };
+    /** 동의한 버전은 서버가 정한다. 클라이언트에는 약관 조회 화면이 없고, 받더라도 위조할 수 있다. */
+    private String versionOf(ConsentSubmission submission) {
+        return policyVersions.currentVersionOf(submission.type()).orElse(null);
     }
 
     private static void requireAllMandatoryConsentsAgreed(List<ConsentSubmission> submissions) {

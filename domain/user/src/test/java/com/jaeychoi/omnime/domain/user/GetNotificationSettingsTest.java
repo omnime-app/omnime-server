@@ -21,8 +21,7 @@ class GetNotificationSettingsTest {
 
         NotificationSettings result = getNotificationSettings.settingsFor(user.id());
 
-        assertThat(result.scheduleReminderEnabled()).isTrue();
-        assertThat(result.aiSuggestionEnabled()).isTrue();
+        assertThat(result.pushEnabled()).isTrue();
         assertThat(result.marketingEnabled()).isFalse();
         assertThat(result.marketingAgreedAt()).isNull();
         assertThat(settings.findByUserId(user.id())).contains(result);
@@ -32,7 +31,7 @@ class GetNotificationSettingsTest {
     void returnsTheStoredSettingsWhenTheyAlreadyExist() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        NotificationSettings stored = new NotificationSettings(user.id(), false, true, false, null);
+        NotificationSettings stored = new NotificationSettings(user.id(), false, false, null);
         settings.save(stored);
 
         assertThat(getNotificationSettings.settingsFor(user.id())).isEqualTo(stored);

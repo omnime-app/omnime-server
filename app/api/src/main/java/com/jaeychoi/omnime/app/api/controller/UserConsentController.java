@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -38,10 +37,7 @@ public class UserConsentController implements UserConsentApiSpec {
     @PutMapping
     public List<ConsentResponse> record(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody RecordConsentsRequest request) {
-        List<ConsentSubmission> submissions = request.consents().stream()
-                .map(item -> new ConsentSubmission(item.type(), item.agreed(), item.policyVersion()))
-                .toList();
-        return recordConsents.record(userIdOf(accessToken), submissions).stream()
+        return recordConsents.record(userIdOf(accessToken), request.toSubmissions()).stream()
                 .map(ConsentResponse::from)
                 .toList();
     }
@@ -65,9 +61,21 @@ public class UserConsentController implements UserConsentApiSpec {
         }
     }
 
-    public record RecordConsentsRequest(@NotEmpty List<@Valid ConsentItem> consents) {}
+    /** 온보딩 화면의 체크박스 네 개를 그대로 받는다. 동의한 약관 버전은 서버가 정한다. */
+    public record RecordConsentsRequest(
+            @NotNull Boolean agreedToAge,
+            @NotNull Boolean agreedToTerms,
+            @NotNull Boolean agreedToPrivacy,
+            @NotNull Boolean agreedToMarketing) {
 
-    public record ConsentItem(@NotNull ConsentType type, @NotNull Boolean agreed, String policyVersion) {}
+        List<ConsentSubmission> toSubmissions() {
+            return List.of(
+                    new ConsentSubmission(ConsentType.AGE_14_OVER, agreedToAge),
+                    new ConsentSubmission(ConsentType.TERMS_OF_SERVICE, agreedToTerms),
+                    new ConsentSubmission(ConsentType.PRIVACY_POLICY, agreedToPrivacy),
+                    new ConsentSubmission(ConsentType.MARKETING, agreedToMarketing));
+        }
+    }
 
     public record ConsentResponse(ConsentType type, boolean agreed, String policyVersion, Instant agreedAt) {
 

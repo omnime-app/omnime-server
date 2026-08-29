@@ -18,10 +18,11 @@ class ChangeNicknameTest {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.register(user, SocialIdentity.of(user.id(), identity()));
 
-        User updated = changeNickname.changeNickname(user.id(), "새이름");
+        UserProfile updated = changeNickname.changeNickname(user.id(), "새이름");
 
-        assertThat(updated.nickname()).isEqualTo("새이름");
-        assertThat(users.findById(user.id())).contains(updated);
+        assertThat(updated.user().nickname()).isEqualTo("새이름");
+        assertThat(updated.provider()).isEqualTo(SocialProvider.KAKAO);
+        assertThat(users.findById(user.id())).contains(updated.user());
     }
 
     @Test

@@ -39,8 +39,7 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
             @AuthenticationPrincipal Jwt accessToken, @RequestBody NotificationSettingsPatchRequest request) {
         NotificationSettings updated = updateNotificationSettings.update(
                 userIdOf(accessToken),
-                new NotificationSettingsUpdate(
-                        request.scheduleReminderEnabled(), request.aiSuggestionEnabled(), request.marketingEnabled()));
+                new NotificationSettingsUpdate(request.pushEnabled(), request.marketingEnabled()));
         return NotificationSettingsResponse.from(updated);
     }
 
@@ -56,21 +55,14 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
     }
 
     /** 준 필드만 바꾼다. {@code null}은 값 유지를 뜻한다. */
-    public record NotificationSettingsPatchRequest(
-            Boolean scheduleReminderEnabled, Boolean aiSuggestionEnabled, Boolean marketingEnabled) {}
+    public record NotificationSettingsPatchRequest(Boolean pushEnabled, Boolean marketingEnabled) {}
 
     public record NotificationSettingsResponse(
-            boolean scheduleReminderEnabled,
-            boolean aiSuggestionEnabled,
-            boolean marketingEnabled,
-            Instant marketingAgreedAt) {
+            boolean pushEnabled, boolean marketingEnabled, Instant marketingAgreedAt) {
 
         static NotificationSettingsResponse from(NotificationSettings settings) {
             return new NotificationSettingsResponse(
-                    settings.scheduleReminderEnabled(),
-                    settings.aiSuggestionEnabled(),
-                    settings.marketingEnabled(),
-                    settings.marketingAgreedAt());
+                    settings.pushEnabled(), settings.marketingEnabled(), settings.marketingAgreedAt());
         }
     }
 }

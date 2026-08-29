@@ -19,11 +19,8 @@ class NotificationSettingsEntity {
     @Column(name = "user_id")
     private UUID userId;
 
-    @Column(name = "schedule_reminder_enabled", nullable = false)
-    private boolean scheduleReminderEnabled;
-
-    @Column(name = "ai_suggestion_enabled", nullable = false)
-    private boolean aiSuggestionEnabled;
+    @Column(name = "push_enabled", nullable = false)
+    private boolean pushEnabled;
 
     @Column(name = "marketing_enabled", nullable = false)
     private boolean marketingEnabled;
@@ -37,29 +34,19 @@ class NotificationSettingsEntity {
     protected NotificationSettingsEntity() {}
 
     private NotificationSettingsEntity(
-            UUID userId,
-            boolean scheduleReminderEnabled,
-            boolean aiSuggestionEnabled,
-            boolean marketingEnabled,
-            Instant marketingAgreedAt) {
+            UUID userId, boolean pushEnabled, boolean marketingEnabled, Instant marketingAgreedAt) {
         this.userId = userId;
-        this.scheduleReminderEnabled = scheduleReminderEnabled;
-        this.aiSuggestionEnabled = aiSuggestionEnabled;
+        this.pushEnabled = pushEnabled;
         this.marketingEnabled = marketingEnabled;
         this.marketingAgreedAt = marketingAgreedAt;
     }
 
     static NotificationSettingsEntity from(NotificationSettings settings) {
         return new NotificationSettingsEntity(
-                settings.userId(),
-                settings.scheduleReminderEnabled(),
-                settings.aiSuggestionEnabled(),
-                settings.marketingEnabled(),
-                settings.marketingAgreedAt());
+                settings.userId(), settings.pushEnabled(), settings.marketingEnabled(), settings.marketingAgreedAt());
     }
 
     NotificationSettings toDomain() {
-        return new NotificationSettings(
-                userId, scheduleReminderEnabled, aiSuggestionEnabled, marketingEnabled, marketingAgreedAt);
+        return new NotificationSettings(userId, pushEnabled, marketingEnabled, marketingAgreedAt);
     }
 }

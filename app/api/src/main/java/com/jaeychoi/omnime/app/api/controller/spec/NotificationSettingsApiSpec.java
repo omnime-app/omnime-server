@@ -12,7 +12,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "NotificationSettings", description = "알림 수신 설정 조회·변경")
 public interface NotificationSettingsApiSpec {
 
-    @Operation(summary = "알림 설정 조회", description = "일정 알림·AI 제안·마케팅 수신 여부를 조회한다. 설정이 없으면 기본값으로 만들어 돌려준다.")
+    @Operation(summary = "알림 설정 조회", description = "푸시 수신 여부와 마케팅 수신 여부를 조회한다. 설정이 없으면 기본값으로 만들어 돌려준다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     NotificationSettingsResponse get(Jwt accessToken);
 

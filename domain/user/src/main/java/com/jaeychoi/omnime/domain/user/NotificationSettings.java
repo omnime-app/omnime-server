@@ -3,15 +3,15 @@ package com.jaeychoi.omnime.domain.user;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * 알림 수신 설정. 푸시는 마스터 스위치 하나({@code pushEnabled})고, 마케팅 수신은 별도 동의 이력이
+ * 필요해서 따로 둔다.
+ */
 public record NotificationSettings(
-        UUID userId,
-        boolean scheduleReminderEnabled,
-        boolean aiSuggestionEnabled,
-        boolean marketingEnabled,
-        Instant marketingAgreedAt) {
+        UUID userId, boolean pushEnabled, boolean marketingEnabled, Instant marketingAgreedAt) {
 
     public static NotificationSettings defaults(UUID userId) {
-        return new NotificationSettings(userId, true, true, false, null);
+        return new NotificationSettings(userId, true, false, null);
     }
 
     /**
@@ -19,10 +19,7 @@ public record NotificationSettings(
      * false에서 true로 바뀌는 순간의 시각을 기록하고 true에서 false로 바뀌면 비운다.
      */
     public NotificationSettings applying(NotificationSettingsUpdate update, Instant now) {
-        boolean newScheduleReminderEnabled =
-                update.scheduleReminderEnabled() != null ? update.scheduleReminderEnabled() : scheduleReminderEnabled;
-        boolean newAiSuggestionEnabled =
-                update.aiSuggestionEnabled() != null ? update.aiSuggestionEnabled() : aiSuggestionEnabled;
+        boolean newPushEnabled = update.pushEnabled() != null ? update.pushEnabled() : pushEnabled;
         boolean newMarketingEnabled = update.marketingEnabled() != null ? update.marketingEnabled() : marketingEnabled;
 
         Instant newMarketingAgreedAt = marketingAgreedAt;
@@ -32,7 +29,6 @@ public record NotificationSettings(
             newMarketingAgreedAt = null;
         }
 
-        return new NotificationSettings(
-                userId, newScheduleReminderEnabled, newAiSuggestionEnabled, newMarketingEnabled, newMarketingAgreedAt);
+        return new NotificationSettings(userId, newPushEnabled, newMarketingEnabled, newMarketingAgreedAt);
     }
 }

@@ -9,7 +9,8 @@ public class GetUserProfile {
 
     private final UserRepository users;
 
-    public User byId(UUID userId) {
-        return users.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+    public UserProfile byId(UUID userId) {
+        User user = users.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+        return UserProfile.of(user, users.findIdentityByUserId(userId).orElse(null));
     }
 }

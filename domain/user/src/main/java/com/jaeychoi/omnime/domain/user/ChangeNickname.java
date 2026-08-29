@@ -9,8 +9,9 @@ public class ChangeNickname {
 
     private final UserRepository users;
 
-    public User changeNickname(UUID userId, String nickname) {
+    public UserProfile changeNickname(UUID userId, String nickname) {
         User user = users.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
-        return users.save(user.withNickname(nickname));
+        User renamed = users.save(user.withNickname(nickname));
+        return UserProfile.of(renamed, users.findIdentityByUserId(userId).orElse(null));
     }
 }

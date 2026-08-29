@@ -13,7 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "Me", description = "내 계정 프로필 조회·수정·탈퇴")
 public interface MeApiSpec {
 
-    @Operation(summary = "내 프로필 조회", description = "액세스 토큰의 사용자 id로 프로필을 조회한다.")
+    @Operation(summary = "내 프로필 조회", description = "액세스 토큰의 사용자 id로 프로필과 연결된 소셜 계정을 조회한다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     MeResponse me(Jwt accessToken);
 

@@ -25,14 +25,13 @@ class UpdateNotificationSettingsTest {
     void changesOnlyTheFieldsGivenInTheRequest() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        settings.save(new NotificationSettings(user.id(), true, true, false, null));
+        settings.save(new NotificationSettings(user.id(), true, true, Instant.parse("2026-01-01T00:00:00Z")));
 
         NotificationSettings updated =
-                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(false, null, null));
+                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(false, null));
 
-        assertThat(updated.scheduleReminderEnabled()).isFalse();
-        assertThat(updated.aiSuggestionEnabled()).as("주지 않은 필드는 그대로다").isTrue();
-        assertThat(updated.marketingEnabled()).as("주지 않은 필드는 그대로다").isFalse();
+        assertThat(updated.pushEnabled()).isFalse();
+        assertThat(updated.marketingEnabled()).as("주지 않은 필드는 그대로다").isTrue();
     }
 
     @Test
@@ -41,10 +40,9 @@ class UpdateNotificationSettingsTest {
         users.save(user);
 
         NotificationSettings updated =
-                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(false, null, null));
+                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(false, null));
 
-        assertThat(updated.scheduleReminderEnabled()).isFalse();
-        assertThat(updated.aiSuggestionEnabled()).isTrue();
+        assertThat(updated.pushEnabled()).isFalse();
         assertThat(updated.marketingEnabled()).isFalse();
     }
 
@@ -52,10 +50,10 @@ class UpdateNotificationSettingsTest {
     void recordsTheAgreedAtTimestampWhenMarketingTurnsOn() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        settings.save(new NotificationSettings(user.id(), true, true, false, null));
+        settings.save(new NotificationSettings(user.id(), true, false, null));
 
         NotificationSettings updated =
-                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(null, null, true));
+                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(null, true));
 
         assertThat(updated.marketingEnabled()).isTrue();
         assertThat(updated.marketingAgreedAt()).isEqualTo(FIXED_NOW);
@@ -65,10 +63,10 @@ class UpdateNotificationSettingsTest {
     void clearsTheAgreedAtTimestampWhenMarketingTurnsOff() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        settings.save(new NotificationSettings(user.id(), true, true, true, Instant.parse("2026-01-01T00:00:00Z")));
+        settings.save(new NotificationSettings(user.id(), true, true, Instant.parse("2026-01-01T00:00:00Z")));
 
         NotificationSettings updated =
-                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(null, null, false));
+                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(null, false));
 
         assertThat(updated.marketingEnabled()).isFalse();
         assertThat(updated.marketingAgreedAt()).isNull();
@@ -79,10 +77,10 @@ class UpdateNotificationSettingsTest {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
         Instant agreedAt = Instant.parse("2026-01-01T00:00:00Z");
-        settings.save(new NotificationSettings(user.id(), true, true, true, agreedAt));
+        settings.save(new NotificationSettings(user.id(), true, true, agreedAt));
 
         NotificationSettings updated =
-                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(null, null, true));
+                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(null, true));
 
         assertThat(updated.marketingAgreedAt()).isEqualTo(agreedAt);
     }
@@ -91,8 +89,7 @@ class UpdateNotificationSettingsTest {
     void failsWhenTheUserDoesNotExist() {
         UUID gone = UUID.randomUUID();
 
-        assertThatThrownBy(() ->
-                        updateNotificationSettings.update(gone, new NotificationSettingsUpdate(false, null, null)))
+        assertThatThrownBy(() -> updateNotificationSettings.update(gone, new NotificationSettingsUpdate(false, null)))
                 .isInstanceOf(UserNotFoundException.class)
                 .hasMessageContaining(gone.toString());
     }

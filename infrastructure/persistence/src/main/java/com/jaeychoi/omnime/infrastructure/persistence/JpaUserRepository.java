@@ -40,6 +40,11 @@ final class JpaUserRepository implements UserRepository {
     }
 
     @Override
+    public Optional<SocialIdentity> findIdentityByUserId(UUID userId) {
+        return identities.findByUserId(userId).map(SocialIdentityEntity::toDomain);
+    }
+
+    @Override
     public User register(User user, SocialIdentity identity) {
         // 사용자와 소셜 신원은 함께 저장되어야 한다. 하나만 남으면 로그인도 재가입도 불가능해진다.
         return transactionTemplate.execute(status -> {

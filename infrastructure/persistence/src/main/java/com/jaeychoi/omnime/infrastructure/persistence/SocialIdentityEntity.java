@@ -45,6 +45,10 @@ class SocialIdentityEntity {
         this.email = email;
     }
 
+    SocialIdentity toDomain() {
+        return new SocialIdentity(id, userId, provider, subject, email);
+    }
+
     static SocialIdentityEntity from(SocialIdentity identity) {
         return new SocialIdentityEntity(
                 identity.id(), identity.userId(), identity.provider(), identity.subject(), identity.email());

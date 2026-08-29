@@ -19,7 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jaeychoi.omnime.app.api.controller.spec.MeApiSpec;
 import com.jaeychoi.omnime.domain.user.ChangeNickname;
 import com.jaeychoi.omnime.domain.user.GetUserProfile;
-import com.jaeychoi.omnime.domain.user.User;
+import com.jaeychoi.omnime.domain.user.SocialProvider;
+import com.jaeychoi.omnime.domain.user.UserProfile;
 import com.jaeychoi.omnime.domain.user.WithdrawUser;
 
 import lombok.RequiredArgsConstructor;
@@ -36,16 +37,14 @@ public class MeController implements MeApiSpec {
     @Override
     @GetMapping
     public MeResponse me(@AuthenticationPrincipal Jwt accessToken) {
-        User user = getUserProfile.byId(userIdOf(accessToken));
-        return new MeResponse(user.id(), user.nickname(), user.timezone().getId());
+        return MeResponse.from(getUserProfile.byId(userIdOf(accessToken)));
     }
 
     @Override
     @PatchMapping("/nickname")
     public MeResponse changeNickname(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody ChangeNicknameRequest request) {
-        User user = changeNickname.changeNickname(userIdOf(accessToken), request.nickname());
-        return new MeResponse(user.id(), user.nickname(), user.timezone().getId());
+        return MeResponse.from(changeNickname.changeNickname(userIdOf(accessToken), request.nickname()));
     }
 
     @Override
@@ -69,7 +68,18 @@ public class MeController implements MeApiSpec {
         }
     }
 
-    public record MeResponse(UUID id, String nickname, String timezone) {}
+    /** {@code email}은 제공자가 주지 않았으면 비어 있다. */
+    public record MeResponse(UUID id, String nickname, String timezone, String email, SocialProvider provider) {
+
+        static MeResponse from(UserProfile profile) {
+            return new MeResponse(
+                    profile.user().id(),
+                    profile.user().nickname(),
+                    profile.user().timezone().getId(),
+                    profile.email(),
+                    profile.provider());
+        }
+    }
 
     public record ChangeNicknameRequest(@NotBlank @Size(max = 50) String nickname) {}
 }

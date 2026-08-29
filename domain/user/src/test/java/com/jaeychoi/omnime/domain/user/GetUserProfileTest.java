@@ -15,11 +15,25 @@ class GetUserProfileTest {
     private final GetUserProfile getUserProfile = new GetUserProfile(users);
 
     @Test
-    void returnsTheStoredProfile() {
+    void returnsTheStoredProfileWithTheLinkedSocialAccount() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.register(user, SocialIdentity.of(user.id(), identity()));
 
-        assertThat(getUserProfile.byId(user.id())).isEqualTo(user);
+        UserProfile profile = getUserProfile.byId(user.id());
+
+        assertThat(profile.user()).isEqualTo(user);
+        assertThat(profile.provider()).isEqualTo(SocialProvider.KAKAO);
+        assertThat(profile.email()).isEqualTo("a@example.com");
+    }
+
+    @Test
+    void leavesTheEmailEmptyWhenTheProviderDidNotGiveOne() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.register(
+                user,
+                SocialIdentity.of(user.id(), new VerifiedIdentity(SocialProvider.APPLE, "apple-sub-1", null, false)));
+
+        assertThat(getUserProfile.byId(user.id()).email()).isNull();
     }
 
     @Test

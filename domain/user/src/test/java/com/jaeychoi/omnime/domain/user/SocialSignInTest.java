@@ -165,6 +165,13 @@ class SocialSignInTest {
         }
 
         @Override
+        public Optional<SocialIdentity> findIdentityByUserId(UUID userId) {
+            return identities.values().stream()
+                    .filter(identity -> identity.userId().equals(userId))
+                    .findFirst();
+        }
+
+        @Override
         public User register(User user, SocialIdentity identity) {
             if (findBySocial(identity.provider(), identity.subject()).isPresent()) {
                 throw new SocialIdentityAlreadyRegisteredException(identity.provider());

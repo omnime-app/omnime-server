@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -19,14 +20,19 @@ class RecordConsentsTest {
     private final SocialSignInTest.InMemoryUsers users = new SocialSignInTest.InMemoryUsers();
     private final InMemoryUserConsents consents = new InMemoryUserConsents();
     private final Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
-    private final RecordConsents recordConsents = new RecordConsents(users, consents, clock);
+    private final PolicyVersionResolver policyVersions = type -> switch (type) {
+        case TERMS_OF_SERVICE -> Optional.of("1.1");
+        case PRIVACY_POLICY -> Optional.of("1.0");
+        case AGE_14_OVER, MARKETING -> Optional.empty();
+    };
+    private final RecordConsents recordConsents = new RecordConsents(users, consents, policyVersions, clock);
 
     private static List<ConsentSubmission> allMandatoryAgreed() {
         return List.of(
-                new ConsentSubmission(ConsentType.AGE_14_OVER, true, null),
-                new ConsentSubmission(ConsentType.TERMS_OF_SERVICE, true, "1.1"),
-                new ConsentSubmission(ConsentType.PRIVACY_POLICY, true, "1.0"),
-                new ConsentSubmission(ConsentType.MARKETING, false, null));
+                new ConsentSubmission(ConsentType.AGE_14_OVER, true),
+                new ConsentSubmission(ConsentType.TERMS_OF_SERVICE, true),
+                new ConsentSubmission(ConsentType.PRIVACY_POLICY, true),
+                new ConsentSubmission(ConsentType.MARKETING, false));
     }
 
     @Test
@@ -34,8 +40,8 @@ class RecordConsentsTest {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
         List<ConsentSubmission> missingPrivacyPolicy = List.of(
-                new ConsentSubmission(ConsentType.AGE_14_OVER, true, null),
-                new ConsentSubmission(ConsentType.TERMS_OF_SERVICE, true, "1.1"));
+                new ConsentSubmission(ConsentType.AGE_14_OVER, true),
+                new ConsentSubmission(ConsentType.TERMS_OF_SERVICE, true));
 
         assertThatThrownBy(() -> recordConsents.record(user.id(), missingPrivacyPolicy))
                 .isInstanceOf(RequiredConsentsNotAgreedException.class);
@@ -47,9 +53,9 @@ class RecordConsentsTest {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
         List<ConsentSubmission> ageNotAgreed = List.of(
-                new ConsentSubmission(ConsentType.AGE_14_OVER, false, null),
-                new ConsentSubmission(ConsentType.TERMS_OF_SERVICE, true, "1.1"),
-                new ConsentSubmission(ConsentType.PRIVACY_POLICY, true, "1.0"));
+                new ConsentSubmission(ConsentType.AGE_14_OVER, false),
+                new ConsentSubmission(ConsentType.TERMS_OF_SERVICE, true),
+                new ConsentSubmission(ConsentType.PRIVACY_POLICY, true));
 
         assertThatThrownBy(() -> recordConsents.record(user.id(), ageNotAgreed))
                 .isInstanceOf(RequiredConsentsNotAgreedException.class);
@@ -69,7 +75,7 @@ class RecordConsentsTest {
     }
 
     @Test
-    void storesThePolicyVersionOnlyForVersionedTypes() {
+    void storesThePolicyVersionTheServerResolvedForVersionedTypes() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
 
@@ -82,16 +88,29 @@ class RecordConsentsTest {
     }
 
     @Test
+    void recordsWithoutAVersionWhenNoPolicyDocumentIsEffectiveYet() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.save(user);
+        RecordConsents withoutPolicies = new RecordConsents(users, consents, type -> Optional.empty(), clock);
+
+        List<UserConsent> result = withoutPolicies.record(user.id(), allMandatoryAgreed());
+
+        assertThat(result).allSatisfy(consent -> assertThat(consent.policyVersion())
+                .as("약관 문서가 아직 없다고 해서 동의 기록 자체가 막히면 안 된다")
+                .isNull());
+    }
+
+    @Test
     void appendsANewHistoryRowWhenMarketingIsWithdrawnAndReAgreedInSeparateCalls() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
         recordConsents.record(user.id(), allMandatoryAgreed());
 
         List<ConsentSubmission> reAgreeToMarketing = List.of(
-                new ConsentSubmission(ConsentType.AGE_14_OVER, true, null),
-                new ConsentSubmission(ConsentType.TERMS_OF_SERVICE, true, "1.1"),
-                new ConsentSubmission(ConsentType.PRIVACY_POLICY, true, "1.0"),
-                new ConsentSubmission(ConsentType.MARKETING, true, null));
+                new ConsentSubmission(ConsentType.AGE_14_OVER, true),
+                new ConsentSubmission(ConsentType.TERMS_OF_SERVICE, true),
+                new ConsentSubmission(ConsentType.PRIVACY_POLICY, true),
+                new ConsentSubmission(ConsentType.MARKETING, true));
         recordConsents.record(user.id(), reAgreeToMarketing);
 
         List<UserConsent> marketingHistory = consents.saved.stream()
