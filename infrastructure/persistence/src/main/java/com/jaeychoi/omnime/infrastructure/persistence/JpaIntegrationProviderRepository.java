@@ -1,0 +1,28 @@
+package com.jaeychoi.omnime.infrastructure.persistence;
+
+import java.util.List;
+import java.util.Optional;
+
+import com.jaeychoi.omnime.domain.integration.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.IntegrationProviderRepository;
+
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+final class JpaIntegrationProviderRepository implements IntegrationProviderRepository {
+
+    private final IntegrationProviderJpaRepository providers;
+
+    @Override
+    public List<IntegrationProvider> findAll() {
+        return providers.findAllByOrderBySortOrderAsc().stream()
+                .map(IntegrationProviderEntity::toDomain)
+                .toList();
+    }
+
+    @Override
+    public Optional<IntegrationProvider> findByKey(String key) {
+        return providers.findById(key).map(IntegrationProviderEntity::toDomain);
+    }
+}

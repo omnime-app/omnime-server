@@ -26,6 +26,12 @@ import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
 import com.jaeychoi.omnime.domain.category.CategoryNameAlreadyExistsException;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
+import com.jaeychoi.omnime.domain.integration.IntegrationConnectionNotFoundException;
+import com.jaeychoi.omnime.domain.integration.IntegrationNeedsReconsentException;
+import com.jaeychoi.omnime.domain.integration.IntegrationProviderNotAvailableException;
+import com.jaeychoi.omnime.domain.integration.IntegrationProviderNotFoundException;
+import com.jaeychoi.omnime.domain.integration.IntegrationTokenExchangeFailedException;
+import com.jaeychoi.omnime.domain.integration.InvalidAuthorizationStateException;
 import com.jaeychoi.omnime.domain.interpretation.InterpretationInputRequiredException;
 import com.jaeychoi.omnime.domain.interpretation.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleProposalAlreadyResolvedException;
@@ -44,9 +50,11 @@ import com.jaeychoi.omnime.domain.schedule.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRangeTooLargeException;
 import com.jaeychoi.omnime.domain.user.InvalidMinimumConfidenceException;
+import com.jaeychoi.omnime.domain.user.InvalidNicknameException;
 import com.jaeychoi.omnime.domain.user.InvalidRefreshTokenException;
 import com.jaeychoi.omnime.domain.user.InvalidSignupTokenException;
 import com.jaeychoi.omnime.domain.user.InvalidSocialIdTokenException;
+import com.jaeychoi.omnime.domain.user.NicknameAlreadyTakenException;
 import com.jaeychoi.omnime.domain.user.RefreshTokenReusedException;
 import com.jaeychoi.omnime.domain.user.RequiredConsentsNotAgreedException;
 import com.jaeychoi.omnime.domain.user.SocialIdentityAlreadyRegisteredException;
@@ -167,6 +175,23 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
+    /** 정규화하고 나면 빈 이름이거나 컬럼 길이를 넘는다. 클라이언트가 고칠 수 있으므로 400이다. */
+    @ExceptionHandler(InvalidNicknameException.class)
+    ResponseEntity<ErrorResponse> handleInvalidNickname(InvalidNicknameException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /**
+     * 요청 자체는 올바른데 지금 다른 사용자가 그 이름을 쓰고 있다. 값을 고치면 통과하지만 무엇이
+     * 잘못됐는지가 아니라 무엇과 부딪혔는지가 원인이므로 400이 아니라 409다 — 카테고리 이름 중복과
+     * 같은 선이다.
+     */
+    @ExceptionHandler(NicknameAlreadyTakenException.class)
+    ResponseEntity<ErrorResponse> handleNicknameAlreadyTaken(
+            NicknameAlreadyTakenException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, request);
+    }
+
     @ExceptionHandler(PolicyNotFoundException.class)
     ResponseEntity<ErrorResponse> handlePolicyNotFound(PolicyNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
@@ -266,6 +291,36 @@ public class ApiExceptionHandler {
     @ExceptionHandler({UnsupportedAssetMimeTypeException.class, AssetSizeLimitExceededException.class})
     ResponseEntity<ErrorResponse> handleInvalidAssetUploadRequest(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    @ExceptionHandler({IntegrationProviderNotFoundException.class, IntegrationConnectionNotFoundException.class})
+    ResponseEntity<ErrorResponse> handleIntegrationNotFound(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /**
+     * 요청은 올바른데 지금은 할 수 없다. 아직 열지 않은 제공자이거나, 다시 동의를 받아야 하는 연동이다.
+     * 둘 다 클라이언트가 값을 고쳐서 해결할 일이 아니므로 400이 아니다.
+     */
+    @ExceptionHandler({IntegrationProviderNotAvailableException.class, IntegrationNeedsReconsentException.class})
+    ResponseEntity<ErrorResponse> handleIntegrationConflict(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, request);
+    }
+
+    /** state 원문은 응답에도 로그에도 남기지 않는다. 어느 이유로 막혔는지 알려 주지 않는다. */
+    @ExceptionHandler(InvalidAuthorizationStateException.class)
+    ResponseEntity<ErrorResponse> handleInvalidAuthorizationState(
+            InvalidAuthorizationStateException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /**
+     * 우리 잘못도 클라이언트 잘못도 아니고 제공자가 쓸 수 있는 답을 주지 않았다. 502로 구분해야 앱이
+     * "잠시 후 다시" 와 "설정을 고치세요"를 섞지 않는다.
+     */
+    @ExceptionHandler(IntegrationTokenExchangeFailedException.class)
+    ResponseEntity<ErrorResponse> handleIntegrationUpstreamFailure(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_GATEWAY, e, request);
     }
 
     private static ResponseEntity<ErrorResponse> respond(HttpStatus status, Exception e, HttpServletRequest request) {

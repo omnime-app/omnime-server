@@ -88,7 +88,8 @@ class NotificationSettingsSchemaTest {
         try (PreparedStatement statement =
                 connection.prepareStatement("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, ?)")) {
             statement.setObject(1, userId);
-            statement.setString(2, "재영");
+            // 닉네임은 사용자 사이에서 유일하다. 한 테스트가 네 사용자를 넣으므로 id에서 이름을 만든다.
+            statement.setString(2, "재영-" + userId);
             statement.setString(3, "Asia/Seoul");
             statement.executeUpdate();
         }

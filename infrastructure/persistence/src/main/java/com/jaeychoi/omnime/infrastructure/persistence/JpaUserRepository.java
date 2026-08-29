@@ -6,6 +6,8 @@ import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.user.Nickname;
+import com.jaeychoi.omnime.domain.user.NicknameAlreadyTakenException;
 import com.jaeychoi.omnime.domain.user.SocialIdentity;
 import com.jaeychoi.omnime.domain.user.SocialIdentityAlreadyRegisteredException;
 import com.jaeychoi.omnime.domain.user.SocialProvider;
@@ -21,6 +23,9 @@ import lombok.RequiredArgsConstructor;
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaUserRepository implements UserRepository {
+
+    /** V20이 만든 닉네임 유니크 인덱스. 어떤 제약이 깨졌는지는 이 이름으로만 구분된다. */
+    private static final String NICKNAME_UNIQUE_INDEX = "ux_users_nickname";
 
     private final UserJpaRepository users;
     private final SocialIdentityJpaRepository identities;
@@ -40,6 +45,11 @@ final class JpaUserRepository implements UserRepository {
     }
 
     @Override
+    public boolean existsOtherUserWithNickname(Nickname nickname, UUID userId) {
+        return users.existsNicknameOwnedByOtherUser(nickname.value(), userId);
+    }
+
+    @Override
     public Optional<SocialIdentity> findIdentityByUserId(UUID userId) {
         return identities.findByUserId(userId).map(SocialIdentityEntity::toDomain);
     }
@@ -53,6 +63,10 @@ final class JpaUserRepository implements UserRepository {
                 identities.saveAndFlush(SocialIdentityEntity.from(identity));
                 return saved.toDomain();
             } catch (DataIntegrityViolationException e) {
+                if (violatesNicknameUniqueness(e)) {
+                    // 검사와 저장 사이에 다른 가입이 같은 닉네임을 가져갔다. 가입은 다음 후보로 다시 시도한다.
+                    throw new NicknameAlreadyTakenException(user.nickname());
+                }
                 // (provider, subject) 유니크 제약. 가입 요청이 동시에 두 번 들어온 경우다.
                 throw new SocialIdentityAlreadyRegisteredException(identity.provider());
             }
@@ -61,7 +75,14 @@ final class JpaUserRepository implements UserRepository {
 
     @Override
     public User save(User user) {
-        return users.saveAndFlush(UserEntity.from(user)).toDomain();
+        try {
+            return users.saveAndFlush(UserEntity.from(user)).toDomain();
+        } catch (DataIntegrityViolationException e) {
+            if (violatesNicknameUniqueness(e)) {
+                throw new NicknameAlreadyTakenException(user.nickname());
+            }
+            throw e;
+        }
     }
 
     /**
@@ -74,5 +95,11 @@ final class JpaUserRepository implements UserRepository {
     public void deleteById(UUID userId) {
         transactionTemplate.executeWithoutResult(
                 status -> users.findById(userId).ifPresent(users::delete));
+    }
+
+    /** 드라이버가 남기는 원인 메시지에 깨진 인덱스 이름이 들어 있다. 이름을 모르면 제약을 구분할 수 없다. */
+    private static boolean violatesNicknameUniqueness(DataIntegrityViolationException e) {
+        String cause = e.getMostSpecificCause().getMessage();
+        return cause != null && cause.contains(NICKNAME_UNIQUE_INDEX);
     }
 }

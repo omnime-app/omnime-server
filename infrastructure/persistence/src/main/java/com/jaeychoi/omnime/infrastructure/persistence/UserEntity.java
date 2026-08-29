@@ -9,6 +9,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.jaeychoi.omnime.domain.user.Nickname;
 import com.jaeychoi.omnime.domain.user.User;
 
 @Entity
@@ -39,10 +40,11 @@ class UserEntity {
     }
 
     static UserEntity from(User user) {
-        return new UserEntity(user.id(), user.nickname(), user.timezone().getId());
+        return new UserEntity(
+                user.id(), user.nickname().value(), user.timezone().getId());
     }
 
     User toDomain() {
-        return new User(id, nickname, ZoneId.of(timezone));
+        return new User(id, Nickname.of(nickname), ZoneId.of(timezone));
     }
 }

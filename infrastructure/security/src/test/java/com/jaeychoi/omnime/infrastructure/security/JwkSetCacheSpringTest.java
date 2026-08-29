@@ -20,7 +20,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.jaeychoi.omnime.domain.user.SocialProvider;
 import com.nimbusds.jose.jwk.JWKSet;
 
 /**
@@ -39,26 +38,26 @@ class JwkSetCacheSpringTest {
 
     @Test
     void cachesPerProviderAndRefetchesOnlyAfterEvict() {
-        cache.get(SocialProvider.GOOGLE);
-        cache.get(SocialProvider.GOOGLE);
+        cache.get("google");
+        cache.get("google");
         assertThat(fetches).as("두 번째 호출은 캐시에서 나와야 한다").hasValue(1);
 
-        cache.get(SocialProvider.KAKAO);
+        cache.get("kakao");
         assertThat(fetches).as("제공자별로 따로 캐시된다").hasValue(2);
 
-        cache.evict(SocialProvider.GOOGLE);
-        cache.get(SocialProvider.GOOGLE);
+        cache.evict("google");
+        cache.get("google");
         assertThat(fetches).as("비운 뒤에는 다시 받아야 한다").hasValue(3);
 
-        cache.get(SocialProvider.KAKAO);
+        cache.get("kakao");
         assertThat(fetches).as("다른 제공자 캐시는 남아 있어야 한다").hasValue(3);
     }
 
     @Test
     void skipsForcedRefreshWithinMinimumInterval() {
-        assertThat(cache.allowForcedRefresh(SocialProvider.APPLE)).isTrue();
-        assertThat(cache.allowForcedRefresh(SocialProvider.APPLE)).isFalse();
-        assertThat(cache.allowForcedRefresh(SocialProvider.KAKAO)).isTrue();
+        assertThat(cache.allowForcedRefresh("apple")).isTrue();
+        assertThat(cache.allowForcedRefresh("apple")).isFalse();
+        assertThat(cache.allowForcedRefresh("kakao")).isTrue();
     }
 
     @Configuration
@@ -75,10 +74,7 @@ class JwkSetCacheSpringTest {
             SocialProperties.Provider provider = new SocialProperties.Provider(
                     "https://example.com", URI.create("https://example.com/jwks"), List.of("aud"));
             return new SocialProperties(
-                    Map.of(
-                            SocialProvider.KAKAO, provider,
-                            SocialProvider.APPLE, provider,
-                            SocialProvider.GOOGLE, provider),
+                    Map.of("kakao", provider, "apple", provider, "google", provider),
                     new SocialProperties.JwkCache(Duration.ofHours(6), Duration.ofMinutes(1)),
                     Duration.ofSeconds(60));
         }

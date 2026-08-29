@@ -9,6 +9,15 @@ public interface UserRepository {
 
     Optional<User> findBySocial(SocialProvider provider, String subject);
 
+    /**
+     * {@code userId} 를 뺀 나머지 사용자 중에 이 닉네임을 쓰는 사람이 있는지. 대소문자와 유니코드
+     * 정규화 차이를 무시하고 비교한다 — 판정 기준은 {@code ux_users_nickname} 인덱스의 표현식이다.
+     *
+     * <p>자기 자신을 빼는 이유는 "지금 쓰는 이름으로 바꾸기"가 충돌이 아니기 때문이다. 아직 저장되지
+     * 않은 사용자의 id를 넘기면 그냥 전체 조회가 된다.
+     */
+    boolean existsOtherUserWithNickname(Nickname nickname, UUID userId);
+
     /** 이 사용자가 로그인에 쓰는 소셜 신원. 가입 경로가 소셜 하나뿐이라 사용자당 최대 한 건이다. */
     Optional<SocialIdentity> findIdentityByUserId(UUID userId);
 

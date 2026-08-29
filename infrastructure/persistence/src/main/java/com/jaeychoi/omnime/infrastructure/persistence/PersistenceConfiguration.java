@@ -10,6 +10,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
+import com.jaeychoi.omnime.domain.integration.IntegrationConnectionRepository;
+import com.jaeychoi.omnime.domain.integration.IntegrationProviderRepository;
+import com.jaeychoi.omnime.domain.integration.SecretCipher;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
@@ -92,5 +95,17 @@ public class PersistenceConfiguration {
     @Bean
     AssetRepository assetRepository(AssetJpaRepository assets) {
         return new JpaAssetRepository(assets);
+    }
+
+    @Bean
+    IntegrationProviderRepository integrationProviderRepository(IntegrationProviderJpaRepository providers) {
+        return new JpaIntegrationProviderRepository(providers);
+    }
+
+    /** {@link SecretCipher} 구현은 {@code infrastructure:security}가 준다. 여기서는 포트 타입만 안다. */
+    @Bean
+    IntegrationConnectionRepository integrationConnectionRepository(
+            IntegrationConnectionJpaRepository connections, SecretCipher cipher) {
+        return new JpaIntegrationConnectionRepository(connections, cipher);
     }
 }
