@@ -391,8 +391,8 @@ class IntegrationControllerTest {
         private final Map<String, IntegrationProvider> byKey = new LinkedHashMap<>();
 
         private FakeProviders() {
-            byKey.put("webex", new IntegrationProvider("webex", "Webex", null, true, false, 0));
-            byKey.put("slack", new IntegrationProvider("slack", "Slack", null, false, true, 1));
+            byKey.put("webex", new IntegrationProvider("webex", "Webex", null, true, false, null, 0));
+            byKey.put("slack", new IntegrationProvider("slack", "Slack", null, false, true, "워크스페이스에 앱이 설치돼요.", 1));
         }
 
         @Override

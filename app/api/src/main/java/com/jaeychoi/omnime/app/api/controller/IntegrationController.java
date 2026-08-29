@@ -223,6 +223,7 @@ public class IntegrationController implements IntegrationApiSpec {
             String logoUrl,
             boolean available,
             boolean supportsMultiple,
+            String consentNotice,
             int sortOrder) {
 
         static IntegrationProviderResponse from(IntegrationProvider provider) {
@@ -232,6 +233,7 @@ public class IntegrationController implements IntegrationApiSpec {
                     provider.logoUrl() == null ? null : provider.logoUrl().toString(),
                     provider.available(),
                     provider.supportsMultiple(),
+                    provider.consentNotice(),
                     provider.sortOrder());
         }
     }

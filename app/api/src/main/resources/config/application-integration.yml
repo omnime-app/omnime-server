@@ -64,6 +64,10 @@ integration:
       token-url: https://slack.com/api/oauth.v2.access
       # Webex와 달리 실제로 동작하는 폐기 API가 있고 필요한 스코프도 없다.
       revoke-url: ${SLACK_REVOKE_URL:https://slack.com/api/auth.revoke}
+      # 사용자가 속한 대화만 준다(conversations.list는 워크스페이스 전체 관점이라 과하다).
+      # im(1:1 DM)은 넣지 않는다 — 응답에 이름이 없고 상대를 users.info로 한 번 더 물어야 한다.
+      # 이름 없는 항목은 화면에서 무엇을 고르는지 알 수 없으므로, 이름을 붙일 수 있게 된 뒤에 넣는다.
+      rooms-url: https://slack.com/api/users.conversations?types=public_channel,private_channel,mpim&exclude_archived=true&limit=1000
       # auth.test는 user_id/team_id만 준다. 이메일은 오지 않지만 계정을 특정하는 것은 id이므로 충분하다.
       account-url: https://slack.com/api/auth.test
       # Slack Events API의 웹훅 서명 검증용. client secret과 다른 값이고 아직 아무도 읽지 않는다 —

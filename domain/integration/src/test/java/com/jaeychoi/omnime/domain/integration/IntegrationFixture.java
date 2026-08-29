@@ -30,8 +30,9 @@ final class IntegrationFixture {
         private final Map<String, IntegrationProvider> byKey = new LinkedHashMap<>();
 
         InMemoryProviders() {
-            add(new IntegrationProvider(WEBEX, "Webex", null, true, false, 0));
-            add(new IntegrationProvider("slack", "Slack", URI.create("https://example.com/slack.png"), false, true, 1));
+            add(new IntegrationProvider(WEBEX, "Webex", null, true, false, null, 0));
+            add(new IntegrationProvider(
+                    "slack", "Slack", URI.create("https://example.com/slack.png"), false, true, null, 1));
         }
 
         void add(IntegrationProvider provider) {
