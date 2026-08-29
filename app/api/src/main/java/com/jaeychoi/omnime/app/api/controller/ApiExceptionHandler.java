@@ -18,9 +18,14 @@ import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
 import com.jaeychoi.omnime.domain.category.CategoryNameAlreadyExistsException;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
+import com.jaeychoi.omnime.domain.interpretation.InterpretationInputRequiredException;
+import com.jaeychoi.omnime.domain.interpretation.NoScheduleFoundException;
+import com.jaeychoi.omnime.domain.interpretation.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notice.PageRequest;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.InvalidRecurrenceEndAtException;
 import com.jaeychoi.omnime.domain.schedule.InvalidReminderOffsetException;
 import com.jaeychoi.omnime.domain.schedule.InvalidScheduleCursorException;
 import com.jaeychoi.omnime.domain.schedule.InvalidScheduleLimitException;
@@ -117,6 +122,31 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
     }
 
+    /** 다른 사용자의 제안에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
+    @ExceptionHandler(ScheduleProposalNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalNotFound(ScheduleProposalNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND, e.getMessage()));
+    }
+
+    @ExceptionHandler(ScheduleProposalAlreadyResolvedException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalAlreadyResolved(ScheduleProposalAlreadyResolvedException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.of(HttpStatus.CONFLICT, e.getMessage()));
+    }
+
+    @ExceptionHandler(InterpretationInputRequiredException.class)
+    ResponseEntity<ErrorResponse> handleInterpretationInputRequired(InterpretationInputRequiredException e) {
+        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
+    }
+
+    /**
+     * 요청은 멀쩡한데 입력에 일정이 없었다. 클라이언트가 고칠 것이 없으므로 400이 아니라 422로 구분한다.
+     */
+    @ExceptionHandler(NoScheduleFoundException.class)
+    ResponseEntity<ErrorResponse> handleNoScheduleFound(NoScheduleFoundException e) {
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                .body(ErrorResponse.of(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage()));
+    }
+
     /** 다른 사용자의 일정에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
     @ExceptionHandler(ScheduleNotFoundException.class)
     ResponseEntity<ErrorResponse> handleScheduleNotFound(ScheduleNotFoundException e) {
@@ -127,6 +157,7 @@ public class ApiExceptionHandler {
         ScheduleEndAtRequiredException.class,
         InvalidScheduleTimeRangeException.class,
         InvalidReminderOffsetException.class,
+        InvalidRecurrenceEndAtException.class,
         InvalidTimezoneException.class,
         InvalidScheduleCursorException.class
     })

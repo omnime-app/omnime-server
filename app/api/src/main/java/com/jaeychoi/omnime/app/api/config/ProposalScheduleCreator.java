@@ -1,0 +1,53 @@
+package com.jaeychoi.omnime.app.api.config;
+
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.interpretation.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.ScheduleDraft;
+import com.jaeychoi.omnime.domain.interpretation.ScheduleProposal;
+import com.jaeychoi.omnime.domain.schedule.CreateSchedule;
+import com.jaeychoi.omnime.domain.schedule.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.user.GetUserProfile;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 수락된 제안을 확정 일정으로 옮긴다. {@code domain:interpretation}, {@code domain:schedule},
+ * {@code domain:user}를 함께 아는 곳은 {@code app:api}뿐이라 매핑을 여기에 둔다.
+ */
+@RequiredArgsConstructor
+final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
+
+    private final CreateSchedule createSchedule;
+    private final GetUserProfile getUserProfile;
+
+    @Override
+    public UUID createFrom(ScheduleProposal proposal) {
+        ScheduleDraft draft = proposal.proposedSchedule();
+        // 일정은 시간대를 필수로 갖는다. AI는 시간대를 모르므로 사용자 프로필의 시간대를 쓴다.
+        ZoneId timezone = getUserProfile.byId(proposal.userId()).user().timezone();
+        // 종료 시각을 찾지 못했으면 길이 0인 일정으로 만든다. 없는 사실을 지어내지 않는다.
+        OffsetDateTime endAt = draft.endAt() != null ? draft.endAt() : draft.startAt();
+
+        NewSchedule input = new NewSchedule(
+                draft.title(),
+                draft.description(),
+                draft.startAt(),
+                endAt,
+                draft.allDay(),
+                timezone.getId(),
+                draft.location(),
+                null,
+                draft.categoryId(),
+                List.of(),
+                ScheduleRecurrence.NONE,
+                null);
+        return createSchedule
+                .createFromInterpretation(proposal.userId(), input, proposal.id())
+                .id();
+    }
+}

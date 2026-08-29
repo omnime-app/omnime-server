@@ -1,0 +1,156 @@
+package com.jaeychoi.omnime.domain.interpretation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * 해석 결과가 인박스에 남는지, 자동 확정이 자동화 설정을 따르는지를 고정한다. 임계값 판정 자체는
+ * {@code domain:user}의 {@code AutomationPolicyTest}가 고정하므로 여기서는 판정 결과만 흉내낸다.
+ */
+class ScheduleInterpretationServiceTest {
+
+    private static final UUID USER_ID = UUID.randomUUID();
+    private static final double MINIMUM_CONFIDENCE = 0.85;
+
+    private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
+    private final List<ScheduleProposal> created = new ArrayList<>();
+    private final ConfirmedScheduleCreator schedules = proposal -> {
+        created.add(proposal);
+        return UUID.randomUUID();
+    };
+
+    @Test
+    void aBelowThresholdResultStaysPendingEvenInAutomaticMode() {
+        ScheduleProposal proposal = automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of());
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(proposal.type()).isEqualTo(ProposalType.NEEDS_REVIEW);
+        assertThat(created).as("확인 대상은 자동으로 확정하지 않는다").isEmpty();
+        assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .containsExactly(proposal);
+    }
+
+    @Test
+    void anAboveThresholdResultIsAutoAcceptedInAutomaticMode() {
+        ScheduleProposal proposal = automaticMode(0.92).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of());
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
+        assertThat(proposal.type()).isEqualTo(ProposalType.CREATE);
+        assertThat(created).containsExactly(proposal);
+    }
+
+    @Test
+    void manualModeLeavesEvenAConfidentResultInTheInbox() {
+        ScheduleInterpretationService service =
+                new ScheduleInterpretationService(gatewayReturning(0.99), proposals, alwaysConfirm(), schedules);
+
+        ScheduleProposal proposal = service.interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of());
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(proposal.type()).isEqualTo(ProposalType.CREATE);
+        assertThat(created).isEmpty();
+    }
+
+    @Test
+    void keepsTheOriginalMessageAndTheWidenedDraft() {
+        ScheduleProposal proposal = automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of());
+
+        assertThat(proposal.originalMessage()).isEqualTo("내일 3시에 강남에서 미팅");
+        assertThat(proposal.proposedSchedule().title()).isEqualTo("미팅");
+        assertThat(proposal.proposedSchedule().location()).isEqualTo("강남");
+        assertThat(proposal.proposedSchedule().description()).isEqualTo("팀 미팅");
+        assertThat(proposal.proposedSchedule().allDay()).isFalse();
+        assertThat(proposal.proposedSchedule().categoryId())
+                .as("AI는 사용자의 카테고리를 모른다")
+                .isNull();
+    }
+
+    @Test
+    void interpretsAnImageOnlyRequest() {
+        ScheduleProposal proposal =
+                automaticMode(0.4).interpret(USER_ID, null, List.of(URI.create("https://example.com/a.png")));
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(proposal.originalMessage()).isNull();
+    }
+
+    @Test
+    void aResultWithoutATitleDoesNotBecomeAListableProposal() {
+        ScheduleInterpretationService service = new ScheduleInterpretationService(
+                gatewayReturning("null", "\"2026-09-01T15:00:00+09:00\"", 0.9), proposals, alwaysConfirm(), schedules);
+
+        assertThatThrownBy(() -> service.interpret(USER_ID, "오늘 뭐하지", List.of()))
+                .isInstanceOf(NoScheduleFoundException.class);
+        assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .as("제목 없는 결과는 인박스에 쌓이지 않는다")
+                .isEmpty();
+        assertThat(created).isEmpty();
+    }
+
+    @Test
+    void aResultWithoutAStartAtDoesNotBecomeAListableProposal() {
+        ScheduleInterpretationService service = new ScheduleInterpretationService(
+                gatewayReturning("\"미팅\"", "null", 0.9), proposals, alwaysConfirm(), schedules);
+
+        assertThatThrownBy(() -> service.interpret(USER_ID, "언젠가 미팅", List.of()))
+                .isInstanceOf(NoScheduleFoundException.class);
+        assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .isEmpty();
+        assertThat(created).isEmpty();
+    }
+
+    @Test
+    void rejectsARequestWithNeitherTextNorImages() {
+        ScheduleInterpretationService service = automaticMode(0.9);
+
+        assertThatThrownBy(() -> service.interpret(USER_ID, "   ", List.of()))
+                .isInstanceOf(InterpretationInputRequiredException.class);
+        assertThatThrownBy(() -> service.interpret(USER_ID, null, null))
+                .isInstanceOf(InterpretationInputRequiredException.class);
+        assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .isEmpty();
+    }
+
+    /** AUTOMATIC 모드: 최소 신뢰도를 넘긴 생성만 확인 없이 확정한다. */
+    private ScheduleInterpretationService automaticMode(double confidence) {
+        ProposalReviewPolicy policy = (userId, inputKind, resultConfidence) -> {
+            boolean belowMinimum = resultConfidence < MINIMUM_CONFIDENCE;
+            return new ProposalReview(belowMinimum, belowMinimum);
+        };
+        return new ScheduleInterpretationService(gatewayReturning(confidence), proposals, policy, schedules);
+    }
+
+    private static ProposalReviewPolicy alwaysConfirm() {
+        return (userId, inputKind, confidence) -> new ProposalReview(false, true);
+    }
+
+    private static AiGateway gatewayReturning(double confidence) {
+        return gatewayReturning("\"미팅\"", "\"2026-09-01T15:00:00+09:00\"", confidence);
+    }
+
+    /** 모델이 못 찾은 값을 null로 돌려주는 경우까지 흉내내려고 제목과 시작 시각을 JSON 조각으로 받는다. */
+    private static AiGateway gatewayReturning(String titleJson, String startAtJson, double confidence) {
+        return request ->
+                """
+                ```json
+                {
+                  "title": %s,
+                  "startAt": %s,
+                  "endAt": "2026-09-01T16:00:00+09:00",
+                  "allDay": false,
+                  "location": "강남",
+                  "description": "팀 미팅",
+                  "confidence": %s
+                }
+                ```
+                """
+                        .formatted(titleJson, startAtJson, confidence);
+    }
+}

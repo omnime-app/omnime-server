@@ -18,10 +18,12 @@
 
 ## 해석 결과 계약
 
-`ScheduleDraft(title, startAt, endAt, location, confidence)`.
+`ScheduleDraft(title, startAt, endAt, allDay, location, description, categoryId)`이고, 이것을 담는
+`ScheduleProposal`이 `confidence`와 원문을 갖는다 — 신뢰도는 일정이 아니라 해석의 속성이다.
 
 - `startAt`/`endAt`은 아는 경우 ISO-8601 offset date-time이다.
 - `confidence`는 0과 1 사이다.
+- `categoryId`는 AI가 사용자의 카테고리를 모르므로 항상 비어 있다. 수락하면서 사용자가 고른다.
 - **없는 사실을 지어내지 않는다.** 모르면 null로 둔다. 시스템 프롬프트가 이를 지시하고 있으며,
   프롬프트를 고칠 때도 이 조항은 유지한다.
 - 모델이 코드펜스로 감싼 JSON을 돌려주는 경우가 있어 파싱 전에 펜스를 벗긴다. 파싱 실패는 삼키지 않고
@@ -31,7 +33,9 @@
 
 - `Schedule`은 `timezone`을 필수로 갖는다. 서버는 시간대를 추론해 저장하지 않는다.
 - 확정 일정(`Schedule`)과 AI 제안(`ScheduleDraft`)을 한 모델로 합치지 않는다.
-- 자동 확정 여부는 서버 정책이 아니라 클라이언트 정책이다. 서버는 confidence를 정직하게 내려보낸다.
+- 자동 확정은 사용자의 자동화 설정을 서버가 적용해 판정한다(`AutomationPolicy`). 신뢰도가 최소
+  신뢰도에 못 미치면 자동 모드여도 AI Inbox(`PENDING`)로 남긴다. 서버는 confidence를 손대지 않고
+  그대로 내려보내므로 클라이언트도 같은 값으로 판단할 수 있다.
 
 ## 일정 카테고리
 

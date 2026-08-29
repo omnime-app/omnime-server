@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.config;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -19,13 +20,21 @@ import com.jaeychoi.omnime.domain.category.SeedDefaultCategories;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
 import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
 import com.jaeychoi.omnime.domain.inquiry.SubmitInquiry;
+import com.jaeychoi.omnime.domain.interpretation.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.AiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.ListScheduleProposals;
+import com.jaeychoi.omnime.domain.interpretation.ProposalReviewPolicy;
+import com.jaeychoi.omnime.domain.interpretation.RejectScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.interpretation.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
+import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
+import com.jaeychoi.omnime.domain.policy.PolicyType;
 import com.jaeychoi.omnime.domain.schedule.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.GetSchedule;
@@ -35,12 +44,14 @@ import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.UpdateSchedule;
 import com.jaeychoi.omnime.domain.user.AutomationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.ChangeNickname;
+import com.jaeychoi.omnime.domain.user.ConsentType;
 import com.jaeychoi.omnime.domain.user.GetAutomationSettings;
 import com.jaeychoi.omnime.domain.user.GetConsents;
 import com.jaeychoi.omnime.domain.user.GetNotificationSettings;
 import com.jaeychoi.omnime.domain.user.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.NicknameGenerator;
 import com.jaeychoi.omnime.domain.user.NotificationSettingsRepository;
+import com.jaeychoi.omnime.domain.user.PolicyVersionResolver;
 import com.jaeychoi.omnime.domain.user.RecordConsents;
 import com.jaeychoi.omnime.domain.user.RefreshAccessToken;
 import com.jaeychoi.omnime.domain.user.RefreshTokenStore;
@@ -61,8 +72,40 @@ import com.jaeychoi.omnime.domain.user.WithdrawUser;
 public class DomainConfig {
 
     @Bean
-    ScheduleInterpretationService scheduleInterpretationService(AiGateway aiGateway) {
-        return new ScheduleInterpretationService(aiGateway);
+    ScheduleInterpretationService scheduleInterpretationService(
+            AiGateway aiGateway,
+            ScheduleProposalRepository proposals,
+            ProposalReviewPolicy reviewPolicy,
+            ConfirmedScheduleCreator confirmedSchedules) {
+        return new ScheduleInterpretationService(aiGateway, proposals, reviewPolicy, confirmedSchedules);
+    }
+
+    @Bean
+    ListScheduleProposals listScheduleProposals(ScheduleProposalRepository proposals) {
+        return new ListScheduleProposals(proposals);
+    }
+
+    @Bean
+    AcceptScheduleProposal acceptScheduleProposal(
+            ScheduleProposalRepository proposals, ConfirmedScheduleCreator confirmedSchedules) {
+        return new AcceptScheduleProposal(proposals, confirmedSchedules);
+    }
+
+    @Bean
+    RejectScheduleProposal rejectScheduleProposal(ScheduleProposalRepository proposals) {
+        return new RejectScheduleProposal(proposals);
+    }
+
+    /** {@code domain:interpretation}과 {@code domain:user}를 엮는 유일한 지점. */
+    @Bean
+    ProposalReviewPolicy proposalReviewPolicy(GetAutomationSettings getAutomationSettings) {
+        return new AutomationProposalReviewPolicy(getAutomationSettings);
+    }
+
+    /** {@code domain:interpretation}과 {@code domain:schedule}을 엮는 유일한 지점. */
+    @Bean
+    ConfirmedScheduleCreator confirmedScheduleCreator(CreateSchedule createSchedule, GetUserProfile getUserProfile) {
+        return new ProposalScheduleCreator(createSchedule, getUserProfile);
     }
 
     @Bean
@@ -214,8 +257,27 @@ public class DomainConfig {
     }
 
     @Bean
-    RecordConsents recordConsents(UserRepository users, UserConsentRepository userConsents) {
-        return new RecordConsents(users, userConsents, Clock.systemUTC());
+    RecordConsents recordConsents(
+            UserRepository users, UserConsentRepository userConsents, PolicyVersionResolver policyVersions) {
+        return new RecordConsents(users, userConsents, policyVersions, Clock.systemUTC());
+    }
+
+    /**
+     * {@code domain:user}와 {@code domain:policy}를 엮는 유일한 지점. 동의 이력에 남길 약관 버전은
+     * 클라이언트가 아니라 서버가 시행 중인 문서에서 읽는다.
+     */
+    @Bean
+    PolicyVersionResolver policyVersionResolver(GetCurrentPolicy getCurrentPolicy) {
+        return consentType ->
+                policyTypeOf(consentType).flatMap(getCurrentPolicy::findCurrent).map(Policy::version);
+    }
+
+    private static Optional<PolicyType> policyTypeOf(ConsentType consentType) {
+        return switch (consentType) {
+            case TERMS_OF_SERVICE -> Optional.of(PolicyType.TERMS_OF_SERVICE);
+            case PRIVACY_POLICY -> Optional.of(PolicyType.PRIVACY_POLICY);
+            case AGE_14_OVER, MARKETING -> Optional.empty();
+        };
     }
 
     @Bean
