@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.controller.spec.ScheduleApiSpec;
 import com.jaeychoi.omnime.domain.schedule.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.CursorPage;
 import com.jaeychoi.omnime.domain.schedule.DeleteSchedule;
@@ -43,7 +44,7 @@ import lombok.RequiredArgsConstructor;
 @Validated
 @RestController
 @RequestMapping("/v1/schedules")
-public class ScheduleController {
+public class ScheduleController implements ScheduleApiSpec {
 
     private static final int MAX_LIMIT = 100;
 
@@ -54,6 +55,7 @@ public class ScheduleController {
     private final UpdateSchedule updateSchedule;
     private final DeleteSchedule deleteSchedule;
 
+    @Override
     @PostMapping
     public ResponseEntity<ScheduleResponse> create(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CreateScheduleRequest request) {
@@ -61,7 +63,7 @@ public class ScheduleController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ScheduleResponse.from(schedule));
     }
 
-    /** 정렬은 {@code startAt ASC, id ASC}로 고정이다. {@code cursor}가 있으면 {@code from}은 무시한다. */
+    @Override
     @GetMapping
     public ScheduleCursorPageResponse list(
             @AuthenticationPrincipal Jwt accessToken,
@@ -72,10 +74,7 @@ public class ScheduleController {
         return ScheduleCursorPageResponse.from(page);
     }
 
-    /**
-     * 월간 캘린더 그리드용 기간 조회. 기간과 겹치는 일정을 페이지 메타 없이 전부 반환한다. {@code from},
-     * {@code to} 둘 다 필수이고 정렬은 {@code startAt ASC, id ASC}로 고정이다.
-     */
+    @Override
     @GetMapping("/range")
     public List<ScheduleSummaryResponse> range(
             @AuthenticationPrincipal Jwt accessToken,
@@ -85,11 +84,13 @@ public class ScheduleController {
         return schedules.stream().map(ScheduleSummaryResponse::from).toList();
     }
 
+    @Override
     @GetMapping("/{id}")
     public ScheduleResponse detail(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         return ScheduleResponse.from(getSchedule.byIdForUser(userIdOf(accessToken), id));
     }
 
+    @Override
     @PatchMapping("/{id}")
     public ScheduleResponse update(
             @AuthenticationPrincipal Jwt accessToken,
@@ -99,6 +100,7 @@ public class ScheduleController {
         return ScheduleResponse.from(schedule);
     }
 
+    @Override
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         deleteSchedule.delete(userIdOf(accessToken), id);

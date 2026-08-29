@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.controller.spec.AssetApiSpec;
 import com.jaeychoi.omnime.domain.asset.AssetStatus;
 import com.jaeychoi.omnime.domain.asset.AssetType;
 import com.jaeychoi.omnime.domain.asset.CompleteAssetUpload;
@@ -31,11 +32,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/assets")
-public class AssetController {
+public class AssetController implements AssetApiSpec {
 
     private final RequestAssetUpload requestAssetUpload;
     private final CompleteAssetUpload completeAssetUpload;
 
+    @Override
     @PostMapping("/upload-url")
     public ResponseEntity<UploadUrlResponse> requestUploadUrl(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody UploadUrlRequest request) {
@@ -44,6 +46,7 @@ public class AssetController {
         return ResponseEntity.status(HttpStatus.CREATED).body(UploadUrlResponse.from(upload));
     }
 
+    @Override
     @PostMapping("/{id}/complete")
     public CompleteUploadResponse complete(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         CompletedAssetUpload completed = completeAssetUpload.complete(userIdOf(accessToken), id);

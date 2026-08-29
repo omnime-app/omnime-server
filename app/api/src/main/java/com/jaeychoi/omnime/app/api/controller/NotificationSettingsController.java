@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.controller.spec.NotificationSettingsApiSpec;
 import com.jaeychoi.omnime.domain.user.GetNotificationSettings;
 import com.jaeychoi.omnime.domain.user.NotificationSettings;
 import com.jaeychoi.omnime.domain.user.NotificationSettingsUpdate;
@@ -21,16 +22,18 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/me/notification-settings")
-public class NotificationSettingsController {
+public class NotificationSettingsController implements NotificationSettingsApiSpec {
 
     private final GetNotificationSettings getNotificationSettings;
     private final UpdateNotificationSettings updateNotificationSettings;
 
+    @Override
     @GetMapping
     public NotificationSettingsResponse get(@AuthenticationPrincipal Jwt accessToken) {
         return NotificationSettingsResponse.from(getNotificationSettings.settingsFor(userIdOf(accessToken)));
     }
 
+    @Override
     @PatchMapping
     public NotificationSettingsResponse update(
             @AuthenticationPrincipal Jwt accessToken, @RequestBody NotificationSettingsPatchRequest request) {

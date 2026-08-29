@@ -8,21 +8,21 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.controller.spec.PolicyApiSpec;
 import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
 
-import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor
-@SecurityRequirements // 인증 없이 호출한다
 @RestController
 @RequestMapping("/v1/policies")
-public class PolicyController {
+public class PolicyController implements PolicyApiSpec {
 
     private final GetCurrentPolicy getCurrentPolicy;
 
+    @Override
     @GetMapping("/{type}")
     public PolicyResponse current(@PathVariable String type) {
         Policy policy = getCurrentPolicy.current(PolicyType.fromPath(type));

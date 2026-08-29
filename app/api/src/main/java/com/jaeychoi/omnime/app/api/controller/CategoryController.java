@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.controller.spec.CategoryApiSpec;
 import com.jaeychoi.omnime.domain.category.CategoryUpdate;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
@@ -33,13 +34,14 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/categories")
-public class CategoryController {
+public class CategoryController implements CategoryApiSpec {
 
     private final ListCategories listCategories;
     private final CreateCategory createCategory;
     private final UpdateCategory updateCategory;
     private final DeleteCategory deleteCategory;
 
+    @Override
     @GetMapping
     public List<CategoryResponse> list(@AuthenticationPrincipal Jwt accessToken) {
         return listCategories.list(userIdOf(accessToken)).stream()
@@ -47,6 +49,7 @@ public class CategoryController {
                 .toList();
     }
 
+    @Override
     @PostMapping
     public ResponseEntity<CategoryResponse> create(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CreateCategoryRequest request) {
@@ -54,6 +57,7 @@ public class CategoryController {
         return ResponseEntity.status(HttpStatus.CREATED).body(CategoryResponse.from(category));
     }
 
+    @Override
     @PatchMapping("/{id}")
     public CategoryResponse update(
             @AuthenticationPrincipal Jwt accessToken,
@@ -63,6 +67,7 @@ public class CategoryController {
         return CategoryResponse.from(category);
     }
 
+    @Override
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         deleteCategory.delete(userIdOf(accessToken), id);

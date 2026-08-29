@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.controller.spec.AuthApiSpec;
 import com.jaeychoi.omnime.domain.user.IssuedTokens;
 import com.jaeychoi.omnime.domain.user.RefreshAccessToken;
 import com.jaeychoi.omnime.domain.user.SignInResult;
@@ -22,17 +23,12 @@ import com.jaeychoi.omnime.domain.user.SignInWithSocialIdToken;
 import com.jaeychoi.omnime.domain.user.SignUpWithSignupToken;
 import com.jaeychoi.omnime.domain.user.SocialProvider;
 
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor
-@SecurityRequirements // 인증 없이 호출한다
 @RestController
 @RequestMapping("/v1/auth")
-public class AuthController {
+public class AuthController implements AuthApiSpec {
 
     private static final String TOKEN_TYPE = "Bearer";
 
@@ -40,15 +36,7 @@ public class AuthController {
     private final SignUpWithSignupToken signUp;
     private final RefreshAccessToken refreshTokens;
 
-    /** 기존 회원이면 200과 토큰, 계정이 없으면 202와 가입 토큰. */
-    @ApiResponse(
-            responseCode = "200",
-            description = "기존 회원 로그인",
-            content = @Content(schema = @Schema(implementation = TokenResponse.class)))
-    @ApiResponse(
-            responseCode = "202",
-            description = "계정 없음. 온보딩을 거쳐 sign-up 으로 돌아온다",
-            content = @Content(schema = @Schema(implementation = SignupRequiredResponse.class)))
+    @Override
     @PostMapping("/sign-in")
     public ResponseEntity<?> signIn(@Valid @RequestBody SignInRequest request) {
         SignInResult result = signIn.signIn(request.provider(), request.idToken());
@@ -60,6 +48,7 @@ public class AuthController {
         };
     }
 
+    @Override
     @PostMapping("/sign-up")
     public ResponseEntity<TokenResponse> signUp(@Valid @RequestBody SignUpRequest request) {
         SignInResult.SignedIn signedIn = signUp.signUp(request.signupToken(), ZoneId.of(request.timezone()));
@@ -67,12 +56,13 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(TokenResponse.from(signedIn));
     }
 
-    /** 리프레시 토큰을 회전시킨다. 이미 쓰인 토큰이 오면 그 세션 전체가 폐기된다. */
+    @Override
     @PostMapping("/refresh")
     public ResponseEntity<TokenResponse> refresh(@Valid @RequestBody RefreshRequest request) {
         return ResponseEntity.ok(TokenResponse.from(refreshTokens.refresh(request.refreshToken())));
     }
 
+    @Override
     @PostMapping("/sign-out")
     public ResponseEntity<Void> signOut(@Valid @RequestBody RefreshRequest request) {
         refreshTokens.signOut(request.refreshToken());

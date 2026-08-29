@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.controller.spec.AutomationSettingsApiSpec;
 import com.jaeychoi.omnime.domain.user.AutomationMode;
 import com.jaeychoi.omnime.domain.user.AutomationSettings;
 import com.jaeychoi.omnime.domain.user.AutomationSettingsUpdate;
@@ -23,16 +24,18 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/me/automation-settings")
-public class AutomationSettingsController {
+public class AutomationSettingsController implements AutomationSettingsApiSpec {
 
     private final GetAutomationSettings getAutomationSettings;
     private final UpdateAutomationSettings updateAutomationSettings;
 
+    @Override
     @GetMapping
     public AutomationSettingsResponse get(@AuthenticationPrincipal Jwt accessToken) {
         return AutomationSettingsResponse.from(getAutomationSettings.settingsFor(userIdOf(accessToken)));
     }
 
+    @Override
     @PatchMapping
     public AutomationSettingsResponse update(
             @AuthenticationPrincipal Jwt accessToken, @RequestBody AutomationSettingsPatchRequest request) {

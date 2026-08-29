@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.controller.spec.MeApiSpec;
 import com.jaeychoi.omnime.domain.user.ChangeNickname;
 import com.jaeychoi.omnime.domain.user.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.User;
@@ -26,18 +27,20 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/me")
-public class MeController {
+public class MeController implements MeApiSpec {
 
     private final GetUserProfile getUserProfile;
     private final ChangeNickname changeNickname;
     private final WithdrawUser withdrawUser;
 
+    @Override
     @GetMapping
     public MeResponse me(@AuthenticationPrincipal Jwt accessToken) {
         User user = getUserProfile.byId(userIdOf(accessToken));
         return new MeResponse(user.id(), user.nickname(), user.timezone().getId());
     }
 
+    @Override
     @PatchMapping("/nickname")
     public MeResponse changeNickname(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody ChangeNicknameRequest request) {
@@ -45,7 +48,7 @@ public class MeController {
         return new MeResponse(user.id(), user.nickname(), user.timezone().getId());
     }
 
-    /** 회원 탈퇴. 계정과 그 계정의 모든 리프레시 토큰이 함께 폐기된다. */
+    @Override
     @DeleteMapping
     public ResponseEntity<Void> withdraw(@AuthenticationPrincipal Jwt accessToken) {
         withdrawUser.withdraw(userIdOf(accessToken));

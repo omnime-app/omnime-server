@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.controller.spec.NoticeApiSpec;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.Notice;
@@ -21,22 +22,21 @@ import com.jaeychoi.omnime.domain.notice.NoticeSummary;
 import com.jaeychoi.omnime.domain.notice.PageRequest;
 import com.jaeychoi.omnime.domain.notice.PageResult;
 
-import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import lombok.RequiredArgsConstructor;
 
 /** 인증 없이 열려 있다({@code SecurityConfiguration}의 {@code /v1/notices/**}). 점검 공지는 로그인 전에도 보여야 한다. */
 @RequiredArgsConstructor
 @Validated
-@SecurityRequirements // 인증 없이 호출한다
 @RestController
 @RequestMapping("/v1/notices")
-public class NoticeController {
+public class NoticeController implements NoticeApiSpec {
 
     private static final int MAX_PAGE_SIZE = 100;
 
     private final ListNotices listNotices;
     private final GetNotice getNotice;
 
+    @Override
     @GetMapping
     public NoticePageResponse list(
             @RequestParam(defaultValue = "0") @Min(0) int page,
@@ -44,6 +44,7 @@ public class NoticeController {
         return NoticePageResponse.from(listNotices.list(new PageRequest(page, size)));
     }
 
+    @Override
     @GetMapping("/{id}")
     public NoticeResponse detail(@PathVariable UUID id) {
         return NoticeResponse.from(getNotice.byId(id));

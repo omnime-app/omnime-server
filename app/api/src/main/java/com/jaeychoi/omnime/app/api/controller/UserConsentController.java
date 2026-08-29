@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.controller.spec.UserConsentApiSpec;
 import com.jaeychoi.omnime.domain.user.ConsentSubmission;
 import com.jaeychoi.omnime.domain.user.ConsentType;
 import com.jaeychoi.omnime.domain.user.GetConsents;
@@ -28,11 +29,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/me/consents")
-public class UserConsentController {
+public class UserConsentController implements UserConsentApiSpec {
 
     private final RecordConsents recordConsents;
     private final GetConsents getConsents;
 
+    @Override
     @PutMapping
     public List<ConsentResponse> record(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody RecordConsentsRequest request) {
@@ -44,6 +46,7 @@ public class UserConsentController {
                 .toList();
     }
 
+    @Override
     @GetMapping
     public List<ConsentResponse> get(@AuthenticationPrincipal Jwt accessToken) {
         return getConsents.latestFor(userIdOf(accessToken)).stream()

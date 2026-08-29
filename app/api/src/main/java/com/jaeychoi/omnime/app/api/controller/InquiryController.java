@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.controller.spec.InquiryApiSpec;
 import com.jaeychoi.omnime.domain.inquiry.Inquiry;
 import com.jaeychoi.omnime.domain.inquiry.InquiryCategory;
 import com.jaeychoi.omnime.domain.inquiry.InquiryStatus;
@@ -27,10 +28,11 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/v1/inquiries")
-public class InquiryController {
+public class InquiryController implements InquiryApiSpec {
 
     private final SubmitInquiry submitInquiry;
 
+    @Override
     @PostMapping
     public ResponseEntity<InquiryResponse> submit(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody Request request) {
