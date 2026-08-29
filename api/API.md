@@ -87,6 +87,77 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
+## GET /v1/categories
+인증: 필요 (Bearer)
+
+응답 200:
+```json
+[
+  {
+    "builtInKey": "string",
+    "color": "string",
+    "id": "string(uuid)",
+    "name": "string",
+    "sortOrder": "integer(int32)"
+  }
+]
+```
+
+## POST /v1/categories
+인증: 필요 (Bearer)
+
+요청 본문:
+```json
+{
+  "color": "string",
+  "name": "string"
+}
+```
+
+응답 200:
+```json
+{
+  "builtInKey": "string",
+  "color": "string",
+  "id": "string(uuid)",
+  "name": "string",
+  "sortOrder": "integer(int32)"
+}
+```
+
+## PATCH /v1/categories/{id}
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "color": "string",
+  "name": "string"
+}
+```
+
+응답 200:
+```json
+{
+  "builtInKey": "string",
+  "color": "string",
+  "id": "string(uuid)",
+  "name": "string",
+  "sortOrder": "integer(int32)"
+}
+```
+
+## DELETE /v1/categories/{id}
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200: (본문 없음)
+
 ## POST /v1/inquiries
 인증: 필요 (Bearer)
 
