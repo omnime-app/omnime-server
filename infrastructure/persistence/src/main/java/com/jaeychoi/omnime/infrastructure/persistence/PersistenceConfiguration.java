@@ -13,6 +13,7 @@ import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
 import com.jaeychoi.omnime.domain.user.NotificationSettingsRepository;
+import com.jaeychoi.omnime.domain.user.UserConsentRepository;
 import com.jaeychoi.omnime.domain.user.UserRepository;
 
 /**
@@ -64,5 +65,10 @@ public class PersistenceConfiguration {
     @Bean
     ScheduleCategoryRepository scheduleCategoryRepository(ScheduleCategoryJpaRepository categories) {
         return new JpaScheduleCategoryRepository(categories);
+    }
+
+    @Bean
+    UserConsentRepository userConsentRepository(UserConsentJpaRepository userConsents) {
+        return new JpaUserConsentRepository(userConsents);
     }
 }

@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.domain.user.InvalidRefreshTokenException;
 import com.jaeychoi.omnime.domain.user.InvalidSignupTokenException;
 import com.jaeychoi.omnime.domain.user.InvalidSocialIdTokenException;
 import com.jaeychoi.omnime.domain.user.RefreshTokenReusedException;
+import com.jaeychoi.omnime.domain.user.RequiredConsentsNotAgreedException;
 import com.jaeychoi.omnime.domain.user.SocialIdentityAlreadyRegisteredException;
 import com.jaeychoi.omnime.domain.user.UserNotFoundException;
 
@@ -139,6 +140,11 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(InvalidCategoryColorException.class)
     ResponseEntity<ErrorResponse> handleInvalidCategoryColor(InvalidCategoryColorException e) {
+        return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
+    }
+
+    @ExceptionHandler(RequiredConsentsNotAgreedException.class)
+    ResponseEntity<ErrorResponse> handleRequiredConsentsNotAgreed(RequiredConsentsNotAgreedException e) {
         return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, e.getMessage()));
     }
 

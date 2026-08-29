@@ -29,10 +29,12 @@ import com.jaeychoi.omnime.domain.schedule.ListSchedulesInRange;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.UpdateSchedule;
 import com.jaeychoi.omnime.domain.user.ChangeNickname;
+import com.jaeychoi.omnime.domain.user.GetConsents;
 import com.jaeychoi.omnime.domain.user.GetNotificationSettings;
 import com.jaeychoi.omnime.domain.user.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.NicknameGenerator;
 import com.jaeychoi.omnime.domain.user.NotificationSettingsRepository;
+import com.jaeychoi.omnime.domain.user.RecordConsents;
 import com.jaeychoi.omnime.domain.user.RefreshAccessToken;
 import com.jaeychoi.omnime.domain.user.RefreshTokenStore;
 import com.jaeychoi.omnime.domain.user.SignInWithSocialIdToken;
@@ -42,6 +44,7 @@ import com.jaeychoi.omnime.domain.user.SocialIdTokenVerifier;
 import com.jaeychoi.omnime.domain.user.TokenIssuer;
 import com.jaeychoi.omnime.domain.user.TokenPairIssuer;
 import com.jaeychoi.omnime.domain.user.UpdateNotificationSettings;
+import com.jaeychoi.omnime.domain.user.UserConsentRepository;
 import com.jaeychoi.omnime.domain.user.UserProvisioner;
 import com.jaeychoi.omnime.domain.user.UserRepository;
 import com.jaeychoi.omnime.domain.user.WithdrawUser;
@@ -194,5 +197,15 @@ public class DomainConfig {
     @Bean
     SeedDefaultCategories seedDefaultCategories(ScheduleCategoryRepository categories) {
         return new SeedDefaultCategories(categories);
+    }
+
+    @Bean
+    RecordConsents recordConsents(UserRepository users, UserConsentRepository userConsents) {
+        return new RecordConsents(users, userConsents, Clock.systemUTC());
+    }
+
+    @Bean
+    GetConsents getConsents(UserRepository users, UserConsentRepository userConsents) {
+        return new GetConsents(users, userConsents);
     }
 }
