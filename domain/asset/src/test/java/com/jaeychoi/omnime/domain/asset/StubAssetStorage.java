@@ -8,14 +8,15 @@ import java.time.Instant;
 final class StubAssetStorage implements AssetStorage {
 
     @Override
-    public PresignedUpload presignedUpload(String objectKey, String mimeType, long maxSizeBytes, Duration ttl) {
+    public PresignedUpload presignedUpload(
+            String objectKey, String mimeType, long maxSizeBytes, Duration ttl, AssetVisibility visibility) {
         return new PresignedUpload(
                 URI.create("https://bucket.example.com/" + objectKey),
                 Instant.now().plus(ttl));
     }
 
     @Override
-    public URI publicUrl(String objectKey) {
+    public URI readUrl(String objectKey, AssetVisibility visibility) {
         return URI.create("https://bucket.example.com/" + objectKey);
     }
 }

@@ -31,7 +31,8 @@ public class RequestAssetUpload {
         Asset asset = Asset.pending(assetId, userId, type, objectKey, mimeType, sizeBytes);
         assets.save(asset);
 
-        PresignedUpload presigned = storage.presignedUpload(objectKey, mimeType, sizeBytes, uploadUrlTtl);
+        PresignedUpload presigned =
+                storage.presignedUpload(objectKey, mimeType, sizeBytes, uploadUrlTtl, type.visibility());
         return new RequestedAssetUpload(assetId, presigned.uploadUrl(), objectKey, presigned.expiresAt());
     }
 
