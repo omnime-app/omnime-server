@@ -25,6 +25,10 @@ import lombok.extern.slf4j.Slf4j;
  * <p>주소는 설정이 소유한다. 페이지 크기 같은 제공자별 질의도 {@code rooms-url}의 쿼리에 넣어 두면
  * 제공자가 늘어도 이 클래스는 그대로다.
  *
+ * <p>응답의 모양만 방언으로 나눈다. Webex·Slack은 배열을 객체로 감싸지만 Discord
+ * {@code /users/@me/guilds}는 최상위가 배열이라 같은 타입으로 읽히지 않는다. 그 한 가지 외에는
+ * 요청도 실패 판정도 같으므로 제공자별 조회 클래스를 만들지 않는다.
+ *
  * <p>실패를 두 종류로 나눈다. 401·403은 이 토큰으로는 안 된다는 뜻이라 다시 시도해도 같은 답이고,
  * 나머지는 제공자 사정이다. 이걸 구분하지 않으면 제공자가 잠깐 흔들린 날 멀쩡한 연동이 전부 재동의
  * 상태로 떨어진다.
@@ -47,13 +51,15 @@ final class HttpIntegrationRoomLookup implements IntegrationRoomLookup {
 
         IntegrationRoomsResponse response;
         try {
-            response = restClient
+            RestClient.ResponseSpec answer = restClient
                     .get()
                     .uri(provider.roomsUrl())
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                     .accept(MediaType.APPLICATION_JSON)
-                    .retrieve()
-                    .body(IntegrationRoomsResponse.class);
+                    .retrieve();
+            response = provider.dialect().roomsInRootArray()
+                    ? IntegrationRoomsResponse.ofRootArray(answer.body(IntegrationRoomsResponse.Room[].class))
+                    : answer.body(IntegrationRoomsResponse.class);
         } catch (RestClientResponseException e) {
             throw failure(providerKey, e);
         } catch (RestClientException e) {

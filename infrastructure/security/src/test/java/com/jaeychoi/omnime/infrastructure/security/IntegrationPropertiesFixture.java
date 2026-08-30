@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * 연동 테스트가 쓰는 설정 대역. 제공자 블록을 손으로 조립하면 방언 항목이 늘 때마다 테스트가 함께
- * 흔들리므로, 두 제공자의 실제 형태를 여기 한 곳에 둔다.
+ * 흔들리므로, 제공자들의 실제 형태를 여기 한 곳에 둔다.
  */
 final class IntegrationPropertiesFixture {
 
@@ -21,6 +21,12 @@ final class IntegrationPropertiesFixture {
     static final String SLACK_TOKEN_URL = "https://slack.com/api/oauth.v2.access";
     static final String SLACK_REVOKE_URL = "https://slack.com/api/auth.revoke";
     static final String SLACK_ACCOUNT_URL = "https://slack.com/api/auth.test";
+
+    static final String DISCORD_AUTHORIZE_URL = "https://discord.com/oauth2/authorize";
+    static final String DISCORD_TOKEN_URL = "https://discord.com/api/v10/oauth2/token";
+    static final String DISCORD_REVOKE_URL = "https://discord.com/api/v10/oauth2/token/revoke";
+    static final String DISCORD_ACCOUNT_URL = "https://discord.com/api/v10/users/@me";
+    static final String DISCORD_ROOMS_URL = "https://discord.com/api/v10/users/@me/guilds";
 
     private IntegrationPropertiesFixture() {}
 
@@ -42,7 +48,7 @@ final class IntegrationPropertiesFixture {
                 URI.create(WEBEX_ROOMS_URL),
                 List.of("spark:people_read", "spark:messages_read"),
                 null,
-                new IntegrationProperties.Dialect("code", null, null, null, null, "clientId"));
+                new IntegrationProperties.Dialect("code", null, null, null, null, "clientId", null, false));
     }
 
     static IntegrationProperties.Provider slack() {
@@ -58,15 +64,35 @@ final class IntegrationPropertiesFixture {
                 null,
                 List.of("channels:read", "channels:history"),
                 "signing-secret-1",
-                new IntegrationProperties.Dialect(null, "user_scope", ",", "POST", "GET", null));
+                new IntegrationProperties.Dialect(null, "user_scope", ",", "POST", "GET", null, null, false));
+    }
+
+    /** 방 = 길드다. user 토큰으로 채널 목록을 여는 스코프가 문서에 없어 서버 단위까지만 간다. */
+    static IntegrationProperties.Provider discord() {
+        return new IntegrationProperties.Provider(
+                true,
+                "discord-client-1",
+                "discord-secret-1",
+                URI.create("https://api.example.com/v1/integrations/discord/callback"),
+                URI.create(DISCORD_AUTHORIZE_URL),
+                URI.create(DISCORD_TOKEN_URL),
+                URI.create(DISCORD_REVOKE_URL),
+                URI.create(DISCORD_ACCOUNT_URL),
+                URI.create(DISCORD_ROOMS_URL),
+                List.of("identify", "guilds"),
+                null,
+                new IntegrationProperties.Dialect("code", null, null, null, "POST", null, "token", true));
     }
 
     static IntegrationProperties properties(String key, IntegrationProperties.Provider provider) {
         return new IntegrationProperties(null, Duration.ofMinutes(10), Duration.ofMinutes(5), Map.of(key, provider));
     }
 
-    static IntegrationProperties bothProviders() {
+    static IntegrationProperties allProviders() {
         return new IntegrationProperties(
-                null, Duration.ofMinutes(10), Duration.ofMinutes(5), Map.of("webex", webex(), "slack", slack()));
+                null,
+                Duration.ofMinutes(10),
+                Duration.ofMinutes(5),
+                Map.of("webex", webex(), "slack", slack(), "discord", discord()));
     }
 }

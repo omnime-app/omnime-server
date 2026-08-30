@@ -91,3 +91,49 @@ integration:
         # auth.test / auth.revoke는 Web API 메서드다. 문서가 각각 POST / GET으로 규정한다.
         account-method: POST
         revoke-method: GET
+
+    # Slack과 같은 이유로 꺼 둔 채 둔다. 카탈로그의 discord 행도 available=false라 앱에는 "준비 중"으로
+    # 남는다 — 두 값을 함께 켜는 것은 Discord 앱을 만들고 자격 증명을 채운 뒤다.
+    discord:
+      enabled: ${DISCORD_ENABLED:false}
+      client-id: ${DISCORD_CLIENT_ID:}
+      client-secret: ${DISCORD_CLIENT_SECRET:}
+      # 우리 콜백(.../v1/integrations/discord/callback)이고 앱 스킴은 그다음 302에서만 쓰인다.
+      # Discord 앱 콘솔 OAuth2 > Redirects에 등록된 값과 정확히 같아야 한다. redirect_uri를 보내지
+      # 않으면 Discord가 등록 목록의 첫 번째로 보내 버리므로 항상 명시한다.
+      redirect-uri: ${DISCORD_REDIRECT_URI:}
+      # authorize만 /api 아래가 아니다. 나머지는 버전을 박는다 — 문서의 예제가 그렇게 조립하고,
+      # 버전 없는 주소는 Discord가 기본 버전을 올리는 날 응답 모양이 조용히 바뀐다.
+      authorize-url: https://discord.com/oauth2/authorize
+      token-url: https://discord.com/api/v10/oauth2/token
+      # Webex와 달리 RFC 7009 폐기 엔드포인트가 그대로 있다. 문서가 링크까지 걸어 둔다.
+      revoke-url: ${DISCORD_REVOKE_URL:https://discord.com/api/v10/oauth2/token/revoke}
+      # identify 스코프로 열리는 곳. email 스코프를 받지 않으므로 이메일은 오지 않는다.
+      account-url: https://discord.com/api/v10/users/@me
+      # Discord에서 user 토큰으로 얻을 수 있는 "사용자가 속한 곳"은 길드(서버) 목록뿐이다. 채널 목록
+      # (/guilds/{id}/channels)은 어떤 OAuth 스코프로도 열리지 않고 봇을 서버에 넣어야 하며, DM 목록은
+      # dm_channels.read가 "승인된 파트너 전용"이다. 그래서 방 = 길드로 둔다. 채널 단위 선택은 봇을
+      # 도입할지 결정한 뒤의 일이다.
+      #
+      # limit을 박지 않는다. 문서가 기본값 200이 곧 비봇 사용자가 가입할 수 있는 최대치이고 그래서
+      # 페이징이 필요 없다고 못박는다 — Webex처럼 기본값이 상한보다 작은 경우가 아니다.
+      rooms-url: https://discord.com/api/v10/users/@me/guilds
+      # identify 는 /users/@me 로 연동 계정을 확인하고, guilds 는 /users/@me/guilds 로 서버 목록을 읽는다.
+      #
+      # email 은 받지 않는다. 계정을 특정하는 것은 id이고 동의 화면만 넓어진다(Slack과 같은 판단).
+      # messages.read 는 문서가 "for local rpc server api access"라고 못박은 로컬 RPC 전용이라 서버가
+      # 쓸 수 없다. bot 은 동의 흐름 자체가 다르다 — 서버 선택기가 뜨고 관리자 권한이 필요하다.
+      # "나중에 넣으면 전원 재동의"라는 이유로 미리 받을 것이 여기엔 없다. 메시지 수신에 필요한 것은
+      # 스코프가 아니라 봇이고, 봇은 스코프를 더 받는 일이 아니라 별개의 제품 결정이다.
+      scopes: ${DISCORD_SCOPES:identify guilds}
+      dialect:
+        # Discord authorize 문서가 authorization code 흐름에 response_type=code를 규정한다.
+        # scope 파라미터 이름과 공백 구분은 기본값 그대로다("separated by url encoded spaces (%20)").
+        response-type: code
+        # RFC 7009. 폐기할 토큰을 Authorization 헤더가 아니라 본문 token에 싣고, client id·secret도
+        # 같은 본문에 함께 간다. 문서: "either HTTP Basic authentication or client_id and client_secret
+        # supplied in the form data body".
+        revoke-method: POST
+        revoke-token-parameter: token
+        # /users/@me/guilds는 감싸는 객체 없이 최상위가 배열이다.
+        rooms-in-root-array: true

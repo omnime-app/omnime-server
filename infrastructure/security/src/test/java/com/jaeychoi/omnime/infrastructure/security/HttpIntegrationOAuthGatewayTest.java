@@ -1,5 +1,8 @@
 package com.jaeychoi.omnime.infrastructure.security;
 
+import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.DISCORD_AUTHORIZE_URL;
+import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.DISCORD_REVOKE_URL;
+import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.DISCORD_TOKEN_URL;
 import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.SLACK_AUTHORIZE_URL;
 import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.SLACK_REVOKE_URL;
 import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.SLACK_TOKEN_URL;
@@ -10,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
@@ -36,9 +40,9 @@ import com.jaeychoi.omnime.domain.integration.IntegrationTokens;
  * 토큰 엔드포인트와의 계약. 무엇을 보내는지, 응답의 어떤 값으로 만료를 계산하는지, 그리고 어떤 실패를
  * "이 리프레시 토큰은 끝났다"로 읽는지를 고정한다.
  *
- * <p>두 제공자를 나란히 둔 이유는 차이가 설정으로만 표현되는지 보기 위해서다 — 스코프 파라미터와
- * 구분자, response_type 전송 여부, 실패를 상태 코드로 말하는지 {@code ok=false}로 말하는지, 그리고
- * 만료 없는 토큰.
+ * <p>제공자들을 나란히 둔 이유는 차이가 설정으로만 표현되는지 보기 위해서다 — 스코프 파라미터와
+ * 구분자, response_type 전송 여부, 실패를 상태 코드로 말하는지 {@code ok=false}로 말하는지, 만료 없는
+ * 토큰, 그리고 폐기 요청이 토큰을 헤더로 보내는지 본문으로 보내는지.
  */
 class HttpIntegrationOAuthGatewayTest {
 
@@ -46,7 +50,7 @@ class HttpIntegrationOAuthGatewayTest {
     private final MockRestServiceServer server =
             MockRestServiceServer.bindTo(builder).build();
     private final HttpIntegrationOAuthGateway gateway =
-            new HttpIntegrationOAuthGateway(builder.build(), IntegrationPropertiesFixture.bothProviders());
+            new HttpIntegrationOAuthGateway(builder.build(), IntegrationPropertiesFixture.allProviders());
 
     /**
      * Webex 문서가 규정하는 파라미터는 다섯 개뿐이고, 모두 URL 인코딩되어야 한다. {@code :}와 {@code /}를
@@ -88,6 +92,57 @@ class HttpIntegrationOAuthGatewayTest {
         assertThat(url.toString()).as("봇 스코프 파라미터를 함께 보내지 않는다").doesNotContain("&scope=");
         // PKCE를 켜면 앱이 public client로 표시되고 Slack 지원팀 없이는 되돌릴 수 없다.
         assertThat(url.toString()).doesNotContain("code_challenge");
+    }
+
+    /**
+     * Discord authorize 문서는 authorization code 흐름에 {@code response_type=code}를 규정하고, 스코프는
+     * {@code scope}에 "url encoded spaces (%20)"로 구분해 넣는다고 못박는다. 둘 다 기본 방언 그대로라
+     * 이 테스트가 확인하는 것은 기본값이 Discord에 맞는다는 사실이다.
+     *
+     * <p>스코프는 {@code identify}와 {@code guilds} 둘뿐이다. {@code email}은 계정 특정에 필요 없고
+     * {@code messages.read}는 문서상 로컬 RPC 전용이라 서버가 쓸 수 없다.
+     */
+    @Test
+    void putsDiscordScopesInScopeSeparatedByEncodedSpaces() {
+        URI url = gateway.authorizeUrl("discord", "state-3");
+
+        assertThat(url.toString())
+                .startsWith(DISCORD_AUTHORIZE_URL + "?")
+                .contains("response_type=code")
+                .contains("client_id=discord-client-1")
+                .contains("scope=identify%20guilds")
+                .contains("state=state-3")
+                .contains("redirect_uri=https%3A%2F%2Fapi.example.com%2Fv1%2Fintegrations%2Fdiscord%2Fcallback");
+        assertThat(url.toString()).as("이메일을 얻으려고 동의 화면을 넓히지 않는다").doesNotContain("email");
+        assertThat(url.toString()).as("봇을 넣는 흐름이 아니다").doesNotContain("permissions");
+    }
+
+    /** 토큰 교환은 form 본문에 client id·secret을 함께 싣는다. Discord 문서가 허용하는 두 방식 중 하나다. */
+    @Test
+    void exchangesADiscordCodeWithTheCredentialsInTheFormBody() {
+        server.expect(requestTo(DISCORD_TOKEN_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(Matchers.containsString("client_id=discord-client-1")))
+                .andExpect(content().string(Matchers.containsString("client_secret=discord-secret-1")))
+                .andExpect(content().string(Matchers.containsString("grant_type=authorization_code")))
+                .andRespond(withSuccess(
+                        """
+                        {
+                          "access_token": "discord-access-1",
+                          "token_type": "Bearer",
+                          "expires_in": 604800,
+                          "refresh_token": "discord-refresh-1",
+                          "scope": "identify guilds"
+                        }
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        IntegrationTokens tokens = gateway.exchangeCode("discord", "code-1");
+
+        server.verify();
+        assertThat(tokens.accessToken()).isEqualTo("discord-access-1");
+        assertThat(tokens.refreshToken()).isEqualTo("discord-refresh-1");
+        assertThat(tokens.expiresIn()).isEqualTo(Duration.ofDays(7));
     }
 
     /** PKCE를 끈 제공자에게는 토큰 교환에서도 검증자를 보내지 않는다. */
@@ -334,6 +389,26 @@ class HttpIntegrationOAuthGatewayTest {
                 .andRespond(withSuccess("{\"ok\":true,\"revoked\":true}", MediaType.APPLICATION_JSON));
 
         gateway.revoke("slack", "xoxp-user-1");
+
+        server.verify();
+    }
+
+    /**
+     * Discord는 RFC 7009다. 폐기할 토큰을 Authorization 헤더가 아니라 본문 {@code token}에 싣고 client
+     * id·secret도 같은 본문에 함께 간다. 헤더로 보내면 무엇을 지울지 말하지 않은 요청이 되어 아무것도
+     * 지워지지 않는다.
+     */
+    @Test
+    void revokesADiscordTokenWithAPostThatCarriesTheTokenInTheFormBody() {
+        server.expect(requestTo(DISCORD_REVOKE_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION))
+                .andExpect(content().string(Matchers.containsString("token=discord-access-1")))
+                .andExpect(content().string(Matchers.containsString("client_id=discord-client-1")))
+                .andExpect(content().string(Matchers.containsString("client_secret=discord-secret-1")))
+                .andRespond(withStatus(HttpStatus.OK));
+
+        gateway.revoke("discord", "discord-access-1");
 
         server.verify();
     }
