@@ -4,6 +4,8 @@ interpretation:
     # 워커가 PUBLISH하고 API가 SUBSCRIBE하는 채널. 지금은 한 프로세스지만 그대로 Redis를 지난다 —
     # 워커를 떼어낼 때 이 배선이 바뀌지 않게 하기 위한 것이다.
     channel: ${INTERPRETATION_EVENTS_CHANNEL:omnime:interpretation:events}
+    # SSE 스트림 하나의 수명. 만료되면 클라이언트가 다시 연결하고, 그 사이의 결과는 폴링이 메운다.
+    stream-ttl: ${INTERPRETATION_STREAM_TTL:30m}
 
 # 워커 스위치. 이 블록은 워커 클래스와 함께 별도 모듈로 옮겨질 자리라 해석 설정과 뿌리를 나눈다.
 omnime:

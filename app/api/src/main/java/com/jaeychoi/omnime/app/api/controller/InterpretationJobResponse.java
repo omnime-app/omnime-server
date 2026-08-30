@@ -1,0 +1,21 @@
+package com.jaeychoi.omnime.app.api.controller;
+
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+
+/**
+ * 해석 잡 한 건. 해석을 접수한 직후({@code POST /v1/schedule-interpretations})와 결과를 되묻는
+ * 폴링({@code GET /v1/interpretation-jobs/{id}})이 같은 모양을 쓴다.
+ *
+ * <p>{@code interpretationId}는 {@code DONE}일 때만 채워진다. {@code NO_SCHEDULE}은 해석이 정상적으로
+ * 끝났고 입력에 일정이 없었다는 뜻이라 결과가 없다 — {@code FAILED}와 구분해서 읽어야 앱이 "다시
+ * 시도하세요"와 "일정이 없었어요"를 섞지 않는다.
+ */
+public record InterpretationJobResponse(UUID jobId, InterpretationJobStatus status, UUID interpretationId) {
+
+    static InterpretationJobResponse from(InterpretationJob job) {
+        return new InterpretationJobResponse(job.id(), job.status(), job.interpretationId());
+    }
+}

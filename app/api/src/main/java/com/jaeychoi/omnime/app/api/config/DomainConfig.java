@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
 
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
 import com.jaeychoi.omnime.domain.asset.AssetStorage;
+import com.jaeychoi.omnime.domain.asset.AssetVisibility;
 import com.jaeychoi.omnime.domain.asset.CompleteAssetUpload;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
@@ -49,6 +50,14 @@ import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
+import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.job.SweepInterpretationJobs;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
@@ -106,6 +115,54 @@ public class DomainConfig {
             ProposalReviewPolicy reviewPolicy,
             ConfirmedScheduleCreator confirmedSchedules) {
         return new ScheduleInterpretationService(aiGateway, proposals, reviewPolicy, confirmedSchedules);
+    }
+
+    @Bean
+    EnqueueInterpretation enqueueInterpretation(InterpretationJobRepository jobs, InterpretationJobQueue queue) {
+        return new EnqueueInterpretation(jobs, queue, Clock.systemUTC());
+    }
+
+    @Bean
+    GetInterpretationJob getInterpretationJob(InterpretationJobRepository jobs) {
+        return new GetInterpretationJob(jobs);
+    }
+
+    /**
+     * {@code domain:interpretation}과 {@code domain:asset}을 엮는 유일한 지점.
+     *
+     * <p>잡은 만료되는 주소가 아니라 객체 키를 들고 있고, 읽기 주소는 해석 직전인 여기서 발급된다.
+     * 가시성을 {@code PRIVATE}으로 고정하는 이유는 해석에 들어오는 것이 사용자가 올린 자산뿐이기
+     * 때문이다 — {@code AssetType}이 전부 비공개 버킷으로 보낸다.
+     */
+    @Bean
+    InterpretationImageResolver interpretationImageResolver(AssetStorage assetStorage) {
+        return objectKeys -> objectKeys.stream()
+                .map(objectKey -> assetStorage.readUrl(objectKey, AssetVisibility.PRIVATE))
+                .toList();
+    }
+
+    @Bean
+    RunInterpretationJob runInterpretationJob(
+            InterpretationJobRepository jobs,
+            InterpretationJobQueue queue,
+            InterpretationImageResolver images,
+            ScheduleInterpretationService scheduleInterpretationService,
+            InterpretationEventPublisher events,
+            @Value("${omnime.worker.max-attempts}") int maxAttempts) {
+        return new RunInterpretationJob(
+                jobs, queue, images, scheduleInterpretationService, events, maxAttempts, Clock.systemUTC());
+    }
+
+    @Bean
+    SweepInterpretationJobs sweepInterpretationJobs(
+            InterpretationJobRepository jobs,
+            InterpretationJobQueue queue,
+            @Value("${omnime.worker.pending-timeout}") Duration pendingTimeout,
+            @Value("${omnime.worker.running-timeout}") Duration runningTimeout,
+            @Value("${omnime.worker.max-attempts}") int maxAttempts,
+            @Value("${omnime.worker.batch-size}") int batchSize) {
+        return new SweepInterpretationJobs(
+                jobs, queue, pendingTimeout, runningTimeout, maxAttempts, batchSize, Clock.systemUTC());
     }
 
     @Bean
