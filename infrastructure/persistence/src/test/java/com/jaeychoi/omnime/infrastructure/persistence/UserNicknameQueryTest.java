@@ -23,13 +23,13 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import com.jaeychoi.omnime.domain.user.Nickname;
-import com.jaeychoi.omnime.domain.user.NicknameAlreadyTakenException;
-import com.jaeychoi.omnime.domain.user.SocialIdentity;
-import com.jaeychoi.omnime.domain.user.SocialProvider;
-import com.jaeychoi.omnime.domain.user.User;
-import com.jaeychoi.omnime.domain.user.UserRepository;
-import com.jaeychoi.omnime.domain.user.VerifiedIdentity;
+import com.jaeychoi.omnime.domain.user.account.Nickname;
+import com.jaeychoi.omnime.domain.user.account.NicknameAlreadyTakenException;
+import com.jaeychoi.omnime.domain.user.account.User;
+import com.jaeychoi.omnime.domain.user.account.UserRepository;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
+import com.jaeychoi.omnime.domain.user.auth.model.VerifiedIdentity;
 
 /**
  * 닉네임 유일성 판정은 인덱스 표현식과 같은 SQL로만 증명된다 — Java에서 접어 비교하면 Postgres의

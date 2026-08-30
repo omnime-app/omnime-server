@@ -10,8 +10,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.jaeychoi.omnime.domain.user.SocialIdentity;
-import com.jaeychoi.omnime.domain.user.SocialProvider;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
 
 @Entity
 @Table(name = "social_identities")

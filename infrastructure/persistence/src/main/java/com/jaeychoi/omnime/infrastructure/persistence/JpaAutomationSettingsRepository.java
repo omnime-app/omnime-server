@@ -8,10 +8,10 @@ import java.util.stream.Collectors;
 
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.jaeychoi.omnime.domain.user.AutomationMode;
-import com.jaeychoi.omnime.domain.user.AutomationSettings;
-import com.jaeychoi.omnime.domain.user.AutomationSettingsRepository;
-import com.jaeychoi.omnime.domain.user.InputSourceKey;
+import com.jaeychoi.omnime.domain.user.automation.AutomationMode;
+import com.jaeychoi.omnime.domain.user.automation.AutomationSettings;
+import com.jaeychoi.omnime.domain.user.automation.AutomationSettingsRepository;
+import com.jaeychoi.omnime.domain.user.automation.InputSourceKey;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

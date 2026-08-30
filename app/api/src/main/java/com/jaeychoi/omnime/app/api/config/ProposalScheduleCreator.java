@@ -11,7 +11,7 @@ import com.jaeychoi.omnime.domain.interpretation.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.user.GetUserProfile;
+import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 
 import lombok.RequiredArgsConstructor;
 

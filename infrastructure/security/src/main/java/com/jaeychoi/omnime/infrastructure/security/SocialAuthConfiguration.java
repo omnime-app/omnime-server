@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.jaeychoi.omnime.domain.user.SocialIdTokenVerifier;
+import com.jaeychoi.omnime.domain.user.auth.port.SocialIdTokenVerifier;
 
 @Configuration
 @EnableCaching

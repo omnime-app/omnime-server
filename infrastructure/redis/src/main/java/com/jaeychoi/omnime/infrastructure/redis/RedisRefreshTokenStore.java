@@ -13,9 +13,9 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
 
-import com.jaeychoi.omnime.domain.user.RefreshToken;
-import com.jaeychoi.omnime.domain.user.RefreshTokenRecord;
-import com.jaeychoi.omnime.domain.user.RefreshTokenStore;
+import com.jaeychoi.omnime.domain.user.auth.model.RefreshToken;
+import com.jaeychoi.omnime.domain.user.auth.model.RefreshTokenRecord;
+import com.jaeychoi.omnime.domain.user.auth.port.RefreshTokenStore;
 
 /**
  * 리프레시 토큰 저장소.

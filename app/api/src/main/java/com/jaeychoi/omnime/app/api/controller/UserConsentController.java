@@ -16,11 +16,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.UserConsentApiSpec;
-import com.jaeychoi.omnime.domain.user.ConsentSubmission;
-import com.jaeychoi.omnime.domain.user.ConsentType;
-import com.jaeychoi.omnime.domain.user.GetConsents;
-import com.jaeychoi.omnime.domain.user.RecordConsents;
-import com.jaeychoi.omnime.domain.user.UserConsent;
+import com.jaeychoi.omnime.domain.user.consent.ConsentSubmission;
+import com.jaeychoi.omnime.domain.user.consent.ConsentType;
+import com.jaeychoi.omnime.domain.user.consent.GetConsents;
+import com.jaeychoi.omnime.domain.user.consent.RecordConsents;
+import com.jaeychoi.omnime.domain.user.consent.UserConsent;
 
 import lombok.RequiredArgsConstructor;
 

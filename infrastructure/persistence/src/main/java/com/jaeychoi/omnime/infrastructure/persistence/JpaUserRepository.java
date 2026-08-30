@@ -6,13 +6,13 @@ import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.jaeychoi.omnime.domain.user.Nickname;
-import com.jaeychoi.omnime.domain.user.NicknameAlreadyTakenException;
-import com.jaeychoi.omnime.domain.user.SocialIdentity;
-import com.jaeychoi.omnime.domain.user.SocialIdentityAlreadyRegisteredException;
-import com.jaeychoi.omnime.domain.user.SocialProvider;
-import com.jaeychoi.omnime.domain.user.User;
-import com.jaeychoi.omnime.domain.user.UserRepository;
+import com.jaeychoi.omnime.domain.user.account.Nickname;
+import com.jaeychoi.omnime.domain.user.account.NicknameAlreadyTakenException;
+import com.jaeychoi.omnime.domain.user.account.User;
+import com.jaeychoi.omnime.domain.user.account.UserRepository;
+import com.jaeychoi.omnime.domain.user.auth.exception.SocialIdentityAlreadyRegisteredException;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

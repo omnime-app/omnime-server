@@ -15,9 +15,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
-import com.jaeychoi.omnime.domain.user.InvalidSocialIdTokenException;
-import com.jaeychoi.omnime.domain.user.SocialProvider;
-import com.jaeychoi.omnime.domain.user.VerifiedIdentity;
+import com.jaeychoi.omnime.domain.user.auth.exception.InvalidSocialIdTokenException;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
+import com.jaeychoi.omnime.domain.user.auth.model.VerifiedIdentity;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;

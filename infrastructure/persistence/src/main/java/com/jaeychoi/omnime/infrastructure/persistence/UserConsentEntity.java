@@ -10,8 +10,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.jaeychoi.omnime.domain.user.ConsentType;
-import com.jaeychoi.omnime.domain.user.UserConsent;
+import com.jaeychoi.omnime.domain.user.consent.ConsentType;
+import com.jaeychoi.omnime.domain.user.consent.UserConsent;
 
 @Entity
 @Table(name = "user_consents")

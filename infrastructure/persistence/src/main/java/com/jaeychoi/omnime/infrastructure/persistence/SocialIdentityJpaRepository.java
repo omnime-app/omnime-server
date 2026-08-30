@@ -5,7 +5,7 @@ import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
-import com.jaeychoi.omnime.domain.user.SocialProvider;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
 
 interface SocialIdentityJpaRepository extends JpaRepository<SocialIdentityEntity, UUID> {
 

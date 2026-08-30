@@ -5,11 +5,11 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.interpretation.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.ProposalReviewPolicy;
-import com.jaeychoi.omnime.domain.user.AutomationPolicy;
-import com.jaeychoi.omnime.domain.user.AutomationSettings;
-import com.jaeychoi.omnime.domain.user.GetAutomationSettings;
-import com.jaeychoi.omnime.domain.user.InputSourceKey;
-import com.jaeychoi.omnime.domain.user.ScheduleActionType;
+import com.jaeychoi.omnime.domain.user.automation.AutomationPolicy;
+import com.jaeychoi.omnime.domain.user.automation.AutomationSettings;
+import com.jaeychoi.omnime.domain.user.automation.GetAutomationSettings;
+import com.jaeychoi.omnime.domain.user.automation.InputSourceKey;
+import com.jaeychoi.omnime.domain.user.automation.ScheduleActionType;
 
 import lombok.RequiredArgsConstructor;
 

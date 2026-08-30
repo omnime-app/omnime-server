@@ -6,10 +6,10 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 
-import com.jaeychoi.omnime.domain.user.InvalidSocialIdTokenException;
-import com.jaeychoi.omnime.domain.user.SocialIdTokenVerifier;
-import com.jaeychoi.omnime.domain.user.SocialProvider;
-import com.jaeychoi.omnime.domain.user.VerifiedIdentity;
+import com.jaeychoi.omnime.domain.user.auth.exception.InvalidSocialIdTokenException;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
+import com.jaeychoi.omnime.domain.user.auth.model.VerifiedIdentity;
+import com.jaeychoi.omnime.domain.user.auth.port.SocialIdTokenVerifier;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.crypto.RSASSAVerifier;

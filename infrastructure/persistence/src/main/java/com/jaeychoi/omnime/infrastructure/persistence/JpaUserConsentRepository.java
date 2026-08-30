@@ -5,9 +5,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import com.jaeychoi.omnime.domain.user.ConsentType;
-import com.jaeychoi.omnime.domain.user.UserConsent;
-import com.jaeychoi.omnime.domain.user.UserConsentRepository;
+import com.jaeychoi.omnime.domain.user.consent.ConsentType;
+import com.jaeychoi.omnime.domain.user.consent.UserConsent;
+import com.jaeychoi.omnime.domain.user.consent.UserConsentRepository;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

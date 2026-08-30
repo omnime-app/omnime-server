@@ -20,8 +20,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
 
-import com.jaeychoi.omnime.domain.user.RefreshToken;
-import com.jaeychoi.omnime.domain.user.RefreshTokenRecord;
+import com.jaeychoi.omnime.domain.user.auth.model.RefreshToken;
+import com.jaeychoi.omnime.domain.user.auth.model.RefreshTokenRecord;
 
 /** 재사용 감지는 markUsed의 원자성에 달려 있다. 인메모리 페이크로는 검증되지 않으므로 실제 Redis로 돌린다. */
 class RedisRefreshTokenStoreTest {

@@ -3,8 +3,8 @@ package com.jaeychoi.omnime.infrastructure.persistence;
 import java.util.Optional;
 import java.util.UUID;
 
-import com.jaeychoi.omnime.domain.user.NotificationSettings;
-import com.jaeychoi.omnime.domain.user.NotificationSettingsRepository;
+import com.jaeychoi.omnime.domain.user.notification.NotificationSettings;
+import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsRepository;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

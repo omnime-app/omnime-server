@@ -17,11 +17,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.MeApiSpec;
-import com.jaeychoi.omnime.domain.user.ChangeNickname;
-import com.jaeychoi.omnime.domain.user.GetUserProfile;
-import com.jaeychoi.omnime.domain.user.SocialProvider;
-import com.jaeychoi.omnime.domain.user.UserProfile;
-import com.jaeychoi.omnime.domain.user.WithdrawUser;
+import com.jaeychoi.omnime.domain.user.account.ChangeNickname;
+import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
+import com.jaeychoi.omnime.domain.user.account.UserProfile;
+import com.jaeychoi.omnime.domain.user.account.WithdrawUser;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
 
 import lombok.RequiredArgsConstructor;
 

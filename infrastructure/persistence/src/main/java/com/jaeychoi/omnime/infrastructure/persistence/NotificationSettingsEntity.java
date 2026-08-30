@@ -9,7 +9,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.jaeychoi.omnime.domain.user.NotificationSettings;
+import com.jaeychoi.omnime.domain.user.notification.NotificationSettings;
 
 @Entity
 @Table(name = "notification_settings")

@@ -9,7 +9,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import com.jaeychoi.omnime.domain.integration.AuthorizationRequestStore;
-import com.jaeychoi.omnime.domain.user.RefreshTokenStore;
+import com.jaeychoi.omnime.domain.user.auth.port.RefreshTokenStore;
 
 @Configuration
 public class RedisConfiguration {

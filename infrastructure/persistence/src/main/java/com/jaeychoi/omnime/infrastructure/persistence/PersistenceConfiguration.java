@@ -20,10 +20,10 @@ import com.jaeychoi.omnime.domain.interpretation.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
-import com.jaeychoi.omnime.domain.user.AutomationSettingsRepository;
-import com.jaeychoi.omnime.domain.user.NotificationSettingsRepository;
-import com.jaeychoi.omnime.domain.user.UserConsentRepository;
-import com.jaeychoi.omnime.domain.user.UserRepository;
+import com.jaeychoi.omnime.domain.user.account.UserRepository;
+import com.jaeychoi.omnime.domain.user.automation.AutomationSettingsRepository;
+import com.jaeychoi.omnime.domain.user.consent.UserConsentRepository;
+import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsRepository;
 
 /**
  * 엔티티와 Spring Data 리포지터리가 {@code app:api} 패키지 밖에 있어 자동 탐지 범위를 벗어난다.

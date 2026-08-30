@@ -16,12 +16,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.AuthApiSpec;
-import com.jaeychoi.omnime.domain.user.IssuedTokens;
-import com.jaeychoi.omnime.domain.user.RefreshAccessToken;
-import com.jaeychoi.omnime.domain.user.SignInResult;
-import com.jaeychoi.omnime.domain.user.SignInWithSocialIdToken;
-import com.jaeychoi.omnime.domain.user.SignUpWithSignupToken;
-import com.jaeychoi.omnime.domain.user.SocialProvider;
+import com.jaeychoi.omnime.domain.user.auth.model.IssuedTokens;
+import com.jaeychoi.omnime.domain.user.auth.model.SignInResult;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
+import com.jaeychoi.omnime.domain.user.auth.usecase.RefreshAccessToken;
+import com.jaeychoi.omnime.domain.user.auth.usecase.SignInWithSocialIdToken;
+import com.jaeychoi.omnime.domain.user.auth.usecase.SignUpWithSignupToken;
 
 import lombok.RequiredArgsConstructor;
 

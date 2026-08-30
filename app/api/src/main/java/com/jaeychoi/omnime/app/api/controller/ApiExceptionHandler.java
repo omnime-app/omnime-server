@@ -52,17 +52,17 @@ import com.jaeychoi.omnime.domain.schedule.InvalidTimezoneException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRangeTooLargeException;
-import com.jaeychoi.omnime.domain.user.InvalidInputSourceKeyException;
-import com.jaeychoi.omnime.domain.user.InvalidMinimumConfidenceException;
-import com.jaeychoi.omnime.domain.user.InvalidNicknameException;
-import com.jaeychoi.omnime.domain.user.InvalidRefreshTokenException;
-import com.jaeychoi.omnime.domain.user.InvalidSignupTokenException;
-import com.jaeychoi.omnime.domain.user.InvalidSocialIdTokenException;
-import com.jaeychoi.omnime.domain.user.NicknameAlreadyTakenException;
-import com.jaeychoi.omnime.domain.user.RefreshTokenReusedException;
-import com.jaeychoi.omnime.domain.user.RequiredConsentsNotAgreedException;
-import com.jaeychoi.omnime.domain.user.SocialIdentityAlreadyRegisteredException;
-import com.jaeychoi.omnime.domain.user.UserNotFoundException;
+import com.jaeychoi.omnime.domain.user.account.InvalidNicknameException;
+import com.jaeychoi.omnime.domain.user.account.NicknameAlreadyTakenException;
+import com.jaeychoi.omnime.domain.user.account.UserNotFoundException;
+import com.jaeychoi.omnime.domain.user.auth.exception.InvalidRefreshTokenException;
+import com.jaeychoi.omnime.domain.user.auth.exception.InvalidSignupTokenException;
+import com.jaeychoi.omnime.domain.user.auth.exception.InvalidSocialIdTokenException;
+import com.jaeychoi.omnime.domain.user.auth.exception.RefreshTokenReusedException;
+import com.jaeychoi.omnime.domain.user.auth.exception.SocialIdentityAlreadyRegisteredException;
+import com.jaeychoi.omnime.domain.user.automation.InvalidInputSourceKeyException;
+import com.jaeychoi.omnime.domain.user.automation.InvalidMinimumConfidenceException;
+import com.jaeychoi.omnime.domain.user.consent.RequiredConsentsNotAgreedException;
 
 import lombok.extern.slf4j.Slf4j;
 
