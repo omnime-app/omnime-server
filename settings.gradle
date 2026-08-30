@@ -25,12 +25,14 @@ include(
         'domain:inquiry',
         'domain:category',
         'domain:integration',
+        'domain:notification',
         'infrastructure:persistence',
         'infrastructure:ai',
         'infrastructure:redis',
         'infrastructure:storage',
         'infrastructure:security',
         'infrastructure:integration',
+        'infrastructure:push',
         'support:common',
         'support:test'
 )

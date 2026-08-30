@@ -10,6 +10,7 @@ dependencies {
     implementation project(':domain:inquiry')
     implementation project(':domain:category')
     implementation project(':domain:integration')
+    implementation project(':domain:notification')
     implementation project(':domain:notice')
     implementation project(':domain:policy')
     implementation project(':support:common')

@@ -1,0 +1,9 @@
+push:
+  apns:
+    enabled: ${APNS_ENABLED:false}
+    key-id: ${APNS_KEY_ID:}
+    team-id: ${APNS_TEAM_ID:}
+    private-key: ${APNS_PRIVATE_KEY:}
+    topic: ${APNS_TOPIC:com.jaeychoi.omnime}
+    environment: ${APNS_ENVIRONMENT:SANDBOX}
+    token-refresh-interval: ${APNS_TOKEN_REFRESH_INTERVAL:50m}
