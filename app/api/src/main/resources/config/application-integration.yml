@@ -1,34 +1,12 @@
 integration:
-  # AES-256-GCM 키. Base64로 32바이트. 제공자가 하나라도 켜져 있는데 비어 있거나 길이가 다르면
-  # 기동에서 실패한다 — 평문으로 물러나 계속 뜨는 것이 여기서 나올 수 있는 가장 나쁜 결과다.
   encryption-key: ${INTEGRATION_ENCRYPTION_KEY:}
-  # 우리 서버가 인터넷에서 불리는 주소. 제공자에게 "여기로 메시지를 보내라"고 알려 줄 때 쓴다.
-  # 제공자 블록이 아니라 여기 있는 이유는 그것이 제공자 주소가 아니라 우리 주소이기 때문이다 —
-  # 수신 경로는 /v1/integrations/{providerKey}/events 한 벌이라 제공자마다 전체 주소를 따로 적어 두면
-  # 호스트가 바뀌는 날 하나가 옛 주소로 남고, 그 연동의 메시지만 조용히 오지 않는다.
-  # redirect-uri를 제공자 블록에 그대로 두는 것은 그 값이 제공자 콘솔에 등록된 문자열과 한 글자도
-  # 달라서는 안 되기 때문이고, 이 주소는 어느 콘솔에도 등록하지 않는다(웹훅 생성 API로 넘긴다).
   public-base-url: ${INTEGRATION_PUBLIC_BASE_URL:https://jaeychoi.tailf90769.ts.net}
-  # 동의 화면을 열고 콜백이 돌아올 때까지만 유효하다. 한 번 쓰면 지워진다.
-  # 연동을 마친 뒤 브라우저를 되돌려 보낼 앱 주소. 앱의 CFBundleURLSchemes와 같아야 한다.
   app-return-uri: ${INTEGRATION_APP_RETURN_URI:omnime://integration-callback}
   state-ttl: ${INTEGRATION_STATE_TTL:10m}
-  # 만료 직전 토큰으로 요청을 보내면 도착할 때쯤 죽어 있다. 이만큼 남으면 미리 갱신한다.
   refresh-leeway: ${INTEGRATION_REFRESH_LEEWAY:5m}
-  # Discord Gateway(WebSocket). oauth 블록이 아니라 여기 있는 이유는 이것이 동의·토큰·조회 주소가
-  # 아니기 때문이다 — 그 블록의 항목은 세 제공자가 같은 모양으로 읽는데, 접속을 유지하는 소켓은
-  # Discord에만 있는 관심사라 Provider에 칸을 하나 더하면 나머지 둘이 영원히 비워 둔다.
   discord:
     gateway:
-      # 기본값이 켜짐인 것은 이것이 켜는 스위치가 아니라 개발 중에 끄는 스위치이기 때문이다. 실제로
-      # 접속을 여는 조건은 integration.oauth.discord.enabled 와 bot-token 둘이고 기본이 모두 비어
-      # 있으므로, 자격 증명이 없는 환경에서는 이 값이 켜져 있어도 아무 일도 일어나지 않는다(기동
-      # 로그에 왜 놀고 있는지가 한 줄 남는다). 반대로 기본을 꺼짐으로 두면 자격 증명을 다 채운
-      # 사람이 아무 메시지도 받지 못하면서 이유를 알 수 없다 — 켜야 할 스위치가 둘이면 하나는
-      # 반드시 잊힌다.
       enabled: ${DISCORD_GATEWAY_ENABLED:true}
-      # 버전과 인코딩을 주소에 박는다. 버전이 없으면 Discord가 기본 버전을 올리는 날 프레임 모양이
-      # 조용히 바뀌고, encoding을 적지 않으면 우리가 읽지 못하는 etf가 올 수 있다.
       url: ${DISCORD_GATEWAY_URL:wss://gateway.discord.gg/?v=10&encoding=json}
   oauth:
     webex:
@@ -38,161 +16,49 @@ integration:
       redirect-uri: ${WEBEX_REDIRECT_URI:}
       authorize-url: https://webexapis.com/v1/authorize
       token-url: https://webexapis.com/v1/access_token
-      # Webex에는 RFC 7009 폐기 엔드포인트가 없다. Authorizations API(DELETE /v1/authorizations)가
-      # 있지만 문서상 admin API이고, identity:tokens_* 를 동의에 넣은 토큰으로도 403이 돌아온다 —
-      # 일반 사용자는 자기 인가도 이 API로 지우지 못한다. 그래서 비워 둔다. 되지 않을 호출을 매번
-      # 보내고 403을 로그에 남기는 것보다, 사용자에게 Webex 설정에서 직접 해제하라고 안내하는 편이 낫다.
       revoke-url: ${WEBEX_REVOKE_URL:}
-      # 연동한 계정이 누구인지 확인하는 곳. id_token을 쓰지 않는 이유는 아래 scopes 주석에 있다.
       account-url: https://webexapis.com/v1/people/me
-      # 사용자가 참여 중인 대화방. 문서상 max는 1~1000이고 기본값 100이라, 방이 많은 사용자에게 목록이
-      # 잘려 보이지 않도록 상한을 함께 박아 둔다. Link 헤더 페이징은 아직 따라가지 않는다.
       rooms-url: https://webexapis.com/v1/rooms?max=1000
-      # 웹훅 등록. POST로 만들고 DELETE .../{webhookId}로 지운다. 연동마다 하나만 걸고 filter는 보내지
-      # 않는다 — filter=roomId=... 로 방마다 거는 것도 되지만, 그러면 사용자가 고른 방 수만큼 웹훅이
-      # 생기고 Webex는 5분 내 100회 전달 실패 시 웹훅마다 각각 꺼 버린다(자동 복구 없음). 어느 방의
-      # 메시지를 남길지는 ReceiveIntegrationMessage가 이미 모든 제공자에게 하는 일이라 비용이 없다.
       webhooks-url: https://webexapis.com/v1/webhooks
-      # 웹훅 페이로드에 본문이 없어 여기를 한 번 더 부른다. 방 메시지가 암호화돼 있어 Webex가 우리
-      # 토큰 없이 복호화하지 못하기 때문이고, 그래서 이 요청은 spark:messages_read 사용자 토큰으로 간다.
       message-url: https://webexapis.com/v1/messages/{messageId}
-      # OIDC 스코프(openid/email/profile)는 쓰지 않는다. Webex Integration의 스코프 카탈로그에
-      # 그 항목들이 없어서 요청하면 invalid_scope로 거절당한다 — OIDC는 Webex 조직이 SSO를 붙일 때
-      # 쓰는 경로이고 서드파티 Integration에는 열려 있지 않다. 대신 spark:people_read로 /people/me를
-      # 불러 계정을 확인한다.
-      #
-      # 여기 목록은 Webex 콘솔의 Integration에 등록된 스코프와 정확히 같아야 한다. 하나라도 어긋나면
-      # invalid_scope로 거절당한다. 확실한 출처는 Integration 상세 페이지의 예제 Authorization URL이다.
-      # spark:kms 는 Webex가 등록 시 자동으로 붙인다(암호화된 콘텐츠 접근용).
-      # meeting:schedules_read 는 Webex 캘린더(미팅)를 읽는다. 미팅은 제목·시각·참석자가 이미
-      # 구조화되어 있어 AI 분석 없이 그대로 일정이 된다. 나중에 넣으면 이미 연동한 사용자 전원이
-      # 다시 동의해야 하므로 처음부터 함께 받는다.
-      #
-      # spark:all 은 쓰지 않는다. 동의 화면이 넓어지는 만큼 사용자가 떨어지고 개인정보처리방침이
-      # 설명해야 할 범위도 함께 넓어진다. 지금 필요 없는 것도 나중에 다시 동의받지 않으려고 함께 받는다.
       scopes: ${WEBEX_SCOPES:spark:kms spark:memberships_read spark:messages_read spark:people_read spark:rooms_read spark:team_memberships_read spark:teams_read spark:webhooks_read spark:webhooks_write meeting:schedules_read}
-      # 제공자가 같은 흐름을 어떻게 말하는지. 적지 않은 항목은 기본값(scope / 공백 / GET / DELETE)이다.
       dialect:
-        # Webex authorize 문서가 규정하는 다섯 파라미터 중 하나다. 문서에 없는 제공자에게는 보내지 않는다.
         response-type: code
-        # revoke-url을 채웠을 때만 쓰인다. Webex Authorizations API는 지울 인가를 clientId로 지정한다.
         revoke-client-id-parameter: clientId
 
-    # 자격 증명이 채워지기 전까지 꺼 둔다. 켜져 있는데 값이 비면 사용자가 연동을 누르는 순간에야
-    # 실패하고, 그 전까지는 카탈로그에 멀쩡해 보인다. 앱에는 integration_providers.available=false로
-    # "준비 중"으로 남는다.
     slack:
       enabled: ${SLACK_ENABLED:false}
       client-id: ${SLACK_CLIENT_ID:}
       client-secret: ${SLACK_CLIENT_SECRET:}
-      # https만 받는다. 커스텀 스킴(omnime://)은 PKCE를 켜야 허용되는데, PKCE를 켜면 앱이 public
-      # client로 표시되고 Slack 지원팀 없이는 되돌릴 수 없다. 우리는 서버가 code를 교환하므로 이 주소는
-      # 우리 콜백(.../v1/integrations/slack/callback)이고, 앱 스킴은 그다음 302에서만 쓰인다.
-      # 앱 콘솔의 OAuth & Permissions > Redirect URLs에 등록된 값과 정확히 같아야 한다.
       redirect-uri: ${SLACK_REDIRECT_URI:}
       authorize-url: https://slack.com/oauth/v2/authorize
       token-url: https://slack.com/api/oauth.v2.access
-      # Webex와 달리 실제로 동작하는 폐기 API가 있고 필요한 스코프도 없다.
       revoke-url: ${SLACK_REVOKE_URL:https://slack.com/api/auth.revoke}
-      # 사용자가 속한 대화만 준다(conversations.list는 워크스페이스 전체 관점이라 과하다).
-      # im(1:1 DM)은 넣지 않는다 — 응답에 이름이 없고 상대를 users.info로 한 번 더 물어야 한다.
-      # 이름 없는 항목은 화면에서 무엇을 고르는지 알 수 없으므로, 이름을 붙일 수 있게 된 뒤에 넣는다.
       rooms-url: https://slack.com/api/users.conversations?types=public_channel,private_channel,mpim&exclude_archived=true&limit=1000
-      # auth.test는 user_id/team_id만 준다. 이메일은 오지 않지만 계정을 특정하는 것은 id이므로 충분하다.
       account-url: https://slack.com/api/auth.test
-      # Slack Events API의 웹훅 서명 검증용. client secret과 다른 값이고 아직 아무도 읽지 않는다 —
-      # 수신 엔드포인트를 붙이는 슬라이스에서 쓴다. 앱 콘솔 Basic Information에 있다.
       signing-secret: ${SLACK_SIGNING_SECRET:}
-      # 전부 user scope다. 봇 스코프로 받으면 봇이 채널마다 초대되기 전에는 아무것도 읽지 못한다.
-      # *:read 는 사용자가 속한 대화 목록(users.conversations), *:history 는 그 대화의 메시지와
-      # message_changed / message_deleted 이벤트에 필요하다. 공개(channels) / 비공개(groups) /
-      # DM(im) / 그룹 DM(mpim)이 각각 다른 스코프다.
-      # users:read 는 메시지의 작성자 표시용이다. 나중에 넣으면 이미 연동한 사용자 전원이 다시
-      # 동의해야 하므로 처음부터 함께 받는다.
       scopes: ${SLACK_SCOPES:channels:read,channels:history,groups:read,groups:history,im:read,im:history,mpim:read,mpim:history,users:read}
-      # authorize에 team 파라미터를 보내지 않는다. 어느 워크스페이스에 붙일지는 Slack 동의 화면의
-      # 선택기에서 사용자가 고른다. 우리가 미리 물으려면 워크스페이스 목록이 필요하고 그걸 얻으려면
-      # 이미 토큰이 있어야 해서 순환이다.
       dialect:
-        # Slack authorize 문서에는 response_type이 없다. 규정에 없는 파라미터는 보내지 않는다.
-        # 스코프는 scope(봇)가 아니라 user_scope에, 공백이 아니라 쉼표로 구분해 보낸다.
         scope-parameter: user_scope
         scope-separator: ","
-        # auth.test / auth.revoke는 Web API 메서드다. 문서가 각각 POST / GET으로 규정한다.
         account-method: POST
         revoke-method: GET
 
-    # Slack과 같은 이유로 꺼 둔 채 둔다. 카탈로그의 discord 행도 available=false라 앱에는 "준비 중"으로
-    # 남는다 — 두 값을 함께 켜는 것은 Discord 앱을 만들고 자격 증명과 봇 토큰을 채운 뒤다.
     discord:
       enabled: ${DISCORD_ENABLED:false}
       client-id: ${DISCORD_CLIENT_ID:}
       client-secret: ${DISCORD_CLIENT_SECRET:}
-      # 우리 콜백(.../v1/integrations/discord/callback)이고 앱 스킴은 그다음 302에서만 쓰인다.
-      # Discord 앱 콘솔 OAuth2 > Redirects에 등록된 값과 정확히 같아야 한다. redirect_uri를 보내지
-      # 않으면 Discord가 등록 목록의 첫 번째로 보내 버리므로 항상 명시한다.
       redirect-uri: ${DISCORD_REDIRECT_URI:}
-      # authorize만 /api 아래가 아니다. 나머지는 버전을 박는다 — 문서의 예제가 그렇게 조립하고,
-      # 버전 없는 주소는 Discord가 기본 버전을 올리는 날 응답 모양이 조용히 바뀐다.
       authorize-url: https://discord.com/oauth2/authorize
       token-url: https://discord.com/api/v10/oauth2/token
-      # Webex와 달리 RFC 7009 폐기 엔드포인트가 그대로 있다. 문서가 링크까지 걸어 둔다.
       revoke-url: ${DISCORD_REVOKE_URL:https://discord.com/api/v10/oauth2/token/revoke}
-      # identify 스코프로 열리는 곳. email 스코프를 받지 않으므로 이메일은 오지 않는다.
       account-url: https://discord.com/api/v10/users/@me
-      # rooms-url이 없다. 연동 하나가 봇이 들어간 서버(길드) 하나이고 방은 그 안의 채널이라,
-      # 사용자가 속한 길드 목록(/users/@me/guilds)은 물을 이유가 없다 — 물으면 다른 서버의 채널까지
-      # 딸려 들어오고 요청도 길드 수만큼 는다.
-      #
-      # {roomId} 자리에는 연동 행의 길드 id가 들어간다. 이 요청만 user 토큰이 아니라 아래 bot-token으로
-      # 간다 — 문서의 OAuth2 스코프 표 어디에도 이 엔드포인트를 여는 스코프가 없고, 엔드포인트 설명
-      # 자체가 봇의 VIEW_CHANNEL 권한으로 무엇이 보이는지를 말한다. 봇이 빠진 서버는 403·404로 답하고,
-      # 그런 서버에는 우리가 읽을 수 있는 채널이 없으므로 빈 목록이 정확한 답이다.
       channels-url: https://discord.com/api/v10/guilds/{roomId}/channels
-      # 봇 토큰. Discord 앱 콘솔 Bot 탭에서 한 번 발급받는 앱 전역 값이고 사용자마다 다르지 않다.
-      # 연동 행에 저장하지 않는다 — 사용자를 대신하는 토큰이 아니라 우리 앱 자신의 자격 증명이다.
-      # client secret과도 다른 값이라 함께 관리하되 따로 받는다.
       bot-token: ${DISCORD_BOT_TOKEN:}
-      # identify 는 /users/@me 로 연동 계정을 확인하고, guilds 는 /users/@me/guilds 를 연다.
-      # bot 은 같은 동의 화면에서 서버 선택기를 띄워 봇을 그 서버에 넣는다. 문서가 "a special
-      # server-less and callback-less OAuth2 flow"라고 부르지만, bot 밖의 스코프를 함께 요청하면
-      # "a complete authorization code grant flow"로 이어져 토큰까지 같은 흐름에서 받는다. 그래서
-      # Webex·Slack과 사용자 경험이 같고, 설치와 토큰 발급이 동의 한 번으로 끝난다.
-      #
-      # bot 은 선택이 아니다. Discord에서 메시지를 받는 경로는 Gateway(WebSocket)뿐이고 거기에는 봇만
-      # 붙는다. 메시지를 보내 주는 HTTP 웹훅이 없다 — 앱 웹훅 이벤트 표에 MESSAGE_CREATE가 없다.
-      # 스코프 표 전체를 확인해도 메시지를 읽을 수 있는 user 스코프가 하나도 없다: messages.read 는
-      # 문서가 "for local rpc server api access"라고 못박은 로컬 RPC 전용이고, rpc 계열과
-      # dm_channels.read 는 "only available to approved partners"다.
-      #
-      # applications.commands 는 적지 않는다. 문서가 "included by default with the bot scope"라고 한다.
-      # email 은 받지 않는다. 계정을 특정하는 것은 id이고 동의 화면만 넓어진다(Slack과 같은 판단).
-      #
-      # 지금 넓히는 이유: 카탈로그의 discord 행이 available=false라 연동한 사용자가 0명이다. 나중에
-      # bot을 더하면 이미 연동한 사용자 전원이 다시 동의해야 한다. 재동의 비용이 0인 시점은 지금뿐이다.
       scopes: ${DISCORD_SCOPES:identify guilds bot}
       authorize-parameters:
-        # 봇에게 줄 권한 비트필드. 문서의 Bitwise Permission Flags 표 기준으로 두 개만 켠다.
-        #   VIEW_CHANNEL        (1 << 10) = 1024   채널을 보고 그 안의 메시지를 읽는 최소 권한이고,
-        #                                          GET /guilds/{id}/channels가 무엇을 돌려줄지도 이것이
-        #                                          정한다. 이게 없으면 목록이 비고 수신도 안 된다.
-        #   READ_MESSAGE_HISTORY (1 << 16) = 65536 지난 메시지를 읽는다. 연동 직후 사용자가 이미 받아
-        #                                          둔 일정 이야기를 놓치지 않으려면 필요하다.
-        # 합이 66560이다. SEND_MESSAGES는 넣지 않는다 — 우리는 읽기만 한다. 넓게 요청하면 동의 화면이
-        # 무서워지고 개인정보처리방침이 설명해야 할 범위가 함께 넓어진다(스코프에 대한 판단과 같다).
-        # 나중에 넓히면 사용자가 설치를 다시 해야 하므로, 읽기에 실제로 필요한 둘은 지금 함께 받는다.
-        #
-        # MESSAGE_CONTENT는 여기 없다. 그건 권한이 아니라 privileged Gateway intent(1 << 15)이고 앱
-        # 콘솔에서 켠다. 없으면 본문이 빈 문자열로 온다 — Gateway를 붙이는 슬라이스에서 다룬다.
         permissions: "66560"
-        # guild_id / disable_guild_select 는 보내지 않는다. 둘 다 "어느 서버에 넣을지 미리 안다"는
-        # 전제인데 우리는 모른다. 선택기에는 그 사용자가 봇을 추가할 수 있는 길드만 뜬다.
       dialect:
-        # Discord authorize 문서가 authorization code 흐름에 response_type=code를 규정한다.
-        # scope 파라미터 이름과 공백 구분은 기본값 그대로다("separated by url encoded spaces (%20)").
         response-type: code
-        # RFC 7009. 폐기할 토큰을 Authorization 헤더가 아니라 본문 token에 싣고, client id·secret도
-        # 같은 본문에 함께 간다. 문서: "either HTTP Basic authentication or client_id and client_secret
-        # supplied in the form data body".
         revoke-method: POST
         revoke-token-parameter: token

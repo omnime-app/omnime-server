@@ -2,7 +2,6 @@ social:
   clock-skew: 60s
   jwk-cache:
     ttl: ${SOCIAL_JWK_CACHE_TTL:6h}
-    # 모르는 kid를 만났을 때 강제 갱신하는 최소 간격. 증폭 공격 방지용.
     min-refresh-interval: ${SOCIAL_JWK_MIN_REFRESH_INTERVAL:1m}
   providers:
     google:

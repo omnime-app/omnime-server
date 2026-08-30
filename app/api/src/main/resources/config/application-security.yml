@@ -1,10 +1,7 @@
 security:
   jwt:
     issuer: omnime
-    # 비워 두면 기동 시 임시 키를 생성한다(개발 전용). 운영에서는 반드시 설정한다.
     secret: ${JWT_SECRET:}
     access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:30m}
-    # 소셜 인증 후 온보딩을 마칠 때까지만 유효하다.
     signup-token-ttl: ${JWT_SIGNUP_TOKEN_TTL:10m}
-    # 회전되므로 액세스 토큰보다 길게 둔다.
     refresh-token-ttl: ${REFRESH_TOKEN_TTL:14d}
