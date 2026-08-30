@@ -1,0 +1,163 @@
+package com.jaeychoi.omnime.infrastructure.persistence.schedule;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
+
+interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
+
+    /**
+     * 검색이 고르는 조건. 목록 쿼리 둘과 개수 쿼리가 이 문자열 하나를 함께 쓴다 — 조건절을 따로 적으면
+     * 어긋난 순간 "37개 찾았어요"가 실제 결과와 다른 말을 하게 된다. 커서 조건은 정렬 방향마다 다르고
+     * 개수에는 아예 없어야 하므로 여기 넣지 않는다.
+     */
+    String MATCHES_SEARCH_CRITERIA =
+            """
+            s.userId = :userId
+              AND (:categoryId IS NULL OR s.categoryId = :categoryId)
+              AND (:text = ''
+                   OR LOCATE(:text, LOWER(s.title)) > 0
+                   OR LOCATE(:text, LOWER(s.location)) > 0
+                   OR LOCATE(:text, LOWER(s.description)) > 0)
+              AND (:period = 'ALL'
+                   OR (:period = 'UPCOMING'
+                       AND (COALESCE(s.endAt, s.startAt) >= :anchor
+                            OR (s.recurrenceRule IS NOT NULL
+                                AND s.recurrenceRule <> 'NONE'
+                                AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :anchor))))
+                   OR (:period = 'PAST'
+                       AND COALESCE(s.endAt, s.startAt) < :anchor
+                       AND (s.recurrenceRule IS NULL
+                            OR s.recurrenceRule = 'NONE'
+                            OR (s.recurrenceEndAt IS NOT NULL AND s.recurrenceEndAt < :anchor))))
+            """;
+
+    Optional<ScheduleEntity> findByIdAndUserId(UUID id, UUID userId);
+
+    @Query(
+            """
+            SELECT s FROM ScheduleEntity s
+            WHERE s.userId = :userId AND COALESCE(s.endAt, s.startAt) > :anchor
+            ORDER BY s.startAt ASC, s.id ASC
+            """)
+    List<ScheduleEntity> findFromAnchor(
+            @Param("userId") UUID userId, @Param("anchor") OffsetDateTime anchor, Pageable pageable);
+
+    @Query(
+            """
+            SELECT s FROM ScheduleEntity s
+            WHERE s.userId = :userId
+              AND COALESCE(s.endAt, s.startAt) > :anchor
+              AND (s.startAt > :cursorStartAt OR (s.startAt = :cursorStartAt AND s.id > :cursorId))
+            ORDER BY s.startAt ASC, s.id ASC
+            """)
+    List<ScheduleEntity> findAfterCursor(
+            @Param("userId") UUID userId,
+            @Param("anchor") OffsetDateTime anchor,
+            @Param("cursorStartAt") OffsetDateTime cursorStartAt,
+            @Param("cursorId") UUID cursorId,
+            Pageable pageable);
+
+    /**
+     * 겹치는 단일 일정과, 기간 안에 회차가 남아 있는 반복 계열을 함께 반환한다. 반복 계열은 첫 회차가
+     * 기간보다 앞서도 포함해야 해서 겹침 조건만으로는 걸러진다.
+     */
+    @Query(
+            """
+            SELECT s FROM ScheduleEntity s
+            WHERE s.userId = :userId
+              AND ((s.startAt < :to AND COALESCE(s.endAt, s.startAt) > :from)
+                   OR (s.recurrenceRule IS NOT NULL
+                       AND s.recurrenceRule <> 'NONE'
+                       AND s.startAt < :to
+                       AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from)))
+            ORDER BY s.startAt ASC, s.id ASC
+            """)
+    List<ScheduleEntity> findOverlapping(
+            @Param("userId") UUID userId, @Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
+
+    /**
+     * 검색 조건에 맞는 일정을 {@code startAt ASC, id ASC}로 반환한다. {@link SchedulePeriod#UPCOMING}용
+     * 정렬이다.
+     *
+     * <p>본문 일치에 {@code LIKE}가 아니라 {@code LOCATE}를 쓴다. {@code LIKE}는 {@code %}/{@code _}가
+     * 와일드카드라 사용자 입력을 이스케이프해야 하는데, {@code LOCATE}는 부분 문자열 검색이라
+     * 메타문자가 아예 없다 — 이스케이프를 빠뜨려 생기는 오동작의 여지를 남기지 않는다. 두 방식 모두
+     * 인덱스를 타지 못하는 것은 같고, {@code user_id} 인덱스가 후보를 사용자 소유분으로 좁힌다.
+     *
+     * <p>{@code :text}는 호출자가 소문자로 낮춰서 넘긴다. {@code description}/{@code location}이
+     * {@code NULL}이면 {@code LOCATE}도 {@code NULL}이라 그 항목만 걸리지 않는다.
+     *
+     * <p>조건 없음을 {@code null}로 표현하는 자리를 파라미터 타입으로 고른다. Postgres는 컬럼과 짝을
+     * 이루지 않는 자리의 {@code null} 파라미터는 타입을 정하지 못한다 — 검색어 없음은 {@code null}이
+     * 아니라 빈 문자열로, 커서 없음은 timestamptz가 아니라 UUID 쪽으로 가린다. 비교식 안의
+     * {@code null}은 컬럼 타입으로 정해지므로 문제가 없다.
+     *
+     * <p>기간 조건에 반복 계열 분기가 있다. 계열 행의 {@code startAt}은 첫 회차의 시각일 뿐이라
+     * 그것만으로 판정하면 아직 매주 돌고 있는 계열이 {@code PAST}로 빠진다. {@code UPCOMING}과
+     * {@code PAST}는 서로의 여집합이라 {@code ALL}이 정확히 그 합집합이 된다.
+     */
+    @Query(
+            "SELECT s FROM ScheduleEntity s WHERE " + MATCHES_SEARCH_CRITERIA
+                    + """
+              AND (:cursorId IS NULL
+                   OR s.startAt > :cursorStartAt
+                   OR (s.startAt = :cursorStartAt AND s.id > :cursorId))
+            ORDER BY s.startAt ASC, s.id ASC
+            """)
+    List<ScheduleEntity> searchAscending(
+            @Param("userId") UUID userId,
+            @Param("text") String text,
+            @Param("categoryId") UUID categoryId,
+            @Param("period") String period,
+            @Param("anchor") OffsetDateTime anchor,
+            @Param("cursorStartAt") OffsetDateTime cursorStartAt,
+            @Param("cursorId") UUID cursorId,
+            Pageable pageable);
+
+    /**
+     * {@link #searchAscending}과 같은 조건을 {@code startAt DESC, id DESC}로 반환한다.
+     * {@link SchedulePeriod#PAST}와 {@link SchedulePeriod#ALL}용 정렬이다 — 과거를 포함하는 검색을
+     * 오름차순으로 주면 계정에서 가장 오래된 일정이 첫 화면을 차지한다.
+     *
+     * <p>정렬을 뒤집었으므로 커서 비교도 함께 뒤집는다. 정렬과 커서 튜플 비교 방향이 어긋나면 페이지
+     * 경계에서 항목이 중복되거나 누락된다.
+     */
+    @Query(
+            "SELECT s FROM ScheduleEntity s WHERE " + MATCHES_SEARCH_CRITERIA
+                    + """
+              AND (:cursorId IS NULL
+                   OR s.startAt < :cursorStartAt
+                   OR (s.startAt = :cursorStartAt AND s.id < :cursorId))
+            ORDER BY s.startAt DESC, s.id DESC
+            """)
+    List<ScheduleEntity> searchDescending(
+            @Param("userId") UUID userId,
+            @Param("text") String text,
+            @Param("categoryId") UUID categoryId,
+            @Param("period") String period,
+            @Param("anchor") OffsetDateTime anchor,
+            @Param("cursorStartAt") OffsetDateTime cursorStartAt,
+            @Param("cursorId") UUID cursorId,
+            Pageable pageable);
+
+    /**
+     * 조건에 맞는 전체 개수. {@code cursor}와 {@code limit}에 영향받지 않는다 — 클라이언트가 결과
+     * 헤더에 쓰는 값이라 이번 페이지에 몇 개를 실어 보냈는지가 아니라 다 합쳐 몇 개인지를 세야 한다.
+     */
+    @Query("SELECT COUNT(s) FROM ScheduleEntity s WHERE " + MATCHES_SEARCH_CRITERIA)
+    long countMatchingSearch(
+            @Param("userId") UUID userId,
+            @Param("text") String text,
+            @Param("categoryId") UUID categoryId,
+            @Param("period") String period,
+            @Param("anchor") OffsetDateTime anchor);
+}
