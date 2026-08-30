@@ -15,3 +15,4 @@ spring:
       - classpath:config/application-maintenance.yml
       - classpath:config/application-integration.yml
       - classpath:config/application-interpretation.yml
+      - classpath:config/application-push.yml

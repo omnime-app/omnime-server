@@ -72,6 +72,12 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalReposi
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
+import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
+import com.jaeychoi.omnime.domain.notification.PushGateway;
+import com.jaeychoi.omnime.domain.notification.PushRecipientPolicy;
+import com.jaeychoi.omnime.domain.notification.RegisterDeviceToken;
+import com.jaeychoi.omnime.domain.notification.SendPushNotification;
+import com.jaeychoi.omnime.domain.notification.UnregisterDeviceToken;
 import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
@@ -107,8 +113,10 @@ import com.jaeychoi.omnime.domain.user.consent.PolicyVersionResolver;
 import com.jaeychoi.omnime.domain.user.consent.RecordConsents;
 import com.jaeychoi.omnime.domain.user.consent.UserConsentRepository;
 import com.jaeychoi.omnime.domain.user.notification.GetNotificationSettings;
+import com.jaeychoi.omnime.domain.user.notification.NotificationSettings;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.notification.UpdateNotificationSettings;
+import com.jaeychoi.omnime.infrastructure.push.PushProperties;
 
 @Configuration
 public class DomainConfig {
@@ -295,6 +303,42 @@ public class DomainConfig {
     UpdateNotificationSettings updateNotificationSettings(
             UserRepository users, NotificationSettingsRepository notificationSettings) {
         return new UpdateNotificationSettings(users, notificationSettings, Clock.systemUTC());
+    }
+
+    /**
+     * 등록 요청이 환경을 말하지 않았을 때 쓸 기본값은 설정에서 온다. {@code @Value}로 읽지 않는 이유는
+     * 빈 문자열 때문이다 — {@code APNS_ENVIRONMENT=}처럼 값 없이 적으면 {@code ${...:SANDBOX}}의 기본값이
+     * 무시되고 빈 문자열이 그대로 들어와 enum 변환에서 기동이 죽는다. 정규화를 끝낸 record를 받는다.
+     */
+    @Bean
+    RegisterDeviceToken registerDeviceToken(DeviceTokenRepository deviceTokens, PushProperties pushProperties) {
+        return new RegisterDeviceToken(deviceTokens, pushProperties.apns().environment(), Clock.systemUTC());
+    }
+
+    @Bean
+    UnregisterDeviceToken unregisterDeviceToken(DeviceTokenRepository deviceTokens) {
+        return new UnregisterDeviceToken(deviceTokens);
+    }
+
+    /**
+     * {@code domain:notification}과 {@code domain:user}를 엮는 유일한 지점. 수신 설정은 사용자 것이고
+     * 발송은 그 모듈을 알지 못한다.
+     *
+     * <p>설정 행이 아직 없으면 받는 것으로 본다 — {@code NotificationSettings.defaults}가 켜짐이고, 여기서
+     * 행을 만들지 않는 이유는 발송 경로가 읽기만으로 끝나야 하기 때문이다.
+     */
+    @Bean
+    PushRecipientPolicy pushRecipientPolicy(NotificationSettingsRepository notificationSettings) {
+        return userId -> notificationSettings
+                .findByUserId(userId)
+                .map(NotificationSettings::pushEnabled)
+                .orElse(true);
+    }
+
+    /** 푸시를 보내는 유일한 입구. 트리거는 {@code PushGateway}가 아니라 이 유스케이스를 주입받는다. */
+    @Bean
+    SendPushNotification sendPushNotification(PushRecipientPolicy pushRecipients, PushGateway pushGateway) {
+        return new SendPushNotification(pushRecipients, pushGateway);
     }
 
     @Bean

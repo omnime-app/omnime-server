@@ -1,0 +1,14 @@
+plugins { id 'java-library' }
+
+dependencies {
+    implementation project(':domain:notification')
+
+    // RestClient / HttpHeaders / MediaType 와 @ConfigurationProperties 바인딩만 쓴다.
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'com.fasterxml.jackson.core:jackson-databind'
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}

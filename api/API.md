@@ -928,6 +928,36 @@ OAuth 콜백 처리
 ]
 ```
 
+## POST /v1/me/device-tokens
+기기 푸시 토큰 등록
+인증: 필요 (Bearer)
+
+요청 본문:
+```json
+{
+  "environment": "SANDBOX | PRODUCTION",
+  "platform": "IOS | ANDROID",
+  "provider": "APNS | FCM",
+  "token": "string"
+}
+```
+
+응답 204: (본문 없음)
+
+## DELETE /v1/me/device-tokens
+기기 푸시 토큰 해제
+인증: 필요 (Bearer)
+
+요청 본문:
+```json
+{
+  "provider": "APNS | FCM",
+  "token": "string"
+}
+```
+
+응답 204: (본문 없음)
+
 ## PATCH /v1/me/nickname
 닉네임 변경
 인증: 필요 (Bearer)

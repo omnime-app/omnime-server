@@ -32,6 +32,7 @@ include(
         'infrastructure:storage',
         'infrastructure:security',
         'infrastructure:integration',
+        'infrastructure:push',
         'support:common',
         'support:test'
 )
