@@ -8,9 +8,9 @@
 -- 공개 버킷(omnime-public)에 있다. R2는 객체 단위 ACL이 없고 공개 여부가 버킷 단위라 사용자
 -- 업로드가 든 비공개 버킷과 섞을 수 없다.
 --
--- slack은 아직 비어 있다. Simple Icons에서 2025-11에 제거돼 그 소스를 쓰지 않았고, 공식 자산은
--- Salesforce Widen 뒤에 있어 자동으로 받을 수 없다. 공식 브랜드 킷에서 받아 같은 규격
--- (512px PNG, providers/slack.png)으로 올린 뒤 이 값을 채운다.
+-- slack만 다른 소스다. Simple Icons에서 2025-11에 제거돼(사유 불명) 그 소스를 쓰지 않았고, 공식
+-- 자산은 Salesforce Widen 뒤라 자동으로 받을 수 없어 사용자가 공식 마크를 직접 줬다.
+-- 셋과 달리 흰 타일에 원본 색 그대로 올렸다 — 공식 마크는 색을 바꾸면 안 된다.
 
 UPDATE integration_providers
 SET logo_url = 'https://pub-ec1009c7a53346a4b4796b1a06ec5cb1.r2.dev/providers/discord.png'
@@ -23,3 +23,7 @@ WHERE provider_key = 'webex';
 UPDATE integration_providers
 SET logo_url = 'https://pub-ec1009c7a53346a4b4796b1a06ec5cb1.r2.dev/providers/apple_local.png'
 WHERE provider_key = 'apple_local';
+
+UPDATE integration_providers
+SET logo_url = 'https://pub-ec1009c7a53346a4b4796b1a06ec5cb1.r2.dev/providers/slack.png'
+WHERE provider_key = 'slack';
