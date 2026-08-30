@@ -58,6 +58,9 @@ final class OpenAiCompatibleClient implements AiGateway {
         return Map.of(
                 "model", provider.model(),
                 "temperature", 0,
+                // 없으면 제공자가 모델 최대치로 잡고 그만큼 잔액을 미리 확보한다. 실제 사용량과 무관하게
+                // 잔액이 모자라면 402로 거절당한다.
+                "max_tokens", provider.maxOutputTokensOrDefault(),
                 "messages",
                         List.of(
                                 Map.of("role", "system", "content", request.systemPrompt()),
