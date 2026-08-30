@@ -51,9 +51,20 @@ final class OpenAiCompatibleClient implements AiGateway {
 
     private Map<String, Object> payload(AiRequest request) {
         List<Map<String, Object>> content = new ArrayList<>();
-        content.add(Map.of("type", "text", "text", request.text()));
+        // 이미지만 올리는 흐름이 있어 텍스트가 없을 수 있다. Map.of는 null 값에서 NPE라 비어 있으면
+        // 파트 자체를 넣지 않는다.
+        if (StringUtils.hasText(request.text())) {
+            content.add(Map.of("type", "text", "text", request.text()));
+        }
         request.imageUrls()
-                .forEach(uri -> content.add(Map.of("type", "image_url", "image_url", Map.of("url", uri.toString()))));
+                .forEach(uri -> content.add(Map.of(
+                        "type",
+                        "image_url",
+                        "image_url",
+                        // detail을 보내지 않으면 제공자가 auto로 보고 원본 해상도만큼 타일을 쪼갠다 —
+                        // 휴대폰 사진 한 장이 입력 765토큰이다. low는 해상도와 무관하게 85토큰 고정이고,
+                        // 대신 512x512로 줄이므로 작고 빽빽한 글씨는 놓칠 수 있다.
+                        Map.of("url", uri.toString(), "detail", provider.imageDetailOrDefault()))));
 
         return Map.of(
                 "model", provider.model(),
@@ -61,6 +72,9 @@ final class OpenAiCompatibleClient implements AiGateway {
                 // 없으면 제공자가 모델 최대치로 잡고 그만큼 잔액을 미리 확보한다. 실제 사용량과 무관하게
                 // 잔액이 모자라면 402로 거절당한다.
                 "max_tokens", provider.maxOutputTokensOrDefault(),
+                // 모델이 답을 ```json 펜스로 감싸는 것을 막는다. 펜스는 출력 토큰을 쓰면서 파싱 실패만
+                // 늘린다. 지시문에 "JSON"이라는 낱말이 들어 있어야 하는 제공자가 있어 함께 맞춰 뒀다.
+                "response_format", Map.of("type", "json_object"),
                 "messages",
                         List.of(
                                 Map.of("role", "system", "content", request.systemPrompt()),

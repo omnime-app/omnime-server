@@ -13,4 +13,7 @@ dependencies {
 dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'org.assertj:assertj-core'
+    // MockRestServiceServer. 제공자에 실제로 나가는 본문(detail, response_format, max_tokens)을
+    // 고정하려면 payload를 열지 말고 요청을 가로채는 편이 낫다.
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
 }
