@@ -1,6 +1,5 @@
 package com.jaeychoi.omnime.app.api.controller;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -25,7 +24,6 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
 import com.jaeychoi.omnime.domain.user.ChangeNickname;
-import com.jaeychoi.omnime.domain.user.CheckNicknameAvailability;
 import com.jaeychoi.omnime.domain.user.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.Nickname;
 import com.jaeychoi.omnime.domain.user.NicknameAlreadyTakenException;
@@ -51,7 +49,6 @@ class MeNicknameTest {
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MeController(
                     new GetUserProfile(users),
                     new ChangeNickname(users),
-                    new CheckNicknameAvailability(users),
                     new WithdrawUser(users, new UnusedRefreshTokens())))
             .setCustomArgumentResolvers(new FixedAccessToken(me.id()))
             .setControllerAdvice(new ApiExceptionHandler())
@@ -76,6 +73,15 @@ class MeNicknameTest {
         mockMvc.perform(patchNickname("SOMEBODY")).andExpect(status().isConflict());
     }
 
+    /** 조합형으로 친 한글은 바이트가 다르지만 눈에는 같다. 이미 쓰이는 이름이므로 충돌이다. */
+    @Test
+    void changingToADecomposedFormOfSomeoneElsesNicknameIsAConflict() throws Exception {
+        register("다른사람", "kakao-sub-2");
+
+        mockMvc.perform(patchNickname(Normalizer.normalize("다른사람", Normalizer.Form.NFD)))
+                .andExpect(status().isConflict());
+    }
+
     @Test
     void changingToYourOwnCurrentNicknameSucceeds() throws Exception {
         mockMvc.perform(patchNickname("재영"))
@@ -91,46 +97,17 @@ class MeNicknameTest {
     }
 
     @Test
-    void availabilityReportsAFreeNickname() throws Exception {
-        mockMvc.perform(get("/v1/me/nickname/availability").param("nickname", "아무도안쓰는이름"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.nickname").value("아무도안쓰는이름"))
-                .andExpect(jsonPath("$.available").value(true));
-    }
-
-    @Test
-    void availabilityReportsANicknameSomeoneElseHas() throws Exception {
-        register("다른사람", "kakao-sub-2");
-
-        mockMvc.perform(get("/v1/me/nickname/availability").param("nickname", "다른사람"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.available").value(false));
-    }
-
-    /** 조합형으로 친 한글도 이미 쓰이는 이름이다. 응답의 닉네임은 실제로 저장될 완성형이다. */
-    @Test
-    void availabilityFoldsUnicodeNormalisationBeforeAnswering() throws Exception {
-        register("다른사람", "kakao-sub-2");
-
-        mockMvc.perform(get("/v1/me/nickname/availability")
-                        .param("nickname", Normalizer.normalize("다른사람", Normalizer.Form.NFD)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.nickname").value("다른사람"))
-                .andExpect(jsonPath("$.available").value(false));
-    }
-
-    @Test
-    void availabilityReportsYourOwnCurrentNicknameAsFree() throws Exception {
-        mockMvc.perform(get("/v1/me/nickname/availability").param("nickname", "재영"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.available").value(true));
-    }
-
-    @Test
     void aNicknameThatIsOnlyWhitespaceIsARejectedRequest() throws Exception {
         mockMvc.perform(patchNickname("   ")).andExpect(status().isBadRequest());
+    }
 
-        mockMvc.perform(get("/v1/me/nickname/availability").param("nickname", "   "))
+    /**
+     * 줄 바꿈 없는 공백(NBSP)은 {@code @NotBlank}를 통과하고 {@code Nickname} 정규화에서 걸린다.
+     * 도메인이 던지는 {@code InvalidNicknameException}이 어떤 응답으로 보이는지 여기서 고정한다.
+     */
+    @Test
+    void aNicknameThatIsOnlyNonBreakingSpaceIsRejectedByTheDomain() throws Exception {
+        mockMvc.perform(patchNickname("\u00A0"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Nickname must not be blank"));
     }

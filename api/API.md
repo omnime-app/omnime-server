@@ -761,21 +761,6 @@ OAuth 콜백 처리
 }
 ```
 
-## GET /v1/me/nickname/availability
-닉네임 사용 가능 여부
-인증: 필요 (Bearer)
-
-파라미터:
-- `nickname` (query, 필수): string
-
-응답 200:
-```json
-{
-  "available": "boolean",
-  "nickname": "string"
-}
-```
-
 ## GET /v1/me/notification-settings
 알림 설정 조회
 인증: 필요 (Bearer)
