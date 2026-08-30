@@ -30,8 +30,10 @@ class ScheduleInterpretationServiceTest {
 
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final List<ScheduleProposal> created = new ArrayList<>();
-    private final ConfirmedScheduleCreator schedules = proposal -> {
+    private final List<UUID> createdCategoryIds = new ArrayList<>();
+    private final ConfirmedScheduleCreator schedules = (proposal, categoryId) -> {
         created.add(proposal);
+        createdCategoryIds.add(categoryId);
         return UUID.randomUUID();
     };
 
@@ -53,6 +55,9 @@ class ScheduleInterpretationServiceTest {
         assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
         assertThat(proposal.type()).isEqualTo(ProposalType.CREATE);
         assertThat(created).containsExactly(proposal);
+        assertThat(createdCategoryIds)
+                .as("자동 확정은 사용자가 카테고리를 고를 기회가 없으므로 무카테고리다")
+                .containsExactly((UUID) null);
     }
 
     @Test

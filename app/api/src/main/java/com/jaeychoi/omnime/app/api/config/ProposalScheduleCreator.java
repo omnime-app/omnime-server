@@ -26,7 +26,7 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
     private final GetUserProfile getUserProfile;
 
     @Override
-    public UUID createFrom(ScheduleProposal proposal) {
+    public UUID createFrom(ScheduleProposal proposal, UUID categoryId) {
         ScheduleDraft draft = proposal.proposedSchedule();
         // 일정은 시간대를 필수로 갖는다. AI는 시간대를 모르므로 사용자 프로필의 시간대를 쓴다.
         ZoneId timezone = getUserProfile.byId(proposal.userId()).user().timezone();
@@ -42,7 +42,9 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
                 timezone.getId(),
                 draft.location(),
                 null,
-                draft.categoryId(),
+                // 카테고리는 초안이 아니라 수락 시점에 사용자가 고른 것을 쓴다. AI는 사용자의
+                // 카테고리를 모르므로 초안의 값은 언제나 비어 있다.
+                categoryId,
                 List.of(),
                 ScheduleRecurrence.NONE,
                 null);

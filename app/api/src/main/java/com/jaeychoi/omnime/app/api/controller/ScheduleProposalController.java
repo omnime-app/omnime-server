@@ -9,6 +9,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -45,9 +46,12 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
 
     @Override
     @PostMapping("/{id}/accept")
-    public ScheduleResponse accept(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+    public ScheduleResponse accept(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @RequestBody(required = false) AcceptScheduleProposalRequest request) {
         UUID userId = userIdOf(accessToken);
-        UUID scheduleId = acceptScheduleProposal.accept(userId, id);
+        UUID scheduleId = acceptScheduleProposal.accept(userId, id, request == null ? null : request.categoryId());
         return ScheduleResponse.from(getSchedule.byIdForUser(userId, scheduleId));
     }
 
@@ -57,6 +61,12 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         rejectScheduleProposal.reject(userIdOf(accessToken), id);
         return ResponseEntity.noContent().build();
     }
+
+    /**
+     * 수락하며 고르는 카테고리. 본문 자체가 선택이라 카테고리를 고르지 않은 수락은 본문 없이 온다 —
+     * 본문을 필수로 만들면 이미 나가 있는 클라이언트의 수락이 전부 깨진다.
+     */
+    public record AcceptScheduleProposalRequest(UUID categoryId) {}
 
     /**
      * 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다. {@code MeController}와 같은 방식으로 읽는다.
