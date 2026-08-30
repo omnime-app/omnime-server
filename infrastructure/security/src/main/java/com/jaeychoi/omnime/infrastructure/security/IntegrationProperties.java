@@ -24,9 +24,10 @@ public record IntegrationProperties(
      * {@code scopes}는 좁게 유지한다. {@code spark:all} 같은 포괄 스코프는 동의 화면을 무섭게 만들고
      * 개인정보처리방침이 설명해야 할 범위를 함께 넓힌다.
      *
-     * <p>{@code signingSecret}은 아직 아무도 읽지 않는다. Slack Events API가 웹훅 서명을 client secret이
-     * 아닌 별도 비밀값으로 검증하므로, 수신 엔드포인트를 붙일 때 설정 항목부터 다시 만들지 않도록
-     * 자리를 먼저 둔다. 다른 제공자는 비워 둔다.
+     * <p>{@code signingSecret}은 웹훅 요청이 제공자에게서 왔는지 확인하는 데 쓴다. Slack Events API가
+     * client secret이 아닌 별도 비밀값으로 서명하므로 따로 받는다({@code SlackInboundEventGateway}).
+     * 이 값이 비면 수신 경로에는 신원을 세울 근거가 하나도 없으므로 검증이 기동이 아니라 첫 요청에서
+     * 멈춘다. 웹훅 서명 방식이 다른 제공자는 비워 둔다.
      *
      * <p>{@code roomsUrl}에는 페이지 크기 같은 제공자별 질의까지 함께 넣는다. 주소를 통째로 설정이
      * 소유해야 제공자를 늘릴 때 코드가 그대로다.
