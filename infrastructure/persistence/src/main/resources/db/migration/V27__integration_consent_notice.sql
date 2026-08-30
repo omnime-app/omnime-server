@@ -7,5 +7,5 @@
 ALTER TABLE integration_providers ADD COLUMN consent_notice TEXT;
 
 UPDATE integration_providers
-SET consent_notice = '워크스페이스에 Omnime 앱이 설치돼요. 회사 정책에 따라 관리자 승인이 필요할 수 있어요.'
+SET consent_notice = '연동하면 고른 Slack 워크스페이스에 Omnime 앱이 설치돼요. 회사 정책에 따라 관리자 승인이 필요할 수 있고, 그때는 승인이 끝난 뒤에 연동이 완료돼요.'
 WHERE provider_key = 'slack';
