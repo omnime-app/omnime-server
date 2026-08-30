@@ -1,8 +1,6 @@
 springdoc:
-  # 운영에서 스펙을 닫으려면 이 값을 false 로 준다.
   api-docs:
     enabled: ${OPENAPI_ENABLED:true}
     path: /v3/api-docs
-  # Swagger UI는 쓰지 않는다. 에이전트가 읽는 산출물은 HTML이 아니라 JSON이어야 한다.
   writer-with-order-by-keys: true
   writer-with-default-pretty-printer: true
