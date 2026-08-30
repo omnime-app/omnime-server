@@ -25,6 +25,10 @@ import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequest
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationStateGenerator;
 import com.jaeychoi.omnime.domain.integration.authorization.CompleteIntegrationAuthorization;
 import com.jaeychoi.omnime.domain.integration.authorization.StartIntegrationAuthorization;
+import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
+import com.jaeychoi.omnime.domain.integration.calendar.DeleteCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccountLookup;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
@@ -342,6 +346,24 @@ public class DomainConfig {
     @Bean
     ListIntegrationProviders listIntegrationProviders(IntegrationProviderRepository providers) {
         return new ListIntegrationProviders(providers);
+    }
+
+    @Bean
+    ListCalendarSyncLinks listCalendarSyncLinks(
+            IntegrationProviderRepository providers, CalendarSyncLinkRepository links) {
+        return new ListCalendarSyncLinks(providers, links);
+    }
+
+    /** {@code lastSyncedAt}은 서버 시각이다. 기기 시각을 받으면 시계가 틀어진 기기가 그것을 민다. */
+    @Bean
+    UpsertCalendarSyncLinks upsertCalendarSyncLinks(
+            IntegrationProviderRepository providers, CalendarSyncLinkRepository links) {
+        return new UpsertCalendarSyncLinks(providers, links, Clock.systemUTC());
+    }
+
+    @Bean
+    DeleteCalendarSyncLinks deleteCalendarSyncLinks(CalendarSyncLinkRepository links) {
+        return new DeleteCalendarSyncLinks(links);
     }
 
     @Bean

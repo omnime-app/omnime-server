@@ -28,6 +28,9 @@
     "description" : "이용약관·개인정보 처리방침 문서 조회",
     "name" : "Policy"
   }, {
+    "description" : "외부 캘린더 일정과 우리 일정의 대응표",
+    "name" : "CalendarSync"
+  }, {
     "description" : "일정 카테고리 조회·생성·수정·삭제",
     "name" : "Category"
   }, {
@@ -295,6 +298,146 @@
         "tags" : [ "Auth" ]
       }
     },
+    "/v1/calendar-sync/links" : {
+      "delete" : {
+        "description" : "앱이 미러를 지웠을 때 남은 링크를 정리한다. 링크만 지우고 일정은 건드리지 않는다. 지울 링크는 올릴 링크와 같은 대조 한 번에서 나오므로 id를 묶음으로 받는다. 본문이 아니라 질의 문자열인 것은 DELETE 본문을 중간 경로가 실어 나른다는 보장이 없어서이고, 대신 URL 길이에 걸려 한 번에 100개까지다. 남의 링크와 없는 id는 조용히 지나가 두 번 불려도 같은 결과다.",
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "ids",
+          "required" : true,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "삭제 성공"
+          },
+          "400" : {
+            "description" : "한 번에 보낼 수 있는 수(100)를 넘었다"
+          }
+        },
+        "summary" : "캘린더 동기화 링크 묶음 삭제",
+        "tags" : [ "CalendarSync" ]
+      },
+      "get" : {
+        "description" : "그 제공자의 링크 전부. 앱은 이것을 받아 외부 캘린더와 대조한다. remoteVersion은 제공자가 주는 변경 표시를 그대로 담는다 — 애플 로컬 캘린더는 변경 표시가 없어 앱이 뜬 내용 해시가, 구글·CalDAV는 etag가 들어간다. connectionId는 비어 있을 수 있고, 그것은 OAuth 연결이 없는 제공자라는 뜻이다(애플 로컬).",
+        "operationId" : "links",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "providerKey",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CalendarSyncLinkResponse"
+                  }
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CalendarSyncLinkResponse"
+                  }
+                }
+              }
+            },
+            "description" : "캘린더 제공자가 아닌 providerKey"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CalendarSyncLinkResponse"
+                  }
+                }
+              }
+            },
+            "description" : "카탈로그에 없는 providerKey"
+          }
+        },
+        "summary" : "캘린더 동기화 링크 목록",
+        "tags" : [ "CalendarSync" ]
+      },
+      "put" : {
+        "description" : "(user, providerKey, externalEventId) 기준 upsert다. 앱이 한 번 대조하고 나서 바뀐 링크를 한꺼번에 올린다. 부분 갱신이라 받은 목록에 없는 링크는 지우지 않는다 — 대조가 3개월 창 안에서만 일어나므로 없다는 것이 지워졌다는 뜻이 아니다. 지우는 것은 DELETE가 받는다. 응답은 그 제공자의 전체 링크다. 방금 올린 것의 id를 앱이 알아야 나중에 지울 대상을 가리킬 수 있다. lastSyncedAt은 서버가 찍으므로 요청에 담지 않는다.",
+        "operationId" : "upsert",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CalendarSyncLinkUpsertRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CalendarSyncLinkResponse"
+                  }
+                }
+              }
+            },
+            "description" : "저장 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CalendarSyncLinkResponse"
+                  }
+                }
+              }
+            },
+            "description" : "캘린더 제공자가 아니거나, 한 번에 보낼 수 있는 수(500)를 넘었다"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CalendarSyncLinkResponse"
+                  }
+                }
+              }
+            },
+            "description" : "카탈로그에 없는 providerKey"
+          }
+        },
+        "summary" : "캘린더 동기화 링크 묶음 저장",
+        "tags" : [ "CalendarSync" ]
+      }
+    },
     "/v1/categories" : {
       "get" : {
         "description" : "사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 4개를 포함한다.",
@@ -369,7 +512,7 @@
     "/v1/categories/{id}" : {
       "delete" : {
         "description" : "카테고리를 지운다. 그 카테고리를 쓰던 일정은 무카테고리가 된다.",
-        "operationId" : "delete_1",
+        "operationId" : "delete_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -513,8 +656,17 @@
     },
     "/v1/integrations/providers" : {
       "get" : {
-        "description" : "서버가 카탈로그를 소유한다. available이 false면 목록에는 보이되 아직 연결할 수 없다. 클라이언트는 모르는 key를 준비 중으로 그린다. requirementNotice는 고르기 전 목록 행에 붙는 한 줄 제약이고, consentNotice는 고른 뒤 보여 주는 설명이다. 둘 다 비어 있을 수 있다.",
+        "description" : "서버가 카탈로그를 소유한다. available이 false면 목록에는 보이되 아직 연결할 수 없다. 클라이언트는 모르는 key를 준비 중으로 그린다. requirementNotice는 고르기 전 목록 행에 붙는 한 줄 제약이고, consentNotice는 고른 뒤 보여 주는 설명이다. 둘 다 비어 있을 수 있다. kind를 주지 않으면 MESSENGER만 온다 — 캘린더가 카탈로그에 들어오기 전에 배포된 앱이 파라미터 없이 이 목록을 연동하기 화면에 그리고 있어, 전부 돌려주면 캘린더 행이 거기 끼어든다.",
         "operationId" : "providers",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "kind",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "MESSENGER", "CALENDAR" ]
+          }
+        } ],
         "responses" : {
           "200" : {
             "content" : {
@@ -528,6 +680,19 @@
               }
             },
             "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/IntegrationProviderResponse"
+                  }
+                }
+              }
+            },
+            "description" : "알 수 없는 kind"
           }
         },
         "summary" : "연동 가능한 서비스 목록",
@@ -1673,7 +1838,7 @@
     "/v1/schedules/{id}" : {
       "delete" : {
         "description" : "일정을 지운다.",
-        "operationId" : "delete",
+        "operationId" : "delete_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1832,6 +1997,59 @@
             }
           }
         }
+      },
+      "CalendarSyncLinkResponse" : {
+        "type" : "object",
+        "properties" : {
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "externalCalendarId" : {
+            "type" : "string"
+          },
+          "externalEventId" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lastSyncedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "providerKey" : {
+            "type" : "string"
+          },
+          "remoteUpdatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "remoteVersion" : {
+            "type" : "string"
+          },
+          "scheduleId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "CalendarSyncLinkUpsertRequest" : {
+        "type" : "object",
+        "properties" : {
+          "links" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LinkRequest"
+            }
+          },
+          "providerKey" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "links", "providerKey" ]
       },
       "CategoryResponse" : {
         "type" : "object",
@@ -2037,6 +2255,10 @@
           "key" : {
             "type" : "string"
           },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "MESSENGER", "CALENDAR" ]
+          },
           "logoUrl" : {
             "type" : "string"
           },
@@ -2062,6 +2284,35 @@
             "type" : "boolean"
           }
         }
+      },
+      "LinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "connectionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "externalCalendarId" : {
+            "type" : "string"
+          },
+          "externalEventId" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "remoteUpdatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "remoteVersion" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "scheduleId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "externalEventId", "remoteVersion", "scheduleId" ]
       },
       "MeResponse" : {
         "type" : "object",

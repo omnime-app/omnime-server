@@ -35,6 +35,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionSt
 import com.jaeychoi.omnime.domain.integration.connection.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomSelection;
 import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
@@ -65,10 +66,20 @@ public class IntegrationController implements IntegrationApiSpec {
     private final ListSelectedIntegrationRooms listSelectedIntegrationRooms;
     private final ReplaceIntegrationRooms replaceIntegrationRooms;
 
+    /**
+     * <b>{@code kind}가 없으면 메신저만 돌려준다.</b> 이 엔드포인트는 캘린더가 카탈로그에 들어오기 전에
+     * 이미 배포된 앱이 파라미터 없이 부르고 있고, 그 앱은 받은 목록을 그대로 "연동하기" 화면에 그린다.
+     * 전부 돌려주면 이미 나가 있는 앱의 메신저 목록에 캘린더 행이 끼어들어, 누르는 순간 있지도 않은
+     * OAuth 흐름으로 들어간다. 기본값을 두지 않고 필수로 만드는 것도 같은 이유로 안 된다 — 지금
+     * 동작하는 앱이 400을 받는다.
+     *
+     * <p>새 종류를 더할 때마다 이 기본값을 다시 생각하지 않아도 된다. 명시하지 않은 호출자는 언제나
+     * 자기가 알던 세계(메신저)를 본다.
+     */
     @Override
     @GetMapping("/providers")
-    public List<IntegrationProviderResponse> providers() {
-        return listIntegrationProviders.list().stream()
+    public List<IntegrationProviderResponse> providers(@RequestParam(required = false) IntegrationProviderKind kind) {
+        return listIntegrationProviders.list(kind == null ? IntegrationProviderKind.MESSENGER : kind).stream()
                 .map(IntegrationProviderResponse::from)
                 .toList();
     }
@@ -242,6 +253,7 @@ public class IntegrationController implements IntegrationApiSpec {
      */
     public record IntegrationProviderResponse(
             String key,
+            IntegrationProviderKind kind,
             String displayName,
             String logoUrl,
             boolean available,
@@ -252,6 +264,7 @@ public class IntegrationController implements IntegrationApiSpec {
         static IntegrationProviderResponse from(IntegrationProvider provider) {
             return new IntegrationProviderResponse(
                     provider.key(),
+                    provider.kind(),
                     provider.displayName(),
                     provider.logoUrl() == null ? null : provider.logoUrl().toString(),
                     provider.available(),

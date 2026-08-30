@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
@@ -26,6 +27,13 @@ class IntegrationPersistenceConfiguration {
     IntegrationConnectionRepository integrationConnectionRepository(
             IntegrationConnectionJpaRepository connections, SecretCipher cipher) {
         return new JpaIntegrationConnectionRepository(connections, cipher);
+    }
+
+    /** 저장이 유니크 키로 충돌을 판정하는 네이티브 upsert라 트랜잭션을 명시해야 한다. */
+    @Bean
+    CalendarSyncLinkRepository calendarSyncLinkRepository(
+            CalendarSyncLinkJpaRepository links, PlatformTransactionManager transactionManager) {
+        return new JpaCalendarSyncLinkRepository(links, new TransactionTemplate(transactionManager));
     }
 
     @Bean

@@ -181,6 +181,142 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
+## GET /v1/calendar-sync/links
+캘린더 동기화 링크 목록
+인증: 필요 (Bearer)
+
+파라미터:
+- `providerKey` (query, 필수): string
+
+응답 200:
+```json
+[
+  {
+    "connectionId": "string(uuid)",
+    "externalCalendarId": "string",
+    "externalEventId": "string",
+    "id": "string(uuid)",
+    "lastSyncedAt": "string(date-time)",
+    "providerKey": "string",
+    "remoteUpdatedAt": "string(date-time)",
+    "remoteVersion": "string",
+    "scheduleId": "string(uuid)"
+  }
+]
+```
+응답 400:
+```json
+[
+  {
+    "connectionId": "string(uuid)",
+    "externalCalendarId": "string",
+    "externalEventId": "string",
+    "id": "string(uuid)",
+    "lastSyncedAt": "string(date-time)",
+    "providerKey": "string",
+    "remoteUpdatedAt": "string(date-time)",
+    "remoteVersion": "string",
+    "scheduleId": "string(uuid)"
+  }
+]
+```
+응답 404:
+```json
+[
+  {
+    "connectionId": "string(uuid)",
+    "externalCalendarId": "string",
+    "externalEventId": "string",
+    "id": "string(uuid)",
+    "lastSyncedAt": "string(date-time)",
+    "providerKey": "string",
+    "remoteUpdatedAt": "string(date-time)",
+    "remoteVersion": "string",
+    "scheduleId": "string(uuid)"
+  }
+]
+```
+
+## PUT /v1/calendar-sync/links
+캘린더 동기화 링크 묶음 저장
+인증: 필요 (Bearer)
+
+요청 본문:
+```json
+{
+  "links": [
+    {
+      "connectionId": "...",
+      "externalCalendarId": "...",
+      "externalEventId": "...",
+      "remoteUpdatedAt": "...",
+      "remoteVersion": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "providerKey": "string"
+}
+```
+
+응답 200:
+```json
+[
+  {
+    "connectionId": "string(uuid)",
+    "externalCalendarId": "string",
+    "externalEventId": "string",
+    "id": "string(uuid)",
+    "lastSyncedAt": "string(date-time)",
+    "providerKey": "string",
+    "remoteUpdatedAt": "string(date-time)",
+    "remoteVersion": "string",
+    "scheduleId": "string(uuid)"
+  }
+]
+```
+응답 400:
+```json
+[
+  {
+    "connectionId": "string(uuid)",
+    "externalCalendarId": "string",
+    "externalEventId": "string",
+    "id": "string(uuid)",
+    "lastSyncedAt": "string(date-time)",
+    "providerKey": "string",
+    "remoteUpdatedAt": "string(date-time)",
+    "remoteVersion": "string",
+    "scheduleId": "string(uuid)"
+  }
+]
+```
+응답 404:
+```json
+[
+  {
+    "connectionId": "string(uuid)",
+    "externalCalendarId": "string",
+    "externalEventId": "string",
+    "id": "string(uuid)",
+    "lastSyncedAt": "string(date-time)",
+    "providerKey": "string",
+    "remoteUpdatedAt": "string(date-time)",
+    "remoteVersion": "string",
+    "scheduleId": "string(uuid)"
+  }
+]
+```
+
+## DELETE /v1/calendar-sync/links
+캘린더 동기화 링크 묶음 삭제
+인증: 필요 (Bearer)
+
+파라미터:
+- `ids` (query, 필수): ['string(uuid)']
+
+응답 204: (본문 없음)
+응답 400: (본문 없음)
+
 ## GET /v1/categories
 카테고리 목록 조회
 인증: 필요 (Bearer)
@@ -346,6 +482,9 @@ OpenAPI 3.1.0 · 버전 v1
 연동 가능한 서비스 목록
 인증: 필요 (Bearer)
 
+파라미터:
+- `kind` (query, 선택): MESSENGER | CALENDAR
+
 응답 200:
 ```json
 [
@@ -354,6 +493,22 @@ OpenAPI 3.1.0 · 버전 v1
     "consentNotice": "string",
     "displayName": "string",
     "key": "string",
+    "kind": "MESSENGER | CALENDAR",
+    "logoUrl": "string",
+    "requirementNotice": "string",
+    "sortOrder": "integer(int32)"
+  }
+]
+```
+응답 400:
+```json
+[
+  {
+    "available": "boolean",
+    "consentNotice": "string",
+    "displayName": "string",
+    "key": "string",
+    "kind": "MESSENGER | CALENDAR",
     "logoUrl": "string",
     "requirementNotice": "string",
     "sortOrder": "integer(int32)"

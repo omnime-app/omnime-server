@@ -9,6 +9,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.user.automation.InputSourceKey;
 import com.jaeychoi.omnime.domain.user.automation.InvalidInputSourceKeyException;
@@ -70,13 +71,17 @@ class KnownInputSourceKeysTest {
     private static final class StubProviders implements IntegrationProviderRepository {
 
         private static final List<IntegrationProvider> PROVIDERS = List.of(
-                new IntegrationProvider("webex", "Webex", null, true, null, null, 0),
-                new IntegrationProvider("slack", "Slack", null, false, null, null, 1),
-                new IntegrationProvider("discord", "Discord", null, false, null, null, 2));
+                new IntegrationProvider("webex", IntegrationProviderKind.MESSENGER, "Webex", null, true, null, null, 0),
+                new IntegrationProvider(
+                        "slack", IntegrationProviderKind.MESSENGER, "Slack", null, false, null, null, 1),
+                new IntegrationProvider(
+                        "discord", IntegrationProviderKind.MESSENGER, "Discord", null, false, null, null, 2));
 
         @Override
-        public List<IntegrationProvider> findAll() {
-            return PROVIDERS;
+        public List<IntegrationProvider> findAllByKind(IntegrationProviderKind kind) {
+            return PROVIDERS.stream()
+                    .filter(provider -> provider.kind() == kind)
+                    .toList();
         }
 
         @Override
