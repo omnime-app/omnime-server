@@ -7,6 +7,7 @@ import java.time.Duration;
 
 import com.jaeychoi.omnime.domain.asset.AssetStorage;
 import com.jaeychoi.omnime.domain.asset.AssetVisibility;
+import com.jaeychoi.omnime.domain.asset.PresignedRead;
 import com.jaeychoi.omnime.domain.asset.PresignedUpload;
 
 import lombok.AccessLevel;
@@ -15,6 +16,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
@@ -58,12 +60,18 @@ final class S3AssetStorage implements AssetStorage {
      * 스크린샷이므로 그럴 수 없다. 이 주소가 필요한 이유는 AI 제공자가 이미지를 직접 가져가기
      * 때문이고, 그건 서명된 주소로도 된다 — 대신 만료된다.
      *
-     * <p>수명은 업로드용보다 길다. 해석이 큐에 실려 나중에 재시도될 수 있어서다.
+     * <p>수명은 업로드용보다 훨씬 길다. 해석이 큐에 실려 나중에 재시도될 수 있고, 앱이 원본 사진을
+     * 다시 볼 때 이 주소를 그대로 다시 쓰기 때문이다.
+     *
+     * <p><b>서명은 여기서 로컬 계산으로 끝난다.</b> 저장소로 나가는 호출이 없으므로 발급 자체는 싸다.
+     * 그런데도 {@code AssetReadUrlCache}가 이것을 캐시하는 이유는 비용이 아니라 <b>같은 객체에 같은
+     * 주소를 주기 위해서다</b> — 매번 새 서명을 주면 클라이언트의 이미지 캐시가 매번 빗나간다.
      */
     @Override
-    public URI readUrl(String objectKey, AssetVisibility visibility) {
+    public PresignedRead presignedRead(String objectKey, AssetVisibility visibility) {
         if (visibility == AssetVisibility.PUBLIC) {
-            return URI.create("%s/%s".formatted(requirePublicBaseUrl(), objectKey));
+            // 공개 자산은 만료가 없다. 만료 시각이 비어 있는 것이 "죽지 않는 주소"의 표현이다.
+            return new PresignedRead(URI.create("%s/%s".formatted(requirePublicBaseUrl(), objectKey)), null);
         }
 
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
@@ -76,7 +84,8 @@ final class S3AssetStorage implements AssetStorage {
                 .getObjectRequest(getObjectRequest)
                 .build();
 
-        return toUri(presigner.presignGetObject(presignRequest).url());
+        PresignedGetObjectRequest presigned = presigner.presignGetObject(presignRequest);
+        return new PresignedRead(toUri(presigned.url()), presigned.expiration());
     }
 
     /**

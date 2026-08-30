@@ -63,6 +63,30 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
+## GET /v1/assets/{id}/read-url
+읽기용 presigned URL 발급
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200:
+```json
+{
+  "assetId": "string(uuid)",
+  "expiresAt": "string(date-time)",
+  "url": "string(uri)"
+}
+```
+응답 404:
+```json
+{
+  "assetId": "string(uuid)",
+  "expiresAt": "string(date-time)",
+  "url": "string(uri)"
+}
+```
+
 ## POST /v1/auth/refresh
 토큰 재발급
 인증: 불필요 (공개)

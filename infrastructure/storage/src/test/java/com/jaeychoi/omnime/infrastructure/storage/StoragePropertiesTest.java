@@ -47,9 +47,10 @@ class StoragePropertiesTest {
         assertThat(properties(null, null).uploadUrlTtl()).isEqualTo(Duration.ofMinutes(10));
     }
 
+    /** 읽기 주소는 앱 화면에 실려 다닌다. 목록을 스크롤해 돌아왔을 때 죽어 있으면 사진이 빈칸이 된다. */
     @Test
-    void aMissingReadTtlFallsBackToAnHour() {
-        assertThat(properties(null, null).readUrlTtl()).isEqualTo(Duration.ofHours(1));
+    void aMissingReadTtlFallsBackToADay() {
+        assertThat(properties(null, null).readUrlTtl()).isEqualTo(Duration.ofHours(24));
     }
 
     private static StorageProperties properties(String region, String endpoint) {

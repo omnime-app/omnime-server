@@ -115,14 +115,20 @@ class S3AssetStorageTest {
      */
     @Test
     void readUrlIsSignedAndCarriesTheBucketAndKey() {
-        var url = storage.readUrl("user-1/asset-1.jpg", AssetVisibility.PRIVATE);
+        Instant before = Instant.now();
 
-        assertThat(url.getHost()).contains("omnime-assets");
-        assertThat(url.getPath()).contains("user-1/asset-1.jpg");
-        assertThat(url.getQuery())
+        var read = storage.presignedRead("user-1/asset-1.jpg", AssetVisibility.PRIVATE);
+
+        assertThat(read.url().getHost()).contains("omnime-assets");
+        assertThat(read.url().getPath()).contains("user-1/asset-1.jpg");
+        assertThat(read.url().getQuery())
                 .as("서명이 붙어 있어야 한다. 없으면 공개 주소를 내주고 있는 것이다")
                 .contains("X-Amz-Signature")
                 .contains("X-Amz-Expires");
+        assertThat(read.expiresAt())
+                .as("만료 시각을 함께 줘야 앱이 그때까지만 주소를 들고 있을 수 있다")
+                .isAfter(before.plus(Duration.ofHours(23)))
+                .isBefore(before.plus(Duration.ofHours(25)));
     }
 
     /** 공개 자산은 다른 버킷에 놓인다. R2는 한 버킷 안에서 일부만 공개할 수 없다. */
@@ -148,9 +154,12 @@ class S3AssetStorageTest {
                 .as("업로드도 공개 버킷을 가리켜야 한다")
                 .contains("omnime-public");
 
-        assertThat(storage.readUrl("icons/slack.png", AssetVisibility.PUBLIC).toString())
-                .as("공개 자산은 서명 없이 영구 주소다. 베이스 끝의 /로 //가 되지 않는다")
-                .isEqualTo("https://cdn.example.com/icons/slack.png");
+        assertThat(storage.presignedRead("icons/slack.png", AssetVisibility.PUBLIC))
+                .as("공개 자산은 서명 없이 영구 주소다. 베이스 끝의 /로 //가 되지 않고, 만료가 없다")
+                .satisfies(read -> {
+                    assertThat(read.url()).hasToString("https://cdn.example.com/icons/slack.png");
+                    assertThat(read.expiresAt()).isNull();
+                });
     }
 
     /**
@@ -164,9 +173,18 @@ class S3AssetStorageTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("STORAGE_PUBLIC_BUCKET");
 
-        assertThatThrownBy(() -> storage.readUrl("icons/slack.png", AssetVisibility.PUBLIC))
+        assertThatThrownBy(() -> storage.presignedRead("icons/slack.png", AssetVisibility.PUBLIC))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("STORAGE_PUBLIC_BASE_URL");
+    }
+
+    /** 설정하지 않으면 하루다. 앱 화면에 실려 다니는 주소라 목록을 돌아왔을 때 죽어 있으면 안 된다. */
+    @Test
+    void readUrlDefaultsToADay() {
+        assertThat(storage.presignedRead("user-1/asset-1.jpg", AssetVisibility.PRIVATE)
+                        .url()
+                        .getQuery())
+                .contains("X-Amz-Expires=86400");
     }
 
     @Test
@@ -185,7 +203,8 @@ class S3AssetStorageTest {
                         Duration.ofMinutes(30)));
 
         assertThat(storageWithShortTtl
-                        .readUrl("user-1/asset-1.jpg", AssetVisibility.PRIVATE)
+                        .presignedRead("user-1/asset-1.jpg", AssetVisibility.PRIVATE)
+                        .url()
                         .getQuery())
                 .contains("X-Amz-Expires=1800");
     }

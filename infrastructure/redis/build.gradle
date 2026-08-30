@@ -1,6 +1,7 @@
 plugins { id 'java-library' }
 
 dependencies {
+    implementation project(':domain:asset')
     implementation project(':domain:integration')
     implementation project(':domain:interpretation')
     implementation project(':domain:user')

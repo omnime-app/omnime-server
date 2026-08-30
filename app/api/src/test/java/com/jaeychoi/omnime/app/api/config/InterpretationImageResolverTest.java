@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +21,7 @@ import com.jaeychoi.omnime.domain.asset.AssetRepository;
 import com.jaeychoi.omnime.domain.asset.AssetStorage;
 import com.jaeychoi.omnime.domain.asset.AssetType;
 import com.jaeychoi.omnime.domain.asset.AssetVisibility;
+import com.jaeychoi.omnime.domain.asset.PresignedRead;
 import com.jaeychoi.omnime.domain.asset.PresignedUpload;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver;
@@ -118,8 +120,10 @@ class InterpretationImageResolverTest {
         }
 
         @Override
-        public URI readUrl(String objectKey, AssetVisibility visibility) {
-            return URI.create("https://signed.example/" + objectKey);
+        public PresignedRead presignedRead(String objectKey, AssetVisibility visibility) {
+            return new PresignedRead(
+                    URI.create("https://signed.example/" + objectKey),
+                    Instant.now().plus(Duration.ofHours(24)));
         }
     }
 }

@@ -1,6 +1,5 @@
 package com.jaeychoi.omnime.domain.asset;
 
-import java.net.URI;
 import java.time.Duration;
 
 public interface AssetStorage {
@@ -15,10 +14,11 @@ public interface AssetStorage {
             String objectKey, String mimeType, long maxSizeBytes, Duration ttl, AssetVisibility visibility);
 
     /**
-     * 업로드가 끝난 객체를 읽을 수 있는 URL이다. 네트워크 호출 없이 서명만 계산한다.
+     * 업로드가 끝난 객체를 읽을 수 있는 주소다. 네트워크 호출 없이 서명만 계산한다.
      *
      * <p>{@code PRIVATE}이면 <b>공개 주소가 아니다.</b> 정해진 시간이 지나면 만료된다. 수명은 어댑터가
-     * 설정에서 받는다 — 도메인은 알 필요가 없다. {@code PUBLIC}이면 영구 주소를 준다.
+     * 설정에서 받는다 — 도메인은 알 필요가 없고, 만료 시각은 결과가 들고 온다. {@code PUBLIC}이면
+     * 만료 없는 영구 주소다.
      */
-    URI readUrl(String objectKey, AssetVisibility visibility);
+    PresignedRead presignedRead(String objectKey, AssetVisibility visibility);
 }

@@ -10,9 +10,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
+import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
 import com.jaeychoi.omnime.domain.asset.AssetStorage;
 import com.jaeychoi.omnime.domain.asset.CompleteAssetUpload;
+import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
@@ -179,7 +181,9 @@ public class DomainConfig {
                         .orElseThrow(AssetNotFoundException::byObjectKey))
                 .map(asset -> new InterpretationImage(
                         asset.id(),
-                        assetStorage.readUrl(asset.objectKey(), asset.type().visibility())))
+                        assetStorage
+                                .presignedRead(asset.objectKey(), asset.type().visibility())
+                                .url()))
                 .toList();
     }
 
@@ -494,6 +498,12 @@ public class DomainConfig {
     @Bean
     CompleteAssetUpload completeAssetUpload(AssetRepository assets, AssetStorage assetStorage) {
         return new CompleteAssetUpload(assets, assetStorage);
+    }
+
+    @Bean
+    GetAssetReadUrl getAssetReadUrl(
+            AssetRepository assets, AssetStorage assetStorage, AssetReadUrlCache assetReadUrls) {
+        return new GetAssetReadUrl(assets, assetStorage, assetReadUrls);
     }
 
     @Bean

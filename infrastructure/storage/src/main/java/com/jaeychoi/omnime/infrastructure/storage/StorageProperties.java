@@ -34,12 +34,18 @@ public record StorageProperties(
      */
     static final String DEFAULT_REGION = "auto";
 
+    /**
+     * 읽기 주소의 수명. 업로드용(분 단위)과 달리 하루인 이유는 이 주소가 앱의 화면에 그대로 실려
+     * 다니기 때문이다 — 목록을 스크롤해 돌아왔을 때 주소가 죽어 있으면 사진이 빈칸으로 그려진다.
+     */
+    static final Duration DEFAULT_READ_URL_TTL = Duration.ofHours(24);
+
     public StorageProperties {
         if (uploadUrlTtl == null) {
             uploadUrlTtl = Duration.ofMinutes(10);
         }
         if (readUrlTtl == null) {
-            readUrlTtl = Duration.ofHours(1);
+            readUrlTtl = DEFAULT_READ_URL_TTL;
         }
         region = isBlank(region) ? DEFAULT_REGION : region;
         endpoint = isBlank(endpoint) ? null : endpoint;
