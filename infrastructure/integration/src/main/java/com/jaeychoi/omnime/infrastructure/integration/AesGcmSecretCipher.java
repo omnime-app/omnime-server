@@ -10,8 +10,8 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-import com.jaeychoi.omnime.domain.integration.EncryptedSecret;
-import com.jaeychoi.omnime.domain.integration.SecretCipher;
+import com.jaeychoi.omnime.domain.integration.connection.EncryptedSecret;
+import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 
 /**
  * AES-256-GCM. IV는 암호문마다 새로 뽑아 함께 저장한다 — GCM에서 같은 키로 IV를 재사용하면 기밀성뿐

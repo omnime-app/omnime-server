@@ -19,8 +19,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-import com.jaeychoi.omnime.domain.integration.IntegrationIdentity;
-import com.jaeychoi.omnime.domain.integration.IntegrationTokenExchangeFailedException;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenExchangeFailedException;
 
 /**
  * 연동 계정 확인의 계약. id_token을 쓰지 않는 대신 액세스 토큰으로 제공자에게 직접 묻는다.

@@ -4,7 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-import com.jaeychoi.omnime.domain.integration.InboundMessageRef;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
 
 /**
  * {@code parse}가 읽어 둔 본문을 {@code materialize}까지 나른다.

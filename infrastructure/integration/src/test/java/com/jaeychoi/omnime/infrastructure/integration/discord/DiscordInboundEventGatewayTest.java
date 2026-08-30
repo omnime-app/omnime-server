@@ -13,12 +13,12 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.jaeychoi.omnime.domain.integration.InboundEventVerificationFailedException;
-import com.jaeychoi.omnime.domain.integration.InboundMessage;
-import com.jaeychoi.omnime.domain.integration.InboundMessageRef;
-import com.jaeychoi.omnime.domain.integration.IntegrationIdentity;
-import com.jaeychoi.omnime.domain.integration.IntegrationInstallation;
-import com.jaeychoi.omnime.domain.integration.RawInboundEvent;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationInstallation;
+import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFailedException;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessage;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
+import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
 
 /**
  * Discord 수신 어댑터의 계약.

@@ -7,11 +7,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
 
-import com.jaeychoi.omnime.domain.integration.AuthorizationStateGenerator;
-import com.jaeychoi.omnime.domain.integration.IntegrationAccountLookup;
-import com.jaeychoi.omnime.domain.integration.IntegrationOAuthGateway;
-import com.jaeychoi.omnime.domain.integration.IntegrationRoomLookup;
-import com.jaeychoi.omnime.domain.integration.SecretCipher;
+import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationStateGenerator;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccountLookup;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
+import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
 
 /**
  * 제공자를 가리지 않는 연동 빈만 여기 남는다. OAuth 흐름·계정 조회·방 목록은 제공자 차이를 클래스가

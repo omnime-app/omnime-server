@@ -15,10 +15,10 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import com.jaeychoi.omnime.domain.integration.IntegrationOAuthGateway;
-import com.jaeychoi.omnime.domain.integration.IntegrationRefreshRejectedException;
-import com.jaeychoi.omnime.domain.integration.IntegrationTokenExchangeFailedException;
-import com.jaeychoi.omnime.domain.integration.IntegrationTokens;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationRefreshRejectedException;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenExchangeFailedException;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

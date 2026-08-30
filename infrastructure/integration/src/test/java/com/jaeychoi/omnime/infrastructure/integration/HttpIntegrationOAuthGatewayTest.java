@@ -32,10 +32,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-import com.jaeychoi.omnime.domain.integration.IntegrationInstallation;
-import com.jaeychoi.omnime.domain.integration.IntegrationRefreshRejectedException;
-import com.jaeychoi.omnime.domain.integration.IntegrationTokenExchangeFailedException;
-import com.jaeychoi.omnime.domain.integration.IntegrationTokens;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationInstallation;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationRefreshRejectedException;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenExchangeFailedException;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 
 /**
  * 토큰 엔드포인트와의 계약. 무엇을 보내는지, 응답의 어떤 값으로 만료를 계산하는지, 그리고 어떤 실패를

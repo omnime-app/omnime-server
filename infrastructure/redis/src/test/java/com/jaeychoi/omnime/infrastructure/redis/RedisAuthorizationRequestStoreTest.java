@@ -20,7 +20,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
 
-import com.jaeychoi.omnime.domain.integration.AuthorizationRequest;
+import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequest;
 
 /** 1회성은 GETDEL의 원자성에 달려 있다. 인메모리 페이크로는 검증되지 않으므로 실제 Redis로 돌린다. */
 class RedisAuthorizationRequestStoreTest {

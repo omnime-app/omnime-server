@@ -4,9 +4,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import com.jaeychoi.omnime.domain.integration.MessageSubscription;
-import com.jaeychoi.omnime.domain.integration.MessageSubscriptionRepository;
-import com.jaeychoi.omnime.domain.integration.SecretCipher;
+import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
+import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

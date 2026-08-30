@@ -5,8 +5,8 @@ import java.util.UUID;
 
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.jaeychoi.omnime.domain.integration.IntegrationRoom;
-import com.jaeychoi.omnime.domain.integration.IntegrationRoomRepository;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

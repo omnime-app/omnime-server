@@ -5,8 +5,8 @@ import java.util.UUID;
 
 import org.springframework.dao.DataIntegrityViolationException;
 
-import com.jaeychoi.omnime.domain.integration.ReceivedMessage;
-import com.jaeychoi.omnime.domain.integration.ReceivedMessageRepository;
+import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
+import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

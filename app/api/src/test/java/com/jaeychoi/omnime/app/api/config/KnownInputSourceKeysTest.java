@@ -8,8 +8,8 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
-import com.jaeychoi.omnime.domain.integration.IntegrationProvider;
-import com.jaeychoi.omnime.domain.integration.IntegrationProviderRepository;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.user.automation.InputSourceKey;
 import com.jaeychoi.omnime.domain.user.automation.InvalidInputSourceKeyException;
 

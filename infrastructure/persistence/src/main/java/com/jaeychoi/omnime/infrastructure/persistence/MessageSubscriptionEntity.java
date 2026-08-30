@@ -9,10 +9,10 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.jaeychoi.omnime.domain.integration.EncryptedSecret;
-import com.jaeychoi.omnime.domain.integration.MessageSubscription;
-import com.jaeychoi.omnime.domain.integration.MessageSubscriptionStatus;
-import com.jaeychoi.omnime.domain.integration.SecretCipher;
+import com.jaeychoi.omnime.domain.integration.connection.EncryptedSecret;
+import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
+import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionStatus;
 
 /**
  * 제공자에게 걸어 둔 구독. 연동 하나에 행 하나다.

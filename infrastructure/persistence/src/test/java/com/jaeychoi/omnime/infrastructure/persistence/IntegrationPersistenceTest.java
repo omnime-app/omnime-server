@@ -24,16 +24,16 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import com.jaeychoi.omnime.domain.integration.EncryptedSecret;
-import com.jaeychoi.omnime.domain.integration.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.IntegrationConnectionRepository;
-import com.jaeychoi.omnime.domain.integration.IntegrationIdentity;
-import com.jaeychoi.omnime.domain.integration.IntegrationProvider;
-import com.jaeychoi.omnime.domain.integration.IntegrationProviderRepository;
-import com.jaeychoi.omnime.domain.integration.IntegrationRoom;
-import com.jaeychoi.omnime.domain.integration.IntegrationRoomRepository;
-import com.jaeychoi.omnime.domain.integration.IntegrationTokens;
-import com.jaeychoi.omnime.domain.integration.SecretCipher;
+import com.jaeychoi.omnime.domain.integration.connection.EncryptedSecret;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
+import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 
 /**
  * 연동 저장소가 마이그레이션이 만든 스키마와 맞물리는지 실제 Postgres에 걸어 확인한다 — 카탈로그

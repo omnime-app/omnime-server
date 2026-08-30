@@ -6,12 +6,12 @@ import java.util.Optional;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.jaeychoi.omnime.domain.integration.InboundEventGateway;
-import com.jaeychoi.omnime.domain.integration.InboundEventVerificationFailedException;
-import com.jaeychoi.omnime.domain.integration.InboundMessage;
-import com.jaeychoi.omnime.domain.integration.InboundMessageRef;
-import com.jaeychoi.omnime.domain.integration.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.RawInboundEvent;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
+import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFailedException;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessage;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
+import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

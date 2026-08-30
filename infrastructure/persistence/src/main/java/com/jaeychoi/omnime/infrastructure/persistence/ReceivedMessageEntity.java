@@ -9,7 +9,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.jaeychoi.omnime.domain.integration.ReceivedMessage;
+import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
 
 @Entity
 @Table(name = "integration_received_messages")

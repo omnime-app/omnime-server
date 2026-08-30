@@ -7,7 +7,7 @@ import java.util.Optional;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.jaeychoi.omnime.domain.integration.InboundMessageRef;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
 
 /**
  * Slack Events API가 보내는 요청 본문. 제공자 DTO는 이 모듈 밖으로 나가지 않는다.

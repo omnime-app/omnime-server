@@ -25,11 +25,11 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-import com.jaeychoi.omnime.domain.integration.IntegrationAccessTokenRejectedException;
-import com.jaeychoi.omnime.domain.integration.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.IntegrationConnectionStatus;
-import com.jaeychoi.omnime.domain.integration.IntegrationRoom;
-import com.jaeychoi.omnime.domain.integration.IntegrationRoomsUnavailableException;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccessTokenRejectedException;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomsUnavailableException;
 
 /**
  * 방 목록 조회의 계약. 어느 주소를 무슨 토큰으로 부르는지, 응답에서 무엇을 읽는지, 어떤 실패를 "다시

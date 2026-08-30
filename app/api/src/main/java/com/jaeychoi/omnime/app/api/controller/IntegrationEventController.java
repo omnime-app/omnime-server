@@ -12,9 +12,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.IntegrationEventApiSpec;
-import com.jaeychoi.omnime.domain.integration.InboundEventOutcome;
-import com.jaeychoi.omnime.domain.integration.RawInboundEvent;
-import com.jaeychoi.omnime.domain.integration.ReceiveIntegrationMessage;
+import com.jaeychoi.omnime.domain.integration.message.InboundEventOutcome;
+import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
+import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

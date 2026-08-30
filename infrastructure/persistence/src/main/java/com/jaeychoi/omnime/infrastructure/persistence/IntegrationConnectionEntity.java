@@ -12,10 +12,10 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.jaeychoi.omnime.domain.integration.EncryptedSecret;
-import com.jaeychoi.omnime.domain.integration.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.IntegrationConnectionStatus;
-import com.jaeychoi.omnime.domain.integration.SecretCipher;
+import com.jaeychoi.omnime.domain.integration.connection.EncryptedSecret;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
+import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 
 /**
  * 토큰은 암호문과 IV로만 이 테이블에 들어간다. 평문은 도메인 record 안에서만 존재한다 — 경계에서

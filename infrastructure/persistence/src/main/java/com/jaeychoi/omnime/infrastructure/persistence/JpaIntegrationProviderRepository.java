@@ -3,8 +3,8 @@ package com.jaeychoi.omnime.infrastructure.persistence;
 import java.util.List;
 import java.util.Optional;
 
-import com.jaeychoi.omnime.domain.integration.IntegrationProvider;
-import com.jaeychoi.omnime.domain.integration.IntegrationProviderRepository;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

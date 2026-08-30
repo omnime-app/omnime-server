@@ -25,11 +25,11 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-import com.jaeychoi.omnime.domain.integration.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.IntegrationConnectionStatus;
-import com.jaeychoi.omnime.domain.integration.IntegrationRoom;
-import com.jaeychoi.omnime.domain.integration.MessageSubscription;
-import com.jaeychoi.omnime.domain.integration.MessageSubscriptionFailedException;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
+import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionFailedException;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture;
 
 /**

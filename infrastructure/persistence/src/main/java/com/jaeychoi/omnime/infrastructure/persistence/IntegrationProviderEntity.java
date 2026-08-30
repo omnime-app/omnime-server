@@ -7,7 +7,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.jaeychoi.omnime.domain.integration.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
 
 @Entity
 @Table(name = "integration_providers")
