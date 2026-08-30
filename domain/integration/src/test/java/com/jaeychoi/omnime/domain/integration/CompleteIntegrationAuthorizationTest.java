@@ -1,8 +1,10 @@
 package com.jaeychoi.omnime.domain.integration;
 
+import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.DISCORD;
 import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.WEBEX;
 import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.identity;
 import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.tokens;
+import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.tokensInstalledInto;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -90,6 +92,64 @@ class CompleteIntegrationAuthorizationTest {
         assertThat(connections.saved).hasSize(1);
         assertThat(again.id()).isEqualTo(first.id());
         assertThat(again.accessToken()).isEqualTo("access-9");
+    }
+
+    /**
+     * Discord 봇은 서버(길드)마다 따로 들어간다. 계정만 보고 묶으면 서버를 둘 붙여도 연동이 하나여서
+     * 어느 서버가 붙어 있는지 알 수 없고, 두 번째 설치가 첫 번째 서버의 채널을 화면에서 지운다.
+     */
+    @Test
+    void addsARowForEachInstallationTargetOfTheSameAccount() {
+        requests.save(new AuthorizationRequest("state-d1", USER_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
+        account = new IntegrationIdentity("382178095823716364", null, "최재용");
+        oauth.exchanged = tokensInstalledInto("access-1", "guild-1", "소마고치");
+        complete.complete(DISCORD, "code-1", "state-d1");
+
+        requests.save(new AuthorizationRequest("state-d2", USER_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
+        oauth.exchanged = tokensInstalledInto("access-2", "guild-2", "Omnime");
+        complete.complete(DISCORD, "code-2", "state-d2");
+
+        assertThat(connections.saved.values())
+                .as("같은 Discord 계정이라도 서버가 다르면 연동이 다르다")
+                .extracting(IntegrationConnection::externalAccountId, IntegrationConnection::accountLabel)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("guild-1", "소마고치"),
+                        org.assertj.core.groups.Tuple.tuple("guild-2", "Omnime"));
+    }
+
+    /** 같은 서버를 다시 붙이면 재동의다. 봇은 이미 그 서버에 있으므로 행이 늘어날 이유가 없다. */
+    @Test
+    void replacesTheSameInstallationTargetInsteadOfAddingARow() {
+        requests.save(new AuthorizationRequest("state-d1", USER_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
+        account = new IntegrationIdentity("382178095823716364", null, "최재용");
+        oauth.exchanged = tokensInstalledInto("access-1", "guild-1", "소마고치");
+        IntegrationConnection first = complete.complete(DISCORD, "code-1", "state-d1");
+
+        requests.save(new AuthorizationRequest("state-d2", USER_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
+        // 같은 서버에 다른 Discord 계정으로 다시 붙였다. 읽을 수 있는 것을 정하는 것은 봇이지 동의한
+        // 사람이 아니므로 이것은 새 연동이 아니라 같은 연동의 재동의다.
+        account = new IntegrationIdentity("999999999999999999", null, "다른 계정");
+        oauth.exchanged = tokensInstalledInto("access-9", "guild-1", "소마고치");
+        IntegrationConnection again = complete.complete(DISCORD, "code-2", "state-d2");
+
+        assertThat(connections.saved).hasSize(1);
+        assertThat(again.id()).isEqualTo(first.id());
+        assertThat(again.accessToken()).isEqualTo("access-9");
+    }
+
+    /**
+     * 설치 대상을 주지 않는 제공자는 그대로다. Webex·Slack의 토큰 응답에는 이 값이 없으므로 연동은
+     * 지금처럼 {@link IntegrationAccountLookup}이 확인한 계정으로 특정된다.
+     */
+    @Test
+    void keepsUsingTheAccountIdentityWhenTheTokenResponseNamesNoInstallation() {
+        account = new IntegrationIdentity("T1:U1", null, "회사");
+
+        IntegrationConnection connection = complete.complete(WEBEX, "code-1", "state-1");
+
+        assertThat(oauth.exchanged.installation()).isNull();
+        assertThat(connection.externalAccountId()).isEqualTo("T1:U1");
+        assertThat(connection.accountLabel()).isEqualTo("회사");
     }
 
     /** 같은 콜백을 두 번 보내도 두 번째는 통과하지 못한다. */

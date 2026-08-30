@@ -110,21 +110,20 @@ integration:
       revoke-url: ${DISCORD_REVOKE_URL:https://discord.com/api/v10/oauth2/token/revoke}
       # identify 스코프로 열리는 곳. email 스코프를 받지 않으므로 이메일은 오지 않는다.
       account-url: https://discord.com/api/v10/users/@me
-      # 방을 두 단계로 얻는다. user 토큰으로 열리는 것은 여기까지 — 길드(서버) 목록이다. 메시지가
-      # 오가는 곳은 그 안의 채널이므로 아래 channels-url로 한 번 더 펼친다.
+      # rooms-url이 없다. 연동 하나가 봇이 들어간 서버(길드) 하나이고 방은 그 안의 채널이라,
+      # 사용자가 속한 길드 목록(/users/@me/guilds)은 물을 이유가 없다 — 물으면 다른 서버의 채널까지
+      # 딸려 들어오고 요청도 길드 수만큼 는다.
       #
-      # limit을 박지 않는다. 문서가 기본값 200이 곧 비봇 사용자가 가입할 수 있는 최대치이고 그래서
-      # 페이징이 필요 없다고 못박는다 — Webex처럼 기본값이 상한보다 작은 경우가 아니다.
-      rooms-url: https://discord.com/api/v10/users/@me/guilds
-      # 길드 안의 채널. 이 요청만 user 토큰이 아니라 아래 bot-token으로 간다 — 문서의 OAuth2 스코프 표
-      # 어디에도 이 엔드포인트를 여는 스코프가 없고, 엔드포인트 설명 자체가 봇의 VIEW_CHANNEL 권한으로
-      # 무엇이 보이는지를 말한다. 봇이 들어가 있지 않은 길드는 403·404로 답하고 조용히 건너뛴다.
+      # {roomId} 자리에는 연동 행의 길드 id가 들어간다. 이 요청만 user 토큰이 아니라 아래 bot-token으로
+      # 간다 — 문서의 OAuth2 스코프 표 어디에도 이 엔드포인트를 여는 스코프가 없고, 엔드포인트 설명
+      # 자체가 봇의 VIEW_CHANNEL 권한으로 무엇이 보이는지를 말한다. 봇이 빠진 서버는 403·404로 답하고,
+      # 그런 서버에는 우리가 읽을 수 있는 채널이 없으므로 빈 목록이 정확한 답이다.
       channels-url: https://discord.com/api/v10/guilds/{roomId}/channels
       # 봇 토큰. Discord 앱 콘솔 Bot 탭에서 한 번 발급받는 앱 전역 값이고 사용자마다 다르지 않다.
       # 연동 행에 저장하지 않는다 — 사용자를 대신하는 토큰이 아니라 우리 앱 자신의 자격 증명이다.
       # client secret과도 다른 값이라 함께 관리하되 따로 받는다.
       bot-token: ${DISCORD_BOT_TOKEN:}
-      # identify 는 /users/@me 로 연동 계정을 확인하고, guilds 는 /users/@me/guilds 로 서버 목록을 읽는다.
+      # identify 는 /users/@me 로 연동 계정을 확인하고, guilds 는 /users/@me/guilds 를 연다.
       # bot 은 같은 동의 화면에서 서버 선택기를 띄워 봇을 그 서버에 넣는다. 문서가 "a special
       # server-less and callback-less OAuth2 flow"라고 부르지만, bot 밖의 스코프를 함께 요청하면
       # "a complete authorization code grant flow"로 이어져 토큰까지 같은 흐름에서 받는다. 그래서
@@ -167,6 +166,3 @@ integration:
         # supplied in the form data body".
         revoke-method: POST
         revoke-token-parameter: token
-        # /users/@me/guilds는 감싸는 객체 없이 최상위가 배열이다. channels-url도 그렇지만 그쪽은
-        # 언제나 배열이라 이 값을 보지 않는다.
-        rooms-in-root-array: true

@@ -18,6 +18,11 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * <p>Slack에서는 {@code team_id}를 계정 식별자에 함께 넣는다. 토큰이 워크스페이스 하나에만 통하므로
  * 같은 사람의 다른 워크스페이스는 다른 연동이어야 하고, {@code user_id}만 쓰면 두 번째 워크스페이스가
  * 첫 번째를 덮어쓴다.
+ *
+ * <p>Discord도 봇이 서버마다 따로 들어가므로 연동이 서버 단위여야 하지만, 어느 서버인지는 이 응답이
+ * 아니라 토큰 응답이 알려 준다({@code guild}). 그래서 그 조합은 여기가 아니라
+ * {@code IntegrationIdentity.installedInto}가 만들고, 이 클래스가 주는 계정 신원은 설치 대상을 말해
+ * 주지 않는 제공자와 Discord가 그것을 주지 않은 경우의 바탕이 된다.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 record IntegrationAccountResponse(
@@ -49,8 +54,9 @@ record IntegrationAccountResponse(
      * 표시 이름을 {@code global_name}(설정하지 않았으면 없음)과 {@code username}으로 준다. 주지 않는
      * 제공자는 비어 있고, 그러면 앱이 제공자 이름만 보여준다.
      *
-     * <p>한 사용자가 같은 제공자의 계정을 여럿 붙일 수 있으므로 이 이름이 없으면 목록에 "Discord"만
-     * 여러 줄 뜨고 어느 계정인지 구분할 수 없다.
+     * <p>한 사용자가 같은 제공자를 여럿 붙일 수 있으므로 이 이름이 없으면 목록에 제공자 이름만 여러 줄
+     * 뜨고 어느 것인지 구분할 수 없다. 설치 대상을 아는 제공자(Discord)에서는 이 이름 대신 그 공간의
+     * 이름이 쓰인다 — 붙어 있는 것은 사람이 아니라 서버다.
      */
     String label() {
         if (notBlank(team)) {

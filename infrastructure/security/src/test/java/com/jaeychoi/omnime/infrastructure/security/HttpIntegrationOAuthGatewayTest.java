@@ -32,6 +32,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import com.jaeychoi.omnime.domain.integration.IntegrationInstallation;
 import com.jaeychoi.omnime.domain.integration.IntegrationRefreshRejectedException;
 import com.jaeychoi.omnime.domain.integration.IntegrationTokenExchangeFailedException;
 import com.jaeychoi.omnime.domain.integration.IntegrationTokens;
@@ -155,6 +156,70 @@ class HttpIntegrationOAuthGatewayTest {
         assertThat(tokens.accessToken()).isEqualTo("discord-access-1");
         assertThat(tokens.refreshToken()).isEqualTo("discord-refresh-1");
         assertThat(tokens.expiresIn()).isEqualTo(Duration.ofDays(7));
+    }
+
+    /**
+     * 봇을 어느 서버에 넣었는지는 토큰 응답만 알려 준다. {@code /users/@me/guilds}는 사용자가 속한 길드
+     * 전부를 줄 뿐 방금 무엇을 골랐는지는 말하지 않는다. 이 값을 놓치면 연동이 계정 단위로 묶여, 서버를
+     * 둘 붙여도 행이 하나가 되고 어느 서버가 붙어 있는지 화면에서 알 수 없다.
+     *
+     * <p>본문은 문서의 예시 형태 그대로다. Guild 객체는 훨씬 크지만 우리가 읽는 것은 id와 이름뿐이다.
+     */
+    @Test
+    void readsTheInstalledGuildFromTheDiscordTokenResponse() {
+        server.expect(requestTo(DISCORD_TOKEN_URL))
+                .andRespond(withSuccess(
+                        """
+                        {
+                          "token_type": "Bearer",
+                          "guild": {
+                            "mfa_level": 0,
+                            "emojis": [],
+                            "application_id": null,
+                            "name": "SomeTest",
+                            "afk_timeout": 300,
+                            "id": "2909267986347357250",
+                            "icon": null
+                          },
+                          "access_token": "discord-access-1",
+                          "scope": "identify guilds bot",
+                          "expires_in": 604800,
+                          "refresh_token": "discord-refresh-1"
+                        }
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        IntegrationTokens tokens = gateway.exchangeCode("discord", "code-1");
+
+        server.verify();
+        assertThat(tokens.installation()).isEqualTo(new IntegrationInstallation("2909267986347357250", "SomeTest"));
+    }
+
+    /**
+     * 설치 대상이라는 개념이 없는 제공자에게는 비어 있다. Slack의 {@code team}을 여기로 끌어오지 않는다 —
+     * 워크스페이스는 계정 응답의 {@code team_id}가 이미 알려 주고, 사용자 토큰이 볼 수 있는 대화는
+     * 워크스페이스가 아니라 사람마다 다르므로 계정 식별자에서 사용자를 떼면 안 된다.
+     */
+    @Test
+    void leavesTheInstallationEmptyForProvidersThatNameNone() {
+        server.expect(requestTo(SLACK_TOKEN_URL))
+                .andRespond(withSuccess(
+                        """
+                        {
+                          "ok": true,
+                          "access_token": "xoxb-bot-1",
+                          "team": { "id": "T024BE7LD", "name": "Omnime" },
+                          "authed_user": { "access_token": "xoxp-user-1", "token_type": "user" }
+                        }
+                        """,
+                        MediaType.APPLICATION_JSON));
+        assertThat(gateway.exchangeCode("slack", "code-1").installation()).isNull();
+
+        server.reset();
+        server.expect(requestTo(WEBEX_TOKEN_URL))
+                .andRespond(withSuccess(
+                        "{\"access_token\":\"access-1\",\"expires_in\":1209600}", MediaType.APPLICATION_JSON));
+        assertThat(gateway.exchangeCode("webex", "code-1").installation()).isNull();
     }
 
     /** PKCE를 끈 제공자에게는 토큰 교환에서도 검증자를 보내지 않는다. */

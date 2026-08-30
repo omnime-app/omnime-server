@@ -56,8 +56,9 @@ class HttpIntegrationAccountLookupTest {
      * Discord {@code /users/@me}는 {@code identify} 스코프만으로 {@code id}와 표시 이름을 준다. 이메일은
      * {@code email} 스코프를 따로 받아야 오고 우리는 받지 않으므로 비어 있는 것이 정상이다.
      *
-     * <p>표시 이름을 라벨로 쓰는 이유는 한 사용자가 Discord 계정을 여럿 붙일 수 있어서다. 이름이 없으면
-     * 목록에 "Discord"만 여러 줄 뜨고 어느 계정인지 구분할 수 없다.
+     * <p>이 포트가 주는 것은 동의한 계정까지다. Discord 연동을 실제로 특정하는 것은 봇이 들어간 서버이고
+     * 그 사실은 토큰 응답에만 실려 오므로, 둘을 합치는 일은 {@code CompleteIntegrationAuthorization}이
+     * 한다. 여기서 고정하는 것은 그 합치기의 바탕이 되는 계정 신원이다.
      */
     @Test
     void readsTheDiscordShapedAccountAndLabelsItWithTheDisplayName() {

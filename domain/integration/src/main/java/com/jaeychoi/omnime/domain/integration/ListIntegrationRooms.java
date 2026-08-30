@@ -45,7 +45,7 @@ public class ListIntegrationRooms {
 
     private List<IntegrationRoom> lookup(IntegrationConnection connection) {
         try {
-            return roomLookup.lookup(connection.providerKey(), connection.accessToken());
+            return roomLookup.lookup(connection);
         } catch (IntegrationAccessTokenRejectedException rejected) {
             throw refresh.reject(connection);
         }

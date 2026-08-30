@@ -59,8 +59,8 @@ class IntegrationPropertiesBindingTest {
     }
 
     /**
-     * Discord 방언. authorize는 기본값 그대로(scope, 공백)이고 다른 것은 폐기와 방 목록의 모양이다.
-     * 폐기가 헤더로 나가면 아무것도 지워지지 않고, 길드 목록을 객체로 읽으면 배열이 통째로 사라진다.
+     * Discord 방언. authorize는 기본값 그대로(scope, 공백)이고 다른 것은 폐기의 모양이다. 폐기가 헤더로
+     * 나가면 아무것도 지워지지 않는다.
      */
     @Test
     void bindsTheDiscordDialectFromTheConfigurationFile() {
@@ -78,9 +78,6 @@ class IntegrationPropertiesBindingTest {
         assertThat(dialect.sendsClientIdOnRevoke())
                 .as("client id는 쿼리가 아니라 form 본문으로 간다")
                 .isFalse();
-        assertThat(dialect.roomsInRootArray())
-                .as("/users/@me/guilds는 최상위가 배열이다")
-                .isTrue();
     }
 
     /**
@@ -108,13 +105,17 @@ class IntegrationPropertiesBindingTest {
                 .containsExactly(entry("permissions", "66560"));
     }
 
-    /** 채널 목록은 사용자 토큰으로 열리지 않는다. 두 번째 단계의 주소가 설정에 있어야 한다. */
+    /**
+     * Discord 연동 하나는 봇이 들어간 서버(길드) 하나이고 방은 그 안의 채널이다. {@code {roomId}} 자리에는
+     * 연동 행의 길드 id가 들어간다 — 채널 목록은 사용자 토큰으로 열리지 않으므로 주소가 설정에 있어야 한다.
+     */
     @Test
-    void bindsTheDiscordChannelEndpointThatTurnsGuildsIntoRooms() {
+    void bindsTheDiscordChannelEndpointThatTurnsAGuildIntoRooms() {
         IntegrationProperties.Provider discord = properties.oauth().get("discord");
 
         assertThat(discord.channelsUrl()).isEqualTo("https://discord.com/api/v10/guilds/{roomId}/channels");
-        assertThat(discord.listsRoomsInsideRooms()).isTrue();
+        assertThat(discord.listsRoomsInsideTheInstallation()).isTrue();
+        assertThat(discord.roomsUrl()).as("연동이 곧 길드이므로 사용자가 속한 길드 목록은 묻지 않는다").isNull();
     }
 
     /** 추가 authorize 파라미터를 적지 않은 제공자는 비어 있어야 한다. 기존 URL이 바뀌면 안 된다. */
@@ -122,8 +123,10 @@ class IntegrationPropertiesBindingTest {
     void keepsTheOtherProvidersWithoutExtraAuthorizeParametersOrAChannelEndpoint() {
         assertThat(properties.oauth().get("webex").authorizeParameters()).isEmpty();
         assertThat(properties.oauth().get("slack").authorizeParameters()).isEmpty();
-        assertThat(properties.oauth().get("webex").listsRoomsInsideRooms()).isFalse();
-        assertThat(properties.oauth().get("slack").listsRoomsInsideRooms()).isFalse();
+        assertThat(properties.oauth().get("webex").listsRoomsInsideTheInstallation())
+                .isFalse();
+        assertThat(properties.oauth().get("slack").listsRoomsInsideTheInstallation())
+                .isFalse();
     }
 
     /** Slack 블록을 더하면서 Webex가 쓰던 형태가 바뀌면 안 된다. */

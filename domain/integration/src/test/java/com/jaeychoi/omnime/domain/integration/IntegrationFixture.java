@@ -14,11 +14,22 @@ import java.util.UUID;
 final class IntegrationFixture {
 
     static final String WEBEX = "webex";
+    static final String DISCORD = "discord";
 
     private IntegrationFixture() {}
 
     static IntegrationTokens tokens(String access, String refresh) {
         return new IntegrationTokens(access, refresh, Duration.ofDays(14), Duration.ofDays(90));
+    }
+
+    /** 설치 대상을 토큰 응답에 실어 주는 제공자(Discord). 그 값이 연동을 특정한다. */
+    static IntegrationTokens tokensInstalledInto(String access, String installationId, String installationName) {
+        return new IntegrationTokens(
+                access,
+                "refresh-1",
+                Duration.ofDays(14),
+                Duration.ofDays(90),
+                new IntegrationInstallation(installationId, installationName));
     }
 
     static IntegrationIdentity identity() {
@@ -33,6 +44,7 @@ final class IntegrationFixture {
             add(new IntegrationProvider(WEBEX, "Webex", null, true, null, null, 0));
             add(new IntegrationProvider(
                     "slack", "Slack", URI.create("https://example.com/slack.png"), false, null, null, 1));
+            add(new IntegrationProvider(DISCORD, "Discord", null, true, null, null, 2));
         }
 
         void add(IntegrationProvider provider) {
@@ -129,14 +141,21 @@ final class IntegrationFixture {
         }
     }
 
-    /** 제공자가 지금 돌려주는 방. 테스트가 {@code rooms}를 바꿔 방이 사라지거나 이름이 바뀐 상황을 만든다. */
+    /**
+     * 제공자가 지금 돌려주는 방. 테스트가 {@code rooms}를 바꿔 방이 사라지거나 이름이 바뀐 상황을 만든다.
+     *
+     * <p>마지막으로 받은 연동을 {@code asked}에 남긴다. 어느 연동인지가 제공자에게 닿아야 목록을 그
+     * 연동이 가리키는 공간으로 좁힐 수 있다.
+     */
     static final class StubRoomLookup implements IntegrationRoomLookup {
 
         List<IntegrationRoom> rooms = List.of();
         RuntimeException failure;
+        IntegrationConnection asked;
 
         @Override
-        public List<IntegrationRoom> lookup(String providerKey, String accessToken) {
+        public List<IntegrationRoom> lookup(IntegrationConnection connection) {
+            asked = connection;
             if (failure != null) {
                 throw failure;
             }

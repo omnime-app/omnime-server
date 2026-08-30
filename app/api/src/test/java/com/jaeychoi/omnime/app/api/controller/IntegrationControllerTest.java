@@ -593,7 +593,7 @@ class IntegrationControllerTest {
         private RuntimeException failure;
 
         @Override
-        public List<IntegrationRoom> lookup(String providerKey, String accessToken) {
+        public List<IntegrationRoom> lookup(IntegrationConnection connection) {
             if (failure != null) {
                 throw failure;
             }

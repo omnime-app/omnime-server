@@ -1,0 +1,20 @@
+-- Discord 연동의 식별자 규칙이 계정에서 서버(길드)로 바뀌었다. 그 전에 만들어진 행은 새 규칙으로
+-- 다시 만날 수 없으므로 지운다.
+--
+-- 봇은 서버마다 따로 들어간다. 그래서 external_account_id는 이제 토큰 응답이 알려 준 guild.id이고,
+-- account_label은 그 서버 이름이다. 예전 행에는 Discord 사용자 id와 사용자 이름이 들어 있어서, 같은
+-- 사용자가 다시 연동해도 식별자가 절대 일치하지 않는다 — 갈아 끼워지지 않고 새 행이 생기며, 예전 행은
+-- 사용자 이름을 단 채 남아 어느 서버도 가리키지 않는다. 사용자는 그것이 무엇인지 알 수 없고 직접
+-- 끊는 것 말고는 치울 방법이 없다.
+--
+-- .agent/auth-rules.md의 "연동은 사용자가 해제할 때만 지운다"는 갱신 실패·제공자 장애처럼 되살릴 수
+-- 있는 상황을 말한다. 여기는 우리가 스키마를 바꿔 되살릴 수 없게 만든 경우라 성격이 다르다. 남겨 두는
+-- 것이 사용자에게 주는 것은 고른 대화방이 아니라 정체를 알 수 없는 한 줄뿐이다.
+--
+-- 영향 범위: integration_rooms / integration_message_subscriptions / integration_received_messages가
+-- 모두 ON DELETE CASCADE라 함께 사라진다. 카탈로그의 discord 행이 available=true가 된 것은 V33이고
+-- 그 사이에 붙은 연동은 개발용 하나뿐이다.
+--
+-- Discord 쪽 인가와 설치된 봇은 이 DELETE로 사라지지 않는다. 사용자가 다시 연동하면 같은 동의 화면에서
+-- 서버를 고르고 새 행이 생긴다. 남은 인가는 Discord 사용자 설정에서 직접 해제할 수 있다.
+DELETE FROM integration_connections WHERE provider_key = 'discord';

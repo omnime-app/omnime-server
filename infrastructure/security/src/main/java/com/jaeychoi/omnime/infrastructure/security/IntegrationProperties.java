@@ -31,10 +31,10 @@ public record IntegrationProperties(
      * <p>{@code roomsUrl}에는 페이지 크기 같은 제공자별 질의까지 함께 넣는다. 주소를 통째로 설정이
      * 소유해야 제공자를 늘릴 때 코드가 그대로다.
      *
-     * <p>{@code channelsUrl}은 {@code roomsUrl}이 준 항목이 <b>방이 아니라 방들의 묶음</b>일 때 채운다.
-     * Discord의 {@code /users/@me/guilds}는 서버(길드) 목록이고 메시지가 오가는 곳은 그 안의 채널이라,
-     * 항목마다 이 주소를 한 번 더 물어야 사용자가 고를 것이 나온다. {@code {roomId}} 자리에 위 항목의
-     * id가 들어간다. 비어 있으면 {@code roomsUrl}의 항목이 곧 방이다(Webex·Slack).
+     * <p>{@code channelsUrl}은 연동 하나가 계정이 아니라 <b>그 계정이 고른 공간</b>을 뜻하는 제공자에게
+     * 채운다. Discord 연동 하나는 봇이 들어간 서버(길드) 하나이고 메시지가 오가는 곳은 그 안의 채널이다.
+     * {@code {roomId}} 자리에는 연동 행의 {@code externalAccountId}(길드 id)가 들어가므로 사용자가 속한
+     * 공간 목록을 먼저 물을 필요가 없다. 비어 있으면 {@code roomsUrl}의 항목이 곧 방이다(Webex·Slack).
      *
      * <p>{@code botToken}은 사용자 토큰으로는 열리지 않는 목록을 <b>앱 자신의 토큰</b>으로 읽어야 하는
      * 제공자용이다. Discord 채널 목록이 그렇다. 연동별 값이 아니라 앱 전역 값 하나이므로 사용자마다
@@ -72,8 +72,8 @@ public record IntegrationProperties(
                     : Collections.unmodifiableMap(new LinkedHashMap<>(authorizeParameters));
         }
 
-        /** 방 목록의 항목을 한 번 더 펼쳐야 하는 제공자인지. */
-        public boolean listsRoomsInsideRooms() {
+        /** 방이 계정이 아니라 이 연동이 가리키는 설치 대상 안에 있는 제공자인지. */
+        public boolean listsRoomsInsideTheInstallation() {
             return !isBlank(channelsUrl);
         }
     }
@@ -85,12 +85,6 @@ public record IntegrationProperties(
      * <p>기본값은 <b>가장 흔한 형태</b>이지 "표준"이 아니다. {@code responseType}에만 기본값이 없는 것은
      * 의도적이다 — 제공자 문서에 있는 파라미터만 보낸다는 규칙(.agent/auth-rules.md)에 따라, 보낼지
      * 말지는 각 블록이 문서를 보고 직접 밝혀야 한다. Slack authorize 문서에는 이 파라미터가 없다.
-     *
-     * <p>{@code roomsInRootArray}는 응답의 <b>모양</b> 차이다. Webex({@code items})와 Slack
-     * ({@code channels})은 배열을 객체로 감싸지만 Discord {@code /users/@me/guilds}는 최상위가 배열이라
-     * 같은 DTO로 읽히지 않는다. 방언으로 둔 이유는 나머지가 전부 같기 때문이다 — 제공자마다 조회
-     * 클래스를 따로 만들 만한 차이가 아니다. 채널 목록({@code channels-url})은 언제나 최상위 배열이라
-     * 이 값을 보지 않는다.
      */
     public record Dialect(
             String responseType,
@@ -99,8 +93,7 @@ public record IntegrationProperties(
             String accountMethod,
             String revokeMethod,
             String revokeClientIdParameter,
-            String revokeTokenParameter,
-            boolean roomsInRootArray) {
+            String revokeTokenParameter) {
 
         public Dialect {
             scopeParameter = isBlank(scopeParameter) ? "scope" : scopeParameter;
@@ -113,7 +106,7 @@ public record IntegrationProperties(
 
         /** 블록이 {@code dialect}를 적지 않았을 때. 기존 제공자의 동작이 그대로 나오는 조합이다. */
         static Dialect defaults() {
-            return new Dialect(null, null, null, null, null, null, null, false);
+            return new Dialect(null, null, null, null, null, null, null);
         }
 
         /** 문서가 이 파라미터를 규정하지 않는 제공자에게는 보내지 않는다. */
