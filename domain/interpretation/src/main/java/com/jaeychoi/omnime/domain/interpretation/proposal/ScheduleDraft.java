@@ -30,4 +30,13 @@ public record ScheduleDraft(
             recurrenceEndAt = null;
         }
     }
+
+    /**
+     * 제목과 시작 시각이 있어야 일정이다. 없는 것은 제안이 되지 못한다 — 판정을 이 타입에 두는 이유는
+     * 모델이 여러 건을 돌려주면 그중 일부만 이 조건을 못 채울 수 있어서다. 그때 필요한 것은 해석 전체를
+     * 실패시키는 예외가 아니라 못 쓰는 것 하나를 걸러 내는 술어다.
+     */
+    public boolean describesSchedule() {
+        return title != null && !title.isBlank() && startAt != null;
+    }
 }

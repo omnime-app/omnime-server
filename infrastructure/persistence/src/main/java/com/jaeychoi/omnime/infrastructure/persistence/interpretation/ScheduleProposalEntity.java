@@ -36,6 +36,10 @@ class ScheduleProposalEntity {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
+    /** 같은 입력에서 함께 나온 제안들의 묶음. 한 건짜리 해석에는 묶을 것이 없어 비어 있다. */
+    @Column(name = "group_id")
+    private UUID groupId;
+
     @Column(nullable = false)
     private String type;
 
@@ -44,6 +48,10 @@ class ScheduleProposalEntity {
 
     @Column(nullable = false)
     private double confidence;
+
+    /** 입력에 상한보다 많은 일정이 있었는지. 묶음 전체의 성질이라 묶음의 모든 행이 같은 값을 든다. */
+    @Column(nullable = false)
+    private boolean truncated;
 
     @Column(name = "prompt_version")
     private String promptVersion;
@@ -97,9 +105,11 @@ class ScheduleProposalEntity {
         ScheduleDraft draft = proposal.proposedSchedule();
         this.id = proposal.id();
         this.userId = proposal.userId();
+        this.groupId = proposal.groupId();
         this.type = proposal.type().name();
         this.status = proposal.status().name();
         this.confidence = proposal.confidence();
+        this.truncated = proposal.truncated();
         this.promptVersion = proposal.trace().promptVersion();
         this.model = proposal.trace().model();
         this.result = proposal.trace().rawResponse();
@@ -123,9 +133,11 @@ class ScheduleProposalEntity {
         return new ScheduleProposal(
                 id,
                 userId,
+                groupId,
                 ProposalType.valueOf(type),
                 ProposalStatus.valueOf(status),
                 confidence,
+                truncated,
                 originalMessage,
                 new ScheduleDraft(
                         proposedTitle,

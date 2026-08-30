@@ -107,9 +107,34 @@ class ScheduleProposalPersistenceTest {
                 .isEqualTo("{\"title\":\"스터디\",\"startA…[truncated]");
     }
 
+    /**
+     * 같은 입력에서 나온 제안들은 한 묶음으로 보여야 한다. 테이블을 나누지 않고 nullable 컬럼으로 둔
+     * 선택이 실제 스키마에서 성립하는지 확인한다 — 한 건짜리 제안은 묶음 없이 그대로 저장된다.
+     */
+    @Test
+    void roundTripsTheGroupAndTheTruncationFlag() {
+        UUID groupId = UUID.randomUUID();
+        ScheduleDraft draft = new ScheduleDraft("국어", START_AT, null, false, null, null, null, null, null);
+        ScheduleProposal grouped = proposals.save(ScheduleProposal.pending(
+                userId, groupId, ProposalType.CREATE, 0.9, true, "시간표", draft, InterpretationTrace.unknown()));
+        ScheduleProposal alone = proposals.save(pending(InterpretationTrace.unknown()));
+
+        assertThat(proposals.findByIdAndUserId(grouped.id(), userId).orElseThrow())
+                .satisfies(found -> {
+                    assertThat(found.groupId()).isEqualTo(groupId);
+                    assertThat(found.truncated()).isTrue();
+                });
+        assertThat(proposals.findByIdAndUserId(alone.id(), userId).orElseThrow())
+                .satisfies(found -> {
+                    assertThat(found.groupId()).isNull();
+                    assertThat(found.truncated()).isFalse();
+                });
+    }
+
     private ScheduleProposal pending(InterpretationTrace trace) {
         ScheduleDraft draft = new ScheduleDraft("스터디", START_AT, null, false, null, null, null, null, null);
-        return ScheduleProposal.pending(userId, ProposalType.CREATE, 0.6, "오늘부터 오후 4시 스터디 매주", draft, trace);
+        return ScheduleProposal.pending(
+                userId, null, ProposalType.CREATE, 0.6, false, "오늘부터 오후 4시 스터디 매주", draft, trace);
     }
 
     private UUID insertUser() {

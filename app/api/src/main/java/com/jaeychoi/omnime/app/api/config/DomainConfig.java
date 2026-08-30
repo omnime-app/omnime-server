@@ -128,9 +128,16 @@ public class DomainConfig {
             ScheduleProposalRepository proposals,
             ProposalReviewPolicy reviewPolicy,
             ConfirmedScheduleCreator confirmedSchedules,
-            UserTimezoneResolver interpretationTimezones) {
+            UserTimezoneResolver interpretationTimezones,
+            @Value("${interpretation.max-events}") int maxEvents) {
         return new ScheduleInterpretationService(
-                aiGateway, proposals, reviewPolicy, confirmedSchedules, interpretationTimezones, Clock.systemUTC());
+                aiGateway,
+                proposals,
+                reviewPolicy,
+                confirmedSchedules,
+                interpretationTimezones,
+                maxEvents,
+                Clock.systemUTC());
     }
 
     /**

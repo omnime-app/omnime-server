@@ -1,4 +1,7 @@
 interpretation:
+  # 한 입력에서 뽑을 일정 수의 상한. 상수가 아니라 설정인 이유는 이 값이 나중에 무료/유료 경계가 되기
+  # 때문이다 — 배포 없이 움직일 수 있어야 한다.
+  max-events: ${INTERPRETATION_MAX_EVENTS:5}
   events:
     channel: ${INTERPRETATION_EVENTS_CHANNEL:omnime:interpretation:events}
     stream-ttl: ${INTERPRETATION_STREAM_TTL:30m}

@@ -79,7 +79,14 @@ class ProposalScheduleCreatorTest {
         ScheduleDraft draft = new ScheduleDraft(
                 "회의", START_AT, START_AT.plusHours(1), false, "강남", null, null, recurrence, recurrenceEndAt);
         return ScheduleProposal.pending(
-                        USER_ID, ProposalType.CREATE, 0.92, "매주 화요일 회의", draft, InterpretationTrace.unknown())
+                        USER_ID,
+                        null,
+                        ProposalType.CREATE,
+                        0.92,
+                        false,
+                        "매주 화요일 회의",
+                        draft,
+                        InterpretationTrace.unknown())
                 .accepted();
     }
 

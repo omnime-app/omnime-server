@@ -166,7 +166,14 @@ class ScheduleProposalControllerTest {
         ScheduleDraft draft =
                 new ScheduleDraft("회의", START_AT, START_AT.plusHours(1), false, "강남", null, null, null, null);
         return ScheduleProposal.pending(
-                USER_ID, ProposalType.CREATE, 0.92, "내일 3시에 강남에서 미팅", draft, InterpretationTrace.unknown());
+                USER_ID,
+                null,
+                ProposalType.CREATE,
+                0.92,
+                false,
+                "내일 3시에 강남에서 미팅",
+                draft,
+                InterpretationTrace.unknown());
     }
 
     private record FixedAccessToken(UUID userId) implements HandlerMethodArgumentResolver {

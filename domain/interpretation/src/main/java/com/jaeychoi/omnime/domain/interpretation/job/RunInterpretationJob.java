@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
@@ -20,7 +21,7 @@ import lombok.RequiredArgsConstructor;
  * <p>결과는 셋으로 갈린다.
  *
  * <ul>
- *   <li>제안이 남았다 → {@code DONE}
+ *   <li>제안이 하나라도 남았다 → {@code DONE}
  *   <li>입력에 일정이 없었다 → {@code NO_SCHEDULE}. <b>재시도하지 않는다</b> — 잡담 메시지는 실패가
  *       아니고, 다시 돌려도 같은 답이 나온다
  *   <li>그 밖의 실패 → 한도 전이면 {@code PENDING}으로 되돌려 다시 싣고, 한도에 닿았으면
@@ -45,11 +46,14 @@ public class RunInterpretationJob {
         InterpretationJob job = jobs.findById(jobId).orElseThrow(() -> new InterpretationJobNotFoundException(jobId));
 
         try {
-            ScheduleProposal proposal = interpretation.interpret(
+            List<ScheduleProposal> created = interpretation.interpret(
                     job.userId(), job.inputText(), images.resolve(job.inputObjectKeys()), job.source());
-            jobs.finishDone(jobId, proposal.id(), clock.instant());
-            publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, proposal.id());
-            publish(job, outcomeOf(proposal), proposal.id());
+            // 잡은 결과 하나만 가리킬 수 있다(interpretation_id는 컬럼 하나다). 나머지는 제안마다 나가는
+            // 사건과 인박스 목록으로 닿는다 — 같은 입력에서 나온 것들은 묶음 id를 공유한다.
+            UUID first = created.getFirst().id();
+            jobs.finishDone(jobId, first, clock.instant());
+            publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, first);
+            created.forEach(proposal -> publish(job, outcomeOf(proposal), proposal.id()));
         } catch (NoScheduleFoundException noSchedule) {
             jobs.finishNoSchedule(jobId, clock.instant());
             publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, null);
