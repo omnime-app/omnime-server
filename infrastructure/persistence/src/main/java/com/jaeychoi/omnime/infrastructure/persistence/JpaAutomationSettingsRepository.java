@@ -11,7 +11,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jaeychoi.omnime.domain.user.AutomationMode;
 import com.jaeychoi.omnime.domain.user.AutomationSettings;
 import com.jaeychoi.omnime.domain.user.AutomationSettingsRepository;
-import com.jaeychoi.omnime.domain.user.InputSourceKind;
+import com.jaeychoi.omnime.domain.user.InputSourceKey;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -41,7 +41,7 @@ final class JpaAutomationSettingsRepository implements AutomationSettingsReposit
             List<AutomationSourceOverrideEntity> newOverrides = settings.sourceOverrides().entrySet().stream()
                     .map(entry -> new AutomationSourceOverrideEntity(
                             saved.userId(),
-                            entry.getKey().name(),
+                            entry.getKey().value(),
                             entry.getValue().name()))
                     .toList();
             sourceOverrides.saveAll(newOverrides);
@@ -49,16 +49,20 @@ final class JpaAutomationSettingsRepository implements AutomationSettingsReposit
         });
     }
 
+    /**
+     * 저장된 출처 키는 V38 이후 소문자다. 그 앞에 대문자로 들어간 행이 남아 있어도
+     * {@link InputSourceKey}가 정규화하므로 같은 키로 읽힌다.
+     */
     private AutomationSettings toDomain(
             AutomationSettingsEntity entity, List<AutomationSourceOverrideEntity> overrideEntities) {
-        Map<InputSourceKind, AutomationMode> overridesByKind = overrideEntities.stream()
+        Map<InputSourceKey, AutomationMode> overridesByKey = overrideEntities.stream()
                 .collect(Collectors.toMap(
-                        override -> InputSourceKind.valueOf(override.sourceKind()),
+                        override -> InputSourceKey.of(override.sourceKind()),
                         override -> AutomationMode.valueOf(override.mode())));
         return new AutomationSettings(
                 entity.userId(),
                 AutomationMode.valueOf(entity.defaultMode()),
-                overridesByKind,
+                overridesByKey,
                 entity.minimumConfidence());
     }
 }

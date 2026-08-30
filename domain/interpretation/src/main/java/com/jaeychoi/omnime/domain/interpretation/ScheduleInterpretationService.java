@@ -39,7 +39,19 @@ public class ScheduleInterpretationService {
     private final ConfirmedScheduleCreator schedules;
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
+    /** 앱에서 곧바로 들어온 입력. 출처는 모달리티에서 유도한다. */
     public ScheduleProposal interpret(UUID userId, String text, List<URI> imageUrls) {
+        return interpret(userId, text, imageUrls, null);
+    }
+
+    /**
+     * 출처를 밖에서 정한 해석. 메신저에서 온 메시지는 같은 텍스트라도 자동화 설정이 다르므로, 무엇을
+     * 넣었는지(모달리티)와 어디서 왔는지({@link InterpretationSource})를 갈라서 받는다.
+     *
+     * <p>{@code source}가 {@code null}이면 직접 입력으로 보고 모달리티에서 유도한다 — 출처를 넘기지 않는
+     * 호출부는 예전과 똑같이 동작한다. 모달리티 판정은 예나 지금이나 이미지 유무 하나다.
+     */
+    public ScheduleProposal interpret(UUID userId, String text, List<URI> imageUrls, InterpretationSource source) {
         List<URI> images = imageUrls == null ? List.of() : imageUrls;
         if ((text == null || text.isBlank()) && images.isEmpty()) {
             throw new InterpretationInputRequiredException();
@@ -48,7 +60,8 @@ public class ScheduleInterpretationService {
         InterpretedSchedule interpreted = parse(aiGateway.generate(new AiRequest(SYSTEM_PROMPT, text, images)));
         InterpretationInputKind inputKind =
                 images.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
-        ProposalReview review = reviewPolicy.review(userId, inputKind, interpreted.confidence());
+        InterpretationSource origin = source != null ? source : InterpretationSource.direct(inputKind);
+        ProposalReview review = reviewPolicy.review(userId, origin, interpreted.confidence());
 
         ScheduleProposal proposal = ScheduleProposal.pending(
                 userId,

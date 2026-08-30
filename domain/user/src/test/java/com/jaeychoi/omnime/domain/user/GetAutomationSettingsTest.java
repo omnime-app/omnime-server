@@ -25,9 +25,9 @@ class GetAutomationSettingsTest {
         assertThat(result.defaultMode()).isEqualTo(AutomationMode.SEMI_AUTOMATIC);
         assertThat(result.minimumConfidence()).isEqualTo(0.85);
         assertThat(result.sourceOverrides())
-                .containsEntry(InputSourceKind.IMAGE, AutomationMode.MANUAL)
-                .containsEntry(InputSourceKind.TEXT, AutomationMode.MANUAL)
-                .containsEntry(InputSourceKind.AUDIO, AutomationMode.MANUAL)
+                .containsEntry(InputSourceKey.direct(DirectInputKind.IMAGE), AutomationMode.MANUAL)
+                .containsEntry(InputSourceKey.direct(DirectInputKind.TEXT), AutomationMode.MANUAL)
+                .containsEntry(InputSourceKey.direct(DirectInputKind.AUDIO), AutomationMode.MANUAL)
                 .hasSize(3);
         assertThat(settings.findByUserId(user.id())).contains(result);
     }

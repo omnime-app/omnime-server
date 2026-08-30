@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import com.jaeychoi.omnime.app.api.config.UnknownInputSourceKeyException;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetSizeLimitExceededException;
 import com.jaeychoi.omnime.domain.asset.UnsupportedAssetMimeTypeException;
@@ -51,6 +52,7 @@ import com.jaeychoi.omnime.domain.schedule.InvalidTimezoneException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.ScheduleRangeTooLargeException;
+import com.jaeychoi.omnime.domain.user.InvalidInputSourceKeyException;
 import com.jaeychoi.omnime.domain.user.InvalidMinimumConfidenceException;
 import com.jaeychoi.omnime.domain.user.InvalidNicknameException;
 import com.jaeychoi.omnime.domain.user.InvalidRefreshTokenException;
@@ -174,6 +176,15 @@ public class ApiExceptionHandler {
     @ExceptionHandler(InvalidMinimumConfidenceException.class)
     ResponseEntity<ErrorResponse> handleInvalidMinimumConfidence(
             InvalidMinimumConfidenceException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /**
+     * 자동화 설정의 출처 키가 비었거나 실재하지 않는다. 키가 열려 있다고 아무 문자열이나 되는 것은
+     * 아니다 — 연동 카탈로그에 있거나 직접 입력이어야 한다. 값을 고치면 통과하므로 400이다.
+     */
+    @ExceptionHandler({InvalidInputSourceKeyException.class, UnknownInputSourceKeyException.class})
+    ResponseEntity<ErrorResponse> handleInvalidInputSourceKey(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 

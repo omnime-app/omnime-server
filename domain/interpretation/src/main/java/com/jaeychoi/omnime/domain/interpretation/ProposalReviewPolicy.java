@@ -10,5 +10,5 @@ import java.util.UUID;
  */
 public interface ProposalReviewPolicy {
 
-    ProposalReview review(UUID userId, InterpretationInputKind inputKind, double confidence);
+    ProposalReview review(UUID userId, InterpretationSource source, double confidence);
 }
