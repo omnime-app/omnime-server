@@ -63,6 +63,7 @@ class IntegrationEventControllerTest {
             receivedMessages,
             new RefreshIntegrationConnection(
                     connections, new NeverCalledOAuth(), Duration.ofMinutes(5), Clock.fixed(NOW, ZoneOffset.UTC)),
+            (userId, providerKey, message) -> {},
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(

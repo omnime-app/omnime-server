@@ -6,6 +6,6 @@ import com.jaeychoi.omnime.support.common.DomainException;
 public class InterpretationInputRequiredException extends DomainException {
 
     public InterpretationInputRequiredException() {
-        super("Either text or imageUrls must be given");
+        super("Either text or an image must be given");
     }
 }

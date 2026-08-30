@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -15,6 +16,8 @@ import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConne
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotFoundException;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
+
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * 연동한 메신저에서 온 이벤트 하나를 받아 저장한다.
@@ -35,12 +38,16 @@ import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
  * 메시지까지 보내 온다. 그 필터를 제공자 어댑터에 맡기면 제공자를 하나 더 붙일 때마다 같은 규칙을
  * 다시 구현해야 하고, 한 곳에서만 빠져도 사용자가 고르지 않은 대화가 저장된다.
  *
- * <p><b>이벤트를 동기로 끝까지 처리한다.</b> 응답을 늦게 주면 제공자가 재전송하지만, 재전송은
- * {@code (connection_id, external_message_id)} 유니크 제약이 막으므로 중복이 아니라 낭비로 끝난다.
- * 반대로 먼저 200을 주고 뒤에서 처리하면, 그 뒤가 실패했을 때 제공자는 이미 성공으로 알고 있어 다시
- * 보내지 않는다 — 큐도 재시도도 없는 지금 그것은 조용한 유실이다. 실제로 무거운 것은 본문을 따로
- * 불러야 하는 제공자뿐이고, 3초 제한을 두는 제공자는 본문이 이벤트에 실려 와 부를 곳이 없다.
+ * <p><b>응답 안에서 하는 일은 저장하고 해석 잡 하나를 남기는 것까지다.</b> 예전에는 여기서 끝까지
+ * 처리했다 — 큐도 재시도도 없어서, 먼저 200을 주고 뒤에서 처리하면 그 뒤의 실패가 조용한 유실이 됐기
+ * 때문이다. 이제는 해석이 {@code interpretation_jobs}에 남고 그 {@code status}가 진실이므로, 워커가
+ * 죽어도 복구 스윕이 되찾는다. 그래서 여기서 AI를 부르지 않고 넘긴다 — Slack처럼 3초 안에 답해야
+ * 하는 제공자를 AI 응답 시간에 매달아 둘 이유가 없어졌다.
+ *
+ * <p>재전송은 여전히 {@code (connection_id, external_message_id)} 유니크가 막고, 같은 메시지로 잡이
+ * 두 번 생기는 것은 {@code interpretation_jobs.source_message_id} 유니크가 막는다.
  */
+@Slf4j
 public class ReceiveIntegrationMessage {
 
     private final Map<String, InboundEventGateway> gateways;
@@ -48,6 +55,7 @@ public class ReceiveIntegrationMessage {
     private final IntegrationRoomRepository rooms;
     private final ReceivedMessageRepository receivedMessages;
     private final RefreshIntegrationConnection refresh;
+    private final MessageInterpretationGateway interpretation;
     private final Clock clock;
 
     public ReceiveIntegrationMessage(
@@ -56,6 +64,7 @@ public class ReceiveIntegrationMessage {
             IntegrationRoomRepository rooms,
             ReceivedMessageRepository receivedMessages,
             RefreshIntegrationConnection refresh,
+            MessageInterpretationGateway interpretation,
             Clock clock) {
         Map<String, InboundEventGateway> byProviderKey = new LinkedHashMap<>();
         gateways.forEach(gateway -> byProviderKey.put(gateway.providerKey(), gateway));
@@ -64,6 +73,7 @@ public class ReceiveIntegrationMessage {
         this.rooms = rooms;
         this.receivedMessages = receivedMessages;
         this.refresh = refresh;
+        this.interpretation = interpretation;
         this.clock = clock;
     }
 
@@ -123,9 +133,26 @@ public class ReceiveIntegrationMessage {
             // 요청을 실패시키면 제공자가 전달 실패로 세고, Webex는 그것이 쌓이면 웹훅을 아예 꺼 버린다.
             return false;
         }
-        return receivedMessages
-                .saveIfAbsent(ReceivedMessage.receive(fresh.id(), message, clock.instant()))
-                .isPresent();
+        Optional<ReceivedMessage> stored =
+                receivedMessages.saveIfAbsent(ReceivedMessage.receive(fresh.id(), message, clock.instant()));
+        stored.ifPresent(saved -> handOffForInterpretation(fresh, saved));
+        return stored.isPresent();
+    }
+
+    /**
+     * 잡을 남기지 못해도 메시지는 이미 저장돼 있다. 여기서 요청을 실패시키면 제공자가 전달 실패로
+     * 세고, Webex는 그것이 쌓이면 웹훅을 아예 꺼 버린다 — 사용자가 고른 모든 방이 함께 조용해지는
+     * 것보다 메시지 하나가 해석되지 않는 편이 낫다. 사유는 남긴다.
+     */
+    private void handOffForInterpretation(IntegrationConnection connection, ReceivedMessage message) {
+        try {
+            interpretation.enqueue(connection.userId(), connection.providerKey(), message);
+        } catch (RuntimeException notQueued) {
+            log.warn(
+                    "{} message was stored but not queued for interpretation: {}",
+                    connection.providerKey(),
+                    notQueued.toString());
+        }
     }
 
     /**

@@ -1,0 +1,124 @@
+package com.jaeychoi.omnime.app.api.worker;
+
+import java.time.Duration;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.SmartLifecycle;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
+import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.job.SweepInterpretationJobs;
+
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * 해석 잡을 실제로 돌리는 워커. 큐를 계속 비우는 루프 하나와 잃어버린 잡을 되찾는 스윕 하나로 되어
+ * 있다.
+ *
+ * <p><b>이 클래스가 워커 프로세스의 전부다.</b> 워커를 따로 띄우게 되면 이 클래스와 부트 메인만 새
+ * 모듈로 옮기면 된다 — 도메인 유스케이스와 어댑터는 이미 프로세스에 매여 있지 않고, 결과를 앱까지
+ * 보내는 경로도 이미 Redis를 지난다. 그때 API 쪽 워커는 {@code omnime.worker.enabled=false}로 끈다.
+ *
+ * <p>{@code @EnableScheduling}이 여기 붙는 이유는 이 저장소에서 주기 실행을 하는 것이 스윕뿐이고,
+ * 워커를 끄면 스윕도 함께 꺼져야 하기 때문이다.
+ *
+ * <p><b>부팅 복구를 따로 만들지 않는다.</b> 스윕이 곧 부팅 복구다 — 이 서버는 간헐적으로 뜨고, 뜬
+ * 직후의 상태는 "오래 그대로 남아 있는 잡이 많은 상태"와 정확히 같다.
+ */
+@Slf4j
+@Component
+@EnableScheduling
+@ConditionalOnProperty(prefix = "omnime.worker", name = "enabled", havingValue = "true", matchIfMissing = true)
+public class InterpretationWorker implements SmartLifecycle {
+
+    /** 큐나 DB가 잠깐 죽었을 때 루프가 초당 수천 번 도는 것을 막는다. */
+    private static final Duration FAILURE_BACKOFF = Duration.ofSeconds(1);
+
+    private final InterpretationJobQueue queue;
+    private final RunInterpretationJob runInterpretationJob;
+    private final SweepInterpretationJobs sweepInterpretationJobs;
+    private final Duration pollTimeout;
+    private final ExecutorService loop = Executors.newSingleThreadExecutor(
+            runnable -> Thread.ofPlatform().name("interpretation-worker").unstarted(runnable));
+
+    private volatile boolean running;
+
+    public InterpretationWorker(
+            InterpretationJobQueue queue,
+            RunInterpretationJob runInterpretationJob,
+            SweepInterpretationJobs sweepInterpretationJobs,
+            @Value("${omnime.worker.poll-timeout}") Duration pollTimeout) {
+        this.queue = queue;
+        this.runInterpretationJob = runInterpretationJob;
+        this.sweepInterpretationJobs = sweepInterpretationJobs;
+        this.pollTimeout = pollTimeout;
+    }
+
+    @Override
+    public void start() {
+        running = true;
+        loop.submit(this::drainQueue);
+        log.info("interpretation worker started");
+    }
+
+    @Override
+    public void stop() {
+        running = false;
+        loop.shutdownNow();
+        log.info("interpretation worker stopped");
+    }
+
+    @Override
+    public boolean isRunning() {
+        return running;
+    }
+
+    /**
+     * 잃어버린 잡을 되찾는다. 큐에서 사라진 잡과 죽은 워커가 쥔 잡이 모두 여기서 되살아난다.
+     *
+     * <p>워커가 여러 대여도 이 메서드가 겹쳐 도는 것은 안전하다 — 되살리기는 조건부 UPDATE이고,
+     * 다시 실린 잡을 실제로 집는 것은 선점 하나뿐이다.
+     */
+    @Scheduled(fixedDelayString = "${omnime.worker.sweep-interval}")
+    void recoverLostJobs() {
+        try {
+            int requeued = sweepInterpretationJobs.sweep();
+            if (requeued > 0) {
+                log.info("interpretation sweep requeued {} job(s)", requeued);
+            }
+        } catch (RuntimeException failure) {
+            log.warn("interpretation sweep failed: {}", failure.toString());
+        }
+    }
+
+    private void drainQueue() {
+        while (running) {
+            try {
+                Optional<UUID> jobId = queue.poll(pollTimeout);
+                jobId.ifPresent(runInterpretationJob::run);
+            } catch (RuntimeException failure) {
+                // 큐나 DB가 답하지 않는다. 루프를 세우면 되살아난 뒤에도 아무도 잡을 꺼내지 않는다.
+                log.warn("interpretation worker loop failed: {}", failure.toString());
+                backOff();
+            }
+        }
+    }
+
+    private void backOff() {
+        try {
+            TimeUnit.MILLISECONDS.sleep(FAILURE_BACKOFF.toMillis());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            running = false;
+        }
+    }
+}

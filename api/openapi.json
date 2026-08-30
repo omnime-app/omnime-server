@@ -6,7 +6,7 @@
     "version" : "v1"
   },
   "servers" : [ {
-    "url" : "http://localhost:18080",
+    "url" : "http://localhost:18086",
     "description" : "Generated server url"
   } ],
   "security" : [ {
@@ -45,6 +45,9 @@
   }, {
     "description" : "이미지 첨부 파일 업로드",
     "name" : "Asset"
+  }, {
+    "description" : "사용자에게 일어난 일을 밀어 주는 서버 전송 이벤트 스트림",
+    "name" : "Events"
   }, {
     "description" : "AI 자동 처리 모드 설정 조회·변경",
     "name" : "AutomationSettings"
@@ -601,6 +604,26 @@
         "tags" : [ "Category" ]
       }
     },
+    "/v1/events" : {
+      "get" : {
+        "description" : "text/event-stream으로 사용자 한 명의 사건을 밀어 준다. 이벤트 이름은 interpretation.completed · proposal.created · schedule.confirmed이고 본문에는 식별자만 실린다 — 내용은 각자의 조회 API로 읽는다.\n스트림은 잡별이 아니라 사용자 단위다. 메신저에서 온 해석은 앱이 잡 id를 모르므로 잡별 스트림으로는 받을 수 없다.\n끊겨 있던 사이의 사건은 다시 오지 않는다. GET /v1/interpretation-jobs/{id} 폴링이 그 구멍을 메우는 폴백이고, 앱은 아직 그쪽만 쓴다.\n",
+        "operationId" : "stream",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "스트림 열림"
+          }
+        },
+        "summary" : "이벤트 스트림 구독",
+        "tags" : [ "Events" ]
+      }
+    },
     "/v1/inquiries" : {
       "post" : {
         "description" : "사용자의 문의를 접수한다.",
@@ -1116,6 +1139,45 @@
         "tags" : [ "Integration Events" ]
       }
     },
+    "/v1/interpretation-jobs/{id}" : {
+      "get" : {
+        "description" : "접수한 해석의 상태를 확인한다. status는 PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED다.\nDONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다. NO_SCHEDULE은 실패가 아니라 입력에 일정이 없었다는 뜻이라 결과가 없고 다시 시도해도 같다.\n",
+        "operationId" : "get_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InterpretationJobResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InterpretationJobResponse"
+                }
+              }
+            },
+            "description" : "없는 잡이거나 다른 사용자의 잡"
+          }
+        },
+        "summary" : "해석 잡 조회",
+        "tags" : [ "Interpretation" ]
+      }
+    },
     "/v1/me" : {
       "delete" : {
         "description" : "계정과 그 계정의 모든 리프레시 토큰(로그인 세션)을 함께 폐기한다.",
@@ -1481,7 +1543,7 @@
     },
     "/v1/schedule-interpretations" : {
       "post" : {
-        "description" : "텍스트와 이미지 URL 목록에서 일정 초안을 AI로 추출해 제안으로 저장한다. 텍스트와 이미지는 각각 선택이지만 적어도 하나는 있어야 한다. 자동화 설정이 자동 확정을 허용하고 신뢰도가 최소 신뢰도 이상이면 status가 ACCEPTED로, 아니면 PENDING으로 돌아온다.",
+        "description" : "텍스트와 이미지 객체 키에서 일정 초안을 추출하도록 해석 잡을 만들어 대기열에 싣는다. 텍스트와 이미지는 각각 선택이지만 적어도 하나는 있어야 한다.\n응답은 즉시 돌아오고 해석은 워커가 뒤에서 처리한다. 결과는 GET /v1/interpretation-jobs/{id}로 조회한다.\n이미지는 읽기 주소가 아니라 POST /v1/assets/upload-url이 돌려준 objectKey로 넘긴다 — 읽기 주소는 만료되므로 재시도 시점에 이미 죽어 있을 수 있다.\n",
         "operationId" : "interpret",
         "requestBody" : {
           "content" : {
@@ -1494,38 +1556,28 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "202" : {
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ScheduleProposalResponse"
+                  "$ref" : "#/components/schemas/InterpretationJobResponse"
                 }
               }
             },
-            "description" : "해석 성공"
+            "description" : "해석 접수됨"
           },
           "400" : {
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/ScheduleProposalResponse"
+                  "$ref" : "#/components/schemas/InterpretationJobResponse"
                 }
               }
             },
             "description" : "텍스트와 이미지가 모두 비어 있음"
-          },
-          "422" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ScheduleProposalResponse"
-                }
-              }
-            },
-            "description" : "입력에서 일정을 찾지 못함. 제목과 시작 시각이 없으면 제안으로 남기지 않는다"
           }
         },
-        "summary" : "일정 해석",
+        "summary" : "일정 해석 접수",
         "tags" : [ "Interpretation" ]
       }
     },
@@ -2285,6 +2337,23 @@
           }
         }
       },
+      "InterpretationJobResponse" : {
+        "type" : "object",
+        "properties" : {
+          "interpretationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "jobId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "RUNNING", "DONE", "NO_SCHEDULE", "FAILED" ]
+          }
+        }
+      },
       "LinkRequest" : {
         "type" : "object",
         "properties" : {
@@ -2507,11 +2576,10 @@
       "Request" : {
         "type" : "object",
         "properties" : {
-          "imageUrls" : {
+          "objectKeys" : {
             "type" : "array",
             "items" : {
-              "type" : "string",
-              "format" : "uri"
+              "type" : "string"
             }
           },
           "text" : {

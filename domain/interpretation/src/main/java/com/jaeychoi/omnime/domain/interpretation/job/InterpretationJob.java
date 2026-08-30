@@ -1,0 +1,93 @@
+package com.jaeychoi.omnime.domain.interpretation.job;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputKind;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredException;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
+import com.jaeychoi.omnime.support.common.UuidV7;
+
+/**
+ * 아직 해석되지 않은 입력 한 건. 수신과 해석 사이에 이 줄이 생기면서 둘이 같은 요청 안에 묶여 있지
+ * 않아도 된다 — Slack의 3초 제한 안에서 끝나야 하는 것은 저장과 이 잡 하나를 남기는 것까지다.
+ *
+ * <p><b>이미지는 주소가 아니라 객체 키로 들고 있다.</b> 읽기 주소는 만료되는 presigned GET이라
+ * (기본 1시간) 잡에 넣어 두면 재시도가 늦어졌을 때 이미 죽은 주소로 해석을 시도한다. 주소는 실행
+ * 시점에 {@link InterpretationImageResolver}가 발급한다.
+ *
+ * <p><b>모달리티를 따로 들고 있지 않다.</b> 텍스트인지 이미지인지는 객체 키 배열이 비었는지 하나로
+ * 정해지고, 그 판정은 {@link #direct}에만 있다. 컬럼을 하나 더 두면 두 값이 어긋날 수 있고, 어긋나면
+ * 어느 쪽이 맞는지 알 방법이 없다.
+ */
+public record InterpretationJob(
+        UUID id,
+        UUID userId,
+        String inputSource,
+        String inputText,
+        List<String> inputObjectKeys,
+        UUID sourceMessageId,
+        InterpretationJobStatus status,
+        int attempts,
+        String lastError,
+        UUID interpretationId,
+        Instant createdAt,
+        Instant startedAt,
+        Instant finishedAt) {
+
+    public InterpretationJob {
+        inputObjectKeys = inputObjectKeys == null ? List.of() : List.copyOf(inputObjectKeys);
+    }
+
+    /** 앱에서 곧바로 들어온 입력. 출처가 곧 모달리티다. */
+    public static InterpretationJob direct(UUID userId, String text, List<String> objectKeys, Instant now) {
+        List<String> keys = objectKeys == null ? List.of() : List.copyOf(objectKeys);
+        if ((text == null || text.isBlank()) && keys.isEmpty()) {
+            throw new InterpretationInputRequiredException();
+        }
+        InterpretationInputKind inputKind =
+                keys.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
+        return pending(userId, InterpretationSource.direct(inputKind), text, keys, null, now);
+    }
+
+    /**
+     * 연동한 메신저에서 받아 둔 메시지 하나. 출처는 제공자 키이고, 같은 텍스트라도 자동화 설정이
+     * 직접 입력과 다르다.
+     *
+     * <p>{@code sourceMessageId}는 그 메시지를 가리킨다 — 유니크 인덱스가 걸려 있어 같은 메시지로
+     * 잡이 두 번 만들어지지 않는다.
+     */
+    public static InterpretationJob fromReceivedMessage(
+            UUID userId, String providerKey, String text, UUID sourceMessageId, Instant now) {
+        return pending(userId, InterpretationSource.of(providerKey), text, List.of(), sourceMessageId, now);
+    }
+
+    private static InterpretationJob pending(
+            UUID userId,
+            InterpretationSource source,
+            String text,
+            List<String> objectKeys,
+            UUID sourceMessageId,
+            Instant now) {
+        return new InterpretationJob(
+                UuidV7.generate(),
+                userId,
+                source.value(),
+                text,
+                objectKeys,
+                sourceMessageId,
+                InterpretationJobStatus.PENDING,
+                0,
+                null,
+                null,
+                now,
+                null,
+                null);
+    }
+
+    /** 해석에 넘길 출처. 직접 입력이면 모달리티 이름이고 메신저에서 왔으면 제공자 키다. */
+    public InterpretationSource source() {
+        return InterpretationSource.of(inputSource);
+    }
+}

@@ -38,6 +38,7 @@ import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotAva
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotFoundException;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomsUnavailableException;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredException;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalNotFoundException;
@@ -220,6 +221,13 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(NoticeNotFoundException.class)
     ResponseEntity<ErrorResponse> handleNoticeNotFound(NoticeNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /** 다른 사용자의 해석 잡에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
+    @ExceptionHandler(InterpretationJobNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleInterpretationJobNotFound(
+            InterpretationJobNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
 

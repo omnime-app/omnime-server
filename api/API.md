@@ -435,6 +435,15 @@ OpenAPI 3.1.0 · 버전 v1
 응답 204: (본문 없음)
 응답 404: (본문 없음)
 
+## GET /v1/events
+이벤트 스트림 구독
+인증: 필요 (Bearer)
+
+응답 200:
+```json
+"string"
+```
+
 ## POST /v1/inquiries
 문의 접수
 인증: 필요 (Bearer)
@@ -442,8 +451,8 @@ OpenAPI 3.1.0 · 버전 v1
 요청 본문:
 ```json
 {
-  "imageUrls": [
-    "string(uri)"
+  "objectKeys": [
+    "string"
   ],
   "text": "string"
 }
@@ -775,6 +784,30 @@ OAuth 콜백 처리
 "string"
 ```
 
+## GET /v1/interpretation-jobs/{id}
+해석 잡 조회
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200:
+```json
+{
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
+}
+```
+응답 404:
+```json
+{
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
+}
+```
+
 ## GET /v1/me
 내 프로필 조회
 인증: 필요 (Bearer)
@@ -1046,74 +1079,33 @@ OAuth 콜백 처리
 ```
 
 ## POST /v1/schedule-interpretations
-일정 해석
+일정 해석 접수
 인증: 필요 (Bearer)
 
 요청 본문:
 ```json
 {
-  "imageUrls": [
-    "string(uri)"
+  "objectKeys": [
+    "string"
   ],
   "text": "string"
 }
 ```
 
-응답 200:
+응답 202:
 ```json
 {
-  "confidence": "number(double)",
-  "id": "string(uuid)",
-  "originalMessage": "string",
-  "proposedSchedule": {
-    "allDay": "boolean",
-    "categoryId": "string(uuid)",
-    "description": "string",
-    "endAt": "string(date-time)",
-    "location": "string",
-    "startAt": "string(date-time)",
-    "title": "string"
-  },
-  "status": "PENDING | ACCEPTED | REJECTED",
-  "type": "CREATE | UPDATE | CANCEL | NEEDS_REVIEW"
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
 }
 ```
 응답 400:
 ```json
 {
-  "confidence": "number(double)",
-  "id": "string(uuid)",
-  "originalMessage": "string",
-  "proposedSchedule": {
-    "allDay": "boolean",
-    "categoryId": "string(uuid)",
-    "description": "string",
-    "endAt": "string(date-time)",
-    "location": "string",
-    "startAt": "string(date-time)",
-    "title": "string"
-  },
-  "status": "PENDING | ACCEPTED | REJECTED",
-  "type": "CREATE | UPDATE | CANCEL | NEEDS_REVIEW"
-}
-```
-응답 422:
-```json
-{
-  "confidence": "number(double)",
-  "id": "string(uuid)",
-  "originalMessage": "string",
-  "proposedSchedule": {
-    "allDay": "boolean",
-    "categoryId": "string(uuid)",
-    "description": "string",
-    "endAt": "string(date-time)",
-    "location": "string",
-    "startAt": "string(date-time)",
-    "title": "string"
-  },
-  "status": "PENDING | ACCEPTED | REJECTED",
-  "type": "CREATE | UPDATE | CANCEL | NEEDS_REVIEW"
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
 }
 ```
 

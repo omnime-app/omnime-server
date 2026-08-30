@@ -1,0 +1,27 @@
+# AI 해석 잡 파이프라인.
+interpretation:
+  events:
+    # 워커가 PUBLISH하고 API가 SUBSCRIBE하는 채널. 지금은 한 프로세스지만 그대로 Redis를 지난다 —
+    # 워커를 떼어낼 때 이 배선이 바뀌지 않게 하기 위한 것이다.
+    channel: ${INTERPRETATION_EVENTS_CHANNEL:omnime:interpretation:events}
+    # SSE 스트림 하나의 수명. 만료되면 클라이언트가 다시 연결하고, 그 사이의 결과는 폴링이 메운다.
+    stream-ttl: ${INTERPRETATION_STREAM_TTL:30m}
+
+# 워커 스위치. 이 블록은 워커 클래스와 함께 별도 모듈로 옮겨질 자리라 해석 설정과 뿌리를 나눈다.
+omnime:
+  worker:
+    # 끄면 잡이 쌓이기만 하고 아무도 꺼내지 않는다. 워커를 별도 프로세스로 띄울 때 API 쪽을 이걸로 끈다.
+    enabled: ${WORKER_ENABLED:true}
+    # BRPOP이 커넥션을 붙잡는 시간. 길수록 좋지만 종료가 그만큼 늦어진다.
+    poll-timeout: ${WORKER_POLL_TIMEOUT:5s}
+    # 복구 스윕 주기. 부팅 복구를 따로 만들지 않는 이유는 뜬 직후의 상태가 "오래 그대로 남은 잡이
+    # 많은 상태"와 정확히 같기 때문이다.
+    sweep-interval: ${WORKER_SWEEP_INTERVAL:60s}
+    # PENDING인 채로 이만큼 지나면 큐에서 유실된 것으로 보고 다시 싣는다.
+    pending-timeout: ${WORKER_PENDING_TIMEOUT:30s}
+    # RUNNING인 채로 이만큼 지나면 워커가 죽은 것으로 보고 PENDING으로 되돌린다.
+    running-timeout: ${WORKER_RUNNING_TIMEOUT:5m}
+    # 이만큼 시도했는데도 실패하면 FAILED로 고정한다. NO_SCHEDULE은 실패가 아니라 여기에 세지 않는다.
+    max-attempts: ${WORKER_MAX_ATTEMPTS:3}
+    # 스윕 한 회차가 한 번에 훑는 잡 수.
+    batch-size: ${WORKER_BATCH_SIZE:200}

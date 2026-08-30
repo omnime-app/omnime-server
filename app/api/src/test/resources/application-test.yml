@@ -15,6 +15,12 @@ management:
     redis:
       enabled: false
 
+# 해석 워커를 띄우지 않는다. 띄우면 BRPOP이 개발 머신의 실제 Redis에 붙고 복구 스윕이 실제 DB를
+# 훑는다 — HTTP 경계만 보는 테스트가 공유 자원을 건드리게 된다.
+omnime:
+  worker:
+    enabled: false
+
 # 테스트 전용 키다. 운영 값은 환경변수로 받는다.
 integration:
   encryption-key: b21uaW1lLXRlc3QtaW50ZWdyYXRpb24ta2V5LTMyYiE=
