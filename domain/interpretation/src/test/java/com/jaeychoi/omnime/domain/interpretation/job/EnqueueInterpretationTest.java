@@ -1,0 +1,74 @@
+package com.jaeychoi.omnime.domain.interpretation.job;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredException;
+
+/** 요청 안에서 하는 일은 잡을 남기고 싣는 것까지다. 그 둘의 순서와 멱등성을 고정한다. */
+class EnqueueInterpretationTest {
+
+    private static final Instant NOW = Instant.parse("2026-08-31T00:00:00Z");
+    private static final UUID USER_ID = UUID.randomUUID();
+
+    private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
+    private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
+    private final EnqueueInterpretation enqueue =
+            new EnqueueInterpretation(jobs, queue, Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @Test
+    void leavesADirectInputPendingAndOnTheQueue() {
+        InterpretationJob job = enqueue.enqueueDirect(USER_ID, "내일 3시에 회의", List.of());
+
+        assertThat(job.status()).isEqualTo(InterpretationJobStatus.PENDING);
+        assertThat(job.inputSource()).isEqualTo("text");
+        assertThat(queue.enqueued()).containsExactly(job.id());
+    }
+
+    /** 모달리티를 따로 저장하지 않는다. 객체 키가 있는지 하나로 정해진다. */
+    @Test
+    void callsAnInputWithObjectKeysAnImage() {
+        InterpretationJob job = enqueue.enqueueDirect(USER_ID, null, List.of("me/a.png"));
+
+        assertThat(job.inputSource()).isEqualTo("image");
+        assertThat(job.inputObjectKeys()).containsExactly("me/a.png");
+    }
+
+    @Test
+    void refusesAnInputThatHasNeitherTextNorImages() {
+        assertThatThrownBy(() -> enqueue.enqueueDirect(USER_ID, "  ", List.of()))
+                .isInstanceOf(InterpretationInputRequiredException.class);
+        assertThat(queue.enqueued()).isEmpty();
+    }
+
+    /** 메신저에서 온 것은 제공자 키가 출처다. 같은 텍스트라도 자동화 설정이 직접 입력과 다르다. */
+    @Test
+    void keepsTheProviderKeyAsTheSourceOfAReceivedMessage() {
+        UUID messageId = UUID.randomUUID();
+
+        InterpretationJob job = enqueue.enqueueReceivedMessage(USER_ID, "slack", "내일 3시에 회의", messageId)
+                .orElseThrow();
+
+        assertThat(job.inputSource()).isEqualTo("slack");
+        assertThat(job.sourceMessageId()).isEqualTo(messageId);
+    }
+
+    /** 제공자의 재전송이 같은 메시지를 두 번 해석하게 두지 않는다. */
+    @Test
+    void doesNotQueueASecondJobForTheSameReceivedMessage() {
+        UUID messageId = UUID.randomUUID();
+        enqueue.enqueueReceivedMessage(USER_ID, "slack", "내일 3시에 회의", messageId);
+
+        assertThat(enqueue.enqueueReceivedMessage(USER_ID, "slack", "내일 3시에 회의", messageId))
+                .isEmpty();
+        assertThat(queue.enqueued()).hasSize(1);
+    }
+}

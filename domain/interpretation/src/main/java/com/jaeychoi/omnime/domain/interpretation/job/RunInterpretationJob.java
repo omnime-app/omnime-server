@@ -1,0 +1,84 @@
+package com.jaeychoi.omnime.domain.interpretation.job;
+
+import java.time.Clock;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 잡 하나를 실제로 해석한다. 워커가 큐에서 꺼낸 id마다 이것을 부른다.
+ *
+ * <p>가장 먼저 하는 일은 <b>선점</b>이다. {@code PENDING}인 잡만 {@code RUNNING}으로 옮길 수 있고,
+ * 옮기지 못했으면 남이 이미 가져간 것이므로 조용히 끝낸다. 큐가 같은 잡을 두 번 줘도, 워커가 여러
+ * 대여도, 복구 스윕이 이미 큐에 있는 잡을 다시 실어도 해석은 한 번만 일어난다.
+ *
+ * <p>결과는 셋으로 갈린다.
+ *
+ * <ul>
+ *   <li>제안이 남았다 → {@code DONE}
+ *   <li>입력에 일정이 없었다 → {@code NO_SCHEDULE}. <b>재시도하지 않는다</b> — 잡담 메시지는 실패가
+ *       아니고, 다시 돌려도 같은 답이 나온다
+ *   <li>그 밖의 실패 → 한도 전이면 {@code PENDING}으로 되돌려 다시 싣고, 한도에 닿았으면
+ *       {@code FAILED}
+ * </ul>
+ */
+@RequiredArgsConstructor
+public class RunInterpretationJob {
+
+    private final InterpretationJobRepository jobs;
+    private final InterpretationJobQueue queue;
+    private final InterpretationImageResolver images;
+    private final ScheduleInterpretationService interpretation;
+    private final InterpretationEventPublisher events;
+    private final int maxAttempts;
+    private final Clock clock;
+
+    public void run(UUID jobId) {
+        if (!jobs.claim(jobId, clock.instant())) {
+            return;
+        }
+        InterpretationJob job = jobs.findById(jobId).orElseThrow(() -> new InterpretationJobNotFoundException(jobId));
+
+        try {
+            ScheduleProposal proposal = interpretation.interpret(
+                    job.userId(), job.inputText(), images.resolve(job.inputObjectKeys()), job.source());
+            jobs.finishDone(jobId, proposal.id(), clock.instant());
+            publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, proposal.id());
+            publish(job, outcomeOf(proposal), proposal.id());
+        } catch (NoScheduleFoundException noSchedule) {
+            jobs.finishNoSchedule(jobId, clock.instant());
+            publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, null);
+        } catch (RuntimeException failure) {
+            // 워커 한 대가 잡 하나 때문에 멈추면 뒤에 쌓인 모든 사용자의 해석이 함께 멈춘다. 실패는
+            // 잡에 적어 두고 재시도로 처리한다 — 원인은 last_error가 보존한다.
+            retryOrFail(job, failure);
+        }
+    }
+
+    private void retryOrFail(InterpretationJob job, RuntimeException failure) {
+        String reason = failure.getClass().getSimpleName() + ": " + failure.getMessage();
+        if (job.attempts() >= maxAttempts) {
+            jobs.finishFailed(job.id(), reason, clock.instant());
+            publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, null);
+            return;
+        }
+        if (jobs.release(job.id(), reason)) {
+            queue.enqueue(job.id());
+        }
+    }
+
+    private static InterpretationEventType outcomeOf(ScheduleProposal proposal) {
+        return proposal.status() == ProposalStatus.ACCEPTED
+                ? InterpretationEventType.SCHEDULE_CONFIRMED
+                : InterpretationEventType.PROPOSAL_CREATED;
+    }
+
+    private void publish(InterpretationJob job, InterpretationEventType type, UUID interpretationId) {
+        events.publish(new InterpretationEvent(type, job.userId(), job.id(), interpretationId));
+    }
+}

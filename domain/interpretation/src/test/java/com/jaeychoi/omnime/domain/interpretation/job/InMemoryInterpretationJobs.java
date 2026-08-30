@@ -1,0 +1,158 @@
+package com.jaeychoi.omnime.domain.interpretation.job;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * 테스트 전용 인메모리 구현. 실제 어댑터가 SQL로 지켜야 할 계약을 그대로 흉내낸다 — 특히
+ * {@link #claim}이 {@code PENDING}일 때만 성공하고 시도 횟수를 함께 올리는 것.
+ */
+public final class InMemoryInterpretationJobs implements InterpretationJobRepository {
+
+    private final Map<UUID, InterpretationJob> stored = new LinkedHashMap<>();
+
+    @Override
+    public InterpretationJob save(InterpretationJob job) {
+        stored.put(job.id(), job);
+        return job;
+    }
+
+    @Override
+    public Optional<InterpretationJob> saveIfAbsent(InterpretationJob job) {
+        boolean duplicate = job.sourceMessageId() != null
+                && stored.values().stream()
+                        .anyMatch(existing -> job.sourceMessageId().equals(existing.sourceMessageId()));
+        return duplicate ? Optional.empty() : Optional.of(save(job));
+    }
+
+    @Override
+    public Optional<InterpretationJob> findById(UUID id) {
+        return Optional.ofNullable(stored.get(id));
+    }
+
+    @Override
+    public Optional<InterpretationJob> findByIdAndUserId(UUID id, UUID userId) {
+        return findById(id).filter(job -> job.userId().equals(userId));
+    }
+
+    @Override
+    public synchronized boolean claim(UUID id, Instant startedAt) {
+        InterpretationJob job = stored.get(id);
+        if (job == null || job.status() != InterpretationJobStatus.PENDING) {
+            return false;
+        }
+        stored.put(
+                id, with(job, InterpretationJobStatus.RUNNING, job.attempts() + 1, job.lastError(), startedAt, null));
+        return true;
+    }
+
+    @Override
+    public synchronized boolean release(UUID id, String lastError) {
+        InterpretationJob job = stored.get(id);
+        if (job == null || job.status() != InterpretationJobStatus.RUNNING) {
+            return false;
+        }
+        stored.put(id, with(job, InterpretationJobStatus.PENDING, job.attempts(), lastError, job.startedAt(), null));
+        return true;
+    }
+
+    @Override
+    public void finishDone(UUID id, UUID interpretationId, Instant finishedAt) {
+        InterpretationJob job = stored.get(id);
+        stored.put(
+                id,
+                new InterpretationJob(
+                        job.id(),
+                        job.userId(),
+                        job.inputSource(),
+                        job.inputText(),
+                        job.inputObjectKeys(),
+                        job.sourceMessageId(),
+                        InterpretationJobStatus.DONE,
+                        job.attempts(),
+                        null,
+                        interpretationId,
+                        job.createdAt(),
+                        job.startedAt(),
+                        finishedAt));
+    }
+
+    @Override
+    public void finishNoSchedule(UUID id, Instant finishedAt) {
+        InterpretationJob job = stored.get(id);
+        stored.put(
+                id, with(job, InterpretationJobStatus.NO_SCHEDULE, job.attempts(), null, job.startedAt(), finishedAt));
+    }
+
+    @Override
+    public void finishFailed(UUID id, String lastError, Instant finishedAt) {
+        InterpretationJob job = stored.get(id);
+        stored.put(
+                id, with(job, InterpretationJobStatus.FAILED, job.attempts(), lastError, job.startedAt(), finishedAt));
+    }
+
+    @Override
+    public List<UUID> findStalePending(Instant createdBefore, int limit) {
+        return staleIds(
+                job -> job.status() == InterpretationJobStatus.PENDING
+                        && job.createdAt().isBefore(createdBefore),
+                limit);
+    }
+
+    @Override
+    public List<UUID> findStaleRunning(Instant startedBefore, int limit) {
+        return staleIds(
+                job -> job.status() == InterpretationJobStatus.RUNNING
+                        && job.startedAt() != null
+                        && job.startedAt().isBefore(startedBefore),
+                limit);
+    }
+
+    @Override
+    public int failExhausted(int maxAttempts, Instant finishedAt) {
+        List<InterpretationJob> exhausted = stored.values().stream()
+                .filter(job -> !job.status().terminal() && job.attempts() >= maxAttempts)
+                .toList();
+        exhausted.forEach(job -> finishFailed(job.id(), "attempts exhausted", finishedAt));
+        return exhausted.size();
+    }
+
+    private List<UUID> staleIds(java.util.function.Predicate<InterpretationJob> match, int limit) {
+        List<InterpretationJob> found = new ArrayList<>(stored.values());
+        return found.stream()
+                .filter(match)
+                .sorted(Comparator.comparing(InterpretationJob::createdAt))
+                .limit(limit)
+                .map(InterpretationJob::id)
+                .toList();
+    }
+
+    private static InterpretationJob with(
+            InterpretationJob job,
+            InterpretationJobStatus status,
+            int attempts,
+            String lastError,
+            Instant startedAt,
+            Instant finishedAt) {
+        return new InterpretationJob(
+                job.id(),
+                job.userId(),
+                job.inputSource(),
+                job.inputText(),
+                job.inputObjectKeys(),
+                job.sourceMessageId(),
+                status,
+                attempts,
+                lastError,
+                job.interpretationId(),
+                job.createdAt(),
+                startedAt,
+                finishedAt);
+    }
+}
