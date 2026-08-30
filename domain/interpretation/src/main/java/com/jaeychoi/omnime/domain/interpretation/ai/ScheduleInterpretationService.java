@@ -9,6 +9,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
@@ -30,6 +31,9 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>제목이나 시작 시각을 찾지 못한 결과는 제안이 되지 못하고 {@link NoScheduleFoundException}으로
  * 끝난다. 확인할 수 없는 반쪽짜리 제안을 인박스에 쌓지 않는다.
+ *
+ * <p>모델이 실제로 돌려준 본문은 제안과 함께 저장한다({@link InterpretationTrace}). 이 경로에서 나온
+ * 오독은 재시도되지 않아서, 기록이 없으면 다시는 볼 수 없다.
  */
 @RequiredArgsConstructor
 public class ScheduleInterpretationService {
@@ -77,9 +81,11 @@ public class ScheduleInterpretationService {
                 userId,
                 review.belowMinimumConfidence() ? ProposalType.NEEDS_REVIEW : ProposalType.CREATE,
                 interpreted.confidence(),
-                SchedulePrompt.VERSION,
                 text,
-                interpreted.toDraft());
+                interpreted.toDraft(),
+                // 모델이 실제로 뭐라고 답했는지를 제안과 함께 남긴다. 없으면 잘못 읽힌 해석의 원인을
+                // 추론으로만 좁혀야 한다 — 실제로 그런 일이 있었다.
+                new InterpretationTrace(SchedulePrompt.VERSION, response.model(), response.content()));
 
         if (review.requiresConfirmation()) {
             return proposals.save(proposal);

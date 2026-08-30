@@ -92,7 +92,35 @@ class ScheduleInterpretationServiceTest {
     void recordsWhichPromptProducedTheProposal() {
         ScheduleProposal proposal = automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of());
 
-        assertThat(proposal.promptVersion()).isEqualTo("schedule-extraction-2026-08-31");
+        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-extraction-2026-08-31");
+    }
+
+    /**
+     * 오독을 진단할 수 있는 유일한 증거다. 모델이 실제로 뭐라고 답했는지가 남아 있지 않아서,
+     * NO_SCHEDULE로 끝난 잡의 원인을 추론으로만 좁혀야 했던 일이 실제로 있었다.
+     */
+    @Test
+    void keepsTheRawModelResponseAndTheModelName() {
+        ScheduleProposal proposal = automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of());
+
+        assertThat(proposal.trace().model()).isEqualTo(MODEL);
+        assertThat(proposal.trace().rawResponse()).contains("\"title\": \"미팅\"");
+    }
+
+    /** 진단용 컬럼 하나가 테이블에서 가장 큰 컬럼이 되지 않게 한다. 폭주한 응답은 앞부분만 남긴다. */
+    @Test
+    void boundsARunawayModelResponse() {
+        String runaway =
+                """
+                {"title":"미팅","startAt":"2026-09-01T09:00:00+09:00","confidence":0.9,"description":"%s"}
+                """
+                        .formatted("가".repeat(9000));
+        ScheduleInterpretationService service =
+                service(request -> new AiResponse(runaway, MODEL), alwaysConfirm(), SEOUL);
+
+        ScheduleProposal proposal = service.interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of());
+
+        assertThat(proposal.trace().rawResponse()).hasSizeLessThan(4100).endsWith("…[truncated]");
     }
 
     /**
