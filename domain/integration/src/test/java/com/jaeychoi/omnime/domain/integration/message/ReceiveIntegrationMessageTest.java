@@ -49,8 +49,16 @@ class ReceiveIntegrationMessageTest {
     private final RefreshIntegrationConnection refresh = new RefreshIntegrationConnection(
             connections, oauth, Duration.ofMinutes(5), Clock.fixed(NOW, ZoneOffset.UTC));
 
+    private final StubInterpretationQueue interpretation = new StubInterpretationQueue();
+
     private final ReceiveIntegrationMessage receive = new ReceiveIntegrationMessage(
-            List.of(provider), connections, rooms, receivedMessages, refresh, Clock.fixed(NOW, ZoneOffset.UTC));
+            List.of(provider),
+            connections,
+            rooms,
+            receivedMessages,
+            refresh,
+            interpretation,
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void storesAMessageFromARoomTheUserChose() {
@@ -199,6 +207,63 @@ class ReceiveIntegrationMessageTest {
                 .isInstanceOf(IntegrationProviderNotFoundException.class);
     }
 
+    /** 저장까지가 끝이 아니다. 여기서 넘기지 않으면 메신저 메시지는 영원히 해석되지 않는다. */
+    @Test
+    void queuesAStoredMessageForInterpretationWithTheProviderAsItsSource() {
+        connectWithRooms("room-1");
+        provider.refs = List.of(ref("room-1", "message-1"));
+        provider.text = "내일 3시에 회의";
+
+        receive.receive(event());
+
+        assertThat(interpretation.queued)
+                .extracting(ReceivedMessage::externalMessageId, ReceivedMessage::body)
+                .containsExactly(tuple("message-1", "내일 3시에 회의"));
+        assertThat(interpretation.sources)
+                .as("같은 텍스트라도 메신저에서 온 것은 자동화 설정이 직접 입력과 다르다")
+                .containsExactly(WEBEX);
+        assertThat(interpretation.owners).containsExactly(USER_ID);
+    }
+
+    /** 재전송으로 저장이 건너뛰어졌으면 해석도 건너뛴다. 같은 메시지를 두 번 해석하지 않는다. */
+    @Test
+    void doesNotQueueTheSameMessageTwiceWhenTheProviderRetries() {
+        connectWithRooms("room-1");
+        provider.refs = List.of(ref("room-1", "message-1"));
+
+        receive.receive(event());
+        receive.receive(event());
+
+        assertThat(interpretation.queued).hasSize(1);
+    }
+
+    @Test
+    void doesNotQueueAMessageFromARoomTheUserDidNotChoose() {
+        connectWithRooms("room-1");
+        provider.refs = List.of(ref("room-2", "message-1"));
+
+        receive.receive(event());
+
+        assertThat(interpretation.queued).isEmpty();
+    }
+
+    /**
+     * 대기열이 답하지 않아도 요청을 실패시키지 않는다. 전달 실패가 쌓이면 Webex는 웹훅을 아예 꺼
+     * 버리고, 그러면 사용자가 고른 모든 방이 함께 조용해진다 — 메시지 하나가 해석되지 않는 것보다
+     * 나쁘다.
+     */
+    @Test
+    void keepsTheWebhookHealthyWhenTheInterpretationQueueIsDown() {
+        connectWithRooms("room-1");
+        provider.refs = List.of(ref("room-1", "message-1"));
+        interpretation.failure = new IllegalStateException("redis is down");
+
+        InboundEventOutcome outcome = receive.receive(event());
+
+        assertThat(outcome.stored()).isEqualTo(1);
+        assertThat(receivedMessages.saved).hasSize(1);
+    }
+
     private UUID connectWithRooms(String... externalRoomIds) {
         UUID connectionId = connections
                 .save(IntegrationConnection.connect(USER_ID, WEBEX, identity(), tokens("access-1", "refresh-1"), NOW))
@@ -261,6 +326,25 @@ class ReceiveIntegrationMessageTest {
                 throw materializeFailure;
             }
             return new InboundMessage(ref, text);
+        }
+    }
+
+    /** 넘겨진 메시지를 기억하는 대기열. 실패를 흉내낼 수 있어야 웹훅이 살아남는지 확인할 수 있다. */
+    private static final class StubInterpretationQueue implements MessageInterpretationGateway {
+
+        private final List<ReceivedMessage> queued = new ArrayList<>();
+        private final List<String> sources = new ArrayList<>();
+        private final List<UUID> owners = new ArrayList<>();
+        private RuntimeException failure;
+
+        @Override
+        public void enqueue(UUID userId, String providerKey, ReceivedMessage message) {
+            if (failure != null) {
+                throw failure;
+            }
+            owners.add(userId);
+            sources.add(providerKey);
+            queued.add(message);
         }
     }
 }

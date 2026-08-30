@@ -37,6 +37,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway
 import com.jaeychoi.omnime.domain.integration.connection.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
+import com.jaeychoi.omnime.domain.integration.message.MessageInterpretationGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
@@ -513,13 +514,26 @@ public class DomainConfig {
             IntegrationConnectionRepository connections,
             IntegrationRoomRepository rooms,
             ReceivedMessageRepository receivedMessages,
-            RefreshIntegrationConnection refreshIntegrationConnection) {
+            RefreshIntegrationConnection refreshIntegrationConnection,
+            MessageInterpretationGateway messageInterpretationGateway) {
         return new ReceiveIntegrationMessage(
                 inboundEventGateways.stream().toList(),
                 connections,
                 rooms,
                 receivedMessages,
                 refreshIntegrationConnection,
+                messageInterpretationGateway,
                 Clock.systemUTC());
+    }
+
+    /**
+     * {@code domain:integration}과 {@code domain:interpretation}을 엮는 유일한 지점. 받아 둔 메시지
+     * 하나가 해석 대기열로 넘어가는 자리이고, 출처는 연동 제공자 키다 — 같은 텍스트라도 직접 입력과
+     * 자동화 설정이 다르다.
+     */
+    @Bean
+    MessageInterpretationGateway messageInterpretationGateway(EnqueueInterpretation enqueueInterpretation) {
+        return (userId, providerKey, message) ->
+                enqueueInterpretation.enqueueReceivedMessage(userId, providerKey, message.body(), message.id());
     }
 }
