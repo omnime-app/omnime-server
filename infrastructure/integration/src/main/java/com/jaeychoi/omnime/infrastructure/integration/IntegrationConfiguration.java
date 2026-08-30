@@ -1,26 +1,30 @@
 package com.jaeychoi.omnime.infrastructure.integration;
 
 import java.security.SecureRandom;
-import java.time.Clock;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.integration.AuthorizationStateGenerator;
-import com.jaeychoi.omnime.domain.integration.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.IntegrationAccountLookup;
 import com.jaeychoi.omnime.domain.integration.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.IntegrationRoomLookup;
-import com.jaeychoi.omnime.domain.integration.MessageSubscriptionGateway;
-import com.jaeychoi.omnime.domain.integration.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.SecretCipher;
-import com.jaeychoi.omnime.infrastructure.integration.slack.SlackInboundEventGateway;
-import com.jaeychoi.omnime.infrastructure.integration.webex.WebexInboundEventGateway;
-import com.jaeychoi.omnime.infrastructure.integration.webex.WebexMessageSubscriptionGateway;
 
+/**
+ * 제공자를 가리지 않는 연동 빈만 여기 남는다. OAuth 흐름·계정 조회·방 목록은 제공자 차이를 클래스가
+ * 아니라 {@link IntegrationProperties}의 블록으로 흡수하므로 구현이 하나뿐이고, 그래서 조립도 한 곳이다.
+ *
+ * <p>제공자 하나에만 해당하는 빈은 여기가 아니라 그 제공자의 패키지가 만든다({@code slack} /
+ * {@code webex} / {@code discord}의 {@code *Configuration}). 제공자를 붙일 때 공통 파일을 건드리지
+ * 않는 것이 이 구조의 목적이고, 그렇게 나눠야 어댑터 클래스를 package-private으로 유지할 수 있다.
+ *
+ * <p>{@code integration.*} 바인딩은 여기 한 곳에서 켠다. 제공자별 설정 클래스가 각자
+ * {@code @EnableConfigurationProperties(IntegrationProperties.class)}를 달면 같은 바인딩이 여러 번
+ * 선언되고, 그중 하나를 지우는 날 어느 것이 바인딩을 들고 있었는지 아무도 모른다.
+ */
 @Configuration
 @EnableConfigurationProperties(IntegrationProperties.class)
 public class IntegrationConfiguration {
@@ -52,34 +56,5 @@ public class IntegrationConfiguration {
     @Bean
     IntegrationRoomLookup integrationRoomLookup(RestClient.Builder builder, IntegrationProperties properties) {
         return new HttpIntegrationRoomLookup(builder.build(), properties);
-    }
-
-    /**
-     * 수신과 등록이 짝이다. 검증에 쓸 비밀값을 만들어 넘기는 쪽과 그것으로 서명을 확인하는 쪽이 같은
-     * 제공자를 봐야 하므로, 하나만 올리면 등록은 되는데 들어온 이벤트가 전부 검증에서 떨어진다.
-     */
-    @Bean
-    InboundEventGateway webexInboundEventGateway(
-            RestClient.Builder builder,
-            IntegrationProperties properties,
-            MessageSubscriptionRepository subscriptions,
-            ObjectMapper objectMapper) {
-        return new WebexInboundEventGateway(
-                builder.build(), properties, subscriptions, objectMapper, Clock.systemUTC());
-    }
-
-    @Bean
-    MessageSubscriptionGateway webexMessageSubscriptionGateway(
-            RestClient.Builder builder, IntegrationProperties properties) {
-        return new WebexMessageSubscriptionGateway(builder.build(), properties, new SecureRandom());
-    }
-
-    /**
-     * Slack 수신 어댑터. Slack은 앱 단위로 구독하므로 {@code MessageSubscriptionGateway}가 함께 오지
-     * 않는다 — 방마다 등록할 것이 없고, 등록하는 어댑터가 없다는 사실 자체가 맞는 동작이다.
-     */
-    @Bean
-    InboundEventGateway slackInboundEventGateway(IntegrationProperties properties, ObjectMapper objectMapper) {
-        return new SlackInboundEventGateway(properties, objectMapper, Clock.systemUTC());
     }
 }

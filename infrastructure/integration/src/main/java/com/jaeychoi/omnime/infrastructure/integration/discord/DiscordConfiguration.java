@@ -1,0 +1,70 @@
+package com.jaeychoi.omnime.infrastructure.integration.discord;
+
+import java.security.SecureRandom;
+
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.integration.InboundEventGateway;
+import com.jaeychoi.omnime.domain.integration.ReceiveIntegrationMessage;
+import com.jaeychoi.omnime.infrastructure.integration.IntegrationProperties;
+
+/**
+ * Discord 어댑터의 조립. 제공자 하나의 빈은 그 제공자의 패키지가 만든다 — 공통 설정 클래스를 건드리지
+ * 않고 제공자를 붙일 수 있어야 하고, 그렇게 해야 이 패키지의 클래스가 전부 package-private으로 남는다.
+ *
+ * <p>Discord는 다른 두 제공자와 달리 <b>수신 어댑터 하나로 끝나지 않는다.</b> 메시지를 주는 HTTP 웹훅이
+ * 없어 봇이 Gateway WebSocket에 상시 접속해 있어야 하고, 그 연결을 유지하는 것이
+ * {@link DiscordGatewayClient}다. 둘이 한 파일에서 조립되므로 어느 하나만 올라오는 일이 없다 — 어댑터만
+ * 있으면 프레임을 넣어 줄 곳이 없고, 클라이언트만 있으면 프레임을 읽을 어댑터가 없다.
+ *
+ * <p>{@code MessageSubscriptionGateway}는 없다. 방마다 등록할 웹훅이 없고, 무엇을 받을지는 봇이 들어간
+ * 길드와 intent가 정한다 — Slack과 같은 이유로 등록하는 어댑터가 없는 것 자체가 맞는 동작이다.
+ */
+@Configuration
+@EnableConfigurationProperties(DiscordGatewayProperties.class)
+class DiscordConfiguration {
+
+    /**
+     * {@code parse}가 읽은 본문을 {@code materialize}까지 나르는 자리. 어댑터와 클라이언트가 같은 것을
+     * 봐야 한다 — 어댑터가 담고 클라이언트가 이벤트 하나가 끝날 때 비운다.
+     */
+    @Bean
+    DiscordMessageBodies discordMessageBodies() {
+        return new DiscordMessageBodies();
+    }
+
+    /**
+     * 이 프로세스의 Gateway 연결에서 읽은 프레임이라는 표시. 클라이언트가 싣고 어댑터가 확인한다 —
+     * 같은 수신 경로가 인증 없이 HTTP로도 열려 있어서, 이것이 없으면 길드 id를 아는 사람이 우리
+     * 저장소에 아무 문장이나 넣을 수 있다({@link DiscordFrameOrigin}).
+     */
+    @Bean
+    DiscordFrameOrigin discordFrameOrigin() {
+        return new DiscordFrameOrigin(new SecureRandom());
+    }
+
+    @Bean
+    InboundEventGateway discordInboundEventGateway(
+            ObjectMapper objectMapper, DiscordMessageBodies bodies, DiscordFrameOrigin origin) {
+        return new DiscordInboundEventGateway(objectMapper, bodies, origin);
+    }
+
+    /**
+     * 봇 토큰이 없거나 {@code integration.oauth.discord}가 꺼져 있으면 이 빈은 올라오되 아무것도 하지
+     * 않는다. 빈을 조건부로 만들지 않는 이유는 그러면 왜 아무 일도 일어나지 않는지 말해 줄 곳이
+     * 사라지기 때문이다 — 지금은 기동 로그가 "왜 놀고 있는지"를 한 줄로 말한다.
+     */
+    @Bean
+    DiscordGatewayClient discordGatewayClient(
+            IntegrationProperties properties,
+            DiscordGatewayProperties gateway,
+            ReceiveIntegrationMessage receiveIntegrationMessage,
+            DiscordMessageBodies bodies,
+            DiscordFrameOrigin origin,
+            ObjectMapper objectMapper) {
+        return new DiscordGatewayClient(properties, gateway, receiveIntegrationMessage, bodies, origin, objectMapper);
+    }
+}

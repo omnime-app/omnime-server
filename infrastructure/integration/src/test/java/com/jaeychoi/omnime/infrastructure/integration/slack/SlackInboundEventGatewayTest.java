@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.infrastructure.integration;
+package com.jaeychoi.omnime.infrastructure.integration.slack;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -22,7 +22,8 @@ import com.jaeychoi.omnime.domain.integration.InboundEventVerificationFailedExce
 import com.jaeychoi.omnime.domain.integration.InboundMessage;
 import com.jaeychoi.omnime.domain.integration.InboundMessageRef;
 import com.jaeychoi.omnime.domain.integration.RawInboundEvent;
-import com.jaeychoi.omnime.infrastructure.integration.slack.SlackInboundEventGateway;
+import com.jaeychoi.omnime.infrastructure.integration.IntegrationAccountFixture;
+import com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture;
 
 /**
  * Slack 수신 어댑터의 계약. 이 경로에는 로그인 토큰이 없으므로 신원은 서명에서만 서고, 저장까지 가는
@@ -161,9 +162,7 @@ class SlackInboundEventGatewayTest {
      */
     @Test
     void buildsTheExternalAccountIdInTheSameShapeTheConnectionWasStoredWith() {
-        String connected = new IntegrationAccountResponse(
-                        true, null, null, null, null, "Omnime", null, null, "U123ABC456", "T123ABC456", null)
-                .subject();
+        String connected = IntegrationAccountFixture.slackSubject("T123ABC456", "U123ABC456");
 
         List<InboundMessageRef> refs = gateway.parse(signed(messageEvent("Hello world"), NOW));
 

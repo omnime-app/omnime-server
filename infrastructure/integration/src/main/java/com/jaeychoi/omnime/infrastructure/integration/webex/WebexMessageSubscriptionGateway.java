@@ -41,8 +41,8 @@ import lombok.extern.slf4j.Slf4j;
  * 죽은 토큰은 같은 요청 앞에서 방 목록을 여는 {@code ListIntegrationRooms}가 이미 재동의로 옮긴다.
  */
 @Slf4j
-@RequiredArgsConstructor(access = AccessLevel.PUBLIC)
-public final class WebexMessageSubscriptionGateway implements MessageSubscriptionGateway {
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+final class WebexMessageSubscriptionGateway implements MessageSubscriptionGateway {
 
     /** Webex 콘솔의 웹훅 목록에서 이것이 무엇인지 알아볼 이름. 사용자에게 보이지는 않는다. */
     private static final String WEBHOOK_NAME = "Omnime inbound messages";
