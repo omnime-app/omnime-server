@@ -2765,6 +2765,12 @@
           "proposedSchedule" : {
             "$ref" : "#/components/schemas/ProposedScheduleResponse"
           },
+          "sourceAssets" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SourceAssetResponse"
+            }
+          },
           "status" : {
             "type" : "string",
             "enum" : [ "PENDING", "ACCEPTED", "REJECTED" ]
@@ -2827,10 +2833,19 @@
           "source" : {
             "type" : "string"
           },
+          "sourceAssets" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SourceAssetResponse"
+            }
+          },
           "sourceChannelName" : {
             "type" : "string"
           },
           "sourceExternalMessageId" : {
+            "type" : "string"
+          },
+          "sourceMessage" : {
             "type" : "string"
           },
           "sourcePlatform" : {
@@ -2947,6 +2962,30 @@
           }
         },
         "required" : [ "signupToken", "timezone" ]
+      },
+      "SourceAssetResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "mimeType" : {
+            "type" : "string"
+          },
+          "sizeBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "UPLOADED" ]
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "IMAGE", "DOCUMENT" ]
+          }
+        }
       },
       "TokenResponse" : {
         "type" : "object",

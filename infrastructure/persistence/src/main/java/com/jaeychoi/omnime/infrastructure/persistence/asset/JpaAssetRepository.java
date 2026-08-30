@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.asset;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,5 +24,20 @@ final class JpaAssetRepository implements AssetRepository {
     @Override
     public Optional<Asset> findByIdAndUserId(UUID id, UUID userId) {
         return assets.findByIdAndUserId(id, userId).map(AssetEntity::toDomain);
+    }
+
+    @Override
+    public Optional<Asset> findByObjectKeyAndUserId(String objectKey, UUID userId) {
+        return assets.findByObjectKeyAndUserId(objectKey, userId).map(AssetEntity::toDomain);
+    }
+
+    @Override
+    public List<Asset> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return assets.findByIdInAndUserId(ids, userId).stream()
+                .map(AssetEntity::toDomain)
+                .toList();
     }
 }

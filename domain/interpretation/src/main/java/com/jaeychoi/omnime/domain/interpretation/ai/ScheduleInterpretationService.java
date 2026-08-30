@@ -46,6 +46,10 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>모델이 실제로 돌려준 본문은 제안과 함께 저장한다({@link InterpretationTrace}). 이 경로에서 나온
  * 오독은 재시도되지 않아서, 기록이 없으면 다시는 볼 수 없다.
+ *
+ * <p><b>무엇을 보고 만든 제안인지도 함께 남긴다.</b> 텍스트는 {@code originalMessage}로 남고 있었지만
+ * 이미지는 아무 데도 남지 않아, 사진으로 만든 일정에서 그 사진으로 되돌아갈 방법이 없었다. 들어온
+ * {@link InterpretationImage}의 자산 id를 제안마다 붙인다.
  */
 @RequiredArgsConstructor
 public class ScheduleInterpretationService {
@@ -74,8 +78,8 @@ public class ScheduleInterpretationService {
             .disable(DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE);
 
     /** 앱에서 곧바로 들어온 입력. 출처는 모달리티에서 유도한다. */
-    public List<ScheduleProposal> interpret(UUID userId, String text, List<URI> imageUrls) {
-        return interpret(userId, text, imageUrls, null);
+    public List<ScheduleProposal> interpret(UUID userId, String text, List<InterpretationImage> images) {
+        return interpret(userId, text, images, null);
     }
 
     /**
@@ -86,14 +90,15 @@ public class ScheduleInterpretationService {
      * 호출부는 예전과 똑같이 동작한다. 모달리티 판정은 예나 지금이나 이미지 유무 하나다.
      */
     public List<ScheduleProposal> interpret(
-            UUID userId, String text, List<URI> imageUrls, InterpretationSource source) {
-        List<URI> images = imageUrls == null ? List.of() : imageUrls;
-        if ((text == null || text.isBlank()) && images.isEmpty()) {
+            UUID userId, String text, List<InterpretationImage> images, InterpretationSource source) {
+        List<InterpretationImage> inputImages = images == null ? List.of() : images;
+        if ((text == null || text.isBlank()) && inputImages.isEmpty()) {
             throw new InterpretationInputRequiredException();
         }
 
         SchedulePrompt prompt = new SchedulePrompt(clock.instant().atZone(timezones.timezoneOf(userId)), maxEvents);
-        AiResponse response = aiGateway.generate(new AiRequest(prompt.text(), text, images));
+        List<URI> imageUrls = inputImages.stream().map(InterpretationImage::url).toList();
+        AiResponse response = aiGateway.generate(new AiRequest(prompt.text(), text, imageUrls));
         InterpretedSchedules interpreted = parse(response.content());
         // 상한은 지시문으로도 걸지만 모델이 지킨다는 보장이 없다. 넘겨 온 것은 잘라 내고, 잘랐다는
         // 사실은 모델이 스스로 신고한 것과 같은 신호로 합친다.
@@ -107,7 +112,7 @@ public class ScheduleInterpretationService {
         }
 
         InterpretationInputKind inputKind =
-                images.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
+                inputImages.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
         InterpretationSource origin = source != null ? source : InterpretationSource.direct(inputKind);
         // 모델이 실제로 뭐라고 답했는지를 제안과 함께 남긴다. 없으면 잘못 읽힌 해석의 원인을 추론으로만
         // 좁혀야 한다 — 실제로 그런 일이 있었다.
@@ -115,6 +120,10 @@ public class ScheduleInterpretationService {
                 new InterpretationTrace(SchedulePrompt.VERSION, response.model(), response.content());
         // 한 건뿐이면 묶을 것이 없다. 묶음 id를 비워 두면 예전부터 쌓여 있던 한 건짜리 행과 모양이 같다.
         UUID groupId = events.size() > 1 ? UuidV7.generate() : null;
+        // 근거는 묶음이 아니라 제안마다 붙인다. 한 건짜리 해석에는 묶음 id가 없어서 묶음에 걸 수가
+        // 없고, 걸려면 실체 없는 부모 행을 하나 만들어야 한다. 이유는 ScheduleProposal에 적어 뒀다.
+        List<UUID> sourceAssetIds =
+                inputImages.stream().map(InterpretationImage::assetId).toList();
 
         List<ScheduleProposal> created = new ArrayList<>();
         for (InterpretedSchedule event : events) {
@@ -126,6 +135,7 @@ public class ScheduleInterpretationService {
                     event.confidence(),
                     truncated,
                     text,
+                    sourceAssetIds,
                     event.toDraft(),
                     trace);
             if (review.requiresConfirmation()) {

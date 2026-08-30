@@ -15,10 +15,12 @@ import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 
 /**
  * 워커가 잡 하나를 처리하는 규칙을 고정한다 — 선점이 중복 처리를 막는 것, 일정이 없는 입력이
@@ -29,6 +31,7 @@ class RunInterpretationJobTest {
 
     private static final Instant NOW = Instant.parse("2026-08-31T00:00:00Z");
     private static final UUID USER_ID = UUID.randomUUID();
+    private static final UUID ASSET_ID = UUID.randomUUID();
     private static final int MAX_ATTEMPTS = 3;
     private static final int MAX_EVENTS = 5;
 
@@ -49,6 +52,7 @@ class RunInterpretationJobTest {
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
     private final List<InterpretationEvent> published = new ArrayList<>();
     private final List<List<String>> resolved = new ArrayList<>();
+    private final InMemoryScheduleProposals savedProposals = new InMemoryScheduleProposals();
 
     @Test
     void interpretsAClaimedJobAndMarksItDone() {
@@ -150,6 +154,33 @@ class RunInterpretationJobTest {
         assertThat(resolved).containsExactly(List.of("me/a.png"));
     }
 
+    /**
+     * 사진에서 만든 제안은 그 사진을 가리켜야 한다. 잡이 든 것은 객체 키뿐이라, 자산 id는 주소를
+     * 발급하는 자리에서 함께 나온다 — 그게 아니면 수락한 뒤에 원본으로 돌아갈 방법이 없다.
+     */
+    @Test
+    void carriesTheResolvedAssetIntoTheProposalAsItsSource() {
+        InterpretationJob job = jobs.save(InterpretationJob.direct(USER_ID, null, List.of("me/a.png"), NOW));
+
+        runner(SCHEDULE_JSON).run(job.id());
+
+        assertThat(savedProposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .singleElement()
+                .satisfies(proposal -> assertThat(proposal.sourceAssetIds()).containsExactly(ASSET_ID));
+    }
+
+    /** 텍스트만 들어온 잡은 볼 사진이 없다. 근거는 빈 목록이지 null이 아니다. */
+    @Test
+    void leavesTheSourceEmptyForATextOnlyJob() {
+        InterpretationJob job = pendingJob("내일 3시에 회의");
+
+        runner(SCHEDULE_JSON).run(job.id());
+
+        assertThat(savedProposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .singleElement()
+                .satisfies(proposal -> assertThat(proposal.sourceAssetIds()).isEmpty());
+    }
+
     private InterpretationJob pendingJob(String text) {
         return jobs.save(InterpretationJob.direct(USER_ID, text, List.of(), NOW));
     }
@@ -168,7 +199,7 @@ class RunInterpretationJobTest {
         ConfirmedScheduleCreator schedules = (proposal, categoryId) -> UUID.randomUUID();
         ScheduleInterpretationService interpretation = new ScheduleInterpretationService(
                 aiGateway,
-                new InMemoryScheduleProposals(),
+                savedProposals,
                 (userId, source, confidence) -> new ProposalReview(false, true),
                 schedules,
                 userId -> ZoneId.of("Asia/Seoul"),
@@ -177,10 +208,10 @@ class RunInterpretationJobTest {
         return new RunInterpretationJob(
                 jobs,
                 queue,
-                objectKeys -> {
+                (userId, objectKeys) -> {
                     resolved.add(List.copyOf(objectKeys));
                     return objectKeys.stream()
-                            .map(key -> URI.create("https://signed.example/" + key))
+                            .map(key -> new InterpretationImage(ASSET_ID, URI.create("https://signed.example/" + key)))
                             .toList();
                 },
                 interpretation,

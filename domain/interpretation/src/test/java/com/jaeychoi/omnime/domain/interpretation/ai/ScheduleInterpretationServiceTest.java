@@ -48,6 +48,10 @@ class ScheduleInterpretationServiceTest {
 
     private static final String MODEL = "openai/gpt-4.1-mini";
 
+    /** 앱이 올린 사진 한 장. 모델에게는 주소가, 제안에는 자산 id가 실린다. */
+    private static final InterpretationImage IMAGE =
+            new InterpretationImage(UUID.randomUUID(), URI.create("https://signed.example/a.png"));
+
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final List<ScheduleProposal> created = new ArrayList<>();
     private final List<UUID> createdCategoryIds = new ArrayList<>();
@@ -330,7 +334,7 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(URI.create("https://x/a.png")));
+        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(IMAGE));
 
         assertThat(results)
                 .extracting(proposal -> proposal.proposedSchedule().title())
@@ -363,7 +367,7 @@ class ScheduleInterpretationServiceTest {
         }
         ScheduleInterpretationService service = service(gatewayReturning(events), alwaysConfirm(), SEOUL);
 
-        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(URI.create("https://x/a.png")));
+        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(IMAGE));
 
         assertThat(results).hasSize(MAX_EVENTS);
         assertThat(results).extracting(ScheduleProposal::truncated).containsOnly(true);
@@ -382,8 +386,8 @@ class ScheduleInterpretationServiceTest {
             return gateway.generate(request);
         };
 
-        List<ScheduleProposal> results = service(capturing, alwaysConfirm(), SEOUL, 2)
-                .interpret(USER_ID, null, List.of(URI.create("https://x/a.png")));
+        List<ScheduleProposal> results =
+                service(capturing, alwaysConfirm(), SEOUL, 2).interpret(USER_ID, null, List.of(IMAGE));
 
         assertThat(results).hasSize(2);
         assertThat(results).extracting(ScheduleProposal::truncated).containsOnly(true);
@@ -404,7 +408,7 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(URI.create("https://x/a.png")));
+        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(IMAGE));
 
         assertThat(results).singleElement().satisfies(proposal -> assertThat(proposal.truncated())
                 .isTrue());
@@ -423,7 +427,7 @@ class ScheduleInterpretationServiceTest {
                 automaticPolicy(),
                 SEOUL);
 
-        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(URI.create("https://x/a.png")));
+        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(IMAGE));
 
         assertThat(results)
                 .extracting(ScheduleProposal::status)
@@ -448,7 +452,7 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(URI.create("https://x/a.png")));
+        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(IMAGE));
 
         assertThat(results)
                 .extracting(proposal -> proposal.proposedSchedule().title())
@@ -504,8 +508,7 @@ class ScheduleInterpretationServiceTest {
 
     @Test
     void interpretsAnImageOnlyRequest() {
-        ScheduleProposal proposal =
-                only(automaticMode(0.4).interpret(USER_ID, null, List.of(URI.create("https://example.com/a.png"))));
+        ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, null, List.of(IMAGE)));
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
         assertThat(proposal.originalMessage()).isNull();
@@ -565,7 +568,7 @@ class ScheduleInterpretationServiceTest {
         List<InterpretationSource> seen = new ArrayList<>();
 
         recordingSourceInto(seen).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of());
-        recordingSourceInto(seen).interpret(USER_ID, null, List.of(URI.create("https://example.com/a.png")));
+        recordingSourceInto(seen).interpret(USER_ID, null, List.of(IMAGE));
 
         assertThat(seen)
                 .as("출처를 넘기지 않은 호출은 예전처럼 모달리티로 판정한다")

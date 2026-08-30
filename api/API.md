@@ -1176,6 +1176,9 @@ OAuth 콜백 처리
       "startAt": "...",
       "title": "..."
     },
+    "sourceAssets": [
+      "..."
+    ],
     "status": "PENDING | ACCEPTED | REJECTED",
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL | NEEDS_REVIEW"
@@ -1214,8 +1217,18 @@ OAuth 콜백 처리
     "integer(int32)"
   ],
   "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
   "sourceChannelName": "string",
   "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
   "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
@@ -1240,8 +1253,18 @@ OAuth 콜백 처리
     "integer(int32)"
   ],
   "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
   "sourceChannelName": "string",
   "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
   "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
@@ -1266,8 +1289,18 @@ OAuth 콜백 처리
     "integer(int32)"
   ],
   "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
   "sourceChannelName": "string",
   "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
   "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
@@ -1361,8 +1394,18 @@ OAuth 콜백 처리
     "integer(int32)"
   ],
   "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
   "sourceChannelName": "string",
   "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
   "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
@@ -1498,8 +1541,18 @@ OAuth 콜백 처리
     "integer(int32)"
   ],
   "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
   "sourceChannelName": "string",
   "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
   "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
@@ -1524,8 +1577,18 @@ OAuth 콜백 처리
     "integer(int32)"
   ],
   "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
   "sourceChannelName": "string",
   "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
   "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
@@ -1579,8 +1642,18 @@ OAuth 콜백 처리
     "integer(int32)"
   ],
   "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
   "sourceChannelName": "string",
   "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
   "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
@@ -1605,8 +1678,18 @@ OAuth 콜백 처리
     "integer(int32)"
   ],
   "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
   "sourceChannelName": "string",
   "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
   "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",

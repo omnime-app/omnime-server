@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,6 +32,11 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.domain.asset.Asset;
+import com.jaeychoi.omnime.domain.asset.AssetRepository;
+import com.jaeychoi.omnime.domain.asset.AssetStatus;
+import com.jaeychoi.omnime.domain.asset.AssetType;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
@@ -65,6 +71,7 @@ class ScheduleProposalControllerTest {
 
     private final FakeProposals proposals = new FakeProposals();
     private final FakeSchedules schedules = new FakeSchedules();
+    private final FakeAssets assets = new FakeAssets();
 
     /**
      * 내 카테고리 하나만 통과시킨다. 없는 것과 남의 것을 어떻게 가려내는지는 실제 구현과
@@ -99,7 +106,8 @@ class ScheduleProposalControllerTest {
             new ListScheduleProposals(proposals),
             new AcceptScheduleProposal(proposals, categories, confirmedSchedules),
             new RejectScheduleProposal(proposals),
-            new GetSchedule(schedules));
+            new GetSchedule(schedules),
+            new InterpretationProvenanceLookup(proposals, assets));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID))
@@ -179,6 +187,7 @@ class ScheduleProposalControllerTest {
                 0.8,
                 true,
                 "오늘부터 오후 4시 스터디 매주",
+                List.of(),
                 draft,
                 InterpretationTrace.unknown()));
 
@@ -187,6 +196,94 @@ class ScheduleProposalControllerTest {
                 .andExpect(jsonPath("$[0].proposedSchedule.recurrence").value("WEEKLY"))
                 .andExpect(jsonPath("$[0].groupId").value(groupId.toString()))
                 .andExpect(jsonPath("$[0].truncated").value(true));
+    }
+
+    /**
+     * 사진에서 만든 제안은 무엇을 보고 만들었는지를 함께 내려보내야 한다. 앱은 이 값으로 "원본 보기"를
+     * 그리고, 실제 이미지는 자산 id로 따로 받아 간다.
+     */
+    @Test
+    void showsWhichImagesTheProposalWasMadeFrom() throws Exception {
+        Asset first = assets.save(image());
+        Asset second = assets.save(image());
+        proposals.save(fromImages(List.of(second.id(), first.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].sourceAssets.length()").value(2))
+                .andExpect(jsonPath("$[0].sourceAssets[0].id").value(second.id().toString()))
+                .andExpect(jsonPath("$[0].sourceAssets[0].mimeType").value("image/jpeg"))
+                .andExpect(jsonPath("$[0].sourceAssets[0].sizeBytes").value(2048))
+                .andExpect(jsonPath("$[0].sourceAssets[0].type").value("IMAGE"))
+                .andExpect(jsonPath("$[0].sourceAssets[1].id").value(first.id().toString()))
+                .andExpect(jsonPath("$[0].sourceAssets[0].url").doesNotExist());
+    }
+
+    /** 텍스트만으로 만든 제안이다. 근거 목록은 비어 있을 뿐 응답 모양은 같다. */
+    @Test
+    void leavesTheSourceAssetsEmptyForATextOnlyProposal() throws Exception {
+        proposals.save(pending());
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].sourceAssets").isArray())
+                .andExpect(jsonPath("$[0].sourceAssets.length()").value(0))
+                .andExpect(jsonPath("$[0].originalMessage").value("내일 3시에 강남에서 미팅"));
+    }
+
+    /**
+     * 업로드에서 시작한 근거가 수락 뒤에도 이어져야 한다. 여기서 끊기면 확정된 일정에서 원본 사진으로
+     * 돌아갈 방법이 없어진다 — 이 기능이 존재하는 이유가 그것이다.
+     */
+    @Test
+    void carriesTheSourceThroughTheAcceptIntoTheConfirmedSchedule() throws Exception {
+        Asset asset = assets.save(image());
+        ScheduleProposal proposal = proposals.save(fromImages(List.of(asset.id())));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sourceMessage").value("시간표 사진"))
+                .andExpect(jsonPath("$.sourceAssets.length()").value(1))
+                .andExpect(jsonPath("$.sourceAssets[0].id").value(asset.id().toString()));
+    }
+
+    /** 남의 자산 id가 링크에 남아 있어도 그 메타데이터가 새어 나가지 않는다. */
+    @Test
+    void doesNotShowAnAssetThatBelongsToSomeoneElse() throws Exception {
+        Asset strangers = assets.save(new Asset(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                AssetType.IMAGE,
+                "stranger/a.jpg",
+                "image/jpeg",
+                2048,
+                AssetStatus.UPLOADED));
+        proposals.save(fromImages(List.of(strangers.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].sourceAssets.length()").value(0));
+    }
+
+    private static Asset image() {
+        UUID id = UUID.randomUUID();
+        return new Asset(
+                id, USER_ID, AssetType.IMAGE, USER_ID + "/" + id + ".jpg", "image/jpeg", 2048, AssetStatus.UPLOADED);
+    }
+
+    private static ScheduleProposal fromImages(List<UUID> assetIds) {
+        ScheduleDraft draft =
+                new ScheduleDraft("국어", START_AT, START_AT.plusHours(1), false, null, null, null, null, null);
+        return ScheduleProposal.pending(
+                USER_ID,
+                null,
+                ProposalType.CREATE,
+                0.9,
+                false,
+                "시간표 사진",
+                assetIds,
+                draft,
+                InterpretationTrace.unknown());
     }
 
     private static ScheduleProposal pending() {
@@ -199,6 +296,7 @@ class ScheduleProposalControllerTest {
                 0.92,
                 false,
                 "내일 3시에 강남에서 미팅",
+                List.of(),
                 draft,
                 InterpretationTrace.unknown());
     }
@@ -248,6 +346,36 @@ class ScheduleProposalControllerTest {
                             .filter(proposal -> proposal.userId().equals(userId) && proposal.status() == status)
                             .sorted(Comparator.comparing(ScheduleProposal::id).reversed())
                             .toList();
+        }
+    }
+
+    private static final class FakeAssets implements AssetRepository {
+
+        private final Map<UUID, Asset> stored = new LinkedHashMap<>();
+
+        @Override
+        public Asset save(Asset asset) {
+            stored.put(asset.id(), asset);
+            return asset;
+        }
+
+        @Override
+        public Optional<Asset> findByIdAndUserId(UUID id, UUID userId) {
+            return Optional.ofNullable(stored.get(id))
+                    .filter(asset -> asset.ownerId().equals(userId));
+        }
+
+        @Override
+        public Optional<Asset> findByObjectKeyAndUserId(String objectKey, UUID userId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<Asset> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
+            return ids.stream()
+                    .map(id -> findByIdAndUserId(id, userId))
+                    .flatMap(Optional::stream)
+                    .toList();
         }
     }
 

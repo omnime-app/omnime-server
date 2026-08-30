@@ -47,7 +47,7 @@ public class RunInterpretationJob {
 
         try {
             List<ScheduleProposal> created = interpretation.interpret(
-                    job.userId(), job.inputText(), images.resolve(job.inputObjectKeys()), job.source());
+                    job.userId(), job.inputText(), images.resolve(job.userId(), job.inputObjectKeys()), job.source());
             // 잡은 결과 하나만 가리킬 수 있다(interpretation_id는 컬럼 하나다). 나머지는 제안마다 나가는
             // 사건과 인박스 목록으로 닿는다 — 같은 입력에서 나온 것들은 묶음 id를 공유한다.
             UUID first = created.getFirst().id();
