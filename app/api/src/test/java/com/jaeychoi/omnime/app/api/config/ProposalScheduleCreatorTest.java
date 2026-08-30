@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
+import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
@@ -77,7 +78,15 @@ class ProposalScheduleCreatorTest {
     private static ScheduleProposal proposal(DraftRecurrence recurrence, OffsetDateTime recurrenceEndAt) {
         ScheduleDraft draft = new ScheduleDraft(
                 "회의", START_AT, START_AT.plusHours(1), false, "강남", null, null, recurrence, recurrenceEndAt);
-        return ScheduleProposal.pending(USER_ID, ProposalType.CREATE, 0.92, "prompt-v0", "매주 화요일 회의", draft)
+        return ScheduleProposal.pending(
+                        USER_ID,
+                        null,
+                        ProposalType.CREATE,
+                        0.92,
+                        false,
+                        "매주 화요일 회의",
+                        draft,
+                        InterpretationTrace.unknown())
                 .accepted();
     }
 

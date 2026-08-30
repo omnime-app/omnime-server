@@ -14,17 +14,26 @@ import java.util.Locale;
  * <p>오프셋을 함께 못 박는 이유도 같다. 지시문이 "ISO-8601"까지만 말하면 모델이 {@code Z}로 내려주고,
  * 그러면 Asia/Seoul의 09:00이 사용자에게는 전날 일정으로 보인다.
  *
+ * <p><b>반복·기간·별개 일정을 가르는 것도 여기서 한다.</b> 예전 지시문은 {@code startAt}이 반복
+ * 일정에서 무엇을 뜻하는지 말하지 않은 채 바로 옆에 "날짜를 지어내지 말라"를 두었다. "오늘부터 오후
+ * 4시 스터디 매주"에 모델이 {@code startAt}을 비워 돌려줬고, 제목·시작 시각이 없는 결과는 제안이 되지
+ * 못해 {@code NO_SCHEDULE}로 끝났다. 비워 두는 것이 지시를 지키는 것처럼 보였던 셈이다. 배열을
+ * 돌려주게 되면서 같은 모호함이 "회차마다 한 건"으로 번질 수 있어 명시적으로 금지한다.
+ *
  * <p>지시문은 영어로 쓴다. 같은 내용을 한국어로 쓰면 토큰이 대략 두 배가 되고 얻는 것이 없다 —
  * 사용자 <b>입력</b>이 한국어인 것과는 별개 문제다.
  */
-record SchedulePrompt(ZonedDateTime now) {
+record SchedulePrompt(ZonedDateTime now, int maxEvents) {
 
     /**
      * 저장된 제안이 어느 지시문에서 나왔는지 남기는 이름. 규칙은 {@code <이름>-<본문을 마지막으로 고친
      * 날짜>}다. 순번을 쓰지 않는 이유는 마이그레이션 파일명과 같다 — 여러 브랜치가 같은 번호를 집는다.
      * <b>아래 본문을 고치면 이 날짜도 함께 올린다.</b>
+     *
+     * <p>이번에는 앞 버전과 같은 날에 고쳐서 날짜만으로는 갈리지 않는다. 그럴 때는 이름 쪽을 옮긴다 —
+     * 저장된 제안이 어느 본문에서 나왔는지가 갈리지 않으면 이 값이 있을 이유가 없다.
      */
-    static final String VERSION = "schedule-extraction-2026-08-31";
+    static final String VERSION = "schedule-multi-extraction-2026-08-31";
 
     /** {@code 2026-08-31T06:45+09:00 Mon}. 요일까지 주면 "다음 주 화요일"을 세는 기준이 분명해진다. */
     private static final DateTimeFormatter REFERENCE_INSTANT =
@@ -33,18 +42,32 @@ record SchedulePrompt(ZonedDateTime now) {
     /**
      * 필드 목록을 산문이 아니라 JSON 뼈대로 적는다. 같은 계약을 문장으로 풀어 쓰면 토큰만 늘고 모델이
      * 지키는 정도는 나아지지 않는다.
+     *
+     * <p><b>모르는 필드는 null이 아니라 빼게 한다.</b> {@code max_tokens}는 512 그대로인데 한 건이
+     * 아니라 여러 건이 오게 됐다. 한 건은 null을 빼면 70~85 출력 토큰이라 다섯 건이 여유 있게 들어간다 —
+     * 그 여유가 나오는 자리가 바로 여기다. {@code "description":null}을 다섯 번 적으면 그만큼 사라진다.
      */
     String text() {
         return """
-                Extract one calendar event from the input.
+                Extract every calendar event in the input.
                 Now: %s. Zone: %s.
                 Resolve relative dates against Now. Emit times with that offset.
                 JSON only:
-                {"title":str,"startAt":iso|null,"endAt":iso|null,"allDay":bool,
-                "location":str|null,"description":str|null,
-                "recurrence":"NONE|DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceEndAt":iso|null,
-                "confidence":0..1}
-                Unknown -> null. Never guess a date."""
-                .formatted(REFERENCE_INSTANT.format(now), now.getZone().getId());
+                {"events":[{"title":str,"startAt":iso,"endAt":iso,"allDay":bool,
+                "location":str,"description":str,
+                "recurrence":"NONE|DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceEndAt":iso,
+                "confidence":0..1}],"truncated":bool}
+                Omit a field you do not know; never emit null. title, startAt, confidence are required.
+                Rate confidence per event, not for the input as a whole.
+                Repeating ("every Tuesday") -> ONE event: set recurrence, and startAt is the FIRST occurrence.
+                Never expand a repeat into one entry per occurrence.
+                recurrence has no weekday list: "every Mon and Wed" is TWO WEEKLY events, one per weekday.
+                Spanning ("Sep 5-6 workshop") -> ONE event whose startAt and endAt cross days.
+                An event never both repeats and spans days; pick the one the input means.
+                Separate entries are for genuinely different events.
+                At most %d events; set "truncated":true if the input has more.
+                Never guess a date. Drop an event whose start you cannot resolve.
+                No event at all -> {"events":[]}."""
+                .formatted(REFERENCE_INSTANT.format(now), now.getZone().getId(), maxEvents);
     }
 }

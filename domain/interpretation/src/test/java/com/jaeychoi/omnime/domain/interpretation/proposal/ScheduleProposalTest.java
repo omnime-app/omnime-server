@@ -13,6 +13,9 @@ class ScheduleProposalTest {
     private static final UUID USER_ID = UUID.randomUUID();
     private static final OffsetDateTime START_AT = OffsetDateTime.parse("2026-09-01T09:00:00Z");
 
+    private static final InterpretationTrace TRACE =
+            new InterpretationTrace("prompt-v0", "openai/gpt-4.1-mini", "{\"title\":\"회의\"}");
+
     @Test
     void rejectsAProposalWithoutATitle() {
         assertThatThrownBy(() -> pendingWith(null, START_AT)).isInstanceOf(NoScheduleFoundException.class);
@@ -26,6 +29,6 @@ class ScheduleProposalTest {
 
     private static ScheduleProposal pendingWith(String title, OffsetDateTime startAt) {
         ScheduleDraft draft = new ScheduleDraft(title, startAt, null, false, null, null, null, null, null);
-        return ScheduleProposal.pending(USER_ID, ProposalType.CREATE, 0.9, "prompt-v0", "원문", draft);
+        return ScheduleProposal.pending(USER_ID, null, ProposalType.CREATE, 0.9, false, "원문", draft, TRACE);
     }
 }

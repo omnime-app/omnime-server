@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.infrastructure.ai;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
+import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,7 @@ final class FallbackAiGateway implements AiGateway {
      * <p>사유는 반드시 남긴다. 조용히 넘기면 주 제공자가 계속 죽어 있어도 아무도 모른다.
      */
     @Override
-    public String generate(AiRequest request) {
+    public AiResponse generate(AiRequest request) {
         try {
             return primary.generate(request);
         } catch (RuntimeException primaryFailure) {

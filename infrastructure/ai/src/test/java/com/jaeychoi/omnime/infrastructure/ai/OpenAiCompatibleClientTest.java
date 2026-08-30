@@ -97,8 +97,39 @@ class OpenAiCompatibleClientTest {
         OpenAiCompatibleClient client = client(null);
         expectPayload().andRespond(withSuccess(completion("{\"title\":\"미팅\"}"), MediaType.APPLICATION_JSON));
 
-        assertThat(client.generate(new AiRequest("system", "내일 3시 미팅", List.of())))
+        assertThat(client.generate(new AiRequest("system", "내일 3시 미팅", List.of()))
+                        .content())
                 .isEqualTo("{\"title\":\"미팅\"}");
+    }
+
+    /**
+     * 잘못 읽힌 해석을 나중에 볼 때 어느 모델의 답인지 알아야 한다. 라우팅 때문에 설정에 적어 둔
+     * 별칭과 실제로 답한 모델이 다를 수 있으므로 응답이 말한 이름을 쓴다.
+     */
+    @Test
+    void reportsTheModelThatActuallyAnswered() {
+        OpenAiCompatibleClient client = client(null);
+        expectPayload()
+                .andRespond(withSuccess(
+                        """
+                        {"model":"openai/gpt-4.1-mini-2025-04-14","choices":[{"message":{"content":"{}"}}]}
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        assertThat(client.generate(new AiRequest("system", "내일 3시 미팅", List.of()))
+                        .model())
+                .isEqualTo("openai/gpt-4.1-mini-2025-04-14");
+    }
+
+    /** 제공자가 model을 빼고 주면 설정에 적힌 이름으로 돌아간다. 이름이 비어 버리는 것보다 낫다. */
+    @Test
+    void fallsBackToTheConfiguredModelNameWhenTheProviderOmitsIt() {
+        OpenAiCompatibleClient client = client(null);
+        expectPayload().andRespond(withSuccess(completion("{}"), MediaType.APPLICATION_JSON));
+
+        assertThat(client.generate(new AiRequest("system", "내일 3시 미팅", List.of()))
+                        .model())
+                .isEqualTo("openai/gpt-4.1-mini");
     }
 
     private ResponseActions expectPayload() {

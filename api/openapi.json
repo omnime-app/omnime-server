@@ -2627,6 +2627,14 @@
           "location" : {
             "type" : "string"
           },
+          "recurrence" : {
+            "type" : "string",
+            "enum" : [ "NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY" ]
+          },
+          "recurrenceEndAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
           "startAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -2636,7 +2644,7 @@
             "minLength" : 1
           }
         },
-        "required" : [ "startAt", "title" ]
+        "required" : [ "recurrence", "startAt", "title" ]
       },
       "RecordConsentsRequest" : {
         "type" : "object",
@@ -2743,6 +2751,10 @@
             "type" : "number",
             "format" : "double"
           },
+          "groupId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "id" : {
             "type" : "string",
             "format" : "uuid"
@@ -2756,6 +2768,9 @@
           "status" : {
             "type" : "string",
             "enum" : [ "PENDING", "ACCEPTED", "REJECTED" ]
+          },
+          "truncated" : {
+            "type" : "boolean"
           },
           "type" : {
             "type" : "string",

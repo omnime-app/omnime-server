@@ -14,6 +14,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
@@ -29,14 +30,19 @@ class RunInterpretationJobTest {
     private static final Instant NOW = Instant.parse("2026-08-31T00:00:00Z");
     private static final UUID USER_ID = UUID.randomUUID();
     private static final int MAX_ATTEMPTS = 3;
+    private static final int MAX_EVENTS = 5;
 
     private static final String SCHEDULE_JSON =
             """
-            {"title":"회의","startAt":"2026-09-01T15:00:00+09:00","allDay":false,"confidence":0.9}
+            {"events":[{"title":"회의","startAt":"2026-09-01T15:00:00+09:00","allDay":false,"confidence":0.9}]}
             """;
-    private static final String NOTHING_JSON =
+    private static final String TWO_SCHEDULES_JSON =
             """
-            {"title":null,"startAt":null,"confidence":0.1}
+            {"events":[{"title":"국어","startAt":"2026-09-01T09:00:00+09:00","confidence":0.9},
+                       {"title":"수학","startAt":"2026-09-01T10:00:00+09:00","confidence":0.9}]}
+            """;
+    private static final String NOTHING_JSON = """
+            {"events":[]}
             """;
 
     private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
@@ -58,6 +64,26 @@ class RunInterpretationJobTest {
                 .extracting(InterpretationEvent::type)
                 .containsExactly(
                         InterpretationEventType.INTERPRETATION_COMPLETED, InterpretationEventType.PROPOSAL_CREATED);
+    }
+
+    /**
+     * 한 입력에서 제안이 여럿 나오면 사건도 그만큼 나가야 한다 — 하나만 알리면 나머지는 앱에서 보이지
+     * 않는다. 잡이 가리키는 결과는 컬럼 하나라 첫 건이고, 나머지는 묶음 id로 함께 닿는다.
+     */
+    @Test
+    void publishesOneEventPerProposalWhenOneInputYieldsSeveral() {
+        InterpretationJob job = pendingJob("시간표 사진");
+
+        runner(TWO_SCHEDULES_JSON).run(job.id());
+
+        assertThat(jobs.findById(job.id()).orElseThrow().status()).isEqualTo(InterpretationJobStatus.DONE);
+        assertThat(published)
+                .extracting(InterpretationEvent::type)
+                .containsExactly(
+                        InterpretationEventType.INTERPRETATION_COMPLETED,
+                        InterpretationEventType.PROPOSAL_CREATED,
+                        InterpretationEventType.PROPOSAL_CREATED);
+        assertThat(published).extracting(InterpretationEvent::interpretationId).doesNotContainNull();
     }
 
     /** 큐가 같은 잡을 두 번 줘도, 워커가 여러 대여도 해석은 한 번만 일어나야 한다. */
@@ -129,7 +155,7 @@ class RunInterpretationJobTest {
     }
 
     private RunInterpretationJob runner(String aiResponse) {
-        return runner(request -> aiResponse);
+        return runner(request -> new AiResponse(aiResponse, "openai/gpt-4.1-mini"));
     }
 
     private RunInterpretationJob failingRunner() {
@@ -146,6 +172,7 @@ class RunInterpretationJobTest {
                 (userId, source, confidence) -> new ProposalReview(false, true),
                 schedules,
                 userId -> ZoneId.of("Asia/Seoul"),
+                MAX_EVENTS,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         return new RunInterpretationJob(
                 jobs,

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
+import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 
 class FallbackAiGatewayTest {
 
@@ -21,14 +22,15 @@ class FallbackAiGatewayTest {
         };
         AiGateway fallback = request -> {
             fallbackCalls.incrementAndGet();
-            return "fallback";
+            return new AiResponse("fallback", "fallback-model");
         };
 
         FallbackAiGateway gateway = new FallbackAiGateway(primary, fallback, true);
 
-        String result = gateway.generate(new AiRequest("system", "hello", List.of()));
+        AiResponse result = gateway.generate(new AiRequest("system", "hello", List.of()));
 
-        assertThat(result).isEqualTo("fallback");
+        assertThat(result.content()).isEqualTo("fallback");
+        assertThat(result.model()).isEqualTo("fallback-model");
         assertThat(fallbackCalls).hasValue(1);
     }
 
@@ -44,12 +46,12 @@ class FallbackAiGatewayTest {
         };
         AiGateway fallback = request -> {
             fallbackCalls.incrementAndGet();
-            return "fallback";
+            return new AiResponse("fallback", "fallback-model");
         };
 
         FallbackAiGateway gateway = new FallbackAiGateway(primary, fallback, true);
 
-        assertThat(gateway.generate(new AiRequest("system", "hello", List.of())))
+        assertThat(gateway.generate(new AiRequest("system", "hello", List.of())).content())
                 .isEqualTo("fallback");
         assertThat(fallbackCalls).hasValue(1);
     }
@@ -79,7 +81,7 @@ class FallbackAiGatewayTest {
         AiGateway primary = request -> {
             throw new IllegalStateException("primary down");
         };
-        AiGateway fallback = request -> "unused";
+        AiGateway fallback = request -> new AiResponse("unused", "unused-model");
 
         FallbackAiGateway gateway = new FallbackAiGateway(primary, fallback, false);
 

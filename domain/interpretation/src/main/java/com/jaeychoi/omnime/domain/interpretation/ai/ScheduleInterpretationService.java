@@ -2,25 +2,37 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 
 import java.net.URI;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
+import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.RequiredArgsConstructor;
 
 /**
- * 입력을 해석해 AI 제안 한 건으로 남긴다. 결과를 그때그때 버리지 않고 저장하므로 AI Inbox가 나중에
- * 다시 열어볼 수 있다.
+ * 입력을 해석해 AI 제안으로 남긴다. 결과를 그때그때 버리지 않고 저장하므로 AI Inbox가 나중에 다시
+ * 열어볼 수 있다.
+ *
+ * <p><b>한 입력에서 제안이 여러 건 나올 수 있다.</b> 시간표 사진 한 장이나 단톡 공지 한 줄에 일정이
+ * 다섯 개 들어 있으면 예전에는 한 건만 남고 넷은 아무 신호 없이 사라졌다. 같은 입력에서 나온 제안들은
+ * 묶음 id를 공유해 함께 보여줄 수 있다 — 한 건뿐이면 묶을 것이 없으므로 묶음 id는 비어 있다.
+ *
+ * <p><b>신뢰도는 제안마다 따로 매긴다.</b> 다섯 건 중 둘은 확실하고 셋은 흐릿할 수 있다. 자동화 판정을
+ * 해석 전체에 한 번만 걸면 흐릿한 셋이 확실한 둘에 묻어 확정되거나, 확실한 둘이 흐릿한 셋 때문에
+ * 붙잡힌다.
  *
  * <p>지시문은 요청마다 새로 만든다({@link SchedulePrompt}). 사용자의 시간대에서 본 "지금"이 들어가야
  * 상대 날짜가 풀리기 때문이다 — 상수 하나로 고정할 수 없다.
@@ -28,8 +40,12 @@ import lombok.RequiredArgsConstructor;
  * <p>자동 확정 여부는 사용자의 자동화 설정({@link ProposalReviewPolicy})이 정한다. 신뢰도가 사용자의
  * 최소 신뢰도에 못 미치면 자동 모드여도 확인 대상으로 남는다.
  *
- * <p>제목이나 시작 시각을 찾지 못한 결과는 제안이 되지 못하고 {@link NoScheduleFoundException}으로
- * 끝난다. 확인할 수 없는 반쪽짜리 제안을 인박스에 쌓지 않는다.
+ * <p>제목이나 시작 시각을 찾지 못한 결과는 제안이 되지 못한다. 여러 건 중 일부가 그러면 그것만
+ * 버리고, 하나도 남지 않으면 {@link NoScheduleFoundException}으로 끝난다. 확인할 수 없는 반쪽짜리
+ * 제안을 인박스에 쌓지 않는다.
+ *
+ * <p>모델이 실제로 돌려준 본문은 제안과 함께 저장한다({@link InterpretationTrace}). 이 경로에서 나온
+ * 오독은 재시도되지 않아서, 기록이 없으면 다시는 볼 수 없다.
  */
 @RequiredArgsConstructor
 public class ScheduleInterpretationService {
@@ -39,6 +55,16 @@ public class ScheduleInterpretationService {
     private final ProposalReviewPolicy reviewPolicy;
     private final ConfirmedScheduleCreator schedules;
     private final UserTimezoneResolver timezones;
+
+    /**
+     * 한 입력에서 뽑을 제안 수의 상한. 상수가 아니라 설정에서 오는 이유는 이 값이 나중에 무료/유료
+     * 경계가 되기 때문이다 — 배포 없이 움직일 수 있어야 한다.
+     *
+     * <p>TODO(BM): 상한과 모델, 이미지 해상도는 앞으로 사용자 요금제에 따라 달라진다. 지금은 셋 다
+     * 전역 설정값 하나이고, 요금제 자체가 아직 없으므로 여기서 등급을 구현하지 않는다.
+     */
+    private final int maxEvents;
+
     private final Clock clock;
     // ADJUST_DATES_TO_CONTEXT_TIME_ZONE이 기본으로 켜져 있어, 그냥 두면 모델이 +09:00으로 준 시각을
     // 매퍼의 기본 시간대(UTC)로 옮겨 Z로 만든다. 순간은 같지만 오프셋이 사라져서 서울 09:00이
@@ -48,7 +74,7 @@ public class ScheduleInterpretationService {
             .disable(DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE);
 
     /** 앱에서 곧바로 들어온 입력. 출처는 모달리티에서 유도한다. */
-    public ScheduleProposal interpret(UUID userId, String text, List<URI> imageUrls) {
+    public List<ScheduleProposal> interpret(UUID userId, String text, List<URI> imageUrls) {
         return interpret(userId, text, imageUrls, null);
     }
 
@@ -59,44 +85,89 @@ public class ScheduleInterpretationService {
      * <p>{@code source}가 {@code null}이면 직접 입력으로 보고 모달리티에서 유도한다 — 출처를 넘기지 않는
      * 호출부는 예전과 똑같이 동작한다. 모달리티 판정은 예나 지금이나 이미지 유무 하나다.
      */
-    public ScheduleProposal interpret(UUID userId, String text, List<URI> imageUrls, InterpretationSource source) {
+    public List<ScheduleProposal> interpret(
+            UUID userId, String text, List<URI> imageUrls, InterpretationSource source) {
         List<URI> images = imageUrls == null ? List.of() : imageUrls;
         if ((text == null || text.isBlank()) && images.isEmpty()) {
             throw new InterpretationInputRequiredException();
         }
 
-        SchedulePrompt prompt = new SchedulePrompt(clock.instant().atZone(timezones.timezoneOf(userId)));
-        InterpretedSchedule interpreted = parse(aiGateway.generate(new AiRequest(prompt.text(), text, images)));
+        SchedulePrompt prompt = new SchedulePrompt(clock.instant().atZone(timezones.timezoneOf(userId)), maxEvents);
+        AiResponse response = aiGateway.generate(new AiRequest(prompt.text(), text, images));
+        InterpretedSchedules interpreted = parse(response.content());
+        // 상한은 지시문으로도 걸지만 모델이 지킨다는 보장이 없다. 넘겨 온 것은 잘라 내고, 잘랐다는
+        // 사실은 모델이 스스로 신고한 것과 같은 신호로 합친다.
+        boolean truncated = interpreted.truncated() || interpreted.events().size() > maxEvents;
+        List<InterpretedSchedule> events = interpreted.events().stream()
+                .limit(maxEvents)
+                .filter(event -> event.toDraft().describesSchedule())
+                .toList();
+        if (events.isEmpty()) {
+            throw new NoScheduleFoundException();
+        }
+
         InterpretationInputKind inputKind =
                 images.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
         InterpretationSource origin = source != null ? source : InterpretationSource.direct(inputKind);
-        ProposalReview review = reviewPolicy.review(userId, origin, interpreted.confidence());
+        // 모델이 실제로 뭐라고 답했는지를 제안과 함께 남긴다. 없으면 잘못 읽힌 해석의 원인을 추론으로만
+        // 좁혀야 한다 — 실제로 그런 일이 있었다.
+        InterpretationTrace trace =
+                new InterpretationTrace(SchedulePrompt.VERSION, response.model(), response.content());
+        // 한 건뿐이면 묶을 것이 없다. 묶음 id를 비워 두면 예전부터 쌓여 있던 한 건짜리 행과 모양이 같다.
+        UUID groupId = events.size() > 1 ? UuidV7.generate() : null;
 
-        ScheduleProposal proposal = ScheduleProposal.pending(
-                userId,
-                review.belowMinimumConfidence() ? ProposalType.NEEDS_REVIEW : ProposalType.CREATE,
-                interpreted.confidence(),
-                SchedulePrompt.VERSION,
-                text,
-                interpreted.toDraft());
-
-        if (review.requiresConfirmation()) {
-            return proposals.save(proposal);
+        List<ScheduleProposal> created = new ArrayList<>();
+        for (InterpretedSchedule event : events) {
+            ProposalReview review = reviewPolicy.review(userId, origin, event.confidence());
+            ScheduleProposal proposal = ScheduleProposal.pending(
+                    userId,
+                    groupId,
+                    review.belowMinimumConfidence() ? ProposalType.NEEDS_REVIEW : ProposalType.CREATE,
+                    event.confidence(),
+                    truncated,
+                    text,
+                    event.toDraft(),
+                    trace);
+            if (review.requiresConfirmation()) {
+                created.add(proposals.save(proposal));
+                continue;
+            }
+            ScheduleProposal accepted = proposals.save(proposal.accepted());
+            // 자동 확정은 사용자가 카테고리를 고를 기회 없이 지나가므로 무카테고리로 만든다. 서버가
+            // 대신 골라주지 않는다 — 사용자는 나중에 일정을 고쳐 카테고리를 붙일 수 있다.
+            schedules.createFrom(accepted, null);
+            created.add(accepted);
         }
-
-        ScheduleProposal accepted = proposals.save(proposal.accepted());
-        // 자동 확정은 사용자가 카테고리를 고를 기회 없이 지나가므로 무카테고리로 만든다. 서버가
-        // 대신 골라주지 않는다 — 사용자는 나중에 일정을 고쳐 카테고리를 붙일 수 있다.
-        schedules.createFrom(accepted, null);
-        return accepted;
+        return List.copyOf(created);
     }
 
-    private InterpretedSchedule parse(String raw) {
+    private InterpretedSchedules parse(String raw) {
         try {
-            return objectMapper.readValue(stripCodeFence(raw), InterpretedSchedule.class);
+            JsonNode root = objectMapper.readTree(stripCodeFence(raw));
+            return new InterpretedSchedules(
+                    readEvents(root), root.path("truncated").asBoolean(false));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("AI returned an invalid schedule response", e);
         }
+    }
+
+    /**
+     * 지시문은 {@code events} 배열을 요구하지만, 그것을 무시하고 일정 하나를 통째로 돌려주는 모델이
+     * 있을 수 있다 — 응답 형식을 지원하지 않는 모델로 폴백할 수 있는 것과 같은 이유다. 그럴 때 해석
+     * 전체를 버리는 대신 한 건짜리 배열로 읽는다. 코드펜스를 벗기는 일과 같은 성격의 방어다.
+     */
+    private List<InterpretedSchedule> readEvents(JsonNode root) throws JsonProcessingException {
+        JsonNode events = root.get("events");
+        if (events == null || !events.isArray()) {
+            return root.hasNonNull("title")
+                    ? List.of(objectMapper.treeToValue(root, InterpretedSchedule.class))
+                    : List.of();
+        }
+        List<InterpretedSchedule> parsed = new ArrayList<>();
+        for (JsonNode event : events) {
+            parsed.add(objectMapper.treeToValue(event, InterpretedSchedule.class));
+        }
+        return parsed;
     }
 
     /**
