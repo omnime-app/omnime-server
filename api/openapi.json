@@ -34,14 +34,14 @@
     "description" : "고객 문의 접수",
     "name" : "Inquiry"
   }, {
-    "description" : "이미지·오디오 첨부 파일 업로드",
-    "name" : "Asset"
-  }, {
     "description" : "텍스트·이미지에서 일정 초안을 추출하는 AI 해석",
     "name" : "Interpretation"
   }, {
     "description" : "연동한 메신저가 보내는 메시지 수신",
     "name" : "Integration Events"
+  }, {
+    "description" : "이미지 첨부 파일 업로드",
+    "name" : "Asset"
   }, {
     "description" : "AI 자동 처리 모드 설정 조회·변경",
     "name" : "AutomationSettings"
@@ -2641,7 +2641,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "IMAGE", "AUDIO", "DOCUMENT" ]
+            "enum" : [ "IMAGE", "DOCUMENT" ]
           }
         },
         "required" : [ "mimeType", "type" ]

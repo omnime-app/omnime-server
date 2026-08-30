@@ -11,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum AssetType {
     IMAGE(Set.of("image/jpeg", "image/png", "image/heic"), 10L * 1024 * 1024),
-    AUDIO(Set.of("audio/m4a", "audio/mpeg", "audio/wav"), 50L * 1024 * 1024),
     DOCUMENT(Set.of(), 0L);
 
     private final Set<String> allowedMimeTypes;
