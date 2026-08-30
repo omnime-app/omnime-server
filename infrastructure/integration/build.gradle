@@ -1,0 +1,28 @@
+plugins { id 'java-library' }
+
+// 잎 이름이 domain:integration과 겹친다. 좌표(group:name)와 산출물 이름을 갈라 두지 않으면
+// Gradle이 둘을 같은 모듈로 보고 하나를 다른 하나로 치환해 compileJava가 자기 자신을 의존하는
+// 순환이 되고, bootJar는 BOOT-INF/lib에 같은 이름의 jar 두 개를 넣으려다 실패한다.
+group = 'com.jaeychoi.infrastructure'
+
+base {
+    archivesName = 'infrastructure-integration'
+}
+
+dependencies {
+    implementation project(':domain:integration')
+    // domain:integration의 예외가 DomainException을 상속한다. domain:integration이 support:common을
+    // implementation으로 잡고 있어 새어 오지 않으므로 여기서 직접 잡는다.
+    implementation project(':support:common')
+
+    // RestClient / HttpHeaders / MediaType 와 @ConfigurationProperties 바인딩만 쓴다.
+    // 인증 쪽과 달리 spring-security 도 nimbus-jose 도 필요 없다.
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    // SlackInboundEventGateway 가 parse -> materialize 사이의 본문을 잠깐 들고 있는 데 쓴다.
+    implementation 'com.github.ben-manes.caffeine:caffeine'
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}

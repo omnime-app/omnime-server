@@ -30,6 +30,7 @@ include(
         'infrastructure:redis',
         'infrastructure:storage',
         'infrastructure:security',
+        'infrastructure:integration',
         'support:common',
         'support:test'
 )

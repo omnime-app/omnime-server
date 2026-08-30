@@ -2,7 +2,6 @@ plugins { id 'java-library' }
 
 dependencies {
     implementation project(':domain:user')
-    implementation project(':domain:integration')
     implementation project(':support:common')
 
     implementation 'org.springframework.boot:spring-boot-starter-security'

@@ -9,7 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.context.ActiveProfiles;
 
-import com.jaeychoi.omnime.infrastructure.security.IntegrationProperties;
+import com.jaeychoi.omnime.infrastructure.integration.IntegrationProperties;
 
 /**
  * 제공자 차이가 설정으로만 표현되므로, 그 설정이 실제로 바인딩되는지는 여기서만 알 수 있다. 단위

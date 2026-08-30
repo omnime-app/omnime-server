@@ -2,7 +2,7 @@
 paths:
   - "app/api/src/main/resources/config/application-integration.yml"
   - "domain/integration/**"
-  - "infrastructure/security/src/main/java/**/*Integration*.java"
+  - "infrastructure/integration/**"
   - "app/api/src/main/java/**/Integration*.java"
 ---
 
