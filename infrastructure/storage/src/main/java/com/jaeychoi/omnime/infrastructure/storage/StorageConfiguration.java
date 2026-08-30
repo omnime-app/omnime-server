@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.storage;
 
+import java.net.URI;
+
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,14 +17,23 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 @EnableConfigurationProperties(StorageProperties.class)
 public class StorageConfiguration {
 
-    /** 서명 계산에만 쓰인다 — 자격증명이 비어 있어도(더미) 생성 자체는 실패하지 않는다. */
+    /**
+     * 서명 계산에만 쓰인다 — 자격증명이 비어 있어도(더미) 생성 자체는 실패하지 않는다.
+     *
+     * <p>엔드포인트를 주면 S3 호환 저장소로 보낸다. 주소 방식은 SDK 기본값인 virtual-hosted를
+     * 그대로 쓴다 — R2 문서의 presigned 예제가 {@code https://<bucket>.<account>.r2.cloudflarestorage.com/<key>}
+     * 형태다. path-style을 강제하지 않는다.
+     */
     @Bean(destroyMethod = "close")
     S3Presigner s3Presigner(StorageProperties properties) {
-        return S3Presigner.builder()
+        S3Presigner.Builder builder = S3Presigner.builder()
                 .region(Region.of(properties.region()))
                 .credentialsProvider(StaticCredentialsProvider.create(
-                        AwsBasicCredentials.create(properties.accessKey(), properties.secretKey())))
-                .build();
+                        AwsBasicCredentials.create(properties.accessKey(), properties.secretKey())));
+        if (properties.endpoint() != null) {
+            builder.endpointOverride(URI.create(properties.endpoint()));
+        }
+        return builder.build();
     }
 
     @Bean

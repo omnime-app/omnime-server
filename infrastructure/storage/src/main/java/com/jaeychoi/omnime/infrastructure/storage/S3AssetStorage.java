@@ -45,8 +45,18 @@ final class S3AssetStorage implements AssetStorage {
         return new PresignedUpload(toUri(presigned), presigned.expiration());
     }
 
+    /**
+     * 업로드가 끝난 파일을 앱이 여는 주소.
+     *
+     * <p>S3 API 엔드포인트를 그대로 쓰면 안 된다 — 그쪽은 서명을 요구하므로 공개 주소가 아니다.
+     * 그래서 공개 도메인은 따로 설정으로 받는다(R2는 r2.dev 하위 도메인이나 연결한 커스텀 도메인).
+     * 설정이 없으면 AWS S3 형식으로 만든다.
+     */
     @Override
     public URI publicUrl(String objectKey) {
+        if (properties.publicBaseUrl() != null) {
+            return URI.create("%s/%s".formatted(properties.publicBaseUrl(), objectKey));
+        }
         return URI.create(
                 "https://%s.s3.%s.amazonaws.com/%s".formatted(properties.bucket(), properties.region(), objectKey));
     }
