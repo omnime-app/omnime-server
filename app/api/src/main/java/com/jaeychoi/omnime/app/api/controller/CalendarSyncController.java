@@ -34,10 +34,14 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>연동({@code /v1/integrations})과 경로를 나눈 이유는 다루는 것이 다르기 때문이다. 그쪽은 OAuth
  * 연결과 대화방이고 여기는 일정의 대응표다 — 애플 로컬 캘린더에는 연결이 아예 없다.
+ *
+ * <p>클래스가 붙드는 경로는 {@code /v1/calendar-sync}까지이고 리소스 이름은 메서드가 붙인다. 동기화가
+ * 다루는 것이 대응표 하나가 아니어서, 클래스 경로에 {@code /links}를 박아 두면 같은 관심사의 다음
+ * 리소스가 컨트롤러를 하나 더 만들어야만 들어온다.
  */
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/v1/calendar-sync/links")
+@RequestMapping("/v1/calendar-sync")
 public class CalendarSyncController implements CalendarSyncApiSpec {
 
     private final ListCalendarSyncLinks listCalendarSyncLinks;
@@ -45,7 +49,7 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
     private final DeleteCalendarSyncLinks deleteCalendarSyncLinks;
 
     @Override
-    @GetMapping
+    @GetMapping("/links")
     public List<CalendarSyncLinkResponse> links(
             @AuthenticationPrincipal Jwt accessToken, @RequestParam String providerKey) {
         return listCalendarSyncLinks.list(userIdOf(accessToken), providerKey).stream()
@@ -58,7 +62,7 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
      * 일어나므로 없다는 것이 지워졌다는 뜻이 아니다.
      */
     @Override
-    @PutMapping
+    @PutMapping("/links")
     public List<CalendarSyncLinkResponse> upsert(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CalendarSyncLinkUpsertRequest request) {
         return upsertCalendarSyncLinks.upsert(userIdOf(accessToken), request.providerKey(), request.toDrafts()).stream()
@@ -74,7 +78,7 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
      * 대신 URL 길이에 걸리므로 한 번에 보낼 수 있는 수가 올리기보다 적다.
      */
     @Override
-    @DeleteMapping
+    @DeleteMapping("/links")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt accessToken, @RequestParam List<UUID> ids) {
         deleteCalendarSyncLinks.delete(userIdOf(accessToken), ids);
         return ResponseEntity.noContent().build();
