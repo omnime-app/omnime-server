@@ -11,6 +11,7 @@ import com.jaeychoi.omnime.app.api.controller.IntegrationController.IntegrationC
 import com.jaeychoi.omnime.app.api.controller.IntegrationController.IntegrationProviderResponse;
 import com.jaeychoi.omnime.app.api.controller.IntegrationController.IntegrationRoomResponse;
 import com.jaeychoi.omnime.app.api.controller.IntegrationController.RoomSelectionRequest;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -24,9 +25,12 @@ public interface IntegrationApiSpec {
             description = "서버가 카탈로그를 소유한다. available이 false면 목록에는 보이되 아직 연결할 수 없다."
                     + " 클라이언트는 모르는 key를 준비 중으로 그린다."
                     + " requirementNotice는 고르기 전 목록 행에 붙는 한 줄 제약이고,"
-                    + " consentNotice는 고른 뒤 보여 주는 설명이다. 둘 다 비어 있을 수 있다.")
+                    + " consentNotice는 고른 뒤 보여 주는 설명이다. 둘 다 비어 있을 수 있다."
+                    + " kind를 주지 않으면 MESSENGER만 온다 — 캘린더가 카탈로그에 들어오기 전에 배포된 앱이"
+                    + " 파라미터 없이 이 목록을 연동하기 화면에 그리고 있어, 전부 돌려주면 캘린더 행이 거기 끼어든다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
-    List<IntegrationProviderResponse> providers();
+    @ApiResponse(responseCode = "400", description = "알 수 없는 kind")
+    List<IntegrationProviderResponse> providers(IntegrationProviderKind kind);
 
     @Operation(summary = "내 연동 목록", description = "상태는 조회 시점으로 계산한다. NEEDS_RECONSENT면 다시 연결해야 한다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")

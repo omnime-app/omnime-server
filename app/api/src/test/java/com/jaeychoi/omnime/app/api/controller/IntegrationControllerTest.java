@@ -51,6 +51,7 @@ import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConne
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.provider.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
@@ -129,6 +130,30 @@ class IntegrationControllerTest {
                 .andExpect(jsonPath("$[0].sortOrder").value(0))
                 .andExpect(jsonPath("$[1].key").value("slack"))
                 .andExpect(jsonPath("$[1].available").value(false));
+    }
+
+    /**
+     * <b>kind 없이 부르면 메신저만 온다.</b> 캘린더가 카탈로그에 들어오기 전에 배포된 앱이 파라미터
+     * 없이 이 목록을 받아 그대로 "연동하기" 화면에 그린다. 전부 돌려주면 이미 나가 있는 앱의 메신저
+     * 목록에 캘린더 행이 끼어들고, 누르는 순간 있지도 않은 OAuth 흐름으로 들어간다.
+     */
+    @Test
+    void listsOnlyMessengersWhenTheCallerDoesNotAskForAKind() throws Exception {
+        mockMvc.perform(get("/v1/integrations/providers"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[*].key").value(Matchers.contains("webex", "slack")))
+                .andExpect(jsonPath("$[*].kind").value(Matchers.everyItem(Matchers.is("MESSENGER"))));
+    }
+
+    /** 캘린더 제공자는 같은 카탈로그에 있고 kind로만 열린다. 테이블을 따로 두지 않는다. */
+    @Test
+    void listsCalendarProvidersOnlyWhenAskedForThatKind() throws Exception {
+        mockMvc.perform(get("/v1/integrations/providers").param("kind", "CALENDAR"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].key").value("apple_local"))
+                .andExpect(jsonPath("$[0].kind").value("CALENDAR"));
     }
 
     /**
@@ -457,15 +482,32 @@ class IntegrationControllerTest {
         private final Map<String, IntegrationProvider> byKey = new LinkedHashMap<>();
 
         private FakeProviders() {
-            byKey.put("webex", new IntegrationProvider("webex", "Webex", null, true, null, null, 0));
+            byKey.put(
+                    "webex",
+                    new IntegrationProvider(
+                            "webex", IntegrationProviderKind.MESSENGER, "Webex", null, true, null, null, 0));
             byKey.put(
                     "slack",
-                    new IntegrationProvider("slack", "Slack", null, false, "워크스페이스에 앱이 설치돼요.", "관리자 승인 필요할 수 있음", 1));
+                    new IntegrationProvider(
+                            "slack",
+                            IntegrationProviderKind.MESSENGER,
+                            "Slack",
+                            null,
+                            false,
+                            "워크스페이스에 앱이 설치돼요.",
+                            "관리자 승인 필요할 수 있음",
+                            1));
+            byKey.put(
+                    "apple_local",
+                    new IntegrationProvider(
+                            "apple_local", IntegrationProviderKind.CALENDAR, "Apple 캘린더", null, true, null, null, 10));
         }
 
         @Override
-        public List<IntegrationProvider> findAll() {
-            return List.copyOf(byKey.values());
+        public List<IntegrationProvider> findAllByKind(IntegrationProviderKind kind) {
+            return byKey.values().stream()
+                    .filter(provider -> provider.kind() == kind)
+                    .toList();
         }
 
         @Override

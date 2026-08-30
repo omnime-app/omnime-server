@@ -24,6 +24,7 @@ import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionReposit
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
@@ -60,10 +61,18 @@ public final class IntegrationFixture {
         private final Map<String, IntegrationProvider> byKey = new LinkedHashMap<>();
 
         public InMemoryProviders() {
-            add(new IntegrationProvider(WEBEX, "Webex", null, true, null, null, 0));
+            add(new IntegrationProvider(WEBEX, IntegrationProviderKind.MESSENGER, "Webex", null, true, null, null, 0));
             add(new IntegrationProvider(
-                    "slack", "Slack", URI.create("https://example.com/slack.png"), false, null, null, 1));
-            add(new IntegrationProvider(DISCORD, "Discord", null, true, null, null, 2));
+                    "slack",
+                    IntegrationProviderKind.MESSENGER,
+                    "Slack",
+                    URI.create("https://example.com/slack.png"),
+                    false,
+                    null,
+                    null,
+                    1));
+            add(new IntegrationProvider(
+                    DISCORD, IntegrationProviderKind.MESSENGER, "Discord", null, true, null, null, 2));
         }
 
         void add(IntegrationProvider provider) {
@@ -71,8 +80,10 @@ public final class IntegrationFixture {
         }
 
         @Override
-        public List<IntegrationProvider> findAll() {
-            return List.copyOf(byKey.values());
+        public List<IntegrationProvider> findAllByKind(IntegrationProviderKind kind) {
+            return byKey.values().stream()
+                    .filter(provider -> provider.kind() == kind)
+                    .toList();
         }
 
         @Override

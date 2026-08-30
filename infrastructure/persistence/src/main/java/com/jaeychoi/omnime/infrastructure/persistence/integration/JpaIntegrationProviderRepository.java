@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 
 import lombok.AccessLevel;
@@ -15,8 +16,8 @@ final class JpaIntegrationProviderRepository implements IntegrationProviderRepos
     private final IntegrationProviderJpaRepository providers;
 
     @Override
-    public List<IntegrationProvider> findAll() {
-        return providers.findAllByOrderBySortOrderAsc().stream()
+    public List<IntegrationProvider> findAllByKind(IntegrationProviderKind kind) {
+        return providers.findAllByKindOrderBySortOrderAsc(kind).stream()
                 .map(IntegrationProviderEntity::toDomain)
                 .toList();
     }

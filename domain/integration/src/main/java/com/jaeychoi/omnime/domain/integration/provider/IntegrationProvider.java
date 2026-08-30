@@ -17,12 +17,16 @@ import java.net.URI;
  * {@code consentNotice}와 쓰이는 시점이 달라 따로 둔다 — 동의 안내는 제공자를 고른 뒤에 보여 주는
  * 설명이고, 이쪽은 고르기 전에 보여 주는 제약이다. 없으면 목록 단계에서 알릴 제약이 없다는 뜻이다.
  *
+ * <p>{@code kind}는 이 제공자가 어떤 종류인지다. 메신저와 캘린더는 앱에서 서로 다른 화면에 뜨므로
+ * 목록을 그 축으로 나눠 준다. 종류가 늘어도 행을 더하는 것으로 끝난다.
+ *
  * <p>{@code supportsMultiple}은 한 사용자가 이 제공자의 계정을 여럿 붙일 수 있는지다. Slack 토큰은
  * 워크스페이스 하나에만 통해서 여러 워크스페이스를 쓰는 사용자는 여러 번 연동해야 한다. 이 판단을
  * 앱에 하드코딩하면 제공자가 늘 때마다 앱을 다시 내야 하므로 카탈로그가 들고 있는다.
  */
 public record IntegrationProvider(
         String key,
+        IntegrationProviderKind kind,
         String displayName,
         URI logoUrl,
         boolean available,

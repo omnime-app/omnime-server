@@ -31,6 +31,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
@@ -99,13 +100,28 @@ class IntegrationPersistenceTest {
      */
     @Test
     void seedsEveryCatalogProviderAsAvailable() {
-        List<IntegrationProvider> catalog = providers.findAll();
+        List<IntegrationProvider> catalog = providers.findAllByKind(IntegrationProviderKind.MESSENGER);
 
         assertThat(catalog).extracting(IntegrationProvider::key).containsExactly("webex", "slack", "discord");
         assertThat(catalog)
                 .as("V33 이후 카탈로그에 준비 중으로 남은 제공자는 없다")
                 .extracting(IntegrationProvider::available)
                 .containsOnly(true);
+    }
+
+    /**
+     * 캘린더 제공자는 같은 카탈로그에 kind로만 갈라져 들어간다. 메신저 목록에 섞이면 이미 배포된 앱의
+     * 연동하기 화면에 캘린더 행이 뜬다 — 마이그레이션이 기존 세 행을 MESSENGER로 두는 것이 그것을
+     * 막는다.
+     */
+    @Test
+    void keepsCalendarProvidersOutOfTheMessengerCatalog() {
+        assertThat(providers.findAllByKind(IntegrationProviderKind.CALENDAR))
+                .extracting(IntegrationProvider::key, IntegrationProvider::available)
+                .containsExactly(tuple("apple_local", true));
+        assertThat(providers.findAllByKind(IntegrationProviderKind.MESSENGER))
+                .extracting(IntegrationProvider::key)
+                .doesNotContain("apple_local");
     }
 
     /**
@@ -118,7 +134,7 @@ class IntegrationPersistenceTest {
      */
     @Test
     void seedsAShortRequirementNoticeOnlyForProvidersThatHaveOne() {
-        List<IntegrationProvider> catalog = providers.findAll();
+        List<IntegrationProvider> catalog = providers.findAllByKind(IntegrationProviderKind.MESSENGER);
 
         assertThat(catalog)
                 .extracting(IntegrationProvider::key, IntegrationProvider::requirementNotice)

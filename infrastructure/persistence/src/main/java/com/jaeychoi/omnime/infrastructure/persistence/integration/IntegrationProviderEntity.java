@@ -4,10 +4,13 @@ import java.net.URI;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 
 @Entity
 @Table(name = "integration_providers")
@@ -16,6 +19,10 @@ class IntegrationProviderEntity {
     @Id
     @Column(name = "provider_key")
     private String providerKey;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private IntegrationProviderKind kind;
 
     @Column(name = "display_name", nullable = false)
     private String displayName;
@@ -40,6 +47,7 @@ class IntegrationProviderEntity {
     IntegrationProvider toDomain() {
         return new IntegrationProvider(
                 providerKey,
+                kind,
                 displayName,
                 logoUrl == null ? null : URI.create(logoUrl),
                 available,
