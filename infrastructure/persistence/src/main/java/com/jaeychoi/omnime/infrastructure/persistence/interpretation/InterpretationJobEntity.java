@@ -1,0 +1,140 @@
+package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
+
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+
+/**
+ * 해석 대기열의 한 줄.
+ *
+ * <p>{@code input_object_keys}는 객체 키의 JSON 배열이다. 배열의 원소로 질의할 일이 없어 별도 테이블도
+ * JSONB도 쓰지 않는다 — 읽는 쪽은 언제나 잡 하나를 통째로 가져간다.
+ */
+@Entity
+@Table(name = "interpretation_jobs")
+class InterpretationJobEntity {
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final TypeReference<List<String>> OBJECT_KEY_LIST = new TypeReference<>() {};
+
+    @Id
+    private UUID id;
+
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
+
+    @Column(name = "input_source", nullable = false)
+    private String inputSource;
+
+    @Column(name = "input_text")
+    private String inputText;
+
+    @Column(name = "input_object_keys")
+    private String inputObjectKeys;
+
+    @Column(name = "source_message_id")
+    private UUID sourceMessageId;
+
+    @Column(nullable = false)
+    private String status;
+
+    @Column(nullable = false)
+    private int attempts;
+
+    @Column(name = "last_error")
+    private String lastError;
+
+    @Column(name = "interpretation_id")
+    private UUID interpretationId;
+
+    @Column(name = "created_at", nullable = false)
+    private OffsetDateTime createdAt;
+
+    @Column(name = "started_at")
+    private OffsetDateTime startedAt;
+
+    @Column(name = "finished_at")
+    private OffsetDateTime finishedAt;
+
+    protected InterpretationJobEntity() {}
+
+    private InterpretationJobEntity(InterpretationJob job) {
+        this.id = job.id();
+        this.userId = job.userId();
+        this.inputSource = job.inputSource();
+        this.inputText = job.inputText();
+        this.inputObjectKeys = writeObjectKeys(job.inputObjectKeys());
+        this.sourceMessageId = job.sourceMessageId();
+        this.status = job.status().name();
+        this.attempts = job.attempts();
+        this.lastError = job.lastError();
+        this.interpretationId = job.interpretationId();
+        this.createdAt = atUtc(job.createdAt());
+        this.startedAt = atUtc(job.startedAt());
+        this.finishedAt = atUtc(job.finishedAt());
+    }
+
+    static InterpretationJobEntity from(InterpretationJob job) {
+        return new InterpretationJobEntity(job);
+    }
+
+    InterpretationJob toDomain() {
+        return new InterpretationJob(
+                id,
+                userId,
+                inputSource,
+                inputText,
+                readObjectKeys(inputObjectKeys),
+                sourceMessageId,
+                InterpretationJobStatus.valueOf(status),
+                attempts,
+                lastError,
+                interpretationId,
+                toInstant(createdAt),
+                toInstant(startedAt),
+                toInstant(finishedAt));
+    }
+
+    private static String writeObjectKeys(List<String> objectKeys) {
+        if (objectKeys == null || objectKeys.isEmpty()) {
+            return null;
+        }
+        try {
+            return OBJECT_MAPPER.writeValueAsString(objectKeys);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Interpretation job object keys could not be serialized", e);
+        }
+    }
+
+    private static List<String> readObjectKeys(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return OBJECT_MAPPER.readValue(json, OBJECT_KEY_LIST);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Interpretation job object keys could not be read", e);
+        }
+    }
+
+    private static OffsetDateTime atUtc(Instant instant) {
+        return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
+    }
+
+    private static Instant toInstant(OffsetDateTime value) {
+        return value == null ? null : value.toInstant();
+    }
+}
