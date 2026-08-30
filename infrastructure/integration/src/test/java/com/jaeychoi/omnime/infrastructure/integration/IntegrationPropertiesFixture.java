@@ -64,7 +64,7 @@ public final class IntegrationPropertiesFixture {
     }
 
     /** 방 목록 주소는 비어 있다. 그것을 채운 형태가 필요한 테스트는 {@link #slackListingRoomsAt}를 쓴다. */
-    static IntegrationProperties.Provider slack() {
+    public static IntegrationProperties.Provider slack() {
         return slackListingRoomsAt(null);
     }
 
@@ -111,7 +111,7 @@ public final class IntegrationPropertiesFixture {
                 new IntegrationProperties.Dialect("code", null, null, null, "POST", null, "token"));
     }
 
-    static IntegrationProperties properties(String key, IntegrationProperties.Provider provider) {
+    public static IntegrationProperties properties(String key, IntegrationProperties.Provider provider) {
         return new IntegrationProperties(
                 null,
                 URI.create(PUBLIC_BASE_URL),

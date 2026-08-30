@@ -33,7 +33,7 @@ import lombok.extern.slf4j.Slf4j;
  * <p>본문도 채널 id도 로그에 남기지 않는다. 남기는 것은 몇 개가 들어오고 왜 버려졌는지의 종류뿐이다.
  */
 @Slf4j
-public final class SlackInboundEventGateway implements InboundEventGateway {
+final class SlackInboundEventGateway implements InboundEventGateway {
 
     static final String PROVIDER_KEY = "slack";
 
@@ -56,7 +56,7 @@ public final class SlackInboundEventGateway implements InboundEventGateway {
     private final Clock clock;
     private final Cache<String, String> texts;
 
-    public SlackInboundEventGateway(IntegrationProperties properties, ObjectMapper objectMapper, Clock clock) {
+    SlackInboundEventGateway(IntegrationProperties properties, ObjectMapper objectMapper, Clock clock) {
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.clock = clock;

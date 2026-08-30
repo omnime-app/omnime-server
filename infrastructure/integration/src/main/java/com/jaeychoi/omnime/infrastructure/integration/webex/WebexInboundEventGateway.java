@@ -54,8 +54,8 @@ import lombok.extern.slf4j.Slf4j;
  * GET /v1/messages/&#123;id&#125;}를 한 번 더 부른다.
  */
 @Slf4j
-@RequiredArgsConstructor(access = AccessLevel.PUBLIC)
-public final class WebexInboundEventGateway implements InboundEventGateway {
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+final class WebexInboundEventGateway implements InboundEventGateway {
 
     static final String PROVIDER_KEY = "webex";
 
