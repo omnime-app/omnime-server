@@ -100,6 +100,21 @@ class ListIntegrationRoomsTest {
         assertThat(connections.saved.get(connectionId).status()).isEqualTo(IntegrationConnectionStatus.CONNECTED);
     }
 
+    /**
+     * 제공자에게 토큰만 넘기면 인가가 계정이 아니라 그 계정이 고른 공간에 걸리는 제공자(Discord)에서
+     * 어느 공간의 방을 물어야 하는지 알 방법이 없다. 그 값은 연동 행에만 있으므로 연동을 통째로 넘긴다.
+     */
+    @Test
+    void handsTheProviderTheConnectionWhoseRoomsWereAskedFor() {
+        UUID connectionId = connect();
+
+        list.list(USER_ID, connectionId);
+
+        assertThat(roomLookup.asked.id()).isEqualTo(connectionId);
+        assertThat(roomLookup.asked.externalAccountId()).isEqualTo(identity().subject());
+        assertThat(roomLookup.asked.accessToken()).isEqualTo("access-1");
+    }
+
     @Test
     void refusesAnotherUsersConnection() {
         UUID connectionId = connect();

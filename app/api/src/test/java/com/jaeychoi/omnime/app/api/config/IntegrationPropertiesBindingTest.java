@@ -108,13 +108,16 @@ class IntegrationPropertiesBindingTest {
                 .containsExactly(entry("permissions", "66560"));
     }
 
-    /** 채널 목록은 사용자 토큰으로 열리지 않는다. 두 번째 단계의 주소가 설정에 있어야 한다. */
+    /**
+     * Discord 연동 하나는 봇이 들어간 서버(길드) 하나이고 방은 그 안의 채널이다. {@code {roomId}} 자리에는
+     * 연동 행의 길드 id가 들어간다 — 채널 목록은 사용자 토큰으로 열리지 않으므로 주소가 설정에 있어야 한다.
+     */
     @Test
-    void bindsTheDiscordChannelEndpointThatTurnsGuildsIntoRooms() {
+    void bindsTheDiscordChannelEndpointThatTurnsAGuildIntoRooms() {
         IntegrationProperties.Provider discord = properties.oauth().get("discord");
 
         assertThat(discord.channelsUrl()).isEqualTo("https://discord.com/api/v10/guilds/{roomId}/channels");
-        assertThat(discord.listsRoomsInsideRooms()).isTrue();
+        assertThat(discord.listsRoomsInsideTheInstallation()).isTrue();
     }
 
     /** 추가 authorize 파라미터를 적지 않은 제공자는 비어 있어야 한다. 기존 URL이 바뀌면 안 된다. */
@@ -122,8 +125,10 @@ class IntegrationPropertiesBindingTest {
     void keepsTheOtherProvidersWithoutExtraAuthorizeParametersOrAChannelEndpoint() {
         assertThat(properties.oauth().get("webex").authorizeParameters()).isEmpty();
         assertThat(properties.oauth().get("slack").authorizeParameters()).isEmpty();
-        assertThat(properties.oauth().get("webex").listsRoomsInsideRooms()).isFalse();
-        assertThat(properties.oauth().get("slack").listsRoomsInsideRooms()).isFalse();
+        assertThat(properties.oauth().get("webex").listsRoomsInsideTheInstallation())
+                .isFalse();
+        assertThat(properties.oauth().get("slack").listsRoomsInsideTheInstallation())
+                .isFalse();
     }
 
     /** Slack 블록을 더하면서 Webex가 쓰던 형태가 바뀌면 안 된다. */

@@ -21,6 +21,8 @@ final class IntegrationPropertiesFixture {
     static final String SLACK_TOKEN_URL = "https://slack.com/api/oauth.v2.access";
     static final String SLACK_REVOKE_URL = "https://slack.com/api/auth.revoke";
     static final String SLACK_ACCOUNT_URL = "https://slack.com/api/auth.test";
+    static final String SLACK_ROOMS_URL =
+            "https://slack.com/api/users.conversations?types=public_channel,private_channel,mpim&exclude_archived=true&limit=1000";
 
     static final String DISCORD_AUTHORIZE_URL = "https://discord.com/oauth2/authorize";
     static final String DISCORD_TOKEN_URL = "https://discord.com/api/v10/oauth2/token";
@@ -56,7 +58,12 @@ final class IntegrationPropertiesFixture {
                 new IntegrationProperties.Dialect("code", null, null, null, null, "clientId", null, false));
     }
 
+    /** 방 목록 주소는 비어 있다. 그것을 채운 형태가 필요한 테스트는 {@link #slackListingRoomsAt}를 쓴다. */
     static IntegrationProperties.Provider slack() {
+        return slackListingRoomsAt(null);
+    }
+
+    static IntegrationProperties.Provider slackListingRoomsAt(URI roomsUrl) {
         return new IntegrationProperties.Provider(
                 true,
                 "slack-client-1",
@@ -66,7 +73,7 @@ final class IntegrationPropertiesFixture {
                 URI.create(SLACK_TOKEN_URL),
                 URI.create(SLACK_REVOKE_URL),
                 URI.create(SLACK_ACCOUNT_URL),
-                null,
+                roomsUrl,
                 null,
                 List.of("channels:read", "channels:history"),
                 null,

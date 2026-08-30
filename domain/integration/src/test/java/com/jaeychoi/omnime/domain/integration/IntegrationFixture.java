@@ -140,14 +140,21 @@ final class IntegrationFixture {
         }
     }
 
-    /** 제공자가 지금 돌려주는 방. 테스트가 {@code rooms}를 바꿔 방이 사라지거나 이름이 바뀐 상황을 만든다. */
+    /**
+     * 제공자가 지금 돌려주는 방. 테스트가 {@code rooms}를 바꿔 방이 사라지거나 이름이 바뀐 상황을 만든다.
+     *
+     * <p>마지막으로 받은 연동을 {@code asked}에 남긴다. 어느 연동인지가 제공자에게 닿아야 목록을 그
+     * 연동이 가리키는 공간으로 좁힐 수 있다.
+     */
     static final class StubRoomLookup implements IntegrationRoomLookup {
 
         List<IntegrationRoom> rooms = List.of();
         RuntimeException failure;
+        IntegrationConnection asked;
 
         @Override
-        public List<IntegrationRoom> lookup(String providerKey, String accessToken) {
+        public List<IntegrationRoom> lookup(IntegrationConnection connection) {
+            asked = connection;
             if (failure != null) {
                 throw failure;
             }
