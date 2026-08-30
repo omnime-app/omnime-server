@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.entry;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -25,6 +26,9 @@ class IntegrationPropertiesBindingTest {
 
     @Autowired
     private IntegrationProperties properties;
+
+    @Autowired
+    private Environment environment;
 
     /**
      * Slack은 자격 증명이 채워지기 전까지 꺼져 있어야 한다. 켜져 있는데 값이 비면 카탈로그에는 멀쩡해
@@ -159,6 +163,23 @@ class IntegrationPropertiesBindingTest {
                 .isFalse();
         assertThat(properties.oauth().get("slack").listsRoomsInsideTheInstallation())
                 .isFalse();
+    }
+
+    /**
+     * Discord 메시지 수신은 Gateway(WebSocket)뿐이라 이 블록이 켜져 있어야 아무거나 들어온다. 기본값이
+     * 켜짐인 것은 이것이 켜는 스위치가 아니라 개발 중에 끄는 스위치이기 때문이고, 실제로 접속을 여는
+     * 조건은 {@code integration.oauth.discord.enabled}와 봇 토큰이라 여기가 켜져 있어도 자격 증명이
+     * 없으면 아무 일도 일어나지 않는다.
+     *
+     * <p>주소에 버전과 인코딩이 박혀 있지 않으면 Discord가 기본 버전을 올리는 날 프레임 모양이 조용히
+     * 바뀐다. yml의 오타는 기본값으로 되돌아가 조용히 지나가므로 여기서 고정한다.
+     */
+    @Test
+    void bindsTheDiscordGatewayBlockThatIsTheOnlyWayMessagesArriveAtAll() {
+        assertThat(environment.getProperty("integration.discord.gateway.enabled", Boolean.class))
+                .isTrue();
+        assertThat(environment.getProperty("integration.discord.gateway.url"))
+                .isEqualTo("wss://gateway.discord.gg/?v=10&encoding=json");
     }
 
     /** Slack 블록을 더하면서 Webex가 쓰던 형태가 바뀌면 안 된다. */
