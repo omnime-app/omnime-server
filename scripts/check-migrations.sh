@@ -9,6 +9,10 @@
 #
 # 왜: 순번 버전은 열린 PR끼리 겹쳐 병합 순서에 따라 기동을 깨뜨렸다(V27 체크섬, V34 순서). legacy/를
 # 건드리면 flyway_schema_history의 스크립트 이름과 어긋나 이미 적용된 DB가 기동에서 죽는다.
+#
+# 타임스탬프로 바꿔도 같은 '분'에 만들어진 두 마이그레이션은 같은 버전이 된다. 서로 다른 PR에서는
+# 각자 검증할 때 상대가 없어 안 걸리고, 병합된 뒤에야 'Found more than one migration with version'으로
+# 기동이 죽는다. 실제로 한 번 났다. 그래서 중복 버전 검사가 여기 있다.
 
 set -u
 
@@ -60,6 +64,25 @@ if [ "$#" -gt 0 ]; then
 else
     for f in $(find "$root/$dir" -type f); do check_file "$f"; done
 fi
+
+# 중복 버전. 파일을 지정해 부를 때도 저장소 전체를 본다 — 충돌은 상대가 있어야 보이고,
+# 그 상대는 이번에 바뀐 파일 목록에 없다.
+check_duplicate_versions() {
+    duplicates=$(find "$root/$dir" -type f -name '*.sql' | while read -r path; do
+        name=${path##*/}
+        printf '%s\n' "$name" | sed -n 's/^V\([0-9_]\{1,\}\)__.*\.sql$/\1/p'
+    done | sort | uniq -d)
+
+    [ -z "$duplicates" ] && return 0
+
+    for version in $duplicates; do
+        report "VIOLATION 같은 버전을 가진 마이그레이션이 둘 이상이다: V$version"
+        find "$root/$dir" -type f -name "V${version}__*.sql" | sed "s|$root/||;s|^|    |"
+        printf '  Fix: 한쪽의 분(minute)을 옮긴다. Flyway는 같은 버전이 둘이면 기동에서 죽는다\n'
+    done
+}
+
+check_duplicate_versions
 
 if [ "$violations" -eq 0 ]; then
     echo 'OK: 마이그레이션 위치와 이름이 규칙에 맞는다'
