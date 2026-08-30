@@ -15,7 +15,7 @@ final class StubAssetStorage implements AssetStorage {
     }
 
     @Override
-    public URI publicUrl(String objectKey) {
+    public URI readUrl(String objectKey) {
         return URI.create("https://bucket.example.com/" + objectKey);
     }
 }

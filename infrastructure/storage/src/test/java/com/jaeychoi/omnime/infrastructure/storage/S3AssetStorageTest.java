@@ -36,7 +36,7 @@ class S3AssetStorageTest {
         storage = new S3AssetStorage(
                 presigner,
                 new StorageProperties(
-                        "omnime-assets", "ap-northeast-2", null, null, "dummy-access", "dummy-secret", null));
+                        "omnime-assets", "ap-northeast-2", null, "dummy-access", "dummy-secret", null, null));
     }
 
     @AfterEach
@@ -82,9 +82,9 @@ class S3AssetStorageTest {
                             "omnime",
                             "auto",
                             "https://account123.r2.cloudflarestorage.com",
-                            null,
                             "dummy-access",
                             "dummy-secret",
+                            null,
                             null));
 
             var url = storage.presignedUpload("user-1/asset-1.jpg", "image/jpeg", 1024, Duration.ofMinutes(10))
@@ -96,26 +96,35 @@ class S3AssetStorageTest {
         }
     }
 
-    /** R2는 S3 엔드포인트가 인증을 요구해 공개 주소가 아니다. 설정한 도메인을 그대로 써야 한다. */
+    /**
+     * 읽기 주소는 공개 주소가 아니라 서명된 주소다. R2는 버킷 단위로만 공개할 수 있어, 공개로 두면
+     * 업로드가 전부 함께 공개된다 — 그래서 만료되는 주소를 내준다.
+     */
     @Test
-    void publicUrlUsesTheConfiguredBaseWhenOneIsSet() {
-        var withBase = new S3AssetStorage(
-                presigner,
-                new StorageProperties(
-                        "omnime", "auto", null, "https://cdn.example.com/", "dummy-access", "dummy-secret", null));
+    void readUrlIsSignedAndCarriesTheBucketAndKey() {
+        var url = storage.readUrl("user-1/asset-1.jpg");
 
-        assertThat(withBase.publicUrl("user-1/asset-1.jpg").toString())
-                .as("베이스 끝의 /가 있어도 //로 이어지지 않는다")
-                .isEqualTo("https://cdn.example.com/user-1/asset-1.jpg");
+        assertThat(url.getHost()).contains("omnime-assets");
+        assertThat(url.getPath()).contains("user-1/asset-1.jpg");
+        assertThat(url.getQuery())
+                .as("서명이 붙어 있어야 한다. 없으면 공개 주소를 내주고 있는 것이다")
+                .contains("X-Amz-Signature")
+                .contains("X-Amz-Expires");
     }
 
     @Test
-    void publicUrlContainsTheBucketRegionAndKeyWithoutSigning() {
-        var url = storage.publicUrl("user-1/asset-1.jpg");
+    void readUrlUsesTheConfiguredTtl() {
+        var storageWithShortTtl = new S3AssetStorage(
+                presigner,
+                new StorageProperties(
+                        "omnime-assets",
+                        "ap-northeast-2",
+                        null,
+                        "dummy-access",
+                        "dummy-secret",
+                        null,
+                        Duration.ofMinutes(30)));
 
-        assertThat(url.toString())
-                .contains("omnime-assets")
-                .contains("ap-northeast-2")
-                .contains("user-1/asset-1.jpg");
+        assertThat(storageWithShortTtl.readUrl("user-1/asset-1.jpg").getQuery()).contains("X-Amz-Expires=1800");
     }
 }

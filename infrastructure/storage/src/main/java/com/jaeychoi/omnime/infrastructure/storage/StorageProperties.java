@@ -19,10 +19,10 @@ public record StorageProperties(
         String bucket,
         String region,
         String endpoint,
-        String publicBaseUrl,
         String accessKey,
         String secretKey,
-        Duration uploadUrlTtl) {
+        Duration uploadUrlTtl,
+        Duration readUrlTtl) {
 
     private static final String LOCAL_DUMMY_CREDENTIAL = "local";
 
@@ -36,20 +36,16 @@ public record StorageProperties(
         if (uploadUrlTtl == null) {
             uploadUrlTtl = Duration.ofMinutes(10);
         }
+        if (readUrlTtl == null) {
+            readUrlTtl = Duration.ofHours(1);
+        }
         region = isBlank(region) ? DEFAULT_REGION : region;
         endpoint = isBlank(endpoint) ? null : endpoint;
-        publicBaseUrl = isBlank(publicBaseUrl) ? null : stripTrailingSlash(publicBaseUrl);
         accessKey = isBlank(accessKey) ? LOCAL_DUMMY_CREDENTIAL : accessKey;
         secretKey = isBlank(secretKey) ? LOCAL_DUMMY_CREDENTIAL : secretKey;
     }
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
-    }
-
-    /** 베이스 주소 끝의 {@code /} 유무로 이어 붙인 주소가 달라지지 않게 한다. */
-    private static String stripTrailingSlash(String value) {
-        String trimmed = value.strip();
-        return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
     }
 }

@@ -13,6 +13,11 @@ public interface AssetStorage {
      */
     PresignedUpload presignedUpload(String objectKey, String mimeType, long maxSizeBytes, Duration ttl);
 
-    /** 업로드가 끝난 객체에 접근할 수 있는 URL이다. 네트워크 호출 없이 조합만 한다. */
-    URI publicUrl(String objectKey);
+    /**
+     * 업로드가 끝난 객체를 읽을 수 있는 URL이다. 네트워크 호출 없이 서명만 계산한다.
+     *
+     * <p><b>공개 주소가 아니다.</b> 사용자가 올린 자료는 비공개 저장소에 있고, 이 URL은 정해진 시간이
+     * 지나면 만료된다. 수명은 어댑터가 설정에서 받는다 — 도메인은 알 필요가 없다.
+     */
+    URI readUrl(String objectKey);
 }

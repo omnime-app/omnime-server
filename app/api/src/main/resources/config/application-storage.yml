@@ -1,16 +1,13 @@
 storage:
   bucket: ${STORAGE_BUCKET:omnime-assets}
   # 비워 두면 auto가 된다. R2는 region을 쓰지 않고 auto를 요구한다(문서상 빈 값과 us-east-1도 auto로
-  # 별칭 처리된다). AWS S3를 쓰려면 실제 리전을 넣는다.
+  # 별칭 처리된다). AWS S3를 쓸 때만 실제 리전을 넣는다.
   region: ${STORAGE_REGION:}
   # S3 호환 저장소의 엔드포인트. 비우면 AWS S3로 간다.
-  # R2는 https://<ACCOUNT_ID>.r2.cloudflarestorage.com 이다.
   endpoint: ${STORAGE_ENDPOINT:}
-  # 업로드가 끝난 파일의 공개 주소 베이스. 비우면 AWS S3 형식으로 만든다.
-  # R2는 S3 엔드포인트가 인증을 요구하므로 공개 접근용 도메인(r2.dev 하위 도메인이나 연결한 커스텀
-  # 도메인)을 따로 지정해야 한다. 비워 두면 앱이 열 수 없는 주소를 받는다.
-  public-base-url: ${STORAGE_PUBLIC_BASE_URL:}
   # 비워 두면 서명은 여전히 계산되지만(오프라인) 실제 업로드는 저장소가 거부한다. 운영에서는 반드시 설정한다.
   access-key: ${STORAGE_ACCESS_KEY:}
   secret-key: ${STORAGE_SECRET_KEY:}
   upload-url-ttl: ${STORAGE_UPLOAD_URL_TTL:10m}
+  # 읽기용 서명 주소의 수명. 업로드용보다 길다 — 해석이 큐에 실려 나중에 재시도될 수 있어서다.
+  read-url-ttl: ${STORAGE_READ_URL_TTL:1h}

@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.infrastructure.storage;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URL;
 import java.time.Duration;
 
 import com.jaeychoi.omnime.domain.asset.AssetStorage;
@@ -9,8 +10,10 @@ import com.jaeychoi.omnime.domain.asset.PresignedUpload;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
@@ -46,26 +49,39 @@ final class S3AssetStorage implements AssetStorage {
     }
 
     /**
-     * 업로드가 끝난 파일을 앱이 여는 주소.
+     * 업로드가 끝난 객체를 읽는 presigned GET URL.
      *
-     * <p>S3 API 엔드포인트를 그대로 쓰면 안 된다 — 그쪽은 서명을 요구하므로 공개 주소가 아니다.
-     * 그래서 공개 도메인은 따로 설정으로 받는다(R2는 r2.dev 하위 도메인이나 연결한 커스텀 도메인).
-     * 설정이 없으면 AWS S3 형식으로 만든다.
+     * <p><b>공개 주소를 만들지 않는다.</b> R2는 객체 단위 ACL이 없고 공개 여부가 버킷 단위 설정이라,
+     * 버킷을 공개로 두면 그 안의 업로드가 <b>전부</b> 함께 공개된다. 사용자가 올리는 것은 대화
+     * 스크린샷이므로 그럴 수 없다. 이 주소가 필요한 이유는 AI 제공자가 이미지를 직접 가져가기
+     * 때문이고, 그건 서명된 주소로도 된다 — 대신 만료된다.
+     *
+     * <p>수명은 업로드용보다 길다. 해석이 큐에 실려 나중에 재시도될 수 있어서다.
      */
     @Override
-    public URI publicUrl(String objectKey) {
-        if (properties.publicBaseUrl() != null) {
-            return URI.create("%s/%s".formatted(properties.publicBaseUrl(), objectKey));
-        }
-        return URI.create(
-                "https://%s.s3.%s.amazonaws.com/%s".formatted(properties.bucket(), properties.region(), objectKey));
+    public URI readUrl(String objectKey) {
+        GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+                .bucket(properties.bucket())
+                .key(objectKey)
+                .build();
+
+        GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
+                .signatureDuration(properties.readUrlTtl())
+                .getObjectRequest(getObjectRequest)
+                .build();
+
+        return toUri(presigner.presignGetObject(presignRequest).url());
     }
 
     private static URI toUri(PresignedPutObjectRequest presigned) {
+        return toUri(presigned.url());
+    }
+
+    private static URI toUri(URL url) {
         try {
-            return presigned.url().toURI();
+            return url.toURI();
         } catch (URISyntaxException e) {
-            throw new IllegalStateException("S3 returned a malformed presigned URL", e);
+            throw new IllegalStateException("storage returned a malformed presigned URL", e);
         }
     }
 }
