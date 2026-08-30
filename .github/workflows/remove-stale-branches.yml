@@ -1,165 +1,32 @@
-# 병합하고 지우지 않은 브랜치가 계속 쌓인다. 오래된 것을 주에 한 번 정리한다.
+# 병합하고 지우지 않은 브랜치가 계속 쌓인다. 매일 훑어서 오래된 것을 정리한다.
 #
-# 지우지 않는 것: 기본 브랜치, PROTECTED에 걸리는 이름, 저장소 보호 설정이 걸린 브랜치,
-# 열린 PR이 head 또는 base로 쓰는 브랜치.
-#
-# 되돌리기: GitHub은 지운 브랜치의 SHA를 한동안 들고 있다. PR 화면의 "Restore branch"로
-# 되살리거나, 아래 요약에 남는 SHA로 `git push origin <sha>:refs/heads/<name>` 하면 된다.
-# 그래서 요약에 항상 SHA를 남긴다.
-name: 오래된 브랜치 정리
+# 마지막 커밋에서 7일이 지나면 stale로 표시하면서 그 커밋에 경고 코멘트를 남기고, 거기서 다시
+# 7일이 지나면 지운다. 즉 손대지 않은 지 약 14일이 지난 브랜치가 사라지고, 그전에 한 번 경고가
+# 간다. 살리려면 커밋을 하나 얹거나 브랜치를 보호하면 된다.
+name: Remove Stale Branches
 
 on:
   schedule:
-    # 매주 월요일 09:00 KST (UTC 00:00)
-    - cron: "0 0 * * 1"
+    - cron: '0 0 * * *'
   workflow_dispatch:
-    inputs:
-      days:
-        description: "이 일수보다 오래 손대지 않은 브랜치를 지운다"
-        required: false
-        default: "14"
-      dry_run:
-        description: "지우지 않고 목록만 본다"
-        type: boolean
-        required: false
-        default: true
-
-permissions:
-  contents: write
-  pull-requests: read
-
-concurrency:
-  group: remove-stale-branches
-  cancel-in-progress: false
 
 jobs:
   remove-stale-branches:
+    name: Remove Stale Branches
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
-      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-      # develop/release는 아직 없다. 나중에 생겨도 이 워크플로를 고치지 않도록 미리 넣어 둔다.
-      PROTECTED: "main|master|develop|release|release/.*"
-      DAYS: ${{ inputs.days || '14' }}
-      # 예약 실행은 실제로 지운다. 수동 실행은 기본이 모의 실행이다.
-      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
-
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: fpicalausa/remove-stale-branches@v2.6.1
         with:
-          fetch-depth: 1
-
-      # 브랜치 끝점의 날짜만 있으면 되므로 depth=1로 전부 받는다. 목록 API는 커밋 날짜를 주지 않아
-      # 브랜치마다 한 번씩 더 물어야 하는데, 이쪽이 호출 한 번으로 끝난다.
-      - name: 모든 브랜치의 끝점 가져오기
-        run: git fetch --depth=1 --prune origin '+refs/heads/*:refs/remotes/origin/*'
-
-      - name: 지울 브랜치 고르기
-        id: pick
-        run: |
-          set -euo pipefail
-
-          cutoff=$(( $(date -u +%s) - DAYS * 86400 ))
-
-          # 열린 PR이 head 또는 base로 쓰는 브랜치. base까지 넣는 이유는 스택으로 쌓은 PR에서
-          # 아래쪽 브랜치를 지우면 위쪽 PR이 깨지기 때문이다.
-          gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" \
-            --jq '.[] | .head.ref, .base.ref' | sort -u > /tmp/in-use.txt
-
-          # 저장소 보호 설정이 걸린 브랜치. 이름 규칙과 별개로 한 번 더 막는다.
-          gh api --paginate "repos/$REPO/branches?protected=true&per_page=100" \
-            --jq '.[].name' | sort -u > /tmp/protected.txt
-
-          : > /tmp/stale.txt
-          : > /tmp/kept.txt
-
-          while read -r name ts sha; do
-            [ -n "$name" ] || continue
-
-            if [ "$name" = "$DEFAULT_BRANCH" ]; then
-              printf '%s\t기본 브랜치\n' "$name" >> /tmp/kept.txt
-              continue
-            fi
-            if printf '%s' "$name" | grep -Eq "^($PROTECTED)$"; then
-              printf '%s\t보호 이름\n' "$name" >> /tmp/kept.txt
-              continue
-            fi
-            if grep -Fxq "$name" /tmp/protected.txt; then
-              printf '%s\t저장소 보호 설정\n' "$name" >> /tmp/kept.txt
-              continue
-            fi
-            if grep -Fxq "$name" /tmp/in-use.txt; then
-              printf '%s\t열린 PR이 쓰는 중\n' "$name" >> /tmp/kept.txt
-              continue
-            fi
-            if [ "$ts" -ge "$cutoff" ]; then
-              printf '%s\t%s일 안쪽\n' "$name" "$DAYS" >> /tmp/kept.txt
-              continue
-            fi
-
-            printf '%s\t%s\t%s\n' "$name" "$sha" "$ts" >> /tmp/stale.txt
-          done < <(git for-each-ref \
-                     --format='%(refname:lstrip=3) %(committerdate:unix) %(objectname)' \
-                     refs/remotes/origin | grep -v '^HEAD ')
-
-          echo "count=$(wc -l < /tmp/stale.txt | tr -d ' ')" >> "$GITHUB_OUTPUT"
-
-      - name: 지우기
-        run: |
-          set -euo pipefail
-
-          {
-            echo "## 오래된 브랜치 정리"
-            echo ""
-            echo "기준: **${DAYS}일** · 모의 실행: **${DRY_RUN}**"
-            echo ""
-          } >> "$GITHUB_STEP_SUMMARY"
-
-          if [ ! -s /tmp/stale.txt ]; then
-            echo "지울 브랜치가 없다." >> "$GITHUB_STEP_SUMMARY"
-          else
-            {
-              echo "### 대상 ($(wc -l < /tmp/stale.txt | tr -d ' ')개)"
-              echo ""
-              echo "| 브랜치 | 마지막 커밋 | SHA | 결과 |"
-              echo "|---|---|---|---|"
-            } >> "$GITHUB_STEP_SUMMARY"
-
-            failed=0
-            while IFS=$'\t' read -r name sha ts; do
-              when=$(date -u -d "@$ts" +%Y-%m-%d)
-              if [ "$DRY_RUN" = "true" ]; then
-                result="모의 실행 — 지우지 않음"
-              elif gh api -X DELETE "repos/$REPO/git/refs/heads/$name" --silent 2>/tmp/err; then
-                result="삭제"
-              else
-                result="실패: $(tr -d '\n' < /tmp/err | cut -c1-120)"
-                failed=1
-              fi
-              printf '| `%s` | %s | `%s` | %s |\n' "$name" "$when" "${sha:0:7}" "$result" \
-                >> "$GITHUB_STEP_SUMMARY"
-            done < /tmp/stale.txt
-
-            {
-              echo ""
-              echo "되살리려면: \`git push origin <SHA>:refs/heads/<브랜치>\`"
-            } >> "$GITHUB_STEP_SUMMARY"
-
-            [ "$failed" -eq 0 ] || exit 1
-          fi
-
-          if [ -s /tmp/kept.txt ]; then
-            {
-              echo ""
-              echo "<details><summary>남긴 브랜치 ($(wc -l < /tmp/kept.txt | tr -d ' ')개)</summary>"
-              echo ""
-              echo "| 브랜치 | 이유 |"
-              echo "|---|---|"
-              while IFS=$'\t' read -r name reason; do
-                printf '| `%s` | %s |\n' "$name" "$reason"
-              done < /tmp/kept.txt
-              echo ""
-              echo "</details>"
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          dry-run: false
+          days-before-branch-stale: 7
+          days-before-branch-delete: 7
+          operations-per-run: 10
+          # develop/dev/release는 아직 없다. 나중에 생겨도 이 파일을 고치지 않도록 미리 넣어 둔다.
+          # release/1.0 같은 하위 브랜치까지 걸리도록 release는 뒤를 열어 뒀다.
+          exempt-branches-regex: '^(main|master|develop|dev|release|release/.*)$'
+          ignore-branches-with-open-prs: true
