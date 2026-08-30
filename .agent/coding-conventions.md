@@ -17,6 +17,20 @@
   조각낸다. 정렬 기준은 **생성 시각**이지 도메인 시각이 아니므로 목록 정렬에 id를 쓰지 않는다.
 - 빈 모듈을 미리 만들지 않는다. 실제 역할이 생길 때 추가한다.
 
+## 패키지 배치
+
+- **한 패키지에 파일이 20개를 넘으면 쪼갠다. 20개 이하면 평평하게 둔다.** 20개는 한 화면에서 훑을 수
+  있는 한계다. 넘지도 않았는데 미리 나누면 폴더만 늘고 찾기는 나빠진다.
+- **깊이는 `domain`/`infrastructure`를 최상위로 봤을 때 최대 3단이다.** `domain/user/auth/model`,
+  `infrastructure/persistence/user`가 그 예다.
+- 쪼개는 축은 그 패키지가 실제로 가진 축이다. 도메인은 관심사(`user/auth`, `integration/room`)가
+  우선이고 관심사가 하나뿐일 때 역할(`model` `port` `usecase` `exception`)로 나눈다. 인프라는 항상
+  관심사다 — `entity/` `repository/` 같은 역할 폴더는 한 애그리게이트의 어댑터를 흩어 놓아
+  package-private을 깨뜨린다. 인프라 관심사 이름은 그 어댑터가 구현하는 도메인 모듈을 따른다.
+- 관심사 패키지마다 그 패키지의 빈만 배선하는 `@Configuration`을 하나 둔다
+  (`UserPersistenceConfiguration`). 루트에서 전부 배선하면 어댑터를 전부 `public`으로 열어야 한다.
+  `@EntityScan`/`@EnableJpaRepositories`는 하위 패키지까지 훑으므로 스캔 선언만 루트에 남긴다.
+
 ## 네이밍 (실제 코드 기준)
 
 | 대상 | 규칙 | 예시 |
