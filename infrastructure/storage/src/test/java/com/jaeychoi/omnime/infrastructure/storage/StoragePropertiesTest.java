@@ -34,7 +34,8 @@ class StoragePropertiesTest {
 
     @Test
     void blankCredentialsFallBackSoThatTheAppStillBoots() {
-        StorageProperties properties = new StorageProperties("omnime", null, null, "", "", Duration.ofMinutes(5), null);
+        StorageProperties properties =
+                new StorageProperties("omnime", null, null, null, null, "", "", Duration.ofMinutes(5), null);
 
         assertThat(properties.accessKey()).isNotBlank();
         assertThat(properties.secretKey()).isNotBlank();
@@ -52,6 +53,6 @@ class StoragePropertiesTest {
     }
 
     private static StorageProperties properties(String region, String endpoint) {
-        return new StorageProperties("omnime", region, endpoint, "access", "secret", null, null);
+        return new StorageProperties("omnime", null, null, region, endpoint, "access", "secret", null, null);
     }
 }

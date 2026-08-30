@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.URI;
 import java.time.Duration;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.asset.AssetVisibility;
 import com.jaeychoi.omnime.domain.asset.PresignedUpload;
 
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -36,7 +38,15 @@ class S3AssetStorageTest {
         storage = new S3AssetStorage(
                 presigner,
                 new StorageProperties(
-                        "omnime-assets", "ap-northeast-2", null, "dummy-access", "dummy-secret", null, null));
+                        "omnime-assets",
+                        null,
+                        null,
+                        "ap-northeast-2",
+                        null,
+                        "dummy-access",
+                        "dummy-secret",
+                        null,
+                        null));
     }
 
     @AfterEach
@@ -46,8 +56,8 @@ class S3AssetStorageTest {
 
     @Test
     void presignedUrlCarriesTheBucketAndObjectKey() {
-        PresignedUpload upload =
-                storage.presignedUpload("user-1/asset-1.jpg", "image/jpeg", 1024, Duration.ofMinutes(10));
+        PresignedUpload upload = storage.presignedUpload(
+                "user-1/asset-1.jpg", "image/jpeg", 1024, Duration.ofMinutes(10), AssetVisibility.PRIVATE);
 
         assertThat(upload.uploadUrl().getHost()).contains("omnime-assets");
         assertThat(upload.uploadUrl().getPath()).contains("user-1/asset-1.jpg");
@@ -57,8 +67,8 @@ class S3AssetStorageTest {
     void presignedUrlExpiresAroundTheRequestedTtl() {
         Instant before = Instant.now();
 
-        PresignedUpload upload =
-                storage.presignedUpload("user-1/asset-1.jpg", "image/jpeg", 1024, Duration.ofMinutes(10));
+        PresignedUpload upload = storage.presignedUpload(
+                "user-1/asset-1.jpg", "image/jpeg", 1024, Duration.ofMinutes(10), AssetVisibility.PRIVATE);
 
         assertThat(upload.expiresAt()).isAfter(before.plus(Duration.ofMinutes(9)));
         assertThat(upload.expiresAt()).isBefore(before.plus(Duration.ofMinutes(11)));
@@ -80,6 +90,8 @@ class S3AssetStorageTest {
                     r2,
                     new StorageProperties(
                             "omnime",
+                            null,
+                            null,
                             "auto",
                             "https://account123.r2.cloudflarestorage.com",
                             "dummy-access",
@@ -87,7 +99,8 @@ class S3AssetStorageTest {
                             null,
                             null));
 
-            var url = storage.presignedUpload("user-1/asset-1.jpg", "image/jpeg", 1024, Duration.ofMinutes(10))
+            var url = storage.presignedUpload(
+                            "user-1/asset-1.jpg", "image/jpeg", 1024, Duration.ofMinutes(10), AssetVisibility.PRIVATE)
                     .uploadUrl();
 
             assertThat(url.getHost()).isEqualTo("omnime.account123.r2.cloudflarestorage.com");
@@ -102,7 +115,7 @@ class S3AssetStorageTest {
      */
     @Test
     void readUrlIsSignedAndCarriesTheBucketAndKey() {
-        var url = storage.readUrl("user-1/asset-1.jpg");
+        var url = storage.readUrl("user-1/asset-1.jpg", AssetVisibility.PRIVATE);
 
         assertThat(url.getHost()).contains("omnime-assets");
         assertThat(url.getPath()).contains("user-1/asset-1.jpg");
@@ -112,12 +125,58 @@ class S3AssetStorageTest {
                 .contains("X-Amz-Expires");
     }
 
+    /** 공개 자산은 다른 버킷에 놓인다. R2는 한 버킷 안에서 일부만 공개할 수 없다. */
+    @Test
+    void publicAssetsGoToThePublicBucketAndGetAPermanentUrl() {
+        var storage = new S3AssetStorage(
+                presigner,
+                new StorageProperties(
+                        "omnime",
+                        "omnime-public",
+                        "https://cdn.example.com/",
+                        "ap-northeast-2",
+                        null,
+                        "dummy-access",
+                        "dummy-secret",
+                        null,
+                        null));
+
+        assertThat(storage.presignedUpload(
+                                "icons/slack.png", "image/png", 1024, Duration.ofMinutes(10), AssetVisibility.PUBLIC)
+                        .uploadUrl()
+                        .getHost())
+                .as("업로드도 공개 버킷을 가리켜야 한다")
+                .contains("omnime-public");
+
+        assertThat(storage.readUrl("icons/slack.png", AssetVisibility.PUBLIC).toString())
+                .as("공개 자산은 서명 없이 영구 주소다. 베이스 끝의 /로 //가 되지 않는다")
+                .isEqualTo("https://cdn.example.com/icons/slack.png");
+    }
+
+    /**
+     * 설정이 없는데 공개 자산을 다루면 조용히 비공개 버킷에 넣지 않는다. 그렇게 넣으면 열리지 않는
+     * 주소를 앱에 돌려주고 원인을 나중에 찾게 된다.
+     */
+    @Test
+    void aPublicAssetWithoutAPublicBucketFailsLoudly() {
+        assertThatThrownBy(() -> storage.presignedUpload(
+                        "icons/slack.png", "image/png", 1024, Duration.ofMinutes(10), AssetVisibility.PUBLIC))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("STORAGE_PUBLIC_BUCKET");
+
+        assertThatThrownBy(() -> storage.readUrl("icons/slack.png", AssetVisibility.PUBLIC))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("STORAGE_PUBLIC_BASE_URL");
+    }
+
     @Test
     void readUrlUsesTheConfiguredTtl() {
         var storageWithShortTtl = new S3AssetStorage(
                 presigner,
                 new StorageProperties(
                         "omnime-assets",
+                        null,
+                        null,
                         "ap-northeast-2",
                         null,
                         "dummy-access",
@@ -125,6 +184,9 @@ class S3AssetStorageTest {
                         null,
                         Duration.ofMinutes(30)));
 
-        assertThat(storageWithShortTtl.readUrl("user-1/asset-1.jpg").getQuery()).contains("X-Amz-Expires=1800");
+        assertThat(storageWithShortTtl
+                        .readUrl("user-1/asset-1.jpg", AssetVisibility.PRIVATE)
+                        .getQuery())
+                .contains("X-Amz-Expires=1800");
     }
 }

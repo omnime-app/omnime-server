@@ -6,6 +6,7 @@ import java.net.URL;
 import java.time.Duration;
 
 import com.jaeychoi.omnime.domain.asset.AssetStorage;
+import com.jaeychoi.omnime.domain.asset.AssetVisibility;
 import com.jaeychoi.omnime.domain.asset.PresignedUpload;
 
 import lombok.AccessLevel;
@@ -31,9 +32,10 @@ final class S3AssetStorage implements AssetStorage {
     private final StorageProperties properties;
 
     @Override
-    public PresignedUpload presignedUpload(String objectKey, String mimeType, long maxSizeBytes, Duration ttl) {
+    public PresignedUpload presignedUpload(
+            String objectKey, String mimeType, long maxSizeBytes, Duration ttl, AssetVisibility visibility) {
         PutObjectRequest putObjectRequest = PutObjectRequest.builder()
-                .bucket(properties.bucket())
+                .bucket(bucketFor(visibility))
                 .key(objectKey)
                 .contentType(mimeType)
                 .contentLength(maxSizeBytes)
@@ -59,7 +61,11 @@ final class S3AssetStorage implements AssetStorage {
      * <p>수명은 업로드용보다 길다. 해석이 큐에 실려 나중에 재시도될 수 있어서다.
      */
     @Override
-    public URI readUrl(String objectKey) {
+    public URI readUrl(String objectKey, AssetVisibility visibility) {
+        if (visibility == AssetVisibility.PUBLIC) {
+            return URI.create("%s/%s".formatted(requirePublicBaseUrl(), objectKey));
+        }
+
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
                 .bucket(properties.bucket())
                 .key(objectKey)
@@ -71,6 +77,29 @@ final class S3AssetStorage implements AssetStorage {
                 .build();
 
         return toUri(presigner.presignGetObject(presignRequest).url());
+    }
+
+    /**
+     * 공개 자산은 다른 버킷에 놓인다. R2는 객체 단위 ACL이 없고 공개 여부가 버킷 단위라 섞을 수 없다.
+     *
+     * <p>설정이 없는데 공개 자산을 다루려 하면 조용히 비공개 버킷에 넣지 않고 즉시 실패한다 — 그렇게
+     * 넣으면 열리지 않는 주소를 앱에 돌려주고 원인을 나중에 찾게 된다.
+     */
+    private String bucketFor(AssetVisibility visibility) {
+        if (visibility != AssetVisibility.PUBLIC) {
+            return properties.bucket();
+        }
+        if (properties.publicBucket() == null) {
+            throw new IllegalStateException("STORAGE_PUBLIC_BUCKET must be set to store a public asset");
+        }
+        return properties.publicBucket();
+    }
+
+    private String requirePublicBaseUrl() {
+        if (properties.publicBaseUrl() == null) {
+            throw new IllegalStateException("STORAGE_PUBLIC_BASE_URL must be set to serve a public asset");
+        }
+        return properties.publicBaseUrl();
     }
 
     private static URI toUri(PresignedPutObjectRequest presigned) {

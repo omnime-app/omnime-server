@@ -17,6 +17,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "storage")
 public record StorageProperties(
         String bucket,
+        String publicBucket,
+        String publicBaseUrl,
         String region,
         String endpoint,
         String accessKey,
@@ -41,8 +43,16 @@ public record StorageProperties(
         }
         region = isBlank(region) ? DEFAULT_REGION : region;
         endpoint = isBlank(endpoint) ? null : endpoint;
+        publicBucket = isBlank(publicBucket) ? null : publicBucket;
+        publicBaseUrl = isBlank(publicBaseUrl) ? null : stripTrailingSlash(publicBaseUrl);
         accessKey = isBlank(accessKey) ? LOCAL_DUMMY_CREDENTIAL : accessKey;
         secretKey = isBlank(secretKey) ? LOCAL_DUMMY_CREDENTIAL : secretKey;
+    }
+
+    /** 베이스 주소 끝의 {@code /} 유무로 이어 붙인 주소가 달라지지 않게 한다. */
+    private static String stripTrailingSlash(String value) {
+        String trimmed = value.strip();
+        return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
     }
 
     private static boolean isBlank(String value) {

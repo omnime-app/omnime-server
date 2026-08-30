@@ -1,5 +1,11 @@
 storage:
+  # 사용자가 올린 것이 들어가는 비공개 버킷.
   bucket: ${STORAGE_BUCKET:omnime-assets}
+  # 플랫폼 아이콘처럼 원래 공개인 자산이 들어가는 버킷. R2는 객체 단위 ACL이 없고 공개 여부가 버킷
+  # 단위라 섞을 수 없다. 어느 쪽에 놓일지는 AssetType이 정한다 — 클라이언트가 고르지 않는다.
+  public-bucket: ${STORAGE_PUBLIC_BUCKET:}
+  # 공개 버킷의 공개 주소 베이스(r2.dev 하위 도메인이나 커스텀 도메인).
+  public-base-url: ${STORAGE_PUBLIC_BASE_URL:}
   # 비워 두면 auto가 된다. R2는 region을 쓰지 않고 auto를 요구한다(문서상 빈 값과 us-east-1도 auto로
   # 별칭 처리된다). AWS S3를 쓸 때만 실제 리전을 넣는다.
   region: ${STORAGE_REGION:}
