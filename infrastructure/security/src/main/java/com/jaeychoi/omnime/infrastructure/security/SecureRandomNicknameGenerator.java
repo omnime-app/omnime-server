@@ -2,7 +2,7 @@ package com.jaeychoi.omnime.infrastructure.security;
 
 import java.security.SecureRandom;
 
-import com.jaeychoi.omnime.domain.user.NicknameGenerator;
+import com.jaeychoi.omnime.domain.user.account.NicknameGenerator;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

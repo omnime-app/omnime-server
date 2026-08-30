@@ -23,19 +23,19 @@ import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
-import com.jaeychoi.omnime.domain.user.ChangeNickname;
-import com.jaeychoi.omnime.domain.user.GetUserProfile;
-import com.jaeychoi.omnime.domain.user.Nickname;
-import com.jaeychoi.omnime.domain.user.NicknameAlreadyTakenException;
-import com.jaeychoi.omnime.domain.user.RefreshToken;
-import com.jaeychoi.omnime.domain.user.RefreshTokenRecord;
-import com.jaeychoi.omnime.domain.user.RefreshTokenStore;
-import com.jaeychoi.omnime.domain.user.SocialIdentity;
-import com.jaeychoi.omnime.domain.user.SocialProvider;
-import com.jaeychoi.omnime.domain.user.User;
-import com.jaeychoi.omnime.domain.user.UserRepository;
-import com.jaeychoi.omnime.domain.user.VerifiedIdentity;
-import com.jaeychoi.omnime.domain.user.WithdrawUser;
+import com.jaeychoi.omnime.domain.user.account.ChangeNickname;
+import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
+import com.jaeychoi.omnime.domain.user.account.Nickname;
+import com.jaeychoi.omnime.domain.user.account.NicknameAlreadyTakenException;
+import com.jaeychoi.omnime.domain.user.account.User;
+import com.jaeychoi.omnime.domain.user.account.UserRepository;
+import com.jaeychoi.omnime.domain.user.account.WithdrawUser;
+import com.jaeychoi.omnime.domain.user.auth.model.RefreshToken;
+import com.jaeychoi.omnime.domain.user.auth.model.RefreshTokenRecord;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
+import com.jaeychoi.omnime.domain.user.auth.model.VerifiedIdentity;
+import com.jaeychoi.omnime.domain.user.auth.port.RefreshTokenStore;
 
 /**
  * 닉네임 충돌이 클라이언트에게 어떤 응답으로 보이는지 고정한다. iOS는 {@link

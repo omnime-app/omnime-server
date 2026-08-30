@@ -7,9 +7,9 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
-import com.jaeychoi.omnime.domain.integration.IntegrationAccountLookup;
-import com.jaeychoi.omnime.domain.integration.IntegrationIdentity;
-import com.jaeychoi.omnime.domain.integration.IntegrationTokenExchangeFailedException;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccountLookup;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenExchangeFailedException;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

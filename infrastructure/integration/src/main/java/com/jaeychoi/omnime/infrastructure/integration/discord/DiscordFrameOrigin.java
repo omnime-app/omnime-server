@@ -6,7 +6,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Map;
 
-import com.jaeychoi.omnime.domain.integration.RawInboundEvent;
+import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
 
 /**
  * 이 프레임이 <b>우리가 맺은 Gateway 연결</b>에서 온 것인지.

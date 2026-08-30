@@ -10,20 +10,39 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** 연동 유스케이스가 쓰는 포트들의 인메모리 대역. 목 프레임워크 대신 작은 구현으로 둔다. */
-final class IntegrationFixture {
+import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequest;
+import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationInstallation;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
+import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
+import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
+import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
+import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 
-    static final String WEBEX = "webex";
-    static final String DISCORD = "discord";
+/** 연동 유스케이스가 쓰는 포트들의 인메모리 대역. 목 프레임워크 대신 작은 구현으로 둔다. */
+public final class IntegrationFixture {
+
+    public static final String WEBEX = "webex";
+    public static final String DISCORD = "discord";
 
     private IntegrationFixture() {}
 
-    static IntegrationTokens tokens(String access, String refresh) {
+    public static IntegrationTokens tokens(String access, String refresh) {
         return new IntegrationTokens(access, refresh, Duration.ofDays(14), Duration.ofDays(90));
     }
 
     /** 설치 대상을 토큰 응답에 실어 주는 제공자(Discord). 그 값이 연동을 특정한다. */
-    static IntegrationTokens tokensInstalledInto(String access, String installationId, String installationName) {
+    public static IntegrationTokens tokensInstalledInto(String access, String installationId, String installationName) {
         return new IntegrationTokens(
                 access,
                 "refresh-1",
@@ -32,15 +51,15 @@ final class IntegrationFixture {
                 new IntegrationInstallation(installationId, installationName));
     }
 
-    static IntegrationIdentity identity() {
+    public static IntegrationIdentity identity() {
         return new IntegrationIdentity("webex-user-1", "a@example.com", null);
     }
 
-    static final class InMemoryProviders implements IntegrationProviderRepository {
+    public static final class InMemoryProviders implements IntegrationProviderRepository {
 
         private final Map<String, IntegrationProvider> byKey = new LinkedHashMap<>();
 
-        InMemoryProviders() {
+        public InMemoryProviders() {
             add(new IntegrationProvider(WEBEX, "Webex", null, true, null, null, 0));
             add(new IntegrationProvider(
                     "slack", "Slack", URI.create("https://example.com/slack.png"), false, null, null, 1));
@@ -62,9 +81,9 @@ final class IntegrationFixture {
         }
     }
 
-    static final class InMemoryAuthorizationRequests implements AuthorizationRequestStore {
+    public static final class InMemoryAuthorizationRequests implements AuthorizationRequestStore {
 
-        final Map<String, AuthorizationRequest> saved = new HashMap<>();
+        public final Map<String, AuthorizationRequest> saved = new HashMap<>();
 
         @Override
         public void save(AuthorizationRequest request) {
@@ -78,9 +97,9 @@ final class IntegrationFixture {
         }
     }
 
-    static final class InMemoryConnections implements IntegrationConnectionRepository {
+    public static final class InMemoryConnections implements IntegrationConnectionRepository {
 
-        final Map<UUID, IntegrationConnection> saved = new LinkedHashMap<>();
+        public final Map<UUID, IntegrationConnection> saved = new LinkedHashMap<>();
 
         @Override
         public List<IntegrationConnection> findAllByUserId(UUID userId) {
@@ -126,9 +145,9 @@ final class IntegrationFixture {
         }
     }
 
-    static final class InMemoryRooms implements IntegrationRoomRepository {
+    public static final class InMemoryRooms implements IntegrationRoomRepository {
 
-        final Map<UUID, List<IntegrationRoom>> byConnection = new LinkedHashMap<>();
+        public final Map<UUID, List<IntegrationRoom>> byConnection = new LinkedHashMap<>();
 
         @Override
         public List<IntegrationRoom> findAllByConnectionId(UUID connectionId) {
@@ -147,11 +166,11 @@ final class IntegrationFixture {
      * <p>마지막으로 받은 연동을 {@code asked}에 남긴다. 어느 연동인지가 제공자에게 닿아야 목록을 그
      * 연동이 가리키는 공간으로 좁힐 수 있다.
      */
-    static final class StubRoomLookup implements IntegrationRoomLookup {
+    public static final class StubRoomLookup implements IntegrationRoomLookup {
 
-        List<IntegrationRoom> rooms = List.of();
-        RuntimeException failure;
-        IntegrationConnection asked;
+        public List<IntegrationRoom> rooms = List.of();
+        public RuntimeException failure;
+        public IntegrationConnection asked;
 
         @Override
         public List<IntegrationRoom> lookup(IntegrationConnection connection) {
@@ -164,12 +183,12 @@ final class IntegrationFixture {
     }
 
     /** 기본은 성공이다. 실패를 보고 싶은 테스트가 {@code failure}를 채운다. */
-    static final class StubOAuth implements IntegrationOAuthGateway {
+    public static final class StubOAuth implements IntegrationOAuthGateway {
 
-        final List<String> revoked = new ArrayList<>();
-        IntegrationTokens exchanged = tokens("access-1", "refresh-1");
-        IntegrationTokens refreshed = tokens("access-2", "refresh-2");
-        RuntimeException refreshFailure;
+        public final List<String> revoked = new ArrayList<>();
+        public IntegrationTokens exchanged = tokens("access-1", "refresh-1");
+        public IntegrationTokens refreshed = tokens("access-2", "refresh-2");
+        public RuntimeException refreshFailure;
 
         @Override
         public URI authorizeUrl(String providerKey, String state) {
@@ -196,9 +215,9 @@ final class IntegrationFixture {
     }
 
     /** 유니크 제약을 흉내 낸다. 같은 {@code (connectionId, externalMessageId)}는 두 번 들어가지 않는다. */
-    static final class InMemoryReceivedMessages implements ReceivedMessageRepository {
+    public static final class InMemoryReceivedMessages implements ReceivedMessageRepository {
 
-        final List<ReceivedMessage> saved = new ArrayList<>();
+        public final List<ReceivedMessage> saved = new ArrayList<>();
 
         @Override
         public boolean existsByConnectionIdAndExternalMessageId(UUID connectionId, String externalMessageId) {
@@ -220,9 +239,9 @@ final class IntegrationFixture {
         }
     }
 
-    static final class InMemoryMessageSubscriptions implements MessageSubscriptionRepository {
+    public static final class InMemoryMessageSubscriptions implements MessageSubscriptionRepository {
 
-        final List<MessageSubscription> saved = new ArrayList<>();
+        public final List<MessageSubscription> saved = new ArrayList<>();
 
         @Override
         public List<MessageSubscription> findAllByConnectionId(UUID connectionId) {
@@ -254,14 +273,14 @@ final class IntegrationFixture {
     /**
      * 방마다 웹훅을 만드는 제공자를 흉내 낸다. {@code failure}를 채우면 제공자에게 닿지 못한 상황이 된다.
      */
-    static final class RecordingSubscriptionGateway implements MessageSubscriptionGateway {
+    public static final class RecordingSubscriptionGateway implements MessageSubscriptionGateway {
 
         /** 연동마다 하나이므로 등록 id는 이 대역이 세는 것으로 충분하다. */
-        final List<String> subscribed = new ArrayList<>();
+        public final List<String> subscribed = new ArrayList<>();
 
-        final List<String> unsubscribed = new ArrayList<>();
-        String providerKey = WEBEX;
-        RuntimeException failure;
+        public final List<String> unsubscribed = new ArrayList<>();
+        public String providerKey = WEBEX;
+        public RuntimeException failure;
 
         @Override
         public String providerKey() {

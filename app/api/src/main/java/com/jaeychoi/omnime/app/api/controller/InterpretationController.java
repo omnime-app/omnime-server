@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.InterpretationApiSpec;
-import com.jaeychoi.omnime.domain.interpretation.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 
 import lombok.RequiredArgsConstructor;
 

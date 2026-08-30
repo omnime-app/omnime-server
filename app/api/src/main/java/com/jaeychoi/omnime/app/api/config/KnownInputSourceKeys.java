@@ -2,9 +2,9 @@ package com.jaeychoi.omnime.app.api.config;
 
 import java.util.Arrays;
 
-import com.jaeychoi.omnime.domain.integration.IntegrationProviderRepository;
-import com.jaeychoi.omnime.domain.user.DirectInputKind;
-import com.jaeychoi.omnime.domain.user.InputSourceKey;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
+import com.jaeychoi.omnime.domain.user.automation.DirectInputKind;
+import com.jaeychoi.omnime.domain.user.automation.InputSourceKey;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

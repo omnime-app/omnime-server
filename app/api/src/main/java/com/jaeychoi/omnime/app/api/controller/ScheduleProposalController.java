@@ -15,11 +15,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleProposalApiSpec;
-import com.jaeychoi.omnime.domain.interpretation.AcceptScheduleProposal;
-import com.jaeychoi.omnime.domain.interpretation.ListScheduleProposals;
-import com.jaeychoi.omnime.domain.interpretation.ProposalStatus;
-import com.jaeychoi.omnime.domain.interpretation.RejectScheduleProposal;
-import com.jaeychoi.omnime.domain.schedule.GetSchedule;
+import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
+import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 
 import lombok.RequiredArgsConstructor;
 

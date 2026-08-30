@@ -1,0 +1,21 @@
+package com.jaeychoi.omnime.infrastructure.persistence.schedule;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+
+/** {@code domain:schedule}이 선언한 포트의 JPA 어댑터를 배선한다. */
+@Configuration
+class SchedulePersistenceConfiguration {
+
+    @Bean
+    ScheduleRepository scheduleRepository(
+            ScheduleJpaRepository schedules,
+            ScheduleReminderJpaRepository reminders,
+            PlatformTransactionManager transactionManager) {
+        return new JpaScheduleRepository(schedules, reminders, new TransactionTemplate(transactionManager));
+    }
+}

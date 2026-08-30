@@ -11,10 +11,10 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwtException;
 
-import com.jaeychoi.omnime.domain.user.InvalidSignupTokenException;
-import com.jaeychoi.omnime.domain.user.SignupTokenService;
-import com.jaeychoi.omnime.domain.user.SocialProvider;
-import com.jaeychoi.omnime.domain.user.VerifiedIdentity;
+import com.jaeychoi.omnime.domain.user.auth.exception.InvalidSignupTokenException;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
+import com.jaeychoi.omnime.domain.user.auth.model.VerifiedIdentity;
+import com.jaeychoi.omnime.domain.user.auth.port.SignupTokenService;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

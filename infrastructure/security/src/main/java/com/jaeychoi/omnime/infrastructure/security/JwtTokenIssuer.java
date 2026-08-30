@@ -12,8 +12,8 @@ import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 
-import com.jaeychoi.omnime.domain.user.AccessToken;
-import com.jaeychoi.omnime.domain.user.TokenIssuer;
+import com.jaeychoi.omnime.domain.user.auth.model.AccessToken;
+import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

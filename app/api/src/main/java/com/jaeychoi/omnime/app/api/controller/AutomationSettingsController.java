@@ -16,12 +16,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.config.KnownInputSourceKeys;
 import com.jaeychoi.omnime.app.api.controller.spec.AutomationSettingsApiSpec;
-import com.jaeychoi.omnime.domain.user.AutomationMode;
-import com.jaeychoi.omnime.domain.user.AutomationSettings;
-import com.jaeychoi.omnime.domain.user.AutomationSettingsUpdate;
-import com.jaeychoi.omnime.domain.user.GetAutomationSettings;
-import com.jaeychoi.omnime.domain.user.InputSourceKey;
-import com.jaeychoi.omnime.domain.user.UpdateAutomationSettings;
+import com.jaeychoi.omnime.domain.user.automation.AutomationMode;
+import com.jaeychoi.omnime.domain.user.automation.AutomationSettings;
+import com.jaeychoi.omnime.domain.user.automation.AutomationSettingsUpdate;
+import com.jaeychoi.omnime.domain.user.automation.GetAutomationSettings;
+import com.jaeychoi.omnime.domain.user.automation.InputSourceKey;
+import com.jaeychoi.omnime.domain.user.automation.UpdateAutomationSettings;
 
 import lombok.RequiredArgsConstructor;
 

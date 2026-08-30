@@ -11,8 +11,8 @@ import java.util.Locale;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-import com.jaeychoi.omnime.domain.integration.InboundEventVerificationFailedException;
-import com.jaeychoi.omnime.domain.integration.RawInboundEvent;
+import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFailedException;
+import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
 
 /**
  * Slack이 웹훅 요청에 실어 보내는 서명 한 쌍. 이 경로에는 로그인 토큰이 없으므로 요청이 Slack에서 왔다는

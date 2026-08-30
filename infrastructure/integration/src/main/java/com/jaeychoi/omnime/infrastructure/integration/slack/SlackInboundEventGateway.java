@@ -9,11 +9,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.jaeychoi.omnime.domain.integration.InboundEventGateway;
-import com.jaeychoi.omnime.domain.integration.InboundMessage;
-import com.jaeychoi.omnime.domain.integration.InboundMessageRef;
-import com.jaeychoi.omnime.domain.integration.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.RawInboundEvent;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessage;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
+import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationProperties;
 
 import lombok.extern.slf4j.Slf4j;

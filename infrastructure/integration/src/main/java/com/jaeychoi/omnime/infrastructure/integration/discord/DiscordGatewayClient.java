@@ -26,9 +26,9 @@ import org.springframework.context.SmartLifecycle;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.jaeychoi.omnime.domain.integration.InboundEventOutcome;
-import com.jaeychoi.omnime.domain.integration.RawInboundEvent;
-import com.jaeychoi.omnime.domain.integration.ReceiveIntegrationMessage;
+import com.jaeychoi.omnime.domain.integration.message.InboundEventOutcome;
+import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
+import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationProperties;
 
 import lombok.RequiredArgsConstructor;

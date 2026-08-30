@@ -27,9 +27,9 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
-import com.jaeychoi.omnime.domain.user.NicknameGenerator;
-import com.jaeychoi.omnime.domain.user.SignupTokenService;
-import com.jaeychoi.omnime.domain.user.TokenIssuer;
+import com.jaeychoi.omnime.domain.user.account.NicknameGenerator;
+import com.jaeychoi.omnime.domain.user.auth.port.SignupTokenService;
+import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
 import lombok.extern.slf4j.Slf4j;

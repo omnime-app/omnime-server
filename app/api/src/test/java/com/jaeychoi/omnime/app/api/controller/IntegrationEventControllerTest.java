@@ -22,22 +22,22 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import com.jaeychoi.omnime.domain.integration.InboundEventGateway;
-import com.jaeychoi.omnime.domain.integration.InboundEventVerificationFailedException;
-import com.jaeychoi.omnime.domain.integration.InboundMessage;
-import com.jaeychoi.omnime.domain.integration.InboundMessageRef;
-import com.jaeychoi.omnime.domain.integration.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.IntegrationConnectionRepository;
-import com.jaeychoi.omnime.domain.integration.IntegrationIdentity;
-import com.jaeychoi.omnime.domain.integration.IntegrationOAuthGateway;
-import com.jaeychoi.omnime.domain.integration.IntegrationRoom;
-import com.jaeychoi.omnime.domain.integration.IntegrationRoomRepository;
-import com.jaeychoi.omnime.domain.integration.IntegrationTokens;
-import com.jaeychoi.omnime.domain.integration.RawInboundEvent;
-import com.jaeychoi.omnime.domain.integration.ReceiveIntegrationMessage;
-import com.jaeychoi.omnime.domain.integration.ReceivedMessage;
-import com.jaeychoi.omnime.domain.integration.ReceivedMessageRepository;
-import com.jaeychoi.omnime.domain.integration.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
+import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
+import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFailedException;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessage;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
+import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
+import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
+import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
+import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 
 /**
  * 수신 엔드포인트의 HTTP 계약. 특히 <b>서명 계산에 쓸 원문 바이트가 그대로 도메인에 닿는지</b>를

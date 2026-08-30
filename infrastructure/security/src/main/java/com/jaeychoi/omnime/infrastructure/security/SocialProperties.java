@@ -8,7 +8,7 @@ import java.util.Map;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-import com.jaeychoi.omnime.domain.user.SocialProvider;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
 
 /**
  * OIDC 발급자별 설정.

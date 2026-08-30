@@ -8,7 +8,7 @@ import java.util.Set;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.jaeychoi.omnime.domain.integration.InboundMessageRef;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
 
 /**
  * {@code MESSAGE_CREATE}가 실어 오는 메시지 객체. 제공자 DTO는 이 모듈 밖으로 나가지 않는다.

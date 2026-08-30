@@ -1,0 +1,184 @@
+package com.jaeychoi.omnime.infrastructure.persistence.category;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
+
+/**
+ * Flyway가 소유한 계약 중 Java 코드만 봐서는 알 수 없는 것을 실제 Postgres에 걸어 확인한다 — 카테고리를
+ * 지웠을 때 그 일정이 어떻게 되는지, 그리고 팔레트 이름이 헥스로 옮겨졌는지.
+ *
+ * <p>테스트마다 자기 스키마에서 마이그레이션을 돌리므로 서로 간섭하지 않는다.
+ */
+@Testcontainers
+class ScheduleCategorySchemaTest {
+
+    @Container
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+
+    @Test
+    void deletingACategoryLeavesItsSchedulesUncategorised() throws SQLException {
+        String schema = "category_deletion";
+        migrate(schema, MigrationVersion.LATEST);
+
+        try (Connection connection = connect(schema)) {
+            UUID userId = insertUser(connection);
+            UUID categoryId = insertCategory(connection, userId, "회의", "#6366F2");
+            UUID scheduleId = insertSchedule(connection, userId, categoryId);
+
+            delete(connection, "DELETE FROM schedule_categories WHERE id = ?", categoryId);
+
+            assertThat(count(connection, "SELECT count(*) FROM schedules WHERE id = ?", scheduleId))
+                    .as("카테고리를 지워도 일정은 남는다")
+                    .isEqualTo(1);
+            assertThat(categoryIdOf(connection, scheduleId))
+                    .as("지운 분류를 서버가 대신 골라주지 않는다 — 무카테고리가 된다")
+                    .isNull();
+        }
+    }
+
+    @Test
+    void convertsPaletteColorNamesToHex() throws SQLException {
+        String schema = "palette_to_hex";
+        migrate(schema, MigrationVersion.fromVersion("17"));
+
+        UUID userId;
+        try (Connection connection = connect(schema)) {
+            userId = insertUser(connection);
+            insertCategory(connection, userId, "회의", "INDIGO");
+            insertCategory(connection, userId, "마감", "ORANGE");
+            insertCategory(connection, userId, "스터디", "TEAL");
+        }
+
+        migrate(schema, MigrationVersion.LATEST);
+
+        try (Connection connection = connect(schema)) {
+            assertThat(colorsOf(connection, userId)).containsExactlyInAnyOrder("#6366F2", "#F2941A", "#1AA6AD");
+        }
+    }
+
+    private static void migrate(String schema, MigrationVersion target) {
+        Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .schemas(schema)
+                .locations(MigrationLocations.all())
+                .target(target)
+                .load()
+                .migrate();
+    }
+
+    private static Connection connect(String schema) throws SQLException {
+        Connection connection =
+                DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("SET search_path TO " + schema);
+        }
+        return connection;
+    }
+
+    private static UUID insertUser(Connection connection) throws SQLException {
+        UUID userId = UUID.randomUUID();
+        try (PreparedStatement statement =
+                connection.prepareStatement("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, ?)")) {
+            statement.setObject(1, userId);
+            statement.setString(2, "재영");
+            statement.setString(3, "Asia/Seoul");
+            statement.executeUpdate();
+        }
+        return userId;
+    }
+
+    private static UUID insertCategory(Connection connection, UUID userId, String name, String color)
+            throws SQLException {
+        UUID categoryId = UUID.randomUUID();
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO schedule_categories (id, user_id, name, color, sort_order) VALUES (?, ?, ?, ?, ?)")) {
+            statement.setObject(1, categoryId);
+            statement.setObject(2, userId);
+            statement.setString(3, name);
+            statement.setString(4, color);
+            statement.setInt(5, 0);
+            statement.executeUpdate();
+        }
+        return categoryId;
+    }
+
+    private static UUID insertSchedule(Connection connection, UUID userId, UUID categoryId) throws SQLException {
+        UUID scheduleId = UUID.randomUUID();
+        try (PreparedStatement statement = connection.prepareStatement(
+                """
+                INSERT INTO schedules (id, user_id, title, start_at, timezone, status, category_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """)) {
+            statement.setObject(1, scheduleId);
+            statement.setObject(2, userId);
+            statement.setString(3, "주간 회의");
+            statement.setObject(4, OffsetDateTime.parse("2026-08-29T10:00:00Z"));
+            statement.setString(5, "Asia/Seoul");
+            statement.setString(6, "CONFIRMED");
+            statement.setObject(7, categoryId);
+            statement.executeUpdate();
+        }
+        return scheduleId;
+    }
+
+    private static void delete(Connection connection, String sql, UUID id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, id);
+            statement.executeUpdate();
+        }
+    }
+
+    private static int count(Connection connection, String sql, UUID id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, id);
+            try (ResultSet rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getInt(1);
+            }
+        }
+    }
+
+    private static UUID categoryIdOf(Connection connection, UUID scheduleId) throws SQLException {
+        try (PreparedStatement statement =
+                connection.prepareStatement("SELECT category_id FROM schedules WHERE id = ?")) {
+            statement.setObject(1, scheduleId);
+            try (ResultSet rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getObject(1, UUID.class);
+            }
+        }
+    }
+
+    private static List<String> colorsOf(Connection connection, UUID userId) throws SQLException {
+        try (PreparedStatement statement =
+                connection.prepareStatement("SELECT color FROM schedule_categories WHERE user_id = ?")) {
+            statement.setObject(1, userId);
+            try (ResultSet rows = statement.executeQuery()) {
+                List<String> colors = new ArrayList<>();
+                while (rows.next()) {
+                    colors.add(rows.getString(1));
+                }
+                return colors;
+            }
+        }
+    }
+}

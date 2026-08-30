@@ -5,13 +5,13 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
-import com.jaeychoi.omnime.domain.interpretation.ConfirmedScheduleCreator;
-import com.jaeychoi.omnime.domain.interpretation.ScheduleDraft;
-import com.jaeychoi.omnime.domain.interpretation.ScheduleProposal;
-import com.jaeychoi.omnime.domain.schedule.CreateSchedule;
-import com.jaeychoi.omnime.domain.schedule.NewSchedule;
-import com.jaeychoi.omnime.domain.schedule.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.user.GetUserProfile;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
+import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 
 import lombok.RequiredArgsConstructor;
 

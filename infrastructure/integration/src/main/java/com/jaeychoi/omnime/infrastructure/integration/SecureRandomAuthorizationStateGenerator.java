@@ -3,7 +3,7 @@ package com.jaeychoi.omnime.infrastructure.integration;
 import java.security.SecureRandom;
 import java.util.Base64;
 
-import com.jaeychoi.omnime.domain.integration.AuthorizationStateGenerator;
+import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationStateGenerator;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

@@ -8,10 +8,10 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
-import com.jaeychoi.omnime.domain.integration.IntegrationProvider;
-import com.jaeychoi.omnime.domain.integration.IntegrationProviderRepository;
-import com.jaeychoi.omnime.domain.user.InputSourceKey;
-import com.jaeychoi.omnime.domain.user.InvalidInputSourceKeyException;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
+import com.jaeychoi.omnime.domain.user.automation.InputSourceKey;
+import com.jaeychoi.omnime.domain.user.automation.InvalidInputSourceKeyException;
 
 /**
  * 출처 키가 열린 뒤 실재 여부를 확인하는 유일한 지점이다. 여기서 새면 오타가 그대로 저장돼 사용자는

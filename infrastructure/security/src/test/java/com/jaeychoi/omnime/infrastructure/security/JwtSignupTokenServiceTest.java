@@ -18,10 +18,10 @@ import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
-import com.jaeychoi.omnime.domain.user.AccessToken;
-import com.jaeychoi.omnime.domain.user.InvalidSignupTokenException;
-import com.jaeychoi.omnime.domain.user.SocialProvider;
-import com.jaeychoi.omnime.domain.user.VerifiedIdentity;
+import com.jaeychoi.omnime.domain.user.auth.exception.InvalidSignupTokenException;
+import com.jaeychoi.omnime.domain.user.auth.model.AccessToken;
+import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
+import com.jaeychoi.omnime.domain.user.auth.model.VerifiedIdentity;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
 class JwtSignupTokenServiceTest {

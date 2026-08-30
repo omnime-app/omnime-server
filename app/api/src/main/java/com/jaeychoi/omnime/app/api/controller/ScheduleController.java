@@ -24,20 +24,20 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleApiSpec;
-import com.jaeychoi.omnime.domain.schedule.CreateSchedule;
-import com.jaeychoi.omnime.domain.schedule.CursorPage;
-import com.jaeychoi.omnime.domain.schedule.DeleteSchedule;
-import com.jaeychoi.omnime.domain.schedule.GetSchedule;
-import com.jaeychoi.omnime.domain.schedule.ListSchedules;
-import com.jaeychoi.omnime.domain.schedule.ListSchedulesInRange;
-import com.jaeychoi.omnime.domain.schedule.NewSchedule;
-import com.jaeychoi.omnime.domain.schedule.Schedule;
-import com.jaeychoi.omnime.domain.schedule.SchedulePeriod;
-import com.jaeychoi.omnime.domain.schedule.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.schedule.ScheduleSearchCriteria;
-import com.jaeychoi.omnime.domain.schedule.ScheduleUpdate;
-import com.jaeychoi.omnime.domain.schedule.SearchSchedules;
-import com.jaeychoi.omnime.domain.schedule.UpdateSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.CursorPage;
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
+import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 
 import lombok.RequiredArgsConstructor;
 

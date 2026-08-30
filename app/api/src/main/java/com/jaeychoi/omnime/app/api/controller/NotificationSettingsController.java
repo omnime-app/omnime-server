@@ -12,10 +12,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.NotificationSettingsApiSpec;
-import com.jaeychoi.omnime.domain.user.GetNotificationSettings;
-import com.jaeychoi.omnime.domain.user.NotificationSettings;
-import com.jaeychoi.omnime.domain.user.NotificationSettingsUpdate;
-import com.jaeychoi.omnime.domain.user.UpdateNotificationSettings;
+import com.jaeychoi.omnime.domain.user.notification.GetNotificationSettings;
+import com.jaeychoi.omnime.domain.user.notification.NotificationSettings;
+import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsUpdate;
+import com.jaeychoi.omnime.domain.user.notification.UpdateNotificationSettings;
 
 import lombok.RequiredArgsConstructor;
 

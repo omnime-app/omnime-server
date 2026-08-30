@@ -1,0 +1,19 @@
+package com.jaeychoi.omnime.domain.interpretation.proposal;
+
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+/**
+ * AI가 해석한 일정 초안. 확정 일정({@code Schedule})과는 별도 타입이다.
+ *
+ * <p>모르는 값은 지어내지 않고 {@code null}로 둔다. {@code categoryId}는 AI가 사용자의 카테고리 목록을
+ * 모르므로 항상 비어 있고, 사용자가 수락하면서 고른다.
+ */
+public record ScheduleDraft(
+        String title,
+        OffsetDateTime startAt,
+        OffsetDateTime endAt,
+        boolean allDay,
+        String location,
+        String description,
+        UUID categoryId) {}

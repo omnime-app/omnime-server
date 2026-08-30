@@ -8,7 +8,7 @@ import java.util.Base64;
 
 import org.junit.jupiter.api.Test;
 
-import com.jaeychoi.omnime.domain.integration.EncryptedSecret;
+import com.jaeychoi.omnime.domain.integration.connection.EncryptedSecret;
 
 class AesGcmSecretCipherTest {
 

@@ -33,15 +33,15 @@ import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.jaeychoi.omnime.domain.integration.InboundEventVerificationFailedException;
-import com.jaeychoi.omnime.domain.integration.InboundMessage;
-import com.jaeychoi.omnime.domain.integration.InboundMessageRef;
-import com.jaeychoi.omnime.domain.integration.InboundMessageUnavailableException;
-import com.jaeychoi.omnime.domain.integration.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.IntegrationConnectionStatus;
-import com.jaeychoi.omnime.domain.integration.MessageSubscription;
-import com.jaeychoi.omnime.domain.integration.MessageSubscriptionRepository;
-import com.jaeychoi.omnime.domain.integration.RawInboundEvent;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
+import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFailedException;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessage;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessageUnavailableException;
+import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
+import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture;
 
 /**

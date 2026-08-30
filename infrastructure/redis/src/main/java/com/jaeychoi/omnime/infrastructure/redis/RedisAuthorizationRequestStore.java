@@ -7,8 +7,8 @@ import java.util.UUID;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
 
-import com.jaeychoi.omnime.domain.integration.AuthorizationRequest;
-import com.jaeychoi.omnime.domain.integration.AuthorizationRequestStore;
+import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequest;
+import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
 
 /**
  * 인가 흐름의 {@code state}를 콜백까지 붙잡아 두는 저장소.

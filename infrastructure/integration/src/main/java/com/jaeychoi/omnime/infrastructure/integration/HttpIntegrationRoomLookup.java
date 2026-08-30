@@ -13,11 +13,11 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
-import com.jaeychoi.omnime.domain.integration.IntegrationAccessTokenRejectedException;
-import com.jaeychoi.omnime.domain.integration.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.IntegrationRoom;
-import com.jaeychoi.omnime.domain.integration.IntegrationRoomLookup;
-import com.jaeychoi.omnime.domain.integration.IntegrationRoomsUnavailableException;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccessTokenRejectedException;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomsUnavailableException;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

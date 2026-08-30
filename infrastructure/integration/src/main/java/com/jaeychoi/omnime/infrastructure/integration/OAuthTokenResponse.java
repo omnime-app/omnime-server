@@ -4,8 +4,8 @@ import java.time.Duration;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.jaeychoi.omnime.domain.integration.IntegrationInstallation;
-import com.jaeychoi.omnime.domain.integration.IntegrationTokens;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationInstallation;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 
 /**
  * 토큰 엔드포인트의 응답. 제공자 DTO는 이 모듈 밖으로 나가지 않는다.

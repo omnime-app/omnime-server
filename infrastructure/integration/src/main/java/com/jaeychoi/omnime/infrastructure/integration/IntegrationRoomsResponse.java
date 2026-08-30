@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Set;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.jaeychoi.omnime.domain.integration.IntegrationRoom;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 
 /**
  * 제공자의 대화방 목록 응답. 제공자 DTO는 이 모듈 밖으로 나가지 않는다.

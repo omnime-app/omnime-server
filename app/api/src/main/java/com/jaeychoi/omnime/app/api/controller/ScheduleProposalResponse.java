@@ -6,10 +6,10 @@ import java.util.UUID;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
-import com.jaeychoi.omnime.domain.interpretation.ProposalStatus;
-import com.jaeychoi.omnime.domain.interpretation.ProposalType;
-import com.jaeychoi.omnime.domain.interpretation.ScheduleDraft;
-import com.jaeychoi.omnime.domain.interpretation.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 
 /** AI 제안 한 건. 해석 직후({@code InterpretationController})와 인박스 목록이 같은 모양을 쓴다. */
 public record ScheduleProposalResponse(
