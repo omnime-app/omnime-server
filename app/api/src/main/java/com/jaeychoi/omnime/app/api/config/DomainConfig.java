@@ -26,8 +26,11 @@ import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequest
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationStateGenerator;
 import com.jaeychoi.omnime.domain.integration.authorization.CompleteIntegrationAuthorization;
 import com.jaeychoi.omnime.domain.integration.authorization.StartIntegrationAuthorization;
+import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentityRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
+import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncSecretGenerator;
 import com.jaeychoi.omnime.domain.integration.calendar.DeleteCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
@@ -404,6 +407,12 @@ public class DomainConfig {
     @Bean
     ListIntegrationProviders listIntegrationProviders(IntegrationProviderRepository providers) {
         return new ListIntegrationProviders(providers);
+    }
+
+    @Bean
+    GetCalendarSyncIdentity getCalendarSyncIdentity(
+            CalendarSyncIdentityRepository identities, CalendarSyncSecretGenerator secrets) {
+        return new GetCalendarSyncIdentity(identities, secrets);
     }
 
     @Bean

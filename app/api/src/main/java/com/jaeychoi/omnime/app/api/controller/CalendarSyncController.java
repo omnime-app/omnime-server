@@ -20,9 +20,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.CalendarSyncApiSpec;
+import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLink;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkDraft;
 import com.jaeychoi.omnime.domain.integration.calendar.DeleteCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
 
@@ -34,18 +36,36 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>연동({@code /v1/integrations})과 경로를 나눈 이유는 다루는 것이 다르기 때문이다. 그쪽은 OAuth
  * 연결과 대화방이고 여기는 일정의 대응표다 — 애플 로컬 캘린더에는 연결이 아예 없다.
+ *
+ * <p>클래스가 붙드는 경로는 {@code /v1/calendar-sync}까지이고 리소스 이름은 메서드가 붙인다. 동기화가
+ * 다루는 것이 대응표 하나가 아니어서, 클래스 경로에 {@code /links}를 박아 두면 같은 관심사의 다음
+ * 리소스가 컨트롤러를 하나 더 만들어야만 들어온다.
+ *
+ * <p>{@code /identity}가 그 두 번째 리소스다. 대응표는 "어느 외부 일정이 어느 우리 일정인가"이고,
+ * 식별자는 "기기 캘린더에 남은 저 미러가 누구 것인가"다. 둘 다 같은 동기화 한 번이 쓴다.
  */
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/v1/calendar-sync/links")
+@RequestMapping("/v1/calendar-sync")
 public class CalendarSyncController implements CalendarSyncApiSpec {
 
+    private final GetCalendarSyncIdentity getCalendarSyncIdentity;
     private final ListCalendarSyncLinks listCalendarSyncLinks;
     private final UpsertCalendarSyncLinks upsertCalendarSyncLinks;
     private final DeleteCalendarSyncLinks deleteCalendarSyncLinks;
 
+    /**
+     * 계정을 경로나 질의로 받지 않는다. 대상은 언제나 토큰의 주체다 — 받게 두면 남의 비밀값을 달라고
+     * 할 자리가 생기고, 그 값 하나면 그 계정의 미러 표시를 전부 위조할 수 있다.
+     */
     @Override
-    @GetMapping
+    @GetMapping("/identity")
+    public CalendarSyncIdentityResponse identity(@AuthenticationPrincipal Jwt accessToken) {
+        return CalendarSyncIdentityResponse.from(getCalendarSyncIdentity.get(userIdOf(accessToken)));
+    }
+
+    @Override
+    @GetMapping("/links")
     public List<CalendarSyncLinkResponse> links(
             @AuthenticationPrincipal Jwt accessToken, @RequestParam String providerKey) {
         return listCalendarSyncLinks.list(userIdOf(accessToken), providerKey).stream()
@@ -58,7 +78,7 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
      * 일어나므로 없다는 것이 지워졌다는 뜻이 아니다.
      */
     @Override
-    @PutMapping
+    @PutMapping("/links")
     public List<CalendarSyncLinkResponse> upsert(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CalendarSyncLinkUpsertRequest request) {
         return upsertCalendarSyncLinks.upsert(userIdOf(accessToken), request.providerKey(), request.toDrafts()).stream()
@@ -74,7 +94,7 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
      * 대신 URL 길이에 걸리므로 한 번에 보낼 수 있는 수가 올리기보다 적다.
      */
     @Override
-    @DeleteMapping
+    @DeleteMapping("/links")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt accessToken, @RequestParam List<UUID> ids) {
         deleteCalendarSyncLinks.delete(userIdOf(accessToken), ids);
         return ResponseEntity.noContent().build();
@@ -112,6 +132,17 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
         CalendarSyncLinkDraft toDraft() {
             return new CalendarSyncLinkDraft(
                     connectionId, externalCalendarId, externalEventId, scheduleId, remoteVersion, remoteUpdatedAt);
+        }
+    }
+
+    /**
+     * 비밀값만 담는다. 계정 id를 함께 내보내면 기기 캘린더에 남는 값과 대조할 수 있는 조각이 하나 더
+     * 늘고, 앱은 이미 자기 계정을 안다.
+     */
+    public record CalendarSyncIdentityResponse(String secret) {
+
+        static CalendarSyncIdentityResponse from(CalendarSyncIdentity identity) {
+            return new CalendarSyncIdentityResponse(identity.secret());
         }
     }
 

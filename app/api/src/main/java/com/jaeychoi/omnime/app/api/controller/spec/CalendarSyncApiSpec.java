@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import com.jaeychoi.omnime.app.api.controller.CalendarSyncController.CalendarSyncIdentityResponse;
 import com.jaeychoi.omnime.app.api.controller.CalendarSyncController.CalendarSyncLinkResponse;
 import com.jaeychoi.omnime.app.api.controller.CalendarSyncController.CalendarSyncLinkUpsertRequest;
 
@@ -15,6 +16,19 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 @Tag(name = "CalendarSync", description = "외부 캘린더 일정과 우리 일정의 대응표")
 public interface CalendarSyncApiSpec {
+
+    @Operation(
+            summary = "캘린더 동기화 식별자",
+            description = "기기 캘린더에 남긴 미러가 이 계정의 것임을 표시할 때 쓰는 계정별 비밀값."
+                    + " 앱은 미러의 표시를 이 값으로 서명하고(HMAC-SHA256), 다시 읽을 때 서명이 맞는 것만 자기 것으로 본다."
+                    + " 기기 캘린더는 공용 자원이라 한 기기를 여러 계정이 거쳐 갈 수 있고, 서명이 없으면 나중 계정이"
+                    + " 앞 계정의 미러를 자기 것으로 읽어 다시 가져오거나 지운다."
+                    + " 처음 부르면 만들어 주고 그다음부터는 같은 값이다 — 값이 바뀌면 이미 남긴 미러를 알아보지 못해"
+                    + " 같은 일정이 두 벌이 된다. 그래서 기기가 만들지 않고 서버가 갖는다: 새 기기에서도 iCloud에 남아 있는"
+                    + " 자기 미러를 알아봐야 한다."
+                    + " 대상은 언제나 토큰의 주체다 — 계정을 가리키는 파라미터가 없다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공. 없었으면 이번 호출이 만든 것이다")
+    CalendarSyncIdentityResponse identity(Jwt accessToken);
 
     @Operation(
             summary = "캘린더 동기화 링크 목록",

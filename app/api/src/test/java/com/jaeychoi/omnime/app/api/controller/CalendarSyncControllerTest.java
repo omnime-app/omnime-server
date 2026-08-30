@@ -1,8 +1,10 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -25,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
@@ -33,44 +36,96 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentity;
+import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentityRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLink;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
+import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncSecretGenerator;
 import com.jaeychoi.omnime.domain.integration.calendar.DeleteCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
+import com.jayway.jsonpath.JsonPath;
 
 /**
- * 캘린더 동기화 링크 API의 HTTP 계약. 앱이 이 순서로 부른다 — 목록을 받고, 대조하고, 바뀐 것만
- * 올리고, 미러를 지운 것은 정리한다.
+ * 캘린더 동기화 API의 HTTP 계약. 앱이 이 순서로 부른다 — 식별자를 받고, 목록을 받고, 대조하고,
+ * 바뀐 것만 올리고, 미러를 지운 것은 정리한다.
  */
 class CalendarSyncControllerTest {
 
     private static final Instant NOW = Instant.parse("2026-08-31T00:00:00Z");
     private static final UUID USER_ID = UUID.randomUUID();
+    private static final UUID OTHER_USER_ID = UUID.randomUUID();
     private static final UUID SCHEDULE_ID = UUID.randomUUID();
 
     private final FakeProviders providers = new FakeProviders();
     private final FakeLinks links = new FakeLinks();
+    private final FakeIdentities identities = new FakeIdentities();
 
     private final CalendarSyncController controller = new CalendarSyncController(
+            new GetCalendarSyncIdentity(identities, new CountingSecrets()),
             new ListCalendarSyncLinks(providers, links),
             new UpsertCalendarSyncLinks(providers, links, Clock.fixed(NOW, ZoneOffset.UTC)),
             new DeleteCalendarSyncLinks(links));
+
+    private final MockMvc mockMvc = mockMvcFor(USER_ID);
+
+    /** 같은 컨트롤러를 다른 토큰으로 부른다. 계정 사이의 격리는 컨트롤러가 주체를 어디서 읽는지에 달렸다. */
+    private final MockMvc otherUsersMockMvc = mockMvcFor(OTHER_USER_ID);
 
     /**
      * 시각을 ISO-8601로 주고받는 것이 이 API의 계약이다. standalone MockMvc는 애플리케이션의 Jackson
      * 설정을 쓰지 않아 그대로 두면 epoch 숫자로 나가므로, 운영과 같은 형태로 맞춰 둔다.
      */
-    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
-            .setCustomArgumentResolvers(new FixedAccessToken(USER_ID))
-            .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
-                    .findAndRegisterModules()
-                    .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
-            .setControllerAdvice(new ApiExceptionHandler())
-            .build();
+    private MockMvc mockMvcFor(UUID userId) {
+        return MockMvcBuilders.standaloneSetup(controller)
+                .setCustomArgumentResolvers(new FixedAccessToken(userId))
+                .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
+                        .findAndRegisterModules()
+                        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
+                .setControllerAdvice(new ApiExceptionHandler())
+                .build();
+    }
+
+    /** 앱이 첫 동기화 전에 부른다. 없으면 이 호출이 만들고, 그다음부터는 같은 값이어야 한다. */
+    @Test
+    void answersWithTheSameSecretOnEveryCall() throws Exception {
+        String first = mockMvc.perform(get("/v1/calendar-sync/identity"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.secret").isString())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        mockMvc.perform(get("/v1/calendar-sync/identity"))
+                .andExpect(status().isOk())
+                .andExpect(content().json(first));
+    }
+
+    /**
+     * 대상은 언제나 토큰의 주체다. 계정을 가리키는 파라미터가 아예 없다는 것을 여기서 고정한다 —
+     * 남의 비밀값 하나면 그 계정이 기기 캘린더에 남긴 미러 표시를 전부 위조할 수 있다.
+     */
+    @Test
+    void neverAnswersWithAnotherAccountsSecretEvenWhenTheRequestNamesOne() throws Exception {
+        String mine = secretOf(mockMvc.perform(get("/v1/calendar-sync/identity")));
+        String theirs = secretOf(otherUsersMockMvc.perform(get("/v1/calendar-sync/identity")));
+
+        String asked = secretOf(mockMvc.perform(get("/v1/calendar-sync/identity")
+                .param("userId", OTHER_USER_ID.toString())
+                .param("secret", theirs)));
+
+        assertThat(mine).isNotEqualTo(theirs);
+        assertThat(asked).isEqualTo(mine);
+    }
+
+    private static String secretOf(ResultActions response) throws Exception {
+        return JsonPath.read(
+                response.andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.secret");
+    }
 
     /**
      * 연결이 없는 제공자(애플 로컬)의 링크가 그대로 오간다. connectionId를 필수로 만들면 이 제공자를
@@ -222,6 +277,32 @@ class CalendarSyncControllerTest {
         @Override
         public Optional<IntegrationProvider> findByKey(String key) {
             return Optional.ofNullable(byKey.get(key));
+        }
+    }
+
+    private static final class CountingSecrets implements CalendarSyncSecretGenerator {
+
+        private int generated;
+
+        @Override
+        public String generate() {
+            return "secret-" + ++generated;
+        }
+    }
+
+    /** 계정당 한 행이라는 제약이 판정한다. 대역도 같은 규칙으로 이미 있는 값을 지키고 돌려준다. */
+    private static final class FakeIdentities implements CalendarSyncIdentityRepository {
+
+        private final Map<UUID, CalendarSyncIdentity> stored = new LinkedHashMap<>();
+
+        @Override
+        public Optional<CalendarSyncIdentity> findByUserId(UUID userId) {
+            return Optional.ofNullable(stored.get(userId));
+        }
+
+        @Override
+        public CalendarSyncIdentity insertIfAbsent(CalendarSyncIdentity identity) {
+            return stored.putIfAbsent(identity.userId(), identity) == null ? identity : stored.get(identity.userId());
         }
     }
 
