@@ -88,23 +88,21 @@ class IntegrationPersistenceTest {
         userId = insertUser();
     }
 
+    /**
+     * available은 마이그레이션이 소유하는 DB 고정값이라 손으로 UPDATE해도 아무것도 알려 주지 않는다.
+     * 실제로 slack이 그렇게 어긋났다 — V21이 FALSE로 넣은 뒤 켜는 마이그레이션이 없는데 로컬 DB만
+     * 손으로 TRUE가 되어 있었고, 새 환경에 배포해야 "준비 중"으로 드러났을 상태였다. V33이 셋을 모두
+     * 켰고, 이 테스트가 그 사실을 Testcontainers의 빈 DB에 마이그레이션만 적용한 결과로 고정한다.
+     */
     @Test
-    void seedsWebexAsAvailableAndTheOthersAsComingSoon() {
+    void seedsEveryCatalogProviderAsAvailable() {
         List<IntegrationProvider> catalog = providers.findAll();
 
         assertThat(catalog).extracting(IntegrationProvider::key).containsExactly("webex", "slack", "discord");
-        assertThat(providers.findByKey("webex"))
-                .get()
+        assertThat(catalog)
+                .as("V33 이후 카탈로그에 준비 중으로 남은 제공자는 없다")
                 .extracting(IntegrationProvider::available)
-                .isEqualTo(true);
-        assertThat(providers.findByKey("slack"))
-                .get()
-                .extracting(IntegrationProvider::available)
-                .isEqualTo(false);
-        assertThat(providers.findByKey("discord"))
-                .get()
-                .extracting(IntegrationProvider::available)
-                .isEqualTo(false);
+                .containsOnly(true);
     }
 
     /**
