@@ -23,6 +23,16 @@ class RequestAssetUploadTest {
     }
 
     @Test
+    void rejectsAudioMimeTypesBecauseVoiceUploadWasNeverImplemented() {
+        UUID userId = UUID.randomUUID();
+
+        // 음성 업로드는 구현된 적이 없고 개인정보처리방침에서도 빠졌다. 허용 목록에서 지운 것이
+        // 다시 살아나지 않도록 고정한다.
+        assertThatThrownBy(() -> requestAssetUpload.requestUpload(userId, AssetType.IMAGE, "audio/m4a", 1024))
+                .isInstanceOf(UnsupportedAssetMimeTypeException.class);
+    }
+
+    @Test
     void rejectsASizeAboveTheAssetTypeLimit() {
         UUID userId = UUID.randomUUID();
         long overLimit = AssetType.IMAGE.maxSizeBytes() + 1;
@@ -56,7 +66,7 @@ class RequestAssetUploadTest {
     void persistsThePendingAssetBeforeReturningTheUploadUrl() {
         UUID userId = UUID.randomUUID();
 
-        RequestedAssetUpload result = requestAssetUpload.requestUpload(userId, AssetType.AUDIO, "audio/wav", 2048);
+        RequestedAssetUpload result = requestAssetUpload.requestUpload(userId, AssetType.IMAGE, "image/png", 2048);
 
         Asset stored = assets.findByIdAndUserId(result.assetId(), userId).orElseThrow();
         assertThat(stored.status()).isEqualTo(AssetStatus.PENDING);

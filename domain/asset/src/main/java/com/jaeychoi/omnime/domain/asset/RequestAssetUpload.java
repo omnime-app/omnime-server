@@ -10,13 +10,8 @@ import lombok.RequiredArgsConstructor;
 public class RequestAssetUpload {
 
     /** MIME 타입 -> 확장자. object key는 서버가 정하므로 클라이언트가 준 파일명을 쓰지 않는다. */
-    private static final Map<String, String> EXTENSIONS_BY_MIME_TYPE = Map.of(
-            "image/jpeg", "jpg",
-            "image/png", "png",
-            "image/heic", "heic",
-            "audio/m4a", "m4a",
-            "audio/mpeg", "mp3",
-            "audio/wav", "wav");
+    private static final Map<String, String> EXTENSIONS_BY_MIME_TYPE =
+            Map.of("image/jpeg", "jpg", "image/png", "png", "image/heic", "heic");
 
     private final AssetRepository assets;
     private final AssetStorage storage;

@@ -16,7 +16,7 @@ OpenAPI 3.1.0 · 버전 v1
 {
   "mimeType": "string",
   "sizeBytes": "integer(int64)",
-  "type": "IMAGE | AUDIO | DOCUMENT"
+  "type": "IMAGE | DOCUMENT"
 }
 ```
 

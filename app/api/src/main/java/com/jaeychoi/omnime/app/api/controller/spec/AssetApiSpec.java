@@ -13,7 +13,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-@Tag(name = "Asset", description = "이미지·오디오 첨부 파일 업로드")
+@Tag(name = "Asset", description = "이미지 첨부 파일 업로드")
 public interface AssetApiSpec {
 
     @Operation(

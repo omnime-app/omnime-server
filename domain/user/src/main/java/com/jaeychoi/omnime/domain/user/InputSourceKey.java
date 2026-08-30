@@ -26,7 +26,7 @@ public record InputSourceKey(String value) {
         value = normalized;
     }
 
-    /** 앱에서 곧바로 넣은 입력의 출처. {@code "text"} {@code "image"} {@code "audio"}가 된다. */
+    /** 앱에서 곧바로 넣은 입력의 출처. {@code "text"} {@code "image"}가 된다. */
     public static InputSourceKey direct(DirectInputKind kind) {
         return new InputSourceKey(kind.name());
     }

@@ -24,7 +24,7 @@ domain:* -X-> infrastructure:*
 - `domain:schedule`: schedule model and repository ports
 - `domain:interpretation`: multimodal interpretation use case and AI port
 - `domain:user`: user domain
-- `domain:asset`: image/audio/document metadata domain
+- `domain:asset`: image/document metadata domain (audio is roadmap only, not implemented)
 - `infrastructure:ai`: OpenRouter primary + OpenAI availability fallback
 - `infrastructure:persistence`: PostgreSQL/JPA/Flyway boundary
 - `infrastructure:storage`: future S3 presigned upload adapter
