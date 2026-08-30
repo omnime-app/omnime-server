@@ -55,6 +55,9 @@ import com.jaeychoi.omnime.domain.integration.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.ListSelectedIntegrationRooms;
+import com.jaeychoi.omnime.domain.integration.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.MessageSubscriptionGateway;
+import com.jaeychoi.omnime.domain.integration.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.StartIntegrationAuthorization;
@@ -98,7 +101,13 @@ class IntegrationControllerTest {
             new DisconnectIntegration(connections, oauth),
             listIntegrationRooms,
             new ListSelectedIntegrationRooms(connections, rooms),
-            new ReplaceIntegrationRooms(listIntegrationRooms, rooms));
+            new ReplaceIntegrationRooms(
+                    listIntegrationRooms,
+                    rooms,
+                    connections,
+                    refreshIntegrationConnection,
+                    new FakeSubscriptions(),
+                    new NoSubscriptions()));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID))
@@ -486,6 +495,15 @@ class IntegrationControllerTest {
         }
 
         @Override
+        public List<IntegrationConnection> findAllByProviderKeyAndExternalAccountId(
+                String providerKey, String externalAccountId) {
+            return saved.values().stream()
+                    .filter(connection -> connection.providerKey().equals(providerKey)
+                            && connection.externalAccountId().equals(externalAccountId))
+                    .toList();
+        }
+
+        @Override
         public IntegrationConnection save(IntegrationConnection connection) {
             saved.put(connection.id(), connection);
             return connection;
@@ -510,6 +528,46 @@ class IntegrationControllerTest {
         public void replaceAll(UUID connectionId, List<IntegrationRoom> selected) {
             byConnection.put(connectionId, List.copyOf(selected));
         }
+    }
+
+    /** 구독은 이 테스트의 관심사가 아니다. 방 선택의 HTTP 계약만 본다. */
+    private static final class FakeSubscriptions implements MessageSubscriptionRepository {
+
+        private final List<MessageSubscription> saved = new ArrayList<>();
+
+        @Override
+        public List<MessageSubscription> findAllByConnectionId(UUID connectionId) {
+            return saved.stream()
+                    .filter(subscription -> subscription.connectionId().equals(connectionId))
+                    .toList();
+        }
+
+        @Override
+        public Optional<MessageSubscription> findByExternalSubscriptionId(String externalSubscriptionId) {
+            return Optional.empty();
+        }
+
+        @Override
+        public List<MessageSubscription> saveAll(List<MessageSubscription> subscriptions) {
+            saved.addAll(subscriptions);
+            return subscriptions;
+        }
+
+        @Override
+        public void deleteAll(List<MessageSubscription> subscriptions) {
+            saved.removeAll(subscriptions);
+        }
+    }
+
+    private static final class NoSubscriptions implements MessageSubscriptionGateway {
+
+        @Override
+        public List<MessageSubscription> subscribe(IntegrationConnection connection, List<IntegrationRoom> rooms) {
+            return List.of();
+        }
+
+        @Override
+        public void unsubscribe(IntegrationConnection connection, List<MessageSubscription> subscriptions) {}
     }
 
     private static final class FakeRoomLookup implements IntegrationRoomLookup {

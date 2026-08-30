@@ -26,6 +26,7 @@ import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
 import com.jaeychoi.omnime.domain.category.CategoryNameAlreadyExistsException;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
+import com.jaeychoi.omnime.domain.integration.InboundEventVerificationFailedException;
 import com.jaeychoi.omnime.domain.integration.IntegrationConnectionNotFoundException;
 import com.jaeychoi.omnime.domain.integration.IntegrationNeedsReconsentException;
 import com.jaeychoi.omnime.domain.integration.IntegrationProviderNotAvailableException;
@@ -306,6 +307,23 @@ public class ApiExceptionHandler {
     @ExceptionHandler({IntegrationProviderNotAvailableException.class, IntegrationNeedsReconsentException.class})
     ResponseEntity<ErrorResponse> handleIntegrationConflict(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, request);
+    }
+
+    /**
+     * 웹훅 요청이 제공자가 보낸 것임을 확인하지 못했다. 이 엔드포인트는 인증 없이 열려 있어 아무나
+     * 두드릴 수 있으므로, 사유는 로그에만 남기고 응답에는 싣지 않는다 — 무엇이 어긋났는지 되돌려 주면
+     * 서명을 맞춰 보는 실마리가 된다. 정상 동작 중에는 나오지 않을 결과라 WARN이다.
+     */
+    @ExceptionHandler(InboundEventVerificationFailedException.class)
+    ResponseEntity<ErrorResponse> handleInboundEventVerificationFailure(
+            InboundEventVerificationFailedException e, HttpServletRequest request) {
+        log.warn(
+                "{} {} -> 401 inbound event verification failed: {}",
+                request.getMethod(),
+                request.getRequestURI(),
+                e.getMessage());
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ErrorResponse.of(HttpStatus.UNAUTHORIZED, "Inbound event could not be verified"));
     }
 
     /** state 원문은 응답에도 로그에도 남기지 않는다. 어느 이유로 막혔는지 알려 주지 않는다. */

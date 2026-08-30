@@ -321,6 +321,304 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
+## GET /v1/integrations
+내 연동 목록
+인증: 필요 (Bearer)
+
+응답 200:
+```json
+[
+  {
+    "accessTokenExpiresAt": "string(date-time)",
+    "accountLabel": "string",
+    "connectedAt": "string(date-time)",
+    "email": "string",
+    "externalAccountId": "string",
+    "id": "string(uuid)",
+    "providerKey": "string",
+    "refreshTokenExpiresAt": "string(date-time)",
+    "status": "CONNECTED | NEEDS_RECONSENT"
+  }
+]
+```
+
+## GET /v1/integrations/providers
+연동 가능한 서비스 목록
+인증: 필요 (Bearer)
+
+응답 200:
+```json
+[
+  {
+    "available": "boolean",
+    "consentNotice": "string",
+    "displayName": "string",
+    "key": "string",
+    "logoUrl": "string",
+    "sortOrder": "integer(int32)"
+  }
+]
+```
+
+## DELETE /v1/integrations/{id}
+연동 해제
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 204: (본문 없음)
+응답 404: (본문 없음)
+
+## POST /v1/integrations/{id}/refresh
+액세스 토큰 갱신
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200:
+```json
+{
+  "accessTokenExpiresAt": "string(date-time)",
+  "accountLabel": "string",
+  "connectedAt": "string(date-time)",
+  "email": "string",
+  "externalAccountId": "string",
+  "id": "string(uuid)",
+  "providerKey": "string",
+  "refreshTokenExpiresAt": "string(date-time)",
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+응답 409:
+```json
+{
+  "accessTokenExpiresAt": "string(date-time)",
+  "accountLabel": "string",
+  "connectedAt": "string(date-time)",
+  "email": "string",
+  "externalAccountId": "string",
+  "id": "string(uuid)",
+  "providerKey": "string",
+  "refreshTokenExpiresAt": "string(date-time)",
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+응답 502:
+```json
+{
+  "accessTokenExpiresAt": "string(date-time)",
+  "accountLabel": "string",
+  "connectedAt": "string(date-time)",
+  "email": "string",
+  "externalAccountId": "string",
+  "id": "string(uuid)",
+  "providerKey": "string",
+  "refreshTokenExpiresAt": "string(date-time)",
+  "status": "CONNECTED | NEEDS_RECONSENT"
+}
+```
+
+## GET /v1/integrations/{id}/rooms
+고른 대화방
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200:
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 404:
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+
+## PUT /v1/integrations/{id}/rooms
+대화방 선택 저장
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "externalRoomIds": [
+    "string"
+  ]
+}
+```
+
+응답 200:
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 404:
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 409:
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 502:
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+
+## GET /v1/integrations/{id}/rooms/available
+연동 계정이 참여 중인 대화방 전체
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200:
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 404:
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 409:
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+응답 502:
+```json
+[
+  {
+    "externalRoomId": "string",
+    "name": "string",
+    "selected": "boolean"
+  }
+]
+```
+
+## POST /v1/integrations/{providerKey}/authorization
+OAuth 인증 시작
+인증: 필요 (Bearer)
+
+파라미터:
+- `providerKey` (path, 필수): string
+
+응답 200:
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 404:
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 409:
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+
+## GET /v1/integrations/{providerKey}/callback
+OAuth 콜백 처리
+인증: 필요 (Bearer)
+
+파라미터:
+- `providerKey` (path, 필수): string
+- `code` (query, 선택): string
+- `state` (query, 선택): string
+- `error` (query, 선택): string
+
+응답 302: (본문 없음)
+
+## POST /v1/integrations/{providerKey}/events
+메신저 이벤트 수신
+인증: 필요 (Bearer)
+
+파라미터:
+- `providerKey` (path, 필수): string
+
+요청 본문:
+```json
+"string(byte)"
+```
+
+응답 200:
+```json
+"string"
+```
+응답 401:
+```json
+"string"
+```
+응답 404:
+```json
+"string"
+```
+
 ## GET /v1/me
 내 프로필 조회
 인증: 필요 (Bearer)
@@ -449,6 +747,31 @@ OpenAPI 3.1.0 · 버전 v1
   "nickname": "string",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
+}
+```
+응답 409:
+```json
+{
+  "email": "string",
+  "id": "string(uuid)",
+  "nickname": "string",
+  "provider": "GOOGLE | APPLE | KAKAO",
+  "timezone": "string"
+}
+```
+
+## GET /v1/me/nickname/availability
+닉네임 사용 가능 여부
+인증: 필요 (Bearer)
+
+파라미터:
+- `nickname` (query, 필수): string
+
+응답 200:
+```json
+{
+  "available": "boolean",
+  "nickname": "string"
 }
 ```
 

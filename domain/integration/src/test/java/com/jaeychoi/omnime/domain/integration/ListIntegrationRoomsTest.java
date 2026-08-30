@@ -33,7 +33,13 @@ class ListIntegrationRoomsTest {
 
     private final ListIntegrationRooms list = new ListIntegrationRooms(connections, rooms, roomLookup, refresh);
 
-    private final ReplaceIntegrationRooms replace = new ReplaceIntegrationRooms(list, rooms);
+    private final ReplaceIntegrationRooms replace = new ReplaceIntegrationRooms(
+            list,
+            rooms,
+            connections,
+            refresh,
+            new IntegrationFixture.InMemoryMessageSubscriptions(),
+            new IntegrationFixture.RecordingSubscriptionGateway());
 
     @Test
     void marksTheRoomsTheUserHasChosen() {
