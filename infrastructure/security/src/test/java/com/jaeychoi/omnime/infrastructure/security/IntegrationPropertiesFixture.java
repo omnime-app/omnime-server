@@ -28,7 +28,6 @@ final class IntegrationPropertiesFixture {
     static final String DISCORD_TOKEN_URL = "https://discord.com/api/v10/oauth2/token";
     static final String DISCORD_REVOKE_URL = "https://discord.com/api/v10/oauth2/token/revoke";
     static final String DISCORD_ACCOUNT_URL = "https://discord.com/api/v10/users/@me";
-    static final String DISCORD_ROOMS_URL = "https://discord.com/api/v10/users/@me/guilds";
     static final String DISCORD_CHANNELS_URL = "https://discord.com/api/v10/guilds/{roomId}/channels";
     static final String DISCORD_BOT_TOKEN = "discord-bot-token-1";
 
@@ -55,7 +54,7 @@ final class IntegrationPropertiesFixture {
                 null,
                 null,
                 null,
-                new IntegrationProperties.Dialect("code", null, null, null, null, "clientId", null, false));
+                new IntegrationProperties.Dialect("code", null, null, null, null, "clientId", null));
     }
 
     /** 방 목록 주소는 비어 있다. 그것을 채운 형태가 필요한 테스트는 {@link #slackListingRoomsAt}를 쓴다. */
@@ -79,12 +78,10 @@ final class IntegrationPropertiesFixture {
                 null,
                 "signing-secret-1",
                 null,
-                new IntegrationProperties.Dialect(null, "user_scope", ",", "POST", "GET", null, null, false));
+                new IntegrationProperties.Dialect(null, "user_scope", ",", "POST", "GET", null, null));
     }
 
-    /**
-     * 방 = 채널이다. 길드 목록은 사용자 토큰으로, 그 안의 채널 목록은 봇 토큰으로 얻는 두 단계다.
-     */
+    /** 연동 하나가 길드 하나다. 방 = 그 길드의 채널이고 목록은 봇 토큰으로 한 번에 얻는다. */
     static IntegrationProperties.Provider discord() {
         return new IntegrationProperties.Provider(
                 true,
@@ -95,13 +92,13 @@ final class IntegrationPropertiesFixture {
                 URI.create(DISCORD_TOKEN_URL),
                 URI.create(DISCORD_REVOKE_URL),
                 URI.create(DISCORD_ACCOUNT_URL),
-                URI.create(DISCORD_ROOMS_URL),
+                null,
                 DISCORD_CHANNELS_URL,
                 List.of("identify", "guilds", "bot"),
                 Map.of("permissions", "66560"),
                 null,
                 DISCORD_BOT_TOKEN,
-                new IntegrationProperties.Dialect("code", null, null, null, "POST", null, "token", true));
+                new IntegrationProperties.Dialect("code", null, null, null, "POST", null, "token"));
     }
 
     static IntegrationProperties properties(String key, IntegrationProperties.Provider provider) {

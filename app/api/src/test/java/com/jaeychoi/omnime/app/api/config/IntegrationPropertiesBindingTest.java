@@ -59,8 +59,8 @@ class IntegrationPropertiesBindingTest {
     }
 
     /**
-     * Discord 방언. authorize는 기본값 그대로(scope, 공백)이고 다른 것은 폐기와 방 목록의 모양이다.
-     * 폐기가 헤더로 나가면 아무것도 지워지지 않고, 길드 목록을 객체로 읽으면 배열이 통째로 사라진다.
+     * Discord 방언. authorize는 기본값 그대로(scope, 공백)이고 다른 것은 폐기의 모양이다. 폐기가 헤더로
+     * 나가면 아무것도 지워지지 않는다.
      */
     @Test
     void bindsTheDiscordDialectFromTheConfigurationFile() {
@@ -78,9 +78,6 @@ class IntegrationPropertiesBindingTest {
         assertThat(dialect.sendsClientIdOnRevoke())
                 .as("client id는 쿼리가 아니라 form 본문으로 간다")
                 .isFalse();
-        assertThat(dialect.roomsInRootArray())
-                .as("/users/@me/guilds는 최상위가 배열이다")
-                .isTrue();
     }
 
     /**
@@ -118,6 +115,7 @@ class IntegrationPropertiesBindingTest {
 
         assertThat(discord.channelsUrl()).isEqualTo("https://discord.com/api/v10/guilds/{roomId}/channels");
         assertThat(discord.listsRoomsInsideTheInstallation()).isTrue();
+        assertThat(discord.roomsUrl()).as("연동이 곧 길드이므로 사용자가 속한 길드 목록은 묻지 않는다").isNull();
     }
 
     /** 추가 authorize 파라미터를 적지 않은 제공자는 비어 있어야 한다. 기존 URL이 바뀌면 안 된다. */

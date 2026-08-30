@@ -85,12 +85,6 @@ public record IntegrationProperties(
      * <p>기본값은 <b>가장 흔한 형태</b>이지 "표준"이 아니다. {@code responseType}에만 기본값이 없는 것은
      * 의도적이다 — 제공자 문서에 있는 파라미터만 보낸다는 규칙(.agent/auth-rules.md)에 따라, 보낼지
      * 말지는 각 블록이 문서를 보고 직접 밝혀야 한다. Slack authorize 문서에는 이 파라미터가 없다.
-     *
-     * <p>{@code roomsInRootArray}는 응답의 <b>모양</b> 차이다. Webex({@code items})와 Slack
-     * ({@code channels})은 배열을 객체로 감싸지만 Discord {@code /users/@me/guilds}는 최상위가 배열이라
-     * 같은 DTO로 읽히지 않는다. 방언으로 둔 이유는 나머지가 전부 같기 때문이다 — 제공자마다 조회
-     * 클래스를 따로 만들 만한 차이가 아니다. 채널 목록({@code channels-url})은 언제나 최상위 배열이라
-     * 이 값을 보지 않는다.
      */
     public record Dialect(
             String responseType,
@@ -99,8 +93,7 @@ public record IntegrationProperties(
             String accountMethod,
             String revokeMethod,
             String revokeClientIdParameter,
-            String revokeTokenParameter,
-            boolean roomsInRootArray) {
+            String revokeTokenParameter) {
 
         public Dialect {
             scopeParameter = isBlank(scopeParameter) ? "scope" : scopeParameter;
@@ -113,7 +106,7 @@ public record IntegrationProperties(
 
         /** 블록이 {@code dialect}를 적지 않았을 때. 기존 제공자의 동작이 그대로 나오는 조합이다. */
         static Dialect defaults() {
-            return new Dialect(null, null, null, null, null, null, null, false);
+            return new Dialect(null, null, null, null, null, null, null);
         }
 
         /** 문서가 이 파라미터를 규정하지 않는 제공자에게는 보내지 않는다. */
