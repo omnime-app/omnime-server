@@ -30,8 +30,7 @@ class UpdateAutomationSettingsTest {
         assertThat(updated.sourceOverrides())
                 .as("주지 않은 필드는 기본값을 그대로 따른다")
                 .containsEntry(InputSourceKey.direct(DirectInputKind.IMAGE), AutomationMode.MANUAL)
-                .containsEntry(InputSourceKey.direct(DirectInputKind.TEXT), AutomationMode.MANUAL)
-                .containsEntry(InputSourceKey.direct(DirectInputKind.AUDIO), AutomationMode.MANUAL);
+                .containsEntry(InputSourceKey.direct(DirectInputKind.TEXT), AutomationMode.MANUAL);
     }
 
     @Test

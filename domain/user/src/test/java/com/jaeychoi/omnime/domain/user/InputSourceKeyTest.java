@@ -33,7 +33,6 @@ class InputSourceKeyTest {
     void directInputKeysAreTheLowercasedModalityNames() {
         assertThat(InputSourceKey.direct(DirectInputKind.TEXT).value()).isEqualTo("text");
         assertThat(InputSourceKey.direct(DirectInputKind.IMAGE).value()).isEqualTo("image");
-        assertThat(InputSourceKey.direct(DirectInputKind.AUDIO).value()).isEqualTo("audio");
         assertThat(InputSourceKey.of("TEXT")).isEqualTo(InputSourceKey.direct(DirectInputKind.TEXT));
     }
 

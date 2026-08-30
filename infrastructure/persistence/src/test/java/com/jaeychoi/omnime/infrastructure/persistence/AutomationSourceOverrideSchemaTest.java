@@ -30,7 +30,7 @@ class AutomationSourceOverrideSchemaTest {
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
 
     @Test
-    void lowercasesTheStoredSourceKeysAndWidensTheColumn() throws SQLException {
+    void lowercasesTheStoredSourceKeysAndDropsAudioAndWidensTheColumn() throws SQLException {
         String schema = "automation_source_open_key";
         migrate(schema, MigrationVersion.fromVersion("37"));
 
@@ -42,6 +42,9 @@ class AutomationSourceOverrideSchemaTest {
             insertOverride(connection, userId, "IMAGE", "MANUAL");
             insertOverride(connection, userId, "TEXT", "MANUAL");
             insertOverride(connection, userId, "AUDIO", "MANUAL");
+            // 소문자로 들어간 음성 행도 함께 사라져야 한다. 대문자와 PK가 다르므로 둘 다 남을 수 있고,
+            // 지우기가 소문자화보다 뒤에 오면 두 행이 같은 키로 부딪혀 마이그레이션이 깨진다.
+            insertOverride(connection, userId, "audio", "AUTOMATIC");
             assertThat(sourceKindLengthOf(connection, schema)).isEqualTo(16);
         }
 
@@ -49,8 +52,8 @@ class AutomationSourceOverrideSchemaTest {
 
         try (Connection connection = connect(schema)) {
             assertThat(sourceKindsOf(connection, userId))
-                    .as("enum 시절의 대문자 값이 provider_key와 같은 소문자 규칙으로 맞춰진다")
-                    .containsExactly("audio", "image", "text", "webex");
+                    .as("대문자 값이 provider_key와 같은 소문자 규칙으로 맞춰지고, 음성 행은 사라진다")
+                    .containsExactly("image", "text", "webex");
             assertThat(modeOf(connection, userId, "webex"))
                     .as("정규화는 키만 건드린다. 모드는 그대로다")
                     .isEqualTo("MANUAL");

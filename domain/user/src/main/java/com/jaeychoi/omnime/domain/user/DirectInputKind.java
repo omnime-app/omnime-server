@@ -5,9 +5,11 @@ package com.jaeychoi.omnime.domain.user;
  * 붙이는 것과 달리 새 모달리티는 해석 파이프라인 자체가 바뀌는 일이다.
  *
  * <p>어디서 왔는가라는 축은 {@link InputSourceKey}가 열린 문자열로 들고 있다.
+ *
+ * <p>음성은 여기 없다. 값만 있고 구현된 적이 없어 자동화 설정 화면에만 "음성" 항목이 떠 있었다 —
+ * 설정은 있는데 기능이 없는 상태였다. V38에서 그 재정의 행도 함께 지웠다.
  */
 public enum DirectInputKind {
     TEXT,
-    IMAGE,
-    AUDIO
+    IMAGE
 }

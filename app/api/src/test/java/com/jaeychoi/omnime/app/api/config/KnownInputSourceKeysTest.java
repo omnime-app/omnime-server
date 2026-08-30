@@ -38,7 +38,13 @@ class KnownInputSourceKeysTest {
     void acceptsADirectInputKindEvenThoughItIsNotAProvider() {
         assertThat(inputSourceKeys.resolve("TEXT").value()).isEqualTo("text");
         assertThat(inputSourceKeys.resolve("image").value()).isEqualTo("image");
-        assertThat(inputSourceKeys.resolve("Audio").value()).isEqualTo("audio");
+    }
+
+    @Test
+    void rejectsAudioBecauseVoiceInputWasNeverImplemented() {
+        assertThatThrownBy(() -> inputSourceKeys.resolve("AUDIO"))
+                .as("설정만 있고 기능이 없던 출처는 더 이상 받지 않는다")
+                .isInstanceOf(UnknownInputSourceKeyException.class);
     }
 
     @Test

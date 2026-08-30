@@ -34,8 +34,7 @@ public record AutomationSettings(
                 AutomationMode.SEMI_AUTOMATIC,
                 Map.of(
                         InputSourceKey.direct(DirectInputKind.IMAGE), AutomationMode.MANUAL,
-                        InputSourceKey.direct(DirectInputKind.TEXT), AutomationMode.MANUAL,
-                        InputSourceKey.direct(DirectInputKind.AUDIO), AutomationMode.MANUAL),
+                        InputSourceKey.direct(DirectInputKind.TEXT), AutomationMode.MANUAL),
                 0.85);
     }
 
