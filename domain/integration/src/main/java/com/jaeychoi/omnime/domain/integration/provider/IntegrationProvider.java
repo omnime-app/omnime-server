@@ -32,4 +32,16 @@ public record IntegrationProvider(
         boolean available,
         String consentNotice,
         String requirementNotice,
-        int sortOrder) {}
+        int sortOrder) {
+
+    /**
+     * 이 자리가 요구하는 종류인지 확인한다. 종류로 갈라지는 엔드포인트가 늘어도 판정은 카탈로그 행이
+     * 하고, 호출자는 무엇을 기대하는지만 말한다.
+     */
+    public IntegrationProvider requireKind(IntegrationProviderKind expected) {
+        if (kind != expected) {
+            throw new IntegrationProviderKindMismatchException(key, expected);
+        }
+        return this;
+    }
+}

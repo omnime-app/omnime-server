@@ -28,10 +28,12 @@ import com.jaeychoi.omnime.domain.category.CategoryNameAlreadyExistsException;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
 import com.jaeychoi.omnime.domain.integration.authorization.InvalidAuthorizationStateException;
+import com.jaeychoi.omnime.domain.integration.calendar.TooManyCalendarSyncLinksException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionNotFoundException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationNeedsReconsentException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenExchangeFailedException;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFailedException;
+import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKindMismatchException;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotAvailableException;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotFoundException;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomsUnavailableException;
@@ -309,6 +311,16 @@ public class ApiExceptionHandler {
     @ExceptionHandler({IntegrationProviderNotFoundException.class, IntegrationConnectionNotFoundException.class})
     ResponseEntity<ErrorResponse> handleIntegrationNotFound(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /**
+     * 제공자 키를 엉뚱한 엔드포인트에 보냈거나(캘린더 동기화에 메신저 키), 한 번에 다룰 수 있는 링크
+     * 수를 넘었다. 둘 다 요청을 고치면 통과하므로 400이다 — 없는 키(404)와 나누어야 앱이 "오타"와
+     * "잘못된 자리"를 구분한다.
+     */
+    @ExceptionHandler({IntegrationProviderKindMismatchException.class, TooManyCalendarSyncLinksException.class})
+    ResponseEntity<ErrorResponse> handleInvalidCalendarSyncRequest(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
     /**
