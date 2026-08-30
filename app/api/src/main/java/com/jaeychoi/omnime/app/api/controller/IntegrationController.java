@@ -111,6 +111,9 @@ public class IntegrationController implements IntegrationApiSpec {
         CallbackOutcome outcome = complete(providerKey, code, state, error);
         UriComponentsBuilder location =
                 UriComponentsBuilder.fromUriString(appReturnUri).queryParam("status", outcome.status());
+        if (outcome.connectionId() != null) {
+            location.queryParam("connectionId", outcome.connectionId());
+        }
         if (outcome.reason() != null) {
             location.queryParam("reason", outcome.reason());
         }
@@ -127,23 +130,41 @@ public class IntegrationController implements IntegrationApiSpec {
     private CallbackOutcome complete(String providerKey, String code, String state, String error) {
         if (error != null && !error.isBlank()) {
             log.warn("{} authorization callback carried error={}", providerKey, error);
-            return ACCESS_DENIED.equals(error)
-                    ? new CallbackOutcome("denied", null)
-                    : new CallbackOutcome("failed", error);
+            return ACCESS_DENIED.equals(error) ? CallbackOutcome.denied() : CallbackOutcome.failed(error);
         }
         if (code == null || code.isBlank() || state == null || state.isBlank()) {
-            return new CallbackOutcome("failed", "missing_code");
+            return CallbackOutcome.failed("missing_code");
         }
         try {
-            completeIntegrationAuthorization.complete(providerKey, code, state);
-            return new CallbackOutcome("connected", null);
+            IntegrationConnection connection = completeIntegrationAuthorization.complete(providerKey, code, state);
+            return CallbackOutcome.connected(connection.id());
         } catch (RuntimeException e) {
             log.warn("{} authorization callback failed: {}", providerKey, e.toString());
-            return new CallbackOutcome("failed", null);
+            return CallbackOutcome.failed(null);
         }
     }
 
-    private record CallbackOutcome(String status, String reason) {}
+    /**
+     * 성공에는 <b>방금 만들어진 연동의 id</b>를 함께 싣는다. 한 제공자에 계정을 여러 개 붙일 수 있으므로
+     * 앱이 "그 제공자의 첫 번째 연결"을 골라서는 안 된다 — 회사 계정을 붙였는데 개인 계정으로 이동한다.
+     *
+     * <p>정적 팩터리로만 만든다. {@code connected}가 id를 인자로 요구하므로 id 없는 성공은 만들 수 없고,
+     * 실패에는 붙일 id가 애초에 없다.
+     */
+    private record CallbackOutcome(String status, String reason, UUID connectionId) {
+
+        static CallbackOutcome connected(UUID connectionId) {
+            return new CallbackOutcome("connected", null, connectionId);
+        }
+
+        static CallbackOutcome denied() {
+            return new CallbackOutcome("denied", null, null);
+        }
+
+        static CallbackOutcome failed(String reason) {
+            return new CallbackOutcome("failed", reason, null);
+        }
+    }
 
     @Override
     @PostMapping("/{id}/refresh")
