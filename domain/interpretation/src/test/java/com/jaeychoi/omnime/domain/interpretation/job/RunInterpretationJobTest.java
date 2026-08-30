@@ -14,6 +14,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
@@ -129,7 +130,7 @@ class RunInterpretationJobTest {
     }
 
     private RunInterpretationJob runner(String aiResponse) {
-        return runner(request -> aiResponse);
+        return runner(request -> new AiResponse(aiResponse, "openai/gpt-4.1-mini"));
     }
 
     private RunInterpretationJob failingRunner() {

@@ -66,7 +66,8 @@ public class ScheduleInterpretationService {
         }
 
         SchedulePrompt prompt = new SchedulePrompt(clock.instant().atZone(timezones.timezoneOf(userId)));
-        InterpretedSchedule interpreted = parse(aiGateway.generate(new AiRequest(prompt.text(), text, images)));
+        AiResponse response = aiGateway.generate(new AiRequest(prompt.text(), text, images));
+        InterpretedSchedule interpreted = parse(response.content());
         InterpretationInputKind inputKind =
                 images.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
         InterpretationSource origin = source != null ? source : InterpretationSource.direct(inputKind);

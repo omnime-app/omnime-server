@@ -43,6 +43,8 @@ class ScheduleInterpretationServiceTest {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
+    private static final String MODEL = "openai/gpt-4.1-mini";
+
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final List<ScheduleProposal> created = new ArrayList<>();
     private final List<UUID> createdCategoryIds = new ArrayList<>();
@@ -110,12 +112,13 @@ class ScheduleInterpretationServiceTest {
     @Test
     void parsesABareJsonResponseWithoutACodeFence() {
         ScheduleInterpretationService service = service(
-                request ->
+                request -> new AiResponse(
                         """
                         {"title":"미팅","startAt":"2026-09-01T09:00:00+09:00","endAt":null,"allDay":false,
                          "location":null,"description":null,"recurrence":"NONE","recurrenceEndAt":null,
                          "confidence":0.9}
                         """,
+                        MODEL),
                 alwaysConfirm(),
                 SEOUL);
 
@@ -327,7 +330,7 @@ class ScheduleInterpretationServiceTest {
 
     private static AiGateway gatewayReturning(
             String titleJson, String startAtJson, String recurrence, String recurrenceEndAtJson, double confidence) {
-        return request ->
+        return request -> new AiResponse(
                 """
                 ```json
                 {
@@ -343,6 +346,7 @@ class ScheduleInterpretationServiceTest {
                 }
                 ```
                 """
-                        .formatted(titleJson, startAtJson, recurrence, recurrenceEndAtJson, confidence);
+                        .formatted(titleJson, startAtJson, recurrence, recurrenceEndAtJson, confidence),
+                MODEL);
     }
 }

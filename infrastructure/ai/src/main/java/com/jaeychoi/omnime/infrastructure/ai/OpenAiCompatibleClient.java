@@ -12,6 +12,7 @@ import org.springframework.web.client.RestClientResponseException;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
+import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 
 final class OpenAiCompatibleClient implements AiGateway {
 
@@ -26,7 +27,7 @@ final class OpenAiCompatibleClient implements AiGateway {
     }
 
     @Override
-    public String generate(AiRequest request) {
+    public AiResponse generate(AiRequest request) {
         if (!StringUtils.hasText(provider.apiKey())) {
             throw new IllegalStateException(providerName + " API key is not configured");
         }
@@ -38,7 +39,7 @@ final class OpenAiCompatibleClient implements AiGateway {
                     .body(payload(request))
                     .retrieve()
                     .body(Map.class);
-            return extractContent(response);
+            return new AiResponse(extractContent(response), extractModel(response));
         } catch (ResourceAccessException e) {
             throw new RetryableAiException(providerName + " connection failed", e);
         } catch (RestClientResponseException e) {
@@ -91,6 +92,15 @@ final class OpenAiCompatibleClient implements AiGateway {
         Object content = message.get("content");
         if (content == null) throw new IllegalStateException(providerName + " returned no content");
         return content.toString();
+    }
+
+    /**
+     * 실제로 답한 모델의 이름. 라우팅 때문에 설정에 적어 둔 별칭과 다를 수 있어 응답이 말한 이름을
+     * 먼저 쓰고, 제공자가 그 필드를 빼고 주면 설정값으로 돌아간다.
+     */
+    private String extractModel(Map<String, Object> response) {
+        Object model = response.get("model");
+        return model == null ? provider.model() : model.toString();
     }
 
     private boolean isRetryable(HttpStatusCode status) {
