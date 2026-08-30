@@ -1,6 +1,8 @@
-package com.jaeychoi.omnime.domain.interpretation;
+package com.jaeychoi.omnime.domain.interpretation.ai;
 
 import java.time.OffsetDateTime;
+
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 
 /**
  * AI 응답 JSON의 모양. 신뢰도는 일정이 아니라 해석 자체의 속성이라 여기서 초안과 분리한다.

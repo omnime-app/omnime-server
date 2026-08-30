@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.interpretation;
+package com.jaeychoi.omnime.domain.interpretation.proposal;
 
 /**
  * AI 제안이 요청하는 조치.

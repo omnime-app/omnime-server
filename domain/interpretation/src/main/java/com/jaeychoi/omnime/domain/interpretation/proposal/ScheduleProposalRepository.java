@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.interpretation;
+package com.jaeychoi.omnime.domain.interpretation.proposal;
 
 import java.util.List;
 import java.util.Optional;

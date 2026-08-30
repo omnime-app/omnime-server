@@ -35,10 +35,10 @@ import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFa
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotAvailableException;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotFoundException;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomsUnavailableException;
-import com.jaeychoi.omnime.domain.interpretation.InterpretationInputRequiredException;
-import com.jaeychoi.omnime.domain.interpretation.NoScheduleFoundException;
-import com.jaeychoi.omnime.domain.interpretation.ScheduleProposalAlreadyResolvedException;
-import com.jaeychoi.omnime.domain.interpretation.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notice.PageRequest;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;

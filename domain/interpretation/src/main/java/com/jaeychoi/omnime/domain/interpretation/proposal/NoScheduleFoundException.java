@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.interpretation;
+package com.jaeychoi.omnime.domain.interpretation.proposal;
 
 import com.jaeychoi.omnime.support.common.DomainException;
 

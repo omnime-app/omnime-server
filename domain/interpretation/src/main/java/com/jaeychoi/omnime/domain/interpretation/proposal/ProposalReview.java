@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.interpretation;
+package com.jaeychoi.omnime.domain.interpretation.proposal;
 
 /**
  * 자동화 설정에 비춘 제안 한 건의 판정.

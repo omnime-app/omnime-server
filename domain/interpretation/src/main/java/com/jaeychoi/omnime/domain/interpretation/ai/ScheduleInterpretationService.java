@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.interpretation;
+package com.jaeychoi.omnime.domain.interpretation.ai;
 
 import java.net.URI;
 import java.util.List;
@@ -6,6 +6,13 @@ import java.util.UUID;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 
 import lombok.RequiredArgsConstructor;
 

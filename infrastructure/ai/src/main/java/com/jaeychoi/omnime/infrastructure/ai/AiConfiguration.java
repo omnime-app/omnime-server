@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
 
-import com.jaeychoi.omnime.domain.interpretation.AiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 
 @Configuration
 @EnableConfigurationProperties(AiProperties.class)

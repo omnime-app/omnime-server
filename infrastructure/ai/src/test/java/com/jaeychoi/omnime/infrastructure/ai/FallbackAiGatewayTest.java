@@ -7,8 +7,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
-import com.jaeychoi.omnime.domain.interpretation.AiGateway;
-import com.jaeychoi.omnime.domain.interpretation.AiRequest;
+import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
 
 class FallbackAiGatewayTest {
 

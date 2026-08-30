@@ -16,7 +16,7 @@ import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionReposit
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
-import com.jaeychoi.omnime.domain.interpretation.ScheduleProposalRepository;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;

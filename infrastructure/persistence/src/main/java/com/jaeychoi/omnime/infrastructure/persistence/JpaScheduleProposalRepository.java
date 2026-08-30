@@ -4,9 +4,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import com.jaeychoi.omnime.domain.interpretation.ProposalStatus;
-import com.jaeychoi.omnime.domain.interpretation.ScheduleProposal;
-import com.jaeychoi.omnime.domain.interpretation.ScheduleProposalRepository;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

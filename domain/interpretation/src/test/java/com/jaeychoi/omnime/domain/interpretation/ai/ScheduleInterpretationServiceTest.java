@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.interpretation;
+package com.jaeychoi.omnime.domain.interpretation.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -9,6 +9,15 @@ import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
+import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 
 /**
  * 해석 결과가 인박스에 남는지, 자동 확정이 자동화 설정을 따르는지를 고정한다. 임계값 판정 자체는

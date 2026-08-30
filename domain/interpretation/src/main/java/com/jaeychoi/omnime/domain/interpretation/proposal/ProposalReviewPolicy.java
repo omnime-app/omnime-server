@@ -1,6 +1,8 @@
-package com.jaeychoi.omnime.domain.interpretation;
+package com.jaeychoi.omnime.domain.interpretation.proposal;
 
 import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 
 /**
  * 이 해석 결과를 사용자 확인 없이 확정해도 되는지 판정한다.

@@ -8,10 +8,10 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.jaeychoi.omnime.domain.interpretation.ProposalStatus;
-import com.jaeychoi.omnime.domain.interpretation.ProposalType;
-import com.jaeychoi.omnime.domain.interpretation.ScheduleDraft;
-import com.jaeychoi.omnime.domain.interpretation.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 
 /**
  * AI 제안은 V1의 {@code interpretations} 테이블에 산다. {@code schedules.interpretation_id}가 이

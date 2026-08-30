@@ -2,9 +2,9 @@ package com.jaeychoi.omnime.app.api.config;
 
 import java.util.UUID;
 
-import com.jaeychoi.omnime.domain.interpretation.InterpretationSource;
-import com.jaeychoi.omnime.domain.interpretation.ProposalReview;
-import com.jaeychoi.omnime.domain.interpretation.ProposalReviewPolicy;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.user.automation.AutomationPolicy;
 import com.jaeychoi.omnime.domain.user.automation.AutomationSettings;
 import com.jaeychoi.omnime.domain.user.automation.GetAutomationSettings;

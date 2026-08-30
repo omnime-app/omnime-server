@@ -8,7 +8,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalResponse;
-import com.jaeychoi.omnime.domain.interpretation.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
