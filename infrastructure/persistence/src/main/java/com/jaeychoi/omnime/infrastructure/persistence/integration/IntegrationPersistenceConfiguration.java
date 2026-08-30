@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentityRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
@@ -34,6 +35,13 @@ class IntegrationPersistenceConfiguration {
     CalendarSyncLinkRepository calendarSyncLinkRepository(
             CalendarSyncLinkJpaRepository links, PlatformTransactionManager transactionManager) {
         return new JpaCalendarSyncLinkRepository(links, new TransactionTemplate(transactionManager));
+    }
+
+    /** 첫 발급이 겹쳤을 때 넣기와 되읽기가 한 트랜잭션이어야 진 쪽이 이긴 값을 읽어 간다. */
+    @Bean
+    CalendarSyncIdentityRepository calendarSyncIdentityRepository(
+            CalendarSyncIdentityJpaRepository identities, PlatformTransactionManager transactionManager) {
+        return new JpaCalendarSyncIdentityRepository(identities, new TransactionTemplate(transactionManager));
     }
 
     @Bean

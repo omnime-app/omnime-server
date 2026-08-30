@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
 
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationStateGenerator;
+import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncSecretGenerator;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccountLookup;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
@@ -41,6 +42,12 @@ public class IntegrationConfiguration {
     @Bean
     AuthorizationStateGenerator authorizationStateGenerator() {
         return new SecureRandomAuthorizationStateGenerator(new SecureRandom());
+    }
+
+    /** 제공자와 무관한 값이다 — 계정에 붙지 캘린더 제공자에 붙지 않는다. */
+    @Bean
+    CalendarSyncSecretGenerator calendarSyncSecretGenerator() {
+        return new SecureRandomCalendarSyncSecretGenerator(new SecureRandom());
     }
 
     @Bean
