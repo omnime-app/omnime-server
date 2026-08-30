@@ -29,6 +29,7 @@ domain:* -X-> infrastructure:*
 - `infrastructure:persistence`: PostgreSQL/JPA/Flyway boundary
 - `infrastructure:storage`: future S3 presigned upload adapter
 - `infrastructure:security`: security boundary; Apple/JWT intentionally left for next step
+- `infrastructure:integration`: messenger integration adapters (OAuth/webhook), one sub-package per provider
 - `support:common`: tiny cross-cutting primitives only
 - `support:test`: shared Testcontainers/JUnit fixtures
 

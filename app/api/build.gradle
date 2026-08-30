@@ -18,6 +18,7 @@ dependencies {
     implementation project(':infrastructure:redis')
     implementation project(':infrastructure:storage')
     implementation project(':infrastructure:security')
+    implementation project(':infrastructure:integration')
     implementation project(':support:common')
 
     implementation 'org.springframework.boot:spring-boot-starter-web'
