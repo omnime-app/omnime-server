@@ -181,6 +181,17 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
+## GET /v1/calendar-sync/identity
+캘린더 동기화 식별자
+인증: 필요 (Bearer)
+
+응답 200:
+```json
+{
+  "secret": "string"
+}
+```
+
 ## GET /v1/calendar-sync/links
 캘린더 동기화 링크 목록
 인증: 필요 (Bearer)
