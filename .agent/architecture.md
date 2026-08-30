@@ -31,7 +31,7 @@ OpenRouter는 내부적으로 provider 라우팅/페일오버를 한다. 직접 
 
 ## 멀티모달 경계
 
-도메인은 `AiRequest(system, text, imageUrls)`만 본다. 음성/문서는 이 record를 확장해서 추가한다.
+도메인은 `AiRequest(system, text, imageUrls)`만 본다. 음성/문서는 아직 없다 — 넣을 때 이 record를 확장한다.
 provider JSON은 `infrastructure:ai` 밖으로 나가지 않는다.
 
 ## 영속성
