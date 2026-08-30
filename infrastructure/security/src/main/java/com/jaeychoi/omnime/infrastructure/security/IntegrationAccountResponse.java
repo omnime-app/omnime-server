@@ -7,11 +7,13 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * 제공자의 "내 정보" 응답. Webex는 {@code id} / {@code emails[]}를, OIDC userinfo를 쓰는 제공자는
- * {@code sub} / {@code email}을, Slack {@code auth.test}는 {@code user_id}를 준다. 모두 받아 두면
+ * {@code sub} / {@code email}을, Slack {@code auth.test}는 {@code user_id}를, Discord
+ * {@code /users/@me}는 {@code id} / {@code global_name} / {@code username}을 준다. 모두 받아 두면
  * 제공자를 늘릴 때 어댑터 클래스를 더하지 않아도 된다.
  *
- * <p>Slack은 이메일을 주지 않는다. 계정을 특정하는 것은 id이므로 그것만 있으면 연동은 성립한다.
- * 이메일을 받으려고 스코프를 더 요구하지 않는다 — 동의 화면만 넓어지고 얻는 것이 없다.
+ * <p>Slack은 이메일을 주지 않고 Discord는 {@code email} 스코프를 따로 받아야 준다. 계정을 특정하는
+ * 것은 id이므로 그것만 있으면 연동은 성립한다. 이메일을 받으려고 스코프를 더 요구하지 않는다 —
+ * 동의 화면만 넓어지고 얻는 것이 없다.
  *
  * <p>Slack에서는 {@code team_id}를 계정 식별자에 함께 넣는다. 토큰이 워크스페이스 하나에만 통하므로
  * 같은 사람의 다른 워크스페이스는 다른 연동이어야 하고, {@code user_id}만 쓰면 두 번째 워크스페이스가
@@ -25,6 +27,8 @@ record IntegrationAccountResponse(
         String sub,
         String email,
         String team,
+        String username,
+        @JsonProperty("global_name") String globalName,
         @JsonProperty("user_id") String userId,
         @JsonProperty("team_id") String teamId,
         @JsonProperty("emails") List<String> emails) {
@@ -41,11 +45,21 @@ record IntegrationAccountResponse(
     }
 
     /**
-     * 사용자가 목록에서 이 연동을 알아볼 이름. Slack은 워크스페이스 이름을 {@code team}으로 준다.
-     * 주지 않는 제공자는 비어 있고, 그러면 앱이 제공자 이름만 보여준다.
+     * 사용자가 목록에서 이 연동을 알아볼 이름. Slack은 워크스페이스 이름을 {@code team}으로, Discord는
+     * 표시 이름을 {@code global_name}(설정하지 않았으면 없음)과 {@code username}으로 준다. 주지 않는
+     * 제공자는 비어 있고, 그러면 앱이 제공자 이름만 보여준다.
+     *
+     * <p>한 사용자가 같은 제공자의 계정을 여럿 붙일 수 있으므로 이 이름이 없으면 목록에 "Discord"만
+     * 여러 줄 뜨고 어느 계정인지 구분할 수 없다.
      */
     String label() {
-        return notBlank(team) ? team : null;
+        if (notBlank(team)) {
+            return team;
+        }
+        if (notBlank(globalName)) {
+            return globalName;
+        }
+        return notBlank(username) ? username : null;
     }
 
     private static boolean notBlank(String value) {

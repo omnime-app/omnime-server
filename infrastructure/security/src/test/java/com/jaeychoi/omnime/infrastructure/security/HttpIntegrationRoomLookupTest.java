@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.infrastructure.security;
 
+import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.DISCORD_ROOMS_URL;
 import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.WEBEX_ROOMS_URL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -34,7 +35,7 @@ class HttpIntegrationRoomLookupTest {
     private final MockRestServiceServer server =
             MockRestServiceServer.bindTo(builder).build();
     private final HttpIntegrationRoomLookup lookup =
-            new HttpIntegrationRoomLookup(builder.build(), IntegrationPropertiesFixture.bothProviders());
+            new HttpIntegrationRoomLookup(builder.build(), IntegrationPropertiesFixture.allProviders());
 
     /** Webex는 {@code items[].id} / {@code items[].title}을 준다. 나머지 필드는 우리가 쓸 일이 없다. */
     @Test
@@ -66,6 +67,47 @@ class HttpIntegrationRoomLookupTest {
                 .containsExactly(
                         new IntegrationRoom("Y2lzY29zcGFyazovL3VzL1JPT00vMQ", "Project Unicorn - Sprint 0"),
                         new IntegrationRoom("Y2lzY29zcGFyazovL3VzL1JPT00vMg", "잡담"));
+    }
+
+    /**
+     * Discord의 "방"은 길드(서버)다. user 토큰으로 채널 목록을 여는 스코프가 문서에 없어 서버 단위까지만
+     * 간다. 응답은 감싸는 객체 없이 최상위가 배열이고 이름은 {@code name}에 온다.
+     */
+    @Test
+    void readsTheDiscordGuildListFromARootLevelArray() {
+        server.expect(requestTo(DISCORD_ROOMS_URL))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer discord-access-1"))
+                .andRespond(withSuccess(
+                        """
+                        [
+                          {
+                            "id": "80351110224678912",
+                            "name": "1337 Krew",
+                            "icon": "8342729096ea3675442027381ff50dfe",
+                            "owner": true,
+                            "permissions": "36953089"
+                          },
+                          { "id": "80351110224678913", "name": "잡담방" }
+                        ]
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        List<IntegrationRoom> rooms = lookup.lookup("discord", "discord-access-1");
+
+        server.verify();
+        assertThat(rooms)
+                .containsExactly(
+                        new IntegrationRoom("80351110224678912", "1337 Krew"),
+                        new IntegrationRoom("80351110224678913", "잡담방"));
+    }
+
+    /** 서버에 하나도 속하지 않은 것은 실패가 아니다. 빈 배열을 빈 목록으로 읽는다. */
+    @Test
+    void readsAnEmptyDiscordGuildArrayAsAnEmptyList() {
+        server.expect(requestTo(DISCORD_ROOMS_URL)).andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+
+        assertThat(lookup.lookup("discord", "discord-access-1")).isEmpty();
     }
 
     /** 방이 하나도 없는 것은 실패가 아니다. 빈 목록을 그대로 돌려준다. */

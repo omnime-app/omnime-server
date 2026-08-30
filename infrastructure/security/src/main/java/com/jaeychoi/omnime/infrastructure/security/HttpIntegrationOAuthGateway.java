@@ -111,8 +111,13 @@ final class HttpIntegrationOAuthGateway implements IntegrationOAuthGateway {
      * <p>요청 형태가 제공자마다 다르다. Webex에는 RFC 7009 폐기 엔드포인트가 없어 Authorizations
      * API({@code DELETE})에 clientId를 실어 이 클라이언트에 대한 인가 자체를 지우고 — 문서상
      * {@code identity:tokens_read}·{@code identity:tokens_write}가 동의에 포함되어 있어야 한다 — Slack은
-     * {@code GET auth.revoke}로 토큰 하나를 폐기한다(필요 스코프 없음). 어느 쪽이든 토큰은
+     * {@code GET auth.revoke}로 토큰 하나를 폐기한다(필요 스코프 없음). 두 경우 모두 토큰은
      * Authorization 헤더로 간다.
+     *
+     * <p>Discord는 RFC 7009 그대로다. 토큰을 헤더가 아니라 form 본문의 {@code token}에 싣고 client
+     * id·secret을 같은 본문에 함께 보낸다. 헤더로 보내면 폐기할 토큰이 무엇인지 말하지 않은 요청이
+     * 되어 조용히 아무것도 지워지지 않는다. 그래서 {@code revoke-token-parameter}가 채워진 제공자만
+     * 본문으로 보낸다.
      *
      * <p>실패해도 예외를 올리지 않는다. 사용자가 끊겠다고 했는데 제공자가 응답하지 않는다는 이유로
      * 우리가 토큰을 계속 들고 있는 것이 더 나쁘다.
@@ -131,12 +136,21 @@ final class HttpIntegrationOAuthGateway implements IntegrationOAuthGateway {
         }
 
         try {
-            restClient
+            RestClient.RequestBodySpec request = restClient
                     .method(dialect.revokeHttpMethod())
-                    .uri(uri.build(true).toUri())
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
-                    .retrieve()
-                    .toBodilessEntity();
+                    .uri(uri.build(true).toUri());
+            if (dialect.sendsTokenInRevokeBody()) {
+                MultiValueMap<String, String> form = credentials(provider);
+                form.add(dialect.revokeTokenParameter(), accessToken);
+                request.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .body(form)
+                        .retrieve()
+                        .toBodilessEntity();
+            } else {
+                request.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .retrieve()
+                        .toBodilessEntity();
+            }
         } catch (RestClientResponseException e) {
             log.warn(
                     "{} authorization revocation answered {}; deleting the connection anyway",

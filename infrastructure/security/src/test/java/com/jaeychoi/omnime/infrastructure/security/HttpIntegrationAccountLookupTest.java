@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.infrastructure.security;
 
+import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.DISCORD_ACCOUNT_URL;
 import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.SLACK_ACCOUNT_URL;
 import static com.jaeychoi.omnime.infrastructure.security.IntegrationPropertiesFixture.WEBEX_ACCOUNT_URL;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,8 +26,8 @@ import com.jaeychoi.omnime.domain.integration.IntegrationTokenExchangeFailedExce
  * 연동 계정 확인의 계약. id_token을 쓰지 않는 대신 액세스 토큰으로 제공자에게 직접 묻는다.
  *
  * <p>Webex는 {@code id}/{@code emails[]}를, OIDC userinfo를 쓰는 제공자는 {@code sub}/{@code email}을,
- * Slack {@code auth.test}는 {@code user_id}를 준다. 셋 다 읽어야 제공자를 늘릴 때 어댑터를 새로 만들지
- * 않는다.
+ * Slack {@code auth.test}는 {@code user_id}를, Discord {@code /users/@me}는 {@code id}와 표시 이름을
+ * 준다. 모두 읽어야 제공자를 늘릴 때 어댑터를 새로 만들지 않는다.
  */
 class HttpIntegrationAccountLookupTest {
 
@@ -34,7 +35,7 @@ class HttpIntegrationAccountLookupTest {
     private final MockRestServiceServer server =
             MockRestServiceServer.bindTo(builder).build();
     private final HttpIntegrationAccountLookup lookup =
-            new HttpIntegrationAccountLookup(builder.build(), IntegrationPropertiesFixture.bothProviders());
+            new HttpIntegrationAccountLookup(builder.build(), IntegrationPropertiesFixture.allProviders());
 
     @Test
     void readsTheWebexShapedAccount() {
@@ -49,6 +50,48 @@ class HttpIntegrationAccountLookupTest {
 
         server.verify();
         assertThat(identity).isEqualTo(new IntegrationIdentity("webex-user-1", "a@example.com", null));
+    }
+
+    /**
+     * Discord {@code /users/@me}는 {@code identify} 스코프만으로 {@code id}와 표시 이름을 준다. 이메일은
+     * {@code email} 스코프를 따로 받아야 오고 우리는 받지 않으므로 비어 있는 것이 정상이다.
+     *
+     * <p>표시 이름을 라벨로 쓰는 이유는 한 사용자가 Discord 계정을 여럿 붙일 수 있어서다. 이름이 없으면
+     * 목록에 "Discord"만 여러 줄 뜨고 어느 계정인지 구분할 수 없다.
+     */
+    @Test
+    void readsTheDiscordShapedAccountAndLabelsItWithTheDisplayName() {
+        server.expect(requestTo(DISCORD_ACCOUNT_URL))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer discord-access-1"))
+                .andRespond(withSuccess(
+                        """
+                        {
+                          "id": "80351110224678912",
+                          "username": "nelly",
+                          "global_name": "Nelly",
+                          "discriminator": "0",
+                          "avatar": "8342729096ea3675442027381ff50dfe"
+                        }
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        IntegrationIdentity identity = lookup.lookup("discord", "discord-access-1");
+
+        server.verify();
+        assertThat(identity).isEqualTo(new IntegrationIdentity("80351110224678912", null, "Nelly"));
+    }
+
+    /** {@code global_name}은 사용자가 표시 이름을 정하지 않으면 오지 않는다. 그때는 username으로 부른다. */
+    @Test
+    void fallsBackToTheDiscordUsernameWhenNoDisplayNameIsSet() {
+        server.expect(requestTo(DISCORD_ACCOUNT_URL))
+                .andRespond(withSuccess(
+                        "{\"id\":\"80351110224678912\",\"username\":\"nelly\",\"global_name\":null}",
+                        MediaType.APPLICATION_JSON));
+
+        assertThat(lookup.lookup("discord", "discord-access-1"))
+                .isEqualTo(new IntegrationIdentity("80351110224678912", null, "nelly"));
     }
 
     @Test
