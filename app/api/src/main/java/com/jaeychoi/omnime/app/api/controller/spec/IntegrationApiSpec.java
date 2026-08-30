@@ -44,7 +44,11 @@ public interface IntegrationApiSpec {
                     + " state를 한 번만 쓰고 code를 client secret과 함께 토큰으로 교환한 뒤,"
                     + " 제공자의 계정 API로 연동 계정을 확인하고 토큰을 암호화해 저장한다."
                     + " 결과와 무관하게 앱 스킴으로 302를 보낸다 — 사용자를 브라우저에 남겨두지 않는다.")
-    @ApiResponse(responseCode = "302", description = "앱으로 복귀. status=connected|denied|failed")
+    @ApiResponse(
+            responseCode = "302",
+            description = "앱으로 복귀. status=connected|denied|failed."
+                    + " connected에는 방금 만들어진 연동의 connectionId가 함께 실린다 —"
+                    + " 한 제공자에 계정을 여러 개 붙일 수 있어 앱이 제공자만으로는 어느 연동인지 알 수 없다.")
     ResponseEntity<Void> completeAuthorization(String providerKey, String code, String state, String error);
 
     @Operation(

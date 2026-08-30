@@ -166,15 +166,48 @@ class IntegrationControllerTest {
                 .andExpect(header().string("Location", APP_RETURN_URI + "?status=denied"));
     }
 
-    /** 인증 코드는 서버에만 머문다. 앱으로 돌아가는 것은 결과 한 마디뿐이다. */
+    /** 인증 코드는 서버에만 머문다. 앱으로 돌아가는 것은 결과와 방금 만든 연동의 id뿐이다. */
     @Test
-    void aSuccessfulCallbackReturnsOnlyTheStatus() throws Exception {
+    void aSuccessfulCallbackCarriesTheStatusAndTheConnectionIdOnly() throws Exception {
         mockMvc.perform(post("/v1/integrations/webex/authorization")).andExpect(status().isOk());
 
-        mockMvc.perform(callback("code-1", "state-1"))
-                .andExpect(status().isFound())
-                .andExpect(header().string("Location", APP_RETURN_URI + "?status=connected"));
+        String location = locationOf(callback("code-1", "state-1"));
+
         assertThat(connections.saved).hasSize(1);
+        UUID connectionId = connections.saved.values().iterator().next().id();
+        assertThat(location).isEqualTo(APP_RETURN_URI + "?status=connected&connectionId=" + connectionId);
+    }
+
+    /**
+     * 한 제공자에 계정을 여러 개 붙일 수 있으므로 앱은 "그 제공자의 첫 번째 연결"을 고를 수 없다.
+     * 개인 계정이 이미 있는 상태에서 회사 계정을 붙이면 콜백은 <b>방금 만든</b> 연동을 가리켜야 한다.
+     */
+    @Test
+    void aSuccessfulCallbackNamesTheConnectionItJustCreatedNotTheProvidersFirstOne() throws Exception {
+        identity = new IntegrationIdentity("T1:U1", null, "개인");
+        authorize();
+        identity = new IntegrationIdentity("T2:U1", null, "회사");
+        mockMvc.perform(post("/v1/integrations/webex/authorization")).andExpect(status().isOk());
+
+        String location = locationOf(callback("code-1", "state-1"));
+
+        List<IntegrationConnection> all = List.copyOf(connections.saved.values());
+        assertThat(all).hasSize(2);
+        assertThat(location)
+                .as("앞서 붙인 개인 계정이 아니라 방금 붙인 회사 계정을 가리켜야 한다")
+                .isEqualTo(APP_RETURN_URI + "?status=connected&connectionId="
+                        + all.get(1).id())
+                .doesNotContain(all.get(0).id().toString());
+    }
+
+    /** 실패에는 가리킬 연동이 없다. 빈 값이라도 실으면 앱이 그것을 열려고 한다. */
+    @Test
+    void aCallbackThatCreatedNothingCarriesNoConnectionId() throws Exception {
+        assertThat(locationOf(get("/v1/integrations/webex/callback").param("error", "access_denied")))
+                .isEqualTo(APP_RETURN_URI + "?status=denied");
+        assertThat(locationOf(get("/v1/integrations/webex/callback").param("error", "invalid_scope")))
+                .isEqualTo(APP_RETURN_URI + "?status=failed&reason=invalid_scope");
+        assertThat(locationOf(callback("code-1", "never-issued"))).isEqualTo(APP_RETURN_URI + "?status=failed");
     }
 
     @Test
@@ -351,6 +384,15 @@ class IntegrationControllerTest {
 
         mockMvc.perform(get("/v1/integrations"))
                 .andExpect(jsonPath("$[0].status").value("CONNECTED"));
+    }
+
+    private String locationOf(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request)
+            throws Exception {
+        return mockMvc.perform(request)
+                .andExpect(status().isFound())
+                .andReturn()
+                .getResponse()
+                .getHeader("Location");
     }
 
     private void authorize() throws Exception {
