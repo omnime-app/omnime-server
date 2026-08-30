@@ -6,26 +6,39 @@ import java.util.UUID;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 
-/** AI 제안 한 건. 해석 직후({@code InterpretationController})와 인박스 목록이 같은 모양을 쓴다. */
+/**
+ * AI 제안 한 건. 해석 직후({@code InterpretationController})와 인박스 목록이 같은 모양을 쓴다.
+ *
+ * <p>{@code groupId}는 같은 입력에서 함께 나온 제안들을 묶는다 — 시간표 사진 한 장이 제안 다섯 건이
+ * 되면 사용자는 그것을 한 덩어리로 본다. 한 건짜리 해석에는 묶을 것이 없어 비어 있다.
+ *
+ * <p>{@code truncated}는 입력에 서버 상한보다 많은 일정이 있었다는 뜻이다. 이 값을 내려보내지 않으면
+ * 초과분이 조용히 사라지고, 그건 한 건만 뽑던 시절의 버그를 상한만 옮겨 되풀이하는 것이다.
+ */
 public record ScheduleProposalResponse(
         UUID id,
+        UUID groupId,
         ProposalType type,
         ProposalStatus status,
         double confidence,
+        boolean truncated,
         String originalMessage,
         ProposedScheduleResponse proposedSchedule) {
 
     static ScheduleProposalResponse from(ScheduleProposal proposal) {
         return new ScheduleProposalResponse(
                 proposal.id(),
+                proposal.groupId(),
                 proposal.type(),
                 proposal.status(),
                 proposal.confidence(),
+                proposal.truncated(),
                 proposal.originalMessage(),
                 ProposedScheduleResponse.from(proposal.proposedSchedule()));
     }
@@ -33,6 +46,10 @@ public record ScheduleProposalResponse(
     /**
      * 확정 전 초안이라 종료 시각·장소·설명은 비어 있을 수 있다. 제목과 시작 시각은 제안이 성립하는
      * 조건이라 항상 있다 — 제약을 붙여 생성되는 스키마에도 required로 드러낸다.
+     *
+     * <p>{@code recurrence}는 저장하면서도 응답에 없어서, 앱이 수락하기 전에는 "매주 반복"을 보여줄
+     * 수 없었다. 반복 여부는 사용자가 수락을 판단하는 근거이지 수락한 뒤에 알 사실이 아니다.
+     * {@code startAt}은 반복 일정에서 첫 회차를 가리킨다.
      */
     public record ProposedScheduleResponse(
             @NotBlank String title,
@@ -41,7 +58,9 @@ public record ScheduleProposalResponse(
             boolean allDay,
             String location,
             String description,
-            UUID categoryId) {
+            UUID categoryId,
+            @NotNull DraftRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt) {
 
         static ProposedScheduleResponse from(ScheduleDraft draft) {
             return new ProposedScheduleResponse(
@@ -51,7 +70,9 @@ public record ScheduleProposalResponse(
                     draft.allDay(),
                     draft.location(),
                     draft.description(),
-                    draft.categoryId());
+                    draft.categoryId(),
+                    draft.recurrence(),
+                    draft.recurrenceEndAt());
         }
     }
 }

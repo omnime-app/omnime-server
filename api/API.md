@@ -1162,6 +1162,7 @@ OAuth 콜백 처리
 [
   {
     "confidence": "number(double)",
+    "groupId": "string(uuid)",
     "id": "string(uuid)",
     "originalMessage": "string",
     "proposedSchedule": {
@@ -1170,10 +1171,13 @@ OAuth 콜백 처리
       "description": "...",
       "endAt": "...",
       "location": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
       "startAt": "...",
       "title": "..."
     },
     "status": "PENDING | ACCEPTED | REJECTED",
+    "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL | NEEDS_REVIEW"
   }
 ]

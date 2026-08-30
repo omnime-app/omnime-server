@@ -34,6 +34,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -160,6 +161,32 @@ class ScheduleProposalControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(proposal.id().toString()));
+    }
+
+    /**
+     * 반복 여부는 사용자가 수락을 판단하는 근거다. 응답에 없으면 앱은 "매주 반복"을 수락한 뒤에야 알
+     * 수 있었다. 묶음 id와 잘림 신호도 함께 나가야 여러 건이 한 덩어리로 보인다.
+     */
+    @Test
+    void showsTheRecurrenceAndTheGroupBeforeTheUserAccepts() throws Exception {
+        UUID groupId = UUID.randomUUID();
+        ScheduleDraft draft = new ScheduleDraft(
+                "스터디", START_AT, START_AT.plusHours(2), false, null, null, null, DraftRecurrence.WEEKLY, null);
+        proposals.save(ScheduleProposal.pending(
+                USER_ID,
+                groupId,
+                ProposalType.CREATE,
+                0.8,
+                true,
+                "오늘부터 오후 4시 스터디 매주",
+                draft,
+                InterpretationTrace.unknown()));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].proposedSchedule.recurrence").value("WEEKLY"))
+                .andExpect(jsonPath("$[0].groupId").value(groupId.toString()))
+                .andExpect(jsonPath("$[0].truncated").value(true));
     }
 
     private static ScheduleProposal pending() {
