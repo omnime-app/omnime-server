@@ -21,7 +21,10 @@ public interface IntegrationApiSpec {
 
     @Operation(
             summary = "연동 가능한 서비스 목록",
-            description = "서버가 카탈로그를 소유한다. available이 false면 목록에는 보이되 아직 연결할 수 없다." + " 클라이언트는 모르는 key를 준비 중으로 그린다.")
+            description = "서버가 카탈로그를 소유한다. available이 false면 목록에는 보이되 아직 연결할 수 없다."
+                    + " 클라이언트는 모르는 key를 준비 중으로 그린다."
+                    + " requirementNotice는 고르기 전 목록 행에 붙는 한 줄 제약이고,"
+                    + " consentNotice는 고른 뒤 보여 주는 설명이다. 둘 다 비어 있을 수 있다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     List<IntegrationProviderResponse> providers();
 
