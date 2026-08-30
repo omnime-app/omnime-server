@@ -355,6 +355,7 @@ OpenAPI 3.1.0 · 버전 v1
     "displayName": "string",
     "key": "string",
     "logoUrl": "string",
+    "requirementNotice": "string",
     "sortOrder": "integer(int32)"
   }
 ]

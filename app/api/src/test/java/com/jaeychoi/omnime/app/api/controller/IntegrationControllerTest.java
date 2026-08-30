@@ -130,6 +130,21 @@ class IntegrationControllerTest {
                 .andExpect(jsonPath("$[1].available").value(false));
     }
 
+    /**
+     * 목록 행에 붙는 제약 문구와 누른 뒤 뜨는 동의 안내는 앱에서 그려지는 자리가 달라 응답에도 따로
+     * 실린다. 하나로 합치면 목록에 알럿 문장이 들어가거나 알럿이 한 줄로 줄어 설명을 잃는다.
+     */
+    @Test
+    void carriesTheRequirementNoticeSeparatelyFromTheConsentNotice() throws Exception {
+        mockMvc.perform(get("/v1/integrations/providers"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].key").value("webex"))
+                .andExpect(jsonPath("$[0].requirementNotice").doesNotExist())
+                .andExpect(jsonPath("$[1].key").value("slack"))
+                .andExpect(jsonPath("$[1].requirementNotice").value("관리자 승인 필요할 수 있음"))
+                .andExpect(jsonPath("$[1].consentNotice").value("워크스페이스에 앱이 설치돼요."));
+    }
+
     @Test
     void startingAuthorizationReturnsTheUrlAndStateOnly() throws Exception {
         mockMvc.perform(post("/v1/integrations/webex/authorization"))
@@ -441,8 +456,10 @@ class IntegrationControllerTest {
         private final Map<String, IntegrationProvider> byKey = new LinkedHashMap<>();
 
         private FakeProviders() {
-            byKey.put("webex", new IntegrationProvider("webex", "Webex", null, true, null, 0));
-            byKey.put("slack", new IntegrationProvider("slack", "Slack", null, false, "워크스페이스에 앱이 설치돼요.", 1));
+            byKey.put("webex", new IntegrationProvider("webex", "Webex", null, true, null, null, 0));
+            byKey.put(
+                    "slack",
+                    new IntegrationProvider("slack", "Slack", null, false, "워크스페이스에 앱이 설치돼요.", "관리자 승인 필요할 수 있음", 1));
         }
 
         @Override

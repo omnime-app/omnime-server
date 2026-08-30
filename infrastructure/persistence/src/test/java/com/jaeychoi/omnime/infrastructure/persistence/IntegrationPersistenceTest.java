@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -103,6 +104,28 @@ class IntegrationPersistenceTest {
                 .as("V33 이후 카탈로그에 준비 중으로 남은 제공자는 없다")
                 .extracting(IntegrationProvider::available)
                 .containsOnly(true);
+    }
+
+    /**
+     * 목록 행에 붙는 제약 문구는 제공자마다 확실성이 다르다. Discord는 서버 관리 권한이 없으면
+     * 확정적으로 못 하므로 단정하고, Slack은 워크스페이스 정책에 달려 있어 단정하면 승인이 필요 없는
+     * 사용자에게 거짓이 된다. Webex는 목록 단계에서 알릴 제약이 없어 비어 있다.
+     *
+     * <p>consent_notice와 같은 컬럼이 아니라는 것도 여기서 고정한다. 둘이 합쳐지면 목록 행에 알럿
+     * 문장이 들어가거나 알럿이 한 줄로 줄어 설명을 잃는다.
+     */
+    @Test
+    void seedsAShortRequirementNoticeOnlyForProvidersThatHaveOne() {
+        List<IntegrationProvider> catalog = providers.findAll();
+
+        assertThat(catalog)
+                .extracting(IntegrationProvider::key, IntegrationProvider::requirementNotice)
+                .containsExactly(
+                        tuple("webex", null), tuple("slack", "관리자 승인 필요할 수 있음"), tuple("discord", "서버 관리 권한 필요"));
+        assertThat(providers.findByKey("slack").orElseThrow())
+                .as("목록에 붙는 한 줄과 누른 뒤 뜨는 알럿은 다른 값이다")
+                .extracting(IntegrationProvider::consentNotice)
+                .isNotEqualTo("관리자 승인 필요할 수 있음");
     }
 
     /**
