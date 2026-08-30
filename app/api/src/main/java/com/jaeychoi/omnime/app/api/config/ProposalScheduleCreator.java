@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
@@ -46,10 +47,18 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
                 // 카테고리를 모르므로 초안의 값은 언제나 비어 있다.
                 categoryId,
                 List.of(),
-                ScheduleRecurrence.NONE,
-                null);
+                toScheduleRecurrence(draft.recurrence()),
+                draft.recurrenceEndAt());
         return createSchedule
                 .createFromInterpretation(proposal.userId(), input, proposal.id())
                 .id();
+    }
+
+    /**
+     * 두 도메인이 같은 다섯 값을 각자 들고 있다. 이름으로 옮기는 것이 성립하는 이유는 값이 같기
+     * 때문이므로, 한쪽에 값을 더할 때 다른 쪽도 함께 더해야 한다 — 그러지 않으면 여기서 죽는다.
+     */
+    private static ScheduleRecurrence toScheduleRecurrence(DraftRecurrence recurrence) {
+        return ScheduleRecurrence.valueOf(recurrence.name());
     }
 }

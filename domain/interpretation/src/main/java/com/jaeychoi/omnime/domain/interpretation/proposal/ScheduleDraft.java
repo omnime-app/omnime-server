@@ -16,4 +16,18 @@ public record ScheduleDraft(
         boolean allDay,
         String location,
         String description,
-        UUID categoryId) {}
+        UUID categoryId,
+        DraftRecurrence recurrence,
+        OffsetDateTime recurrenceEndAt) {
+
+    public ScheduleDraft {
+        recurrence = recurrence == null ? DraftRecurrence.NONE : recurrence;
+        // 반복하지 않는 일정의 종료일과, 첫 회차보다 앞선 종료일은 버린다. 확정 일정은 후자를
+        // 예외로 거부하므로(InvalidRecurrenceEndAtException) 그대로 두면 모델이 잘못 읽은 날짜
+        // 하나가 수락 자체를 막는다. 초안 단계에서는 못 쓰는 값을 버리는 편이 낫다.
+        if (recurrence == DraftRecurrence.NONE
+                || (recurrenceEndAt != null && startAt != null && recurrenceEndAt.isBefore(startAt))) {
+            recurrenceEndAt = null;
+        }
+    }
+}

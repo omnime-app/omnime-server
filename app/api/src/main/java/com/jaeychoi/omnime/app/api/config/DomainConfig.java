@@ -54,6 +54,7 @@ import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
@@ -118,8 +119,19 @@ public class DomainConfig {
             AiGateway aiGateway,
             ScheduleProposalRepository proposals,
             ProposalReviewPolicy reviewPolicy,
-            ConfirmedScheduleCreator confirmedSchedules) {
-        return new ScheduleInterpretationService(aiGateway, proposals, reviewPolicy, confirmedSchedules);
+            ConfirmedScheduleCreator confirmedSchedules,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ScheduleInterpretationService(
+                aiGateway, proposals, reviewPolicy, confirmedSchedules, interpretationTimezones, Clock.systemUTC());
+    }
+
+    /**
+     * {@code domain:interpretation}과 {@code domain:user}를 엮는 지점 하나 더. 지시문에 싣는 기준
+     * 시각을 이 시간대에서 만든다 — 서버 시간대로 만들면 자정 근처의 "오늘"이 사용자와 하루 어긋난다.
+     */
+    @Bean
+    UserTimezoneResolver interpretationTimezones(GetUserProfile getUserProfile) {
+        return userId -> getUserProfile.byId(userId).user().timezone();
     }
 
     @Bean

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -143,7 +144,9 @@ class RunInterpretationJobTest {
                 aiGateway,
                 new InMemoryScheduleProposals(),
                 (userId, source, confidence) -> new ProposalReview(false, true),
-                schedules);
+                schedules,
+                userId -> ZoneId.of("Asia/Seoul"),
+                Clock.fixed(NOW, ZoneOffset.UTC));
         return new RunInterpretationJob(
                 jobs,
                 queue,
