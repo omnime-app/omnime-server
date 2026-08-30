@@ -118,9 +118,30 @@ class ScheduleInterpretationServiceTest {
                 .isEmpty();
     }
 
+    @Test
+    void derivesTheSourceFromTheModalityWhenTheCallerDoesNotGiveOne() {
+        List<InterpretationSource> seen = new ArrayList<>();
+
+        recordingSourceInto(seen).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of());
+        recordingSourceInto(seen).interpret(USER_ID, null, List.of(URI.create("https://example.com/a.png")));
+
+        assertThat(seen)
+                .as("출처를 넘기지 않은 호출은 예전처럼 모달리티로 판정한다")
+                .containsExactly(InterpretationSource.of("text"), InterpretationSource.of("image"));
+    }
+
+    @Test
+    void passesTheGivenSourceThroughInsteadOfTheModality() {
+        List<InterpretationSource> seen = new ArrayList<>();
+
+        recordingSourceInto(seen).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of(), InterpretationSource.of("SLACK"));
+
+        assertThat(seen).as("메신저에서 온 텍스트는 직접 입력한 텍스트와 다른 출처다").containsExactly(InterpretationSource.of("slack"));
+    }
+
     /** AUTOMATIC 모드: 최소 신뢰도를 넘긴 생성만 확인 없이 확정한다. */
     private ScheduleInterpretationService automaticMode(double confidence) {
-        ProposalReviewPolicy policy = (userId, inputKind, resultConfidence) -> {
+        ProposalReviewPolicy policy = (userId, source, resultConfidence) -> {
             boolean belowMinimum = resultConfidence < MINIMUM_CONFIDENCE;
             return new ProposalReview(belowMinimum, belowMinimum);
         };
@@ -128,7 +149,16 @@ class ScheduleInterpretationServiceTest {
     }
 
     private static ProposalReviewPolicy alwaysConfirm() {
-        return (userId, inputKind, confidence) -> new ProposalReview(false, true);
+        return (userId, source, confidence) -> new ProposalReview(false, true);
+    }
+
+    /** 판정에 넘어간 출처를 붙잡아 둔다. 확인 필요로 고정해 확정 흐름을 타지 않게 한다. */
+    private ScheduleInterpretationService recordingSourceInto(List<InterpretationSource> seen) {
+        ProposalReviewPolicy policy = (userId, source, confidence) -> {
+            seen.add(source);
+            return new ProposalReview(false, true);
+        };
+        return new ScheduleInterpretationService(gatewayReturning(0.9), proposals, policy, schedules);
     }
 
     private static AiGateway gatewayReturning(double confidence) {

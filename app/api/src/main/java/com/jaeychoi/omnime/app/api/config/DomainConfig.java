@@ -127,6 +127,15 @@ public class DomainConfig {
         return new AutomationProposalReviewPolicy(getAutomationSettings);
     }
 
+    /**
+     * {@code domain:user}와 {@code domain:integration}을 엮는 유일한 지점. 자동화 설정의 출처 키는 열려
+     * 있어 실재 여부를 도메인이 판단하지 못한다 — 연동 카탈로그를 아는 곳에서 확인한다.
+     */
+    @Bean
+    KnownInputSourceKeys knownInputSourceKeys(IntegrationProviderRepository providers) {
+        return new KnownInputSourceKeys(providers);
+    }
+
     /** {@code domain:interpretation}과 {@code domain:schedule}을 엮는 유일한 지점. */
     @Bean
     ConfirmedScheduleCreator confirmedScheduleCreator(CreateSchedule createSchedule, GetUserProfile getUserProfile) {

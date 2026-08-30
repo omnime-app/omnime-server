@@ -25,10 +25,10 @@ class GetAutomationSettingsTest {
         assertThat(result.defaultMode()).isEqualTo(AutomationMode.SEMI_AUTOMATIC);
         assertThat(result.minimumConfidence()).isEqualTo(0.85);
         assertThat(result.sourceOverrides())
-                .containsEntry(InputSourceKind.IMAGE, AutomationMode.MANUAL)
-                .containsEntry(InputSourceKind.TEXT, AutomationMode.MANUAL)
-                .containsEntry(InputSourceKind.AUDIO, AutomationMode.MANUAL)
-                .hasSize(3);
+                .as("직접 입력만 MANUAL로 시작한다. 음성은 구현된 적이 없어 여기 없다")
+                .containsEntry(InputSourceKey.direct(DirectInputKind.IMAGE), AutomationMode.MANUAL)
+                .containsEntry(InputSourceKey.direct(DirectInputKind.TEXT), AutomationMode.MANUAL)
+                .hasSize(2);
         assertThat(settings.findByUserId(user.id())).contains(result);
     }
 
