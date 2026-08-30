@@ -1137,34 +1137,6 @@
         "tags" : [ "Me" ]
       }
     },
-    "/v1/me/nickname/availability" : {
-      "get" : {
-        "description" : "입력 중인 닉네임을 쓸 수 있는지 미리 확인한다. 확인과 변경 사이에 다른 사용자가 같은 이름을 가져갈 수 있으므로 클라이언트는 변경 요청의 409를 여전히 처리해야 한다.",
-        "operationId" : "nicknameAvailability",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "nickname",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/NicknameAvailabilityResponse"
-                }
-              }
-            },
-            "description" : "확인 성공"
-          }
-        },
-        "summary" : "닉네임 사용 가능 여부",
-        "tags" : [ "Me" ]
-      }
-    },
     "/v1/me/notification-settings" : {
       "get" : {
         "description" : "푸시 수신 여부와 마케팅 동의 시각을 조회한다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.",
@@ -2109,17 +2081,6 @@
             "enum" : [ "GOOGLE", "APPLE", "KAKAO" ]
           },
           "timezone" : {
-            "type" : "string"
-          }
-        }
-      },
-      "NicknameAvailabilityResponse" : {
-        "type" : "object",
-        "properties" : {
-          "available" : {
-            "type" : "boolean"
-          },
-          "nickname" : {
             "type" : "string"
           }
         }
