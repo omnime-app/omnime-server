@@ -39,6 +39,16 @@ final class JpaIntegrationConnectionRepository implements IntegrationConnectionR
     }
 
     @Override
+    public List<IntegrationConnection> findAllByProviderKeyAndExternalAccountId(
+            String providerKey, String externalAccountId) {
+        return connections
+                .findByProviderKeyAndExternalAccountIdOrderByConnectedAtAsc(providerKey, externalAccountId)
+                .stream()
+                .map(entity -> entity.toDomain(cipher))
+                .toList();
+    }
+
+    @Override
     public IntegrationConnection save(IntegrationConnection connection) {
         return connections
                 .saveAndFlush(IntegrationConnectionEntity.from(connection, cipher))

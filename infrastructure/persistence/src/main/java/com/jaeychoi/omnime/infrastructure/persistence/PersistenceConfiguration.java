@@ -13,6 +13,8 @@ import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
 import com.jaeychoi.omnime.domain.integration.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.IntegrationRoomRepository;
+import com.jaeychoi.omnime.domain.integration.MessageSubscriptionRepository;
+import com.jaeychoi.omnime.domain.integration.ReceivedMessageRepository;
 import com.jaeychoi.omnime.domain.integration.SecretCipher;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
@@ -114,5 +116,17 @@ public class PersistenceConfiguration {
     IntegrationRoomRepository integrationRoomRepository(
             IntegrationRoomJpaRepository rooms, PlatformTransactionManager transactionManager) {
         return new JpaIntegrationRoomRepository(rooms, new TransactionTemplate(transactionManager));
+    }
+
+    /** 구독 비밀값도 연동 토큰과 같은 자산이다. 암호화는 저장소 경계에서만 일어난다. */
+    @Bean
+    MessageSubscriptionRepository messageSubscriptionRepository(
+            MessageSubscriptionJpaRepository subscriptions, SecretCipher cipher) {
+        return new JpaMessageSubscriptionRepository(subscriptions, cipher);
+    }
+
+    @Bean
+    ReceivedMessageRepository receivedMessageRepository(ReceivedMessageJpaRepository messages) {
+        return new JpaReceivedMessageRepository(messages);
     }
 }

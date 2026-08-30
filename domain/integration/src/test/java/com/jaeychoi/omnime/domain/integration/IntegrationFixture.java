@@ -93,6 +93,15 @@ final class IntegrationFixture {
         }
 
         @Override
+        public List<IntegrationConnection> findAllByProviderKeyAndExternalAccountId(
+                String providerKey, String externalAccountId) {
+            return saved.values().stream()
+                    .filter(connection -> connection.providerKey().equals(providerKey)
+                            && connection.externalAccountId().equals(externalAccountId))
+                    .toList();
+        }
+
+        @Override
         public IntegrationConnection save(IntegrationConnection connection) {
             saved.put(connection.id(), connection);
             return connection;
@@ -163,6 +172,97 @@ final class IntegrationFixture {
         @Override
         public void revoke(String providerKey, String accessToken) {
             revoked.add(accessToken);
+        }
+    }
+
+    /** 유니크 제약을 흉내 낸다. 같은 {@code (connectionId, externalMessageId)}는 두 번 들어가지 않는다. */
+    static final class InMemoryReceivedMessages implements ReceivedMessageRepository {
+
+        final List<ReceivedMessage> saved = new ArrayList<>();
+
+        @Override
+        public boolean existsByConnectionIdAndExternalMessageId(UUID connectionId, String externalMessageId) {
+            return saved.stream().anyMatch(message -> matches(message, connectionId, externalMessageId));
+        }
+
+        @Override
+        public Optional<ReceivedMessage> saveIfAbsent(ReceivedMessage message) {
+            if (existsByConnectionIdAndExternalMessageId(message.connectionId(), message.externalMessageId())) {
+                return Optional.empty();
+            }
+            saved.add(message);
+            return Optional.of(message);
+        }
+
+        private static boolean matches(ReceivedMessage message, UUID connectionId, String externalMessageId) {
+            return message.connectionId().equals(connectionId)
+                    && message.externalMessageId().equals(externalMessageId);
+        }
+    }
+
+    static final class InMemoryMessageSubscriptions implements MessageSubscriptionRepository {
+
+        final List<MessageSubscription> saved = new ArrayList<>();
+
+        @Override
+        public List<MessageSubscription> findAllByConnectionId(UUID connectionId) {
+            return saved.stream()
+                    .filter(subscription -> subscription.connectionId().equals(connectionId))
+                    .toList();
+        }
+
+        @Override
+        public Optional<MessageSubscription> findByExternalSubscriptionId(String externalSubscriptionId) {
+            return saved.stream()
+                    .filter(subscription ->
+                            subscription.externalSubscriptionId().equals(externalSubscriptionId))
+                    .findFirst();
+        }
+
+        @Override
+        public List<MessageSubscription> saveAll(List<MessageSubscription> subscriptions) {
+            saved.addAll(subscriptions);
+            return List.copyOf(subscriptions);
+        }
+
+        @Override
+        public void deleteAll(List<MessageSubscription> subscriptions) {
+            saved.removeAll(subscriptions);
+        }
+    }
+
+    /**
+     * 방마다 웹훅을 만드는 제공자를 흉내 낸다. {@code failure}를 채우면 제공자에게 닿지 못한 상황이 된다.
+     */
+    static final class RecordingSubscriptionGateway implements MessageSubscriptionGateway {
+
+        final List<String> subscribed = new ArrayList<>();
+        final List<String> unsubscribed = new ArrayList<>();
+        RuntimeException failure;
+
+        @Override
+        public List<MessageSubscription> subscribe(IntegrationConnection connection, List<IntegrationRoom> rooms) {
+            if (failure != null) {
+                throw failure;
+            }
+            List<MessageSubscription> created = new ArrayList<>();
+            for (IntegrationRoom room : rooms) {
+                subscribed.add(room.externalId());
+                created.add(MessageSubscription.create(
+                        connection.id(),
+                        room.externalId(),
+                        "hook-" + room.externalId(),
+                        "secret-" + room.externalId()));
+            }
+            return List.copyOf(created);
+        }
+
+        @Override
+        public void unsubscribe(IntegrationConnection connection, List<MessageSubscription> subscriptions) {
+            if (failure != null) {
+                throw failure;
+            }
+            subscriptions.forEach(subscription -> unsubscribed.add(subscription.externalRoomId()));
         }
     }
 }

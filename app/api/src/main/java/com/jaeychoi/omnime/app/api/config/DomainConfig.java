@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Optional;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +25,7 @@ import com.jaeychoi.omnime.domain.integration.AuthorizationRequestStore;
 import com.jaeychoi.omnime.domain.integration.AuthorizationStateGenerator;
 import com.jaeychoi.omnime.domain.integration.CompleteIntegrationAuthorization;
 import com.jaeychoi.omnime.domain.integration.DisconnectIntegration;
+import com.jaeychoi.omnime.domain.integration.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.IntegrationAccountLookup;
 import com.jaeychoi.omnime.domain.integration.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.IntegrationOAuthGateway;
@@ -34,6 +36,10 @@ import com.jaeychoi.omnime.domain.integration.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.ListSelectedIntegrationRooms;
+import com.jaeychoi.omnime.domain.integration.MessageSubscriptionGateway;
+import com.jaeychoi.omnime.domain.integration.MessageSubscriptionRepository;
+import com.jaeychoi.omnime.domain.integration.ReceiveIntegrationMessage;
+import com.jaeychoi.omnime.domain.integration.ReceivedMessageRepository;
 import com.jaeychoi.omnime.domain.integration.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.StartIntegrationAuthorization;
@@ -394,7 +400,38 @@ public class DomainConfig {
     /** 선택 저장은 목록 조회 위에 선다. 이름과 소유권 확인이 두 곳에서 어긋나면 안 된다. */
     @Bean
     ReplaceIntegrationRooms replaceIntegrationRooms(
-            ListIntegrationRooms listIntegrationRooms, IntegrationRoomRepository rooms) {
-        return new ReplaceIntegrationRooms(listIntegrationRooms, rooms);
+            ListIntegrationRooms listIntegrationRooms,
+            IntegrationRoomRepository rooms,
+            IntegrationConnectionRepository connections,
+            RefreshIntegrationConnection refreshIntegrationConnection,
+            MessageSubscriptionRepository subscriptions,
+            ObjectProvider<MessageSubscriptionGateway> subscriptionGateway) {
+        return new ReplaceIntegrationRooms(
+                listIntegrationRooms,
+                rooms,
+                connections,
+                refreshIntegrationConnection,
+                subscriptions,
+                subscriptionGateway.getIfAvailable(NoMessageSubscriptions::new));
+    }
+
+    /**
+     * 제공자별 수신 어댑터가 붙는 자리. 아직 하나도 없으므로 어떤 이벤트도 받지 않는다 — 알 수 없는
+     * provider는 404다. 어댑터를 더하는 것만으로 이 유스케이스가 그것을 집어 든다.
+     */
+    @Bean
+    ReceiveIntegrationMessage receiveIntegrationMessage(
+            ObjectProvider<InboundEventGateway> inboundEventGateways,
+            IntegrationConnectionRepository connections,
+            IntegrationRoomRepository rooms,
+            ReceivedMessageRepository receivedMessages,
+            RefreshIntegrationConnection refreshIntegrationConnection) {
+        return new ReceiveIntegrationMessage(
+                inboundEventGateways.stream().toList(),
+                connections,
+                rooms,
+                receivedMessages,
+                refreshIntegrationConnection,
+                Clock.systemUTC());
     }
 }
