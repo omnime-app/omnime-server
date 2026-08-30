@@ -29,6 +29,9 @@ class IntegrationProviderEntity {
     @Column(name = "consent_notice")
     private String consentNotice;
 
+    @Column(name = "requirement_notice")
+    private String requirementNotice;
+
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
@@ -41,6 +44,7 @@ class IntegrationProviderEntity {
                 logoUrl == null ? null : URI.create(logoUrl),
                 available,
                 consentNotice,
+                requirementNotice,
                 sortOrder);
     }
 }

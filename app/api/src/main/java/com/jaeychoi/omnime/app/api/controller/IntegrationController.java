@@ -236,9 +236,18 @@ public class IntegrationController implements IntegrationApiSpec {
      *
      * 앱은 이 값으로 "연동하기"와 "계정 추가"를 다르게 그린다 — 하드코딩하면 제공자가 늘 때마다 앱을
      * 다시 내야 한다.
+     *
+     * {@code consentNotice}와 {@code requirementNotice}는 앱에서 그려지는 자리가 다르다. 앞은 제공자를
+     * 누른 뒤 뜨는 알럿이고, 뒤는 누르기 전 목록 행에 붙는 한 줄이다. 둘 다 비어 있을 수 있다.
      */
     public record IntegrationProviderResponse(
-            String key, String displayName, String logoUrl, boolean available, String consentNotice, int sortOrder) {
+            String key,
+            String displayName,
+            String logoUrl,
+            boolean available,
+            String consentNotice,
+            String requirementNotice,
+            int sortOrder) {
 
         static IntegrationProviderResponse from(IntegrationProvider provider) {
             return new IntegrationProviderResponse(
@@ -247,6 +256,7 @@ public class IntegrationController implements IntegrationApiSpec {
                     provider.logoUrl() == null ? null : provider.logoUrl().toString(),
                     provider.available(),
                     provider.consentNotice(),
+                    provider.requirementNotice(),
                     provider.sortOrder());
         }
     }
