@@ -14,11 +14,22 @@ import java.util.UUID;
 final class IntegrationFixture {
 
     static final String WEBEX = "webex";
+    static final String DISCORD = "discord";
 
     private IntegrationFixture() {}
 
     static IntegrationTokens tokens(String access, String refresh) {
         return new IntegrationTokens(access, refresh, Duration.ofDays(14), Duration.ofDays(90));
+    }
+
+    /** 설치 대상을 토큰 응답에 실어 주는 제공자(Discord). 그 값이 연동을 특정한다. */
+    static IntegrationTokens tokensInstalledInto(String access, String installationId, String installationName) {
+        return new IntegrationTokens(
+                access,
+                "refresh-1",
+                Duration.ofDays(14),
+                Duration.ofDays(90),
+                new IntegrationInstallation(installationId, installationName));
     }
 
     static IntegrationIdentity identity() {
@@ -32,6 +43,7 @@ final class IntegrationFixture {
         InMemoryProviders() {
             add(new IntegrationProvider(WEBEX, "Webex", null, true, null, 0));
             add(new IntegrationProvider("slack", "Slack", URI.create("https://example.com/slack.png"), false, null, 1));
+            add(new IntegrationProvider(DISCORD, "Discord", null, true, null, 2));
         }
 
         void add(IntegrationProvider provider) {

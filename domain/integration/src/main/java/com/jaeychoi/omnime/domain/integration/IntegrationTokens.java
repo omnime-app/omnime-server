@@ -15,9 +15,24 @@ import java.time.Instant;
  * <p>{@code expiresIn}도 비어 있을 수 있다. 만료 시각을 주지 않는 제공자가 있고, 그것은 응답이 잘못된
  * 것이 아니라 <b>만료가 없다</b>는 뜻이다 — Slack은 token rotation을 켜지 않는 한 {@code expires_in}을
  * 주지 않고, 그렇게 받은 토큰은 폐기하기 전까지 살아 있다.
+ *
+ * <p>{@code installation}은 이 인가가 어디에 걸렸는지를 토큰 응답이 함께 알려 준 제공자에게만 있다.
+ * 신원은 보통 {@link IntegrationAccountLookup}(별도 호출)에서 오지만 설치 대상은 토큰 응답에만 실려
+ * 오므로, 출처가 다른 두 사실을 여기서 만나게 해 유스케이스가 한자리에서 합칠 수 있게 한다.
+ * 갱신 응답에는 오지 않는다 — 설치 대상은 처음 동의할 때 정해지고 그 뒤로 바뀌지 않는다.
  */
 public record IntegrationTokens(
-        String accessToken, String refreshToken, Duration expiresIn, Duration refreshTokenExpiresIn) {
+        String accessToken,
+        String refreshToken,
+        Duration expiresIn,
+        Duration refreshTokenExpiresIn,
+        IntegrationInstallation installation) {
+
+    /** 설치 대상이라는 개념이 없는 제공자. 대부분이 여기에 해당하므로 매번 빈 값을 적지 않는다. */
+    public IntegrationTokens(
+            String accessToken, String refreshToken, Duration expiresIn, Duration refreshTokenExpiresIn) {
+        this(accessToken, refreshToken, expiresIn, refreshTokenExpiresIn, null);
+    }
 
     public boolean hasRefreshToken() {
         return refreshToken != null && !refreshToken.isBlank();

@@ -40,11 +40,14 @@ public class CompleteIntegrationAuthorization {
         UUID userId = request.userId();
 
         IntegrationTokens tokens = oauth.exchangeCode(provider.key(), code);
-        IntegrationIdentity identity = accounts.lookup(provider.key(), tokens.accessToken());
+        // 신원은 제공자의 "내 정보" API에서, 이 인가가 걸린 공간은 토큰 응답에서 온다. 출처가 다르므로
+        // 여기서 합친다. 설치 대상을 주지 않는 제공자에게는 계정 신원이 그대로 남는다.
+        IntegrationIdentity identity =
+                accounts.lookup(provider.key(), tokens.accessToken()).installedInto(tokens.installation());
 
-        // 같은 계정을 다시 연동했으면 그 행을 갈아 끼우고, 다른 계정이면 새 연동이 된다. 계정을 보지 않고
-        // 제공자만 보면 Slack에서 두 번째 워크스페이스가 첫 번째를 덮어쓴다 — 토큰이 워크스페이스마다
-        // 따로여서, 덮어쓰는 순간 앞의 워크스페이스는 읽을 방법이 사라진다.
+        // 같은 것을 다시 연동했으면 그 행을 갈아 끼우고, 다른 것이면 새 연동이 된다. 제공자만 보면
+        // Slack에서 두 번째 워크스페이스가, Discord에서 두 번째 서버가 첫 번째를 덮어쓴다 — 토큰과 봇이
+        // 그 공간 하나에만 걸려 있어서, 덮어쓰는 순간 앞의 공간은 읽을 방법이 사라진다.
         return connections.save(connections
                 .findByUserIdAndProviderKeyAndExternalAccountId(userId, provider.key(), identity.subject())
                 .map(existing -> existing.reconnectedWith(identity, tokens, now))
