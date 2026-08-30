@@ -140,8 +140,8 @@ class AcceptScheduleProposalTest {
 
     private static ScheduleProposal pending(OffsetDateTime startAt) {
         ScheduleDraft draft = new ScheduleDraft(
-                "회의", startAt, startAt == null ? null : startAt.plusHours(1), false, "강남", null, null);
-        return ScheduleProposal.pending(USER_ID, ProposalType.CREATE, 0.92, "내일 3시에 강남에서 미팅", draft);
+                "회의", startAt, startAt == null ? null : startAt.plusHours(1), false, "강남", null, null, null, null);
+        return ScheduleProposal.pending(USER_ID, ProposalType.CREATE, 0.92, "prompt-v0", "내일 3시에 강남에서 미팅", draft);
     }
 
     private record ConfirmedSchedule(ScheduleProposal proposal, UUID categoryId) {}

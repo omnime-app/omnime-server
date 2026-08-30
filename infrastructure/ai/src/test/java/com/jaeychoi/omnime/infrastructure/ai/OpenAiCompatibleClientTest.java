@@ -1,0 +1,121 @@
+package com.jaeychoi.omnime.infrastructure.ai;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import java.net.URI;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseActions;
+import org.springframework.web.client.RestClient;
+
+import com.fasterxml.jackson.databind.node.TextNode;
+import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
+
+/**
+ * 제공자에게 실제로 나가는 본문의 계약. 여기서 고정하는 세 가지는 전부 <b>토큰 비용</b>이다.
+ *
+ * <ul>
+ *   <li>{@code image_url.detail} — 보내지 않으면 auto가 되어 사진 한 장이 입력 765토큰이다. low는 85다
+ *   <li>{@code response_format} — 없으면 모델이 답을 ```json 펜스로 감싸 출력 토큰을 더 쓴다
+ *   <li>{@code max_tokens} — 보내지 않으면 제공자가 모델 최대치만큼 잔액을 예약하고 402로 거절한다
+ * </ul>
+ */
+class OpenAiCompatibleClientTest {
+
+    private static final String BASE_URL = "https://provider.example/v1";
+    private static final String COMPLETIONS_URL = BASE_URL + "/chat/completions";
+    private static final URI IMAGE = URI.create("https://assets.example/poster.png");
+
+    private final RestClient.Builder builder = RestClient.builder();
+    private final MockRestServiceServer server =
+            MockRestServiceServer.bindTo(builder).build();
+
+    @Test
+    void sendsImagesAtLowDetailByDefault() {
+        OpenAiCompatibleClient client = client(null);
+        expectPayload()
+                .andExpect(jsonPath("$.messages[1].content[1].type").value("image_url"))
+                .andExpect(jsonPath("$.messages[1].content[1].image_url.url").value(IMAGE.toString()))
+                .andExpect(jsonPath("$.messages[1].content[1].image_url.detail").value("low"))
+                .andRespond(withSuccess(completion("{}"), MediaType.APPLICATION_JSON));
+
+        client.generate(new AiRequest("system", "이 포스터 일정 넣어줘", List.of(IMAGE)));
+
+        server.verify();
+    }
+
+    /** 빽빽한 글씨를 놓치는 입력이 실제로 문제가 되면 제공자별로 올릴 수 있어야 한다. */
+    @Test
+    void honoursAConfiguredImageDetail() {
+        OpenAiCompatibleClient client = client("high");
+        expectPayload()
+                .andExpect(jsonPath("$.messages[1].content[1].image_url.detail").value("high"))
+                .andRespond(withSuccess(completion("{}"), MediaType.APPLICATION_JSON));
+
+        client.generate(new AiRequest("system", "이 포스터 일정 넣어줘", List.of(IMAGE)));
+
+        server.verify();
+    }
+
+    @Test
+    void asksForAJsonObjectAndCapsTheOutput() {
+        OpenAiCompatibleClient client = client(null);
+        expectPayload()
+                .andExpect(jsonPath("$.response_format.type").value("json_object"))
+                .andExpect(jsonPath("$.max_tokens").value(512))
+                .andExpect(jsonPath("$.temperature").value(0))
+                .andRespond(withSuccess(completion("{}"), MediaType.APPLICATION_JSON));
+
+        client.generate(new AiRequest("system", "내일 3시 미팅", List.of()));
+
+        server.verify();
+    }
+
+    /** 스크린샷만 올리는 흐름이 있다. {@code Map.of}는 null 값에서 죽으므로 파트 자체를 넣지 않는다. */
+    @Test
+    void omitsTheTextPartWhenThereIsNoText() {
+        OpenAiCompatibleClient client = client(null);
+        expectPayload()
+                .andExpect(jsonPath("$.messages[1].content.length()").value(1))
+                .andExpect(jsonPath("$.messages[1].content[0].type").value("image_url"))
+                .andRespond(withSuccess(completion("{}"), MediaType.APPLICATION_JSON));
+
+        client.generate(new AiRequest("system", null, List.of(IMAGE)));
+
+        server.verify();
+    }
+
+    /** 제공자가 펜스 없이 맨 JSON을 돌려줘도 그대로 올라와야 한다. 펜스를 벗기는 일은 도메인이 한다. */
+    @Test
+    void returnsTheMessageContentAsIs() {
+        OpenAiCompatibleClient client = client(null);
+        expectPayload().andRespond(withSuccess(completion("{\"title\":\"미팅\"}"), MediaType.APPLICATION_JSON));
+
+        assertThat(client.generate(new AiRequest("system", "내일 3시 미팅", List.of())))
+                .isEqualTo("{\"title\":\"미팅\"}");
+    }
+
+    private ResponseActions expectPayload() {
+        return server.expect(requestTo(COMPLETIONS_URL));
+    }
+
+    private OpenAiCompatibleClient client(String imageDetail) {
+        AiProperties.Provider provider =
+                new AiProperties.Provider(BASE_URL, "key-1", "openai/gpt-4.1-mini", true, null, imageDetail);
+        return new OpenAiCompatibleClient(builder, provider, "Provider");
+    }
+
+    /** 모델의 답은 JSON 안에 문자열로 들어 있다. 그 이스케이프는 Jackson에게 맡긴다. */
+    private static String completion(String content) {
+        return """
+                {"choices":[{"message":{"content":%s}}]}
+                """
+                .formatted(new TextNode(content));
+    }
+}
