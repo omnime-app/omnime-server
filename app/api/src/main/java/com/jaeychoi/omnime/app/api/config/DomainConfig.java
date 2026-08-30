@@ -422,8 +422,8 @@ public class DomainConfig {
     }
 
     /**
-     * 제공자별 수신 어댑터가 붙는 자리. 어댑터를 더하는 것만으로 이 유스케이스가 그것을 집어 든다 —
-     * 어댑터가 없는 provider는 404다.
+     * 제공자별 수신 어댑터가 붙는 자리. 어댑터가 올라와 있지 않은 provider의 이벤트는 받지 않는다 —
+     * 404다. 어댑터를 빈으로 더하는 것만으로 이 유스케이스가 그것을 집어 든다.
      */
     @Bean
     ReceiveIntegrationMessage receiveIntegrationMessage(

@@ -70,4 +70,13 @@ public class IntegrationConfiguration {
             RestClient.Builder builder, IntegrationProperties properties) {
         return new WebexMessageSubscriptionGateway(builder.build(), properties, new SecureRandom());
     }
+
+    /**
+     * Slack 수신 어댑터. Slack은 앱 단위로 구독하므로 {@code MessageSubscriptionGateway}가 함께 오지
+     * 않는다 — 방마다 등록할 것이 없고, 등록하는 어댑터가 없다는 사실 자체가 맞는 동작이다.
+     */
+    @Bean
+    InboundEventGateway slackInboundEventGateway(IntegrationProperties properties, ObjectMapper objectMapper) {
+        return new SlackInboundEventGateway(properties, objectMapper, Clock.systemUTC());
+    }
 }
