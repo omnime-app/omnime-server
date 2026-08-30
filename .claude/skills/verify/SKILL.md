@@ -16,7 +16,16 @@ scripts/check-architecture.sh
 최상위 키를 한 번에 검사한다. 위반이 나오면 `file:line`을 보고하고, 해결책은 항상 **도메인에 포트를
 추가하고 인프라가 구현하는 것**으로 제시한다 — 의존 규칙을 완화하는 방향이 아니다.
 
-## 2. 문서 크기
+## 2. 마이그레이션 위치와 이름
+
+```bash
+scripts/check-migrations.sh
+```
+
+새 마이그레이션은 `db/migration/2026/`에 `V<YYYYMMDD>_<HHMM>__*.sql`로만 들어간다. `legacy/`는
+봉인이라 이름도 내용도 바뀌면 안 된다 — `flyway_schema_history`의 이력과 어긋나 기동이 깨진다.
+
+## 3. 문서 크기
 
 ```bash
 scripts/check-docs.sh
@@ -25,7 +34,7 @@ scripts/check-docs.sh
 `AGENTS.md`, `.agent/*.md`, `.claude/rules/*.md`, `SKILL.md`은 100줄을 넘지 않는다. 넘었으면 내용을
 쳐내는 게 아니라 관심사 단위로 쪼갠다 — 절차는 `.agent/harness.md`의 "문서 크기".
 
-## 3. 포맷
+## 4. 포맷
 
 ```bash
 ./gradlew spotlessApply
@@ -34,7 +43,7 @@ scripts/check-docs.sh
 palantir-java-format이 강제하므로 손으로 고치지 않는다. `spotlessCheck`가 `build`에 포함되어 있어
 어긋난 채로 두면 빌드가 깨진다.
 
-## 4. 빌드와 테스트
+## 5. 빌드와 테스트
 
 ```bash
 ./gradlew build
@@ -45,7 +54,7 @@ palantir-java-format이 강제하므로 손으로 고치지 않는다. `spotless
 Testcontainers를 쓰는 테스트는 Docker가 필요하다(`docker compose up -d`). Docker가 떠 있지 않아
 실패한 경우에는 그렇다고 명시하고 코드 실패로 보고하지 않는다.
 
-## 5. AI 폴백 정책
+## 6. AI 폴백 정책
 
 `infrastructure/ai`를 건드렸다면 폴백 범위가 좁게 유지되는지 확인한다.
 

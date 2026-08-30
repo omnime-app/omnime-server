@@ -18,14 +18,21 @@ if ! violations=$(sh "$root/scripts/check-architecture.sh" 2>&1); then
 $violations")
 fi
 
-# 2. 에이전트 문서 크기
+# 2. 마이그레이션 위치·이름 (legacy/ 봉인, 2026/ 타임스탬프)
+if ! badmigrations=$(sh "$root/scripts/check-migrations.sh" 2>&1); then
+    problems+=("마이그레이션 규칙 위반이 남아 있다.
+
+$badmigrations")
+fi
+
+# 3. 에이전트 문서 크기
 if ! oversized=$(sh "$root/scripts/check-docs.sh" 2>&1); then
     problems+=("에이전트 문서가 100줄 제한을 넘었다. 관심사 단위로 쪼갤 것.
 
 $oversized")
 fi
 
-# 3. 포맷 미적용
+# 4. 포맷 미적용
 if [ -x ./gradlew ]; then
     if ! ./gradlew spotlessCheck -q >/dev/null 2>&1; then
         problems+=("Spotless 미적용 파일이 있다. \`./gradlew spotlessApply\`를 실행할 것. 손으로 고치지 않는다.")

@@ -54,6 +54,7 @@ class UserNicknameQueryTest {
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.flyway.enabled", () -> true);
+        registry.add("spring.flyway.locations", MigrationLocations::property);
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
     }
 

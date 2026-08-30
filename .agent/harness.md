@@ -21,6 +21,7 @@
 | `check-architecture.sh` | `domain/**`의 `infrastructure` import |
 | `check-architecture.sh` | 도메인 모듈의 Spring Boot 사용 / Spring `implementation` 의존 |
 | `check-architecture.sh` | `application.yml`에 직접 추가된 최상위 키 |
+| `check-migrations.sh` | 마이그레이션 위치(`legacy/` 봉인)와 타임스탬프 이름 |
 | `check-docs.sh` | 에이전트 문서 100줄 제한 |
 | `spotlessCheck` (build 포함) | 포맷·import 순서 |
 | `java-guard.sh` (PostToolUse) | 편집한 모듈 자동 포맷 + 위반 시 차단 |
