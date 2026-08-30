@@ -138,7 +138,7 @@ class RunInterpretationJobTest {
     }
 
     private RunInterpretationJob runner(AiGateway aiGateway) {
-        ConfirmedScheduleCreator schedules = proposal -> UUID.randomUUID();
+        ConfirmedScheduleCreator schedules = (proposal, categoryId) -> UUID.randomUUID();
         ScheduleInterpretationService interpretation = new ScheduleInterpretationService(
                 aiGateway,
                 new InMemoryScheduleProposals(),

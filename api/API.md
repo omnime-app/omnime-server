@@ -1156,6 +1156,13 @@ OAuth 콜백 처리
 파라미터:
 - `id` (path, 필수): string(uuid)
 
+요청 본문:
+```json
+{
+  "categoryId": "string(uuid)"
+}
+```
+
 응답 200:
 ```json
 {

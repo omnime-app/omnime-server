@@ -82,7 +82,9 @@ public class ScheduleInterpretationService {
         }
 
         ScheduleProposal accepted = proposals.save(proposal.accepted());
-        schedules.createFrom(accepted);
+        // 자동 확정은 사용자가 카테고리를 고를 기회 없이 지나가므로 무카테고리로 만든다. 서버가
+        // 대신 골라주지 않는다 — 사용자는 나중에 일정을 고쳐 카테고리를 붙일 수 있다.
+        schedules.createFrom(accepted, null);
         return accepted;
     }
 

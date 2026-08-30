@@ -67,6 +67,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreat
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleCategoryChecker;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
@@ -176,8 +177,10 @@ public class DomainConfig {
 
     @Bean
     AcceptScheduleProposal acceptScheduleProposal(
-            ScheduleProposalRepository proposals, ConfirmedScheduleCreator confirmedSchedules) {
-        return new AcceptScheduleProposal(proposals, confirmedSchedules);
+            ScheduleProposalRepository proposals,
+            ScheduleCategoryChecker scheduleCategories,
+            ConfirmedScheduleCreator confirmedSchedules) {
+        return new AcceptScheduleProposal(proposals, scheduleCategories, confirmedSchedules);
     }
 
     @Bean
@@ -204,6 +207,12 @@ public class DomainConfig {
     @Bean
     ConfirmedScheduleCreator confirmedScheduleCreator(CreateSchedule createSchedule, GetUserProfile getUserProfile) {
         return new ProposalScheduleCreator(createSchedule, getUserProfile);
+    }
+
+    /** {@code domain:interpretation}과 {@code domain:category}를 엮는 유일한 지점. */
+    @Bean
+    ScheduleCategoryChecker scheduleCategoryChecker(ScheduleCategoryRepository categories) {
+        return new OwnedScheduleCategoryChecker(categories);
     }
 
     @Bean
