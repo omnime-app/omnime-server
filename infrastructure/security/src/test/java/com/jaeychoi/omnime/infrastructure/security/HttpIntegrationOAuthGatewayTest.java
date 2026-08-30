@@ -99,22 +99,34 @@ class HttpIntegrationOAuthGatewayTest {
      * {@code scope}에 "url encoded spaces (%20)"로 구분해 넣는다고 못박는다. 둘 다 기본 방언 그대로라
      * 이 테스트가 확인하는 것은 기본값이 Discord에 맞는다는 사실이다.
      *
-     * <p>스코프는 {@code identify}와 {@code guilds} 둘뿐이다. {@code email}은 계정 특정에 필요 없고
-     * {@code messages.read}는 문서상 로컬 RPC 전용이라 서버가 쓸 수 없다.
+     * <p>{@code bot}이 함께 실린다. 이 스코프가 같은 동의 화면에 서버 선택기를 띄우고, {@code bot} 밖의
+     * 스코프를 함께 요청했으므로 문서대로 authorization code grant가 이어져 토큰까지 한 번에 받는다.
+     * {@code permissions}는 그 봇에게 줄 권한이라 봇을 넣는 흐름에서만 뜻이 있다.
      */
     @Test
-    void putsDiscordScopesInScopeSeparatedByEncodedSpaces() {
+    void putsDiscordScopesInScopeSeparatedByEncodedSpacesAndAsksForTheBotPermissions() {
         URI url = gateway.authorizeUrl("discord", "state-3");
 
         assertThat(url.toString())
                 .startsWith(DISCORD_AUTHORIZE_URL + "?")
                 .contains("response_type=code")
                 .contains("client_id=discord-client-1")
-                .contains("scope=identify%20guilds")
+                .contains("scope=identify%20guilds%20bot")
                 .contains("state=state-3")
+                .contains("permissions=66560")
                 .contains("redirect_uri=https%3A%2F%2Fapi.example.com%2Fv1%2Fintegrations%2Fdiscord%2Fcallback");
         assertThat(url.toString()).as("이메일을 얻으려고 동의 화면을 넓히지 않는다").doesNotContain("email");
-        assertThat(url.toString()).as("봇을 넣는 흐름이 아니다").doesNotContain("permissions");
+        // 문서가 bot 스코프에 기본 포함이라고 말한다. 적으면 동의 화면만 넓어진다.
+        assertThat(url.toString()).as("bot에 기본 포함되는 스코프를 따로 적지 않는다").doesNotContain("applications.commands");
+        // 어느 서버에 넣을지 우리는 모른다. 둘 다 그것을 안다는 전제의 파라미터다.
+        assertThat(url.toString()).doesNotContain("guild_id").doesNotContain("disable_guild_select");
+    }
+
+    /** 추가 파라미터를 적지 않은 제공자에게는 아무것도 더 붙지 않는다. 기존 두 제공자가 그렇다. */
+    @Test
+    void sendsNoExtraAuthorizeParametersForProvidersThatDeclareNone() {
+        assertThat(gateway.authorizeUrl("webex", "state-4").toString()).doesNotContain("permissions");
+        assertThat(gateway.authorizeUrl("slack", "state-5").toString()).doesNotContain("permissions");
     }
 
     /** 토큰 교환은 form 본문에 client id·secret을 함께 싣는다. Discord 문서가 허용하는 두 방식 중 하나다. */

@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.security;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.jaeychoi.omnime.domain.integration.IntegrationRoom;
@@ -15,7 +16,9 @@ import com.jaeychoi.omnime.domain.integration.IntegrationRoom;
  * {@code rooms-url} 한 줄을 더하는 것으로 끝난다.
  *
  * <p>Discord {@code /users/@me/guilds}는 감싸는 객체 없이 최상위가 배열이다. 그 응답은
- * {@link #ofRootArray}로 같은 모양에 맞춘 뒤 아래 규칙을 그대로 태운다.
+ * {@link #ofRootArray}로 같은 모양에 맞춘 뒤 아래 규칙을 그대로 태운다. 그 길드 안의 채널 목록은
+ * {@link Channel}이 따로 읽는다 — 채널의 {@code type}은 정수인데 Webex 방의 {@code type}은
+ * 문자열({@code group}/{@code direct})이라 한 타입으로 읽으면 Webex 응답이 깨진다.
  *
  * <p>{@code ok}는 실패를 HTTP 200에 싣는 제공자(Slack)를 위한 것이다. 주지 않는 제공자는 상태 코드가
  * 실패를 말하므로 없음을 실패로 읽지 않는다.
@@ -35,6 +38,30 @@ record IntegrationRoomsResponse(Boolean ok, String error, List<Room> items, List
                 return title;
             }
             return name != null && !name.isBlank() ? name : null;
+        }
+    }
+
+    /**
+     * 길드 안의 채널 하나. Discord {@code GET /guilds/&#123;guild.id&#125;/channels}가 최상위 배열로 준다.
+     *
+     * <p>메시지가 오가는 것만 남긴다. 문서의 채널 타입 표에서 {@code GUILD_TEXT}(0)와
+     * {@code GUILD_ANNOUNCEMENT}(5)가 그것이다. 음성(2)·스테이지(13)·디렉터리(14)에는 우리가 읽을
+     * 메시지가 없고, 카테고리(4)는 채널을 담는 서랍이지 채널이 아니다. 포럼(15)과 미디어(16)는 문서가
+     * "can only contain threads"라고 못박고 이 엔드포인트는 "Does not include threads"이므로, 골라도
+     * 메시지가 직접 오지 않는다. 고를 수 없는 것을 목록에 보여 주면 사용자는 고장으로 읽는다.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Channel(String id, String name, Integer type) {
+
+        private static final Set<Integer> MESSAGE_CHANNEL_TYPES = Set.of(0, 5);
+
+        boolean carriesMessages() {
+            return id != null
+                    && !id.isBlank()
+                    && name != null
+                    && !name.isBlank()
+                    && type != null
+                    && MESSAGE_CHANNEL_TYPES.contains(type);
         }
     }
 

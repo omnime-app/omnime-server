@@ -27,6 +27,8 @@ final class IntegrationPropertiesFixture {
     static final String DISCORD_REVOKE_URL = "https://discord.com/api/v10/oauth2/token/revoke";
     static final String DISCORD_ACCOUNT_URL = "https://discord.com/api/v10/users/@me";
     static final String DISCORD_ROOMS_URL = "https://discord.com/api/v10/users/@me/guilds";
+    static final String DISCORD_CHANNELS_URL = "https://discord.com/api/v10/guilds/{roomId}/channels";
+    static final String DISCORD_BOT_TOKEN = "discord-bot-token-1";
 
     private IntegrationPropertiesFixture() {}
 
@@ -46,7 +48,10 @@ final class IntegrationPropertiesFixture {
                 revokeUrl,
                 URI.create(WEBEX_ACCOUNT_URL),
                 URI.create(WEBEX_ROOMS_URL),
+                null,
                 List.of("spark:people_read", "spark:messages_read"),
+                null,
+                null,
                 null,
                 new IntegrationProperties.Dialect("code", null, null, null, null, "clientId", null, false));
     }
@@ -62,12 +67,17 @@ final class IntegrationPropertiesFixture {
                 URI.create(SLACK_REVOKE_URL),
                 URI.create(SLACK_ACCOUNT_URL),
                 null,
+                null,
                 List.of("channels:read", "channels:history"),
+                null,
                 "signing-secret-1",
+                null,
                 new IntegrationProperties.Dialect(null, "user_scope", ",", "POST", "GET", null, null, false));
     }
 
-    /** 방 = 길드다. user 토큰으로 채널 목록을 여는 스코프가 문서에 없어 서버 단위까지만 간다. */
+    /**
+     * 방 = 채널이다. 길드 목록은 사용자 토큰으로, 그 안의 채널 목록은 봇 토큰으로 얻는 두 단계다.
+     */
     static IntegrationProperties.Provider discord() {
         return new IntegrationProperties.Provider(
                 true,
@@ -79,8 +89,11 @@ final class IntegrationPropertiesFixture {
                 URI.create(DISCORD_REVOKE_URL),
                 URI.create(DISCORD_ACCOUNT_URL),
                 URI.create(DISCORD_ROOMS_URL),
-                List.of("identify", "guilds"),
+                DISCORD_CHANNELS_URL,
+                List.of("identify", "guilds", "bot"),
+                Map.of("permissions", "66560"),
                 null,
+                DISCORD_BOT_TOKEN,
                 new IntegrationProperties.Dialect("code", null, null, null, "POST", null, "token", true));
     }
 

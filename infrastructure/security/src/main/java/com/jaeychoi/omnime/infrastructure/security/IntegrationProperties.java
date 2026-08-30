@@ -2,6 +2,8 @@ package com.jaeychoi.omnime.infrastructure.security;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -28,6 +30,21 @@ public record IntegrationProperties(
      *
      * <p>{@code roomsUrl}에는 페이지 크기 같은 제공자별 질의까지 함께 넣는다. 주소를 통째로 설정이
      * 소유해야 제공자를 늘릴 때 코드가 그대로다.
+     *
+     * <p>{@code channelsUrl}은 {@code roomsUrl}이 준 항목이 <b>방이 아니라 방들의 묶음</b>일 때 채운다.
+     * Discord의 {@code /users/@me/guilds}는 서버(길드) 목록이고 메시지가 오가는 곳은 그 안의 채널이라,
+     * 항목마다 이 주소를 한 번 더 물어야 사용자가 고를 것이 나온다. {@code {roomId}} 자리에 위 항목의
+     * id가 들어간다. 비어 있으면 {@code roomsUrl}의 항목이 곧 방이다(Webex·Slack).
+     *
+     * <p>{@code botToken}은 사용자 토큰으로는 열리지 않는 목록을 <b>앱 자신의 토큰</b>으로 읽어야 하는
+     * 제공자용이다. Discord 채널 목록이 그렇다. 연동별 값이 아니라 앱 전역 값 하나이므로 사용자마다
+     * 달라지지 않고, 저장도 하지 않는다 — 설정에서 읽어 요청 헤더로만 쓴다. 다른 제공자는 비워 둔다.
+     *
+     * <p>{@code authorizeParameters}는 그 제공자 문서가 규정하는 <b>추가</b> authorize 파라미터다.
+     * Discord의 {@code permissions}가 여기 들어간다. 공통 다섯 개(response_type·client_id·redirect_uri·
+     * scope·state) 밖의 것은 제공자마다 다르고, 표준이라는 이유로 얹으면 안 되므로(.agent/auth-rules.md)
+     * 무엇을 더 보낼지는 각 블록이 문서를 보고 직접 밝힌다. 적지 않은 제공자에게는 아무것도 더 보내지
+     * 않는다.
      */
     public record Provider(
             boolean enabled,
@@ -39,12 +56,25 @@ public record IntegrationProperties(
             URI revokeUrl,
             URI accountUrl,
             URI roomsUrl,
+            String channelsUrl,
             List<String> scopes,
+            Map<String, String> authorizeParameters,
             String signingSecret,
+            String botToken,
             Dialect dialect) {
 
         public Provider {
             dialect = dialect == null ? Dialect.defaults() : dialect;
+            // 순서를 지킨다. authorize URL의 파라미터 순서가 설정을 읽은 사람이 기대하는 순서와
+            // 같아야 눈으로 대조할 수 있다. Map.copyOf는 순서를 버린다.
+            authorizeParameters = authorizeParameters == null
+                    ? Map.of()
+                    : Collections.unmodifiableMap(new LinkedHashMap<>(authorizeParameters));
+        }
+
+        /** 방 목록의 항목을 한 번 더 펼쳐야 하는 제공자인지. */
+        public boolean listsRoomsInsideRooms() {
+            return !isBlank(channelsUrl);
         }
     }
 
@@ -59,7 +89,8 @@ public record IntegrationProperties(
      * <p>{@code roomsInRootArray}는 응답의 <b>모양</b> 차이다. Webex({@code items})와 Slack
      * ({@code channels})은 배열을 객체로 감싸지만 Discord {@code /users/@me/guilds}는 최상위가 배열이라
      * 같은 DTO로 읽히지 않는다. 방언으로 둔 이유는 나머지가 전부 같기 때문이다 — 제공자마다 조회
-     * 클래스를 따로 만들 만한 차이가 아니다.
+     * 클래스를 따로 만들 만한 차이가 아니다. 채널 목록({@code channels-url})은 언제나 최상위 배열이라
+     * 이 값을 보지 않는다.
      */
     public record Dialect(
             String responseType,

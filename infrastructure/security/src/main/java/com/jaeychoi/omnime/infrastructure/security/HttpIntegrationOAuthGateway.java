@@ -55,6 +55,11 @@ final class HttpIntegrationOAuthGateway implements IntegrationOAuthGateway {
      * 때문이다. Slack은 사용자 스코프를 {@code user_scope}에 쉼표로 받고 {@code response_type}을 문서에
      * 두지 않았다 — 봇 스코프를 뜻하는 {@code scope}로 보내면 거절당하지 않은 채로 봇 토큰이 발급되고,
      * 봇은 채널에 초대되기 전에는 아무것도 읽지 못한다.
+     *
+     * <p>공통 다섯 개 밖의 파라미터는 {@code authorize-parameters}가 소유한다. Discord는 같은 동의
+     * 화면에서 봇까지 넣는 흐름이라 {@code permissions}를 함께 보내야 하는데, 그 값이 무엇을 뜻하는지는
+     * 제공자마다 다르므로 코드가 아니라 설정이 정한다. 적지 않은 제공자에게는 아무것도 더 붙지 않으니
+     * Webex·Slack의 URL은 그대로다.
      */
     @Override
     public URI authorizeUrl(String providerKey, String state) {
@@ -69,6 +74,7 @@ final class HttpIntegrationOAuthGateway implements IntegrationOAuthGateway {
                 .queryParam("redirect_uri", encoded(provider.redirectUri().toString()))
                 .queryParam(dialect.scopeParameter(), encoded(String.join(dialect.scopeSeparator(), provider.scopes())))
                 .queryParam("state", encoded(state));
+        provider.authorizeParameters().forEach((name, value) -> builder.queryParam(name, encoded(value)));
         return builder.build(true).toUri();
     }
 

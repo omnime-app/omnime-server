@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,7 +60,7 @@ class IntegrationPropertiesBindingTest {
 
     /**
      * Discord 방언. authorize는 기본값 그대로(scope, 공백)이고 다른 것은 폐기와 방 목록의 모양이다.
-     * 폐기가 헤더로 나가면 아무것도 지워지지 않고, 방 목록을 객체로 읽으면 길드 배열이 통째로 사라진다.
+     * 폐기가 헤더로 나가면 아무것도 지워지지 않고, 길드 목록을 객체로 읽으면 배열이 통째로 사라진다.
      */
     @Test
     void bindsTheDiscordDialectFromTheConfigurationFile() {
@@ -83,12 +84,46 @@ class IntegrationPropertiesBindingTest {
     }
 
     /**
-     * user 토큰으로 채널 목록을 여는 스코프가 문서에 없어 방 = 길드다. email은 계정 특정에 필요 없고,
-     * messages.read는 문서상 로컬 RPC 전용이며, bot은 동의 흐름 자체가 다르다.
+     * Discord에서 메시지를 받는 경로는 Gateway뿐이고 거기에는 봇만 붙는다. 메시지를 읽을 수 있는 user
+     * 스코프가 문서의 스코프 표에 하나도 없으므로 {@code bot}은 선택이 아니다. {@code email}은 계정
+     * 특정에 필요 없고 {@code applications.commands}는 문서상 {@code bot}에 기본 포함이라 적지 않는다.
+     *
+     * <p>지금 넓히는 이유는 카탈로그의 discord 행이 available=false라 연동한 사용자가 0명이기 때문이다.
+     * 나중에 넓히면 이미 연동한 사용자 전원이 다시 동의해야 한다.
      */
     @Test
-    void asksDiscordOnlyForTheScopesThatIdentifyTheAccountAndListItsGuilds() {
-        assertThat(String.join(" ", properties.oauth().get("discord").scopes())).isEqualTo("identify guilds");
+    void asksDiscordForTheBotScopeThatMakesMessageReceptionPossibleAtAll() {
+        assertThat(String.join(" ", properties.oauth().get("discord").scopes())).isEqualTo("identify guilds bot");
+    }
+
+    /**
+     * 봇에게 줄 권한. VIEW_CHANNEL(1 &lt;&lt; 10 = 1024)이 채널을 보고 그 안의 메시지를 읽게 하고,
+     * READ_MESSAGE_HISTORY(1 &lt;&lt; 16 = 65536)가 지난 메시지를 읽게 한다. 합이 66560이다. 넓히면
+     * 동의 화면이 무서워지고, 나중에 넓히면 사용자가 설치를 다시 해야 하므로 이 값은 조용히 바뀌면
+     * 안 되는 값이다.
+     */
+    @Test
+    void asksDiscordForTheTwoPermissionsThatReadingMessagesActuallyNeeds() {
+        assertThat(properties.oauth().get("discord").authorizeParameters())
+                .containsExactly(entry("permissions", "66560"));
+    }
+
+    /** 채널 목록은 사용자 토큰으로 열리지 않는다. 두 번째 단계의 주소가 설정에 있어야 한다. */
+    @Test
+    void bindsTheDiscordChannelEndpointThatTurnsGuildsIntoRooms() {
+        IntegrationProperties.Provider discord = properties.oauth().get("discord");
+
+        assertThat(discord.channelsUrl()).isEqualTo("https://discord.com/api/v10/guilds/{roomId}/channels");
+        assertThat(discord.listsRoomsInsideRooms()).isTrue();
+    }
+
+    /** 추가 authorize 파라미터를 적지 않은 제공자는 비어 있어야 한다. 기존 URL이 바뀌면 안 된다. */
+    @Test
+    void keepsTheOtherProvidersWithoutExtraAuthorizeParametersOrAChannelEndpoint() {
+        assertThat(properties.oauth().get("webex").authorizeParameters()).isEmpty();
+        assertThat(properties.oauth().get("slack").authorizeParameters()).isEmpty();
+        assertThat(properties.oauth().get("webex").listsRoomsInsideRooms()).isFalse();
+        assertThat(properties.oauth().get("slack").listsRoomsInsideRooms()).isFalse();
     }
 
     /** Slack 블록을 더하면서 Webex가 쓰던 형태가 바뀌면 안 된다. */
