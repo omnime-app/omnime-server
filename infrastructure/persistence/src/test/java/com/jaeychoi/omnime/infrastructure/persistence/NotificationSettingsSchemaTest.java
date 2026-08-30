@@ -67,7 +67,7 @@ class NotificationSettingsSchemaTest {
         Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
                 .schemas(schema)
-                .locations("classpath:db/migration")
+                .locations(MigrationLocations.all())
                 .target(target)
                 .load()
                 .migrate();

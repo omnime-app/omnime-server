@@ -5,3 +5,9 @@ spring:
     password: ${DB_PASSWORD:omnime}
   flyway:
     enabled: true
+    # 하위 폴더를 각각 적는다. classpath:db/migration 하나로 두면 Flyway가 기록하는 스크립트 이름이
+    # legacy/V1__init.sql이 되어 이미 V38까지 쌓인 flyway_schema_history와 어긋나 검증이 깨진다.
+    locations: classpath:db/migration/legacy,classpath:db/migration/2026
+    # 타임스탬프 버전이어도 늦게 병합된 낮은 버전은 "적용 안 된 과거 버전"이 된다. 순번 시절 두 번
+    # 깨진 지점이라 순서를 강제하지 않는다.
+    out-of-order: true

@@ -28,6 +28,7 @@ docker compose up -d                                  # 영속성을 건드리�
 ./gradlew :app:api:bootRun
 ./gradlew :infrastructure:ai:test --tests FallbackAiGatewayTest
 scripts/check-architecture.sh                         # 의존 규칙 + 설정 레이아웃
+scripts/check-migrations.sh                           # 마이그레이션 위치 + 이름
 scripts/check-docs.sh                                 # 에이전트 문서 100줄 제한
 scripts/export-openapi.sh                             # API 스펙 재생성 (엔드포인트를 바꾸면 실행)
 ```
@@ -62,8 +63,9 @@ domain:*  ──X──>  infrastructure:*     금지
 갖는다. 새 관심사는 `resources/config/application-<concern>.yml` 파일 하나 + import 한 줄이다.
 
 스키마는 Flyway가 소유하고 `ddl-auto`는 `validate`다. 변경은
-`infrastructure/persistence/src/main/resources/db/migration/`에 `V<n>__*.sql`을 **추가**하는 것뿐이고,
-이미 적용된 파일은 수정하지 않는다.
+`infrastructure/persistence/src/main/resources/db/migration/2026/`에
+`V<YYYYMMDD>_<HHMM>__*.sql`을 **추가**하는 것뿐이다. 같은 디렉터리의 `legacy/`(V1~V38)는 봉인이고,
+이미 적용된 파일은 이름도 내용도 바꾸지 않는다. 상세는 `.claude/rules/migrations.md`.
 
 비밀값은 환경변수로 받는다. 새 키는 `.env.example`에 등록한다.
 
