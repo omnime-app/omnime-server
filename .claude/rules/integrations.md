@@ -54,6 +54,12 @@ OAuth 요청 파라미터와 스코프 등록 규칙은 `.agent/auth-rules.md`�
 - 서명 검증은 알고리즘·헤더·키 출처가 전부 다르다(Slack HMAC-SHA256 `v0:ts:body` / 앱 전역 secret,
   Webex HMAC-SHA1 raw body / 웹훅별 secret). **공통 필터로 빼려 하지 마라.** 하나로 합치면 어느 쪽도
   정확하지 않은 검사가 된다.
+- **등록은 방마다가 아니라 연동마다 하나다.** 방별 필터를 받는 제공자(Webex `filter=roomId=...`)에게도
+  쓰지 않는다 — 제공자는 전달이 계속 실패한 등록을 **등록마다 각각** 끄고(Webex는 5분 100회, 자동
+  복구 없음) 방 수만큼 그 대상이 늘어난다. 거르는 일은 `ReceiveIntegrationMessage`가 어차피 모든
+  제공자에게 하므로 공짜다. **방 선택이 비면 등록을 지운다** — 그게 사용자가 수집을 멈추는 경로다.
+- 우리 수신 주소는 `integration.public-base-url` 하나에서 만든다(`IntegrationProperties.eventsUrl`).
+  제공자 블록의 URL은 전부 제공자 것이고, 우리 주소를 제공자마다 적으면 호스트가 바뀌는 날 빠뜨린다.
 
 ## 켜는 순서: 자격 증명 -> enabled -> available
 

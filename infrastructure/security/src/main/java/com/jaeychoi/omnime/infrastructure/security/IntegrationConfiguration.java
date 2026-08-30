@@ -14,6 +14,8 @@ import com.jaeychoi.omnime.domain.integration.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.IntegrationAccountLookup;
 import com.jaeychoi.omnime.domain.integration.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.IntegrationRoomLookup;
+import com.jaeychoi.omnime.domain.integration.MessageSubscriptionGateway;
+import com.jaeychoi.omnime.domain.integration.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.SecretCipher;
 
 @Configuration
@@ -50,11 +52,28 @@ public class IntegrationConfiguration {
     }
 
     /**
-     * Slack 수신 어댑터. {@code ReceiveIntegrationMessage}가 {@code ObjectProvider}로 주워 가므로 이
-     * 빈을 더하는 것이 배선의 전부다.
-     *
-     * <p>{@code MessageSubscriptionGateway}는 함께 오지 않는다. Slack은 앱 단위로 구독하므로 방마다
-     * 등록할 것이 없고, 아무것도 등록하지 않는 기본 구현이 그대로 맞는 동작이다.
+     * 수신과 등록이 짝이다. 검증에 쓸 비밀값을 만들어 넘기는 쪽과 그것으로 서명을 확인하는 쪽이 같은
+     * 제공자를 봐야 하므로, 하나만 올리면 등록은 되는데 들어온 이벤트가 전부 검증에서 떨어진다.
+     */
+    @Bean
+    InboundEventGateway webexInboundEventGateway(
+            RestClient.Builder builder,
+            IntegrationProperties properties,
+            MessageSubscriptionRepository subscriptions,
+            ObjectMapper objectMapper) {
+        return new WebexInboundEventGateway(
+                builder.build(), properties, subscriptions, objectMapper, Clock.systemUTC());
+    }
+
+    @Bean
+    MessageSubscriptionGateway webexMessageSubscriptionGateway(
+            RestClient.Builder builder, IntegrationProperties properties) {
+        return new WebexMessageSubscriptionGateway(builder.build(), properties, new SecureRandom());
+    }
+
+    /**
+     * Slack 수신 어댑터. Slack은 앱 단위로 구독하므로 {@code MessageSubscriptionGateway}가 함께 오지
+     * 않는다 — 방마다 등록할 것이 없고, 등록하는 어댑터가 없다는 사실 자체가 맞는 동작이다.
      */
     @Bean
     InboundEventGateway slackInboundEventGateway(IntegrationProperties properties, ObjectMapper objectMapper) {

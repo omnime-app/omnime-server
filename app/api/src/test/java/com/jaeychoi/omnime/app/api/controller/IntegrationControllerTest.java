@@ -56,7 +56,6 @@ import com.jaeychoi.omnime.domain.integration.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.MessageSubscription;
-import com.jaeychoi.omnime.domain.integration.MessageSubscriptionGateway;
 import com.jaeychoi.omnime.domain.integration.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.ReplaceIntegrationRooms;
@@ -107,7 +106,9 @@ class IntegrationControllerTest {
                     connections,
                     refreshIntegrationConnection,
                     new FakeSubscriptions(),
-                    new NoSubscriptions()));
+                    // 구독 어댑터를 끼우지 않는다. 이 테스트가 지키는 것은 HTTP 경계이고, 등록을
+                    // 걸고 푸는 규칙은 ReplaceIntegrationRoomsTest가 따로 고정한다.
+                    List.of()));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID))
@@ -574,17 +575,6 @@ class IntegrationControllerTest {
         public void deleteAll(List<MessageSubscription> subscriptions) {
             saved.removeAll(subscriptions);
         }
-    }
-
-    private static final class NoSubscriptions implements MessageSubscriptionGateway {
-
-        @Override
-        public List<MessageSubscription> subscribe(IntegrationConnection connection, List<IntegrationRoom> rooms) {
-            return List.of();
-        }
-
-        @Override
-        public void unsubscribe(IntegrationConnection connection, List<MessageSubscription> subscriptions) {}
     }
 
     private static final class FakeRoomLookup implements IntegrationRoomLookup {

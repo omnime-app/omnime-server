@@ -20,7 +20,7 @@ final class JpaMessageSubscriptionRepository implements MessageSubscriptionRepos
 
     @Override
     public List<MessageSubscription> findAllByConnectionId(UUID connectionId) {
-        return subscriptions.findByConnectionIdOrderByExternalRoomIdAsc(connectionId).stream()
+        return subscriptions.findByConnectionIdOrderByExternalSubscriptionIdAsc(connectionId).stream()
                 .map(entity -> entity.toDomain(cipher))
                 .toList();
     }

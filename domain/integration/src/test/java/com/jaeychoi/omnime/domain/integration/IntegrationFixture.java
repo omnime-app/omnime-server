@@ -256,25 +256,27 @@ final class IntegrationFixture {
      */
     static final class RecordingSubscriptionGateway implements MessageSubscriptionGateway {
 
+        /** 연동마다 하나이므로 등록 id는 이 대역이 세는 것으로 충분하다. */
         final List<String> subscribed = new ArrayList<>();
+
         final List<String> unsubscribed = new ArrayList<>();
+        String providerKey = WEBEX;
         RuntimeException failure;
+
+        @Override
+        public String providerKey() {
+            return providerKey;
+        }
 
         @Override
         public List<MessageSubscription> subscribe(IntegrationConnection connection, List<IntegrationRoom> rooms) {
             if (failure != null) {
                 throw failure;
             }
-            List<MessageSubscription> created = new ArrayList<>();
-            for (IntegrationRoom room : rooms) {
-                subscribed.add(room.externalId());
-                created.add(MessageSubscription.create(
-                        connection.id(),
-                        room.externalId(),
-                        "hook-" + room.externalId(),
-                        "secret-" + room.externalId()));
-            }
-            return List.copyOf(created);
+            String externalSubscriptionId = "hook-" + (subscribed.size() + 1);
+            subscribed.add(externalSubscriptionId);
+            return List.of(MessageSubscription.create(
+                    connection.id(), externalSubscriptionId, "secret-" + externalSubscriptionId));
         }
 
         @Override
@@ -282,7 +284,7 @@ final class IntegrationFixture {
             if (failure != null) {
                 throw failure;
             }
-            subscriptions.forEach(subscription -> unsubscribed.add(subscription.externalRoomId()));
+            subscriptions.forEach(subscription -> unsubscribed.add(subscription.externalSubscriptionId()));
         }
     }
 }

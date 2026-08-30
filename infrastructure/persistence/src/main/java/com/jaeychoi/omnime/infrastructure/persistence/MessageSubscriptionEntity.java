@@ -15,8 +15,10 @@ import com.jaeychoi.omnime.domain.integration.MessageSubscriptionStatus;
 import com.jaeychoi.omnime.domain.integration.SecretCipher;
 
 /**
- * 제공자에게 걸어 둔 구독. 비밀값은 암호문과 IV로만 이 테이블에 들어가고 평문은 도메인 record 안에서만
- * 존재한다 — {@link IntegrationConnectionEntity}의 토큰과 같은 취급이다.
+ * 제공자에게 걸어 둔 구독. 연동 하나에 행 하나다.
+ *
+ * <p>비밀값은 암호문과 IV로만 이 테이블에 들어가고 평문은 도메인 record 안에서만 존재한다 — {@link
+ * IntegrationConnectionEntity}의 토큰과 같은 취급이다.
  */
 @Entity
 @Table(name = "integration_message_subscriptions")
@@ -27,9 +29,6 @@ class MessageSubscriptionEntity {
 
     @Column(name = "connection_id", nullable = false)
     private UUID connectionId;
-
-    @Column(name = "external_room_id", nullable = false)
-    private String externalRoomId;
 
     @Column(name = "external_subscription_id", nullable = false)
     private String externalSubscriptionId;
@@ -49,7 +48,6 @@ class MessageSubscriptionEntity {
     private MessageSubscriptionEntity(MessageSubscription subscription, SecretCipher cipher) {
         this.id = subscription.id();
         this.connectionId = subscription.connectionId();
-        this.externalRoomId = subscription.externalRoomId();
         this.externalSubscriptionId = subscription.externalSubscriptionId();
         EncryptedSecret encrypted = cipher.encrypt(subscription.secret());
         this.secret = encrypted.ciphertext();
@@ -65,7 +63,6 @@ class MessageSubscriptionEntity {
         return new MessageSubscription(
                 id,
                 connectionId,
-                externalRoomId,
                 externalSubscriptionId,
                 cipher.decrypt(new EncryptedSecret(secretIv, secret)),
                 status);

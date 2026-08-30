@@ -397,7 +397,13 @@ public class DomainConfig {
         return new ListSelectedIntegrationRooms(connections, rooms);
     }
 
-    /** 선택 저장은 목록 조회 위에 선다. 이름과 소유권 확인이 두 곳에서 어긋나면 안 된다. */
+    /**
+     * 선택 저장은 목록 조회 위에 선다. 이름과 소유권 확인이 두 곳에서 어긋나면 안 된다.
+     *
+     * <p>구독 어댑터는 제공자마다 하나씩이고 없을 수도 있다. 하나를 골라 모든 제공자에 쓰면 Webex
+     * 웹훅을 만드는 어댑터가 Slack 연동의 저장에도 불려 나가므로, 고르는 일은 provider key로 하는
+     * 유스케이스에 맡기고 여기서는 올라온 것을 전부 넘긴다.
+     */
     @Bean
     ReplaceIntegrationRooms replaceIntegrationRooms(
             ListIntegrationRooms listIntegrationRooms,
@@ -405,14 +411,14 @@ public class DomainConfig {
             IntegrationConnectionRepository connections,
             RefreshIntegrationConnection refreshIntegrationConnection,
             MessageSubscriptionRepository subscriptions,
-            ObjectProvider<MessageSubscriptionGateway> subscriptionGateway) {
+            ObjectProvider<MessageSubscriptionGateway> subscriptionGateways) {
         return new ReplaceIntegrationRooms(
                 listIntegrationRooms,
                 rooms,
                 connections,
                 refreshIntegrationConnection,
                 subscriptions,
-                subscriptionGateway.getIfAvailable(NoMessageSubscriptions::new));
+                subscriptionGateways.stream().toList());
     }
 
     /**

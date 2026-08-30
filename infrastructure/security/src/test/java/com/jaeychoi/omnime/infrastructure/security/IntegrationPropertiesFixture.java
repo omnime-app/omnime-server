@@ -16,6 +16,10 @@ final class IntegrationPropertiesFixture {
     static final String WEBEX_REVOKE_URL = "https://webexapis.com/v1/authorizations";
     static final String WEBEX_ACCOUNT_URL = "https://webexapis.com/v1/people/me";
     static final String WEBEX_ROOMS_URL = "https://webexapis.com/v1/rooms?max=1000";
+    static final String WEBEX_WEBHOOKS_URL = "https://webexapis.com/v1/webhooks";
+    static final String WEBEX_MESSAGE_URL = "https://webexapis.com/v1/messages/{messageId}";
+    static final String PUBLIC_BASE_URL = "https://api.example.com";
+    static final String WEBEX_EVENTS_URL = PUBLIC_BASE_URL + "/v1/integrations/webex/events";
 
     static final String SLACK_AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize";
     static final String SLACK_TOKEN_URL = "https://slack.com/api/oauth.v2.access";
@@ -50,6 +54,8 @@ final class IntegrationPropertiesFixture {
                 URI.create(WEBEX_ACCOUNT_URL),
                 URI.create(WEBEX_ROOMS_URL),
                 null,
+                URI.create(WEBEX_WEBHOOKS_URL),
+                WEBEX_MESSAGE_URL,
                 List.of("spark:people_read", "spark:messages_read"),
                 null,
                 null,
@@ -74,6 +80,8 @@ final class IntegrationPropertiesFixture {
                 URI.create(SLACK_ACCOUNT_URL),
                 roomsUrl,
                 null,
+                null,
+                null,
                 List.of("channels:read", "channels:history"),
                 null,
                 "signing-secret-1",
@@ -94,6 +102,8 @@ final class IntegrationPropertiesFixture {
                 URI.create(DISCORD_ACCOUNT_URL),
                 null,
                 DISCORD_CHANNELS_URL,
+                null,
+                null,
                 List.of("identify", "guilds", "bot"),
                 Map.of("permissions", "66560"),
                 null,
@@ -102,12 +112,24 @@ final class IntegrationPropertiesFixture {
     }
 
     static IntegrationProperties properties(String key, IntegrationProperties.Provider provider) {
-        return new IntegrationProperties(null, Duration.ofMinutes(10), Duration.ofMinutes(5), Map.of(key, provider));
+        return new IntegrationProperties(
+                null,
+                URI.create(PUBLIC_BASE_URL),
+                Duration.ofMinutes(10),
+                Duration.ofMinutes(5),
+                Map.of(key, provider));
+    }
+
+    /** 공개 주소를 설정하지 않은 서버. 웹훅을 걸려는 순간 무엇이 비었는지 말해 주는지 확인할 때 쓴다. */
+    static IntegrationProperties withoutPublicBaseUrl(String key, IntegrationProperties.Provider provider) {
+        return new IntegrationProperties(
+                null, null, Duration.ofMinutes(10), Duration.ofMinutes(5), Map.of(key, provider));
     }
 
     static IntegrationProperties allProviders() {
         return new IntegrationProperties(
                 null,
+                URI.create(PUBLIC_BASE_URL),
                 Duration.ofMinutes(10),
                 Duration.ofMinutes(5),
                 Map.of("webex", webex(), "slack", slack(), "discord", discord()));

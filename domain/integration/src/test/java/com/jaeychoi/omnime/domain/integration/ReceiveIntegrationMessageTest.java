@@ -170,6 +170,23 @@ class ReceiveIntegrationMessageTest {
         assertThat(outcome.ignored()).isEqualTo(1);
     }
 
+    /**
+     * 본문을 못 가져온 메시지 하나가 이벤트 전체를 실패시키면 안 된다. 제공자는 그것을 전달 실패로
+     * 세고, Webex는 그것이 쌓이면 웹훅을 아예 꺼 버린다 — 메시지 하나 때문에 그 연동의 수신 전체를
+     * 잃는다. 같은 이벤트에 실려 온 나머지 메시지도 함께 죽는다.
+     */
+    @Test
+    void dropsOnlyTheMessageWhoseBodyCouldNotBeFetched() {
+        connectWithRooms("room-1");
+        provider.refs = List.of(ref("room-1", "message-1"));
+        provider.materializeFailure = new InboundMessageUnavailableException("webex message endpoint answered 404");
+
+        InboundEventOutcome outcome = receive.receive(event());
+
+        assertThat(receivedMessages.saved).isEmpty();
+        assertThat(outcome.ignored()).isEqualTo(1);
+    }
+
     @Test
     void refusesAnEventForAProviderWeHaveNoGatewayFor() {
         assertThatThrownBy(() -> receive.receive(new RawInboundEvent("telegram", new byte[0], Map.of())))
@@ -206,6 +223,7 @@ class ReceiveIntegrationMessageTest {
         private String text = "본문";
         private String challenge;
         private RuntimeException verificationFailure;
+        private RuntimeException materializeFailure;
 
         @Override
         public String providerKey() {
@@ -233,6 +251,9 @@ class ReceiveIntegrationMessageTest {
         @Override
         public InboundMessage materialize(IntegrationConnection connection, InboundMessageRef ref) {
             materialized.add(ref.externalMessageId());
+            if (materializeFailure != null) {
+                throw materializeFailure;
+            }
             return new InboundMessage(ref, text);
         }
     }

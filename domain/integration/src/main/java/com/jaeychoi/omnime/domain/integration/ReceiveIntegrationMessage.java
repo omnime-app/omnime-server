@@ -19,7 +19,8 @@ import java.util.stream.Collectors;
  *   <li>연동 식별 — 이벤트가 가리키는 외부 계정으로 연결을 찾는다
  *   <li><b>고른 방인지 확인</b> — 아니면 조용히 버린다
  *   <li>중복 제거
- *   <li>본문 확보 후 저장
+ *   <li>본문 확보 후 저장 — 본문을 얻지 못한 메시지는 그 하나만 버린다({@link
+ *       InboundMessageUnavailableException})
  * </ol>
  *
  * <p>3번이 이 유스케이스의 핵심이다. 설치 단위로 구독하는 제공자는 사용자가 고르지 않은 대화의
@@ -106,7 +107,14 @@ public class ReceiveIntegrationMessage {
             return false;
         }
 
-        InboundMessage message = gateway.materialize(fresh, ref);
+        InboundMessage message;
+        try {
+            message = gateway.materialize(fresh, ref);
+        } catch (InboundMessageUnavailableException unavailable) {
+            // 본문을 부르는 제공자에게서만 온다. 이 메시지 하나를 포기하고 이벤트는 정상으로 끝낸다 —
+            // 요청을 실패시키면 제공자가 전달 실패로 세고, Webex는 그것이 쌓이면 웹훅을 아예 꺼 버린다.
+            return false;
+        }
         return receivedMessages
                 .saveIfAbsent(ReceivedMessage.receive(fresh.id(), message, clock.instant()))
                 .isPresent();

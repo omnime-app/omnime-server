@@ -151,7 +151,7 @@ class IntegrationMessagePersistenceTest {
     void deletesReceivedMessagesAndSubscriptionsAlongWithTheConnection() {
         IntegrationConnection connection = connections.save(connection(account));
         receivedMessages.saveIfAbsent(message(connection.id(), "room-1", "message-1"));
-        subscriptions.saveAll(List.of(MessageSubscription.create(connection.id(), "room-1", hook, "secret-1")));
+        subscriptions.saveAll(List.of(MessageSubscription.create(connection.id(), hook, "secret-1")));
 
         connections.deleteById(connection.id());
 
@@ -160,13 +160,27 @@ class IntegrationMessagePersistenceTest {
         assertThat(subscriptions.findAllByConnectionId(connection.id())).isEmpty();
     }
 
-    /** 이 비밀값이 새면 아무나 우리 수신 엔드포인트에 그 방의 가짜 메시지를 넣을 수 있다. */
+    /**
+     * 등록은 연동마다 하나다. 둘이면 같은 메시지가 두 번 배달되고 본문 조회도 두 번 난다 — 저장은 수신
+     * 테이블의 유니크 제약이 막지만 그 앞의 조회는 막을 것이 없다.
+     */
+    @Test
+    void keepsAtMostOneSubscriptionPerConnection() {
+        IntegrationConnection connection = connections.save(connection(account));
+        subscriptions.saveAll(List.of(MessageSubscription.create(connection.id(), hook, "secret-1")));
+
+        assertThatThrownBy(() -> subscriptions.saveAll(
+                        List.of(MessageSubscription.create(connection.id(), "another-" + hook, "secret-2"))))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /** 이 비밀값이 새면 아무나 우리 수신 엔드포인트에 가짜 메시지를 넣을 수 있다. */
     @Test
     void roundTripsASubscriptionWithoutLeavingItsSecretInPlaintext() {
         IntegrationConnection connection = connections.save(connection(account));
 
         MessageSubscription saved = subscriptions
-                .saveAll(List.of(MessageSubscription.create(connection.id(), "room-1", hook, "secret-1")))
+                .saveAll(List.of(MessageSubscription.create(connection.id(), hook, "secret-1")))
                 .getFirst();
 
         assertThat(subscriptions.findByExternalSubscriptionId(hook))

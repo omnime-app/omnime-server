@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 interface MessageSubscriptionJpaRepository extends JpaRepository<MessageSubscriptionEntity, UUID> {
 
-    List<MessageSubscriptionEntity> findByConnectionIdOrderByExternalRoomIdAsc(UUID connectionId);
+    List<MessageSubscriptionEntity> findByConnectionIdOrderByExternalSubscriptionIdAsc(UUID connectionId);
 
     Optional<MessageSubscriptionEntity> findByExternalSubscriptionId(String externalSubscriptionId);
 }

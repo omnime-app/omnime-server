@@ -15,10 +15,20 @@ import org.springframework.http.HttpMethod;
  *
  * <p>엔드포인트를 설정으로 받는 이유는 제공자를 코드 없이 늘리기 위해서다. 카탈로그 행을 더하고 여기에
  * 블록 하나를 더하면 새 제공자가 붙는다.
+ *
+ * <p>{@code publicBaseUrl}은 <b>우리 서버가 인터넷에서 불리는 주소</b>다. 제공자 블록이 아니라 여기에
+ * 있는 이유는 그것이 제공자의 주소가 아니라 우리 주소이기 때문이다 — 블록 안의 나머지 URL은 전부
+ * 제공자 소유이고, 우리 주소를 제공자 수만큼 적어 두면 호스트가 바뀌는 날 하나를 빠뜨린다. 수신
+ * 경로는 {@code /v1/integrations/&#123;providerKey&#125;/events} 한 벌이므로 {@link #eventsUrl}이
+ * 조립한다.
  */
 @ConfigurationProperties(prefix = "integration")
 public record IntegrationProperties(
-        String encryptionKey, Duration stateTtl, Duration refreshLeeway, Map<String, Provider> oauth) {
+        String encryptionKey,
+        URI publicBaseUrl,
+        Duration stateTtl,
+        Duration refreshLeeway,
+        Map<String, Provider> oauth) {
 
     /**
      * {@code scopes}는 좁게 유지한다. {@code spark:all} 같은 포괄 스코프는 동의 화면을 무섭게 만들고
@@ -41,6 +51,12 @@ public record IntegrationProperties(
      * 제공자용이다. Discord 채널 목록이 그렇다. 연동별 값이 아니라 앱 전역 값 하나이므로 사용자마다
      * 달라지지 않고, 저장도 하지 않는다 — 설정에서 읽어 요청 헤더로만 쓴다. 다른 제공자는 비워 둔다.
      *
+     * <p>{@code webhooksUrl}과 {@code messageUrl}은 <b>웹훅으로 메시지를 받는 제공자</b>에게 채운다.
+     * 앞의 것은 등록을 만들고 지우는 곳이고({@code POST} / {@code DELETE .../&#123;webhookId&#125;}),
+     * 뒤의 것은 이벤트에 본문이 실려 오지 않는 제공자가 본문을 다시 물을 곳이다. Webex가 둘 다
+     * 쓴다 — 방 메시지가 암호화돼 있어 Webex가 우리 토큰 없이 복호화하지 못하므로 id만 보내 온다.
+     * 이벤트에 본문이 함께 오는 제공자는 {@code messageUrl}을 비워 둔다.
+     *
      * <p>{@code authorizeParameters}는 그 제공자 문서가 규정하는 <b>추가</b> authorize 파라미터다.
      * Discord의 {@code permissions}가 여기 들어간다. 공통 다섯 개(response_type·client_id·redirect_uri·
      * scope·state) 밖의 것은 제공자마다 다르고, 표준이라는 이유로 얹으면 안 되므로(.agent/auth-rules.md)
@@ -58,6 +74,8 @@ public record IntegrationProperties(
             URI accountUrl,
             URI roomsUrl,
             String channelsUrl,
+            URI webhooksUrl,
+            String messageUrl,
             List<String> scopes,
             Map<String, String> authorizeParameters,
             String signingSecret,
@@ -151,6 +169,21 @@ public record IntegrationProperties(
                     "integration.oauth." + key + " is enabled but client-id, client-secret or redirect-uri is missing");
         }
         return config;
+    }
+
+    /**
+     * 제공자에게 "여기로 보내라"고 알려 줄 우리 수신 주소. 경로는 {@code IntegrationEventController}가
+     * 여는 것과 같은 한 벌이라 여기서 조립한다 — 제공자마다 전체 주소를 따로 적어 두면 호스트가 바뀌는
+     * 날 하나가 옛 주소로 남고, 그 방의 메시지만 조용히 오지 않는다.
+     */
+    public URI eventsUrl(String providerKey) {
+        if (publicBaseUrl == null) {
+            throw new IllegalStateException("integration.public-base-url is required to register " + providerKey
+                    + " webhooks but is not configured");
+        }
+        String base = publicBaseUrl.toString();
+        String trimmed = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
+        return URI.create(trimmed + "/v1/integrations/" + providerKey + "/events");
     }
 
     private static boolean isBlank(String value) {
