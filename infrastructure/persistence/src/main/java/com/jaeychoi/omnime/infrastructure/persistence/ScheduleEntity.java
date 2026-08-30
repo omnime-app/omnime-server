@@ -10,11 +10,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.jaeychoi.omnime.domain.schedule.Schedule;
-import com.jaeychoi.omnime.domain.schedule.ScheduleOrigin;
-import com.jaeychoi.omnime.domain.schedule.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.schedule.ScheduleSource;
-import com.jaeychoi.omnime.domain.schedule.ScheduleStatus;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 
 /**
  * {@code recurrence_rule}에는 {@link ScheduleRecurrence} 이름을 그대로 담는다. 회차로 펼치는 일은

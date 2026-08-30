@@ -19,7 +19,7 @@ import com.jaeychoi.omnime.domain.interpretation.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.ListScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.RejectScheduleProposal;
-import com.jaeychoi.omnime.domain.schedule.GetSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 
 import lombok.RequiredArgsConstructor;
 

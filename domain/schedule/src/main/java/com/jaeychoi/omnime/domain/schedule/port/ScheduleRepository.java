@@ -1,0 +1,96 @@
+package com.jaeychoi.omnime.domain.schedule.port;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.schedule.model.CursorPage;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+
+public interface ScheduleRepository {
+
+    /** 전체 저장(insert/update)과 알림 목록 전체 교체를 한 단위로 처리한다. */
+    Schedule save(Schedule schedule);
+
+    /** 소유자까지 함께 확인한다. 다른 사용자의 일정이면 빈 값이다. */
+    Optional<Schedule> findByIdAndUserId(UUID id, UUID userId);
+
+    /**
+     * {@code COALESCE(endAt, startAt) > anchor}인, 즉 아직 끝나지 않은 일정을 {@code startAt ASC, id
+     * ASC}로 최대 {@code limit}개 반환한다. 첫 페이지(커서 없음) 조회에 쓴다.
+     */
+    CursorPage<Schedule> findFromAnchor(UUID userId, OffsetDateTime anchor, int limit);
+
+    /**
+     * {@code COALESCE(endAt, startAt) > cursor.anchor()}이면서 {@code (startAt, id) >
+     * (cursor.startAt(), cursor.id())}인 일정을 {@code startAt ASC, id ASC}로 최대 {@code limit}개
+     * 반환한다. 같은 시각에 시작하는 일정이 흔해서 id를 타이브레이커로 쓴다. {@code anchor}는 페이지가
+     * 넘어가도 첫 페이지 기준 그대로 유지해야 이미 끝난 일정이 뒤늦게 끼어들지 않는다.
+     */
+    CursorPage<Schedule> findAfterCursor(UUID userId, ScheduleCursor cursor, int limit);
+
+    /**
+     * {@code [from, to)}와 겹치는 일정을 {@code startAt ASC, id ASC}로 전부 반환한다. 페이징하지 않는다
+     * — 호출자가 조회 기간 상한을 강제한다.
+     *
+     * <p>두 가지 조건 중 하나만 맞으면 포함한다.
+     *
+     * <ul>
+     *   <li>단일 일정: {@code startAt < to AND COALESCE(endAt, startAt) > from}
+     *   <li>반복 계열: {@code recurrence <> NONE AND startAt <= to AND (recurrenceEndAt IS NULL OR
+     *       recurrenceEndAt >= from)}
+     * </ul>
+     *
+     * <p>반복 계열은 첫 회차가 기간보다 한참 앞서도 기간 안에 회차가 있을 수 있으므로 겹침 판정으로는
+     * 걸러진다. 회차로 펼치지 않고 계열 행을 한 번만 반환한다 — 펼치는 일은 클라이언트가 한다.
+     */
+    List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to);
+
+    /**
+     * {@code criteria}에 맞는 일정을 최대 {@code limit}개 반환한다. 검색의 첫 페이지(커서 없음)에 쓴다.
+     *
+     * <p>세 조건은 AND로 묶인다.
+     *
+     * <ul>
+     *   <li>{@code text}: {@code title}·{@code location}·{@code description} 중 하나에 부분 일치.
+     *       대소문자를 가리지 않고, 사용자가 넣은 {@code %}/{@code _}는 와일드카드가 아니라 그 문자
+     *       자체로 다룬다.
+     *   <li>{@code categoryId}: 정확히 일치. 비어 있으면 모든 카테고리.
+     *   <li>{@code period}: {@code anchor}를 기준으로 {@code UPCOMING}은 아직 끝나지 않은 일정,
+     *       {@code PAST}는 이미 끝난 일정이다. 두 값은 서로의 여집합이므로 {@code ALL}은 정확히 그
+     *       합집합이다.
+     * </ul>
+     *
+     * <p>정렬은 {@code period}가 정한다 — {@code UPCOMING}은 {@code startAt ASC, id ASC}, 나머지는
+     * {@code startAt DESC, id DESC}다. 같은 시각에 시작하는 일정이 흔해서 id를 타이브레이커로 쓴다.
+     *
+     * <p>반복 계열은 {@code startAt}이 첫 회차의 시각일 뿐이라 그것만으로 끝났는지 판정하면 아직
+     * 돌고 있는 계열이 {@code PAST}로 빠진다. 계열은 {@code recurrenceEndAt}으로 판정한다 — 비어
+     * 있으면 끝나지 않는 계열이라 언제나 {@code UPCOMING}이다. 회차로 펼치지 않으므로 정렬 위치는
+     * 여전히 계열의 {@code startAt}이다.
+     *
+     * <p>돌려주는 페이지는 {@code totalElements}를 채운다 — {@code limit}과 무관하게 조건에 맞는 전체
+     * 개수다. 클라이언트가 "37개 찾았어요"를 그릴 수 있어야 해서 목록과 별개로 한 번 더 센다. 세는
+     * 조건은 목록을 고르는 조건과 같은 것이어야 하므로 구현은 조건절을 한 곳에서 공유한다.
+     */
+    CursorPage<Schedule> search(UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit);
+
+    /**
+     * {@link #search}와 같은 조건에 커서 이후 조건을 더한다. 비교 방향은 {@code criteria.period()}가
+     * 정한 정렬 방향을 따른다. {@code anchor}는 {@code cursor}에 실려 온 첫 페이지 기준 그대로 쓴다.
+     *
+     * <p>커서는 {@code criteria}를 담지 않는다. 조건이 바뀌면 클라이언트는 커서 없이 다시 시작한다.
+     *
+     * <p>{@code totalElements}는 비어 있다. 총 개수는 첫 페이지에서 한 번만 세고 클라이언트가 들고
+     * 간다 — 페이지를 넘길 때마다 다시 세면 조건이 그대로인데도 같은 값을 위해 매번 한 번씩 더
+     * 조회하게 된다.
+     */
+    CursorPage<Schedule> searchAfterCursor(
+            UUID userId, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit);
+
+    /** 소유권 확인은 호출자 책임이다. 존재를 이미 확인한 id만 넘긴다. */
+    void deleteById(UUID id);
+}

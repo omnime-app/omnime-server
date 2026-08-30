@@ -19,7 +19,7 @@ import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 import com.jaeychoi.omnime.domain.interpretation.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
-import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.user.account.UserRepository;
 import com.jaeychoi.omnime.domain.user.automation.AutomationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.consent.UserConsentRepository;

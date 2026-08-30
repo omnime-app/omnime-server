@@ -22,14 +22,14 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import com.jaeychoi.omnime.domain.schedule.CursorPage;
-import com.jaeychoi.omnime.domain.schedule.NewSchedule;
-import com.jaeychoi.omnime.domain.schedule.Schedule;
-import com.jaeychoi.omnime.domain.schedule.ScheduleCursor;
-import com.jaeychoi.omnime.domain.schedule.SchedulePeriod;
-import com.jaeychoi.omnime.domain.schedule.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
-import com.jaeychoi.omnime.domain.schedule.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.model.CursorPage;
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
+import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 
 /**
  * 검색 쿼리는 JPQL이 만들어내는 SQL에서만 확인할 수 있는 계약을 갖는다 — 대소문자 무시가 Postgres의

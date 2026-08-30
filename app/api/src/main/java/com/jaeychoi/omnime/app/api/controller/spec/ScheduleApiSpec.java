@@ -12,7 +12,7 @@ import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleCursorP
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleSummaryResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.UpdateScheduleRequest;
-import com.jaeychoi.omnime.domain.schedule.SchedulePeriod;
+import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;

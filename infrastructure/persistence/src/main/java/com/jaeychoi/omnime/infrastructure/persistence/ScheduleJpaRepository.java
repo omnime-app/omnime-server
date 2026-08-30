@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import com.jaeychoi.omnime.domain.schedule.SchedulePeriod;
+import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 
 interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
 

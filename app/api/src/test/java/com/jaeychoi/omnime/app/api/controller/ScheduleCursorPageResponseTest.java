@@ -13,12 +13,12 @@ import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleCursorPageResponse;
-import com.jaeychoi.omnime.domain.schedule.CursorPage;
-import com.jaeychoi.omnime.domain.schedule.Schedule;
-import com.jaeychoi.omnime.domain.schedule.ScheduleOrigin;
-import com.jaeychoi.omnime.domain.schedule.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.schedule.ScheduleSource;
-import com.jaeychoi.omnime.domain.schedule.ScheduleStatus;
+import com.jaeychoi.omnime.domain.schedule.model.CursorPage;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 
 /**
  * 두 엔드포인트가 같은 응답 타입을 쓰므로, 어느 쪽이 {@code totalElements}를 채우는지는 타입이 아니라

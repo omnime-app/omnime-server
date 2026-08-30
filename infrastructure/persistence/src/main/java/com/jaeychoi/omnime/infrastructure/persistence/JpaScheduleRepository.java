@@ -11,12 +11,12 @@ import java.util.stream.Collectors;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.jaeychoi.omnime.domain.schedule.CursorPage;
-import com.jaeychoi.omnime.domain.schedule.Schedule;
-import com.jaeychoi.omnime.domain.schedule.ScheduleCursor;
-import com.jaeychoi.omnime.domain.schedule.SchedulePeriod;
-import com.jaeychoi.omnime.domain.schedule.ScheduleRepository;
-import com.jaeychoi.omnime.domain.schedule.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.model.CursorPage;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
+import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
