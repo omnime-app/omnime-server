@@ -118,6 +118,38 @@ class IntegrationPropertiesBindingTest {
         assertThat(discord.roomsUrl()).as("연동이 곧 길드이므로 사용자가 속한 길드 목록은 묻지 않는다").isNull();
     }
 
+    /**
+     * 웹훅을 걸고 본문을 되찾는 두 주소. 앞의 것이 없으면 등록할 곳이 없고, 뒤의 것이 없으면 Webex가
+     * id만 보내 오는 이벤트에서 본문을 영영 얻지 못한다.
+     */
+    @Test
+    void bindsTheWebexWebhookAndMessageEndpoints() {
+        IntegrationProperties.Provider webex = properties.oauth().get("webex");
+
+        assertThat(webex.webhooksUrl()).hasToString("https://webexapis.com/v1/webhooks");
+        assertThat(webex.messageUrl()).isEqualTo("https://webexapis.com/v1/messages/{messageId}");
+    }
+
+    /**
+     * 제공자에게 알려 줄 우리 주소. 수신 경로는 제공자마다 같은 한 벌이라 공개 주소 하나에서 만들어진다 —
+     * 제공자마다 전체 주소를 적어 두면 호스트가 바뀌는 날 하나가 옛 주소로 남는다.
+     */
+    @Test
+    void buildsTheInboundEventUrlFromOnePublicAddress() {
+        assertThat(properties.eventsUrl("webex"))
+                .hasToString(properties.publicBaseUrl() + "/v1/integrations/webex/events");
+    }
+
+    /** 웹훅으로 메시지를 받지 않는 제공자에게는 두 주소가 없어야 한다. 있으면 엉뚱한 곳에 등록이 간다. */
+    @Test
+    void leavesTheWebhookEndpointsEmptyForProvidersThatDoNotUseThem() {
+        assertThat(properties.oauth().get("discord").webhooksUrl()).isNull();
+        assertThat(properties.oauth().get("discord").messageUrl()).isNull();
+        assertThat(properties.oauth().get("slack").webhooksUrl())
+                .as("Slack은 앱 단위로 구독하므로 우리가 걸 웹훅이 없다")
+                .isNull();
+    }
+
     /** 추가 authorize 파라미터를 적지 않은 제공자는 비어 있어야 한다. 기존 URL이 바뀌면 안 된다. */
     @Test
     void keepsTheOtherProvidersWithoutExtraAuthorizeParametersOrAChannelEndpoint() {

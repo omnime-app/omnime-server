@@ -39,7 +39,7 @@ class ListIntegrationRoomsTest {
             connections,
             refresh,
             new IntegrationFixture.InMemoryMessageSubscriptions(),
-            new IntegrationFixture.RecordingSubscriptionGateway());
+            List.of(new IntegrationFixture.RecordingSubscriptionGateway()));
 
     @Test
     void marksTheRoomsTheUserHasChosen() {

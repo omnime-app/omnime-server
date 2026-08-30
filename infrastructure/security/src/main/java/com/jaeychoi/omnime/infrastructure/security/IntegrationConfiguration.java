@@ -1,16 +1,21 @@
 package com.jaeychoi.omnime.infrastructure.security;
 
 import java.security.SecureRandom;
+import java.time.Clock;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.integration.AuthorizationStateGenerator;
+import com.jaeychoi.omnime.domain.integration.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.IntegrationAccountLookup;
 import com.jaeychoi.omnime.domain.integration.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.IntegrationRoomLookup;
+import com.jaeychoi.omnime.domain.integration.MessageSubscriptionGateway;
+import com.jaeychoi.omnime.domain.integration.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.SecretCipher;
 
 @Configuration
@@ -44,5 +49,25 @@ public class IntegrationConfiguration {
     @Bean
     IntegrationRoomLookup integrationRoomLookup(RestClient.Builder builder, IntegrationProperties properties) {
         return new HttpIntegrationRoomLookup(builder.build(), properties);
+    }
+
+    /**
+     * 수신과 등록이 짝이다. 검증에 쓸 비밀값을 만들어 넘기는 쪽과 그것으로 서명을 확인하는 쪽이 같은
+     * 제공자를 봐야 하므로, 하나만 올리면 등록은 되는데 들어온 이벤트가 전부 검증에서 떨어진다.
+     */
+    @Bean
+    InboundEventGateway webexInboundEventGateway(
+            RestClient.Builder builder,
+            IntegrationProperties properties,
+            MessageSubscriptionRepository subscriptions,
+            ObjectMapper objectMapper) {
+        return new WebexInboundEventGateway(
+                builder.build(), properties, subscriptions, objectMapper, Clock.systemUTC());
+    }
+
+    @Bean
+    MessageSubscriptionGateway webexMessageSubscriptionGateway(
+            RestClient.Builder builder, IntegrationProperties properties) {
+        return new WebexMessageSubscriptionGateway(builder.build(), properties, new SecureRandom());
     }
 }
