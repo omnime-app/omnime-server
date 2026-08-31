@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.interpretation.proposal;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -24,4 +25,12 @@ public interface ScheduleProposalRepository {
      * <p>묶음 id가 없는 제안은 자기 자신만 돌아온다 — 한 건짜리 해석에는 묶을 것이 없다.
      */
     List<ScheduleProposal> findGroupMembers(UUID userId, Collection<UUID> ids);
+
+    /**
+     * 주어진 제안이 속한 묶음의 크기. 키는 준 id 그대로다.
+     *
+     * <p>목록이 "일정 몇 건" 한 줄만 보여주는데 제안 본문과 근거 자산까지 읽으면, 사용자가 열어 보지도
+     * 않을 것을 페이지마다 통째로 나른다. 세는 데 필요한 것은 개수뿐이다.
+     */
+    Map<UUID, Long> countGroupMembers(UUID userId, Collection<UUID> ids);
 }

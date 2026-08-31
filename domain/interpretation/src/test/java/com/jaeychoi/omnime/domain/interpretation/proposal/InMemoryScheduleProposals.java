@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * 테스트 전용 인메모리 구현. 실제 어댑터가 SQL로 지켜야 할 계약 — 소유자 일치, 상태별 최신순 — 을
@@ -47,6 +48,20 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
                 .filter(proposal -> proposal.userId().equals(userId) && groupIds.contains(proposal.groupId()))
                 .forEach(proposal -> unique.put(proposal.id(), proposal));
         return List.copyOf(unique.values());
+    }
+
+    @Override
+    public Map<UUID, Long> countGroupMembers(UUID userId, Collection<UUID> ids) {
+        return findGroupMembers(userId, ids).stream()
+                .filter(proposal -> ids.contains(proposal.id()))
+                .collect(Collectors.toMap(
+                        ScheduleProposal::id,
+                        proposal -> proposal.groupId() == null
+                                ? 1L
+                                : stored.values().stream()
+                                        .filter(other -> other.userId().equals(userId)
+                                                && proposal.groupId().equals(other.groupId()))
+                                        .count()));
     }
 
     @Override

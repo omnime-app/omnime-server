@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,10 +15,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.app.api.controller.spec.InterpretationJobApiSpec;
+import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationHistoryEntry;
 import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
+import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
 import com.jaeychoi.omnime.domain.interpretation.job.RetryInterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 import lombok.RequiredArgsConstructor;
@@ -34,6 +38,7 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
     private final GetInterpretationJob getInterpretationJob;
     private final ListInterpretationHistory listInterpretationHistory;
     private final RetryInterpretationJob retryInterpretationJob;
+    private final ListRequestProposals listRequestProposals;
     private final InterpretationProvenanceLookup provenance;
 
     /**
@@ -47,16 +52,28 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
             @AuthenticationPrincipal Jwt accessToken, @RequestParam(required = false) String cursor) {
         UUID userId = userIdOf(accessToken);
         CursorPage<InterpretationHistoryEntry> page = listInterpretationHistory.list(userId, cursor);
-        // 근거 자산은 한 페이지분을 한 번에 읽는다. 인박스 목록이 그러는 것과 같은 이유다.
-        var proposalAssets =
-                provenance.assetsByProposal(userId, InterpretationHistoryResponse.proposalsOf(page.content()));
         List<InterpretationHistoryResponse> content = page.content().stream()
                 .map(entry -> InterpretationHistoryResponse.from(
                         entry,
-                        proposalAssets,
                         provenance.assetsOfObjectKeys(userId, entry.request().inputObjectKeys())))
                 .toList();
         return new CursorPage<>(content, page.nextCursor(), page.hasNext());
+    }
+
+    /**
+     * 그 요청이 낳은 제안들. 기록에서 요청 하나를 열었을 때만 부른다 — 목록이 제안을 통째로 나르면
+     * 사용자가 열어 보지도 않을 것을 페이지마다 실어 보내게 된다.
+     */
+    @Override
+    @GetMapping("/{id}/proposals")
+    public List<ScheduleProposalResponse> proposals(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        UUID userId = userIdOf(accessToken);
+        List<ScheduleProposal> found = listRequestProposals.list(userId, id);
+        Map<UUID, List<Asset>> sourceAssets = provenance.assetsByProposal(userId, found);
+        return found.stream()
+                .map(proposal ->
+                        ScheduleProposalResponse.from(proposal, sourceAssets.getOrDefault(proposal.id(), List.of())))
+                .toList();
     }
 
     /**
