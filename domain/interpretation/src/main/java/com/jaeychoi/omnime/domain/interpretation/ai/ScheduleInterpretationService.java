@@ -16,6 +16,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundExcepti
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -143,9 +144,9 @@ public class ScheduleInterpretationService {
                 continue;
             }
             ScheduleProposal accepted = proposals.save(proposal.accepted());
-            // 자동 확정은 사용자가 카테고리를 고를 기회 없이 지나가므로 무카테고리로 만든다. 서버가
-            // 대신 골라주지 않는다 — 사용자는 나중에 일정을 고쳐 카테고리를 붙일 수 있다.
-            schedules.createFrom(accepted, null);
+            // 자동 확정은 사용자가 고를 기회 없이 지나가므로 카테고리도 미리 알림도 없이 만든다.
+            // 서버가 대신 골라주지 않는다 — 사용자는 나중에 일정을 고쳐 붙일 수 있다.
+            schedules.createFrom(accepted, ScheduleAcceptChoices.none());
             created.add(accepted);
         }
         return List.copyOf(created);

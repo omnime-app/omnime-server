@@ -83,7 +83,7 @@ class ScheduleProposalControllerTest {
         }
     };
 
-    private final ConfirmedScheduleCreator confirmedSchedules = (proposal, categoryId) -> schedules
+    private final ConfirmedScheduleCreator confirmedSchedules = (proposal, choices) -> schedules
             .save(Schedule.createFromInterpretation(
                     proposal.userId(),
                     new NewSchedule(
@@ -95,8 +95,8 @@ class ScheduleProposalControllerTest {
                             "Asia/Seoul",
                             null,
                             null,
-                            categoryId,
-                            List.of(),
+                            choices.categoryId(),
+                            choices.reminderMinutesBeforeList(),
                             null,
                             null),
                     proposal.id()))

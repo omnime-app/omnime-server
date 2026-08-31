@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.model.CursorPage;
@@ -45,7 +46,7 @@ class ProposalScheduleCreatorTest {
 
     @Test
     void carriesTheRecurrenceIntoTheConfirmedSchedule() {
-        creator.createFrom(proposal(DraftRecurrence.WEEKLY, START_AT.plusMonths(3)), null);
+        creator.createFrom(proposal(DraftRecurrence.WEEKLY, START_AT.plusMonths(3)), ScheduleAcceptChoices.none());
 
         assertThat(saved).singleElement().satisfies(schedule -> {
             assertThat(schedule.recurrence()).isEqualTo(ScheduleRecurrence.WEEKLY);
@@ -56,7 +57,7 @@ class ProposalScheduleCreatorTest {
     /** 끝나지 않는 계열이다. 종료 시각을 지어내지 않는다. */
     @Test
     void leavesAnOpenEndedSeriesOpen() {
-        creator.createFrom(proposal(DraftRecurrence.MONTHLY, null), null);
+        creator.createFrom(proposal(DraftRecurrence.MONTHLY, null), ScheduleAcceptChoices.none());
 
         assertThat(saved).singleElement().satisfies(schedule -> {
             assertThat(schedule.recurrence()).isEqualTo(ScheduleRecurrence.MONTHLY);
@@ -66,13 +67,35 @@ class ProposalScheduleCreatorTest {
 
     @Test
     void aNonRecurringDraftStaysNonRecurring() {
-        creator.createFrom(proposal(DraftRecurrence.NONE, null), null);
+        creator.createFrom(proposal(DraftRecurrence.NONE, null), ScheduleAcceptChoices.none());
 
         assertThat(saved).singleElement().satisfies(schedule -> {
             assertThat(schedule.recurrence()).isEqualTo(ScheduleRecurrence.NONE);
             assertThat(schedule.recurrenceEndAt()).isNull();
             assertThat(schedule.timezone()).as("AI는 시간대를 모르므로 사용자 프로필의 것을 쓴다").isEqualTo(ZoneId.of("Asia/Seoul"));
         });
+    }
+
+    /** 미리 알림은 초안에 없는 값이라 수락 화면에서 고른 것만 확정 일정에 실린다. */
+    @Test
+    void carriesTheChosenRemindersIntoTheConfirmedSchedule() {
+        creator.createFrom(proposal(DraftRecurrence.NONE, null), new ScheduleAcceptChoices(null, List.of(0, 30, 1440)));
+
+        assertThat(saved)
+                .singleElement()
+                .extracting(Schedule::reminderMinutesBeforeList)
+                .isEqualTo(List.of(0, 30, 1440));
+    }
+
+    /** 고르지 않으면 알림 없는 일정이다. 서버가 기본값을 끼워 넣지 않는다. */
+    @Test
+    void aScheduleAcceptedWithoutRemindersHasNone() {
+        creator.createFrom(proposal(DraftRecurrence.NONE, null), ScheduleAcceptChoices.none());
+
+        assertThat(saved)
+                .singleElement()
+                .extracting(Schedule::reminderMinutesBeforeList)
+                .isEqualTo(List.of());
     }
 
     private static ScheduleProposal proposal(DraftRecurrence recurrence, OffsetDateTime recurrenceEndAt) {
