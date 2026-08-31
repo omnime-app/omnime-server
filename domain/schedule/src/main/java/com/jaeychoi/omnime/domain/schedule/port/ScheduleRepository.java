@@ -1,7 +1,9 @@
 package com.jaeychoi.omnime.domain.schedule.port;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,6 +19,14 @@ public interface ScheduleRepository {
 
     /** 소유자까지 함께 확인한다. 다른 사용자의 일정이면 빈 값이다. */
     Optional<Schedule> findByIdAndUserId(UUID id, UUID userId);
+
+    /**
+     * 그 해석들로 만들어진 일정의 id. 키는 해석 id다.
+     *
+     * <p>수락한 제안에서 실제 일정으로 건너가기 위한 것이다 — 제안은 자기가 무엇이 되었는지 모르고,
+     * 링크는 일정 쪽 {@code interpretationId}에만 있다. 아직 수락하지 않은 제안은 결과에 없다.
+     */
+    Map<UUID, UUID> findIdsByInterpretationIds(UUID userId, Collection<UUID> interpretationIds);
 
     /**
      * {@code COALESCE(endAt, startAt) > anchor}인, 즉 아직 끝나지 않은 일정을 {@code startAt ASC, id

@@ -26,6 +26,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
 import com.jaeychoi.omnime.domain.interpretation.job.RetryInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 import lombok.RequiredArgsConstructor;
@@ -44,6 +45,7 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
     private final RetryInterpretationJob retryInterpretationJob;
     private final ListRequestProposals listRequestProposals;
     private final InterpretationProvenanceLookup provenance;
+    private final ScheduleRepository schedules;
 
     /**
      * "내가 AI에게 무엇을 시켰나"의 기록. 사용자가 직접 넣은 요청은 결과와 무관하게 전부, 연동
@@ -74,9 +76,11 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
         UUID userId = userIdOf(accessToken);
         List<ScheduleProposal> found = listRequestProposals.list(userId, id);
         Map<UUID, List<Asset>> sourceAssets = provenance.assetsByProposal(userId, found);
+        Map<UUID, UUID> scheduleIds = schedules.findIdsByInterpretationIds(
+                userId, found.stream().map(ScheduleProposal::id).toList());
         return found.stream()
-                .map(proposal ->
-                        ScheduleProposalResponse.from(proposal, sourceAssets.getOrDefault(proposal.id(), List.of())))
+                .map(proposal -> ScheduleProposalResponse.from(
+                        proposal, sourceAssets.getOrDefault(proposal.id(), List.of()), scheduleIds.get(proposal.id())))
                 .toList();
     }
 

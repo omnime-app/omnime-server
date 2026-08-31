@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -127,6 +129,10 @@ class ProposalScheduleCreatorTest {
 
     /** 저장된 일정만 붙잡는다. 나머지 조회는 이 매핑과 무관하다. */
     private final class CapturingSchedules implements ScheduleRepository {
+        @Override
+        public Map<UUID, UUID> findIdsByInterpretationIds(UUID userId, Collection<UUID> interpretationIds) {
+            return Map.of();
+        }
 
         @Override
         public Schedule save(Schedule schedule) {

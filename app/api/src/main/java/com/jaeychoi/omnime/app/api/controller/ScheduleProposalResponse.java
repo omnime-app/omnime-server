@@ -36,9 +36,19 @@ public record ScheduleProposalResponse(
         boolean truncated,
         String originalMessage,
         List<SourceAssetResponse> sourceAssets,
+        UUID scheduleId,
         ProposedScheduleResponse proposedSchedule) {
 
     static ScheduleProposalResponse from(ScheduleProposal proposal, List<Asset> sourceAssets) {
+        return from(proposal, sourceAssets, null);
+    }
+
+    /**
+     * {@code scheduleId}는 수락한 제안이 실제로 무엇이 되었는지다. 제안은 자기가 무엇이 되었는지 알지
+     * 못하고 링크는 일정 쪽에만 있어서, 이 값이 없으면 기록에서 확정된 일정으로 건너갈 수 없다.
+     * 아직 수락하지 않은 제안에는 비어 있다.
+     */
+    static ScheduleProposalResponse from(ScheduleProposal proposal, List<Asset> sourceAssets, UUID scheduleId) {
         return new ScheduleProposalResponse(
                 proposal.id(),
                 proposal.groupId(),
@@ -48,6 +58,7 @@ public record ScheduleProposalResponse(
                 proposal.truncated(),
                 proposal.originalMessage(),
                 SourceAssetResponse.from(sourceAssets),
+                scheduleId,
                 ProposedScheduleResponse.from(proposal.proposedSchedule()));
     }
 
