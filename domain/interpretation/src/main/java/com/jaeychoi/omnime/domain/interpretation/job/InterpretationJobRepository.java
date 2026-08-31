@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** 해석 잡의 진실. Redis가 통째로 사라져도 여기 남은 {@code status}만으로 전부 복구된다. */
@@ -63,6 +64,14 @@ public interface InterpretationJobRepository {
      * 사진 한 장에서 나온 다섯 건 중 셋째를 수락해도 같은 잡에 닿아야 한다.
      */
     Optional<InterpretationJob> findByUserIdAndInterpretationIdIn(UUID userId, Collection<UUID> interpretationIds);
+
+    /**
+     * 주어진 잡들 중 <b>이미 재시도된 것</b>의 id. 재시도는 요청당 한 번뿐이므로 목록이 재시도 버튼을
+     * 보일지 정하려면 이것이 필요하다.
+     *
+     * <p>목록 한 페이지분을 한 번에 묻는다 — 요청마다 세면 기록 한 번이 N+1이다.
+     */
+    Set<UUID> findAlreadyRetried(UUID userId, Collection<UUID> jobIds);
 
     /** 큐에서 유실된 것으로 보이는 {@code PENDING} 잡. */
     List<UUID> findStalePending(Instant createdBefore, int limit);

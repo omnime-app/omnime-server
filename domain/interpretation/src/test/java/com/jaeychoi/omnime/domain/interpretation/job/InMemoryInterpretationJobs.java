@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -77,6 +78,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         job.inputText(),
                         job.inputObjectKeys(),
                         job.sourceMessageId(),
+                        job.retriedFromJobId(),
                         InterpretationJobStatus.DONE,
                         job.attempts(),
                         null,
@@ -125,6 +127,15 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 .sorted((left, right) -> UuidV7.compare(right.id(), left.id()))
                 .limit(limit)
                 .toList();
+    }
+
+    @Override
+    public Set<UUID> findAlreadyRetried(UUID userId, Collection<UUID> jobIds) {
+        return stored.values().stream()
+                .filter(job -> job.userId().equals(userId) && job.retriedFromJobId() != null)
+                .filter(job -> jobIds.contains(job.retriedFromJobId()))
+                .map(InterpretationJob::retriedFromJobId)
+                .collect(java.util.stream.Collectors.toSet());
     }
 
     @Override
@@ -177,6 +188,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 job.inputText(),
                 job.inputObjectKeys(),
                 job.sourceMessageId(),
+                job.retriedFromJobId(),
                 status,
                 attempts,
                 lastError,

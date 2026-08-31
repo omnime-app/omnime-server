@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -46,6 +47,15 @@ final class JpaScheduleRepository implements ScheduleRepository {
     @Override
     public Optional<Schedule> findByIdAndUserId(UUID id, UUID userId) {
         return schedules.findByIdAndUserId(id, userId).map(this::toDomainWithReminders);
+    }
+
+    @Override
+    public Map<UUID, UUID> findIdsByInterpretationIds(UUID userId, Collection<UUID> interpretationIds) {
+        if (interpretationIds.isEmpty()) {
+            return Map.of();
+        }
+        return schedules.findIdsByInterpretationIds(userId, interpretationIds).stream()
+                .collect(Collectors.toMap(row -> (UUID) row[0], row -> (UUID) row[1], (first, second) -> first));
     }
 
     @Override

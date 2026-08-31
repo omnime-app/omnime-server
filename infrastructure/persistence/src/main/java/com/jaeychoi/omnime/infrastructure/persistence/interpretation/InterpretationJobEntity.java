@@ -48,6 +48,10 @@ class InterpretationJobEntity {
     @Column(name = "source_message_id")
     private UUID sourceMessageId;
 
+    /** 무엇의 재시도인지. 재시도가 아니면 비어 있다. */
+    @Column(name = "retried_from_job_id")
+    private UUID retriedFromJobId;
+
     @Column(nullable = false)
     private String status;
 
@@ -78,6 +82,7 @@ class InterpretationJobEntity {
         this.inputText = job.inputText();
         this.inputObjectKeys = writeObjectKeys(job.inputObjectKeys());
         this.sourceMessageId = job.sourceMessageId();
+        this.retriedFromJobId = job.retriedFromJobId();
         this.status = job.status().name();
         this.attempts = job.attempts();
         this.lastError = job.lastError();
@@ -99,6 +104,7 @@ class InterpretationJobEntity {
                 inputText,
                 readObjectKeys(inputObjectKeys),
                 sourceMessageId,
+                retriedFromJobId,
                 InterpretationJobStatus.valueOf(status),
                 attempts,
                 lastError,

@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.InterpretationHistoryResponse;
+import com.jaeychoi.omnime.app.api.controller.InterpretationJobController.RetryInterpretationRequest;
 import com.jaeychoi.omnime.app.api.controller.InterpretationJobResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalResponse;
 import com.jaeychoi.omnime.support.common.CursorPage;
@@ -54,8 +55,8 @@ public interface InterpretationJobApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "다시 접수됨")
     @ApiResponse(responseCode = "404", description = "없는 잡이거나 다른 사용자의 잡")
-    @ApiResponse(responseCode = "409", description = "실패한 요청이 아니거나 사용자가 직접 보낸 요청이 아님")
-    InterpretationJobResponse retry(Jwt accessToken, UUID id);
+    @ApiResponse(responseCode = "409", description = "아직 끝나지 않은 요청")
+    InterpretationJobResponse retry(Jwt accessToken, UUID id, RetryInterpretationRequest request);
 
     @Operation(
             summary = "요청이 낳은 제안 조회",

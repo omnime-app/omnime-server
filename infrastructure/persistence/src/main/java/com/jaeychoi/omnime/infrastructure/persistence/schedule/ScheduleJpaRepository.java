@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,6 +42,14 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             """;
 
     Optional<ScheduleEntity> findByIdAndUserId(UUID id, UUID userId);
+
+    @Query(
+            """
+            SELECT s.interpretationId, s.id FROM ScheduleEntity s
+             WHERE s.userId = :userId AND s.interpretationId IN :interpretationIds
+            """)
+    List<Object[]> findIdsByInterpretationIds(
+            @Param("userId") UUID userId, @Param("interpretationIds") Collection<UUID> interpretationIds);
 
     @Query(
             """

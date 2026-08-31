@@ -28,6 +28,7 @@ public record InterpretationJob(
         String inputText,
         List<String> inputObjectKeys,
         UUID sourceMessageId,
+        UUID retriedFromJobId,
         InterpretationJobStatus status,
         int attempts,
         String lastError,
@@ -48,7 +49,25 @@ public record InterpretationJob(
         }
         InterpretationInputKind inputKind =
                 keys.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
-        return pending(userId, InterpretationSource.direct(inputKind), text, keys, null, now);
+        return pending(userId, InterpretationSource.direct(inputKind), text, keys, null, null, now);
+    }
+
+    /**
+     * 사용자가 다시 보낸 요청. 원본이 메신저에서 왔더라도 <b>직접 입력</b>이 된다 — 다시 보낸 것은
+     * 제공자가 아니라 사용자이고, 원본 메시지에는 잡이 하나라는 유니크 제약이 걸려 있다.
+     *
+     * <p>{@code retriedFromJobId}가 무엇의 재시도인지를 남긴다. 원본은 그대로 남으므로 기록에는 두
+     * 줄이 되고, 이 링크가 없으면 비슷한 원문 두 줄의 관계를 알 수 없다.
+     */
+    public static InterpretationJob retryOf(
+            InterpretationJob original, String text, List<String> objectKeys, Instant now) {
+        List<String> keys = objectKeys == null ? List.of() : List.copyOf(objectKeys);
+        if ((text == null || text.isBlank()) && keys.isEmpty()) {
+            throw new InterpretationInputRequiredException();
+        }
+        InterpretationInputKind inputKind =
+                keys.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
+        return pending(original.userId(), InterpretationSource.direct(inputKind), text, keys, null, original.id(), now);
     }
 
     /**
@@ -60,7 +79,7 @@ public record InterpretationJob(
      */
     public static InterpretationJob fromReceivedMessage(
             UUID userId, String providerKey, String text, UUID sourceMessageId, Instant now) {
-        return pending(userId, InterpretationSource.of(providerKey), text, List.of(), sourceMessageId, now);
+        return pending(userId, InterpretationSource.of(providerKey), text, List.of(), sourceMessageId, null, now);
     }
 
     private static InterpretationJob pending(
@@ -69,6 +88,7 @@ public record InterpretationJob(
             String text,
             List<String> objectKeys,
             UUID sourceMessageId,
+            UUID retriedFromJobId,
             Instant now) {
         return new InterpretationJob(
                 UuidV7.generate(),
@@ -77,6 +97,7 @@ public record InterpretationJob(
                 text,
                 objectKeys,
                 sourceMessageId,
+                retriedFromJobId,
                 InterpretationJobStatus.PENDING,
                 0,
                 null,

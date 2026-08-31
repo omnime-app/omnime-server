@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.schedule.usecase;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -198,5 +199,14 @@ final class InMemoryScheduleRepository implements ScheduleRepository {
                         .encode()
                 : null;
         return new CursorPage<>(content, nextCursor, hasNext, totalElements);
+    }
+
+    @Override
+    public Map<UUID, UUID> findIdsByInterpretationIds(UUID userId, Collection<UUID> interpretationIds) {
+        return stored.values().stream()
+                .filter(schedule -> schedule.userId().equals(userId) && schedule.interpretationId() != null)
+                .filter(schedule -> interpretationIds.contains(schedule.interpretationId()))
+                .collect(java.util.stream.Collectors.toMap(
+                        Schedule::interpretationId, Schedule::id, (first, second) -> first));
     }
 }
