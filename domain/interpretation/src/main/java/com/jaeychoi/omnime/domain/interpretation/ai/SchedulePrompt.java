@@ -29,7 +29,7 @@ import java.util.Locale;
  * <p>지시문은 영어로 쓴다. 같은 내용을 한국어로 쓰면 토큰이 대략 두 배가 되고 얻는 것이 없다 —
  * 사용자 <b>입력</b>이 한국어인 것과는 별개 문제다.
  */
-record SchedulePrompt(ZonedDateTime now, int maxEvents) {
+record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
 
     /**
      * 저장된 제안이 어느 지시문에서 나왔는지 남기는 이름. 규칙은 {@code <이름>-<본문을 마지막으로 고친
@@ -39,7 +39,7 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents) {
      * <p>이번에는 앞 버전과 같은 날에 고쳐서 날짜만으로는 갈리지 않는다. 그럴 때는 이름 쪽을 옮긴다 —
      * 저장된 제안이 어느 본문에서 나왔는지가 갈리지 않으면 이 값이 있을 이유가 없다.
      */
-    static final String VERSION = "schedule-calendar-items-2026-08-31";
+    static final String VERSION = "schedule-hint-section-2026-08-31";
 
     /** {@code 2026-08-31T06:45+09:00 Mon}. 요일까지 주면 "다음 주 화요일"을 세는 기준이 분명해진다. */
     private static final DateTimeFormatter REFERENCE_INSTANT =
@@ -53,6 +53,23 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents) {
      * 아니라 여러 건이 오게 됐다. 한 건은 null을 빼면 70~85 출력 토큰이라 다섯 건이 여유 있게 들어간다 —
      * 그 여유가 나오는 자리가 바로 여기다. {@code "description":null}을 다섯 번 적으면 그만큼 사라진다.
      */
+    /**
+     * 힌트는 입력이 아니라 <b>지시</b>다. 본문에 섞어 넣으면 모델에게는 입력이 조금 길어진 것일 뿐이라
+     * 그대로 무시된다 — 표식만 달아 봤지만 같은 오독이 되풀이됐다. 지시문 쪽에 자기 칸을 주고
+     * 우선순위를 못 박아야 따른다.
+     */
+    private String hintSection() {
+        if (hint == null || hint.isBlank()) {
+            return "";
+        }
+        return """
+
+                HINT from the user, correcting how you read this input last time:
+                "%s"
+                The HINT outranks your own reading. Where they disagree, follow the HINT."""
+                .formatted(hint.strip().replace("\"", "'"));
+    }
+
     String text() {
         return """
                 Extract everything in the input that belongs on a calendar: meetings, appointments,
@@ -75,7 +92,7 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents) {
                 At most %d events; set "truncated":true if the input has more.
                 A date with no clock time -> allDay true and startAt at 00:00 that day.
                 Never guess a date. Drop an event whose start you cannot resolve.
-                No event at all -> {"events":[]}."""
-                .formatted(REFERENCE_INSTANT.format(now), now.getZone().getId(), maxEvents);
+                No event at all -> {"events":[]}.%s"""
+                .formatted(REFERENCE_INSTANT.format(now), now.getZone().getId(), maxEvents, hintSection());
     }
 }

@@ -67,7 +67,7 @@ class ScheduleInterpretationServiceTest {
      */
     @Test
     void tellsTheModelThatDeadlinesBelongOnTheCalendar() {
-        String prompt = new SchedulePrompt(NOW.atZone(ZoneId.of("Asia/Seoul")), 5).text();
+        String prompt = new SchedulePrompt(NOW.atZone(ZoneId.of("Asia/Seoul")), 5, null).text();
 
         assertThat(prompt).contains("deadlines");
         assertThat(prompt).contains("due dates");
@@ -77,7 +77,7 @@ class ScheduleInterpretationServiceTest {
     /** 마감은 시각이 없는 경우가 많다. 접는 규칙이 없으면 모델이 시각을 지어내거나 그 건을 버린다. */
     @Test
     void foldsADateWithoutAClockTimeIntoAnAllDayEvent() {
-        String prompt = new SchedulePrompt(NOW.atZone(ZoneId.of("Asia/Seoul")), 5).text();
+        String prompt = new SchedulePrompt(NOW.atZone(ZoneId.of("Asia/Seoul")), 5, null).text();
 
         assertThat(prompt).contains("allDay true and startAt at 00:00");
     }
@@ -164,7 +164,7 @@ class ScheduleInterpretationServiceTest {
     void recordsWhichPromptProducedTheProposal() {
         ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
 
-        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-calendar-items-2026-08-31");
+        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-hint-section-2026-08-31");
     }
 
     /**
@@ -697,5 +697,34 @@ class ScheduleInterpretationServiceTest {
 
     private static String event(String title, String startAt, double confidence) {
         return "{\"title\":\"%s\",\"startAt\":\"%s\",\"confidence\":%s}".formatted(title, startAt, confidence);
+    }
+
+    @Test
+    void 재시도의_힌트는_입력이_아니라_지시문으로_올라간다() {
+        String withCorrection = UserCorrection.appendTo("회식하자", "다음 주 금요일 7시야");
+
+        UserCorrection.Split split = UserCorrection.split(withCorrection);
+
+        assertThat(split.input()).isEqualTo("회식하자");
+        assertThat(split.hint()).isEqualTo("다음 주 금요일 7시야");
+        assertThat(new SchedulePrompt(NOW.atZone(ZoneId.of("Asia/Seoul")), 5, split.hint()).text())
+                .contains("HINT")
+                .contains("다음 주 금요일 7시야")
+                .contains("outranks");
+    }
+
+    @Test
+    void 힌트가_없으면_지시문에_힌트란이_없다() {
+        assertThat(new SchedulePrompt(NOW.atZone(ZoneId.of("Asia/Seoul")), 5, null).text())
+                .doesNotContain("HINT");
+    }
+
+    /** 사진만 올린 요청을 다시 보내면 원문이 없고 힌트만 남는다. 그때도 입력이 비어선 안 된다. */
+    @Test
+    void 원문이_없으면_힌트만_갈라진다() {
+        UserCorrection.Split split = UserCorrection.split(UserCorrection.appendTo(null, "9월 시간표야"));
+
+        assertThat(split.input()).isNull();
+        assertThat(split.hint()).isEqualTo("9월 시간표야");
     }
 }

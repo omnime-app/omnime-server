@@ -97,9 +97,11 @@ public class ScheduleInterpretationService {
             throw new InterpretationInputRequiredException();
         }
 
-        SchedulePrompt prompt = new SchedulePrompt(clock.instant().atZone(timezones.timezoneOf(userId)), maxEvents);
+        UserCorrection.Split split = UserCorrection.split(text);
+        SchedulePrompt prompt =
+                new SchedulePrompt(clock.instant().atZone(timezones.timezoneOf(userId)), maxEvents, split.hint());
         List<URI> imageUrls = inputImages.stream().map(InterpretationImage::url).toList();
-        AiResponse response = aiGateway.generate(new AiRequest(prompt.text(), text, imageUrls));
+        AiResponse response = aiGateway.generate(new AiRequest(prompt.text(), split.input(), imageUrls));
         InterpretedSchedules interpreted = parse(response.content());
         // 상한은 지시문으로도 걸지만 모델이 지킨다는 보장이 없다. 넘겨 온 것은 잘라 내고, 잘랐다는
         // 사실은 모델이 스스로 신고한 것과 같은 신호로 합친다.

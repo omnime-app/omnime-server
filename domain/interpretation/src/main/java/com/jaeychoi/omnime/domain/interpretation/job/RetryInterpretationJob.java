@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
+
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -19,6 +21,9 @@ import lombok.RequiredArgsConstructor;
  * <p><b>보충 설명을 덧붙일 수 있다.</b> 같은 입력을 그대로 다시 보내면 대체로 같은 답이 온다. 사용자가
  * "이건 다음 주 회의야"처럼 한 줄 보태는 것이 재시도를 의미 있게 만든다. 원문은 고치지 않고 뒤에
  * 덧붙인다 — 메신저에서 온 원문까지 고쳐 버리면 "실제로 온 메시지"라는 기록의 의미가 흐려진다.
+ *
+ * <p>덧붙일 때 {@link UserCorrection}의 표식을 단다. 표식 없이 이어붙이면 모델에게는 입력이 조금
+ * 길어진 것일 뿐이라 같은 오독이 그대로 되풀이된다.
  *
  * <p><b>새 잡을 만든다.</b> 원본을 되돌리면 "다시 시도했다"는 사실이 기록에서 사라진다. 무엇의
  * 재시도인지는 {@code retriedFromJobId}가 잇는다.
@@ -43,16 +48,11 @@ public class RetryInterpretationJob {
             throw new InterpretationJobNotRetryableException(jobId, original.status());
         }
         InterpretationJob retry = jobs.save(InterpretationJob.retryOf(
-                original, combine(original.inputText(), additionalText), original.inputObjectKeys(), clock.instant()));
+                original,
+                UserCorrection.appendTo(original.inputText(), additionalText),
+                original.inputObjectKeys(),
+                clock.instant()));
         queue.enqueue(retry.id());
         return retry;
-    }
-
-    /** 원문이 없는 사진 요청에는 보충 설명만 남는다. 둘 다 없으면 원문 그대로다. */
-    private static String combine(String original, String additional) {
-        if (additional == null || additional.isBlank()) {
-            return original;
-        }
-        return original == null || original.isBlank() ? additional : original + "\n\n" + additional;
     }
 }
