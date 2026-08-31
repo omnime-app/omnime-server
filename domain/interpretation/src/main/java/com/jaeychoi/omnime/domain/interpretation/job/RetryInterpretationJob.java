@@ -1,37 +1,51 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
+import java.time.Clock;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
 
 /**
- * 실패한 요청을 사용자가 다시 보낸다.
+ * 사용자가 요청을 다시 보낸다.
  *
- * <p><b>새 잡을 만든다.</b> 실패한 잡을 되돌리면 "실패했다가 다시 시도했다"는 사실이 기록에서 사라져,
- * 사용자가 방금 누른 그 행위의 자취가 남지 않는다.
+ * <p><b>실패한 것만 다시 보내는 것이 아니다.</b> 더 흔한 경우는 AI가 무언가를 찾긴 했는데 사용자가
+ * 의도한 일정이 아닌 것이다 — "이걸 그렇게 읽었다고?" 실패로만 재시도를 열면 그 흔한 경우에 사용자가
+ * 할 수 있는 일이 없다. 그래서 끝난 요청이면 결과와 무관하게 다시 보낼 수 있다.
  *
- * <p><b>실패한 것만 다시 보낸다.</b> {@code NO_SCHEDULE}은 실패가 아니라 입력에 일정이 없었다는
- * 뜻이라 다시 돌려도 같은 답이 나온다 — 사용자에게 필요한 것은 재시도가 아니라 무엇을 고쳐야 하는지다.
- * 아직 끝나지 않은 잡도 다시 보낼 이유가 없다.
+ * <p><b>아직 끝나지 않은 요청은 대상이 아니다.</b> 결과가 나오지도 않았는데 다시 보내면 같은 입력으로
+ * AI를 두 번 부르게 되고, 사용자가 무엇을 고쳐 말할지 판단할 근거도 아직 없다.
  *
- * <p><b>사용자가 직접 넣은 것만 다시 보낸다.</b> 메신저에서 받은 메시지는 원본 메시지마다 잡이 하나라는
- * 유니크 제약이 걸려 있어 두 번째 잡이 만들어지지 않고, 애초에 사용자가 보낸 요청도 아니다.
+ * <p><b>보충 설명을 덧붙일 수 있다.</b> 같은 입력을 그대로 다시 보내면 대체로 같은 답이 온다. 사용자가
+ * "이건 다음 주 회의야"처럼 한 줄 보태는 것이 재시도를 의미 있게 만든다. 원문은 고치지 않고 뒤에
+ * 덧붙인다 — 메신저에서 온 원문까지 고쳐 버리면 "실제로 온 메시지"라는 기록의 의미가 흐려진다.
+ *
+ * <p><b>새 잡을 만든다.</b> 원본을 되돌리면 "다시 시도했다"는 사실이 기록에서 사라진다. 무엇의
+ * 재시도인지는 {@code retriedFromJobId}가 잇는다.
  */
 @RequiredArgsConstructor
 public class RetryInterpretationJob {
 
     private final InterpretationJobRepository jobs;
-    private final EnqueueInterpretation enqueue;
+    private final InterpretationJobQueue queue;
+    private final Clock clock;
 
-    public InterpretationJob retry(UUID userId, UUID jobId) {
-        InterpretationJob failed =
+    public InterpretationJob retry(UUID userId, UUID jobId, String additionalText) {
+        InterpretationJob original =
                 jobs.findByIdAndUserId(jobId, userId).orElseThrow(() -> new InterpretationJobNotFoundException(jobId));
-        if (failed.status() != InterpretationJobStatus.FAILED) {
-            throw new InterpretationJobNotRetryableException(jobId, failed.status());
+        if (!original.status().terminal()) {
+            throw new InterpretationJobNotRetryableException(jobId, original.status());
         }
-        if (failed.sourceMessageId() != null) {
-            throw new InterpretationJobNotRetryableException(jobId, failed.status());
+        InterpretationJob retry = jobs.save(InterpretationJob.retryOf(
+                original, combine(original.inputText(), additionalText), original.inputObjectKeys(), clock.instant()));
+        queue.enqueue(retry.id());
+        return retry;
+    }
+
+    /** 원문이 없는 사진 요청에는 보충 설명만 남는다. 둘 다 없으면 원문 그대로다. */
+    private static String combine(String original, String additional) {
+        if (additional == null || additional.isBlank()) {
+            return original;
         }
-        return enqueue.enqueueDirect(userId, failed.inputText(), failed.inputObjectKeys());
+        return original == null || original.isBlank() ? additional : original + "\n\n" + additional;
     }
 }

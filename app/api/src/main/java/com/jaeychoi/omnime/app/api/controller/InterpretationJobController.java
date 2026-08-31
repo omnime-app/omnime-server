@@ -4,11 +4,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -77,14 +81,33 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
     }
 
     /**
-     * 실패한 요청을 같은 입력으로 다시 보낸다. 새 잡이 만들어지므로 기록에는 두 줄이 남는다 —
-     * 실패한 그 요청과, 사용자가 다시 시도한 요청.
+     * 끝난 요청을 다시 보낸다. 새 잡이 만들어지므로 기록에는 두 줄이 남는다 — 원래 그 요청과, 사용자가
+     * 다시 시도한 요청.
+     *
+     * <p>본문은 선택이다. 보충 설명을 주면 원문 뒤에 덧붙여 AI에 보낸다 — 같은 입력을 그대로 다시
+     * 보내면 대체로 같은 답이 온다.
      */
     @Override
     @PostMapping("/{id}/retry")
-    public InterpretationJobResponse retry(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        return InterpretationJobResponse.from(retryInterpretationJob.retry(userIdOf(accessToken), id));
+    public InterpretationJobResponse retry(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @RequestBody(required = false) @Valid RetryInterpretationRequest request) {
+        String additionalText = request == null ? null : request.additionalText();
+        return InterpretationJobResponse.from(retryInterpretationJob.retry(userIdOf(accessToken), id, additionalText));
     }
+
+    /**
+     * 다시 보내며 덧붙이는 한 줄. 본문 자체가 선택이라 아무것도 보태지 않은 재시도는 본문 없이 온다 —
+     * 본문을 필수로 만들면 이미 나가 있는 클라이언트의 재시도가 전부 깨진다.
+     */
+    public record RetryInterpretationRequest(@Size(max = MAX_ADDITIONAL_TEXT) String additionalText) {}
+
+    /**
+     * 보충 설명의 길이 상한. 여기 들어가는 것은 "이건 다음 주 회의야" 정도의 한 줄이지 새 입력이
+     * 아니다 — 긴 글을 다시 넣고 싶으면 원문으로 새 요청을 보내는 것이 맞다.
+     */
+    static final int MAX_ADDITIONAL_TEXT = 100;
 
     @Override
     @GetMapping("/{id}")

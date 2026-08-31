@@ -235,8 +235,8 @@ public class DomainConfig {
     }
 
     @Bean
-    RetryInterpretationJob retryInterpretationJob(InterpretationJobRepository jobs, EnqueueInterpretation enqueue) {
-        return new RetryInterpretationJob(jobs, enqueue);
+    RetryInterpretationJob retryInterpretationJob(InterpretationJobRepository jobs, InterpretationJobQueue queue) {
+        return new RetryInterpretationJob(jobs, queue, Clock.systemUTC());
     }
 
     @Bean
