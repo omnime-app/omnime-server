@@ -62,6 +62,27 @@ class ScheduleInterpretationServiceTest {
     };
 
     /**
+     * "calendar event"라고만 적었을 때 모델이 제출 마감을 행정 공지로 읽고 빈 배열을 돌려준 일이
+     * 있었다. 달력에 오르는 것이 무엇인지 지시문이 열거해야 한다.
+     */
+    @Test
+    void tellsTheModelThatDeadlinesBelongOnTheCalendar() {
+        String prompt = new SchedulePrompt(NOW.atZone(ZoneId.of("Asia/Seoul")), 5).text();
+
+        assertThat(prompt).contains("deadlines");
+        assertThat(prompt).contains("due dates");
+        assertThat(prompt).doesNotContain("Extract every calendar event");
+    }
+
+    /** 마감은 시각이 없는 경우가 많다. 접는 규칙이 없으면 모델이 시각을 지어내거나 그 건을 버린다. */
+    @Test
+    void foldsADateWithoutAClockTimeIntoAnAllDayEvent() {
+        String prompt = new SchedulePrompt(NOW.atZone(ZoneId.of("Asia/Seoul")), 5).text();
+
+        assertThat(prompt).contains("allDay true and startAt at 00:00");
+    }
+
+    /**
      * 기준 시각이 없으면 모델은 "다음 주 화요일"을 풀지 못하고 지어낸다 — 실제로 4월 16일이 돌아왔다.
      * 지시문에 지금이 언제이고 무슨 요일인지가 들어 있어야 한다.
      */
@@ -143,7 +164,7 @@ class ScheduleInterpretationServiceTest {
     void recordsWhichPromptProducedTheProposal() {
         ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
 
-        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-multi-extraction-2026-08-31");
+        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-calendar-items-2026-08-31");
     }
 
     /**

@@ -14,6 +14,12 @@ import java.util.Locale;
  * <p>오프셋을 함께 못 박는 이유도 같다. 지시문이 "ISO-8601"까지만 말하면 모델이 {@code Z}로 내려주고,
  * 그러면 Asia/Seoul의 09:00이 사용자에게는 전날 일정으로 보인다.
  *
+ * <p><b>"calendar event"라고만 쓰면 마감이 빠진다.</b> "8월 31일까지 증빙내역서를 제출해주세요"를 보낸
+ * 사용자에게 {@code NO_SCHEDULE}이 돌아간 일이 있었다. 모델이 제출 마감을 <i>행정 공지</i>로 읽고
+ * 회의·약속만 일정으로 셌기 때문이다. 파이프라인은 멀쩡했고 모델이 빈 배열을 돌려준 것이라, 달력에
+ * 오르는 것이 무엇인지를 첫 줄에서 열거한다. 마감에는 시각이 없는 경우가 많아 종일 일정으로 접는
+ * 규칙을 함께 둔다 — 없으면 모델이 시각을 지어내거나 시작을 못 정해 그 건을 버린다.
+ *
  * <p><b>반복·기간·별개 일정을 가르는 것도 여기서 한다.</b> 예전 지시문은 {@code startAt}이 반복
  * 일정에서 무엇을 뜻하는지 말하지 않은 채 바로 옆에 "날짜를 지어내지 말라"를 두었다. "오늘부터 오후
  * 4시 스터디 매주"에 모델이 {@code startAt}을 비워 돌려줬고, 제목·시작 시각이 없는 결과는 제안이 되지
@@ -33,7 +39,7 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents) {
      * <p>이번에는 앞 버전과 같은 날에 고쳐서 날짜만으로는 갈리지 않는다. 그럴 때는 이름 쪽을 옮긴다 —
      * 저장된 제안이 어느 본문에서 나왔는지가 갈리지 않으면 이 값이 있을 이유가 없다.
      */
-    static final String VERSION = "schedule-multi-extraction-2026-08-31";
+    static final String VERSION = "schedule-calendar-items-2026-08-31";
 
     /** {@code 2026-08-31T06:45+09:00 Mon}. 요일까지 주면 "다음 주 화요일"을 세는 기준이 분명해진다. */
     private static final DateTimeFormatter REFERENCE_INSTANT =
@@ -49,7 +55,8 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents) {
      */
     String text() {
         return """
-                Extract every calendar event in the input.
+                Extract everything in the input that belongs on a calendar: meetings, appointments,
+                deadlines, due dates, submissions.
                 Now: %s. Zone: %s.
                 Resolve relative dates against Now. Emit times with that offset.
                 JSON only:
@@ -66,6 +73,7 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents) {
                 An event never both repeats and spans days; pick the one the input means.
                 Separate entries are for genuinely different events.
                 At most %d events; set "truncated":true if the input has more.
+                A date with no clock time -> allDay true and startAt at 00:00 that day.
                 Never guess a date. Drop an event whose start you cannot resolve.
                 No event at all -> {"events":[]}."""
                 .formatted(REFERENCE_INSTANT.format(now), now.getZone().getId(), maxEvents);
