@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.interpretation.job;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -51,8 +52,11 @@ public class ListInterpretationHistory {
         boolean hasNext = found.size() > PAGE_SIZE;
         List<InterpretationJob> page = hasNext ? found.subList(0, PAGE_SIZE) : found;
         Map<UUID, Long> counts = countsOf(userId, page);
+        Set<UUID> retried = jobs.findAlreadyRetried(
+                userId, page.stream().map(InterpretationJob::id).toList());
         List<InterpretationHistoryEntry> entries = page.stream()
-                .map(job -> new InterpretationHistoryEntry(job, counts.getOrDefault(job.id(), 0L)))
+                .map(job -> new InterpretationHistoryEntry(
+                        job, counts.getOrDefault(job.id(), 0L), retried.contains(job.id())))
                 .toList();
         String nextCursor = hasNext && !page.isEmpty()
                 ? new InterpretationHistoryCursor(page.getLast().id()).encode()

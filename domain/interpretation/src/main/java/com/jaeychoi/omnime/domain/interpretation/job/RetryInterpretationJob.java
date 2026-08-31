@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,10 @@ import lombok.RequiredArgsConstructor;
  *
  * <p><b>새 잡을 만든다.</b> 원본을 되돌리면 "다시 시도했다"는 사실이 기록에서 사라진다. 무엇의
  * 재시도인지는 {@code retriedFromJobId}가 잇는다.
+ *
+ * <p><b>요청 하나당 한 번뿐이고, 재시도한 것은 다시 재시도하지 못한다.</b> 두 규칙이 함께 있어야
+ * 사슬이 끊긴다 — 한쪽만 두면 재시도의 재시도로, 또는 같은 원본을 여러 번 눌러 AI 호출이 무한히
+ * 늘어난다. 두 번째로 고쳐 말하고 싶으면 새 요청을 보내는 것이 맞다.
  */
 @RequiredArgsConstructor
 public class RetryInterpretationJob {
@@ -32,7 +37,9 @@ public class RetryInterpretationJob {
     public InterpretationJob retry(UUID userId, UUID jobId, String additionalText) {
         InterpretationJob original =
                 jobs.findByIdAndUserId(jobId, userId).orElseThrow(() -> new InterpretationJobNotFoundException(jobId));
-        if (!original.status().terminal()) {
+        if (!original.status().terminal()
+                || original.retriedFromJobId() != null
+                || !jobs.findAlreadyRetried(userId, List.of(jobId)).isEmpty()) {
             throw new InterpretationJobNotRetryableException(jobId, original.status());
         }
         InterpretationJob retry = jobs.save(InterpretationJob.retryOf(

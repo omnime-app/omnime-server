@@ -6,6 +6,7 @@ import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -106,6 +107,14 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
                 .stream()
                 .map(InterpretationJobEntity::toDomain)
                 .toList();
+    }
+
+    @Override
+    public Set<UUID> findAlreadyRetried(UUID userId, Collection<UUID> jobIds) {
+        if (jobIds.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(jobs.findAlreadyRetried(userId, jobIds));
     }
 
     @Override

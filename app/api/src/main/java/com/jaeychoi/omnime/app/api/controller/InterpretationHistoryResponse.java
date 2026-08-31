@@ -32,6 +32,7 @@ public record InterpretationHistoryResponse(
         String inputText,
         List<SourceAssetResponse> inputAssets,
         boolean retryable,
+        UUID retriedFromRequestId,
         long scheduleCount,
         OffsetDateTime requestedAt) {
 
@@ -43,7 +44,8 @@ public record InterpretationHistoryResponse(
                 request.status(),
                 request.inputText(),
                 SourceAssetResponse.from(inputAssets),
-                retryableOf(request),
+                retryableOf(entry),
+                request.retriedFromJobId(),
                 entry.scheduleCount(),
                 request.createdAt().atOffset(ZoneOffset.UTC));
     }
@@ -52,10 +54,14 @@ public record InterpretationHistoryResponse(
      * 다시 보낼 수 있는 요청인지. 끝난 요청이면 결과와 무관하게 참이다 — 실패보다 흔한 경우가 AI가
      * 무언가를 찾긴 했는데 사용자가 의도한 일정이 아닌 것이고, 그때도 다시 보낼 수 있어야 한다.
      *
+     * <p>단 요청 하나당 한 번뿐이고, 재시도로 생긴 요청은 다시 보내지 못한다. 두 규칙이 함께 있어야
+     * 재시도가 사슬로 늘어나지 않는다.
+     *
      * <p>앱이 상태 규칙을 스스로 다시 세우면 서버가 규칙을 고칠 때마다 앱이 함께 나가야 하므로,
      * 판정은 여기서 한 번만 한다.
      */
-    private static boolean retryableOf(InterpretationJob request) {
-        return request.status().terminal();
+    private static boolean retryableOf(InterpretationHistoryEntry entry) {
+        InterpretationJob request = entry.request();
+        return request.status().terminal() && request.retriedFromJobId() == null && !entry.alreadyRetried();
     }
 }

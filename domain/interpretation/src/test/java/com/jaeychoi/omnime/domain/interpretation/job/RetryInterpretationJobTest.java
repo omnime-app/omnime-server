@@ -116,6 +116,28 @@ class RetryInterpretationJobTest {
                 .isInstanceOf(InterpretationJobNotFoundException.class);
     }
 
+    /** 사슬을 끊는 두 규칙 중 하나. 같은 원본을 여러 번 누르면 AI 호출만 늘어난다. */
+    @Test
+    void 같은_요청을_두_번_다시_보내지_못한다() {
+        InterpretationJob original = finished(InterpretationJobStatus.NO_SCHEDULE, "원문", List.of());
+        retry.retry(USER_ID, original.id(), null);
+
+        assertThatThrownBy(() -> retry.retry(USER_ID, original.id(), null))
+                .isInstanceOf(InterpretationJobNotRetryableException.class);
+    }
+
+    /** 나머지 하나. 재시도의 재시도가 열려 있으면 사슬이 무한히 길어진다. */
+    @Test
+    void 재시도로_생긴_요청은_다시_보내지_못한다() {
+        InterpretationJob original = finished(InterpretationJobStatus.FAILED, "원문", List.of());
+        InterpretationJob retried = retry.retry(USER_ID, original.id(), null);
+        jobs.claim(retried.id(), NOW);
+        jobs.finishNoSchedule(retried.id(), NOW);
+
+        assertThatThrownBy(() -> retry.retry(USER_ID, retried.id(), null))
+                .isInstanceOf(InterpretationJobNotRetryableException.class);
+    }
+
     private InterpretationJob finished(InterpretationJobStatus status, String text, List<String> objectKeys) {
         InterpretationJob job = jobs.save(InterpretationJob.direct(USER_ID, text, objectKeys, NOW));
         jobs.claim(job.id(), NOW);

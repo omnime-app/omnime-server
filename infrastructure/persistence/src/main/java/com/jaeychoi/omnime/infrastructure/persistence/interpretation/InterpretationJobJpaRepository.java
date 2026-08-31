@@ -69,6 +69,13 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
 
     List<InterpretationJobEntity> findByUserIdAndInterpretationIdIn(UUID userId, Collection<UUID> interpretationIds);
 
+    @Query(
+            """
+            SELECT j.retriedFromJobId FROM InterpretationJobEntity j
+             WHERE j.userId = :userId AND j.retriedFromJobId IN :jobIds
+            """)
+    List<UUID> findAlreadyRetried(@Param("userId") UUID userId, @Param("jobIds") Collection<UUID> jobIds);
+
     /**
      * 기록 한 페이지. 직접 넣은 요청은 결과와 무관하게, 그 밖의 출처는 그 상태인 것만 나온다.
      *

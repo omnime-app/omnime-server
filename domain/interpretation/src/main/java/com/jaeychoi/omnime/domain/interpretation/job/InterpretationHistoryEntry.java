@@ -13,5 +13,8 @@ package com.jaeychoi.omnime.domain.interpretation.job;
  *
  * <p>{@code scheduleCount}가 0인 것은 일정을 찾지 못했거나({@code NO_SCHEDULE}), 실패했거나
  * ({@code FAILED}), 아직 처리 중인 요청이다.
+ *
+ * <p>{@code alreadyRetried}는 이 요청이 이미 한 번 다시 보내졌다는 뜻이다. 재시도는 요청당 한 번뿐이라
+ * 목록이 버튼을 보일지 정할 때 쓴다.
  */
-public record InterpretationHistoryEntry(InterpretationJob request, long scheduleCount) {}
+public record InterpretationHistoryEntry(InterpretationJob request, long scheduleCount, boolean alreadyRetried) {}
