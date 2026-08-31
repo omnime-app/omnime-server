@@ -39,6 +39,8 @@ import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotFou
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomsUnavailableException;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
+import com.jaeychoi.omnime.domain.interpretation.job.InvalidInterpretationHistoryCursorException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalNotFoundException;
@@ -229,6 +231,19 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleInterpretationJobNotFound(
             InterpretationJobNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /** 이미 성공했거나 아직 끝나지 않았거나, 사용자가 직접 보낸 요청이 아니다. */
+    @ExceptionHandler(InterpretationJobNotRetryableException.class)
+    ResponseEntity<ErrorResponse> handleInterpretationJobNotRetryable(
+            InterpretationJobNotRetryableException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, request);
+    }
+
+    @ExceptionHandler(InvalidInterpretationHistoryCursorException.class)
+    ResponseEntity<ErrorResponse> handleInvalidInterpretationHistoryCursor(
+            InvalidInterpretationHistoryCursorException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
     /** 다른 사용자의 제안에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */

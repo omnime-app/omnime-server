@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.support.common.UuidV7;
+
 /**
  * 테스트 전용 인메모리 구현. 실제 어댑터가 SQL로 지켜야 할 계약을 그대로 흉내낸다 — 특히
  * {@link #claim}이 {@code PENDING}일 때만 성공하고 시도 횟수를 함께 올리는 것.
@@ -108,26 +110,19 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 .findFirst();
     }
 
+    /** 실제 어댑터의 질의와 같은 규칙이다 — 직접 입력은 전부, 그 밖의 출처는 그 상태인 것만. */
     @Override
-    public List<InterpretationJob> findByUserIdAndInputSourceIn(
-            UUID userId, Collection<String> inputSources, int limit) {
-        return newestFirst(job -> job.userId().equals(userId) && inputSources.contains(job.inputSource()), limit);
-    }
-
-    @Override
-    public List<InterpretationJob> findByUserIdAndInputSourceNotInAndStatus(
-            UUID userId, Collection<String> inputSources, InterpretationJobStatus status, int limit) {
-        return newestFirst(
-                job -> job.userId().equals(userId)
-                        && !inputSources.contains(job.inputSource())
-                        && job.status() == status,
-                limit);
-    }
-
-    private List<InterpretationJob> newestFirst(java.util.function.Predicate<InterpretationJob> match, int limit) {
+    public List<InterpretationJob> findHistoryPage(
+            UUID userId,
+            Collection<String> directSources,
+            InterpretationJobStatus statusForOthers,
+            UUID afterId,
+            int limit) {
         return stored.values().stream()
-                .filter(match)
-                .sorted(Comparator.comparing(InterpretationJob::createdAt).reversed())
+                .filter(job -> job.userId().equals(userId))
+                .filter(job -> directSources.contains(job.inputSource()) || job.status() == statusForOthers)
+                .filter(job -> afterId == null || UuidV7.compare(job.id(), afterId) < 0)
+                .sorted((left, right) -> UuidV7.compare(right.id(), left.id()))
                 .limit(limit)
                 .toList();
     }

@@ -65,6 +65,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
+import com.jaeychoi.omnime.domain.interpretation.job.RetryInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.SweepInterpretationJobs;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
@@ -225,6 +226,11 @@ public class DomainConfig {
     @Bean
     ListScheduleProposals listScheduleProposals(ScheduleProposalRepository proposals) {
         return new ListScheduleProposals(proposals);
+    }
+
+    @Bean
+    RetryInterpretationJob retryInterpretationJob(InterpretationJobRepository jobs, EnqueueInterpretation enqueue) {
+        return new RetryInterpretationJob(jobs, enqueue);
     }
 
     @Bean

@@ -1,16 +1,16 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
+import com.jaeychoi.omnime.support.common.CursorPage;
 
 import lombok.RequiredArgsConstructor;
 
@@ -36,40 +36,37 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ListInterpretationHistory {
 
-    /**
-     * 한 번에 돌려주는 최대 요청 수. 기록은 지우지 않고 쌓이기만 하므로 상한이 없으면 오래 쓴
-     * 사용자의 첫 조회가 테이블 전체를 읽는다. 페이지네이션은 이 화면이 실제로 그만큼 길어질 때
-     * 넣는다 — 지금 넣으면 쓰지 않는 커서 규약이 계약에 먼저 굳는다.
-     */
-    public static final int MAX_ENTRIES = 100;
+    /** 한 페이지의 크기. 무한 스크롤이라 총 개수는 세지 않는다. */
+    public static final int PAGE_SIZE = 10;
 
     private final InterpretationJobRepository jobs;
     private final ScheduleProposalRepository proposals;
 
-    public List<InterpretationHistoryEntry> list(UUID userId) {
-        List<String> direct = InterpretationSource.directValues();
-        // 두 규칙을 한 질의로 합치려면 포트가 "직접 입력이면 전부, 아니면 DONE만"이라는 도메인 규칙을
-        // 알아야 한다. 질의를 둘로 두면 규칙은 여기 남고 포트는 출처와 상태만 안다.
-        Stream<InterpretationJob> requested = jobs.findByUserIdAndInputSourceIn(userId, direct, MAX_ENTRIES).stream();
-        Stream<InterpretationJob> detected = jobs
-                .findByUserIdAndInputSourceNotInAndStatus(userId, direct, InterpretationJobStatus.DONE, MAX_ENTRIES)
-                .stream();
-        List<InterpretationJob> merged = Stream.concat(requested, detected)
-                .sorted(Comparator.comparing(InterpretationJob::createdAt).reversed())
-                .limit(MAX_ENTRIES)
-                .toList();
+    public CursorPage<InterpretationHistoryEntry> list(UUID userId, String cursor) {
+        UUID afterId = cursor == null
+                ? null
+                : InterpretationHistoryCursor.decode(cursor).lastId();
+        // 한 건 더 불러 다음 페이지가 있는지 본다. 총 개수를 세면 목록 질의와 별개의 조회가 하나 더 든다.
+        List<InterpretationJob> found = jobs.findHistoryPage(
+                userId, InterpretationSource.directValues(), InterpretationJobStatus.DONE, afterId, PAGE_SIZE + 1);
 
-        Map<UUID, List<ScheduleProposal>> byRequest = proposalsOf(userId, merged);
-        return merged.stream()
+        boolean hasNext = found.size() > PAGE_SIZE;
+        List<InterpretationJob> page = hasNext ? found.subList(0, PAGE_SIZE) : found;
+        Map<UUID, List<ScheduleProposal>> byRequest = proposalsOf(userId, page);
+        List<InterpretationHistoryEntry> entries = page.stream()
                 .map(job -> new InterpretationHistoryEntry(job, byRequest.getOrDefault(job.id(), List.of())))
                 .toList();
+        String nextCursor = hasNext && !page.isEmpty()
+                ? new InterpretationHistoryCursor(page.getLast().id()).encode()
+                : null;
+        return new CursorPage<>(entries, nextCursor, hasNext);
     }
 
-    /** 목록 전체분의 제안을 한 번에 읽는다. 요청마다 질의를 내면 기록 한 번이 N+1이다. */
+    /** 한 페이지분의 제안을 한 번에 읽는다. 요청마다 질의를 내면 기록 한 번이 N+1이다. */
     private Map<UUID, List<ScheduleProposal>> proposalsOf(UUID userId, List<InterpretationJob> requests) {
         List<UUID> firstProposalIds = requests.stream()
                 .map(InterpretationJob::interpretationId)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .toList();
         if (firstProposalIds.isEmpty()) {
             return Map.of();

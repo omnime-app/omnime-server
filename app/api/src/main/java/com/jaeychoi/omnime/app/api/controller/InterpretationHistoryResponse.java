@@ -31,21 +31,37 @@ public record InterpretationHistoryResponse(
         String inputSource,
         InterpretationJobStatus status,
         String inputText,
+        List<SourceAssetResponse> inputAssets,
+        boolean retryable,
         OffsetDateTime requestedAt,
         List<ScheduleProposalResponse> proposals) {
 
-    static InterpretationHistoryResponse from(InterpretationHistoryEntry entry, Map<UUID, List<Asset>> sourceAssets) {
+    static InterpretationHistoryResponse from(
+            InterpretationHistoryEntry entry, Map<UUID, List<Asset>> sourceAssets, List<Asset> inputAssets) {
         InterpretationJob request = entry.request();
         return new InterpretationHistoryResponse(
                 request.id(),
                 request.inputSource(),
                 request.status(),
                 request.inputText(),
+                SourceAssetResponse.from(inputAssets),
+                retryableOf(request),
                 request.createdAt().atOffset(ZoneOffset.UTC),
                 entry.proposals().stream()
                         .map(proposal -> ScheduleProposalResponse.from(
                                 proposal, sourceAssets.getOrDefault(proposal.id(), List.of())))
                         .toList());
+    }
+
+    /**
+     * 다시 보낼 수 있는 요청인지. 앱이 상태 규칙을 스스로 다시 세우면 서버가 규칙을 고칠 때마다
+     * 앱이 함께 나가야 한다.
+     *
+     * <p>{@code NO_SCHEDULE}은 다시 보내도 같은 답이라 여기 들지 않는다 — 그때 필요한 것은 재시도가
+     * 아니라 무엇을 고쳐야 하는지다.
+     */
+    private static boolean retryableOf(InterpretationJob request) {
+        return request.status() == InterpretationJobStatus.FAILED && request.sourceMessageId() == null;
     }
 
     /** 기록 전체분의 제안을 한 줄로 편다. 근거 자산을 한 번에 읽기 위한 것이다. */

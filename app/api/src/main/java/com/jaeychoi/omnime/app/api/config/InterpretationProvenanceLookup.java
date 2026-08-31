@@ -53,6 +53,21 @@ public class InterpretationProvenanceLookup {
     }
 
     /**
+     * 요청이 올린 사진. 제안이 아니라 <b>잡의 객체 키</b>에서 찾는다.
+     *
+     * <p>제안을 거쳐 찾으면 일정을 찾지 못한 요청에는 근거가 없다 — 사진을 올렸는데 AI가 아무것도
+     * 읽어 내지 못한 그 경우야말로 "내가 뭘 올렸더라"를 확인해야 하는 자리다.
+     *
+     * <p>지워진 자산은 결과에서 빠질 뿐 오류가 아니다.
+     */
+    public List<Asset> assetsOfObjectKeys(UUID userId, List<String> objectKeys) {
+        return objectKeys.stream()
+                .map(key -> assets.findByObjectKeyAndUserId(key, userId))
+                .flatMap(Optional::stream)
+                .toList();
+    }
+
+    /**
      * 인박스 목록용. 올라온 제안 전체의 자산을 <b>한 번에</b> 읽는다 — 제안마다 따로 물으면 사진 한
      * 장에서 나온 다섯 건이 질의 다섯 개가 된다.
      */

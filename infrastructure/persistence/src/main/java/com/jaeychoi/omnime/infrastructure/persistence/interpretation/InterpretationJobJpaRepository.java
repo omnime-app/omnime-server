@@ -69,13 +69,26 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
 
     List<InterpretationJobEntity> findByUserIdAndInterpretationIdIn(UUID userId, Collection<UUID> interpretationIds);
 
-    /** 기록: 사용자가 직접 넣은 요청. 결과와 무관하게 전부다. */
-    List<InterpretationJobEntity> findByUserIdAndInputSourceInOrderByCreatedAtDesc(
-            UUID userId, Collection<String> inputSources, Pageable page);
-
-    /** 기록: 메신저에서 자동으로 읽은 요청 중 일정을 찾은 것. 잡담은 여기서 걸린다. */
-    List<InterpretationJobEntity> findByUserIdAndInputSourceNotInAndStatusOrderByCreatedAtDesc(
-            UUID userId, Collection<String> inputSources, String status, Pageable page);
+    /**
+     * 기록 한 페이지. 직접 넣은 요청은 결과와 무관하게, 그 밖의 출처는 그 상태인 것만 나온다.
+     *
+     * <p>{@code :afterId}가 {@code null}이면 첫 페이지다. uuid 비교는 PostgreSQL에서 바이트 단위
+     * 무부호라 UUIDv7의 시간순과 같다.
+     */
+    @Query(
+            """
+            SELECT j FROM InterpretationJobEntity j
+             WHERE j.userId = :userId
+               AND (j.inputSource IN :directSources OR j.status = :statusForOthers)
+               AND (:afterId IS NULL OR j.id < :afterId)
+             ORDER BY j.id DESC
+            """)
+    List<InterpretationJobEntity> findHistoryPage(
+            @Param("userId") UUID userId,
+            @Param("directSources") Collection<String> directSources,
+            @Param("statusForOthers") String statusForOthers,
+            @Param("afterId") UUID afterId,
+            Pageable page);
 
     @Query(
             """
