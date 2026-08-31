@@ -16,6 +16,7 @@ public class CompleteAssetUpload {
         return new CompletedAssetUpload(
                 uploaded.id(),
                 uploaded.status(),
-                storage.readUrl(uploaded.objectKey(), uploaded.type().visibility()));
+                storage.presignedRead(uploaded.objectKey(), uploaded.type().visibility())
+                        .url());
     }
 }

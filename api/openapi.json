@@ -147,6 +147,45 @@
         "tags" : [ "Asset" ]
       }
     },
+    "/v1/assets/{id}/read-url" : {
+      "get" : {
+        "description" : "업로드한 자산을 내려받을 수 있는 서명 주소를 만료 시각과 함께 돌려준다. AI가 사진에서 만든 일정의 원본 보기가 이 주소로 그려진다.\n\n같은 자산을 다시 물으면 캐시된 창 안에서는 같은 주소가 나온다. 주소가 매번 달라지면 앱의 이미지 캐시가 매번 빗나가기 때문이다.",
+        "operationId" : "readUrl",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReadUrlResponse"
+                }
+              }
+            },
+            "description" : "발급 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReadUrlResponse"
+                }
+              }
+            },
+            "description" : "다른 사용자의 자산이거나 존재하지 않음"
+          }
+        },
+        "summary" : "읽기용 presigned URL 발급",
+        "tags" : [ "Asset" ]
+      }
+    },
     "/v1/auth/refresh" : {
       "post" : {
         "description" : "리프레시 토큰을 회전시켜 새 액세스·리프레시 토큰 쌍을 발급한다.",
@@ -2646,6 +2685,23 @@
         },
         "required" : [ "recurrence", "startAt", "title" ]
       },
+      "ReadUrlResponse" : {
+        "type" : "object",
+        "properties" : {
+          "assetId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "url" : {
+            "type" : "string",
+            "format" : "uri"
+          }
+        }
+      },
       "RecordConsentsRequest" : {
         "type" : "object",
         "properties" : {
@@ -2765,6 +2821,12 @@
           "proposedSchedule" : {
             "$ref" : "#/components/schemas/ProposedScheduleResponse"
           },
+          "sourceAssets" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SourceAssetResponse"
+            }
+          },
           "status" : {
             "type" : "string",
             "enum" : [ "PENDING", "ACCEPTED", "REJECTED" ]
@@ -2827,10 +2889,19 @@
           "source" : {
             "type" : "string"
           },
+          "sourceAssets" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SourceAssetResponse"
+            }
+          },
           "sourceChannelName" : {
             "type" : "string"
           },
           "sourceExternalMessageId" : {
+            "type" : "string"
+          },
+          "sourceMessage" : {
             "type" : "string"
           },
           "sourcePlatform" : {
@@ -2947,6 +3018,30 @@
           }
         },
         "required" : [ "signupToken", "timezone" ]
+      },
+      "SourceAssetResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "mimeType" : {
+            "type" : "string"
+          },
+          "sizeBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "UPLOADED" ]
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "IMAGE", "DOCUMENT" ]
+          }
+        }
       },
       "TokenResponse" : {
         "type" : "object",

@@ -7,4 +7,7 @@ storage:
   access-key: ${STORAGE_ACCESS_KEY:}
   secret-key: ${STORAGE_SECRET_KEY:}
   upload-url-ttl: ${STORAGE_UPLOAD_URL_TTL:10m}
-  read-url-ttl: ${STORAGE_READ_URL_TTL:1h}
+  # 읽기 주소는 앱 화면에 실려 다니므로 수명이 하루다. 캐시는 이 수명에서 아래 여유분을 뺀 만큼만
+  # 주소를 붙잡아 둔다(24h - 3h = 21h) — 캐시 창의 맨 끝에 받아 간 주소도 최소 3시간은 살아 있다.
+  read-url-ttl: ${STORAGE_READ_URL_TTL:24h}
+  read-url-cache-margin: ${STORAGE_READ_URL_CACHE_MARGIN:3h}

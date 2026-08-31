@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.interpretation.proposal;
 
+import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -19,6 +20,16 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * 제안이 여럿 나오면 값도 제각각이다 — 둘은 확실하고 셋은 흐릿할 수 있다. {@code originalMessage}는
  * 사용자가 판단할 때 원문을 되짚어 볼 수 있게 남긴다.
  *
+ * <p>{@code sourceAssetIds}는 이 제안이 <b>무엇을 보고</b> 만들어졌는지다. 원문({@code originalMessage})이
+ * 텍스트 쪽 근거라면 이쪽은 이미지 쪽 근거이고, 둘이 함께 있어야 "이 일정 어디서 나왔지"에 답할 수
+ * 있다. 앱이 한 번에 세 장까지 올릴 수 있으므로 목록이고, <b>순서는 사용자가 고른 순서</b>라 보존한다.
+ * 텍스트만으로 만든 제안에서는 비어 있다.
+ *
+ * <p>같은 입력에서 나온 제안들은 근거도 같지만 <b>묶음이 아니라 행마다</b> 붙인다. 묶음 id는 한 건짜리
+ * 해석에서 비어 있어(그리고 어느 테이블의 키도 아니어서) 링크를 걸 대상이 되지 못한다 — 묶음에 걸려면
+ * 부모 행을 새로 만들어야 하고, 그러면 한 건짜리 해석마다 실체 없는 부모가 하나씩 생긴다. 행마다
+ * 붙이면 한 건짜리와 여러 건짜리가 같은 모양이고, 조회는 언제나 조인 하나로 끝난다.
+ *
  * <p>{@code trace}는 이 제안을 만들어 낸 지시문·모델·모델의 답이다. 같은 입력이라도 지시문이나
  * 모델이 바뀌면 다르게 읽히므로, 잘못 읽힌 제안을 나중에 볼 때 무엇이 만든 것인지 알 수 있어야 한다.
  *
@@ -34,6 +45,7 @@ public record ScheduleProposal(
         double confidence,
         boolean truncated,
         String originalMessage,
+        List<UUID> sourceAssetIds,
         ScheduleDraft proposedSchedule,
         InterpretationTrace trace) {
 
@@ -42,6 +54,7 @@ public record ScheduleProposal(
             throw new NoScheduleFoundException();
         }
         trace = trace == null ? InterpretationTrace.unknown() : trace;
+        sourceAssetIds = sourceAssetIds == null ? List.of() : List.copyOf(sourceAssetIds);
     }
 
     public static ScheduleProposal pending(
@@ -51,6 +64,7 @@ public record ScheduleProposal(
             double confidence,
             boolean truncated,
             String originalMessage,
+            List<UUID> sourceAssetIds,
             ScheduleDraft draft,
             InterpretationTrace trace) {
         return new ScheduleProposal(
@@ -62,6 +76,7 @@ public record ScheduleProposal(
                 confidence,
                 truncated,
                 originalMessage,
+                sourceAssetIds,
                 draft,
                 trace);
     }
@@ -79,6 +94,16 @@ public record ScheduleProposal(
             throw new ScheduleProposalAlreadyResolvedException(id, status);
         }
         return new ScheduleProposal(
-                id, userId, groupId, type, resolution, confidence, truncated, originalMessage, proposedSchedule, trace);
+                id,
+                userId,
+                groupId,
+                type,
+                resolution,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                trace);
     }
 }

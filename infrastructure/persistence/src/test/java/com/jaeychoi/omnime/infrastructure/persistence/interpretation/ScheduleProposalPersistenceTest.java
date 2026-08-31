@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -23,6 +24,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
@@ -59,6 +61,9 @@ class ScheduleProposalPersistenceTest {
     private ScheduleProposalJpaRepository proposalJpaRepository;
 
     @Autowired
+    private InterpretationAssetJpaRepository sourceAssetJpaRepository;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -70,7 +75,7 @@ class ScheduleProposalPersistenceTest {
 
     @BeforeEach
     void setUp() {
-        proposals = new JpaScheduleProposalRepository(proposalJpaRepository);
+        proposals = new JpaScheduleProposalRepository(proposalJpaRepository, sourceAssetJpaRepository);
         transactions = new TransactionTemplate(transactionManager);
         userId = insertUser();
     }
@@ -116,7 +121,15 @@ class ScheduleProposalPersistenceTest {
         UUID groupId = UUID.randomUUID();
         ScheduleDraft draft = new ScheduleDraft("국어", START_AT, null, false, null, null, null, null, null);
         ScheduleProposal grouped = proposals.save(ScheduleProposal.pending(
-                userId, groupId, ProposalType.CREATE, 0.9, true, "시간표", draft, InterpretationTrace.unknown()));
+                userId,
+                groupId,
+                ProposalType.CREATE,
+                0.9,
+                true,
+                "시간표",
+                List.of(),
+                draft,
+                InterpretationTrace.unknown()));
         ScheduleProposal alone = proposals.save(pending(InterpretationTrace.unknown()));
 
         assertThat(proposals.findByIdAndUserId(grouped.id(), userId).orElseThrow())
@@ -134,7 +147,103 @@ class ScheduleProposalPersistenceTest {
     private ScheduleProposal pending(InterpretationTrace trace) {
         ScheduleDraft draft = new ScheduleDraft("스터디", START_AT, null, false, null, null, null, null, null);
         return ScheduleProposal.pending(
-                userId, null, ProposalType.CREATE, 0.6, false, "오늘부터 오후 4시 스터디 매주", draft, trace);
+                userId, null, ProposalType.CREATE, 0.6, false, "오늘부터 오후 4시 스터디 매주", List.of(), draft, trace);
+    }
+
+    /**
+     * 사진으로 만든 제안은 그 사진을 가리켜야 하고, 순서는 사용자가 고른 순서여야 한다. 링크 테이블에
+     * {@code position}을 둔 이유가 이것이라 실제 스키마에서 확인한다.
+     */
+    @Test
+    void roundTripsTheSourceAssetsInTheOrderTheUserPickedThem() {
+        UUID first = insertAsset();
+        UUID second = insertAsset();
+        UUID third = insertAsset();
+
+        ScheduleProposal saved = proposals.save(fromImages(List.of(third, first, second)));
+
+        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().sourceAssetIds())
+                .containsExactly(third, first, second);
+        assertThat(proposals.findByUserIdAndStatus(userId, ProposalStatus.PENDING))
+                .singleElement()
+                .satisfies(found -> assertThat(found.sourceAssetIds()).containsExactly(third, first, second));
+    }
+
+    /** 텍스트만으로 만든 제안에는 링크가 없다. 빈 목록이지 null이 아니다. */
+    @Test
+    void aTextOnlyProposalHasNoSourceAssets() {
+        ScheduleProposal saved = proposals.save(pending(InterpretationTrace.unknown()));
+
+        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().sourceAssetIds())
+                .isEmpty();
+    }
+
+    /**
+     * 상태를 뒤집는 저장이 링크를 잃지 않아야 한다. 수락한 뒤에 원본으로 돌아갈 수 없다면 링크를 둔
+     * 의미가 없다.
+     */
+    @Test
+    void keepsTheSourceAssetsWhenTheProposalIsAccepted() {
+        UUID assetId = insertAsset();
+        ScheduleProposal saved = proposals.save(fromImages(List.of(assetId)));
+
+        proposals.save(saved.accepted());
+
+        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().sourceAssetIds())
+                .containsExactly(assetId);
+    }
+
+    /**
+     * 자산이 지워지면 링크도 함께 사라진다(ON DELETE CASCADE). 제안 자체는 남아야 한다 — 사진이
+     * 없어졌다고 인박스의 항목이 통째로 증발하면 안 된다.
+     */
+    @Test
+    void dropsTheLinkButKeepsTheProposalWhenTheAssetIsDeleted() {
+        UUID assetId = insertAsset();
+        ScheduleProposal saved = proposals.save(fromImages(List.of(assetId)));
+
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery("DELETE FROM assets WHERE id = :id")
+                .setParameter("id", assetId)
+                .executeUpdate());
+
+        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow())
+                .satisfies(found -> assertThat(found.sourceAssetIds()).isEmpty());
+    }
+
+    /** 제안이 지워지면 링크도 함께 사라진다. 고아 링크가 남으면 자산을 지울 수 없게 된다. */
+    @Test
+    void dropsTheLinkWhenTheProposalIsDeleted() {
+        UUID assetId = insertAsset();
+        ScheduleProposal saved = proposals.save(fromImages(List.of(assetId)));
+
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery("DELETE FROM interpretations WHERE id = :id")
+                .setParameter("id", saved.id())
+                .executeUpdate());
+
+        assertThat(sourceAssetJpaRepository.findByInterpretationIdOrderByPosition(saved.id()))
+                .isEmpty();
+    }
+
+    private ScheduleProposal fromImages(List<UUID> assetIds) {
+        ScheduleDraft draft = new ScheduleDraft("국어", START_AT, null, false, null, null, null, null, null);
+        return ScheduleProposal.pending(
+                userId, null, ProposalType.CREATE, 0.9, false, null, assetIds, draft, InterpretationTrace.unknown());
+    }
+
+    private UUID insertAsset() {
+        UUID id = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery(
+                        """
+                        INSERT INTO assets (id, user_id, type, object_key, mime_type, size_bytes, status)
+                        VALUES (:id, :userId, 'IMAGE', :objectKey, 'image/jpeg', 1024, 'UPLOADED')""")
+                .setParameter("id", id)
+                .setParameter("userId", userId)
+                .setParameter("objectKey", userId + "/" + id + ".jpg")
+                .executeUpdate());
+        return id;
     }
 
     private UUID insertUser() {

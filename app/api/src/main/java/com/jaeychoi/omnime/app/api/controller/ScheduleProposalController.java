@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
@@ -14,12 +15,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleProposalApiSpec;
+import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 
 import lombok.RequiredArgsConstructor;
@@ -34,13 +38,20 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     private final AcceptScheduleProposal acceptScheduleProposal;
     private final RejectScheduleProposal rejectScheduleProposal;
     private final GetSchedule getSchedule;
+    private final InterpretationProvenanceLookup provenance;
 
     @Override
     @GetMapping
     public List<ScheduleProposalResponse> list(
             @AuthenticationPrincipal Jwt accessToken, @RequestParam(defaultValue = "PENDING") ProposalStatus status) {
-        return listScheduleProposals.list(userIdOf(accessToken), status).stream()
-                .map(ScheduleProposalResponse::from)
+        UUID userId = userIdOf(accessToken);
+        List<ScheduleProposal> found = listScheduleProposals.list(userId, status);
+        // 근거 자산은 목록 전체분을 한 번에 읽는다. 사진 한 장에서 나온 다섯 건이 질의 다섯 개가
+        // 되지 않게 하려는 것이다.
+        Map<UUID, List<Asset>> sourceAssets = provenance.assetsByProposal(userId, found);
+        return found.stream()
+                .map(proposal ->
+                        ScheduleProposalResponse.from(proposal, sourceAssets.getOrDefault(proposal.id(), List.of())))
                 .toList();
     }
 
@@ -52,7 +63,11 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
             @RequestBody(required = false) AcceptScheduleProposalRequest request) {
         UUID userId = userIdOf(accessToken);
         UUID scheduleId = acceptScheduleProposal.accept(userId, id, request == null ? null : request.categoryId());
-        return ScheduleResponse.from(getSchedule.byIdForUser(userId, scheduleId));
+        // 수락 응답은 확정된 일정이고, 그 일정도 자기가 무엇에서 나왔는지를 함께 든다 — 수락 직후
+        // 화면에서 원본 사진을 그대로 보여 줄 수 있어야 한다.
+        return ScheduleResponse.from(
+                getSchedule.byIdForUser(userId, scheduleId),
+                provenance.ofInterpretation(userId, id).orElse(null));
     }
 
     @Override

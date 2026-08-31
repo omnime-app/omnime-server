@@ -1,11 +1,13 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
@@ -20,6 +22,10 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
  *
  * <p>{@code truncated}는 입력에 서버 상한보다 많은 일정이 있었다는 뜻이다. 이 값을 내려보내지 않으면
  * 초과분이 조용히 사라지고, 그건 한 건만 뽑던 시절의 버그를 상한만 옮겨 되풀이하는 것이다.
+ *
+ * <p>{@code originalMessage}와 {@code sourceAssets}가 함께 "무엇을 보고 만든 제안인지"를 이룬다 — 앞은
+ * 텍스트 근거, 뒤는 이미지 근거다. 텍스트만으로 만든 제안에서는 {@code sourceAssets}가 <b>빈 배열</b>이다
+ * (null이 아니다). {@code sourceAssets}에 읽기 주소가 없는 이유는 {@link SourceAssetResponse}에 적어 뒀다.
  */
 public record ScheduleProposalResponse(
         UUID id,
@@ -29,9 +35,10 @@ public record ScheduleProposalResponse(
         double confidence,
         boolean truncated,
         String originalMessage,
+        List<SourceAssetResponse> sourceAssets,
         ProposedScheduleResponse proposedSchedule) {
 
-    static ScheduleProposalResponse from(ScheduleProposal proposal) {
+    static ScheduleProposalResponse from(ScheduleProposal proposal, List<Asset> sourceAssets) {
         return new ScheduleProposalResponse(
                 proposal.id(),
                 proposal.groupId(),
@@ -40,6 +47,7 @@ public record ScheduleProposalResponse(
                 proposal.confidence(),
                 proposal.truncated(),
                 proposal.originalMessage(),
+                SourceAssetResponse.from(sourceAssets),
                 ProposedScheduleResponse.from(proposal.proposedSchedule()));
     }
 

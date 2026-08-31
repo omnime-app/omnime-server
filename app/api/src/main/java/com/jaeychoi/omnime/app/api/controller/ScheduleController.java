@@ -23,6 +23,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup.Provenance;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleApiSpec;
 import com.jaeychoi.omnime.domain.schedule.model.CursorPage;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
@@ -53,13 +55,15 @@ public class ScheduleController implements ScheduleApiSpec {
     private final SearchSchedules searchSchedules;
     private final UpdateSchedule updateSchedule;
     private final DeleteSchedule deleteSchedule;
+    private final InterpretationProvenanceLookup provenance;
 
     @Override
     @PostMapping
     public ResponseEntity<ScheduleResponse> create(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CreateScheduleRequest request) {
-        Schedule schedule = createSchedule.create(userIdOf(accessToken), request.toNewSchedule());
-        return ResponseEntity.status(HttpStatus.CREATED).body(ScheduleResponse.from(schedule));
+        UUID userId = userIdOf(accessToken);
+        Schedule schedule = createSchedule.create(userId, request.toNewSchedule());
+        return ResponseEntity.status(HttpStatus.CREATED).body(responseFor(userId, schedule));
     }
 
     @Override
@@ -100,7 +104,8 @@ public class ScheduleController implements ScheduleApiSpec {
     @Override
     @GetMapping("/{id}")
     public ScheduleResponse detail(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        return ScheduleResponse.from(getSchedule.byIdForUser(userIdOf(accessToken), id));
+        UUID userId = userIdOf(accessToken);
+        return responseFor(userId, getSchedule.byIdForUser(userId, id));
     }
 
     @Override
@@ -109,8 +114,9 @@ public class ScheduleController implements ScheduleApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @PathVariable UUID id,
             @Valid @RequestBody UpdateScheduleRequest request) {
-        Schedule schedule = updateSchedule.update(userIdOf(accessToken), id, request.toScheduleUpdate());
-        return ScheduleResponse.from(schedule);
+        UUID userId = userIdOf(accessToken);
+        Schedule schedule = updateSchedule.update(userId, id, request.toScheduleUpdate());
+        return responseFor(userId, schedule);
     }
 
     @Override
@@ -118,6 +124,18 @@ public class ScheduleController implements ScheduleApiSpec {
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         deleteSchedule.delete(userIdOf(accessToken), id);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 확정 일정 하나를 근거와 함께 그린다. 손으로 만든 일정에는 해석이 없어 근거가 비어 있다.
+     *
+     * <p>근거를 <b>목록</b>에는 싣지 않는다({@link ScheduleSummaryResponse}). 캘린더 한 화면이 수십
+     * 건이고, 그 전부에 대해 해석과 자산을 읽는 것은 아무도 열어 보지 않을 값을 위한 비용이다.
+     */
+    private ScheduleResponse responseFor(UUID userId, Schedule schedule) {
+        return ScheduleResponse.from(
+                schedule,
+                provenance.ofInterpretation(userId, schedule.interpretationId()).orElse(null));
     }
 
     /**
@@ -217,9 +235,18 @@ public class ScheduleController implements ScheduleApiSpec {
             String status,
             List<Integer> reminderMinutesBeforeList,
             ScheduleRecurrence recurrence,
-            OffsetDateTime recurrenceEndAt) {
+            OffsetDateTime recurrenceEndAt,
+            String sourceMessage,
+            List<SourceAssetResponse> sourceAssets) {
 
-        static ScheduleResponse from(Schedule schedule) {
+        /**
+         * {@code sourceMessage}와 {@code sourceAssets}는 이 일정을 만들어 낸 입력이다 — 앱의 "원본 보기"가
+         * 그것으로 그려진다. AI가 만들지 않은 일정에서는 앞이 비어 있고 뒤는 빈 배열이다.
+         *
+         * <p>{@code sourcePlatform} 계열이 <b>어디서 왔는지</b>라면 이 둘은 <b>무엇을 보고 만들었는지</b>다.
+         * 메신저에서 온 일정은 둘 다 있고, 앱에서 사진을 올린 일정은 뒤만 있다.
+         */
+        static ScheduleResponse from(Schedule schedule, Provenance provenance) {
             return new ScheduleResponse(
                     schedule.id(),
                     schedule.title(),
@@ -239,7 +266,9 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.status().name(),
                     schedule.reminderMinutesBeforeList(),
                     schedule.recurrence(),
-                    schedule.recurrenceEndAt());
+                    schedule.recurrenceEndAt(),
+                    provenance == null ? null : provenance.originalMessage(),
+                    provenance == null ? List.of() : SourceAssetResponse.from(provenance.assets()));
         }
     }
 

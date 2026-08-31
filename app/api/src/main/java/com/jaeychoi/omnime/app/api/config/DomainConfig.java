@@ -9,10 +9,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
+import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
 import com.jaeychoi.omnime.domain.asset.AssetStorage;
-import com.jaeychoi.omnime.domain.asset.AssetVisibility;
 import com.jaeychoi.omnime.domain.asset.CompleteAssetUpload;
+import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
@@ -53,6 +55,7 @@ import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
@@ -163,14 +166,35 @@ public class DomainConfig {
      * {@code domain:interpretation}과 {@code domain:asset}을 엮는 유일한 지점.
      *
      * <p>잡은 만료되는 주소가 아니라 객체 키를 들고 있고, 읽기 주소는 해석 직전인 여기서 발급된다.
-     * 가시성을 {@code PRIVATE}으로 고정하는 이유는 해석에 들어오는 것이 사용자가 올린 자산뿐이기
-     * 때문이다 — {@code AssetType}이 전부 비공개 버킷으로 보낸다.
+     *
+     * <p><b>객체 키로 자산 행을 찾아 소유자를 확인한다.</b> 예전에는 키를 그대로 서명해 넘겨서, 남의
+     * 객체 키를 요청 본문에 적어 보내면 그 사진이 해석되고 내용이 제안으로 되돌아왔다. 자산 행을
+     * 거치면 소유 확인이 공짜로 따라오고, 덤으로 그 자산의 id를 알게 되어 만들어진 제안에 근거로
+     * 붙일 수 있다 — 키만으로는 무엇을 보고 만든 제안인지 남길 방법이 없었다.
+     *
+     * <p>가시성은 자산 타입이 정한다. 클라이언트가 고르지 않는다.
      */
     @Bean
-    InterpretationImageResolver interpretationImageResolver(AssetStorage assetStorage) {
-        return objectKeys -> objectKeys.stream()
-                .map(objectKey -> assetStorage.readUrl(objectKey, AssetVisibility.PRIVATE))
+    InterpretationImageResolver interpretationImageResolver(AssetRepository assets, AssetStorage assetStorage) {
+        return (userId, objectKeys) -> objectKeys.stream()
+                .map(objectKey -> assets.findByObjectKeyAndUserId(objectKey, userId)
+                        .orElseThrow(AssetNotFoundException::byObjectKey))
+                .map(asset -> new InterpretationImage(
+                        asset.id(),
+                        assetStorage
+                                .presignedRead(asset.objectKey(), asset.type().visibility())
+                                .url()))
                 .toList();
+    }
+
+    /**
+     * {@code domain:interpretation}과 {@code domain:asset}을 엮는 또 하나의 지점 — 이쪽은 읽는 방향이다.
+     * 제안은 자산 id만 들고 있고, 보여 줄 메타데이터는 자산 쪽에 있다.
+     */
+    @Bean
+    InterpretationProvenanceLookup interpretationProvenanceLookup(
+            ScheduleProposalRepository proposals, AssetRepository assets) {
+        return new InterpretationProvenanceLookup(proposals, assets);
     }
 
     @Bean
@@ -474,6 +498,12 @@ public class DomainConfig {
     @Bean
     CompleteAssetUpload completeAssetUpload(AssetRepository assets, AssetStorage assetStorage) {
         return new CompleteAssetUpload(assets, assetStorage);
+    }
+
+    @Bean
+    GetAssetReadUrl getAssetReadUrl(
+            AssetRepository assets, AssetStorage assetStorage, AssetReadUrlCache assetReadUrls) {
+        return new GetAssetReadUrl(assets, assetStorage, assetReadUrls);
     }
 
     @Bean

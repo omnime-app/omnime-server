@@ -11,6 +11,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
@@ -30,6 +31,16 @@ public class RedisConfiguration {
     RefreshTokenStore refreshTokenStore(
             StringRedisTemplate redisTemplate, @Value("${security.jwt.refresh-token-ttl}") Duration ttl) {
         return new RedisRefreshTokenStore(redisTemplate, ttl, Clock.systemUTC());
+    }
+
+    /**
+     * 캐시 수명은 주소의 남은 수명에서 이 여유분을 뺀 값이다 — 어댑터가 뺀다. 수명을 두 값으로 받으면
+     * 거꾸로 적을 수 있고, 캐시가 주소보다 오래 살면 거의 죽은 주소를 나눠 주게 된다.
+     */
+    @Bean
+    AssetReadUrlCache assetReadUrlCache(
+            StringRedisTemplate redisTemplate, @Value("${storage.read-url-cache-margin}") Duration margin) {
+        return new RedisAssetReadUrlCache(redisTemplate, margin, Clock.systemUTC());
     }
 
     @Bean

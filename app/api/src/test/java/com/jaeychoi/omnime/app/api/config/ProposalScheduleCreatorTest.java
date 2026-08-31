@@ -85,6 +85,7 @@ class ProposalScheduleCreatorTest {
                         0.92,
                         false,
                         "매주 화요일 회의",
+                        List.of(),
                         draft,
                         InterpretationTrace.unknown())
                 .accepted();

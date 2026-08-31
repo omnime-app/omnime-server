@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.interpretation.proposal;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,6 @@ class ScheduleProposalTest {
 
     private static ScheduleProposal pendingWith(String title, OffsetDateTime startAt) {
         ScheduleDraft draft = new ScheduleDraft(title, startAt, null, false, null, null, null, null, null);
-        return ScheduleProposal.pending(USER_ID, null, ProposalType.CREATE, 0.9, false, "원문", draft, TRACE);
+        return ScheduleProposal.pending(USER_ID, null, ProposalType.CREATE, 0.9, false, "원문", List.of(), draft, TRACE);
     }
 }

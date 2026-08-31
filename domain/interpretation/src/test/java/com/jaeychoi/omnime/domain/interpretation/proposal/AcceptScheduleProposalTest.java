@@ -148,6 +148,7 @@ class AcceptScheduleProposalTest {
                 0.92,
                 false,
                 "내일 3시에 강남에서 미팅",
+                List.of(),
                 draft,
                 InterpretationTrace.unknown());
     }

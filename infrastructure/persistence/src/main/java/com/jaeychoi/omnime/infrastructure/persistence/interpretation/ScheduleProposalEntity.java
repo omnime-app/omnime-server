@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -24,7 +25,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
  * 기록으로 좁힐 수 있다. 기록을 남기기 전에 저장된 행에는 없어서 전부 nullable이다.
  *
  * <p>{@code request}는 여전히 쓰지 않는다. 지시문 원문은 제안마다 거의 같고, 다른 부분(기준 시각)은
- * {@code prompt_version}과 {@code created_at}으로 되살릴 수 있다.
+ * {@code prompt_version}과 {@code created_at}으로 되살릴 수 있다. 이 제안이 무엇을 보고 만들어졌는지는
+ * {@code request}가 아니라 {@code interpretation_assets} 링크가 든다 — 자산은 실재하는 행이라 FK로
+ * 지켜야 하고, jsonb에 담으면 자산이 지워진 뒤에도 죽은 id가 남는다.
  */
 @Entity
 @Table(name = "interpretations")
@@ -129,7 +132,12 @@ class ScheduleProposalEntity {
         return new ScheduleProposalEntity(proposal);
     }
 
-    ScheduleProposal toDomain() {
+    UUID id() {
+        return id;
+    }
+
+    /** {@code sourceAssetIds}는 링크 테이블에서 따로 읽어 넣는다. 순서는 {@code position}이 정한다. */
+    ScheduleProposal toDomain(List<UUID> sourceAssetIds) {
         return new ScheduleProposal(
                 id,
                 userId,
@@ -139,6 +147,7 @@ class ScheduleProposalEntity {
                 confidence,
                 truncated,
                 originalMessage,
+                sourceAssetIds,
                 new ScheduleDraft(
                         proposedTitle,
                         proposedStartAt,

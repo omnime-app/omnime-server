@@ -11,8 +11,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalReposi
 class InterpretationPersistenceConfiguration {
 
     @Bean
-    ScheduleProposalRepository scheduleProposalRepository(ScheduleProposalJpaRepository proposals) {
-        return new JpaScheduleProposalRepository(proposals);
+    ScheduleProposalRepository scheduleProposalRepository(
+            ScheduleProposalJpaRepository proposals, InterpretationAssetJpaRepository sourceAssets) {
+        return new JpaScheduleProposalRepository(proposals, sourceAssets);
     }
 
     @Bean
