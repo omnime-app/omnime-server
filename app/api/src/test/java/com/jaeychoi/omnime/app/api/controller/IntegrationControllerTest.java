@@ -546,6 +546,11 @@ class IntegrationControllerTest {
         }
 
         @Override
+        public Optional<IntegrationConnection> findById(UUID id) {
+            return Optional.ofNullable(saved.get(id));
+        }
+
+        @Override
         public Optional<IntegrationConnection> findByUserIdAndProviderKeyAndExternalAccountId(
                 UUID userId, String providerKey, String externalAccountId) {
             return saved.values().stream()

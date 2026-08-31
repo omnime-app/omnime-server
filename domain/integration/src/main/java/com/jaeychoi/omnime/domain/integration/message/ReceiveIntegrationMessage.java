@@ -30,22 +30,29 @@ import lombok.extern.slf4j.Slf4j;
  *   <li>연동 식별 — 이벤트가 가리키는 외부 계정으로 연결을 찾는다
  *   <li><b>고른 방인지 확인</b> — 아니면 조용히 버린다
  *   <li>중복 제거
- *   <li>본문 확보 후 저장 — 본문을 얻지 못한 메시지는 그 하나만 버린다({@link
- *       InboundMessageUnavailableException})
+ *   <li>본문 확보 — 본문을 얻지 못한 메시지는 그 하나만 버린다({@link InboundMessageUnavailableException})
+ *   <li><b>관문</b> — 완전히 무관한 잡담은 저장하지 않는다
+ *   <li>저장 후 선별 대기열에 싣기
  * </ol>
  *
  * <p>3번이 이 유스케이스의 핵심이다. 설치 단위로 구독하는 제공자는 사용자가 고르지 않은 대화의
  * 메시지까지 보내 온다. 그 필터를 제공자 어댑터에 맡기면 제공자를 하나 더 붙일 때마다 같은 규칙을
  * 다시 구현해야 하고, 한 곳에서만 빠져도 사용자가 고르지 않은 대화가 저장된다.
  *
- * <p><b>응답 안에서 하는 일은 저장하고 해석 잡 하나를 남기는 것까지다.</b> 예전에는 여기서 끝까지
- * 처리했다 — 큐도 재시도도 없어서, 먼저 200을 주고 뒤에서 처리하면 그 뒤의 실패가 조용한 유실이 됐기
- * 때문이다. 이제는 해석이 {@code interpretation_jobs}에 남고 그 {@code status}가 진실이므로, 워커가
- * 죽어도 복구 스윕이 되찾는다. 그래서 여기서 AI를 부르지 않고 넘긴다 — Slack처럼 3초 안에 답해야
- * 하는 제공자를 AI 응답 시간에 매달아 둘 이유가 없어졌다.
+ * <p><b>응답 안에서 하는 일은 관문을 지나 저장하고 선별 대기열에 싣는 것까지다.</b> AI는 여기서 부르지
+ * 않는다 — Slack처럼 3초 안에 답해야 하는 제공자를 AI 응답 시간에 매달아 둘 이유가 없다. 해석이
+ * {@code interpretation_jobs}에 남고 그 {@code status}가 진실이므로 워커가 죽어도 스윕이 되찾는다.
+ *
+ * <p><b>관문이 저장 앞에 서는 이유는 저장하지 않기 위해서다.</b> 남긴 뒤 지우면 그 순간 이미 디스크에
+ * 쓴 것이다. 다만 관문이 보는 것은 "완전히 무관한가"까지이고, "정말 일정 얘기인가"는 선별 워커가
+ * 판정한다 — 남길지를 해석 기준으로 정하면 애매한 메시지가 저장도 되기 전에 사라진다.
+ *
+ * <p>임베딩은 여기서 뜬다. 판정은 워커가 하지만 벡터는 메시지의 성질이라 메시지와 함께 저장돼야,
+ * 워커가 일을 받았을 때 필요한 것이 이미 DB에 있고 큐가 사라져도 복구된다.
  *
  * <p>재전송은 여전히 {@code (connection_id, external_message_id)} 유니크가 막고, 같은 메시지로 잡이
- * 두 번 생기는 것은 {@code interpretation_jobs.source_message_id} 유니크가 막는다.
+ * 두 번 생기는 것은 {@code interpretation_jobs.source_message_id} 유니크가 막는다. 걸러 낸 메시지의
+ * 행을 지우지 않는 것도 이 때문이다 — 지우면 재전송이 같은 잡담을 다시 임베딩한다.
  */
 @Slf4j
 public class ReceiveIntegrationMessage {
@@ -55,7 +62,8 @@ public class ReceiveIntegrationMessage {
     private final IntegrationRoomRepository rooms;
     private final ReceivedMessageRepository receivedMessages;
     private final RefreshIntegrationConnection refresh;
-    private final MessageInterpretationGateway interpretation;
+    private final MessageRelevanceGateway relevance;
+    private final MessageScreeningGateway screening;
     private final Clock clock;
 
     public ReceiveIntegrationMessage(
@@ -64,7 +72,8 @@ public class ReceiveIntegrationMessage {
             IntegrationRoomRepository rooms,
             ReceivedMessageRepository receivedMessages,
             RefreshIntegrationConnection refresh,
-            MessageInterpretationGateway interpretation,
+            MessageRelevanceGateway relevance,
+            MessageScreeningGateway screening,
             Clock clock) {
         Map<String, InboundEventGateway> byProviderKey = new LinkedHashMap<>();
         gateways.forEach(gateway -> byProviderKey.put(gateway.providerKey(), gateway));
@@ -73,7 +82,8 @@ public class ReceiveIntegrationMessage {
         this.rooms = rooms;
         this.receivedMessages = receivedMessages;
         this.refresh = refresh;
-        this.interpretation = interpretation;
+        this.relevance = relevance;
+        this.screening = screening;
         this.clock = clock;
     }
 
@@ -89,6 +99,7 @@ public class ReceiveIntegrationMessage {
 
     private InboundEventOutcome store(InboundEventGateway gateway, RawInboundEvent event) {
         int stored = 0;
+        int discarded = 0;
         int ignored = 0;
         for (InboundMessageRef ref : gateway.parse(event)) {
             List<IntegrationConnection> targets =
@@ -97,22 +108,22 @@ public class ReceiveIntegrationMessage {
                 ignored++;
             }
             for (IntegrationConnection connection : targets) {
-                if (storeFor(gateway, connection, ref)) {
-                    stored++;
-                } else {
-                    ignored++;
+                switch (storeFor(gateway, connection, ref)) {
+                    case STORED -> stored++;
+                    case DISCARDED -> discarded++;
+                    case IGNORED -> ignored++;
                 }
             }
         }
-        return InboundEventOutcome.received(stored, ignored);
+        return InboundEventOutcome.received(stored, discarded, ignored);
     }
 
-    private boolean storeFor(InboundEventGateway gateway, IntegrationConnection connection, InboundMessageRef ref) {
+    private StoreResult storeFor(InboundEventGateway gateway, IntegrationConnection connection, InboundMessageRef ref) {
         if (!isChosen(connection.id(), ref.externalRoomId())) {
-            return false;
+            return StoreResult.IGNORED;
         }
         if (receivedMessages.existsByConnectionIdAndExternalMessageId(connection.id(), ref.externalMessageId())) {
-            return false;
+            return StoreResult.IGNORED;
         }
 
         IntegrationConnection fresh;
@@ -122,7 +133,7 @@ public class ReceiveIntegrationMessage {
         } catch (IntegrationNeedsReconsentException needsReconsent) {
             // 사용자가 다시 연결하기 전에는 본문을 가져올 방법이 없다. 연동은 이미 재동의 상태로
             // 내려가 앱이 안내하고 있으므로, 여기서 요청을 실패시켜 제공자에게 재전송을 시키지 않는다.
-            return false;
+            return StoreResult.IGNORED;
         }
 
         InboundMessage message;
@@ -131,27 +142,39 @@ public class ReceiveIntegrationMessage {
         } catch (InboundMessageUnavailableException unavailable) {
             // 본문을 부르는 제공자에게서만 온다. 이 메시지 하나를 포기하고 이벤트는 정상으로 끝낸다 —
             // 요청을 실패시키면 제공자가 전달 실패로 세고, Webex는 그것이 쌓이면 웹훅을 아예 꺼 버린다.
-            return false;
+            return StoreResult.IGNORED;
         }
+
+        // 관문이 저장 <b>앞</b>에 선다. 남기지 않기로 한 것을 일단 남긴 뒤 지우면 그 순간 이미
+        // 디스크에 쓴 것이고, 그때부터는 "저장하지 않는다"가 정확한 말이 아니게 된다.
+        InboundMessageScreening screened = relevance.screen(message.text());
+        if (!screened.worthKeeping()) {
+            return StoreResult.DISCARDED;
+        }
+
         Optional<ReceivedMessage> stored =
-                receivedMessages.saveIfAbsent(ReceivedMessage.receive(fresh.id(), message, clock.instant()));
-        stored.ifPresent(saved -> handOffForInterpretation(fresh, saved));
-        return stored.isPresent();
+                receivedMessages.saveIfAbsent(ReceivedMessage.receive(fresh.id(), message, screened, clock.instant()));
+        stored.ifPresent(this::handOffForScreening);
+        return stored.isPresent() ? StoreResult.STORED : StoreResult.IGNORED;
+    }
+
+    /** 한 메시지를 두고 이 경로가 낼 수 있는 결말. 세는 자리가 셋을 구분해야 로그가 답을 준다. */
+    private enum StoreResult {
+        STORED,
+        DISCARDED,
+        IGNORED
     }
 
     /**
-     * 잡을 남기지 못해도 메시지는 이미 저장돼 있다. 여기서 요청을 실패시키면 제공자가 전달 실패로
-     * 세고, Webex는 그것이 쌓이면 웹훅을 아예 꺼 버린다 — 사용자가 고른 모든 방이 함께 조용해지는
-     * 것보다 메시지 하나가 해석되지 않는 편이 낫다. 사유는 남긴다.
+     * 싣지 못해도 메시지는 이미 저장돼 있고 {@code PENDING}으로 남는다. 복구 스윕이 되찾으므로 여기서
+     * 요청을 실패시키지 않는다 — 실패시키면 제공자가 전달 실패로 세고, Webex는 그것이 쌓이면 웹훅을
+     * 아예 꺼 버린다. 사용자가 고른 모든 방이 함께 조용해지는 것보다 한 건이 늦는 편이 낫다.
      */
-    private void handOffForInterpretation(IntegrationConnection connection, ReceivedMessage message) {
+    private void handOffForScreening(ReceivedMessage message) {
         try {
-            interpretation.enqueue(connection.userId(), connection.providerKey(), message);
+            screening.submit(message.id());
         } catch (RuntimeException notQueued) {
-            log.warn(
-                    "{} message was stored but not queued for interpretation: {}",
-                    connection.providerKey(),
-                    notQueued.toString());
+            log.warn("message was stored but not queued for screening: {}", notQueued.toString());
         }
     }
 

@@ -13,6 +13,12 @@ public interface IntegrationConnectionRepository {
     Optional<IntegrationConnection> findByIdAndUserId(UUID id, UUID userId);
 
     /**
+     * 사용자를 모르는 채 연결 하나를 찾는다. 로그인 토큰이 없는 경로 — 수신과 선별 워커 — 만 쓴다.
+     * 사용자가 부르는 경로는 반드시 {@link #findByIdAndUserId}를 써서 남의 연결에 닿지 못하게 한다.
+     */
+    Optional<IntegrationConnection> findById(UUID id);
+
+    /**
      * 같은 계정을 다시 연동했는지 본다. {@code providerKey}만으로 찾으면 Slack에서 두 번째 워크스페이스가
      * 첫 번째를 덮어쓴다 — 토큰이 워크스페이스마다 따로이므로 다른 계정은 다른 연동이다.
      */
