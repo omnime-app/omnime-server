@@ -79,7 +79,10 @@ class RetryInterpretationJobTest {
 
         InterpretationJob retried = retry.retry(USER_ID, original.id(), "다음 주 금요일 7시야");
 
-        assertThat(retried.inputText()).contains("회식하자").contains("다음 주 금요일 7시야");
+        assertThat(retried.inputText())
+                .contains("회식하자")
+                .contains("다음 주 금요일 7시야")
+                .contains("USER CORRECTION:");
     }
 
     /** 사진만 올린 요청에는 덧붙일 원문이 없다. 설명만으로도 다시 읽게 해야 한다. */
@@ -89,7 +92,7 @@ class RetryInterpretationJobTest {
 
         InterpretationJob retried = retry.retry(USER_ID, original.id(), "9월 시간표야");
 
-        assertThat(retried.inputText()).isEqualTo("9월 시간표야");
+        assertThat(retried.inputText()).isEqualTo("USER CORRECTION: 9월 시간표야");
         assertThat(retried.inputObjectKeys()).containsExactly("uploads/a.jpg");
     }
 

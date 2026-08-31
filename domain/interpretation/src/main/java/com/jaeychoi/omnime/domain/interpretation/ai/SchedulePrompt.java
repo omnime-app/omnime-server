@@ -39,7 +39,7 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents) {
      * <p>이번에는 앞 버전과 같은 날에 고쳐서 날짜만으로는 갈리지 않는다. 그럴 때는 이름 쪽을 옮긴다 —
      * 저장된 제안이 어느 본문에서 나왔는지가 갈리지 않으면 이 값이 있을 이유가 없다.
      */
-    static final String VERSION = "schedule-calendar-items-2026-08-31";
+    static final String VERSION = "schedule-user-correction-2026-08-31";
 
     /** {@code 2026-08-31T06:45+09:00 Mon}. 요일까지 주면 "다음 주 화요일"을 세는 기준이 분명해진다. */
     private static final DateTimeFormatter REFERENCE_INSTANT =
@@ -75,7 +75,9 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents) {
                 At most %d events; set "truncated":true if the input has more.
                 A date with no clock time -> allDay true and startAt at 00:00 that day.
                 Never guess a date. Drop an event whose start you cannot resolve.
+                A line starting with "%s" is the user correcting an earlier misreading.
+                It outranks your own reading of the rest: follow it even when the rest suggests otherwise.
                 No event at all -> {"events":[]}."""
-                .formatted(REFERENCE_INSTANT.format(now), now.getZone().getId(), maxEvents);
+                .formatted(REFERENCE_INSTANT.format(now), now.getZone().getId(), maxEvents, UserCorrection.MARKER);
     }
 }
