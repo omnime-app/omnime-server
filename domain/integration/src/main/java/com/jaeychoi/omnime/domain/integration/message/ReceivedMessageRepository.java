@@ -18,4 +18,7 @@ public interface ReceivedMessageRepository {
      * 유니크 제약이 한다.
      */
     Optional<ReceivedMessage> saveIfAbsent(ReceivedMessage message);
+
+    /** 받아 둔 메시지 하나. 확정된 일정이 어느 대화의 어느 메시지에서 나왔는지 되짚을 때 쓴다. */
+    Optional<ReceivedMessage> findById(UUID id);
 }

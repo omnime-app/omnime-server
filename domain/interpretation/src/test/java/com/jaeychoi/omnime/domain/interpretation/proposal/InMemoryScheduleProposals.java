@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.proposal;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,6 +27,26 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
     public Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId) {
         return Optional.ofNullable(stored.get(id))
                 .filter(proposal -> proposal.userId().equals(userId));
+    }
+
+    /** 실제 어댑터처럼 묶음으로 넓힌다. 묶음이 없는 제안은 자기 자신만 돌아온다. */
+    @Override
+    public List<ScheduleProposal> findGroupMembers(UUID userId, Collection<UUID> ids) {
+        List<ScheduleProposal> seeds = ids.stream()
+                .map(stored::get)
+                .filter(proposal -> proposal != null && proposal.userId().equals(userId))
+                .toList();
+        List<UUID> groupIds = seeds.stream()
+                .map(ScheduleProposal::groupId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<UUID, ScheduleProposal> unique = new LinkedHashMap<>();
+        seeds.forEach(proposal -> unique.put(proposal.id(), proposal));
+        stored.values().stream()
+                .filter(proposal -> proposal.userId().equals(userId) && groupIds.contains(proposal.groupId()))
+                .forEach(proposal -> unique.put(proposal.id(), proposal));
+        return List.copyOf(unique.values());
     }
 
     @Override

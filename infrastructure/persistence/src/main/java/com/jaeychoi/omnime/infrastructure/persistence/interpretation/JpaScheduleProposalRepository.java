@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,6 +48,35 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         Map<UUID, List<UUID>> assetIds =
                 assetIdsOf(found.stream().map(ScheduleProposalEntity::id).toList());
         return found.stream()
+                .map(entity -> entity.toDomain(assetIds.getOrDefault(entity.id(), List.of())))
+                .toList();
+    }
+
+    /**
+     * 주어진 제안을 먼저 읽고, 묶음이 있는 것만 묶음으로 넓혀 한 번 더 읽는다. 질의 둘로 끝나므로
+     * 요청이 백 건이어도 왕복은 늘지 않는다.
+     *
+     * <p>넓힌 결과에는 처음 준 제안도 들어 있다. 같은 제안이 두 질의에 모두 걸릴 수 있어 id로
+     * 합치고, 순서는 먼저 읽은 쪽을 따른다.
+     */
+    @Override
+    public List<ScheduleProposal> findGroupMembers(UUID userId, Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        List<ScheduleProposalEntity> seeds = proposals.findByUserIdAndIdIn(userId, ids);
+        List<UUID> groupIds = seeds.stream()
+                .map(ScheduleProposalEntity::groupId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<UUID, ScheduleProposalEntity> unique = new LinkedHashMap<>();
+        seeds.forEach(entity -> unique.put(entity.id(), entity));
+        if (!groupIds.isEmpty()) {
+            proposals.findByUserIdAndGroupIdIn(userId, groupIds).forEach(entity -> unique.put(entity.id(), entity));
+        }
+        Map<UUID, List<UUID>> assetIds = assetIdsOf(List.copyOf(unique.keySet()));
+        return unique.values().stream()
                 .map(entity -> entity.toDomain(assetIds.getOrDefault(entity.id(), List.of())))
                 .toList();
     }

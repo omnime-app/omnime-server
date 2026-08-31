@@ -10,6 +10,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
@@ -25,6 +26,7 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
 
     private final CreateSchedule createSchedule;
     private final GetUserProfile getUserProfile;
+    private final ProposalOriginLookup origins;
 
     @Override
     public UUID createFrom(ScheduleProposal proposal, ScheduleAcceptChoices choices) {
@@ -49,8 +51,11 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
                 choices.reminderMinutesBeforeList(),
                 toScheduleRecurrence(draft.recurrence()),
                 draft.recurrenceEndAt());
+        // 어느 메시지에서 나왔는지는 제안이 아니라 해석 잡이 안다. 여기서 되짚어 확정 일정에 남겨야
+        // 사용자가 나중에 "이거 어디서 온 일정이지"에 답할 수 있다.
+        ScheduleOrigin origin = origins.of(proposal);
         return createSchedule
-                .createFromInterpretation(proposal.userId(), input, proposal.id())
+                .createFromInterpretation(proposal.userId(), input, proposal.id(), origin)
                 .id();
     }
 

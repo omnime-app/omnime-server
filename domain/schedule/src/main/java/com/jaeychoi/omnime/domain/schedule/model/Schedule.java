@@ -48,15 +48,22 @@ public record Schedule(
     }
 
     public static Schedule create(UUID userId, NewSchedule input) {
-        return create(userId, input, ScheduleSource.MANUAL, null);
+        return create(userId, input, ScheduleSource.MANUAL, null, ScheduleOrigin.none());
     }
 
-    /** 사용자가 AI 제안을 수락해 만든 일정. 원본 해석으로 되돌아갈 수 있게 {@code interpretationId}를 남긴다. */
-    public static Schedule createFromInterpretation(UUID userId, NewSchedule input, UUID interpretationId) {
-        return create(userId, input, ScheduleSource.AI, interpretationId);
+    /**
+     * 사용자가 AI 제안을 수락해 만든 일정. 원본 해석으로 되돌아갈 수 있게 {@code interpretationId}를
+     * 남기고, 메신저에서 온 것이면 어느 대화의 어느 메시지였는지를 {@code origin}이 든다.
+     *
+     * <p>직접 넣은 입력에서 나온 일정에는 가리킬 메시지가 없어 {@code origin}이 비어 있다.
+     */
+    public static Schedule createFromInterpretation(
+            UUID userId, NewSchedule input, UUID interpretationId, ScheduleOrigin origin) {
+        return create(userId, input, ScheduleSource.AI, interpretationId, origin);
     }
 
-    private static Schedule create(UUID userId, NewSchedule input, ScheduleSource source, UUID interpretationId) {
+    private static Schedule create(
+            UUID userId, NewSchedule input, ScheduleSource source, UUID interpretationId, ScheduleOrigin origin) {
         ZoneId zoneId = parseTimezone(input.timezone());
         validateTimeRange(input.allDay(), input.startAt(), input.endAt());
         validateRecurrenceEndAt(input.startAt(), input.recurrenceEndAt());
@@ -74,7 +81,7 @@ public record Schedule(
                 input.categoryId(),
                 source,
                 interpretationId,
-                ScheduleOrigin.none(),
+                origin == null ? ScheduleOrigin.none() : origin,
                 ScheduleStatus.ACTIVE,
                 input.reminderMinutesBeforeList(),
                 input.recurrence(),

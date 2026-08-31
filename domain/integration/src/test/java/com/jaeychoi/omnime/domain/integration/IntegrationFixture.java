@@ -236,6 +236,11 @@ public final class IntegrationFixture {
         }
 
         @Override
+        public Optional<ReceivedMessage> findById(UUID id) {
+            return saved.stream().filter(message -> message.id().equals(id)).findFirst();
+        }
+
+        @Override
         public Optional<ReceivedMessage> saveIfAbsent(ReceivedMessage message) {
             if (existsByConnectionIdAndExternalMessageId(message.connectionId(), message.externalMessageId())) {
                 return Optional.empty();

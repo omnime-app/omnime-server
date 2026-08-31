@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,6 +38,32 @@ public interface InterpretationJobRepository {
     void finishNoSchedule(UUID id, Instant finishedAt);
 
     void finishFailed(UUID id, String lastError, Instant finishedAt);
+
+    /**
+     * 출처가 주어진 값 중 하나인 잡을 최신순으로. 기록이 "사용자가 직접 넣은 것"을 고를 때 쓴다.
+     *
+     * <p>출처를 목록으로 받는 이유는 직접 입력의 출처가 모달리티마다 다른 값이기 때문이다
+     * ({@code text} {@code image}). 무엇이 직접 입력인지는 도메인이 정하고 여기는 받은 값만 본다.
+     */
+    List<InterpretationJob> findByUserIdAndInputSourceIn(UUID userId, Collection<String> inputSources, int limit);
+
+    /**
+     * 출처가 주어진 값 중 어느 것도 아니면서 그 상태인 잡을 최신순으로. 기록이 "메신저에서 자동으로
+     * 읽었고 일정을 찾은 것"을 고를 때 쓴다.
+     *
+     * <p>제공자 키를 나열하지 않고 부정으로 거르는 이유는 제공자가 서버 데이터라 열거할 수 없기
+     * 때문이다 — 열거할 수 있는 쪽은 직접 입력뿐이다.
+     */
+    List<InterpretationJob> findByUserIdAndInputSourceNotInAndStatus(
+            UUID userId, Collection<String> inputSources, InterpretationJobStatus status, int limit);
+
+    /**
+     * 그 해석들 중 하나를 결과로 가리키는 잡. 확정된 일정이 어느 메시지에서 나왔는지 되짚을 때 쓴다.
+     *
+     * <p>id를 목록으로 받는 이유는 {@code interpretation_id}가 묶음의 첫 제안만 가리키기 때문이다.
+     * 사진 한 장에서 나온 다섯 건 중 셋째를 수락해도 같은 잡에 닿아야 한다.
+     */
+    Optional<InterpretationJob> findByUserIdAndInterpretationIdIn(UUID userId, Collection<UUID> interpretationIds);
 
     /** 큐에서 유실된 것으로 보이는 {@code PENDING} 잡. */
     List<UUID> findStalePending(Instant createdBefore, int limit);

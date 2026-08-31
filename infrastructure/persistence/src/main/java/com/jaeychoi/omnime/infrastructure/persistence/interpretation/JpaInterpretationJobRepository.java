@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -73,6 +74,48 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     @Override
     public void finishFailed(UUID id, String lastError, Instant finishedAt) {
         jobs.finish(id, InterpretationJobStatus.FAILED.name(), null, lastError, atUtc(finishedAt));
+    }
+
+    @Override
+    public Optional<InterpretationJob> findByUserIdAndInterpretationIdIn(
+            UUID userId, Collection<UUID> interpretationIds) {
+        if (interpretationIds.isEmpty()) {
+            return Optional.empty();
+        }
+        return jobs.findByUserIdAndInterpretationIdIn(userId, interpretationIds).stream()
+                .findFirst()
+                .map(InterpretationJobEntity::toDomain);
+    }
+
+    @Override
+    public List<InterpretationJob> findByUserIdAndInputSourceIn(
+            UUID userId, Collection<String> inputSources, int limit) {
+        if (inputSources.isEmpty()) {
+            return List.of();
+        }
+        return jobs
+                .findByUserIdAndInputSourceInOrderByCreatedAtDesc(userId, inputSources, PageRequest.ofSize(limit))
+                .stream()
+                .map(InterpretationJobEntity::toDomain)
+                .toList();
+    }
+
+    /**
+     * 출처 목록이 비면 부정 조건이 전부를 통과시켜 잡담까지 기록에 오른다. 도메인이 직접 입력을
+     * 하나도 알려주지 않는 상황은 정상이 아니므로, 여는 대신 닫는다.
+     */
+    @Override
+    public List<InterpretationJob> findByUserIdAndInputSourceNotInAndStatus(
+            UUID userId, Collection<String> inputSources, InterpretationJobStatus status, int limit) {
+        if (inputSources.isEmpty()) {
+            return List.of();
+        }
+        return jobs
+                .findByUserIdAndInputSourceNotInAndStatusOrderByCreatedAtDesc(
+                        userId, inputSources, status.name(), PageRequest.ofSize(limit))
+                .stream()
+                .map(InterpretationJobEntity::toDomain)
+                .toList();
     }
 
     @Override

@@ -54,6 +54,7 @@ import com.jaeychoi.omnime.domain.schedule.model.CursorPage;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
@@ -99,7 +100,8 @@ class ScheduleProposalControllerTest {
                             choices.reminderMinutesBeforeList(),
                             null,
                             null),
-                    proposal.id()))
+                    proposal.id(),
+                    ScheduleOrigin.none()))
             .id();
 
     private final ScheduleProposalController controller = new ScheduleProposalController(
@@ -337,6 +339,14 @@ class ScheduleProposalControllerTest {
         public Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId) {
             return Optional.ofNullable(stored.get(id))
                     .filter(proposal -> proposal.userId().equals(userId));
+        }
+
+        @Override
+        public List<ScheduleProposal> findGroupMembers(UUID userId, Collection<UUID> ids) {
+            return ids.stream()
+                    .map(stored::get)
+                    .filter(proposal -> proposal != null && proposal.userId().equals(userId))
+                    .toList();
         }
 
         @Override
