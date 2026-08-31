@@ -19,6 +19,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
+import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
 
 /**
  * {@code marketing_enabled}를 지우는 마이그레이션은 boolean만 켜져 있던 행의 유일한 진실을 함께 버릴 수
@@ -32,7 +33,7 @@ class NotificationSettingsSchemaTest {
     private static final OffsetDateTime WITHDRAWN_AGREED_AT = OffsetDateTime.parse("2026-02-02T00:00:00Z");
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
 
     @Test
     void reconcilesTheTwoMarketingColumnsBeforeDroppingTheBoolean() throws SQLException {

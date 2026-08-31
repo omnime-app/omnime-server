@@ -30,6 +30,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
+import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 /**
@@ -43,7 +44,7 @@ import com.jaeychoi.omnime.support.common.CursorPage;
 class ScheduleSearchQueryTest {
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {

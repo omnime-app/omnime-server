@@ -16,6 +16,12 @@ dependencies {
     implementation project(':support:common')
 
     api 'org.springframework.boot:spring-boot-starter-data-jpa'
+    // pgvector의 vector 타입을 float[]로 읽고 쓴다. 없으면 JPA가 이 컬럼을 다룰 수 없어
+    // 임베딩만 별도 경로로 저장하게 되고, 한 행이 두 번에 나눠 쓰이면 중간에 죽었을 때
+    // 벡터 없는 메시지가 남는다.
+    // 버전을 적는 이유는 스프링 부트 BOM이 이 아티팩트를 관리하지 않기 때문이다. hibernate-core와
+    // 반드시 같은 버전이어야 하므로 부트를 올릴 때 이 줄도 함께 본다.
+    implementation "org.hibernate.orm:hibernate-vector:${hibernateVersion}"
     implementation 'com.fasterxml.jackson.core:jackson-databind'
     implementation 'org.flywaydb:flyway-core'
     implementation 'org.flywaydb:flyway-database-postgresql'

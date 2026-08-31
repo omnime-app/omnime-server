@@ -31,6 +31,7 @@ import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
 import com.jaeychoi.omnime.domain.user.auth.model.VerifiedIdentity;
 import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
+import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
 
 /**
  * 닉네임 유일성 판정은 인덱스 표현식과 같은 SQL로만 증명된다 — Java에서 접어 비교하면 Postgres의
@@ -47,7 +48,7 @@ import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
 class UserNicknameQueryTest {
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {

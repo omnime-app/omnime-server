@@ -35,16 +35,19 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessage;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessageScreening;
+import com.jaeychoi.omnime.domain.integration.message.MessageScreeningStatus;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
 import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
+import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
 
 /**
  * 수신 저장소가 마이그레이션이 만든 스키마와 맞물리는지 실제 Postgres에 걸어 확인한다 — 재전송을
- * 유니크 제약이 막는지, 구독 비밀값이 평문으로 남지 않는지, 그리고 로그인 토큰 없이 도착한 이벤트가
- * 주인을 되찾을 수 있는지.
+ * 유니크 제약이 막는지, 구독 비밀값이 평문으로 남지 않는지, 로그인 토큰 없이 도착한 이벤트가 주인을
+ * 되찾을 수 있는지, 그리고 선별 결과를 적는 UPDATE가 본문을 지우고 이미 끝난 행은 건드리지 않는지.
  *
  * <p>테스트 트랜잭션을 쓰지 않는다({@code NOT_SUPPORTED}). 유니크 제약 위반은 그것이 일어난 트랜잭션을
  * 롤백 전용으로 만들기 때문에, 감싸는 트랜잭션 안에서 확인하면 실제 동작(위반을 잡고 계속 진행)을
@@ -59,8 +62,14 @@ class IntegrationMessagePersistenceTest {
     private static final Instant NOW = Instant.parse("2026-08-29T00:00:00Z");
     private static final Instant SENT_AT = Instant.parse("2026-08-28T23:59:00Z");
 
+    /**
+     * 롤백이 없어 다른 테스트가 넣은 행이 그대로 남는다. 스윕 질의를 보는 테스트만 이 시각을 쓰고
+     * 임계값을 그 바로 뒤에 두어, {@link #NOW}에 들어온 남의 행이 결과에 섞이지 않게 한다.
+     */
+    private static final Instant LONG_AGO = Instant.parse("2026-08-01T00:00:00Z");
+
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
@@ -205,6 +214,84 @@ class IntegrationMessagePersistenceTest {
                 .isEmpty();
     }
 
+    /** 걸러 낸 메시지는 행을 남기고 본문만 지운다. 지우면 재전송이 같은 잡담을 다시 임베딩한다. */
+    @Test
+    void clearsTheBodyOfARejectedMessageButKeepsTheRowAndTheScore() {
+        IntegrationConnection connection = connections.save(connection(account));
+        ReceivedMessage stored = receivedMessages
+                .saveIfAbsent(message(connection.id(), "room-1", "message-1"))
+                .orElseThrow();
+
+        receivedMessages.markRejected(stored.id(), -0.42f);
+
+        assertThat(receivedMessages.findById(stored.id()))
+                .get()
+                .extracting(ReceivedMessage::screeningStatus, ReceivedMessage::relevanceScore, ReceivedMessage::body)
+                .containsExactly(MessageScreeningStatus.REJECTED, -0.42f, null);
+    }
+
+    /** 통과한 메시지는 해석이 본문을 읽는다. 점수만 적히고 본문은 그대로여야 한다. */
+    @Test
+    void keepsTheBodyOfAnAcceptedMessageAndRecordsItsScore() {
+        IntegrationConnection connection = connections.save(connection(account));
+        ReceivedMessage stored = receivedMessages
+                .saveIfAbsent(message(connection.id(), "room-1", "message-1"))
+                .orElseThrow();
+
+        receivedMessages.markAccepted(stored.id(), 0.42f);
+
+        assertThat(receivedMessages.findById(stored.id()))
+                .get()
+                .extracting(ReceivedMessage::screeningStatus, ReceivedMessage::relevanceScore, ReceivedMessage::body)
+                .containsExactly(MessageScreeningStatus.ACCEPTED, 0.42f, "내일 3시에 회의");
+    }
+
+    /**
+     * 큐는 같은 id를 두 번 줄 수 있고 스윕과 워커가 같은 메시지를 동시에 집을 수도 있다. 뒤늦은 쪽이
+     * 앞선 판정을 덮으면 이미 해석으로 넘어간 메시지의 본문이 사라진다.
+     */
+    @Test
+    void leavesAMessageThatWasAlreadySettledAlone() {
+        IntegrationConnection connection = connections.save(connection(account));
+        ReceivedMessage accepted = receivedMessages
+                .saveIfAbsent(message(connection.id(), "room-1", "message-1"))
+                .orElseThrow();
+        ReceivedMessage rejected = receivedMessages
+                .saveIfAbsent(message(connection.id(), "room-1", "message-2"))
+                .orElseThrow();
+        receivedMessages.markAccepted(accepted.id(), 0.42f);
+        receivedMessages.markRejected(rejected.id(), -0.42f);
+
+        receivedMessages.markRejected(accepted.id(), -0.99f);
+        receivedMessages.markAccepted(rejected.id(), 0.99f);
+
+        assertThat(receivedMessages.findById(accepted.id()))
+                .get()
+                .extracting(ReceivedMessage::screeningStatus, ReceivedMessage::relevanceScore, ReceivedMessage::body)
+                .containsExactly(MessageScreeningStatus.ACCEPTED, 0.42f, "내일 3시에 회의");
+        assertThat(receivedMessages.findById(rejected.id()))
+                .get()
+                .extracting(ReceivedMessage::screeningStatus, ReceivedMessage::relevanceScore)
+                .containsExactly(MessageScreeningStatus.REJECTED, -0.42f);
+    }
+
+    /** 스윕이 되찾는 것은 아직 안 본 것뿐이다. 끝난 메시지까지 집으면 지난 메시지가 통째로 다시 돈다. */
+    @Test
+    void findsOnlyPendingMessagesOlderThanTheThreshold() {
+        IntegrationConnection connection = connections.save(connection(account));
+        ReceivedMessage stale = receivedMessages
+                .saveIfAbsent(message(connection.id(), "room-1", "message-1", LONG_AGO))
+                .orElseThrow();
+        receivedMessages.saveIfAbsent(message(connection.id(), "room-1", "message-2"));
+        ReceivedMessage settled = receivedMessages
+                .saveIfAbsent(message(connection.id(), "room-1", "message-3", LONG_AGO))
+                .orElseThrow();
+        receivedMessages.markAccepted(settled.id(), 0.42f);
+
+        assertThat(receivedMessages.findPendingScreeningBefore(LONG_AGO.plus(Duration.ofMinutes(1)), 10))
+                .containsExactly(stale.id());
+    }
+
     private IntegrationConnection connection(String externalAccountId) {
         return connection(userId, externalAccountId);
     }
@@ -219,11 +306,17 @@ class IntegrationMessagePersistenceTest {
     }
 
     private static ReceivedMessage message(UUID connectionId, String externalRoomId, String externalMessageId) {
+        return message(connectionId, externalRoomId, externalMessageId, NOW);
+    }
+
+    private static ReceivedMessage message(
+            UUID connectionId, String externalRoomId, String externalMessageId, Instant receivedAt) {
         return ReceivedMessage.receive(
                 connectionId,
                 new InboundMessage(
                         new InboundMessageRef("webex-user-1", externalRoomId, externalMessageId, SENT_AT), "내일 3시에 회의"),
-                NOW);
+                InboundMessageScreening.undecidable(),
+                receivedAt);
     }
 
     private String storedSecret(UUID id) {
