@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -65,6 +66,16 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
             @Param("interpretationId") UUID interpretationId,
             @Param("lastError") String lastError,
             @Param("finishedAt") OffsetDateTime finishedAt);
+
+    List<InterpretationJobEntity> findByUserIdAndInterpretationIdIn(UUID userId, Collection<UUID> interpretationIds);
+
+    /** 기록: 사용자가 직접 넣은 요청. 결과와 무관하게 전부다. */
+    List<InterpretationJobEntity> findByUserIdAndInputSourceInOrderByCreatedAtDesc(
+            UUID userId, Collection<String> inputSources, Pageable page);
+
+    /** 기록: 메신저에서 자동으로 읽은 요청 중 일정을 찾은 것. 잡담은 여기서 걸린다. */
+    List<InterpretationJobEntity> findByUserIdAndInputSourceNotInAndStatusOrderByCreatedAtDesc(
+            UUID userId, Collection<String> inputSources, String status, Pageable page);
 
     @Query(
             """

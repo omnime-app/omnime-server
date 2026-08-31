@@ -132,6 +132,11 @@ class ScheduleProposalEntity {
         return new ScheduleProposalEntity(proposal);
     }
 
+    /** 묶음으로 넓혀 읽을 때 쓴다. 한 건짜리 해석에는 묶을 것이 없어 {@code null}이다. */
+    UUID groupId() {
+        return groupId;
+    }
+
     UUID id() {
         return id;
     }

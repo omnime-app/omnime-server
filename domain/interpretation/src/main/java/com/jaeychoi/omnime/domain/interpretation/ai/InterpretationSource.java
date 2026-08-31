@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.ai;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -35,5 +37,18 @@ public record InterpretationSource(String value) {
     /** 연동 제공자 키나 그 밖의 출처. */
     public static InterpretationSource of(String value) {
         return new InterpretationSource(value);
+    }
+
+    /**
+     * 앱에서 곧바로 넣은 입력의 출처 값 전부. 모달리티가 곧 출처이므로 모달리티에서 유도한다 —
+     * 목록을 따로 적어 두면 모달리티가 늘어날 때 한쪽만 바뀐다.
+     *
+     * <p>여기 없는 값은 전부 연동 제공자 키다. 제공자는 서버가 들고 있는 데이터라 열거할 수 없고,
+     * 열거할 수 있는 쪽이 이쪽뿐이라 "직접 입력인가"는 언제나 이 목록에 대한 물음이다.
+     */
+    public static List<String> directValues() {
+        return Arrays.stream(InterpretationInputKind.values())
+                .map(kind -> direct(kind).value())
+                .toList();
     }
 }

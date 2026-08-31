@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.interpretation.job;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -95,6 +96,40 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
         InterpretationJob job = stored.get(id);
         stored.put(
                 id, with(job, InterpretationJobStatus.FAILED, job.attempts(), lastError, job.startedAt(), finishedAt));
+    }
+
+    @Override
+    public Optional<InterpretationJob> findByUserIdAndInterpretationIdIn(
+            UUID userId, Collection<UUID> interpretationIds) {
+        return stored.values().stream()
+                .filter(job -> job.userId().equals(userId)
+                        && job.interpretationId() != null
+                        && interpretationIds.contains(job.interpretationId()))
+                .findFirst();
+    }
+
+    @Override
+    public List<InterpretationJob> findByUserIdAndInputSourceIn(
+            UUID userId, Collection<String> inputSources, int limit) {
+        return newestFirst(job -> job.userId().equals(userId) && inputSources.contains(job.inputSource()), limit);
+    }
+
+    @Override
+    public List<InterpretationJob> findByUserIdAndInputSourceNotInAndStatus(
+            UUID userId, Collection<String> inputSources, InterpretationJobStatus status, int limit) {
+        return newestFirst(
+                job -> job.userId().equals(userId)
+                        && !inputSources.contains(job.inputSource())
+                        && job.status() == status,
+                limit);
+    }
+
+    private List<InterpretationJob> newestFirst(java.util.function.Predicate<InterpretationJob> match, int limit) {
+        return stored.values().stream()
+                .filter(match)
+                .sorted(Comparator.comparing(InterpretationJob::createdAt).reversed())
+                .limit(limit)
+                .toList();
     }
 
     @Override

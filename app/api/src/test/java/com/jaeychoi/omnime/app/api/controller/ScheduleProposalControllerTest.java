@@ -340,6 +340,14 @@ class ScheduleProposalControllerTest {
         }
 
         @Override
+        public List<ScheduleProposal> findGroupMembers(UUID userId, Collection<UUID> ids) {
+            return ids.stream()
+                    .map(stored::get)
+                    .filter(proposal -> proposal != null && proposal.userId().equals(userId))
+                    .toList();
+        }
+
+        @Override
         public List<ScheduleProposal> findByUserIdAndStatus(UUID userId, ProposalStatus status) {
             return new ArrayList<>(stored.values())
                     .stream()

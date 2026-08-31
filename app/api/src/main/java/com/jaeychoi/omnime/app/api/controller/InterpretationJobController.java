@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -9,8 +10,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.app.api.controller.spec.InterpretationJobApiSpec;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationHistoryEntry;
+import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 
 import lombok.RequiredArgsConstructor;
 
@@ -24,6 +28,25 @@ import lombok.RequiredArgsConstructor;
 public class InterpretationJobController implements InterpretationJobApiSpec {
 
     private final GetInterpretationJob getInterpretationJob;
+    private final ListInterpretationHistory listInterpretationHistory;
+    private final InterpretationProvenanceLookup provenance;
+
+    /**
+     * "내가 AI에게 무엇을 시켰나"의 기록. 사용자가 직접 넣은 요청은 결과와 무관하게 전부, 연동
+     * 메신저에서 자동으로 읽은 것은 일정을 찾은 것만 나온다 — 무엇이 걸러지는지는
+     * {@link ListInterpretationHistory}에 적혀 있다.
+     */
+    @Override
+    @GetMapping
+    public List<InterpretationHistoryResponse> history(@AuthenticationPrincipal Jwt accessToken) {
+        UUID userId = userIdOf(accessToken);
+        List<InterpretationHistoryEntry> entries = listInterpretationHistory.list(userId);
+        // 근거 자산은 기록 전체분을 한 번에 읽는다. 인박스 목록이 그러는 것과 같은 이유다.
+        var sourceAssets = provenance.assetsByProposal(userId, InterpretationHistoryResponse.proposalsOf(entries));
+        return entries.stream()
+                .map(entry -> InterpretationHistoryResponse.from(entry, sourceAssets))
+                .toList();
+    }
 
     @Override
     @GetMapping("/{id}")
