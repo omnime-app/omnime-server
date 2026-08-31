@@ -1,12 +1,12 @@
 package com.jaeychoi.omnime.app.api.controller.spec;
 
-import java.util.List;
 import java.util.UUID;
 
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.InterpretationHistoryResponse;
 import com.jaeychoi.omnime.app.api.controller.InterpretationJobResponse;
+import com.jaeychoi.omnime.support.common.CursorPage;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -34,8 +34,23 @@ public interface InterpretationJobApiSpec {
                     사용자가 직접 넣은 요청(inputSource가 text · image)은 결과와 무관하게 전부 나온다 — 일정을 찾지 못한 요청도 사용자가 보낸 것이라 기록에 남는다.
                     연동 메신저에서 자동으로 읽은 요청은 일정을 찾은 것(DONE)만 나온다. 사용자가 보낸 적 없는 잡담은 기록에 오르지 않는다.
                     inputSource는 열린 키다. 직접 입력이면 모달리티 이름이고 연동에서 왔으면 제공자 키라, 앱이 모르는 값이 올 수 있다.
-                    최신 100건까지다.
+                    inputAssets는 그 요청이 올린 사진이다. 제안이 아니라 요청에 달려 있어, 일정을 찾지 못한 요청에서도 무엇을 올렸는지 볼 수 있다.
+                    retryable이 true면 POST /v1/interpretation-jobs/{id}/retry로 다시 보낼 수 있다.
+                    한 페이지는 10건이다. nextCursor를 cursor로 넘겨 다음 페이지를 받는다. 총 개수는 세지 않으므로 totalElements는 비어 있다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
-    List<InterpretationHistoryResponse> history(Jwt accessToken);
+    @ApiResponse(responseCode = "400", description = "우리가 만든 형식이 아닌 커서")
+    CursorPage<InterpretationHistoryResponse> history(Jwt accessToken, String cursor);
+
+    @Operation(
+            summary = "실패한 요청 다시 보내기",
+            description =
+                    """
+                    실패한 요청을 같은 입력으로 다시 보낸다. 새 잡이 만들어지므로 기록에는 실패한 요청과 다시 시도한 요청이 각각 남는다.
+                    FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_SCHEDULE은 다시 돌려도 같은 답이라 대상이 아니고, 메신저에서 받은 메시지는 원본 메시지마다 잡이 하나라는 제약이 있어 대상이 아니다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "다시 접수됨")
+    @ApiResponse(responseCode = "404", description = "없는 잡이거나 다른 사용자의 잡")
+    @ApiResponse(responseCode = "409", description = "실패한 요청이 아니거나 사용자가 직접 보낸 요청이 아님")
+    InterpretationJobResponse retry(Jwt accessToken, UUID id);
 }

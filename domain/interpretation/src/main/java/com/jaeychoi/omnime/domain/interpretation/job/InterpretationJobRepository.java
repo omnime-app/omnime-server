@@ -40,22 +40,21 @@ public interface InterpretationJobRepository {
     void finishFailed(UUID id, String lastError, Instant finishedAt);
 
     /**
-     * 출처가 주어진 값 중 하나인 잡을 최신순으로. 기록이 "사용자가 직접 넣은 것"을 고를 때 쓴다.
+     * 기록 한 페이지. 출처가 {@code directSources} 중 하나이거나 상태가 {@code statusForOthers}인 잡을
+     * 최신순으로 돌려준다 — 직접 넣은 것은 결과와 무관하게, 그 밖의 출처는 그 상태인 것만.
      *
-     * <p>출처를 목록으로 받는 이유는 직접 입력의 출처가 모달리티마다 다른 값이기 때문이다
-     * ({@code text} {@code image}). 무엇이 직접 입력인지는 도메인이 정하고 여기는 받은 값만 본다.
-     */
-    List<InterpretationJob> findByUserIdAndInputSourceIn(UUID userId, Collection<String> inputSources, int limit);
-
-    /**
-     * 출처가 주어진 값 중 어느 것도 아니면서 그 상태인 잡을 최신순으로. 기록이 "메신저에서 자동으로
-     * 읽었고 일정을 찾은 것"을 고를 때 쓴다.
+     * <p>두 규칙을 한 질의로 합치는 이유는 페이징 때문이다. 질의를 나눠 메모리에서 섞으면 페이지
+     * 경계에서 무엇이 잘렸는지 알 수 없어 커서를 만들 수 없다.
      *
-     * <p>제공자 키를 나열하지 않고 부정으로 거르는 이유는 제공자가 서버 데이터라 열거할 수 없기
-     * 때문이다 — 열거할 수 있는 쪽은 직접 입력뿐이다.
+     * <p>{@code afterId}가 {@code null}이면 첫 페이지다. 정렬과 커서 모두 id 기준인 것은 잡 id가
+     * UUIDv7이라 값 자체가 시간순이고 유일하기 때문이다.
      */
-    List<InterpretationJob> findByUserIdAndInputSourceNotInAndStatus(
-            UUID userId, Collection<String> inputSources, InterpretationJobStatus status, int limit);
+    List<InterpretationJob> findHistoryPage(
+            UUID userId,
+            Collection<String> directSources,
+            InterpretationJobStatus statusForOthers,
+            UUID afterId,
+            int limit);
 
     /**
      * 그 해석들 중 하나를 결과로 가리키는 잡. 확정된 일정이 어느 메시지에서 나왔는지 되짚을 때 쓴다.

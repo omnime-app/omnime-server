@@ -87,32 +87,22 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
                 .map(InterpretationJobEntity::toDomain);
     }
 
-    @Override
-    public List<InterpretationJob> findByUserIdAndInputSourceIn(
-            UUID userId, Collection<String> inputSources, int limit) {
-        if (inputSources.isEmpty()) {
-            return List.of();
-        }
-        return jobs
-                .findByUserIdAndInputSourceInOrderByCreatedAtDesc(userId, inputSources, PageRequest.ofSize(limit))
-                .stream()
-                .map(InterpretationJobEntity::toDomain)
-                .toList();
-    }
-
     /**
-     * 출처 목록이 비면 부정 조건이 전부를 통과시켜 잡담까지 기록에 오른다. 도메인이 직접 입력을
+     * 직접 입력의 출처 목록이 비면 부정 조건이 없는 질의가 되어 잡담까지 기록에 오른다. 도메인이
      * 하나도 알려주지 않는 상황은 정상이 아니므로, 여는 대신 닫는다.
      */
     @Override
-    public List<InterpretationJob> findByUserIdAndInputSourceNotInAndStatus(
-            UUID userId, Collection<String> inputSources, InterpretationJobStatus status, int limit) {
-        if (inputSources.isEmpty()) {
+    public List<InterpretationJob> findHistoryPage(
+            UUID userId,
+            Collection<String> directSources,
+            InterpretationJobStatus statusForOthers,
+            UUID afterId,
+            int limit) {
+        if (directSources.isEmpty()) {
             return List.of();
         }
         return jobs
-                .findByUserIdAndInputSourceNotInAndStatusOrderByCreatedAtDesc(
-                        userId, inputSources, status.name(), PageRequest.ofSize(limit))
+                .findHistoryPage(userId, directSources, statusForOthers.name(), afterId, PageRequest.ofSize(limit))
                 .stream()
                 .map(InterpretationJobEntity::toDomain)
                 .toList();

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -16,6 +17,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.support.common.CursorPage;
 
 /** 기록에 무엇이 오르고 무엇이 걸러지는지. 이 규칙 하나가 이 유스케이스의 전부다. */
 class ListInterpretationHistoryTest {
@@ -33,7 +35,7 @@ class ListInterpretationHistoryTest {
         jobs.claim(jobId, NOW);
         jobs.finishNoSchedule(jobId, NOW);
 
-        List<InterpretationHistoryEntry> found = history.list(USER_ID);
+        List<InterpretationHistoryEntry> found = history.list(USER_ID, null).content();
 
         assertThat(found).hasSize(1);
         assertThat(found.getFirst().request().status()).isEqualTo(InterpretationJobStatus.NO_SCHEDULE);
@@ -46,7 +48,7 @@ class ListInterpretationHistoryTest {
         jobs.claim(jobId, NOW);
         jobs.finishFailed(jobId, "AiGatewayException: 502", NOW);
 
-        assertThat(history.list(USER_ID)).hasSize(1);
+        assertThat(history.list(USER_ID, null).content()).hasSize(1);
     }
 
     @Test
@@ -55,7 +57,7 @@ class ListInterpretationHistoryTest {
         jobs.claim(jobId, NOW);
         jobs.finishNoSchedule(jobId, NOW);
 
-        assertThat(history.list(USER_ID)).isEmpty();
+        assertThat(history.list(USER_ID, null).content()).isEmpty();
     }
 
     @Test
@@ -65,7 +67,7 @@ class ListInterpretationHistoryTest {
         jobs.claim(jobId, NOW);
         jobs.finishDone(jobId, proposal.id(), NOW);
 
-        List<InterpretationHistoryEntry> found = history.list(USER_ID);
+        List<InterpretationHistoryEntry> found = history.list(USER_ID, null).content();
 
         assertThat(found).hasSize(1);
         assertThat(found.getFirst().request().inputSource()).isEqualTo("slack");
@@ -85,7 +87,7 @@ class ListInterpretationHistoryTest {
         jobs.claim(jobId, NOW);
         jobs.finishDone(jobId, first.id(), NOW);
 
-        List<InterpretationHistoryEntry> found = history.list(USER_ID);
+        List<InterpretationHistoryEntry> found = history.list(USER_ID, null).content();
 
         assertThat(found.getFirst().proposals())
                 .extracting(ScheduleProposal::id)
@@ -100,7 +102,7 @@ class ListInterpretationHistoryTest {
         jobs.claim(newer, NOW);
         jobs.finishDone(newer, proposal.id(), NOW);
 
-        assertThat(history.list(USER_ID))
+        assertThat(history.list(USER_ID, null).content())
                 .extracting(entry -> entry.request().id())
                 .containsExactly(newer, older);
     }
@@ -109,7 +111,53 @@ class ListInterpretationHistoryTest {
     void 다른_사용자의_요청은_보이지_않는다() {
         jobs.save(InterpretationJob.direct(UUID.randomUUID(), "남의 요청", List.of(), NOW));
 
-        assertThat(history.list(USER_ID)).isEmpty();
+        assertThat(history.list(USER_ID, null).content()).isEmpty();
+    }
+
+    @Test
+    void 한_페이지는_열_건이고_커서로_다음을_잇는다() {
+        for (int i = 0; i < 25; i++) {
+            enqueueDirect("요청 " + i, NOW.plusSeconds(i));
+        }
+
+        CursorPage<InterpretationHistoryEntry> first = history.list(USER_ID, null);
+        CursorPage<InterpretationHistoryEntry> second = history.list(USER_ID, first.nextCursor());
+        CursorPage<InterpretationHistoryEntry> third = history.list(USER_ID, second.nextCursor());
+
+        assertThat(first.content()).hasSize(ListInterpretationHistory.PAGE_SIZE);
+        assertThat(first.hasNext()).isTrue();
+        assertThat(second.content()).hasSize(ListInterpretationHistory.PAGE_SIZE);
+        assertThat(third.content()).hasSize(5);
+        assertThat(third.hasNext()).isFalse();
+        assertThat(third.nextCursor()).isNull();
+    }
+
+    /** 경계에서 무엇이 중복되거나 빠지면 사용자는 같은 요청을 두 번 보거나 영영 못 본다. */
+    @Test
+    void 페이지가_겹치거나_빠지지_않는다() {
+        for (int i = 0; i < 25; i++) {
+            enqueueDirect("요청 " + i, NOW.plusSeconds(i));
+        }
+
+        List<UUID> seen = new ArrayList<>();
+        String cursor = null;
+        do {
+            CursorPage<InterpretationHistoryEntry> page = history.list(USER_ID, cursor);
+            page.content().forEach(entry -> seen.add(entry.request().id()));
+            cursor = page.nextCursor();
+        } while (cursor != null);
+
+        assertThat(seen).hasSize(25).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void 마지막_페이지에는_다음_커서가_없다() {
+        enqueueDirect("한 건뿐", NOW);
+
+        CursorPage<InterpretationHistoryEntry> page = history.list(USER_ID, null);
+
+        assertThat(page.hasNext()).isFalse();
+        assertThat(page.nextCursor()).isNull();
     }
 
     private InterpretationJob enqueueDirect(String text, Instant at) {
