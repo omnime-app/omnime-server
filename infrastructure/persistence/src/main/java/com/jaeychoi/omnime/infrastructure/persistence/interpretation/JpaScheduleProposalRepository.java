@@ -81,6 +81,32 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
                 .toList();
     }
 
+    /**
+     * 묶음 id를 먼저 읽고 개수만 세어 온다. 제안 본문도 근거 자산도 읽지 않는다.
+     *
+     * <p>묶음이 없는 제안은 혼자이므로 1이다 — 세러 갈 것도 없다.
+     */
+    @Override
+    public Map<UUID, Long> countGroupMembers(UUID userId, Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        List<ScheduleProposalEntity> seeds = proposals.findByUserIdAndIdIn(userId, ids);
+        List<UUID> groupIds = seeds.stream()
+                .map(ScheduleProposalEntity::groupId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<UUID, Long> sizeByGroup = groupIds.isEmpty()
+                ? Map.of()
+                : proposals.countByGroupId(userId, groupIds).stream()
+                        .collect(Collectors.toMap(row -> (UUID) row[0], row -> (Long) row[1]));
+        return seeds.stream()
+                .collect(Collectors.toMap(
+                        ScheduleProposalEntity::id,
+                        entity -> entity.groupId() == null ? 1L : sizeByGroup.getOrDefault(entity.groupId(), 1L)));
+    }
+
     private List<UUID> assetIdsOf(UUID interpretationId) {
         return sourceAssets.findByInterpretationIdOrderByPosition(interpretationId).stream()
                 .map(InterpretationAssetEntity::assetId)

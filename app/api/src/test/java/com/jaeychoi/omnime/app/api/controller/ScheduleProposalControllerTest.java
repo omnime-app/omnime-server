@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
@@ -339,6 +340,12 @@ class ScheduleProposalControllerTest {
         public Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId) {
             return Optional.ofNullable(stored.get(id))
                     .filter(proposal -> proposal.userId().equals(userId));
+        }
+
+        @Override
+        public Map<UUID, Long> countGroupMembers(UUID userId, Collection<UUID> ids) {
+            return findGroupMembers(userId, ids).stream()
+                    .collect(Collectors.toMap(ScheduleProposal::id, proposal -> 1L));
         }
 
         @Override

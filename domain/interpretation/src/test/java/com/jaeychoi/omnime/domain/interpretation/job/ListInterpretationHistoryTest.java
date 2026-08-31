@@ -39,7 +39,7 @@ class ListInterpretationHistoryTest {
 
         assertThat(found).hasSize(1);
         assertThat(found.getFirst().request().status()).isEqualTo(InterpretationJobStatus.NO_SCHEDULE);
-        assertThat(found.getFirst().proposals()).isEmpty();
+        assertThat(found.getFirst().scheduleCount()).isZero();
     }
 
     @Test
@@ -71,12 +71,10 @@ class ListInterpretationHistoryTest {
 
         assertThat(found).hasSize(1);
         assertThat(found.getFirst().request().inputSource()).isEqualTo("slack");
-        assertThat(found.getFirst().proposals())
-                .extracting(ScheduleProposal::id)
-                .containsExactly(proposal.id());
+        assertThat(found.getFirst().scheduleCount()).isEqualTo(1);
     }
 
-    /** 잡은 첫 건만 가리킨다. 사진 한 장에서 다섯이 나왔으면 기록에도 다섯이 보여야 한다. */
+    /** 잡은 첫 건만 가리킨다. 사진 한 장에서 셋이 나왔으면 개수도 셋이어야 한다. */
     @Test
     void 한_요청에서_나온_제안은_묶음_전체가_함께_보인다() {
         UUID groupId = UUID.randomUUID();
@@ -89,9 +87,7 @@ class ListInterpretationHistoryTest {
 
         List<InterpretationHistoryEntry> found = history.list(USER_ID, null).content();
 
-        assertThat(found.getFirst().proposals())
-                .extracting(ScheduleProposal::id)
-                .containsExactlyInAnyOrder(first.id(), second.id(), third.id());
+        assertThat(found.getFirst().scheduleCount()).isEqualTo(3);
     }
 
     @Test

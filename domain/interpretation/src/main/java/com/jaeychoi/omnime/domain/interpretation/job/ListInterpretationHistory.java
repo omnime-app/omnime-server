@@ -4,11 +4,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
-import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
@@ -52,9 +50,9 @@ public class ListInterpretationHistory {
 
         boolean hasNext = found.size() > PAGE_SIZE;
         List<InterpretationJob> page = hasNext ? found.subList(0, PAGE_SIZE) : found;
-        Map<UUID, List<ScheduleProposal>> byRequest = proposalsOf(userId, page);
+        Map<UUID, Long> counts = countsOf(userId, page);
         List<InterpretationHistoryEntry> entries = page.stream()
-                .map(job -> new InterpretationHistoryEntry(job, byRequest.getOrDefault(job.id(), List.of())))
+                .map(job -> new InterpretationHistoryEntry(job, counts.getOrDefault(job.id(), 0L)))
                 .toList();
         String nextCursor = hasNext && !page.isEmpty()
                 ? new InterpretationHistoryCursor(page.getLast().id()).encode()
@@ -62,8 +60,8 @@ public class ListInterpretationHistory {
         return new CursorPage<>(entries, nextCursor, hasNext);
     }
 
-    /** 한 페이지분의 제안을 한 번에 읽는다. 요청마다 질의를 내면 기록 한 번이 N+1이다. */
-    private Map<UUID, List<ScheduleProposal>> proposalsOf(UUID userId, List<InterpretationJob> requests) {
+    /** 한 페이지분의 개수를 한 번에 센다. 요청마다 질의를 내면 기록 한 번이 N+1이다. */
+    private Map<UUID, Long> countsOf(UUID userId, List<InterpretationJob> requests) {
         List<UUID> firstProposalIds = requests.stream()
                 .map(InterpretationJob::interpretationId)
                 .filter(Objects::nonNull)
@@ -71,21 +69,9 @@ public class ListInterpretationHistory {
         if (firstProposalIds.isEmpty()) {
             return Map.of();
         }
-        List<ScheduleProposal> found = proposals.findGroupMembers(userId, firstProposalIds);
-        Map<UUID, ScheduleProposal> byId =
-                found.stream().collect(Collectors.toMap(ScheduleProposal::id, Function.identity()));
-        Map<UUID, List<ScheduleProposal>> byGroup = found.stream()
-                .filter(proposal -> proposal.groupId() != null)
-                .collect(Collectors.groupingBy(ScheduleProposal::groupId));
-
+        Map<UUID, Long> byProposal = proposals.countGroupMembers(userId, firstProposalIds);
         return requests.stream()
-                .filter(job -> job.interpretationId() != null && byId.containsKey(job.interpretationId()))
-                .collect(Collectors.toMap(
-                        InterpretationJob::id, job -> membersOf(byId.get(job.interpretationId()), byGroup)));
-    }
-
-    /** 묶음 id가 없는 제안은 혼자다 — 한 건짜리 해석에는 묶을 것이 없다. */
-    private static List<ScheduleProposal> membersOf(ScheduleProposal first, Map<UUID, List<ScheduleProposal>> byGroup) {
-        return first.groupId() == null ? List.of(first) : byGroup.getOrDefault(first.groupId(), List.of(first));
+                .filter(job -> job.interpretationId() != null && byProposal.containsKey(job.interpretationId()))
+                .collect(Collectors.toMap(InterpretationJob::id, job -> byProposal.get(job.interpretationId())));
     }
 }
