@@ -3,6 +3,11 @@ plugins {
 }
 
 dependencies {
+    // 판정용 임베딩을 서버 안에서 돌린다. 외부에 맡기면 걸러 내려는 잡담을 판정하려고 전부 밖으로
+    // 보내게 되어, 저장하지 않기로 한 이유가 무너진다.
+    implementation "com.microsoft.onnxruntime:onnxruntime:${onnxRuntimeVersion}"
+    implementation "ai.djl.huggingface:tokenizers:${djlVersion}"
+
     implementation project(':domain:interpretation')
     implementation project(':support:common')
     implementation 'org.springframework.boot:spring-boot-starter-web'

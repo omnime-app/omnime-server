@@ -30,6 +30,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
+import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
 
 /**
  * 제안 저장소가 마이그레이션이 만든 스키마와 맞물리는지 실제 Postgres에 걸어 확인한다. 특히 진단
@@ -45,7 +46,7 @@ class ScheduleProposalPersistenceTest {
     private static final OffsetDateTime START_AT = OffsetDateTime.parse("2026-09-01T09:00:00+09:00");
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {

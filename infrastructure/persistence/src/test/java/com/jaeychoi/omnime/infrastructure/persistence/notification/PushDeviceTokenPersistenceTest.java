@@ -26,6 +26,7 @@ import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
 import com.jaeychoi.omnime.domain.notification.PushEnvironment;
 import com.jaeychoi.omnime.domain.notification.PushProvider;
 import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
+import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
 
 /**
  * 유일성의 축이 {@code (provider, token)}이라는 것을 실제 Postgres에 걸어 확인한다. 축이 사용자까지
@@ -42,7 +43,7 @@ class PushDeviceTokenPersistenceTest {
     private static final Instant SECOND_SEEN = Instant.parse("2026-09-05T00:00:00Z");
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {

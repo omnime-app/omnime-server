@@ -42,11 +42,14 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway
 import com.jaeychoi.omnime.domain.integration.connection.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
-import com.jaeychoi.omnime.domain.integration.message.MessageInterpretationGateway;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessageScreening;
+import com.jaeychoi.omnime.domain.integration.message.MessageRelevanceGateway;
+import com.jaeychoi.omnime.domain.integration.message.MessageScreeningGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
+import com.jaeychoi.omnime.domain.integration.message.SettleMessageScreening;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.provider.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
@@ -55,8 +58,11 @@ import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
+import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationJob;
@@ -655,25 +661,49 @@ public class DomainConfig {
             IntegrationRoomRepository rooms,
             ReceivedMessageRepository receivedMessages,
             RefreshIntegrationConnection refreshIntegrationConnection,
-            MessageInterpretationGateway messageInterpretationGateway) {
+            MessageRelevanceGateway messageRelevanceGateway,
+            MessageScreeningGateway messageScreeningGateway) {
         return new ReceiveIntegrationMessage(
                 inboundEventGateways.stream().toList(),
                 connections,
                 rooms,
                 receivedMessages,
                 refreshIntegrationConnection,
-                messageInterpretationGateway,
+                messageRelevanceGateway,
+                messageScreeningGateway,
                 Clock.systemUTC());
     }
 
     /**
-     * {@code domain:integration}과 {@code domain:interpretation}을 엮는 유일한 지점. 받아 둔 메시지
-     * 하나가 해석 대기열로 넘어가는 자리이고, 출처는 연동 제공자 키다 — 같은 텍스트라도 직접 입력과
-     * 자동화 설정이 다르다.
+     * {@code domain:integration}과 {@code domain:interpretation}을 엮는 지점. 수신 경로는 "이 메시지를
+     * 남길 값어치가 있나"만 묻고, 무엇을 기준으로 가르는지는 저쪽 모듈과 그 테이블에 있다.
      */
     @Bean
-    MessageInterpretationGateway messageInterpretationGateway(EnqueueInterpretation enqueueInterpretation) {
-        return (userId, providerKey, message) ->
-                enqueueInterpretation.enqueueReceivedMessage(userId, providerKey, message.body(), message.id());
+    MessageRelevanceGateway messageRelevanceGateway(ScreenMessageRelevance screenMessageRelevance) {
+        return text -> {
+            var screened = screenMessageRelevance.screen(text);
+            return new InboundMessageScreening(screened.embedding(), screened.model(), screened.worthKeeping());
+        };
+    }
+
+    /**
+     * 기준 문장은 테이블에 있고 이 유스케이스가 이고 다닌다. 임계값이 둘인 이유는 묻는 것이 다르기
+     * 때문이다 — 수신은 "남길 값어치가 있나"를, 해석 직전은 "정말 일정 얘기인가"를 묻는다.
+     */
+    @Bean
+    ScreenMessageRelevance screenMessageRelevance(
+            RelevanceAnchorRepository anchors,
+            EmbeddingGateway embeddings,
+            @Value("${interpretation.screening.keep-threshold}") float keepThreshold,
+            @Value("${interpretation.screening.interpret-threshold}") float interpretThreshold,
+            @Value("${interpretation.screening.anchor-refresh-interval}") Duration anchorRefreshInterval) {
+        return new ScreenMessageRelevance(
+                anchors, embeddings, keepThreshold, interpretThreshold, anchorRefreshInterval, Clock.systemUTC());
+    }
+
+    @Bean
+    SettleMessageScreening settleMessageScreening(
+            ReceivedMessageRepository receivedMessages, IntegrationConnectionRepository connections) {
+        return new SettleMessageScreening(receivedMessages, connections);
     }
 }

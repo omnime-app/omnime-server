@@ -31,6 +31,11 @@ final class JpaIntegrationConnectionRepository implements IntegrationConnectionR
     }
 
     @Override
+    public Optional<IntegrationConnection> findById(UUID id) {
+        return connections.findById(id).map(entity -> entity.toDomain(cipher));
+    }
+
+    @Override
     public Optional<IntegrationConnection> findByUserIdAndProviderKeyAndExternalAccountId(
             UUID userId, String providerKey, String externalAccountId) {
         return connections

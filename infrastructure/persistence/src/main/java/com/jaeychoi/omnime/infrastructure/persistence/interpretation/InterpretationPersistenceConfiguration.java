@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 
@@ -19,5 +20,10 @@ class InterpretationPersistenceConfiguration {
     @Bean
     InterpretationJobRepository interpretationJobRepository(InterpretationJobJpaRepository jobs) {
         return new JpaInterpretationJobRepository(jobs);
+    }
+
+    @Bean
+    RelevanceAnchorRepository relevanceAnchorRepository(RelevanceAnchorJpaRepository anchors) {
+        return new JpaRelevanceAnchorRepository(anchors);
     }
 }

@@ -13,6 +13,7 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
+import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
@@ -46,6 +47,11 @@ public class RedisConfiguration {
     @Bean
     InterpretationJobQueue interpretationJobQueue(StringRedisTemplate redisTemplate) {
         return new RedisInterpretationJobQueue(redisTemplate);
+    }
+
+    @Bean
+    MessageScreeningQueue messageScreeningQueue(StringRedisTemplate redisTemplate) {
+        return new RedisMessageScreeningQueue(redisTemplate);
     }
 
     /**

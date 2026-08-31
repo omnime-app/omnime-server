@@ -32,6 +32,7 @@ import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFailedException;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessage;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessageScreening;
 import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
 import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
@@ -63,7 +64,8 @@ class IntegrationEventControllerTest {
             receivedMessages,
             new RefreshIntegrationConnection(
                     connections, new NeverCalledOAuth(), Duration.ofMinutes(5), Clock.fixed(NOW, ZoneOffset.UTC)),
-            (userId, providerKey, message) -> {},
+            text -> InboundMessageScreening.undecidable(),
+            messageId -> {},
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
@@ -224,6 +226,11 @@ class IntegrationEventControllerTest {
         }
 
         @Override
+        public Optional<IntegrationConnection> findById(UUID id) {
+            return Optional.ofNullable(saved.get(id));
+        }
+
+        @Override
         public Optional<IntegrationConnection> findByUserIdAndProviderKeyAndExternalAccountId(
                 UUID userId, String providerKey, String externalAccountId) {
             return Optional.empty();
@@ -288,6 +295,22 @@ class IntegrationEventControllerTest {
             }
             saved.add(message);
             return Optional.of(message);
+        }
+
+        /** 선별을 끝맺는 것은 워커의 일이다. 수신 경로가 이 셋을 부르면 그 자체가 잘못이다. */
+        @Override
+        public List<UUID> findPendingScreeningBefore(Instant threshold, int limit) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void markAccepted(UUID id, Float relevanceScore) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void markRejected(UUID id, Float relevanceScore) {
+            throw new UnsupportedOperationException();
         }
     }
 

@@ -15,12 +15,14 @@ import java.util.UUID;
 
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationVersion;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
+import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
 
 /**
  * Flyway가 소유한 계약 중 Java 코드만 봐서는 알 수 없는 것을 실제 Postgres에 걸어 확인한다 — 카테고리를
@@ -32,7 +34,22 @@ import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
 class ScheduleCategorySchemaTest {
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
+
+    /**
+     * 확장은 스키마가 아니라 데이터베이스에 하나뿐이다. 마이그레이션의
+     * {@code CREATE EXTENSION IF NOT EXISTS}가 먼저 돌면 그 확장이 첫 테스트의 스키마에 들어가고, 그
+     * 뒤의 스키마에서는 아무 일도 하지 않아 {@code vector} 타입이 보이지 않는다. 모든 스키마가 볼 수
+     * 있도록 {@code public}에 미리 만들어 둔다.
+     */
+    @BeforeAll
+    static void installTheVectorExtensionWhereEverySchemaCanSeeIt() throws SQLException {
+        try (Connection connection = DriverManager.getConnection(
+                        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                Statement statement = connection.createStatement()) {
+            statement.execute("CREATE EXTENSION IF NOT EXISTS vector SCHEMA public");
+        }
+    }
 
     @Test
     void deletingACategoryLeavesItsSchedulesUncategorised() throws SQLException {
@@ -75,10 +92,11 @@ class ScheduleCategorySchemaTest {
         }
     }
 
+    /** {@code public}을 함께 넘겨 검색 경로에 남긴다. {@code vector} 타입이 거기에만 있다. */
     private static void migrate(String schema, MigrationVersion target) {
         Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-                .schemas(schema)
+                .schemas(schema, "public")
                 .locations(MigrationLocations.all())
                 .target(target)
                 .load()

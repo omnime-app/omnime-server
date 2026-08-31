@@ -31,6 +31,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentityRepository;
 import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
+import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
 
 /**
  * 계정의 캘린더 동기화 비밀값이 <b>한 번 정해지면 바뀌지 않는다</b>는 것을 실제 Postgres에 걸어
@@ -49,7 +50,7 @@ class CalendarSyncIdentityPersistenceTest {
     private static final int CONCURRENT_FIRST_CALLS = 8;
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {

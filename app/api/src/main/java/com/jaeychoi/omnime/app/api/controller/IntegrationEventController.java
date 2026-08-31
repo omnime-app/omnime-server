@@ -50,8 +50,14 @@ public class IntegrationEventController implements IntegrationEventApiSpec {
             return ResponseEntity.ok(outcome.challenge());
         }
         // 본문도 방 id도 남기지 않는다. 남기는 것은 몇 개가 들어오고 몇 개가 버려졌는지뿐이다 —
-        // 그것이 없으면 "왜 메시지가 안 들어오지"에 답할 방법이 없다.
-        log.info("{} events in: stored={} ignored={}", providerKey, outcome.stored(), outcome.ignored());
+        // 그것이 없으면 "왜 메시지가 안 들어오지"에 답할 방법이 없다. discarded는 관문이 내린 결정이라
+        // ignored와 나눠 센다. 섞으면 관문이 너무 세게 잡고 있는 것을 알아챌 수 없다.
+        log.info(
+                "{} events in: stored={} discarded={} ignored={}",
+                providerKey,
+                outcome.stored(),
+                outcome.discarded(),
+                outcome.ignored());
         return ResponseEntity.ok().build();
     }
 }

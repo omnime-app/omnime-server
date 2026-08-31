@@ -1,6 +1,8 @@
 services:
   postgres:
-    image: postgres:17-alpine
+    # pgvector/pgvector는 공식 postgres 이미지 위에 확장만 얹은 것이다. 메이저 버전이 같아
+    # 기존 볼륨을 그대로 쓴다. 임베딩 선별이 vector 타입을 쓰므로 확장이 없는 이미지로는 뜨지 않는다.
+    image: pgvector/pgvector:pg17
     environment:
       POSTGRES_DB: omnime
       POSTGRES_USER: omnime
