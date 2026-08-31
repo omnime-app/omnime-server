@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.model.CursorPage;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
@@ -42,7 +43,17 @@ class ProposalScheduleCreatorTest {
 
     private final List<Schedule> saved = new ArrayList<>();
     private final ProposalScheduleCreator creator = new ProposalScheduleCreator(
-            new CreateSchedule(new CapturingSchedules()), new GetUserProfile(new OneUser()));
+            new CreateSchedule(new CapturingSchedules()), new GetUserProfile(new OneUser()), noOrigin());
+
+    /** 이 테스트가 보는 것은 초안이 일정으로 옮겨지는 매핑이다. 출처 조회는 그 매핑에 관여하지 않는다. */
+    private static ProposalOriginLookup noOrigin() {
+        return new ProposalOriginLookup(null, null, null, null) {
+            @Override
+            ScheduleOrigin of(ScheduleProposal proposal) {
+                return ScheduleOrigin.none();
+            }
+        };
+    }
 
     @Test
     void carriesTheRecurrenceIntoTheConfirmedSchedule() {

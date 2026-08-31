@@ -23,6 +23,11 @@ final class JpaReceivedMessageRepository implements ReceivedMessageRepository {
     private final ReceivedMessageJpaRepository messages;
 
     @Override
+    public Optional<ReceivedMessage> findById(UUID id) {
+        return messages.findById(id).map(ReceivedMessageEntity::toDomain);
+    }
+
+    @Override
     public boolean existsByConnectionIdAndExternalMessageId(UUID connectionId, String externalMessageId) {
         return messages.existsByConnectionIdAndExternalMessageId(connectionId, externalMessageId);
     }

@@ -54,6 +54,7 @@ import com.jaeychoi.omnime.domain.schedule.model.CursorPage;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
@@ -99,7 +100,8 @@ class ScheduleProposalControllerTest {
                             choices.reminderMinutesBeforeList(),
                             null,
                             null),
-                    proposal.id()))
+                    proposal.id(),
+                    ScheduleOrigin.none()))
             .id();
 
     private final ScheduleProposalController controller = new ScheduleProposalController(

@@ -263,8 +263,18 @@ public class DomainConfig {
 
     /** {@code domain:interpretation}과 {@code domain:schedule}을 엮는 유일한 지점. */
     @Bean
-    ConfirmedScheduleCreator confirmedScheduleCreator(CreateSchedule createSchedule, GetUserProfile getUserProfile) {
-        return new ProposalScheduleCreator(createSchedule, getUserProfile);
+    ConfirmedScheduleCreator confirmedScheduleCreator(
+            CreateSchedule createSchedule, GetUserProfile getUserProfile, ProposalOriginLookup proposalOrigins) {
+        return new ProposalScheduleCreator(createSchedule, getUserProfile, proposalOrigins);
+    }
+
+    @Bean
+    ProposalOriginLookup proposalOriginLookup(
+            InterpretationJobRepository jobs,
+            ScheduleProposalRepository proposals,
+            ReceivedMessageRepository receivedMessages,
+            IntegrationRoomRepository rooms) {
+        return new ProposalOriginLookup(jobs, proposals, receivedMessages, rooms);
     }
 
     /** {@code domain:interpretation}과 {@code domain:category}를 엮는 유일한 지점. */
