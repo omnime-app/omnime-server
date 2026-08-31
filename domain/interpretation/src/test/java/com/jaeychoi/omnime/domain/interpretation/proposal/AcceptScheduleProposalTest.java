@@ -20,8 +20,8 @@ class AcceptScheduleProposalTest {
 
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final List<ConfirmedSchedule> created = new ArrayList<>();
-    private final ConfirmedScheduleCreator schedules = (proposal, categoryId) -> {
-        created.add(new ConfirmedSchedule(proposal, categoryId));
+    private final ConfirmedScheduleCreator schedules = (proposal, choices) -> {
+        created.add(new ConfirmedSchedule(proposal, choices));
         return UUID.randomUUID();
     };
 
@@ -40,7 +40,7 @@ class AcceptScheduleProposalTest {
     void acceptingCreatesAScheduleAndMarksTheProposalAccepted() {
         ScheduleProposal proposal = proposals.save(pending(START_AT));
 
-        UUID scheduleId = acceptScheduleProposal.accept(USER_ID, proposal.id(), null);
+        UUID scheduleId = acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
 
         assertThat(scheduleId).isNotNull();
         assertThat(created).hasSize(1);
@@ -56,11 +56,11 @@ class AcceptScheduleProposalTest {
     void acceptingWithoutACategoryLeavesTheScheduleUncategorized() {
         ScheduleProposal proposal = proposals.save(pending(START_AT));
 
-        acceptScheduleProposal.accept(USER_ID, proposal.id(), null);
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
 
         assertThat(created)
                 .singleElement()
-                .extracting(ConfirmedSchedule::categoryId)
+                .extracting(created -> created.choices().categoryId())
                 .isNull();
     }
 
@@ -68,11 +68,11 @@ class AcceptScheduleProposalTest {
     void acceptingWithACategoryPutsTheScheduleInThatCategory() {
         ScheduleProposal proposal = proposals.save(pending(START_AT));
 
-        acceptScheduleProposal.accept(USER_ID, proposal.id(), OWNED_CATEGORY_ID);
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofCategory(OWNED_CATEGORY_ID));
 
         assertThat(created)
                 .singleElement()
-                .extracting(ConfirmedSchedule::categoryId)
+                .extracting(created -> created.choices().categoryId())
                 .isEqualTo(OWNED_CATEGORY_ID);
     }
 
@@ -84,7 +84,8 @@ class AcceptScheduleProposalTest {
     void aRejectedCategoryCreatesNoScheduleAndLeavesTheProposalPending() {
         ScheduleProposal proposal = proposals.save(pending(START_AT));
 
-        assertThatThrownBy(() -> acceptScheduleProposal.accept(USER_ID, proposal.id(), UUID.randomUUID()))
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(
+                        USER_ID, proposal.id(), ScheduleAcceptChoices.ofCategory(UUID.randomUUID())))
                 .isInstanceOf(NotThisUsersCategoryException.class);
 
         assertThat(created).isEmpty();
@@ -98,9 +99,9 @@ class AcceptScheduleProposalTest {
     @Test
     void acceptingTwiceFailsAndDoesNotCreateASecondSchedule() {
         ScheduleProposal proposal = proposals.save(pending(START_AT));
-        acceptScheduleProposal.accept(USER_ID, proposal.id(), null);
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
 
-        assertThatThrownBy(() -> acceptScheduleProposal.accept(USER_ID, proposal.id(), null))
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none()))
                 .isInstanceOf(ScheduleProposalAlreadyResolvedException.class);
         assertThat(created).hasSize(1);
     }
@@ -110,7 +111,7 @@ class AcceptScheduleProposalTest {
         ScheduleProposal proposal = proposals.save(pending(START_AT));
         rejectScheduleProposal.reject(USER_ID, proposal.id());
 
-        assertThatThrownBy(() -> acceptScheduleProposal.accept(USER_ID, proposal.id(), null))
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none()))
                 .isInstanceOf(ScheduleProposalAlreadyResolvedException.class);
         assertThat(created).isEmpty();
     }
@@ -119,7 +120,8 @@ class AcceptScheduleProposalTest {
     void anotherUsersProposalIsReportedAsNotFound() {
         ScheduleProposal proposal = proposals.save(pending(START_AT));
 
-        assertThatThrownBy(() -> acceptScheduleProposal.accept(UUID.randomUUID(), proposal.id(), null))
+        assertThatThrownBy(() ->
+                        acceptScheduleProposal.accept(UUID.randomUUID(), proposal.id(), ScheduleAcceptChoices.none()))
                 .isInstanceOf(ScheduleProposalNotFoundException.class);
         assertThat(created).isEmpty();
     }
@@ -138,6 +140,33 @@ class AcceptScheduleProposalTest {
                 .isEqualTo(ProposalStatus.REJECTED);
     }
 
+    /** 미리 알림은 AI가 알 수 없는 값이라 수락 시점에 고른 것이 그대로 확정 일정으로 간다. */
+    @Test
+    void acceptingCarriesTheChosenRemindersToTheSchedule() {
+        ScheduleProposal proposal = proposals.save(pending(START_AT));
+
+        acceptScheduleProposal.accept(
+                USER_ID, proposal.id(), new ScheduleAcceptChoices(OWNED_CATEGORY_ID, List.of(0, 30)));
+
+        assertThat(created)
+                .singleElement()
+                .extracting(created -> created.choices().reminderMinutesBeforeList())
+                .isEqualTo(List.of(0, 30));
+    }
+
+    /** 알림을 고르지 않은 수락은 알림 없는 일정이 된다. 서버가 기본값을 끼워 넣지 않는다. */
+    @Test
+    void acceptingWithoutRemindersLeavesTheScheduleSilent() {
+        ScheduleProposal proposal = proposals.save(pending(START_AT));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
+
+        assertThat(created)
+                .singleElement()
+                .extracting(created -> created.choices().reminderMinutesBeforeList())
+                .isEqualTo(List.of());
+    }
+
     private static ScheduleProposal pending(OffsetDateTime startAt) {
         ScheduleDraft draft = new ScheduleDraft(
                 "회의", startAt, startAt == null ? null : startAt.plusHours(1), false, "강남", null, null, null, null);
@@ -153,7 +182,7 @@ class AcceptScheduleProposalTest {
                 InterpretationTrace.unknown());
     }
 
-    private record ConfirmedSchedule(ScheduleProposal proposal, UUID categoryId) {}
+    private record ConfirmedSchedule(ScheduleProposal proposal, ScheduleAcceptChoices choices) {}
 
     private static final class NotThisUsersCategoryException extends DomainException {
 

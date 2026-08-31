@@ -55,9 +55,9 @@ class ScheduleInterpretationServiceTest {
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final List<ScheduleProposal> created = new ArrayList<>();
     private final List<UUID> createdCategoryIds = new ArrayList<>();
-    private final ConfirmedScheduleCreator schedules = (proposal, categoryId) -> {
+    private final ConfirmedScheduleCreator schedules = (proposal, choices) -> {
         created.add(proposal);
-        createdCategoryIds.add(categoryId);
+        createdCategoryIds.add(choices.categoryId());
         return UUID.randomUUID();
     };
 

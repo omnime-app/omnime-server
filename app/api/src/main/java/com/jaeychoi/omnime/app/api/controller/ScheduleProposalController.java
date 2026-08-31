@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 
@@ -62,7 +63,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
             @PathVariable UUID id,
             @RequestBody(required = false) AcceptScheduleProposalRequest request) {
         UUID userId = userIdOf(accessToken);
-        UUID scheduleId = acceptScheduleProposal.accept(userId, id, request == null ? null : request.categoryId());
+        UUID scheduleId = acceptScheduleProposal.accept(userId, id, choicesOf(request));
         // 수락 응답은 확정된 일정이고, 그 일정도 자기가 무엇에서 나왔는지를 함께 든다 — 수락 직후
         // 화면에서 원본 사진을 그대로 보여 줄 수 있어야 한다.
         return ScheduleResponse.from(
@@ -78,10 +79,19 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     }
 
     /**
-     * 수락하며 고르는 카테고리. 본문 자체가 선택이라 카테고리를 고르지 않은 수락은 본문 없이 온다 —
-     * 본문을 필수로 만들면 이미 나가 있는 클라이언트의 수락이 전부 깨진다.
+     * 수락하며 고르는 카테고리와 미리 알림. 본문 자체가 선택이라 아무것도 고르지 않은 수락은 본문
+     * 없이 온다 — 본문을 필수로 만들면 이미 나가 있는 클라이언트의 수락이 전부 깨진다.
+     *
+     * <p>{@code reminderMinutesBefore}는 시작 몇 분 전에 알릴지를 담은 목록이고, 0은 시작 시각이다.
+     * 필드를 보내지 않은 예전 클라이언트는 알림 없는 일정을 만든다.
      */
-    public record AcceptScheduleProposalRequest(UUID categoryId) {}
+    public record AcceptScheduleProposalRequest(UUID categoryId, List<Integer> reminderMinutesBefore) {}
+
+    private static ScheduleAcceptChoices choicesOf(AcceptScheduleProposalRequest request) {
+        return request == null
+                ? ScheduleAcceptChoices.none()
+                : new ScheduleAcceptChoices(request.categoryId(), request.reminderMinutesBefore());
+    }
 
     /**
      * 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다. {@code MeController}와 같은 방식으로 읽는다.

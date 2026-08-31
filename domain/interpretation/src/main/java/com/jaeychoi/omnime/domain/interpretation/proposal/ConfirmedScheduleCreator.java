@@ -10,10 +10,6 @@ import java.util.UUID;
  */
 public interface ConfirmedScheduleCreator {
 
-    /**
-     * {@code categoryId}는 사용자가 수락하며 고른 카테고리이고 없으면 {@code null}이다. AI는 사용자의
-     * 카테고리를 모르므로 초안({@link ScheduleDraft})이 아니라 수락 시점에만 정해진다. 무카테고리는
-     * 예외 상황이 아니라 정상 상태다.
-     */
-    UUID createFrom(ScheduleProposal proposal, UUID categoryId);
+    /** {@code choices}는 사용자가 수락하며 고른 카테고리와 미리 알림이다. 고르지 않은 것은 비어 있다. */
+    UUID createFrom(ScheduleProposal proposal, ScheduleAcceptChoices choices);
 }

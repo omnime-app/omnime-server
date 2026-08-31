@@ -2,11 +2,11 @@ package com.jaeychoi.omnime.app.api.config;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
@@ -27,7 +27,7 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
     private final GetUserProfile getUserProfile;
 
     @Override
-    public UUID createFrom(ScheduleProposal proposal, UUID categoryId) {
+    public UUID createFrom(ScheduleProposal proposal, ScheduleAcceptChoices choices) {
         ScheduleDraft draft = proposal.proposedSchedule();
         // 일정은 시간대를 필수로 갖는다. AI는 시간대를 모르므로 사용자 프로필의 시간대를 쓴다.
         ZoneId timezone = getUserProfile.byId(proposal.userId()).user().timezone();
@@ -43,10 +43,10 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
                 timezone.getId(),
                 draft.location(),
                 null,
-                // 카테고리는 초안이 아니라 수락 시점에 사용자가 고른 것을 쓴다. AI는 사용자의
-                // 카테고리를 모르므로 초안의 값은 언제나 비어 있다.
-                categoryId,
-                List.of(),
+                // 카테고리도 미리 알림도 초안이 아니라 수락 시점에 사용자가 고른 것을 쓴다. AI는
+                // 사용자의 카테고리를 모르고, 언제 알림을 받고 싶은지도 입력에 적혀 있지 않다.
+                choices.categoryId(),
+                choices.reminderMinutesBeforeList(),
                 toScheduleRecurrence(draft.recurrence()),
                 draft.recurrenceEndAt());
         return createSchedule
