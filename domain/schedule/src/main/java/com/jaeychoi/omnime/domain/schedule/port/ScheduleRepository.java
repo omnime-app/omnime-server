@@ -5,10 +5,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import com.jaeychoi.omnime.domain.schedule.model.CursorPage;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.support.common.CursorPage;
 
 public interface ScheduleRepository {
 

@@ -17,7 +17,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
-import com.jaeychoi.omnime.domain.schedule.model.CursorPage;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
@@ -31,6 +30,7 @@ import com.jaeychoi.omnime.domain.user.account.User;
 import com.jaeychoi.omnime.domain.user.account.UserRepository;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
+import com.jaeychoi.omnime.support.common.CursorPage;
 
 /**
  * 수락된 제안이 확정 일정이 될 때 무엇이 넘어가는지. 반복은 여기서 끊기기 쉬웠다 — 제안 테이블에

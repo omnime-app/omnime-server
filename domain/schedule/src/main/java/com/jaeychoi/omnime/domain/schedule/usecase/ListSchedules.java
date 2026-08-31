@@ -6,10 +6,10 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleLimitException;
-import com.jaeychoi.omnime.domain.schedule.model.CursorPage;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.support.common.CursorPage;
 
 import lombok.RequiredArgsConstructor;
 
