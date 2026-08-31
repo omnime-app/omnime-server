@@ -27,4 +27,26 @@ public final class UserCorrection {
         String marked = MARKER + " " + correction.strip();
         return original == null || original.isBlank() ? marked : original + "\n\n" + marked;
     }
+
+    /**
+     * 저장된 입력에서 교정을 도로 갈라낸다. 교정이 없으면 입력 그대로이고 {@code hint}는 비어 있다.
+     *
+     * <p>본문에 섞인 채로 모델에 넣으면 그저 입력이 길어진 것이라 교정으로 읽히지 않는다. 갈라내어
+     * 지시문의 HINT 란으로 올려야 명령으로 읽는다.
+     */
+    public static Split split(String text) {
+        if (text == null) {
+            return new Split(null, null);
+        }
+        int at = text.lastIndexOf(MARKER);
+        if (at < 0) {
+            return new Split(text, null);
+        }
+        String hint = text.substring(at + MARKER.length()).strip();
+        String input = text.substring(0, at).strip();
+        return new Split(input.isEmpty() ? null : input, hint.isEmpty() ? null : hint);
+    }
+
+    /** 모델에 넣을 입력과, 지시문으로 올릴 교정. */
+    public record Split(String input, String hint) {}
 }
