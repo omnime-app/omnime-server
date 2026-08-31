@@ -10,6 +10,10 @@ allprojects {
     version = '0.0.1-SNAPSHOT'
 }
 
+ext.onnxRuntimeVersion = '1.20.0'
+ext.djlVersion = '0.30.0'
+ext.hibernateVersion = '6.6.53.Final'
+
 subprojects {
     apply plugin: 'java'
     apply plugin: 'io.spring.dependency-management'

@@ -3,7 +3,41 @@ package com.jaeychoi.omnime.infrastructure.ai;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "ai")
-public record AiProperties(String primary, Provider openrouter, Provider openai) {
+public record AiProperties(String primary, Provider openrouter, Provider openai, Embedding embedding) {
+
+    /**
+     * 선별에 쓰는 임베딩. 해석 모델과 따로 두는 이유는 부르는 자리도 고르는 기준도 다르기 때문이다 —
+     * 해석은 품질로 고르고, 이쪽은 값싸고 빠른 것으로 고른다.
+     *
+     * <p>차원은 저장 컬럼이 {@code vector(1536)}으로 고정하고 있다. 다른 차원을 내는 모델로 바꾸면
+     * 마이그레이션으로 컬럼을 함께 옮겨야 하므로, 클라이언트가 받은 벡터의 길이를 확인해 어긋나면
+     * 조용히 틀린 값을 쓰는 대신 시끄럽게 실패한다.
+     */
+    public record Embedding(
+            String model,
+            String modelDir,
+            String sourceRepository,
+            String onnxFile,
+            Integer dimensions,
+            Integer maxTokens) {
+
+        private static final int DEFAULT_DIMENSIONS = 384;
+
+        /**
+         * 자를 자리. 관문이 보는 것은 "일정 얘기인가"이고 그 답은 문장 앞부분에서 거의 정해진다. 길게
+         * 잡으면 긴 공지 하나가 짧은 메시지 수십 건만큼의 연산을 쓴다.
+         */
+        private static final int DEFAULT_MAX_TOKENS = 256;
+
+        public int dimensionsOrDefault() {
+            return dimensions == null || dimensions <= 0 ? DEFAULT_DIMENSIONS : dimensions;
+        }
+
+        public int maxTokensOrDefault() {
+            return maxTokens == null || maxTokens <= 0 ? DEFAULT_MAX_TOKENS : maxTokens;
+        }
+    }
+
     public record Provider(
             String baseUrl, String apiKey, String model, Boolean enabled, Integer maxOutputTokens, String imageDetail) {
 
