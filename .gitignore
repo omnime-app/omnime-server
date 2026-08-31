@@ -53,3 +53,21 @@ Thumbs.db
 .claude/settings.local.json
 # 서브에이전트 작업용 git worktree. 저장소에 포함하지 않는다.
 .claude/worktrees/
+
+# Terraform
+# .terraform/은 받아 온 프로바이더 바이너리라 수백 MB다. .terraform.lock.hcl은 반대로 반드시
+# 커밋한다 — 그것이 프로바이더 버전을 고정해 "내 기기에서는 되는데"를 막는다.
+**/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+# 값이 들어간 tfvars는 비밀을 담기 쉽다. 예시 파일만 커밋한다.
+*.tfvars
+!*.tfvars.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
