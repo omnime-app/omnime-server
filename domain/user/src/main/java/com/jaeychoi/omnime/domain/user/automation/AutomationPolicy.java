@@ -14,7 +14,7 @@ public final class AutomationPolicy {
 
     public static boolean requiresConfirmation(
             AutomationSettings settings, ScheduleActionType actionType, double confidence, InputSourceKey sourceKey) {
-        if (confidence < settings.minimumConfidence()) {
+        if (!settings.meetsMinimumConfidence(confidence)) {
             return true;
         }
 

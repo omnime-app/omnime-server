@@ -225,15 +225,7 @@ class ScreenMessageRelevanceTest {
         }
 
         @Override
-        public List<Float> embed(String text) {
-            if (failure != null) {
-                throw failure;
-            }
-            return byText.getOrDefault(text, SCHEDULE_AXIS);
-        }
-
-        @Override
-        public List<List<Float>> embedAll(List<String> texts) {
+        public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
             if (failure != null) {
                 throw failure;
             }

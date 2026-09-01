@@ -13,8 +13,19 @@ public interface EmbeddingGateway {
     /** 어느 모델로 떴는지. 저장된 벡터가 지금 모델의 것인지 가리는 데 쓴다. */
     String model();
 
-    List<Float> embed(String text);
+    /** 찾는 쪽으로 뜬다. 선별 관문처럼 양쪽이 같은 성질인 비교는 이것을 쓴다. */
+    default List<Float> embed(String text) {
+        return embedAll(List.of(text), EmbeddingRole.QUERY).getFirst();
+    }
 
     /** 여러 문장을 한 번에. 기동 때 앵커를 채우는 경로가 이것을 쓴다. */
-    List<List<Float>> embedAll(List<String> texts);
+    default List<List<Float>> embedAll(List<String> texts) {
+        return embedAll(texts, EmbeddingRole.QUERY);
+    }
+
+    /**
+     * 역할을 정해 뜬다. 검색은 질의와 찾히는 쪽에 서로 다른 접두어를 붙여야 하고, 그 이유는
+     * {@link EmbeddingRole}에 적어 뒀다.
+     */
+    List<List<Float>> embedAll(List<String> texts, EmbeddingRole role);
 }

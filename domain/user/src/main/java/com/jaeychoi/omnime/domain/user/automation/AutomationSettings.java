@@ -38,6 +38,17 @@ public record AutomationSettings(
                 0.85);
     }
 
+    /**
+     * 이 확신이 사용자가 정한 최소 신뢰도를 넘는지.
+     *
+     * <p>비교를 술어로 꺼내 둔 이유는 읽는 곳이 둘이기 때문이다 — {@link AutomationPolicy}는 확인이
+     * 필요한지를 정하고, 확인이 필요할 때 <b>왜</b>인지를 가리는 쪽은 따로 있다. 부등호를 두 번 쓰면
+     * 한쪽만 고쳐졌을 때 "확인은 받는데 이유는 다른 것"이 된다.
+     */
+    public boolean meetsMinimumConfidence(double confidence) {
+        return confidence >= minimumConfidence;
+    }
+
     /** 주어진 입력 출처에 실제로 적용되는 모드. 재정의가 없으면 {@code defaultMode}를 따른다. */
     public AutomationMode modeFor(InputSourceKey sourceKey) {
         return sourceOverrides.getOrDefault(sourceKey, defaultMode);

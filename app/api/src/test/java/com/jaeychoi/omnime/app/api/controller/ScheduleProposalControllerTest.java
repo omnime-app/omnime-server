@@ -41,6 +41,7 @@ import com.jaeychoi.omnime.domain.asset.AssetType;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
@@ -105,9 +106,22 @@ class ScheduleProposalControllerTest {
                     ScheduleOrigin.none()))
             .id();
 
+    /** 이 클래스는 생성 제안의 수락·거절을 본다. 변경·취소 반영은 도메인 테스트가 본다. */
+    private final ConfirmedScheduleMutator confirmedScheduleMutations = new ConfirmedScheduleMutator() {
+        @Override
+        public UUID update(ScheduleProposal proposal) {
+            return proposal.targetScheduleId();
+        }
+
+        @Override
+        public UUID cancel(ScheduleProposal proposal) {
+            return proposal.targetScheduleId();
+        }
+    };
+
     private final ScheduleProposalController controller = new ScheduleProposalController(
             new ListScheduleProposals(proposals),
-            new AcceptScheduleProposal(proposals, categories, confirmedSchedules),
+            new AcceptScheduleProposal(proposals, categories, confirmedSchedules, confirmedScheduleMutations),
             new RejectScheduleProposal(proposals),
             new GetSchedule(schedules),
             new InterpretationProvenanceLookup(proposals, assets));
@@ -187,6 +201,8 @@ class ScheduleProposalControllerTest {
                 USER_ID,
                 groupId,
                 ProposalType.CREATE,
+                null,
+                null,
                 0.8,
                 true,
                 "오늘부터 오후 4시 스터디 매주",
@@ -281,6 +297,8 @@ class ScheduleProposalControllerTest {
                 USER_ID,
                 null,
                 ProposalType.CREATE,
+                null,
+                null,
                 0.9,
                 false,
                 "시간표 사진",
@@ -296,6 +314,8 @@ class ScheduleProposalControllerTest {
                 USER_ID,
                 null,
                 ProposalType.CREATE,
+                null,
+                null,
                 0.92,
                 false,
                 "내일 3시에 강남에서 미팅",

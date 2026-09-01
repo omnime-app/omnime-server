@@ -137,32 +137,8 @@ public class ScreenMessageRelevance {
     private static float maxSimilarity(List<Float> embedding, List<RelevanceAnchor> against) {
         float best = -1f;
         for (RelevanceAnchor anchor : against) {
-            best = Math.max(best, cosine(embedding, anchor.embedding()));
+            best = Math.max(best, CosineSimilarity.between(embedding, anchor.embedding()));
         }
         return best;
-    }
-
-    /**
-     * 길이가 다르면 비교하지 않는다. 모델이 바뀌어 차원이 달라진 벡터가 섞였다는 뜻이고, 앞쪽만 잘라
-     * 재면 뜻 없는 수가 나온다.
-     */
-    private static float cosine(List<Float> left, List<Float> right) {
-        if (left.size() != right.size() || left.isEmpty()) {
-            return -1f;
-        }
-        double dot = 0;
-        double leftNorm = 0;
-        double rightNorm = 0;
-        for (int i = 0; i < left.size(); i++) {
-            double l = left.get(i);
-            double r = right.get(i);
-            dot += l * r;
-            leftNorm += l * l;
-            rightNorm += r * r;
-        }
-        if (leftNorm == 0 || rightNorm == 0) {
-            return -1f;
-        }
-        return (float) (dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm)));
     }
 }

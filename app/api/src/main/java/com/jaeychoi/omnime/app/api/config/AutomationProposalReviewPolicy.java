@@ -5,6 +5,8 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.user.automation.AutomationPolicy;
 import com.jaeychoi.omnime.domain.user.automation.AutomationSettings;
 import com.jaeychoi.omnime.domain.user.automation.GetAutomationSettings;
@@ -21,6 +23,11 @@ import lombok.RequiredArgsConstructor;
  * <p>두 모듈이 각자 같은 모양의 출처 키를 들고 있어 옮기는 일은 값 하나를 넘기는 것으로 끝난다. 양쪽
  * 모두 소문자·공백 없는 값으로 정규화하므로 직접 입력의 {@code "text"}는 그대로
  * {@code InputSourceKey.direct(TEXT)}와 같은 키가 된다.
+ *
+ * <p>확인이 필요한지에 더해 <b>왜</b> 필요한지까지 돌려준다. 신뢰도 미달과 모드에 의한 확인은 사용자에게
+ * 같은 화면을 띄우더라도 서로 다른 사실이고, 임계값을 실사용 위에서 다시 그으려면 어느 쪽이 몇 건을
+ * 붙잡고 있었는지가 남아 있어야 한다. 신뢰도를 먼저 보는 순서도 그래서다 — {@link AutomationPolicy}는
+ * 둘 중 하나라도 걸리면 참을 돌려주므로, 이유를 가리려면 더 강한 쪽을 먼저 묻는다.
  */
 @RequiredArgsConstructor
 final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
@@ -28,11 +35,28 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
     private final GetAutomationSettings getAutomationSettings;
 
     @Override
-    public ProposalReview review(UUID userId, InterpretationSource source, double confidence) {
+    public ProposalReview review(UUID userId, InterpretationSource source, ProposalType type, double confidence) {
         AutomationSettings settings = getAutomationSettings.settingsFor(userId);
-        return new ProposalReview(
-                confidence < settings.minimumConfidence(),
-                AutomationPolicy.requiresConfirmation(
-                        settings, ScheduleActionType.CREATE, confidence, InputSourceKey.of(source.value())));
+        if (!settings.meetsMinimumConfidence(confidence)) {
+            return ProposalReview.requiring(ProposalReviewReason.BELOW_CONFIDENCE);
+        }
+        boolean requiresConfirmation = AutomationPolicy.requiresConfirmation(
+                settings, actionTypeOf(type), confidence, InputSourceKey.of(source.value()));
+        return requiresConfirmation
+                ? ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE)
+                : ProposalReview.automatic();
+    }
+
+    /**
+     * 두 도메인이 같은 모양의 조치를 각자 들고 있어 여기서 옮긴다. {@code valueOf}로 이름을 믿지 않고
+     * 값을 하나씩 적는 이유는, 한쪽에 값이 늘었을 때 런타임이 아니라 <b>컴파일</b>에서 걸리게 하기
+     * 위해서다.
+     */
+    private static ScheduleActionType actionTypeOf(ProposalType type) {
+        return switch (type) {
+            case CREATE -> ScheduleActionType.CREATE;
+            case UPDATE -> ScheduleActionType.UPDATE;
+            case CANCEL -> ScheduleActionType.CANCEL;
+        };
     }
 }

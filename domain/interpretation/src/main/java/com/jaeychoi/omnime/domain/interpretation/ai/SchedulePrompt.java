@@ -26,6 +26,14 @@ import java.util.Locale;
  * 못해 {@code NO_SCHEDULE}로 끝났다. 비워 두는 것이 지시를 지키는 것처럼 보였던 셈이다. 배열을
  * 돌려주게 되면서 같은 모호함이 "회차마다 한 건"으로 번질 수 있어 명시적으로 금지한다.
  *
+ * <p><b>조치를 함께 묻는 이유는 그것이 언어 판단이기 때문이다.</b> "회의가 4시로 변경되었습니다"와
+ * "내일 3시에 회의합시다"는 임베딩 공간에서 거의 같은 자리에 있어 벡터로는 갈리지 않는다 — 둘을 가르는
+ * 것은 낱말 하나다. 그 문장을 이미 읽고 있는 모델에게 필드 하나를 더 묻는 것이 판정기를 하나 더
+ * 세우는 것보다 싸고 정확하다.
+ *
+ * <p>모르면 {@code CREATE}로 기울인다. 변경·취소로 잘못 읽으면 있던 일정이 건드려지지만, 생성으로
+ * 잘못 읽으면 일정이 하나 더 생길 뿐이고 사용자가 지우면 된다.
+ *
  * <p>지시문은 영어로 쓴다. 같은 내용을 한국어로 쓰면 토큰이 대략 두 배가 되고 얻는 것이 없다 —
  * 사용자 <b>입력</b>이 한국어인 것과는 별개 문제다.
  */
@@ -39,7 +47,7 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
      * <p>이번에는 앞 버전과 같은 날에 고쳐서 날짜만으로는 갈리지 않는다. 그럴 때는 이름 쪽을 옮긴다 —
      * 저장된 제안이 어느 본문에서 나왔는지가 갈리지 않으면 이 값이 있을 이유가 없다.
      */
-    static final String VERSION = "schedule-hint-section-2026-08-31";
+    static final String VERSION = "schedule-action-2026-09-01";
 
     /** {@code 2026-08-31T06:45+09:00 Mon}. 요일까지 주면 "다음 주 화요일"을 세는 기준이 분명해진다. */
     private static final DateTimeFormatter REFERENCE_INSTANT =
@@ -77,11 +85,16 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                 Now: %s. Zone: %s.
                 Resolve relative dates against Now. Emit times with that offset.
                 JSON only:
-                {"events":[{"title":str,"startAt":iso,"endAt":iso,"allDay":bool,
+                {"events":[{"action":"CREATE|UPDATE|CANCEL",
+                "title":str,"startAt":iso,"endAt":iso,"allDay":bool,
                 "location":str,"description":str,
                 "recurrence":"NONE|DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceEndAt":iso,
                 "confidence":0..1}],"truncated":bool}
                 Omit a field you do not know; never emit null. title, startAt, confidence are required.
+                action: UPDATE if the input changes an event that already exists (moved, postponed,
+                room changed), CANCEL if it says one will not happen, otherwise CREATE. When unsure, CREATE.
+                For UPDATE and CANCEL, title names the EXISTING event; startAt is the new time for
+                UPDATE and the event's own time for CANCEL.
                 Rate confidence per event, not for the input as a whole.
                 Repeating ("every Tuesday") -> ONE event: set recurrence, and startAt is the FIRST occurrence.
                 Never expand a repeat into one entry per occurrence.

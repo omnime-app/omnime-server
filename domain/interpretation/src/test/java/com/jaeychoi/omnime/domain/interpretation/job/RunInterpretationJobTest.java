@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.URI;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -15,12 +16,18 @@ import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
+import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
+import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 
 /**
  * 워커가 잡 하나를 처리하는 규칙을 고정한다 — 선점이 중복 처리를 막는 것, 일정이 없는 입력이
@@ -195,13 +202,45 @@ class RunInterpretationJobTest {
         });
     }
 
+    /** 이 클래스는 잡의 상태 전이만 본다. 변경·취소 경로는 여기서 타지 않는다. */
+    private static final ConfirmedScheduleMutator NO_MUTATIONS = new ConfirmedScheduleMutator() {
+        @Override
+        public UUID update(ScheduleProposal proposal) {
+            throw new AssertionError("이 테스트는 변경을 만들지 않는다");
+        }
+
+        @Override
+        public UUID cancel(ScheduleProposal proposal) {
+            throw new AssertionError("이 테스트는 취소를 만들지 않는다");
+        }
+    };
+
+    private static final ResolveScheduleTarget NO_TARGETS = new ResolveScheduleTarget(
+            (userId, from, to) -> List.of(),
+            new EmbeddingGateway() {
+                @Override
+                public String model() {
+                    return "unused";
+                }
+
+                @Override
+                public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
+                    throw new AssertionError("후보가 없는데 임베딩을 불렀다");
+                }
+            },
+            Duration.ofDays(7),
+            0.6,
+            0.1);
+
     private RunInterpretationJob runner(AiGateway aiGateway) {
         ConfirmedScheduleCreator schedules = (proposal, categoryId) -> UUID.randomUUID();
         ScheduleInterpretationService interpretation = new ScheduleInterpretationService(
                 aiGateway,
                 savedProposals,
-                (userId, source, confidence) -> new ProposalReview(false, true),
+                (userId, source, type, confidence) -> ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE),
                 schedules,
+                NO_MUTATIONS,
+                NO_TARGETS,
                 userId -> ZoneId.of("Asia/Seoul"),
                 MAX_EVENTS,
                 Clock.fixed(NOW, ZoneOffset.UTC));
