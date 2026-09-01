@@ -28,6 +28,14 @@ import com.jaeychoi.omnime.support.common.CursorPage;
  */
 final class InMemoryScheduleRepository implements ScheduleRepository {
 
+    @Override
+    public List<Schedule> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
+        return stored.values().stream()
+                .filter(schedule ->
+                        ids.contains(schedule.id()) && schedule.userId().equals(userId))
+                .toList();
+    }
+
     private final Map<UUID, Schedule> stored = new ConcurrentHashMap<>();
 
     @Override

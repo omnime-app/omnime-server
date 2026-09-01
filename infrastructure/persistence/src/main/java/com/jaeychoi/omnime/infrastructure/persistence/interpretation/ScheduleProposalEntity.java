@@ -164,14 +164,18 @@ class ScheduleProposalEntity {
         return id;
     }
 
-    /** {@code sourceAssetIds}는 링크 테이블에서 따로 읽어 넣는다. 순서는 {@code position}이 정한다. */
-    ScheduleProposal toDomain(List<UUID> sourceAssetIds) {
+    /**
+     * {@code sourceAssetIds}와 {@code targetCandidateIds}는 링크 테이블에서 따로 읽어 넣는다. 순서는
+     * 양쪽 다 {@code position}이 정한다.
+     */
+    ScheduleProposal toDomain(List<UUID> sourceAssetIds, List<UUID> targetCandidateIds) {
         return new ScheduleProposal(
                 id,
                 userId,
                 groupId,
                 ProposalType.valueOf(type),
                 targetScheduleId,
+                targetCandidateIds,
                 ProposalStatus.valueOf(status),
                 reviewReason == null ? null : ProposalReviewReason.valueOf(reviewReason),
                 confidence,

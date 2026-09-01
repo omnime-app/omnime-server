@@ -230,7 +230,8 @@ class RunInterpretationJobTest {
             },
             Duration.ofDays(7),
             0.6,
-            0.1);
+            0.1,
+            3);
 
     private RunInterpretationJob runner(AiGateway aiGateway) {
         ConfirmedScheduleCreator schedules = (proposal, categoryId) -> UUID.randomUUID();

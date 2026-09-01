@@ -50,6 +50,16 @@ final class JpaScheduleRepository implements ScheduleRepository {
     }
 
     @Override
+    public List<Schedule> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return schedules.findByIdInAndUserId(ids, userId).stream()
+                .map(this::toDomainWithReminders)
+                .toList();
+    }
+
+    @Override
     public Map<UUID, UUID> findIdsByInterpretationIds(UUID userId, Collection<UUID> interpretationIds) {
         if (interpretationIds.isEmpty()) {
             return Map.of();

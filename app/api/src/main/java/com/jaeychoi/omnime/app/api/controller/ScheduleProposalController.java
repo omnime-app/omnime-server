@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleProposalApiSpec;
 import com.jaeychoi.omnime.domain.asset.Asset;
@@ -25,6 +26,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 
 import lombok.RequiredArgsConstructor;
@@ -40,6 +42,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     private final RejectScheduleProposal rejectScheduleProposal;
     private final GetSchedule getSchedule;
     private final InterpretationProvenanceLookup provenance;
+    private final ProposalTargetCandidateLookup targetCandidates;
 
     @Override
     @GetMapping
@@ -50,9 +53,13 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         // 근거 자산은 목록 전체분을 한 번에 읽는다. 사진 한 장에서 나온 다섯 건이 질의 다섯 개가
         // 되지 않게 하려는 것이다.
         Map<UUID, List<Asset>> sourceAssets = provenance.assetsByProposal(userId, found);
+        // 고를 후보도 목록 전체분을 한 번에 읽는다. 이유는 근거 자산과 같다.
+        Map<UUID, List<Schedule>> candidates = targetCandidates.candidatesByProposal(userId, found);
         return found.stream()
-                .map(proposal ->
-                        ScheduleProposalResponse.from(proposal, sourceAssets.getOrDefault(proposal.id(), List.of())))
+                .map(proposal -> ScheduleProposalResponse.from(
+                        proposal,
+                        sourceAssets.getOrDefault(proposal.id(), List.of()),
+                        candidates.getOrDefault(proposal.id(), List.of())))
                 .toList();
     }
 
@@ -84,13 +91,18 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
      *
      * <p>{@code reminderMinutesBefore}는 시작 몇 분 전에 알릴지를 담은 목록이고, 0은 시작 시각이다.
      * 필드를 보내지 않은 예전 클라이언트는 알림 없는 일정을 만든다.
+     *
+     * <p>{@code targetScheduleId}는 <b>서버가 대상을 정하지 못한 변경·취소</b>에서 사용자가 후보 중
+     * 고른 일정이다. 제안이 내놓은 후보 안에서만 고를 수 있다 — 그 밖의 id는 거절한다.
      */
-    public record AcceptScheduleProposalRequest(UUID categoryId, List<Integer> reminderMinutesBefore) {}
+    public record AcceptScheduleProposalRequest(
+            UUID categoryId, List<Integer> reminderMinutesBefore, UUID targetScheduleId) {}
 
     private static ScheduleAcceptChoices choicesOf(AcceptScheduleProposalRequest request) {
         return request == null
                 ? ScheduleAcceptChoices.none()
-                : new ScheduleAcceptChoices(request.categoryId(), request.reminderMinutesBefore());
+                : new ScheduleAcceptChoices(
+                        request.categoryId(), request.reminderMinutesBefore(), request.targetScheduleId());
     }
 
     /**

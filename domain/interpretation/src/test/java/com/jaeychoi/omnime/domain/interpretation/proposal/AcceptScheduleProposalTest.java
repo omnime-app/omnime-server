@@ -162,7 +162,7 @@ class AcceptScheduleProposalTest {
         ScheduleProposal proposal = proposals.save(pending(START_AT));
 
         acceptScheduleProposal.accept(
-                USER_ID, proposal.id(), new ScheduleAcceptChoices(OWNED_CATEGORY_ID, List.of(0, 30)));
+                USER_ID, proposal.id(), new ScheduleAcceptChoices(OWNED_CATEGORY_ID, List.of(0, 30), null));
 
         assertThat(created)
                 .singleElement()
@@ -223,7 +223,42 @@ class AcceptScheduleProposalTest {
         assertThat(created).as("변경·취소는 일정을 새로 만들지 않는다").isEmpty();
     }
 
+    /** 서버가 하나를 정하지 못했을 때 사용자가 고른 대상으로 반영한다. */
+    @Test
+    void appliesTheTargetTheUserPickedFromTheCandidates() {
+        UUID picked = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        ScheduleProposal proposal = proposals.save(pendingOf(ProposalType.UPDATE, null, List.of(other, picked)));
+
+        UUID result = acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTarget(picked));
+
+        assertThat(result).isEqualTo(picked);
+        assertThat(updated).containsExactly(picked);
+    }
+
+    /**
+     * 후보는 이미 이 사용자의 일정만으로 추려져 있다. 그 밖의 id를 받아 주면 남의 일정 id를 실어 보내
+     * 그 일정을 지우게 만들 수 있다.
+     */
+    @Test
+    void refusesATargetThatWasNeverOffered() {
+        ScheduleProposal proposal = proposals.save(pendingOf(ProposalType.CANCEL, null, List.of(UUID.randomUUID())));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(
+                        USER_ID, proposal.id(), ScheduleAcceptChoices.ofTarget(UUID.randomUUID())))
+                .isInstanceOf(ScheduleProposalTargetNotOfferedException.class);
+
+        assertThat(cancelled).isEmpty();
+        assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .as("거절된 선택은 제안을 소진시키지 않는다")
+                .hasSize(1);
+    }
+
     private static ScheduleProposal pendingOf(ProposalType type, UUID targetScheduleId) {
+        return pendingOf(type, targetScheduleId, List.of());
+    }
+
+    private static ScheduleProposal pendingOf(ProposalType type, UUID targetScheduleId, List<UUID> candidateIds) {
         ScheduleDraft draft =
                 new ScheduleDraft("회의", START_AT, START_AT.plusHours(1), false, "강남", null, null, null, null);
         return ScheduleProposal.pending(
@@ -231,7 +266,8 @@ class AcceptScheduleProposalTest {
                 null,
                 type,
                 targetScheduleId,
-                targetScheduleId == null ? ProposalReviewReason.TARGET_AMBIGUOUS : null,
+                candidateIds,
+                targetScheduleId == null ? ProposalReviewReason.TARGET_NOT_FOUND : null,
                 0.92,
                 false,
                 "회의 4시로 미뤄졌어요",
@@ -247,6 +283,7 @@ class AcceptScheduleProposalTest {
                 USER_ID,
                 null,
                 ProposalType.CREATE,
+                null,
                 null,
                 null,
                 0.92,

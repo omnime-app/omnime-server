@@ -54,7 +54,7 @@ class ListRequestProposalsTest {
     void 일정을_찾지_못한_요청은_빈_목록이다() {
         InterpretationJob job = jobs.save(InterpretationJob.direct(USER_ID, "잡담", List.of(), NOW));
         jobs.claim(job.id(), NOW);
-        jobs.finishNoSchedule(job.id(), NOW);
+        jobs.finishNoSchedule(job.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
 
         assertThat(detail.list(USER_ID, job.id())).isEmpty();
     }
@@ -90,6 +90,7 @@ class ListRequestProposalsTest {
                 USER_ID,
                 groupId,
                 ProposalType.CREATE,
+                null,
                 null,
                 null,
                 0.9,

@@ -13,8 +13,10 @@ class InterpretationPersistenceConfiguration {
 
     @Bean
     ScheduleProposalRepository scheduleProposalRepository(
-            ScheduleProposalJpaRepository proposals, InterpretationAssetJpaRepository sourceAssets) {
-        return new JpaScheduleProposalRepository(proposals, sourceAssets);
+            ScheduleProposalJpaRepository proposals,
+            InterpretationAssetJpaRepository sourceAssets,
+            InterpretationTargetCandidateJpaRepository targetCandidates) {
+        return new JpaScheduleProposalRepository(proposals, sourceAssets, targetCandidates);
     }
 
     @Bean

@@ -55,7 +55,9 @@ public class RunInterpretationJob {
             publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, first);
             created.forEach(proposal -> publish(job, outcomeOf(proposal), proposal.id()));
         } catch (NoScheduleFoundException noSchedule) {
-            jobs.finishNoSchedule(jobId, clock.instant());
+            // 왜 빈손이었는지를 함께 적는다. 이 자리를 지나면 원인을 다시 알아낼 방법이 없고, 사용자
+            // 안내는 그 값으로 갈린다 — "일정 얘기가 아니었어요"와 "언제인지 알려주세요"는 다른 말이다.
+            jobs.finishNoSchedule(jobId, noSchedule.reason(), clock.instant());
             publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, null);
         } catch (RuntimeException failure) {
             // 워커 한 대가 잡 하나 때문에 멈추면 뒤에 쌓인 모든 사용자의 해석이 함께 멈춘다. 실패는

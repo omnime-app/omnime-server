@@ -3,8 +3,9 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
@@ -41,18 +42,22 @@ public class ResolveScheduleTarget {
     private final Duration window;
     private final double minimumScore;
     private final double minimumMargin;
+    /** 사용자에게 내미는 후보 수의 상한. 너무 많으면 고르는 일이 다시 어려워진다. */
+    private final int maximumCandidates;
 
     public ResolveScheduleTarget(
             ScheduleTargetFinder candidates,
             EmbeddingGateway embeddings,
             Duration window,
             double minimumScore,
-            double minimumMargin) {
+            double minimumMargin,
+            int maximumCandidates) {
         this.candidates = candidates;
         this.embeddings = embeddings;
         this.window = window;
         this.minimumScore = minimumScore;
         this.minimumMargin = minimumMargin;
+        this.maximumCandidates = maximumCandidates;
     }
 
     /**
@@ -62,38 +67,56 @@ public class ResolveScheduleTarget {
      * <p><b>원문이 아니라 이 제목을 재는 것이 중요하다.</b> "아 그리고 내일 회의 4시로 미뤄졌대요
      * 다들 참고~"를 일정 제목과 재면 문장의 나머지 낱말이 점수를 다 먹는다. 레지스터가 다르다.
      */
-    public Optional<UUID> resolve(UUID userId, ScheduleDraft draft, String sourcePlatform) {
+    public ScheduleTargetResolution resolve(UUID userId, ScheduleDraft draft, String sourcePlatform) {
         if (draft == null
                 || draft.startAt() == null
                 || draft.title() == null
                 || draft.title().isBlank()) {
-            return Optional.empty();
+            return ScheduleTargetResolution.notFound();
         }
         List<ScheduleTargetCandidate> found = candidates.findCandidates(
                 userId, draft.startAt().minus(window), draft.startAt().plus(window));
         if (found.isEmpty()) {
-            return Optional.empty();
+            return ScheduleTargetResolution.notFound();
         }
 
         List<Double> scores = score(draft, sourcePlatform, found);
         if (scores.isEmpty()) {
-            return Optional.empty();
+            return ScheduleTargetResolution.notFound();
         }
 
-        int best = 0;
-        for (int i = 1; i < scores.size(); i++) {
-            if (scores.get(i) > scores.get(best)) {
-                best = i;
+        // 문턱을 넘은 것만 후보다. 못 넘은 것을 목록에 올리면 "회의 변경" 제안의 후보로 "치과 예약"이 뜬다.
+        List<Scored> qualified = new ArrayList<>();
+        for (int i = 0; i < found.size(); i++) {
+            if (scores.get(i) >= minimumScore) {
+                qualified.add(new Scored(found.get(i), scores.get(i)));
             }
         }
-        double bestScore = scores.get(best);
-        double runnerUp = runnerUp(scores, best);
-        if (bestScore < minimumScore || bestScore - runnerUp < minimumMargin) {
-            log.debug("schedule target left unresolved: best={} runnerUp={}", bestScore, runnerUp);
-            return Optional.empty();
+        if (qualified.isEmpty()) {
+            log.debug("schedule target not found: {} candidates, none above {}", found.size(), minimumScore);
+            return ScheduleTargetResolution.notFound();
         }
-        return Optional.of(found.get(best).scheduleId());
+        qualified.sort(Comparator.comparingDouble(Scored::score).reversed());
+        if (qualified.size() == 1) {
+            return ScheduleTargetResolution.resolved(
+                    qualified.getFirst().candidate().scheduleId());
+        }
+
+        // 1위가 2위를 충분히 뗐으면 사용자를 부르지 않는다. 못 뗐으면 고르는 일은 사람의 몫이다 —
+        // 비슷한 점수 중에 하나를 집는 것은 동전 던지기이고, 틀리면 남의 일정이 바뀐다.
+        double best = qualified.getFirst().score();
+        double runnerUp = qualified.get(1).score();
+        if (best - runnerUp >= minimumMargin) {
+            return ScheduleTargetResolution.resolved(
+                    qualified.getFirst().candidate().scheduleId());
+        }
+        return ScheduleTargetResolution.ambiguous(qualified.stream()
+                .limit(maximumCandidates)
+                .map(Scored::candidate)
+                .toList());
     }
+
+    private record Scored(ScheduleTargetCandidate candidate, double score) {}
 
     /** 벡터를 못 뜨면 빈 목록이다. 제목을 못 재는 채로 시각만으로 고르면 같은 날의 아무 일정이나 걸린다. */
     private List<Double> score(ScheduleDraft draft, String sourcePlatform, List<ScheduleTargetCandidate> found) {
@@ -120,17 +143,6 @@ public class ResolveScheduleTarget {
                         + ORIGIN_WEIGHT
                                 * originMatch(sourcePlatform, found.get(i).originPlatform()))
                 .toList();
-    }
-
-    private static double runnerUp(List<Double> scores, int best) {
-        double second = Double.NEGATIVE_INFINITY;
-        for (int i = 0; i < scores.size(); i++) {
-            if (i != best) {
-                second = Math.max(second, scores.get(i));
-            }
-        }
-        // 후보가 하나뿐이면 뗄 상대가 없다. 절대 점수만으로 판정한다.
-        return second == Double.NEGATIVE_INFINITY ? 0 : second;
     }
 
     /** 음수 유사도는 0으로 접는다. "반대 방향"과 "무관"을 구분해 봐야 가중합에서 뜻이 없다. */

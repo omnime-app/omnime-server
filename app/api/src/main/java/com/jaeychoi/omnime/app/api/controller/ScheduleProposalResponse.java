@@ -14,6 +14,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 
 /**
  * AI 제안 한 건. 해석 직후({@code InterpretationController})와 인박스 목록이 같은 모양을 쓴다.
@@ -23,6 +24,10 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
  *
  * <p>{@code truncated}는 입력에 서버 상한보다 많은 일정이 있었다는 뜻이다. 이 값을 내려보내지 않으면
  * 초과분이 조용히 사라지고, 그건 한 건만 뽑던 시절의 버그를 상한만 옮겨 되풀이하는 것이다.
+ *
+ * <p>{@code targetCandidates}는 <b>사용자가 고를 후보</b>다. 그럴듯한 일정이 둘 이상이라 서버가 하나를
+ * 정하지 못했을 때만 차 있고({@code reviewReason}이 {@code TARGET_AMBIGUOUS}), 순서는 그럴듯한 것부터다.
+ * 나머지 경우에는 <b>빈 배열</b>이다.
  *
  * <p>{@code targetScheduleId}는 변경·취소가 가리키는 확정 일정이다. 클라이언트는 이 id로 지금 값을
  * 가져와 무엇이 어떻게 바뀌는지 그린다. 생성에는 비어 있고, 변경·취소인데 비어 있으면 서버가 대상을
@@ -42,6 +47,7 @@ public record ScheduleProposalResponse(
         UUID groupId,
         ProposalType type,
         UUID targetScheduleId,
+        List<TargetCandidateResponse> targetCandidates,
         ProposalStatus status,
         ProposalReviewReason reviewReason,
         double confidence,
@@ -51,8 +57,9 @@ public record ScheduleProposalResponse(
         UUID scheduleId,
         ProposedScheduleResponse proposedSchedule) {
 
-    static ScheduleProposalResponse from(ScheduleProposal proposal, List<Asset> sourceAssets) {
-        return from(proposal, sourceAssets, null);
+    static ScheduleProposalResponse from(
+            ScheduleProposal proposal, List<Asset> sourceAssets, List<Schedule> targetCandidates) {
+        return from(proposal, sourceAssets, targetCandidates, null);
     }
 
     /**
@@ -60,12 +67,14 @@ public record ScheduleProposalResponse(
      * 못하고 링크는 일정 쪽에만 있어서, 이 값이 없으면 기록에서 확정된 일정으로 건너갈 수 없다.
      * 아직 수락하지 않은 제안에는 비어 있다.
      */
-    static ScheduleProposalResponse from(ScheduleProposal proposal, List<Asset> sourceAssets, UUID scheduleId) {
+    static ScheduleProposalResponse from(
+            ScheduleProposal proposal, List<Asset> sourceAssets, List<Schedule> targetCandidates, UUID scheduleId) {
         return new ScheduleProposalResponse(
                 proposal.id(),
                 proposal.groupId(),
                 proposal.type(),
                 proposal.targetScheduleId(),
+                TargetCandidateResponse.from(targetCandidates),
                 proposal.status(),
                 proposal.reviewReason(),
                 proposal.confidence(),
@@ -106,6 +115,23 @@ public record ScheduleProposalResponse(
                     draft.categoryId(),
                     draft.recurrence(),
                     draft.recurrenceEndAt());
+        }
+    }
+
+    /**
+     * 고를 후보 하나. 사용자가 어느 일정인지 가리려면 제목과 시각이면 충분하다 — 목록에 일정의 모든
+     * 필드를 실어 보낼 이유가 없다.
+     */
+    public record TargetCandidateResponse(
+            @NotNull UUID id, @NotBlank String title, @NotNull OffsetDateTime startAt, OffsetDateTime endAt) {
+
+        static List<TargetCandidateResponse> from(List<Schedule> schedules) {
+            return schedules == null
+                    ? List.of()
+                    : schedules.stream()
+                            .map(schedule -> new TargetCandidateResponse(
+                                    schedule.id(), schedule.title(), schedule.startAt(), schedule.endAt()))
+                            .toList();
         }
     }
 }

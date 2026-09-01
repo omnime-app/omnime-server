@@ -34,6 +34,7 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
 import com.jaeychoi.omnime.domain.asset.AssetStatus;
@@ -124,7 +125,8 @@ class ScheduleProposalControllerTest {
             new AcceptScheduleProposal(proposals, categories, confirmedSchedules, confirmedScheduleMutations),
             new RejectScheduleProposal(proposals),
             new GetSchedule(schedules),
-            new InterpretationProvenanceLookup(proposals, assets));
+            new InterpretationProvenanceLookup(proposals, assets),
+            new ProposalTargetCandidateLookup(schedules));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID))
@@ -201,6 +203,7 @@ class ScheduleProposalControllerTest {
                 USER_ID,
                 groupId,
                 ProposalType.CREATE,
+                null,
                 null,
                 null,
                 0.8,
@@ -299,6 +302,7 @@ class ScheduleProposalControllerTest {
                 ProposalType.CREATE,
                 null,
                 null,
+                null,
                 0.9,
                 false,
                 "시간표 사진",
@@ -314,6 +318,7 @@ class ScheduleProposalControllerTest {
                 USER_ID,
                 null,
                 ProposalType.CREATE,
+                null,
                 null,
                 null,
                 0.92,
@@ -418,6 +423,12 @@ class ScheduleProposalControllerTest {
 
     /** 수락 경로가 쓰는 것은 저장과 단건 조회뿐이다. 나머지는 이 테스트의 계약 밖이라 부르면 실패한다. */
     private static final class FakeSchedules implements ScheduleRepository {
+
+        @Override
+        public List<Schedule> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
+            return List.of();
+        }
+
         @Override
         public Map<UUID, UUID> findIdsByInterpretationIds(UUID userId, Collection<UUID> interpretationIds) {
             return Map.of();

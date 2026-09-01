@@ -79,8 +79,10 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         job.inputObjectKeys(),
                         job.sourceMessageId(),
                         job.retriedFromJobId(),
+                        job.retryDepth(),
                         InterpretationJobStatus.DONE,
                         job.attempts(),
+                        null,
                         null,
                         interpretationId,
                         job.createdAt(),
@@ -89,10 +91,18 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     }
 
     @Override
-    public void finishNoSchedule(UUID id, Instant finishedAt) {
+    public void finishNoSchedule(UUID id, InterpretationFailureReason reason, Instant finishedAt) {
         InterpretationJob job = stored.get(id);
         stored.put(
-                id, with(job, InterpretationJobStatus.NO_SCHEDULE, job.attempts(), null, job.startedAt(), finishedAt));
+                id,
+                with(
+                        job,
+                        InterpretationJobStatus.NO_SCHEDULE,
+                        job.attempts(),
+                        null,
+                        reason,
+                        job.startedAt(),
+                        finishedAt));
     }
 
     @Override
@@ -181,6 +191,17 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
             String lastError,
             Instant startedAt,
             Instant finishedAt) {
+        return with(job, status, attempts, lastError, job.failureReason(), startedAt, finishedAt);
+    }
+
+    private static InterpretationJob with(
+            InterpretationJob job,
+            InterpretationJobStatus status,
+            int attempts,
+            String lastError,
+            InterpretationFailureReason failureReason,
+            Instant startedAt,
+            Instant finishedAt) {
         return new InterpretationJob(
                 job.id(),
                 job.userId(),
@@ -189,9 +210,11 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 job.inputObjectKeys(),
                 job.sourceMessageId(),
                 job.retriedFromJobId(),
+                job.retryDepth(),
                 status,
                 attempts,
                 lastError,
+                failureReason,
                 job.interpretationId(),
                 job.createdAt(),
                 startedAt,

@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.interpretation.proposal;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 /**
@@ -33,6 +34,10 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * <p>{@code trace}는 이 제안을 만들어 낸 지시문·모델·모델의 답이다. 같은 입력이라도 지시문이나
  * 모델이 바뀌면 다르게 읽히므로, 잘못 읽힌 제안을 나중에 볼 때 무엇이 만든 것인지 알 수 있어야 한다.
  *
+ * <p>{@code targetCandidateIds}는 <b>사용자가 고를 후보</b>다. 그럴듯한 일정이 둘 이상이라 서버가
+ * 하나를 정하지 못했을 때만 차 있고({@code TARGET_AMBIGUOUS}), 나머지 경우에는 비어 있다. 순서는
+ * 점수가 높은 것부터다.
+ *
  * <p>{@code targetScheduleId}는 변경·취소가 가리키는 확정 일정이다. 생성에는 가리킬 것이 없어 비어
  * 있고, 변경·취소인데도 비어 있으면 <b>대상을 정하지 못한 것</b>이라 사용자가 골라야 한다. 이 값이
  * 없으면 수락이 거절된다 — 확정 경로가 생성 하나뿐이라 그냥 수락하면 일정이 새로 만들어진다.
@@ -51,6 +56,7 @@ public record ScheduleProposal(
         UUID groupId,
         ProposalType type,
         UUID targetScheduleId,
+        List<UUID> targetCandidateIds,
         ProposalStatus status,
         ProposalReviewReason reviewReason,
         double confidence,
@@ -62,9 +68,10 @@ public record ScheduleProposal(
 
     public ScheduleProposal {
         if (proposedSchedule == null || !proposedSchedule.describesSchedule()) {
-            throw new NoScheduleFoundException();
+            throw new NoScheduleFoundException(InterpretationFailureReason.TIME_UNRESOLVED);
         }
         trace = trace == null ? InterpretationTrace.unknown() : trace;
+        targetCandidateIds = targetCandidateIds == null ? List.of() : List.copyOf(targetCandidateIds);
         sourceAssetIds = sourceAssetIds == null ? List.of() : List.copyOf(sourceAssetIds);
     }
 
@@ -73,6 +80,7 @@ public record ScheduleProposal(
             UUID groupId,
             ProposalType type,
             UUID targetScheduleId,
+            List<UUID> targetCandidateIds,
             ProposalReviewReason reviewReason,
             double confidence,
             boolean truncated,
@@ -86,6 +94,7 @@ public record ScheduleProposal(
                 groupId,
                 type,
                 targetScheduleId,
+                targetCandidateIds,
                 ProposalStatus.PENDING,
                 reviewReason,
                 confidence,
@@ -98,6 +107,34 @@ public record ScheduleProposal(
 
     public ScheduleProposal accepted() {
         return resolvedAs(ProposalStatus.ACCEPTED);
+    }
+
+    /**
+     * 사용자가 후보 중에서 대상을 고른 제안. 서버가 정하지 못한 것을 사람이 정한 것이므로 후보 목록은
+     * 더 이상 의미가 없어 비운다.
+     *
+     * <p>이미 대상이 정해진 제안에는 쓰지 않는다 — 고를 이유가 없었던 것을 뒤늦게 바꾸는 길이 되면,
+     * 사용자가 본 화면과 실제로 반영되는 일정이 어긋날 수 있다.
+     */
+    public ScheduleProposal targeting(UUID chosenScheduleId) {
+        if (targetScheduleId != null) {
+            throw new ScheduleProposalTargetAlreadyChosenException(id);
+        }
+        return new ScheduleProposal(
+                id,
+                userId,
+                groupId,
+                type,
+                chosenScheduleId,
+                List.of(),
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                trace);
     }
 
     public ScheduleProposal rejected() {
@@ -114,6 +151,7 @@ public record ScheduleProposal(
                 groupId,
                 type,
                 targetScheduleId,
+                targetCandidateIds,
                 resolution,
                 reviewReason,
                 confidence,

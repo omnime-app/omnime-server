@@ -92,7 +92,8 @@ class ProposalScheduleCreatorTest {
     /** 미리 알림은 초안에 없는 값이라 수락 화면에서 고른 것만 확정 일정에 실린다. */
     @Test
     void carriesTheChosenRemindersIntoTheConfirmedSchedule() {
-        creator.createFrom(proposal(DraftRecurrence.NONE, null), new ScheduleAcceptChoices(null, List.of(0, 30, 1440)));
+        creator.createFrom(
+                proposal(DraftRecurrence.NONE, null), new ScheduleAcceptChoices(null, List.of(0, 30, 1440), null));
 
         assertThat(saved)
                 .singleElement()
@@ -120,6 +121,7 @@ class ProposalScheduleCreatorTest {
                         ProposalType.CREATE,
                         null,
                         null,
+                        null,
                         0.92,
                         false,
                         "매주 화요일 회의",
@@ -131,6 +133,12 @@ class ProposalScheduleCreatorTest {
 
     /** 저장된 일정만 붙잡는다. 나머지 조회는 이 매핑과 무관하다. */
     private final class CapturingSchedules implements ScheduleRepository {
+
+        @Override
+        public List<Schedule> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
+            return List.of();
+        }
+
         @Override
         public Map<UUID, UUID> findIdsByInterpretationIds(UUID userId, Collection<UUID> interpretationIds) {
             return Map.of();

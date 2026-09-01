@@ -57,6 +57,7 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
                SET j.status = :status,
                    j.interpretationId = :interpretationId,
                    j.lastError = :lastError,
+                   j.failureReason = :failureReason,
                    j.finishedAt = :finishedAt
              WHERE j.id = :id AND j.status = 'RUNNING'
             """)
@@ -65,6 +66,7 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
             @Param("status") String status,
             @Param("interpretationId") UUID interpretationId,
             @Param("lastError") String lastError,
+            @Param("failureReason") String failureReason,
             @Param("finishedAt") OffsetDateTime finishedAt);
 
     List<InterpretationJobEntity> findByUserIdAndInterpretationIdIn(UUID userId, Collection<UUID> interpretationIds);

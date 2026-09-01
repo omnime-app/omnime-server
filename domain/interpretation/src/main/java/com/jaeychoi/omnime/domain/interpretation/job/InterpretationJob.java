@@ -29,9 +29,13 @@ public record InterpretationJob(
         List<String> inputObjectKeys,
         UUID sourceMessageId,
         UUID retriedFromJobId,
+        /** 원본에서 몇 번째 재시도인지. 원본은 0이다. 사슬이 끝없이 이어지는 것을 막는 데만 쓴다. */
+        int retryDepth,
         InterpretationJobStatus status,
         int attempts,
         String lastError,
+        /** 빈손으로 끝난 이유. 사용자에게 무엇을 고쳐 말하라고 안내할 근거다. 성공한 잡에는 없다. */
+        InterpretationFailureReason failureReason,
         UUID interpretationId,
         Instant createdAt,
         Instant startedAt,
@@ -49,7 +53,7 @@ public record InterpretationJob(
         }
         InterpretationInputKind inputKind =
                 keys.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
-        return pending(userId, InterpretationSource.direct(inputKind), text, keys, null, null, now);
+        return pending(userId, InterpretationSource.direct(inputKind), text, keys, null, null, 0, now);
     }
 
     /**
@@ -67,7 +71,15 @@ public record InterpretationJob(
         }
         InterpretationInputKind inputKind =
                 keys.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
-        return pending(original.userId(), InterpretationSource.direct(inputKind), text, keys, null, original.id(), now);
+        return pending(
+                original.userId(),
+                InterpretationSource.direct(inputKind),
+                text,
+                keys,
+                null,
+                original.id(),
+                original.retryDepth() + 1,
+                now);
     }
 
     /**
@@ -79,7 +91,7 @@ public record InterpretationJob(
      */
     public static InterpretationJob fromReceivedMessage(
             UUID userId, String providerKey, String text, UUID sourceMessageId, Instant now) {
-        return pending(userId, InterpretationSource.of(providerKey), text, List.of(), sourceMessageId, null, now);
+        return pending(userId, InterpretationSource.of(providerKey), text, List.of(), sourceMessageId, null, 0, now);
     }
 
     private static InterpretationJob pending(
@@ -89,6 +101,7 @@ public record InterpretationJob(
             List<String> objectKeys,
             UUID sourceMessageId,
             UUID retriedFromJobId,
+            int retryDepth,
             Instant now) {
         return new InterpretationJob(
                 UuidV7.generate(),
@@ -98,8 +111,10 @@ public record InterpretationJob(
                 objectKeys,
                 sourceMessageId,
                 retriedFromJobId,
+                retryDepth,
                 InterpretationJobStatus.PENDING,
                 0,
+                null,
                 null,
                 null,
                 now,

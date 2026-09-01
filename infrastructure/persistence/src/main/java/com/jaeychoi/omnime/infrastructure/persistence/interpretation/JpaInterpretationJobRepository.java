@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
@@ -64,17 +65,29 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
 
     @Override
     public void finishDone(UUID id, UUID interpretationId, Instant finishedAt) {
-        jobs.finish(id, InterpretationJobStatus.DONE.name(), interpretationId, null, atUtc(finishedAt));
+        jobs.finish(id, InterpretationJobStatus.DONE.name(), interpretationId, null, null, atUtc(finishedAt));
     }
 
     @Override
-    public void finishNoSchedule(UUID id, Instant finishedAt) {
-        jobs.finish(id, InterpretationJobStatus.NO_SCHEDULE.name(), null, null, atUtc(finishedAt));
+    public void finishNoSchedule(UUID id, InterpretationFailureReason reason, Instant finishedAt) {
+        jobs.finish(
+                id,
+                InterpretationJobStatus.NO_SCHEDULE.name(),
+                null,
+                null,
+                reason == null ? null : reason.name(),
+                atUtc(finishedAt));
     }
 
     @Override
     public void finishFailed(UUID id, String lastError, Instant finishedAt) {
-        jobs.finish(id, InterpretationJobStatus.FAILED.name(), null, lastError, atUtc(finishedAt));
+        jobs.finish(
+                id,
+                InterpretationJobStatus.FAILED.name(),
+                null,
+                lastError,
+                InterpretationFailureReason.PROVIDER_FAILED.name(),
+                atUtc(finishedAt));
     }
 
     @Override
