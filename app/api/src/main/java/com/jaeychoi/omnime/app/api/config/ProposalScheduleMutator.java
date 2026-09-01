@@ -41,16 +41,20 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      *
      * <p>제목과 설명은 넘기지 않는다. 지시문이 변경·취소의 {@code title}을 "기존 일정을 가리키는 이름"으로
      * 쓰게 하므로, 그것을 새 제목으로 적으면 "주간 팀 회의"가 모델이 줄여 부른 "회의"로 덮인다.
+     *
+     * <p><b>날짜만 말한 변경은 대상의 시각을 지킨다.</b> "9월 13일로 옮겨"에 시각이 없는 것은 시각이
+     * 바뀌지 않는다는 뜻이지 모른다는 뜻이 아니다 — 그 시각을 아는 것은 여기서 읽는 대상 일정이다.
      */
     @Override
     public UUID update(ScheduleProposal proposal, UUID targetId) {
         try {
             Schedule current = getSchedule.byIdForUser(proposal.userId(), targetId);
             ScheduleDraft draft = proposal.proposedSchedule();
-            OffsetDateTime endAt = draft.endAt() != null ? draft.endAt() : keepingLength(current, draft.startAt());
+            OffsetDateTime startAt = newStartAt(current, draft);
+            OffsetDateTime endAt = draft.endAt() != null ? draft.endAt() : keepingLength(current, startAt);
 
             ScheduleUpdate update =
-                    new ScheduleUpdate(null, null, draft.startAt(), endAt, null, null, draft.location(), null, null);
+                    new ScheduleUpdate(null, null, startAt, endAt, null, null, draft.location(), null, null);
             return updateSchedule.update(proposal.userId(), targetId, update).id();
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
@@ -67,6 +71,30 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
         }
+    }
+
+    /**
+     * 이 대상이 옮겨 갈 시작 시각. 말해 주지 않았으면 {@code null}이고, {@link ScheduleUpdate}에서
+     * {@code null}은 "그대로 두기"라 시각이 보존된다.
+     *
+     * <p><b>{@code startAt}과 {@code newDate}가 둘 다 오면 {@code startAt}이 이긴다</b> — 시각까지
+     * 말한 쪽이 더 구체적이다. 지시문은 둘을 함께 내지 않게 하지만 모델이 지킨다는 보장은 없다.
+     *
+     * <p>날짜만 왔으면 <b>대상이 지금 잡혀 있는 시각을 그 날짜에 얹는다.</b> {@link OffsetDateTime#with}에
+     * 날짜를 넘기면 시·분과 <b>오프셋이 대상의 것 그대로</b> 남는다. 오프셋을 다시 계산하지 않는 이유는
+     * 그 일정이 어느 시간대에서 잡힌 것인지를 여기서 알 수 없기 때문이다 — 사용자 프로필의 시간대로
+     * 다시 매기면 여행 중에 만든 일정의 시각이 조용히 옮겨진다.
+     *
+     * <p>대상마다 따로 계산하므로 여러 일정을 함께 옮겨도 각자 제 시각을 지킨다.
+     */
+    private static OffsetDateTime newStartAt(Schedule current, ScheduleDraft draft) {
+        if (draft.startAt() != null) {
+            return draft.startAt();
+        }
+        if (draft.newDate() == null || current.startAt() == null) {
+            return null;
+        }
+        return current.startAt().with(draft.newDate());
     }
 
     /**

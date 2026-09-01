@@ -434,7 +434,7 @@ class AcceptScheduleProposalTest {
     private static ScheduleProposal proposalOf(
             ProposalType type, List<UUID> targetScheduleIds, List<UUID> candidateIds) {
         ScheduleDraft draft =
-                new ScheduleDraft("회의", START_AT, START_AT.plusHours(1), false, "강남", null, null, null, null);
+                new ScheduleDraft("회의", START_AT, null, START_AT.plusHours(1), false, "강남", null, null, null, null);
         return ScheduleProposal.pending(
                 USER_ID,
                 null,
@@ -452,7 +452,16 @@ class AcceptScheduleProposalTest {
 
     private static ScheduleProposal pending(OffsetDateTime startAt) {
         ScheduleDraft draft = new ScheduleDraft(
-                "회의", startAt, startAt == null ? null : startAt.plusHours(1), false, "강남", null, null, null, null);
+                "회의",
+                startAt,
+                null,
+                startAt == null ? null : startAt.plusHours(1),
+                false,
+                "강남",
+                null,
+                null,
+                null,
+                null);
         return ScheduleProposal.pending(
                 USER_ID,
                 null,

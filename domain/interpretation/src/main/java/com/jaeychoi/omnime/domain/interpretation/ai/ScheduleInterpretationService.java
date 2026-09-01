@@ -44,9 +44,10 @@ import lombok.RequiredArgsConstructor;
  * <p>자동 확정 여부는 사용자의 자동화 설정({@link ProposalReviewPolicy})이 정한다. 신뢰도가 사용자의
  * 최소 신뢰도에 못 미치면 자동 모드여도 확인 대상으로 남는다.
  *
- * <p>제목이나 시작 시각을 찾지 못한 결과는 제안이 되지 못한다. 여러 건 중 일부가 그러면 그것만
- * 버리고, 하나도 남지 않으면 {@link NoScheduleFoundException}으로 끝난다. 확인할 수 없는 반쪽짜리
- * 제안을 인박스에 쌓지 않는다.
+ * <p>제안이 되지 못하는 결과는 걸러 낸다. <b>기준은 조치마다 다르다</b> — 생성은 시작 시각이 있어야
+ * 하고, 변경은 바꿀 것이 하나는 있어야 하며, 취소는 대상을 가리킬 수만 있으면 된다. 여러 건 중 일부가
+ * 걸리면 그것만 버리고, 하나도 남지 않으면 {@link NoScheduleFoundException}으로 끝난다. 확인할 수
+ * 없는 반쪽짜리 제안을 인박스에 쌓지 않는다.
  *
  * <p>모델이 실제로 돌려준 본문은 제안과 함께 저장한다({@link InterpretationTrace}). 이 경로에서 나온
  * 오독은 재시도되지 않아서, 기록이 없으면 다시는 볼 수 없다.
@@ -113,15 +114,10 @@ public class ScheduleInterpretationService {
         boolean truncated = interpreted.truncated() || interpreted.events().size() > maxEvents;
         List<InterpretedSchedule> events = interpreted.events().stream()
                 .limit(maxEvents)
-                .filter(event -> event.toDraft().describesSchedule())
+                .filter(event -> event.toDraft().describesSchedule(event.type()))
                 .toList();
         if (events.isEmpty()) {
-            // 왜 빈손인지를 여기서만 알 수 있다. 하나도 못 읽은 것과, 읽었는데 시각을 못 풀어 전부
-            // 버린 것은 사용자가 고쳐 말할 것이 다르다 — 뒤쪽은 "언제인지 알려주세요"가 정확한 안내다.
-            throw new NoScheduleFoundException(
-                    interpreted.events().isEmpty()
-                            ? InterpretationFailureReason.NOT_SCHEDULE_TALK
-                            : InterpretationFailureReason.TIME_UNRESOLVED);
+            throw new NoScheduleFoundException(emptyHandedReason(interpreted.events()));
         }
 
         InterpretationInputKind inputKind =
@@ -174,6 +170,21 @@ public class ScheduleInterpretationService {
             created.add(accepted);
         }
         return List.copyOf(created);
+    }
+
+    /**
+     * 빈손으로 끝난 이유. <b>여기서만 알 수 있다</b> — 걸러 내고 나면 무엇이 왜 버려졌는지가 사라진다.
+     *
+     * <p>가르는 기준은 사용자가 고쳐 말할 것이다. 하나도 못 읽었으면 "무엇에 대한 약속인지"이고,
+     * 읽은 것이 전부 변경이었으면 "언제로 옮길지"이며, 그 밖에는 "언제인지"다. 변경만 따로 두는 이유는
+     * 그 경우 대상은 이미 말했고 비어 있는 것이 조치뿐이기 때문이다.
+     */
+    private static InterpretationFailureReason emptyHandedReason(List<InterpretedSchedule> dropped) {
+        if (dropped.isEmpty()) {
+            return InterpretationFailureReason.NOT_SCHEDULE_TALK;
+        }
+        boolean allUpdates = dropped.stream().allMatch(event -> event.type() == ProposalType.UPDATE);
+        return allUpdates ? InterpretationFailureReason.NOTHING_TO_CHANGE : InterpretationFailureReason.TIME_UNRESOLVED;
     }
 
     /**

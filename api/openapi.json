@@ -2666,7 +2666,7 @@
         "properties" : {
           "failureReason" : {
             "type" : "string",
-            "enum" : [ "NOT_SCHEDULE_TALK", "TIME_UNRESOLVED", "PROVIDER_FAILED" ]
+            "enum" : [ "NOT_SCHEDULE_TALK", "TIME_UNRESOLVED", "NOTHING_TO_CHANGE", "PROVIDER_FAILED" ]
           },
           "inputAssets" : {
             "type" : "array",
@@ -2710,7 +2710,7 @@
         "properties" : {
           "failureReason" : {
             "type" : "string",
-            "enum" : [ "NOT_SCHEDULE_TALK", "TIME_UNRESOLVED", "PROVIDER_FAILED" ]
+            "enum" : [ "NOT_SCHEDULE_TALK", "TIME_UNRESOLVED", "NOTHING_TO_CHANGE", "PROVIDER_FAILED" ]
           },
           "interpretationId" : {
             "type" : "string",
@@ -2906,6 +2906,10 @@
           "location" : {
             "type" : "string"
           },
+          "newDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
           "recurrence" : {
             "type" : "string",
             "enum" : [ "NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY" ]
@@ -2923,7 +2927,7 @@
             "minLength" : 1
           }
         },
-        "required" : [ "recurrence", "startAt", "title" ]
+        "required" : [ "recurrence", "title" ]
       },
       "ReadUrlResponse" : {
         "type" : "object",

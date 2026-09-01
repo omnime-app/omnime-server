@@ -36,6 +36,17 @@ import java.util.Locale;
  * 시각이었고, 그러면 대상 찾기가 <b>일정이 없는 자리를 뒤진다</b> — 새 시각 근처에 그 일정이 있을 리
  * 없다. {@code targetStartAt}이 그 자리를 채운다.
  *
+ * <p><b>날짜만 주는 변경을 받는 칸이 {@code newDate}다.</b> "오늘 있는 일정 10일 뒤로 미뤄줘",
+ * "내일있는 일정 전부 10일 뒤로 옮겨", "내일 있는 일정 전부 9/13일로 옮겨", "내일 일정 다음주 화요일로
+ * 변경" — 네 건이 전부 {@code NOT_SCHEDULE_TALK}로 끝났다. 모델이 {@code {"events":[]}}를 돌려준
+ * 것이고, 이유는 {@code startAt}이 필수였기 때문이다. "10일 뒤로"의 <b>날짜</b>는 {@code Now}로 풀
+ * 수 있지만 <b>시각</b>은 기존 일정의 것이라 모델이 알 길이 없다 — 사용자 달력을 보지 못한다. 채울 수
+ * 없으니 지시대로 그 건을 버렸다.
+ *
+ * <p>종일 일정으로 접는 규칙을 따르는 것은 더 나쁘다. 멀쩡한 오후 회의가 종일 00:00으로 뭉개진다.
+ * 그래서 접는 규칙은 <b>생성에만</b> 적용하고, 변경은 날짜만 말해도 되게 열어 준다. 비어 있는
+ * {@code startAt}은 "시각은 그대로 둔다"는 뜻이고, 그 시각을 아는 것은 대상 일정 자신이다.
+ *
  * <p>이름 없이 시각으로만 가리키는 지시도 받아야 한다. "내일 일정"은 이름이 아니라서, 제목을 못 만든
  * 모델이 그 건을 통째로 버렸다({@code NO_SCHEDULE}로 끝난 실제 입력이다).
  *
@@ -52,10 +63,10 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
      * 날짜>}다. 순번을 쓰지 않는 이유는 마이그레이션 파일명과 같다 — 여러 브랜치가 같은 번호를 집는다.
      * <b>아래 본문을 고치면 이 날짜도 함께 올린다.</b>
      *
-     * <p>이번에는 앞 버전과 같은 날에 고쳐서 날짜만으로는 갈리지 않는다. 그럴 때는 이름 쪽을 옮긴다 —
-     * 저장된 제안이 어느 본문에서 나왔는지가 갈리지 않으면 이 값이 있을 이유가 없다.
+     * <p>이름 쪽도 함께 옮긴다. 같은 날에 두 번 고치면 날짜만으로는 갈리지 않고, 저장된 제안이 어느
+     * 본문에서 나왔는지가 갈리지 않으면 이 값이 있을 이유가 없다.
      */
-    static final String VERSION = "schedule-target-start-2026-09-01";
+    static final String VERSION = "schedule-update-new-date-2026-09-02";
 
     /** {@code 2026-08-31T06:45+09:00 Mon}. 요일까지 주면 "다음 주 화요일"을 세는 기준이 분명해진다. */
     private static final DateTimeFormatter REFERENCE_INSTANT =
@@ -94,16 +105,24 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                 Resolve relative dates against Now. Emit times with that offset.
                 JSON only:
                 {"events":[{"action":"CREATE|UPDATE|CANCEL",
-                "title":str,"startAt":iso,"targetStartAt":iso,"endAt":iso,"allDay":bool,
+                "title":str,"startAt":iso,"newDate":"YYYY-MM-DD","targetStartAt":iso,
+                "endAt":iso,"allDay":bool,
                 "location":str,"description":str,
                 "recurrence":"NONE|DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceEndAt":iso,
                 "confidence":0..1}],"truncated":bool}
-                Omit a field you do not know; never emit null. title, startAt, confidence are required.
+                Omit a field you do not know; never emit null. title and confidence are always required.
+                CREATE also needs startAt. UPDATE needs startAt or newDate or one changed field.
+                CANCEL needs nothing beyond a title that points at the event.
                 action: UPDATE if the input changes an event that already exists (moved, postponed,
                 room changed), CANCEL if it says one will not happen, otherwise CREATE. When unsure, CREATE.
                 For UPDATE and CANCEL, title names the EXISTING event and targetStartAt is when that event
                 is now, if the input says so ("tomorrow's meeting" -> targetStartAt is tomorrow).
                 startAt is the new time for UPDATE and the event's own time for CANCEL.
+                newDate is UPDATE only. If the input moves an event to another DATE and gives no clock
+                time ("to Sep 13", "10 days later", "next Tuesday"), put that date in newDate and omit
+                startAt: the event keeps the time it already has, which you cannot see. If the input
+                does give a clock time ("to 3pm"), put the whole time in startAt and omit newDate.
+                Never emit both.
                 If the input points at the event only by when it is, still emit it: use the plainest
                 noun you have as title and put that time in targetStartAt.
                 Rate confidence per event, not for the input as a whole.
@@ -114,8 +133,10 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                 An event never both repeats and spans days; pick the one the input means.
                 Separate entries are for genuinely different events.
                 At most %d events; set "truncated":true if the input has more.
-                A date with no clock time -> allDay true and startAt at 00:00 that day.
-                Never guess a date. Drop an event whose start you cannot resolve.
+                For CREATE only, a date with no clock time -> allDay true and startAt at 00:00 that day.
+                Never fold an UPDATE that way; use newDate.
+                Never guess a date. Drop an event whose date you cannot resolve at all; not knowing the
+                clock time of an UPDATE or CANCEL is not a reason to drop it.
                 No event at all -> {"events":[]}.%s"""
                 .formatted(REFERENCE_INSTANT.format(now), now.getZone().getId(), maxEvents, hintSection());
     }
