@@ -38,13 +38,25 @@ public class RefreshIntegrationConnection {
 
     /** 이미 신선하면 그대로 돌려준다. 다음 슬라이스(메시지 수집)가 요청 직전에 부를 자리다. */
     public IntegrationConnection ensureFreshAccessToken(IntegrationConnection connection) {
+        return ensureFreshAccessToken(connection, refreshLeeway);
+    }
+
+    /**
+     * 여유 시간을 호출자가 정한다. 요청 경로는 "지금 이 요청이 살아서 도착할까"만 물으므로 짧아도
+     * 되지만, 주기적으로 미리 훑는 {@link TouchIntegrationConnections}는 제공자가 몇 시간 흔들려도
+     * 만료 전에 다시 시도할 수 있어야 해서 훨씬 길다.
+     *
+     * <p>판단이 아니라 <b>기준만</b> 밖에서 온다. 재동의와 일시적 실패를 가르는 일은 여기 한 곳에
+     * 남는다.
+     */
+    public IntegrationConnection ensureFreshAccessToken(IntegrationConnection connection, Duration leeway) {
         Instant now = clock.instant();
 
         if (connection.statusAt(now) == IntegrationConnectionStatus.NEEDS_RECONSENT) {
             markNeedingReconsent(connection);
             throw new IntegrationNeedsReconsentException(connection.id());
         }
-        if (!connection.needsRefreshAt(now, refreshLeeway)) {
+        if (!connection.needsRefreshAt(now, leeway)) {
             return connection;
         }
         // 만료가 있는데 갱신할 토큰이 없으면 물어볼 곳이 없다. 빈 값으로 제공자를 부르면 무슨 오류가

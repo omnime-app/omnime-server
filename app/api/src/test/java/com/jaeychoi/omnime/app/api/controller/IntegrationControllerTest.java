@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +43,7 @@ import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccessTokenRejectedException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationRefreshRejectedException;
@@ -565,6 +567,21 @@ class IntegrationControllerTest {
             return saved.values().stream()
                     .filter(connection -> connection.providerKey().equals(providerKey)
                             && connection.externalAccountId().equals(externalAccountId))
+                    .toList();
+        }
+
+        /**
+         * 이 컨트롤러 테스트가 열지 않는 경로다. 그래도 포트의 규칙대로 구현해 둔다 — 빈 목록을
+         * 돌려주는 대역은 나중에 이 자리를 쓰는 테스트를 조용히 통과시킨다.
+         */
+        @Override
+        public List<IntegrationConnection> findConnectedExpiringBefore(Instant threshold, int limit) {
+            return saved.values().stream()
+                    .filter(connection -> connection.status() == IntegrationConnectionStatus.CONNECTED)
+                    .filter(connection -> connection.accessTokenExpiresAt() != null)
+                    .filter(connection -> !connection.accessTokenExpiresAt().isAfter(threshold))
+                    .sorted(Comparator.comparing(IntegrationConnection::accessTokenExpiresAt))
+                    .limit(limit)
                     .toList();
         }
 
