@@ -66,7 +66,7 @@ public class InterpretationWorker implements SmartLifecycle {
     @Override
     public void start() {
         running = true;
-        loop.submit(this::drainQueue);
+        submitLoop();
         log.info("interpretation worker started");
     }
 
@@ -105,12 +105,40 @@ public class InterpretationWorker implements SmartLifecycle {
             try {
                 Optional<UUID> jobId = queue.poll(pollTimeout);
                 jobId.ifPresent(runInterpretationJob::run);
-            } catch (RuntimeException failure) {
-                // 큐나 DB가 답하지 않는다. 루프를 세우면 되살아난 뒤에도 아무도 잡을 꺼내지 않는다.
-                log.warn("interpretation worker loop failed: {}", failure.toString());
+            } catch (Throwable failure) {
+                // RuntimeException만 잡으면 Error 하나에 루프가 통째로 죽는다. 임베딩 런타임처럼
+                // 네이티브를 타는 부품은 Error를 던질 수 있고, 그때 이 루프가 조용히 사라졌다.
+                log.error("interpretation worker loop failed: {}", failure.toString(), failure);
+                if (failure instanceof VirtualMachineError fatal) {
+                    // 힙이나 스택이 무너진 상태에서 더 도는 것은 의미가 없다. 여기서만 멈춘다.
+                    running = false;
+                    throw fatal;
+                }
                 backOff();
             }
         }
+    }
+
+    /**
+     * 루프가 어떤 이유로든 빠져나오면 다시 올린다.
+     *
+     * <p><b>스레드는 살아 있는데 아무도 큐를 꺼내지 않는 상태가 가장 나쁘다.</b> 겉으로는 멀쩡하고
+     * 헬스체크도 통과하는데 잡만 조용히 쌓인다 — 실제로 그렇게 몇 시간을 흘려보냈다.
+     * {@code submit}이 돌려주는 Future는 아무도 읽지 않으므로 루프가 죽어도 예외가 어디에도 남지
+     * 않는다. 그래서 끝나는 자리를 직접 잡는다.
+     */
+    private void submitLoop() {
+        loop.submit(() -> {
+            try {
+                drainQueue();
+            } finally {
+                if (running) {
+                    log.error("interpretation worker loop exited while running, restarting");
+                    backOff();
+                    submitLoop();
+                }
+            }
+        });
     }
 
     private void backOff() {
