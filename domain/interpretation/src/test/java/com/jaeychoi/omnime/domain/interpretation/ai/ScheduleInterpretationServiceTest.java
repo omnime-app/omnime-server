@@ -190,7 +190,7 @@ class ScheduleInterpretationServiceTest {
     void recordsWhichPromptProducedTheProposal() {
         ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
 
-        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-update-new-date-2026-09-02");
+        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-target-start-required-2026-09-02");
     }
 
     /**
@@ -777,7 +777,10 @@ class ScheduleInterpretationServiceTest {
         assertThat(prompt).contains("title and confidence are always required.");
         assertThat(prompt).contains("CREATE also needs startAt.");
         assertThat(prompt).contains("UPDATE needs startAt or newDate or one changed field.");
-        assertThat(prompt).contains("CANCEL needs nothing beyond a title");
+        assertThat(prompt).contains("CANCEL needs a title that points at the event");
+        // 대상을 못 찾으면 그 제안은 쓸모가 없다. 앵커를 요구하는 문장이 사라지면 조용히 되돌아간다.
+        assertThat(prompt).contains("plus targetStartAt when the input says");
+        assertThat(prompt).contains("even then still emit the entry");
     }
 
     /**

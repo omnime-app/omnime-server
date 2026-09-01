@@ -66,7 +66,7 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
      * <p>이름 쪽도 함께 옮긴다. 같은 날에 두 번 고치면 날짜만으로는 갈리지 않고, 저장된 제안이 어느
      * 본문에서 나왔는지가 갈리지 않으면 이 값이 있을 이유가 없다.
      */
-    static final String VERSION = "schedule-update-new-date-2026-09-02";
+    static final String VERSION = "schedule-target-start-required-2026-09-02";
 
     /** {@code 2026-08-31T06:45+09:00 Mon}. 요일까지 주면 "다음 주 화요일"을 세는 기준이 분명해진다. */
     private static final DateTimeFormatter REFERENCE_INSTANT =
@@ -112,19 +112,23 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                 "confidence":0..1}],"truncated":bool}
                 Omit a field you do not know; never emit null. title and confidence are always required.
                 CREATE also needs startAt. UPDATE needs startAt or newDate or one changed field.
-                CANCEL needs nothing beyond a title that points at the event.
+                CANCEL needs a title that points at the event, plus targetStartAt when the input says
+                when that event is.
                 action: UPDATE if the input changes an event that already exists (moved, postponed,
                 room changed), CANCEL if it says one will not happen, otherwise CREATE. When unsure, CREATE.
-                For UPDATE and CANCEL, title names the EXISTING event and targetStartAt is when that event
-                is now, if the input says so ("tomorrow's meeting" -> targetStartAt is tomorrow).
+                For UPDATE and CANCEL, title names the EXISTING event and targetStartAt is when that
+                event is now. Work it out from anything in the input that says when - a date, a weekday,
+                "tomorrow" - even when that wording ends up inside the title you wrote ("the Sep 9 ones",
+                "tomorrow's meeting"). Emit both: the words stay in title, the resolved time goes in
+                targetStartAt. Only leave targetStartAt out when the input truly never says when, and
+                even then still emit the entry.
                 startAt is the new time for UPDATE and the event's own time for CANCEL.
                 newDate is UPDATE only. If the input moves an event to another DATE and gives no clock
                 time ("to Sep 13", "10 days later", "next Tuesday"), put that date in newDate and omit
                 startAt: the event keeps the time it already has, which you cannot see. If the input
                 does give a clock time ("to 3pm"), put the whole time in startAt and omit newDate.
                 Never emit both.
-                If the input points at the event only by when it is, still emit it: use the plainest
-                noun you have as title and put that time in targetStartAt.
+                If the input names the event only by when it is, use the plainest noun you have as title.
                 Rate confidence per event, not for the input as a whole.
                 Repeating ("every Tuesday") -> ONE event: set recurrence, and startAt is the FIRST occurrence.
                 Never expand a repeat into one entry per occurrence.
