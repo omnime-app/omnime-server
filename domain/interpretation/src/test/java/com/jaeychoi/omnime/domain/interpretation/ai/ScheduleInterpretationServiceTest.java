@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.InMemorySchedulePropos
 import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
@@ -454,8 +455,12 @@ class ScheduleInterpretationServiceTest {
                 .extracting(ScheduleProposal::status)
                 .containsExactly(ProposalStatus.ACCEPTED, ProposalStatus.PENDING);
         assertThat(results)
+                .as("붙잡힌 이유는 조치가 아니다 — 둘 다 생성 제안이다")
                 .extracting(ScheduleProposal::type)
-                .containsExactly(ProposalType.CREATE, ProposalType.NEEDS_REVIEW);
+                .containsExactly(ProposalType.CREATE, ProposalType.CREATE);
+        assertThat(results)
+                .extracting(ScheduleProposal::reviewReason)
+                .containsExactly(null, ProposalReviewReason.BELOW_CONFIDENCE);
         assertThat(created)
                 .as("확정된 것은 임계값을 넘긴 하나뿐이다")
                 .extracting(proposal -> proposal.proposedSchedule().title())
@@ -485,7 +490,8 @@ class ScheduleInterpretationServiceTest {
         ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
-        assertThat(proposal.type()).isEqualTo(ProposalType.NEEDS_REVIEW);
+        assertThat(proposal.type()).as("신뢰도가 낮다고 조치가 달라지지는 않는다").isEqualTo(ProposalType.CREATE);
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
         assertThat(created).as("확인 대상은 자동으로 확정하지 않는다").isEmpty();
         assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
                 .containsExactly(proposal);
@@ -497,6 +503,7 @@ class ScheduleInterpretationServiceTest {
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
         assertThat(proposal.type()).isEqualTo(ProposalType.CREATE);
+        assertThat(proposal.reviewReason()).as("물을 이유가 없었으므로 비어 있다").isNull();
         assertThat(created).containsExactly(proposal);
         assertThat(createdCategoryIds)
                 .as("자동 확정은 사용자가 카테고리를 고를 기회가 없으므로 무카테고리다")
@@ -626,14 +633,13 @@ class ScheduleInterpretationServiceTest {
     }
 
     private static ProposalReviewPolicy automaticPolicy() {
-        return (userId, source, resultConfidence) -> {
-            boolean belowMinimum = resultConfidence < MINIMUM_CONFIDENCE;
-            return new ProposalReview(belowMinimum, belowMinimum);
-        };
+        return (userId, source, type, resultConfidence) -> resultConfidence < MINIMUM_CONFIDENCE
+                ? ProposalReview.requiring(ProposalReviewReason.BELOW_CONFIDENCE)
+                : ProposalReview.automatic();
     }
 
     private static ProposalReviewPolicy alwaysConfirm() {
-        return (userId, source, confidence) -> new ProposalReview(false, true);
+        return (userId, source, type, confidence) -> ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
     }
 
     /** 모델에 실제로 나간 지시문을 붙잡아 둔다. */
@@ -647,9 +653,9 @@ class ScheduleInterpretationServiceTest {
 
     /** 판정에 넘어간 출처를 붙잡아 둔다. 확인 필요로 고정해 확정 흐름을 타지 않게 한다. */
     private ScheduleInterpretationService recordingSourceInto(List<InterpretationSource> seen) {
-        ProposalReviewPolicy policy = (userId, source, confidence) -> {
+        ProposalReviewPolicy policy = (userId, source, type, confidence) -> {
             seen.add(source);
-            return new ProposalReview(false, true);
+            return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
         };
         return service(gatewayReturning(0.9), policy, SEOUL);
     }

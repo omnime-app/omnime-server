@@ -130,11 +130,16 @@ public class ScheduleInterpretationService {
 
         List<ScheduleProposal> created = new ArrayList<>();
         for (InterpretedSchedule event : events) {
-            ProposalReview review = reviewPolicy.review(userId, origin, event.confidence());
+            // 조치는 아직 생성뿐이다. 해석기가 기존 일정을 고치거나 취소하는 개념을 갖게 되면 모델이
+            // 답한 조치가 이 자리에 들어온다. 정책에 넘기는 이유는 자동화 설정이 조치별로 판정하기
+            // 때문이다 — 반자동 모드는 생성만 자동으로 넘긴다.
+            ProposalType type = ProposalType.CREATE;
+            ProposalReview review = reviewPolicy.review(userId, origin, type, event.confidence());
             ScheduleProposal proposal = ScheduleProposal.pending(
                     userId,
                     groupId,
-                    review.belowMinimumConfidence() ? ProposalType.NEEDS_REVIEW : ProposalType.CREATE,
+                    type,
+                    review.reason(),
                     event.confidence(),
                     truncated,
                     text,

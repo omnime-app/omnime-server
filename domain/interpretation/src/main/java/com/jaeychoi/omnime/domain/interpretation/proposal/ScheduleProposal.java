@@ -33,6 +33,11 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * <p>{@code trace}는 이 제안을 만들어 낸 지시문·모델·모델의 답이다. 같은 입력이라도 지시문이나
  * 모델이 바뀌면 다르게 읽히므로, 잘못 읽힌 제안을 나중에 볼 때 무엇이 만든 것인지 알 수 있어야 한다.
  *
+ * <p>{@code type}과 {@code reviewReason}은 <b>서로 다른 축</b>이다. 앞은 무엇을 하자는 제안인지이고
+ * 뒤는 왜 사용자에게 묻는지다. 예전에는 신뢰도 미달이 {@code type}을 덮어써서 그 제안이 원래
+ * 생성이었는지 취소였는지가 사라졌다 — 취소 제안에 "추가하기"가 붙는 자리가 거기다.
+ * {@code reviewReason}이 비어 있으면 확인 없이 반영된 제안이다.
+ *
  * <p>제목과 시작 시각이 없는 것은 일정이 아니다. 그런 해석 결과는 제안으로 만들어질 수 없다 —
  * 생성자가 막으므로 인박스에도 응답에도 나타나지 않는다.
  */
@@ -42,6 +47,7 @@ public record ScheduleProposal(
         UUID groupId,
         ProposalType type,
         ProposalStatus status,
+        ProposalReviewReason reviewReason,
         double confidence,
         boolean truncated,
         String originalMessage,
@@ -61,6 +67,7 @@ public record ScheduleProposal(
             UUID userId,
             UUID groupId,
             ProposalType type,
+            ProposalReviewReason reviewReason,
             double confidence,
             boolean truncated,
             String originalMessage,
@@ -73,6 +80,7 @@ public record ScheduleProposal(
                 groupId,
                 type,
                 ProposalStatus.PENDING,
+                reviewReason,
                 confidence,
                 truncated,
                 originalMessage,
@@ -99,6 +107,7 @@ public record ScheduleProposal(
                 groupId,
                 type,
                 resolution,
+                reviewReason,
                 confidence,
                 truncated,
                 originalMessage,

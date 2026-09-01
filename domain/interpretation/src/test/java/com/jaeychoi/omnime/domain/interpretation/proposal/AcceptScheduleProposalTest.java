@@ -174,6 +174,7 @@ class AcceptScheduleProposalTest {
                 USER_ID,
                 null,
                 ProposalType.CREATE,
+                null,
                 0.92,
                 false,
                 "내일 3시에 강남에서 미팅",

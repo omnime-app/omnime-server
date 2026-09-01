@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
@@ -23,6 +24,11 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
  * <p>{@code truncated}는 입력에 서버 상한보다 많은 일정이 있었다는 뜻이다. 이 값을 내려보내지 않으면
  * 초과분이 조용히 사라지고, 그건 한 건만 뽑던 시절의 버그를 상한만 옮겨 되풀이하는 것이다.
  *
+ * <p>{@code type}과 {@code reviewReason}은 서로 다른 축이다. 앞은 <b>무엇을 하자는 제안인지</b>
+ * (생성·변경·취소)이고 뒤는 <b>왜 사용자에게 물었는지</b>다. {@code reviewReason}이 비어 있으면 확인
+ * 없이 반영된 제안이다. 둘을 한 값으로 합치면 취소 제안이 "확인 필요"로만 내려가 클라이언트가 무엇을
+ * 하자는 것인지 알 수 없게 된다.
+ *
  * <p>{@code originalMessage}와 {@code sourceAssets}가 함께 "무엇을 보고 만든 제안인지"를 이룬다 — 앞은
  * 텍스트 근거, 뒤는 이미지 근거다. 텍스트만으로 만든 제안에서는 {@code sourceAssets}가 <b>빈 배열</b>이다
  * (null이 아니다). {@code sourceAssets}에 읽기 주소가 없는 이유는 {@link SourceAssetResponse}에 적어 뒀다.
@@ -32,6 +38,7 @@ public record ScheduleProposalResponse(
         UUID groupId,
         ProposalType type,
         ProposalStatus status,
+        ProposalReviewReason reviewReason,
         double confidence,
         boolean truncated,
         String originalMessage,
@@ -54,6 +61,7 @@ public record ScheduleProposalResponse(
                 proposal.groupId(),
                 proposal.type(),
                 proposal.status(),
+                proposal.reviewReason(),
                 proposal.confidence(),
                 proposal.truncated(),
                 proposal.originalMessage(),

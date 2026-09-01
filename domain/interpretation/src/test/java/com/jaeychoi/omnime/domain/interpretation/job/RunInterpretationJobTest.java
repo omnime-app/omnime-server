@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationServic
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 
 /**
@@ -200,7 +201,7 @@ class RunInterpretationJobTest {
         ScheduleInterpretationService interpretation = new ScheduleInterpretationService(
                 aiGateway,
                 savedProposals,
-                (userId, source, confidence) -> new ProposalReview(false, true),
+                (userId, source, type, confidence) -> ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE),
                 schedules,
                 userId -> ZoneId.of("Asia/Seoul"),
                 MAX_EVENTS,

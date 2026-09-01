@@ -819,6 +819,56 @@ OAuth 콜백 처리
 "string"
 ```
 
+## GET /v1/interpretation-jobs
+AI 요청 기록 조회
+인증: 필요 (Bearer)
+
+파라미터:
+- `cursor` (query, 선택): string
+
+응답 200:
+```json
+{
+  "content": [
+    {
+      "inputAssets": "...",
+      "inputSource": "...",
+      "inputText": "...",
+      "requestId": "...",
+      "requestedAt": "...",
+      "retriedFromRequestId": "...",
+      "retryable": "...",
+      "scheduleCount": "...",
+      "status": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400:
+```json
+{
+  "content": [
+    {
+      "inputAssets": "...",
+      "inputSource": "...",
+      "inputText": "...",
+      "requestId": "...",
+      "requestedAt": "...",
+      "retriedFromRequestId": "...",
+      "retryable": "...",
+      "scheduleCount": "...",
+      "status": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+
 ## GET /v1/interpretation-jobs/{id}
 해석 잡 조회
 인증: 필요 (Bearer)
@@ -835,6 +885,113 @@ OAuth 콜백 처리
 }
 ```
 응답 404:
+```json
+{
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
+}
+```
+
+## GET /v1/interpretation-jobs/{id}/proposals
+요청이 낳은 제안 조회
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200:
+```json
+[
+  {
+    "confidence": "number(double)",
+    "groupId": "string(uuid)",
+    "id": "string(uuid)",
+    "originalMessage": "string",
+    "proposedSchedule": {
+      "allDay": "...",
+      "categoryId": "...",
+      "description": "...",
+      "endAt": "...",
+      "location": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "startAt": "...",
+      "title": "..."
+    },
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_AMBIGUOUS",
+    "scheduleId": "string(uuid)",
+    "sourceAssets": [
+      "..."
+    ],
+    "status": "PENDING | ACCEPTED | REJECTED",
+    "truncated": "boolean",
+    "type": "CREATE | UPDATE | CANCEL"
+  }
+]
+```
+응답 404:
+```json
+[
+  {
+    "confidence": "number(double)",
+    "groupId": "string(uuid)",
+    "id": "string(uuid)",
+    "originalMessage": "string",
+    "proposedSchedule": {
+      "allDay": "...",
+      "categoryId": "...",
+      "description": "...",
+      "endAt": "...",
+      "location": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "startAt": "...",
+      "title": "..."
+    },
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_AMBIGUOUS",
+    "scheduleId": "string(uuid)",
+    "sourceAssets": [
+      "..."
+    ],
+    "status": "PENDING | ACCEPTED | REJECTED",
+    "truncated": "boolean",
+    "type": "CREATE | UPDATE | CANCEL"
+  }
+]
+```
+
+## POST /v1/interpretation-jobs/{id}/retry
+실패한 요청 다시 보내기
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "additionalText": "string"
+}
+```
+
+응답 200:
+```json
+{
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
+}
+```
+응답 404:
+```json
+{
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
+}
+```
+응답 409:
 ```json
 {
   "interpretationId": "string(uuid)",
@@ -1200,12 +1357,14 @@ OAuth 콜백 처리
       "startAt": "...",
       "title": "..."
     },
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_AMBIGUOUS",
+    "scheduleId": "string(uuid)",
     "sourceAssets": [
       "..."
     ],
     "status": "PENDING | ACCEPTED | REJECTED",
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | NEEDS_REVIEW"
+    "type": "CREATE | UPDATE | CANCEL"
   }
 ]
 ```
@@ -1220,7 +1379,10 @@ OAuth 콜백 처리
 요청 본문:
 ```json
 {
-  "categoryId": "string(uuid)"
+  "categoryId": "string(uuid)",
+  "reminderMinutesBefore": [
+    "integer(int32)"
+  ]
 }
 ```
 
