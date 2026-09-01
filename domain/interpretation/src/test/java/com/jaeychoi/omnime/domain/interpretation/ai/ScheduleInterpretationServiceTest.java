@@ -121,7 +121,7 @@ class ScheduleInterpretationServiceTest {
         assertThat(prompts).singleElement().satisfies(prompt -> {
             assertThat(prompt).contains("Now: 2026-08-31T09:00+09:00 Mon.");
             assertThat(prompt).contains("Zone: Asia/Seoul.");
-            assertThat(prompt).contains("Resolve relative dates against Now. Emit times with that offset.");
+            assertThat(prompt).contains("Resolve relative dates against the table above. Emit times with that offset.");
         });
     }
 
@@ -154,7 +154,7 @@ class ScheduleInterpretationServiceTest {
         assertThat(prompts).singleElement().satisfies(prompt -> {
             assertThat(prompt).contains("{\"events\":[");
             assertThat(prompt).contains("\"truncated\":bool}");
-            assertThat(prompt).contains("Omit a field you do not know; never emit null.");
+            assertThat(prompt).contains("Omit unknown fields; never emit null.");
             assertThat(prompt).contains("Rate confidence per event, not for the input as a whole.");
             assertThat(prompt).contains("At most 5 events; set \"truncated\":true if the input has more.");
         });
@@ -173,12 +173,9 @@ class ScheduleInterpretationServiceTest {
 
         assertThat(prompts).singleElement().satisfies(prompt -> {
             assertThat(prompt)
-                    .contains("Repeating (\"every Tuesday\") -> ONE event: set recurrence,"
-                            + " and startAt is the FIRST occurrence.");
+                    .contains("Repeating (\"every Tuesday\") -> ONE event: set recurrence, and startAt is the FIRST");
             assertThat(prompt).contains("Never expand a repeat into one entry per occurrence.");
-            assertThat(prompt)
-                    .contains("recurrence has no weekday list: \"every Mon and Wed\" is TWO WEEKLY events,"
-                            + " one per weekday.");
+            assertThat(prompt).contains("recurrence has no weekday list: \"every Mon and Wed\" is TWO WEEKLY events.");
             assertThat(prompt)
                     .contains("Spanning (\"Sep 5-6 workshop\") -> ONE event whose startAt and endAt cross days.");
             assertThat(prompt).contains("Separate entries are for genuinely different events.");
@@ -190,7 +187,7 @@ class ScheduleInterpretationServiceTest {
     void recordsWhichPromptProducedTheProposal() {
         ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
 
-        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-target-start-required-2026-09-02");
+        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-target-examples-2026-09-02");
     }
 
     /**
@@ -764,8 +761,8 @@ class ScheduleInterpretationServiceTest {
         String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
 
         assertThat(prompt).contains("\"newDate\":\"YYYY-MM-DD\"");
-        assertThat(prompt).contains("newDate is UPDATE only.");
-        assertThat(prompt).contains("put that date in newDate and omit");
+        assertThat(prompt).contains("a new date with no clock time -> newDate");
+        assertThat(prompt).contains("the event keeps the time it already has");
         assertThat(prompt).contains("Never emit both.");
     }
 
@@ -780,7 +777,13 @@ class ScheduleInterpretationServiceTest {
         assertThat(prompt).contains("CANCEL needs a title that points at the event");
         // 대상을 못 찾으면 그 제안은 쓸모가 없다. 앵커를 요구하는 문장이 사라지면 조용히 되돌아간다.
         assertThat(prompt).contains("plus targetStartAt when the input says");
-        assertThat(prompt).contains("even then still emit the entry");
+        // 대상을 못 찾으면 그 제안은 쓸모가 없다. 앵커를 요구하는 문장이 사라지면 조용히 되돌아간다.
+        assertThat(prompt).contains("never where it is moving to");
+        // 압력만 주고 도망갈 길을 안 주면 모델이 빈손을 돌려준다. 실측으로 확인한 회귀다.
+        assertThat(prompt).contains("leave targetStartAt out and still emit");
+        // 상대 날짜를 서버가 미리 풀어 준다. 표가 사라지면 모델이 다시 산수를 한다.
+        assertThat(prompt).contains("today=");
+        assertThat(prompt).contains("Examples, copy this shape exactly");
     }
 
     /**
@@ -800,9 +803,8 @@ class ScheduleInterpretationServiceTest {
     void dropsOnlyWhatItCannotDateAtAll() {
         String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
 
-        assertThat(prompt).contains("Drop an event whose date you cannot resolve at all");
-        assertThat(prompt).contains("not knowing the");
-        assertThat(prompt).contains("clock time of an UPDATE or CANCEL is not a reason to drop it.");
+        assertThat(prompt).contains("Never guess a date you cannot resolve at all.");
+        assertThat(prompt).contains("leave targetStartAt out and still emit");
     }
 
     /**
