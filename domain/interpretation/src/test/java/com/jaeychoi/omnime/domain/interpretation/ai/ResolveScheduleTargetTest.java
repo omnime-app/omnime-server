@@ -261,6 +261,22 @@ class ResolveScheduleTargetTest {
                 .isFalse();
     }
 
+    /**
+     * 날짜만 말한 변경("내일 일정 9월 13일로 옮겨")은 초안의 시작 시각이 비어 있고 {@code targetStartAt}만
+     * 찬다. 초안 쪽을 요구하면 그런 변경이 언제나 대상을 못 찾아, 시각을 비워 둘 수 있게 연 것이
+     * 그대로 무의미해진다 — 앵커가 하나라도 있으면 찾는다.
+     */
+    @Test
+    void findsTheTargetOfAnUpdateThatOnlyNamesADate() {
+        UUID wanted = UUID.randomUUID();
+        embeddings.put("주간 회의", MEETING);
+
+        ScheduleTargetResolution resolved = resolver(candidate(wanted, "주간 회의", START_AT, "slack"))
+                .resolve(USER_ID, ProposalType.UPDATE, draft("주간 회의", null), START_AT, "slack");
+
+        assertThat(resolved.scheduleId()).isEqualTo(wanted);
+    }
+
     private ResolveScheduleTarget resolver(ScheduleTargetCandidate... candidates) {
         return new ResolveScheduleTarget(
                 (userId, from, to) -> List.of(candidates), embeddings, WINDOW, 0.6, 0.7, 0.1, 3);
@@ -272,7 +288,7 @@ class ResolveScheduleTargetTest {
     }
 
     private static ScheduleDraft draft(String title, OffsetDateTime startAt) {
-        return new ScheduleDraft(title, startAt, null, false, null, null, null, null, null);
+        return new ScheduleDraft(title, startAt, null, null, false, null, null, null, null, null);
     }
 
     /** 문장마다 방향을 못박아 코사인을 손으로 정한다. 어느 역할로 떴는지도 함께 기록한다. */

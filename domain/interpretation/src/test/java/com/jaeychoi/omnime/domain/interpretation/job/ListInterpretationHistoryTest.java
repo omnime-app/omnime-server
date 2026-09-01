@@ -170,6 +170,7 @@ class ListInterpretationHistoryTest {
                 "회의",
                 OffsetDateTime.of(2026, 8, 31, 15, 0, 0, 0, ZoneOffset.UTC),
                 null,
+                null,
                 false,
                 null,
                 null,

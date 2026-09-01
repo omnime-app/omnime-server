@@ -83,17 +83,21 @@ public class ResolveScheduleTarget {
      */
     public ScheduleTargetResolution resolve(
             UUID userId, ProposalType type, ScheduleDraft draft, OffsetDateTime targetStartAt, String sourcePlatform) {
-        if (draft == null
-                || draft.startAt() == null
-                || draft.title() == null
-                || draft.title().isBlank()) {
+        if (draft == null || draft.title() == null || draft.title().isBlank()) {
             return ScheduleTargetResolution.notFound();
         }
         // **찾는 기준은 바뀐 뒤가 아니라 바뀌기 전이다.** "내일 일정 다음주로 옮겨"에서 그 일정은
         // 내일 있지 다음 주에 있지 않다. 초안의 startAt은 변경에서 새 시각이라 그것으로 뒤지면
         // 일정이 없는 자리를 본다 — 창 안에 겨우 들어와도 시각 점수가 0이 되고, 출처가 없는 직접
         // 입력에서는 제목 만점(0.5)으로도 문턱(0.6)에 닿지 못한다.
+        //
+        // **없어야 하는 것은 앵커이지 초안의 시작 시각이 아니다.** 날짜만 말한 변경("내일 일정 9/13로
+        // 옮겨")은 초안의 startAt이 비어 있고 targetStartAt만 찬다. 초안 쪽을 요구하면 그런 변경이
+        // 언제나 대상을 못 찾아, 시각을 비워 둘 수 있게 연 것이 그대로 무의미해진다.
         OffsetDateTime anchor = targetStartAt != null ? targetStartAt : draft.startAt();
+        if (anchor == null) {
+            return ScheduleTargetResolution.notFound();
+        }
         List<ScheduleTargetCandidate> found =
                 candidates.findCandidates(userId, anchor.minus(window), anchor.plus(window));
         if (found.isEmpty()) {

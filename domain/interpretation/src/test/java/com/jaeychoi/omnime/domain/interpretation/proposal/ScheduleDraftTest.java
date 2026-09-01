@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.interpretation.proposal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
 import org.junit.jupiter.api.Test;
@@ -58,8 +59,67 @@ class ScheduleDraftTest {
         assertThat(draft.recurrence()).isEqualTo(DraftRecurrence.WEEKLY);
     }
 
+    /**
+     * 날짜만 말한 변경도 제안이 된다. 예전에는 {@code startAt}이 없으면 통째로 버려져서 "10일 뒤로
+     * 미뤄줘"류 입력이 전부 빈손으로 끝났다 — 시각은 대상 일정이 알고 있어 초안이 몰라도 된다.
+     */
+    @Test
+    void anUpdateThatOnlyNamesADateIsAProposal() {
+        assertThat(moving(null, LocalDate.of(2026, 9, 13)).describesSchedule(ProposalType.UPDATE))
+                .isTrue();
+    }
+
+    @Test
+    void anUpdateThatNamesAClockTimeIsAProposal() {
+        assertThat(moving(START_AT, null).describesSchedule(ProposalType.UPDATE))
+                .isTrue();
+    }
+
+    /** 아무것도 안 바뀌는 변경은 반영해도 아무 일이 일어나지 않는다. 제안이 될 수 없다. */
+    @Test
+    void anUpdateThatChangesNothingIsNotAProposal() {
+        assertThat(moving(null, null).describesSchedule(ProposalType.UPDATE)).isFalse();
+    }
+
+    /** 시각이 아니어도 실제로 얹히는 필드 하나면 변경이 성립한다. "회의 3층으로 옮겼어"가 그렇다. */
+    @Test
+    void anUpdateThatOnlyMovesTheRoomIsAProposal() {
+        ScheduleDraft draft = new ScheduleDraft("회의", null, null, null, false, "3층 회의실", null, null, null, null);
+
+        assertThat(draft.describesSchedule(ProposalType.UPDATE)).isTrue();
+    }
+
+    /** 취소에는 새 시각이 있을 자리가 없다. 대상을 가리킬 이름만 있으면 된다. */
+    @Test
+    void aCancelNeedsNoNewTime() {
+        assertThat(moving(null, null).describesSchedule(ProposalType.CANCEL)).isTrue();
+    }
+
+    /** 생성은 그대로다. 만들 일정의 시작을 모르면 만들 수 없다. */
+    @Test
+    void aCreateStillNeedsAStartAt() {
+        assertThat(moving(null, LocalDate.of(2026, 9, 13)).describesSchedule(ProposalType.CREATE))
+                .isFalse();
+        assertThat(moving(START_AT, null).describesSchedule(ProposalType.CREATE))
+                .isTrue();
+    }
+
+    /** 제목은 조치와 무관하게 필요하다. 무엇에 대한 일인지 없으면 카드에 쓸 것이 없다. */
+    @Test
+    void everyActionNeedsATitle() {
+        ScheduleDraft draft = new ScheduleDraft("  ", START_AT, null, null, false, null, null, null, null, null);
+
+        assertThat(draft.describesSchedule(ProposalType.CREATE)).isFalse();
+        assertThat(draft.describesSchedule(ProposalType.UPDATE)).isFalse();
+        assertThat(draft.describesSchedule(ProposalType.CANCEL)).isFalse();
+    }
+
+    private static ScheduleDraft moving(OffsetDateTime startAt, LocalDate newDate) {
+        return new ScheduleDraft("회의", startAt, newDate, null, false, null, null, null, null, null);
+    }
+
     private static ScheduleDraft draft(
             DraftRecurrence recurrence, OffsetDateTime endAt, OffsetDateTime recurrenceEndAt) {
-        return new ScheduleDraft("워크샵", START_AT, endAt, false, null, null, null, recurrence, recurrenceEndAt);
+        return new ScheduleDraft("워크샵", START_AT, null, endAt, false, null, null, null, recurrence, recurrenceEndAt);
     }
 }

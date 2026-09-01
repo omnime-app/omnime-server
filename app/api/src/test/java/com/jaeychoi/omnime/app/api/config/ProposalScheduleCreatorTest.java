@@ -114,7 +114,7 @@ class ProposalScheduleCreatorTest {
 
     private static ScheduleProposal proposal(DraftRecurrence recurrence, OffsetDateTime recurrenceEndAt) {
         ScheduleDraft draft = new ScheduleDraft(
-                "회의", START_AT, START_AT.plusHours(1), false, "강남", null, null, recurrence, recurrenceEndAt);
+                "회의", START_AT, null, START_AT.plusHours(1), false, "강남", null, null, recurrence, recurrenceEndAt);
         return ScheduleProposal.pending(
                         USER_ID,
                         null,

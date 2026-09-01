@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -107,8 +108,12 @@ public record ScheduleProposalResponse(
     }
 
     /**
-     * 확정 전 초안이라 종료 시각·장소·설명은 비어 있을 수 있다. 제목과 시작 시각은 제안이 성립하는
-     * 조건이라 항상 있다 — 제약을 붙여 생성되는 스키마에도 required로 드러낸다.
+     * 확정 전 초안이라 종료 시각·장소·설명은 비어 있을 수 있다. 제목은 제안이 성립하는 조건이라 항상
+     * 있다.
+     *
+     * <p><b>{@code startAt}은 더 이상 항상 있지 않다.</b> 날짜만 말한 변경("9월 13일로 옮겨")은
+     * 시각이 바뀌지 않아 비어 있고, 대신 {@code newDate}가 찬다. 취소도 새 시각이 있을 자리가 없다.
+     * 둘이 함께 오지는 않으며, 둘 다 오면 서버가 {@code startAt}을 쓴다.
      *
      * <p>{@code recurrence}는 저장하면서도 응답에 없어서, 앱이 수락하기 전에는 "매주 반복"을 보여줄
      * 수 없었다. 반복 여부는 사용자가 수락을 판단하는 근거이지 수락한 뒤에 알 사실이 아니다.
@@ -116,7 +121,9 @@ public record ScheduleProposalResponse(
      */
     public record ProposedScheduleResponse(
             @NotBlank String title,
-            @NotNull OffsetDateTime startAt,
+            OffsetDateTime startAt,
+            /** 날짜만 바뀌는 변경이 옮겨 갈 날짜. 시각은 대상 일정의 것을 그대로 지킨다. */
+            LocalDate newDate,
             OffsetDateTime endAt,
             boolean allDay,
             String location,
@@ -129,6 +136,7 @@ public record ScheduleProposalResponse(
             return new ProposedScheduleResponse(
                     draft.title(),
                     draft.startAt(),
+                    draft.newDate(),
                     draft.endAt(),
                     draft.allDay(),
                     draft.location(),

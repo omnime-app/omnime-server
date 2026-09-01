@@ -7,6 +7,7 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -189,7 +190,7 @@ class ScheduleInterpretationServiceTest {
     void recordsWhichPromptProducedTheProposal() {
         ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
 
-        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-target-start-2026-09-01");
+        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-update-new-date-2026-09-02");
     }
 
     /**
@@ -751,6 +752,123 @@ class ScheduleInterpretationServiceTest {
                 .extracting(failure -> ((NoScheduleFoundException) failure).reason())
                 .as("일정은 읽었다. 언제인지만 못 풀었다")
                 .isEqualTo(InterpretationFailureReason.TIME_UNRESOLVED);
+    }
+
+    /**
+     * 실제로 났던 실패 넷의 원인이다. "오늘 있는 일정 10일 뒤로 미뤄줘"류 입력이 전부 빈손으로 끝났다 —
+     * {@code startAt}이 필수인데 옮겨 갈 <b>시각</b>은 기존 일정의 것이라 모델이 알 수 없어, 지시대로
+     * 그 건을 버린 것이다. 날짜만 주는 길이 지시문에 열려 있어야 한다.
+     */
+    @Test
+    void letsAnUpdateGiveOnlyTheDateItMovesTo() {
+        String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
+
+        assertThat(prompt).contains("\"newDate\":\"YYYY-MM-DD\"");
+        assertThat(prompt).contains("newDate is UPDATE only.");
+        assertThat(prompt).contains("put that date in newDate and omit");
+        assertThat(prompt).contains("Never emit both.");
+    }
+
+    /** 필수 규칙이 조치별이어야 한다. 하나로 재면 취소와 날짜만 주는 변경이 전부 버려진다. */
+    @Test
+    void requiresDifferentFieldsForEachAction() {
+        String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
+
+        assertThat(prompt).contains("title and confidence are always required.");
+        assertThat(prompt).contains("CREATE also needs startAt.");
+        assertThat(prompt).contains("UPDATE needs startAt or newDate or one changed field.");
+        assertThat(prompt).contains("CANCEL needs nothing beyond a title");
+    }
+
+    /**
+     * 종일로 접는 규칙은 <b>새 일정을 만들 때</b>의 이야기다. 변경에 그대로 적용하면 멀쩡한 오후 회의가
+     * 옮겨 간 날에 종일 00:00으로 뭉개진다.
+     */
+    @Test
+    void doesNotFoldAnUpdateWithNoClockTimeIntoAnAllDayEvent() {
+        String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
+
+        assertThat(prompt).contains("For CREATE only, a date with no clock time -> allDay true");
+        assertThat(prompt).contains("Never fold an UPDATE that way; use newDate.");
+    }
+
+    /** 버려야 할 것은 "날짜조차 못 푸는 것"이지 "시각을 모르는 것"이 아니다. */
+    @Test
+    void dropsOnlyWhatItCannotDateAtAll() {
+        String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
+
+        assertThat(prompt).contains("Drop an event whose date you cannot resolve at all");
+        assertThat(prompt).contains("not knowing the");
+        assertThat(prompt).contains("clock time of an UPDATE or CANCEL is not a reason to drop it.");
+    }
+
+    /**
+     * 회귀 테스트. 날짜만 실은 변경은 예전이라면 {@code startAt}이 없어 걸러졌다. 이제는 제안이 되고,
+     * 옮겨 갈 날짜가 초안에 실려 저장된다 — 그 값이 없으면 수락 시점에 무엇을 하려던 것인지 모른다.
+     */
+    @Test
+    void anUpdateThatOnlyNamesADateBecomesAProposal() {
+        ScheduleInterpretationService service = service(
+                gatewayReturning("{\"action\":\"UPDATE\",\"title\":\"회의\",\"newDate\":\"2026-09-13\","
+                        + "\"targetStartAt\":\"2026-09-01T15:00:00+09:00\",\"confidence\":0.9}"),
+                alwaysConfirm(),
+                SEOUL);
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "회의 9월 13일로 옮겨줘", List.of()));
+
+        assertThat(proposal.type()).isEqualTo(ProposalType.UPDATE);
+        assertThat(proposal.proposedSchedule().newDate()).isEqualTo(LocalDate.of(2026, 9, 13));
+        assertThat(proposal.proposedSchedule().startAt())
+                .as("시각은 대상 일정의 것을 쓴다. 지어내지 않는다")
+                .isNull();
+    }
+
+    /**
+     * 바꿀 것이 하나도 없는 변경은 반영해도 아무 일이 일어나지 않으므로 제안이 되지 못한다. 사유가
+     * {@code TIME_UNRESOLVED}가 아닌 이유는 안내가 다르기 때문이다 — 대상은 이미 말했고 비어 있는
+     * 것은 "언제로 옮길지"뿐이다.
+     */
+    @Test
+    void tellsApartAnUpdateThatSaysNothingToChange() {
+        ScheduleInterpretationService service = service(
+                gatewayReturning("{\"action\":\"UPDATE\",\"title\":\"회의\",\"confidence\":0.9}"),
+                alwaysConfirm(),
+                SEOUL);
+
+        assertThatThrownBy(() -> service.interpret(USER_ID, "회의 옮겨줘", List.of()))
+                .isInstanceOfSatisfying(NoScheduleFoundException.class, e -> assertThat(e.reason())
+                        .isEqualTo(InterpretationFailureReason.NOTHING_TO_CHANGE));
+        assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .isEmpty();
+    }
+
+    /** 취소는 새 시각이 있을 자리가 없다. 그것 때문에 버려지면 "회의 취소됐대"가 영영 안 읽힌다. */
+    @Test
+    void aCancelWithNoNewTimeBecomesAProposal() {
+        ScheduleInterpretationService service = service(
+                gatewayReturning("{\"action\":\"CANCEL\",\"title\":\"워크샵\",\"confidence\":0.9}"),
+                alwaysConfirm(),
+                SEOUL);
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "워크샵 취소됐어요", List.of()));
+
+        assertThat(proposal.type()).isEqualTo(ProposalType.CANCEL);
+        assertThat(proposal.proposedSchedule().startAt()).isNull();
+    }
+
+    /** 생성은 그대로다. 만들 일정의 시작을 모르면 만들 수 없어 여전히 버려진다. */
+    @Test
+    void aCreateWithoutAStartAtIsStillDropped() {
+        ScheduleInterpretationService service = service(
+                gatewayReturning("{\"action\":\"CREATE\",\"title\":\"미팅\",\"confidence\":0.9}"),
+                alwaysConfirm(),
+                SEOUL);
+
+        assertThatThrownBy(() -> service.interpret(USER_ID, "언젠가 미팅하자", List.of()))
+                .isInstanceOfSatisfying(NoScheduleFoundException.class, e -> assertThat(e.reason())
+                        .isEqualTo(InterpretationFailureReason.TIME_UNRESOLVED));
+        assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .isEmpty();
     }
 
     /** AUTOMATIC 모드: 최소 신뢰도를 넘긴 생성만 확인 없이 확정한다. */

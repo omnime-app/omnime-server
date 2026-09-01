@@ -881,7 +881,7 @@ AI 요청 기록 조회
 응답 200:
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | PROVIDER_FAILED",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -890,7 +890,7 @@ AI 요청 기록 조회
 응답 404:
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | PROVIDER_FAILED",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -918,6 +918,7 @@ AI 요청 기록 조회
       "description": "...",
       "endAt": "...",
       "location": "...",
+      "newDate": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "startAt": "...",
@@ -956,6 +957,7 @@ AI 요청 기록 조회
       "description": "...",
       "endAt": "...",
       "location": "...",
+      "newDate": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "startAt": "...",
@@ -998,7 +1000,7 @@ AI 요청 기록 조회
 응답 200:
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | PROVIDER_FAILED",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -1007,7 +1009,7 @@ AI 요청 기록 조회
 응답 404:
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | PROVIDER_FAILED",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -1016,7 +1018,7 @@ AI 요청 기록 조회
 응답 409:
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | PROVIDER_FAILED",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -1340,7 +1342,7 @@ AI 요청 기록 조회
 응답 202:
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | PROVIDER_FAILED",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -1349,7 +1351,7 @@ AI 요청 기록 조회
 응답 400:
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | PROVIDER_FAILED",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -1377,6 +1379,7 @@ AI 요청 기록 조회
       "description": "...",
       "endAt": "...",
       "location": "...",
+      "newDate": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "startAt": "...",

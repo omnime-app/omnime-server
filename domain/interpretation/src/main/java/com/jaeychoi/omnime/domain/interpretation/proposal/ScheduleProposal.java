@@ -52,8 +52,9 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * 생성이었는지 취소였는지가 사라졌다 — 취소 제안에 "추가하기"가 붙는 자리가 거기다.
  * {@code reviewReason}이 비어 있으면 확인 없이 반영된 제안이다.
  *
- * <p>제목과 시작 시각이 없는 것은 일정이 아니다. 그런 해석 결과는 제안으로 만들어질 수 없다 —
- * 생성자가 막으므로 인박스에도 응답에도 나타나지 않는다.
+ * <p>제안이 성립하는 조건은 <b>조치마다 다르다</b>({@link ScheduleDraft#describesSchedule(ProposalType)}).
+ * 생성은 시작 시각이 있어야 하고, 변경은 바꿀 것이 하나는 있어야 하며, 취소는 대상을 가리킬 수만
+ * 있으면 된다. 못 채운 해석 결과는 생성자가 막으므로 인박스에도 응답에도 나타나지 않는다.
  */
 public record ScheduleProposal(
         UUID id,
@@ -72,8 +73,13 @@ public record ScheduleProposal(
         InterpretationTrace trace) {
 
     public ScheduleProposal {
-        if (proposedSchedule == null || !proposedSchedule.describesSchedule()) {
-            throw new NoScheduleFoundException(InterpretationFailureReason.TIME_UNRESOLVED);
+        if (proposedSchedule == null || !proposedSchedule.describesSchedule(type)) {
+            // 변경이 걸린 것은 시각을 못 푼 것이 아니라 바꿀 내용이 없었던 것이다. 사용자가 고쳐 말할
+            // 것이 달라서 사유를 가른다.
+            throw new NoScheduleFoundException(
+                    type == ProposalType.UPDATE
+                            ? InterpretationFailureReason.NOTHING_TO_CHANGE
+                            : InterpretationFailureReason.TIME_UNRESOLVED);
         }
         trace = trace == null ? InterpretationTrace.unknown() : trace;
         targetScheduleIds = targetScheduleIds == null ? List.of() : List.copyOf(targetScheduleIds);

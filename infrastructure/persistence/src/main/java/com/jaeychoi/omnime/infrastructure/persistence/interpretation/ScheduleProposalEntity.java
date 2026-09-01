@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -91,6 +92,16 @@ class ScheduleProposalEntity {
     @Column(name = "proposed_start_at")
     private OffsetDateTime proposedStartAt;
 
+    /**
+     * 날짜만 말한 변경이 옮겨 갈 날짜. 시각은 대상 일정의 것을 그대로 쓰므로 여기에는 날짜만 있고,
+     * 컬럼도 {@code TIMESTAMPTZ}가 아니라 {@code DATE}다.
+     *
+     * <p>이 값이 저장돼야 수락 시점에 무엇을 하려던 제안인지 알 수 있다. 이 칸이 생기기 전에 쌓인
+     * 행에는 없어서 nullable이다.
+     */
+    @Column(name = "proposed_new_date")
+    private LocalDate proposedNewDate;
+
     @Column(name = "proposed_end_at")
     private OffsetDateTime proposedEndAt;
 
@@ -132,6 +143,7 @@ class ScheduleProposalEntity {
         this.proposedTitle = draft.title();
         this.proposedDescription = draft.description();
         this.proposedStartAt = draft.startAt();
+        this.proposedNewDate = draft.newDate();
         this.proposedEndAt = draft.endAt();
         this.proposedAllDay = draft.allDay();
         this.proposedLocation = draft.location();
@@ -177,6 +189,7 @@ class ScheduleProposalEntity {
                 new ScheduleDraft(
                         proposedTitle,
                         proposedStartAt,
+                        proposedNewDate,
                         proposedEndAt,
                         proposedAllDay,
                         proposedLocation,

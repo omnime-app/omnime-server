@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -129,7 +130,7 @@ class ScheduleProposalPersistenceTest {
     @Test
     void roundTripsTheGroupAndTheTruncationFlag() {
         UUID groupId = UUID.randomUUID();
-        ScheduleDraft draft = new ScheduleDraft("국어", START_AT, null, false, null, null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft("국어", START_AT, null, null, false, null, null, null, null, null);
         ScheduleProposal grouped = proposals.save(ScheduleProposal.pending(
                 userId,
                 groupId,
@@ -157,8 +158,37 @@ class ScheduleProposalPersistenceTest {
                 });
     }
 
+    /**
+     * 날짜만 말한 변경은 시작 시각이 비어 있고 옮겨 갈 날짜만 든다. <b>그 날짜가 저장돼야</b> 수락
+     * 시점에 무엇을 하려던 제안인지 알 수 있다 — 시각은 대상 일정이 알고 있지만 날짜는 여기밖에 없다.
+     */
+    @Test
+    void roundTripsAnUpdateThatOnlyNamesADate() {
+        ScheduleDraft draft =
+                new ScheduleDraft("회의", null, LocalDate.of(2026, 9, 13), null, false, null, null, null, null, null);
+        ScheduleProposal saved = proposals.save(ScheduleProposal.pending(
+                userId,
+                null,
+                ProposalType.UPDATE,
+                null,
+                null,
+                ProposalReviewReason.TARGET_NOT_FOUND,
+                0.9,
+                false,
+                "회의 9월 13일로 옮겨줘",
+                List.of(),
+                draft,
+                InterpretationTrace.unknown()));
+
+        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().proposedSchedule())
+                .satisfies(found -> {
+                    assertThat(found.newDate()).isEqualTo(LocalDate.of(2026, 9, 13));
+                    assertThat(found.startAt()).isNull();
+                });
+    }
+
     private ScheduleProposal pending(InterpretationTrace trace) {
-        ScheduleDraft draft = new ScheduleDraft("스터디", START_AT, null, false, null, null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft("스터디", START_AT, null, null, false, null, null, null, null, null);
         return ScheduleProposal.pending(
                 userId,
                 null,
@@ -325,7 +355,7 @@ class ScheduleProposalPersistenceTest {
     }
 
     private ScheduleProposal mutation(List<UUID> targetScheduleIds, List<UUID> candidateIds) {
-        ScheduleDraft draft = new ScheduleDraft("회의", START_AT, null, false, null, null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft("회의", START_AT, null, null, false, null, null, null, null, null);
         return ScheduleProposal.pending(
                 userId,
                 null,
@@ -359,7 +389,7 @@ class ScheduleProposalPersistenceTest {
     }
 
     private ScheduleProposal fromImages(List<UUID> assetIds) {
-        ScheduleDraft draft = new ScheduleDraft("국어", START_AT, null, false, null, null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft("국어", START_AT, null, null, false, null, null, null, null, null);
         return ScheduleProposal.pending(
                 userId,
                 null,

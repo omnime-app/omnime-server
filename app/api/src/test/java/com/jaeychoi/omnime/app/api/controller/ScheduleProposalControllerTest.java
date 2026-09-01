@@ -208,7 +208,7 @@ class ScheduleProposalControllerTest {
     void showsTheRecurrenceAndTheGroupBeforeTheUserAccepts() throws Exception {
         UUID groupId = UUID.randomUUID();
         ScheduleDraft draft = new ScheduleDraft(
-                "스터디", START_AT, START_AT.plusHours(2), false, null, null, null, DraftRecurrence.WEEKLY, null);
+                "스터디", START_AT, null, START_AT.plusHours(2), false, null, null, null, DraftRecurrence.WEEKLY, null);
         proposals.save(ScheduleProposal.pending(
                 USER_ID,
                 groupId,
@@ -417,7 +417,7 @@ class ScheduleProposalControllerTest {
     private static ScheduleProposal proposalOf(
             ProposalType type, List<UUID> targetScheduleIds, List<UUID> candidateIds) {
         ScheduleDraft draft =
-                new ScheduleDraft("회의", START_AT, START_AT.plusHours(1), false, "강남", null, null, null, null);
+                new ScheduleDraft("회의", START_AT, null, START_AT.plusHours(1), false, "강남", null, null, null, null);
         return ScheduleProposal.pending(
                 USER_ID,
                 null,
@@ -441,7 +441,7 @@ class ScheduleProposalControllerTest {
 
     private static ScheduleProposal fromImages(List<UUID> assetIds) {
         ScheduleDraft draft =
-                new ScheduleDraft("국어", START_AT, START_AT.plusHours(1), false, null, null, null, null, null);
+                new ScheduleDraft("국어", START_AT, null, START_AT.plusHours(1), false, null, null, null, null, null);
         return ScheduleProposal.pending(
                 USER_ID,
                 null,
@@ -459,7 +459,7 @@ class ScheduleProposalControllerTest {
 
     private static ScheduleProposal pending() {
         ScheduleDraft draft =
-                new ScheduleDraft("회의", START_AT, START_AT.plusHours(1), false, "강남", null, null, null, null);
+                new ScheduleDraft("회의", START_AT, null, START_AT.plusHours(1), false, "강남", null, null, null, null);
         return ScheduleProposal.pending(
                 USER_ID,
                 null,

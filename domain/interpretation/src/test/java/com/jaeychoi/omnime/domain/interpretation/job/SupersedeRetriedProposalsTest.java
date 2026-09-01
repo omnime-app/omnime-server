@@ -78,7 +78,16 @@ class SupersedeRetriedProposalsTest {
                 "원문",
                 List.of(),
                 new ScheduleDraft(
-                        "회의", OffsetDateTime.parse("2026-09-01T09:00:00Z"), null, false, null, null, null, null, null),
+                        "회의",
+                        OffsetDateTime.parse("2026-09-01T09:00:00Z"),
+                        null,
+                        null,
+                        false,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null),
                 InterpretationTrace.unknown());
     }
 }
