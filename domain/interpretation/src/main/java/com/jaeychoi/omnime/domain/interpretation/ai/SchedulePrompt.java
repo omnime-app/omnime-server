@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.ai;
 
+import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -66,7 +68,7 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
      * <p>이름 쪽도 함께 옮긴다. 같은 날에 두 번 고치면 날짜만으로는 갈리지 않고, 저장된 제안이 어느
      * 본문에서 나왔는지가 갈리지 않으면 이 값이 있을 이유가 없다.
      */
-    static final String VERSION = "schedule-target-start-required-2026-09-02";
+    static final String VERSION = "schedule-target-examples-2026-09-02";
 
     /** {@code 2026-08-31T06:45+09:00 Mon}. 요일까지 주면 "다음 주 화요일"을 세는 기준이 분명해진다. */
     private static final DateTimeFormatter REFERENCE_INSTANT =
@@ -99,49 +101,99 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
 
     String text() {
         return """
-                Extract everything in the input that belongs on a calendar: meetings, appointments,
-                deadlines, due dates, submissions.
-                Now: %s. Zone: %s.
-                Resolve relative dates against Now. Emit times with that offset.
+                Extract calendar events: meetings, appointments, deadlines, due dates, submissions.
                 JSON only:
-                {"events":[{"action":"CREATE|UPDATE|CANCEL",
-                "title":str,"startAt":iso,"newDate":"YYYY-MM-DD","targetStartAt":iso,
-                "endAt":iso,"allDay":bool,
+                {"events":[{"action":"CREATE|UPDATE|CANCEL","targetStartAt":iso,"title":str,
+                "startAt":iso,"newDate":"YYYY-MM-DD","endAt":iso,"allDay":bool,
                 "location":str,"description":str,
                 "recurrence":"NONE|DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceEndAt":iso,
                 "confidence":0..1}],"truncated":bool}
-                Omit a field you do not know; never emit null. title and confidence are always required.
+                Omit unknown fields; never emit null. title and confidence are always required.
                 CREATE also needs startAt. UPDATE needs startAt or newDate or one changed field.
                 CANCEL needs a title that points at the event, plus targetStartAt when the input says
                 when that event is.
-                action: UPDATE if the input changes an event that already exists (moved, postponed,
-                room changed), CANCEL if it says one will not happen, otherwise CREATE. When unsure, CREATE.
-                For UPDATE and CANCEL, title names the EXISTING event and targetStartAt is when that
-                event is now. Work it out from anything in the input that says when - a date, a weekday,
-                "tomorrow" - even when that wording ends up inside the title you wrote ("the Sep 9 ones",
-                "tomorrow's meeting"). Emit both: the words stay in title, the resolved time goes in
-                targetStartAt. Only leave targetStartAt out when the input truly never says when, and
-                even then still emit the entry.
-                startAt is the new time for UPDATE and the event's own time for CANCEL.
-                newDate is UPDATE only. If the input moves an event to another DATE and gives no clock
-                time ("to Sep 13", "10 days later", "next Tuesday"), put that date in newDate and omit
-                startAt: the event keeps the time it already has, which you cannot see. If the input
-                does give a clock time ("to 3pm"), put the whole time in startAt and omit newDate.
-                Never emit both.
-                If the input names the event only by when it is, use the plainest noun you have as title.
+
+                CREATE: a new event. UPDATE: an existing one changes. CANCEL: an existing one will
+                not happen. When unsure, CREATE.
+
+                For UPDATE and CANCEL, separate the existing TARGET from the requested CHANGE.
+                targetStartAt is the TARGET's current time, never where it is moving to. Resolve it
+                from any date, weekday or relative word that identifies the existing event, including
+                wording that ends up in title - which names the existing event, not the new one.
+                If only its date is known, use 00:00.
+                If you cannot work out the target time at all, leave targetStartAt out and still emit
+                the entry.
+
+                The CHANGE goes elsewhere. For UPDATE, a new date with no clock time -> newDate, and
+                the event keeps the time it already has, which you cannot see. A new clock time ->
+                startAt. Never emit both. For CANCEL, startAt is the event's own time.
+
                 Rate confidence per event, not for the input as a whole.
-                Repeating ("every Tuesday") -> ONE event: set recurrence, and startAt is the FIRST occurrence.
-                Never expand a repeat into one entry per occurrence.
-                recurrence has no weekday list: "every Mon and Wed" is TWO WEEKLY events, one per weekday.
+                Repeating ("every Tuesday") -> ONE event: set recurrence, and startAt is the FIRST
+                occurrence. Never expand a repeat into one entry per occurrence.
+                recurrence has no weekday list: "every Mon and Wed" is TWO WEEKLY events.
                 Spanning ("Sep 5-6 workshop") -> ONE event whose startAt and endAt cross days.
                 An event never both repeats and spans days; pick the one the input means.
                 Separate entries are for genuinely different events.
                 At most %d events; set "truncated":true if the input has more.
-                For CREATE only, a date with no clock time -> allDay true and startAt at 00:00 that day.
-                Never fold an UPDATE that way; use newDate.
-                Never guess a date. Drop an event whose date you cannot resolve at all; not knowing the
-                clock time of an UPDATE or CANCEL is not a reason to drop it.
-                No event at all -> {"events":[]}.%s"""
-                .formatted(REFERENCE_INSTANT.format(now), now.getZone().getId(), maxEvents, hintSection());
+                For CREATE only, a date with no clock time -> allDay true and startAt at 00:00 that
+                day. Never fold an UPDATE that way; use newDate.
+                Never guess a date you cannot resolve at all.
+                No event at all -> {"events":[]}.
+
+                Now: %s. Zone: %s.
+                %s
+                Resolve relative dates against the table above. Emit times with that offset.
+
+                Examples, copy this shape exactly:
+                "오늘 일정 일주일 뒤로 미뤄줘"
+                {"events":[{"action":"UPDATE","targetStartAt":"%sT00:00%s","title":"오늘 일정","newDate":"%s","confidence":0.9}],"truncated":false}
+                "내일 회의 3시로 옮겨줘"
+                {"events":[{"action":"UPDATE","targetStartAt":"%sT00:00%s","title":"회의","startAt":"%sT15:00%s","confidence":0.9}],"truncated":false}%s"""
+                .formatted(
+                        maxEvents,
+                        REFERENCE_INSTANT.format(now),
+                        now.getZone().getId(),
+                        dateTable(),
+                        now.toLocalDate(),
+                        offset(),
+                        now.toLocalDate().plusWeeks(1),
+                        now.toLocalDate().plusDays(1),
+                        offset(),
+                        now.toLocalDate().plusDays(1),
+                        offset(),
+                        hintSection());
+    }
+
+    /**
+     * 상대 날짜를 미리 풀어 표로 준다.
+     *
+     * <p>모델은 날짜 계산을 <b>할 줄 안다</b> — "오늘 일정 일주일 뒤로"에서 오늘+7을 정확히 맞췄다.
+     * 문제는 그 값을 <b>중간 계산으로만 쓰고 버린다</b>는 것이었다. 표로 주면 계산이 아니라 베껴 쓰기가
+     * 되어 {@code targetStartAt}에 남길 값이 눈앞에 있게 된다.
+     *
+     * <p>기준 시각은 서버가 이미 알고 있다. 모델에게 시킬 이유가 없는 일이다.
+     */
+    private String dateTable() {
+        LocalDate today = now.toLocalDate();
+        LocalDate monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        return """
+                today=%s tomorrow=%s +2days=%s +3days=%s yesterday=%s
+                this week Mon..Sun=%s..%s  next week Mon..Sun=%s..%s"""
+                .formatted(
+                        today,
+                        today.plusDays(1),
+                        today.plusDays(2),
+                        today.plusDays(3),
+                        today.minusDays(1),
+                        monday,
+                        monday.plusDays(6),
+                        monday.plusWeeks(1),
+                        monday.plusWeeks(1).plusDays(6));
+    }
+
+    /** 예시에 실을 오프셋. 지시문이 "이 오프셋으로 내라"고 말하므로 예시도 같은 값이어야 한다. */
+    private String offset() {
+        return now.getOffset().getId().equals("Z") ? "+00:00" : now.getOffset().getId();
     }
 }
