@@ -64,23 +64,33 @@ public class ResolveScheduleTarget {
      * {@code draft}는 해석이 뽑아낸 대상 서술이다 — 변경이면 바뀐 뒤의 시각이고 취소면 그 일정 자신의
      * 시각이며, 제목은 양쪽 다 기존 일정을 가리킨다.
      *
+     * <p>{@code targetStartAt}은 <b>그 일정이 지금 잡혀 있는 시각</b>이다. 입력이 말해 주지 않으면
+     * 비어 있고, 그때는 초안의 시작 시각으로 대신한다 — 취소는 초안의 시각이 이미 그 일정 자신의
+     * 것이라 그대로 맞고, 변경은 아쉬운 대로 새 시각 근처를 본다.
+     *
      * <p><b>원문이 아니라 이 제목을 재는 것이 중요하다.</b> "아 그리고 내일 회의 4시로 미뤄졌대요
      * 다들 참고~"를 일정 제목과 재면 문장의 나머지 낱말이 점수를 다 먹는다. 레지스터가 다르다.
      */
-    public ScheduleTargetResolution resolve(UUID userId, ScheduleDraft draft, String sourcePlatform) {
+    public ScheduleTargetResolution resolve(
+            UUID userId, ScheduleDraft draft, OffsetDateTime targetStartAt, String sourcePlatform) {
         if (draft == null
                 || draft.startAt() == null
                 || draft.title() == null
                 || draft.title().isBlank()) {
             return ScheduleTargetResolution.notFound();
         }
-        List<ScheduleTargetCandidate> found = candidates.findCandidates(
-                userId, draft.startAt().minus(window), draft.startAt().plus(window));
+        // **찾는 기준은 바뀐 뒤가 아니라 바뀌기 전이다.** "내일 일정 다음주로 옮겨"에서 그 일정은
+        // 내일 있지 다음 주에 있지 않다. 초안의 startAt은 변경에서 새 시각이라 그것으로 뒤지면
+        // 일정이 없는 자리를 본다 — 창 안에 겨우 들어와도 시각 점수가 0이 되고, 출처가 없는 직접
+        // 입력에서는 제목 만점(0.5)으로도 문턱(0.6)에 닿지 못한다.
+        OffsetDateTime anchor = targetStartAt != null ? targetStartAt : draft.startAt();
+        List<ScheduleTargetCandidate> found =
+                candidates.findCandidates(userId, anchor.minus(window), anchor.plus(window));
         if (found.isEmpty()) {
             return ScheduleTargetResolution.notFound();
         }
 
-        List<Double> scores = score(draft, sourcePlatform, found);
+        List<Double> scores = score(draft, anchor, sourcePlatform, found);
         if (scores.isEmpty()) {
             return ScheduleTargetResolution.notFound();
         }
@@ -119,7 +129,8 @@ public class ResolveScheduleTarget {
     private record Scored(ScheduleTargetCandidate candidate, double score) {}
 
     /** 벡터를 못 뜨면 빈 목록이다. 제목을 못 재는 채로 시각만으로 고르면 같은 날의 아무 일정이나 걸린다. */
-    private List<Double> score(ScheduleDraft draft, String sourcePlatform, List<ScheduleTargetCandidate> found) {
+    private List<Double> score(
+            ScheduleDraft draft, OffsetDateTime anchor, String sourcePlatform, List<ScheduleTargetCandidate> found) {
         List<Float> titleVector;
         List<List<Float>> candidateVectors;
         try {
@@ -138,8 +149,7 @@ public class ResolveScheduleTarget {
 
         return java.util.stream.IntStream.range(0, found.size())
                 .mapToObj(i -> TITLE_WEIGHT * titleSimilarity(titleVector, candidateVectors.get(i))
-                        + TIME_WEIGHT
-                                * timeCloseness(draft.startAt(), found.get(i).startAt())
+                        + TIME_WEIGHT * timeCloseness(anchor, found.get(i).startAt())
                         + ORIGIN_WEIGHT
                                 * originMatch(sourcePlatform, found.get(i).originPlatform()))
                 .toList();
@@ -151,11 +161,11 @@ public class ResolveScheduleTarget {
     }
 
     /** 창의 끝에서 0, 같은 시각에서 1로 곧게 떨어진다. */
-    private double timeCloseness(OffsetDateTime draftStartAt, OffsetDateTime candidateStartAt) {
+    private double timeCloseness(OffsetDateTime anchor, OffsetDateTime candidateStartAt) {
         if (candidateStartAt == null) {
             return 0;
         }
-        long apart = Math.abs(ChronoUnit.MINUTES.between(draftStartAt, candidateStartAt));
+        long apart = Math.abs(ChronoUnit.MINUTES.between(anchor, candidateStartAt));
         long span = Math.max(1, window.toMinutes());
         return Math.max(0, 1 - (double) apart / span);
     }
