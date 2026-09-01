@@ -4,6 +4,33 @@ integration:
   app-return-uri: ${INTEGRATION_APP_RETURN_URI:omnime://integration-callback}
   state-ttl: ${INTEGRATION_STATE_TTL:10m}
   refresh-leeway: ${INTEGRATION_REFRESH_LEEWAY:5m}
+
+  # 주기적인 토큰 터치. 요청이 들어와야 갱신하는 지연 방식만 두면 **조용한 연동은 조용히 죽는다** —
+  # 아무도 갱신을 부르지 않는 사이 액세스 토큰이 만료되고, 제공자가 미사용 리프레시 토큰을 폐기하는
+  # 기한(대개 90일)까지 지나면 사용자가 아무것도 하지 않았는데 재동의 상태가 된다.
+  #
+  # 켜고 끄는 스위치는 다른 워커와 같은 omnime.worker.enabled다. 워커를 끄면 이것도 함께 꺼진다.
+  token-touch:
+    # 여유 시간 안에 36번 시도할 수 있는 주기다. 제공자가 몇 시간 흔들려도 만료 전에 성공할 기회가
+    # 남는다. 한 회차가 여는 것은 상한이 걸린 질의 하나라 자주 돌아도 싸다.
+    interval: ${INTEGRATION_TOKEN_TOUCH_INTERVAL:10m}
+    # 만료 6시간 전에 미리 갈아 끼운다. 두 방향에서 눌린 값이다.
+    #
+    # 아래로: 주기(10분)보다 충분히 커야 재시도할 여지가 생긴다. 배포로 서버가 잠깐 꺼져 있어도
+    # 다음 회차가 만료 전에 집는다.
+    #
+    # 위로: **제공자가 주는 가장 짧은 액세스 토큰 수명보다 작아야 한다.** 크면 발급하자마자 다시
+    # 갱신 대상이 되어 매 회차 같은 연동으로 제공자를 두들긴다. 지금 붙은 것 중 가장 짧은 것은
+    # Slack이 token rotation을 켰을 때의 12시간이고, 6시간은 그 절반이라 한 토큰을 두 번 갱신하지
+    # 않는다. Webex 14일·Discord 7일은 여유가 훨씬 크다.
+    #
+    # 리프레시 토큰 회전은 이 값이 아니라 액세스 토큰 수명이 결정한다 — 갱신이 7~14일마다 일어나므로
+    # 90일 미사용 폐기 기한에 닿을 일이 없다. 만료를 주지 않는 제공자는 리프레시 토큰도 주지 않아
+    # 회전시킬 것 자체가 없다(TouchIntegrationConnections 참고).
+    leeway: ${INTEGRATION_TOKEN_TOUCH_LEEWAY:6h}
+    # 한 회차가 부르는 제공자 왕복 수의 상한. 넘친 것은 10분 뒤 다음 회차가 만료가 이른 순으로
+    # 집으므로 잃지 않는다. 연동이 늘어 한 회차가 따라가지 못하면 이 값을 올린다.
+    batch-size: ${INTEGRATION_TOKEN_TOUCH_BATCH_SIZE:100}
   discord:
     gateway:
       enabled: ${DISCORD_GATEWAY_ENABLED:true}

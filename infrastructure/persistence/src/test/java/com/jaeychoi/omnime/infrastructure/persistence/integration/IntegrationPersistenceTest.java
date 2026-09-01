@@ -239,6 +239,37 @@ class IntegrationPersistenceTest {
                 .isEqualTo("access-2");
     }
 
+    /**
+     * 주기적인 터치가 대상을 고르는 질의. 규칙이 셋이고 인메모리 대역과 어긋나면 도메인 테스트가
+     * 거짓말을 하므로, 실제 SQL 위에서 같은 규칙을 고정한다.
+     *
+     * <p>특히 <b>만료가 없는 토큰이 SQL에서 어떻게 빠지는지</b>가 여기서만 증명된다 — 도메인 대역은
+     * {@code null} 검사를 손으로 쓰지만 SQL은 {@code NULL <= ?}가 참이 아니라는 성질로 뺀다.
+     */
+    @Test
+    void findsOnlyConnectedConnectionsWithAnExpiringAccessTokenSoonestFirst() {
+        IntegrationConnection later = connections.save(webexConnection("later", Duration.ofHours(5)));
+        IntegrationConnection sooner = connections.save(webexConnection("sooner", Duration.ofHours(1)));
+        connections.save(webexConnection("beyond-window", Duration.ofDays(3)));
+        connections.save(webexConnection("no-expiry", null));
+        connections.save(webexConnection("reconsent", Duration.ofHours(1)).needingReconsent());
+
+        assertThat(connections.findConnectedExpiringBefore(NOW.plus(Duration.ofHours(6)), 10))
+                .extracting(IntegrationConnection::id)
+                .containsExactly(sooner.id(), later.id());
+    }
+
+    /** 상한에 걸려 잘리는 쪽은 언제나 덜 급한 연동이어야 한다. */
+    @Test
+    void limitsTheRefreshBatchToTheMostUrgentConnections() {
+        connections.save(webexConnection("later", Duration.ofHours(5)));
+        IntegrationConnection sooner = connections.save(webexConnection("sooner", Duration.ofHours(1)));
+
+        assertThat(connections.findConnectedExpiringBefore(NOW.plus(Duration.ofHours(6)), 1))
+                .extracting(IntegrationConnection::id)
+                .containsExactly(sooner.id());
+    }
+
     @Test
     void neverReturnsAnotherUsersConnection() {
         IntegrationConnection saved = connections.save(connection());
@@ -252,6 +283,15 @@ class IntegrationPersistenceTest {
                 "slack",
                 new IntegrationIdentity(externalAccountId, null, label),
                 new IntegrationTokens("xoxp-" + externalAccountId, null, null, null),
+                NOW);
+    }
+
+    private IntegrationConnection webexConnection(String name, Duration accessTokenLife) {
+        return IntegrationConnection.connect(
+                userId,
+                "webex",
+                new IntegrationIdentity(name, null, null),
+                new IntegrationTokens("access-" + name, "refresh-" + name, accessTokenLife, Duration.ofDays(90)),
                 NOW);
     }
 

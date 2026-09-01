@@ -1,11 +1,16 @@
 package com.jaeychoi.omnime.infrastructure.persistence.integration;
 
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Limit;
+
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 
 import lombok.AccessLevel;
@@ -48,6 +53,16 @@ final class JpaIntegrationConnectionRepository implements IntegrationConnectionR
             String providerKey, String externalAccountId) {
         return connections
                 .findByProviderKeyAndExternalAccountIdOrderByConnectedAtAsc(providerKey, externalAccountId)
+                .stream()
+                .map(entity -> entity.toDomain(cipher))
+                .toList();
+    }
+
+    @Override
+    public List<IntegrationConnection> findConnectedExpiringBefore(Instant threshold, int limit) {
+        return connections
+                .findByStatusAndAccessTokenExpiresAtLessThanEqualOrderByAccessTokenExpiresAtAsc(
+                        IntegrationConnectionStatus.CONNECTED, threshold.atOffset(ZoneOffset.UTC), Limit.of(limit))
                 .stream()
                 .map(entity -> entity.toDomain(cipher))
                 .toList();

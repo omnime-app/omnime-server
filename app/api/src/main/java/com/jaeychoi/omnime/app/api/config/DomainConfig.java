@@ -41,6 +41,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRe
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.connection.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.TouchIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessageScreening;
 import com.jaeychoi.omnime.domain.integration.message.MessageRelevanceGateway;
@@ -671,6 +672,21 @@ public class DomainConfig {
             IntegrationOAuthGateway oauth,
             @Value("${integration.refresh-leeway}") Duration refreshLeeway) {
         return new RefreshIntegrationConnection(connections, oauth, refreshLeeway, Clock.systemUTC());
+    }
+
+    /**
+     * 지연 갱신만으로는 조용한 연동이 조용히 죽는다. 여유 시간이 요청 경로(5분)보다 훨씬 긴 이유는
+     * 제공자가 몇 시간 흔들려도 만료 전에 다시 시도할 수 있어야 하기 때문이고, 그 값이 대상을 고르는
+     * 창이면서 갱신 판단의 기준이기도 하다 — 둘이 다르면 골라 놓고 아무것도 하지 않는 회차가 돈다.
+     */
+    @Bean
+    TouchIntegrationConnections touchIntegrationConnections(
+            IntegrationConnectionRepository connections,
+            RefreshIntegrationConnection refreshIntegrationConnection,
+            @Value("${integration.token-touch.leeway}") Duration touchLeeway,
+            @Value("${integration.token-touch.batch-size}") int batchSize) {
+        return new TouchIntegrationConnections(
+                connections, refreshIntegrationConnection, touchLeeway, batchSize, Clock.systemUTC());
     }
 
     @Bean

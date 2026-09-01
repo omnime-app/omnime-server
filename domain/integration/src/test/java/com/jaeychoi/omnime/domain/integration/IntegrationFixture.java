@@ -4,6 +4,7 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,6 +16,7 @@ import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequest
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationInstallation;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
@@ -148,6 +150,24 @@ public final class IntegrationFixture {
             return saved.values().stream()
                     .filter(connection -> connection.providerKey().equals(providerKey)
                             && connection.externalAccountId().equals(externalAccountId))
+                    .toList();
+        }
+
+        /**
+         * JPA 어댑터와 같은 규칙으로 좁힌다 — 저장된 상태가 {@code CONNECTED}이고, 만료 시각이 있고
+         * {@code threshold} 이하인 것만, 만료가 이른 순으로 {@code limit}개까지.
+         *
+         * <p>여기가 저쪽과 어긋나면 테스트가 거짓말을 한다. SQL에서 {@code NULL <= ?}가 참이 아닌 것을
+         * 이 대역에서는 {@code null} 검사로 직접 써야 한다.
+         */
+        @Override
+        public List<IntegrationConnection> findConnectedExpiringBefore(Instant threshold, int limit) {
+            return saved.values().stream()
+                    .filter(connection -> connection.status() == IntegrationConnectionStatus.CONNECTED)
+                    .filter(connection -> connection.accessTokenExpiresAt() != null)
+                    .filter(connection -> !connection.accessTokenExpiresAt().isAfter(threshold))
+                    .sorted(Comparator.comparing(IntegrationConnection::accessTokenExpiresAt))
+                    .limit(limit)
                     .toList();
         }
 
