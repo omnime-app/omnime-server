@@ -146,7 +146,7 @@ public class ScheduleInterpretationService {
             // 변경·취소만 대상을 찾는다. 생성에는 가리킬 일정이 없다.
             ScheduleTargetResolution target = type == ProposalType.CREATE
                     ? ScheduleTargetResolution.notFound()
-                    : targets.resolve(userId, event.toDraft(), event.targetStartAt(), origin.value());
+                    : targets.resolve(userId, type, event.toDraft(), event.targetStartAt(), origin.value());
             ProposalReview review = reviewOf(userId, origin, type, target, event.confidence());
             ScheduleProposal proposal = ScheduleProposal.pending(
                     userId,

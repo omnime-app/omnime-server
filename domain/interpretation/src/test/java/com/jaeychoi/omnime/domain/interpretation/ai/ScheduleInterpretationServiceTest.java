@@ -61,7 +61,7 @@ class ScheduleInterpretationServiceTest {
      * 언제나 비므로 변경·취소는 {@code TARGET_NOT_FOUND}로 남는다.
      */
     private static final ResolveScheduleTarget NO_TARGETS = new ResolveScheduleTarget(
-            (userId, from, to) -> List.of(), new UnusedEmbeddings(), Duration.ofDays(7), 0.6, 0.1, 3);
+            (userId, from, to) -> List.of(), new UnusedEmbeddings(), Duration.ofDays(7), 0.6, 0.7, 0.1, 3);
 
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final List<ScheduleProposal> mutated = new ArrayList<>();

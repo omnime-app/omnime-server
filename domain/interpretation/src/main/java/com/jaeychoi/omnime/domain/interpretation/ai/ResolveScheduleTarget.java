@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +21,7 @@ import lombok.extern.slf4j.Slf4j;
  * "팀 미팅"과 "주간 회의"처럼 <b>같은 일정이 다르게 불린 경우</b>를 위한 항이고, 그 몫만 준다.
  *
  * <p><b>임베딩으로 답을 정하지 않는다.</b> 1위가 절대 점수에 못 미치거나 2위를 충분히 떼지 못하면
- * 비운다. 그러면 제안은 {@code TARGET_AMBIGUOUS}로 인박스에 남아 사용자가 고르게 된다 — 코사인 하나가
+ * 비운다. 그 절대 점수는 조치마다 다르다 — 취소는 일정을 지우므로 변경보다 높게 잡는다. 그러면 제안은 {@code TARGET_AMBIGUOUS}로 인박스에 남아 사용자가 고르게 된다 — 코사인 하나가
  * 사용자의 회의를 조용히 지우게 두지 않는다.
  *
  * <p>판정할 수 없는 경우도 전부 비운다. 초안에 제목이나 시작 시각이 없을 때, 후보가 없을 때, 임베딩이
@@ -41,6 +42,13 @@ public class ResolveScheduleTarget {
     private final EmbeddingGateway embeddings;
     private final Duration window;
     private final double minimumScore;
+    /**
+     * 취소만 따로 두는 이유는 <b>틀렸을 때 되돌릴 수 있는지</b>가 다르기 때문이다. 잘못 고른 변경은
+     * 사용자가 달력에서 이상한 시각을 보고 고칠 수 있지만, 잘못 고른 취소는 그 일정을 지운다 —
+     * 사라진 것은 눈에 띄지도 않는다. 못 넘으면 비고, 그러면 사용자가 인박스에서 고른다.
+     */
+    private final double cancelMinimumScore;
+
     private final double minimumMargin;
     /** 사용자에게 내미는 후보 수의 상한. 너무 많으면 고르는 일이 다시 어려워진다. */
     private final int maximumCandidates;
@@ -50,12 +58,14 @@ public class ResolveScheduleTarget {
             EmbeddingGateway embeddings,
             Duration window,
             double minimumScore,
+            double cancelMinimumScore,
             double minimumMargin,
             int maximumCandidates) {
         this.candidates = candidates;
         this.embeddings = embeddings;
         this.window = window;
         this.minimumScore = minimumScore;
+        this.cancelMinimumScore = cancelMinimumScore;
         this.minimumMargin = minimumMargin;
         this.maximumCandidates = maximumCandidates;
     }
@@ -72,7 +82,7 @@ public class ResolveScheduleTarget {
      * 다들 참고~"를 일정 제목과 재면 문장의 나머지 낱말이 점수를 다 먹는다. 레지스터가 다르다.
      */
     public ScheduleTargetResolution resolve(
-            UUID userId, ScheduleDraft draft, OffsetDateTime targetStartAt, String sourcePlatform) {
+            UUID userId, ProposalType type, ScheduleDraft draft, OffsetDateTime targetStartAt, String sourcePlatform) {
         if (draft == null
                 || draft.startAt() == null
                 || draft.title() == null
@@ -96,14 +106,15 @@ public class ResolveScheduleTarget {
         }
 
         // 문턱을 넘은 것만 후보다. 못 넘은 것을 목록에 올리면 "회의 변경" 제안의 후보로 "치과 예약"이 뜬다.
+        double threshold = minimumScoreFor(type);
         List<Scored> qualified = new ArrayList<>();
         for (int i = 0; i < found.size(); i++) {
-            if (scores.get(i) >= minimumScore) {
+            if (scores.get(i) >= threshold) {
                 qualified.add(new Scored(found.get(i), scores.get(i)));
             }
         }
         if (qualified.isEmpty()) {
-            log.debug("schedule target not found: {} candidates, none above {}", found.size(), minimumScore);
+            log.debug("schedule target not found: {} candidates, none above {}", found.size(), threshold);
             return ScheduleTargetResolution.notFound();
         }
         qualified.sort(Comparator.comparingDouble(Scored::score).reversed());
@@ -124,6 +135,10 @@ public class ResolveScheduleTarget {
                 .limit(maximumCandidates)
                 .map(Scored::candidate)
                 .toList());
+    }
+
+    private double minimumScoreFor(ProposalType type) {
+        return type == ProposalType.CANCEL ? cancelMinimumScore : minimumScore;
     }
 
     private record Scored(ScheduleTargetCandidate candidate, double score) {}

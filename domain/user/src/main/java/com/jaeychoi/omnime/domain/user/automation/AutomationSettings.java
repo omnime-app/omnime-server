@@ -39,14 +39,19 @@ public record AutomationSettings(
     }
 
     /**
-     * 이 확신이 사용자가 정한 최소 신뢰도를 넘는지.
+     * 이 확신이 <b>이 조치를</b> 자동으로 반영해도 될 만큼인지.
      *
      * <p>비교를 술어로 꺼내 둔 이유는 읽는 곳이 둘이기 때문이다 — {@link AutomationPolicy}는 확인이
      * 필요한지를 정하고, 확인이 필요할 때 <b>왜</b>인지를 가리는 쪽은 따로 있다. 부등호를 두 번 쓰면
      * 한쪽만 고쳐졌을 때 "확인은 받는데 이유는 다른 것"이 된다.
+     *
+     * <p>조치를 함께 받는 이유는 <b>사용자가 정한 값이 하한이 아니라 시작점</b>이기 때문이다. 변경과
+     * 취소는 틀렸을 때 잃는 것이 커서 설정을 낮춰 두었더라도 조치별 하한
+     * ({@link ScheduleActionType#confidenceFloor()}) 아래로는 자동 반영하지 않는다. 반대로 설정이 그
+     * 하한보다 높으면 사용자의 값을 그대로 쓴다 — 하한은 바닥을 받치는 것이지 천장이 아니다.
      */
-    public boolean meetsMinimumConfidence(double confidence) {
-        return confidence >= minimumConfidence;
+    public boolean meetsMinimumConfidence(ScheduleActionType actionType, double confidence) {
+        return confidence >= Math.max(minimumConfidence, actionType.confidenceFloor());
     }
 
     /** 주어진 입력 출처에 실제로 적용되는 모드. 재정의가 없으면 {@code defaultMode}를 따른다. */
