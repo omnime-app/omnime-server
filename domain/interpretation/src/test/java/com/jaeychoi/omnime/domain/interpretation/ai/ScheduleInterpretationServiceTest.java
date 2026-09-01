@@ -165,7 +165,7 @@ class ScheduleInterpretationServiceTest {
     void recordsWhichPromptProducedTheProposal() {
         ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
 
-        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-hint-section-2026-08-31");
+        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-action-2026-09-01");
     }
 
     /**
@@ -627,6 +627,77 @@ class ScheduleInterpretationServiceTest {
                 gateway, proposals, policy, schedules, userId -> timezone, maxEvents, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
+    /** 조치를 묻지 않으면 "회의 4시로 변경"이 4시 회의를 새로 만들고 3시 회의를 그대로 남긴다. */
+    @Test
+    void asksTheModelWhichActionTheInputCallsFor() {
+        String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
+
+        assertThat(prompt).contains("\"action\":\"CREATE|UPDATE|CANCEL\"");
+        assertThat(prompt).contains("When unsure, CREATE.");
+    }
+
+    @Test
+    void readsTheActionTheModelAnswered() {
+        ScheduleInterpretationService service = service(
+                gatewayReturning(
+                        event("UPDATE", "주간 회의", "2026-09-02T16:00:00+09:00", 0.9),
+                        event("CANCEL", "워크샵", "2026-09-03T09:00:00+09:00", 0.9)),
+                alwaysConfirm(),
+                SEOUL);
+
+        assertThat(service.interpret(USER_ID, "회의는 4시로 미뤄졌고 워크샵은 취소됐어요", List.of()))
+                .extracting(ScheduleProposal::type)
+                .containsExactly(ProposalType.UPDATE, ProposalType.CANCEL);
+    }
+
+    /**
+     * 모르는 조치는 생성이다. 조치 하나 때문에 제목·시각까지 멀쩡한 해석을 버리지 않고, 기울이는 쪽도
+     * 덜 위험한 쪽이다 — 생성으로 잘못 읽으면 일정이 하나 더 생길 뿐이지만 취소로 잘못 읽으면 있던
+     * 일정이 사라진다.
+     */
+    @Test
+    void readsAnUnknownOrMissingActionAsCreate() {
+        ScheduleInterpretationService service = service(
+                gatewayReturning(
+                        event("MOVE", "낯선 조치", "2026-09-01T09:00:00+09:00", 0.9),
+                        event("조치 없음", "2026-09-02T09:00:00+09:00", 0.9)),
+                alwaysConfirm(),
+                SEOUL);
+
+        assertThat(service.interpret(USER_ID, "무언가", List.of()))
+                .extracting(ScheduleProposal::type)
+                .containsExactly(ProposalType.CREATE, ProposalType.CREATE);
+    }
+
+    /**
+     * 자동 모드에서도 변경·취소는 붙잡는다. 어느 일정을 가리키는지 정하는 단계가 아직 없어서, 반영하면
+     * 사용자가 모르는 사이에 엉뚱한 일정이 바뀌거나 사라진다. 놓친 생성은 사용자가 다시 넣으면 되지만
+     * 사라진 일정은 알아챌 방법이 없다.
+     */
+    @Test
+    void holdsMutationsForTheUserEvenWhenAutomationWouldConfirm() {
+        ScheduleInterpretationService service = service(
+                gatewayReturning(
+                        event("CREATE", "새 회의", "2026-09-01T09:00:00+09:00", 0.95),
+                        event("UPDATE", "주간 회의", "2026-09-02T16:00:00+09:00", 0.95),
+                        event("CANCEL", "워크샵", "2026-09-03T09:00:00+09:00", 0.95)),
+                automaticPolicy(),
+                SEOUL);
+
+        List<ScheduleProposal> results = service.interpret(USER_ID, "이것저것", List.of());
+
+        assertThat(results)
+                .extracting(ScheduleProposal::status)
+                .containsExactly(ProposalStatus.ACCEPTED, ProposalStatus.PENDING, ProposalStatus.PENDING);
+        assertThat(results)
+                .extracting(ScheduleProposal::reviewReason)
+                .containsExactly(null, ProposalReviewReason.TARGET_AMBIGUOUS, ProposalReviewReason.TARGET_AMBIGUOUS);
+        assertThat(created)
+                .as("확정된 것은 생성뿐이다")
+                .extracting(proposal -> proposal.proposedSchedule().title())
+                .containsExactly("새 회의");
+    }
+
     /** AUTOMATIC 모드: 최소 신뢰도를 넘긴 생성만 확인 없이 확정한다. */
     private ScheduleInterpretationService automaticMode(double confidence) {
         return service(gatewayReturning(confidence), automaticPolicy(), SEOUL);
@@ -699,6 +770,12 @@ class ScheduleInterpretationServiceTest {
     private static AiGateway gatewayReturning(String... events) {
         String body = "```json\n{\"events\":[%s]}\n```".formatted(String.join(",", events));
         return request -> new AiResponse(body, MODEL);
+    }
+
+    /** 조치를 실은 이벤트 조각. 조치를 말하지 않는 응답은 인자 셋짜리를 쓴다. */
+    private static String event(String action, String title, String startAt, double confidence) {
+        return "{\"action\":\"%s\",\"title\":\"%s\",\"startAt\":\"%s\",\"confidence\":%s}"
+                .formatted(action, title, startAt, confidence);
     }
 
     private static String event(String title, String startAt, double confidence) {

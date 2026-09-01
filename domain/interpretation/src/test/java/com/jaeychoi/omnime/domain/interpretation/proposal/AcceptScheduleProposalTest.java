@@ -167,6 +167,43 @@ class AcceptScheduleProposalTest {
                 .isEqualTo(List.of());
     }
 
+    /**
+     * 변경·취소는 확정 경로가 없다. 막지 않으면 확정 경로가 생성 하나뿐이라 "4시로 변경"이 4시 회의를
+     * <b>새로 만들고</b> 3시 회의를 그대로 남긴다. 제안은 PENDING으로 남아야 대상을 찾을 수 있게 된
+     * 뒤에 다시 수락할 수 있다.
+     */
+    @Test
+    void refusesToConfirmAProposalWhoseTargetScheduleIsUnknown() {
+        ScheduleProposal update = proposals.save(pendingOf(ProposalType.UPDATE));
+        ScheduleProposal cancel = proposals.save(pendingOf(ProposalType.CANCEL));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(USER_ID, update.id(), ScheduleAcceptChoices.none()))
+                .isInstanceOf(ScheduleProposalTargetUnknownException.class);
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(USER_ID, cancel.id(), ScheduleAcceptChoices.none()))
+                .isInstanceOf(ScheduleProposalTargetUnknownException.class);
+
+        assertThat(created).as("일정이 하나도 만들어지지 않는다").isEmpty();
+        assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .as("다시 수락할 수 있도록 대기 상태로 남는다")
+                .hasSize(2);
+    }
+
+    private static ScheduleProposal pendingOf(ProposalType type) {
+        ScheduleDraft draft =
+                new ScheduleDraft("회의", START_AT, START_AT.plusHours(1), false, "강남", null, null, null, null);
+        return ScheduleProposal.pending(
+                USER_ID,
+                null,
+                type,
+                ProposalReviewReason.TARGET_AMBIGUOUS,
+                0.92,
+                false,
+                "회의 4시로 미뤄졌어요",
+                List.of(),
+                draft,
+                InterpretationTrace.unknown());
+    }
+
     private static ScheduleProposal pending(OffsetDateTime startAt) {
         ScheduleDraft draft = new ScheduleDraft(
                 "회의", startAt, startAt == null ? null : startAt.plusHours(1), false, "강남", null, null, null, null);

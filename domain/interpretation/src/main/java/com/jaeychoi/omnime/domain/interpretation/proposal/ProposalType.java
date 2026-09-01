@@ -14,5 +14,26 @@ package com.jaeychoi.omnime.domain.interpretation.proposal;
 public enum ProposalType {
     CREATE,
     UPDATE,
-    CANCEL
+    CANCEL;
+
+    /**
+     * 모델이 답한 조치를 읽는다. <b>모르는 값과 빈 값은 생성이다.</b>
+     *
+     * <p>열거형으로 바로 역직렬화하지 않는 이유는 {@code recurrence}와 같다 — 모델이 셋 밖의 무언가를
+     * 돌려주면 Jackson이 죽는데, 조치 하나 때문에 제목·시각까지 멀쩡한 해석을 통째로 버릴 이유가 없다.
+     *
+     * <p>기울이는 쪽이 생성인 이유는 <b>덜 위험한 쪽</b>이기 때문이다. 변경·취소로 잘못 읽으면 있던
+     * 일정이 건드려지지만, 생성으로 잘못 읽으면 일정이 하나 더 생길 뿐이고 사용자가 지우면 된다.
+     */
+    public static ProposalType of(String value) {
+        if (value == null) {
+            return CREATE;
+        }
+        for (ProposalType type : values()) {
+            if (type.name().equalsIgnoreCase(value.trim())) {
+                return type;
+            }
+        }
+        return CREATE;
+    }
 }

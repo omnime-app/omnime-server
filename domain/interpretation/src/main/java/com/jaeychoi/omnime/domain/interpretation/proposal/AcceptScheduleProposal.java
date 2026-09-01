@@ -22,6 +22,13 @@ public class AcceptScheduleProposal {
                 .findByIdAndUserId(proposalId, userId)
                 .orElseThrow(() -> new ScheduleProposalNotFoundException(proposalId));
 
+        // 대상을 찾는 단계가 아직 없으므로 변경·취소는 확정 경로를 탈 수 없다. 막지 않으면 확정
+        // 경로가 생성 하나뿐이라 "4시로 변경"이 4시 회의를 새로 만들고 3시 회의를 남긴다. 제안은
+        // PENDING 그대로 남아, 대상을 찾을 수 있게 된 뒤에 다시 수락할 수 있다.
+        if (proposal.type() != ProposalType.CREATE) {
+            throw new ScheduleProposalTargetUnknownException(proposalId);
+        }
+
         // 카테고리 확인을 상태 변경보다 먼저 한다. 뒤로 미루면 잘못된 카테고리 하나에 제안이 일정
         // 없이 ACCEPTED로 굳어 다시 수락할 수도 없다. 여기서 막히면 제안은 PENDING 그대로라
         // 사용자가 카테고리만 고쳐 다시 수락할 수 있다.

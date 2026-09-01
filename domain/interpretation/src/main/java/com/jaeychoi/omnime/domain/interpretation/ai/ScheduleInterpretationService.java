@@ -15,6 +15,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
@@ -130,11 +131,10 @@ public class ScheduleInterpretationService {
 
         List<ScheduleProposal> created = new ArrayList<>();
         for (InterpretedSchedule event : events) {
-            // 조치는 아직 생성뿐이다. 해석기가 기존 일정을 고치거나 취소하는 개념을 갖게 되면 모델이
-            // 답한 조치가 이 자리에 들어온다. 정책에 넘기는 이유는 자동화 설정이 조치별로 판정하기
-            // 때문이다 — 반자동 모드는 생성만 자동으로 넘긴다.
-            ProposalType type = ProposalType.CREATE;
-            ProposalReview review = reviewPolicy.review(userId, origin, type, event.confidence());
+            // 조치는 모델이 답한다. 정책에 넘기는 이유는 자동화 설정이 조치별로 판정하기 때문이다 —
+            // 반자동 모드는 생성만 자동으로 넘긴다.
+            ProposalType type = event.type();
+            ProposalReview review = reviewOf(userId, origin, type, event.confidence());
             ScheduleProposal proposal = ScheduleProposal.pending(
                     userId,
                     groupId,
@@ -157,6 +157,20 @@ public class ScheduleInterpretationService {
             created.add(accepted);
         }
         return List.copyOf(created);
+    }
+
+    /**
+     * 변경·취소는 <b>어느 일정을 가리키는지 정하는 단계가 아직 없어</b> 자동화 설정과 무관하게 사용자
+     * 확인으로 보낸다. 대상을 모르는 채로 자동 반영하면 사용자가 모르는 사이에 남의 회의를 지운다.
+     *
+     * <p>사유가 {@code TARGET_AMBIGUOUS}인 이유는 사용자가 할 일이 다르기 때문이다 — 다른 두 사유는
+     * "확인해 주세요"지만 이쪽은 "어느 일정인지 골라 주세요"다.
+     */
+    private ProposalReview reviewOf(UUID userId, InterpretationSource origin, ProposalType type, double confidence) {
+        if (type != ProposalType.CREATE) {
+            return ProposalReview.requiring(ProposalReviewReason.TARGET_AMBIGUOUS);
+        }
+        return reviewPolicy.review(userId, origin, type, confidence);
     }
 
     private InterpretedSchedules parse(String raw) {

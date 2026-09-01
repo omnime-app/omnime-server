@@ -22,7 +22,6 @@ import com.jaeychoi.omnime.domain.user.automation.AutomationMode;
 import com.jaeychoi.omnime.domain.user.automation.AutomationSettings;
 import com.jaeychoi.omnime.domain.user.automation.AutomationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.automation.GetAutomationSettings;
-import com.jaeychoi.omnime.domain.user.automation.InputSourceKey;
 
 /**
  * 확인이 필요한지에 더해 <b>왜</b> 필요한지를 가리는 자리. 두 사유는 사용자에게 같은 화면을 띄우더라도
@@ -39,8 +38,8 @@ class AutomationProposalReviewPolicyTest {
 
     @Test
     void asksBecauseOfConfidenceWhenTheResultIsBelowTheMinimum() {
-        ProposalReview review = policyFor(settings(AutomationMode.AUTOMATIC, 0.85))
-                .review(USER_ID, SLACK, ProposalType.CREATE, 0.4);
+        ProposalReview review =
+                policyFor(settings(AutomationMode.AUTOMATIC, 0.85)).review(USER_ID, SLACK, ProposalType.CREATE, 0.4);
 
         assertThat(review.reason()).isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
         assertThat(review.requiresConfirmation()).isTrue();
@@ -49,24 +48,24 @@ class AutomationProposalReviewPolicyTest {
     /** 두 사유가 동시에 성립할 때 신뢰도가 이긴다. 모드는 사용자가 바꿀 수 있지만 미달은 해석 자체의 사실이다. */
     @Test
     void prefersConfidenceOverModeWhenBothWouldAsk() {
-        ProposalReview review = policyFor(settings(AutomationMode.MANUAL, 0.85))
-                .review(USER_ID, SLACK, ProposalType.CREATE, 0.4);
+        ProposalReview review =
+                policyFor(settings(AutomationMode.MANUAL, 0.85)).review(USER_ID, SLACK, ProposalType.CREATE, 0.4);
 
         assertThat(review.reason()).isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
     }
 
     @Test
     void asksBecauseOfTheModeWhenConfidenceIsFineButTheModeConfirms() {
-        ProposalReview review = policyFor(settings(AutomationMode.MANUAL, 0.85))
-                .review(USER_ID, SLACK, ProposalType.CREATE, 0.95);
+        ProposalReview review =
+                policyFor(settings(AutomationMode.MANUAL, 0.85)).review(USER_ID, SLACK, ProposalType.CREATE, 0.95);
 
         assertThat(review.reason()).isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
     }
 
     @Test
     void leavesNoReasonWhenNothingAsks() {
-        ProposalReview review = policyFor(settings(AutomationMode.AUTOMATIC, 0.85))
-                .review(USER_ID, SLACK, ProposalType.CREATE, 0.95);
+        ProposalReview review =
+                policyFor(settings(AutomationMode.AUTOMATIC, 0.85)).review(USER_ID, SLACK, ProposalType.CREATE, 0.95);
 
         assertThat(review.reason()).isNull();
         assertThat(review.requiresConfirmation()).isFalse();
@@ -89,7 +88,8 @@ class AutomationProposalReviewPolicyTest {
     }
 
     private static AutomationProposalReviewPolicy policyFor(AutomationSettings settings) {
-        return new AutomationProposalReviewPolicy(new GetAutomationSettings(new StubUsers(), new StoredSettings(settings)));
+        return new AutomationProposalReviewPolicy(
+                new GetAutomationSettings(new StubUsers(), new StoredSettings(settings)));
     }
 
     private static AutomationSettings settings(AutomationMode mode, double minimumConfidence) {

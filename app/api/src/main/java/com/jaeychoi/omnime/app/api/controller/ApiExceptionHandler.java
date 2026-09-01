@@ -44,6 +44,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InvalidInterpretationHistor
 import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notice.PageRequest;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
@@ -256,6 +257,13 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ScheduleProposalAlreadyResolvedException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalAlreadyResolved(
             ScheduleProposalAlreadyResolvedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, request);
+    }
+
+    /** 제안은 멀쩡한데 그것이 가리키는 일정을 아직 정하지 못했다. 이미 처리된 제안과 같은 상태 충돌이다. */
+    @ExceptionHandler(ScheduleProposalTargetUnknownException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalTargetUnknown(
+            ScheduleProposalTargetUnknownException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, request);
     }
 
