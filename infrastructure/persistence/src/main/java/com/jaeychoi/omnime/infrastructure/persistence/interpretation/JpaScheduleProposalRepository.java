@@ -21,6 +21,7 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
 
     private final ScheduleProposalJpaRepository proposals;
     private final InterpretationAssetJpaRepository sourceAssets;
+    private final InterpretationTargetCandidateJpaRepository targetCandidates;
 
     /**
      * 링크는 제안이 만들어질 때 한 번 정해지고 그 뒤로 바뀌지 않는다(수락·거절은 상태만 뒤집는다).
@@ -34,21 +35,34 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         if (!assetIds.isEmpty()) {
             sourceAssets.saveAll(linkEntities(proposal.id(), assetIds));
         }
-        return saved.toDomain(assetIds);
+        // 후보는 자산과 달리 <b>사라질 수 있다</b> — 사용자가 대상을 고르는 순간 남은 후보는 뜻이 없다.
+        // 고르지 않은 제안까지 매번 삭제를 내지 않도록, 대상이 정해진 저장에서만 지운다.
+        List<UUID> candidateIds = proposal.targetCandidateIds();
+        if (!candidateIds.isEmpty()) {
+            targetCandidates.saveAll(candidateLinks(proposal.id(), candidateIds));
+        } else if (proposal.targetScheduleId() != null) {
+            targetCandidates.deleteByInterpretationId(proposal.id());
+        }
+        return saved.toDomain(assetIds, candidateIds);
     }
 
     @Override
     public Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId) {
-        return proposals.findByIdAndUserId(id, userId).map(entity -> entity.toDomain(assetIdsOf(id)));
+        return proposals
+                .findByIdAndUserId(id, userId)
+                .map(entity -> entity.toDomain(assetIdsOf(id), candidateIdsOf(id)));
     }
 
     @Override
     public List<ScheduleProposal> findByUserIdAndStatus(UUID userId, ProposalStatus status) {
         List<ScheduleProposalEntity> found = proposals.findByUserIdAndStatusOrderByCreatedAtDesc(userId, status.name());
-        Map<UUID, List<UUID>> assetIds =
-                assetIdsOf(found.stream().map(ScheduleProposalEntity::id).toList());
+        List<UUID> ids = found.stream().map(ScheduleProposalEntity::id).toList();
+        Map<UUID, List<UUID>> assetIds = assetIdsOf(ids);
+        Map<UUID, List<UUID>> candidateIds = candidateIdsOf(ids);
         return found.stream()
-                .map(entity -> entity.toDomain(assetIds.getOrDefault(entity.id(), List.of())))
+                .map(entity -> entity.toDomain(
+                        assetIds.getOrDefault(entity.id(), List.of()),
+                        candidateIds.getOrDefault(entity.id(), List.of())))
                 .toList();
     }
 
@@ -75,9 +89,13 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         if (!groupIds.isEmpty()) {
             proposals.findByUserIdAndGroupIdIn(userId, groupIds).forEach(entity -> unique.put(entity.id(), entity));
         }
-        Map<UUID, List<UUID>> assetIds = assetIdsOf(List.copyOf(unique.keySet()));
+        List<UUID> memberIds = List.copyOf(unique.keySet());
+        Map<UUID, List<UUID>> assetIds = assetIdsOf(memberIds);
+        Map<UUID, List<UUID>> candidateIds = candidateIdsOf(memberIds);
         return unique.values().stream()
-                .map(entity -> entity.toDomain(assetIds.getOrDefault(entity.id(), List.of())))
+                .map(entity -> entity.toDomain(
+                        assetIds.getOrDefault(entity.id(), List.of()),
+                        candidateIds.getOrDefault(entity.id(), List.of())))
                 .toList();
     }
 
@@ -122,6 +140,30 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
                 .collect(Collectors.groupingBy(
                         InterpretationAssetEntity::interpretationId,
                         Collectors.mapping(InterpretationAssetEntity::assetId, Collectors.toList())));
+    }
+
+    private List<UUID> candidateIdsOf(UUID interpretationId) {
+        return targetCandidates.findByInterpretationIdOrderByPosition(interpretationId).stream()
+                .map(InterpretationTargetCandidateEntity::scheduleId)
+                .toList();
+    }
+
+    private Map<UUID, List<UUID>> candidateIdsOf(List<UUID> interpretationIds) {
+        if (interpretationIds.isEmpty()) {
+            return Map.of();
+        }
+        return targetCandidates.findByInterpretationIdInOrderByPosition(interpretationIds).stream()
+                .collect(Collectors.groupingBy(
+                        InterpretationTargetCandidateEntity::interpretationId,
+                        Collectors.mapping(InterpretationTargetCandidateEntity::scheduleId, Collectors.toList())));
+    }
+
+    private static List<InterpretationTargetCandidateEntity> candidateLinks(
+            UUID interpretationId, List<UUID> scheduleIds) {
+        return IntStream.range(0, scheduleIds.size())
+                .mapToObj(position -> new InterpretationTargetCandidateEntity(
+                        interpretationId, scheduleIds.get(position), (short) position))
+                .toList();
     }
 
     private static List<InterpretationAssetEntity> linkEntities(UUID interpretationId, List<UUID> assetIds) {

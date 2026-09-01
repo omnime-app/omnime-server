@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 
@@ -13,9 +14,17 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
  * 끝났고 입력에 일정이 없었다는 뜻이라 결과가 없다 — {@code FAILED}와 구분해서 읽어야 앱이 "다시
  * 시도하세요"와 "일정이 없었어요"를 섞지 않는다.
  */
-public record InterpretationJobResponse(UUID jobId, InterpretationJobStatus status, UUID interpretationId) {
+public record InterpretationJobResponse(
+        UUID jobId,
+        InterpretationJobStatus status,
+        /**
+         * 빈손으로 끝난 이유. <b>앱이 떠 있는 동안 띄우는 안내가 이 값으로 갈린다</b> — "일정 얘기가
+         * 아니었어요"와 "언제인지 알려주세요"는 사용자가 고쳐 말할 것이 다르다. 성공한 요청에는 없다.
+         */
+        InterpretationFailureReason failureReason,
+        UUID interpretationId) {
 
     static InterpretationJobResponse from(InterpretationJob job) {
-        return new InterpretationJobResponse(job.id(), job.status(), job.interpretationId());
+        return new InterpretationJobResponse(job.id(), job.status(), job.failureReason(), job.interpretationId());
     }
 }

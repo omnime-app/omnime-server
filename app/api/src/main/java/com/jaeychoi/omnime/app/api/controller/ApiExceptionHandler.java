@@ -44,6 +44,8 @@ import com.jaeychoi.omnime.domain.interpretation.job.InvalidInterpretationHistor
 import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetAlreadyChosenException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notice.PageRequest;
@@ -264,6 +266,15 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ScheduleProposalTargetUnknownException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalTargetUnknown(
             ScheduleProposalTargetUnknownException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, request);
+    }
+
+    /** 제안이 내놓지 않은 일정을 대상으로 골라 보냈다. 후보 목록이 바뀐 뒤에 눌렀을 때 난다. */
+    @ExceptionHandler({
+        ScheduleProposalTargetNotOfferedException.class,
+        ScheduleProposalTargetAlreadyChosenException.class
+    })
+    ResponseEntity<ErrorResponse> handleScheduleProposalTargetChoice(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, request);
     }
 

@@ -831,6 +831,7 @@ AI 요청 기록 조회
 {
   "content": [
     {
+      "failureReason": "...",
       "inputAssets": "...",
       "inputSource": "...",
       "inputText": "...",
@@ -852,6 +853,7 @@ AI 요청 기록 조회
 {
   "content": [
     {
+      "failureReason": "...",
       "inputAssets": "...",
       "inputSource": "...",
       "inputText": "...",
@@ -879,6 +881,7 @@ AI 요청 기록 조회
 응답 200:
 ```json
 {
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | PROVIDER_FAILED",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -887,6 +890,7 @@ AI 요청 기록 조회
 응답 404:
 ```json
 {
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | PROVIDER_FAILED",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -919,12 +923,16 @@ AI 요청 기록 조회
       "startAt": "...",
       "title": "..."
     },
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_AMBIGUOUS",
+    "requestId": "string(uuid)",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
       "..."
     ],
     "status": "PENDING | ACCEPTED | REJECTED",
+    "targetCandidates": [
+      "..."
+    ],
     "targetScheduleId": "string(uuid)",
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL"
@@ -950,12 +958,16 @@ AI 요청 기록 조회
       "startAt": "...",
       "title": "..."
     },
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_AMBIGUOUS",
+    "requestId": "string(uuid)",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
       "..."
     ],
     "status": "PENDING | ACCEPTED | REJECTED",
+    "targetCandidates": [
+      "..."
+    ],
     "targetScheduleId": "string(uuid)",
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL"
@@ -980,6 +992,7 @@ AI 요청 기록 조회
 응답 200:
 ```json
 {
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | PROVIDER_FAILED",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -988,6 +1001,7 @@ AI 요청 기록 조회
 응답 404:
 ```json
 {
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | PROVIDER_FAILED",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -996,6 +1010,7 @@ AI 요청 기록 조회
 응답 409:
 ```json
 {
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | PROVIDER_FAILED",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -1319,6 +1334,7 @@ AI 요청 기록 조회
 응답 202:
 ```json
 {
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | PROVIDER_FAILED",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -1327,6 +1343,7 @@ AI 요청 기록 조회
 응답 400:
 ```json
 {
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | PROVIDER_FAILED",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -1359,12 +1376,16 @@ AI 요청 기록 조회
       "startAt": "...",
       "title": "..."
     },
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_AMBIGUOUS",
+    "requestId": "string(uuid)",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
       "..."
     ],
     "status": "PENDING | ACCEPTED | REJECTED",
+    "targetCandidates": [
+      "..."
+    ],
     "targetScheduleId": "string(uuid)",
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL"
@@ -1385,7 +1406,8 @@ AI 요청 기록 조회
   "categoryId": "string(uuid)",
   "reminderMinutesBefore": [
     "integer(int32)"
-  ]
+  ],
+  "targetScheduleId": "string(uuid)"
 }
 ```
 

@@ -14,6 +14,7 @@ import jakarta.persistence.Table;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 
@@ -61,6 +62,14 @@ class InterpretationJobEntity {
     @Column(name = "last_error")
     private String lastError;
 
+    /** 빈손으로 끝난 이유. 사용자 안내가 이 값으로 갈린다. 성공한 잡에는 없다. */
+    @Column(name = "failure_reason")
+    private String failureReason;
+
+    /** 원본에서 몇 번째 재시도인지. 사슬이 끝없이 이어지는 것을 막는 데만 쓴다. */
+    @Column(name = "retry_depth", nullable = false)
+    private int retryDepth;
+
     @Column(name = "interpretation_id")
     private UUID interpretationId;
 
@@ -83,9 +92,12 @@ class InterpretationJobEntity {
         this.inputObjectKeys = writeObjectKeys(job.inputObjectKeys());
         this.sourceMessageId = job.sourceMessageId();
         this.retriedFromJobId = job.retriedFromJobId();
+        this.retryDepth = job.retryDepth();
         this.status = job.status().name();
         this.attempts = job.attempts();
         this.lastError = job.lastError();
+        this.failureReason =
+                job.failureReason() == null ? null : job.failureReason().name();
         this.interpretationId = job.interpretationId();
         this.createdAt = atUtc(job.createdAt());
         this.startedAt = atUtc(job.startedAt());
@@ -105,9 +117,11 @@ class InterpretationJobEntity {
                 readObjectKeys(inputObjectKeys),
                 sourceMessageId,
                 retriedFromJobId,
+                retryDepth,
                 InterpretationJobStatus.valueOf(status),
                 attempts,
                 lastError,
+                failureReason == null ? null : InterpretationFailureReason.valueOf(failureReason),
                 interpretationId,
                 toInstant(createdAt),
                 toInstant(startedAt),

@@ -28,6 +28,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
@@ -140,7 +141,7 @@ class InterpretationJobPersistenceTest {
     void refusesToClaimOrReleaseAFinishedJob() {
         InterpretationJob job = jobs.save(InterpretationJob.direct(userId, "내일 3시에 회의", List.of(), NOW));
         jobs.claim(job.id(), NOW);
-        jobs.finishNoSchedule(job.id(), NOW);
+        jobs.finishNoSchedule(job.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
 
         assertThat(jobs.claim(job.id(), NOW)).isFalse();
         assertThat(jobs.release(job.id(), "boom")).isFalse();

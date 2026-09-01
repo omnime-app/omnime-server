@@ -21,6 +21,14 @@ public interface ScheduleRepository {
     Optional<Schedule> findByIdAndUserId(UUID id, UUID userId);
 
     /**
+     * 주어진 id 중 이 사용자의 것만 돌려준다. 순서는 보장하지 않는다 — 부르는 쪽이 원하는 차례를 안다.
+     *
+     * <p>제안이 내민 후보를 화면에 그리려면 제목과 시각이 필요한데, 후보마다 한 건씩 읽으면 인박스
+     * 한 번이 N+1이 된다.
+     */
+    List<Schedule> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId);
+
+    /**
      * 그 해석들로 만들어진 일정의 id. 키는 해석 id다.
      *
      * <p>수락한 제안에서 실제 일정으로 건너가기 위한 것이다 — 제안은 자기가 무엇이 되었는지 모르고,

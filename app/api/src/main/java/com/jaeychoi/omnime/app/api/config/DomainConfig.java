@@ -248,8 +248,12 @@ public class DomainConfig {
     }
 
     @Bean
-    RetryInterpretationJob retryInterpretationJob(InterpretationJobRepository jobs, InterpretationJobQueue queue) {
-        return new RetryInterpretationJob(jobs, queue, Clock.systemUTC());
+    RetryInterpretationJob retryInterpretationJob(
+            InterpretationJobRepository jobs,
+            InterpretationJobQueue queue,
+            ScheduleProposalRepository proposals,
+            @Value("${interpretation.retry.maximum-depth}") int maximumRetryDepth) {
+        return new RetryInterpretationJob(jobs, queue, proposals, maximumRetryDepth, Clock.systemUTC());
     }
 
     @Bean
@@ -317,8 +321,15 @@ public class DomainConfig {
             EmbeddingGateway embeddings,
             @Value("${interpretation.target-matching.window}") Duration window,
             @Value("${interpretation.target-matching.minimum-score}") double minimumScore,
-            @Value("${interpretation.target-matching.minimum-margin}") double minimumMargin) {
-        return new ResolveScheduleTarget(scheduleTargetFinder, embeddings, window, minimumScore, minimumMargin);
+            @Value("${interpretation.target-matching.minimum-margin}") double minimumMargin,
+            @Value("${interpretation.target-matching.maximum-candidates}") int maximumCandidates) {
+        return new ResolveScheduleTarget(
+                scheduleTargetFinder, embeddings, window, minimumScore, minimumMargin, maximumCandidates);
+    }
+
+    @Bean
+    ProposalTargetCandidateLookup proposalTargetCandidateLookup(ScheduleRepository schedules) {
+        return new ProposalTargetCandidateLookup(schedules);
     }
 
     @Bean

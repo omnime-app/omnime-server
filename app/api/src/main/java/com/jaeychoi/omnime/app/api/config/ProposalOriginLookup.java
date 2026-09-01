@@ -27,7 +27,7 @@ import lombok.RequiredArgsConstructor;
  * 사라진다. 어느 쪽이든 일정 확정을 막을 이유가 아니므로 출처만 비운 채 진행한다.
  */
 @RequiredArgsConstructor
-class ProposalOriginLookup {
+public class ProposalOriginLookup implements ProposalRequestLookup {
 
     private final InterpretationJobRepository jobs;
     private final ScheduleProposalRepository proposals;
@@ -36,6 +36,17 @@ class ProposalOriginLookup {
 
     ScheduleOrigin of(ScheduleProposal proposal) {
         return findJob(proposal).flatMap(this::originOf).orElseGet(ScheduleOrigin::none);
+    }
+
+    /**
+     * 이 제안을 낳은 요청. 인박스에서 <b>다시 보내려면</b> 필요하다 — 재시도는 제안이 아니라 요청에
+     * 거는 것이고, 제안은 자기가 어느 요청에서 나왔는지 모른다.
+     *
+     * <p>못 찾으면 비운다. 요청이 지워졌거나 아주 오래된 제안이면 다시 보낼 수단이 없을 뿐이다.
+     */
+    @Override
+    public Optional<UUID> requestIdOf(ScheduleProposal proposal) {
+        return findJob(proposal).map(InterpretationJob::id);
     }
 
     /**

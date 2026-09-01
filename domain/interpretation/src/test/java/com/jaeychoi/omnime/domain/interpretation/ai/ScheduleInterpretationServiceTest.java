@@ -16,6 +16,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
@@ -57,10 +58,10 @@ class ScheduleInterpretationServiceTest {
 
     /**
      * 대상 찾기는 이 클래스의 관심이 아니다({@code ResolveScheduleTargetTest}가 본다). 후보가 없으면
-     * 언제나 비므로 변경·취소는 {@code TARGET_AMBIGUOUS}로 남는다.
+     * 언제나 비므로 변경·취소는 {@code TARGET_NOT_FOUND}로 남는다.
      */
     private static final ResolveScheduleTarget NO_TARGETS = new ResolveScheduleTarget(
-            (userId, from, to) -> List.of(), new UnusedEmbeddings(), Duration.ofDays(7), 0.6, 0.1);
+            (userId, from, to) -> List.of(), new UnusedEmbeddings(), Duration.ofDays(7), 0.6, 0.1, 3);
 
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final List<ScheduleProposal> mutated = new ArrayList<>();
@@ -722,11 +723,34 @@ class ScheduleInterpretationServiceTest {
                 .containsExactly(ProposalStatus.ACCEPTED, ProposalStatus.PENDING, ProposalStatus.PENDING);
         assertThat(results)
                 .extracting(ScheduleProposal::reviewReason)
-                .containsExactly(null, ProposalReviewReason.TARGET_AMBIGUOUS, ProposalReviewReason.TARGET_AMBIGUOUS);
+                .as("고를 후보가 없으면 고르라고 할 수 없다 — 사용자가 할 일은 다시 알려주는 것이다")
+                .containsExactly(null, ProposalReviewReason.TARGET_NOT_FOUND, ProposalReviewReason.TARGET_NOT_FOUND);
         assertThat(created)
                 .as("확정된 것은 생성뿐이다")
                 .extracting(proposal -> proposal.proposedSchedule().title())
                 .containsExactly("새 회의");
+    }
+
+    /**
+     * 빈손으로 끝난 이유를 갈라 둔다. <b>사용자가 고쳐 말할 것이 다르기 때문이다</b> — 일정 얘기가
+     * 아니었던 것과, 일정은 읽었는데 시각을 못 풀어 버린 것은 안내가 같을 수 없다. 이 판정은 해석하는
+     * 순간에만 알 수 있어 예외에 실어 올린다.
+     */
+    @Test
+    void tellsApartAnInputWithNoScheduleFromOneWhoseTimeCouldNotBeResolved() {
+        ScheduleInterpretationService noSchedule = service(gatewayReturning(), alwaysConfirm(), SEOUL);
+        ScheduleInterpretationService noTime = service(gatewayReturning("\"미팅\"", "null", 0.9), alwaysConfirm(), SEOUL);
+
+        assertThatThrownBy(() -> noSchedule.interpret(USER_ID, "ㅋㅋㅋ", List.of()))
+                .isInstanceOf(NoScheduleFoundException.class)
+                .extracting(failure -> ((NoScheduleFoundException) failure).reason())
+                .isEqualTo(InterpretationFailureReason.NOT_SCHEDULE_TALK);
+
+        assertThatThrownBy(() -> noTime.interpret(USER_ID, "언젠가 미팅하자", List.of()))
+                .isInstanceOf(NoScheduleFoundException.class)
+                .extracting(failure -> ((NoScheduleFoundException) failure).reason())
+                .as("일정은 읽었다. 언제인지만 못 풀었다")
+                .isEqualTo(InterpretationFailureReason.TIME_UNRESOLVED);
     }
 
     /** AUTOMATIC 모드: 최소 신뢰도를 넘긴 생성만 확인 없이 확정한다. */

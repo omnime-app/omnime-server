@@ -5,11 +5,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
+import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 
 /** 무엇을 다시 보낼 수 있고, 다시 보낸 것이 무엇으로 남는가. */
 class RetryInterpretationJobTest {
@@ -17,10 +25,13 @@ class RetryInterpretationJobTest {
     private static final UUID USER_ID = UUID.randomUUID();
     private static final Instant NOW = Instant.parse("2026-08-31T00:00:00Z");
 
+    private static final int MAXIMUM_RETRY_DEPTH = 3;
+
     private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
+    private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final RetryInterpretationJob retry =
-            new RetryInterpretationJob(jobs, queue, Clock.fixed(NOW, ZoneOffset.UTC));
+            new RetryInterpretationJob(jobs, queue, proposals, MAXIMUM_RETRY_DEPTH, Clock.fixed(NOW, ZoneOffset.UTC));
 
     /** 실패보다 흔한 경우다 — 뭔가 찾긴 했는데 내가 뜻한 일정이 아니다. */
     @Test
@@ -102,7 +113,7 @@ class RetryInterpretationJobTest {
         InterpretationJob fromSlack =
                 jobs.save(InterpretationJob.fromReceivedMessage(USER_ID, "slack", "회의 3시", UUID.randomUUID(), NOW));
         jobs.claim(fromSlack.id(), NOW);
-        jobs.finishNoSchedule(fromSlack.id(), NOW);
+        jobs.finishNoSchedule(fromSlack.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
 
         InterpretationJob retried = retry.retry(USER_ID, fromSlack.id(), null);
 
@@ -129,16 +140,97 @@ class RetryInterpretationJobTest {
                 .isInstanceOf(InterpretationJobNotRetryableException.class);
     }
 
-    /** 나머지 하나. 재시도의 재시도가 열려 있으면 사슬이 무한히 길어진다. */
+    /**
+     * 보충 설명 없이 사슬을 이어갈 수는 없다. 같은 입력을 그대로 다시 보내는 것은 같은 답을 부른다.
+     */
     @Test
-    void 재시도로_생긴_요청은_다시_보내지_못한다() {
-        InterpretationJob original = finished(InterpretationJobStatus.FAILED, "원문", List.of());
-        InterpretationJob retried = retry.retry(USER_ID, original.id(), null);
-        jobs.claim(retried.id(), NOW);
-        jobs.finishNoSchedule(retried.id(), NOW);
+    void 재시도로_생긴_요청은_설명_없이_다시_보내지_못한다() {
+        InterpretationJob retried = retriedOnce();
 
         assertThatThrownBy(() -> retry.retry(USER_ID, retried.id(), null))
                 .isInstanceOf(InterpretationJobNotRetryableException.class);
+    }
+
+    /**
+     * <b>한 줄을 손으로 써 넣는 것은 새 입력이다.</b> 그것까지 막으면 첫 재시도가 빗나갔을 때 사용자가
+     * 갈 곳이 없어진다 — 특히 취소는 대신 만들 것도 없어 완전한 막다른 길이 된다.
+     */
+    @Test
+    void 보충_설명을_적으면_재시도의_재시도가_열린다() {
+        InterpretationJob retried = retriedOnce();
+
+        InterpretationJob again = retry.retry(USER_ID, retried.id(), "지난주에 잡은 주간 회의 말하는 거야");
+
+        assertThat(again.retriedFromJobId()).isEqualTo(retried.id());
+        assertThat(again.retryDepth()).isEqualTo(2);
+        assertThat(again.inputText()).contains("지난주에 잡은 주간 회의 말하는 거야");
+    }
+
+    /** 사람이 매번 한 줄씩 써야 하므로 실제로 닿을 일이 거의 없는, 폭주를 막는 안전선이다. */
+    @Test
+    void 사슬은_상한까지만_이어진다() {
+        InterpretationJob job = retriedOnce();
+        for (int depth = 2; depth <= MAXIMUM_RETRY_DEPTH; depth++) {
+            job = retry.retry(USER_ID, job.id(), "설명 " + depth);
+            jobs.claim(job.id(), NOW);
+            jobs.finishNoSchedule(job.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
+            job = jobs.findById(job.id()).orElseThrow();
+        }
+
+        InterpretationJob atLimit = job;
+        assertThat(atLimit.retryDepth()).isEqualTo(MAXIMUM_RETRY_DEPTH);
+        assertThatThrownBy(() -> retry.retry(USER_ID, atLimit.id(), "한 번 더"))
+                .isInstanceOf(InterpretationJobNotRetryableException.class);
+    }
+
+    /**
+     * 다시 물어본 것이니 옛 답은 버린다. 그러지 않으면 재시도가 낳은 제안과 옛 제안이 인박스에 함께
+     * 쌓여 같은 일정이 두 번 보인다.
+     */
+    @Test
+    void 다시_보내면_원본이_남긴_확인_대기_제안을_거둔다() {
+        InterpretationJob original = jobs.save(InterpretationJob.direct(USER_ID, "원문", List.of(), NOW));
+        jobs.claim(original.id(), NOW);
+        ScheduleProposal pending = proposals.save(pendingProposal());
+        ScheduleProposal accepted = proposals.save(pendingProposal().accepted());
+        jobs.finishDone(original.id(), pending.id(), NOW);
+
+        retry.retry(USER_ID, original.id(), null);
+
+        assertThat(proposals.findByIdAndUserId(pending.id(), USER_ID))
+                .get()
+                .extracting(ScheduleProposal::status)
+                .isEqualTo(ProposalStatus.REJECTED);
+        assertThat(proposals.findByIdAndUserId(accepted.id(), USER_ID))
+                .get()
+                .extracting(ScheduleProposal::status)
+                .as("이미 일정이 된 것을 다시 물어본다고 없앨 수는 없다")
+                .isEqualTo(ProposalStatus.ACCEPTED);
+    }
+
+    private InterpretationJob retriedOnce() {
+        InterpretationJob original = finished(InterpretationJobStatus.FAILED, "원문", List.of());
+        InterpretationJob retried = retry.retry(USER_ID, original.id(), null);
+        jobs.claim(retried.id(), NOW);
+        jobs.finishNoSchedule(retried.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
+        return jobs.findById(retried.id()).orElseThrow();
+    }
+
+    private static ScheduleProposal pendingProposal() {
+        return ScheduleProposal.pending(
+                USER_ID,
+                null,
+                ProposalType.CREATE,
+                null,
+                null,
+                null,
+                0.9,
+                false,
+                "원문",
+                List.of(),
+                new ScheduleDraft(
+                        "회의", OffsetDateTime.parse("2026-09-01T09:00:00Z"), null, false, null, null, null, null, null),
+                InterpretationTrace.unknown());
     }
 
     private InterpretationJob finished(InterpretationJobStatus status, String text, List<String> objectKeys) {
@@ -146,7 +238,7 @@ class RetryInterpretationJobTest {
         jobs.claim(job.id(), NOW);
         switch (status) {
             case DONE -> jobs.finishDone(job.id(), UUID.randomUUID(), NOW);
-            case NO_SCHEDULE -> jobs.finishNoSchedule(job.id(), NOW);
+            case NO_SCHEDULE -> jobs.finishNoSchedule(job.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
             default -> jobs.finishFailed(job.id(), "AiGatewayException: 502", NOW);
         }
         return jobs.findById(job.id()).orElseThrow();

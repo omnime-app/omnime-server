@@ -33,7 +33,7 @@ class ListInterpretationHistoryTest {
     void 사용자가_직접_넣은_요청은_일정을_찾지_못했어도_기록에_남는다() {
         UUID jobId = enqueueDirect("내일 뭐하지", NOW).id();
         jobs.claim(jobId, NOW);
-        jobs.finishNoSchedule(jobId, NOW);
+        jobs.finishNoSchedule(jobId, InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
 
         List<InterpretationHistoryEntry> found = history.list(USER_ID, null).content();
 
@@ -55,7 +55,7 @@ class ListInterpretationHistoryTest {
     void 메신저에서_읽은_잡담은_기록에_오르지_않는다() {
         UUID jobId = enqueueFromMessenger("slack", "ㅋㅋㅋ", NOW).id();
         jobs.claim(jobId, NOW);
-        jobs.finishNoSchedule(jobId, NOW);
+        jobs.finishNoSchedule(jobId, InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
 
         assertThat(history.list(USER_ID, null).content()).isEmpty();
     }
@@ -180,6 +180,7 @@ class ListInterpretationHistoryTest {
                 USER_ID,
                 groupId,
                 ProposalType.CREATE,
+                null,
                 null,
                 null,
                 0.9,

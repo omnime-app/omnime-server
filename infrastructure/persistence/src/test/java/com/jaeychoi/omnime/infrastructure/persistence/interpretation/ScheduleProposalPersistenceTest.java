@@ -71,12 +71,17 @@ class ScheduleProposalPersistenceTest {
     private EntityManager entityManager;
 
     private ScheduleProposalRepository proposals;
+
+    @Autowired
+    private InterpretationTargetCandidateJpaRepository targetCandidateJpaRepository;
+
     private TransactionTemplate transactions;
     private UUID userId;
 
     @BeforeEach
     void setUp() {
-        proposals = new JpaScheduleProposalRepository(proposalJpaRepository, sourceAssetJpaRepository);
+        proposals = new JpaScheduleProposalRepository(
+                proposalJpaRepository, sourceAssetJpaRepository, targetCandidateJpaRepository);
         transactions = new TransactionTemplate(transactionManager);
         userId = insertUser();
     }
@@ -127,6 +132,7 @@ class ScheduleProposalPersistenceTest {
                 ProposalType.CREATE,
                 null,
                 null,
+                null,
                 0.9,
                 true,
                 "시간표",
@@ -153,6 +159,7 @@ class ScheduleProposalPersistenceTest {
                 userId,
                 null,
                 ProposalType.CREATE,
+                null,
                 null,
                 null,
                 0.6,
@@ -245,6 +252,7 @@ class ScheduleProposalPersistenceTest {
                 userId,
                 null,
                 ProposalType.CREATE,
+                null,
                 null,
                 null,
                 0.9,

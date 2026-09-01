@@ -36,7 +36,8 @@ public interface InterpretationJobRepository {
 
     void finishDone(UUID id, UUID interpretationId, Instant finishedAt);
 
-    void finishNoSchedule(UUID id, Instant finishedAt);
+    /** 빈손으로 끝난 이유를 함께 적는다. 사용자 안내가 그 값을 근거로 갈린다. */
+    void finishNoSchedule(UUID id, InterpretationFailureReason reason, Instant finishedAt);
 
     void finishFailed(UUID id, String lastError, Instant finishedAt);
 

@@ -31,6 +31,6 @@ class ScheduleProposalTest {
     private static ScheduleProposal pendingWith(String title, OffsetDateTime startAt) {
         ScheduleDraft draft = new ScheduleDraft(title, startAt, null, false, null, null, null, null, null);
         return ScheduleProposal.pending(
-                USER_ID, null, ProposalType.CREATE, null, null, 0.9, false, "원문", List.of(), draft, TRACE);
+                USER_ID, null, ProposalType.CREATE, null, null, null, 0.9, false, "원문", List.of(), draft, TRACE);
     }
 }

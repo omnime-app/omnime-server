@@ -2268,6 +2268,10 @@
               "type" : "integer",
               "format" : "int32"
             }
+          },
+          "targetScheduleId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },
@@ -2641,6 +2645,10 @@
       "InterpretationHistoryResponse" : {
         "type" : "object",
         "properties" : {
+          "failureReason" : {
+            "type" : "string",
+            "enum" : [ "NOT_SCHEDULE_TALK", "TIME_UNRESOLVED", "PROVIDER_FAILED" ]
+          },
           "inputAssets" : {
             "type" : "array",
             "items" : {
@@ -2681,6 +2689,10 @@
       "InterpretationJobResponse" : {
         "type" : "object",
         "properties" : {
+          "failureReason" : {
+            "type" : "string",
+            "enum" : [ "NOT_SCHEDULE_TALK", "TIME_UNRESOLVED", "PROVIDER_FAILED" ]
+          },
           "interpretationId" : {
             "type" : "string",
             "format" : "uuid"
@@ -3040,9 +3052,13 @@
           "proposedSchedule" : {
             "$ref" : "#/components/schemas/ProposedScheduleResponse"
           },
+          "requestId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "reviewReason" : {
             "type" : "string",
-            "enum" : [ "BELOW_CONFIDENCE", "AUTOMATION_MODE", "TARGET_AMBIGUOUS" ]
+            "enum" : [ "BELOW_CONFIDENCE", "AUTOMATION_MODE", "TARGET_NOT_FOUND", "TARGET_AMBIGUOUS" ]
           },
           "scheduleId" : {
             "type" : "string",
@@ -3057,6 +3073,12 @@
           "status" : {
             "type" : "string",
             "enum" : [ "PENDING", "ACCEPTED", "REJECTED" ]
+          },
+          "targetCandidates" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TargetCandidateResponse"
+            }
           },
           "targetScheduleId" : {
             "type" : "string",
@@ -3273,6 +3295,28 @@
             "enum" : [ "IMAGE", "DOCUMENT" ]
           }
         }
+      },
+      "TargetCandidateResponse" : {
+        "type" : "object",
+        "properties" : {
+          "endAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "startAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "title" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "id", "startAt", "title" ]
       },
       "TokenResponse" : {
         "type" : "object",

@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -42,12 +41,13 @@ class ResolveScheduleTargetTest {
         embeddings.put("주간 회의", MEETING);
         embeddings.put("점심 약속", LUNCH);
 
-        Optional<UUID> resolved = resolver(
+        ScheduleTargetResolution resolved = resolver(
                         candidate(wanted, "주간 회의", START_AT, "slack"),
                         candidate(UUID.randomUUID(), "점심 약속", START_AT.plusDays(3), null))
                 .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
 
-        assertThat(resolved).contains(wanted);
+        assertThat(resolved.scheduleId()).isEqualTo(wanted);
+        assertThat(resolved.candidates()).as("정해졌으면 고를 것이 없다").isEmpty();
     }
 
     /** 제목이 다르게 불린 경우를 위한 항이 임베딩이다. 그 몫만 주고 답을 정하게 두지는 않는다. */
@@ -58,12 +58,12 @@ class ResolveScheduleTargetTest {
         embeddings.put("주간 팀 미팅", SIMILAR_MEETING);
         embeddings.put("점심 약속", LUNCH);
 
-        Optional<UUID> resolved = resolver(
+        ScheduleTargetResolution resolved = resolver(
                         candidate(wanted, "주간 팀 미팅", START_AT, "slack"),
                         candidate(UUID.randomUUID(), "점심 약속", START_AT.plusDays(3), null))
                 .resolve(USER_ID, draft("회의", START_AT), "slack");
 
-        assertThat(resolved).contains(wanted);
+        assertThat(resolved.scheduleId()).isEqualTo(wanted);
     }
 
     /**
@@ -71,15 +71,35 @@ class ResolveScheduleTargetTest {
      * 여기서 하나를 고르면 사용자가 모르는 사이에 엉뚱한 회의가 바뀐다.
      */
     @Test
-    void leavesItUnresolvedWhenTwoSchedulesAreEquallyPlausible() {
+    void offersBothWhenTwoSchedulesAreEquallyPlausible() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
         embeddings.put("주간 회의", MEETING);
 
-        Optional<UUID> resolved = resolver(
-                        candidate(UUID.randomUUID(), "주간 회의", START_AT, "slack"),
-                        candidate(UUID.randomUUID(), "주간 회의", START_AT.plusHours(1), "slack"))
+        ScheduleTargetResolution resolved = resolver(
+                        candidate(first, "주간 회의", START_AT, "slack"),
+                        candidate(second, "주간 회의", START_AT.plusHours(1), "slack"))
                 .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
 
-        assertThat(resolved).isEmpty();
+        assertThat(resolved.isResolved()).isFalse();
+        assertThat(resolved.isAmbiguous()).as("고를 것이 있으면 사용자가 고른다").isTrue();
+        assertThat(resolved.candidates())
+                .extracting(ScheduleTargetCandidate::scheduleId)
+                .containsExactly(first, second);
+    }
+
+    /** 후보를 셋까지만 내민다. 열 개를 내밀면 고르는 일이 다시 어려워진다. */
+    @Test
+    void offersAtMostTheConfiguredNumberOfCandidates() {
+        embeddings.put("주간 회의", MEETING);
+        ScheduleTargetCandidate[] many = new ScheduleTargetCandidate[5];
+        for (int i = 0; i < many.length; i++) {
+            many[i] = candidate(UUID.randomUUID(), "주간 회의", START_AT.plusMinutes(i), "slack");
+        }
+
+        ScheduleTargetResolution resolved = resolver(many).resolve(USER_ID, draft("주간 회의", START_AT), "slack");
+
+        assertThat(resolved.candidates()).hasSize(3);
     }
 
     @Test
@@ -87,10 +107,13 @@ class ResolveScheduleTargetTest {
         embeddings.put("주간 회의", MEETING);
         embeddings.put("점심 약속", LUNCH);
 
-        Optional<UUID> resolved = resolver(candidate(UUID.randomUUID(), "점심 약속", START_AT.plusDays(6), null))
+        ScheduleTargetResolution resolved = resolver(candidate(UUID.randomUUID(), "점심 약속", START_AT.plusDays(6), null))
                 .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
 
-        assertThat(resolved).isEmpty();
+        assertThat(resolved.isResolved()).isFalse();
+        assertThat(resolved.candidates())
+                .as("문턱을 못 넘은 것은 후보가 아니다 — 내밀면 엉뚱한 일정이 목록에 오른다")
+                .isEmpty();
     }
 
     /** 판정기가 죽었다고 아무거나 고르지 않는다. 제목을 못 재면 같은 날의 아무 일정이나 걸린다. */
@@ -98,10 +121,11 @@ class ResolveScheduleTargetTest {
     void leavesItUnresolvedWhenEmbeddingIsUnavailable() {
         embeddings.failure = new IllegalStateException("model is not loaded");
 
-        Optional<UUID> resolved = resolver(candidate(UUID.randomUUID(), "주간 회의", START_AT, "slack"))
+        ScheduleTargetResolution resolved = resolver(candidate(UUID.randomUUID(), "주간 회의", START_AT, "slack"))
                 .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
 
-        assertThat(resolved).isEmpty();
+        assertThat(resolved.isResolved()).isFalse();
+        assertThat(resolved.isAmbiguous()).isFalse();
     }
 
     @Test
@@ -111,10 +135,12 @@ class ResolveScheduleTargetTest {
             asked.add(userId);
             return List.of();
         };
-        ResolveScheduleTarget resolver = new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.1);
+        ResolveScheduleTarget resolver = new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.1, 3);
 
-        assertThat(resolver.resolve(USER_ID, draft("주간 회의", null), "slack")).isEmpty();
-        assertThat(resolver.resolve(USER_ID, draft(" ", START_AT), "slack")).isEmpty();
+        assertThat(resolver.resolve(USER_ID, draft("주간 회의", null), "slack").isResolved())
+                .isFalse();
+        assertThat(resolver.resolve(USER_ID, draft(" ", START_AT), "slack").isResolved())
+                .isFalse();
 
         assertThat(asked).as("가릴 단서가 없으면 후보를 꺼내지도 않는다").isEmpty();
     }
@@ -144,14 +170,14 @@ class ResolveScheduleTargetTest {
             return List.of();
         };
 
-        new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.1)
+        new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.1, 3)
                 .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
 
         assertThat(bounds).containsExactly(START_AT.minus(WINDOW), START_AT.plus(WINDOW));
     }
 
     private ResolveScheduleTarget resolver(ScheduleTargetCandidate... candidates) {
-        return new ResolveScheduleTarget((userId, from, to) -> List.of(candidates), embeddings, WINDOW, 0.6, 0.1);
+        return new ResolveScheduleTarget((userId, from, to) -> List.of(candidates), embeddings, WINDOW, 0.6, 0.1, 3);
     }
 
     private static ScheduleTargetCandidate candidate(

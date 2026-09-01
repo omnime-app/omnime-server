@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
 import com.jaeychoi.omnime.app.api.controller.spec.InterpretationJobApiSpec;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationJob;
@@ -26,6 +27,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
 import com.jaeychoi.omnime.domain.interpretation.job.RetryInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
@@ -45,6 +47,7 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
     private final RetryInterpretationJob retryInterpretationJob;
     private final ListRequestProposals listRequestProposals;
     private final InterpretationProvenanceLookup provenance;
+    private final ProposalTargetCandidateLookup targetCandidates;
     private final ScheduleRepository schedules;
 
     /**
@@ -76,11 +79,16 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
         UUID userId = userIdOf(accessToken);
         List<ScheduleProposal> found = listRequestProposals.list(userId, id);
         Map<UUID, List<Asset>> sourceAssets = provenance.assetsByProposal(userId, found);
+        Map<UUID, List<Schedule>> candidates = targetCandidates.candidatesByProposal(userId, found);
         Map<UUID, UUID> scheduleIds = schedules.findIdsByInterpretationIds(
                 userId, found.stream().map(ScheduleProposal::id).toList());
         return found.stream()
                 .map(proposal -> ScheduleProposalResponse.from(
-                        proposal, sourceAssets.getOrDefault(proposal.id(), List.of()), scheduleIds.get(proposal.id())))
+                        proposal,
+                        sourceAssets.getOrDefault(proposal.id(), List.of()),
+                        candidates.getOrDefault(proposal.id(), List.of()),
+                        id,
+                        scheduleIds.get(proposal.id())))
                 .toList();
     }
 

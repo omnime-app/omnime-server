@@ -10,6 +10,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
@@ -115,7 +116,12 @@ public class ScheduleInterpretationService {
                 .filter(event -> event.toDraft().describesSchedule())
                 .toList();
         if (events.isEmpty()) {
-            throw new NoScheduleFoundException();
+            // 왜 빈손인지를 여기서만 알 수 있다. 하나도 못 읽은 것과, 읽었는데 시각을 못 풀어 전부
+            // 버린 것은 사용자가 고쳐 말할 것이 다르다 — 뒤쪽은 "언제인지 알려주세요"가 정확한 안내다.
+            throw new NoScheduleFoundException(
+                    interpreted.events().isEmpty()
+                            ? InterpretationFailureReason.NOT_SCHEDULE_TALK
+                            : InterpretationFailureReason.TIME_UNRESOLVED);
         }
 
         InterpretationInputKind inputKind =
@@ -138,15 +144,18 @@ public class ScheduleInterpretationService {
             // 반자동 모드는 생성만 자동으로 넘긴다.
             ProposalType type = event.type();
             // 변경·취소만 대상을 찾는다. 생성에는 가리킬 일정이 없다.
-            UUID targetScheduleId = type == ProposalType.CREATE
-                    ? null
-                    : targets.resolve(userId, event.toDraft(), origin.value()).orElse(null);
-            ProposalReview review = reviewOf(userId, origin, type, targetScheduleId, event.confidence());
+            ScheduleTargetResolution target = type == ProposalType.CREATE
+                    ? ScheduleTargetResolution.notFound()
+                    : targets.resolve(userId, event.toDraft(), origin.value());
+            ProposalReview review = reviewOf(userId, origin, type, target, event.confidence());
             ScheduleProposal proposal = ScheduleProposal.pending(
                     userId,
                     groupId,
                     type,
-                    targetScheduleId,
+                    target.scheduleId(),
+                    target.candidates().stream()
+                            .map(ScheduleTargetCandidate::scheduleId)
+                            .toList(),
                     review.reason(),
                     event.confidence(),
                     truncated,
@@ -169,13 +178,21 @@ public class ScheduleInterpretationService {
      * 대상을 정하지 못한 변경·취소는 자동화 설정과 무관하게 사용자에게 보낸다. 모르는 채로 반영하면
      * 엉뚱한 일정이 바뀌거나 사라지고, 사용자는 그런 일이 있었다는 것조차 모른다.
      *
-     * <p>사유가 {@code TARGET_AMBIGUOUS}인 이유는 사용자가 할 일이 다르기 때문이다 — 다른 두 사유는
-     * "확인해 주세요"지만 이쪽은 "어느 일정인지 골라 주세요"다.
+     * <p><b>사유를 둘로 가르는 이유는 사용자가 할 일이 다르기 때문이다.</b> 고를 후보가 있으면
+     * "어느 일정인지 골라 주세요"이고, 하나도 없으면 고를 것이 없어 "무엇을 말한 것인지 알려주세요"다.
+     * 하나로 뭉치면 빈 목록을 띄우거나, 고를 수 있는데도 다시 보내라고만 하게 된다.
      */
     private ProposalReview reviewOf(
-            UUID userId, InterpretationSource origin, ProposalType type, UUID targetScheduleId, double confidence) {
-        if (type != ProposalType.CREATE && targetScheduleId == null) {
-            return ProposalReview.requiring(ProposalReviewReason.TARGET_AMBIGUOUS);
+            UUID userId,
+            InterpretationSource origin,
+            ProposalType type,
+            ScheduleTargetResolution target,
+            double confidence) {
+        if (type != ProposalType.CREATE && !target.isResolved()) {
+            return ProposalReview.requiring(
+                    target.isAmbiguous()
+                            ? ProposalReviewReason.TARGET_AMBIGUOUS
+                            : ProposalReviewReason.TARGET_NOT_FOUND);
         }
         return reviewPolicy.review(userId, origin, type, confidence);
     }

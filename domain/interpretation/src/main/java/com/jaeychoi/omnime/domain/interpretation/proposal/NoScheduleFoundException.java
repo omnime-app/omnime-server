@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.interpretation.proposal;
 
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 /**
@@ -9,7 +10,18 @@ import com.jaeychoi.omnime.support.common.DomainException;
  */
 public class NoScheduleFoundException extends DomainException {
 
-    public NoScheduleFoundException() {
-        super("The input does not describe a schedule: a title and a startAt are required");
+    /**
+     * 왜 빈손이었는지. 사용자에게 무엇을 고쳐 말하라고 안내할 근거이므로 예외에 실어 올린다 — 잡을
+     * 끝맺는 자리에서 다시 알아낼 방법이 없다.
+     */
+    private final transient InterpretationFailureReason reason;
+
+    public NoScheduleFoundException(InterpretationFailureReason reason) {
+        super("The input does not describe a schedule (" + reason + ")");
+        this.reason = reason;
+    }
+
+    public InterpretationFailureReason reason() {
+        return reason;
     }
 }
