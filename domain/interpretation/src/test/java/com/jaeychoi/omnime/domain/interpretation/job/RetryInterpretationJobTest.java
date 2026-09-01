@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
@@ -31,7 +32,7 @@ class RetryInterpretationJobTest {
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final RetryInterpretationJob retry =
-            new RetryInterpretationJob(jobs, queue, proposals, MAXIMUM_RETRY_DEPTH, Clock.fixed(NOW, ZoneOffset.UTC));
+            new RetryInterpretationJob(jobs, queue, MAXIMUM_RETRY_DEPTH, Clock.fixed(NOW, ZoneOffset.UTC));
 
     /** 실패보다 흔한 경우다 — 뭔가 찾긴 했는데 내가 뜻한 일정이 아니다. */
     @Test
@@ -187,12 +188,15 @@ class RetryInterpretationJobTest {
      * 다시 물어본 것이니 옛 답은 버린다. 그러지 않으면 재시도가 낳은 제안과 옛 제안이 인박스에 함께
      * 쌓여 같은 일정이 두 번 보인다.
      */
+    /**
+     * <b>보내는 순간에는 거두지 않는다.</b> 재시도가 빈손으로 끝나면 원본도 새 제안도 없는 막다른
+     * 길이 남기 때문이다. 거두는 일은 결과가 나온 뒤 {@link SupersedeRetriedProposals}가 한다.
+     */
     @Test
-    void 다시_보내면_원본이_남긴_확인_대기_제안을_거둔다() {
+    void 다시_보내는_동안에는_원본의_제안이_그대로_남는다() {
         InterpretationJob original = jobs.save(InterpretationJob.direct(USER_ID, "원문", List.of(), NOW));
         jobs.claim(original.id(), NOW);
         ScheduleProposal pending = proposals.save(pendingProposal());
-        ScheduleProposal accepted = proposals.save(pendingProposal().accepted());
         jobs.finishDone(original.id(), pending.id(), NOW);
 
         retry.retry(USER_ID, original.id(), null);
@@ -200,12 +204,21 @@ class RetryInterpretationJobTest {
         assertThat(proposals.findByIdAndUserId(pending.id(), USER_ID))
                 .get()
                 .extracting(ScheduleProposal::status)
-                .isEqualTo(ProposalStatus.REJECTED);
-        assertThat(proposals.findByIdAndUserId(accepted.id(), USER_ID))
-                .get()
-                .extracting(ScheduleProposal::status)
-                .as("이미 일정이 된 것을 다시 물어본다고 없앨 수는 없다")
-                .isEqualTo(ProposalStatus.ACCEPTED);
+                .as("결과를 모르는 채로 사용자가 볼 것을 치우지 않는다")
+                .isEqualTo(ProposalStatus.PENDING);
+    }
+
+    /** 빈손으로 끝난 재시도가 한 번뿐인 기회를 태우면, 사용자는 아무것도 얻지 못한 채 길만 잃는다. */
+    @Test
+    void 빈손으로_끝난_재시도는_다시_보낼_기회를_쓰지_않는다() {
+        InterpretationJob original = finished(InterpretationJobStatus.NO_SCHEDULE, "원문", List.of());
+        InterpretationJob first = retry.retry(USER_ID, original.id(), "치과 말한 거예요");
+        jobs.claim(first.id(), NOW);
+        jobs.finishNoSchedule(first.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
+
+        assertThatNoException()
+                .as("힌트를 새로 적는 것은 새 입력이다")
+                .isThrownBy(() -> retry.retry(USER_ID, original.id(), "9월 10일 치과요"));
     }
 
     private InterpretationJob retriedOnce() {

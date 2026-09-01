@@ -144,6 +144,9 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
         return stored.values().stream()
                 .filter(job -> job.userId().equals(userId) && job.retriedFromJobId() != null)
                 .filter(job -> jobIds.contains(job.retriedFromJobId()))
+                // 빈손으로 끝난 재시도는 세지 않는다. 계약은 InterpretationJobRepository에 적혀 있다.
+                .filter(job -> job.status() != InterpretationJobStatus.NO_SCHEDULE
+                        && job.status() != InterpretationJobStatus.FAILED)
                 .map(InterpretationJob::retriedFromJobId)
                 .collect(java.util.stream.Collectors.toSet());
     }

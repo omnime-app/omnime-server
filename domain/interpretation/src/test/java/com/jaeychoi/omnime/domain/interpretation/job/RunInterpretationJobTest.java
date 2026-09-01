@@ -257,6 +257,7 @@ class RunInterpretationJobTest {
                 },
                 interpretation,
                 published::add,
+                new SupersedeRetriedProposals(jobs, new InMemoryScheduleProposals()),
                 MAX_ATTEMPTS,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }

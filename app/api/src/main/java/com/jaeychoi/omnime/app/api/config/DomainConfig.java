@@ -76,6 +76,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
 import com.jaeychoi.omnime.domain.interpretation.job.RetryInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.job.SupersedeRetriedProposals;
 import com.jaeychoi.omnime.domain.interpretation.job.SweepInterpretationJobs;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
@@ -220,9 +221,24 @@ public class DomainConfig {
             InterpretationImageResolver images,
             ScheduleInterpretationService scheduleInterpretationService,
             InterpretationEventPublisher events,
+            SupersedeRetriedProposals supersedeRetriedProposals,
             @Value("${omnime.worker.max-attempts}") int maxAttempts) {
         return new RunInterpretationJob(
-                jobs, queue, images, scheduleInterpretationService, events, maxAttempts, Clock.systemUTC());
+                jobs,
+                queue,
+                images,
+                scheduleInterpretationService,
+                events,
+                supersedeRetriedProposals,
+                maxAttempts,
+                Clock.systemUTC());
+    }
+
+    /** 재시도가 결과를 낸 뒤에 원본의 옛 답을 거둔다. 제출 시점이 아닌 이유는 그 클래스에 적어 뒀다. */
+    @Bean
+    SupersedeRetriedProposals supersedeRetriedProposals(
+            InterpretationJobRepository jobs, ScheduleProposalRepository proposals) {
+        return new SupersedeRetriedProposals(jobs, proposals);
     }
 
     @Bean
@@ -251,9 +267,8 @@ public class DomainConfig {
     RetryInterpretationJob retryInterpretationJob(
             InterpretationJobRepository jobs,
             InterpretationJobQueue queue,
-            ScheduleProposalRepository proposals,
             @Value("${interpretation.retry.maximum-depth}") int maximumRetryDepth) {
-        return new RetryInterpretationJob(jobs, queue, proposals, maximumRetryDepth, Clock.systemUTC());
+        return new RetryInterpretationJob(jobs, queue, maximumRetryDepth, Clock.systemUTC());
     }
 
     @Bean

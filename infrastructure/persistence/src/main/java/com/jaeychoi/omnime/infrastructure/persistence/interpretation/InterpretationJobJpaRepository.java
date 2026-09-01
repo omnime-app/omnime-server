@@ -71,10 +71,18 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
 
     List<InterpretationJobEntity> findByUserIdAndInterpretationIdIn(UUID userId, Collection<UUID> interpretationIds);
 
+    /**
+     * 이미 재시도한 잡. <b>빈손으로 끝난 재시도는 세지 않는다.</b>
+     *
+     * <p>결과를 못 낸 재시도가 한 번뿐인 기회를 태우면, 사용자는 아무것도 얻지 못한 채 다시 시도할
+     * 길만 잃는다. 힌트를 새로 적는 것은 새 입력이므로 다시 물어볼 수 있어야 한다. 아직 도는 중인
+     * 재시도(PENDING/RUNNING)는 센다 — 같은 잡을 두 번 실어 보내지 않기 위해서다.
+     */
     @Query(
             """
             SELECT j.retriedFromJobId FROM InterpretationJobEntity j
              WHERE j.userId = :userId AND j.retriedFromJobId IN :jobIds
+               AND j.status NOT IN ('NO_SCHEDULE', 'FAILED')
             """)
     List<UUID> findAlreadyRetried(@Param("userId") UUID userId, @Param("jobIds") Collection<UUID> jobIds);
 
