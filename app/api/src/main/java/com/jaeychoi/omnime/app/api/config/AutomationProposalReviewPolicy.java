@@ -37,11 +37,12 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
     @Override
     public ProposalReview review(UUID userId, InterpretationSource source, ProposalType type, double confidence) {
         AutomationSettings settings = getAutomationSettings.settingsFor(userId);
-        if (!settings.meetsMinimumConfidence(confidence)) {
+        ScheduleActionType actionType = actionTypeOf(type);
+        if (!settings.meetsMinimumConfidence(actionType, confidence)) {
             return ProposalReview.requiring(ProposalReviewReason.BELOW_CONFIDENCE);
         }
         boolean requiresConfirmation = AutomationPolicy.requiresConfirmation(
-                settings, actionTypeOf(type), confidence, InputSourceKey.of(source.value()));
+                settings, actionType, confidence, InputSourceKey.of(source.value()));
         return requiresConfirmation
                 ? ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE)
                 : ProposalReview.automatic();

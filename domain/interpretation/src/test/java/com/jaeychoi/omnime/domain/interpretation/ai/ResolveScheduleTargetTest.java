@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 
 /**
@@ -44,7 +45,7 @@ class ResolveScheduleTargetTest {
         ScheduleTargetResolution resolved = resolver(
                         candidate(wanted, "주간 회의", START_AT, "slack"),
                         candidate(UUID.randomUUID(), "점심 약속", START_AT.plusDays(3), null))
-                .resolve(USER_ID, draft("주간 회의", START_AT), null, "slack");
+                .resolve(USER_ID, ProposalType.UPDATE, draft("주간 회의", START_AT), null, "slack");
 
         assertThat(resolved.scheduleId()).isEqualTo(wanted);
         assertThat(resolved.candidates()).as("정해졌으면 고를 것이 없다").isEmpty();
@@ -61,7 +62,7 @@ class ResolveScheduleTargetTest {
         ScheduleTargetResolution resolved = resolver(
                         candidate(wanted, "주간 팀 미팅", START_AT, "slack"),
                         candidate(UUID.randomUUID(), "점심 약속", START_AT.plusDays(3), null))
-                .resolve(USER_ID, draft("회의", START_AT), null, "slack");
+                .resolve(USER_ID, ProposalType.UPDATE, draft("회의", START_AT), null, "slack");
 
         assertThat(resolved.scheduleId()).isEqualTo(wanted);
     }
@@ -79,7 +80,7 @@ class ResolveScheduleTargetTest {
         ScheduleTargetResolution resolved = resolver(
                         candidate(first, "주간 회의", START_AT, "slack"),
                         candidate(second, "주간 회의", START_AT.plusHours(1), "slack"))
-                .resolve(USER_ID, draft("주간 회의", START_AT), null, "slack");
+                .resolve(USER_ID, ProposalType.UPDATE, draft("주간 회의", START_AT), null, "slack");
 
         assertThat(resolved.isResolved()).isFalse();
         assertThat(resolved.isAmbiguous()).as("고를 것이 있으면 사용자가 고른다").isTrue();
@@ -97,7 +98,8 @@ class ResolveScheduleTargetTest {
             many[i] = candidate(UUID.randomUUID(), "주간 회의", START_AT.plusMinutes(i), "slack");
         }
 
-        ScheduleTargetResolution resolved = resolver(many).resolve(USER_ID, draft("주간 회의", START_AT), null, "slack");
+        ScheduleTargetResolution resolved =
+                resolver(many).resolve(USER_ID, ProposalType.UPDATE, draft("주간 회의", START_AT), null, "slack");
 
         assertThat(resolved.candidates()).hasSize(3);
     }
@@ -108,7 +110,7 @@ class ResolveScheduleTargetTest {
         embeddings.put("점심 약속", LUNCH);
 
         ScheduleTargetResolution resolved = resolver(candidate(UUID.randomUUID(), "점심 약속", START_AT.plusDays(6), null))
-                .resolve(USER_ID, draft("주간 회의", START_AT), null, "slack");
+                .resolve(USER_ID, ProposalType.UPDATE, draft("주간 회의", START_AT), null, "slack");
 
         assertThat(resolved.isResolved()).isFalse();
         assertThat(resolved.candidates())
@@ -122,7 +124,7 @@ class ResolveScheduleTargetTest {
         embeddings.failure = new IllegalStateException("model is not loaded");
 
         ScheduleTargetResolution resolved = resolver(candidate(UUID.randomUUID(), "주간 회의", START_AT, "slack"))
-                .resolve(USER_ID, draft("주간 회의", START_AT), null, "slack");
+                .resolve(USER_ID, ProposalType.UPDATE, draft("주간 회의", START_AT), null, "slack");
 
         assertThat(resolved.isResolved()).isFalse();
         assertThat(resolved.isAmbiguous()).isFalse();
@@ -135,12 +137,12 @@ class ResolveScheduleTargetTest {
             asked.add(userId);
             return List.of();
         };
-        ResolveScheduleTarget resolver = new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.1, 3);
+        ResolveScheduleTarget resolver = new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.7, 0.1, 3);
 
-        assertThat(resolver.resolve(USER_ID, draft("주간 회의", null), null, "slack")
+        assertThat(resolver.resolve(USER_ID, ProposalType.UPDATE, draft("주간 회의", null), null, "slack")
                         .isResolved())
                 .isFalse();
-        assertThat(resolver.resolve(USER_ID, draft(" ", START_AT), null, "slack")
+        assertThat(resolver.resolve(USER_ID, ProposalType.UPDATE, draft(" ", START_AT), null, "slack")
                         .isResolved())
                 .isFalse();
 
@@ -156,7 +158,7 @@ class ResolveScheduleTargetTest {
         embeddings.put("주간 회의", MEETING);
 
         resolver(candidate(UUID.randomUUID(), "주간 회의", START_AT, "slack"))
-                .resolve(USER_ID, draft("주간 회의", START_AT), null, "slack");
+                .resolve(USER_ID, ProposalType.UPDATE, draft("주간 회의", START_AT), null, "slack");
 
         assertThat(embeddings.rolesByText.get("주간 회의"))
                 .containsExactlyInAnyOrder(EmbeddingRole.QUERY, EmbeddingRole.PASSAGE);
@@ -172,8 +174,8 @@ class ResolveScheduleTargetTest {
             return List.of();
         };
 
-        new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.1, 3)
-                .resolve(USER_ID, draft("주간 회의", START_AT), null, "slack");
+        new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.7, 0.1, 3)
+                .resolve(USER_ID, ProposalType.UPDATE, draft("주간 회의", START_AT), null, "slack");
 
         assertThat(bounds).containsExactly(START_AT.minus(WINDOW), START_AT.plus(WINDOW));
     }
@@ -196,8 +198,8 @@ class ResolveScheduleTargetTest {
             bounds.add(to);
             return List.of(candidate(wanted, "회의", now, null));
         };
-        ScheduleTargetResolution resolved = new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.1, 3)
-                .resolve(USER_ID, draft("회의", movedTo), now, "text");
+        ScheduleTargetResolution resolved = new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.7, 0.1, 3)
+                .resolve(USER_ID, ProposalType.UPDATE, draft("회의", movedTo), now, "text");
 
         assertThat(bounds).as("바뀌기 전 시각을 가운데 두고 찾는다").containsExactly(now.minus(WINDOW), now.plus(WINDOW));
         assertThat(resolved.scheduleId()).isEqualTo(wanted);
@@ -213,10 +215,12 @@ class ResolveScheduleTargetTest {
 
         ResolveScheduleTarget resolver = resolver(candidate(target, "회의", now, null));
 
-        assertThat(resolver.resolve(USER_ID, draft("회의", movedTo), null, "text").isResolved())
+        assertThat(resolver.resolve(USER_ID, ProposalType.UPDATE, draft("회의", movedTo), null, "text")
+                        .isResolved())
                 .as("바뀐 뒤 시각만 알면 제목이 만점이어도 닿지 못한다")
                 .isFalse();
-        assertThat(resolver.resolve(USER_ID, draft("회의", movedTo), now, "text").scheduleId())
+        assertThat(resolver.resolve(USER_ID, ProposalType.UPDATE, draft("회의", movedTo), now, "text")
+                        .scheduleId())
                 .isEqualTo(target);
     }
 
@@ -227,13 +231,39 @@ class ResolveScheduleTargetTest {
         embeddings.put("워크샵", MEETING);
 
         ScheduleTargetResolution resolved = resolver(candidate(target, "워크샵", START_AT, "slack"))
-                .resolve(USER_ID, draft("워크샵", START_AT), null, "slack");
+                .resolve(USER_ID, ProposalType.UPDATE, draft("워크샵", START_AT), null, "slack");
 
         assertThat(resolved.scheduleId()).isEqualTo(target);
     }
 
+    /**
+     * 같은 후보, 같은 점수인데 조치에 따라 갈린다. 제목이 정확히 맞고(0.5) 사흘 반 떨어져 있어(0.15)
+     * 0.65다 — 변경의 문턱(0.6)은 넘지만 취소의 문턱(0.7)은 못 넘는다.
+     *
+     * <p>취소를 비우면 제안이 {@code TARGET_AMBIGUOUS}로 인박스에 남아 사용자가 고른다. 지워진
+     * 일정은 틀렸다는 사실조차 눈에 띄지 않으므로, 이쪽만 사람을 한 번 더 부른다.
+     */
+    @Test
+    void asksBeforeCancellingWhatItWouldHaveChangedWithoutAsking() {
+        UUID target = UUID.randomUUID();
+        embeddings.put("주간 회의", MEETING);
+
+        ResolveScheduleTarget resolver =
+                resolver(candidate(target, "주간 회의", START_AT.plusDays(3).plusHours(12), null));
+
+        assertThat(resolver.resolve(USER_ID, ProposalType.UPDATE, draft("주간 회의", START_AT), null, "text")
+                        .scheduleId())
+                .as("변경은 이 점수로 정해진다")
+                .isEqualTo(target);
+        assertThat(resolver.resolve(USER_ID, ProposalType.CANCEL, draft("주간 회의", START_AT), null, "text")
+                        .isResolved())
+                .as("같은 점수라도 취소는 사람에게 묻는다")
+                .isFalse();
+    }
+
     private ResolveScheduleTarget resolver(ScheduleTargetCandidate... candidates) {
-        return new ResolveScheduleTarget((userId, from, to) -> List.of(candidates), embeddings, WINDOW, 0.6, 0.1, 3);
+        return new ResolveScheduleTarget(
+                (userId, from, to) -> List.of(candidates), embeddings, WINDOW, 0.6, 0.7, 0.1, 3);
     }
 
     private static ScheduleTargetCandidate candidate(

@@ -230,6 +230,7 @@ class RunInterpretationJobTest {
             },
             Duration.ofDays(7),
             0.6,
+            0.7,
             0.1,
             3);
 

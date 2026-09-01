@@ -29,11 +29,43 @@ class AutomationPolicyTest {
                         settings, ScheduleActionType.CREATE, 0.9, InputSourceKey.of("slack")))
                 .isFalse();
         assertThat(AutomationPolicy.requiresConfirmation(
-                        settings, ScheduleActionType.UPDATE, 0.9, InputSourceKey.of("slack")))
+                        settings, ScheduleActionType.UPDATE, 0.99, InputSourceKey.of("slack")))
                 .isFalse();
         assertThat(AutomationPolicy.requiresConfirmation(
-                        settings, ScheduleActionType.CANCEL, 0.9, InputSourceKey.of("slack")))
+                        settings, ScheduleActionType.CANCEL, 0.99, InputSourceKey.of("slack")))
                 .isFalse();
+    }
+
+    /**
+     * 조치별 하한은 <b>자동 모드에서도</b> 걸린다. 자동으로 두었다는 것이 "무엇이든 지워도 좋다"는
+     * 뜻은 아니다.
+     */
+    @Test
+    void holdsUpdatesAndCancellationsToAHigherBarThanTheUserSet() {
+        AutomationSettings settings = new AutomationSettings(USER_ID, AutomationMode.AUTOMATIC, Map.of(), 0.85);
+
+        assertThat(AutomationPolicy.requiresConfirmation(
+                        settings, ScheduleActionType.CREATE, 0.86, InputSourceKey.of("slack")))
+                .as("생성은 사용자가 정한 값 그대로")
+                .isFalse();
+        assertThat(AutomationPolicy.requiresConfirmation(
+                        settings, ScheduleActionType.UPDATE, 0.86, InputSourceKey.of("slack")))
+                .as("변경은 0.90을 넘어야 한다")
+                .isTrue();
+        assertThat(AutomationPolicy.requiresConfirmation(
+                        settings, ScheduleActionType.CANCEL, 0.92, InputSourceKey.of("slack")))
+                .as("취소는 0.95를 넘어야 한다 — 지워진 일정은 틀렸다는 것도 보이지 않는다")
+                .isTrue();
+    }
+
+    /** 하한은 바닥을 받치는 것이지 천장이 아니다. 사용자가 더 엄격하면 그쪽을 따른다. */
+    @Test
+    void keepsTheUserSettingWhenItIsStricterThanTheActionFloor() {
+        AutomationSettings settings = new AutomationSettings(USER_ID, AutomationMode.AUTOMATIC, Map.of(), 0.98);
+
+        assertThat(AutomationPolicy.requiresConfirmation(
+                        settings, ScheduleActionType.UPDATE, 0.95, InputSourceKey.of("slack")))
+                .isTrue();
     }
 
     @Test
