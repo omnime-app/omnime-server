@@ -1,0 +1,295 @@
+package com.jaeychoi.omnime.app.api.worker;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
+import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
+import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
+import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
+import com.jaeychoi.omnime.domain.integration.message.ScreeningCandidate;
+import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
+import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
+import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchor;
+import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorKind;
+import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
+import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
+
+/**
+ * 관문이 하나로 모인 자리. 수신 경로는 저장도 판정도 하지 않으므로 <b>메시지가 DB에 닿을지를 정하는
+ * 것은 이 워커뿐이다.</b>
+ *
+ * <p>벡터는 2차원으로 세운다 — 일정 축 (1,0), 잡담 축 (0,1). 점수가 손으로 계산되는 값이 되어 문턱이
+ * 무엇을 가르는지가 테스트에 그대로 드러난다.
+ */
+class MessageScreeningWorkerTest {
+
+    private static final List<Float> SCHEDULE_AXIS = List.of(1f, 0f);
+    private static final List<Float> CHITCHAT_AXIS = List.of(0f, 1f);
+
+    private static final String SCHEDULE_TEXT = "내일 3시에 회의합시다";
+    private static final String CHITCHAT_TEXT = "ㅋㅋㅋㅋ 웃기다";
+
+    private static final Instant SENT_AT = Instant.parse("2026-08-28T23:59:00Z");
+    private static final Instant NOW = Instant.parse("2026-08-29T00:00:00Z");
+    private static final UUID USER_ID = UUID.randomUUID();
+    private static final String WEBEX = "webex";
+
+    private final InMemoryConnections connections = new InMemoryConnections();
+    private final InMemoryReceivedMessages messages = new InMemoryReceivedMessages();
+    private final StubEmbeddings embeddings = new StubEmbeddings();
+    private final RecordingEnqueue enqueue = new RecordingEnqueue();
+
+    private final UUID connectionId = connections
+            .save(IntegrationConnection.connect(
+                    USER_ID,
+                    WEBEX,
+                    new IntegrationIdentity("webex-user-1", "a@example.com", null),
+                    new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),
+                    NOW))
+            .id();
+
+    private final MessageScreeningWorker worker = new MessageScreeningWorker(
+            new NeverPolledQueue(),
+            new StoreScreenedMessage(messages, connections),
+            new ScreenMessageRelevance(new StubAnchors(), embeddings, 0.5f, Duration.ofMinutes(5), Clock.systemUTC()),
+            enqueue,
+            Duration.ofSeconds(1));
+
+    /**
+     * 벡터는 수신 시점에 떠 둔 것이 아니라 <b>이 자리에서 본문으로 뜬다.</b> 저장 전이라 떠 둘 곳이
+     * 없기도 하고, 벡터가 필요한 것도 판정하는 이 자리뿐이다.
+     */
+    @Test
+    void embedsTheMessageTextItselfBeforeJudgingIt() {
+        worker.screen(candidate("message-1", SCHEDULE_TEXT));
+
+        assertThat(embeddings.embedded).containsExactly(SCHEDULE_TEXT);
+    }
+
+    @Test
+    void storesTheMessageWithItsScoreAndHandsItToInterpretation() {
+        worker.screen(candidate("message-1", SCHEDULE_TEXT));
+
+        assertThat(messages.saved)
+                .extracting(ReceivedMessage::externalMessageId, ReceivedMessage::body, ReceivedMessage::relevanceScore)
+                .containsExactly(tuple("message-1", SCHEDULE_TEXT, 1f));
+        assertThat(enqueue.enqueued).containsExactly(messages.saved.getFirst().id());
+    }
+
+    /** 문턱을 못 넘긴 메시지는 <b>DB에 한 번도 닿지 않는다.</b> 저장했다 지우는 것이 아니다. */
+    @Test
+    void storesNothingWhenTheMessageDoesNotClearTheGate() {
+        worker.screen(candidate("message-1", CHITCHAT_TEXT));
+
+        assertThat(messages.saved).isEmpty();
+        assertThat(enqueue.enqueued).isEmpty();
+    }
+
+    /**
+     * 저장이 관문 뒤로 옮겨 가면서 재전송을 막는 자리도 여기가 됐다. 웹훅은 같은 메시지를 두 번 실어
+     * 보내지만 저장은 한 번이고, 해석도 한 번이다.
+     */
+    @Test
+    void storesTheSameProviderMessageOnlyOnceWhenTheWebhookRepeatsIt() {
+        worker.screen(candidate("message-1", SCHEDULE_TEXT));
+        worker.screen(candidate("message-1", SCHEDULE_TEXT));
+
+        assertThat(messages.saved).hasSize(1);
+        assertThat(enqueue.enqueued).hasSize(1);
+    }
+
+    /** 판정기가 흔들렸다고 사용자의 일정을 버리지 않는다. 점수는 비운다 — NaN은 분포에 섞이면 안 된다. */
+    @Test
+    void keepsAMessageItCouldNotJudgeAndLeavesItsScoreEmpty() {
+        embeddings.failure = new IllegalStateException("embedding runtime is down");
+
+        worker.screen(candidate("message-1", SCHEDULE_TEXT));
+
+        assertThat(messages.saved).hasSize(1);
+        assertThat(messages.saved.getFirst().relevanceScore()).isNull();
+        assertThat(enqueue.enqueued).hasSize(1);
+    }
+
+    private ScreeningCandidate candidate(String externalMessageId, String text) {
+        return new ScreeningCandidate(connectionId, "room-1", externalMessageId, text, SENT_AT, NOW);
+    }
+
+    /** 이 테스트는 루프를 돌리지 않고 {@code screen} 하나를 직접 부른다. 꺼내는 자리는 볼 것이 없다. */
+    private static final class NeverPolledQueue implements MessageScreeningQueue {
+
+        @Override
+        public void submit(ScreeningCandidate candidate) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<ScreeningCandidate> poll(Duration timeout) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    /** 유니크 제약을 흉내 낸다. 같은 {@code (connectionId, externalMessageId)}는 두 번 들어가지 않는다. */
+    private static final class InMemoryReceivedMessages implements ReceivedMessageRepository {
+
+        private final List<ReceivedMessage> saved = new ArrayList<>();
+
+        @Override
+        public Optional<ReceivedMessage> saveIfAbsent(ReceivedMessage message) {
+            boolean alreadyStored = saved.stream()
+                    .anyMatch(stored -> stored.connectionId().equals(message.connectionId())
+                            && stored.externalMessageId().equals(message.externalMessageId()));
+            if (alreadyStored) {
+                return Optional.empty();
+            }
+            saved.add(message);
+            return Optional.of(message);
+        }
+
+        @Override
+        public Optional<ReceivedMessage> findById(UUID id) {
+            return saved.stream().filter(message -> message.id().equals(id)).findFirst();
+        }
+    }
+
+    /** 워커가 여는 것은 {@code findById} 하나다. 나머지를 부르면 그 자체가 잘못이다. */
+    private static final class InMemoryConnections implements IntegrationConnectionRepository {
+
+        private final Map<UUID, IntegrationConnection> stored = new LinkedHashMap<>();
+
+        @Override
+        public IntegrationConnection save(IntegrationConnection connection) {
+            stored.put(connection.id(), connection);
+            return connection;
+        }
+
+        @Override
+        public Optional<IntegrationConnection> findById(UUID id) {
+            return Optional.ofNullable(stored.get(id));
+        }
+
+        @Override
+        public List<IntegrationConnection> findAllByUserId(UUID userId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<IntegrationConnection> findByIdAndUserId(UUID id, UUID userId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<IntegrationConnection> findByUserIdAndProviderKeyAndExternalAccountId(
+                UUID userId, String providerKey, String externalAccountId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<IntegrationConnection> findAllByProviderKeyAndExternalAccountId(
+                String providerKey, String externalAccountId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<IntegrationConnection> findConnectedExpiringBefore(Instant threshold, int limit) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void deleteById(UUID id) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    /** 일정 축과 잡담 축에 문장을 하나씩 놓는다. 앵커도 같은 두 축이라 점수가 ±1로 떨어진다. */
+    private static final class StubEmbeddings implements EmbeddingGateway {
+
+        private static final String MODEL = "stub-embedding";
+
+        private final Map<String, List<Float>> byText =
+                new HashMap<>(Map.of(SCHEDULE_TEXT, SCHEDULE_AXIS, CHITCHAT_TEXT, CHITCHAT_AXIS));
+        private final List<String> embedded = new ArrayList<>();
+        private RuntimeException failure;
+
+        @Override
+        public String model() {
+            return MODEL;
+        }
+
+        @Override
+        public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
+            if (failure != null) {
+                throw failure;
+            }
+            return texts.stream()
+                    .peek(embedded::add)
+                    .map(text -> byText.getOrDefault(text, SCHEDULE_AXIS))
+                    .toList();
+        }
+    }
+
+    /** 앵커는 이미 채워져 있다. 채우는 경로는 {@code ScreenMessageRelevanceTest}가 본다. */
+    private static final class StubAnchors implements RelevanceAnchorRepository {
+
+        @Override
+        public List<RelevanceAnchor> findActive() {
+            return List.of(
+                    new RelevanceAnchor(
+                            UUID.randomUUID(),
+                            RelevanceAnchorKind.SCHEDULE,
+                            "내일 3시 회의",
+                            SCHEDULE_AXIS,
+                            StubEmbeddings.MODEL),
+                    new RelevanceAnchor(
+                            UUID.randomUUID(),
+                            RelevanceAnchorKind.CHITCHAT,
+                            "ㅋㅋㅋ",
+                            CHITCHAT_AXIS,
+                            StubEmbeddings.MODEL));
+        }
+
+        @Override
+        public void saveEmbedding(UUID anchorId, List<Float> embedding, String model) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    /**
+     * 해석 대기열까지 진짜로 세우려면 {@code InterpretationJobRepository} 열다섯 메서드를 흉내 내야
+     * 하는데, 이 테스트가 묻는 것은 "넘겼는가"까지다. 잡을 만드는 규칙은 그쪽 테스트가 지킨다.
+     */
+    private static final class RecordingEnqueue extends EnqueueInterpretation {
+
+        private final List<UUID> enqueued = new ArrayList<>();
+
+        private RecordingEnqueue() {
+            super(null, null, null);
+        }
+
+        @Override
+        public Optional<InterpretationJob> enqueueReceivedMessage(
+                UUID userId, String providerKey, String text, UUID sourceMessageId) {
+            enqueued.add(sourceMessageId);
+            return Optional.empty();
+        }
+    }
+}

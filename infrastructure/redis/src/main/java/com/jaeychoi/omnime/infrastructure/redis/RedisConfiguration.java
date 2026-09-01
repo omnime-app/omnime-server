@@ -50,8 +50,8 @@ public class RedisConfiguration {
     }
 
     @Bean
-    MessageScreeningQueue messageScreeningQueue(StringRedisTemplate redisTemplate) {
-        return new RedisMessageScreeningQueue(redisTemplate);
+    MessageScreeningQueue messageScreeningQueue(StringRedisTemplate redisTemplate, ObjectMapper objectMapper) {
+        return new RedisMessageScreeningQueue(redisTemplate, objectMapper);
     }
 
     /**

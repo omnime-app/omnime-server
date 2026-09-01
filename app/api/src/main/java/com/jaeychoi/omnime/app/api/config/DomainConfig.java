@@ -43,14 +43,12 @@ import com.jaeychoi.omnime.domain.integration.connection.ListIntegrationConnecti
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.TouchIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
-import com.jaeychoi.omnime.domain.integration.message.InboundMessageScreening;
-import com.jaeychoi.omnime.domain.integration.message.MessageRelevanceGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
-import com.jaeychoi.omnime.domain.integration.message.SettleMessageScreening;
+import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.provider.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
@@ -743,51 +741,38 @@ public class DomainConfig {
             ObjectProvider<InboundEventGateway> inboundEventGateways,
             IntegrationConnectionRepository connections,
             IntegrationRoomRepository rooms,
-            ReceivedMessageRepository receivedMessages,
             RefreshIntegrationConnection refreshIntegrationConnection,
-            MessageRelevanceGateway messageRelevanceGateway,
             MessageScreeningGateway messageScreeningGateway) {
         return new ReceiveIntegrationMessage(
                 inboundEventGateways.stream().toList(),
                 connections,
                 rooms,
-                receivedMessages,
                 refreshIntegrationConnection,
-                messageRelevanceGateway,
                 messageScreeningGateway,
                 Clock.systemUTC());
     }
 
     /**
-     * {@code domain:integration}과 {@code domain:interpretation}을 엮는 지점. 수신 경로는 "이 메시지를
-     * 남길 값어치가 있나"만 묻고, 무엇을 기준으로 가르는지는 저쪽 모듈과 그 테이블에 있다.
-     */
-    @Bean
-    MessageRelevanceGateway messageRelevanceGateway(ScreenMessageRelevance screenMessageRelevance) {
-        return text -> {
-            var screened = screenMessageRelevance.screen(text);
-            return new InboundMessageScreening(screened.embedding(), screened.model(), screened.worthKeeping());
-        };
-    }
-
-    /**
-     * 기준 문장은 테이블에 있고 이 유스케이스가 이고 다닌다. 임계값이 둘인 이유는 묻는 것이 다르기
-     * 때문이다 — 수신은 "남길 값어치가 있나"를, 해석 직전은 "정말 일정 얘기인가"를 묻는다.
+     * 기준 문장은 테이블에 있고 이 유스케이스가 이고 다닌다. 부르는 자리는 선별 워커 하나다 —
+     * 수신 경로는 판정하지 않고 대기열에 싣기만 한다.
      */
     @Bean
     ScreenMessageRelevance screenMessageRelevance(
             RelevanceAnchorRepository anchors,
             EmbeddingGateway embeddings,
-            @Value("${interpretation.screening.keep-threshold}") float keepThreshold,
             @Value("${interpretation.screening.interpret-threshold}") float interpretThreshold,
             @Value("${interpretation.screening.anchor-refresh-interval}") Duration anchorRefreshInterval) {
         return new ScreenMessageRelevance(
-                anchors, embeddings, keepThreshold, interpretThreshold, anchorRefreshInterval, Clock.systemUTC());
+                anchors, embeddings, interpretThreshold, anchorRefreshInterval, Clock.systemUTC());
     }
 
+    /**
+     * {@code domain:integration}과 {@code domain:interpretation}을 엮는 자리는 워커다. 이쪽은 통과한
+     * 것만 저장하고, 무엇을 기준으로 가르는지는 저쪽 모듈과 그 테이블에 있다.
+     */
     @Bean
-    SettleMessageScreening settleMessageScreening(
+    StoreScreenedMessage storeScreenedMessage(
             ReceivedMessageRepository receivedMessages, IntegrationConnectionRepository connections) {
-        return new SettleMessageScreening(receivedMessages, connections);
+        return new StoreScreenedMessage(receivedMessages, connections);
     }
 }

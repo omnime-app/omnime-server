@@ -20,13 +20,15 @@ import lombok.extern.slf4j.Slf4j;
  * 한 줄이어야 하고, 그러려면 서버가 다시 뜨지 않아도 반영돼야 한다.
  *
  * <p>벡터가 비어 있는 앵커는 여기서 채운다. 마이그레이션은 외부 호출을 할 수 없어 문장만 넣는다.
+ *
+ * <p><b>부르는 자리는 선별 워커 하나다.</b> 수신 경로는 판정하지 않고 저장만 한다 — 판정을 둘로
+ * 나눠도 낮은 쪽 문턱이 사 주는 것이 없었다.
  */
 @Slf4j
 public class ScreenMessageRelevance {
 
     private final RelevanceAnchorRepository anchors;
     private final EmbeddingGateway embeddings;
-    private final float keepThreshold;
     private final float interpretThreshold;
     private final Duration refreshInterval;
     private final Clock clock;
@@ -37,36 +39,38 @@ public class ScreenMessageRelevance {
     public ScreenMessageRelevance(
             RelevanceAnchorRepository anchors,
             EmbeddingGateway embeddings,
-            float keepThreshold,
             float interpretThreshold,
             Duration refreshInterval,
             Clock clock) {
         this.anchors = anchors;
         this.embeddings = embeddings;
-        this.keepThreshold = keepThreshold;
         this.interpretThreshold = interpretThreshold;
         this.refreshInterval = refreshInterval;
         this.clock = clock;
     }
 
-    /** 수신 시점. 벡터를 뜨고 그 자리에서 남길 값어치가 있는지까지 본다. */
-    public InboundScreening screen(String text) {
+    /**
+     * 본문 하나를 판정한다. 벡터를 뜨는 것도 여기서 한다.
+     *
+     * <p>벡터는 판정에만 쓰이고 어디에도 남지 않는다. 남겨 봐야 다시 읽는 자리가 없고, 판정이
+     * 끝나면 통과한 메시지는 해석으로, 걸린 메시지는 삭제로 간다.
+     */
+    public RelevanceVerdict screen(String text) {
         if (text == null || text.isBlank()) {
-            return InboundScreening.undecidable();
+            return RelevanceVerdict.undecidable();
         }
         List<Float> embedding;
         try {
             embedding = embeddings.embed(text);
         } catch (RuntimeException unavailable) {
-            // 임베딩이 죽었다고 메시지를 버리지 않는다. 벡터 없이 들어온 메시지는 워커가 통과로 읽는다.
+            // 임베딩이 죽었다고 메시지를 버리지 않는다. 뜨지 못한 것은 통과로 읽는다.
             log.warn("relevance screening skipped, embedding unavailable: {}", unavailable.toString());
-            return InboundScreening.undecidable();
+            return RelevanceVerdict.undecidable();
         }
-        return new InboundScreening(embedding, embeddings.model(), judge(embedding));
+        return judge(embedding);
     }
 
-    /** 해석 직전. 벡터는 수신 때 떠 둔 것을 그대로 쓴다. */
-    public RelevanceVerdict judge(List<Float> embedding) {
+    private RelevanceVerdict judge(List<Float> embedding) {
         if (embedding == null || embedding.isEmpty()) {
             return RelevanceVerdict.undecidable();
         }
@@ -80,7 +84,7 @@ public class ScreenMessageRelevance {
         }
 
         float score = maxSimilarity(embedding, schedule) - maxSimilarity(embedding, chitchat);
-        return new RelevanceVerdict(score >= keepThreshold, score >= interpretThreshold, score);
+        return new RelevanceVerdict(score >= interpretThreshold, score);
     }
 
     private Map<RelevanceAnchorKind, List<RelevanceAnchor>> usable() {

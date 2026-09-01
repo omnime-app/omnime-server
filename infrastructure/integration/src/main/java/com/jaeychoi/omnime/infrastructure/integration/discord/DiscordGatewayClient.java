@@ -419,7 +419,7 @@ final class DiscordGatewayClient implements SmartLifecycle {
             RawInboundEvent event = new RawInboundEvent(
                     DiscordInboundEventGateway.PROVIDER_KEY, frame.getBytes(StandardCharsets.UTF_8), origin.headers());
             InboundEventOutcome outcome = receiveIntegrationMessage.receive(event);
-            log.info("discord events in: stored={} ignored={}", outcome.stored(), outcome.ignored());
+            log.info("discord events in: queued={} ignored={}", outcome.queued(), outcome.ignored());
         } catch (RuntimeException e) {
             // 한 메시지의 실패가 연결을 끊으면 그 뒤에 오는 메시지까지 함께 잃는다. Gateway에는 재전송이
             // 없으므로 이 메시지는 여기서 끝이고, 그 사실만 남긴다.

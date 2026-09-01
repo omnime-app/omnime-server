@@ -28,8 +28,8 @@ import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotFou
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 
 /**
- * 수신 경로의 공통 보장을 고정한다 — 서명이 서지 않으면 아무것도 저장하지 않는다, 사용자가 고르지
- * 않은 방은 버린다, 같은 메시지는 두 번 들어가지 않는다. 셋 다 제공자 어댑터가 아니라 여기서 서야
+ * 수신 경로의 공통 보장을 고정한다 — 서명이 서지 않으면 아무것도 나가지 않는다, 사용자가 고르지
+ * 않은 방은 버린다, 판정도 저장도 여기서 하지 않는다. 셋 다 제공자 어댑터가 아니라 여기서 서야
  * 제공자를 늘려도 같은 보장이 유지된다.
  */
 class ReceiveIntegrationMessageTest {
@@ -41,50 +41,44 @@ class ReceiveIntegrationMessageTest {
 
     private final IntegrationFixture.InMemoryConnections connections = new IntegrationFixture.InMemoryConnections();
     private final IntegrationFixture.InMemoryRooms rooms = new IntegrationFixture.InMemoryRooms();
-    private final IntegrationFixture.InMemoryReceivedMessages receivedMessages =
-            new IntegrationFixture.InMemoryReceivedMessages();
     private final IntegrationFixture.StubOAuth oauth = new IntegrationFixture.StubOAuth();
     private final StubInboundEvents provider = new StubInboundEvents();
 
     private final RefreshIntegrationConnection refresh = new RefreshIntegrationConnection(
             connections, oauth, Duration.ofMinutes(5), Clock.fixed(NOW, ZoneOffset.UTC));
 
-    private final StubRelevance relevance = new StubRelevance();
     private final StubScreeningQueue screening = new StubScreeningQueue();
 
     private final ReceiveIntegrationMessage receive = new ReceiveIntegrationMessage(
-            List.of(provider),
-            connections,
-            rooms,
-            receivedMessages,
-            refresh,
-            relevance,
-            screening,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            List.of(provider), connections, rooms, refresh, screening, Clock.fixed(NOW, ZoneOffset.UTC));
 
+    /**
+     * 수신 경로가 하는 일의 전부다. 판정도 저장도 하지 않고, 워커가 판정과 저장에 필요한 것을 전부
+     * 실어 보낸다 — 아직 우리 쪽 id가 없으므로 id 하나만 실을 수 없다.
+     */
     @Test
-    void storesAMessageFromARoomTheUserChose() {
+    void queuesAMessageFromARoomTheUserChoseWithoutStoringIt() {
         UUID connectionId = connectWithRooms("room-1");
         provider.refs = List.of(ref("room-1", "message-1"));
         provider.text = "내일 3시에 회의";
 
         InboundEventOutcome outcome = receive.receive(event());
 
-        assertThat(outcome.stored()).isEqualTo(1);
-        assertThat(receivedMessages.saved)
+        assertThat(outcome.queued()).isEqualTo(1);
+        assertThat(screening.submitted)
                 .extracting(
-                        ReceivedMessage::connectionId,
-                        ReceivedMessage::externalRoomId,
-                        ReceivedMessage::externalMessageId,
-                        ReceivedMessage::body,
-                        ReceivedMessage::occurredAt,
-                        ReceivedMessage::receivedAt)
+                        ScreeningCandidate::connectionId,
+                        ScreeningCandidate::externalRoomId,
+                        ScreeningCandidate::externalMessageId,
+                        ScreeningCandidate::text,
+                        ScreeningCandidate::occurredAt,
+                        ScreeningCandidate::receivedAt)
                 .containsExactly(tuple(connectionId, "room-1", "message-1", "내일 3시에 회의", SENT_AT, NOW));
     }
 
     /**
      * 설치 단위로 구독하는 제공자는 사용자가 고르지 않은 대화의 메시지도 보내 온다. 이 필터가 없으면
-     * 동의한 적 없는 대화가 우리 저장소에 남는다.
+     * 동의한 적 없는 대화가 우리 쪽으로 들어온다.
      */
     @Test
     void dropsAMessageFromARoomTheUserDidNotChoose() {
@@ -93,27 +87,30 @@ class ReceiveIntegrationMessageTest {
 
         InboundEventOutcome outcome = receive.receive(event());
 
-        assertThat(receivedMessages.saved).isEmpty();
+        assertThat(screening.submitted).isEmpty();
         assertThat(outcome.ignored()).isEqualTo(1);
         assertThat(provider.materialized).as("고르지 않은 방이면 본문을 부르지도 않는다").isEmpty();
     }
 
-    /** 제공자는 응답이 늦으면 같은 이벤트를 다시 보낸다. 재전송이 메시지를 두 개로 만들면 안 된다. */
+    /**
+     * 재전송은 여전히 막히지만 걸리는 자리가 옮겨갔다. 여기서는 두 번 다 실리고, 통과한 쪽의 두 번째를
+     * 저장의 유니크 제약이 튕긴다 — 걸린 메시지는 두 번 와도 두 번 다 버려지므로 막을 것이 없다.
+     */
     @Test
-    void storesTheSameMessageOnlyOnceWhenTheProviderRetries() {
+    void queuesTheSameMessageAgainWhenTheProviderRetries() {
         connectWithRooms("room-1");
         provider.refs = List.of(ref("room-1", "message-1"));
 
         receive.receive(event());
         InboundEventOutcome retry = receive.receive(event());
 
-        assertThat(receivedMessages.saved).hasSize(1);
-        assertThat(retry.stored()).isZero();
+        assertThat(screening.submitted).hasSize(2);
+        assertThat(retry.queued()).isEqualTo(1);
     }
 
     /** 서명이 서지 않으면 파싱조차 하지 않는다. 이 경로에는 로그인 토큰이 없어 신원이 여기서만 선다. */
     @Test
-    void storesNothingWhenTheSignatureDoesNotVerify() {
+    void queuesNothingWhenTheSignatureDoesNotVerify() {
         connectWithRooms("room-1");
         provider.refs = List.of(ref("room-1", "message-1"));
         provider.verificationFailure =
@@ -121,7 +118,7 @@ class ReceiveIntegrationMessageTest {
 
         assertThatThrownBy(() -> receive.receive(event())).isInstanceOf(InboundEventVerificationFailedException.class);
 
-        assertThat(receivedMessages.saved).isEmpty();
+        assertThat(screening.submitted).isEmpty();
         assertThat(provider.parsed).isEmpty();
     }
 
@@ -135,7 +132,7 @@ class ReceiveIntegrationMessageTest {
     }
 
     @Test
-    void answersTheProviderHandshakeWithoutStoringAnything() {
+    void answersTheProviderHandshakeWithoutQueuingAnything() {
         connectWithRooms("room-1");
         provider.challenge = "3eZbrw1a";
         provider.refs = List.of(ref("room-1", "message-1"));
@@ -143,7 +140,7 @@ class ReceiveIntegrationMessageTest {
         InboundEventOutcome outcome = receive.receive(event());
 
         assertThat(outcome.handshakeChallenge()).contains("3eZbrw1a");
-        assertThat(receivedMessages.saved).isEmpty();
+        assertThat(screening.submitted).isEmpty();
     }
 
     /** 연동을 끊은 뒤에도 제공자가 한동안 보내 온다. 주인이 없는 이벤트는 조용히 버린다. */
@@ -153,13 +150,13 @@ class ReceiveIntegrationMessageTest {
 
         InboundEventOutcome outcome = receive.receive(event());
 
-        assertThat(receivedMessages.saved).isEmpty();
+        assertThat(screening.submitted).isEmpty();
         assertThat(outcome.ignored()).isEqualTo(1);
     }
 
     /** 같은 외부 계정을 두 사용자가 각각 연동할 수 있다. 하나만 고르면 나머지는 조용히 비어 있게 된다. */
     @Test
-    void storesTheMessageForEveryUserWhoConnectedThatAccount() {
+    void queuesTheMessageForEveryUserWhoConnectedThatAccount() {
         connectWithRooms("room-1");
         UUID otherUsersConnection = connections
                 .save(IntegrationConnection.connect(
@@ -170,7 +167,7 @@ class ReceiveIntegrationMessageTest {
 
         receive.receive(event());
 
-        assertThat(receivedMessages.saved).hasSize(2);
+        assertThat(screening.submitted).hasSize(2);
     }
 
     /** 토큰이 죽은 연동은 본문을 가져올 방법이 없다. 요청을 실패시켜 제공자에게 재전송을 시키지 않는다. */
@@ -182,7 +179,7 @@ class ReceiveIntegrationMessageTest {
 
         InboundEventOutcome outcome = receive.receive(event());
 
-        assertThat(receivedMessages.saved).isEmpty();
+        assertThat(screening.submitted).isEmpty();
         assertThat(outcome.ignored()).isEqualTo(1);
     }
 
@@ -199,7 +196,7 @@ class ReceiveIntegrationMessageTest {
 
         InboundEventOutcome outcome = receive.receive(event());
 
-        assertThat(receivedMessages.saved).isEmpty();
+        assertThat(screening.submitted).isEmpty();
         assertThat(outcome.ignored()).isEqualTo(1);
     }
 
@@ -209,97 +206,12 @@ class ReceiveIntegrationMessageTest {
                 .isInstanceOf(IntegrationProviderNotFoundException.class);
     }
 
-    /** 저장까지가 끝이 아니다. 여기서 넘기지 않으면 메신저 메시지는 영원히 선별되지 않는다. */
-    @Test
-    void queuesAStoredMessageForScreening() {
-        connectWithRooms("room-1");
-        provider.refs = List.of(ref("room-1", "message-1"));
-        provider.text = "내일 3시에 회의";
-
-        receive.receive(event());
-
-        assertThat(screening.submitted)
-                .as("워커가 꺼낼 수 있으려면 저장된 그 행의 id여야 한다")
-                .containsExactly(receivedMessages.saved.getFirst().id());
-    }
-
-    /** 벡터는 수신 시점에 뜨고 메시지와 함께 남아야, 워커가 일을 받았을 때 필요한 것이 이미 DB에 있다. */
-    @Test
-    void storesTheEmbeddingTheRelevanceGatewayReturned() {
-        connectWithRooms("room-1");
-        provider.refs = List.of(ref("room-1", "message-1"));
-        relevance.verdict = new InboundMessageScreening(List.of(0.1f, 0.2f), "text-embedding-3-small", true);
-
-        receive.receive(event());
-
-        assertThat(receivedMessages.saved)
-                .extracting(
-                        ReceivedMessage::embedding,
-                        ReceivedMessage::embeddingModel,
-                        ReceivedMessage::screeningStatus,
-                        ReceivedMessage::relevanceScore)
-                .containsExactly(
-                        tuple(List.of(0.1f, 0.2f), "text-embedding-3-small", MessageScreeningStatus.PENDING, null));
-    }
-
     /**
-     * 관문이 저장 <b>앞</b>에 선다. 남기지 않기로 한 것을 일단 남긴 뒤 지우면 그 순간 이미 디스크에 쓴
-     * 것이다. 센 자리도 {@code ignored}가 아니라 {@code discarded}여야 관문이 너무 세게 잡고 있는 것을
-     * 알아챌 수 있다.
-     */
-    @Test
-    void storesNothingWhenTheRelevanceGatewaySaysItIsNotWorthKeeping() {
-        connectWithRooms("room-1");
-        provider.refs = List.of(ref("room-1", "message-1"));
-        relevance.verdict = new InboundMessageScreening(List.of(0.1f), "text-embedding-3-small", false);
-
-        InboundEventOutcome outcome = receive.receive(event());
-
-        assertThat(receivedMessages.saved).isEmpty();
-        assertThat(screening.submitted).isEmpty();
-        assertThat(outcome.discarded()).isEqualTo(1);
-        assertThat(outcome.stored()).isZero();
-    }
-
-    /** 판정기가 흔들렸다고 사용자의 메시지를 버리지 않는다. 판정하지 못한 것은 남는다. */
-    @Test
-    void keepsAMessageTheRelevanceGatewayCouldNotJudge() {
-        connectWithRooms("room-1");
-        provider.refs = List.of(ref("room-1", "message-1"));
-        relevance.verdict = InboundMessageScreening.undecidable();
-
-        InboundEventOutcome outcome = receive.receive(event());
-
-        assertThat(outcome.stored()).isEqualTo(1);
-        assertThat(screening.submitted).hasSize(1);
-    }
-
-    /** 재전송으로 저장이 건너뛰어졌으면 선별도 건너뛴다. 같은 메시지를 두 번 판정하지 않는다. */
-    @Test
-    void doesNotQueueTheSameMessageTwiceWhenTheProviderRetries() {
-        connectWithRooms("room-1");
-        provider.refs = List.of(ref("room-1", "message-1"));
-
-        receive.receive(event());
-        receive.receive(event());
-
-        assertThat(screening.submitted).hasSize(1);
-    }
-
-    @Test
-    void doesNotQueueAMessageFromARoomTheUserDidNotChoose() {
-        connectWithRooms("room-1");
-        provider.refs = List.of(ref("room-2", "message-1"));
-
-        receive.receive(event());
-
-        assertThat(screening.submitted).isEmpty();
-    }
-
-    /**
-     * 대기열이 답하지 않아도 요청을 실패시키지 않는다. 전달 실패가 쌓이면 Webex는 웹훅을 아예 꺼
-     * 버리고, 그러면 사용자가 고른 모든 방이 함께 조용해진다 — 메시지 하나가 늦게 선별되는 것보다
-     * 나쁘다. 메시지는 이미 {@code PENDING}으로 저장돼 있어 스윕이 되찾는다.
+     * 대기열이 답하지 않으면 <b>그 메시지는 사라진다.</b> 저장이 관문 뒤로 옮겨 가면서 되찾을 곳이
+     * 없어졌다.
+     *
+     * <p>그래도 요청을 실패시키지 않는다. 전달 실패가 쌓이면 Webex는 웹훅을 아예 꺼 버리고, 그러면
+     * 사용자가 고른 모든 방이 함께 조용해진다 — 한 건을 잃는 것보다 나쁘다.
      */
     @Test
     void keepsTheWebhookHealthyWhenTheScreeningQueueIsDown() {
@@ -309,8 +221,8 @@ class ReceiveIntegrationMessageTest {
 
         InboundEventOutcome outcome = receive.receive(event());
 
-        assertThat(outcome.stored()).isEqualTo(1);
-        assertThat(receivedMessages.saved).hasSize(1);
+        assertThat(outcome.queued()).isZero();
+        assertThat(outcome.ignored()).isEqualTo(1);
     }
 
     private UUID connectWithRooms(String... externalRoomIds) {
@@ -378,31 +290,18 @@ class ReceiveIntegrationMessageTest {
         }
     }
 
-    /** 기본은 통과다. 관문을 보는 테스트만 {@code verdict}를 바꿔 걸러지는 상황을 만든다. */
-    private static final class StubRelevance implements MessageRelevanceGateway {
-
-        private final List<String> screened = new ArrayList<>();
-        private InboundMessageScreening verdict = InboundMessageScreening.undecidable();
-
-        @Override
-        public InboundMessageScreening screen(String text) {
-            screened.add(text);
-            return verdict;
-        }
-    }
-
-    /** 실린 id를 기억하는 대기열. 실패를 흉내낼 수 있어야 웹훅이 살아남는지 확인할 수 있다. */
+    /** 실린 것을 기억하는 대기열. 실패를 흉내낼 수 있어야 웹훅이 살아남는지 확인할 수 있다. */
     private static final class StubScreeningQueue implements MessageScreeningGateway {
 
-        private final List<UUID> submitted = new ArrayList<>();
+        private final List<ScreeningCandidate> submitted = new ArrayList<>();
         private RuntimeException failure;
 
         @Override
-        public void submit(UUID receivedMessageId) {
+        public void submit(ScreeningCandidate candidate) {
             if (failure != null) {
                 throw failure;
             }
-            submitted.add(receivedMessageId);
+            submitted.add(candidate);
         }
     }
 }
