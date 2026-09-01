@@ -24,6 +24,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
@@ -75,13 +76,16 @@ class ScheduleProposalPersistenceTest {
     @Autowired
     private InterpretationTargetCandidateJpaRepository targetCandidateJpaRepository;
 
+    @Autowired
+    private InterpretationTargetJpaRepository targetJpaRepository;
+
     private TransactionTemplate transactions;
     private UUID userId;
 
     @BeforeEach
     void setUp() {
         proposals = new JpaScheduleProposalRepository(
-                proposalJpaRepository, sourceAssetJpaRepository, targetCandidateJpaRepository);
+                proposalJpaRepository, sourceAssetJpaRepository, targetCandidateJpaRepository, targetJpaRepository);
         transactions = new TransactionTemplate(transactionManager);
         userId = insertUser();
     }
@@ -244,6 +248,114 @@ class ScheduleProposalPersistenceTest {
 
         assertThat(sourceAssetJpaRepository.findByInterpretationIdOrderByPosition(saved.id()))
                 .isEmpty();
+    }
+
+    /**
+     * 변경·취소가 여러 일정을 가리킬 수 있다. 컬럼 하나였을 때는 담을 자리가 없어 첫 대상만 남았고,
+     * 그러면 "이번 주 회의 전부 4시로"가 한 건만 옮긴다.
+     */
+    @Test
+    void roundTripsEveryTargetInTheOrderTheUserPickedThem() {
+        UUID first = insertSchedule("월요일 회의");
+        UUID second = insertSchedule("수요일 회의");
+        UUID third = insertSchedule("금요일 회의");
+
+        ScheduleProposal saved = proposals.save(targeting(List.of(third, first, second)));
+
+        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().targetScheduleIds())
+                .containsExactly(third, first, second);
+        assertThat(proposals.findByUserIdAndStatus(userId, ProposalStatus.PENDING))
+                .singleElement()
+                .satisfies(found -> assertThat(found.targetScheduleIds()).containsExactly(third, first, second));
+    }
+
+    /** 생성 제안에는 가리킬 것이 없다. 빈 목록이지 null이 아니다. */
+    @Test
+    void aCreateProposalHasNoTargets() {
+        ScheduleProposal saved = proposals.save(pending(InterpretationTrace.unknown()));
+
+        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().targetScheduleIds())
+                .isEmpty();
+    }
+
+    /**
+     * 사용자가 대상을 고르면 남은 후보는 뜻이 없다. 링크가 남아 있으면 인박스가 이미 정해진 제안에도
+     * "고르세요"를 띄운다.
+     */
+    @Test
+    void dropsTheCandidatesOnceTheUserHasPickedTheTargets() {
+        UUID first = insertSchedule("월요일 회의");
+        UUID second = insertSchedule("수요일 회의");
+        ScheduleProposal offered = proposals.save(offering(List.of(first, second)));
+
+        ScheduleProposal chosen = proposals.save(offered.targeting(List.of(first, second)));
+
+        assertThat(proposals.findByIdAndUserId(chosen.id(), userId).orElseThrow())
+                .satisfies(found -> {
+                    assertThat(found.targetScheduleIds()).containsExactly(first, second);
+                    assertThat(found.targetCandidateIds()).isEmpty();
+                });
+    }
+
+    /**
+     * 대상 일정이 지워지면 링크도 함께 사라진다(ON DELETE CASCADE). 제안 자체는 남아야 한다 — 세 건 중
+     * 한 건이 없어졌다고 인박스의 항목이 통째로 증발하면 안 된다.
+     */
+    @Test
+    void dropsTheTargetLinkButKeepsTheProposalWhenTheScheduleIsDeleted() {
+        UUID first = insertSchedule("월요일 회의");
+        UUID second = insertSchedule("수요일 회의");
+        ScheduleProposal saved = proposals.save(targeting(List.of(first, second)));
+
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery("DELETE FROM schedules WHERE id = :id")
+                .setParameter("id", first)
+                .executeUpdate());
+
+        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().targetScheduleIds())
+                .containsExactly(second);
+    }
+
+    private ScheduleProposal targeting(List<UUID> targetScheduleIds) {
+        return mutation(targetScheduleIds, List.of());
+    }
+
+    private ScheduleProposal offering(List<UUID> candidateIds) {
+        return mutation(List.of(), candidateIds);
+    }
+
+    private ScheduleProposal mutation(List<UUID> targetScheduleIds, List<UUID> candidateIds) {
+        ScheduleDraft draft = new ScheduleDraft("회의", START_AT, null, false, null, null, null, null, null);
+        return ScheduleProposal.pending(
+                userId,
+                null,
+                ProposalType.UPDATE,
+                targetScheduleIds,
+                candidateIds,
+                targetScheduleIds.isEmpty() ? ProposalReviewReason.TARGET_AMBIGUOUS : null,
+                0.9,
+                false,
+                "회의 전부 4시로 미뤄졌어요",
+                List.of(),
+                draft,
+                InterpretationTrace.unknown());
+    }
+
+    private UUID insertSchedule(String title) {
+        UUID id = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery(
+                        """
+                        INSERT INTO schedules (
+                            id, user_id, title, start_at, end_at, all_day, timezone, status, source)
+                        VALUES (:id, :userId, :title, :startAt, :endAt, FALSE, 'Asia/Seoul', 'ACTIVE', 'AI')""")
+                .setParameter("id", id)
+                .setParameter("userId", userId)
+                .setParameter("title", title)
+                .setParameter("startAt", START_AT)
+                .setParameter("endAt", START_AT.plusHours(1))
+                .executeUpdate());
+        return id;
     }
 
     private ScheduleProposal fromImages(List<UUID> assetIds) {

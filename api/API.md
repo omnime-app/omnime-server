@@ -934,6 +934,9 @@ AI 요청 기록 조회
       "..."
     ],
     "targetScheduleId": "string(uuid)",
+    "targetScheduleIds": [
+      "string(uuid)"
+    ],
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL"
   }
@@ -969,6 +972,9 @@ AI 요청 기록 조회
       "..."
     ],
     "targetScheduleId": "string(uuid)",
+    "targetScheduleIds": [
+      "string(uuid)"
+    ],
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL"
   }
@@ -1387,6 +1393,9 @@ AI 요청 기록 조회
       "..."
     ],
     "targetScheduleId": "string(uuid)",
+    "targetScheduleIds": [
+      "string(uuid)"
+    ],
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL"
   }
@@ -1407,116 +1416,119 @@ AI 요청 기록 조회
   "reminderMinutesBefore": [
     "integer(int32)"
   ],
-  "targetScheduleId": "string(uuid)"
+  "targetScheduleId": "string(uuid)",
+  "targetScheduleIds": [
+    "string(uuid)"
+  ]
 }
 ```
 
 응답 200:
 ```json
 {
-  "allDay": "boolean",
-  "categoryId": "string(uuid)",
-  "color": "string",
-  "description": "string",
-  "endAt": "string(date-time)",
-  "id": "string(uuid)",
-  "interpretationId": "string(uuid)",
-  "location": "string",
-  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
-  "recurrenceEndAt": "string(date-time)",
-  "reminderMinutesBeforeList": [
-    "integer(int32)"
-  ],
-  "source": "string",
-  "sourceAssets": [
+  "failures": [
     {
-      "id": "...",
-      "mimeType": "...",
-      "sizeBytes": "...",
-      "status": "...",
-      "type": "..."
+      "reason": "...",
+      "scheduleId": "..."
     }
   ],
-  "sourceChannelName": "string",
-  "sourceExternalMessageId": "string",
-  "sourceMessage": "string",
-  "sourcePlatform": "string",
-  "startAt": "string(date-time)",
-  "status": "string",
-  "timezone": "string",
-  "title": "string"
+  "schedules": [
+    {
+      "allDay": "...",
+      "categoryId": "...",
+      "color": "...",
+      "description": "...",
+      "endAt": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "location": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "reminderMinutesBeforeList": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ]
 }
 ```
 응답 404:
 ```json
 {
-  "allDay": "boolean",
-  "categoryId": "string(uuid)",
-  "color": "string",
-  "description": "string",
-  "endAt": "string(date-time)",
-  "id": "string(uuid)",
-  "interpretationId": "string(uuid)",
-  "location": "string",
-  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
-  "recurrenceEndAt": "string(date-time)",
-  "reminderMinutesBeforeList": [
-    "integer(int32)"
-  ],
-  "source": "string",
-  "sourceAssets": [
+  "failures": [
     {
-      "id": "...",
-      "mimeType": "...",
-      "sizeBytes": "...",
-      "status": "...",
-      "type": "..."
+      "reason": "...",
+      "scheduleId": "..."
     }
   ],
-  "sourceChannelName": "string",
-  "sourceExternalMessageId": "string",
-  "sourceMessage": "string",
-  "sourcePlatform": "string",
-  "startAt": "string(date-time)",
-  "status": "string",
-  "timezone": "string",
-  "title": "string"
+  "schedules": [
+    {
+      "allDay": "...",
+      "categoryId": "...",
+      "color": "...",
+      "description": "...",
+      "endAt": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "location": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "reminderMinutesBeforeList": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ]
 }
 ```
 응답 409:
 ```json
 {
-  "allDay": "boolean",
-  "categoryId": "string(uuid)",
-  "color": "string",
-  "description": "string",
-  "endAt": "string(date-time)",
-  "id": "string(uuid)",
-  "interpretationId": "string(uuid)",
-  "location": "string",
-  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
-  "recurrenceEndAt": "string(date-time)",
-  "reminderMinutesBeforeList": [
-    "integer(int32)"
-  ],
-  "source": "string",
-  "sourceAssets": [
+  "failures": [
     {
-      "id": "...",
-      "mimeType": "...",
-      "sizeBytes": "...",
-      "status": "...",
-      "type": "..."
+      "reason": "...",
+      "scheduleId": "..."
     }
   ],
-  "sourceChannelName": "string",
-  "sourceExternalMessageId": "string",
-  "sourceMessage": "string",
-  "sourcePlatform": "string",
-  "startAt": "string(date-time)",
-  "status": "string",
-  "timezone": "string",
-  "title": "string"
+  "schedules": [
+    {
+      "allDay": "...",
+      "categoryId": "...",
+      "color": "...",
+      "description": "...",
+      "endAt": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "location": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "reminderMinutesBeforeList": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ]
 }
 ```
 

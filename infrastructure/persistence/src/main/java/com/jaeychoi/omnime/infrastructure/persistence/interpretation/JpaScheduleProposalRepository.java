@@ -22,6 +22,7 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
     private final ScheduleProposalJpaRepository proposals;
     private final InterpretationAssetJpaRepository sourceAssets;
     private final InterpretationTargetCandidateJpaRepository targetCandidates;
+    private final InterpretationTargetJpaRepository targets;
 
     /**
      * 링크는 제안이 만들어질 때 한 번 정해지고 그 뒤로 바뀌지 않는다(수락·거절은 상태만 뒤집는다).
@@ -35,22 +36,30 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         if (!assetIds.isEmpty()) {
             sourceAssets.saveAll(linkEntities(proposal.id(), assetIds));
         }
+        // 대상은 **통째로 갈린다.** 사용자가 고른 목록이 곧 대상이라 어느 줄이 사라졌는지 따지는 것보다
+        // 지우고 새로 넣는 편이 짧고, 순서(position)도 저절로 맞는다. 대상이 없는 저장은 지울 것도
+        // 없으므로 왕복을 만들지 않는다.
+        List<UUID> targetIds = proposal.targetScheduleIds();
+        if (!targetIds.isEmpty()) {
+            targets.deleteByInterpretationId(proposal.id());
+            targets.saveAll(targetLinks(proposal.id(), targetIds));
+        }
         // 후보는 자산과 달리 <b>사라질 수 있다</b> — 사용자가 대상을 고르는 순간 남은 후보는 뜻이 없다.
         // 고르지 않은 제안까지 매번 삭제를 내지 않도록, 대상이 정해진 저장에서만 지운다.
         List<UUID> candidateIds = proposal.targetCandidateIds();
         if (!candidateIds.isEmpty()) {
             targetCandidates.saveAll(candidateLinks(proposal.id(), candidateIds));
-        } else if (proposal.targetScheduleId() != null) {
+        } else if (!targetIds.isEmpty()) {
             targetCandidates.deleteByInterpretationId(proposal.id());
         }
-        return saved.toDomain(assetIds, candidateIds);
+        return saved.toDomain(assetIds, targetIds, candidateIds);
     }
 
     @Override
     public Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId) {
         return proposals
                 .findByIdAndUserId(id, userId)
-                .map(entity -> entity.toDomain(assetIdsOf(id), candidateIdsOf(id)));
+                .map(entity -> entity.toDomain(assetIdsOf(id), targetIdsOf(id), candidateIdsOf(id)));
     }
 
     @Override
@@ -58,10 +67,12 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         List<ScheduleProposalEntity> found = proposals.findByUserIdAndStatusOrderByCreatedAtDesc(userId, status.name());
         List<UUID> ids = found.stream().map(ScheduleProposalEntity::id).toList();
         Map<UUID, List<UUID>> assetIds = assetIdsOf(ids);
+        Map<UUID, List<UUID>> targetIds = targetIdsOf(ids);
         Map<UUID, List<UUID>> candidateIds = candidateIdsOf(ids);
         return found.stream()
                 .map(entity -> entity.toDomain(
                         assetIds.getOrDefault(entity.id(), List.of()),
+                        targetIds.getOrDefault(entity.id(), List.of()),
                         candidateIds.getOrDefault(entity.id(), List.of())))
                 .toList();
     }
@@ -91,10 +102,12 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         }
         List<UUID> memberIds = List.copyOf(unique.keySet());
         Map<UUID, List<UUID>> assetIds = assetIdsOf(memberIds);
+        Map<UUID, List<UUID>> targetIds = targetIdsOf(memberIds);
         Map<UUID, List<UUID>> candidateIds = candidateIdsOf(memberIds);
         return unique.values().stream()
                 .map(entity -> entity.toDomain(
                         assetIds.getOrDefault(entity.id(), List.of()),
+                        targetIds.getOrDefault(entity.id(), List.of()),
                         candidateIds.getOrDefault(entity.id(), List.of())))
                 .toList();
     }
@@ -142,6 +155,22 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
                         Collectors.mapping(InterpretationAssetEntity::assetId, Collectors.toList())));
     }
 
+    private List<UUID> targetIdsOf(UUID interpretationId) {
+        return targets.findByInterpretationIdOrderByPosition(interpretationId).stream()
+                .map(InterpretationTargetEntity::scheduleId)
+                .toList();
+    }
+
+    private Map<UUID, List<UUID>> targetIdsOf(List<UUID> interpretationIds) {
+        if (interpretationIds.isEmpty()) {
+            return Map.of();
+        }
+        return targets.findByInterpretationIdInOrderByPosition(interpretationIds).stream()
+                .collect(Collectors.groupingBy(
+                        InterpretationTargetEntity::interpretationId,
+                        Collectors.mapping(InterpretationTargetEntity::scheduleId, Collectors.toList())));
+    }
+
     private List<UUID> candidateIdsOf(UUID interpretationId) {
         return targetCandidates.findByInterpretationIdOrderByPosition(interpretationId).stream()
                 .map(InterpretationTargetCandidateEntity::scheduleId)
@@ -163,6 +192,13 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         return IntStream.range(0, scheduleIds.size())
                 .mapToObj(position -> new InterpretationTargetCandidateEntity(
                         interpretationId, scheduleIds.get(position), (short) position))
+                .toList();
+    }
+
+    private static List<InterpretationTargetEntity> targetLinks(UUID interpretationId, List<UUID> scheduleIds) {
+        return IntStream.range(0, scheduleIds.size())
+                .mapToObj(position ->
+                        new InterpretationTargetEntity(interpretationId, scheduleIds.get(position), (short) position))
                 .toList();
     }
 

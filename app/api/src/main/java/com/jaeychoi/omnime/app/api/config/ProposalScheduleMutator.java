@@ -7,6 +7,8 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleTargetGoneException;
+import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
@@ -18,6 +20,12 @@ import lombok.RequiredArgsConstructor;
 /**
  * 수락된 변경·취소를 확정 일정에 반영한다. {@link ProposalScheduleCreator}와 짝이고, 두 도메인을 함께
  * 아는 곳이 {@code app:api}뿐이라 매핑을 여기에 둔다.
+ *
+ * <p>대상 하나에 대한 반영이다. 한 제안이 여러 일정을 가리킬 수 있어 부르는 쪽이 대상마다 한 번씩 부른다.
+ *
+ * <p>없는 일정은 {@link ScheduleTargetGoneException}으로 바꿔 올린다. 일정 도메인의 예외를 그대로
+ * 올리면 {@code domain:interpretation}이 그것을 알아볼 수 없어, 대상이 여럿일 때 "이 하나만 건너뛴다"를
+ * 판단할 수 없다.
  */
 @RequiredArgsConstructor
 final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
@@ -35,24 +43,30 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      * 쓰게 하므로, 그것을 새 제목으로 적으면 "주간 팀 회의"가 모델이 줄여 부른 "회의"로 덮인다.
      */
     @Override
-    public UUID update(ScheduleProposal proposal) {
-        UUID targetId = proposal.targetScheduleId();
-        Schedule current = getSchedule.byIdForUser(proposal.userId(), targetId);
-        ScheduleDraft draft = proposal.proposedSchedule();
-        OffsetDateTime endAt = draft.endAt() != null ? draft.endAt() : keepingLength(current, draft.startAt());
+    public UUID update(ScheduleProposal proposal, UUID targetId) {
+        try {
+            Schedule current = getSchedule.byIdForUser(proposal.userId(), targetId);
+            ScheduleDraft draft = proposal.proposedSchedule();
+            OffsetDateTime endAt = draft.endAt() != null ? draft.endAt() : keepingLength(current, draft.startAt());
 
-        ScheduleUpdate update =
-                new ScheduleUpdate(null, null, draft.startAt(), endAt, null, null, draft.location(), null, null);
-        return updateSchedule.update(proposal.userId(), targetId, update).id();
+            ScheduleUpdate update =
+                    new ScheduleUpdate(null, null, draft.startAt(), endAt, null, null, draft.location(), null, null);
+            return updateSchedule.update(proposal.userId(), targetId, update).id();
+        } catch (ScheduleNotFoundException e) {
+            throw new ScheduleTargetGoneException(targetId, e);
+        }
     }
 
     @Override
-    public UUID cancel(ScheduleProposal proposal) {
-        UUID targetId = proposal.targetScheduleId();
-        // 존재와 소유를 먼저 확인한다. 없는 일정을 지우려 하면 조용히 성공하는 대신 여기서 걸린다.
-        getSchedule.byIdForUser(proposal.userId(), targetId);
-        deleteSchedule.delete(proposal.userId(), targetId);
-        return targetId;
+    public UUID cancel(ScheduleProposal proposal, UUID targetId) {
+        try {
+            // 존재와 소유를 먼저 확인한다. 없는 일정을 지우려 하면 조용히 성공하는 대신 여기서 걸린다.
+            getSchedule.byIdForUser(proposal.userId(), targetId);
+            deleteSchedule.delete(proposal.userId(), targetId);
+            return targetId;
+        } catch (ScheduleNotFoundException e) {
+            throw new ScheduleTargetGoneException(targetId, e);
+        }
     }
 
     /**
