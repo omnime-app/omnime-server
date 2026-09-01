@@ -19,8 +19,11 @@ import org.junit.jupiter.api.Test;
  * 벡터는 2차원으로 세운다. 코사인은 차원 수를 가리지 않고, 두 축을 일정과 잡담에 하나씩 주면 점수가
  * 손으로 계산되는 값이 되어 임계값이 무엇을 가르는지가 테스트에 그대로 드러난다.
  *
- * <p>일정 축 (1,0), 잡담 축 (0,1). 일정 쪽 메시지의 점수는 1 − 0 = 1, 잡담 쪽은 0 − 1 = −1이고,
+ * <p>일정 축 (1,0), 잡담 축 (0,1). 일정 쪽 문장의 점수는 1 − 0 = 1, 잡담 쪽은 0 − 1 = −1이고,
  * 두 축의 한가운데는 0.707 − 0.707 = 0이다.
+ *
+ * <p>모두 {@code screen(text)}로 들어간다. 임베딩을 뜨는 것도 이 유스케이스의 일이 됐으므로, 문장을
+ * 넣어 판정이 나오는 경로가 실제로 쓰이는 유일한 경로다.
  */
 class ScreenMessageRelevanceTest {
 
@@ -28,42 +31,41 @@ class ScreenMessageRelevanceTest {
     private static final List<Float> CHITCHAT_AXIS = List.of(0f, 1f);
     private static final List<Float> BETWEEN = List.of(1f, 1f);
 
-    private static final float KEEP_THRESHOLD = -0.5f;
+    private static final String SCHEDULE_TEXT = "내일 3시에 회의합시다";
+    private static final String CHITCHAT_TEXT = "ㅋㅋㅋㅋ 웃기다";
+    private static final String AMBIGUOUS_TEXT = "오늘 회의 재밌었어요";
+
     private static final float INTERPRET_THRESHOLD = 0.5f;
 
     @Test
-    void keepsAndInterpretsAMessageThatSitsOnTheScheduleSide() {
-        RelevanceVerdict verdict = screener(anchors()).judge(SCHEDULE_AXIS);
+    void interpretsAMessageThatSitsOnTheScheduleSide() {
+        RelevanceVerdict verdict = screener().screen(SCHEDULE_TEXT);
 
         assertThat(verdict.score()).isEqualTo(1f);
-        assertThat(verdict.worthKeeping()).isTrue();
         assertThat(verdict.worthInterpreting()).isTrue();
     }
 
     @Test
-    void keepsNeitherWhenTheMessageSitsOnTheChitchatSide() {
-        RelevanceVerdict verdict = screener(anchors()).judge(CHITCHAT_AXIS);
+    void blocksAMessageThatSitsOnTheChitchatSide() {
+        RelevanceVerdict verdict = screener().screen(CHITCHAT_TEXT);
 
         assertThat(verdict.score()).isEqualTo(-1f);
-        assertThat(verdict.worthKeeping()).isFalse();
         assertThat(verdict.worthInterpreting()).isFalse();
     }
 
-    /** 두 임계값을 나눈 이유가 이 자리다. 애매한 메시지는 남기되 AI로는 보내지 않는다. */
+    /** 관문이 하나가 된 자리다. 양쪽 사이에 걸친 문장은 이제 남지 않고 그대로 막힌다. */
     @Test
-    void keepsButDoesNotInterpretAMessageBetweenTheTwo() {
-        RelevanceVerdict verdict = screener(anchors()).judge(BETWEEN);
+    void blocksAMessageBetweenTheTwo() {
+        RelevanceVerdict verdict = screener().screen(AMBIGUOUS_TEXT);
 
         assertThat(verdict.score()).isEqualTo(0f);
-        assertThat(verdict.worthKeeping()).isTrue();
         assertThat(verdict.worthInterpreting()).isFalse();
     }
 
     @Test
-    void passesWhenTheMessageHasNoVector() {
-        RelevanceVerdict verdict = screener(anchors()).judge(List.of());
+    void passesWhenTheMessageHasNoText() {
+        RelevanceVerdict verdict = screener().screen("  ");
 
-        assertThat(verdict.worthKeeping()).isTrue();
         assertThat(verdict.worthInterpreting()).isTrue();
         assertThat(Float.isNaN(verdict.score())).isTrue();
     }
@@ -73,29 +75,23 @@ class ScreenMessageRelevanceTest {
     void passesWhenOneSideOfTheAnchorsIsMissing() {
         List<RelevanceAnchor> scheduleOnly = List.of(anchor(RelevanceAnchorKind.SCHEDULE, "내일 3시 회의", SCHEDULE_AXIS));
 
-        RelevanceVerdict verdict = screener(scheduleOnly).judge(CHITCHAT_AXIS);
+        RelevanceVerdict verdict =
+                screener(new StubAnchors(scheduleOnly), embeddings()).screen(CHITCHAT_TEXT);
 
-        assertThat(verdict.worthKeeping()).isTrue();
         assertThat(verdict.worthInterpreting()).isTrue();
     }
 
+    /** 판정기가 흔들렸다고 사용자의 일정을 버리지 않는다. 뜨지 못한 벡터는 통과로 읽는다. */
     @Test
     void passesWhenTheEmbeddingProviderIsDown() {
-        StubEmbeddings embeddings = new StubEmbeddings();
+        StubEmbeddings embeddings = embeddings();
         embeddings.failure = new IllegalStateException("provider is down");
 
-        InboundScreening screened = new ScreenMessageRelevance(
-                        new StubAnchors(anchors()),
-                        embeddings,
-                        KEEP_THRESHOLD,
-                        INTERPRET_THRESHOLD,
-                        Duration.ofMinutes(5),
-                        Clock.systemUTC())
-                .screen("내일 3시에 회의합시다");
+        RelevanceVerdict verdict =
+                screener(new StubAnchors(anchors()), embeddings).screen(SCHEDULE_TEXT);
 
-        assertThat(screened.worthKeeping()).isTrue();
-        assertThat(screened.embedding()).isEmpty();
-        assertThat(screened.model()).isNull();
+        assertThat(verdict.worthInterpreting()).isTrue();
+        assertThat(Float.isNaN(verdict.score())).isTrue();
     }
 
     /** 마이그레이션은 외부 호출을 할 수 없어 문장만 넣는다. 벡터를 채우는 것은 이쪽 몫이다. */
@@ -105,11 +101,11 @@ class ScreenMessageRelevanceTest {
                 anchor(RelevanceAnchorKind.SCHEDULE, "내일 3시 회의", List.of()),
                 anchor(RelevanceAnchorKind.CHITCHAT, "ㅋㅋㅋ", List.of()));
         StubAnchors anchors = new StubAnchors(unfilled);
-        StubEmbeddings embeddings = new StubEmbeddings();
+        StubEmbeddings embeddings = embeddings();
         embeddings.byText.put("내일 3시 회의", SCHEDULE_AXIS);
         embeddings.byText.put("ㅋㅋㅋ", CHITCHAT_AXIS);
 
-        RelevanceVerdict verdict = screener(anchors, embeddings).judge(SCHEDULE_AXIS);
+        RelevanceVerdict verdict = screener(anchors, embeddings).screen(SCHEDULE_TEXT);
 
         assertThat(verdict.score()).isEqualTo(1f);
         assertThat(anchors.saved).hasSize(2);
@@ -125,11 +121,11 @@ class ScreenMessageRelevanceTest {
                 new RelevanceAnchor(
                         UUID.randomUUID(), RelevanceAnchorKind.CHITCHAT, "ㅋㅋㅋ", CHITCHAT_AXIS, "old-model"));
         StubAnchors anchors = new StubAnchors(stale);
-        StubEmbeddings embeddings = new StubEmbeddings();
+        StubEmbeddings embeddings = embeddings();
         embeddings.byText.put("내일 3시 회의", SCHEDULE_AXIS);
         embeddings.byText.put("ㅋㅋㅋ", CHITCHAT_AXIS);
 
-        screener(anchors, embeddings).judge(SCHEDULE_AXIS);
+        screener(anchors, embeddings).screen(SCHEDULE_TEXT);
 
         assertThat(anchors.saved).hasSize(2);
     }
@@ -139,15 +135,15 @@ class ScreenMessageRelevanceTest {
     void rereadsAnchorsOnceTheRefreshIntervalHasPassed() {
         StubAnchors anchors = new StubAnchors(anchors());
         MutableClock clock = new MutableClock(Instant.parse("2026-09-01T00:00:00Z"));
-        ScreenMessageRelevance screener = new ScreenMessageRelevance(
-                anchors, new StubEmbeddings(), KEEP_THRESHOLD, INTERPRET_THRESHOLD, Duration.ofMinutes(5), clock);
+        ScreenMessageRelevance screener =
+                new ScreenMessageRelevance(anchors, embeddings(), INTERPRET_THRESHOLD, Duration.ofMinutes(5), clock);
 
-        screener.judge(SCHEDULE_AXIS);
-        screener.judge(SCHEDULE_AXIS);
+        screener.screen(SCHEDULE_TEXT);
+        screener.screen(SCHEDULE_TEXT);
         assertThat(anchors.reads).isEqualTo(1);
 
         clock.now = clock.now.plus(Duration.ofMinutes(6));
-        screener.judge(SCHEDULE_AXIS);
+        screener.screen(SCHEDULE_TEXT);
         assertThat(anchors.reads).isEqualTo(2);
     }
 
@@ -156,23 +152,32 @@ class ScreenMessageRelevanceTest {
     void keepsUsingTheCachedAnchorsWhenTheRepositoryFails() {
         StubAnchors anchors = new StubAnchors(anchors());
         MutableClock clock = new MutableClock(Instant.parse("2026-09-01T00:00:00Z"));
-        ScreenMessageRelevance screener = new ScreenMessageRelevance(
-                anchors, new StubEmbeddings(), KEEP_THRESHOLD, INTERPRET_THRESHOLD, Duration.ofMinutes(5), clock);
-        screener.judge(SCHEDULE_AXIS);
+        ScreenMessageRelevance screener =
+                new ScreenMessageRelevance(anchors, embeddings(), INTERPRET_THRESHOLD, Duration.ofMinutes(5), clock);
+        screener.screen(SCHEDULE_TEXT);
 
         anchors.failure = new IllegalStateException("database is down");
         clock.now = clock.now.plus(Duration.ofMinutes(6));
 
-        assertThat(screener.judge(CHITCHAT_AXIS).worthKeeping()).isFalse();
+        assertThat(screener.screen(CHITCHAT_TEXT).worthInterpreting()).isFalse();
     }
 
-    private static ScreenMessageRelevance screener(List<RelevanceAnchor> anchors) {
-        return screener(new StubAnchors(anchors), new StubEmbeddings());
+    private static ScreenMessageRelevance screener() {
+        return screener(new StubAnchors(anchors()), embeddings());
     }
 
     private static ScreenMessageRelevance screener(StubAnchors anchors, StubEmbeddings embeddings) {
         return new ScreenMessageRelevance(
-                anchors, embeddings, KEEP_THRESHOLD, INTERPRET_THRESHOLD, Duration.ofMinutes(5), Clock.systemUTC());
+                anchors, embeddings, INTERPRET_THRESHOLD, Duration.ofMinutes(5), Clock.systemUTC());
+    }
+
+    /** 시험 문장을 두 축과 그 한가운데에 하나씩 놓는다. 그 밖의 문장은 일정 축으로 떨어진다. */
+    private static StubEmbeddings embeddings() {
+        StubEmbeddings embeddings = new StubEmbeddings();
+        embeddings.byText.put(SCHEDULE_TEXT, SCHEDULE_AXIS);
+        embeddings.byText.put(CHITCHAT_TEXT, CHITCHAT_AXIS);
+        embeddings.byText.put(AMBIGUOUS_TEXT, BETWEEN);
+        return embeddings;
     }
 
     private static List<RelevanceAnchor> anchors() {

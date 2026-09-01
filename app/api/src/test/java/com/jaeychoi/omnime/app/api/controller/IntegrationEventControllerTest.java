@@ -34,11 +34,10 @@ import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFailedException;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessage;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
-import com.jaeychoi.omnime.domain.integration.message.InboundMessageScreening;
+import com.jaeychoi.omnime.domain.integration.message.MessageScreeningGateway;
 import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
 import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
-import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
-import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
+import com.jaeychoi.omnime.domain.integration.message.ScreeningCandidate;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 
@@ -56,18 +55,16 @@ class IntegrationEventControllerTest {
 
     private final FakeConnections connections = new FakeConnections();
     private final FakeRooms rooms = new FakeRooms();
-    private final FakeReceivedMessages receivedMessages = new FakeReceivedMessages();
+    private final RecordingScreeningQueue screening = new RecordingScreeningQueue();
     private final RecordingGateway provider = new RecordingGateway();
 
     private final ReceiveIntegrationMessage receiveIntegrationMessage = new ReceiveIntegrationMessage(
             List.of(provider),
             connections,
             rooms,
-            receivedMessages,
             new RefreshIntegrationConnection(
                     connections, new NeverCalledOAuth(), Duration.ofMinutes(5), Clock.fixed(NOW, ZoneOffset.UTC)),
-            text -> InboundMessageScreening.undecidable(),
-            messageId -> {},
+            screening,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
@@ -119,16 +116,16 @@ class IntegrationEventControllerTest {
     }
 
     @Test
-    void storesAMessageFromARoomTheUserChose() throws Exception {
+    void queuesAMessageFromARoomTheUserChose() throws Exception {
         connectWithRoom("room-1");
         provider.refs = List.of(new InboundMessageRef(ACCOUNT, "room-1", "message-1", NOW));
 
         mockMvc.perform(events().content(BODY)).andExpect(status().isOk());
 
-        assertThat(receivedMessages.saved).extracting(ReceivedMessage::body).containsExactly("내일 3시");
+        assertThat(screening.submitted).extracting(ScreeningCandidate::text).containsExactly("내일 3시");
     }
 
-    /** 설치 단위로 구독하는 제공자는 고르지 않은 대화의 메시지도 보내 온다. 200으로 받되 저장하지 않는다. */
+    /** 설치 단위로 구독하는 제공자는 고르지 않은 대화의 메시지도 보내 온다. 200으로 받되 버린다. */
     @Test
     void acceptsButDropsAMessageFromARoomTheUserDidNotChoose() throws Exception {
         connectWithRoom("room-1");
@@ -136,19 +133,19 @@ class IntegrationEventControllerTest {
 
         mockMvc.perform(events().content(BODY)).andExpect(status().isOk());
 
-        assertThat(receivedMessages.saved).isEmpty();
+        assertThat(screening.submitted).isEmpty();
     }
 
-    /** 재전송이 와도 유니크 제약이 막는다는 것이 이 엔드포인트가 200을 자신 있게 주는 근거다. */
+    /** 재전송에도 200을 준다. 중복은 워커가 저장할 때 유니크 제약이 막으므로 여기서 볼 일이 아니다. */
     @Test
-    void storesTheSameMessageOnlyOnceWhenTheProviderRetries() throws Exception {
+    void answersTheProviderRetryWithoutFailing() throws Exception {
         connectWithRoom("room-1");
         provider.refs = List.of(new InboundMessageRef(ACCOUNT, "room-1", "message-1", NOW));
 
         mockMvc.perform(events().content(BODY)).andExpect(status().isOk());
         mockMvc.perform(events().content(BODY).header("X-Slack-Retry-Num", "1")).andExpect(status().isOk());
 
-        assertThat(receivedMessages.saved).hasSize(1);
+        assertThat(screening.submitted).hasSize(2);
     }
 
     @Test
@@ -289,45 +286,14 @@ class IntegrationEventControllerTest {
         }
     }
 
-    private static final class FakeReceivedMessages implements ReceivedMessageRepository {
+    /** 수신 경로가 하는 마지막 일이 여기 싣는 것이다. 저장도 판정도 그 뒤 워커의 몫이다. */
+    private static final class RecordingScreeningQueue implements MessageScreeningGateway {
 
-        private final List<ReceivedMessage> saved = new ArrayList<>();
-
-        @Override
-        public boolean existsByConnectionIdAndExternalMessageId(UUID connectionId, String externalMessageId) {
-            return saved.stream()
-                    .anyMatch(message -> message.connectionId().equals(connectionId)
-                            && message.externalMessageId().equals(externalMessageId));
-        }
+        private final List<ScreeningCandidate> submitted = new ArrayList<>();
 
         @Override
-        public Optional<ReceivedMessage> findById(UUID id) {
-            return saved.stream().filter(message -> message.id().equals(id)).findFirst();
-        }
-
-        @Override
-        public Optional<ReceivedMessage> saveIfAbsent(ReceivedMessage message) {
-            if (existsByConnectionIdAndExternalMessageId(message.connectionId(), message.externalMessageId())) {
-                return Optional.empty();
-            }
-            saved.add(message);
-            return Optional.of(message);
-        }
-
-        /** 선별을 끝맺는 것은 워커의 일이다. 수신 경로가 이 셋을 부르면 그 자체가 잘못이다. */
-        @Override
-        public List<UUID> findPendingScreeningBefore(Instant threshold, int limit) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void markAccepted(UUID id, Float relevanceScore) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void markRejected(UUID id, Float relevanceScore) {
-            throw new UnsupportedOperationException();
+        public void submit(ScreeningCandidate candidate) {
+            submitted.add(candidate);
         }
     }
 

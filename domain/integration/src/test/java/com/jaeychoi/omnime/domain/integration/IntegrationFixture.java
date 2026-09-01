@@ -21,7 +21,6 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationInstallation;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
-import com.jaeychoi.omnime.domain.integration.message.MessageScreeningStatus;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
@@ -258,71 +257,20 @@ public final class IntegrationFixture {
         public final List<ReceivedMessage> saved = new ArrayList<>();
 
         @Override
-        public boolean existsByConnectionIdAndExternalMessageId(UUID connectionId, String externalMessageId) {
-            return saved.stream().anyMatch(message -> matches(message, connectionId, externalMessageId));
-        }
-
-        @Override
         public Optional<ReceivedMessage> findById(UUID id) {
             return saved.stream().filter(message -> message.id().equals(id)).findFirst();
         }
 
         @Override
         public Optional<ReceivedMessage> saveIfAbsent(ReceivedMessage message) {
-            if (existsByConnectionIdAndExternalMessageId(message.connectionId(), message.externalMessageId())) {
+            boolean alreadyStored = saved.stream()
+                    .anyMatch(stored -> stored.connectionId().equals(message.connectionId())
+                            && stored.externalMessageId().equals(message.externalMessageId()));
+            if (alreadyStored) {
                 return Optional.empty();
             }
             saved.add(message);
             return Optional.of(message);
-        }
-
-        @Override
-        public List<UUID> findPendingScreeningBefore(Instant threshold, int limit) {
-            return saved.stream()
-                    .filter(message -> message.screeningStatus() == MessageScreeningStatus.PENDING)
-                    .filter(message -> message.receivedAt().isBefore(threshold))
-                    .limit(limit)
-                    .map(ReceivedMessage::id)
-                    .toList();
-        }
-
-        @Override
-        public void markAccepted(UUID id, Float relevanceScore) {
-            settle(id, MessageScreeningStatus.ACCEPTED, relevanceScore, false);
-        }
-
-        @Override
-        public void markRejected(UUID id, Float relevanceScore) {
-            settle(id, MessageScreeningStatus.REJECTED, relevanceScore, true);
-        }
-
-        /** 저장소와 같이 {@code PENDING}인 것만 옮긴다. 같은 id가 두 번 와도 결과는 한 번만 적힌다. */
-        private void settle(UUID id, MessageScreeningStatus status, Float relevanceScore, boolean clearBody) {
-            for (int i = 0; i < saved.size(); i++) {
-                ReceivedMessage message = saved.get(i);
-                if (!message.id().equals(id) || message.screeningStatus() != MessageScreeningStatus.PENDING) {
-                    continue;
-                }
-                saved.set(
-                        i,
-                        new ReceivedMessage(
-                                message.id(),
-                                message.connectionId(),
-                                message.externalRoomId(),
-                                message.externalMessageId(),
-                                clearBody ? null : message.body(),
-                                message.embedding(),
-                                message.embeddingModel(),
-                                status,
-                                relevanceScore,
-                                message.occurredAt(),
-                                message.receivedAt()));
-            }
-        }
-
-        private static boolean matches(ReceivedMessage message, UUID connectionId, String externalMessageId) {
-            return message.connectionId().equals(connectionId)
-                    && message.externalMessageId().equals(externalMessageId);
         }
     }
 
