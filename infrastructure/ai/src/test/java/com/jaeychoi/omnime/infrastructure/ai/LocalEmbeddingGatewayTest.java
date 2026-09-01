@@ -138,7 +138,7 @@ class LocalEmbeddingGatewayTest {
 
         // 실제로 쓰는 임계값이다. 이 두 수가 무엇을 가르는지가 여기서 눈에 보여야 한다.
         double keep = -0.03;
-        double interpret = 0.05;
+        double interpret = 0.03;
 
         for (String text : List.of("내일 3시에 회의합시다", "회의가 4시로 변경되었습니다", "그날 모임 취소됐대", "다음 주 월요일까지 제출해 주세요")) {
             assertThat(score(gateway.embed(text), scheduleVectors, chitchatVectors))
@@ -146,7 +146,15 @@ class LocalEmbeddingGatewayTest {
                     .isGreaterThan(interpret);
         }
 
-        for (String text : List.of("ㅋㅋㅋ", "아니 진짜?", "ㅇㅇ 알겠어", "점심 뭐 드셨어요?", "사진 잘 나왔네요")) {
+        // **관문을 0.03으로 내린 이유가 이 줄이다.** 앵커에 없는 짧은 변경·취소는 온전한 문장보다
+        // 점수가 낮아서 0.05에서는 잘렸다. 하필 이 모양이 실제 대화에서 가장 흔하다.
+        for (String text : List.of("그거 못 갈듯", "회의 취소", "30분만 늦게 시작할게요", "Can we reschedule tomorrow?")) {
+            assertThat(score(gateway.embed(text), scheduleVectors, chitchatVectors))
+                    .as("앵커에 없는 짧은 변경·취소도 해석까지 간다: %s", text)
+                    .isGreaterThan(interpret);
+        }
+
+        for (String text : List.of("ㅋㅋㅋ", "아니 진짜?", "ㅇㅇ 알겠어", "점심 뭐 드셨어요?", "사진 잘 나왔네요", "sounds good to me")) {
             assertThat(score(gateway.embed(text), scheduleVectors, chitchatVectors))
                     .as("명백한 잡담은 저장도 되지 않는다: %s", text)
                     .isLessThan(keep);
