@@ -18,6 +18,13 @@ record InterpretedSchedule(
         String action,
         String title,
         OffsetDateTime startAt,
+        /**
+         * 변경·취소가 가리키는 <b>기존 일정이 지금 잡혀 있는 시각</b>. 입력이 말해 줄 때만 찬다.
+         *
+         * <p>{@code startAt}과 갈라 두는 이유는 변경에 시각이 둘이기 때문이다 — 바뀌기 전과 뒤.
+         * 하나로 두면 대상 찾기가 새 시각 근처를 뒤져서, 정작 그 일정이 있는 자리를 보지 않는다.
+         */
+        OffsetDateTime targetStartAt,
         OffsetDateTime endAt,
         Boolean allDay,
         String location,

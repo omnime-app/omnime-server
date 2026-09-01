@@ -44,7 +44,7 @@ class ResolveScheduleTargetTest {
         ScheduleTargetResolution resolved = resolver(
                         candidate(wanted, "주간 회의", START_AT, "slack"),
                         candidate(UUID.randomUUID(), "점심 약속", START_AT.plusDays(3), null))
-                .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
+                .resolve(USER_ID, draft("주간 회의", START_AT), null, "slack");
 
         assertThat(resolved.scheduleId()).isEqualTo(wanted);
         assertThat(resolved.candidates()).as("정해졌으면 고를 것이 없다").isEmpty();
@@ -61,7 +61,7 @@ class ResolveScheduleTargetTest {
         ScheduleTargetResolution resolved = resolver(
                         candidate(wanted, "주간 팀 미팅", START_AT, "slack"),
                         candidate(UUID.randomUUID(), "점심 약속", START_AT.plusDays(3), null))
-                .resolve(USER_ID, draft("회의", START_AT), "slack");
+                .resolve(USER_ID, draft("회의", START_AT), null, "slack");
 
         assertThat(resolved.scheduleId()).isEqualTo(wanted);
     }
@@ -79,7 +79,7 @@ class ResolveScheduleTargetTest {
         ScheduleTargetResolution resolved = resolver(
                         candidate(first, "주간 회의", START_AT, "slack"),
                         candidate(second, "주간 회의", START_AT.plusHours(1), "slack"))
-                .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
+                .resolve(USER_ID, draft("주간 회의", START_AT), null, "slack");
 
         assertThat(resolved.isResolved()).isFalse();
         assertThat(resolved.isAmbiguous()).as("고를 것이 있으면 사용자가 고른다").isTrue();
@@ -97,7 +97,7 @@ class ResolveScheduleTargetTest {
             many[i] = candidate(UUID.randomUUID(), "주간 회의", START_AT.plusMinutes(i), "slack");
         }
 
-        ScheduleTargetResolution resolved = resolver(many).resolve(USER_ID, draft("주간 회의", START_AT), "slack");
+        ScheduleTargetResolution resolved = resolver(many).resolve(USER_ID, draft("주간 회의", START_AT), null, "slack");
 
         assertThat(resolved.candidates()).hasSize(3);
     }
@@ -108,7 +108,7 @@ class ResolveScheduleTargetTest {
         embeddings.put("점심 약속", LUNCH);
 
         ScheduleTargetResolution resolved = resolver(candidate(UUID.randomUUID(), "점심 약속", START_AT.plusDays(6), null))
-                .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
+                .resolve(USER_ID, draft("주간 회의", START_AT), null, "slack");
 
         assertThat(resolved.isResolved()).isFalse();
         assertThat(resolved.candidates())
@@ -122,7 +122,7 @@ class ResolveScheduleTargetTest {
         embeddings.failure = new IllegalStateException("model is not loaded");
 
         ScheduleTargetResolution resolved = resolver(candidate(UUID.randomUUID(), "주간 회의", START_AT, "slack"))
-                .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
+                .resolve(USER_ID, draft("주간 회의", START_AT), null, "slack");
 
         assertThat(resolved.isResolved()).isFalse();
         assertThat(resolved.isAmbiguous()).isFalse();
@@ -137,9 +137,11 @@ class ResolveScheduleTargetTest {
         };
         ResolveScheduleTarget resolver = new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.1, 3);
 
-        assertThat(resolver.resolve(USER_ID, draft("주간 회의", null), "slack").isResolved())
+        assertThat(resolver.resolve(USER_ID, draft("주간 회의", null), null, "slack")
+                        .isResolved())
                 .isFalse();
-        assertThat(resolver.resolve(USER_ID, draft(" ", START_AT), "slack").isResolved())
+        assertThat(resolver.resolve(USER_ID, draft(" ", START_AT), null, "slack")
+                        .isResolved())
                 .isFalse();
 
         assertThat(asked).as("가릴 단서가 없으면 후보를 꺼내지도 않는다").isEmpty();
@@ -154,7 +156,7 @@ class ResolveScheduleTargetTest {
         embeddings.put("주간 회의", MEETING);
 
         resolver(candidate(UUID.randomUUID(), "주간 회의", START_AT, "slack"))
-                .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
+                .resolve(USER_ID, draft("주간 회의", START_AT), null, "slack");
 
         assertThat(embeddings.rolesByText.get("주간 회의"))
                 .containsExactlyInAnyOrder(EmbeddingRole.QUERY, EmbeddingRole.PASSAGE);
@@ -171,9 +173,63 @@ class ResolveScheduleTargetTest {
         };
 
         new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.1, 3)
-                .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
+                .resolve(USER_ID, draft("주간 회의", START_AT), null, "slack");
 
         assertThat(bounds).containsExactly(START_AT.minus(WINDOW), START_AT.plus(WINDOW));
+    }
+
+    /**
+     * <b>변경은 시각이 둘이다.</b> "내일 일정 다음주 화요일로 옮겨"의 일정은 내일 있지 다음 주에 있지
+     * 않다. 바뀐 뒤 시각으로 뒤지면 일정이 없는 자리를 보게 되고, 창 안에 겨우 들어와도 시각 점수가
+     * 0이라 출처 없는 직접 입력에서는 제목 만점(0.5)으로도 문턱(0.6)에 닿지 못한다.
+     */
+    @Test
+    void searchesWhereTheEventIsNowNotWhereItIsMovingTo() {
+        UUID wanted = UUID.randomUUID();
+        OffsetDateTime now = START_AT;
+        OffsetDateTime movedTo = START_AT.plusDays(7);
+        embeddings.put("회의", MEETING);
+
+        List<OffsetDateTime> bounds = new ArrayList<>();
+        ScheduleTargetFinder finder = (userId, from, to) -> {
+            bounds.add(from);
+            bounds.add(to);
+            return List.of(candidate(wanted, "회의", now, null));
+        };
+        ScheduleTargetResolution resolved = new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.1, 3)
+                .resolve(USER_ID, draft("회의", movedTo), now, "text");
+
+        assertThat(bounds).as("바뀌기 전 시각을 가운데 두고 찾는다").containsExactly(now.minus(WINDOW), now.plus(WINDOW));
+        assertThat(resolved.scheduleId()).isEqualTo(wanted);
+    }
+
+    /** 출처가 없는 직접 입력이라 제목(0.5)만으로는 문턱을 못 넘는다. 시각이 맞아떨어져야 닿는다. */
+    @Test
+    void aDirectInputMoveCannotResolveWithoutTheOriginalTime() {
+        UUID target = UUID.randomUUID();
+        OffsetDateTime now = START_AT;
+        OffsetDateTime movedTo = START_AT.plusDays(7);
+        embeddings.put("회의", MEETING);
+
+        ResolveScheduleTarget resolver = resolver(candidate(target, "회의", now, null));
+
+        assertThat(resolver.resolve(USER_ID, draft("회의", movedTo), null, "text").isResolved())
+                .as("바뀐 뒤 시각만 알면 제목이 만점이어도 닿지 못한다")
+                .isFalse();
+        assertThat(resolver.resolve(USER_ID, draft("회의", movedTo), now, "text").scheduleId())
+                .isEqualTo(target);
+    }
+
+    /** 취소는 초안의 시각이 이미 그 일정 자신의 것이라, 따로 주지 않아도 그대로 맞는다. */
+    @Test
+    void fallsBackToTheDraftStartWhenTheInputDidNotSayWhereTheEventIsNow() {
+        UUID target = UUID.randomUUID();
+        embeddings.put("워크샵", MEETING);
+
+        ScheduleTargetResolution resolved = resolver(candidate(target, "워크샵", START_AT, "slack"))
+                .resolve(USER_ID, draft("워크샵", START_AT), null, "slack");
+
+        assertThat(resolved.scheduleId()).isEqualTo(target);
     }
 
     private ResolveScheduleTarget resolver(ScheduleTargetCandidate... candidates) {
