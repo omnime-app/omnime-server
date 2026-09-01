@@ -1,0 +1,158 @@
+package com.jaeychoi.omnime.domain.interpretation.ai;
+
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
+
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * 변경·취소가 <b>어느 확정 일정</b>을 가리키는지 정한다.
+ *
+ * <p>가장 센 신호는 의미가 아니라 <b>시간과 출처</b>다. "회의"라는 제목은 사용자의 달력에 열 개가 있을
+ * 수 있고, 그중 어느 것인지를 가르는 것은 입력에 적힌 날짜와 그 일정이 어디서 왔는지다. 임베딩은
+ * "팀 미팅"과 "주간 회의"처럼 <b>같은 일정이 다르게 불린 경우</b>를 위한 항이고, 그 몫만 준다.
+ *
+ * <p><b>임베딩으로 답을 정하지 않는다.</b> 1위가 절대 점수에 못 미치거나 2위를 충분히 떼지 못하면
+ * 비운다. 그러면 제안은 {@code TARGET_AMBIGUOUS}로 인박스에 남아 사용자가 고르게 된다 — 코사인 하나가
+ * 사용자의 회의를 조용히 지우게 두지 않는다.
+ *
+ * <p>판정할 수 없는 경우도 전부 비운다. 초안에 제목이나 시작 시각이 없을 때, 후보가 없을 때, 임베딩이
+ * 죽었을 때가 여기에 해당한다. <b>선별 관문과 기울이는 방향이 반대인 것에 주의한다</b> — 그쪽은 막는
+ * 쪽으로 기울면 일정이 사라지므로 통과가 안전하고, 이쪽은 아무거나 고르면 남의 일정이 바뀌므로 비우는
+ * 것이 안전하다.
+ */
+@Slf4j
+public class ResolveScheduleTarget {
+
+    /** 제목 · 시각 · 출처의 몫. 셋을 더하면 1이고, 값은 실사용 분포를 보고 고칠 대상이라 설정으로 뺀다. */
+    private static final double TITLE_WEIGHT = 0.5;
+
+    private static final double TIME_WEIGHT = 0.3;
+    private static final double ORIGIN_WEIGHT = 0.2;
+
+    private final ScheduleTargetFinder candidates;
+    private final EmbeddingGateway embeddings;
+    private final Duration window;
+    private final double minimumScore;
+    private final double minimumMargin;
+
+    public ResolveScheduleTarget(
+            ScheduleTargetFinder candidates,
+            EmbeddingGateway embeddings,
+            Duration window,
+            double minimumScore,
+            double minimumMargin) {
+        this.candidates = candidates;
+        this.embeddings = embeddings;
+        this.window = window;
+        this.minimumScore = minimumScore;
+        this.minimumMargin = minimumMargin;
+    }
+
+    /**
+     * {@code draft}는 해석이 뽑아낸 대상 서술이다 — 변경이면 바뀐 뒤의 시각이고 취소면 그 일정 자신의
+     * 시각이며, 제목은 양쪽 다 기존 일정을 가리킨다.
+     *
+     * <p><b>원문이 아니라 이 제목을 재는 것이 중요하다.</b> "아 그리고 내일 회의 4시로 미뤄졌대요
+     * 다들 참고~"를 일정 제목과 재면 문장의 나머지 낱말이 점수를 다 먹는다. 레지스터가 다르다.
+     */
+    public Optional<UUID> resolve(UUID userId, ScheduleDraft draft, String sourcePlatform) {
+        if (draft == null
+                || draft.startAt() == null
+                || draft.title() == null
+                || draft.title().isBlank()) {
+            return Optional.empty();
+        }
+        List<ScheduleTargetCandidate> found = candidates.findCandidates(
+                userId, draft.startAt().minus(window), draft.startAt().plus(window));
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+
+        List<Double> scores = score(draft, sourcePlatform, found);
+        if (scores.isEmpty()) {
+            return Optional.empty();
+        }
+
+        int best = 0;
+        for (int i = 1; i < scores.size(); i++) {
+            if (scores.get(i) > scores.get(best)) {
+                best = i;
+            }
+        }
+        double bestScore = scores.get(best);
+        double runnerUp = runnerUp(scores, best);
+        if (bestScore < minimumScore || bestScore - runnerUp < minimumMargin) {
+            log.debug("schedule target left unresolved: best={} runnerUp={}", bestScore, runnerUp);
+            return Optional.empty();
+        }
+        return Optional.of(found.get(best).scheduleId());
+    }
+
+    /** 벡터를 못 뜨면 빈 목록이다. 제목을 못 재는 채로 시각만으로 고르면 같은 날의 아무 일정이나 걸린다. */
+    private List<Double> score(ScheduleDraft draft, String sourcePlatform, List<ScheduleTargetCandidate> found) {
+        List<Float> titleVector;
+        List<List<Float>> candidateVectors;
+        try {
+            titleVector = embeddings
+                    .embedAll(List.of(draft.title()), EmbeddingRole.QUERY)
+                    .getFirst();
+            candidateVectors = embeddings.embedAll(
+                    found.stream().map(ScheduleTargetCandidate::title).toList(), EmbeddingRole.PASSAGE);
+        } catch (RuntimeException unavailable) {
+            log.warn("schedule target matching skipped, embedding unavailable: {}", unavailable.toString());
+            return List.of();
+        }
+        if (candidateVectors.size() != found.size()) {
+            return List.of();
+        }
+
+        return java.util.stream.IntStream.range(0, found.size())
+                .mapToObj(i -> TITLE_WEIGHT * titleSimilarity(titleVector, candidateVectors.get(i))
+                        + TIME_WEIGHT
+                                * timeCloseness(draft.startAt(), found.get(i).startAt())
+                        + ORIGIN_WEIGHT
+                                * originMatch(sourcePlatform, found.get(i).originPlatform()))
+                .toList();
+    }
+
+    private static double runnerUp(List<Double> scores, int best) {
+        double second = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < scores.size(); i++) {
+            if (i != best) {
+                second = Math.max(second, scores.get(i));
+            }
+        }
+        // 후보가 하나뿐이면 뗄 상대가 없다. 절대 점수만으로 판정한다.
+        return second == Double.NEGATIVE_INFINITY ? 0 : second;
+    }
+
+    /** 음수 유사도는 0으로 접는다. "반대 방향"과 "무관"을 구분해 봐야 가중합에서 뜻이 없다. */
+    private static double titleSimilarity(List<Float> left, List<Float> right) {
+        return Math.max(0, CosineSimilarity.between(left, right));
+    }
+
+    /** 창의 끝에서 0, 같은 시각에서 1로 곧게 떨어진다. */
+    private double timeCloseness(OffsetDateTime draftStartAt, OffsetDateTime candidateStartAt) {
+        if (candidateStartAt == null) {
+            return 0;
+        }
+        long apart = Math.abs(ChronoUnit.MINUTES.between(draftStartAt, candidateStartAt));
+        long span = Math.max(1, window.toMinutes());
+        return Math.max(0, 1 - (double) apart / span);
+    }
+
+    /**
+     * 같은 출처에서 온 일정인지. 손으로 만든 일정과 직접 입력에는 출처가 없어 0이다 — 벌점이 아니라
+     * 가산점이 없는 것이고, 그때는 제목과 시각이 판정을 이끈다.
+     */
+    private static double originMatch(String sourcePlatform, String candidatePlatform) {
+        return sourcePlatform != null && sourcePlatform.equalsIgnoreCase(candidatePlatform) ? 1 : 0;
+    }
+}

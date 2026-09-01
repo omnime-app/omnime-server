@@ -119,6 +119,7 @@ class ProposalScheduleCreatorTest {
                         null,
                         ProposalType.CREATE,
                         null,
+                        null,
                         0.92,
                         false,
                         "매주 화요일 회의",

@@ -126,6 +126,7 @@ class ScheduleProposalPersistenceTest {
                 groupId,
                 ProposalType.CREATE,
                 null,
+                null,
                 0.9,
                 true,
                 "시간표",
@@ -149,7 +150,17 @@ class ScheduleProposalPersistenceTest {
     private ScheduleProposal pending(InterpretationTrace trace) {
         ScheduleDraft draft = new ScheduleDraft("스터디", START_AT, null, false, null, null, null, null, null);
         return ScheduleProposal.pending(
-                userId, null, ProposalType.CREATE, null, 0.6, false, "오늘부터 오후 4시 스터디 매주", List.of(), draft, trace);
+                userId,
+                null,
+                ProposalType.CREATE,
+                null,
+                null,
+                0.6,
+                false,
+                "오늘부터 오후 4시 스터디 매주",
+                List.of(),
+                draft,
+                trace);
     }
 
     /**
@@ -234,6 +245,7 @@ class ScheduleProposalPersistenceTest {
                 userId,
                 null,
                 ProposalType.CREATE,
+                null,
                 null,
                 0.9,
                 false,

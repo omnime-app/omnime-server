@@ -1,0 +1,195 @@
+package com.jaeychoi.omnime.domain.interpretation.ai;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
+
+/**
+ * 변경·취소가 어느 확정 일정을 가리키는지 정하는 판정.
+ *
+ * <p><b>비우는 쪽으로 기운다.</b> 선별 관문과 방향이 반대다 — 그쪽은 막으면 일정이 사라지므로 통과가
+ * 안전하지만, 이쪽은 아무거나 고르면 남의 일정이 바뀌므로 비우는 것이 안전하다. 비면 제안이
+ * {@code TARGET_AMBIGUOUS}로 인박스에 남아 사용자가 고른다.
+ */
+class ResolveScheduleTargetTest {
+
+    private static final UUID USER_ID = UUID.randomUUID();
+    private static final OffsetDateTime START_AT = OffsetDateTime.parse("2026-09-10T15:00:00+09:00");
+    private static final Duration WINDOW = Duration.ofDays(7);
+
+    /** 같은 뜻 = 같은 방향. 코사인을 손으로 정할 수 있게 2차원으로 둔다. */
+    private static final List<Float> MEETING = List.of(1f, 0f);
+
+    private static final List<Float> SIMILAR_MEETING = List.of(0.9f, 0.436f);
+    private static final List<Float> LUNCH = List.of(0f, 1f);
+
+    private final FixedEmbeddings embeddings = new FixedEmbeddings();
+
+    @Test
+    void picksTheScheduleWhoseTitleAndTimeLineUp() {
+        UUID wanted = UUID.randomUUID();
+        embeddings.put("주간 회의", MEETING);
+        embeddings.put("점심 약속", LUNCH);
+
+        Optional<UUID> resolved = resolver(
+                        candidate(wanted, "주간 회의", START_AT, "slack"),
+                        candidate(UUID.randomUUID(), "점심 약속", START_AT.plusDays(3), null))
+                .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
+
+        assertThat(resolved).contains(wanted);
+    }
+
+    /** 제목이 다르게 불린 경우를 위한 항이 임베딩이다. 그 몫만 주고 답을 정하게 두지는 않는다. */
+    @Test
+    void matchesAScheduleThatIsCalledSomethingElse() {
+        UUID wanted = UUID.randomUUID();
+        embeddings.put("회의", MEETING);
+        embeddings.put("주간 팀 미팅", SIMILAR_MEETING);
+        embeddings.put("점심 약속", LUNCH);
+
+        Optional<UUID> resolved = resolver(
+                        candidate(wanted, "주간 팀 미팅", START_AT, "slack"),
+                        candidate(UUID.randomUUID(), "점심 약속", START_AT.plusDays(3), null))
+                .resolve(USER_ID, draft("회의", START_AT), "slack");
+
+        assertThat(resolved).contains(wanted);
+    }
+
+    /**
+     * "회의"가 같은 주에 둘이면 어느 것을 고르든 동전 던지기다. 1위가 2위를 충분히 떼지 못하면 비운다 —
+     * 여기서 하나를 고르면 사용자가 모르는 사이에 엉뚱한 회의가 바뀐다.
+     */
+    @Test
+    void leavesItUnresolvedWhenTwoSchedulesAreEquallyPlausible() {
+        embeddings.put("주간 회의", MEETING);
+
+        Optional<UUID> resolved = resolver(
+                        candidate(UUID.randomUUID(), "주간 회의", START_AT, "slack"),
+                        candidate(UUID.randomUUID(), "주간 회의", START_AT.plusHours(1), "slack"))
+                .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
+
+        assertThat(resolved).isEmpty();
+    }
+
+    @Test
+    void leavesItUnresolvedWhenNothingIsCloseEnough() {
+        embeddings.put("주간 회의", MEETING);
+        embeddings.put("점심 약속", LUNCH);
+
+        Optional<UUID> resolved = resolver(candidate(UUID.randomUUID(), "점심 약속", START_AT.plusDays(6), null))
+                .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
+
+        assertThat(resolved).isEmpty();
+    }
+
+    /** 판정기가 죽었다고 아무거나 고르지 않는다. 제목을 못 재면 같은 날의 아무 일정이나 걸린다. */
+    @Test
+    void leavesItUnresolvedWhenEmbeddingIsUnavailable() {
+        embeddings.failure = new IllegalStateException("model is not loaded");
+
+        Optional<UUID> resolved = resolver(candidate(UUID.randomUUID(), "주간 회의", START_AT, "slack"))
+                .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
+
+        assertThat(resolved).isEmpty();
+    }
+
+    @Test
+    void doesNotLookAtAnythingWhenTheDraftCannotIdentifyAnEvent() {
+        List<UUID> asked = new ArrayList<>();
+        ScheduleTargetFinder finder = (userId, from, to) -> {
+            asked.add(userId);
+            return List.of();
+        };
+        ResolveScheduleTarget resolver = new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.1);
+
+        assertThat(resolver.resolve(USER_ID, draft("주간 회의", null), "slack")).isEmpty();
+        assertThat(resolver.resolve(USER_ID, draft(" ", START_AT), "slack")).isEmpty();
+
+        assertThat(asked).as("가릴 단서가 없으면 후보를 꺼내지도 않는다").isEmpty();
+    }
+
+    /**
+     * 짧은 제목으로 일정을 찾는 것은 비대칭 검색이다. e5는 이때 질의와 찾히는 쪽에 서로 다른 접두어를
+     * 요구하고, 한쪽으로 몰아 두면 점수가 조용히 나빠진다.
+     */
+    @Test
+    void embedsTheDraftAsAQueryAndTheCandidatesAsPassages() {
+        embeddings.put("주간 회의", MEETING);
+
+        resolver(candidate(UUID.randomUUID(), "주간 회의", START_AT, "slack"))
+                .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
+
+        assertThat(embeddings.rolesByText.get("주간 회의"))
+                .containsExactlyInAnyOrder(EmbeddingRole.QUERY, EmbeddingRole.PASSAGE);
+    }
+
+    /** 창 밖은 후보가 되지 못한다. 폭을 정하는 것은 이 유스케이스이고 꺼내는 것은 포트다. */
+    @Test
+    void asksForCandidatesAroundTheDraftStart() {
+        List<OffsetDateTime> bounds = new ArrayList<>();
+        ScheduleTargetFinder finder = (userId, from, to) -> {
+            bounds.add(from);
+            bounds.add(to);
+            return List.of();
+        };
+
+        new ResolveScheduleTarget(finder, embeddings, WINDOW, 0.6, 0.1)
+                .resolve(USER_ID, draft("주간 회의", START_AT), "slack");
+
+        assertThat(bounds).containsExactly(START_AT.minus(WINDOW), START_AT.plus(WINDOW));
+    }
+
+    private ResolveScheduleTarget resolver(ScheduleTargetCandidate... candidates) {
+        return new ResolveScheduleTarget((userId, from, to) -> List.of(candidates), embeddings, WINDOW, 0.6, 0.1);
+    }
+
+    private static ScheduleTargetCandidate candidate(
+            UUID id, String title, OffsetDateTime startAt, String originPlatform) {
+        return new ScheduleTargetCandidate(id, title, startAt, originPlatform);
+    }
+
+    private static ScheduleDraft draft(String title, OffsetDateTime startAt) {
+        return new ScheduleDraft(title, startAt, null, false, null, null, null, null, null);
+    }
+
+    /** 문장마다 방향을 못박아 코사인을 손으로 정한다. 어느 역할로 떴는지도 함께 기록한다. */
+    private static final class FixedEmbeddings implements EmbeddingGateway {
+
+        private final Map<String, List<Float>> byText = new HashMap<>();
+        private final Map<String, List<EmbeddingRole>> rolesByText = new HashMap<>();
+        private RuntimeException failure;
+
+        private void put(String text, List<Float> vector) {
+            byText.put(text, vector);
+        }
+
+        @Override
+        public String model() {
+            return "fixed";
+        }
+
+        @Override
+        public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
+            if (failure != null) {
+                throw failure;
+            }
+            texts.forEach(text -> rolesByText
+                    .computeIfAbsent(text, ignored -> new ArrayList<>())
+                    .add(role));
+            return texts.stream()
+                    .map(text -> byText.getOrDefault(text, List.of(0f, 0f)))
+                    .toList();
+        }
+    }
+}

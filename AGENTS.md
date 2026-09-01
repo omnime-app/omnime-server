@@ -13,7 +13,8 @@ API 계약을 확인할 일이 있으면 추측하지 말고 사용자에게 묻
 
 - `.agent/product.md` — 서버의 역할, 확정 일정과 AI 제안의 분리
 - `.agent/architecture.md` — 모듈 의존 방향, AI 가용성 전략, 멀티모달 경계
-- `.agent/domain-rules.md` — 폴백 정책 표, 해석 결과 계약, 일정·카테고리 규칙
+- `.agent/domain-rules.md` — 일정·카테고리·닉네임 규칙
+- `.agent/interpretation-rules.md` — 폴백 정책 표, 해석 결과 계약, 조치와 대상 찾기
 - `.agent/auth-rules.md` — 인증, 소셜 로그인, 리프레시 토큰
 - `.agent/coding-conventions.md` — 코딩 규칙과 네이밍 표
 - `.agent/commit-conventions.md` — 커밋 / 브랜치 / PR 규칙

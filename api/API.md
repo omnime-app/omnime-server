@@ -925,6 +925,7 @@ AI 요청 기록 조회
       "..."
     ],
     "status": "PENDING | ACCEPTED | REJECTED",
+    "targetScheduleId": "string(uuid)",
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL"
   }
@@ -955,6 +956,7 @@ AI 요청 기록 조회
       "..."
     ],
     "status": "PENDING | ACCEPTED | REJECTED",
+    "targetScheduleId": "string(uuid)",
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL"
   }
@@ -1363,6 +1365,7 @@ AI 요청 기록 조회
       "..."
     ],
     "status": "PENDING | ACCEPTED | REJECTED",
+    "targetScheduleId": "string(uuid)",
     "truncated": "boolean",
     "type": "CREATE | UPDATE | CANCEL"
   }

@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
 
 import ai.djl.huggingface.tokenizers.Encoding;
 import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer;
@@ -30,12 +31,6 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 final class LocalEmbeddingGateway implements EmbeddingGateway {
 
-    /**
-     * e5 계열은 접두어를 붙여 학습됐고, 모델 카드가 유사도·군집처럼 <b>양쪽이 같은 성질</b>인 과제에는
-     * {@code query: }를 쓰라고 못박고 있다. 앵커와 메시지에 같은 접두어를 붙여야 둘이 같은 자로 재진다.
-     */
-    private static final String PREFIX = "query: ";
-
     private final AiProperties.Embedding properties;
 
     private volatile Loaded loaded;
@@ -49,19 +44,18 @@ final class LocalEmbeddingGateway implements EmbeddingGateway {
         return properties.model();
     }
 
+    /**
+     * 접두어는 부르는 쪽이 정한다. e5 계열은 접두어를 붙여 학습됐고 어느 쪽을 붙이냐가 좌표를 바꾼다 —
+     * 무엇을 왜 붙이는지는 {@link EmbeddingRole}에 적어 뒀다.
+     */
     @Override
-    public List<Float> embed(String text) {
-        return embedAll(List.of(text)).getFirst();
-    }
-
-    @Override
-    public List<List<Float>> embedAll(List<String> texts) {
+    public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
         if (texts.isEmpty()) {
             return List.of();
         }
         Loaded model = load();
         Encoding[] encodings = model.tokenizer.batchEncode(
-                texts.stream().map(text -> PREFIX + text).toList());
+                texts.stream().map(text -> role.prefix() + text).toList());
 
         int batch = encodings.length;
         int length = maxLength(encodings);

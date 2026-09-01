@@ -61,7 +61,9 @@ import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
+import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
@@ -77,6 +79,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.SweepInterpretationJobs;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
@@ -140,6 +143,8 @@ public class DomainConfig {
             ScheduleProposalRepository proposals,
             ProposalReviewPolicy reviewPolicy,
             ConfirmedScheduleCreator confirmedSchedules,
+            ConfirmedScheduleMutator confirmedScheduleMutations,
+            ResolveScheduleTarget resolveScheduleTarget,
             UserTimezoneResolver interpretationTimezones,
             @Value("${interpretation.max-events}") int maxEvents) {
         return new ScheduleInterpretationService(
@@ -147,6 +152,8 @@ public class DomainConfig {
                 proposals,
                 reviewPolicy,
                 confirmedSchedules,
+                confirmedScheduleMutations,
+                resolveScheduleTarget,
                 interpretationTimezones,
                 maxEvents,
                 Clock.systemUTC());
@@ -255,8 +262,10 @@ public class DomainConfig {
     AcceptScheduleProposal acceptScheduleProposal(
             ScheduleProposalRepository proposals,
             ScheduleCategoryChecker scheduleCategories,
-            ConfirmedScheduleCreator confirmedSchedules) {
-        return new AcceptScheduleProposal(proposals, scheduleCategories, confirmedSchedules);
+            ConfirmedScheduleCreator confirmedSchedules,
+            ConfirmedScheduleMutator confirmedScheduleMutations) {
+        return new AcceptScheduleProposal(
+                proposals, scheduleCategories, confirmedSchedules, confirmedScheduleMutations);
     }
 
     @Bean
@@ -284,6 +293,32 @@ public class DomainConfig {
     ConfirmedScheduleCreator confirmedScheduleCreator(
             CreateSchedule createSchedule, GetUserProfile getUserProfile, ProposalOriginLookup proposalOrigins) {
         return new ProposalScheduleCreator(createSchedule, getUserProfile, proposalOrigins);
+    }
+
+    /** {@link ConfirmedScheduleCreator}의 짝. 저쪽이 없던 일정을 만들고 이쪽이 있던 일정을 고치거나 지운다. */
+    @Bean
+    ConfirmedScheduleMutator confirmedScheduleMutator(
+            GetSchedule getSchedule, UpdateSchedule updateSchedule, DeleteSchedule deleteSchedule) {
+        return new ProposalScheduleMutator(getSchedule, updateSchedule, deleteSchedule);
+    }
+
+    @Bean
+    ScheduleTargetFinder scheduleTargetFinder(ScheduleRepository schedules) {
+        return new OverlappingScheduleTargetFinder(schedules);
+    }
+
+    /**
+     * 변경·취소가 어느 일정을 가리키는지 정한다. 창과 두 임계값이 설정인 이유는 선별 임계값과 같다 —
+     * 실제로 흐르는 대화를 보고서야 알 수 있는 값이라 배포 없이 움직여야 한다.
+     */
+    @Bean
+    ResolveScheduleTarget resolveScheduleTarget(
+            ScheduleTargetFinder scheduleTargetFinder,
+            EmbeddingGateway embeddings,
+            @Value("${interpretation.target-matching.window}") Duration window,
+            @Value("${interpretation.target-matching.minimum-score}") double minimumScore,
+            @Value("${interpretation.target-matching.minimum-margin}") double minimumMargin) {
+        return new ResolveScheduleTarget(scheduleTargetFinder, embeddings, window, minimumScore, minimumMargin);
     }
 
     @Bean

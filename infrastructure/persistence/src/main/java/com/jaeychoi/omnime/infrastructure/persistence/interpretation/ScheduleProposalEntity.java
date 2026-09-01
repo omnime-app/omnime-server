@@ -47,6 +47,16 @@ class ScheduleProposalEntity {
     @Column(nullable = false)
     private String type;
 
+    /**
+     * 변경·취소가 가리키는 확정 일정. 생성에는 가리킬 것이 없어 비어 있고, 변경·취소인데도 비어
+     * 있으면 대상을 정하지 못한 것이다.
+     *
+     * <p>대상 일정이 지워지면 {@code ON DELETE SET NULL}로 비워진다. 남겨 두면 없는 일정을 가리키는
+     * 제안이 되어 수락이 조회에서 죽는다 — 비어 있으면 "대상을 모른다"라는, 이미 다룰 줄 아는 상태가 된다.
+     */
+    @Column(name = "target_schedule_id")
+    private UUID targetScheduleId;
+
     @Column(nullable = false)
     private String status;
 
@@ -120,6 +130,7 @@ class ScheduleProposalEntity {
         this.userId = proposal.userId();
         this.groupId = proposal.groupId();
         this.type = proposal.type().name();
+        this.targetScheduleId = proposal.targetScheduleId();
         this.status = proposal.status().name();
         this.reviewReason =
                 proposal.reviewReason() == null ? null : proposal.reviewReason().name();
@@ -160,6 +171,7 @@ class ScheduleProposalEntity {
                 userId,
                 groupId,
                 ProposalType.valueOf(type),
+                targetScheduleId,
                 ProposalStatus.valueOf(status),
                 reviewReason == null ? null : ProposalReviewReason.valueOf(reviewReason),
                 confidence,

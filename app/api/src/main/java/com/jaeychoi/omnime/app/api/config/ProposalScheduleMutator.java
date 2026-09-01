@@ -1,0 +1,69 @@
+package com.jaeychoi.omnime.app.api.config;
+
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 수락된 변경·취소를 확정 일정에 반영한다. {@link ProposalScheduleCreator}와 짝이고, 두 도메인을 함께
+ * 아는 곳이 {@code app:api}뿐이라 매핑을 여기에 둔다.
+ */
+@RequiredArgsConstructor
+final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
+
+    private final GetSchedule getSchedule;
+    private final UpdateSchedule updateSchedule;
+    private final DeleteSchedule deleteSchedule;
+
+    /**
+     * <b>바뀐 값만 얹는다.</b> {@link ScheduleUpdate}에서 {@code null}은 "그대로 두기"라 초안이 모르는
+     * 필드는 저절로 보존된다 — 초안의 {@code null}이 "모른다"이고 변경에서는 "안 바뀐다"인데, 둘이 같은
+     * 결론이라 옮기는 일이 그대로 성립한다.
+     *
+     * <p>제목과 설명은 넘기지 않는다. 지시문이 변경·취소의 {@code title}을 "기존 일정을 가리키는 이름"으로
+     * 쓰게 하므로, 그것을 새 제목으로 적으면 "주간 팀 회의"가 모델이 줄여 부른 "회의"로 덮인다.
+     */
+    @Override
+    public UUID update(ScheduleProposal proposal) {
+        UUID targetId = proposal.targetScheduleId();
+        Schedule current = getSchedule.byIdForUser(proposal.userId(), targetId);
+        ScheduleDraft draft = proposal.proposedSchedule();
+        OffsetDateTime endAt = draft.endAt() != null ? draft.endAt() : keepingLength(current, draft.startAt());
+
+        ScheduleUpdate update =
+                new ScheduleUpdate(null, null, draft.startAt(), endAt, null, null, draft.location(), null, null);
+        return updateSchedule.update(proposal.userId(), targetId, update).id();
+    }
+
+    @Override
+    public UUID cancel(ScheduleProposal proposal) {
+        UUID targetId = proposal.targetScheduleId();
+        // 존재와 소유를 먼저 확인한다. 없는 일정을 지우려 하면 조용히 성공하는 대신 여기서 걸린다.
+        getSchedule.byIdForUser(proposal.userId(), targetId);
+        deleteSchedule.delete(proposal.userId(), targetId);
+        return targetId;
+    }
+
+    /**
+     * 종료 시각을 말해 주지 않은 변경은 <b>길이를 지킨다.</b> "4시로 미뤄졌다"는 회의가 짧아졌다는 뜻이
+     * 아니다. 옮기지 않으면 새 시작이 옛 종료를 넘어서서 끝나는 시각이 시작보다 앞서고, 그러면
+     * {@code InvalidScheduleTimeRangeException}으로 수락 자체가 막힌다.
+     */
+    private static OffsetDateTime keepingLength(Schedule current, OffsetDateTime newStartAt) {
+        if (newStartAt == null || current.startAt() == null || current.endAt() == null) {
+            return null;
+        }
+        return newStartAt.plus(Duration.between(current.startAt(), current.endAt()));
+    }
+}

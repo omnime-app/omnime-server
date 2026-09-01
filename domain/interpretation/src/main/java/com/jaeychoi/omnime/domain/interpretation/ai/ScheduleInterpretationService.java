@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
@@ -60,6 +61,8 @@ public class ScheduleInterpretationService {
     private final ScheduleProposalRepository proposals;
     private final ProposalReviewPolicy reviewPolicy;
     private final ConfirmedScheduleCreator schedules;
+    private final ConfirmedScheduleMutator mutations;
+    private final ResolveScheduleTarget targets;
     private final UserTimezoneResolver timezones;
 
     /**
@@ -134,11 +137,16 @@ public class ScheduleInterpretationService {
             // 조치는 모델이 답한다. 정책에 넘기는 이유는 자동화 설정이 조치별로 판정하기 때문이다 —
             // 반자동 모드는 생성만 자동으로 넘긴다.
             ProposalType type = event.type();
-            ProposalReview review = reviewOf(userId, origin, type, event.confidence());
+            // 변경·취소만 대상을 찾는다. 생성에는 가리킬 일정이 없다.
+            UUID targetScheduleId = type == ProposalType.CREATE
+                    ? null
+                    : targets.resolve(userId, event.toDraft(), origin.value()).orElse(null);
+            ProposalReview review = reviewOf(userId, origin, type, targetScheduleId, event.confidence());
             ScheduleProposal proposal = ScheduleProposal.pending(
                     userId,
                     groupId,
                     type,
+                    targetScheduleId,
                     review.reason(),
                     event.confidence(),
                     truncated,
@@ -151,26 +159,38 @@ public class ScheduleInterpretationService {
                 continue;
             }
             ScheduleProposal accepted = proposals.save(proposal.accepted());
-            // 자동 확정은 사용자가 고를 기회 없이 지나가므로 카테고리도 미리 알림도 없이 만든다.
-            // 서버가 대신 골라주지 않는다 — 사용자는 나중에 일정을 고쳐 붙일 수 있다.
-            schedules.createFrom(accepted, ScheduleAcceptChoices.none());
+            apply(accepted);
             created.add(accepted);
         }
         return List.copyOf(created);
     }
 
     /**
-     * 변경·취소는 <b>어느 일정을 가리키는지 정하는 단계가 아직 없어</b> 자동화 설정과 무관하게 사용자
-     * 확인으로 보낸다. 대상을 모르는 채로 자동 반영하면 사용자가 모르는 사이에 남의 회의를 지운다.
+     * 대상을 정하지 못한 변경·취소는 자동화 설정과 무관하게 사용자에게 보낸다. 모르는 채로 반영하면
+     * 엉뚱한 일정이 바뀌거나 사라지고, 사용자는 그런 일이 있었다는 것조차 모른다.
      *
      * <p>사유가 {@code TARGET_AMBIGUOUS}인 이유는 사용자가 할 일이 다르기 때문이다 — 다른 두 사유는
      * "확인해 주세요"지만 이쪽은 "어느 일정인지 골라 주세요"다.
      */
-    private ProposalReview reviewOf(UUID userId, InterpretationSource origin, ProposalType type, double confidence) {
-        if (type != ProposalType.CREATE) {
+    private ProposalReview reviewOf(
+            UUID userId, InterpretationSource origin, ProposalType type, UUID targetScheduleId, double confidence) {
+        if (type != ProposalType.CREATE && targetScheduleId == null) {
             return ProposalReview.requiring(ProposalReviewReason.TARGET_AMBIGUOUS);
         }
         return reviewPolicy.review(userId, origin, type, confidence);
+    }
+
+    /**
+     * 확인 없이 지나가는 제안을 반영한다. 자동 확정은 사용자가 고를 기회 없이 지나가므로 생성에
+     * 카테고리도 미리 알림도 붙이지 않는다 — 서버가 대신 골라주지 않고, 사용자는 나중에 일정을 고쳐
+     * 붙일 수 있다.
+     */
+    private void apply(ScheduleProposal accepted) {
+        switch (accepted.type()) {
+            case CREATE -> schedules.createFrom(accepted, ScheduleAcceptChoices.none());
+            case UPDATE -> mutations.update(accepted);
+            case CANCEL -> mutations.cancel(accepted);
+        }
     }
 
     private InterpretedSchedules parse(String raw) {

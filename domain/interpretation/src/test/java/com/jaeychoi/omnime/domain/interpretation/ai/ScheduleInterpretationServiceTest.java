@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.URI;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
@@ -53,7 +55,28 @@ class ScheduleInterpretationServiceTest {
     private static final InterpretationImage IMAGE =
             new InterpretationImage(UUID.randomUUID(), URI.create("https://signed.example/a.png"));
 
+    /**
+     * 대상 찾기는 이 클래스의 관심이 아니다({@code ResolveScheduleTargetTest}가 본다). 후보가 없으면
+     * 언제나 비므로 변경·취소는 {@code TARGET_AMBIGUOUS}로 남는다.
+     */
+    private static final ResolveScheduleTarget NO_TARGETS = new ResolveScheduleTarget(
+            (userId, from, to) -> List.of(), new UnusedEmbeddings(), Duration.ofDays(7), 0.6, 0.1);
+
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
+    private final List<ScheduleProposal> mutated = new ArrayList<>();
+    private final ConfirmedScheduleMutator mutations = new ConfirmedScheduleMutator() {
+        @Override
+        public UUID update(ScheduleProposal proposal) {
+            mutated.add(proposal);
+            return proposal.targetScheduleId();
+        }
+
+        @Override
+        public UUID cancel(ScheduleProposal proposal) {
+            mutated.add(proposal);
+            return proposal.targetScheduleId();
+        }
+    };
     private final List<ScheduleProposal> created = new ArrayList<>();
     private final List<UUID> createdCategoryIds = new ArrayList<>();
     private final ConfirmedScheduleCreator schedules = (proposal, choices) -> {
@@ -624,7 +647,15 @@ class ScheduleInterpretationServiceTest {
     private ScheduleInterpretationService service(
             AiGateway gateway, ProposalReviewPolicy policy, ZoneId timezone, int maxEvents) {
         return new ScheduleInterpretationService(
-                gateway, proposals, policy, schedules, userId -> timezone, maxEvents, Clock.fixed(NOW, ZoneOffset.UTC));
+                gateway,
+                proposals,
+                policy,
+                schedules,
+                mutations,
+                NO_TARGETS,
+                userId -> timezone,
+                maxEvents,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     /** 조치를 묻지 않으면 "회의 4시로 변경"이 4시 회의를 새로 만들고 3시 회의를 그대로 남긴다. */
@@ -809,5 +840,19 @@ class ScheduleInterpretationServiceTest {
 
         assertThat(split.input()).isNull();
         assertThat(split.hint()).isEqualTo("9월 시간표야");
+    }
+
+    /** 후보가 없으면 벡터를 뜨지 않는다. 뜨려고 하면 여기서 걸린다. */
+    private static final class UnusedEmbeddings implements EmbeddingGateway {
+
+        @Override
+        public String model() {
+            return "unused";
+        }
+
+        @Override
+        public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
+            throw new AssertionError("후보가 없는데 임베딩을 불렀다");
+        }
     }
 }

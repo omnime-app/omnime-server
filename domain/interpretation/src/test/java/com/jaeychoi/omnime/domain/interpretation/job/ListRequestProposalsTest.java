@@ -91,6 +91,7 @@ class ListRequestProposalsTest {
                 groupId,
                 ProposalType.CREATE,
                 null,
+                null,
                 0.9,
                 false,
                 "원문",

@@ -33,6 +33,10 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * <p>{@code trace}는 이 제안을 만들어 낸 지시문·모델·모델의 답이다. 같은 입력이라도 지시문이나
  * 모델이 바뀌면 다르게 읽히므로, 잘못 읽힌 제안을 나중에 볼 때 무엇이 만든 것인지 알 수 있어야 한다.
  *
+ * <p>{@code targetScheduleId}는 변경·취소가 가리키는 확정 일정이다. 생성에는 가리킬 것이 없어 비어
+ * 있고, 변경·취소인데도 비어 있으면 <b>대상을 정하지 못한 것</b>이라 사용자가 골라야 한다. 이 값이
+ * 없으면 수락이 거절된다 — 확정 경로가 생성 하나뿐이라 그냥 수락하면 일정이 새로 만들어진다.
+ *
  * <p>{@code type}과 {@code reviewReason}은 <b>서로 다른 축</b>이다. 앞은 무엇을 하자는 제안인지이고
  * 뒤는 왜 사용자에게 묻는지다. 예전에는 신뢰도 미달이 {@code type}을 덮어써서 그 제안이 원래
  * 생성이었는지 취소였는지가 사라졌다 — 취소 제안에 "추가하기"가 붙는 자리가 거기다.
@@ -46,6 +50,7 @@ public record ScheduleProposal(
         UUID userId,
         UUID groupId,
         ProposalType type,
+        UUID targetScheduleId,
         ProposalStatus status,
         ProposalReviewReason reviewReason,
         double confidence,
@@ -67,6 +72,7 @@ public record ScheduleProposal(
             UUID userId,
             UUID groupId,
             ProposalType type,
+            UUID targetScheduleId,
             ProposalReviewReason reviewReason,
             double confidence,
             boolean truncated,
@@ -79,6 +85,7 @@ public record ScheduleProposal(
                 userId,
                 groupId,
                 type,
+                targetScheduleId,
                 ProposalStatus.PENDING,
                 reviewReason,
                 confidence,
@@ -106,6 +113,7 @@ public record ScheduleProposal(
                 userId,
                 groupId,
                 type,
+                targetScheduleId,
                 resolution,
                 reviewReason,
                 confidence,
