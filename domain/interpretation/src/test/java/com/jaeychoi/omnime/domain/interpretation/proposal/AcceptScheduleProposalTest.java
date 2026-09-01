@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -34,17 +36,29 @@ class AcceptScheduleProposalTest {
 
     private final List<UUID> updated = new ArrayList<>();
     private final List<UUID> cancelled = new ArrayList<>();
+
+    /** 이미 지워진 대상. 실제 어댑터는 확정 일정 조회의 "없다"를 이 예외로 바꿔 올린다. */
+    private final Set<UUID> gone = new HashSet<>();
+
     private final ConfirmedScheduleMutator mutations = new ConfirmedScheduleMutator() {
         @Override
-        public UUID update(ScheduleProposal proposal) {
-            updated.add(proposal.targetScheduleId());
-            return proposal.targetScheduleId();
+        public UUID update(ScheduleProposal proposal, UUID targetId) {
+            requireStillThere(targetId);
+            updated.add(targetId);
+            return targetId;
         }
 
         @Override
-        public UUID cancel(ScheduleProposal proposal) {
-            cancelled.add(proposal.targetScheduleId());
-            return proposal.targetScheduleId();
+        public UUID cancel(ScheduleProposal proposal, UUID targetId) {
+            requireStillThere(targetId);
+            cancelled.add(targetId);
+            return targetId;
+        }
+
+        private void requireStillThere(UUID targetId) {
+            if (gone.contains(targetId)) {
+                throw new ScheduleTargetGoneException(targetId, new IllegalStateException("deleted"));
+            }
         }
     };
 
@@ -56,9 +70,11 @@ class AcceptScheduleProposalTest {
     void acceptingCreatesAScheduleAndMarksTheProposalAccepted() {
         ScheduleProposal proposal = proposals.save(pending(START_AT));
 
-        UUID scheduleId = acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
+        ScheduleProposalAcceptResult result =
+                acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
 
-        assertThat(scheduleId).isNotNull();
+        assertThat(result.appliedScheduleIds()).hasSize(1);
+        assertThat(result.failures()).isEmpty();
         assertThat(created).hasSize(1);
         assertThat(proposals
                         .findByIdAndUserId(proposal.id(), USER_ID)
@@ -162,7 +178,7 @@ class AcceptScheduleProposalTest {
         ScheduleProposal proposal = proposals.save(pending(START_AT));
 
         acceptScheduleProposal.accept(
-                USER_ID, proposal.id(), new ScheduleAcceptChoices(OWNED_CATEGORY_ID, List.of(0, 30), null));
+                USER_ID, proposal.id(), new ScheduleAcceptChoices(OWNED_CATEGORY_ID, List.of(0, 30), List.of()));
 
         assertThat(created)
                 .singleElement()
@@ -190,8 +206,8 @@ class AcceptScheduleProposalTest {
      */
     @Test
     void refusesToConfirmAProposalWhoseTargetScheduleIsUnknown() {
-        ScheduleProposal update = proposals.save(pendingOf(ProposalType.UPDATE, null));
-        ScheduleProposal cancel = proposals.save(pendingOf(ProposalType.CANCEL, null));
+        ScheduleProposal update = proposals.save(pendingOf(ProposalType.UPDATE, List.of()));
+        ScheduleProposal cancel = proposals.save(pendingOf(ProposalType.CANCEL, List.of()));
 
         assertThatThrownBy(() -> acceptScheduleProposal.accept(USER_ID, update.id(), ScheduleAcceptChoices.none()))
                 .isInstanceOf(ScheduleProposalTargetUnknownException.class);
@@ -210,13 +226,17 @@ class AcceptScheduleProposalTest {
     @Test
     void appliesAMutationToTheScheduleItPointsAtInsteadOfCreatingOne() {
         UUID targetId = UUID.randomUUID();
-        ScheduleProposal update = proposals.save(pendingOf(ProposalType.UPDATE, targetId));
-        ScheduleProposal cancel = proposals.save(pendingOf(ProposalType.CANCEL, targetId));
+        ScheduleProposal update = proposals.save(pendingOf(ProposalType.UPDATE, List.of(targetId)));
+        ScheduleProposal cancel = proposals.save(pendingOf(ProposalType.CANCEL, List.of(targetId)));
 
-        assertThat(acceptScheduleProposal.accept(USER_ID, update.id(), ScheduleAcceptChoices.none()))
-                .isEqualTo(targetId);
-        assertThat(acceptScheduleProposal.accept(USER_ID, cancel.id(), ScheduleAcceptChoices.none()))
-                .isEqualTo(targetId);
+        assertThat(acceptScheduleProposal
+                        .accept(USER_ID, update.id(), ScheduleAcceptChoices.none())
+                        .appliedScheduleIds())
+                .containsExactly(targetId);
+        assertThat(acceptScheduleProposal
+                        .accept(USER_ID, cancel.id(), ScheduleAcceptChoices.none())
+                        .appliedScheduleIds())
+                .containsExactly(targetId);
 
         assertThat(updated).containsExactly(targetId);
         assertThat(cancelled).containsExactly(targetId);
@@ -228,12 +248,46 @@ class AcceptScheduleProposalTest {
     void appliesTheTargetTheUserPickedFromTheCandidates() {
         UUID picked = UUID.randomUUID();
         UUID other = UUID.randomUUID();
-        ScheduleProposal proposal = proposals.save(pendingOf(ProposalType.UPDATE, null, List.of(other, picked)));
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.UPDATE, List.of(other, picked)));
 
-        UUID result = acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTarget(picked));
+        ScheduleProposalAcceptResult result =
+                acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(picked));
 
-        assertThat(result).isEqualTo(picked);
+        assertThat(result.appliedScheduleIds()).containsExactly(picked);
         assertThat(updated).containsExactly(picked);
+    }
+
+    /**
+     * 고른 대상 전부에 같은 명령이 적용된다. SQL로 치면 {@code WHERE id IN (...)}이다 — "이번 주 회의
+     * 전부 4시로"를 한 번에 처리하지 못하면 사용자가 같은 제안을 세 번 수락해야 한다.
+     */
+    @Test
+    void appliesAnUpdateToEveryTargetTheUserPicked() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID third = UUID.randomUUID();
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.UPDATE, List.of(first, second, third)));
+
+        ScheduleProposalAcceptResult result =
+                acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(first, third));
+
+        assertThat(result.appliedScheduleIds()).containsExactly(first, third);
+        assertThat(result.failures()).isEmpty();
+        assertThat(updated).containsExactly(first, third);
+    }
+
+    /** 취소도 같다. 여러 회차를 한 번에 지우는 것이 이 기능이 있는 이유다. */
+    @Test
+    void cancelsEveryTargetTheUserPicked() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.CANCEL, List.of(first, second)));
+
+        ScheduleProposalAcceptResult result =
+                acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(first, second));
+
+        assertThat(result.appliedScheduleIds()).containsExactly(first, second);
+        assertThat(cancelled).containsExactly(first, second);
     }
 
     /**
@@ -242,10 +296,10 @@ class AcceptScheduleProposalTest {
      */
     @Test
     void refusesATargetThatWasNeverOffered() {
-        ScheduleProposal proposal = proposals.save(pendingOf(ProposalType.CANCEL, null, List.of(UUID.randomUUID())));
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.CANCEL, List.of(UUID.randomUUID())));
 
         assertThatThrownBy(() -> acceptScheduleProposal.accept(
-                        USER_ID, proposal.id(), ScheduleAcceptChoices.ofTarget(UUID.randomUUID())))
+                        USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(UUID.randomUUID())))
                 .isInstanceOf(ScheduleProposalTargetNotOfferedException.class);
 
         assertThat(cancelled).isEmpty();
@@ -254,20 +308,140 @@ class AcceptScheduleProposalTest {
                 .hasSize(1);
     }
 
-    private static ScheduleProposal pendingOf(ProposalType type, UUID targetScheduleId) {
-        return pendingOf(type, targetScheduleId, List.of());
+    /**
+     * 내놓지 않은 id가 하나라도 섞이면 통째로 거절한다. 걸러 내고 나머지만 반영하면 사용자가 무엇이
+     * 반영됐는지 모른 채 화면을 떠나고, 남의 일정 id를 실어 보내는 시도가 조용히 지나간다.
+     */
+    @Test
+    void refusesTheWholeAcceptWhenOneOfThePickedTargetsWasNeverOffered() {
+        UUID offered = UUID.randomUUID();
+        UUID stranger = UUID.randomUUID();
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.CANCEL, List.of(offered)));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(
+                        USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(offered, stranger)))
+                .isInstanceOf(ScheduleProposalTargetNotOfferedException.class);
+
+        assertThat(cancelled).as("하나도 반영되지 않는다").isEmpty();
+        assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .hasSize(1);
     }
 
-    private static ScheduleProposal pendingOf(ProposalType type, UUID targetScheduleId, List<UUID> candidateIds) {
+    /**
+     * 한 대상의 실패가 나머지를 막지 않는다. 셋 중 하나가 이미 지워졌다고 전부 되돌리면 사용자는
+     * 아무것도 못 한 채 같은 화면으로 돌아온다.
+     */
+    @Test
+    void appliesTheRemainingTargetsWhenOneOfThemIsAlreadyGone() {
+        UUID first = UUID.randomUUID();
+        UUID missing = UUID.randomUUID();
+        UUID third = UUID.randomUUID();
+        gone.add(missing);
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.UPDATE, List.of(first, missing, third)));
+
+        ScheduleProposalAcceptResult result = acceptScheduleProposal.accept(
+                USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(first, missing, third));
+
+        assertThat(result.appliedScheduleIds()).containsExactly(first, third);
+        assertThat(result.failures()).singleElement().satisfies(failure -> {
+            assertThat(failure.scheduleId()).isEqualTo(missing);
+            assertThat(failure.reason()).isNotBlank();
+        });
+        assertThat(updated).containsExactly(first, third);
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .as("하나라도 반영됐으면 제안은 소진된다")
+                .isEqualTo(ProposalStatus.ACCEPTED);
+    }
+
+    /**
+     * 전부 실패하면 예외가 올라간다. 200에 빈 목록을 돌려주면 클라이언트가 성공으로 오해하고, 제안은
+     * 아무 일도 일어나지 않았는데 소진된 채로 남는다.
+     */
+    @Test
+    void raisesTheFirstFailureWhenNoTargetCouldBeChanged() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        gone.add(first);
+        gone.add(second);
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.CANCEL, List.of(first, second)));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(
+                        USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(first, second)))
+                .isInstanceOf(ScheduleTargetGoneException.class);
+
+        assertThat(cancelled).isEmpty();
+        assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .as("아무것도 반영되지 않았으면 다시 시도할 수 있어야 한다")
+                .hasSize(1);
+    }
+
+    /** 실패 사유는 사용자에게 그대로 보여줄 한 줄이다. 예외 이름이나 스택이 새어 나가면 안 된다. */
+    @Test
+    void reportsAFailureReasonWithoutLeakingTheExceptionItself() {
+        UUID applied = UUID.randomUUID();
+        UUID missing = UUID.randomUUID();
+        gone.add(missing);
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.UPDATE, List.of(applied, missing)));
+
+        ScheduleProposalAcceptResult result = acceptScheduleProposal.accept(
+                USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(applied, missing));
+
+        assertThat(result.failures())
+                .singleElement()
+                .extracting(FailedScheduleTarget::reason)
+                .satisfies(reason ->
+                        assertThat((String) reason).doesNotContain("Exception").doesNotContain(missing.toString()));
+    }
+
+    /** 서버가 이미 대상을 정한 제안은 고를 것이 없다. 빈 선택이 "이미 골랐다"로 거절되면 안 된다. */
+    @Test
+    void acceptsAResolvedProposalThatComesWithoutAnyPickedTarget() {
+        UUID targetId = UUID.randomUUID();
+        ScheduleProposal proposal = proposals.save(pendingOf(ProposalType.UPDATE, List.of(targetId)));
+
+        assertThat(acceptScheduleProposal
+                        .accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none())
+                        .appliedScheduleIds())
+                .containsExactly(targetId);
+    }
+
+    /** 서버가 이미 정한 대상을 사용자가 뒤늦게 바꿔 보내면 거절한다. 두 기기에서 열려 있으면 생긴다. */
+    @Test
+    void refusesToRetargetAProposalThatAlreadyPointsAtASchedule() {
+        UUID targetId = UUID.randomUUID();
+        ScheduleProposal proposal = proposals.save(pendingOf(ProposalType.UPDATE, List.of(targetId)));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(
+                        USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(UUID.randomUUID())))
+                .isInstanceOf(ScheduleProposalTargetAlreadyChosenException.class);
+
+        assertThat(updated).isEmpty();
+    }
+
+    /** 서버가 대상을 정한 제안. 후보는 남지 않는다. */
+    private static ScheduleProposal pendingOf(ProposalType type, List<UUID> targetScheduleIds) {
+        return proposalOf(type, targetScheduleIds, List.of());
+    }
+
+    /** 서버가 정하지 못해 후보만 실어 보낸 제안. 사용자가 그중에서 고른다. */
+    private static ScheduleProposal offering(ProposalType type, List<UUID> candidateIds) {
+        return proposalOf(type, List.of(), candidateIds);
+    }
+
+    private static ScheduleProposal proposalOf(
+            ProposalType type, List<UUID> targetScheduleIds, List<UUID> candidateIds) {
         ScheduleDraft draft =
                 new ScheduleDraft("회의", START_AT, START_AT.plusHours(1), false, "강남", null, null, null, null);
         return ScheduleProposal.pending(
                 USER_ID,
                 null,
                 type,
-                targetScheduleId,
+                targetScheduleIds,
                 candidateIds,
-                targetScheduleId == null ? ProposalReviewReason.TARGET_NOT_FOUND : null,
+                targetScheduleIds.isEmpty() ? ProposalReviewReason.TARGET_AMBIGUOUS : null,
                 0.92,
                 false,
                 "회의 4시로 미뤄졌어요",

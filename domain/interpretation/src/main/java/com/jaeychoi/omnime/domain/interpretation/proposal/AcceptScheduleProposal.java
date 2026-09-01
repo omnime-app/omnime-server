@@ -1,12 +1,22 @@
 package com.jaeychoi.omnime.domain.interpretation.proposal;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+
+import com.jaeychoi.omnime.support.common.DomainException;
 
 import lombok.RequiredArgsConstructor;
 
-/** 제안을 수락해 확정 일정을 만든다. 만들어진 일정의 id를 돌려준다. */
+/** 제안을 수락해 확정 일정에 반영한다. 반영한 일정과 반영하지 못한 대상을 함께 돌려준다. */
 @RequiredArgsConstructor
 public class AcceptScheduleProposal {
+
+    /** 대상이 이미 사라졌다. 없는 일정과 남의 일정을 가르지 않는 이유는 예외 쪽에 적어 뒀다. */
+    private static final String TARGET_GONE = "이미 지워졌거나 찾을 수 없는 일정이에요.";
+
+    /** 그 밖의 이유. 무엇이 어긋났는지는 로그에 남고, 사용자에게는 무엇이 안 됐는지만 알린다. */
+    private static final String NOT_APPLIED = "이 일정에는 반영하지 못했어요.";
 
     private final ScheduleProposalRepository proposals;
     private final ScheduleCategoryChecker categories;
@@ -20,29 +30,23 @@ public class AcceptScheduleProposal {
      * <p><b>선택은 생성에만 쓴다.</b> 변경·취소의 대상 일정에는 이미 카테고리와 알림이 붙어 있고,
      * 그것은 사용자가 그 일정을 만들 때 고른 것이다. 메시지 한 줄을 읽고 덮어쓸 이유가 없다.
      */
-    public UUID accept(UUID userId, UUID proposalId, ScheduleAcceptChoices choices) {
+    public ScheduleProposalAcceptResult accept(UUID userId, UUID proposalId, ScheduleAcceptChoices choices) {
         ScheduleAcceptChoices chosen = choices == null ? ScheduleAcceptChoices.none() : choices;
         ScheduleProposal proposal = proposals
                 .findByIdAndUserId(proposalId, userId)
                 .orElseThrow(() -> new ScheduleProposalNotFoundException(proposalId));
 
-        // 서버가 대상을 정하지 못했으면 사용자가 후보 중에서 고른 것을 쓴다.
-        //
-        // **내놓은 후보 안에서만 고를 수 있다.** 소유권만 확인하면 남의 일정 id를 실어 보내 그 일정을
-        // 지우게 만들 수 있고, 후보는 이미 이 사용자의 일정만으로 추려져 있어 확인이 한 번으로 끝난다.
-        // 나중에 "직접 검색해서 고르기"를 열려면 이 자리에 소유권 확인을 더해야 한다.
-        ScheduleProposal targeted = proposal;
-        if (chosen.targetScheduleId() != null) {
-            if (!proposal.targetCandidateIds().contains(chosen.targetScheduleId())) {
-                throw new ScheduleProposalTargetNotOfferedException(proposalId, chosen.targetScheduleId());
-            }
-            targeted = proposal.targeting(chosen.targetScheduleId());
-        }
+        // 서버가 대상을 정하지 못했으면 사용자가 후보 중에서 고른 것을 쓴다. **내놓은 후보 안에서만
+        // 고를 수 있다** — 소유권만 확인하면 남의 일정 id를 실어 보내 그 일정을 지우게 만들 수 있고,
+        // 후보는 이미 이 사용자의 일정만으로 추려져 있어 확인이 한 번으로 끝난다. 나중에 "직접
+        // 검색해서 고르기"를 열려면 그 자리에 소유권 확인을 더해야 한다. 판정은 제안이 한다.
+        ScheduleProposal targeted = proposal.targeting(chosen.targetScheduleIds());
 
         // 변경·취소는 가리키는 일정이 있어야 반영할 수 있다. 막지 않으면 확정 경로가 생성 하나뿐이라
         // "4시로 변경"이 4시 회의를 새로 만들고 3시 회의를 그대로 남긴다. 제안은 PENDING으로 남으므로
         // 사용자가 대상을 고른 뒤에 다시 수락할 수 있다.
-        if (targeted.type() != ProposalType.CREATE && targeted.targetScheduleId() == null) {
+        if (targeted.type() != ProposalType.CREATE
+                && targeted.targetScheduleIds().isEmpty()) {
             throw new ScheduleProposalTargetUnknownException(proposalId);
         }
 
@@ -53,13 +57,57 @@ public class AcceptScheduleProposal {
             categories.requireOwned(userId, chosen.categoryId());
         }
 
-        // 상태를 먼저 뒤집어 이미 처리된 제안을 걸러낸 뒤에 일정을 만든다. 순서를 바꾸면 중복 수락이
-        // 일정 두 개를 남긴다.
-        ScheduleProposal accepted = proposals.save(targeted.accepted());
+        // accepted()가 이미 처리된 제안을 여기서 걸러낸다. 저장 시점은 조치에 따라 다르다.
+        ScheduleProposal accepted = targeted.accepted();
+        if (accepted.type() == ProposalType.CREATE) {
+            // 생성은 **먼저 뒤집고 나서** 만든다. 순서를 바꾸면 중복 수락이 같은 일정을 두 개 남긴다.
+            proposals.save(accepted);
+            return ScheduleProposalAcceptResult.of(schedules.createFrom(accepted, chosen));
+        }
+        return applyToEachTarget(accepted);
+    }
+
+    /**
+     * 대상마다 한 번씩 같은 명령을 적용한다. SQL로 치면 {@code WHERE id IN (...)}이다.
+     *
+     * <p><b>한 대상의 실패가 나머지를 막지 않는다.</b> 셋 중 하나가 이미 지워졌다고 전부 되돌리면
+     * 사용자는 아무것도 못 한 채 같은 화면으로 돌아온다.
+     *
+     * <p><b>전부 실패했으면 첫 예외를 그대로 다시 던진다.</b> 그러지 않으면 클라이언트가 200에 빈
+     * 목록을 받고 성공으로 오해한다. 그리고 제안은 PENDING으로 남는다 — 아무 일도 일어나지 않았는데
+     * 제안만 소진되면 사용자가 다시 시도할 곳이 없다. 생성과 달리 여기서 상태를 나중에 뒤집어도
+     * 안전한 이유는 변경·취소가 두 번 적용돼도 결과가 같기 때문이다(같은 값을 다시 얹거나, 이미 지워진
+     * 일정을 다시 지우려다 걸린다).
+     */
+    private ScheduleProposalAcceptResult applyToEachTarget(ScheduleProposal accepted) {
+        List<UUID> applied = new ArrayList<>();
+        List<FailedScheduleTarget> failures = new ArrayList<>();
+        DomainException firstFailure = null;
+        for (UUID targetId : accepted.targetScheduleIds()) {
+            try {
+                applied.add(applyTo(accepted, targetId));
+            } catch (DomainException e) {
+                // 도메인이 알아본 거절만 건너뛴다. 그 밖의 오류는 우리 쪽 결함이라 삼키지 않고 올린다.
+                firstFailure = firstFailure == null ? e : firstFailure;
+                failures.add(new FailedScheduleTarget(targetId, reasonOf(e)));
+            }
+        }
+        if (applied.isEmpty()) {
+            throw firstFailure;
+        }
+        proposals.save(accepted);
+        return new ScheduleProposalAcceptResult(applied, failures);
+    }
+
+    private UUID applyTo(ScheduleProposal accepted, UUID targetId) {
         return switch (accepted.type()) {
-            case CREATE -> schedules.createFrom(accepted, chosen);
-            case UPDATE -> mutations.update(accepted);
-            case CANCEL -> mutations.cancel(accepted);
+            case CREATE -> throw new IllegalStateException("CREATE has no target to apply to");
+            case UPDATE -> mutations.update(accepted, targetId);
+            case CANCEL -> mutations.cancel(accepted, targetId);
         };
+    }
+
+    private static String reasonOf(DomainException e) {
+        return e instanceof ScheduleTargetGoneException ? TARGET_GONE : NOT_APPLIED;
     }
 }

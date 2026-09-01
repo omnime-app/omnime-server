@@ -47,16 +47,6 @@ class ScheduleProposalEntity {
     @Column(nullable = false)
     private String type;
 
-    /**
-     * 변경·취소가 가리키는 확정 일정. 생성에는 가리킬 것이 없어 비어 있고, 변경·취소인데도 비어
-     * 있으면 대상을 정하지 못한 것이다.
-     *
-     * <p>대상 일정이 지워지면 {@code ON DELETE SET NULL}로 비워진다. 남겨 두면 없는 일정을 가리키는
-     * 제안이 되어 수락이 조회에서 죽는다 — 비어 있으면 "대상을 모른다"라는, 이미 다룰 줄 아는 상태가 된다.
-     */
-    @Column(name = "target_schedule_id")
-    private UUID targetScheduleId;
-
     @Column(nullable = false)
     private String status;
 
@@ -130,7 +120,6 @@ class ScheduleProposalEntity {
         this.userId = proposal.userId();
         this.groupId = proposal.groupId();
         this.type = proposal.type().name();
-        this.targetScheduleId = proposal.targetScheduleId();
         this.status = proposal.status().name();
         this.reviewReason =
                 proposal.reviewReason() == null ? null : proposal.reviewReason().name();
@@ -165,16 +154,19 @@ class ScheduleProposalEntity {
     }
 
     /**
-     * {@code sourceAssetIds}와 {@code targetCandidateIds}는 링크 테이블에서 따로 읽어 넣는다. 순서는
-     * 양쪽 다 {@code position}이 정한다.
+     * {@code sourceAssetIds}·{@code targetScheduleIds}·{@code targetCandidateIds}는 링크 테이블에서 따로
+     * 읽어 넣는다. 순서는 셋 다 {@code position}이 정한다.
+     *
+     * <p>대상이 컬럼이 아니라 링크인 이유는 <b>하나가 아니기 때문이다</b>. 한 제안이 여러 일정을 가리킬
+     * 수 있고, 고른 순서를 지켜야 실패한 대상을 화면에 보이던 차례로 되짚어 줄 수 있다.
      */
-    ScheduleProposal toDomain(List<UUID> sourceAssetIds, List<UUID> targetCandidateIds) {
+    ScheduleProposal toDomain(List<UUID> sourceAssetIds, List<UUID> targetScheduleIds, List<UUID> targetCandidateIds) {
         return new ScheduleProposal(
                 id,
                 userId,
                 groupId,
                 ProposalType.valueOf(type),
-                targetScheduleId,
+                targetScheduleIds,
                 targetCandidateIds,
                 ProposalStatus.valueOf(status),
                 reviewReason == null ? null : ProposalReviewReason.valueOf(reviewReason),

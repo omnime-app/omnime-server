@@ -10,30 +10,33 @@ import java.util.UUID;
  * 싶은지에 대한 취향이라 입력 문장에서 읽어낼 수 있는 사실이 아니다. 그래서 초안({@link
  * ScheduleDraft})이 아니라 수락 시점에만 정해진다.
  *
- * <p>{@code targetScheduleId}는 예외다 — AI가 몰라서가 아니라 <b>후보가 둘 이상이라 하나를 고르지
+ * <p>{@code targetScheduleIds}는 예외다 — AI가 몰라서가 아니라 <b>후보가 둘 이상이라 하나를 고르지
  * 못해서</b> 사용자에게 넘어온 값이다. 그래도 "수락하며 고른 것"이라는 성질은 같아 여기에 둔다.
+ * 여러 개를 고를 수 있고, 고른 대상 전부에 같은 명령이 적용된다.
  *
  * <p>두 값을 낱개 인자로 늘어놓지 않는 이유는 앞으로도 "수락하며 고르는 것"이 더 늘기 때문이다. 늘
  * 때마다 {@link ConfirmedScheduleCreator}까지 서명이 함께 흔들리는 것을 막는다.
  */
-public record ScheduleAcceptChoices(UUID categoryId, List<Integer> reminderMinutesBeforeList, UUID targetScheduleId) {
+public record ScheduleAcceptChoices(
+        UUID categoryId, List<Integer> reminderMinutesBeforeList, List<UUID> targetScheduleIds) {
 
     public ScheduleAcceptChoices {
         reminderMinutesBeforeList =
                 reminderMinutesBeforeList == null ? List.of() : List.copyOf(reminderMinutesBeforeList);
+        targetScheduleIds = targetScheduleIds == null ? List.of() : List.copyOf(targetScheduleIds);
     }
 
     /** 아무것도 고르지 않은 수락. 무카테고리에 알림 없는 일정은 예외 상황이 아니라 정상 상태다. */
     public static ScheduleAcceptChoices none() {
-        return new ScheduleAcceptChoices(null, List.of(), null);
+        return new ScheduleAcceptChoices(null, List.of(), List.of());
     }
 
     public static ScheduleAcceptChoices ofCategory(UUID categoryId) {
-        return new ScheduleAcceptChoices(categoryId, List.of(), null);
+        return new ScheduleAcceptChoices(categoryId, List.of(), List.of());
     }
 
-    /** 후보 중에서 고른 대상. 서버가 하나를 정하지 못했을 때만 실려 온다. */
-    public static ScheduleAcceptChoices ofTarget(UUID targetScheduleId) {
-        return new ScheduleAcceptChoices(null, List.of(), targetScheduleId);
+    /** 후보 중에서 고른 대상들. 서버가 정하지 못했을 때만 실려 온다. */
+    public static ScheduleAcceptChoices ofTargets(UUID... targetScheduleIds) {
+        return new ScheduleAcceptChoices(null, List.of(), List.of(targetScheduleIds));
     }
 }

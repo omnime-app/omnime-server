@@ -46,6 +46,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutat
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
@@ -110,16 +111,20 @@ class ScheduleProposalControllerTest {
                     ScheduleOrigin.none()))
             .id();
 
-    /** 이 클래스는 생성 제안의 수락·거절을 본다. 변경·취소 반영은 도메인 테스트가 본다. */
+    /** 어느 대상에 반영됐는지만 붙잡는다. 실제 반영 규칙은 {@code ProposalScheduleMutatorTest}가 본다. */
+    private final List<UUID> mutated = new ArrayList<>();
+
     private final ConfirmedScheduleMutator confirmedScheduleMutations = new ConfirmedScheduleMutator() {
         @Override
-        public UUID update(ScheduleProposal proposal) {
-            return proposal.targetScheduleId();
+        public UUID update(ScheduleProposal proposal, UUID targetId) {
+            mutated.add(targetId);
+            return targetId;
         }
 
         @Override
-        public UUID cancel(ScheduleProposal proposal) {
-            return proposal.targetScheduleId();
+        public UUID cancel(ScheduleProposal proposal, UUID targetId) {
+            mutated.add(targetId);
+            return targetId;
         }
     };
 
@@ -147,9 +152,10 @@ class ScheduleProposalControllerTest {
 
         mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.title").value("회의"))
-                .andExpect(jsonPath("$.source").value("AI"))
-                .andExpect(jsonPath("$.categoryId").doesNotExist());
+                .andExpect(jsonPath("$.schedules[0].title").value("회의"))
+                .andExpect(jsonPath("$.schedules[0].source").value("AI"))
+                .andExpect(jsonPath("$.schedules[0].categoryId").doesNotExist())
+                .andExpect(jsonPath("$.failures.length()").value(0));
     }
 
     @Test
@@ -160,7 +166,7 @@ class ScheduleProposalControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.categoryId").doesNotExist());
+                .andExpect(jsonPath("$.schedules[0].categoryId").doesNotExist());
     }
 
     @Test
@@ -171,7 +177,7 @@ class ScheduleProposalControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"categoryId\":\"%s\"}".formatted(MY_CATEGORY_ID)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.categoryId").value(MY_CATEGORY_ID.toString()));
+                .andExpect(jsonPath("$.schedules[0].categoryId").value(MY_CATEGORY_ID.toString()));
     }
 
     /**
@@ -268,9 +274,10 @@ class ScheduleProposalControllerTest {
 
         mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.sourceMessage").value("시간표 사진"))
-                .andExpect(jsonPath("$.sourceAssets.length()").value(1))
-                .andExpect(jsonPath("$.sourceAssets[0].id").value(asset.id().toString()));
+                .andExpect(jsonPath("$.schedules[0].sourceMessage").value("시간표 사진"))
+                .andExpect(jsonPath("$.schedules[0].sourceAssets.length()").value(1))
+                .andExpect(jsonPath("$.schedules[0].sourceAssets[0].id")
+                        .value(asset.id().toString()));
     }
 
     /** 남의 자산 id가 링크에 남아 있어도 그 메타데이터가 새어 나가지 않는다. */
@@ -289,6 +296,141 @@ class ScheduleProposalControllerTest {
         mockMvc.perform(get("/v1/schedule-proposals"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].sourceAssets.length()").value(0));
+    }
+
+    /**
+     * <b>지금 사용자 폰에 깔린 빌드가 보내는 요청이다.</b> 단수 targetScheduleId 하나만 담고 있어도
+     * 그대로 그 일정에 반영돼야 한다 — 이 필드를 지우면 이미 나가 있는 클라이언트의 변경 수락이
+     * 전부 "대상을 모른다"로 거절된다.
+     */
+    @Test
+    void stillAcceptsTheOldRequestThatCarriesASingleTargetScheduleId() throws Exception {
+        Schedule target = schedules.save(confirmed("주간 회의"));
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.UPDATE, List.of(target.id())));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetScheduleId\":\"%s\"}".formatted(target.id())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedules[0].id").value(target.id().toString()))
+                .andExpect(jsonPath("$.failures.length()").value(0));
+
+        assertThat(mutated).containsExactly(target.id());
+    }
+
+    /** 여러 개를 고르면 전부에 같은 명령이 적용된다. 응답에도 반영된 일정이 전부 실린다. */
+    @Test
+    void appliesTheProposalToEveryTargetTheRequestPicked() throws Exception {
+        Schedule first = schedules.save(confirmed("월요일 회의"));
+        Schedule second = schedules.save(confirmed("수요일 회의"));
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.UPDATE, List.of(first.id(), second.id())));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetScheduleIds\":[\"%s\",\"%s\"]}".formatted(first.id(), second.id())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedules.length()").value(2))
+                .andExpect(jsonPath("$.schedules[0].id").value(first.id().toString()))
+                .andExpect(jsonPath("$.schedules[1].id").value(second.id().toString()));
+
+        assertThat(mutated).containsExactly(first.id(), second.id());
+    }
+
+    /** 둘 다 오면 복수 쪽을 쓴다. 새 앱이 옛 필드를 함께 채워 보내도 고른 것이 전부 반영된다. */
+    @Test
+    void prefersThePluralTargetsWhenBothFieldsAreSent() throws Exception {
+        Schedule first = schedules.save(confirmed("월요일 회의"));
+        Schedule second = schedules.save(confirmed("수요일 회의"));
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.CANCEL, List.of(first.id(), second.id())));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetScheduleId\":\"%s\",\"targetScheduleIds\":[\"%s\",\"%s\"]}"
+                                .formatted(first.id(), first.id(), second.id())))
+                .andExpect(status().isOk());
+
+        assertThat(mutated).containsExactly(first.id(), second.id());
+    }
+
+    /**
+     * 대상이 여럿인 제안도 옛 필드를 채워 내려보낸다. 지금 깔린 앱이 그 필드를 읽으므로 첫 대상이
+     * 들어가고, 새 앱은 targetScheduleIds로 전부 본다.
+     */
+    @Test
+    void showsEveryTargetWhileStillFillingTheOldSingularField() throws Exception {
+        Schedule first = schedules.save(confirmed("월요일 회의"));
+        Schedule second = schedules.save(confirmed("수요일 회의"));
+        proposals.save(targeting(ProposalType.UPDATE, List.of(first.id(), second.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].targetScheduleIds.length()").value(2))
+                .andExpect(
+                        jsonPath("$[0].targetScheduleIds[0]").value(first.id().toString()))
+                .andExpect(
+                        jsonPath("$[0].targetScheduleIds[1]").value(second.id().toString()))
+                .andExpect(jsonPath("$[0].targetScheduleId").value(first.id().toString()));
+    }
+
+    /** 생성 제안에는 가리킬 것이 없다. 빈 배열이고 옛 필드는 비어 있다. */
+    @Test
+    void leavesTheTargetsEmptyForACreateProposal() throws Exception {
+        proposals.save(pending());
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].targetScheduleIds").isArray())
+                .andExpect(jsonPath("$[0].targetScheduleIds.length()").value(0))
+                .andExpect(jsonPath("$[0].targetScheduleId").doesNotExist());
+    }
+
+    private Schedule confirmed(String title) {
+        return Schedule.createFromInterpretation(
+                USER_ID,
+                new NewSchedule(
+                        title,
+                        null,
+                        START_AT,
+                        START_AT.plusHours(1),
+                        false,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        null,
+                        null),
+                UUID.randomUUID(),
+                ScheduleOrigin.none());
+    }
+
+    /** 서버가 대상을 정하지 못해 후보만 실어 보낸 제안. 사용자가 그중에서 고른다. */
+    private static ScheduleProposal offering(ProposalType type, List<UUID> candidateIds) {
+        return proposalOf(type, List.of(), candidateIds);
+    }
+
+    /** 서버가 대상을 정한 제안. */
+    private static ScheduleProposal targeting(ProposalType type, List<UUID> targetScheduleIds) {
+        return proposalOf(type, targetScheduleIds, List.of());
+    }
+
+    private static ScheduleProposal proposalOf(
+            ProposalType type, List<UUID> targetScheduleIds, List<UUID> candidateIds) {
+        ScheduleDraft draft =
+                new ScheduleDraft("회의", START_AT, START_AT.plusHours(1), false, "강남", null, null, null, null);
+        return ScheduleProposal.pending(
+                USER_ID,
+                null,
+                type,
+                targetScheduleIds,
+                candidateIds,
+                targetScheduleIds.isEmpty() ? ProposalReviewReason.TARGET_AMBIGUOUS : null,
+                0.92,
+                false,
+                "회의 4시로 미뤄졌어요",
+                List.of(),
+                draft,
+                InterpretationTrace.unknown());
     }
 
     private static Asset image() {
@@ -430,7 +572,10 @@ class ScheduleProposalControllerTest {
 
         @Override
         public List<Schedule> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
-            return List.of();
+            return ids.stream()
+                    .map(id -> findByIdAndUserId(id, userId))
+                    .flatMap(Optional::stream)
+                    .toList();
         }
 
         @Override

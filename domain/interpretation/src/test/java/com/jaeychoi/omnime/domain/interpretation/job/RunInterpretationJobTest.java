@@ -205,12 +205,12 @@ class RunInterpretationJobTest {
     /** 이 클래스는 잡의 상태 전이만 본다. 변경·취소 경로는 여기서 타지 않는다. */
     private static final ConfirmedScheduleMutator NO_MUTATIONS = new ConfirmedScheduleMutator() {
         @Override
-        public UUID update(ScheduleProposal proposal) {
+        public UUID update(ScheduleProposal proposal, UUID targetId) {
             throw new AssertionError("이 테스트는 변경을 만들지 않는다");
         }
 
         @Override
-        public UUID cancel(ScheduleProposal proposal) {
+        public UUID cancel(ScheduleProposal proposal, UUID targetId) {
             throw new AssertionError("이 테스트는 취소를 만들지 않는다");
         }
     };

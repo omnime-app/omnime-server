@@ -67,15 +67,15 @@ class ScheduleInterpretationServiceTest {
     private final List<ScheduleProposal> mutated = new ArrayList<>();
     private final ConfirmedScheduleMutator mutations = new ConfirmedScheduleMutator() {
         @Override
-        public UUID update(ScheduleProposal proposal) {
+        public UUID update(ScheduleProposal proposal, UUID targetId) {
             mutated.add(proposal);
-            return proposal.targetScheduleId();
+            return targetId;
         }
 
         @Override
-        public UUID cancel(ScheduleProposal proposal) {
+        public UUID cancel(ScheduleProposal proposal, UUID targetId) {
             mutated.add(proposal);
-            return proposal.targetScheduleId();
+            return targetId;
         }
     };
     private final List<ScheduleProposal> created = new ArrayList<>();

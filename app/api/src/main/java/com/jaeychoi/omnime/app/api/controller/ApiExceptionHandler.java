@@ -47,6 +47,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalNotFou
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetAlreadyChosenException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetUnknownException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notice.PageRequest;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
@@ -276,6 +277,15 @@ public class ApiExceptionHandler {
     })
     ResponseEntity<ErrorResponse> handleScheduleProposalTargetChoice(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, request);
+    }
+
+    /**
+     * 반영하려는 대상 일정이 하나도 남아 있지 않다. 없는 일정에 손대려 한 것이라 일정을 직접 조회한
+     * 것과 같은 404다 — 일부만 사라진 수락은 여기까지 오지 않고 200에 실패 목록으로 나간다.
+     */
+    @ExceptionHandler(ScheduleTargetGoneException.class)
+    ResponseEntity<ErrorResponse> handleScheduleTargetGone(ScheduleTargetGoneException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
     @ExceptionHandler(InterpretationInputRequiredException.class)

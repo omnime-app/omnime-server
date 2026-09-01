@@ -29,9 +29,13 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
  * 정하지 못했을 때만 차 있고({@code reviewReason}이 {@code TARGET_AMBIGUOUS}), 순서는 그럴듯한 것부터다.
  * 나머지 경우에는 <b>빈 배열</b>이다.
  *
- * <p>{@code targetScheduleId}는 변경·취소가 가리키는 확정 일정이다. 클라이언트는 이 id로 지금 값을
- * 가져와 무엇이 어떻게 바뀌는지 그린다. 생성에는 비어 있고, 변경·취소인데 비어 있으면 서버가 대상을
- * 정하지 못한 것이라({@code reviewReason}이 {@code TARGET_AMBIGUOUS}) 사용자가 골라야 한다.
+ * <p>{@code targetScheduleIds}는 변경·취소가 가리키는 확정 일정들이다. 클라이언트는 이 id들로 지금 값을
+ * 가져와 무엇이 어떻게 바뀌는지 그린다. 생성에는 <b>빈 배열</b>이고, 변경·취소인데 비어 있으면 서버가
+ * 대상을 정하지 못한 것이라({@code reviewReason}이 {@code TARGET_AMBIGUOUS}) 사용자가 골라야 한다.
+ *
+ * <p>{@code targetScheduleId}는 그 <b>첫 대상</b>이다(없으면 null). 지금 사용자 폰에 깔린 빌드가 이
+ * 필드를 읽어서 남겨 뒀을 뿐이라 <b>곧 지운다</b> — 대상이 여럿인 제안에서는 나머지를 보여주지 못하므로
+ * 새 클라이언트는 {@code targetScheduleIds}를 읽는다.
  *
  * <p>{@code type}과 {@code reviewReason}은 서로 다른 축이다. 앞은 <b>무엇을 하자는 제안인지</b>
  * (생성·변경·취소)이고 뒤는 <b>왜 사용자에게 물었는지</b>다. {@code reviewReason}이 비어 있으면 확인
@@ -48,6 +52,8 @@ public record ScheduleProposalResponse(
         UUID requestId,
         UUID groupId,
         ProposalType type,
+        List<UUID> targetScheduleIds,
+        /** 첫 대상만 담는 옛 필드. 앱이 targetScheduleIds로 넘어가면 지운다. */
         UUID targetScheduleId,
         List<TargetCandidateResponse> targetCandidates,
         ProposalStatus status,
@@ -80,7 +86,8 @@ public record ScheduleProposalResponse(
                 requestId,
                 proposal.groupId(),
                 proposal.type(),
-                proposal.targetScheduleId(),
+                proposal.targetScheduleIds(),
+                firstTargetOf(proposal),
                 TargetCandidateResponse.from(targetCandidates),
                 proposal.status(),
                 proposal.reviewReason(),
@@ -90,6 +97,13 @@ public record ScheduleProposalResponse(
                 SourceAssetResponse.from(sourceAssets),
                 scheduleId,
                 ProposedScheduleResponse.from(proposal.proposedSchedule()));
+    }
+
+    /** 옛 단수 필드를 채운다. 대상이 없으면 {@code null}이라 예전과 모양이 같다. */
+    private static UUID firstTargetOf(ScheduleProposal proposal) {
+        return proposal.targetScheduleIds().isEmpty()
+                ? null
+                : proposal.targetScheduleIds().getFirst();
     }
 
     /**

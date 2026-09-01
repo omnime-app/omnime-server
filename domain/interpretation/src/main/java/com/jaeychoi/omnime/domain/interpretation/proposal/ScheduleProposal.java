@@ -38,9 +38,14 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * 하나를 정하지 못했을 때만 차 있고({@code TARGET_AMBIGUOUS}), 나머지 경우에는 비어 있다. 순서는
  * 점수가 높은 것부터다.
  *
- * <p>{@code targetScheduleId}는 변경·취소가 가리키는 확정 일정이다. 생성에는 가리킬 것이 없어 비어
- * 있고, 변경·취소인데도 비어 있으면 <b>대상을 정하지 못한 것</b>이라 사용자가 골라야 한다. 이 값이
- * 없으면 수락이 거절된다 — 확정 경로가 생성 하나뿐이라 그냥 수락하면 일정이 새로 만들어진다.
+ * <p>{@code targetScheduleIds}는 변경·취소가 가리키는 확정 일정들이다. 생성에는 가리킬 것이 없어 비어
+ * 있고, 변경·취소인데도 비어 있으면 <b>대상을 정하지 못한 것</b>이라 사용자가 골라야 한다. 비어 있으면
+ * 수락이 거절된다 — 확정 경로가 생성 하나뿐이라 그냥 수락하면 일정이 새로 만들어진다.
+ *
+ * <p><b>대상이 여럿일 수 있다.</b> "이번 주 회의 전부 4시로"처럼 한 마디가 여러 일정을 가리키는 일은
+ * 흔하고, 같은 명령을 대상마다 한 번씩 적용하면 그대로 성립한다 — 변경은 초안이 말한 값만 얹으므로
+ * 장소만 바뀐 초안이 대상들의 시각을 건드리지 않고, 종료 시각을 말해 주지 않은 변경은 대상마다 그
+ * 일정의 길이를 지킨다. 순서는 사용자가 고른 순서다.
  *
  * <p>{@code type}과 {@code reviewReason}은 <b>서로 다른 축</b>이다. 앞은 무엇을 하자는 제안인지이고
  * 뒤는 왜 사용자에게 묻는지다. 예전에는 신뢰도 미달이 {@code type}을 덮어써서 그 제안이 원래
@@ -55,7 +60,7 @@ public record ScheduleProposal(
         UUID userId,
         UUID groupId,
         ProposalType type,
-        UUID targetScheduleId,
+        List<UUID> targetScheduleIds,
         List<UUID> targetCandidateIds,
         ProposalStatus status,
         ProposalReviewReason reviewReason,
@@ -71,6 +76,7 @@ public record ScheduleProposal(
             throw new NoScheduleFoundException(InterpretationFailureReason.TIME_UNRESOLVED);
         }
         trace = trace == null ? InterpretationTrace.unknown() : trace;
+        targetScheduleIds = targetScheduleIds == null ? List.of() : List.copyOf(targetScheduleIds);
         targetCandidateIds = targetCandidateIds == null ? List.of() : List.copyOf(targetCandidateIds);
         sourceAssetIds = sourceAssetIds == null ? List.of() : List.copyOf(sourceAssetIds);
     }
@@ -79,7 +85,7 @@ public record ScheduleProposal(
             UUID userId,
             UUID groupId,
             ProposalType type,
-            UUID targetScheduleId,
+            List<UUID> targetScheduleIds,
             List<UUID> targetCandidateIds,
             ProposalReviewReason reviewReason,
             double confidence,
@@ -93,7 +99,7 @@ public record ScheduleProposal(
                 userId,
                 groupId,
                 type,
-                targetScheduleId,
+                targetScheduleIds,
                 targetCandidateIds,
                 ProposalStatus.PENDING,
                 reviewReason,
@@ -113,19 +119,35 @@ public record ScheduleProposal(
      * 사용자가 후보 중에서 대상을 고른 제안. 서버가 정하지 못한 것을 사람이 정한 것이므로 후보 목록은
      * 더 이상 의미가 없어 비운다.
      *
+     * <p><b>여러 개를 고를 수 있다.</b> 고른 대상 전부에 같은 명령이 적용된다.
+     *
      * <p>이미 대상이 정해진 제안에는 쓰지 않는다 — 고를 이유가 없었던 것을 뒤늦게 바꾸는 길이 되면,
      * 사용자가 본 화면과 실제로 반영되는 일정이 어긋날 수 있다.
+     *
+     * <p>내놓지 않은 일정은 하나라도 섞여 있으면 통째로 거절한다. 걸러 내고 나머지만 반영하면 사용자가
+     * 무엇이 반영됐는지 모른 채 화면을 떠나게 되고, 남의 일정 id를 실어 보내는 시도가 조용히 지나간다.
      */
-    public ScheduleProposal targeting(UUID chosenScheduleId) {
-        if (targetScheduleId != null) {
+    public ScheduleProposal targeting(List<UUID> chosen) {
+        // 고른 것이 없으면 고를 것이 없었던 제안이다. 서버가 이미 대상을 정한 제안도 여기로 오므로
+        // 아래 검사보다 먼저 빠져나간다 — 고르지 않은 수락이 "이미 골랐다"로 거절되면 안 된다.
+        if (chosen == null || chosen.isEmpty()) {
+            return this;
+        }
+        if (!targetScheduleIds.isEmpty()) {
             throw new ScheduleProposalTargetAlreadyChosenException(id);
         }
+        chosen.stream()
+                .filter(scheduleId -> !targetCandidateIds.contains(scheduleId))
+                .findFirst()
+                .ifPresent(scheduleId -> {
+                    throw new ScheduleProposalTargetNotOfferedException(id, scheduleId);
+                });
         return new ScheduleProposal(
                 id,
                 userId,
                 groupId,
                 type,
-                chosenScheduleId,
+                chosen,
                 List.of(),
                 status,
                 reviewReason,
@@ -150,7 +172,7 @@ public record ScheduleProposal(
                 userId,
                 groupId,
                 type,
-                targetScheduleId,
+                targetScheduleIds,
                 targetCandidateIds,
                 resolution,
                 reviewReason,

@@ -152,7 +152,9 @@ public class ScheduleInterpretationService {
                     userId,
                     groupId,
                     type,
-                    target.scheduleId(),
+                    // AI가 스스로 하나로 좁힌 결과라 언제나 한 건이다. 대상이 여럿인 제안은 사용자가
+                    // 후보 중에서 여러 개를 골랐을 때만 생긴다.
+                    target.isResolved() ? List.of(target.scheduleId()) : List.<UUID>of(),
                     target.candidates().stream()
                             .map(ScheduleTargetCandidate::scheduleId)
                             .toList(),
@@ -203,10 +205,18 @@ public class ScheduleInterpretationService {
      * 붙일 수 있다.
      */
     private void apply(ScheduleProposal accepted) {
-        switch (accepted.type()) {
-            case CREATE -> schedules.createFrom(accepted, ScheduleAcceptChoices.none());
-            case UPDATE -> mutations.update(accepted);
-            case CANCEL -> mutations.cancel(accepted);
+        if (accepted.type() == ProposalType.CREATE) {
+            schedules.createFrom(accepted, ScheduleAcceptChoices.none());
+            return;
+        }
+        // 자동 확정에 오는 대상은 AI가 하나로 좁힌 것 하나뿐이다. 그래도 목록을 도는 이유는 대상이
+        // 목록이라는 사실을 이 자리가 알 필요가 없기 때문이다 — 하나든 여럿이든 같은 코드가 된다.
+        for (UUID targetId : accepted.targetScheduleIds()) {
+            switch (accepted.type()) {
+                case CREATE -> throw new IllegalStateException("CREATE has no target to apply to");
+                case UPDATE -> mutations.update(accepted, targetId);
+                case CANCEL -> mutations.cancel(accepted, targetId);
+            }
         }
     }
 

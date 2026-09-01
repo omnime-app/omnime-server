@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup.Provenance;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestLookup;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
@@ -27,6 +28,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAcceptResult;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 
@@ -68,17 +70,23 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
 
     @Override
     @PostMapping("/{id}/accept")
-    public ScheduleResponse accept(
+    public ScheduleProposalAcceptResponse accept(
             @AuthenticationPrincipal Jwt accessToken,
             @PathVariable UUID id,
             @RequestBody(required = false) AcceptScheduleProposalRequest request) {
         UUID userId = userIdOf(accessToken);
-        UUID scheduleId = acceptScheduleProposal.accept(userId, id, choicesOf(request));
-        // 수락 응답은 확정된 일정이고, 그 일정도 자기가 무엇에서 나왔는지를 함께 든다 — 수락 직후
+        ScheduleProposalAcceptResult result = acceptScheduleProposal.accept(userId, id, choicesOf(request));
+        // 수락 응답은 확정된 일정들이고, 그 일정도 자기가 무엇에서 나왔는지를 함께 든다 — 수락 직후
         // 화면에서 원본 사진을 그대로 보여 줄 수 있어야 한다.
-        return ScheduleResponse.from(
-                getSchedule.byIdForUser(userId, scheduleId),
-                provenance.ofInterpretation(userId, id).orElse(null));
+        Provenance origin = provenance.ofInterpretation(userId, id).orElse(null);
+        List<ScheduleResponse> schedules = result.appliedScheduleIds().stream()
+                .map(scheduleId -> ScheduleResponse.from(getSchedule.byIdForUser(userId, scheduleId), origin))
+                .toList();
+        return new ScheduleProposalAcceptResponse(
+                schedules,
+                result.failures().stream()
+                        .map(failure -> new FailedTargetResponse(failure.scheduleId(), failure.reason()))
+                        .toList());
     }
 
     @Override
@@ -95,17 +103,41 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
      * <p>{@code reminderMinutesBefore}는 시작 몇 분 전에 알릴지를 담은 목록이고, 0은 시작 시각이다.
      * 필드를 보내지 않은 예전 클라이언트는 알림 없는 일정을 만든다.
      *
-     * <p>{@code targetScheduleId}는 <b>서버가 대상을 정하지 못한 변경·취소</b>에서 사용자가 후보 중
-     * 고른 일정이다. 제안이 내놓은 후보 안에서만 고를 수 있다 — 그 밖의 id는 거절한다.
+     * <p>{@code targetScheduleIds}는 <b>서버가 대상을 정하지 못한 변경·취소</b>에서 사용자가 후보 중
+     * 고른 일정들이다. 여러 개를 고르면 전부에 같은 명령이 적용된다. 제안이 내놓은 후보 안에서만 고를
+     * 수 있고, 그 밖의 id가 하나라도 섞이면 통째로 거절한다.
+     *
+     * <p>{@code targetScheduleId}는 그 단수판이고 <b>지금 사용자 폰에 깔린 빌드가 이것을 보낸다.</b>
+     * 그래서 남겨 둔다 — 지우면 이미 나가 있는 클라이언트의 변경·취소 수락이 전부 "대상을 모른다"로
+     * 거절된다. 앱이 복수 필드로 넘어가면 지운다. 둘 다 오면 복수 쪽을 쓴다.
      */
     public record AcceptScheduleProposalRequest(
-            UUID categoryId, List<Integer> reminderMinutesBefore, UUID targetScheduleId) {}
+            UUID categoryId, List<Integer> reminderMinutesBefore, UUID targetScheduleId, List<UUID> targetScheduleIds) {
+
+        /** 복수 필드가 있으면 그것, 없으면 단수 필드 하나, 둘 다 없으면 고르지 않은 것이다. */
+        private List<UUID> chosenTargets() {
+            if (targetScheduleIds != null && !targetScheduleIds.isEmpty()) {
+                return targetScheduleIds;
+            }
+            return targetScheduleId == null ? List.of() : List.of(targetScheduleId);
+        }
+    }
+
+    /**
+     * 수락의 결과. <b>일부만 반영될 수 있다</b> — 대상이 셋인 변경에서 한 건이 이미 지워져 있으면 나머지
+     * 둘은 반영하고 그 하나만 {@code failures}에 담는다. 전부 실패하면 200이 아니라 오류가 나간다.
+     */
+    public record ScheduleProposalAcceptResponse(
+            List<ScheduleResponse> schedules, List<FailedTargetResponse> failures) {}
+
+    /** {@code reason}은 사용자에게 그대로 보여 줄 한 줄이다. 예외 이름이나 스택은 담지 않는다. */
+    public record FailedTargetResponse(UUID scheduleId, String reason) {}
 
     private static ScheduleAcceptChoices choicesOf(AcceptScheduleProposalRequest request) {
         return request == null
                 ? ScheduleAcceptChoices.none()
                 : new ScheduleAcceptChoices(
-                        request.categoryId(), request.reminderMinutesBefore(), request.targetScheduleId());
+                        request.categoryId(), request.reminderMinutesBefore(), request.chosenTargets());
     }
 
     /**
