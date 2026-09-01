@@ -36,6 +36,7 @@ public class RunInterpretationJob {
     private final InterpretationImageResolver images;
     private final ScheduleInterpretationService interpretation;
     private final InterpretationEventPublisher events;
+    private final SupersedeRetriedProposals supersedeRetried;
     private final int maxAttempts;
     private final Clock clock;
 
@@ -52,6 +53,9 @@ public class RunInterpretationJob {
             // 사건과 인박스 목록으로 닿는다 — 같은 입력에서 나온 것들은 묶음 id를 공유한다.
             UUID first = created.getFirst().id();
             jobs.finishDone(jobId, first, clock.instant());
+            // 결과가 나온 지금에서야 원본의 옛 답을 거둔다. 빈손으로 끝나는 경로에서는 이 줄을
+            // 지나지 않으므로 원본이 인박스에 그대로 남는다.
+            supersedeRetried.supersede(job);
             publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, first);
             created.forEach(proposal -> publish(job, outcomeOf(proposal), proposal.id()));
         } catch (NoScheduleFoundException noSchedule) {

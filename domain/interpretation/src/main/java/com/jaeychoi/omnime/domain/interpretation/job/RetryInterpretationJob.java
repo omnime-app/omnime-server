@@ -5,8 +5,6 @@ import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
-import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
-import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -41,15 +39,14 @@ import lombok.RequiredArgsConstructor;
  * <p>사슬 깊이에 상한을 둔다. 사람이 매번 한 줄씩 써야 하므로 실제로는 닿을 일이 거의 없고, 폭주를
  * 막는 안전선으로만 있다.
  *
- * <p><b>원본이 남긴 확인 대기 제안은 함께 거절한다.</b> 다시 물어본 것이니 옛 답은 버린다 — 그러지
- * 않으면 재시도가 낳은 제안과 옛 제안이 인박스에 함께 쌓여 같은 일정이 두 번 보인다.
+ * <p><b>원본이 남긴 제안은 여기서 건드리지 않는다.</b> 재시도가 결과를 낸 뒤에
+ * {@link SupersedeRetriedProposals}가 거둔다 — 이유는 그쪽에 적어 뒀다.
  */
 @RequiredArgsConstructor
 public class RetryInterpretationJob {
 
     private final InterpretationJobRepository jobs;
     private final InterpretationJobQueue queue;
-    private final ScheduleProposalRepository proposals;
     private final int maximumRetryDepth;
     private final Clock clock;
 
@@ -71,21 +68,10 @@ public class RetryInterpretationJob {
                 UserCorrection.appendTo(original.inputText(), additionalText),
                 original.inputObjectKeys(),
                 clock.instant()));
-        supersedePendingProposals(original);
+        // **원본을 여기서 거두지 않는다.** 재시도가 결과를 낼지 아직 모른다 — 빈손으로 끝나면
+        // 사용자에게는 원본도 없고 새 제안도 없는 막다른 길만 남는다. 거두는 일은 재시도가 실제로
+        // 제안을 낳은 뒤에 RunInterpretationJob이 한다.
         queue.enqueue(retry.id());
         return retry;
-    }
-
-    /**
-     * 원본이 낳은 확인 대기 제안을 거절 처리한다. 이미 수락한 것은 건드리지 않는다 — 사용자가 이미
-     * 일정으로 만든 것을 다시 물어본다고 없앨 수는 없다.
-     */
-    private void supersedePendingProposals(InterpretationJob original) {
-        if (original.interpretationId() == null) {
-            return;
-        }
-        proposals.findGroupMembers(original.userId(), List.of(original.interpretationId())).stream()
-                .filter(proposal -> proposal.status() == ProposalStatus.PENDING)
-                .forEach(proposal -> proposals.save(proposal.rejected()));
     }
 }

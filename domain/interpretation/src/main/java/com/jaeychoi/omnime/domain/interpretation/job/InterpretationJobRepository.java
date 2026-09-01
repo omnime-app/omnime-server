@@ -70,6 +70,11 @@ public interface InterpretationJobRepository {
      * 주어진 잡들 중 <b>이미 재시도된 것</b>의 id. 재시도는 요청당 한 번뿐이므로 목록이 재시도 버튼을
      * 보일지 정하려면 이것이 필요하다.
      *
+     * <p><b>빈손으로 끝난 재시도({@code NO_SCHEDULE}, {@code FAILED})는 세지 않는다.</b> 아무것도
+     * 얻지 못한 시도가 한 번뿐인 기회를 태우면, 사용자는 결과도 없고 다시 물어볼 길도 잃는다. 힌트를
+     * 새로 적는 것은 새 입력이므로 다시 보낼 수 있어야 한다. 아직 도는 중인 재시도는 센다 — 같은 잡을
+     * 두 번 실어 보내지 않기 위해서다.
+     *
      * <p>목록 한 페이지분을 한 번에 묻는다 — 요청마다 세면 기록 한 번이 N+1이다.
      */
     Set<UUID> findAlreadyRetried(UUID userId, Collection<UUID> jobIds);
