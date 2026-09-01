@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.app.api.config.ProposalRequestLookup;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleProposalApiSpec;
@@ -43,6 +44,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     private final GetSchedule getSchedule;
     private final InterpretationProvenanceLookup provenance;
     private final ProposalTargetCandidateLookup targetCandidates;
+    private final ProposalRequestLookup requests;
 
     @Override
     @GetMapping
@@ -59,7 +61,8 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
                 .map(proposal -> ScheduleProposalResponse.from(
                         proposal,
                         sourceAssets.getOrDefault(proposal.id(), List.of()),
-                        candidates.getOrDefault(proposal.id(), List.of())))
+                        candidates.getOrDefault(proposal.id(), List.of()),
+                        requests.requestIdOf(proposal).orElse(null)))
                 .toList();
     }
 

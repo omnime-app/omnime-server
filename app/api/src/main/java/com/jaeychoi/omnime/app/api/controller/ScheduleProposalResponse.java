@@ -44,6 +44,8 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
  */
 public record ScheduleProposalResponse(
         UUID id,
+        /** 이 제안을 낳은 요청. 인박스에서 다시 보낼 때 이 id로 건다. 못 찾으면 비어 있다. */
+        UUID requestId,
         UUID groupId,
         ProposalType type,
         UUID targetScheduleId,
@@ -58,8 +60,8 @@ public record ScheduleProposalResponse(
         ProposedScheduleResponse proposedSchedule) {
 
     static ScheduleProposalResponse from(
-            ScheduleProposal proposal, List<Asset> sourceAssets, List<Schedule> targetCandidates) {
-        return from(proposal, sourceAssets, targetCandidates, null);
+            ScheduleProposal proposal, List<Asset> sourceAssets, List<Schedule> targetCandidates, UUID requestId) {
+        return from(proposal, sourceAssets, targetCandidates, requestId, null);
     }
 
     /**
@@ -68,9 +70,14 @@ public record ScheduleProposalResponse(
      * 아직 수락하지 않은 제안에는 비어 있다.
      */
     static ScheduleProposalResponse from(
-            ScheduleProposal proposal, List<Asset> sourceAssets, List<Schedule> targetCandidates, UUID scheduleId) {
+            ScheduleProposal proposal,
+            List<Asset> sourceAssets,
+            List<Schedule> targetCandidates,
+            UUID requestId,
+            UUID scheduleId) {
         return new ScheduleProposalResponse(
                 proposal.id(),
+                requestId,
                 proposal.groupId(),
                 proposal.type(),
                 proposal.targetScheduleId(),

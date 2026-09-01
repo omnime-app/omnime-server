@@ -3052,6 +3052,10 @@
           "proposedSchedule" : {
             "$ref" : "#/components/schemas/ProposedScheduleResponse"
           },
+          "requestId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "reviewReason" : {
             "type" : "string",
             "enum" : [ "BELOW_CONFIDENCE", "AUTOMATION_MODE", "TARGET_NOT_FOUND", "TARGET_AMBIGUOUS" ]

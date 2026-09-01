@@ -47,7 +47,29 @@ class LocalEmbeddingGatewayTest {
                 "예약이 확정되었습니다. 방문 일자를 확인해 주세요",
                 "내일 모임은 취소됐어요",
                 "회의가 4시로 변경되었습니다",
-                "장소가 3층 회의실로 바뀌었습니다");
+                "장소가 3층 회의실로 바뀌었습니다",
+                // 짧은 변경·취소. 실제 대화에서 흔한 모양이고, 온전한 문장만으로는 이쪽이 걸린다.
+                "그거 취소됐대",
+                "내일 못 갈 것 같아요",
+                "오늘 모임 없어요",
+                "담주로 미뤄졌어요",
+                "한 시간만 늦출게요",
+                "시간 좀 당길 수 있을까요?",
+                "그날 일정 없어졌어",
+                "장소 바뀌었어요",
+                // 영어. 한국어 앵커만으로도 방향은 맞지만 마진이 절반이라 따로 세운다.
+                "Let's meet at 3pm tomorrow",
+                "Are you free for dinner on Friday?",
+                "Orientation for new students is on September 15",
+                "Please submit it by next Monday",
+                "Could we push the appointment back a bit?",
+                "The seminar starts at 2 in the main hall",
+                "I'll send a calendar invite for the meeting",
+                "Your booking is confirmed. Please check the date",
+                "Tomorrow's meetup is cancelled",
+                "The meeting has been moved to 4pm",
+                "The room changed to the 3rd floor",
+                "Can we start 30 minutes later?");
         List<String> chitchat = List.of(
                 "ㅋㅋㅋㅋㅋ 진짜 웃기다",
                 "아니 그게 말이 돼?",
@@ -60,7 +82,27 @@ class LocalEmbeddingGatewayTest {
                 "그러게요 ㅎㅎ",
                 "점심 뭐 드셨어요?",
                 "사진 잘 나왔네요",
-                "주말 잘 보내세요");
+                "주말 잘 보내세요",
+                "헐 대박",
+                "그거 진짜 맛있겠다",
+                "저도 그렇게 생각해요",
+                "오늘 날씨 좋네요",
+                "어제 그 드라마 봤어?",
+                "아 맞다 그거 있잖아",
+                "다들 화이팅입니다",
+                "요즘 어떻게 지내세요?",
+                "lol that's hilarious",
+                "no way, seriously?",
+                "did you eat yet?",
+                "check this out, sending a link",
+                "ok got it",
+                "thanks for your hard work today",
+                "good morning!",
+                "yep, confirmed. thanks!",
+                "right, haha",
+                "what did you have for lunch?",
+                "nice photo!",
+                "have a great weekend");
 
         List<List<Float>> scheduleVectors = gateway.embedAll(schedule);
         List<List<Float>> chitchatVectors = gateway.embedAll(chitchat);
@@ -76,7 +118,18 @@ class LocalEmbeddingGatewayTest {
                 "ㅇㅇ 알겠어",
                 "점심 뭐 드셨어요?",
                 "오늘 회의 재밌었어요",
-                "사진 잘 나왔네요")) {
+                "사진 잘 나왔네요",
+                // 앵커에 없는 짧은 변경·취소. 늘린 기준이 실제로 이런 문장을 끌어올리는지 본다.
+                "그거 못 갈듯",
+                "내일 약속 미뤄도 돼?",
+                "회의 취소",
+                "30분만 늦게 시작할게요",
+                "The meeting is pushed to 5pm",
+                "Can we reschedule tomorrow?",
+                "standup cancelled today",
+                "haha true",
+                "what's up",
+                "sounds good to me")) {
             List<Float> vector = gateway.embed(text);
             double best = maxCosine(vector, scheduleVectors);
             double worst = maxCosine(vector, chitchatVectors);

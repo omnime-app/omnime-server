@@ -70,6 +70,9 @@ class ScheduleProposalControllerTest {
 
     private static final Instant NOW = Instant.parse("2026-08-31T00:00:00Z");
     private static final UUID USER_ID = UUID.randomUUID();
+    /** 인박스에서 다시 보낼 때 거는 요청. 실제 조회는 ProposalOriginLookup이 한다. */
+    private static final UUID REQUEST_ID = UUID.randomUUID();
+
     private static final UUID MY_CATEGORY_ID = UUID.randomUUID();
     private static final OffsetDateTime START_AT = OffsetDateTime.parse("2026-09-01T09:00:00Z");
 
@@ -126,7 +129,8 @@ class ScheduleProposalControllerTest {
             new RejectScheduleProposal(proposals),
             new GetSchedule(schedules),
             new InterpretationProvenanceLookup(proposals, assets),
-            new ProposalTargetCandidateLookup(schedules));
+            new ProposalTargetCandidateLookup(schedules),
+            proposal -> Optional.of(REQUEST_ID));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID))

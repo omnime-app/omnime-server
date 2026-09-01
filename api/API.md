@@ -923,6 +923,7 @@ AI 요청 기록 조회
       "startAt": "...",
       "title": "..."
     },
+    "requestId": "string(uuid)",
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
@@ -957,6 +958,7 @@ AI 요청 기록 조회
       "startAt": "...",
       "title": "..."
     },
+    "requestId": "string(uuid)",
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
@@ -1374,6 +1376,7 @@ AI 요청 기록 조회
       "startAt": "...",
       "title": "..."
     },
+    "requestId": "string(uuid)",
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS",
     "scheduleId": "string(uuid)",
     "sourceAssets": [

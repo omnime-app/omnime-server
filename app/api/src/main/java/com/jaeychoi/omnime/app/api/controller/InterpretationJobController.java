@@ -87,6 +87,7 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
                         proposal,
                         sourceAssets.getOrDefault(proposal.id(), List.of()),
                         candidates.getOrDefault(proposal.id(), List.of()),
+                        id,
                         scheduleIds.get(proposal.id())))
                 .toList();
     }
