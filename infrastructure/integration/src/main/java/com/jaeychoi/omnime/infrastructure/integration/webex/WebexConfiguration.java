@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
+import com.jaeychoi.omnime.infrastructure.integration.IntegrationHttpClients;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationProperties;
 
 /**
@@ -32,12 +33,13 @@ class WebexConfiguration {
             MessageSubscriptionRepository subscriptions,
             ObjectMapper objectMapper) {
         return new WebexInboundEventGateway(
-                builder.build(), properties, subscriptions, objectMapper, Clock.systemUTC());
+                IntegrationHttpClients.create(builder), properties, subscriptions, objectMapper, Clock.systemUTC());
     }
 
     @Bean
     MessageSubscriptionGateway webexMessageSubscriptionGateway(
             RestClient.Builder builder, IntegrationProperties properties) {
-        return new WebexMessageSubscriptionGateway(builder.build(), properties, new SecureRandom());
+        return new WebexMessageSubscriptionGateway(
+                IntegrationHttpClients.create(builder), properties, new SecureRandom());
     }
 }

@@ -22,6 +22,9 @@ import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
  * {@code webex} / {@code discord}의 {@code *Configuration}). 제공자를 붙일 때 공통 파일을 건드리지
  * 않는 것이 이 구조의 목적이고, 그렇게 나눠야 어댑터 클래스를 package-private으로 유지할 수 있다.
  *
+ * <p>HTTP 클라이언트는 {@link IntegrationHttpClients}로만 만든다. 부트가 주는 빌더에는 타임아웃이
+ * 없어서, 직접 {@code build()}를 부르면 응답 없는 제공자가 요청 스레드를 무한정 붙든다.
+ *
  * <p>{@code integration.*} 바인딩은 여기 한 곳에서 켠다. 제공자별 설정 클래스가 각자
  * {@code @EnableConfigurationProperties(IntegrationProperties.class)}를 달면 같은 바인딩이 여러 번
  * 선언되고, 그중 하나를 지우는 날 어느 것이 바인딩을 들고 있었는지 아무도 모른다.
@@ -52,16 +55,16 @@ public class IntegrationConfiguration {
 
     @Bean
     IntegrationOAuthGateway integrationOAuthGateway(RestClient.Builder builder, IntegrationProperties properties) {
-        return new HttpIntegrationOAuthGateway(builder.build(), properties);
+        return new HttpIntegrationOAuthGateway(IntegrationHttpClients.create(builder), properties);
     }
 
     @Bean
     IntegrationAccountLookup integrationAccountLookup(RestClient.Builder builder, IntegrationProperties properties) {
-        return new HttpIntegrationAccountLookup(builder.build(), properties);
+        return new HttpIntegrationAccountLookup(IntegrationHttpClients.create(builder), properties);
     }
 
     @Bean
     IntegrationRoomLookup integrationRoomLookup(RestClient.Builder builder, IntegrationProperties properties) {
-        return new HttpIntegrationRoomLookup(builder.build(), properties);
+        return new HttpIntegrationRoomLookup(IntegrationHttpClients.create(builder), properties);
     }
 }
