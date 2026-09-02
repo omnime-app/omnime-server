@@ -62,7 +62,15 @@ class ScheduleInterpretationServiceTest {
      * 언제나 비므로 변경·취소는 {@code TARGET_NOT_FOUND}로 남는다.
      */
     private static final ResolveScheduleTarget NO_TARGETS = new ResolveScheduleTarget(
-            (userId, from, to) -> List.of(), new UnusedEmbeddings(), Duration.ofDays(7), 0.6, 0.7, 0.1, 3);
+            (userId, reference, limit) -> List.of(),
+            new UnusedEmbeddings(),
+            Duration.ofDays(7),
+            0.6,
+            0.7,
+            0.1,
+            20,
+            5,
+            5);
 
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final List<ScheduleProposal> mutated = new ArrayList<>();
@@ -187,7 +195,7 @@ class ScheduleInterpretationServiceTest {
     void recordsWhichPromptProducedTheProposal() {
         ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
 
-        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-target-examples-2026-09-02");
+        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-reference-changes-2026-09-02");
     }
 
     /**
@@ -207,7 +215,7 @@ class ScheduleInterpretationServiceTest {
     void boundsARunawayModelResponse() {
         String runaway =
                 """
-                {"events":[{"title":"미팅","startAt":"2026-09-01T09:00:00+09:00","confidence":0.9,"description":"%s"}]}
+                {"events":[{"confidence":0.9,"schedule":{"title":"미팅","startAt":"2026-09-01T09:00:00+09:00","description":"%s"}}]}
                 """
                         .formatted("가".repeat(9000));
         ScheduleInterpretationService service =
@@ -237,7 +245,7 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service = service(
                 request -> new AiResponse(
                         """
-                        {"events":[{"title":"미팅","startAt":"2026-09-01T09:00:00+09:00","confidence":0.9}]}
+                        {"events":[{"confidence":0.9,"schedule":{"title":"미팅","startAt":"2026-09-01T09:00:00+09:00"}}]}
                         """,
                         MODEL),
                 alwaysConfirm(),
@@ -258,7 +266,7 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service = service(
                 request -> new AiResponse(
                         """
-                        {"title":"미팅","startAt":"2026-09-01T09:00:00+09:00","confidence":0.9}
+                        {"confidence":0.9,"schedule":{"title":"미팅","startAt":"2026-09-01T09:00:00+09:00"}}
                         """,
                         MODEL),
                 alwaysConfirm(),
@@ -290,8 +298,8 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service = service(
                 request -> new AiResponse(
                         """
-                        {"events":[{"title":"스터디","startAt":"2026-08-31T16:00:00+09:00",
-                        "endAt":"2026-08-31T18:00:00+09:00","recurrence":"WEEKLY","confidence":0.8}]}
+                        {"events":[{"confidence":0.8,"schedule":{"title":"스터디","startAt":"2026-08-31T16:00:00+09:00",
+                        "endAt":"2026-08-31T18:00:00+09:00","recurrence":"WEEKLY"}}]}
                         """,
                         MODEL),
                 alwaysConfirm(),
@@ -318,8 +326,8 @@ class ScheduleInterpretationServiceTest {
                 request -> new AiResponse(
                         """
                         {"events":[
-                          {"title":"운동","startAt":"2026-08-31T07:00:00+09:00","recurrence":"WEEKLY","confidence":0.9},
-                          {"title":"운동","startAt":"2026-09-02T07:00:00+09:00","recurrence":"WEEKLY","confidence":0.9}
+                          {"confidence":0.9,"schedule":{"title":"운동","startAt":"2026-08-31T07:00:00+09:00","recurrence":"WEEKLY"}},
+                          {"confidence":0.9,"schedule":{"title":"운동","startAt":"2026-09-02T07:00:00+09:00","recurrence":"WEEKLY"}}
                         ]}
                         """,
                         MODEL),
@@ -445,7 +453,7 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service = service(
                 request -> new AiResponse(
                         """
-                        {"events":[{"title":"국어","startAt":"2026-09-01T09:00:00+09:00","confidence":0.9}],
+                        {"events":[{"confidence":0.9,"schedule":{"title":"국어","startAt":"2026-09-01T09:00:00+09:00"}}],
                          "truncated":true}
                         """,
                         MODEL),
@@ -495,7 +503,7 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service = service(
                 gatewayReturning(
                         event("국어", "2026-09-01T09:00:00+09:00", 0.9),
-                        "{\"title\":\"언젠가 회식\",\"confidence\":0.4}",
+                        "{\"confidence\":0.4,\"schedule\":{\"title\":\"언젠가 회식\"}}",
                         event("영어", "2026-09-01T11:00:00+09:00", 0.9)),
                 alwaysConfirm(),
                 SEOUL);
@@ -670,8 +678,8 @@ class ScheduleInterpretationServiceTest {
     void readsTheActionTheModelAnswered() {
         ScheduleInterpretationService service = service(
                 gatewayReturning(
-                        event("UPDATE", "주간 회의", "2026-09-02T16:00:00+09:00", 0.9),
-                        event("CANCEL", "워크샵", "2026-09-03T09:00:00+09:00", 0.9)),
+                        update("주간 회의", "2026-09-02", "{\"timeOfDay\":\"16:00\"}", 0.9),
+                        cancel("워크샵", "2026-09-03", 0.9)),
                 alwaysConfirm(),
                 SEOUL);
 
@@ -709,8 +717,8 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service = service(
                 gatewayReturning(
                         event("CREATE", "새 회의", "2026-09-01T09:00:00+09:00", 0.95),
-                        event("UPDATE", "주간 회의", "2026-09-02T16:00:00+09:00", 0.95),
-                        event("CANCEL", "워크샵", "2026-09-03T09:00:00+09:00", 0.95)),
+                        update("주간 회의", "2026-09-02", "{\"timeOfDay\":\"16:00\"}", 0.95),
+                        cancel("워크샵", "2026-09-03", 0.95)),
                 automaticPolicy(),
                 SEOUL);
 
@@ -757,13 +765,14 @@ class ScheduleInterpretationServiceTest {
      * 그 건을 버린 것이다. 날짜만 주는 길이 지시문에 열려 있어야 한다.
      */
     @Test
-    void letsAnUpdateGiveOnlyTheDateItMovesTo() {
+    void letsAnUpdateSayOnlyWhatItKnows() {
         String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
 
-        assertThat(prompt).contains("\"newDate\":\"YYYY-MM-DD\"");
-        assertThat(prompt).contains("a new date with no clock time -> newDate");
-        assertThat(prompt).contains("the event keeps the time it already has");
-        assertThat(prompt).contains("Never emit both.");
+        assertThat(prompt).contains("\"date\":\"YYYY-MM-DD\",\"dateShiftDays\":int,\"timeOfDay\":\"HH:mm\"");
+        assertThat(prompt).contains("Date alone, stated -> date.");
+        assertThat(prompt).contains("relative -> dateShiftDays");
+        assertThat(prompt).contains("Clock time alone -> timeOfDay.");
+        assertThat(prompt).contains("it keeps every field you leave out");
     }
 
     /** 필수 규칙이 조치별이어야 한다. 하나로 재면 취소와 날짜만 주는 변경이 전부 버려진다. */
@@ -771,16 +780,16 @@ class ScheduleInterpretationServiceTest {
     void requiresDifferentFieldsForEachAction() {
         String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
 
-        assertThat(prompt).contains("title and confidence are always required.");
-        assertThat(prompt).contains("CREATE also needs startAt.");
-        assertThat(prompt).contains("UPDATE needs startAt or newDate or one changed field.");
-        assertThat(prompt).contains("CANCEL needs a title that points at the event");
-        // 대상을 못 찾으면 그 제안은 쓸모가 없다. 앵커를 요구하는 문장이 사라지면 조용히 되돌아간다.
-        assertThat(prompt).contains("plus targetStartAt when the input says");
-        // 대상을 못 찾으면 그 제안은 쓸모가 없다. 앵커를 요구하는 문장이 사라지면 조용히 되돌아간다.
-        assertThat(prompt).contains("never where it is moving to");
+        assertThat(prompt).contains("confidence is always required.");
+        assertThat(prompt).contains("CREATE fills schedule; title and startAt are required.");
+        assertThat(prompt).contains("UPDATE fills reference and");
+        assertThat(prompt).contains("CANCEL fills reference only.");
+        // 목적지가 조회 조건으로 흘러들면 대상 찾기가 일정이 없는 자리를 뒤진다. 실제로 났던 버그다.
+        assertThat(prompt).contains("never fill them from where it is moving to");
+        assertThat(prompt).contains("Never put a");
+        assertThat(prompt).contains("new value in reference");
         // 압력만 주고 도망갈 길을 안 주면 모델이 빈손을 돌려준다. 실측으로 확인한 회귀다.
-        assertThat(prompt).contains("leave targetStartAt out and still emit");
+        assertThat(prompt).contains("Omit both only when the input never");
         // 상대 날짜를 서버가 미리 풀어 준다. 표가 사라지면 모델이 다시 산수를 한다.
         assertThat(prompt).contains("today=");
         assertThat(prompt).contains("Examples, copy this shape exactly");
@@ -795,7 +804,7 @@ class ScheduleInterpretationServiceTest {
         String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
 
         assertThat(prompt).contains("For CREATE only, a date with no clock time -> allDay true");
-        assertThat(prompt).contains("Never fold an UPDATE that way; use newDate.");
+        assertThat(prompt).contains("Never fold an UPDATE that way; use date.");
     }
 
     /** 버려야 할 것은 "날짜조차 못 푸는 것"이지 "시각을 모르는 것"이 아니다. */
@@ -804,7 +813,7 @@ class ScheduleInterpretationServiceTest {
         String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
 
         assertThat(prompt).contains("Never guess a date you cannot resolve at all.");
-        assertThat(prompt).contains("leave targetStartAt out and still emit");
+        assertThat(prompt).contains("Omit both only when the input never");
     }
 
     /**
@@ -814,15 +823,12 @@ class ScheduleInterpretationServiceTest {
     @Test
     void anUpdateThatOnlyNamesADateBecomesAProposal() {
         ScheduleInterpretationService service = service(
-                gatewayReturning("{\"action\":\"UPDATE\",\"title\":\"회의\",\"newDate\":\"2026-09-13\","
-                        + "\"targetStartAt\":\"2026-09-01T15:00:00+09:00\",\"confidence\":0.9}"),
-                alwaysConfirm(),
-                SEOUL);
+                gatewayReturning(update("회의", "2026-09-01", "{\"date\":\"2026-09-13\"}", 0.9)), alwaysConfirm(), SEOUL);
 
         ScheduleProposal proposal = only(service.interpret(USER_ID, "회의 9월 13일로 옮겨줘", List.of()));
 
         assertThat(proposal.type()).isEqualTo(ProposalType.UPDATE);
-        assertThat(proposal.proposedSchedule().newDate()).isEqualTo(LocalDate.of(2026, 9, 13));
+        assertThat(proposal.proposedSchedule().date()).isEqualTo(LocalDate.of(2026, 9, 13));
         assertThat(proposal.proposedSchedule().startAt())
                 .as("시각은 대상 일정의 것을 쓴다. 지어내지 않는다")
                 .isNull();
@@ -835,10 +841,8 @@ class ScheduleInterpretationServiceTest {
      */
     @Test
     void tellsApartAnUpdateThatSaysNothingToChange() {
-        ScheduleInterpretationService service = service(
-                gatewayReturning("{\"action\":\"UPDATE\",\"title\":\"회의\",\"confidence\":0.9}"),
-                alwaysConfirm(),
-                SEOUL);
+        ScheduleInterpretationService service =
+                service(gatewayReturning(update("회의", "2026-09-01", "{}", 0.9)), alwaysConfirm(), SEOUL);
 
         assertThatThrownBy(() -> service.interpret(USER_ID, "회의 옮겨줘", List.of()))
                 .isInstanceOfSatisfying(NoScheduleFoundException.class, e -> assertThat(e.reason())
@@ -850,10 +854,8 @@ class ScheduleInterpretationServiceTest {
     /** 취소는 새 시각이 있을 자리가 없다. 그것 때문에 버려지면 "회의 취소됐대"가 영영 안 읽힌다. */
     @Test
     void aCancelWithNoNewTimeBecomesAProposal() {
-        ScheduleInterpretationService service = service(
-                gatewayReturning("{\"action\":\"CANCEL\",\"title\":\"워크샵\",\"confidence\":0.9}"),
-                alwaysConfirm(),
-                SEOUL);
+        ScheduleInterpretationService service =
+                service(gatewayReturning(cancel("워크샵", "2026-09-03", 0.9)), alwaysConfirm(), SEOUL);
 
         ScheduleProposal proposal = only(service.interpret(USER_ID, "워크샵 취소됐어요", List.of()));
 
@@ -865,7 +867,7 @@ class ScheduleInterpretationServiceTest {
     @Test
     void aCreateWithoutAStartAtIsStillDropped() {
         ScheduleInterpretationService service = service(
-                gatewayReturning("{\"action\":\"CREATE\",\"title\":\"미팅\",\"confidence\":0.9}"),
+                gatewayReturning("{\"action\":\"CREATE\",\"confidence\":0.9,\"schedule\":{\"title\":\"미팅\"}}"),
                 alwaysConfirm(),
                 SEOUL);
 
@@ -930,18 +932,21 @@ class ScheduleInterpretationServiceTest {
         return gatewayReturning(
                 """
                 {
-                  "title": %s,
-                  "startAt": %s,
-                  "endAt": "2026-09-01T16:00:00+09:00",
-                  "allDay": false,
-                  "location": "강남",
-                  "description": "팀 미팅",
-                  "recurrence": "%s",
-                  "recurrenceEndAt": %s,
-                  "confidence": %s
+                  "action": "CREATE",
+                  "confidence": %s,
+                  "schedule": {
+                    "title": %s,
+                    "startAt": %s,
+                    "endAt": "2026-09-01T16:00:00+09:00",
+                    "allDay": false,
+                    "location": "강남",
+                    "description": "팀 미팅",
+                    "recurrence": "%s",
+                    "recurrenceEndAt": %s
+                  }
                 }
                 """
-                        .formatted(titleJson, startAtJson, recurrence, recurrenceEndAtJson, confidence));
+                        .formatted(confidence, titleJson, startAtJson, recurrence, recurrenceEndAtJson));
     }
 
     /** 모델은 펜스로 감싼 답을 줄 수도 있다. 벗기는 일은 도메인이 한다. */
@@ -950,14 +955,39 @@ class ScheduleInterpretationServiceTest {
         return request -> new AiResponse(body, MODEL);
     }
 
-    /** 조치를 실은 이벤트 조각. 조치를 말하지 않는 응답은 인자 셋짜리를 쓴다. */
+    /**
+     * 조치를 실은 이벤트 조각. 생성만 {@code schedule}을 채운다 — 변경·취소는 조치마다 담는 칸이 달라서
+     * {@link #update}·{@link #cancel}이 따로 있다.
+     */
     private static String event(String action, String title, String startAt, double confidence) {
-        return "{\"action\":\"%s\",\"title\":\"%s\",\"startAt\":\"%s\",\"confidence\":%s}"
-                .formatted(action, title, startAt, confidence);
+        return "{\"action\":\"%s\",\"confidence\":%s,\"schedule\":{\"title\":\"%s\",\"startAt\":\"%s\"}}"
+                .formatted(action, confidence, title, startAt);
     }
 
+    /** 조치를 말하지 않는 응답. 모르는 조치는 생성으로 읽히므로 {@code schedule}을 채운다. */
     private static String event(String title, String startAt, double confidence) {
-        return "{\"title\":\"%s\",\"startAt\":\"%s\",\"confidence\":%s}".formatted(title, startAt, confidence);
+        return "{\"confidence\":%s,\"schedule\":{\"title\":\"%s\",\"startAt\":\"%s\"}}"
+                .formatted(confidence, title, startAt);
+    }
+
+    /** 하루짜리 범위로 대상을 가리키는 변경. {@code changesJson}이 바꿀 값이다. */
+    private static String update(String query, String day, String changesJson, double confidence) {
+        return ("{\"action\":\"UPDATE\",\"confidence\":%s,"
+                        + "\"reference\":{\"scope\":\"ONE\",\"query\":\"%s\","
+                        + "\"from\":\"%sT00:00:00+09:00\",\"to\":\"%sT00:00:00+09:00\"},"
+                        + "\"changes\":%s}")
+                .formatted(confidence, query, day, nextDay(day), changesJson);
+    }
+
+    private static String cancel(String query, String day, double confidence) {
+        return ("{\"action\":\"CANCEL\",\"confidence\":%s,"
+                        + "\"reference\":{\"scope\":\"ONE\",\"query\":\"%s\","
+                        + "\"from\":\"%sT00:00:00+09:00\",\"to\":\"%sT00:00:00+09:00\"}}")
+                .formatted(confidence, query, day, nextDay(day));
+    }
+
+    private static String nextDay(String day) {
+        return java.time.LocalDate.parse(day).plusDays(1).toString();
     }
 
     @Test

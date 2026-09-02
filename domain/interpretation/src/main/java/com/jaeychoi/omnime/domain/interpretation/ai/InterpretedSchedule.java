@@ -1,8 +1,5 @@
 package com.jaeychoi.omnime.domain.interpretation.ai;
 
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
@@ -10,58 +7,104 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 /**
  * AI 응답 JSON의 모양. 신뢰도는 일정이 아니라 해석 자체의 속성이라 여기서 초안과 분리한다.
  *
- * <p>{@code action}과 {@code recurrence}를 열거형이 아니라 문자열로 받는다. 모델이 열거된 값 밖의
- * 무언가를 돌려주면 Jackson이 역직렬화에서 죽는데, 조치나 반복 여부 하나 때문에 제목·시각까지 멀쩡한
- * 해석을 통째로 버릴 이유가 없다. 값 판정은 {@link ProposalType#of(String)}와
- * {@link DraftRecurrence#of(String)}가 하고, 모르는 값은 각각 생성과 반복 없음이 된다.
+ * <p><b>조치마다 다른 칸을 쓴다.</b> 생성은 {@link #schedule}, 변경은 {@link #reference}와
+ * {@link #changes}, 취소는 {@link #reference}만이다. 셋을 한 평면에 두지 않는 것이 이 타입의 존재
+ * 이유다 — 예전에는 대상 시각과 새 시각이 같은 층에 있어서, 대상 시각이 비면 새 시각이 그 자리를
+ * 대신했고 대상 찾기가 <b>일정이 있을 리 없는 목적지를 뒤졌다.</b> 이제 목적지 값이 조회에 닿을
+ * 경로 자체가 없다.
+ *
+ * <p>{@code action}을 열거형이 아니라 문자열로 받는다. 모델이 열거된 값 밖의 무언가를 돌려주면
+ * Jackson이 역직렬화에서 죽는데, 조치 하나 때문에 나머지가 멀쩡한 해석을 통째로 버릴 이유가 없다.
+ * 값 판정은 {@link ProposalType#of(String)}가 하고 모르는 값은 생성이 된다.
  */
 record InterpretedSchedule(
         String action,
-        String title,
-        OffsetDateTime startAt,
-        /**
-         * <b>변경이 옮겨 갈 날짜.</b> 날짜만 있고 시각이 없다는 것이 타입에 드러나야 해서
-         * {@link LocalDate}다.
-         *
-         * <p>"9월 13일로 옮겨"에는 날짜만 있다. 시각은 기존 일정의 것이고 모델은 사용자 달력을 보지
-         * 못해 알 길이 없다 — {@code startAt}에 억지로 채우게 하면 종일 00:00으로 뭉개지고, 못
-         * 채우면 그 건이 통째로 버려진다(실제로 그렇게 끝난 입력이 넷 있었다). 비워 두는 쪽이 사실에
-         * 맞다: 시각은 대상 일정이 알고 있다.
-         *
-         * <p>{@code startAt}과 함께 오지 않는다. 둘 다 오면 더 구체적인 {@code startAt}이 이긴다.
-         */
-        LocalDate newDate,
-        /**
-         * 변경·취소가 가리키는 <b>기존 일정이 지금 잡혀 있는 시각</b>. 입력이 말해 줄 때만 찬다.
-         *
-         * <p>{@code startAt}과 갈라 두는 이유는 변경에 시각이 둘이기 때문이다 — 바뀌기 전과 뒤.
-         * 하나로 두면 대상 찾기가 새 시각 근처를 뒤져서, 정작 그 일정이 있는 자리를 보지 않는다.
-         */
-        OffsetDateTime targetStartAt,
-        OffsetDateTime endAt,
-        Boolean allDay,
-        String location,
-        String description,
-        String recurrence,
-        OffsetDateTime recurrenceEndAt,
-        double confidence) {
+        double confidence,
+        InterpretedNewSchedule schedule,
+        ScheduleReference reference,
+        InterpretedChanges changes) {
 
     /** 이 해석이 무엇을 하자는 것인지. 모델이 말하지 않았거나 모르는 값이면 생성이다. */
     ProposalType type() {
         return ProposalType.of(action);
     }
 
-    ScheduleDraft toDraft() {
-        return new ScheduleDraft(
-                title,
-                startAt,
-                newDate,
-                endAt,
-                Boolean.TRUE.equals(allDay),
-                location,
-                description,
-                null,
-                DraftRecurrence.of(recurrence),
-                recurrenceEndAt);
+    /**
+     * 조치에 맞는 칸이 아예 오지 않은 응답을 걸러 낸다. 모델이 {@code action}만 말하고 나머지를 비운
+     * 경우가 여기 걸린다 — 그대로 두면 빈 초안이 제안이 되어 인박스에 아무것도 아닌 카드가 남는다.
+     */
+    boolean isComplete() {
+        return switch (type()) {
+            case CREATE -> schedule != null;
+            case UPDATE -> reference != null
+                    && reference.describesTarget()
+                    && changes != null
+                    && changes.changesAnything();
+            case CANCEL -> reference != null && reference.describesTarget();
+        };
     }
+
+    /**
+     * 대상 찾기에 넘길 조건. <b>생성에는 없다</b> — 가리킬 기존 일정이 없기 때문이다.
+     *
+     * <p>종일 필터는 바꾸려는 값에서 역산한 것까지 반영한다. "종일로 바꿔줘"는 대상이 지금 종일이
+     * 아니라는 뜻이고, 입력이 그 말을 하지 않았어도 모델의 답에서 읽어낼 수 있는 사실이다.
+     */
+    ScheduleReference targetReference() {
+        if (reference == null) {
+            return null;
+        }
+        return new ScheduleReference(
+                reference.scope(),
+                reference.query(),
+                reference.from(),
+                reference.to(),
+                reference.location(),
+                reference.allDayFilter(changes));
+    }
+
+    /**
+     * 저장하고 반영할 초안. 생성이면 만들 일정 자체이고, 변경이면 바꿀 값만이다.
+     *
+     * <p>변경·취소의 {@code title}에 {@link ScheduleReference#query()}가 들어가는 것은 <b>화면에 보일
+     * 이름</b>이 필요하기 때문이지 새 제목이어서가 아니다. 반영하는 쪽은 이 값을 얹지 않는다.
+     */
+    ScheduleDraft toDraft() {
+        if (type() == ProposalType.CREATE) {
+            InterpretedNewSchedule body = schedule == null ? EMPTY_SCHEDULE : schedule;
+            return new ScheduleDraft(
+                    body.title(),
+                    body.startAt(),
+                    null,
+                    null,
+                    null,
+                    body.endAt(),
+                    body.allDay(),
+                    body.location(),
+                    body.description(),
+                    null,
+                    DraftRecurrence.of(body.recurrence()),
+                    body.recurrenceEndAt());
+        }
+        InterpretedChanges edit = changes == null ? EMPTY_CHANGES : changes;
+        return new ScheduleDraft(
+                reference == null ? null : reference.query(),
+                edit.startAt(),
+                edit.date(),
+                edit.dateShiftDays(),
+                edit.timeOfDay(),
+                edit.endAt(),
+                edit.allDay(),
+                edit.location(),
+                null,
+                null,
+                DraftRecurrence.NONE,
+                null);
+    }
+
+    private static final InterpretedNewSchedule EMPTY_SCHEDULE =
+            new InterpretedNewSchedule(null, null, null, null, null, null, null, null);
+
+    private static final InterpretedChanges EMPTY_CHANGES =
+            new InterpretedChanges(null, null, null, null, null, null, null);
 }

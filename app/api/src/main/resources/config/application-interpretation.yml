@@ -32,11 +32,15 @@ interpretation:
     interpret-threshold: ${SCREENING_INTERPRET_THRESHOLD:0.03}
     anchor-refresh-interval: ${SCREENING_ANCHOR_REFRESH_INTERVAL:5m}
 
-  # 변경·취소가 어느 확정 일정을 가리키는지 정하는 값들. 점수는 제목 임베딩(0.5) + 시각 근접(0.3) +
-  # 출처 일치(0.2)이고, 가장 센 신호가 의미가 아니라 시각과 출처라서 임베딩에는 절반만 준다.
+  # 변경·취소가 어느 확정 일정을 가리키는지 정하는 값들.
   #
-  # window는 후보를 꺼내는 폭이면서 시각 근접의 자이기도 하다. 넓히면 옮겨 간 일정을 놓치지 않지만
-  # 시각 항이 무뎌지고, 좁히면 반대가 된다. 7일은 "다음 주로 미뤄졌다"까지 닿는 폭이다.
+  # 점수의 몫은 AI가 기간을 말했는지에 따라 갈린다. 말했으면 "그 안에 있다"가 이미 조건으로 걸러진
+  # 사실이라 시각을 다시 세면 같은 신호를 두 번 세는 것이고, 그때는 질의 0.75 + 출처 0.25다.
+  # 말하지 않았으면 시각이 조건이 아니라 점수로 남아 질의 0.6 + 시각 0.2 + 출처 0.2가 된다.
+  #
+  # proximity-window는 이제 후보를 꺼내는 폭이 아니라 시각 근접의 자일 뿐이다. 후보를 꺼내는 일은
+  # AI가 준 기간이 하고, 기간을 말하지 않았으면 아예 걸지 않는다 — 기본 기간을 만들어 끼우면 그
+  # 밖에 있는 정답을 영영 못 찾는다. 대신 fetch-limit이 비용을 막는다.
   #
   # 두 임계값은 **비우는 쪽으로 기운다.** 선별 관문과 방향이 반대인 것에 주의한다 — 그쪽은 막으면
   # 일정이 사라지므로 통과가 안전하지만, 이쪽은 아무거나 고르면 남의 일정이 바뀌므로 비우는 것이
@@ -45,14 +49,22 @@ interpretation:
   # minimum-margin은 1위가 2위를 뗀 폭이다. "회의"라는 제목이 같은 주에 셋이면 어느 것이든 비슷한
   # 점수가 나오는데, 그때 1등을 고르는 것은 동전 던지기다.
   target-matching:
-    window: ${TARGET_MATCHING_WINDOW:7d}
+    proximity-window: ${TARGET_MATCHING_PROXIMITY_WINDOW:7d}
     minimum-score: ${TARGET_MATCHING_MINIMUM_SCORE:0.6}
     # 취소만 높다. 잘못 고른 변경은 달력에 이상한 시각으로 남아 사용자가 보고 고칠 수 있지만, 잘못
     # 고른 취소는 그 일정을 지워서 틀렸다는 사실조차 보이지 않는다. 못 넘으면 인박스에서 고르게 된다.
     cancel-minimum-score: ${TARGET_MATCHING_CANCEL_MINIMUM_SCORE:0.7}
     minimum-margin: ${TARGET_MATCHING_MINIMUM_MARGIN:0.1}
+    # DB에서 꺼내 임베딩에 태울 후보 수의 상한. 조건이 비어 있을 수 있어 후보가 수백 건이 될 수
+    # 있는데, 임베딩 비용은 후보 수에 비례하므로 이 값이 곧 그 비용의 상한이다. 무엇을 남길지는
+    # "그 명령이 가리킨 날"과의 거리가 정한다.
+    fetch-limit: ${TARGET_MATCHING_FETCH_LIMIT:20}
+    # 한 제안이 한꺼번에 가리킬 수 있는 대상 수의 상한. "내일 일정 전부 미뤄줘"가 여기에 걸린다.
+    # 넘으면 자르지 않고 사용자에게 되묻는다 — 잘라 내면 남은 것만 조용히 반영되고 "전부"가
+    # 거짓말이 된다. "전부"라고 말한 사용자도 그것이 몇 건인지는 모르고 말한 것이다.
+    maximum-targets: ${TARGET_MATCHING_MAXIMUM_TARGETS:5}
     # 사용자에게 내미는 후보 수의 상한. 너무 많으면 고르는 일이 다시 어려워진다.
-    maximum-candidates: ${TARGET_MATCHING_MAXIMUM_CANDIDATES:3}
+    maximum-candidates: ${TARGET_MATCHING_MAXIMUM_CANDIDATES:5}
 
   # 재시도 사슬의 깊이 상한. 사람이 매번 보충 설명을 한 줄씩 써야 이어지므로 실제로는 닿을 일이 거의
   # 없고, 폭주를 막는 안전선으로만 있다. 같은 잡을 두 번 재시도하는 것(부채꼴)은 깊이와 무관하게 막는다.

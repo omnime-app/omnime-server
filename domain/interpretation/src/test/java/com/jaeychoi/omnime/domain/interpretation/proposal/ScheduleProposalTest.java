@@ -42,7 +42,7 @@ class ScheduleProposalTest {
     void acceptsAnUpdateThatOnlyNamesADate() {
         ScheduleProposal proposal = pendingOf(ProposalType.UPDATE, draft(null, LocalDate.of(2026, 9, 13)));
 
-        assertThat(proposal.proposedSchedule().newDate()).isEqualTo(LocalDate.of(2026, 9, 13));
+        assertThat(proposal.proposedSchedule().date()).isEqualTo(LocalDate.of(2026, 9, 13));
         assertThat(proposal.proposedSchedule().startAt())
                 .as("시각을 지어내지 않는다 — 비어 있는 것이 '그대로 둔다'는 뜻이다")
                 .isNull();
@@ -68,11 +68,11 @@ class ScheduleProposalTest {
     private static ScheduleProposal pendingWith(String title, OffsetDateTime startAt) {
         return pendingOf(
                 ProposalType.CREATE,
-                new ScheduleDraft(title, startAt, null, null, false, null, null, null, null, null));
+                new ScheduleDraft(title, startAt, null, null, null, null, null, null, null, null, null, null));
     }
 
     private static ScheduleDraft draft(OffsetDateTime startAt, LocalDate newDate) {
-        return new ScheduleDraft("회의", startAt, newDate, null, false, null, null, null, null, null);
+        return new ScheduleDraft("회의", startAt, newDate, null, null, null, null, null, null, null, null, null);
     }
 
     private static ScheduleProposal pendingOf(ProposalType type, ScheduleDraft draft) {

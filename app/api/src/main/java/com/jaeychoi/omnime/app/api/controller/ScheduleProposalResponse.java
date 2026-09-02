@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -108,24 +109,32 @@ public record ScheduleProposalResponse(
     }
 
     /**
-     * 확정 전 초안이라 종료 시각·장소·설명은 비어 있을 수 있다. 제목은 제안이 성립하는 조건이라 항상
-     * 있다.
+     * 확정 전 초안이라 대부분의 칸이 비어 있을 수 있다.
      *
-     * <p><b>{@code startAt}은 더 이상 항상 있지 않다.</b> 날짜만 말한 변경("9월 13일로 옮겨")은
-     * 시각이 바뀌지 않아 비어 있고, 대신 {@code newDate}가 찬다. 취소도 새 시각이 있을 자리가 없다.
-     * 둘이 함께 오지는 않으며, 둘 다 오면 서버가 {@code startAt}을 쓴다.
+     * <p><b>{@code title}조차 항상 있지는 않다.</b> 생성이면 만들 일정의 이름이지만, 변경·취소면
+     * 대상을 가리키던 이름이고 "내일 일정 전부 미뤄줘"에는 댈 이름이 없다. 그때 화면이 보여줄 것은
+     * 대상 일정 자신의 제목이거나 원문이다.
      *
-     * <p>{@code recurrence}는 저장하면서도 응답에 없어서, 앱이 수락하기 전에는 "매주 반복"을 보여줄
-     * 수 없었다. 반복 여부는 사용자가 수락을 판단하는 근거이지 수락한 뒤에 알 사실이 아니다.
-     * {@code startAt}은 반복 일정에서 첫 회차를 가리킨다.
+     * <p><b>시각을 바꾸는 칸이 넷인 이유는 사용자가 아는 것이 네 가지이기 때문이다.</b> 날짜와 시각을
+     * 둘 다 말했으면 {@code startAt}, 날짜만 절대로 말했으면 {@code date}, 날짜를 상대로 말했으면
+     * {@code dateShiftDays}, 시각만 말했으면 {@code timeOfDay}다. <b>빈 칸은 "안 바뀐다"</b>는 뜻이라,
+     * 그 값을 채우는 것은 반영 시점에 읽는 대상 일정이다. {@code allDay}가 {@code Boolean}인 것도
+     * 같은 이유다 — {@code false}는 "종일이 아닌 것으로 바꿔라"라는 지시이지 무응답이 아니다.
+     *
+     * <p>{@code recurrence}는 사용자가 수락을 판단하는 근거라 응답에 싣는다. {@code startAt}은 반복
+     * 일정에서 첫 회차를 가리킨다.
      */
     public record ProposedScheduleResponse(
-            @NotBlank String title,
+            String title,
             OffsetDateTime startAt,
-            /** 날짜만 바뀌는 변경이 옮겨 갈 날짜. 시각은 대상 일정의 것을 그대로 지킨다. */
-            LocalDate newDate,
+            /** 날짜만 바뀌는 변경이 옮겨 갈 절대 날짜. 시각은 대상 일정의 것을 그대로 지킨다. */
+            LocalDate date,
+            /** 상대로 말한 이동 일수. 음수는 앞당김. 대상마다 제 날짜에 더한다. */
+            Integer dateShiftDays,
+            /** 시각만 바뀌는 변경의 새 시각. 날짜는 대상 일정의 것을 지킨다. */
+            LocalTime timeOfDay,
             OffsetDateTime endAt,
-            boolean allDay,
+            Boolean allDay,
             String location,
             String description,
             UUID categoryId,
@@ -136,7 +145,9 @@ public record ScheduleProposalResponse(
             return new ProposedScheduleResponse(
                     draft.title(),
                     draft.startAt(),
-                    draft.newDate(),
+                    draft.date(),
+                    draft.dateShiftDays(),
+                    draft.timeOfDay(),
                     draft.endAt(),
                     draft.allDay(),
                     draft.location(),

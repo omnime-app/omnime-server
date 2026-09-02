@@ -96,6 +96,68 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             @Param("userId") UUID userId, @Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
 
     /**
+     * 대상 후보를 고르는 조건. <b>두 방향 쿼리가 이 문자열 하나를 함께 쓴다</b> —
+     * {@link #MATCHES_SEARCH_CRITERIA}와 같은 이유다. 따로 적으면 어긋난 순간 한쪽만 다른 후보를 본다.
+     *
+     * <p><b>파라미터가 비면 그 조건이 스스로 빠진다.</b> AI가 무엇을 채워 줄지 알 수 없어서, 조건을
+     * 필수로 두면 말해 주지 않은 요청이 통째로 죽는다.
+     *
+     * <p>{@code allDay}만 불리언 두 개로 받는다. {@code :allDay IS NULL}은 파라미터 타입이 불리언일 때
+     * 방언에 따라 흔들리는데, 여기서만 그 위험을 피하면 되므로 나머지는 {@code IS NULL} 그대로 둔다.
+     *
+     * <p>기간을 <b>겹침</b>으로 보는 것과 반복 계열을 따로 살리는 것은 {@link #findOverlapping}에서
+     * 그대로 가져왔다. {@code startAt}만 보면 기간 일정이 빠지고, 반복 계열은 {@code startAt}이 첫
+     * 회차라 오래된 계열일수록 범위에서 빠진다.
+     */
+    String MATCHES_TARGET_REFERENCE =
+            """
+            s.userId = :userId
+              AND s.status = 'ACTIVE'
+              AND (:from IS NULL
+                   OR COALESCE(s.endAt, s.startAt) > :from
+                   OR (s.recurrenceRule IS NOT NULL
+                       AND s.recurrenceRule <> 'NONE'
+                       AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from)))
+              AND (:to IS NULL OR s.startAt < :to)
+              AND (:location = '' OR LOCATE(:location, LOWER(s.location)) > 0)
+              AND (:allDayUnset = TRUE OR s.allDay = :allDay)
+            """;
+
+    String TARGET_PROJECTION = "SELECT new com.jaeychoi.omnime.infrastructure.persistence.schedule.ScheduleTargetRow("
+            + "s.id, s.title, s.description, s.startAt, s.sourcePlatform, s.recurrenceRule) "
+            + "FROM ScheduleEntity s WHERE ";
+
+    /**
+     * 앵커 이후 후보를 가까운 순으로. <b>{@code ORDER BY abs(startAt - anchor)}를 쓰지 않는 이유는
+     * 인덱스를 못 타기 때문이다</b> — {@code (user_id, start_at)}를 앞뒤로 각각 읽어 합치면 그대로 쓴다.
+     */
+    @Query(TARGET_PROJECTION + MATCHES_TARGET_REFERENCE + " AND s.startAt >= :anchor ORDER BY s.startAt ASC, s.id ASC")
+    List<ScheduleTargetRow> findTargetsAtOrAfter(
+            @Param("userId") UUID userId,
+            @Param("from") OffsetDateTime from,
+            @Param("to") OffsetDateTime to,
+            @Param("location") String location,
+            @Param("allDayUnset") boolean allDayUnset,
+            @Param("allDay") boolean allDay,
+            @Param("anchor") OffsetDateTime anchor,
+            Pageable pageable);
+
+    /**
+     * 앵커 이전 후보를 가까운 순으로. <b>양쪽에서 상한만큼 전부 읽는다</b> — 한쪽이 비었을 때 반대쪽이
+     * 채워야 하기 때문이다. 미래에 세 건뿐이면 과거에서 열일곱 건을 가져와야 한다.
+     */
+    @Query(TARGET_PROJECTION + MATCHES_TARGET_REFERENCE + " AND s.startAt < :anchor ORDER BY s.startAt DESC, s.id DESC")
+    List<ScheduleTargetRow> findTargetsBefore(
+            @Param("userId") UUID userId,
+            @Param("from") OffsetDateTime from,
+            @Param("to") OffsetDateTime to,
+            @Param("location") String location,
+            @Param("allDayUnset") boolean allDayUnset,
+            @Param("allDay") boolean allDay,
+            @Param("anchor") OffsetDateTime anchor,
+            Pageable pageable);
+
+    /**
      * 검색 조건에 맞는 일정을 {@code startAt ASC, id ASC}로 반환한다. {@link SchedulePeriod#UPCOMING}용
      * 정렬이다.
      *

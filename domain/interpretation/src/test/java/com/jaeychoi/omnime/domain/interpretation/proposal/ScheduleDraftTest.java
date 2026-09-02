@@ -84,7 +84,8 @@ class ScheduleDraftTest {
     /** 시각이 아니어도 실제로 얹히는 필드 하나면 변경이 성립한다. "회의 3층으로 옮겼어"가 그렇다. */
     @Test
     void anUpdateThatOnlyMovesTheRoomIsAProposal() {
-        ScheduleDraft draft = new ScheduleDraft("회의", null, null, null, false, "3층 회의실", null, null, null, null);
+        ScheduleDraft draft =
+                new ScheduleDraft("회의", null, null, null, null, null, null, "3층 회의실", null, null, null, null);
 
         assertThat(draft.describesSchedule(ProposalType.UPDATE)).isTrue();
     }
@@ -104,22 +105,35 @@ class ScheduleDraftTest {
                 .isTrue();
     }
 
-    /** 제목은 조치와 무관하게 필요하다. 무엇에 대한 일인지 없으면 카드에 쓸 것이 없다. */
+    /** 생성은 만들 일정의 이름이 있어야 한다. 없으면 무엇을 만들지가 없다. */
     @Test
-    void everyActionNeedsATitle() {
-        ScheduleDraft draft = new ScheduleDraft("  ", START_AT, null, null, false, null, null, null, null, null);
+    void aCreateNeedsATitle() {
+        ScheduleDraft draft =
+                new ScheduleDraft("  ", START_AT, null, null, null, null, null, null, null, null, null, null);
 
         assertThat(draft.describesSchedule(ProposalType.CREATE)).isFalse();
-        assertThat(draft.describesSchedule(ProposalType.UPDATE)).isFalse();
-        assertThat(draft.describesSchedule(ProposalType.CANCEL)).isFalse();
+    }
+
+    /**
+     * <b>변경·취소는 제목을 요구하지 않는다.</b> 대상을 가리키는 일은 {@code ScheduleReference}가 하고,
+     * "내일 일정 전부 미뤄줘"에는 댈 이름이 없다. 이름을 요구하면 그런 요청이 통째로 버려진다 —
+     * 실제로 {@code NO_SCHEDULE}로 끝난 입력이 있었다.
+     */
+    @Test
+    void anUnnamedUpdateOrCancelStillCounts() {
+        ScheduleDraft moveOnly = new ScheduleDraft(null, null, null, 1, null, null, null, null, null, null, null, null);
+
+        assertThat(moveOnly.describesSchedule(ProposalType.UPDATE)).isTrue();
+        assertThat(moveOnly.describesSchedule(ProposalType.CANCEL)).isTrue();
     }
 
     private static ScheduleDraft moving(OffsetDateTime startAt, LocalDate newDate) {
-        return new ScheduleDraft("회의", startAt, newDate, null, false, null, null, null, null, null);
+        return new ScheduleDraft("회의", startAt, newDate, null, null, null, null, null, null, null, null, null);
     }
 
     private static ScheduleDraft draft(
             DraftRecurrence recurrence, OffsetDateTime endAt, OffsetDateTime recurrenceEndAt) {
-        return new ScheduleDraft("워크샵", START_AT, null, endAt, false, null, null, null, recurrence, recurrenceEndAt);
+        return new ScheduleDraft(
+                "워크샵", START_AT, null, null, null, endAt, null, null, null, null, recurrence, recurrenceEndAt);
     }
 }

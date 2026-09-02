@@ -322,7 +322,7 @@ public class DomainConfig {
 
     @Bean
     ScheduleTargetFinder scheduleTargetFinder(ScheduleRepository schedules) {
-        return new OverlappingScheduleTargetFinder(schedules);
+        return new ReferenceScheduleTargetFinder(schedules, Clock.systemUTC());
     }
 
     /**
@@ -333,18 +333,22 @@ public class DomainConfig {
     ResolveScheduleTarget resolveScheduleTarget(
             ScheduleTargetFinder scheduleTargetFinder,
             EmbeddingGateway embeddings,
-            @Value("${interpretation.target-matching.window}") Duration window,
+            @Value("${interpretation.target-matching.proximity-window}") Duration proximityWindow,
             @Value("${interpretation.target-matching.minimum-score}") double minimumScore,
             @Value("${interpretation.target-matching.cancel-minimum-score}") double cancelMinimumScore,
             @Value("${interpretation.target-matching.minimum-margin}") double minimumMargin,
+            @Value("${interpretation.target-matching.fetch-limit}") int fetchLimit,
+            @Value("${interpretation.target-matching.maximum-targets}") int maximumTargets,
             @Value("${interpretation.target-matching.maximum-candidates}") int maximumCandidates) {
         return new ResolveScheduleTarget(
                 scheduleTargetFinder,
                 embeddings,
-                window,
+                proximityWindow,
                 minimumScore,
                 cancelMinimumScore,
                 minimumMargin,
+                fetchLimit,
+                maximumTargets,
                 maximumCandidates);
     }
 

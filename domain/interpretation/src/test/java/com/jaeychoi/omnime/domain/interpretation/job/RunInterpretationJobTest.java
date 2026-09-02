@@ -44,12 +44,12 @@ class RunInterpretationJobTest {
 
     private static final String SCHEDULE_JSON =
             """
-            {"events":[{"title":"회의","startAt":"2026-09-01T15:00:00+09:00","allDay":false,"confidence":0.9}]}
+            {"events":[{"confidence":0.9,"schedule":{"title":"회의","startAt":"2026-09-01T15:00:00+09:00","allDay":false}}]}
             """;
     private static final String TWO_SCHEDULES_JSON =
             """
-            {"events":[{"title":"국어","startAt":"2026-09-01T09:00:00+09:00","confidence":0.9},
-                       {"title":"수학","startAt":"2026-09-01T10:00:00+09:00","confidence":0.9}]}
+            {"events":[{"confidence":0.9,"schedule":{"title":"국어","startAt":"2026-09-01T09:00:00+09:00"}},
+                       {"confidence":0.9,"schedule":{"title":"수학","startAt":"2026-09-01T10:00:00+09:00"}}]}
             """;
     private static final String NOTHING_JSON = """
             {"events":[]}
@@ -216,7 +216,7 @@ class RunInterpretationJobTest {
     };
 
     private static final ResolveScheduleTarget NO_TARGETS = new ResolveScheduleTarget(
-            (userId, from, to) -> List.of(),
+            (userId, reference, limit) -> List.of(),
             new EmbeddingGateway() {
                 @Override
                 public String model() {
@@ -232,7 +232,9 @@ class RunInterpretationJobTest {
             0.6,
             0.7,
             0.1,
-            3);
+            20,
+            5,
+            5);
 
     private RunInterpretationJob runner(AiGateway aiGateway) {
         ConfirmedScheduleCreator schedules = (proposal, categoryId) -> UUID.randomUUID();

@@ -1,0 +1,19 @@
+package com.jaeychoi.omnime.domain.schedule.model;
+
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+/**
+ * 대상 후보 하나를 재는 데 필요한 값만 담은 조회 결과. <b>{@link Schedule} 애그리거트를 읽지 않는
+ * 이유는 후보가 매 해석마다 수십 건이기 때문이다</b> — 제목 하나 재려고 알림 목록까지 끌고 오면 그
+ * 차이가 그대로 비용이다.
+ *
+ * <p>{@code description}까지 싣는 이유는 제목만으로는 못 찾는 일정이 있어서다. "발표 준비 자료"가
+ * 가리키는 일정의 제목이 "팀 프로젝트"이고 설명이 "최종 발표 자료 준비"인 경우가 실제로 있다.
+ *
+ * <p>{@code recurring}은 <b>{@code startAt}으로 거리를 잴 수 없는 후보</b>라는 표시다. 반복 계열의
+ * 시작 시각은 첫 회차일 뿐이라, 3주 전에 시작한 매주 스터디를 "다음주" 요청에서 거리로 재면 밀려서
+ * 잘린다.
+ */
+public record ScheduleTargetView(
+        UUID id, String title, String description, OffsetDateTime startAt, String sourcePlatform, boolean recurring) {}

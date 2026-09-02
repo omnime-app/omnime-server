@@ -10,39 +10,44 @@ import java.util.UUID;
  * "고르세요"라는 빈 목록을 띄우거나, 고를 수 있는데도 "다시 시도"만 주게 된다.
  *
  * <ul>
- *   <li>{@link #resolved} — 문턱을 넘은 후보가 하나. 그대로 반영한다.
- *   <li>{@link #ambiguous} — 문턱을 넘은 후보가 둘 이상. 사용자가 고른다.
+ *   <li>{@link #resolved} — 대상이 정해졌다. 그대로 반영한다.
+ *   <li>{@link #ambiguous} — 그럴듯한 것이 여럿인데 하나로 좁히지 못했다. 사용자가 고른다.
  *   <li>{@link #notFound} — 문턱을 넘은 후보가 없다. 사용자가 힌트를 적어 다시 보낸다.
  * </ul>
+ *
+ * <p><b>확정된 대상이 여럿일 수 있다.</b> "내일 일정 전부 하루 미뤄줘"는 한 마디로 여러 일정을
+ * 가리키고, 그것은 애매한 것이 아니라 <b>정해진 것</b>이다. 애매함과 다건을 한 칸으로 뭉치면
+ * "전부 옮겨"가 매번 사용자에게 되물어야 하는 제안이 된다.
  *
  * <p><b>문턱을 넘지 못한 후보는 없는 것으로 친다.</b> 점수가 낮은 것까지 목록에 올리면 "회의 변경"
  * 제안의 후보로 "치과 예약"이 뜬다. 문턱이 너무 높다면 후보를 억지로 보여줄 것이 아니라 실사용 점수
  * 분포를 보고 문턱을 낮추는 것이 맞다.
  */
-public record ScheduleTargetResolution(UUID scheduleId, List<ScheduleTargetCandidate> candidates) {
+public record ScheduleTargetResolution(List<UUID> scheduleIds, List<ScheduleTargetCandidate> candidates) {
 
     public ScheduleTargetResolution {
+        scheduleIds = scheduleIds == null ? List.of() : List.copyOf(scheduleIds);
         candidates = candidates == null ? List.of() : List.copyOf(candidates);
     }
 
-    static ScheduleTargetResolution resolved(UUID scheduleId) {
-        return new ScheduleTargetResolution(scheduleId, List.of());
+    static ScheduleTargetResolution resolved(List<UUID> scheduleIds) {
+        return new ScheduleTargetResolution(scheduleIds, List.of());
     }
 
     static ScheduleTargetResolution ambiguous(List<ScheduleTargetCandidate> candidates) {
-        return new ScheduleTargetResolution(null, candidates);
+        return new ScheduleTargetResolution(List.of(), candidates);
     }
 
     static ScheduleTargetResolution notFound() {
-        return new ScheduleTargetResolution(null, List.of());
+        return new ScheduleTargetResolution(List.of(), List.of());
     }
 
     public boolean isResolved() {
-        return scheduleId != null;
+        return !scheduleIds.isEmpty();
     }
 
     /** 고를 것이 있는지. 없으면 사용자가 할 수 있는 일은 다시 보내는 것뿐이다. */
     public boolean isAmbiguous() {
-        return scheduleId == null && !candidates.isEmpty();
+        return scheduleIds.isEmpty() && !candidates.isEmpty();
     }
 }

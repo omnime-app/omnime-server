@@ -114,7 +114,18 @@ class ProposalScheduleCreatorTest {
 
     private static ScheduleProposal proposal(DraftRecurrence recurrence, OffsetDateTime recurrenceEndAt) {
         ScheduleDraft draft = new ScheduleDraft(
-                "회의", START_AT, null, START_AT.plusHours(1), false, "강남", null, null, recurrence, recurrenceEndAt);
+                "회의",
+                START_AT,
+                null,
+                null,
+                null,
+                START_AT.plusHours(1),
+                null,
+                "강남",
+                null,
+                null,
+                recurrence,
+                recurrenceEndAt);
         return ScheduleProposal.pending(
                         USER_ID,
                         null,
@@ -168,6 +179,12 @@ class ProposalScheduleCreatorTest {
         @Override
         public List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public java.util.List<com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView> findTargetCandidates(
+                UUID userId, com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery query) {
+            return java.util.List.of();
         }
 
         @Override

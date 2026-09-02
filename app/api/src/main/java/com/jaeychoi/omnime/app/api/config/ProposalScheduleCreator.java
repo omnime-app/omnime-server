@@ -41,7 +41,7 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
                 draft.description(),
                 draft.startAt(),
                 endAt,
-                draft.allDay(),
+                draft.isAllDay(),
                 timezone.getId(),
                 draft.location(),
                 null,
