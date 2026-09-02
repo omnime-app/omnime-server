@@ -242,8 +242,10 @@ class ResolveScheduleTargetTest {
                 .resolve(USER_ID, ProposalType.UPDATE, everythingToday, NOW, null);
 
         assertThat(resolved.isResolved()).isFalse();
-        assertThat(resolved.tooMany()).isTrue();
-        assertThat(resolved.candidates()).as("고르라고 내밀면 나머지가 남는다는 사실이 사라진다").isEmpty();
+        assertThat(resolved.isTruncated())
+                .as("없으면 화면이 \"이만큼만 보여드려요\"를 말할 근거를 잃는다")
+                .isTrue();
+        assertThat(resolved.candidates()).as("고를 것은 상한만큼 내민다").hasSize(3);
     }
 
     /** 검색어가 붙은 "전부"는 그 안에서 다시 좁혀지고, 통과한 것이 전부 대상이 된다. */

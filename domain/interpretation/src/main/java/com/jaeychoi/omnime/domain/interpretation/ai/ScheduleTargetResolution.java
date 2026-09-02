@@ -39,16 +39,20 @@ public record ScheduleTargetResolution(
         return new ScheduleTargetResolution(List.of(), candidates, false);
     }
 
-    /**
-     * "전부"라고 말했는데 한 번에 처리할 수 있는 수를 넘었다. <b>후보를 내밀지 않는다</b> —
-     * 다섯을 골라 봐야 나머지는 그대로 남고, 사용자는 전부 처리된 줄 알고 떠난다.
-     */
     static ScheduleTargetResolution notFound() {
         return new ScheduleTargetResolution(List.of(), List.of(), false);
     }
 
-    static ScheduleTargetResolution tooManyTargets() {
-        return new ScheduleTargetResolution(List.of(), List.of(), true);
+    /**
+     * "전부"라고 말했는데 한 번에 처리할 수 있는 수를 넘었다. <b>후보는 상한만큼 내밀되 더 있다는
+     * 사실을 함께 싣는다.</b>
+     *
+     * <p>{@link #ambiguous}와 갈라 두는 이유는 화면이 할 말이 다르기 때문이다. 그쪽은 "어느 것인지
+     * 골라 주세요"이지만 이쪽은 <b>"이만큼만 보여드려요"</b>가 함께 붙어야 한다 — 그 말이 없으면
+     * 사용자는 다섯을 고르고 열두 건이 전부 처리된 줄 알고 떠난다.
+     */
+    static ScheduleTargetResolution tooManyTargets(List<ScheduleTargetCandidate> candidates) {
+        return new ScheduleTargetResolution(List.of(), candidates, true);
     }
 
     public boolean isResolved() {
@@ -58,5 +62,10 @@ public record ScheduleTargetResolution(
     /** 고를 것이 있는지. 없으면 사용자가 할 수 있는 일은 다시 보내는 것뿐이다. */
     public boolean isAmbiguous() {
         return scheduleIds.isEmpty() && !candidates.isEmpty();
+    }
+
+    /** 상한에 걸려 잘렸는지. 화면이 "이만큼만 보여드려요"를 덧붙일 근거다. */
+    public boolean isTruncated() {
+        return tooMany;
     }
 }
