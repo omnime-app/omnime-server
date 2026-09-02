@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.InterpretationApiSpec;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 
@@ -34,8 +35,11 @@ public class InterpretationController implements InterpretationApiSpec {
     @PostMapping
     public ResponseEntity<InterpretationJobResponse> interpret(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody Request request) {
-        InterpretationJob job =
-                enqueueInterpretation.enqueueDirect(userIdOf(accessToken), request.text(), request.objectKeys());
+        InterpretationJob job = enqueueInterpretation.enqueueUserSubmitted(
+                userIdOf(accessToken),
+                InterpretationEntryPoint.claimed(request.source()),
+                request.text(),
+                request.objectKeys());
         return ResponseEntity.accepted().body(InterpretationJobResponse.from(job));
     }
 
@@ -58,5 +62,9 @@ public class InterpretationController implements InterpretationApiSpec {
      * {@code objectKey}). 읽기 주소는 만료되는 서명 주소라 잡에 담아 두면 재시도가 늦어졌을 때 이미
      * 죽은 주소로 해석을 시도한다. 주소는 해석 직전에 서버가 발급한다.
      */
-    public record Request(String text, List<String> objectKeys) {}
+    /**
+     * {@code source}는 <b>공유하기로 보냈는지</b>만 말한다. 연동 출처를 자칭할 수는 없다 —
+     * {@link InterpretationEntryPoint#claimed}가 그 밖의 값을 전부 앱 안 입력으로 접는다.
+     */
+    public record Request(String text, List<String> objectKeys, String source) {}
 }

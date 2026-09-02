@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -55,7 +56,8 @@ class RetryInterpretationJobTest {
 
     @Test
     void 아직_끝나지_않은_요청은_다시_보내지_않는다() {
-        InterpretationJob pending = jobs.save(InterpretationJob.direct(USER_ID, "분석 중", List.of(), NOW));
+        InterpretationJob pending = jobs.save(
+                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "분석 중", List.of(), NOW));
 
         assertThatThrownBy(() -> retry.retry(USER_ID, pending.id(), null))
                 .isInstanceOf(InterpretationJobNotRetryableException.class);
@@ -167,7 +169,8 @@ class RetryInterpretationJobTest {
      */
     @Test
     void 다시_보내는_동안에는_원본의_제안이_그대로_남는다() {
-        InterpretationJob original = jobs.save(InterpretationJob.direct(USER_ID, "원문", List.of(), NOW));
+        InterpretationJob original = jobs.save(
+                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "원문", List.of(), NOW));
         jobs.claim(original.id(), NOW);
         ScheduleProposal pending = proposals.save(pendingProposal());
         jobs.finishDone(original.id(), pending.id(), NOW);
@@ -231,7 +234,8 @@ class RetryInterpretationJobTest {
     }
 
     private InterpretationJob finished(InterpretationJobStatus status, String text, List<String> objectKeys) {
-        InterpretationJob job = jobs.save(InterpretationJob.direct(USER_ID, text, objectKeys, NOW));
+        InterpretationJob job = jobs.save(
+                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, text, objectKeys, NOW));
         jobs.claim(job.id(), NOW);
         switch (status) {
             case DONE -> jobs.finishDone(job.id(), UUID.randomUUID(), NOW);

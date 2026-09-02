@@ -12,6 +12,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
+
 /**
  * 스윕이 곧 부팅 복구다. 서버가 간헐적으로 뜨는 동안 큐에서 사라진 잡과 죽은 워커가 쥔 잡이 모두
  * 여기서 되살아나야 한다 — 진실이 Redis가 아니라 {@code status}라는 것의 실제 증명이다.
@@ -82,7 +84,8 @@ class SweepInterpretationJobsTest {
     }
 
     private InterpretationJob job(Instant createdAt) {
-        return InterpretationJob.direct(USER_ID, "내일 3시에 회의", List.of(), createdAt);
+        return InterpretationJob.userSubmitted(
+                USER_ID, InterpretationEntryPoint.DIRECT, "내일 3시에 회의", List.of(), createdAt);
     }
 
     /**

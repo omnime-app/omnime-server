@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -59,7 +60,8 @@ class SupersedeRetriedProposalsTest {
     }
 
     private InterpretationJob finishedOriginal(UUID interpretationId) {
-        InterpretationJob original = jobs.save(InterpretationJob.direct(USER_ID, "원문", List.of(), NOW));
+        InterpretationJob original = jobs.save(
+                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "원문", List.of(), NOW));
         jobs.claim(original.id(), NOW);
         jobs.finishDone(original.id(), interpretationId, NOW);
         return jobs.findById(original.id()).orElseThrow();
