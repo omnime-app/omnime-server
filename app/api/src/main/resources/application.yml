@@ -16,3 +16,4 @@ spring:
       - classpath:config/application-integration.yml
       - classpath:config/application-interpretation.yml
       - classpath:config/application-push.yml
+      - classpath:config/application-holiday.yml

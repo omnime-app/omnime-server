@@ -35,6 +35,10 @@ import com.jaeychoi.omnime.domain.category.ListCategories;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.SeedDefaultCategories;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
+import com.jaeychoi.omnime.domain.holiday.HolidayCalendarSource;
+import com.jaeychoi.omnime.domain.holiday.HolidayRepository;
+import com.jaeychoi.omnime.domain.holiday.ListHolidays;
+import com.jaeychoi.omnime.domain.holiday.SyncHolidays;
 import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
 import com.jaeychoi.omnime.domain.inquiry.SubmitInquiry;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
@@ -70,8 +74,11 @@ import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.CachingAiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.DetectDuplicateSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
@@ -84,6 +91,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublishe
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessageRoomLookup;
 import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
 import com.jaeychoi.omnime.domain.interpretation.job.RetryInterpretationJob;
@@ -153,23 +161,40 @@ public class DomainConfig {
     @Bean
     ScheduleInterpretationService scheduleInterpretationService(
             AiGateway aiGateway,
+            InterpretationResponseCache interpretationResponseCache,
             ScheduleProposalRepository proposals,
             ProposalReviewPolicy reviewPolicy,
             ConfirmedScheduleCreator confirmedSchedules,
             ConfirmedScheduleMutator confirmedScheduleMutations,
             ResolveScheduleTarget resolveScheduleTarget,
+            DetectDuplicateSchedule detectDuplicateSchedule,
             UserTimezoneResolver interpretationTimezones,
             @Value("${interpretation.max-events}") int maxEvents) {
         return new ScheduleInterpretationService(
-                aiGateway,
+                // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
+                // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다.
+                new CachingAiGateway(aiGateway, interpretationResponseCache),
                 proposals,
                 reviewPolicy,
                 confirmedSchedules,
                 confirmedScheduleMutations,
                 resolveScheduleTarget,
+                detectDuplicateSchedule,
                 interpretationTimezones,
                 maxEvents,
                 Clock.systemUTC());
+    }
+
+    /**
+     * 같은 방에 같은 공지가 두 번 올라온 것을 알아본다. 창과 상한이 설정인 이유는 대상 판정의
+     * 임계값과 같다 — 실제로 흐르는 대화를 보고서야 알 수 있는 값이라 배포 없이 움직여야 한다.
+     */
+    @Bean
+    DetectDuplicateSchedule detectDuplicateSchedule(
+            ScheduleTargetFinder scheduleTargetFinder,
+            @Value("${interpretation.duplicate-detection.window}") Duration window,
+            @Value("${interpretation.duplicate-detection.fetch-limit}") int fetchLimit) {
+        return new DetectDuplicateSchedule(window, scheduleTargetFinder, fetchLimit);
     }
 
     /**
@@ -231,6 +256,7 @@ public class DomainConfig {
             InterpretationJobRepository jobs,
             InterpretationJobQueue queue,
             InterpretationImageResolver images,
+            InterpretationMessageRoomLookup rooms,
             ScheduleInterpretationService scheduleInterpretationService,
             InterpretationEventPublisher events,
             SupersedeRetriedProposals supersedeRetriedProposals,
@@ -239,6 +265,7 @@ public class DomainConfig {
                 jobs,
                 queue,
                 images,
+                rooms,
                 scheduleInterpretationService,
                 events,
                 supersedeRetriedProposals,
@@ -706,9 +733,10 @@ public class DomainConfig {
             IntegrationConnectionRepository connections,
             RefreshIntegrationConnection refreshIntegrationConnection,
             @Value("${integration.token-touch.leeway}") Duration touchLeeway,
-            @Value("${integration.token-touch.batch-size}") int batchSize) {
+            @Value("${integration.token-touch.batch-size}") int batchSize,
+            @Value("${integration.token-touch.claim-ttl}") Duration claimTtl) {
         return new TouchIntegrationConnections(
-                connections, refreshIntegrationConnection, touchLeeway, batchSize, Clock.systemUTC());
+                connections, refreshIntegrationConnection, touchLeeway, batchSize, claimTtl, Clock.systemUTC());
     }
 
     @Bean
@@ -798,6 +826,21 @@ public class DomainConfig {
     StoreScreenedMessage storeScreenedMessage(
             ReceivedMessageRepository receivedMessages, IntegrationConnectionRepository connections) {
         return new StoreScreenedMessage(receivedMessages, connections);
+    }
+
+    /**
+     * 공휴일은 사용자별 데이터가 아니라 나라별 데이터다. 소유자 검사가 없고, 그래서 쓰기 유스케이스도
+     * 없다 — 표를 채우는 것은 마이그레이션의 시드와 아래 동기화뿐이다.
+     */
+    @Bean
+    ListHolidays listHolidays(HolidayRepository holidays) {
+        return new ListHolidays(holidays);
+    }
+
+    /** 출처가 꺼져 있으면 무동작 구현이 올라온다. 그때도 시드로 넣은 양력 고정 공휴일은 그대로 나간다. */
+    @Bean
+    SyncHolidays syncHolidays(HolidayCalendarSource holidayCalendarSource, HolidayRepository holidays) {
+        return new SyncHolidays(holidayCalendarSource, holidays);
     }
 
     /**

@@ -14,6 +14,7 @@ record ScheduleTargetRow(
         String description,
         OffsetDateTime startAt,
         String sourcePlatform,
+        String sourceRoomId,
         String recurrenceRule) {
 
     boolean recurring() {

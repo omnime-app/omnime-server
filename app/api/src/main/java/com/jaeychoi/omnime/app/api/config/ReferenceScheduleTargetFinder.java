@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetCandidate;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
@@ -42,9 +43,17 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
                 .toList();
     }
 
-    /** 손으로 만든 일정에는 출처가 없다. 그때는 출처 항이 0이 되고 질의와 시각이 판정을 이끈다. */
+    /**
+     * 손으로 만든 일정에는 출처가 없다. 그때 출처 항은 "앱 안 입력끼리"라는 약한 가산점이 되고,
+     * 판정은 질의와 시각이 이끈다.
+     */
     private static ScheduleTargetCandidate toCandidate(ScheduleTargetView view) {
         return new ScheduleTargetCandidate(
-                view.id(), view.title(), view.description(), view.startAt(), view.sourcePlatform(), view.recurring());
+                view.id(),
+                view.title(),
+                view.description(),
+                view.startAt(),
+                InterpretationOrigin.of(view.sourcePlatform(), view.sourceRoomId()),
+                view.recurring());
     }
 }

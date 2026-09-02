@@ -51,12 +51,6 @@ public class ResolveScheduleTarget {
      */
     private static final double QUERY_WEIGHT_WITH_RANGE = 0.75;
 
-    /**
-     * 공유하기끼리 맞았을 때의 몫. 연동 출처가 맞은 것보다 낮은 이유는 {@link #originMatch}에 있다.
-     * 재어서 얻은 값이 아니라 "거친 신호가 정확한 신호를 이기지 않는다"는 순서만 지킨 시작값이다.
-     */
-    private static final double SHARED_ORIGIN_MATCH = 0.4;
-
     private static final double ORIGIN_WEIGHT_WITH_RANGE = 0.25;
     private static final double QUERY_WEIGHT_WITHOUT_RANGE = 0.6;
     private static final double TIME_WEIGHT_WITHOUT_RANGE = 0.2;
@@ -115,7 +109,11 @@ public class ResolveScheduleTarget {
      * 다들 참고~"를 일정 제목과 재면 문장의 나머지 낱말이 점수를 다 먹는다. 레지스터가 다르다.
      */
     public ScheduleTargetResolution resolve(
-            UUID userId, ProposalType type, ScheduleReference reference, OffsetDateTime now, String sourcePlatform) {
+            UUID userId,
+            ProposalType type,
+            ScheduleReference reference,
+            OffsetDateTime now,
+            InterpretationOrigin origin) {
         if (reference == null || !reference.describesTarget()) {
             return ScheduleTargetResolution.notFound();
         }
@@ -127,7 +125,7 @@ public class ResolveScheduleTarget {
             return withoutQuery(reference, found);
         }
 
-        List<Double> scores = score(reference, now, sourcePlatform, found);
+        List<Double> scores = score(reference, now, origin, found);
         if (scores.isEmpty()) {
             return ScheduleTargetResolution.notFound();
         }
@@ -221,7 +219,7 @@ public class ResolveScheduleTarget {
     private List<Double> score(
             ScheduleReference reference,
             OffsetDateTime now,
-            String sourcePlatform,
+            InterpretationOrigin origin,
             List<ScheduleTargetCandidate> found) {
         List<Float> queryVector;
         List<List<Float>> candidateVectors;
@@ -249,7 +247,7 @@ public class ResolveScheduleTarget {
                 .mapToObj(i -> queryWeight * similarity(queryVector, candidateVectors.get(i))
                         + timeWeight * timeCloseness(anchor, found.get(i))
                         + originWeight
-                                * originMatch(sourcePlatform, found.get(i).originPlatform()))
+                                * OriginAffinity.between(origin, found.get(i).origin()))
                 .toList();
     }
 
@@ -274,20 +272,5 @@ public class ResolveScheduleTarget {
         long apart = Math.abs(ChronoUnit.MINUTES.between(anchor, candidate.startAt()));
         long span = Math.max(1, proximityWindow.toMinutes());
         return Math.max(0, 1 - (double) apart / span);
-    }
-
-    /**
-     * 같은 출처에서 온 일정인지. 손으로 만든 일정과 앱 안 입력에는 출처가 없어 0이다 — 벌점이 아니라
-     * 가산점이 없는 것이고, 그때는 질의와 시각이 판정을 이끈다.
-     *
-     * <p><b>공유하기끼리는 만점을 주지 않는다.</b> 연동 출처가 같다는 것은 같은 메신저에서 온 일정
-     * 이라는 뜻이지만, 공유가 같다는 것은 <b>둘 다 밖에서 왔다</b>는 뜻뿐이다 — 어느 앱이었는지는
-     * 양쪽 다 모른다. 신호가 거칠면 점수도 거칠어야 한다.
-     */
-    private static double originMatch(String sourcePlatform, String candidatePlatform) {
-        if (sourcePlatform == null || !sourcePlatform.equalsIgnoreCase(candidatePlatform)) {
-            return 0;
-        }
-        return InterpretationSource.SHARE.equalsIgnoreCase(sourcePlatform) ? SHARED_ORIGIN_MATCH : 1;
     }
 }

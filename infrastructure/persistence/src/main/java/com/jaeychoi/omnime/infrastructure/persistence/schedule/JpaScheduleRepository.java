@@ -126,7 +126,13 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 .sorted(java.util.Comparator.comparingLong(row -> distanceFrom(query.anchor(), row)))
                 .limit(query.limit())
                 .map(row -> new ScheduleTargetView(
-                        row.id(), row.title(), row.description(), row.startAt(), row.sourcePlatform(), row.recurring()))
+                        row.id(),
+                        row.title(),
+                        row.description(),
+                        row.startAt(),
+                        row.sourcePlatform(),
+                        row.sourceRoomId(),
+                        row.recurring()))
                 .toList();
     }
 

@@ -14,6 +14,15 @@ import java.util.UUID;
  * <p>{@code recurring}은 <b>{@code startAt}으로 거리를 잴 수 없는 후보</b>라는 표시다. 반복 계열의
  * 시작 시각은 첫 회차일 뿐이라, 3주 전에 시작한 매주 스터디를 "다음주" 요청에서 거리로 재면 밀려서
  * 잘린다.
+ *
+ * <p>{@code sourceRoomId}는 <b>이름이 아니라 제공자 안에서 변하지 않는 식별자</b>다. 방 이름은 바뀌고
+ * 겹쳐서 맞대 볼 수 없다 — 화면에 쓰는 이름은 이 조회에 실리지 않는다.
  */
 public record ScheduleTargetView(
-        UUID id, String title, String description, OffsetDateTime startAt, String sourcePlatform, boolean recurring) {}
+        UUID id,
+        String title,
+        String description,
+        OffsetDateTime startAt,
+        String sourcePlatform,
+        String sourceRoomId,
+        boolean recurring) {}
