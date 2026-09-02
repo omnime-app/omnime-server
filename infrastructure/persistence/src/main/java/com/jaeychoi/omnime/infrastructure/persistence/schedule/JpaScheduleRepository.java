@@ -109,11 +109,18 @@ final class JpaScheduleRepository implements ScheduleRepository {
         String location = query.location() == null ? "" : query.location().toLowerCase(Locale.ROOT);
         boolean allDayUnset = query.allDay() == null;
         boolean allDay = Boolean.TRUE.equals(query.allDay());
+        // **끈 조건의 자리에도 값을 넣는다.** null을 그대로 보내면 Postgres가 그 파라미터의 타입을
+        // 알아내지 못해 준비 단계에서 쿼리가 통째로 죽는다. 깃발이 참이면 비교가 평가되지 않으므로
+        // 무엇을 넣든 결과는 같고, 앵커는 언제나 있는 값이라 그 자리에 쓴다.
+        boolean fromUnset = query.from() == null;
+        boolean toUnset = query.to() == null;
+        OffsetDateTime from = fromUnset ? query.anchor() : query.from();
+        OffsetDateTime to = toUnset ? query.anchor() : query.to();
 
         List<ScheduleTargetRow> rows = new java.util.ArrayList<>(schedules.findTargetsAtOrAfter(
-                userId, query.from(), query.to(), location, allDayUnset, allDay, query.anchor(), page));
+                userId, fromUnset, from, toUnset, to, location, allDayUnset, allDay, query.anchor(), page));
         rows.addAll(schedules.findTargetsBefore(
-                userId, query.from(), query.to(), location, allDayUnset, allDay, query.anchor(), page));
+                userId, fromUnset, from, toUnset, to, location, allDayUnset, allDay, query.anchor(), page));
 
         return rows.stream()
                 .sorted(java.util.Comparator.comparingLong(row -> distanceFrom(query.anchor(), row)))
