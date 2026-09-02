@@ -78,9 +78,13 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         ScheduleProposalAcceptResult result = acceptScheduleProposal.accept(userId, id, choicesOf(request));
         // 수락 응답은 확정된 일정들이고, 그 일정도 자기가 무엇에서 나왔는지를 함께 든다 — 수락 직후
         // 화면에서 원본 사진을 그대로 보여 줄 수 있어야 한다.
+        //
+        // **취소가 반영된 일정은 여기 없다.** 방금 지운 것을 다시 읽어 404를 내면 성공한 요청이
+        // 실패로 보인다 — 일정은 사라졌는데 화면에는 오류가 떴다. 없는 것은 건너뛴다.
         Provenance origin = provenance.ofInterpretation(userId, id).orElse(null);
         List<ScheduleResponse> schedules = result.appliedScheduleIds().stream()
-                .map(scheduleId -> ScheduleResponse.from(getSchedule.byIdForUser(userId, scheduleId), origin))
+                .flatMap(scheduleId -> getSchedule.findForUser(userId, scheduleId).stream())
+                .map(schedule -> ScheduleResponse.from(schedule, origin))
                 .toList();
         return new ScheduleProposalAcceptResponse(
                 schedules,
