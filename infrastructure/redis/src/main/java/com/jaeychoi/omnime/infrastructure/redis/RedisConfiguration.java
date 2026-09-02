@@ -13,6 +13,7 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenTouchLock;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
@@ -55,6 +56,15 @@ public class RedisConfiguration {
             ObjectMapper objectMapper,
             @Value("${interpretation.response-cache.ttl}") Duration ttl) {
         return new RedisInterpretationResponseCache(redisTemplate, objectMapper, ttl);
+    }
+
+    /**
+     * 토큰 미리 갈아 끼우기 한 회차를 한 대만 돌게 한다. 수명이 분 단위인 값이라 TTL이 곧 정책인
+     * 여기에 둔다 — 만료된 잠금을 훑어 지우는 청소 코드가 필요 없다.
+     */
+    @Bean
+    IntegrationTokenTouchLock integrationTokenTouchLock(StringRedisTemplate redisTemplate) {
+        return new RedisIntegrationTokenTouchLock(redisTemplate);
     }
 
     @Bean

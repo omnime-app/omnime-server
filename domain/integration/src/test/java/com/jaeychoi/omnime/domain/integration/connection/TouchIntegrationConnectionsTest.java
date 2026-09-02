@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -25,17 +26,18 @@ class TouchIntegrationConnectionsTest {
 
     private static final Instant NOW = Instant.parse("2026-09-01T00:00:00Z");
     private static final Duration LEEWAY = Duration.ofHours(6);
-    private static final Duration CLAIM_TTL = Duration.ofMinutes(2);
+    private static final Duration LOCK_TTL = Duration.ofMinutes(5);
     private static final UUID USER_ID = UUID.randomUUID();
 
     private final IntegrationFixture.InMemoryConnections connections = new IntegrationFixture.InMemoryConnections();
     private final RecordingOAuth oauth = new RecordingOAuth();
+    private final RecordingLock lock = new RecordingLock();
 
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final RefreshIntegrationConnection refresh =
             new RefreshIntegrationConnection(connections, oauth, Duration.ofMinutes(5), clock);
     private final TouchIntegrationConnections touch =
-            new TouchIntegrationConnections(connections, refresh, LEEWAY, 100, CLAIM_TTL, clock);
+            new TouchIntegrationConnections(connections, refresh, lock, LEEWAY, 100, LOCK_TTL, clock);
 
     /**
      * 요청 경로의 여유 시간(5분)이 아니라 터치의 여유 시간(6시간)으로 고른다. 창과 갱신 판단이 서로
@@ -136,35 +138,40 @@ class TouchIntegrationConnectionsTest {
     }
 
     /**
-     * <b>같은 연동을 둘이 동시에 갈아 끼우지 않는다.</b> 회전형 리프레시 토큰에서 그 겹침은 낭비가
-     * 아니라 손실이다 — 늦게 도착한 쪽은 이미 회전된 토큰을 들고 가 거절당하고, 그 거절이 멀쩡한
-     * 연동을 재동의로 떨어뜨린다.
-     *
-     * <p>인스턴스를 늘릴 때만의 이야기가 아니다. 지금도 이 워커와 요청 경로의 지연 갱신이 같은 연동을
-     * 동시에 집을 수 있다.
+     * <b>한 회차는 한 대만 돈다.</b> 회전형 리프레시 토큰에서 갱신이 겹치면 낭비가 아니라 손실이다 —
+     * 늦게 도착한 쪽은 이미 회전된 토큰을 들고 가 거절당하고, 그 거절이 멀쩡한 연동을 끊는다.
      */
     @Test
-    void skipsAConnectionSomeoneElseIsAlreadyRefreshing() {
-        IntegrationConnection held = store("held", Duration.ofHours(1), Duration.ofDays(60));
-        connections.claimForRefresh(held.id(), NOW.plus(CLAIM_TTL), NOW);
+    void skipsTheRoundWhenAnotherInstanceIsAlreadyRunningIt() {
+        store("held", Duration.ofHours(1), Duration.ofDays(60));
+        lock.heldByAnother = true;
 
         int refreshed = touch.touch();
 
         assertThat(refreshed).isZero();
         assertThat(oauth.refreshedTokens).as("제공자를 부르지도 않는다").isEmpty();
-        assertThat(connections.saved.get(held.id()).accessToken()).isEqualTo("access-held");
     }
 
-    /** 집은 쪽이 죽어도 연동이 영영 묶이면 안 된다. 푸는 일은 시각이 한다. */
+    /** 회차가 끝나면 놓아 준다. 붙들고 있으면 다음 회차가 수명만큼 밀린다. */
     @Test
-    void picksUpAConnectionWhoseClaimHasRunOut() {
-        IntegrationConnection abandoned = store("abandoned", Duration.ofHours(1), Duration.ofDays(60));
-        connections.claimForRefresh(abandoned.id(), NOW.minusSeconds(1), NOW.minus(CLAIM_TTL));
+    void releasesTheLockWhenTheRoundEnds() {
+        store("due", Duration.ofHours(1), Duration.ofDays(60));
 
-        int refreshed = touch.touch();
+        touch.touch();
 
-        assertThat(refreshed).isEqualTo(1);
-        assertThat(connections.saved.get(abandoned.id()).accessToken()).isEqualTo("renewed");
+        assertThat(lock.released).containsExactly(lock.issued.getFirst());
+    }
+
+    /** 한 연동이 넘어져도 잠금은 풀려야 한다. 실패했다고 붙들면 다음 회차가 통째로 밀린다. */
+    @Test
+    void releasesTheLockEvenWhenTheRoundBlowsUp() {
+        IntegrationConnection failing = store("failing", Duration.ofHours(1), Duration.ofDays(60));
+        oauth.failFor("refresh-failing", new IntegrationTokenExchangeFailedException("provider down"));
+
+        touch.touch();
+
+        assertThat(failing).isNotNull();
+        assertThat(lock.released).hasSize(1);
     }
 
     /** 상한에 걸려 잘리는 쪽은 언제나 덜 급한 연동이어야 한다. */
@@ -173,7 +180,7 @@ class TouchIntegrationConnectionsTest {
         IntegrationConnection later = store("later", Duration.ofHours(5), Duration.ofDays(60));
         IntegrationConnection sooner = store("sooner", Duration.ofHours(1), Duration.ofDays(60));
         TouchIntegrationConnections oneAtATime =
-                new TouchIntegrationConnections(connections, refresh, LEEWAY, 1, CLAIM_TTL, clock);
+                new TouchIntegrationConnections(connections, refresh, lock, LEEWAY, 1, LOCK_TTL, clock);
 
         int refreshed = oneAtATime.touch();
 
@@ -189,6 +196,29 @@ class TouchIntegrationConnectionsTest {
                 new IntegrationIdentity(name, name + "@example.com", null),
                 new IntegrationTokens("access-" + name, "refresh-" + name, accessTokenLife, refreshTokenLife),
                 NOW));
+    }
+
+    /** 표식을 실제로 발급하고 되돌려받는지 본다 — 남의 잠금을 푸는 사고는 표식이 있어야 막힌다. */
+    private static final class RecordingLock implements IntegrationTokenTouchLock {
+
+        private final List<String> issued = new ArrayList<>();
+        private final List<String> released = new ArrayList<>();
+        private boolean heldByAnother;
+
+        @Override
+        public Optional<String> tryAcquire(Duration ttl) {
+            if (heldByAnother) {
+                return Optional.empty();
+            }
+            String token = "token-" + issued.size();
+            issued.add(token);
+            return Optional.of(token);
+        }
+
+        @Override
+        public void release(String token) {
+            released.add(token);
+        }
     }
 
     /** 어느 리프레시 토큰이 실제로 제공자에 닿았는지를 남긴다. 회전이 이어지는지가 그것으로 보인다. */

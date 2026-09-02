@@ -43,6 +43,7 @@ import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccountLookup;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenTouchLock;
 import com.jaeychoi.omnime.domain.integration.connection.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.TouchIntegrationConnections;
@@ -719,11 +720,18 @@ public class DomainConfig {
     TouchIntegrationConnections touchIntegrationConnections(
             IntegrationConnectionRepository connections,
             RefreshIntegrationConnection refreshIntegrationConnection,
+            IntegrationTokenTouchLock integrationTokenTouchLock,
             @Value("${integration.token-touch.leeway}") Duration touchLeeway,
             @Value("${integration.token-touch.batch-size}") int batchSize,
-            @Value("${integration.token-touch.claim-ttl}") Duration claimTtl) {
+            @Value("${integration.token-touch.lock-ttl}") Duration lockTtl) {
         return new TouchIntegrationConnections(
-                connections, refreshIntegrationConnection, touchLeeway, batchSize, claimTtl, Clock.systemUTC());
+                connections,
+                refreshIntegrationConnection,
+                integrationTokenTouchLock,
+                touchLeeway,
+                batchSize,
+                lockTtl,
+                Clock.systemUTC());
     }
 
     @Bean

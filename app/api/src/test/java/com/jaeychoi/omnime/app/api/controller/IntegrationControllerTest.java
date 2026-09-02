@@ -534,11 +534,6 @@ class IntegrationControllerTest {
     }
 
     private static final class FakeConnections implements IntegrationConnectionRepository {
-        /** 이 테스트는 갱신 선점을 다루지 않는다. 언제나 집히게 두어 흐름이 그대로 이어지게 한다. */
-        @Override
-        public boolean claimForRefresh(UUID id, Instant claimedUntil, Instant now) {
-            return true;
-        }
 
         private final Map<UUID, IntegrationConnection> saved = new LinkedHashMap<>();
 
