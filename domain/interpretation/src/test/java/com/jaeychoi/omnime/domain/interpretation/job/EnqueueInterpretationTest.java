@@ -11,6 +11,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredException;
 
 /** 요청 안에서 하는 일은 잡을 남기고 싣는 것까지다. 그 둘의 순서와 멱등성을 고정한다. */
@@ -26,7 +27,8 @@ class EnqueueInterpretationTest {
 
     @Test
     void leavesADirectInputPendingAndOnTheQueue() {
-        InterpretationJob job = enqueue.enqueueDirect(USER_ID, "내일 3시에 회의", List.of());
+        InterpretationJob job =
+                enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "내일 3시에 회의", List.of());
 
         assertThat(job.status()).isEqualTo(InterpretationJobStatus.PENDING);
         assertThat(job.inputSource()).isEqualTo("text");
@@ -36,7 +38,8 @@ class EnqueueInterpretationTest {
     /** 모달리티를 따로 저장하지 않는다. 객체 키가 있는지 하나로 정해진다. */
     @Test
     void callsAnInputWithObjectKeysAnImage() {
-        InterpretationJob job = enqueue.enqueueDirect(USER_ID, null, List.of("me/a.png"));
+        InterpretationJob job =
+                enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, null, List.of("me/a.png"));
 
         assertThat(job.inputSource()).isEqualTo("image");
         assertThat(job.inputObjectKeys()).containsExactly("me/a.png");
@@ -44,7 +47,8 @@ class EnqueueInterpretationTest {
 
     @Test
     void refusesAnInputThatHasNeitherTextNorImages() {
-        assertThatThrownBy(() -> enqueue.enqueueDirect(USER_ID, "  ", List.of()))
+        assertThatThrownBy(
+                        () -> enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "  ", List.of()))
                 .isInstanceOf(InterpretationInputRequiredException.class);
         assertThat(queue.enqueued()).isEmpty();
     }

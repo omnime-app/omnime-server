@@ -25,6 +25,42 @@ class InterpretationSourceTest {
                 .isEqualTo("image");
     }
 
+    /** 공유하기는 어느 앱에서 왔는지 알 수 없어 경로 하나로만 남는다. 모달리티는 따로 유도한다. */
+    @Test
+    void sharedInputCarriesTheEntryPointInsteadOfTheModality() {
+        assertThat(InterpretationSource.userSubmitted(InterpretationEntryPoint.SHARE, InterpretationInputKind.TEXT)
+                        .value())
+                .isEqualTo("share");
+        assertThat(InterpretationSource.userSubmitted(InterpretationEntryPoint.SHARE, InterpretationInputKind.IMAGE)
+                        .value())
+                .as("공유한 것이 사진이어도 출처는 경로다")
+                .isEqualTo("share");
+        assertThat(InterpretationSource.userSubmitted(InterpretationEntryPoint.DIRECT, InterpretationInputKind.IMAGE)
+                        .value())
+                .isEqualTo("image");
+    }
+
+    /** 기록은 사용자가 스스로 보낸 것만 담는다. 공유가 빠지면 공유로 넣은 요청이 기록에서 사라진다. */
+    @Test
+    void userSubmittedValuesCoverEveryPathTheUserCanSendOn() {
+        assertThat(InterpretationSource.userSubmittedValues()).containsExactlyInAnyOrder("text", "image", "share");
+    }
+
+    /**
+     * 연동 출처는 서버가 받아 둔 메시지에서만 나온다. 요청이 그것을 자칭할 수 있으면 유사도 판정이
+     * 지어낸 출처를 믿고 남의 일정을 가리킨다.
+     */
+    @Test
+    void letsARequestClaimTheSharePathAndNothingElse() {
+        assertThat(InterpretationEntryPoint.claimed("share")).isEqualTo(InterpretationEntryPoint.SHARE);
+        assertThat(InterpretationEntryPoint.claimed("SHARE")).isEqualTo(InterpretationEntryPoint.SHARE);
+        assertThat(InterpretationEntryPoint.claimed("slack"))
+                .as("연동 출처를 자칭해도 앱 안 입력이다")
+                .isEqualTo(InterpretationEntryPoint.DIRECT);
+        assertThat(InterpretationEntryPoint.claimed(null)).isEqualTo(InterpretationEntryPoint.DIRECT);
+        assertThat(InterpretationEntryPoint.claimed("")).isEqualTo(InterpretationEntryPoint.DIRECT);
+    }
+
     @Test
     void rejectsASourceThatIsEmptyAfterNormalization() {
         assertThatThrownBy(() -> InterpretationSource.of(null))

@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
+
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -21,9 +23,11 @@ public class EnqueueInterpretation {
     private final InterpretationJobQueue queue;
     private final Clock clock;
 
-    /** 앱에서 곧바로 들어온 입력. */
-    public InterpretationJob enqueueDirect(UUID userId, String text, List<String> objectKeys) {
-        InterpretationJob job = jobs.save(InterpretationJob.direct(userId, text, objectKeys, clock.instant()));
+    /** 사용자가 스스로 보낸 입력. 앱 안에서 쓴 것과 공유 시트로 보낸 것을 함께 받는다. */
+    public InterpretationJob enqueueUserSubmitted(
+            UUID userId, InterpretationEntryPoint entryPoint, String text, List<String> objectKeys) {
+        InterpretationJob job =
+                jobs.save(InterpretationJob.userSubmitted(userId, entryPoint, text, objectKeys, clock.instant()));
         queue.enqueue(job.id());
         return job;
     }

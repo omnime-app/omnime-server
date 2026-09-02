@@ -11,6 +11,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
@@ -52,7 +53,8 @@ class ListRequestProposalsTest {
 
     @Test
     void 일정을_찾지_못한_요청은_빈_목록이다() {
-        InterpretationJob job = jobs.save(InterpretationJob.direct(USER_ID, "잡담", List.of(), NOW));
+        InterpretationJob job = jobs.save(
+                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "잡담", List.of(), NOW));
         jobs.claim(job.id(), NOW);
         jobs.finishNoSchedule(job.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
 
@@ -69,7 +71,8 @@ class ListRequestProposalsTest {
     }
 
     private UUID done(UUID interpretationId) {
-        InterpretationJob job = jobs.save(InterpretationJob.direct(USER_ID, "원문", List.of(), NOW));
+        InterpretationJob job = jobs.save(
+                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "원문", List.of(), NOW));
         jobs.claim(job.id(), NOW);
         jobs.finishDone(job.id(), interpretationId, NOW);
         return job.id();

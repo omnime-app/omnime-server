@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
@@ -189,7 +190,8 @@ class RunInterpretationJobTest {
     /** 저장한 것은 객체 키이고, 만료되는 읽기 주소는 실행 시점에 발급한다. */
     @Test
     void resolvesImageUrlsWhenTheJobRunsRatherThanWhenItIsQueued() {
-        InterpretationJob job = jobs.save(InterpretationJob.direct(USER_ID, null, List.of("me/a.png"), NOW));
+        InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID, InterpretationEntryPoint.DIRECT, null, List.of("me/a.png"), NOW));
 
         runner(SCHEDULE_JSON).run(job.id());
 
@@ -202,7 +204,8 @@ class RunInterpretationJobTest {
      */
     @Test
     void carriesTheResolvedAssetIntoTheProposalAsItsSource() {
-        InterpretationJob job = jobs.save(InterpretationJob.direct(USER_ID, null, List.of("me/a.png"), NOW));
+        InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID, InterpretationEntryPoint.DIRECT, null, List.of("me/a.png"), NOW));
 
         runner(SCHEDULE_JSON).run(job.id());
 
@@ -224,7 +227,8 @@ class RunInterpretationJobTest {
     }
 
     private InterpretationJob pendingJob(String text) {
-        return jobs.save(InterpretationJob.direct(USER_ID, text, List.of(), NOW));
+        return jobs.save(
+                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, text, List.of(), NOW));
     }
 
     private RunInterpretationJob runner(String aiResponse) {

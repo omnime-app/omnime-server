@@ -303,7 +303,7 @@ class InterpretationJobBoundaryTest {
 
     private List<InterpretationJob> historyPage(UUID afterId, int limit) {
         return jobs.findHistoryPage(
-                userId, InterpretationSource.directValues(), InterpretationJobStatus.DONE, afterId, limit);
+                userId, InterpretationSource.userSubmittedValues(), InterpretationJobStatus.DONE, afterId, limit);
     }
 
     private static List<UUID> idsOf(List<InterpretationJob> found) {

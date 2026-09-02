@@ -409,6 +409,76 @@ class ResolveScheduleTargetTest {
         return new ScheduleTargetCandidate(id, title, null, startAt, originPlatform, false);
     }
 
+    /**
+     * 공유하기로 들어온 요청이 공유로 만들어진 일정을 가리킬 가능성은 높다. 그 몫이 <b>차례를
+     * 바꾼다</b> — 제목이 조금 덜 닮았어도 같은 경로로 들어온 쪽을 앞에 세운다.
+     *
+     * <p>앞에 세울 뿐 답으로 정하지는 않는다. 그 선은 {@link #doesNotLetTheSharePathOverturnACloserTitle}
+     * 이 긋는다.
+     */
+    @Test
+    void putsTheScheduleFromTheSameSharePathFirst() {
+        UUID shared = UUID.randomUUID();
+        UUID closerTitle = UUID.randomUUID();
+        embeddings.put("회의", MEETING);
+        embeddings.put("주간 팀 미팅", SIMILAR_MEETING);
+        embeddings.put("회의 준비", MEETING);
+
+        ScheduleTargetFinder finder = (userId, reference, limit) -> List.of(
+                candidate(shared, "주간 팀 미팅", START_AT, "share"),
+                candidate(closerTitle, "회의 준비", START_AT.plusHours(1), null));
+
+        assertThat(resolver(finder)
+                        .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, "share")
+                        .candidates())
+                .extracting(ScheduleTargetCandidate::scheduleId)
+                .as("같은 경로로 들어온 쪽이 앞에 선다")
+                .containsExactly(shared, closerTitle);
+
+        assertThat(resolver(finder)
+                        .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, null)
+                        .candidates())
+                .extracting(ScheduleTargetCandidate::scheduleId)
+                .as("출처를 모르면 제목이 차례를 정한다")
+                .containsExactly(closerTitle, shared);
+    }
+
+    /** 연동 출처가 맞으면 제목이 조금 덜 닮은 쪽도 뒤집는다. 같은 메신저에서 왔다는 것은 강한 신호다. */
+    @Test
+    void letsAConnectedOriginOverturnACloserTitle() {
+        UUID wanted = UUID.randomUUID();
+        embeddings.put("회의", MEETING);
+        embeddings.put("주간 팀 미팅", SIMILAR_MEETING);
+        embeddings.put("회의 준비", MEETING);
+
+        ScheduleTargetResolution resolved = resolver(
+                        candidate(wanted, "주간 팀 미팅", START_AT, "slack"),
+                        candidate(UUID.randomUUID(), "회의 준비", START_AT.plusHours(1), null))
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, "slack");
+
+        assertThat(resolved.scheduleIds()).containsExactly(wanted);
+    }
+
+    /**
+     * <b>같은 자리에서 공유하기는 뒤집지 못한다.</b> 연동 출처가 같다는 것은 같은 메신저에서 왔다는
+     * 뜻이지만, 공유가 같다는 것은 둘 다 밖에서 왔다는 뜻뿐이다 — 어느 앱이었는지는 양쪽 다 모른다.
+     * 거친 신호가 제목을 이기면 남의 일정이 바뀐다.
+     */
+    @Test
+    void doesNotLetTheSharePathOverturnACloserTitle() {
+        embeddings.put("회의", MEETING);
+        embeddings.put("주간 팀 미팅", SIMILAR_MEETING);
+        embeddings.put("회의 준비", MEETING);
+
+        ScheduleTargetResolution resolved = resolver(
+                        candidate(UUID.randomUUID(), "주간 팀 미팅", START_AT, "share"),
+                        candidate(UUID.randomUUID(), "회의 준비", START_AT.plusHours(1), null))
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, "share");
+
+        assertThat(resolved.scheduleIds()).as("고르는 일은 사람의 몫으로 남는다").isEmpty();
+        assertThat(resolved.candidates()).hasSize(2);
+    }
+
     private ResolveScheduleTarget resolver(ScheduleTargetCandidate... candidates) {
         return resolver(3, 5, candidates);
     }

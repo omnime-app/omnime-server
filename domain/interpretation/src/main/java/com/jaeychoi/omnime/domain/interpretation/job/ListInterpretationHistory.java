@@ -47,7 +47,11 @@ public class ListInterpretationHistory {
                 : InterpretationHistoryCursor.decode(cursor).lastId();
         // 한 건 더 불러 다음 페이지가 있는지 본다. 총 개수를 세면 목록 질의와 별개의 조회가 하나 더 든다.
         List<InterpretationJob> found = jobs.findHistoryPage(
-                userId, InterpretationSource.directValues(), InterpretationJobStatus.DONE, afterId, PAGE_SIZE + 1);
+                userId,
+                InterpretationSource.userSubmittedValues(),
+                InterpretationJobStatus.DONE,
+                afterId,
+                PAGE_SIZE + 1);
 
         boolean hasNext = found.size() > PAGE_SIZE;
         List<InterpretationJob> page = hasNext ? found.subList(0, PAGE_SIZE) : found;

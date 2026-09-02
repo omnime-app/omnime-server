@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Stream;
 
 /**
  * 이 해석이 어디서 왔는지를 가리키는 열린 키. 직접 입력이면 모달리티 이름({@code "text"}
@@ -29,9 +30,27 @@ public record InterpretationSource(String value) {
         value = normalized;
     }
 
+    /** 공유하기로 들어온 입력. 어느 앱이었는지는 알 수 없어 경로만 남는다. */
+    public static final String SHARE = "share";
+
     /** 앱에서 곧바로 넣은 입력. 출처가 곧 모달리티다. */
     public static InterpretationSource direct(InterpretationInputKind inputKind) {
         return new InterpretationSource(inputKind.name());
+    }
+
+    /**
+     * 사용자가 스스로 보낸 입력. 앱 안에서 쓴 것은 모달리티가 곧 출처이고, 공유하기로 온 것은
+     * {@code "share"} 하나다 — 어느 앱에서 왔는지는 {@link InterpretationEntryPoint}에 적어 둔
+     * 이유로 알 수 없다.
+     */
+    public static InterpretationSource userSubmitted(
+            InterpretationEntryPoint entryPoint, InterpretationInputKind inputKind) {
+        return entryPoint == InterpretationEntryPoint.SHARE ? new InterpretationSource(SHARE) : direct(inputKind);
+    }
+
+    /** 공유하기로 들어온 것인지. 확정 일정에 남길 출처가 있는지가 여기서 갈린다. */
+    public boolean isShare() {
+        return SHARE.equals(value);
     }
 
     /** 연동 제공자 키나 그 밖의 출처. */
@@ -40,15 +59,18 @@ public record InterpretationSource(String value) {
     }
 
     /**
-     * 앱에서 곧바로 넣은 입력의 출처 값 전부. 모달리티가 곧 출처이므로 모달리티에서 유도한다 —
-     * 목록을 따로 적어 두면 모달리티가 늘어날 때 한쪽만 바뀐다.
+     * <b>사용자가 스스로 보낸</b> 입력의 출처 값 전부. 앱 안에서 쓴 것은 모달리티가 곧 출처이므로
+     * 모달리티에서 유도하고, 거기에 공유하기 하나를 더한다 — 목록을 따로 적어 두면 모달리티가
+     * 늘어날 때 한쪽만 바뀐다.
      *
      * <p>여기 없는 값은 전부 연동 제공자 키다. 제공자는 서버가 들고 있는 데이터라 열거할 수 없고,
-     * 열거할 수 있는 쪽이 이쪽뿐이라 "직접 입력인가"는 언제나 이 목록에 대한 물음이다.
+     * 열거할 수 있는 쪽이 이쪽뿐이라 "사용자가 보낸 것인가"는 언제나 이 목록에 대한 물음이다.
      */
-    public static List<String> directValues() {
-        return Arrays.stream(InterpretationInputKind.values())
-                .map(kind -> direct(kind).value())
+    public static List<String> userSubmittedValues() {
+        return Stream.concat(
+                        Arrays.stream(InterpretationInputKind.values())
+                                .map(kind -> direct(kind).value()),
+                        Stream.of(SHARE))
                 .toList();
     }
 }

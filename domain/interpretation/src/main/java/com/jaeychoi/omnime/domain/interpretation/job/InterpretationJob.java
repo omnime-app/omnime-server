@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputKind;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredException;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
@@ -45,15 +46,20 @@ public record InterpretationJob(
         inputObjectKeys = inputObjectKeys == null ? List.of() : List.copyOf(inputObjectKeys);
     }
 
-    /** 앱에서 곧바로 들어온 입력. 출처가 곧 모달리티다. */
-    public static InterpretationJob direct(UUID userId, String text, List<String> objectKeys, Instant now) {
+    /**
+     * 사용자가 스스로 보낸 입력. 앱 안에서 쓴 것과 공유 시트로 보낸 것이 여기로 함께 들어오고,
+     * {@code entryPoint}가 그 둘을 가른다.
+     */
+    public static InterpretationJob userSubmitted(
+            UUID userId, InterpretationEntryPoint entryPoint, String text, List<String> objectKeys, Instant now) {
         List<String> keys = objectKeys == null ? List.of() : List.copyOf(objectKeys);
         if ((text == null || text.isBlank()) && keys.isEmpty()) {
             throw new InterpretationInputRequiredException();
         }
         InterpretationInputKind inputKind =
                 keys.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
-        return pending(userId, InterpretationSource.direct(inputKind), text, keys, null, null, 0, now);
+        return pending(
+                userId, InterpretationSource.userSubmitted(entryPoint, inputKind), text, keys, null, null, 0, now);
     }
 
     /**

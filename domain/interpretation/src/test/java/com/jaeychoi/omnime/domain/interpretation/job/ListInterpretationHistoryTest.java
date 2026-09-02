@@ -11,6 +11,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
@@ -105,7 +106,8 @@ class ListInterpretationHistoryTest {
 
     @Test
     void 다른_사용자의_요청은_보이지_않는다() {
-        jobs.save(InterpretationJob.direct(UUID.randomUUID(), "남의 요청", List.of(), NOW));
+        jobs.save(InterpretationJob.userSubmitted(
+                UUID.randomUUID(), InterpretationEntryPoint.DIRECT, "남의 요청", List.of(), NOW));
 
         assertThat(history.list(USER_ID, null).content()).isEmpty();
     }
@@ -158,7 +160,7 @@ class ListInterpretationHistoryTest {
 
     private InterpretationJob enqueueDirect(String text, Instant at) {
         List<String> keys = text == null ? List.of("uploads/a.jpg") : List.of();
-        return jobs.save(InterpretationJob.direct(USER_ID, text, keys, at));
+        return jobs.save(InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, text, keys, at));
     }
 
     private InterpretationJob enqueueFromMessenger(String providerKey, String text, Instant at) {
