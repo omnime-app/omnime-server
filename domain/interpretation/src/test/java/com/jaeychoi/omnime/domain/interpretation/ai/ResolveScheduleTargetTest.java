@@ -217,19 +217,23 @@ class ResolveScheduleTargetTest {
     }
 
     /**
-     * <b>"전부"가 상한을 넘으면 후보를 내밀지 않는다.</b> 잘라 내면 남은 것만 조용히 반영되고,
-     * 다섯을 고르게 하면 사용자가 열두 건 중 다섯을 고르고 전부 처리된 줄 알고 떠난다 —
-     * 되돌릴 수 없는 조치에서 그런 절반의 성공은 실패보다 나쁘다.
+     * <b>"전부"가 상한을 넘으면 상한까지만 처리하고 잘렸다고 말한다.</b> 생성과 같은 처리다 —
+     * 한 입력에서 일정이 여섯 개 나와도 다섯 개까지만 제안이 되고 잘렸다고 표시된다.
+     *
+     * <p>후보를 내밀어 고르게 하지 않는다. 사용자는 이미 "전부"라고 말했고, 열두 건 중 다섯을
+     * 고르라고 되묻는 것은 그가 하지 않은 결정을 시키는 것이다.
      */
     @Test
-    void asksInsteadOfCuttingWhenThereAreMoreTargetsThanTheLimit() {
+    void handlesUpToTheLimitAndSaysItWasCutShort() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
         ScheduleReference everythingToday =
                 new ScheduleReference(ReferenceScope.ALL, null, DAY_START, NEXT_DAY, null, null);
 
         ScheduleTargetResolution resolved = new ResolveScheduleTarget(
                         (userId, reference, limit) -> List.of(
-                                candidate(UUID.randomUUID(), "가", START_AT, null),
-                                candidate(UUID.randomUUID(), "나", START_AT, null),
+                                candidate(first, "가", START_AT, null),
+                                candidate(second, "나", START_AT, null),
                                 candidate(UUID.randomUUID(), "다", START_AT, null)),
                         new BrokenEmbeddings(),
                         Duration.ofDays(7),
@@ -241,11 +245,35 @@ class ResolveScheduleTargetTest {
                         5)
                 .resolve(USER_ID, ProposalType.UPDATE, everythingToday, NOW, null);
 
-        assertThat(resolved.isResolved()).isFalse();
+        assertThat(resolved.scheduleIds()).as("상한까지는 처리한다").containsExactly(first, second);
         assertThat(resolved.isTruncated())
-                .as("없으면 화면이 \"이만큼만 보여드려요\"를 말할 근거를 잃는다")
+                .as("없으면 화면이 \"이만큼만 처리해요\"를 말할 근거를 잃는다")
                 .isTrue();
-        assertThat(resolved.candidates()).as("고를 것은 상한만큼 내민다").hasSize(3);
+        assertThat(resolved.candidates()).as("고르라고 되묻지 않는다").isEmpty();
+    }
+
+    /** 상한 안에 들어오면 잘린 것이 없다. 있지도 않은 나머지를 말하지 않는다. */
+    @Test
+    void saysNothingWasCutWhenEverythingFits() {
+        ScheduleReference everythingToday =
+                new ScheduleReference(ReferenceScope.ALL, null, DAY_START, NEXT_DAY, null, null);
+
+        ScheduleTargetResolution resolved = new ResolveScheduleTarget(
+                        (userId, reference, limit) -> List.of(
+                                candidate(UUID.randomUUID(), "가", START_AT, null),
+                                candidate(UUID.randomUUID(), "나", START_AT, null)),
+                        new BrokenEmbeddings(),
+                        Duration.ofDays(7),
+                        0.6,
+                        0.7,
+                        0.1,
+                        20,
+                        5,
+                        5)
+                .resolve(USER_ID, ProposalType.UPDATE, everythingToday, NOW, null);
+
+        assertThat(resolved.scheduleIds()).hasSize(2);
+        assertThat(resolved.isTruncated()).isFalse();
     }
 
     /** 검색어가 붙은 "전부"는 그 안에서 다시 좁혀지고, 통과한 것이 전부 대상이 된다. */
