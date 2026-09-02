@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.text.Normalizer;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.HashMap;
@@ -49,7 +50,7 @@ class MeNicknameTest {
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MeController(
                     new GetUserProfile(users),
                     new ChangeNickname(users),
-                    new WithdrawUser(users, new UnusedRefreshTokens())))
+                    new WithdrawUser(users, new UnusedRefreshTokens(), Runnable::run, Clock.systemUTC())))
             .setCustomArgumentResolvers(new FixedAccessToken(me.id()))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
@@ -198,7 +199,7 @@ class MeNicknameTest {
         }
 
         @Override
-        public void deleteById(UUID userId) {
+        public void softDeleteById(UUID userId, Instant deletedAt) {
             saved.remove(userId);
             identities.values().removeIf(identity -> identity.userId().equals(userId));
         }

@@ -28,6 +28,13 @@ class UserEntity {
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
+    /**
+     * 탈퇴 표시. 읽는 쪽이 이 값을 걸러야 하고, 쓰는 것은 네이티브 UPDATE 하나뿐이라
+     * {@code updatable = false}다 — 엔티티를 저장하다 실수로 되살리는 일을 막는다.
+     */
+    @Column(name = "deleted_at", insertable = false, updatable = false)
+    private OffsetDateTime deletedAt;
+
     @Column(name = "updated_at", insertable = false, updatable = false)
     private OffsetDateTime updatedAt;
 

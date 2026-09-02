@@ -23,7 +23,7 @@ class EnqueueInterpretationTest {
     private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
     private final EnqueueInterpretation enqueue =
-            new EnqueueInterpretation(jobs, queue, Clock.fixed(NOW, ZoneOffset.UTC));
+            new EnqueueInterpretation(jobs, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void leavesADirectInputPendingAndOnTheQueue() {

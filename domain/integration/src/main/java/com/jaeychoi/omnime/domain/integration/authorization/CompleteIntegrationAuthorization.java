@@ -42,6 +42,10 @@ public class CompleteIntegrationAuthorization {
                 .orElseThrow(() -> new IntegrationProviderNotFoundException(providerKey));
 
         AuthorizationRequest request =
+                // **여기만 Redis가 먼저다.** 다른 유스케이스는 DB를 먼저 하고 Redis를 커밋 뒤로
+                // 미루지만, 이 state는 데이터가 아니라 1회용 열쇠다. 연동을 저장한 뒤에 걷으면 같은
+                // 콜백을 다시 보내 연동을 한 번 더 만들 수 있다 — 먼저 걷는 것이 그 재생을 막는다.
+                // 걷은 뒤 저장이 실패하면 사용자는 인가를 다시 받는다. 번거로울 뿐 새는 것은 없다.
                 authorizationRequests.consume(state).orElseThrow(InvalidAuthorizationStateException::new);
         Instant now = clock.instant();
         if (!request.providerKey().equals(provider.key()) || request.isExpiredAt(now)) {

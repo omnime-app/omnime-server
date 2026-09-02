@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
+import com.jaeychoi.omnime.support.common.AfterCommit;
 
 import lombok.RequiredArgsConstructor;
 
@@ -47,6 +48,7 @@ public class RetryInterpretationJob {
 
     private final InterpretationJobRepository jobs;
     private final InterpretationJobQueue queue;
+    private final AfterCommit afterCommit;
     private final Clock clock;
 
     public InterpretationJob retry(UUID userId, UUID jobId, String additionalText) {
@@ -68,7 +70,7 @@ public class RetryInterpretationJob {
         // **원본을 여기서 거두지 않는다.** 재시도가 결과를 낼지 아직 모른다 — 빈손으로 끝나면
         // 사용자에게는 원본도 없고 새 제안도 없는 막다른 길만 남는다. 거두는 일은 재시도가 실제로
         // 제안을 낳은 뒤에 RunInterpretationJob이 한다.
-        queue.enqueue(retry.id());
+        afterCommit.run(() -> queue.enqueue(retry.id()));
         return retry;
     }
 }

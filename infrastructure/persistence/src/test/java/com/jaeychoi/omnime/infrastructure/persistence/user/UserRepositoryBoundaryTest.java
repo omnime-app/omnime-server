@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
@@ -184,12 +185,54 @@ class UserRepositoryBoundaryTest {
         assertThat(users.findIdentityByUserId(stranger)).isEmpty();
     }
 
+    /**
+     * <b>행을 지우지 않는다.</b> 지우면 열네 개 표가 CASCADE로 함께 사라져 탈퇴한 사람이 남긴 기록도
+     * 없어진다. 남기기로 한 결정이 여기서 지켜진다.
+     */
+    @Test
+    void keepsTheRowAndMarksItInstead() {
+        User user = register("재영", "kakao-sub-1");
+
+        users.softDeleteById(user.id(), Instant.now());
+
+        assertThat(userJpaRepository.count()).as("행은 남는다").isEqualTo(1);
+        assertThat(users.findById(user.id())).as("살아 있는 것으로 세지는 않는다").isEmpty();
+    }
+
+    /** 접두어가 유니크를 풀어 준다. 풀지 않으면 쓰던 닉네임을 아무도 다시 쓸 수 없다. */
+    @Test
+    void freesTheNicknameWhenTheUserGoesAway() {
+        User first = register("재영", "kakao-sub-1");
+
+        users.softDeleteById(first.id(), Instant.now());
+
+        User again = User.create("재영", ZoneId.of("Asia/Seoul"));
+        assertThat(users.existsOtherUserWithNickname(again.nickname(), again.id()))
+                .as("탈퇴한 사람이 쓰던 이름은 비어 있어야 한다")
+                .isFalse();
+    }
+
+    /** 두 번 불러도 접두어가 두 겹으로 붙지 않는다. 재시도로 같은 요청이 두 번 올 수 있다. */
+    @Test
+    void doesNothingWhenTheUserHasAlreadyGone() {
+        User user = register("재영", "kakao-sub-1");
+        users.softDeleteById(user.id(), Instant.now());
+        String afterFirst =
+                userJpaRepository.findAll().getFirst().toDomain().nickname().value();
+
+        users.softDeleteById(user.id(), Instant.now());
+
+        assertThat(userJpaRepository.findAll().getFirst().toDomain().nickname().value())
+                .isEqualTo(afterFirst);
+    }
+
     /** 존재 확인은 유스케이스가 먼저 한다. 여기까지 온 이상 이미 없는 것은 이미 원하는 상태다. */
     @Test
-    void deletingSomeoneWhoIsNotThereDoesNothing() {
+    void withdrawingSomeoneWhoIsNotThereDoesNothing() {
         register("재영", "kakao-sub-1");
 
-        assertThatCode(() -> users.deleteById(UUID.randomUUID())).doesNotThrowAnyException();
+        assertThatCode(() -> users.softDeleteById(UUID.randomUUID(), Instant.now()))
+                .doesNotThrowAnyException();
         assertThat(userJpaRepository.count()).isEqualTo(1);
     }
 
@@ -201,7 +244,7 @@ class UserRepositoryBoundaryTest {
     void freesTheSocialIdentityWhenTheUserGoesAway() {
         User first = register("재영", "kakao-sub-1");
 
-        users.deleteById(first.id());
+        users.softDeleteById(first.id(), Instant.now());
 
         User again = User.create("재영", ZoneId.of("Asia/Seoul"));
         assertThatCode(() -> users.register(again, SocialIdentity.of(again.id(), identity("kakao-sub-1"))))
