@@ -1,15 +1,11 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
-import java.time.Clock;
 import java.time.Instant;
-import java.time.YearMonth;
-import java.time.ZoneId;
 import java.util.UUID;
 
-import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
-import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
+import com.jaeychoi.omnime.support.common.QuotaPeriods;
 
 import lombok.RequiredArgsConstructor;
 
@@ -36,19 +32,26 @@ public class InterpretationQuota {
 
     private final InterpretationJobRepository jobs;
 
-    /** 달의 경계는 사용자의 시간대에서 센다. "이번 달"은 사용자가 보는 달이어야 한다. */
-    private final UserTimezoneResolver timezones;
+    /**
+     * 한도를 세는 구간. <b>사람마다 다를 수 있다</b> — 지금은 모두가 달력의 달을 보지만, 구독이
+     * 들어오면 구간은 결제일에 걸린다. 여기서 그 차이를 알 필요가 없다는 것이 요점이다.
+     */
+    private final QuotaPeriods periods;
 
     private final int monthlyLimit;
-    private final Clock clock;
 
     /**
      * 세고 나서 저장하는 사이에 다른 요청이 끼어들 수 있다. 그 창에서 한두 건이 더 통과할 수는
      * 있지만, 상한은 <b>대략 그만큼</b>을 뜻하지 정확히 그만큼을 뜻하지 않는다 — 여기서 잠금을 걸어
      * 요청을 줄 세울 이유가 없다.
      */
+    /** 붙잡아 두는 쪽은 예외가 아니라 이 값으로 갈린다 — 던지고 나면 잡을 남길 수 없다. */
+    public boolean hasRemaining(UUID userId) {
+        return used(userId) < monthlyLimit;
+    }
+
     public void requireRemaining(UUID userId) {
-        if (used(userId) >= monthlyLimit) {
+        if (!hasRemaining(userId)) {
             throw new PlanLimitExceededException(
                     PlanLimit.MONTHLY_INTERPRETATION_LIMIT, "이번 달 AI 일정 변환을 " + monthlyLimit + "번 모두 썼어요");
         }
@@ -56,28 +59,22 @@ public class InterpretationQuota {
 
     /** 화면이 "52 / 60"을 그릴 때 쓰는 값. 막는 판정과 같은 셈이어야 두 숫자가 어긋나지 않는다. */
     public long used(UUID userId) {
-        return jobs.countUserDrivenSince(userId, monthStart(userId), InterpretationSource.userSubmittedValues());
+        return jobs.countChargedSince(userId, periods.of(userId).startsAt());
     }
 
     public int limit() {
         return monthlyLimit;
     }
 
-    /** 다음 달 1일 0시. 앱이 스스로 계산하면 사용자 시간대에서 어긋난다. */
+    /**
+     * 한도가 다시 차는 시각. <b>세는 구간과 같은 곳에서 나온다</b> — 시작과 끝을 따로 계산하면
+     * 앵커가 사람마다 달라지는 날 한쪽만 고쳐 어긋나고, 사용자는 "초기화됐다고 했는데 여전히
+     * 막힘"을 만난다.
+     *
+     * <p>앱이 스스로 만들지 않게 하려고 서버가 준다. 기기 시간대는 계정 시간대와 다를 수 있고,
+     * 구간이 결제일에 걸리는 날 앱이 만든 "다음 달 1일"은 아예 다른 날이 된다.
+     */
     public Instant resetsAt(UUID userId) {
-        ZoneId timezone = timezones.timezoneOf(userId);
-        return YearMonth.now(clock.withZone(timezone))
-                .plusMonths(1)
-                .atDay(1)
-                .atStartOfDay(timezone)
-                .toInstant();
-    }
-
-    private Instant monthStart(UUID userId) {
-        ZoneId timezone = timezones.timezoneOf(userId);
-        return YearMonth.now(clock.withZone(timezone))
-                .atDay(1)
-                .atStartOfDay(timezone)
-                .toInstant();
+        return periods.of(userId).resetsAt();
     }
 }

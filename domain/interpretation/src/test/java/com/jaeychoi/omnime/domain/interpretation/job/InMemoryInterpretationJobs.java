@@ -21,16 +21,31 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
 
     private final Map<UUID, InterpretationJob> stored = new LinkedHashMap<>();
 
+    @Override
+    public List<InterpretationJob> findHeld(UUID userId) {
+        return stored.values().stream()
+                .filter(job -> job.userId().equals(userId))
+                .filter(job -> job.status() == InterpretationJobStatus.HELD)
+                .sorted(java.util.Comparator.comparing(InterpretationJob::createdAt)
+                        .reversed())
+                .toList();
+    }
+
+    @Override
+    public void deleteById(UUID id) {
+        stored.remove(id);
+    }
+
     /**
      * 실제 어댑터와 같은 계약이라야 상한 시험이 뜻을 갖는다 — 연동 유입은 빠지고, 재시도는 원본이
      * 어디서 왔든 들어오며, 상태는 가리지 않는다.
      */
     @Override
-    public long countUserDrivenSince(UUID userId, Instant since, Collection<String> userSubmittedSources) {
+    public long countChargedSince(UUID userId, Instant since) {
         return stored.values().stream()
                 .filter(job -> job.userId().equals(userId))
-                .filter(job -> !job.createdAt().isBefore(since))
-                .filter(job -> userSubmittedSources.contains(job.inputSource()) || job.retriedFromJobId() != null)
+                .filter(job -> job.chargedAt() != null)
+                .filter(job -> !job.chargedAt().isBefore(since))
                 .count();
     }
 
@@ -99,6 +114,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         null,
                         interpretationId,
                         job.createdAt(),
+                        job.chargedAt(),
                         job.startedAt(),
                         finishedAt));
     }
@@ -268,6 +284,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 failureReason,
                 job.interpretationId(),
                 job.createdAt(),
+                job.chargedAt(),
                 startedAt,
                 finishedAt);
     }

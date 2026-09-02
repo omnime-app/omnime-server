@@ -48,6 +48,7 @@ import com.jaeychoi.omnime.domain.inquiry.SubmitInquiry;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationStateGenerator;
 import com.jaeychoi.omnime.domain.integration.authorization.CompleteIntegrationAuthorization;
+import com.jaeychoi.omnime.domain.integration.authorization.IntegrationQuota;
 import com.jaeychoi.omnime.domain.integration.authorization.StartIntegrationAuthorization;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentityRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
@@ -90,8 +91,10 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationServic
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.domain.interpretation.job.CalendarMonthQuotaPeriods;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.job.HeldInterpretations;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
@@ -161,6 +164,7 @@ import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsReposito
 import com.jaeychoi.omnime.domain.user.notification.UpdateNotificationSettings;
 import com.jaeychoi.omnime.infrastructure.push.PushProperties;
 import com.jaeychoi.omnime.support.common.AfterCommit;
+import com.jaeychoi.omnime.support.common.QuotaPeriods;
 
 @Configuration
 public class DomainConfig {
@@ -220,9 +224,21 @@ public class DomainConfig {
     @Bean
     InterpretationQuota interpretationQuota(
             InterpretationJobRepository jobs,
-            UserTimezoneResolver interpretationTimezones,
+            QuotaPeriods quotaPeriods,
             @Value("${plan.free.monthly-interpretations}") int monthlyInterpretations) {
-        return new InterpretationQuota(jobs, interpretationTimezones, monthlyInterpretations, Clock.systemUTC());
+        return new InterpretationQuota(jobs, quotaPeriods, monthlyInterpretations);
+    }
+
+    /**
+     * 한도를 세는 구간. 지금은 모두가 달력의 달을 본다.
+     *
+     * <p>구독이 들어오면 <b>이 빈 하나만</b> 결제일에 걸린 구현으로 바뀐다. 세는 쿼리도 화면도
+     * 그대로다 — 15일에 결제한 사람은 그 순간부터 새 구간이 열리고, 카운터를 옮기는 코드 없이
+     * 한도가 다시 찬다.
+     */
+    @Bean
+    QuotaPeriods quotaPeriods(UserTimezoneResolver interpretationTimezones) {
+        return new CalendarMonthQuotaPeriods(interpretationTimezones, Clock.systemUTC());
     }
 
     @Bean
@@ -232,6 +248,20 @@ public class DomainConfig {
             AfterCommit afterCommit,
             InterpretationQuota interpretationQuota) {
         return new EnqueueInterpretation(jobs, queue, afterCommit, interpretationQuota, Clock.systemUTC());
+    }
+
+    /**
+     * 한도를 다 써서 붙잡아 둔 요청. <b>스스로 풀리지 않는다</b> — 달이 바뀌어도 사용자가 눌러야
+     * 움직인다. 저절로 돌면 새 달의 한도가 앱을 열기도 전에 줄어 있다.
+     */
+    @Bean
+    HeldInterpretations heldInterpretations(
+            InterpretationJobRepository jobs,
+            InterpretationQuota interpretationQuota,
+            InterpretationJobQueue queue,
+            AfterCommit afterCommit,
+            Clock clock) {
+        return new HeldInterpretations(jobs, interpretationQuota, queue, afterCommit, clock);
     }
 
     @Bean
@@ -726,6 +756,13 @@ public class DomainConfig {
                 providers, authorizationRequests, states, oauth, stateTtl, Clock.systemUTC());
     }
 
+    /** 상한을 아는 곳은 여기 하나다. 연동을 늘리는 자리와 사용량을 보여 주는 자리가 같은 값을 본다. */
+    @Bean
+    IntegrationQuota integrationQuota(
+            IntegrationConnectionRepository connections, @Value("${plan.free.max-integrations}") int maxIntegrations) {
+        return new IntegrationQuota(connections, maxIntegrations);
+    }
+
     @Bean
     CompleteIntegrationAuthorization completeIntegrationAuthorization(
             IntegrationProviderRepository providers,
@@ -733,9 +770,9 @@ public class DomainConfig {
             IntegrationOAuthGateway oauth,
             IntegrationAccountLookup accounts,
             IntegrationConnectionRepository connections,
-            @Value("${plan.free.max-integrations}") int maxIntegrations) {
+            IntegrationQuota integrationQuota) {
         return new CompleteIntegrationAuthorization(
-                providers, authorizationRequests, oauth, accounts, connections, maxIntegrations, Clock.systemUTC());
+                providers, authorizationRequests, oauth, accounts, connections, integrationQuota, Clock.systemUTC());
     }
 
     @Bean

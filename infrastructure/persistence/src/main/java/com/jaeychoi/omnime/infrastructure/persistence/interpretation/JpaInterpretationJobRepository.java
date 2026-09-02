@@ -44,8 +44,20 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     }
 
     @Override
-    public long countUserDrivenSince(UUID userId, Instant since, Collection<String> userSubmittedSources) {
-        return jobs.countUserDriven(userId, since.atOffset(ZoneOffset.UTC), userSubmittedSources);
+    public long countChargedSince(UUID userId, Instant since) {
+        return jobs.countCharged(userId, since.atOffset(ZoneOffset.UTC));
+    }
+
+    @Override
+    public List<InterpretationJob> findHeld(UUID userId) {
+        return jobs.findByUserIdAndStatusOrderByCreatedAtDesc(userId, InterpretationJobStatus.HELD).stream()
+                .map(InterpretationJobEntity::toDomain)
+                .toList();
+    }
+
+    @Override
+    public void deleteById(UUID id) {
+        jobs.deleteById(id);
     }
 
     @Override

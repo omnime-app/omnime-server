@@ -5,6 +5,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.MeController.ChangeNicknameRequest;
 import com.jaeychoi.omnime.app.api.controller.MeController.MeResponse;
+import com.jaeychoi.omnime.app.api.controller.MeController.UsageResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -16,6 +17,13 @@ public interface MeApiSpec {
     @Operation(summary = "내 프로필 조회", description = "액세스 토큰의 사용자 id로 프로필과 연결된 소셜 계정을 조회한다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     MeResponse me(Jwt accessToken);
+
+    @Operation(
+            summary = "내 사용량 조회",
+            description = "이번 달 AI 일정 변환 사용량과 지금 붙어 있는 연동 수를 함께 준다."
+                    + " 해석 상한은 달마다 초기화되므로 초기화 시각을 함께 주고, 연동 상한은 지금 이 순간의 상태라 초기화가 없다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    UsageResponse usage(Jwt accessToken);
 
     @Operation(
             summary = "닉네임 변경",

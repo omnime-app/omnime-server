@@ -28,12 +28,24 @@ public class EnqueueInterpretation {
 
     private final Clock clock;
 
-    /** 사용자가 스스로 보낸 입력. 앱 안에서 쓴 것과 공유 시트로 보낸 것을 함께 받는다. */
+    /**
+     * 사용자가 스스로 보낸 입력. 앱 안에서 쓴 것과 공유 시트로 보낸 것을 함께 받는다.
+     *
+     * <p><b>한도를 다 썼으면 거절하지 않고 붙잡아 둔다.</b> 사용자는 사진을 찍고 올리고 제출까지
+     * 마친 뒤에 여기 닿는다 — 그것을 버리면 남는 감정은 "포기해야 하나"가 아니라 "날렸다"이고,
+     * 다시 하려면 처음부터 해야 한다. 잡은 남고 큐에만 실리지 않는다.
+     *
+     * <p>돌려주는 잡의 상태로 호출부가 갈린다. {@code HELD}면 화면이 보류를 알리고, 그 외에는
+     * 평소처럼 진행한다.
+     */
     public InterpretationJob enqueueUserSubmitted(
             UUID userId, InterpretationEntryPoint entryPoint, String text, List<String> objectKeys) {
-        quota.requireRemaining(userId);
-        InterpretationJob job =
-                jobs.save(InterpretationJob.userSubmitted(userId, entryPoint, text, objectKeys, clock.instant()));
+        InterpretationJob submitted =
+                InterpretationJob.userSubmitted(userId, entryPoint, text, objectKeys, clock.instant());
+        if (!quota.hasRemaining(userId)) {
+            return jobs.save(submitted.held());
+        }
+        InterpretationJob job = jobs.save(submitted);
         afterCommit.run(() -> queue.enqueue(job.id()));
         return job;
     }

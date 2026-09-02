@@ -85,7 +85,7 @@ class EnqueueInterpretationTest {
      * 이미 나갔고, 성공만 세면 실패를 반복해 상한을 우회할 수 있다.
      */
     @Test
-    void stopsAcceptingOnceTheMonthlyQuotaIsUsedUp() {
+    void holdsWhatArrivesOnceTheMonthlyQuotaIsUsedUp() {
         UUID userId = UUID.randomUUID();
         EnqueueInterpretation limited =
                 new EnqueueInterpretation(jobs, queue, Runnable::run, quotaOf(2), Clock.fixed(NOW, ZoneOffset.UTC));
@@ -93,11 +93,110 @@ class EnqueueInterpretationTest {
         limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "첫 번째", List.of());
         limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "두 번째", List.of());
 
-        assertThatThrownBy(
-                        () -> limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "세 번째", List.of()))
+        InterpretationJob third =
+                limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "세 번째", List.of());
+
+        assertThat(third.status()).as("거절하지 않고 붙잡아 둔다 — 사용자가 이미 들인 것을 버리지 않는다").isEqualTo(InterpretationJobStatus.HELD);
+        assertThat(queue.enqueued()).as("붙잡아 둔 것은 아무도 집지 않는다").doesNotContain(third.id());
+    }
+
+    /**
+     * <b>붙잡아 둔 것은 한도를 깎지 않는다.</b> 모델을 부른 적이 없기 때문이다. 이것이 깎이면 사용량
+     * 화면이 상한을 넘긴 숫자를 보여준다.
+     */
+    @Test
+    void doesNotChargeForWhatItOnlyHeld() {
+        UUID userId = UUID.randomUUID();
+        InterpretationQuota quota = quotaOf(1);
+        EnqueueInterpretation limited =
+                new EnqueueInterpretation(jobs, queue, Runnable::run, quota, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "다 썼다", List.of());
+        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "붙잡힌 것", List.of());
+        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "또 붙잡힌 것", List.of());
+
+        assertThat(quota.used(userId)).isEqualTo(1);
+    }
+
+    /**
+     * <b>보관함에 쌓아 둔 것으로 다음 달을 통째로 우회할 수 없다.</b> 한도를 깎는 시점이 보낸 날이면
+     * 8월에 쌓아 둔 60건이 9월에 한 건도 깎지 않고 풀린다 — 결제로 밀어야 할 바로 그 자리에 구멍이
+     * 뚫린다. 그래서 깎는 것은 <b>푸는 날</b>이다.
+     */
+    @Test
+    void chargesAHeldRequestToTheMonthItIsResumedIn() {
+        UUID userId = UUID.randomUUID();
+        InterpretationQuota august = quotaOf(1);
+        new EnqueueInterpretation(jobs, queue, Runnable::run, august, Clock.fixed(NOW, ZoneOffset.UTC))
+                .enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "8월에 보낸 것", List.of());
+        InterpretationJob held = new EnqueueInterpretation(
+                        jobs, queue, Runnable::run, august, Clock.fixed(NOW, ZoneOffset.UTC))
+                .enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "8월에 붙잡힌 것", List.of());
+
+        Instant september = Instant.parse("2026-09-02T00:00:00Z");
+        InterpretationQuota next = new InterpretationQuota(
+                jobs,
+                new CalendarMonthQuotaPeriods(
+                        ignored -> ZoneId.of("Asia/Seoul"), Clock.fixed(september, ZoneOffset.UTC)),
+                1);
+        assertThat(next.used(userId)).as("8월에 쓴 것은 9월로 넘어오지 않는다").isZero();
+
+        new HeldInterpretations(jobs, next, queue, Runnable::run, Clock.fixed(september, ZoneOffset.UTC))
+                .resume(userId, held.id());
+
+        assertThat(next.used(userId)).as("보낸 날이 아니라 푸는 날의 한도를 깎는다").isEqualTo(1);
+    }
+
+    /** 한도가 없으면 보관함에서도 못 푼다. 풀어 봐야 곧바로 다시 붙잡히고, 그 왕복은 아무것도 알려 주지 않는다. */
+    @Test
+    void refusesToResumeWhileThereIsNoQuotaLeft() {
+        UUID userId = UUID.randomUUID();
+        InterpretationQuota quota = quotaOf(1);
+        EnqueueInterpretation limited =
+                new EnqueueInterpretation(jobs, queue, Runnable::run, quota, Clock.fixed(NOW, ZoneOffset.UTC));
+        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "다 썼다", List.of());
+        InterpretationJob held =
+                limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "붙잡힌 것", List.of());
+        HeldInterpretations heldRequests =
+                new HeldInterpretations(jobs, quota, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThatThrownBy(() -> heldRequests.resume(userId, held.id()))
                 .isInstanceOf(PlanLimitExceededException.class)
                 .extracting(failure -> ((PlanLimitExceededException) failure).limit())
                 .isEqualTo(PlanLimit.MONTHLY_INTERPRETATION_LIMIT);
+    }
+
+    /** 삭제는 한도와 무관하다. 마음이 바뀐 것을 못 지우게 하면 보관함이 압력이 아니라 쓰레기가 된다. */
+    @Test
+    void letsGoOfAHeldRequestEvenWithNoQuotaLeft() {
+        UUID userId = UUID.randomUUID();
+        InterpretationQuota quota = quotaOf(1);
+        EnqueueInterpretation limited =
+                new EnqueueInterpretation(jobs, queue, Runnable::run, quota, Clock.fixed(NOW, ZoneOffset.UTC));
+        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "다 썼다", List.of());
+        InterpretationJob held =
+                limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "버릴 것", List.of());
+        HeldInterpretations heldRequests =
+                new HeldInterpretations(jobs, quota, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        heldRequests.discard(userId, held.id());
+
+        assertThat(heldRequests.list(userId)).isEmpty();
+    }
+
+    /** 남의 보관함은 열 수 없다. 잡 id를 알아도 소유자가 아니면 없는 것과 같다. */
+    @Test
+    void doesNotLetSomeoneElseResumeMyHeldRequest() {
+        UUID userId = UUID.randomUUID();
+        EnqueueInterpretation limited =
+                new EnqueueInterpretation(jobs, queue, Runnable::run, quotaOf(0), Clock.fixed(NOW, ZoneOffset.UTC));
+        InterpretationJob held =
+                limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "내 것", List.of());
+        HeldInterpretations heldRequests =
+                new HeldInterpretations(jobs, quotaOf(100), queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThatThrownBy(() -> heldRequests.resume(UUID.randomUUID(), held.id()))
+                .isInstanceOf(InterpretationJobNotFoundException.class);
     }
 
     /** 상한은 사람마다 따로다. 남이 다 썼다고 내 것이 막히면 안 된다. */
@@ -141,6 +240,8 @@ class EnqueueInterpretationTest {
 
     private InterpretationQuota quotaOf(int monthlyLimit) {
         return new InterpretationQuota(
-                jobs, userId -> ZoneId.of("Asia/Seoul"), monthlyLimit, Clock.fixed(NOW, ZoneOffset.UTC));
+                jobs,
+                new CalendarMonthQuotaPeriods(userId -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC)),
+                monthlyLimit);
     }
 }

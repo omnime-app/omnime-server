@@ -39,6 +39,15 @@ public record InterpretationJob(
         InterpretationFailureReason failureReason,
         UUID interpretationId,
         Instant createdAt,
+        /**
+         * 무료 한도를 깎은 시각. <b>비어 있으면 아직 아무것도 깎지 않았다</b> — 연동에서 흘러들어온
+         * 것이거나, 한도를 다 써서 붙잡아 둔 것이다.
+         *
+         * <p>만든 시각과 따로 두는 이유는 둘이 갈라지기 때문이다. 붙잡힌 요청은 사용자가 보관함에서
+         * 푸는 날 비로소 <b>그날의</b> 한도를 깎는다. 만든 시각으로 세면 다음 달에 푼 요청이 지난달
+         * 자리에 앉아 이번 달 한도를 하나도 깎지 않는다.
+         */
+        Instant chargedAt,
         Instant startedAt,
         Instant finishedAt) {
 
@@ -59,7 +68,7 @@ public record InterpretationJob(
         InterpretationInputKind inputKind =
                 keys.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
         return pending(
-                userId, InterpretationSource.userSubmitted(entryPoint, inputKind), text, keys, null, null, 0, now);
+                userId, InterpretationSource.userSubmitted(entryPoint, inputKind), text, keys, null, null, 0, now, now);
     }
 
     /**
@@ -85,6 +94,7 @@ public record InterpretationJob(
                 null,
                 original.id(),
                 original.retryDepth() + 1,
+                now,
                 now);
     }
 
@@ -97,7 +107,64 @@ public record InterpretationJob(
      */
     public static InterpretationJob fromReceivedMessage(
             UUID userId, String providerKey, String text, UUID sourceMessageId, Instant now) {
-        return pending(userId, InterpretationSource.of(providerKey), text, List.of(), sourceMessageId, null, 0, now);
+        return pending(
+                userId, InterpretationSource.of(providerKey), text, List.of(), sourceMessageId, null, 0, now, null);
+    }
+
+    /**
+     * 무료 한도를 다 써서 붙잡아 둔 요청. <b>큐에 싣지 않는다</b> — 사용자가 풀기 전까지 아무도
+     * 집지 않는다.
+     *
+     * <p>입력과 올린 사진을 그대로 들고 있다. 그것이 이 상태의 존재 이유다 — 사용자가 이미 다 들인
+     * 것을 버리지 않는다.
+     */
+    public InterpretationJob held() {
+        return new InterpretationJob(
+                id,
+                userId,
+                inputSource,
+                inputText,
+                inputObjectKeys,
+                sourceMessageId,
+                retriedFromJobId,
+                retryDepth,
+                InterpretationJobStatus.HELD,
+                attempts,
+                lastError,
+                failureReason,
+                interpretationId,
+                createdAt,
+                null,
+                startedAt,
+                finishedAt);
+    }
+
+    /**
+     * 붙잡아 둔 것을 다시 흘려보낸다. 시도 횟수는 0부터다 — 아직 한 번도 돌지 않았다.
+     *
+     * <p><b>한도는 여기서 깎인다.</b> 보낸 날이 아니라 푸는 날이다. 사용자가 8월에 보낸 것을 9월에
+     * 풀면 9월의 한도가 줄어든다 — 그러지 않으면 달이 바뀔 때마다 쌓아 둔 보류가 한 달치 한도를
+     * 통째로 우회한다.
+     */
+    public InterpretationJob resumed(Instant now) {
+        return new InterpretationJob(
+                id,
+                userId,
+                inputSource,
+                inputText,
+                inputObjectKeys,
+                sourceMessageId,
+                retriedFromJobId,
+                retryDepth,
+                InterpretationJobStatus.PENDING,
+                0,
+                null,
+                null,
+                null,
+                createdAt,
+                now,
+                null,
+                null);
     }
 
     private static InterpretationJob pending(
@@ -108,7 +175,8 @@ public record InterpretationJob(
             UUID sourceMessageId,
             UUID retriedFromJobId,
             int retryDepth,
-            Instant now) {
+            Instant now,
+            Instant chargedAt) {
         return new InterpretationJob(
                 UuidV7.generate(),
                 userId,
@@ -124,6 +192,7 @@ public record InterpretationJob(
                 null,
                 null,
                 now,
+                chargedAt,
                 null,
                 null);
     }

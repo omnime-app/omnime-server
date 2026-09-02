@@ -13,8 +13,6 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotFoundException;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
-import com.jaeychoi.omnime.support.common.PlanLimit;
-import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 import lombok.RequiredArgsConstructor;
 
@@ -37,8 +35,7 @@ public class CompleteIntegrationAuthorization {
     private final IntegrationAccountLookup accounts;
     private final IntegrationConnectionRepository connections;
 
-    /** 한 사람이 붙일 수 있는 연동 수. 값이 설정인 이유는 이것이 곧 요금제가 되기 때문이다. */
-    private final int maxConnections;
+    private final IntegrationQuota quota;
 
     private final Clock clock;
 
@@ -51,10 +48,7 @@ public class CompleteIntegrationAuthorization {
      * 하고 그 사이에 개수가 바뀔 수 있다. 판정은 실제로 늘어나는 이 자리 하나에 둔다.
      */
     private void requireRoomForAnotherConnection(UUID userId) {
-        int connected = connections.findAllByUserId(userId).size();
-        if (connected >= maxConnections) {
-            throw new PlanLimitExceededException(PlanLimit.INTEGRATION_LIMIT, "연동은 " + maxConnections + "개까지 붙일 수 있어요");
-        }
+        quota.requireRoomForAnother(userId);
     }
 
     public IntegrationConnection complete(String providerKey, String code, String state) {

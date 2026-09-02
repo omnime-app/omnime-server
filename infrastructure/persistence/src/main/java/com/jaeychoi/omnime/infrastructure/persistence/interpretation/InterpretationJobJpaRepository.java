@@ -13,6 +13,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+
 /**
  * 상태 전이는 전부 조건부 UPDATE다. 읽고 나서 쓰면 워커가 둘일 때 같은 잡을 둘 다 가져간다 —
  * 판정은 애플리케이션이 아니라 DB가 한다.
@@ -168,8 +170,12 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
             @Param("finishedAt") OffsetDateTime finishedAt);
 
     /**
-     * 사용자가 스스로 일으킨 해석만 센다. 연동에서 흘러들어온 것은 빠지고, <b>재시도는 원본이 어디서
-     * 왔든 들어온다</b> — 그것은 사용자가 앱을 열어 누른 것이다.
+     * 한도를 깎은 잡을 센다. <b>기준은 만든 때가 아니라 깎은 때다</b> — 붙잡아 둔 요청은 보관함에서
+     * 푸는 날 비로소 그날의 한도를 깎으므로, 만든 때로 세면 다음 달에 푼 것이 지난달 자리에 앉는다.
+     *
+     * <p>어떤 잡이 깎는지는 {@code charged_at}이 있는지가 곧 답이다 — 연동에서 흘러들어온 것과 아직
+     * 붙잡혀 있는 것은 비어 있다. 여기서 출처 목록을 다시 따지지 않으므로, 모달리티가 늘어날 때
+     * 세는 자리를 함께 고치는 일이 없다.
      *
      * <p>상태를 가리지 않는다. 실패한 해석도 모델을 부른 뒤에 실패하므로 비용은 이미 나갔다.
      */
@@ -178,12 +184,12 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
                     """
                     SELECT count(*) FROM interpretation_jobs
                     WHERE user_id = :userId
-                      AND created_at >= :since
-                      AND (input_source IN (:userSubmittedSources) OR retried_from_job_id IS NOT NULL)
+                      AND charged_at >= :since
                     """,
             nativeQuery = true)
-    long countUserDriven(
-            @Param("userId") UUID userId,
-            @Param("since") OffsetDateTime since,
-            @Param("userSubmittedSources") Collection<String> userSubmittedSources);
+    long countCharged(@Param("userId") UUID userId, @Param("since") OffsetDateTime since);
+
+    /** 붙잡아 둔 요청을 새것부터. 보류함이 여는 유일한 조회다. */
+    List<InterpretationJobEntity> findByUserIdAndStatusOrderByCreatedAtDesc(
+            UUID userId, InterpretationJobStatus status);
 }
