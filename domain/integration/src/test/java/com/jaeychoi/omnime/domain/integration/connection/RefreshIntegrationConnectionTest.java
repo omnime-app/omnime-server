@@ -139,6 +139,57 @@ class RefreshIntegrationConnectionTest {
                 .isInstanceOf(IntegrationConnectionNotFoundException.class);
     }
 
+    /**
+     * <b>같은 연동을 둘이 동시에 갈아 끼운 경우다.</b> 늦게 도착한 쪽이 들고 나간 리프레시 토큰은
+     * 이미 회전된 뒤라 제공자가 반드시 거절하는데, 그 거절을 그대로 믿고 재동의로 내리면 <b>사용자는
+     * 아무것도 하지 않았는데 연동이 끊긴다.</b>
+     *
+     * <p>선점({@code claimForRefresh})이 이 겹침을 대부분 막지만 그것만으로는 부족하다 — 선점은
+     * 시각으로 풀리고, 요청 경로의 지연 갱신은 선점을 거치지 않는다. 막는 것과 틀렸을 때 안전한 것은
+     * 다른 일이다.
+     */
+    @Test
+    void doesNotDropAConnectionThatSomeoneElseJustRefreshed() {
+        IntegrationConnection stale = store(Duration.ofMinutes(1), Duration.ofDays(60));
+        connections.save(stale.refreshedWith(
+                new IntegrationTokens("access-9", "refresh-9", Duration.ofDays(14), Duration.ofDays(90)), NOW));
+        oauth.refreshFailure = new IntegrationRefreshRejectedException("invalid_grant");
+
+        IntegrationConnection result = refresh.ensureFreshAccessToken(stale);
+
+        assertThat(result.refreshToken()).as("남이 남긴 신선한 연동이 답이다").isEqualTo("refresh-9");
+        assertThat(connections.saved.get(stale.id()).status()).isEqualTo(IntegrationConnectionStatus.CONNECTED);
+    }
+
+    /**
+     * 반대쪽 선이다. 저장된 토큰이 우리가 쓴 것 그대로면 이 거절은 <b>진짜 우리 것</b>이고, 다시
+     * 시도해도 같은 답이므로 사용자가 다시 연결해야 한다.
+     */
+    @Test
+    void stillDropsTheConnectionWhenTheRejectedTokenIsStillTheStoredOne() {
+        IntegrationConnection connection = store(Duration.ofMinutes(1), Duration.ofDays(60));
+        oauth.refreshFailure = new IntegrationRefreshRejectedException("invalid_grant");
+
+        assertThatThrownBy(() -> refresh.ensureFreshAccessToken(connection))
+                .isInstanceOf(IntegrationNeedsReconsentException.class);
+
+        assertThat(connections.saved.get(connection.id()).status())
+                .isEqualTo(IntegrationConnectionStatus.NEEDS_RECONSENT);
+    }
+
+    /** 그 사이에 사용자가 끊었다. 저장하면 지운 연동이 되살아난다. */
+    @Test
+    void doesNotResurrectAConnectionDisconnectedWhileRefreshing() {
+        IntegrationConnection connection = store(Duration.ofMinutes(1), Duration.ofDays(60));
+        connections.saved.remove(connection.id());
+        oauth.refreshFailure = new IntegrationRefreshRejectedException("invalid_grant");
+
+        assertThatThrownBy(() -> refresh.ensureFreshAccessToken(connection))
+                .isInstanceOf(IntegrationNeedsReconsentException.class);
+
+        assertThat(connections.saved).isEmpty();
+    }
+
     private IntegrationConnection store(Duration accessTokenLife, Duration refreshTokenLife) {
         IntegrationConnection connection = IntegrationConnection.connect(
                 USER_ID,

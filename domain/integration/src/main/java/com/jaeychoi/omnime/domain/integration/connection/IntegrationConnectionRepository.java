@@ -54,6 +54,22 @@ public interface IntegrationConnectionRepository {
      */
     List<IntegrationConnection> findConnectedExpiringBefore(Instant threshold, int limit);
 
+    /**
+     * 이 연동의 토큰을 <b>지금 갈아 끼울 권리</b>를 집는다. 집었으면 {@code true}, 남이 이미 들고
+     * 있으면 {@code false}다.
+     *
+     * <p>회전형 리프레시 토큰에서 갱신이 겹치면 낭비가 아니라 손실이다. 둘이 같은 리프레시 토큰을
+     * 들고 나가면 늦게 도착한 쪽은 이미 회전된 토큰을 쓰게 되어 반드시 거절당하고, 그 거절이
+     * <b>멀쩡한 연동을 재동의 상태로 떨어뜨린다.</b>
+     *
+     * <p><b>판정은 DB가 한다.</b> 읽고 나서 비었으면 쓰는 식으로는 동시에 들어온 둘이 검사를 모두
+     * 통과한다 — {@code interpretation_jobs}의 선점과 같은 이유로 같은 모양이다.
+     *
+     * <p>푸는 일은 시각이 한다. 잡은 쪽이 죽어도 {@code claimedUntil}이 지나면 다음 회차가 다시
+     * 집으므로, 명시적으로 놓아 주는 경로를 두지 않는다.
+     */
+    boolean claimForRefresh(UUID id, Instant claimedUntil, Instant now);
+
     IntegrationConnection save(IntegrationConnection connection);
 
     /** 소유권 확인은 호출자 책임이다. 존재를 이미 확인한 id만 넘긴다. */
