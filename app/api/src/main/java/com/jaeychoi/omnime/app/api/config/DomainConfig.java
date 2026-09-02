@@ -13,9 +13,13 @@ import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
 import com.jaeychoi.omnime.domain.admin.AdminPasswordHasher;
 import com.jaeychoi.omnime.domain.admin.AdminRepository;
 import com.jaeychoi.omnime.domain.admin.AdminTokenIssuer;
+import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.BootstrapAdmin;
 import com.jaeychoi.omnime.domain.admin.RecordAdminAction;
 import com.jaeychoi.omnime.domain.admin.SignInAdmin;
+import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
+import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
+import com.jaeychoi.omnime.domain.admin.directory.ListAdminUsers;
 import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.GetOverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.GetScreeningMetrics;
@@ -867,6 +871,26 @@ public class DomainConfig {
             AdminTokenIssuer adminTokens,
             RecordAdminAction recordAdminAction) {
         return new SignInAdmin(admins, adminPasswords, adminTokens, recordAdminAction, Clock.systemUTC());
+    }
+
+    /**
+     * 개인정보를 여는 경로가 요청마다 계정을 다시 읽는 자리. 토큰의 등급을 그대로 믿으면 정지·강등이
+     * 토큰 수명(8시간)만큼 늦게 먹힌다.
+     */
+    @Bean
+    AuthorizeAdminAccess authorizeAdminAccess(AdminRepository admins) {
+        return new AuthorizeAdminAccess(admins);
+    }
+
+    @Bean
+    ListAdminUsers listAdminUsers(AdminUserDirectoryRepository adminUsers) {
+        return new ListAdminUsers(adminUsers);
+    }
+
+    /** 상세 조회는 감사 로그를 남긴다. 그래서 목록과 달리 기록기를 함께 받는다. */
+    @Bean
+    GetAdminUser getAdminUser(AdminUserDirectoryRepository adminUsers, RecordAdminAction recordAdminAction) {
+        return new GetAdminUser(adminUsers, recordAdminAction);
     }
 
     @Bean

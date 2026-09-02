@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
 import com.jaeychoi.omnime.domain.admin.AdminRepository;
+import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
@@ -22,6 +23,12 @@ class AdminPersistenceConfiguration {
     @Bean
     AdminAuditLogRepository adminAuditLogRepository(AdminAuditLogJpaRepository logs) {
         return new JpaAdminAuditLogRepository(logs);
+    }
+
+    /** 회원 훑기도 읽기 전용 집계다. 운영 지표와 같은 이유로 JPA가 아니다. */
+    @Bean
+    AdminUserDirectoryRepository adminUserDirectoryRepository(JdbcTemplate jdbc) {
+        return new JdbcAdminUserDirectoryRepository(jdbc);
     }
 
     @Bean

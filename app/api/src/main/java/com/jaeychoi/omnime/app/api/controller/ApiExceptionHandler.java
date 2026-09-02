@@ -20,7 +20,9 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.jaeychoi.omnime.app.api.config.UnknownInputSourceKeyException;
+import com.jaeychoi.omnime.domain.admin.AdminAccessDeniedException;
 import com.jaeychoi.omnime.domain.admin.InvalidAdminCredentialsException;
+import com.jaeychoi.omnime.domain.admin.directory.AdminUserNotFoundException;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetSizeLimitExceededException;
@@ -195,6 +197,22 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleInvalidAdminCredentials(
             InvalidAdminCredentialsException e, HttpServletRequest request) {
         return respond(HttpStatus.UNAUTHORIZED, e, request);
+    }
+
+    /**
+     * 로그인은 됐지만 이 등급으로는 할 수 없다. <b>401과 갈라야 한다</b> — 콘솔은 401이면 로그인
+     * 화면으로 보내고 403이면 "이 계정으로는 할 수 없다"고 말한다. 섞으면 정지된 관리자가 로그인
+     * 화면과 콘솔 사이를 오간다.
+     */
+    @ExceptionHandler(AdminAccessDeniedException.class)
+    ResponseEntity<ErrorResponse> handleAdminAccessDenied(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.FORBIDDEN, e, request);
+    }
+
+    /** 탈퇴한 회원도 여기로 온다. 행이 통째로 지워지므로 "나갔다"와 "없었다"가 구분되지 않는다. */
+    @ExceptionHandler(AdminUserNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleAdminUserNotFound(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
     @ExceptionHandler(UserNotFoundException.class)
