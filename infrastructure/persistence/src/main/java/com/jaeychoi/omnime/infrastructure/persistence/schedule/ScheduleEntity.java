@@ -63,6 +63,11 @@ class ScheduleEntity {
     @Column(name = "source_platform")
     private String sourcePlatform;
 
+    /** 제공자 안에서 변하지 않는 방 식별자. 판정은 이름이 아니라 이 값으로 맞댄다. */
+    @Column(name = "source_room_id")
+    private String sourceRoomId;
+
+    /** 사용자에게 보여 주는 방 이름. 바뀌고 겹치므로 화면 밖에서는 쓰지 않는다. */
     @Column(name = "source_channel_name")
     private String sourceChannelName;
 
@@ -95,6 +100,7 @@ class ScheduleEntity {
             String source,
             UUID interpretationId,
             String sourcePlatform,
+            String sourceRoomId,
             String sourceChannelName,
             String sourceExternalMessageId,
             String status,
@@ -114,6 +120,7 @@ class ScheduleEntity {
         this.source = source;
         this.interpretationId = interpretationId;
         this.sourcePlatform = sourcePlatform;
+        this.sourceRoomId = sourceRoomId;
         this.sourceChannelName = sourceChannelName;
         this.sourceExternalMessageId = sourceExternalMessageId;
         this.status = status;
@@ -137,6 +144,7 @@ class ScheduleEntity {
                 schedule.source().name(),
                 schedule.interpretationId(),
                 schedule.origin().platform(),
+                schedule.origin().roomId(),
                 schedule.origin().channelName(),
                 schedule.origin().externalMessageId(),
                 schedule.status().name(),
@@ -159,7 +167,7 @@ class ScheduleEntity {
                 categoryId,
                 ScheduleSource.valueOf(source),
                 interpretationId,
-                new ScheduleOrigin(sourcePlatform, sourceChannelName, sourceExternalMessageId),
+                new ScheduleOrigin(sourcePlatform, sourceRoomId, sourceChannelName, sourceExternalMessageId),
                 ScheduleStatus.valueOf(status),
                 reminderMinutesBeforeList,
                 recurrenceRule == null ? ScheduleRecurrence.NONE : ScheduleRecurrence.valueOf(recurrenceRule),

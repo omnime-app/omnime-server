@@ -11,6 +11,7 @@ import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessageRoomLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
@@ -28,12 +29,21 @@ import lombok.RequiredArgsConstructor;
  * 사라진다. 어느 쪽이든 일정 확정을 막을 이유가 아니므로 출처만 비운 채 진행한다.
  */
 @RequiredArgsConstructor
-public class ProposalOriginLookup implements ProposalRequestLookup {
+public class ProposalOriginLookup implements ProposalRequestLookup, InterpretationMessageRoomLookup {
 
     private final InterpretationJobRepository jobs;
     private final ScheduleProposalRepository proposals;
     private final ReceivedMessageRepository receivedMessages;
     private final IntegrationRoomRepository rooms;
+
+    /**
+     * 해석 <b>중에</b> 이 요청이 어느 방에서 왔는지. 수락 시점의 {@link #of}가 걷는 길의 앞부분만
+     * 걷는다 — 방 이름은 화면에 쓰는 값이라 여기서는 묻지 않는다. 판정은 이름이 아니라 id로 한다.
+     */
+    @Override
+    public Optional<String> roomOf(UUID sourceMessageId) {
+        return receivedMessages.findById(sourceMessageId).map(ReceivedMessage::externalRoomId);
+    }
 
     ScheduleOrigin of(ScheduleProposal proposal) {
         return findJob(proposal).flatMap(this::originOf).orElseGet(ScheduleOrigin::none);
@@ -66,13 +76,16 @@ public class ProposalOriginLookup implements ProposalRequestLookup {
             // 공유하기에는 가리킬 메시지가 없지만 밖에서 왔다는 것은 안다. 셋을 한 덩어리로 묶어 두면
             // 방과 메시지가 없다는 이유로 아는 것까지 함께 버린다. 앱 안 입력에는 그것조차 없다.
             return InterpretationSource.of(job.inputSource()).isShare()
-                    ? Optional.of(new ScheduleOrigin(InterpretationSource.SHARE, null, null))
+                    ? Optional.of(new ScheduleOrigin(InterpretationSource.SHARE, null, null, null))
                     : Optional.empty();
         }
         return receivedMessages
                 .findById(job.sourceMessageId())
-                .map(message ->
-                        new ScheduleOrigin(job.inputSource(), channelNameOf(message), message.externalMessageId()));
+                .map(message -> new ScheduleOrigin(
+                        job.inputSource(),
+                        message.externalRoomId(),
+                        channelNameOf(message),
+                        message.externalMessageId()));
     }
 
     /**

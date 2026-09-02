@@ -46,7 +46,7 @@ class ResolveScheduleTargetTest {
         ScheduleTargetResolution resolved = resolver(
                         candidate(wanted, "주간 회의", START_AT, "slack"),
                         candidate(UUID.randomUUID(), "점심 약속", START_AT.plusHours(3), null))
-                .resolve(USER_ID, ProposalType.UPDATE, dayOf("주간 회의"), NOW, "slack");
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("주간 회의"), NOW, origin("slack"));
 
         assertThat(resolved.scheduleIds()).containsExactly(wanted);
         assertThat(resolved.candidates()).as("정해졌으면 고를 것이 없다").isEmpty();
@@ -63,7 +63,7 @@ class ResolveScheduleTargetTest {
         ScheduleTargetResolution resolved = resolver(
                         candidate(wanted, "주간 팀 미팅", START_AT, "slack"),
                         candidate(UUID.randomUUID(), "점심 약속", START_AT.plusHours(1), "slack"))
-                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, "slack");
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin("slack"));
 
         assertThat(resolved.scheduleIds()).containsExactly(wanted);
     }
@@ -80,9 +80,9 @@ class ResolveScheduleTargetTest {
         embeddings.put("점심 약속", LUNCH);
 
         ScheduleTargetResolution resolved = resolver(
-                        new ScheduleTargetCandidate(wanted, "팀 프로젝트", "최종 발표 자료 준비", START_AT, "slack", false),
+                        new ScheduleTargetCandidate(wanted, "팀 프로젝트", "최종 발표 자료 준비", START_AT, origin("slack"), false),
                         candidate(UUID.randomUUID(), "점심 약속", START_AT.plusHours(1), "slack"))
-                .resolve(USER_ID, ProposalType.UPDATE, dayOf("발표 준비 자료"), NOW, "slack");
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("발표 준비 자료"), NOW, origin("slack"));
 
         assertThat(resolved.scheduleIds()).containsExactly(wanted);
     }
@@ -97,7 +97,7 @@ class ResolveScheduleTargetTest {
         ScheduleTargetResolution resolved = resolver(
                         candidate(UUID.randomUUID(), "팀 회의", START_AT, "slack"),
                         candidate(UUID.randomUUID(), "주간 회의", START_AT.plusHours(1), "slack"))
-                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, "slack");
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin("slack"));
 
         assertThat(resolved.isResolved()).isFalse();
         assertThat(resolved.candidates()).hasSize(2);
@@ -116,7 +116,7 @@ class ResolveScheduleTargetTest {
                         candidate(UUID.randomUUID(), "팀 회의", START_AT, "slack"),
                         candidate(UUID.randomUUID(), "주간 회의", START_AT.plusHours(1), "slack"),
                         candidate(UUID.randomUUID(), "월간 회의", START_AT.plusHours(2), "slack"))
-                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, "slack");
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin("slack"));
 
         assertThat(resolved.candidates()).hasSize(2);
     }
@@ -128,7 +128,7 @@ class ResolveScheduleTargetTest {
         embeddings.put("점심 약속", LUNCH);
 
         ScheduleTargetResolution resolved = resolver(candidate(UUID.randomUUID(), "점심 약속", START_AT, null))
-                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, null);
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin(null));
 
         assertThat(resolved.isResolved()).isFalse();
         assertThat(resolved.candidates()).isEmpty();
@@ -147,7 +147,7 @@ class ResolveScheduleTargetTest {
                         20,
                         5,
                         3)
-                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, null);
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin(null));
 
         assertThat(resolved.isResolved()).isFalse();
     }
@@ -162,7 +162,7 @@ class ResolveScheduleTargetTest {
         ScheduleReference everything = new ScheduleReference(ReferenceScope.ALL, null, null, null, null, null);
 
         ScheduleTargetResolution resolved =
-                resolver(finder).resolve(USER_ID, ProposalType.CANCEL, everything, NOW, null);
+                resolver(finder).resolve(USER_ID, ProposalType.CANCEL, everything, NOW, origin(null));
 
         assertThat(resolved.isResolved()).isFalse();
         assertThat(finder.calls).as("가리킬 수 없는 조건으로 DB를 뒤지지 않는다").isEmpty();
@@ -187,7 +187,7 @@ class ResolveScheduleTargetTest {
                         20,
                         5,
                         3)
-                .resolve(USER_ID, ProposalType.UPDATE, everythingTomorrow, NOW, null);
+                .resolve(USER_ID, ProposalType.UPDATE, everythingTomorrow, NOW, origin(null));
 
         assertThat(resolved.scheduleIds()).containsExactly(first, second);
     }
@@ -211,7 +211,7 @@ class ResolveScheduleTargetTest {
                         20,
                         5,
                         3)
-                .resolve(USER_ID, ProposalType.UPDATE, unnamed, NOW, null);
+                .resolve(USER_ID, ProposalType.UPDATE, unnamed, NOW, origin(null));
 
         assertThat(resolved.scheduleIds()).containsExactly(only);
     }
@@ -243,7 +243,7 @@ class ResolveScheduleTargetTest {
                         20,
                         2,
                         5)
-                .resolve(USER_ID, ProposalType.UPDATE, everythingToday, NOW, null);
+                .resolve(USER_ID, ProposalType.UPDATE, everythingToday, NOW, origin(null));
 
         assertThat(resolved.scheduleIds()).as("상한까지는 처리한다").containsExactly(first, second);
         assertThat(resolved.isTruncated())
@@ -270,7 +270,7 @@ class ResolveScheduleTargetTest {
                         20,
                         5,
                         5)
-                .resolve(USER_ID, ProposalType.UPDATE, everythingToday, NOW, null);
+                .resolve(USER_ID, ProposalType.UPDATE, everythingToday, NOW, origin(null));
 
         assertThat(resolved.scheduleIds()).hasSize(2);
         assertThat(resolved.isTruncated()).isFalse();
@@ -295,7 +295,7 @@ class ResolveScheduleTargetTest {
                         ProposalType.UPDATE,
                         new ScheduleReference(ReferenceScope.ALL, "회의", DAY_START, NEXT_DAY, null, null),
                         NOW,
-                        "slack");
+                        origin("slack"));
 
         assertThat(resolved.scheduleIds()).containsExactly(first, second);
     }
@@ -310,12 +310,12 @@ class ResolveScheduleTargetTest {
                 (userId, reference, limit) -> List.of(candidate(UUID.randomUUID(), "주간 팀 미팅", START_AT, null));
 
         assertThat(resolver(finder)
-                        .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, null)
+                        .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin(null))
                         .isResolved())
                 .as("0.75 * 0.9 = 0.675 는 변경 문턱(0.6)을 넘는다")
                 .isTrue();
         assertThat(resolver(finder)
-                        .resolve(USER_ID, ProposalType.CANCEL, dayOf("회의"), NOW, null)
+                        .resolve(USER_ID, ProposalType.CANCEL, dayOf("회의"), NOW, origin(null))
                         .isResolved())
                 .as("같은 점수가 취소 문턱(0.7)은 넘지 못한다")
                 .isFalse();
@@ -327,7 +327,7 @@ class ResolveScheduleTargetTest {
         embeddings.put("주간 회의", MEETING);
 
         resolver(candidate(UUID.randomUUID(), "주간 회의", START_AT, null))
-                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, null);
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin(null));
 
         assertThat(embeddings.roles).containsExactly(EmbeddingRole.QUERY, EmbeddingRole.PASSAGE);
     }
@@ -338,7 +338,7 @@ class ResolveScheduleTargetTest {
         RecordingFinder finder = new RecordingFinder();
         embeddings.put("회의", MEETING);
 
-        resolver(finder).resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, null);
+        resolver(finder).resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin(null));
 
         assertThat(finder.calls).hasSize(1);
         assertThat(finder.calls.getFirst().from()).isEqualTo(DAY_START);
@@ -364,7 +364,7 @@ class ResolveScheduleTargetTest {
 
         // 목적지(다음주 화요일)는 changes에 있고 reference에는 들어올 자리가 없다.
         ScheduleTargetResolution resolved =
-                resolver(finder).resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, null);
+                resolver(finder).resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin(null));
 
         assertThat(finder.calls.getFirst().to())
                 .as("조회 범위의 끝은 대상이 있는 날의 끝이지 목적지가 아니다")
@@ -392,7 +392,7 @@ class ResolveScheduleTargetTest {
                         ProposalType.UPDATE,
                         new ScheduleReference(ReferenceScope.ONE, "회의", null, null, null, null),
                         NOW,
-                        null);
+                        origin(null));
 
         assertThat(finder.calls.getFirst().from()).isNull();
         assertThat(finder.calls.getFirst().to()).isNull();
@@ -406,41 +406,123 @@ class ResolveScheduleTargetTest {
 
     private static ScheduleTargetCandidate candidate(
             UUID id, String title, OffsetDateTime startAt, String originPlatform) {
-        return new ScheduleTargetCandidate(id, title, null, startAt, originPlatform, false);
+        return candidate(id, title, startAt, originPlatform, null);
+    }
+
+    private static ScheduleTargetCandidate candidate(
+            UUID id, String title, OffsetDateTime startAt, String originPlatform, String room) {
+        return new ScheduleTargetCandidate(id, title, null, startAt, origin(originPlatform, room), false);
+    }
+
+    private static InterpretationOrigin origin(String platform) {
+        return InterpretationOrigin.of(platform);
+    }
+
+    private static InterpretationOrigin origin(String platform, String room) {
+        return InterpretationOrigin.of(platform, room);
     }
 
     /**
-     * 공유하기로 들어온 요청이 공유로 만들어진 일정을 가리킬 가능성은 높다. 그 몫이 <b>차례를
-     * 바꾼다</b> — 제목이 조금 덜 닮았어도 같은 경로로 들어온 쪽을 앞에 세운다.
+     * 공유하기로 들어온 요청이 공유로 만들어진 일정을 가리킬 가능성은 높다. 그 몫이 <b>비긴 것의
+     * 차례를 바꾼다</b> — 제목이 똑같이 닮았으면 같은 경로로 들어온 쪽을 앞에 세운다.
      *
-     * <p>앞에 세울 뿐 답으로 정하지는 않는다. 그 선은 {@link #doesNotLetTheSharePathOverturnACloserTitle}
-     * 이 긋는다.
+     * <p><b>차례만 바꾸고 답을 정하지는 못한다.</b> 사용자 무리에서 이 항이 벌릴 수 있는 폭은
+     * {@code (0.4 - 0.2) * 0.25 = 0.05}이고 최소 격차(0.1)보다 작다 — 출처만으로 갈린 둘은 언제나
+     * 사용자에게 간다.
      */
     @Test
-    void putsTheScheduleFromTheSameSharePathFirst() {
+    void putsTheScheduleFromTheSameSharePathFirstAmongEquals() {
         UUID shared = UUID.randomUUID();
-        UUID closerTitle = UUID.randomUUID();
+        UUID handMade = UUID.randomUUID();
+        embeddings.put("회의", MEETING);
+        embeddings.put("주간 회의", MEETING);
+        embeddings.put("회의 준비", MEETING);
+
+        ScheduleTargetFinder finder = (userId, reference, limit) ->
+                List.of(candidate(handMade, "회의 준비", START_AT, null), candidate(shared, "주간 회의", START_AT, "share"));
+
+        ScheduleTargetResolution resolved =
+                resolver(finder).resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin("share"));
+
+        assertThat(resolved.candidates())
+                .extracting(ScheduleTargetCandidate::scheduleId)
+                .as("같은 경로로 들어온 쪽이 앞에 선다")
+                .containsExactly(shared, handMade);
+        assertThat(resolved.scheduleIds()).as("출처만으로 갈린 둘은 사용자가 고른다").isEmpty();
+    }
+
+    /**
+     * <b>사용자는 경로를 바꿔 가며 말한다.</b> 공유하기로 넣어 둔 일정을 나중에 복사해 앱에서 고치는
+     * 일이 실제로 있어, 앱 안 입력으로 들어온 요청도 공유로 만들어진 일정을 알아본다.
+     *
+     * <p>여기서도 답을 정하지는 못한다. 아무 표시도 없는 일정과 벌어지는 폭이
+     * {@code 0.2 * 0.25 = 0.05}라 최소 격차에 못 미치기 때문이다 — 그래서 이 연결은 후보의 차례에만
+     * 나타나고, 잘못 이었더라도 남의 일정을 조용히 바꾸지 못한다.
+     */
+    @Test
+    void recognisesASharedScheduleFromARequestTypedIntoTheApp() {
+        UUID shared = UUID.randomUUID();
+        UUID handMade = UUID.randomUUID();
+        embeddings.put("회의", MEETING);
+        embeddings.put("주간 회의", MEETING);
+        embeddings.put("회의 준비", MEETING);
+
+        ScheduleTargetFinder finder = (userId, reference, limit) ->
+                List.of(candidate(handMade, "회의 준비", START_AT, null), candidate(shared, "주간 회의", START_AT, "share"));
+
+        ScheduleTargetResolution resolved =
+                resolver(finder).resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin("text"));
+
+        assertThat(resolved.candidates())
+                .extracting(ScheduleTargetCandidate::scheduleId)
+                .containsExactly(shared, handMade);
+        assertThat(resolved.scheduleIds()).isEmpty();
+    }
+
+    /**
+     * <b>같은 슬랙이라는 것만으로는 부족하다.</b> 방이 열두 개인 사용자에게 제공자 이름은 신호가
+     * 아니다 — 같은 방에서 왔다는 것이 제목이 조금 더 닮은 다른 방의 일정을 제친다.
+     */
+    @Test
+    void prefersTheScheduleThatCameFromTheSameRoom() {
+        UUID sameRoom = UUID.randomUUID();
         embeddings.put("회의", MEETING);
         embeddings.put("주간 팀 미팅", SIMILAR_MEETING);
         embeddings.put("회의 준비", MEETING);
 
         ScheduleTargetFinder finder = (userId, reference, limit) -> List.of(
-                candidate(shared, "주간 팀 미팅", START_AT, "share"),
-                candidate(closerTitle, "회의 준비", START_AT.plusHours(1), null));
+                candidate(sameRoom, "주간 팀 미팅", START_AT, "slack", "C-TEAM"),
+                candidate(UUID.randomUUID(), "회의 준비", START_AT.plusHours(1), "slack", "C-CLUB"));
+
+        ScheduleTargetResolution resolved =
+                resolver(finder).resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin("slack", "C-TEAM"));
+
+        assertThat(resolved.scheduleIds()).containsExactly(sameRoom);
+    }
+
+    /**
+     * 방 컬럼이 생기기 전에 쌓인 일정은 방을 모른 채로 남고, 되메울 수도 없다. <b>모르는 것은
+     * 다르다는 반증이 아니다</b> — 방을 알아낸 쪽이 제목에서 뒤지면 그대로 뒤져야 한다. 이 자리를
+     * 낮게 두면 새 축을 켜는 순간 예전 일정이 통째로 밀린다.
+     */
+    @Test
+    void doesNotPunishAScheduleForNotKnowingItsRoom() {
+        UUID roomUnknown = UUID.randomUUID();
+        UUID sameRoom = UUID.randomUUID();
+        embeddings.put("회의", MEETING);
+        embeddings.put("주간 팀 미팅", SIMILAR_MEETING);
+        embeddings.put("회의 준비", MEETING);
+
+        ScheduleTargetFinder finder = (userId, reference, limit) -> List.of(
+                candidate(sameRoom, "주간 팀 미팅", START_AT, "slack", "C-TEAM"),
+                candidate(roomUnknown, "회의 준비", START_AT, "slack", null));
 
         assertThat(resolver(finder)
-                        .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, "share")
+                        .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin("slack", "C-TEAM"))
                         .candidates())
                 .extracting(ScheduleTargetCandidate::scheduleId)
-                .as("같은 경로로 들어온 쪽이 앞에 선다")
-                .containsExactly(shared, closerTitle);
-
-        assertThat(resolver(finder)
-                        .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, null)
-                        .candidates())
-                .extracting(ScheduleTargetCandidate::scheduleId)
-                .as("출처를 모르면 제목이 차례를 정한다")
-                .containsExactly(closerTitle, shared);
+                .as("제목이 더 닮은 쪽이 방을 모른다는 이유로 밀리지 않는다")
+                .containsExactly(roomUnknown, sameRoom);
     }
 
     /** 연동 출처가 맞으면 제목이 조금 덜 닮은 쪽도 뒤집는다. 같은 메신저에서 왔다는 것은 강한 신호다. */
@@ -454,7 +536,7 @@ class ResolveScheduleTargetTest {
         ScheduleTargetResolution resolved = resolver(
                         candidate(wanted, "주간 팀 미팅", START_AT, "slack"),
                         candidate(UUID.randomUUID(), "회의 준비", START_AT.plusHours(1), null))
-                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, "slack");
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin("slack"));
 
         assertThat(resolved.scheduleIds()).containsExactly(wanted);
     }
@@ -473,7 +555,7 @@ class ResolveScheduleTargetTest {
         ScheduleTargetResolution resolved = resolver(
                         candidate(UUID.randomUUID(), "주간 팀 미팅", START_AT, "share"),
                         candidate(UUID.randomUUID(), "회의 준비", START_AT.plusHours(1), null))
-                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, "share");
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin("share"));
 
         assertThat(resolved.scheduleIds()).as("고르는 일은 사람의 몫으로 남는다").isEmpty();
         assertThat(resolved.candidates()).hasSize(2);
