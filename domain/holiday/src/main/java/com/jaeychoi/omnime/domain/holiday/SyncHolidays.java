@@ -1,6 +1,8 @@
 package com.jaeychoi.omnime.domain.holiday;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,8 +27,26 @@ public class SyncHolidays {
             // 출처와 무관하게 맞다.
             return 0;
         }
-        int changed = holidays.upsertAll(country, fetched);
-        log.info("holiday sync stored {} of {} holidays for {} {}", changed, fetched.size(), country, year);
+        List<Holiday> perDate = oneRowPerDate(fetched);
+        int changed = holidays.upsertAll(country, perDate);
+        log.info("holiday sync stored {} rows from {} entries for {} {}", changed, fetched.size(), country, year);
         return changed;
+    }
+
+    /**
+     * 한 날짜에 한 건으로 줄인다. <b>표가 아니라 여기서 푸는 문제다</b> — 출처는 한 날짜를 여러 줄로
+     * 주지만 달력이 그리는 것은 하루 한 칸이고, 표의 키에 이름을 넣어 여러 줄을 허용하면 같은 공휴일을
+     * 다르게 부르는 것까지 따로 쌓인다.
+     *
+     * <p>들어온 순서를 지킨다. 출처가 날짜순으로 주므로 그 순서가 곧 달력 순서이고, 같은 날 안에서도
+     * 먼저 온 이름이 앞에 선다.
+     */
+    private static List<Holiday> oneRowPerDate(List<Holiday> fetched) {
+        return fetched.stream()
+                .collect(Collectors.groupingBy(Holiday::date, LinkedHashMap::new, Collectors.toList()))
+                .values()
+                .stream()
+                .map(Holiday::merged)
+                .toList();
     }
 }

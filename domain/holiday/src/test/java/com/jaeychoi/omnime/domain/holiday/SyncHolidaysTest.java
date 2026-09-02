@@ -17,6 +17,74 @@ class SyncHolidaysTest {
 
     private final InMemoryHolidayRepository holidays = new InMemoryHolidayRepository();
 
+    /**
+     * 출처는 한 날짜를 여러 줄로 준다. 달력이 그리는 것은 하루 한 칸이므로 <b>저장하기 전에</b>
+     * 합친다 — 2025년 5월 5일은 어린이날이면서 부처님오신날이었다.
+     */
+    @Test
+    void mergesWhatTheSourceSplitsAcrossRows() {
+        List<Holiday> fetched = List.of(
+                new Holiday(LocalDate.of(2026, 5, 5), "어린이날", false),
+                new Holiday(LocalDate.of(2026, 5, 5), "부처님오신날", false));
+        SyncHolidays syncHolidays = new SyncHolidays(sourceOf(fetched), holidays);
+
+        assertThat(syncHolidays.sync(HolidayCountry.KR, 2026))
+                .as("두 줄이 한 행이 된다")
+                .isEqualTo(1);
+        assertThat(holidays.findByCountryAndYear(HolidayCountry.KR, 2026))
+                .extracting(Holiday::name)
+                .containsExactly("어린이날, 부처님오신날");
+    }
+
+    /** 출처가 같은 이름을 두 번 줘도 이름이 두 번 적히지 않는다. */
+    @Test
+    void doesNotRepeatTheSameNameTwice() {
+        List<Holiday> fetched = List.of(
+                new Holiday(LocalDate.of(2026, 3, 1), "삼일절", false),
+                new Holiday(LocalDate.of(2026, 3, 1), "삼일절", false));
+        SyncHolidays syncHolidays = new SyncHolidays(sourceOf(fetched), holidays);
+
+        syncHolidays.sync(HolidayCountry.KR, 2026);
+
+        assertThat(holidays.findByCountryAndYear(HolidayCountry.KR, 2026))
+                .extracting(Holiday::name)
+                .containsExactly("삼일절");
+    }
+
+    /**
+     * <b>대체 표시는 전부가 대체일 때만 남는다.</b> 이 값은 "이 날이 쉬는 이유가 대체뿐인가"를 뜻하므로,
+     * 원래 공휴일이 하나라도 끼어 있으면 그 날은 대체일이 아니다.
+     */
+    @Test
+    void keepsTheSubstituteMarkOnlyWhenEveryNameIsOne() {
+        List<Holiday> mixed = List.of(
+                new Holiday(LocalDate.of(2026, 5, 5), "어린이날", false),
+                new Holiday(LocalDate.of(2026, 5, 5), "대체공휴일(부처님오신날)", true));
+        SyncHolidays syncHolidays = new SyncHolidays(sourceOf(mixed), holidays);
+
+        syncHolidays.sync(HolidayCountry.KR, 2026);
+
+        assertThat(holidays.findByCountryAndYear(HolidayCountry.KR, 2026))
+                .extracting(Holiday::substitute)
+                .containsExactly(false);
+    }
+
+    /** 출처가 날짜순으로 주면 그 순서가 곧 달력 순서다. 합치면서 뒤섞이지 않는다. */
+    @Test
+    void keepsTheOrderTheSourceGave() {
+        List<Holiday> fetched = List.of(
+                new Holiday(LocalDate.of(2026, 1, 1), "1월1일", false),
+                new Holiday(LocalDate.of(2026, 5, 5), "어린이날", false),
+                new Holiday(LocalDate.of(2026, 1, 1), "신정", false));
+        SyncHolidays syncHolidays = new SyncHolidays(sourceOf(fetched), holidays);
+
+        syncHolidays.sync(HolidayCountry.KR, 2026);
+
+        assertThat(holidays.findByCountryAndYear(HolidayCountry.KR, 2026))
+                .extracting(Holiday::name)
+                .containsExactly("1월1일, 신정", "어린이날");
+    }
+
     @Test
     void storesWhatTheSourceKnowsAboutThatYear() {
         List<Holiday> fetched = List.of(new Holiday(LocalDate.of(2026, 2, 17), "설날", false), SEEDED_CHRISTMAS);
