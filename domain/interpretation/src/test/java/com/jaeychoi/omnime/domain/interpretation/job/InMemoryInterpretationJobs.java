@@ -21,12 +21,16 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
 
     private final Map<UUID, InterpretationJob> stored = new LinkedHashMap<>();
 
-    /** 상태를 가리지 않는다. 실제 어댑터와 같은 계약이라야 상한 시험이 뜻을 갖는다. */
+    /**
+     * 실제 어댑터와 같은 계약이라야 상한 시험이 뜻을 갖는다 — 연동 유입은 빠지고, 재시도는 원본이
+     * 어디서 왔든 들어오며, 상태는 가리지 않는다.
+     */
     @Override
-    public long countByUserSince(UUID userId, Instant since) {
+    public long countUserDrivenSince(UUID userId, Instant since, Collection<String> userSubmittedSources) {
         return stored.values().stream()
                 .filter(job -> job.userId().equals(userId))
                 .filter(job -> !job.createdAt().isBefore(since))
+                .filter(job -> userSubmittedSources.contains(job.inputSource()) || job.retriedFromJobId() != null)
                 .count();
     }
 

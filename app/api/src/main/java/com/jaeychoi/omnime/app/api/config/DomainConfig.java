@@ -97,6 +97,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessageRoomLookup;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
 import com.jaeychoi.omnime.domain.interpretation.job.RetryInterpretationJob;
@@ -212,15 +213,25 @@ public class DomainConfig {
         return userId -> getUserProfile.byId(userId).user().timezone();
     }
 
+    /**
+     * 모델을 새로 부르는 자리가 하나가 아니다. 검사를 값으로 빼 두면 새 경로가 생겨도 이 빈을 받는
+     * 것으로 드러난다 — 재시도가 상한을 지나치던 것이 그것을 빠뜨려서였다.
+     */
+    @Bean
+    InterpretationQuota interpretationQuota(
+            InterpretationJobRepository jobs,
+            UserTimezoneResolver interpretationTimezones,
+            @Value("${plan.free.monthly-interpretations}") int monthlyInterpretations) {
+        return new InterpretationQuota(jobs, interpretationTimezones, monthlyInterpretations, Clock.systemUTC());
+    }
+
     @Bean
     EnqueueInterpretation enqueueInterpretation(
             InterpretationJobRepository jobs,
             InterpretationJobQueue queue,
             AfterCommit afterCommit,
-            UserTimezoneResolver interpretationTimezones,
-            @Value("${plan.free.monthly-interpretations}") int monthlyInterpretations) {
-        return new EnqueueInterpretation(
-                jobs, queue, afterCommit, monthlyInterpretations, interpretationTimezones, Clock.systemUTC());
+            InterpretationQuota interpretationQuota) {
+        return new EnqueueInterpretation(jobs, queue, afterCommit, interpretationQuota, Clock.systemUTC());
     }
 
     @Bean
@@ -326,8 +337,11 @@ public class DomainConfig {
 
     @Bean
     RetryInterpretationJob retryInterpretationJob(
-            InterpretationJobRepository jobs, InterpretationJobQueue queue, AfterCommit afterCommit) {
-        return new RetryInterpretationJob(jobs, queue, afterCommit, Clock.systemUTC());
+            InterpretationJobRepository jobs,
+            InterpretationJobQueue queue,
+            AfterCommit afterCommit,
+            InterpretationQuota interpretationQuota) {
+        return new RetryInterpretationJob(jobs, queue, afterCommit, interpretationQuota, Clock.systemUTC());
     }
 
     @Bean

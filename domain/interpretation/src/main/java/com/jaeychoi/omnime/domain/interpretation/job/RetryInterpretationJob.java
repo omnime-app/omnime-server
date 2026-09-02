@@ -49,6 +49,16 @@ public class RetryInterpretationJob {
     private final InterpretationJobRepository jobs;
     private final InterpretationJobQueue queue;
     private final AfterCommit afterCommit;
+
+    /**
+     * 월 상한을 여기서도 본다. <b>재시도는 모델을 새로 부른다</b> — 원본이 이미 한 번 셌다고 해서
+     * 두 번째 호출이 공짜가 되지는 않는다.
+     *
+     * <p>이것을 빠뜨리면 한도를 다 쓴 사용자가 재시도만으로 계속 모델을 부를 수 있다. 만들어진 잡은
+     * 세어지므로 <b>다음 달 한도를 먹으면서 이번 달 상한은 통과하는</b> 이상한 상태가 된다.
+     */
+    private final InterpretationQuota quota;
+
     private final Clock clock;
 
     public InterpretationJob retry(UUID userId, UUID jobId, String additionalText) {
@@ -62,6 +72,7 @@ public class RetryInterpretationJob {
                 || !jobs.findAlreadyRetried(userId, List.of(jobId)).isEmpty()) {
             throw new InterpretationJobNotRetryableException(jobId, original.status());
         }
+        quota.requireRemaining(userId);
         InterpretationJob retry = jobs.save(InterpretationJob.retryOf(
                 original,
                 UserCorrection.appendTo(original.inputText(), additionalText),
