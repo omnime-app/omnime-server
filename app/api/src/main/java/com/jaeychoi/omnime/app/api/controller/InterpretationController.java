@@ -132,12 +132,16 @@ public class InterpretationController implements InterpretationApiSpec {
      *
      * <p>사진은 개수만 준다. 미리보기 주소는 만료되는 presigned GET이라 목록에 실으면 화면을 열어 둔
      * 채 시간이 지났을 때 깨진 그림이 남는다.
+     *
+     * <p>{@code source}는 <b>어디서 보냈는지</b>다. 스물세 건이 쌓인 사람에게는 무엇을 보냈는지만큼
+     * 어느 길로 보냈는지가 그것을 알아보는 단서가 된다 — 공유 시트로 넘긴 것과 앱에서 찍은 것은
+     * 같은 문장이어도 사용자의 기억 속에서 다른 사건이다.
      */
-    public record HeldInterpretationResponse(UUID jobId, String text, int imageCount, Instant heldAt) {
+    public record HeldInterpretationResponse(UUID jobId, String text, int imageCount, String source, Instant heldAt) {
 
         static HeldInterpretationResponse from(InterpretationJob job) {
             return new HeldInterpretationResponse(
-                    job.id(), job.inputText(), job.inputObjectKeys().size(), job.createdAt());
+                    job.id(), job.inputText(), job.inputObjectKeys().size(), job.inputSource(), job.createdAt());
         }
     }
 
