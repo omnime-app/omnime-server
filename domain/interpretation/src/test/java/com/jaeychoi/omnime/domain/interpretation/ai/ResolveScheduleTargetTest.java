@@ -217,8 +217,9 @@ class ResolveScheduleTargetTest {
     }
 
     /**
-     * <b>"전부"가 상한을 넘으면 자르지 않고 되묻는다.</b> 잘라 내면 남은 것만 조용히 반영되고 "전부"가
-     * 거짓말이 된다.
+     * <b>"전부"가 상한을 넘으면 후보를 내밀지 않는다.</b> 잘라 내면 남은 것만 조용히 반영되고,
+     * 다섯을 고르게 하면 사용자가 열두 건 중 다섯을 고르고 전부 처리된 줄 알고 떠난다 —
+     * 되돌릴 수 없는 조치에서 그런 절반의 성공은 실패보다 나쁘다.
      */
     @Test
     void asksInsteadOfCuttingWhenThereAreMoreTargetsThanTheLimit() {
@@ -241,7 +242,10 @@ class ResolveScheduleTargetTest {
                 .resolve(USER_ID, ProposalType.UPDATE, everythingToday, NOW, null);
 
         assertThat(resolved.isResolved()).isFalse();
-        assertThat(resolved.candidates()).hasSize(3);
+        assertThat(resolved.isTruncated())
+                .as("없으면 화면이 \"이만큼만 보여드려요\"를 말할 근거를 잃는다")
+                .isTrue();
+        assertThat(resolved.candidates()).as("고를 것은 상한만큼 내민다").hasSize(3);
     }
 
     /** 검색어가 붙은 "전부"는 그 안에서 다시 좁혀지고, 통과한 것이 전부 대상이 된다. */

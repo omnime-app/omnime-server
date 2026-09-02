@@ -143,9 +143,12 @@ public class ResolveScheduleTarget {
                 qualified.stream().map(Scored::candidate).toList();
 
         if (reference.scope() == ReferenceScope.ALL) {
-            // 문턱을 넘은 것이 전부 대상이다. 상한을 넘으면 자르지 않고 되묻는다 — 잘라 내면 남은
-            // 것만 조용히 반영되고 "전부"가 거짓말이 된다.
-            return ranked.size() <= maximumTargets ? resolvedAll(ranked) : offer(ranked);
+            // 문턱을 넘은 것이 전부 대상이다. 상한을 넘으면 **잘랐다는 사실과 함께** 고르게 한다 —
+            // 조용히 잘라 반영하면 사용자는 열두 건이 전부 처리된 줄 알고 떠난다.
+            return ranked.size() <= maximumTargets
+                    ? resolvedAll(ranked)
+                    : ScheduleTargetResolution.tooManyTargets(
+                            ranked.stream().limit(maximumCandidates).toList());
         }
         if (ranked.size() == 1) {
             return ScheduleTargetResolution.resolved(List.of(ranked.getFirst().scheduleId()));
@@ -169,7 +172,10 @@ public class ResolveScheduleTarget {
      */
     private ScheduleTargetResolution withoutQuery(ScheduleReference reference, List<ScheduleTargetCandidate> found) {
         if (reference.scope() == ReferenceScope.ALL) {
-            return found.size() <= maximumTargets ? resolvedAll(found) : offer(found);
+            return found.size() <= maximumTargets
+                    ? resolvedAll(found)
+                    : ScheduleTargetResolution.tooManyTargets(
+                            found.stream().limit(maximumCandidates).toList());
         }
         return found.size() == 1
                 ? ScheduleTargetResolution.resolved(List.of(found.getFirst().scheduleId()))
