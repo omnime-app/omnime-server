@@ -102,8 +102,10 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
      * <p><b>파라미터가 비면 그 조건이 스스로 빠진다.</b> AI가 무엇을 채워 줄지 알 수 없어서, 조건을
      * 필수로 두면 말해 주지 않은 요청이 통째로 죽는다.
      *
-     * <p>{@code allDay}만 불리언 두 개로 받는다. {@code :allDay IS NULL}은 파라미터 타입이 불리언일 때
-     * 방언에 따라 흔들리는데, 여기서만 그 위험을 피하면 되므로 나머지는 {@code IS NULL} 그대로 둔다.
+     * <p><b>조건을 끄는 일은 전부 불리언 깃발로 한다.</b> {@code :param IS NULL}로 쓰면 Postgres가
+     * 그 자리의 파라미터 타입을 알아내지 못해 <b>준비 단계에서 통째로 실패한다</b> —
+     * {@code could not determine data type of parameter $2}. 값이 null인지와 무관하게 매번 나므로
+     * 변경·취소의 대상 찾기가 전부 죽었다. 깃발이 참일 때도 값 자리에는 앵커를 넣어 타입을 알려 준다.
      *
      * <p>기간을 <b>겹침</b>으로 보는 것과 반복 계열을 따로 살리는 것은 {@link #findOverlapping}에서
      * 그대로 가져왔다. {@code startAt}만 보면 기간 일정이 빠지고, 반복 계열은 {@code startAt}이 첫
@@ -113,12 +115,12 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             """
             s.userId = :userId
               AND s.status = 'ACTIVE'
-              AND (:from IS NULL
+              AND (:fromUnset = TRUE
                    OR COALESCE(s.endAt, s.startAt) > :from
                    OR (s.recurrenceRule IS NOT NULL
                        AND s.recurrenceRule <> 'NONE'
                        AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from)))
-              AND (:to IS NULL OR s.startAt < :to)
+              AND (:toUnset = TRUE OR s.startAt < :to)
               AND (:location = '' OR LOCATE(:location, LOWER(s.location)) > 0)
               AND (:allDayUnset = TRUE OR s.allDay = :allDay)
             """;
@@ -134,7 +136,9 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     @Query(TARGET_PROJECTION + MATCHES_TARGET_REFERENCE + " AND s.startAt >= :anchor ORDER BY s.startAt ASC, s.id ASC")
     List<ScheduleTargetRow> findTargetsAtOrAfter(
             @Param("userId") UUID userId,
+            @Param("fromUnset") boolean fromUnset,
             @Param("from") OffsetDateTime from,
+            @Param("toUnset") boolean toUnset,
             @Param("to") OffsetDateTime to,
             @Param("location") String location,
             @Param("allDayUnset") boolean allDayUnset,
@@ -149,7 +153,9 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     @Query(TARGET_PROJECTION + MATCHES_TARGET_REFERENCE + " AND s.startAt < :anchor ORDER BY s.startAt DESC, s.id DESC")
     List<ScheduleTargetRow> findTargetsBefore(
             @Param("userId") UUID userId,
+            @Param("fromUnset") boolean fromUnset,
             @Param("from") OffsetDateTime from,
+            @Param("toUnset") boolean toUnset,
             @Param("to") OffsetDateTime to,
             @Param("location") String location,
             @Param("allDayUnset") boolean allDayUnset,
