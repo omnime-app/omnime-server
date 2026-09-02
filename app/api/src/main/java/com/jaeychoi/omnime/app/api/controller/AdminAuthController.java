@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -11,14 +12,19 @@ import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.AdminAuthApiSpec;
+import com.jaeychoi.omnime.domain.admin.Admin;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
 import com.jaeychoi.omnime.domain.admin.AdminSession;
+import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.SignInAdmin;
 import com.jaeychoi.omnime.infrastructure.security.AdminSessionCookie;
 
@@ -38,13 +44,14 @@ import lombok.RequiredArgsConstructor;
 public class AdminAuthController implements AdminAuthApiSpec {
 
     private final SignInAdmin signInAdmin;
+    private final AuthorizeAdminAccess authorize;
     private final AdminSessionCookie sessionCookie;
 
     @Override
     @PostMapping("/sign-in")
     public ResponseEntity<AdminSessionResponse> signIn(
             @Valid @RequestBody AdminSignInRequest request, HttpServletRequest httpRequest) {
-        AdminSession session = signInAdmin.signIn(request.email(), request.password(), clientIp(httpRequest));
+        AdminSession session = signInAdmin.signIn(request.email(), request.password(), ClientIp.of(httpRequest));
 
         Duration ttl = Duration.between(Instant.now(), session.token().expiresAt());
         ResponseCookie cookie = sessionCookie.issue(session.token().value(), ttl);
@@ -67,19 +74,28 @@ public class AdminAuthController implements AdminAuthApiSpec {
     }
 
     /**
+     * 지금 누구로 로그인해 있는지. <b>쿠키가 httpOnly라 콘솔은 새로고침 뒤에 자기가 누구인지도, 어떤
+     * 등급인지도 알 방법이 없다</b> — 물어보는 것이 유일한 길이라 엔드포인트를 둔다.
+     *
+     * <p>등급을 요구하지 않는다. 인증만 통과하면 자기 자신을 말해 주는 것이라 막을 이유가 없다.
+     *
+     * <p><b>여기서도 계정을 다시 읽는다.</b> 토큰에 실린 등급을 그대로 돌려주면, 강등된 관리자의
+     * 콘솔이 최대 8시간 동안 예전 등급의 화면을 그린다 — 화면의 숨김은 방어가 아니지만, 할 수 없는
+     * 일을 눌러 보게 두는 것도 좋지 않다.
+     */
+    @Override
+    @GetMapping("/session")
+    public AdminSessionResponse session(@AuthenticationPrincipal Jwt token) {
+        // 정지된 계정은 여기서도 막힌다. 자기 자신을 말해 주는 자리라 등급은 가장 낮은 것만
+        // 요구하지만, 정지를 통과시키면 콘솔이 못 쓰는 계정으로 화면을 그린다.
+        Admin admin = authorize.require(UUID.fromString(token.getSubject()), AdminRole.VIEWER);
+        return new AdminSessionResponse(admin.email(), admin.role(), token.getExpiresAt());
+    }
+
+    /**
      * 감사 로그에 남길 주소. nginx가 앞에 있으므로 {@code X-Forwarded-For}의 <b>첫 번째</b> 값이
      * 원 클라이언트다. 이 헤더는 위조될 수 있어 인증 근거로는 쓰지 않고 기록에만 쓴다.
      */
-    private static String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded == null || forwarded.isBlank()) {
-            return request.getRemoteAddr();
-        }
-        String first = forwarded.split(",")[0].strip();
-        // 컬럼이 45자다. 넘치면 저장에서 터지느니 잘라서 남긴다.
-        return first.length() > 45 ? first.substring(0, 45) : first;
-    }
-
     public record AdminSignInRequest(@Email @NotBlank String email, @NotBlank String password) {}
 
     /** 세션 값은 쿠키에 있다. 여기에는 화면이 필요로 하는 것만 담긴다. */

@@ -14,6 +14,15 @@ public enum AdminRole {
     /** 관리자 계정 추가와 정지까지. */
     OWNER;
 
+    /**
+     * 이 등급이 {@code minimum} 이상인가. <b>포함 관계를 펼치는 자리는 여기 하나뿐이다</b> — 권한
+     * 문자열을 늘리거나 설정에 목록을 적으면 같은 규칙이 두 곳에 살고, 등급을 추가하는 날 한쪽만
+     * 바뀐다.
+     */
+    public boolean satisfies(AdminRole minimum) {
+        return ordinal() >= minimum.ordinal();
+    }
+
     /** 운영 쓰기(공지 발행, 문의 답변)를 할 수 있는가. */
     public boolean canOperate() {
         return this != VIEWER;
