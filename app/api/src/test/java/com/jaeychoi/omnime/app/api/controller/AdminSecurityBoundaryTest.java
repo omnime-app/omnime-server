@@ -43,6 +43,9 @@ class AdminSecurityBoundaryTest {
     /** 아직 핸들러가 없는 경로다. 인증을 통과했는지(404) 못 했는지(401)로만 읽는다. */
     private static final String ADMIN_ENDPOINT = "/admin/v1/overview";
 
+    /** 사용자 체인이 그대로인지 보는 자리. 마찬가지로 핸들러가 없는 경로다. */
+    private static final String USER_ENDPOINT = "/v1/no-such-endpoint";
+
     /** {@code AdminSessionCookie.NAME}. 계약이므로 값을 바꾸면 콘솔이 로그아웃된다. */
     private static final String SESSION_COOKIE = "omnime_admin_session";
 
@@ -80,6 +83,26 @@ class AdminSecurityBoundaryTest {
     void anAdminTokenDoesNotOpenTheUserApi() throws Exception {
         mockMvc.perform(get("/v1/schedules").header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWithAudience("admin")))
                 .andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * 회귀 확인. 체인이 둘이 되었어도 사용자 API의 인증은 그대로여야 한다.
+     *
+     * <p>없는 경로를 쓰는 이유는 저장소에 닿지 않기 위해서다 — 404가 나왔다는 것은 인증을 통과하고
+     * 라우팅까지 갔다는 뜻이다. 실제 엔드포인트를 쓰면 DB가 없어 500이 나고, 그 500이 인증 성공을
+     * 뜻하는지 실패를 뜻하는지 읽는 사람이 매번 되짚어야 한다.
+     */
+    @Test
+    @DisplayName("사용자 액세스 토큰은 사용자 API를 그대로 연다")
+    void anAccessTokenStillOpensTheUserApi() throws Exception {
+        mockMvc.perform(get(USER_ENDPOINT).header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWithAudience("access")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("토큰이 없으면 사용자 API는 여전히 401이다")
+    void theUserApiStillRequiresAToken() throws Exception {
+        mockMvc.perform(get(USER_ENDPOINT)).andExpect(status().isUnauthorized());
     }
 
     @Test
