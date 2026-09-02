@@ -121,9 +121,11 @@ class ScheduleProposalControllerTest {
             return targetId;
         }
 
+        /** <b>실제로 지운다.</b> 지우지 않으면 수락 응답이 지워진 일정을 다시 읽는지 드러나지 않는다. */
         @Override
         public UUID cancel(ScheduleProposal proposal, UUID targetId) {
             mutated.add(targetId);
+            schedules.deleteById(targetId);
             return targetId;
         }
     };
@@ -345,6 +347,23 @@ class ScheduleProposalControllerTest {
                 .andExpect(jsonPath("$.schedules[1].id").value(second.id().toString()));
 
         assertThat(mutated).containsExactly(first.id(), second.id());
+    }
+
+    /**
+     * <b>취소를 수락하면 그 일정은 이미 없다.</b> 수락 응답을 만들면서 방금 지운 것을 다시 읽으면
+     * 404가 나고, 사용자는 일정이 사라진 화면에서 오류를 본다 — 성공한 요청이 실패로 보인다.
+     */
+    @Test
+    void answersWithoutTheScheduleItJustCancelled() throws Exception {
+        Schedule target = schedules.save(confirmed("워크샵"));
+        ScheduleProposal proposal = proposals.save(targeting(ProposalType.CANCEL, List.of(target.id())));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedules.length()").value(0))
+                .andExpect(jsonPath("$.failures.length()").value(0));
+
+        assertThat(mutated).containsExactly(target.id());
     }
 
     /** 둘 다 오면 복수 쪽을 쓴다. 새 앱이 옛 필드를 함께 채워 보내도 고른 것이 전부 반영된다. */
@@ -643,7 +662,7 @@ class ScheduleProposalControllerTest {
 
         @Override
         public void deleteById(UUID id) {
-            throw new UnsupportedOperationException();
+            stored.remove(id);
         }
     }
 }
