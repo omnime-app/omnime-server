@@ -28,16 +28,16 @@ import lombok.RequiredArgsConstructor;
  * <p><b>새 잡을 만든다.</b> 원본을 되돌리면 "다시 시도했다"는 사실이 기록에서 사라진다. 무엇의
  * 재시도인지는 {@code retriedFromJobId}가 잇는다.
  *
- * <p><b>한 잡은 한 번만 재시도된다.</b> 같은 원본을 여러 번 눌러 부채꼴로 퍼지는 것을 막는다.
+ * <p><b>한 요청은 한 번만 다시 보낼 수 있다.</b> 같은 원본을 여러 번 눌러 부채꼴로 퍼지는 것도,
+ * 재시도를 다시 재시도해 사슬로 늘어나는 것도 막는다.
  *
- * <p><b>다만 사슬은 이어갈 수 있다 — 보충 설명을 적었을 때만.</b> 예전에는 재시도한 것을 다시
- * 재시도하지 못하게 막았는데, 그 규칙이 만들어질 때는 보충 설명이 선택이었다. 설명 없이 같은 입력을
- * 다시 보내는 것은 같은 답을 부르는 짓이라 막는 것이 맞았지만, <b>한 줄을 손으로 써 넣는 것은 새
- * 입력이다.</b> 그것까지 막으면 첫 재시도가 빗나갔을 때 사용자가 갈 곳이 없어진다 — 특히 취소는
- * 대신 만들 것도 없어 완전한 막다른 길이 된다.
+ * <p>한때 <b>보충 설명을 적으면 사슬을 이어갈 수 있게</b> 열어 둔 적이 있다. 한 줄을 손으로 써 넣는
+ * 것은 새 입력이라는 이유였다. 그런데 사용자에게 "다시 시도"는 <b>두 번째 기회</b>이지 몇 번째인지
+ * 세어 가며 쓰는 것이 아니다 — 세 번째, 네 번째가 되는 순간 그것은 같은 요청을 계속 붙들고 있는
+ * 것이고, 새로 쓰는 편이 빠르고 결과도 낫다.
  *
- * <p>사슬 깊이에 상한을 둔다. 사람이 매번 한 줄씩 써야 하므로 실제로는 닿을 일이 거의 없고, 폭주를
- * 막는 안전선으로만 있다.
+ * <p><b>화면 둘이 다른 말을 하던 것도 그 때문이었다.</b> 기록은 재시도한 요청을 다시 보내지 못하게
+ * 막고 있었는데 제안 카드는 열어 두어, 같은 "다시 보내기"가 어디서 눌렀는지에 따라 되고 안 됐다.
  *
  * <p><b>원본이 남긴 제안은 여기서 건드리지 않는다.</b> 재시도가 결과를 낸 뒤에
  * {@link SupersedeRetriedProposals}가 거둔다 — 이유는 그쪽에 적어 뒀다.
@@ -47,19 +47,16 @@ public class RetryInterpretationJob {
 
     private final InterpretationJobRepository jobs;
     private final InterpretationJobQueue queue;
-    private final int maximumRetryDepth;
     private final Clock clock;
 
     public InterpretationJob retry(UUID userId, UUID jobId, String additionalText) {
         InterpretationJob original =
                 jobs.findByIdAndUserId(jobId, userId).orElseThrow(() -> new InterpretationJobNotFoundException(jobId));
-        boolean hasHint = additionalText != null && !additionalText.isBlank();
         if (!original.status().terminal()
-                || original.retryDepth() >= maximumRetryDepth
-                // 사슬을 이어가려면 새로 말해 준 것이 있어야 한다. 같은 입력을 그대로 다시 보내는 것은
-                // 같은 답을 부른다.
-                || (original.retriedFromJobId() != null && !hasHint)
-                // 같은 잡을 두 번 재시도하지는 못한다. 깊이는 열고 폭은 막는다.
+                // 재시도를 다시 재시도하지 않는다. "다시 시도"는 두 번째 기회이지 세어 가며 쓰는
+                // 것이 아니고, 세 번째가 되면 같은 요청을 붙들고 있는 것이라 새로 쓰는 편이 낫다.
+                || original.retriedFromJobId() != null
+                // 같은 잡을 두 번 재시도하지도 못한다. 깊이도 폭도 막는다.
                 || !jobs.findAlreadyRetried(userId, List.of(jobId)).isEmpty()) {
             throw new InterpretationJobNotRetryableException(jobId, original.status());
         }

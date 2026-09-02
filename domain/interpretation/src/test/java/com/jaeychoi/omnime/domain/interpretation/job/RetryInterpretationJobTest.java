@@ -26,13 +26,11 @@ class RetryInterpretationJobTest {
     private static final UUID USER_ID = UUID.randomUUID();
     private static final Instant NOW = Instant.parse("2026-08-31T00:00:00Z");
 
-    private static final int MAXIMUM_RETRY_DEPTH = 3;
-
     private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final RetryInterpretationJob retry =
-            new RetryInterpretationJob(jobs, queue, MAXIMUM_RETRY_DEPTH, Clock.fixed(NOW, ZoneOffset.UTC));
+            new RetryInterpretationJob(jobs, queue, Clock.fixed(NOW, ZoneOffset.UTC));
 
     /** 실패보다 흔한 경우다 — 뭔가 찾긴 했는데 내가 뜻한 일정이 아니다. */
     @Test
@@ -142,45 +140,20 @@ class RetryInterpretationJobTest {
     }
 
     /**
-     * 보충 설명 없이 사슬을 이어갈 수는 없다. 같은 입력을 그대로 다시 보내는 것은 같은 답을 부른다.
+     * <b>"다시 시도"는 두 번째 기회다.</b> 세 번째, 네 번째가 되는 순간 그것은 같은 요청을 계속
+     * 붙들고 있는 것이고, 새로 쓰는 편이 빠르고 결과도 낫다.
+     *
+     * <p>한때 보충 설명을 적으면 사슬을 이어갈 수 있게 열어 둔 적이 있다. 그러자 기록은 막고 제안
+     * 카드는 여는 상태가 되어, 같은 "다시 보내기"가 어디서 눌렀는지에 따라 되고 안 됐다.
      */
     @Test
-    void 재시도로_생긴_요청은_설명_없이_다시_보내지_못한다() {
+    void 재시도로_생긴_요청은_다시_보내지_못한다() {
         InterpretationJob retried = retriedOnce();
 
         assertThatThrownBy(() -> retry.retry(USER_ID, retried.id(), null))
                 .isInstanceOf(InterpretationJobNotRetryableException.class);
-    }
-
-    /**
-     * <b>한 줄을 손으로 써 넣는 것은 새 입력이다.</b> 그것까지 막으면 첫 재시도가 빗나갔을 때 사용자가
-     * 갈 곳이 없어진다 — 특히 취소는 대신 만들 것도 없어 완전한 막다른 길이 된다.
-     */
-    @Test
-    void 보충_설명을_적으면_재시도의_재시도가_열린다() {
-        InterpretationJob retried = retriedOnce();
-
-        InterpretationJob again = retry.retry(USER_ID, retried.id(), "지난주에 잡은 주간 회의 말하는 거야");
-
-        assertThat(again.retriedFromJobId()).isEqualTo(retried.id());
-        assertThat(again.retryDepth()).isEqualTo(2);
-        assertThat(again.inputText()).contains("지난주에 잡은 주간 회의 말하는 거야");
-    }
-
-    /** 사람이 매번 한 줄씩 써야 하므로 실제로 닿을 일이 거의 없는, 폭주를 막는 안전선이다. */
-    @Test
-    void 사슬은_상한까지만_이어진다() {
-        InterpretationJob job = retriedOnce();
-        for (int depth = 2; depth <= MAXIMUM_RETRY_DEPTH; depth++) {
-            job = retry.retry(USER_ID, job.id(), "설명 " + depth);
-            jobs.claim(job.id(), NOW);
-            jobs.finishNoSchedule(job.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
-            job = jobs.findById(job.id()).orElseThrow();
-        }
-
-        InterpretationJob atLimit = job;
-        assertThat(atLimit.retryDepth()).isEqualTo(MAXIMUM_RETRY_DEPTH);
-        assertThatThrownBy(() -> retry.retry(USER_ID, atLimit.id(), "한 번 더"))
+        assertThatThrownBy(() -> retry.retry(USER_ID, retried.id(), "지난주에 잡은 주간 회의 말하는 거야"))
+                .as("보충 설명을 적어도 열리지 않는다")
                 .isInstanceOf(InterpretationJobNotRetryableException.class);
     }
 

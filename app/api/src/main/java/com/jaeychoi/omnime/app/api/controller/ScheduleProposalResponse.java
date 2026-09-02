@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import com.jaeychoi.omnime.domain.asset.Asset;
+import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -62,7 +63,14 @@ public record ScheduleProposalResponse(
         ProposalReviewReason reviewReason,
         double confidence,
         boolean truncated,
+        /**
+         * 이 제안을 만든 입력. <b>다시 보내며 덧붙인 한 줄은 여기 없다</b> — 저장된 원문에는 표식과
+         * 함께 남아 있지만, 그 표식은 모델에게 하는 말이라 화면에 그대로 뜨면
+         * {@code USER CORRECTION:}이 사용자에게 보인다.
+         */
         String originalMessage,
+        /** 다시 보내며 덧붙인 한 줄. 처음 보낸 요청에는 없다. */
+        String hint,
         List<SourceAssetResponse> sourceAssets,
         UUID scheduleId,
         ProposedScheduleResponse proposedSchedule) {
@@ -95,7 +103,8 @@ public record ScheduleProposalResponse(
                 proposal.reviewReason(),
                 proposal.confidence(),
                 proposal.truncated(),
-                proposal.originalMessage(),
+                UserCorrection.split(proposal.originalMessage()).input(),
+                UserCorrection.split(proposal.originalMessage()).hint(),
                 SourceAssetResponse.from(sourceAssets),
                 scheduleId,
                 ProposedScheduleResponse.from(proposal.proposedSchedule()));

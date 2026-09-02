@@ -273,11 +273,8 @@ public class DomainConfig {
     }
 
     @Bean
-    RetryInterpretationJob retryInterpretationJob(
-            InterpretationJobRepository jobs,
-            InterpretationJobQueue queue,
-            @Value("${interpretation.retry.maximum-depth}") int maximumRetryDepth) {
-        return new RetryInterpretationJob(jobs, queue, maximumRetryDepth, Clock.systemUTC());
+    RetryInterpretationJob retryInterpretationJob(InterpretationJobRepository jobs, InterpretationJobQueue queue) {
+        return new RetryInterpretationJob(jobs, queue, Clock.systemUTC());
     }
 
     @Bean
