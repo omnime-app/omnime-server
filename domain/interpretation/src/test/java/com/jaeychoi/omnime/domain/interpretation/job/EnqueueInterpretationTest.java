@@ -135,7 +135,10 @@ class EnqueueInterpretationTest {
 
         Instant september = Instant.parse("2026-09-02T00:00:00Z");
         InterpretationQuota next = new InterpretationQuota(
-                jobs, ignored -> ZoneId.of("Asia/Seoul"), 1, Clock.fixed(september, ZoneOffset.UTC));
+                jobs,
+                new CalendarMonthQuotaPeriods(
+                        ignored -> ZoneId.of("Asia/Seoul"), Clock.fixed(september, ZoneOffset.UTC)),
+                1);
         assertThat(next.used(userId)).as("8월에 쓴 것은 9월로 넘어오지 않는다").isZero();
 
         new HeldInterpretations(jobs, next, queue, Runnable::run, Clock.fixed(september, ZoneOffset.UTC))
@@ -237,6 +240,8 @@ class EnqueueInterpretationTest {
 
     private InterpretationQuota quotaOf(int monthlyLimit) {
         return new InterpretationQuota(
-                jobs, userId -> ZoneId.of("Asia/Seoul"), monthlyLimit, Clock.fixed(NOW, ZoneOffset.UTC));
+                jobs,
+                new CalendarMonthQuotaPeriods(userId -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC)),
+                monthlyLimit);
     }
 }

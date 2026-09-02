@@ -266,6 +266,8 @@ class RetryInterpretationJobTest {
 
     private InterpretationQuota quotaOf(int monthlyLimit) {
         return new InterpretationQuota(
-                jobs, userId -> ZoneId.of("Asia/Seoul"), monthlyLimit, Clock.fixed(NOW, ZoneOffset.UTC));
+                jobs,
+                new CalendarMonthQuotaPeriods(userId -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC)),
+                monthlyLimit);
     }
 }
