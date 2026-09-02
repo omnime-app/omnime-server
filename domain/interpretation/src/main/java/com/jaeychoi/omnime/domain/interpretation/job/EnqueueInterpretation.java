@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
+import com.jaeychoi.omnime.support.common.AfterCommit;
 
 import lombok.RequiredArgsConstructor;
 
@@ -21,6 +22,7 @@ public class EnqueueInterpretation {
 
     private final InterpretationJobRepository jobs;
     private final InterpretationJobQueue queue;
+    private final AfterCommit afterCommit;
     private final Clock clock;
 
     /** 사용자가 스스로 보낸 입력. 앱 안에서 쓴 것과 공유 시트로 보낸 것을 함께 받는다. */
@@ -28,7 +30,7 @@ public class EnqueueInterpretation {
             UUID userId, InterpretationEntryPoint entryPoint, String text, List<String> objectKeys) {
         InterpretationJob job =
                 jobs.save(InterpretationJob.userSubmitted(userId, entryPoint, text, objectKeys, clock.instant()));
-        queue.enqueue(job.id());
+        afterCommit.run(() -> queue.enqueue(job.id()));
         return job;
     }
 
@@ -40,7 +42,7 @@ public class EnqueueInterpretation {
             UUID userId, String providerKey, String text, UUID sourceMessageId) {
         Optional<InterpretationJob> job = jobs.saveIfAbsent(
                 InterpretationJob.fromReceivedMessage(userId, providerKey, text, sourceMessageId, clock.instant()));
-        job.ifPresent(saved -> queue.enqueue(saved.id()));
+        job.ifPresent(saved -> afterCommit.run(() -> queue.enqueue(saved.id())));
         return job;
     }
 }

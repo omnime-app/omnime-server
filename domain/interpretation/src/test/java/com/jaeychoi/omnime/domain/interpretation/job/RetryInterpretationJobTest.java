@@ -31,7 +31,7 @@ class RetryInterpretationJobTest {
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final RetryInterpretationJob retry =
-            new RetryInterpretationJob(jobs, queue, Clock.fixed(NOW, ZoneOffset.UTC));
+            new RetryInterpretationJob(jobs, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC));
 
     /** 실패보다 흔한 경우다 — 뭔가 찾긴 했는데 내가 뜻한 일정이 아니다. */
     @Test

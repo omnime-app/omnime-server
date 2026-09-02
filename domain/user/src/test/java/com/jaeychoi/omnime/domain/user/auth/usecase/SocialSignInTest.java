@@ -240,7 +240,7 @@ public class SocialSignInTest {
         }
 
         @Override
-        public void deleteById(UUID userId) {
+        public void softDeleteById(UUID userId, Instant deletedAt) {
             saved.remove(userId);
             identities.values().removeIf(identity -> identity.userId().equals(userId));
         }

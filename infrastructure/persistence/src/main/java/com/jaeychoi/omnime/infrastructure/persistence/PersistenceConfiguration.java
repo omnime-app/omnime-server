@@ -1,8 +1,11 @@
 package com.jaeychoi.omnime.infrastructure.persistence;
 
 import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+
+import com.jaeychoi.omnime.support.common.AfterCommit;
 
 /**
  * 엔티티와 Spring Data 리포지터리가 {@code app:api} 패키지 밖에 있어 자동 탐지 범위를 벗어난다.
@@ -16,4 +19,14 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 @Configuration
 @EntityScan(basePackageClasses = PersistenceConfiguration.class)
 @EnableJpaRepositories(basePackageClasses = PersistenceConfiguration.class)
-public class PersistenceConfiguration {}
+public class PersistenceConfiguration {
+
+    /**
+     * 커밋 뒤로 미루는 장치. 관심사별 설정이 아니라 여기 있는 이유는 <b>어느 관심사에도 속하지 않기
+     * 때문이다</b> — 기준이 되는 사건("커밋")이 이 모듈 전체의 것이다.
+     */
+    @Bean
+    AfterCommit afterCommit() {
+        return new SpringAfterCommit();
+    }
+}
