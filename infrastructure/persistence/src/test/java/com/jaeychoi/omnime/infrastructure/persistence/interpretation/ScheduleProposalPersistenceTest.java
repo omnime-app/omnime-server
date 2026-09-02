@@ -301,6 +301,41 @@ class ScheduleProposalPersistenceTest {
                 .satisfies(found -> assertThat(found.targetScheduleIds()).containsExactly(third, first, second));
     }
 
+    /**
+     * <b>취소는 대상을 지우고 나서 저장된다.</b> 그런데 링크가 살아 있는 일정을 가리키는 것이라
+     * (외래 키가 {@code ON DELETE CASCADE}다), 방금 지운 id를 되살려 넣으려는 순간 제약이 막았다 —
+     * 취소 수락이 통째로 500으로 끝났다.
+     *
+     * <pre>insert or update on table "interpretation_targets" violates foreign key constraint</pre>
+     */
+    @Test
+    void savesAnAcceptedCancelAfterItsTargetIsAlreadyGone() {
+        UUID target = insertSchedule("워크샵");
+        ScheduleProposal pending = proposals.save(cancelling(List.of(target)));
+        deleteSchedule(target);
+
+        ScheduleProposal accepted = proposals.save(pending.accepted());
+
+        assertThat(proposals.findByIdAndUserId(accepted.id(), userId).orElseThrow())
+                .satisfies(found -> {
+                    assertThat(found.status()).isEqualTo(ProposalStatus.ACCEPTED);
+                    assertThat(found.targetScheduleIds())
+                            .as("지워진 일정을 가리키는 링크는 남을 자리가 없다")
+                            .isEmpty();
+                });
+    }
+
+    /** 확인을 기다리는 취소의 대상은 아직 달력에 있다. 무엇을 지울지 보여주려면 그 링크가 필요하다. */
+    @Test
+    void keepsTheTargetOfACancelThatIsStillWaiting() {
+        UUID target = insertSchedule("워크샵");
+
+        ScheduleProposal saved = proposals.save(cancelling(List.of(target)));
+
+        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().targetScheduleIds())
+                .containsExactly(target);
+    }
+
     /** 생성 제안에는 가리킬 것이 없다. 빈 목록이지 null이 아니다. */
     @Test
     void aCreateProposalHasNoTargets() {
@@ -352,17 +387,25 @@ class ScheduleProposalPersistenceTest {
         return mutation(targetScheduleIds, List.of());
     }
 
+    private ScheduleProposal cancelling(List<UUID> targetScheduleIds) {
+        return mutation(ProposalType.CANCEL, targetScheduleIds, List.of());
+    }
+
     private ScheduleProposal offering(List<UUID> candidateIds) {
         return mutation(List.of(), candidateIds);
     }
 
     private ScheduleProposal mutation(List<UUID> targetScheduleIds, List<UUID> candidateIds) {
+        return mutation(ProposalType.UPDATE, targetScheduleIds, candidateIds);
+    }
+
+    private ScheduleProposal mutation(ProposalType type, List<UUID> targetScheduleIds, List<UUID> candidateIds) {
         ScheduleDraft draft =
                 new ScheduleDraft("회의", START_AT, null, null, null, null, null, null, null, null, null, null);
         return ScheduleProposal.pending(
                 userId,
                 null,
-                ProposalType.UPDATE,
+                type,
                 targetScheduleIds,
                 candidateIds,
                 targetScheduleIds.isEmpty() ? ProposalReviewReason.TARGET_AMBIGUOUS : null,
@@ -372,6 +415,13 @@ class ScheduleProposalPersistenceTest {
                 List.of(),
                 draft,
                 InterpretationTrace.unknown());
+    }
+
+    private void deleteSchedule(UUID id) {
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery("DELETE FROM schedules WHERE id = :id")
+                .setParameter("id", id)
+                .executeUpdate());
     }
 
     private UUID insertSchedule(String title) {
