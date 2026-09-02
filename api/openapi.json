@@ -6,7 +6,7 @@
     "version" : "v1"
   },
   "servers" : [ {
-    "url" : "http://localhost:8099",
+    "url" : "http://localhost:8081",
     "description" : "Generated server url"
   } ],
   "security" : [ {
@@ -46,6 +46,9 @@
     "description" : "연동한 메신저가 보내는 메시지 수신",
     "name" : "Integration Events"
   }, {
+    "description" : "관리 콘솔 전용. 사용자 앱은 호출하지 않는다",
+    "name" : "Admin"
+  }, {
     "description" : "이미지 첨부 파일 업로드",
     "name" : "Asset"
   }, {
@@ -68,6 +71,202 @@
     "name" : "NotificationSettings"
   } ],
   "paths" : {
+    "/admin/v1/auth/sign-in" : {
+      "post" : {
+        "description" : "성공하면 aud=admin 세션을 httpOnly 쿠키(omnime_admin_session)로 심는다.\n토큰은 응답 본문에 실리지 않는다 — 콘솔 자바스크립트가 토큰을 들고 있지 않게 하려는 것이다.\n리프레시 토큰은 없다. 만료되면 다시 로그인한다.\n",
+        "operationId" : "signIn_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdminSignInRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSessionResponse"
+                }
+              }
+            },
+            "description" : "로그인 성공. Set-Cookie로 세션이 심긴다"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSessionResponse"
+                }
+              }
+            },
+            "description" : "이메일·비밀번호가 맞지 않거나 정지된 계정 — 이유를 구분해 알리지 않는다"
+          }
+        },
+        "security" : [ ],
+        "summary" : "관리자 로그인",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/auth/sign-out" : {
+      "post" : {
+        "description" : "세션 쿠키를 걷는다. 쿠키가 httpOnly라 콘솔이 스스로 지울 수 없다.",
+        "operationId" : "signOut_1",
+        "responses" : {
+          "204" : {
+            "description" : "쿠키를 걷었다"
+          }
+        },
+        "security" : [ ],
+        "summary" : "관리자 로그아웃",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/interpretation/quality" : {
+      "get" : {
+        "description" : "입력 출처별 결과 분포, confidence 히스토그램(0.1 간격 열 칸), 검토 사유,\n처리 시간 p50/p95, 재시도율, 잘림 비율, 모델·프롬프트 버전별 성적.\nNO_SCHEDULE은 FAILED와 나눠 센다 — 잡담에 일정이 없는 것은 실패가 아니다.\n",
+        "operationId" : "interpretationQuality",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InterpretationQuality"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InterpretationQuality"
+                }
+              }
+            },
+            "description" : "기간이 규칙을 벗어남"
+          }
+        },
+        "summary" : "해석 품질",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/overview" : {
+      "get" : {
+        "description" : "\"지금 정상인가\"에 답하는 한 묶음. 가입·일정 생성은 직전 같은 길이 구간과 함께 돌려준다.\n밀린 잡(stuckPending, stuckRunning)은 기간과 무관하게 지금 값이다.\nfrom/to를 주지 않으면 최근 24시간이다.\n",
+        "operationId" : "overview",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OverviewMetrics"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OverviewMetrics"
+                }
+              }
+            },
+            "description" : "from이 to보다 뒤이거나 기간이 92일을 넘음"
+          }
+        },
+        "summary" : "운영 요약",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/screening" : {
+      "get" : {
+        "description" : "선별 상태 분포와 relevance_score 히스토그램(0.05 간격, 통과·탈락을 같은 칸에서 함께 센다).\nwastedRate는 선별을 통과했는데 NO_SCHEDULE로 끝난 비율 — 임계값을 옮길 근거다.\n",
+        "operationId" : "screening",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScreeningMetrics"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScreeningMetrics"
+                }
+              }
+            },
+            "description" : "기간이 규칙을 벗어남"
+          }
+        },
+        "summary" : "메시지 선별",
+        "tags" : [ "Admin" ]
+      }
+    },
     "/v1/assets/upload-url" : {
       "post" : {
         "description" : "타입·MIME 타입·크기를 검증하고 S3에 직접 PUT할 수 있는 presigned URL을 발급한다.",
@@ -2282,6 +2481,37 @@
           }
         }
       },
+      "AdminSessionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "VIEWER", "OPERATOR", "OWNER" ]
+          }
+        }
+      },
+      "AdminSignInRequest" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "minLength" : 1
+          },
+          "password" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "email", "password" ]
+      },
       "AuthorizationResponse" : {
         "type" : "object",
         "properties" : {
@@ -2330,6 +2560,19 @@
               "type" : "string",
               "enum" : [ "AUTOMATIC", "SEMI_AUTOMATIC", "MANUAL" ]
             }
+          }
+        }
+      },
+      "Bucket" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lowerBound" : {
+            "type" : "number",
+            "format" : "double"
           }
         }
       },
@@ -2457,6 +2700,19 @@
           "type" : {
             "type" : "string",
             "enum" : [ "AGE_14_OVER", "TERMS_OF_SERVICE", "PRIVACY_POLICY", "MARKETING" ]
+          }
+        }
+      },
+      "CountDelta" : {
+        "type" : "object",
+        "properties" : {
+          "current" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "previous" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -2666,7 +2922,10 @@
         "properties" : {
           "failureReason" : {
             "type" : "string",
-            "enum" : [ "NOT_SCHEDULE_TALK", "TIME_UNRESOLVED", "NOTHING_TO_CHANGE", "PROVIDER_FAILED" ]
+            "enum" : [ "NOT_SCHEDULE_TALK", "TIME_UNRESOLVED", "NOTHING_TO_CHANGE", "PROVIDER_FAILED", "TIMED_OUT" ]
+          },
+          "hint" : {
+            "type" : "string"
           },
           "inputAssets" : {
             "type" : "array",
@@ -2710,7 +2969,7 @@
         "properties" : {
           "failureReason" : {
             "type" : "string",
-            "enum" : [ "NOT_SCHEDULE_TALK", "TIME_UNRESOLVED", "NOTHING_TO_CHANGE", "PROVIDER_FAILED" ]
+            "enum" : [ "NOT_SCHEDULE_TALK", "TIME_UNRESOLVED", "NOTHING_TO_CHANGE", "PROVIDER_FAILED", "TIMED_OUT" ]
           },
           "interpretationId" : {
             "type" : "string",
@@ -2723,6 +2982,74 @@
           "status" : {
             "type" : "string",
             "enum" : [ "PENDING", "RUNNING", "DONE", "NO_SCHEDULE", "FAILED" ]
+          }
+        }
+      },
+      "InterpretationQuality" : {
+        "type" : "object",
+        "properties" : {
+          "byModel" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ModelOutcome"
+            }
+          },
+          "bySource" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SourceOutcome"
+            }
+          },
+          "confidenceHistogram" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Bucket"
+            }
+          },
+          "latency" : {
+            "$ref" : "#/components/schemas/LatencyPercentiles"
+          },
+          "retryRate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "reviewReasons" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LabelCount"
+            }
+          },
+          "truncatedRate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "window" : {
+            "$ref" : "#/components/schemas/MetricWindow"
+          }
+        }
+      },
+      "LabelCount" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "label" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LatencyPercentiles" : {
+        "type" : "object",
+        "properties" : {
+          "p50Seconds" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "p95Seconds" : {
+            "type" : "number",
+            "format" : "double"
           }
         }
       },
@@ -2774,6 +3101,38 @@
           },
           "timezone" : {
             "type" : "string"
+          }
+        }
+      },
+      "MetricWindow" : {
+        "type" : "object",
+        "properties" : {
+          "from" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "to" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ModelOutcome" : {
+        "type" : "object",
+        "properties" : {
+          "averageConfidence" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "promptVersion" : {
+            "type" : "string"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -2864,6 +3223,48 @@
           }
         }
       },
+      "OverviewMetrics" : {
+        "type" : "object",
+        "properties" : {
+          "generatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "jobsByHour" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LabelCount"
+            }
+          },
+          "jobsByStatus" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LabelCount"
+            }
+          },
+          "openInquiries" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "schedulesCreated" : {
+            "$ref" : "#/components/schemas/CountDelta"
+          },
+          "signups" : {
+            "$ref" : "#/components/schemas/CountDelta"
+          },
+          "stuckPending" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "stuckRunning" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "window" : {
+            "$ref" : "#/components/schemas/MetricWindow"
+          }
+        }
+      },
       "PolicyResponse" : {
         "type" : "object",
         "properties" : {
@@ -2896,6 +3297,14 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "dateShiftDays" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "description" : {
             "type" : "string"
           },
@@ -2905,10 +3314,6 @@
           },
           "location" : {
             "type" : "string"
-          },
-          "newDate" : {
-            "type" : "string",
-            "format" : "date"
           },
           "recurrence" : {
             "type" : "string",
@@ -2922,12 +3327,14 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "timeOfDay" : {
+            "type" : "string"
+          },
           "title" : {
-            "type" : "string",
-            "minLength" : 1
+            "type" : "string"
           }
         },
-        "required" : [ "recurrence", "title" ]
+        "required" : [ "recurrence" ]
       },
       "ReadUrlResponse" : {
         "type" : "object",
@@ -3004,6 +3411,9 @@
             "items" : {
               "type" : "string"
             }
+          },
+          "source" : {
+            "type" : "string"
           },
           "text" : {
             "type" : "string"
@@ -3082,6 +3492,9 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "hint" : {
+            "type" : "string"
+          },
           "id" : {
             "type" : "string",
             "format" : "uuid"
@@ -3098,7 +3511,7 @@
           },
           "reviewReason" : {
             "type" : "string",
-            "enum" : [ "BELOW_CONFIDENCE", "AUTOMATION_MODE", "TARGET_NOT_FOUND", "TARGET_AMBIGUOUS" ]
+            "enum" : [ "BELOW_CONFIDENCE", "AUTOMATION_MODE", "TARGET_NOT_FOUND", "TARGET_AMBIGUOUS", "TARGET_TOO_MANY" ]
           },
           "scheduleId" : {
             "type" : "string",
@@ -3266,6 +3679,53 @@
           }
         }
       },
+      "ScoreBucket" : {
+        "type" : "object",
+        "properties" : {
+          "accepted" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lowerBound" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "rejected" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ScreeningMetrics" : {
+        "type" : "object",
+        "properties" : {
+          "byEmbeddingModel" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LabelCount"
+            }
+          },
+          "countsByStatus" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LabelCount"
+            }
+          },
+          "scoreHistogram" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ScoreBucket"
+            }
+          },
+          "wastedRate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "window" : {
+            "$ref" : "#/components/schemas/MetricWindow"
+          }
+        }
+      },
       "SignInRequest" : {
         "type" : "object",
         "properties" : {
@@ -3340,6 +3800,30 @@
           "type" : {
             "type" : "string",
             "enum" : [ "IMAGE", "DOCUMENT" ]
+          }
+        }
+      },
+      "SourceOutcome" : {
+        "type" : "object",
+        "properties" : {
+          "done" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "failed" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "inputSource" : {
+            "type" : "string"
+          },
+          "noSchedule" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "running" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },

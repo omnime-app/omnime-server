@@ -4,4 +4,16 @@ security:
     secret: ${JWT_SECRET:}
     access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:30m}
     signup-token-ttl: ${JWT_SIGNUP_TOKEN_TTL:10m}
+    # 관리 콘솔은 리프레시 토큰을 두지 않는다. 만료되면 다시 로그인한다.
+    admin-token-ttl: ${ADMIN_TOKEN_TTL:8h}
     refresh-token-ttl: ${REFRESH_TOKEN_TTL:14d}
+
+# 첫 OWNER 계정. 관리자에게는 가입 엔드포인트가 없으므로 최초 계정만 여기서 만든다.
+# 이미 계정이 하나라도 있으면 무시된다 — 값을 지우지 않은 채 재기동해도 덮어쓰지 않는다.
+admin:
+  session:
+    # 운영에서는 반드시 true다. Secure 쿠키는 평문 연결에 실리지 않으므로 로컬 http 개발에서만 끈다.
+    secure: ${ADMIN_SESSION_SECURE:true}
+  bootstrap:
+    email: ${ADMIN_BOOTSTRAP_EMAIL:}
+    password: ${ADMIN_BOOTSTRAP_PASSWORD:}

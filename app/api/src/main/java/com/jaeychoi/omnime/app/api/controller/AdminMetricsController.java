@@ -1,0 +1,76 @@
+package com.jaeychoi.omnime.app.api.controller;
+
+import java.time.Clock;
+import java.time.Instant;
+
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.jaeychoi.omnime.app.api.controller.spec.AdminMetricsApiSpec;
+import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
+import com.jaeychoi.omnime.domain.admin.metrics.GetOverviewMetrics;
+import com.jaeychoi.omnime.domain.admin.metrics.GetScreeningMetrics;
+import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQuality;
+import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
+import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetrics;
+import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetrics;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 운영 지표 조회. 전부 읽기 전용이고 {@code aud=admin} 세션을 요구한다.
+ *
+ * <p><b>기간은 클라이언트가 정해 보낸다.</b> 서버가 "오늘"을 정하면 운영자의 시간대와 어긋나
+ * 자정 근처에서 하루가 밀린다. 값을 주지 않으면 최근 24시간이다.
+ *
+ * <p>도메인 record를 그대로 응답으로 내보낸다. 여기서 한 겹 더 감싸면 필드 이름만 같은 타입이
+ * 하나 더 생기고, 지표 하나를 더할 때마다 두 곳을 고쳐야 한다 — 이 응답에는 감출 것도,
+ * 이름을 바꿀 것도 없다.
+ */
+@RequiredArgsConstructor
+@RestController
+@RequestMapping("/admin/v1")
+public class AdminMetricsController implements AdminMetricsApiSpec {
+
+    private final GetOverviewMetrics getOverviewMetrics;
+    private final GetInterpretationQuality getInterpretationQuality;
+    private final GetScreeningMetrics getScreeningMetrics;
+    private final Clock clock;
+
+    @Override
+    @GetMapping("/overview")
+    public OverviewMetrics overview(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
+        return getOverviewMetrics.of(window(from, to));
+    }
+
+    @Override
+    @GetMapping("/interpretation/quality")
+    public InterpretationQuality interpretationQuality(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
+        return getInterpretationQuality.of(window(from, to));
+    }
+
+    @Override
+    @GetMapping("/screening")
+    public ScreeningMetrics screening(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
+        return getScreeningMetrics.of(window(from, to));
+    }
+
+    private MetricWindow window(Instant from, Instant to) {
+        if (from == null && to == null) {
+            return MetricWindow.lastDay(clock.instant());
+        }
+        // 한쪽만 온 요청은 나머지를 지금으로 채운다. 둘 다 요구하면 "최근 한 시간"을 보려는
+        // 흔한 요청이 매번 두 값을 계산하게 만든다.
+        return new MetricWindow(
+                from == null ? clock.instant().minusSeconds(86400) : from, to == null ? clock.instant() : to);
+    }
+}

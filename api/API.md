@@ -7,6 +7,280 @@ OpenAPI 3.1.0 · 버전 v1
 
 인증이 필요한 엔드포인트는 `Authorization: Bearer <accessToken>` 를 요구한다.
 
+## POST /admin/v1/auth/sign-in
+관리자 로그인
+인증: 불필요 (공개)
+
+요청 본문:
+```json
+{
+  "email": "string(email)",
+  "password": "string"
+}
+```
+
+응답 200:
+```json
+{
+  "email": "string",
+  "expiresAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER"
+}
+```
+응답 401:
+```json
+{
+  "email": "string",
+  "expiresAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER"
+}
+```
+
+## POST /admin/v1/auth/sign-out
+관리자 로그아웃
+인증: 불필요 (공개)
+
+응답 204: (본문 없음)
+
+## GET /admin/v1/interpretation/quality
+해석 품질
+인증: 필요 (Bearer)
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+
+응답 200:
+```json
+{
+  "byModel": [
+    {
+      "averageConfidence": "...",
+      "model": "...",
+      "promptVersion": "...",
+      "total": "..."
+    }
+  ],
+  "bySource": [
+    {
+      "done": "...",
+      "failed": "...",
+      "inputSource": "...",
+      "noSchedule": "...",
+      "running": "..."
+    }
+  ],
+  "confidenceHistogram": [
+    {
+      "count": "...",
+      "lowerBound": "..."
+    }
+  ],
+  "latency": {
+    "p50Seconds": "number(double)",
+    "p95Seconds": "number(double)"
+  },
+  "retryRate": "number(double)",
+  "reviewReasons": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "truncatedRate": "number(double)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400:
+```json
+{
+  "byModel": [
+    {
+      "averageConfidence": "...",
+      "model": "...",
+      "promptVersion": "...",
+      "total": "..."
+    }
+  ],
+  "bySource": [
+    {
+      "done": "...",
+      "failed": "...",
+      "inputSource": "...",
+      "noSchedule": "...",
+      "running": "..."
+    }
+  ],
+  "confidenceHistogram": [
+    {
+      "count": "...",
+      "lowerBound": "..."
+    }
+  ],
+  "latency": {
+    "p50Seconds": "number(double)",
+    "p95Seconds": "number(double)"
+  },
+  "retryRate": "number(double)",
+  "reviewReasons": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "truncatedRate": "number(double)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/overview
+운영 요약
+인증: 필요 (Bearer)
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+
+응답 200:
+```json
+{
+  "generatedAt": "string(date-time)",
+  "jobsByHour": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "jobsByStatus": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "openInquiries": "integer(int64)",
+  "schedulesCreated": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "signups": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "stuckPending": "integer(int64)",
+  "stuckRunning": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400:
+```json
+{
+  "generatedAt": "string(date-time)",
+  "jobsByHour": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "jobsByStatus": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "openInquiries": "integer(int64)",
+  "schedulesCreated": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "signups": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "stuckPending": "integer(int64)",
+  "stuckRunning": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/screening
+메시지 선별
+인증: 필요 (Bearer)
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+
+응답 200:
+```json
+{
+  "byEmbeddingModel": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "countsByStatus": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "scoreHistogram": [
+    {
+      "accepted": "...",
+      "lowerBound": "...",
+      "rejected": "..."
+    }
+  ],
+  "wastedRate": "number(double)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400:
+```json
+{
+  "byEmbeddingModel": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "countsByStatus": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "scoreHistogram": [
+    {
+      "accepted": "...",
+      "lowerBound": "...",
+      "rejected": "..."
+    }
+  ],
+  "wastedRate": "number(double)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
 ## POST /v1/assets/upload-url
 업로드용 presigned URL 발급
 인증: 필요 (Bearer)
@@ -489,6 +763,7 @@ OpenAPI 3.1.0 · 버전 v1
   "objectKeys": [
     "string"
   ],
+  "source": "string",
   "text": "string"
 }
 ```
@@ -832,6 +1107,7 @@ AI 요청 기록 조회
   "content": [
     {
       "failureReason": "...",
+      "hint": "...",
       "inputAssets": "...",
       "inputSource": "...",
       "inputText": "...",
@@ -854,6 +1130,7 @@ AI 요청 기록 조회
   "content": [
     {
       "failureReason": "...",
+      "hint": "...",
       "inputAssets": "...",
       "inputSource": "...",
       "inputText": "...",
@@ -881,7 +1158,7 @@ AI 요청 기록 조회
 응답 200:
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -890,7 +1167,7 @@ AI 요청 기록 조회
 응답 404:
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -910,22 +1187,25 @@ AI 요청 기록 조회
   {
     "confidence": "number(double)",
     "groupId": "string(uuid)",
+    "hint": "string",
     "id": "string(uuid)",
     "originalMessage": "string",
     "proposedSchedule": {
       "allDay": "...",
       "categoryId": "...",
+      "date": "...",
+      "dateShiftDays": "...",
       "description": "...",
       "endAt": "...",
       "location": "...",
-      "newDate": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "startAt": "...",
+      "timeOfDay": "...",
       "title": "..."
     },
     "requestId": "string(uuid)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
       "..."
@@ -949,22 +1229,25 @@ AI 요청 기록 조회
   {
     "confidence": "number(double)",
     "groupId": "string(uuid)",
+    "hint": "string",
     "id": "string(uuid)",
     "originalMessage": "string",
     "proposedSchedule": {
       "allDay": "...",
       "categoryId": "...",
+      "date": "...",
+      "dateShiftDays": "...",
       "description": "...",
       "endAt": "...",
       "location": "...",
-      "newDate": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "startAt": "...",
+      "timeOfDay": "...",
       "title": "..."
     },
     "requestId": "string(uuid)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
       "..."
@@ -1000,7 +1283,7 @@ AI 요청 기록 조회
 응답 200:
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -1009,7 +1292,7 @@ AI 요청 기록 조회
 응답 404:
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -1018,7 +1301,7 @@ AI 요청 기록 조회
 응답 409:
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -1335,6 +1618,7 @@ AI 요청 기록 조회
   "objectKeys": [
     "string"
   ],
+  "source": "string",
   "text": "string"
 }
 ```
@@ -1342,7 +1626,7 @@ AI 요청 기록 조회
 응답 202:
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -1351,7 +1635,7 @@ AI 요청 기록 조회
 응답 400:
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
@@ -1371,22 +1655,25 @@ AI 요청 기록 조회
   {
     "confidence": "number(double)",
     "groupId": "string(uuid)",
+    "hint": "string",
     "id": "string(uuid)",
     "originalMessage": "string",
     "proposedSchedule": {
       "allDay": "...",
       "categoryId": "...",
+      "date": "...",
+      "dateShiftDays": "...",
       "description": "...",
       "endAt": "...",
       "location": "...",
-      "newDate": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "startAt": "...",
+      "timeOfDay": "...",
       "title": "..."
     },
     "requestId": "string(uuid)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
       "..."

@@ -10,4 +10,5 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * {@code getClaimAsString("iss")}를 쓴다.
  */
 @ConfigurationProperties(prefix = "security.jwt")
-public record JwtProperties(String issuer, String secret, Duration accessTokenTtl, Duration signupTokenTtl) {}
+public record JwtProperties(
+        String issuer, String secret, Duration accessTokenTtl, Duration signupTokenTtl, Duration adminTokenTtl) {}
