@@ -305,7 +305,7 @@ class ScheduleFieldFilterBoundaryTest {
     void roundTripsEveryFieldThroughSaveAndFind() {
         UUID categoryId = insertCategory("업무");
         UUID interpretationId = insertInterpretation(userId);
-        ScheduleOrigin origin = new ScheduleOrigin("KAKAO", "팀 대화방", "msg-42");
+        ScheduleOrigin origin = new ScheduleOrigin("KAKAO", "room-7", "팀 대화방", "msg-42");
         NewSchedule input = new NewSchedule(
                 "분기 회고",
                 "지난 분기 KPT",

@@ -11,6 +11,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -296,6 +297,7 @@ class RunInterpretationJobTest {
                             .map(key -> new InterpretationImage(ASSET_ID, URI.create("https://signed.example/" + key)))
                             .toList();
                 },
+                sourceMessageId -> Optional.empty(),
                 interpretation,
                 published::add,
                 new SupersedeRetriedProposals(jobs, new InMemoryScheduleProposals()),

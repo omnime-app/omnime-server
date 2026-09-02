@@ -12,8 +12,9 @@ import java.util.UUID;
  * "발표 준비 자료"라는 말이 가리키는 일정의 제목이 "팀 프로젝트"이고 설명이 "최종 발표 자료 준비"인
  * 경우가 실제로 있다. 임베딩에 둘을 이어 붙여 재고, 이 값은 이 조회 말고는 얻을 데가 없다.
  *
- * <p>{@code originPlatform}은 이 일정이 어느 출처에서 만들어졌는지다({@code slack} …). 손으로 만든
- * 일정에는 없다. 같은 출처에서 온 메시지가 같은 출처에서 온 일정을 가리킬 가능성이 높아 점수에 쓴다.
+ * <p>{@code origin}은 이 일정이 어느 출처의 어느 방에서 만들어졌는지다. 손으로 만든 일정에는 없다.
+ * 같은 데서 온 메시지가 같은 데서 온 일정을 가리킬 가능성이 높아 점수에 쓴다 —
+ * {@link OriginAffinity}가 그 몫을 정한다.
  *
  * <p>{@code recurring}은 <b>거리로 줄 세울 수 없는 후보</b>라는 표시다. 반복 계열의 {@code startAt}은
  * 첫 회차라, 3주 전에 시작한 매주 스터디를 "다음주" 요청에서 거리 21일로 재면 상한에 밀려 잘린다.
@@ -24,7 +25,7 @@ public record ScheduleTargetCandidate(
         String title,
         String description,
         OffsetDateTime startAt,
-        String originPlatform,
+        InterpretationOrigin origin,
         boolean recurring) {
 
     /** 임베딩으로 잴 텍스트. 설명이 없으면 제목뿐이다. */

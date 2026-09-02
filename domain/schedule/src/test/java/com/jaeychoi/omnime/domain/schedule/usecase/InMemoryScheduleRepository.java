@@ -99,6 +99,7 @@ final class InMemoryScheduleRepository implements ScheduleRepository {
                         schedule.description(),
                         schedule.startAt(),
                         null,
+                        null,
                         schedule.recurrence() != com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence.NONE))
                 .toList();
     }

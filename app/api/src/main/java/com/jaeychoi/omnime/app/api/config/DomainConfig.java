@@ -71,6 +71,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublishe
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessageRoomLookup;
 import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
 import com.jaeychoi.omnime.domain.interpretation.job.RetryInterpretationJob;
@@ -218,6 +219,7 @@ public class DomainConfig {
             InterpretationJobRepository jobs,
             InterpretationJobQueue queue,
             InterpretationImageResolver images,
+            InterpretationMessageRoomLookup rooms,
             ScheduleInterpretationService scheduleInterpretationService,
             InterpretationEventPublisher events,
             SupersedeRetriedProposals supersedeRetriedProposals,
@@ -226,6 +228,7 @@ public class DomainConfig {
                 jobs,
                 queue,
                 images,
+                rooms,
                 scheduleInterpretationService,
                 events,
                 supersedeRetriedProposals,

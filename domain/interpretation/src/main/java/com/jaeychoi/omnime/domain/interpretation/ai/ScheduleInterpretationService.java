@@ -99,6 +99,18 @@ public class ScheduleInterpretationService {
      */
     public List<ScheduleProposal> interpret(
             UUID userId, String text, List<InterpretationImage> images, InterpretationSource source) {
+        return interpret(userId, text, images, source, null);
+    }
+
+    /**
+     * 어느 <b>방</b>에서 왔는지까지 아는 해석. 연동 메시지에서만 채워진다 — 공유하기와 앱 안 입력에는
+     * 방이 없고, 연동이라도 방을 못 풀 때가 있다.
+     *
+     * <p>방을 출처와 갈라 받는 이유는 <b>두 값이 나는 자리가 다르기 때문이다.</b> 출처는 잡에 적혀
+     * 있지만 방은 받아 둔 메시지를 한 번 더 되짚어야 나오고, 그 조회는 이 모듈이 할 수 없다.
+     */
+    public List<ScheduleProposal> interpret(
+            UUID userId, String text, List<InterpretationImage> images, InterpretationSource source, String room) {
         List<InterpretationImage> inputImages = images == null ? List.of() : images;
         if ((text == null || text.isBlank()) && inputImages.isEmpty()) {
             throw new InterpretationInputRequiredException();
@@ -129,6 +141,9 @@ public class ScheduleInterpretationService {
         InterpretationInputKind inputKind =
                 inputImages.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
         InterpretationSource origin = source != null ? source : InterpretationSource.direct(inputKind);
+        // 자동화 정책은 출처만 보고(설정이 제공자 단위다), 대상 판정은 방까지 본다. 같은 사실의 두
+        // 쓰임이라 값을 두 벌 만들지 않고 여기서 한 번만 엮는다.
+        InterpretationOrigin requestOrigin = InterpretationOrigin.of(origin.value(), room);
         // 모델이 실제로 뭐라고 답했는지를 제안과 함께 남긴다. 없으면 잘못 읽힌 해석의 원인을 추론으로만
         // 좁혀야 한다 — 실제로 그런 일이 있었다.
         InterpretationTrace trace =
@@ -149,7 +164,7 @@ public class ScheduleInterpretationService {
             ScheduleReference reference = event.targetReference();
             ScheduleTargetResolution target = type == ProposalType.CREATE
                     ? ScheduleTargetResolution.notFound()
-                    : targets.resolve(userId, type, reference, now.toOffsetDateTime(), origin.value());
+                    : targets.resolve(userId, type, reference, now.toOffsetDateTime(), requestOrigin);
             ProposalReview review = reviewOf(userId, origin, type, reference, target, event.confidence());
             // **생성과 같은 뜻이다.** 한 입력에서 일정이 여섯 개 나오면 다섯 개까지만 제안이 되고
             // 잘렸다고 표시되는데, 대상을 상한까지만 잡은 변경·취소도 사용자에게는 같은 사실이다 —

@@ -10,6 +10,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * 잡 하나를 실제로 해석한다. 워커가 큐에서 꺼낸 id마다 이것을 부른다.
@@ -28,12 +29,14 @@ import lombok.RequiredArgsConstructor;
  *       {@code FAILED}
  * </ul>
  */
+@Slf4j
 @RequiredArgsConstructor
 public class RunInterpretationJob {
 
     private final InterpretationJobRepository jobs;
     private final InterpretationJobQueue queue;
     private final InterpretationImageResolver images;
+    private final InterpretationMessageRoomLookup rooms;
     private final ScheduleInterpretationService interpretation;
     private final InterpretationEventPublisher events;
     private final SupersedeRetriedProposals supersedeRetried;
@@ -48,7 +51,11 @@ public class RunInterpretationJob {
 
         try {
             List<ScheduleProposal> created = interpretation.interpret(
-                    job.userId(), job.inputText(), images.resolve(job.userId(), job.inputObjectKeys()), job.source());
+                    job.userId(),
+                    job.inputText(),
+                    images.resolve(job.userId(), job.inputObjectKeys()),
+                    job.source(),
+                    roomOf(job));
             // 잡은 결과 하나만 가리킬 수 있다(interpretation_id는 컬럼 하나다). 나머지는 제안마다 나가는
             // 사건과 인박스 목록으로 닿는다 — 같은 입력에서 나온 것들은 묶음 id를 공유한다.
             UUID first = created.getFirst().id();
@@ -76,6 +83,25 @@ public class RunInterpretationJob {
             // 그렇게 15분을 기다린 잡이 있었다 — 실행 중인 JVM 아래에서 클래스가 바뀌어
             // 링크 오류가 났고, 그것은 Exception이 아니다.
             retryOrFail(job, failure);
+        }
+    }
+
+    /**
+     * 이 잡이 어느 방에서 왔는지. <b>못 풀어도 해석은 그대로 간다</b> — 방은 대상 판정을 좁히는
+     * 가산점이지 해석의 전제가 아니다.
+     *
+     * <p>조회가 죽어도 마찬가지다. 방 하나 때문에 잡이 실패해 재시도로 넘어가면, 같은 입력을 한도까지
+     * 다시 해석하면서 AI 비용만 쓴다.
+     */
+    private String roomOf(InterpretationJob job) {
+        if (job.sourceMessageId() == null) {
+            return null;
+        }
+        try {
+            return rooms.roomOf(job.sourceMessageId()).orElse(null);
+        } catch (RuntimeException unavailable) {
+            log.warn("interpretation room lookup skipped: {}", unavailable.toString());
+            return null;
         }
     }
 

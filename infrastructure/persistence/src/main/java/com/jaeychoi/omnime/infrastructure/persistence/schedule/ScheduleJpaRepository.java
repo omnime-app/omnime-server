@@ -136,7 +136,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             """;
 
     String TARGET_PROJECTION = "SELECT new com.jaeychoi.omnime.infrastructure.persistence.schedule.ScheduleTargetRow("
-            + "s.id, s.title, s.description, s.startAt, s.sourcePlatform, s.recurrenceRule) "
+            + "s.id, s.title, s.description, s.startAt, s.sourcePlatform, s.sourceRoomId, s.recurrenceRule) "
             + "FROM ScheduleEntity s WHERE ";
 
     /**
