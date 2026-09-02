@@ -35,6 +35,15 @@ public record ScheduleTargetResolution(
         return new ScheduleTargetResolution(scheduleIds, List.of(), false);
     }
 
+    /**
+     * 상한만큼만 대상으로 삼았다. <b>생성과 같은 모양이다</b> — 한 입력에서 일정이 여섯 개 나와도
+     * 다섯 개까지만 제안이 되고, 잘렸다는 사실을 함께 싣는다. 여기서도 다섯 건을 처리하고
+     * 더 있었다고 말한다.
+     */
+    static ScheduleTargetResolution resolvedUpToLimit(List<UUID> scheduleIds) {
+        return new ScheduleTargetResolution(scheduleIds, List.of(), true);
+    }
+
     static ScheduleTargetResolution ambiguous(List<ScheduleTargetCandidate> candidates) {
         return new ScheduleTargetResolution(List.of(), candidates, false);
     }
@@ -64,7 +73,12 @@ public record ScheduleTargetResolution(
         return scheduleIds.isEmpty() && !candidates.isEmpty();
     }
 
-    /** 상한에 걸려 잘렸는지. 화면이 "이만큼만 보여드려요"를 덧붙일 근거다. */
+    /**
+     * 상한에 걸려 잘렸는지. 화면이 "이만큼만 처리해요"를 덧붙일 근거다.
+     *
+     * <p>고를 후보를 잘랐을 때도, 처리할 대상을 잘랐을 때도 선다 — 사용자가 알아야 할 것은 같다:
+     * <b>내민 것이 전부가 아니다.</b>
+     */
     public boolean isTruncated() {
         return tooMany;
     }

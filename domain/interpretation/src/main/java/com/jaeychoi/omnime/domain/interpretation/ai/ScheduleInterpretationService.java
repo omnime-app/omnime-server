@@ -151,6 +151,10 @@ public class ScheduleInterpretationService {
                     ? ScheduleTargetResolution.notFound()
                     : targets.resolve(userId, type, reference, now.toOffsetDateTime(), origin.value());
             ProposalReview review = reviewOf(userId, origin, type, reference, target, event.confidence());
+            // **생성과 같은 뜻이다.** 한 입력에서 일정이 여섯 개 나오면 다섯 개까지만 제안이 되고
+            // 잘렸다고 표시되는데, 대상을 상한까지만 잡은 변경·취소도 사용자에게는 같은 사실이다 —
+            // 내민 것이 전부가 아니다.
+            boolean cutShort = truncated || target.isTruncated();
             ScheduleProposal proposal = ScheduleProposal.pending(
                     userId,
                     groupId,
@@ -163,7 +167,7 @@ public class ScheduleInterpretationService {
                             .toList(),
                     review.reason(),
                     event.confidence(),
-                    truncated,
+                    cutShort,
                     text,
                     sourceAssetIds,
                     event.toDraft(),

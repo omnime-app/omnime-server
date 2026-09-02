@@ -143,12 +143,7 @@ public class ResolveScheduleTarget {
                 qualified.stream().map(Scored::candidate).toList();
 
         if (reference.scope() == ReferenceScope.ALL) {
-            // 문턱을 넘은 것이 전부 대상이다. 상한을 넘으면 **잘랐다는 사실과 함께** 고르게 한다 —
-            // 조용히 잘라 반영하면 사용자는 열두 건이 전부 처리된 줄 알고 떠난다.
-            return ranked.size() <= maximumTargets
-                    ? resolvedAll(ranked)
-                    : ScheduleTargetResolution.tooManyTargets(
-                            ranked.stream().limit(maximumCandidates).toList());
+            return resolvedUpToLimit(ranked);
         }
         if (ranked.size() == 1) {
             return ScheduleTargetResolution.resolved(List.of(ranked.getFirst().scheduleId()));
@@ -172,24 +167,42 @@ public class ResolveScheduleTarget {
      */
     private ScheduleTargetResolution withoutQuery(ScheduleReference reference, List<ScheduleTargetCandidate> found) {
         if (reference.scope() == ReferenceScope.ALL) {
-            return found.size() <= maximumTargets
-                    ? resolvedAll(found)
-                    : ScheduleTargetResolution.tooManyTargets(
-                            found.stream().limit(maximumCandidates).toList());
+            return resolvedUpToLimit(found);
         }
         return found.size() == 1
                 ? ScheduleTargetResolution.resolved(List.of(found.getFirst().scheduleId()))
                 : offer(found);
     }
 
-    private static ScheduleTargetResolution resolvedAll(List<ScheduleTargetCandidate> targets) {
-        return ScheduleTargetResolution.resolved(
-                targets.stream().map(ScheduleTargetCandidate::scheduleId).toList());
+    /**
+     * "전부"를 상한까지만 처리한다. <b>생성과 같은 처리다</b> — 한 입력에서 일정이 여섯 개 나와도
+     * 다섯 개까지만 제안이 되고 잘렸다고 표시된다. 여기서도 다섯 건을 처리하고 더 있었다고 말한다.
+     *
+     * <p>후보를 내밀어 고르게 하지 않는 이유는 <b>사용자가 이미 "전부"라고 말했기 때문이다.</b>
+     * 열두 건 중 다섯을 고르라고 되묻는 것은 그가 하지 않은 결정을 시키는 것이고, 그러면서도
+     * 나머지 일곱은 여전히 남는다.
+     */
+    private ScheduleTargetResolution resolvedUpToLimit(List<ScheduleTargetCandidate> targets) {
+        return targets.size() <= maximumTargets
+                ? ScheduleTargetResolution.resolved(idsOf(targets))
+                : ScheduleTargetResolution.resolvedUpToLimit(
+                        idsOf(targets.stream().limit(maximumTargets).toList()));
     }
 
+    private static List<UUID> idsOf(List<ScheduleTargetCandidate> targets) {
+        return targets.stream().map(ScheduleTargetCandidate::scheduleId).toList();
+    }
+
+    /**
+     * 고를 후보를 내민다. <b>잘라 냈으면 잘랐다고 말한다</b> — 그럴듯한 후보가 여덟인데 다섯만
+     * 보여 주고 아무 말도 하지 않으면 사용자는 그 다섯이 전부인 줄 알고 그중에서 고른다.
+     */
     private ScheduleTargetResolution offer(List<ScheduleTargetCandidate> ranked) {
-        return ScheduleTargetResolution.ambiguous(
-                ranked.stream().limit(maximumCandidates).toList());
+        List<ScheduleTargetCandidate> shown =
+                ranked.stream().limit(maximumCandidates).toList();
+        return shown.size() < ranked.size()
+                ? ScheduleTargetResolution.tooManyTargets(shown)
+                : ScheduleTargetResolution.ambiguous(shown);
     }
 
     private double minimumScoreFor(ProposalType type) {
