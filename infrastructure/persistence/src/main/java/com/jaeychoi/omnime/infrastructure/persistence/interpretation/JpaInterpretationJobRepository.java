@@ -57,7 +57,7 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
 
     @Override
     public long countHeld(UUID userId) {
-        return jobs.countByUserIdAndStatus(userId, InterpretationJobStatus.HELD);
+        return jobs.countHeld(userId);
     }
 
     @Override

@@ -13,8 +13,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
-
 /**
  * 상태 전이는 전부 조건부 UPDATE다. 읽고 나서 쓰면 워커가 둘일 때 같은 잡을 둘 다 가져간다 —
  * 판정은 애플리케이션이 아니라 DB가 한다.
@@ -220,5 +218,13 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
     List<InterpretationJobEntity> findHeldPage(
             @Param("userId") UUID userId, @Param("afterId") UUID afterId, Pageable page);
 
-    long countByUserIdAndStatus(UUID userId, InterpretationJobStatus status);
+    /**
+     * 붙잡아 둔 요청 수.
+     *
+     * <p><b>상태를 파생 질의로 받지 않는다.</b> {@code status} 컬럼은 문자열이라 열거값을 그대로
+     * 넘기면 Hibernate가 변환하지 못하고 요청 시점에 터진다 — 컴파일도 통과하고 도메인 테스트도
+     * 통과한다. 목록 질의와 같은 방식으로 적어 두 곳이 같은 값을 본다.
+     */
+    @Query("SELECT count(j) FROM InterpretationJobEntity j WHERE j.userId = :userId AND j.status = 'HELD'")
+    long countHeld(@Param("userId") UUID userId);
 }
