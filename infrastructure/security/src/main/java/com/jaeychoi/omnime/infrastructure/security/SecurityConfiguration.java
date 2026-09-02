@@ -13,6 +13,7 @@ import jakarta.servlet.DispatcherType;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -41,7 +42,12 @@ public class SecurityConfiguration {
 
     private static final int MIN_SECRET_BYTES = 32;
 
+    /**
+     * 사용자 API의 체인. {@link AdminSecurityConfiguration}이 {@code /admin/**}를 먼저 잡고, 남은
+     * 모든 요청이 여기로 온다 — 체인이 둘이 되면 순서를 명시하지 않을 수 없다.
+     */
     @Bean
+    @Order(AdminSecurityConfiguration.ORDER + 1)
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

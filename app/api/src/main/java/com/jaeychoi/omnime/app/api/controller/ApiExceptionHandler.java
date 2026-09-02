@@ -20,6 +20,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.jaeychoi.omnime.app.api.config.UnknownInputSourceKeyException;
+import com.jaeychoi.omnime.domain.admin.InvalidAdminCredentialsException;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetSizeLimitExceededException;
 import com.jaeychoi.omnime.domain.asset.UnsupportedAssetMimeTypeException;
@@ -175,6 +176,16 @@ public class ApiExceptionHandler {
     @ExceptionHandler({PageRequest.InvalidPageRequestException.class, InvalidScheduleLimitException.class})
     ResponseEntity<ErrorResponse> handleInvalidPaging(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /**
+     * 관리자 로그인 실패. 이메일이 없는 것, 비밀번호가 틀린 것, 정지된 계정이 모두 여기로 온다 —
+     * 도메인이 이미 하나로 묶었고 여기서도 가르지 않는다.
+     */
+    @ExceptionHandler(InvalidAdminCredentialsException.class)
+    ResponseEntity<ErrorResponse> handleInvalidAdminCredentials(
+            InvalidAdminCredentialsException e, HttpServletRequest request) {
+        return respond(HttpStatus.UNAUTHORIZED, e, request);
     }
 
     @ExceptionHandler(UserNotFoundException.class)

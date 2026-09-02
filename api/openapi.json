@@ -6,7 +6,7 @@
     "version" : "v1"
   },
   "servers" : [ {
-    "url" : "http://localhost:8099",
+    "url" : "http://localhost:8081",
     "description" : "Generated server url"
   } ],
   "security" : [ {
@@ -46,6 +46,9 @@
     "description" : "연동한 메신저가 보내는 메시지 수신",
     "name" : "Integration Events"
   }, {
+    "description" : "관리 콘솔 전용. 사용자 앱은 호출하지 않는다",
+    "name" : "Admin"
+  }, {
     "description" : "이미지 첨부 파일 업로드",
     "name" : "Asset"
   }, {
@@ -68,6 +71,47 @@
     "name" : "NotificationSettings"
   } ],
   "paths" : {
+    "/admin/v1/auth/sign-in" : {
+      "post" : {
+        "description" : "성공하면 aud=admin 액세스 토큰을 돌려준다. 리프레시 토큰은 발급하지 않는다.",
+        "operationId" : "signIn_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdminSignInRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminTokenResponse"
+                }
+              }
+            },
+            "description" : "로그인 성공"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminTokenResponse"
+                }
+              }
+            },
+            "description" : "이메일·비밀번호가 맞지 않거나 정지된 계정 — 이유를 구분해 알리지 않는다"
+          }
+        },
+        "security" : [ ],
+        "summary" : "관리자 로그인",
+        "tags" : [ "Admin" ]
+      }
+    },
     "/v1/assets/upload-url" : {
       "post" : {
         "description" : "타입·MIME 타입·크기를 검증하고 S3에 직접 PUT할 수 있는 presigned URL을 발급한다.",
@@ -2282,6 +2326,40 @@
           }
         }
       },
+      "AdminSignInRequest" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "minLength" : 1
+          },
+          "password" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "email", "password" ]
+      },
+      "AdminTokenResponse" : {
+        "type" : "object",
+        "properties" : {
+          "accessToken" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "expiresIn" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "tokenType" : {
+            "type" : "string"
+          }
+        }
+      },
       "AuthorizationResponse" : {
         "type" : "object",
         "properties" : {
@@ -2666,7 +2744,10 @@
         "properties" : {
           "failureReason" : {
             "type" : "string",
-            "enum" : [ "NOT_SCHEDULE_TALK", "TIME_UNRESOLVED", "NOTHING_TO_CHANGE", "PROVIDER_FAILED" ]
+            "enum" : [ "NOT_SCHEDULE_TALK", "TIME_UNRESOLVED", "NOTHING_TO_CHANGE", "PROVIDER_FAILED", "TIMED_OUT" ]
+          },
+          "hint" : {
+            "type" : "string"
           },
           "inputAssets" : {
             "type" : "array",
@@ -2710,7 +2791,7 @@
         "properties" : {
           "failureReason" : {
             "type" : "string",
-            "enum" : [ "NOT_SCHEDULE_TALK", "TIME_UNRESOLVED", "NOTHING_TO_CHANGE", "PROVIDER_FAILED" ]
+            "enum" : [ "NOT_SCHEDULE_TALK", "TIME_UNRESOLVED", "NOTHING_TO_CHANGE", "PROVIDER_FAILED", "TIMED_OUT" ]
           },
           "interpretationId" : {
             "type" : "string",
@@ -2896,6 +2977,14 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "dateShiftDays" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "description" : {
             "type" : "string"
           },
@@ -2905,10 +2994,6 @@
           },
           "location" : {
             "type" : "string"
-          },
-          "newDate" : {
-            "type" : "string",
-            "format" : "date"
           },
           "recurrence" : {
             "type" : "string",
@@ -2922,12 +3007,14 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "timeOfDay" : {
+            "type" : "string"
+          },
           "title" : {
-            "type" : "string",
-            "minLength" : 1
+            "type" : "string"
           }
         },
-        "required" : [ "recurrence", "title" ]
+        "required" : [ "recurrence" ]
       },
       "ReadUrlResponse" : {
         "type" : "object",
@@ -3004,6 +3091,9 @@
             "items" : {
               "type" : "string"
             }
+          },
+          "source" : {
+            "type" : "string"
           },
           "text" : {
             "type" : "string"
@@ -3082,6 +3172,9 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "hint" : {
+            "type" : "string"
+          },
           "id" : {
             "type" : "string",
             "format" : "uuid"
@@ -3098,7 +3191,7 @@
           },
           "reviewReason" : {
             "type" : "string",
-            "enum" : [ "BELOW_CONFIDENCE", "AUTOMATION_MODE", "TARGET_NOT_FOUND", "TARGET_AMBIGUOUS" ]
+            "enum" : [ "BELOW_CONFIDENCE", "AUTOMATION_MODE", "TARGET_NOT_FOUND", "TARGET_AMBIGUOUS", "TARGET_TOO_MANY" ]
           },
           "scheduleId" : {
             "type" : "string",

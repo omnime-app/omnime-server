@@ -16,6 +16,7 @@ rootProject.name = 'omnime'
 
 include(
         'app:api',
+        'domain:admin',
         'domain:user',
         'domain:schedule',
         'domain:interpretation',

@@ -9,6 +9,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
+import com.jaeychoi.omnime.domain.admin.AdminPasswordHasher;
+import com.jaeychoi.omnime.domain.admin.AdminRepository;
+import com.jaeychoi.omnime.domain.admin.AdminTokenIssuer;
+import com.jaeychoi.omnime.domain.admin.BootstrapAdmin;
+import com.jaeychoi.omnime.domain.admin.RecordAdminAction;
+import com.jaeychoi.omnime.domain.admin.SignInAdmin;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
@@ -785,5 +792,28 @@ public class DomainConfig {
     StoreScreenedMessage storeScreenedMessage(
             ReceivedMessageRepository receivedMessages, IntegrationConnectionRepository connections) {
         return new StoreScreenedMessage(receivedMessages, connections);
+    }
+
+    /**
+     * 관리 콘솔의 신원. 사용자 유스케이스와 같은 자리에서 조립하지만 저장소도 토큰도 갈려 있다 —
+     * {@code domain:admin}은 {@code domain:user}를 참조하지 않는다.
+     */
+    @Bean
+    RecordAdminAction recordAdminAction(AdminAuditLogRepository adminAuditLogs) {
+        return new RecordAdminAction(adminAuditLogs, Clock.systemUTC());
+    }
+
+    @Bean
+    SignInAdmin signInAdmin(
+            AdminRepository admins,
+            AdminPasswordHasher adminPasswords,
+            AdminTokenIssuer adminTokens,
+            RecordAdminAction recordAdminAction) {
+        return new SignInAdmin(admins, adminPasswords, adminTokens, recordAdminAction, Clock.systemUTC());
+    }
+
+    @Bean
+    BootstrapAdmin bootstrapAdmin(AdminRepository admins, AdminPasswordHasher adminPasswords) {
+        return new BootstrapAdmin(admins, adminPasswords, Clock.systemUTC());
     }
 }

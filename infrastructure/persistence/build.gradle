@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    implementation project(':domain:admin')
     implementation project(':domain:user')
     implementation project(':domain:schedule')
     implementation project(':domain:interpretation')

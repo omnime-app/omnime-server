@@ -1,0 +1,103 @@
+package com.jaeychoi.omnime.app.api.controller;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * 관리 콘솔과 사용자 API의 <b>경계</b>를 고정한다. 둘은 같은 키로 서명된 토큰을 쓰므로, 서로의 문을
+ * 열지 못하게 하는 것은 서명이 아니라 {@code aud}뿐이다.
+ *
+ * <p>이 테스트가 없으면 체인 순서를 바꾸거나 디코더를 하나로 합치는 리팩터링이 조용히 통과한다 —
+ * 그 순간 사용자 액세스 토큰 하나로 관리 콘솔 전체가 열린다.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class AdminSecurityBoundaryTest {
+
+    /** 아직 핸들러가 없는 경로다. 인증을 통과했는지(404) 못 했는지(401)로만 읽는다. */
+    private static final String ADMIN_ENDPOINT = "/admin/v1/overview";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JwtEncoder jwtEncoder;
+
+    private String tokenWithAudience(String audience) {
+        Instant issuedAt = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer("omnime")
+                .audience(List.of(audience))
+                .subject(UUID.randomUUID().toString())
+                .claim("role", "OWNER")
+                .issuedAt(issuedAt)
+                .expiresAt(issuedAt.plus(10, ChronoUnit.MINUTES))
+                .build();
+        return jwtEncoder
+                .encode(JwtEncoderParameters.from(
+                        JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+                .getTokenValue();
+    }
+
+    @Test
+    @DisplayName("사용자 액세스 토큰으로는 관리 콘솔이 열리지 않는다")
+    void anAccessTokenDoesNotOpenTheAdminConsole() throws Exception {
+        mockMvc.perform(get(ADMIN_ENDPOINT).header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWithAudience("access")))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("관리자 토큰은 사용자 API를 열지 못한다")
+    void anAdminTokenDoesNotOpenTheUserApi() throws Exception {
+        mockMvc.perform(get("/v1/schedules").header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWithAudience("admin")))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("토큰이 없으면 관리 콘솔은 401이다")
+    void theAdminConsoleRequiresAToken() throws Exception {
+        mockMvc.perform(get(ADMIN_ENDPOINT)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("관리자 토큰은 인증을 통과한다 — 없는 경로라 404다")
+    void anAdminTokenPassesAuthentication() throws Exception {
+        mockMvc.perform(get(ADMIN_ENDPOINT).header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWithAudience("admin")))
+                .andExpect(status().isNotFound());
+    }
+
+    /**
+     * 로그인 자리만 토큰 없이 열려 있다. 본문 검증(400)까지 왔다는 것은 필터가 아니라 컨트롤러가
+     * 답했다는 뜻이다 — 저장소에 닿지 않으므로 이 테스트는 DB 없이 성립한다.
+     */
+    @Test
+    @DisplayName("관리자 로그인 경로는 토큰 없이 열려 있다")
+    void theAdminSignInPathIsOpen() throws Exception {
+        mockMvc.perform(post("/admin/v1/auth/sign-in")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+}
