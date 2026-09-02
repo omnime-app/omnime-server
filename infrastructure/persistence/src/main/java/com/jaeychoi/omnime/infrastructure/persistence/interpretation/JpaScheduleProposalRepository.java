@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 
@@ -23,6 +24,26 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
     private final InterpretationAssetJpaRepository sourceAssets;
     private final InterpretationTargetCandidateJpaRepository targetCandidates;
     private final InterpretationTargetJpaRepository targets;
+
+    /**
+     * 이미 지워 버린 일정을 가리키는 저장인지.
+     *
+     * <p>{@code interpretation_targets.schedule_id}는 <b>살아 있는 일정을 가리키는 링크</b>다 —
+     * 외래 키가 {@code ON DELETE CASCADE}라 일정이 사라지면 링크도 함께 사라진다. 그런데 취소를
+     * 수락하면 일정을 먼저 지우고 그다음 제안을 저장하므로, 링크를 다시 넣으려는 순간 방금 지운
+     * id를 되살리려 드는 셈이 되어 제약이 막는다.
+     *
+     * <pre>insert or update on table "interpretation_targets" violates foreign key constraint</pre>
+     *
+     * <p>취소 수락이 통째로 500으로 끝났다. 무엇을 지웠는지는 응답이 바로 돌려주고, 지워진 일정을
+     * 가리키는 링크는 애초에 있을 자리가 없다.
+     *
+     * <p><b>확인을 기다리는 취소는 해당하지 않는다.</b> 그때 대상은 아직 달력에 있고, 사용자가 무엇을
+     * 지울지 보려면 그 링크가 필요하다.
+     */
+    private static boolean isFinishedCancel(ScheduleProposal proposal) {
+        return proposal.type() == ProposalType.CANCEL && proposal.status() != ProposalStatus.PENDING;
+    }
 
     /**
      * 링크는 제안이 만들어질 때 한 번 정해지고 그 뒤로 바뀌지 않는다(수락·거절은 상태만 뒤집는다).
@@ -40,7 +61,7 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         // 지우고 새로 넣는 편이 짧고, 순서(position)도 저절로 맞는다. 대상이 없는 저장은 지울 것도
         // 없으므로 왕복을 만들지 않는다.
         List<UUID> targetIds = proposal.targetScheduleIds();
-        if (!targetIds.isEmpty()) {
+        if (!targetIds.isEmpty() && !isFinishedCancel(proposal)) {
             targets.deleteByInterpretationId(proposal.id());
             targets.saveAll(targetLinks(proposal.id(), targetIds));
         }
