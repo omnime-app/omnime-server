@@ -139,14 +139,20 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
             """)
     List<InterpretationJobEntity> findExhausted(@Param("maxAttempts") int maxAttempts, Pageable page);
 
-    /** 만들어진 지 오래됐는데 아직 끝나지 않은 잡. 한 건에 허용한 시간을 넘긴 것들이다. */
+    /**
+     * <b>기다린 지</b> 오래됐는데 아직 끝나지 않은 잡. 한 건에 허용한 시간을 넘긴 것들이다.
+     *
+     * <p>기준이 만든 때가 아니라 큐에 들어간 때인 이유는 보류 때문이다. 8월에 붙잡힌 요청을 9월에
+     * 풀면 만든 때는 그대로 8월이라, 그것으로 재면 큐에 들어가는 순간 이미 예산을 넘긴 것으로 보여
+     * 다음 스윕이 곧바로 실패시킨다 — 사용자는 한도 한 칸을 쓰고 아무것도 받지 못한다.
+     */
     @Query(
             """
             SELECT j FROM InterpretationJobEntity j
-             WHERE j.status IN ('PENDING', 'RUNNING') AND j.createdAt < :createdBefore
-             ORDER BY j.createdAt
+             WHERE j.status IN ('PENDING', 'RUNNING') AND j.queuedAt < :queuedBefore
+             ORDER BY j.queuedAt
             """)
-    List<InterpretationJobEntity> findExpired(@Param("createdBefore") OffsetDateTime createdBefore, Pageable page);
+    List<InterpretationJobEntity> findExpired(@Param("queuedBefore") OffsetDateTime queuedBefore, Pageable page);
 
     /**
      * 더 돌릴 수 없는 잡을 고정한다. {@code last_error}는 <b>이미 값이 있으면 덮어쓰지 않는다</b> —
@@ -177,6 +183,11 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
      * 붙잡혀 있는 것은 비어 있다. 여기서 출처 목록을 다시 따지지 않으므로, 모달리티가 늘어날 때
      * 세는 자리를 함께 고치는 일이 없다.
      *
+     * <p><b>양쪽 끝이 다 있다.</b> 아래쪽만 두면 이미 닫힌 구간이 그 뒤에 깎인 것까지 센다. 지금은
+     * 구간이 늘 "지금"에서 나와 그런 일이 없지만, 구독 구간은 계산이 아니라 영수증이 준 만료 시각을
+     * 읽어서 삼으므로 갱신이 늦게 닿는 동안 {@code resetsAt}이 과거일 수 있다 — 그때 위쪽 끝이 없으면
+     * 방금 결제한 사용자가 지난 주기의 사용량에 막힌다.
+     *
      * <p>상태를 가리지 않는다. 실패한 해석도 모델을 부른 뒤에 실패하므로 비용은 이미 나갔다.
      */
     @Query(
@@ -184,12 +195,30 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
                     """
                     SELECT count(*) FROM interpretation_jobs
                     WHERE user_id = :userId
-                      AND charged_at >= :since
+                      AND charged_at >= :startsAt
+                      AND charged_at < :resetsAt
                     """,
             nativeQuery = true)
-    long countCharged(@Param("userId") UUID userId, @Param("since") OffsetDateTime since);
+    long countCharged(
+            @Param("userId") UUID userId,
+            @Param("startsAt") OffsetDateTime startsAt,
+            @Param("resetsAt") OffsetDateTime resetsAt);
 
-    /** 붙잡아 둔 요청을 새것부터. 보류함이 여는 유일한 조회다. */
-    List<InterpretationJobEntity> findByUserIdAndStatusOrderByCreatedAtDesc(
-            UUID userId, InterpretationJobStatus status);
+    /**
+     * 붙잡아 둔 요청 한 페이지. 새것부터, id 커서로 자른다.
+     *
+     * <p>id가 UUIDv7이라 값 자체가 시간순이고 유일하다 — 만든 때로 자르면 같은 순간에 들어온 둘이
+     * 페이지 경계에서 하나씩 사라지거나 두 번 나온다.
+     */
+    @Query(
+            """
+            SELECT j FROM InterpretationJobEntity j
+             WHERE j.userId = :userId AND j.status = 'HELD'
+               AND (:afterId IS NULL OR j.id < :afterId)
+             ORDER BY j.id DESC
+            """)
+    List<InterpretationJobEntity> findHeldPage(
+            @Param("userId") UUID userId, @Param("afterId") UUID afterId, Pageable page);
+
+    long countByUserIdAndStatus(UUID userId, InterpretationJobStatus status);
 }

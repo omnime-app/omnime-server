@@ -80,6 +80,10 @@ class InterpretationJobEntity {
     @Column(name = "charged_at")
     private OffsetDateTime chargedAt;
 
+    /** 워커를 기다리기 시작한 때. 시간 예산은 이 값에서 잰다. 붙잡아 둔 요청은 비어 있다. */
+    @Column(name = "queued_at")
+    private OffsetDateTime queuedAt;
+
     @Column(name = "started_at")
     private OffsetDateTime startedAt;
 
@@ -105,6 +109,7 @@ class InterpretationJobEntity {
         this.interpretationId = job.interpretationId();
         this.createdAt = atUtc(job.createdAt());
         this.chargedAt = atUtc(job.chargedAt());
+        this.queuedAt = atUtc(job.queuedAt());
         this.startedAt = atUtc(job.startedAt());
         this.finishedAt = atUtc(job.finishedAt());
     }
@@ -130,6 +135,7 @@ class InterpretationJobEntity {
                 interpretationId,
                 toInstant(createdAt),
                 toInstant(chargedAt),
+                toInstant(queuedAt),
                 toInstant(startedAt),
                 toInstant(finishedAt));
     }

@@ -6,7 +6,6 @@ import java.util.UUID;
 
 import jakarta.validation.Valid;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -16,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.InterpretationApiSpec;
@@ -24,6 +24,10 @@ import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.HeldInterpretations;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
+import com.jaeychoi.omnime.support.common.CursorPage;
+import com.jaeychoi.omnime.support.common.PlanLimit;
+import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 import lombok.RequiredArgsConstructor;
 
@@ -38,34 +42,47 @@ public class InterpretationController implements InterpretationApiSpec {
 
     private final EnqueueInterpretation enqueueInterpretation;
     private final HeldInterpretations heldInterpretations;
+    private final InterpretationQuota quota;
 
     @Override
     @PostMapping
     public ResponseEntity<InterpretationJobResponse> interpret(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody Request request) {
+        UUID userId = userIdOf(accessToken);
         InterpretationJob job = enqueueInterpretation.enqueueUserSubmitted(
-                userIdOf(accessToken),
-                InterpretationEntryPoint.claimed(request.source()),
-                request.text(),
-                request.objectKeys());
+                userId, InterpretationEntryPoint.claimed(request.source()), request.text(), request.objectKeys());
         if (job.status() == InterpretationJobStatus.HELD) {
             // **거절이 아니라 보류다.** 사용자가 들인 것(올린 사진, 쓴 문장)은 이 잡에 그대로 남아
             // 있고, 화면은 그것을 보관함에서 다시 만난다. 402를 쓰는 이유는 막힌 것이 속도가 아니라
             // 자격이기 때문이다 — 429는 진짜 속도 제한을 위해 비워 둔다.
-            return ResponseEntity.status(HttpStatus.PAYMENT_REQUIRED).body(InterpretationJobResponse.from(job));
+            //
+            // <b>본문은 다른 402와 같은 오류 모양이다.</b> 여기서만 잡을 실어 보내면 클라이언트가
+            // 402를 한 가지로 읽지 못하고 부른 곳마다 다르게 풀어야 한다. 앱은 방금 자기가 보낸
+            // 초안을 이미 손에 들고 있으므로 잡을 되돌려 받을 이유도 없다.
+            throw new PlanLimitExceededException(PlanLimit.MONTHLY_INTERPRETATION_LIMIT, quota.exhaustedMessage());
         }
         return ResponseEntity.accepted().body(InterpretationJobResponse.from(job));
     }
 
-    /** 붙잡아 둔 요청 목록. 보관함이 여는 유일한 조회다. */
+    /**
+     * 붙잡아 둔 요청 한 페이지. 보관함이 여는 유일한 조회다.
+     *
+     * <p><b>통째로 주지 않는다.</b> 보류는 한도를 넘긴 뒤로 쌓이기만 하고 스스로 줄지 않아 한 달에
+     * 수백 건이 될 수 있다 — 한 번에 내려보내면 열리지 않는 화면이 된다.
+     */
     @Override
     @GetMapping("/held")
-    public HeldInterpretationsResponse held(@AuthenticationPrincipal Jwt accessToken) {
+    public HeldInterpretationsResponse held(
+            @AuthenticationPrincipal Jwt accessToken,
+            @RequestParam(required = false) UUID cursor,
+            @RequestParam(required = false) Integer size) {
         UUID userId = userIdOf(accessToken);
+        CursorPage<InterpretationJob> page = heldInterpretations.list(userId, cursor, size);
         return new HeldInterpretationsResponse(
-                heldInterpretations.list(userId).stream()
-                        .map(InterpretationJobResponse::from)
-                        .toList(),
+                page.content().stream().map(HeldInterpretationResponse::from).toList(),
+                page.nextCursor(),
+                page.hasNext(),
+                page.totalElements().orElse(null),
                 heldInterpretations.resetsAt(userId));
     }
 
@@ -89,9 +106,40 @@ public class InterpretationController implements InterpretationApiSpec {
         return ResponseEntity.noContent().build();
     }
 
-    /** 보관함 응답. {@code resetsAt}을 함께 싣는 이유는 화면이 "10월 1일에 처리할 수 있어요"를 그리기
-     * 때문이고, 달의 경계는 사용자 시간대라 앱이 계산하면 어긋난다. */
-    public record HeldInterpretationsResponse(List<InterpretationJobResponse> content, Instant resetsAt) {}
+    /**
+     * 보관함 한 페이지.
+     *
+     * <p>{@code resetsAt}을 함께 싣는 이유는 화면이 "10월 1일에 처리할 수 있어요"를 그리기 때문이고,
+     * 기간의 경계는 사용자 시간대라 앱이 계산하면 어긋난다.
+     *
+     * <p>{@code totalElements}는 <b>첫 페이지에만</b> 있다. 무한 스크롤은 총 개수를 필요로 하지
+     * 않지만 이 화면은 필요하다 — 목록 머리의 "3건"과 아크 위의 배지가 그 숫자이고, 지금까지 불러온
+     * 만큼을 쓰면 스크롤할 때마다 숫자가 늘어난다.
+     */
+    public record HeldInterpretationsResponse(
+            List<HeldInterpretationResponse> content,
+            String nextCursor,
+            boolean hasNext,
+            Long totalElements,
+            Instant resetsAt) {}
+
+    /**
+     * 붙잡아 둔 요청 한 건.
+     *
+     * <p><b>해석 결과가 아니라 아직 돌지 못한 입력이다.</b> 그래서 상태나 실패 이유 대신 사용자가
+     * 들인 것을 싣는다 — 쓴 문장과 사진 몇 장. 그것이 이 목록의 존재 이유다: 사용자는 자기가 무엇을
+     * 보냈는지 알아볼 수 있어야 지울지 말지를 정한다.
+     *
+     * <p>사진은 개수만 준다. 미리보기 주소는 만료되는 presigned GET이라 목록에 실으면 화면을 열어 둔
+     * 채 시간이 지났을 때 깨진 그림이 남는다.
+     */
+    public record HeldInterpretationResponse(UUID jobId, String text, int imageCount, Instant heldAt) {
+
+        static HeldInterpretationResponse from(InterpretationJob job) {
+            return new HeldInterpretationResponse(
+                    job.id(), job.inputText(), job.inputObjectKeys().size(), job.createdAt());
+        }
+    }
 
     /**
      * 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다. {@code MeController}와 같은 방식으로 읽는다.
