@@ -58,7 +58,11 @@ final class JpaAutomationSettingsRepository implements AutomationSettingsReposit
         Map<InputSourceKey, AutomationMode> overridesByKey = overrideEntities.stream()
                 .collect(Collectors.toMap(
                         override -> InputSourceKey.of(override.sourceKind()),
-                        override -> AutomationMode.valueOf(override.mode())));
+                        override -> AutomationMode.valueOf(override.mode()),
+                        // 정규화하면 같은 키가 되는 두 행이 남아 있을 수 있다. PK는 정규화 전 값이라
+                        // 그것을 막지 못한다. 병합 함수가 없으면 그 사용자는 설정 화면도 자동화 판정도
+                        // 통째로 못 쓴다 — 어느 쪽을 남기든 죽는 것보다 낫다.
+                        (kept, duplicate) -> kept));
         return new AutomationSettings(
                 entity.userId(),
                 AutomationMode.valueOf(entity.defaultMode()),

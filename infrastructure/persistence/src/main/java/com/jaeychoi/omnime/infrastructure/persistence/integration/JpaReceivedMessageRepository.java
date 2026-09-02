@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.infrastructure.persistence.integration;
 
+import java.sql.SQLException;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,6 +26,8 @@ final class JpaReceivedMessageRepository implements ReceivedMessageRepository {
 
     private final ReceivedMessageJpaRepository messages;
 
+    private static final String UNIQUE_VIOLATION = "23505";
+
     @Override
     public Optional<ReceivedMessage> findById(UUID id) {
         return messages.findById(id).map(ReceivedMessageEntity::toDomain);
@@ -38,9 +41,24 @@ final class JpaReceivedMessageRepository implements ReceivedMessageRepository {
         try {
             return Optional.of(
                     messages.saveAndFlush(ReceivedMessageEntity.from(message)).toDomain());
-        } catch (DataIntegrityViolationException alreadyStored) {
-            // 같은 이벤트가 동시에 두 번 들어왔다. 먼저 들어간 쪽이 이겼고 잃은 것은 없다.
+        } catch (DataIntegrityViolationException violation) {
+            // 같은 이벤트가 동시에 두 번 들어왔다면 먼저 들어간 쪽이 이겼고 잃은 것은 없다.
+            // 그 밖의 무결성 위반 — 길이 초과, 판정하는 사이 연동이 끊겨 생긴 외래 키 위반 — 까지
+            // 여기서 삼키면 메시지가 로그 한 줄 없이 사라진다.
+            if (!isUniqueViolation(violation)) {
+                throw violation;
+            }
             return Optional.empty();
         }
+    }
+
+    /** Postgres의 unique_violation. 예외 타입만으로는 무엇을 어겼는지 갈리지 않는다. */
+    private static boolean isUniqueViolation(Throwable violation) {
+        for (Throwable cause = violation; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && UNIQUE_VIOLATION.equals(sql.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

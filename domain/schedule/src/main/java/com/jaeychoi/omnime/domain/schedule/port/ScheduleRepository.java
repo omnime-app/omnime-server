@@ -60,7 +60,7 @@ public interface ScheduleRepository {
      *
      * <ul>
      *   <li>단일 일정: {@code startAt < to AND COALESCE(endAt, startAt) > from}
-     *   <li>반복 계열: {@code recurrence <> NONE AND startAt <= to AND (recurrenceEndAt IS NULL OR
+     *   <li>반복 계열: {@code recurrence <> NONE AND startAt < to AND (recurrenceEndAt IS NULL OR
      *       recurrenceEndAt >= from)}
      * </ul>
      *

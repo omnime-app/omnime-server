@@ -13,7 +13,15 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
 
     Optional<ScheduleProposalEntity> findByIdAndUserId(UUID id, UUID userId);
 
-    List<ScheduleProposalEntity> findByUserIdAndStatusOrderByCreatedAtDesc(UUID userId, String status);
+    /**
+     * <b>{@code createdAt}만으로는 차례가 정해지지 않는다.</b> 값을 DB {@code NOW()}가 채우는데
+     * 그것은 트랜잭션 시작 시각이라, 한 입력에서 나온 제안들을 한 트랜잭션에 저장하면 전부 같은 값이
+     * 된다. id는 UUIDv7이라 그 자체가 생성 순서다.
+     */
+    @Query("SELECT p FROM ScheduleProposalEntity p WHERE p.userId = :userId AND p.status = :status "
+            + "ORDER BY p.createdAt DESC, p.id DESC")
+    List<ScheduleProposalEntity> findByUserIdAndStatusOrderByCreatedAtDesc(
+            @Param("userId") UUID userId, @Param("status") String status);
 
     List<ScheduleProposalEntity> findByUserIdAndIdIn(UUID userId, Collection<UUID> ids);
 

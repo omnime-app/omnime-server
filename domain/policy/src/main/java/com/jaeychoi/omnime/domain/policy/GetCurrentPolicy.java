@@ -26,6 +26,9 @@ public class GetCurrentPolicy {
 
         return policies.findByType(type).stream()
                 .filter(policy -> !policy.effectiveAt().isAfter(now))
-                .max(Comparator.comparing(Policy::effectiveAt));
+                // 같은 발효일로 다시 올린 수정본이 있으면 그쪽이 시행 중이다. effectiveAt만 보면
+                // Stream.max가 동률에서 먼저 만난 것을 남기고, 그 순서는 표의 물리적 순서가 정한다 —
+                // 오타를 고쳐 올려도 옛 본문이 계속 나간다.
+                .max(Comparator.comparing(Policy::effectiveAt).thenComparing(Policy::createdAt));
     }
 }
