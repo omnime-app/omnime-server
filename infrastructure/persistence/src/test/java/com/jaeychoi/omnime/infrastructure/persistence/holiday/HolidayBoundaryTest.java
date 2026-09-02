@@ -124,17 +124,31 @@ class HolidayBoundaryTest {
     }
 
     /**
-     * 하루에 공휴일이 둘일 수 있다 — 2025년 5월 5일은 어린이날이면서 부처님오신날이었다. 유니크 키가
-     * 날짜만이었다면 둘 중 하나가 조용히 사라진다.
+     * <b>한 날짜에 한 행이다.</b> 하루에 공휴일이 둘일 수 있지만(2025-05-05는 어린이날이면서
+     * 부처님오신날이었다) 그것을 합치는 일은 저장하기 전에 끝난다 — 표는 날짜 하나에 줄 하나만 든다.
+     *
+     * <p>키에 이름을 두면 <b>같은 공휴일을 다르게 부르는 것</b>까지 다른 행이 된다. 시드의 '3·1절'과
+     * 출처의 '삼일절'이 그렇게 두 벌로 남아 달력에 빨간 점이 두 개 찍혔다.
      */
     @Test
-    void keepsTwoHolidaysThatFallOnTheSameDay() {
+    void keepsOneRowPerDate() {
         holidays.upsertAll(HolidayCountry.KR, List.of(new Holiday(LocalDate.of(2025, 5, 5), "부처님오신날", false)));
 
         assertThat(holidays.findByCountryAndYear(HolidayCountry.KR, 2025))
                 .filteredOn(holiday -> holiday.date().equals(LocalDate.of(2025, 5, 5)))
                 .extracting(Holiday::name)
-                .containsExactlyInAnyOrder("어린이날", "부처님오신날");
+                .containsExactly("부처님오신날");
+    }
+
+    /** 같은 날을 다르게 부르던 시드를 출처가 덮는다. 행이 늘지 않고 이름만 바뀐다. */
+    @Test
+    void letsTheSourceRenameASeededDate() {
+        holidays.upsertAll(HolidayCountry.KR, List.of(new Holiday(LocalDate.of(2026, 3, 1), "삼일절", false)));
+
+        assertThat(holidays.findByCountryAndYear(HolidayCountry.KR, 2026))
+                .filteredOn(holiday -> holiday.date().equals(LocalDate.of(2026, 3, 1)))
+                .extracting(Holiday::name)
+                .containsExactly("삼일절");
     }
 
     /**

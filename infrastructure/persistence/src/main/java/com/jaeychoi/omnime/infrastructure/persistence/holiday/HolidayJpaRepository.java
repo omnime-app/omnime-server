@@ -33,7 +33,8 @@ interface HolidayJpaRepository extends JpaRepository<HolidayEntity, UUID> {
                     """
                     INSERT INTO holidays (id, country, date, name, substitute)
                     VALUES (CAST(:id AS uuid), :country, CAST(:date AS date), :name, :substitute)
-                    ON CONFLICT (country, date, name) DO UPDATE SET
+                    ON CONFLICT (country, date) DO UPDATE SET
+                        name = EXCLUDED.name,
                         substitute = EXCLUDED.substitute,
                         updated_at = NOW()
                     """,
