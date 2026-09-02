@@ -1,0 +1,50 @@
+package com.jaeychoi.omnime.app.api.config;
+
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetCandidate;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 해석이 뽑아낸 조건을 일정 조회로 옮긴다. {@code domain:interpretation}과 {@code domain:schedule}을
+ * 함께 아는 곳이 {@code app:api}뿐이라 매핑을 여기에 둔다.
+ *
+ * <p><b>이 어댑터가 받는 것은 {@link ScheduleReference} 하나다.</b> 바뀐 뒤의 값은 그 타입에 담기지
+ * 않으므로 조회 조건에 섞여 들어올 길이 없다 — 예전에 "옮겨 갈 곳"으로 대상을 뒤지던 버그가 여기서
+ * 구조적으로 막힌다.
+ *
+ * <p>조건이 하나도 없는 요청("발표 준비 자료 일주일 미뤄줘")도 그대로 넘긴다. 기본 기간을 만들어
+ * 끼우지 않는 이유는 <b>범위를 만들어 내면 그 밖의 정답을 아예 못 찾기 때문이다</b> — 조건 없이
+ * 앵커에 가까운 순으로 상한만큼 가져오면, 후보가 적을 때 먼 일정도 자연스럽게 들어온다.
+ */
+@RequiredArgsConstructor
+final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
+
+    private final ScheduleRepository schedules;
+    private final Clock clock;
+
+    @Override
+    public List<ScheduleTargetCandidate> findCandidates(UUID userId, ScheduleReference reference, int limit) {
+        OffsetDateTime anchor = reference.anchor(OffsetDateTime.now(clock));
+        ScheduleTargetQuery query = new ScheduleTargetQuery(
+                reference.from(), reference.to(), reference.location(), reference.allDay(), anchor, limit);
+        return schedules.findTargetCandidates(userId, query).stream()
+                .map(ReferenceScheduleTargetFinder::toCandidate)
+                .toList();
+    }
+
+    /** 손으로 만든 일정에는 출처가 없다. 그때는 출처 항이 0이 되고 질의와 시각이 판정을 이끈다. */
+    private static ScheduleTargetCandidate toCandidate(ScheduleTargetView view) {
+        return new ScheduleTargetCandidate(
+                view.id(), view.title(), view.description(), view.startAt(), view.sourcePlatform(), view.recurring());
+    }
+}

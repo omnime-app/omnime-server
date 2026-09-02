@@ -16,6 +16,8 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
@@ -88,6 +90,44 @@ final class JpaScheduleRepository implements ScheduleRepository {
         return fetched.stream()
                 .map(entity -> entity.toDomain(remindersByScheduleId.getOrDefault(entity.id(), List.of())))
                 .toList();
+    }
+
+    /**
+     * 앵커 앞뒤에서 각각 상한만큼 읽어 거리순으로 자른다.
+     *
+     * <p><b>거리 정렬을 SQL에 두지 않는 이유는 인덱스다.</b> {@code ORDER BY abs(start_at - anchor)}는
+     * {@code (user_id, start_at)}를 쓰지 못한다. 두 방향으로 나눠 읽으면 인덱스를 그대로 타고, 합쳐서
+     * 자르는 일은 최대 {@code 2 * limit}건에 대한 메모리 정렬이라 값싸다.
+     *
+     * <p><b>반복 계열은 거리를 0으로 친다.</b> 그 {@code startAt}은 첫 회차라 오래된 계열일수록 앵커에서
+     * 멀어지는데, 계열이 살아 있다면 앵커 날짜에도 회차가 있다. 거리로 줄 세우면 정작 맞는 후보가
+     * 상한에 밀려 잘린다.
+     */
+    @Override
+    public List<ScheduleTargetView> findTargetCandidates(UUID userId, ScheduleTargetQuery query) {
+        Pageable page = Pageable.ofSize(query.limit());
+        String location = query.location() == null ? "" : query.location().toLowerCase(Locale.ROOT);
+        boolean allDayUnset = query.allDay() == null;
+        boolean allDay = Boolean.TRUE.equals(query.allDay());
+
+        List<ScheduleTargetRow> rows = new java.util.ArrayList<>(schedules.findTargetsAtOrAfter(
+                userId, query.from(), query.to(), location, allDayUnset, allDay, query.anchor(), page));
+        rows.addAll(schedules.findTargetsBefore(
+                userId, query.from(), query.to(), location, allDayUnset, allDay, query.anchor(), page));
+
+        return rows.stream()
+                .sorted(java.util.Comparator.comparingLong(row -> distanceFrom(query.anchor(), row)))
+                .limit(query.limit())
+                .map(row -> new ScheduleTargetView(
+                        row.id(), row.title(), row.description(), row.startAt(), row.sourcePlatform(), row.recurring()))
+                .toList();
+    }
+
+    private static long distanceFrom(OffsetDateTime anchor, ScheduleTargetRow row) {
+        if (row.recurring() || row.startAt() == null) {
+            return 0;
+        }
+        return Math.abs(java.time.temporal.ChronoUnit.MINUTES.between(anchor, row.startAt()));
     }
 
     @Override

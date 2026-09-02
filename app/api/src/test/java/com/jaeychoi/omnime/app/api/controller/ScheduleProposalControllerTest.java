@@ -208,7 +208,18 @@ class ScheduleProposalControllerTest {
     void showsTheRecurrenceAndTheGroupBeforeTheUserAccepts() throws Exception {
         UUID groupId = UUID.randomUUID();
         ScheduleDraft draft = new ScheduleDraft(
-                "스터디", START_AT, null, START_AT.plusHours(2), false, null, null, null, DraftRecurrence.WEEKLY, null);
+                "스터디",
+                START_AT,
+                null,
+                null,
+                null,
+                START_AT.plusHours(2),
+                null,
+                null,
+                null,
+                null,
+                DraftRecurrence.WEEKLY,
+                null);
         proposals.save(ScheduleProposal.pending(
                 USER_ID,
                 groupId,
@@ -416,8 +427,8 @@ class ScheduleProposalControllerTest {
 
     private static ScheduleProposal proposalOf(
             ProposalType type, List<UUID> targetScheduleIds, List<UUID> candidateIds) {
-        ScheduleDraft draft =
-                new ScheduleDraft("회의", START_AT, null, START_AT.plusHours(1), false, "강남", null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft(
+                "회의", START_AT, null, null, null, START_AT.plusHours(1), null, "강남", null, null, null, null);
         return ScheduleProposal.pending(
                 USER_ID,
                 null,
@@ -440,8 +451,8 @@ class ScheduleProposalControllerTest {
     }
 
     private static ScheduleProposal fromImages(List<UUID> assetIds) {
-        ScheduleDraft draft =
-                new ScheduleDraft("국어", START_AT, null, START_AT.plusHours(1), false, null, null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft(
+                "국어", START_AT, null, null, null, START_AT.plusHours(1), null, null, null, null, null, null);
         return ScheduleProposal.pending(
                 USER_ID,
                 null,
@@ -458,8 +469,8 @@ class ScheduleProposalControllerTest {
     }
 
     private static ScheduleProposal pending() {
-        ScheduleDraft draft =
-                new ScheduleDraft("회의", START_AT, null, START_AT.plusHours(1), false, "강남", null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft(
+                "회의", START_AT, null, null, null, START_AT.plusHours(1), null, "강남", null, null, null, null);
         return ScheduleProposal.pending(
                 USER_ID,
                 null,
@@ -610,6 +621,12 @@ class ScheduleProposalControllerTest {
         @Override
         public List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public java.util.List<com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView> findTargetCandidates(
+                UUID userId, com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery query) {
+            return java.util.List.of();
         }
 
         @Override

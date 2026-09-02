@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 
 import java.net.URI;
 import java.time.Clock;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -104,16 +105,21 @@ public class ScheduleInterpretationService {
         }
 
         UserCorrection.Split split = UserCorrection.split(text);
-        SchedulePrompt prompt =
-                new SchedulePrompt(clock.instant().atZone(timezones.timezoneOf(userId)), maxEvents, split.hint());
+        // 같은 "지금"을 지시문과 대상 찾기가 함께 쓴다. 따로 읽으면 자정 근처에서 모델이 푼 "오늘"과
+        // 서버가 재는 "오늘"이 하루 어긋난다.
+        ZonedDateTime now = clock.instant().atZone(timezones.timezoneOf(userId));
+        SchedulePrompt prompt = new SchedulePrompt(now, maxEvents, split.hint());
         List<URI> imageUrls = inputImages.stream().map(InterpretationImage::url).toList();
         AiResponse response = aiGateway.generate(new AiRequest(prompt.text(), split.input(), imageUrls));
         InterpretedSchedules interpreted = parse(response.content());
         // 상한은 지시문으로도 걸지만 모델이 지킨다는 보장이 없다. 넘겨 온 것은 잘라 내고, 잘랐다는
         // 사실은 모델이 스스로 신고한 것과 같은 신호로 합친다.
         boolean truncated = interpreted.truncated() || interpreted.events().size() > maxEvents;
+        // 두 겹으로 거른다. isComplete는 조치에 맞는 칸이 아예 오지 않은 응답을, describesSchedule은
+        // 칸은 왔지만 쓸 값이 없는 초안을 걸러 낸다. 앞은 DB에 닿기 전이라 공짜다.
         List<InterpretedSchedule> events = interpreted.events().stream()
                 .limit(maxEvents)
+                .filter(InterpretedSchedule::isComplete)
                 .filter(event -> event.toDraft().describesSchedule(event.type()))
                 .toList();
         if (events.isEmpty()) {
@@ -140,17 +146,18 @@ public class ScheduleInterpretationService {
             // 반자동 모드는 생성만 자동으로 넘긴다.
             ProposalType type = event.type();
             // 변경·취소만 대상을 찾는다. 생성에는 가리킬 일정이 없다.
+            ScheduleReference reference = event.targetReference();
             ScheduleTargetResolution target = type == ProposalType.CREATE
                     ? ScheduleTargetResolution.notFound()
-                    : targets.resolve(userId, type, event.toDraft(), event.targetStartAt(), origin.value());
-            ProposalReview review = reviewOf(userId, origin, type, target, event.confidence());
+                    : targets.resolve(userId, type, reference, now.toOffsetDateTime(), origin.value());
+            ProposalReview review = reviewOf(userId, origin, type, reference, target, event.confidence());
             ScheduleProposal proposal = ScheduleProposal.pending(
                     userId,
                     groupId,
                     type,
-                    // AI가 스스로 하나로 좁힌 결과라 언제나 한 건이다. 대상이 여럿인 제안은 사용자가
-                    // 후보 중에서 여러 개를 골랐을 때만 생긴다.
-                    target.isResolved() ? List.of(target.scheduleId()) : List.<UUID>of(),
+                    // "내일 일정 전부 미뤄줘"처럼 한 마디가 여러 일정을 가리킬 수 있다. 그것은 애매한
+                    // 것이 아니라 정해진 것이라, 후보가 아니라 대상으로 들어온다.
+                    target.scheduleIds(),
                     target.candidates().stream()
                             .map(ScheduleTargetCandidate::scheduleId)
                             .toList(),
@@ -199,6 +206,7 @@ public class ScheduleInterpretationService {
             UUID userId,
             InterpretationSource origin,
             ProposalType type,
+            ScheduleReference reference,
             ScheduleTargetResolution target,
             double confidence) {
         if (type != ProposalType.CREATE && !target.isResolved()) {
@@ -207,7 +215,32 @@ public class ScheduleInterpretationService {
                             ? ProposalReviewReason.TARGET_AMBIGUOUS
                             : ProposalReviewReason.TARGET_NOT_FOUND);
         }
+        if (requiresHumanEyes(type, reference, target)) {
+            return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
+        }
         return reviewPolicy.review(userId, origin, type, confidence);
+    }
+
+    /**
+     * 대상을 정했는데도 사람에게 보여야 하는 경우. <b>가르는 기준은 되돌릴 수 있는지다.</b>
+     *
+     * <ul>
+     *   <li><b>여러 건을 지우는 취소는 언제나 묻는다.</b> 잘못 고른 변경은 달력에 이상한 시각으로 남아
+     *       사용자가 보고 고칠 수 있지만, 잘못 지운 일정은 사라졌다는 사실조차 보이지 않는다.
+     *   <li><b>검색어로 고른 다건 변경도 묻는다.</b> "내일 일정 전부"는 범위가 곧 답이라 오분류할 여지가
+     *       없지만, "내일 <i>회의</i> 전부"는 임베딩이 고른 결과다 — 무엇이 걸렸는지 사용자가 봐야 한다.
+     * </ul>
+     */
+    private static boolean requiresHumanEyes(
+            ProposalType type, ScheduleReference reference, ScheduleTargetResolution target) {
+        if (type == ProposalType.CREATE || reference == null) {
+            return false;
+        }
+        boolean many = target.scheduleIds().size() > 1;
+        if (type == ProposalType.CANCEL) {
+            return many || reference.scope() == ReferenceScope.ALL;
+        }
+        return many && reference.query() != null;
     }
 
     /**
@@ -249,9 +282,9 @@ public class ScheduleInterpretationService {
     private List<InterpretedSchedule> readEvents(JsonNode root) throws JsonProcessingException {
         JsonNode events = root.get("events");
         if (events == null || !events.isArray()) {
-            return root.hasNonNull("title")
-                    ? List.of(objectMapper.treeToValue(root, InterpretedSchedule.class))
-                    : List.of();
+            boolean looksLikeOneEvent =
+                    root.hasNonNull("schedule") || root.hasNonNull("reference") || root.hasNonNull("action");
+            return looksLikeOneEvent ? List.of(objectMapper.treeToValue(root, InterpretedSchedule.class)) : List.of();
         }
         List<InterpretedSchedule> parsed = new ArrayList<>();
         for (JsonNode event : events) {

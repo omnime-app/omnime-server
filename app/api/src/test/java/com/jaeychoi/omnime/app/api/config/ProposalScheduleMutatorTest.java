@@ -134,7 +134,8 @@ class ProposalScheduleMutatorTest {
     @Test
     void anUpdateWithNeitherTimeNorDateLeavesTheScheduleWhereItIs() {
         Schedule target = schedules.given(START_AT, END_AT);
-        ScheduleDraft draft = new ScheduleDraft("회의", null, null, null, false, "3층 회의실", null, null, null, null);
+        ScheduleDraft draft =
+                new ScheduleDraft("회의", null, null, null, null, null, null, "3층 회의실", null, null, null, null);
 
         mutator.update(proposal(draft), target.id());
 
@@ -144,7 +145,8 @@ class ProposalScheduleMutatorTest {
     }
 
     private static ScheduleProposal proposalMoving(OffsetDateTime startAt, LocalDate newDate) {
-        return proposal(new ScheduleDraft("회의", startAt, newDate, null, false, null, null, null, null, null));
+        return proposal(
+                new ScheduleDraft("회의", startAt, newDate, null, null, null, null, null, null, null, null, null));
     }
 
     private static ScheduleProposal proposal(ScheduleDraft draft) {
@@ -235,6 +237,12 @@ class ProposalScheduleMutatorTest {
         @Override
         public List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public java.util.List<com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView> findTargetCandidates(
+                UUID userId, com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery query) {
+            return java.util.List.of();
         }
 
         @Override

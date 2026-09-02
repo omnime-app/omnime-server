@@ -16,6 +16,8 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
@@ -71,6 +73,33 @@ final class InMemoryScheduleRepository implements ScheduleRepository {
     public List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to) {
         return sortedForUser(userId).stream()
                 .filter(schedule -> overlaps(schedule, from, to) || seriesReachesInto(schedule, from, to))
+                .toList();
+    }
+
+    /** 조건은 전부 선택이고 없으면 붙지 않는다. 남길 것은 앵커와의 거리가 정한다. */
+    @Override
+    public List<ScheduleTargetView> findTargetCandidates(UUID userId, ScheduleTargetQuery query) {
+        return sortedForUser(userId).stream()
+                .filter(schedule -> query.from() == null
+                        || schedule.startAt().isAfter(query.from())
+                        || seriesReachesInto(schedule, query.from(), query.from()))
+                .filter(schedule -> query.to() == null || schedule.startAt().isBefore(query.to()))
+                .filter(schedule -> query.location() == null
+                        || (schedule.location() != null
+                                && schedule.location()
+                                        .toLowerCase(java.util.Locale.ROOT)
+                                        .contains(query.location().toLowerCase(java.util.Locale.ROOT))))
+                .filter(schedule -> query.allDay() == null || schedule.allDay() == query.allDay())
+                .sorted(java.util.Comparator.comparingLong(schedule ->
+                        Math.abs(java.time.temporal.ChronoUnit.MINUTES.between(query.anchor(), schedule.startAt()))))
+                .limit(query.limit())
+                .map(schedule -> new ScheduleTargetView(
+                        schedule.id(),
+                        schedule.title(),
+                        schedule.description(),
+                        schedule.startAt(),
+                        null,
+                        schedule.recurrence() != com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence.NONE))
                 .toList();
     }
 

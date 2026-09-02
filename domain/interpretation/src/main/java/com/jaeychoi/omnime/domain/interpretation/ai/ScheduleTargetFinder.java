@@ -1,20 +1,27 @@
 package com.jaeychoi.omnime.domain.interpretation.ai;
 
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * 이 기간에 걸치는 사용자의 확정 일정을 모은다. 변경·취소가 가리킬 후보를 좁히는 자리다.
+ * 조건에 맞는 사용자의 확정 일정을 모은다. 변경·취소가 가리킬 후보를 좁히는 자리다.
  *
  * <p>확정 일정은 {@code domain:schedule}의 것이고 {@code domain:interpretation}은 그 모듈을 알지
  * 못한다. 엮는 일은 {@code app:api}가 한다 — {@link ScheduleTargetCandidate}로 좁혀 받는다.
  *
+ * <p><b>{@link ScheduleReference}를 통째로 넘긴다.</b> 조건을 낱개 인자로 풀면 하나 더할 때마다
+ * 시그니처가 바뀌고, 무엇보다 <b>목적지 값이 섞여 들어올 자리가 생긴다</b> — 이 포트가 받는 것이
+ * "바뀌기 전"만 담는 타입 하나여야 그 실수를 할 수 없다.
+ *
  * <p><b>점수는 여기서 매기지 않는다.</b> 이 포트는 후보를 꺼내 주기만 하고, 어느 것이 답인지는
- * {@link ResolveScheduleTarget}이 정한다. 기간으로 거르는 일은 인덱스가 하는 것이 싸고, 의미로 재는
+ * {@link ResolveScheduleTarget}이 정한다. 조건으로 거르는 일은 인덱스가 하는 것이 싸고, 의미로 재는
  * 일은 도메인이 해야 규칙이 한 곳에 모인다.
+ *
+ * <p>{@code limit}은 <b>돌려줄 후보 수의 상한</b>이다. 조건이 비어 있을 수 있어 후보가 수백 건이 될 수
+ * 있는데 그것이 전부 임베딩으로 가면 비용이 후보 수에 비례해 늘어난다. 무엇을 남길지는
+ * {@link ScheduleReference#anchor} — 그 명령이 가리킨 날에 가까운 순 — 이 정한다.
  */
 public interface ScheduleTargetFinder {
 
-    List<ScheduleTargetCandidate> findCandidates(UUID userId, OffsetDateTime from, OffsetDateTime to);
+    List<ScheduleTargetCandidate> findCandidates(UUID userId, ScheduleReference reference, int limit);
 }

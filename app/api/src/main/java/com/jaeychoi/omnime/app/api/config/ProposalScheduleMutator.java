@@ -39,11 +39,12 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      * 필드는 저절로 보존된다 — 초안의 {@code null}이 "모른다"이고 변경에서는 "안 바뀐다"인데, 둘이 같은
      * 결론이라 옮기는 일이 그대로 성립한다.
      *
-     * <p>제목과 설명은 넘기지 않는다. 지시문이 변경·취소의 {@code title}을 "기존 일정을 가리키는 이름"으로
-     * 쓰게 하므로, 그것을 새 제목으로 적으면 "주간 팀 회의"가 모델이 줄여 부른 "회의"로 덮인다.
+     * <p>제목과 설명은 넘기지 않는다. 변경·취소의 {@code title}은 "기존 일정을 가리키던 이름"이라,
+     * 그것을 새 제목으로 적으면 "주간 팀 회의"가 모델이 줄여 부른 "회의"로 덮인다.
      *
-     * <p><b>날짜만 말한 변경은 대상의 시각을 지킨다.</b> "9월 13일로 옮겨"에 시각이 없는 것은 시각이
-     * 바뀌지 않는다는 뜻이지 모른다는 뜻이 아니다 — 그 시각을 아는 것은 여기서 읽는 대상 일정이다.
+     * <p><b>날짜만 말한 변경은 대상의 시각을 지키고, 시각만 말한 변경은 대상의 날짜를 지킨다.</b>
+     * 말하지 않은 쪽이 "모른다"가 아니라 "안 바뀐다"이기 때문이고, 그 값을 아는 것은 여기서 읽는 대상
+     * 일정이다.
      */
     @Override
     public UUID update(ScheduleProposal proposal, UUID targetId) {
@@ -54,7 +55,7 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             OffsetDateTime endAt = draft.endAt() != null ? draft.endAt() : keepingLength(current, startAt);
 
             ScheduleUpdate update =
-                    new ScheduleUpdate(null, null, startAt, endAt, null, null, draft.location(), null, null);
+                    new ScheduleUpdate(null, null, startAt, endAt, draft.allDay(), null, draft.location(), null, null);
             return updateSchedule.update(proposal.userId(), targetId, update).id();
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
@@ -91,10 +92,32 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
         if (draft.startAt() != null) {
             return draft.startAt();
         }
-        if (draft.newDate() == null || current.startAt() == null) {
+        if (current.startAt() == null) {
             return null;
         }
-        return current.startAt().with(draft.newDate());
+        OffsetDateTime moved = movedDate(current.startAt(), draft);
+        if (draft.timeOfDay() != null) {
+            moved = (moved == null ? current.startAt() : moved).with(draft.timeOfDay());
+        }
+        return moved;
+    }
+
+    /**
+     * 날짜만 옮기는 두 칸. <b>절대 날짜가 상대 이동을 이긴다</b> — 지시문이 둘을 함께 내지 않게 하지만
+     * 모델이 지킨다는 보장은 없고, 그때는 더 구체적인 쪽이 맞다.
+     *
+     * <p>{@code dateShiftDays}가 {@code date}와 다른 점은 <b>기준이 대상 자신</b>이라는 것이다.
+     * "내일 일정 전부 열흘 뒤로"에서 {@code date}는 전부를 같은 날짜로 몰아 버리지만, 상대 이동은
+     * 대상마다 제 날짜에 더해 서로의 간격을 지킨다.
+     */
+    private static OffsetDateTime movedDate(OffsetDateTime currentStartAt, ScheduleDraft draft) {
+        if (draft.date() != null) {
+            return currentStartAt.with(draft.date());
+        }
+        if (draft.dateShiftDays() != null) {
+            return currentStartAt.plusDays(draft.dateShiftDays());
+        }
+        return null;
     }
 
     /**

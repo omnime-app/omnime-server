@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -93,20 +94,40 @@ class ScheduleProposalEntity {
     private OffsetDateTime proposedStartAt;
 
     /**
-     * 날짜만 말한 변경이 옮겨 갈 날짜. 시각은 대상 일정의 것을 그대로 쓰므로 여기에는 날짜만 있고,
-     * 컬럼도 {@code TIMESTAMPTZ}가 아니라 {@code DATE}다.
-     *
-     * <p>이 값이 저장돼야 수락 시점에 무엇을 하려던 제안인지 알 수 있다. 이 칸이 생기기 전에 쌓인
-     * 행에는 없어서 nullable이다.
+     * 날짜만 말한 변경이 옮겨 갈 <b>절대</b> 날짜. 시각은 대상 일정의 것을 그대로 쓰므로 여기에는
+     * 날짜만 있고, 컬럼도 {@code TIMESTAMPTZ}가 아니라 {@code DATE}다.
      */
-    @Column(name = "proposed_new_date")
-    private LocalDate proposedNewDate;
+    @Column(name = "proposed_date")
+    private LocalDate proposedDate;
+
+    /**
+     * <b>상대로</b> 말한 이동 일수. 음수는 앞당김이다.
+     *
+     * <p>절대 날짜와 따로 두는 이유는 기준이 다르기 때문이다 — 절대 날짜는 대상 전부를 같은 날로
+     * 몰지만, 이 값은 대상마다 제 날짜에 더해 서로의 간격을 지킨다. "내일 일정 전부 열흘 뒤로"에서
+     * 그 차이가 그대로 드러난다.
+     */
+    @Column(name = "proposed_date_shift_days")
+    private Integer proposedDateShiftDays;
+
+    /**
+     * 시각만 말한 변경의 새 시각. 날짜는 대상 일정의 것을 지킨다.
+     *
+     * <p>이 칸이 없으면 "발표 준비 3시로 옮겨줘"가 통째로 버려진다 — 대상의 날짜를 모르니 모델이
+     * {@code startAt}을 만들 수 없기 때문이다.
+     */
+    @Column(name = "proposed_time_of_day")
+    private LocalTime proposedTimeOfDay;
 
     @Column(name = "proposed_end_at")
     private OffsetDateTime proposedEndAt;
 
-    @Column(name = "proposed_all_day", nullable = false)
-    private boolean proposedAllDay;
+    /**
+     * 생성이면 종일 여부, 변경이면 종일로/에서 전환하라는 지시다. <b>{@code null}은 "안 바뀐다"</b>는
+     * 뜻이라 nullable이어야 한다 — {@code false}는 "종일이 아닌 것으로 바꿔라"라는 다른 말이다.
+     */
+    @Column(name = "proposed_all_day")
+    private Boolean proposedAllDay;
 
     @Column(name = "proposed_location")
     private String proposedLocation;
@@ -143,7 +164,9 @@ class ScheduleProposalEntity {
         this.proposedTitle = draft.title();
         this.proposedDescription = draft.description();
         this.proposedStartAt = draft.startAt();
-        this.proposedNewDate = draft.newDate();
+        this.proposedDate = draft.date();
+        this.proposedDateShiftDays = draft.dateShiftDays();
+        this.proposedTimeOfDay = draft.timeOfDay();
         this.proposedEndAt = draft.endAt();
         this.proposedAllDay = draft.allDay();
         this.proposedLocation = draft.location();
@@ -189,7 +212,9 @@ class ScheduleProposalEntity {
                 new ScheduleDraft(
                         proposedTitle,
                         proposedStartAt,
-                        proposedNewDate,
+                        proposedDate,
+                        proposedDateShiftDays,
+                        proposedTimeOfDay,
                         proposedEndAt,
                         proposedAllDay,
                         proposedLocation,

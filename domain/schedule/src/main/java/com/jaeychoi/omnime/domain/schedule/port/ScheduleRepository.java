@@ -10,6 +10,8 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 public interface ScheduleRepository {
@@ -108,6 +110,22 @@ public interface ScheduleRepository {
      */
     CursorPage<Schedule> searchAfterCursor(
             UUID userId, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit);
+
+    /**
+     * AI가 가리킨 기존 일정의 후보. 조건은 전부 선택이고 없으면 붙지 않는다
+     * ({@link ScheduleTargetQuery}).
+     *
+     * <p>돌려주는 것은 <b>{@code query.anchor()}에 가까운 순으로 최대 {@code limit}건</b>이다.
+     * 정렬 기준이 시작 시각이 아니라 앵커와의 거리인 이유는, 조건이 느슨할 때 남길 것을 고르는 일이기
+     * 때문이다 — 명령이 가리킨 날에서 먼 일정은 그 명령이 말한 것이 아닐 가능성이 높다.
+     *
+     * <p><b>반복 계열은 거리를 재지 않고 먼저 남긴다.</b> {@code startAt}이 첫 회차라 오래된 계열일수록
+     * 멀어지는데, 계열이 살아 있다면 앵커 날짜에도 회차가 있다.
+     *
+     * <p>기간 조건은 <b>겹침</b>으로 본다. {@code startAt}만 보면 "9/5~9/6 워크샵"이 9/6로 좁힌 범위에서
+     * 빠진다.
+     */
+    List<ScheduleTargetView> findTargetCandidates(UUID userId, ScheduleTargetQuery query);
 
     /** 소유권 확인은 호출자 책임이다. 존재를 이미 확인한 id만 넘긴다. */
     void deleteById(UUID id);
