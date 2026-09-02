@@ -44,6 +44,11 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     }
 
     @Override
+    public long countByUserSince(UUID userId, Instant since) {
+        return jobs.countByUserIdAndCreatedAtGreaterThanEqual(userId, since.atOffset(ZoneOffset.UTC));
+    }
+
+    @Override
     public Optional<InterpretationJob> findById(UUID id) {
         return jobs.findById(id).map(InterpretationJobEntity::toDomain);
     }

@@ -97,7 +97,7 @@ class IntegrationControllerTest {
             new StartIntegrationAuthorization(
                     providers, requests, () -> "state-1", oauth, Duration.ofMinutes(10), CLOCK),
             new CompleteIntegrationAuthorization(
-                    providers, requests, oauth, (providerKey, idToken) -> identity, connections, CLOCK),
+                    providers, requests, oauth, (providerKey, idToken) -> identity, connections, 2, CLOCK),
             new ListIntegrationConnections(connections, CLOCK),
             refreshIntegrationConnection,
             new DisconnectIntegration(connections, oauth),

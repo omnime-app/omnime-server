@@ -214,8 +214,13 @@ public class DomainConfig {
 
     @Bean
     EnqueueInterpretation enqueueInterpretation(
-            InterpretationJobRepository jobs, InterpretationJobQueue queue, AfterCommit afterCommit) {
-        return new EnqueueInterpretation(jobs, queue, afterCommit, Clock.systemUTC());
+            InterpretationJobRepository jobs,
+            InterpretationJobQueue queue,
+            AfterCommit afterCommit,
+            UserTimezoneResolver interpretationTimezones,
+            @Value("${plan.free.monthly-interpretations}") int monthlyInterpretations) {
+        return new EnqueueInterpretation(
+                jobs, queue, afterCommit, monthlyInterpretations, interpretationTimezones, Clock.systemUTC());
     }
 
     @Bean
@@ -713,9 +718,10 @@ public class DomainConfig {
             AuthorizationRequestStore authorizationRequests,
             IntegrationOAuthGateway oauth,
             IntegrationAccountLookup accounts,
-            IntegrationConnectionRepository connections) {
+            IntegrationConnectionRepository connections,
+            @Value("${plan.free.max-integrations}") int maxIntegrations) {
         return new CompleteIntegrationAuthorization(
-                providers, authorizationRequests, oauth, accounts, connections, Clock.systemUTC());
+                providers, authorizationRequests, oauth, accounts, connections, maxIntegrations, Clock.systemUTC());
     }
 
     @Bean

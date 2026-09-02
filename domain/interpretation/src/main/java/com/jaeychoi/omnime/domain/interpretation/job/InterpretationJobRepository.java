@@ -18,6 +18,14 @@ public interface InterpretationJobRepository {
      */
     Optional<InterpretationJob> saveIfAbsent(InterpretationJob job);
 
+    /**
+     * 이 사용자가 {@code since} 이후 만든 잡 수. 무료 상한을 세는 자리다.
+     *
+     * <p><b>상태를 가리지 않는다.</b> 실패한 해석도 모델을 부른 뒤에 실패하므로 비용은 이미 나갔고,
+     * 성공한 것만 세면 실패를 반복해 상한을 우회할 수 있다.
+     */
+    long countByUserSince(UUID userId, Instant since);
+
     Optional<InterpretationJob> findById(UUID id);
 
     /** 소유자까지 함께 확인한다. 다른 사용자의 잡이면 빈 값이다. */

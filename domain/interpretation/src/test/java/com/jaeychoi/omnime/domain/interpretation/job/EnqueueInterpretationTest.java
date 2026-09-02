@@ -1,10 +1,12 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
@@ -13,6 +15,8 @@ import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredException;
+import com.jaeychoi.omnime.support.common.PlanLimit;
+import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 /** 요청 안에서 하는 일은 잡을 남기고 싣는 것까지다. 그 둘의 순서와 멱등성을 고정한다. */
 class EnqueueInterpretationTest {
@@ -22,8 +26,8 @@ class EnqueueInterpretationTest {
 
     private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
-    private final EnqueueInterpretation enqueue =
-            new EnqueueInterpretation(jobs, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final EnqueueInterpretation enqueue = new EnqueueInterpretation(
+            jobs, queue, Runnable::run, 1000, userId -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void leavesADirectInputPendingAndOnTheQueue() {
@@ -74,5 +78,53 @@ class EnqueueInterpretationTest {
         assertThat(enqueue.enqueueReceivedMessage(USER_ID, "slack", "내일 3시에 회의", messageId))
                 .isEmpty();
         assertThat(queue.enqueued()).hasSize(1);
+    }
+
+    /**
+     * <b>세는 것은 잡이지 성공한 해석이 아니다.</b> 실패한 해석도 모델을 부른 뒤에 실패하므로 비용은
+     * 이미 나갔고, 성공만 세면 실패를 반복해 상한을 우회할 수 있다.
+     */
+    @Test
+    void stopsAcceptingOnceTheMonthlyQuotaIsUsedUp() {
+        UUID userId = UUID.randomUUID();
+        EnqueueInterpretation limited = new EnqueueInterpretation(
+                jobs, queue, Runnable::run, 2, id -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
+
+        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "첫 번째", List.of());
+        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "두 번째", List.of());
+
+        assertThatThrownBy(
+                        () -> limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "세 번째", List.of()))
+                .isInstanceOf(PlanLimitExceededException.class)
+                .extracting(failure -> ((PlanLimitExceededException) failure).limit())
+                .isEqualTo(PlanLimit.MONTHLY_INTERPRETATION_LIMIT);
+    }
+
+    /** 상한은 사람마다 따로다. 남이 다 썼다고 내 것이 막히면 안 된다. */
+    @Test
+    void countsEachUserSeparately() {
+        EnqueueInterpretation limited = new EnqueueInterpretation(
+                jobs, queue, Runnable::run, 1, id -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
+        limited.enqueueUserSubmitted(UUID.randomUUID(), InterpretationEntryPoint.DIRECT, "남의 것", List.of());
+
+        assertThatCode(() -> limited.enqueueUserSubmitted(
+                        UUID.randomUUID(), InterpretationEntryPoint.DIRECT, "내 것", List.of()))
+                .doesNotThrowAnyException();
+    }
+
+    /**
+     * <b>연동에서 흘러들어온 것도 센다.</b> 무엇을 세느냐가 아니라 모델을 몇 번 부르느냐가 비용이다 —
+     * 그래서 단톡방을 물린 사용자는 앱을 열지 않아도 한도가 찬다.
+     */
+    @Test
+    void countsWhatFlowedInFromMessengersToo() {
+        UUID userId = UUID.randomUUID();
+        EnqueueInterpretation limited = new EnqueueInterpretation(
+                jobs, queue, Runnable::run, 1, id -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
+        limited.enqueueReceivedMessage(userId, "slack", "내일 3시 회의요", UUID.randomUUID());
+
+        assertThatThrownBy(
+                        () -> limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "직접 입력", List.of()))
+                .isInstanceOf(PlanLimitExceededException.class);
     }
 }
