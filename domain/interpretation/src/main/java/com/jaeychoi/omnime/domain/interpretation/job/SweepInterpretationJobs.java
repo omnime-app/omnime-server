@@ -16,9 +16,17 @@ import lombok.RequiredArgsConstructor;
  *   <li>{@code PENDING}인 채로 오래 남아 있다 → 큐에서 유실됐다. 다시 싣는다
  *   <li>{@code RUNNING}인 채로 오래 남아 있다 → 그 잡을 들고 있던 워커가 죽었다. {@code PENDING}으로
  *       되돌린다
- *   <li>시도 한도를 넘겼다 → {@code FAILED}로 고정한다. 되살리기와 고정을 한 곳에 두지 않으면 죽은
- *       워커가 남긴 잡이 영원히 오간다
+ *   <li>시도 한도를 넘겼거나 <b>허용한 시간을 넘겼다</b> → {@code FAILED}로 고정한다. 되살리기와
+ *       고정을 한 곳에 두지 않으면 죽은 워커가 남긴 잡이 영원히 오간다
  * </ul>
+ *
+ * <p><b>고정한 잡은 반드시 알린다.</b> 이 경로로 죽은 잡은 사건이 나가지 않아서, 화면이 "분석 중"에
+ * 멈춘 채 사용자가 직접 새로고침하기 전까지 끝났다는 사실조차 닿지 않았다. 실패를 적어 두고 말하지
+ * 않는 것은 실패를 감추는 것과 같다.
+ *
+ * <p><b>시간 예산은 시도 횟수와 별개다.</b> 사용자가 기다리는 것은 시도가 아니라 시간이다 —
+ * 5분 타임아웃을 세 번 재시도하면 사용자는 15분을 아무 소식 없이 기다린다. {@code jobDeadline}은
+ * 잡이 만들어진 순간부터 재는 총 예산이고, 그 안에서는 몇 번을 다시 시도하든 자유다.
  *
  * <p><b>부팅 복구를 따로 만들지 않는다.</b> 이 서버는 간헐적으로 뜨고, 뜬 직후의 상태는 "오래 그대로
  * 남아 있는 잡이 많은 상태"와 정확히 같다 — 스윕이 곧 부팅 복구다.
@@ -28,8 +36,10 @@ public class SweepInterpretationJobs {
 
     private final InterpretationJobRepository jobs;
     private final InterpretationJobQueue queue;
+    private final InterpretationEventPublisher events;
     private final Duration pendingTimeout;
     private final Duration runningTimeout;
+    private final Duration jobDeadline;
     private final int maxAttempts;
     private final int batchSize;
     private final Clock clock;
@@ -38,8 +48,11 @@ public class SweepInterpretationJobs {
     public int sweep() {
         Instant now = clock.instant();
 
-        // 한도를 넘긴 잡을 먼저 고정한다. 뒤로 미루면 이번 회차에 다시 큐로 나간다.
-        jobs.failExhausted(maxAttempts, now);
+        // 더 돌릴 수 없는 잡을 먼저 고정한다. 뒤로 미루면 이번 회차에 다시 큐로 나간다.
+        // 예산을 넘긴 잡은 남은 시도 횟수가 있어도 여기서 끝낸다 — 몇 번을 더 할 수 있는지는 서버
+        // 사정이고, 사용자가 겪는 것은 지나간 시간뿐이다.
+        jobs.failExhausted(maxAttempts, now, batchSize).forEach(this::announce);
+        jobs.failExpired(now.minus(jobDeadline), now, batchSize).forEach(this::announce);
 
         List<UUID> abandoned = jobs.findStaleRunning(now.minus(runningTimeout), batchSize);
         abandoned.forEach(id -> jobs.release(id, "worker did not finish within " + runningTimeout));
@@ -50,5 +63,14 @@ public class SweepInterpretationJobs {
             requeued++;
         }
         return requeued;
+    }
+
+    /**
+     * 끝났다는 사실만 알린다. 결과 id를 싣지 않는 이유는 실패한 잡에 가리킬 해석이 없기 때문이고,
+     * 화면은 이 신호를 받아 목록을 다시 읽으면서 바뀐 상태를 함께 가져간다.
+     */
+    private void announce(InterpretationJob job) {
+        events.publish(new InterpretationEvent(
+                InterpretationEventType.INTERPRETATION_COMPLETED, job.userId(), job.id(), null));
     }
 }

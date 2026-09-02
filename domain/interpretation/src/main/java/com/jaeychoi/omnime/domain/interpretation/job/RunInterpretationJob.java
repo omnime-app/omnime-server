@@ -63,17 +63,26 @@ public class RunInterpretationJob {
             // 안내는 그 값으로 갈린다 — "일정 얘기가 아니었어요"와 "언제인지 알려주세요"는 다른 말이다.
             jobs.finishNoSchedule(jobId, noSchedule.reason(), clock.instant());
             publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, null);
-        } catch (RuntimeException failure) {
+        } catch (VirtualMachineError fatal) {
+            // 힙이나 스택이 무너진 상태에서 잡을 정리하려 드는 것은 의미가 없다. 워커 루프가 이 하나만
+            // 예외로 두고 멈추므로 여기서도 그대로 올린다.
+            throw fatal;
+        } catch (Throwable failure) {
             // 워커 한 대가 잡 하나 때문에 멈추면 뒤에 쌓인 모든 사용자의 해석이 함께 멈춘다. 실패는
             // 잡에 적어 두고 재시도로 처리한다 — 원인은 last_error가 보존한다.
+            //
+            // **RuntimeException만 잡으면 Error가 이 자리를 그냥 지나간다.** 그러면 잡은 RUNNING인 채
+            // 남고 사유도 비어, 스윕이 되찾을 때까지 사용자는 아무 소식도 받지 못한다. 실제로
+            // 그렇게 15분을 기다린 잡이 있었다 — 실행 중인 JVM 아래에서 클래스가 바뀌어
+            // 링크 오류가 났고, 그것은 Exception이 아니다.
             retryOrFail(job, failure);
         }
     }
 
-    private void retryOrFail(InterpretationJob job, RuntimeException failure) {
+    private void retryOrFail(InterpretationJob job, Throwable failure) {
         String reason = failure.getClass().getSimpleName() + ": " + failure.getMessage();
         if (job.attempts() >= maxAttempts) {
-            jobs.finishFailed(job.id(), reason, clock.instant());
+            jobs.finishFailed(job.id(), InterpretationFailureReason.PROVIDER_FAILED, reason, clock.instant());
             publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, null);
             return;
         }

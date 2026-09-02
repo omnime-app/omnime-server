@@ -77,6 +77,15 @@ omnime:
     poll-timeout: ${WORKER_POLL_TIMEOUT:5s}
     sweep-interval: ${WORKER_SWEEP_INTERVAL:60s}
     pending-timeout: ${WORKER_PENDING_TIMEOUT:30s}
-    running-timeout: ${WORKER_RUNNING_TIMEOUT:5m}
+    # 워커가 죽은 것으로 보고 잡을 되찾는 시각. **관측된 정상 처리 시간이 1.2~7.7초**라 60초면
+    # 스무 배 여유이고, 그만큼 죽은 워커를 빨리 되찾는다. 예전 값(5분)은 아래 job-deadline 안에서
+    # 재시도가 한 번도 돌지 못하게 만들었다.
+    running-timeout: ${WORKER_RUNNING_TIMEOUT:60s}
+    # **한 건에 허용하는 총 시간.** 잡이 만들어진 순간부터 재고, 넘으면 남은 시도 횟수와 무관하게
+    # 실패로 고정한다.
+    #
+    # 시도 횟수만으로 재면 사용자가 겪는 시간이 곱셈이 된다 — 5분 타임아웃 × 3회 = 15분을 아무
+    # 소식 없이 기다린 잡이 실제로 있었다. 사용자가 기다리는 것은 시도가 아니라 시간이다.
+    job-deadline: ${WORKER_JOB_DEADLINE:5m}
     max-attempts: ${WORKER_MAX_ATTEMPTS:3}
     batch-size: ${WORKER_BATCH_SIZE:200}

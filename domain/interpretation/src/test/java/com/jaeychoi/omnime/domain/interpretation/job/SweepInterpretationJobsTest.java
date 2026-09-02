@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,10 +22,14 @@ class SweepInterpretationJobsTest {
     private static final UUID USER_ID = UUID.randomUUID();
     private static final Duration PENDING_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration RUNNING_TIMEOUT = Duration.ofMinutes(5);
+    /** 한 건에 허용하는 총 시간. 타임아웃보다 넉넉해야 그 안에서 재시도가 실제로 돈다. */
+    private static final Duration JOB_DEADLINE = Duration.ofMinutes(30);
+
     private static final int MAX_ATTEMPTS = 3;
 
     private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
+    private final List<InterpretationEvent> published = new ArrayList<>();
 
     /** 큐가 통째로 사라져도 PENDING인 잡은 남아 있다. 스윕이 그것을 다시 싣는다. */
     @Test
@@ -80,8 +85,82 @@ class SweepInterpretationJobsTest {
         return InterpretationJob.direct(USER_ID, "내일 3시에 회의", List.of(), createdAt);
     }
 
+    /**
+     * <b>사용자가 기다리는 것은 시도가 아니라 시간이다.</b> 5분 타임아웃을 세 번 재시도하면 15분을
+     * 아무 소식 없이 기다리게 된다 — 실제로 그렇게 끝난 잡이 있었다.
+     */
+    @Test
+    void failsAJobThatBlewItsTimeBudgetEvenWithAttemptsLeft() {
+        InterpretationJob slow = jobs.save(job(NOW.minus(JOB_DEADLINE).minusSeconds(1)));
+        jobs.claim(slow.id(), NOW.minusSeconds(5));
+
+        sweep().sweep();
+
+        InterpretationJob failed = jobs.findById(slow.id()).orElseThrow();
+        assertThat(failed.status()).isEqualTo(InterpretationJobStatus.FAILED);
+        assertThat(failed.failureReason())
+                .as("다시 보내는 것 말고 할 일이 없다는 뜻이다")
+                .isEqualTo(InterpretationFailureReason.TIMED_OUT);
+        assertThat(failed.attempts()).as("시도가 남아 있어도 시간이 끝나면 끝이다").isLessThan(MAX_ATTEMPTS);
+    }
+
+    /** 예산 안에 있는 잡은 건드리지 않는다. 시간이 남았는데 끝내면 멀쩡한 해석을 버리는 것이다. */
+    @Test
+    void leavesAJobThatIsStillInsideItsBudget() {
+        InterpretationJob young = jobs.save(job(NOW.minusSeconds(90)));
+        jobs.claim(young.id(), NOW.minusSeconds(90));
+
+        sweep().sweep();
+
+        assertThat(jobs.findById(young.id()).orElseThrow().status()).isEqualTo(InterpretationJobStatus.RUNNING);
+        assertThat(published).isEmpty();
+    }
+
+    /**
+     * <b>실패를 적어 두고 말하지 않는 것은 감추는 것과 같다.</b> 이 경로로 죽은 잡은 사건이 나가지
+     * 않아서, 화면이 "분석 중"에 멈춘 채 사용자가 직접 새로고침하기 전까지 끝났다는 사실조차 닿지
+     * 않았다.
+     */
+    @Test
+    void tellsTheUserAboutEveryJobItPinsToFailed() {
+        InterpretationJob exhausted = jobs.save(job(NOW.minusSeconds(600)));
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+            jobs.claim(exhausted.id(), NOW.minusSeconds(600));
+            jobs.release(exhausted.id(), "boom");
+        }
+        InterpretationJob expired = jobs.save(job(NOW.minus(JOB_DEADLINE).minusSeconds(1)));
+
+        sweep().sweep();
+
+        assertThat(published)
+                .extracting(InterpretationEvent::type)
+                .containsOnly(InterpretationEventType.INTERPRETATION_COMPLETED);
+        assertThat(published)
+                .extracting(InterpretationEvent::jobId)
+                .containsExactlyInAnyOrder(exhausted.id(), expired.id());
+    }
+
+    /** 되살리기와 다시 싣기는 끝난 것이 아니다. 알릴 것도 없다. */
+    @Test
+    void saysNothingWhenItOnlyRevivesAJob() {
+        InterpretationJob abandoned = jobs.save(job(NOW.minusSeconds(600)));
+        jobs.claim(abandoned.id(), NOW.minusSeconds(600));
+
+        sweep().sweep();
+
+        assertThat(published).isEmpty();
+    }
+
     private SweepInterpretationJobs sweep() {
         return new SweepInterpretationJobs(
-                jobs, queue, PENDING_TIMEOUT, RUNNING_TIMEOUT, MAX_ATTEMPTS, 100, Clock.fixed(NOW, ZoneOffset.UTC));
+                jobs,
+                queue,
+                published::add,
+                PENDING_TIMEOUT,
+                RUNNING_TIMEOUT,
+                JOB_DEADLINE,
+                MAX_ATTEMPTS,
+                100,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 }

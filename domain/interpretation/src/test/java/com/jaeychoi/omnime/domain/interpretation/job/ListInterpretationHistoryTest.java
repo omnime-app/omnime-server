@@ -46,7 +46,7 @@ class ListInterpretationHistoryTest {
     void 직접_넣은_요청은_실패해도_기록에_남는다() {
         UUID jobId = enqueueDirect("사진", NOW).id();
         jobs.claim(jobId, NOW);
-        jobs.finishFailed(jobId, "AiGatewayException: 502", NOW);
+        jobs.finishFailed(jobId, InterpretationFailureReason.PROVIDER_FAILED, "AiGatewayException: 502", NOW);
 
         assertThat(history.list(USER_ID, null).content()).hasSize(1);
     }

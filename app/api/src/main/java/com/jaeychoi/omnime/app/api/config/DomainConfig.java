@@ -244,12 +244,22 @@ public class DomainConfig {
     SweepInterpretationJobs sweepInterpretationJobs(
             InterpretationJobRepository jobs,
             InterpretationJobQueue queue,
+            InterpretationEventPublisher events,
             @Value("${omnime.worker.pending-timeout}") Duration pendingTimeout,
             @Value("${omnime.worker.running-timeout}") Duration runningTimeout,
+            @Value("${omnime.worker.job-deadline}") Duration jobDeadline,
             @Value("${omnime.worker.max-attempts}") int maxAttempts,
             @Value("${omnime.worker.batch-size}") int batchSize) {
         return new SweepInterpretationJobs(
-                jobs, queue, pendingTimeout, runningTimeout, maxAttempts, batchSize, Clock.systemUTC());
+                jobs,
+                queue,
+                events,
+                pendingTimeout,
+                runningTimeout,
+                jobDeadline,
+                maxAttempts,
+                batchSize,
+                Clock.systemUTC());
     }
 
     @Bean

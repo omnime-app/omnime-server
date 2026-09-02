@@ -39,7 +39,11 @@ public interface InterpretationJobRepository {
     /** 빈손으로 끝난 이유를 함께 적는다. 사용자 안내가 그 값을 근거로 갈린다. */
     void finishNoSchedule(UUID id, InterpretationFailureReason reason, Instant finishedAt);
 
-    void finishFailed(UUID id, String lastError, Instant finishedAt);
+    /**
+     * <b>사유를 함께 적는다.</b> {@code lastError}는 원인을 되짚기 위한 개발자용 원문이고,
+     * {@code reason}은 화면이 안내를 가르는 값이다 — 둘은 읽는 사람이 다르다.
+     */
+    void finishFailed(UUID id, InterpretationFailureReason reason, String lastError, Instant finishedAt);
 
     /**
      * 기록 한 페이지. 출처가 {@code directSources} 중 하나이거나 상태가 {@code statusForOthers}인 잡을
@@ -85,6 +89,25 @@ public interface InterpretationJobRepository {
     /** 워커가 죽은 것으로 보이는 {@code RUNNING} 잡. */
     List<UUID> findStaleRunning(Instant startedBefore, int limit);
 
-    /** 재시도 한도를 넘긴 잡을 {@code FAILED}로 고정한다. 고정된 잡 수를 돌려준다. */
-    int failExhausted(int maxAttempts, Instant finishedAt);
+    /**
+     * 재시도 한도를 넘긴 잡을 {@code FAILED}로 고정하고 <b>고정된 잡을 돌려준다.</b>
+     *
+     * <p>개수가 아니라 잡을 돌려주는 이유는 <b>알려야 하기 때문이다.</b> 이 경로로 죽은 잡은 사건이
+     * 나가지 않아서, 화면이 "분석 중"에 멈춘 채 사용자가 직접 새로고침하기 전까지 끝났다는 사실조차
+     * 닿지 않았다.
+     */
+    List<InterpretationJob> failExhausted(int maxAttempts, Instant finishedAt, int limit);
+
+    /**
+     * 만들어진 지 오래됐는데 아직 끝나지 않은 잡을 {@code FAILED}로 고정하고 돌려준다.
+     * <b>한 건에 허용한 시간을 넘긴 것들이다.</b>
+     *
+     * <p>시도 횟수와 별개로 보는 이유는 사용자가 기다리는 것이 시도가 아니라 <b>시간</b>이기
+     * 때문이다 — 5분 타임아웃을 세 번 재시도하면 사용자는 15분을 아무 소식 없이 기다린다.
+     * 남은 시도가 있어도 여기서 끝낸다.
+     *
+     * <p>{@code PENDING}과 {@code RUNNING}을 함께 본다. 큐에 실리지도 못한 채 예산을 태운 잡도
+     * 사용자에게는 똑같이 "안 끝난 것"이다.
+     */
+    List<InterpretationJob> failExpired(Instant createdBefore, Instant finishedAt, int limit);
 }
