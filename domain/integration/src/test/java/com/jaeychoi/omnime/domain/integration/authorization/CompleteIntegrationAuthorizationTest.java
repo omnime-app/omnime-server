@@ -6,6 +6,7 @@ import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.identity
 import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.tokens;
 import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.tokensInstalledInto;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
@@ -23,6 +24,8 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenExchangeFailedException;
+import com.jaeychoi.omnime.support.common.PlanLimit;
+import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 class CompleteIntegrationAuthorizationTest {
 
@@ -47,7 +50,7 @@ class CompleteIntegrationAuthorizationTest {
     };
 
     private final CompleteIntegrationAuthorization complete = new CompleteIntegrationAuthorization(
-            providers, requests, oauth, accounts, connections, Clock.fixed(NOW, ZoneOffset.UTC));
+            providers, requests, oauth, accounts, connections, 2, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void startedFlow() {
@@ -227,5 +230,42 @@ class CompleteIntegrationAuthorizationTest {
         assertThatThrownBy(() -> complete.complete(WEBEX, "code-1", "state-1"))
                 .isInstanceOf(IntegrationTokenExchangeFailedException.class);
         assertThat(connections.saved).isEmpty();
+    }
+
+    /**
+     * <b>다시 연결하는 것은 세지 않는다.</b> 같은 계정을 다시 붙이면 이미 있던 행을 갈아 끼우는
+     * 것이라 개수가 늘지 않는다 — 상한에 걸려 재연결을 못 하면 토큰이 죽은 연동에서 빠져나올 길이
+     * 없어진다.
+     */
+    @Test
+    void doesNotCountReconnectingTheSameAccount() {
+        CompleteIntegrationAuthorization limited = new CompleteIntegrationAuthorization(
+                providers, requests, oauth, accounts, connections, 1, Clock.fixed(NOW, ZoneOffset.UTC));
+        limited.complete(WEBEX, "code-1", "state-1");
+
+        requests.save(new AuthorizationRequest("state-2", USER_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
+
+        assertThatCode(() -> limited.complete(WEBEX, "code-2", "state-2")).doesNotThrowAnyException();
+        assertThat(connections.saved).hasSize(1);
+    }
+
+    /**
+     * <b>기다린다고 풀리지 않는 상한이다.</b> 지금 붙어 있는 개수가 조건이라, 사용자가 할 일은 하나를
+     * 빼거나 구독하는 것뿐이다.
+     */
+    @Test
+    void refusesOneMoreConnectionOverTheLimit() {
+        CompleteIntegrationAuthorization limited = new CompleteIntegrationAuthorization(
+                providers, requests, oauth, accounts, connections, 1, Clock.fixed(NOW, ZoneOffset.UTC));
+        limited.complete(WEBEX, "code-1", "state-1");
+
+        requests.save(new AuthorizationRequest("state-d1", USER_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));
+        account = new IntegrationIdentity("382178095823716364", null, "최재용");
+        oauth.exchanged = tokensInstalledInto("access-2", "guild-1", "소마고치");
+
+        assertThatThrownBy(() -> limited.complete(DISCORD, "code-2", "state-d1"))
+                .isInstanceOf(PlanLimitExceededException.class)
+                .extracting(failure -> ((PlanLimitExceededException) failure).limit())
+                .isEqualTo(PlanLimit.INTEGRATION_LIMIT);
     }
 }

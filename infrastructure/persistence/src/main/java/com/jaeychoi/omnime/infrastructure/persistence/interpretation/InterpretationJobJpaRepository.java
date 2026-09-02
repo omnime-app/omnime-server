@@ -166,4 +166,7 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
             @Param("failureReason") String failureReason,
             @Param("lastError") String lastError,
             @Param("finishedAt") OffsetDateTime finishedAt);
+
+    /** 상태를 가리지 않는다. 실패한 해석도 모델을 부른 뒤에 실패하므로 비용은 이미 나갔다. */
+    long countByUserIdAndCreatedAtGreaterThanEqual(UUID userId, OffsetDateTime since);
 }

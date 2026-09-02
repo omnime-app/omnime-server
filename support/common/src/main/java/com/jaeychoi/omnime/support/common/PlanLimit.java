@@ -1,0 +1,16 @@
+package com.jaeychoi.omnime.support.common;
+
+/**
+ * 무료 사용자가 걸릴 수 있는 상한. <b>도메인 하나가 소유하지 않는 개념이라 여기 있다</b> — 연동은
+ * {@code domain:integration}이, 변환 횟수는 {@code domain:interpretation}이 세지만, 사용자에게는
+ * "무료 한도"라는 한 가지 이야기다.
+ *
+ * <p>열린 문자열이 아니라 열거인 이유는 화면이 이 값으로 안내 문구를 고르기 때문이다 — 늘어날 때
+ * 어디를 고쳐야 하는지가 이 파일 하나로 보인다.
+ */
+public enum PlanLimit {
+    /** 연동 개수. <b>기다린다고 풀리지 않는다</b> — 하나를 빼거나 구독해야 한다. */
+    INTEGRATION_LIMIT,
+    /** 이번 달 AI 일정 변환 횟수. 달이 바뀌면 스스로 풀린다. */
+    MONTHLY_INTERPRETATION_LIMIT
+}

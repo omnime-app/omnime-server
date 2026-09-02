@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.jaeychoi.omnime.app.api.config.UnknownInputSourceKeyException;
 import com.jaeychoi.omnime.domain.admin.AdminAccessDeniedException;
 import com.jaeychoi.omnime.domain.admin.InvalidAdminCredentialsException;
@@ -77,6 +78,7 @@ import com.jaeychoi.omnime.domain.user.auth.exception.SocialIdentityAlreadyRegis
 import com.jaeychoi.omnime.domain.user.automation.InvalidInputSourceKeyException;
 import com.jaeychoi.omnime.domain.user.automation.InvalidMinimumConfidenceException;
 import com.jaeychoi.omnime.domain.user.consent.RequiredConsentsNotAgreedException;
+import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -86,7 +88,11 @@ public class ApiExceptionHandler {
 
     /** 정상 동작 중에도 나올 수 있는 결과라 INFO로 남긴다. 나머지 처리된 예외는 WARN이다. */
     private static final Set<HttpStatus> EXPECTED_CLIENT_OUTCOMES = EnumSet.of(
-            HttpStatus.UNAUTHORIZED, HttpStatus.NOT_FOUND, HttpStatus.CONFLICT, HttpStatus.UNPROCESSABLE_ENTITY);
+            HttpStatus.UNAUTHORIZED,
+            HttpStatus.PAYMENT_REQUIRED,
+            HttpStatus.NOT_FOUND,
+            HttpStatus.CONFLICT,
+            HttpStatus.UNPROCESSABLE_ENTITY);
 
     @ExceptionHandler({
         InvalidSocialIdTokenException.class,
@@ -213,6 +219,24 @@ public class ApiExceptionHandler {
     @ExceptionHandler(AdminUserNotFoundException.class)
     ResponseEntity<ErrorResponse> handleAdminUserNotFound(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /**
+     * 무료 상한에 걸렸다. <b>429가 아닌 이유</b>는 막힌 것이 속도가 아니라 자격이기 때문이다 —
+     * 연동 개수는 기다린다고 풀리지 않고, 변환 횟수도 다음 달까지는 그대로다. 429는 앞으로 진짜 속도
+     * 제한이 생길 때를 위해 비워 둔다.
+     *
+     * <p>둘을 {@code code}로 가른다. 사용자가 할 일이 다르기 때문이다 — 연동은 하나를 빼는 것이고
+     * 변환은 다음 달을 기다리는 것이다.
+     */
+    @ExceptionHandler(PlanLimitExceededException.class)
+    ResponseEntity<ErrorResponse> handlePlanLimit(PlanLimitExceededException e, HttpServletRequest request) {
+        return respond(
+                HttpStatus.PAYMENT_REQUIRED,
+                e,
+                e.getMessage(),
+                request,
+                e.limit().name());
     }
 
     @ExceptionHandler(UserNotFoundException.class)
@@ -475,6 +499,11 @@ public class ApiExceptionHandler {
      */
     private static ResponseEntity<ErrorResponse> respond(
             HttpStatus status, Exception e, String message, HttpServletRequest request) {
+        return respond(status, e, message, request, null);
+    }
+
+    private static ResponseEntity<ErrorResponse> respond(
+            HttpStatus status, Exception e, String message, HttpServletRequest request, String code) {
         if (EXPECTED_CLIENT_OUTCOMES.contains(status)) {
             log.info(
                     "{} {} -> {} {}: {}",
@@ -492,13 +521,23 @@ public class ApiExceptionHandler {
                     e.getClass().getSimpleName(),
                     message);
         }
-        return ResponseEntity.status(status).body(ErrorResponse.of(status, message));
+        return ResponseEntity.status(status).body(ErrorResponse.of(status, message, code));
     }
 
-    public record ErrorResponse(Instant timestamp, int status, String error, String message) {
+    /**
+     * {@code code}는 무료 상한처럼 <b>같은 상태 코드가 두 가지를 뜻할 때</b>만 채운다. 그 밖의 오류는
+     * 상태 코드 하나로 갈리므로 비어 있고, 비면 응답에서 아예 빠진다 — 늘 {@code null}로 나가는 칸이
+     * 있으면 클라이언트가 그것을 채워질 값으로 오해한다.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ErrorResponse(Instant timestamp, int status, String error, String message, String code) {
 
         static ErrorResponse of(HttpStatus status, String message) {
-            return new ErrorResponse(Instant.now(), status.value(), status.getReasonPhrase(), message);
+            return of(status, message, null);
+        }
+
+        static ErrorResponse of(HttpStatus status, String message, String code) {
+            return new ErrorResponse(Instant.now(), status.value(), status.getReasonPhrase(), message, code);
         }
     }
 }

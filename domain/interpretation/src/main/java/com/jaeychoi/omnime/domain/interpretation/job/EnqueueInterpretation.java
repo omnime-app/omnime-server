@@ -1,11 +1,17 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
+import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.support.common.PlanLimit;
+import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 import lombok.RequiredArgsConstructor;
 
@@ -21,11 +27,26 @@ public class EnqueueInterpretation {
 
     private final InterpretationJobRepository jobs;
     private final InterpretationJobQueue queue;
+
+    /**
+     * 한 달에 만들 수 있는 잡 수. <b>연동에서 흘러들어온 것도 함께 센다</b> — 무엇을 세느냐가 아니라
+     * 모델을 몇 번 부르느냐가 비용이기 때문이다.
+     *
+     * <p>그래서 <b>단톡방을 여럿 물린 사용자는 앱을 열지 않아도 한도가 찬다.</b> 비용과는 맞지만
+     * 사용자가 보기에는 "아무것도 안 했는데 다 썼다"가 될 수 있다. 사용자가 보낸 것과 흘러들어온 것을
+     * 갈라 세게 된다면 {@code InterpretationSource.userSubmittedValues()}가 그 축이다.
+     */
+    private final int monthlyLimit;
+
+    /** 달의 경계는 사용자의 시간대에서 센다. "이번 달"은 사용자가 보는 달이어야 한다. */
+    private final UserTimezoneResolver timezones;
+
     private final Clock clock;
 
     /** 사용자가 스스로 보낸 입력. 앱 안에서 쓴 것과 공유 시트로 보낸 것을 함께 받는다. */
     public InterpretationJob enqueueUserSubmitted(
             UUID userId, InterpretationEntryPoint entryPoint, String text, List<String> objectKeys) {
+        requireRemainingQuota(userId);
         InterpretationJob job =
                 jobs.save(InterpretationJob.userSubmitted(userId, entryPoint, text, objectKeys, clock.instant()));
         queue.enqueue(job.id());
@@ -38,9 +59,31 @@ public class EnqueueInterpretation {
      */
     public Optional<InterpretationJob> enqueueReceivedMessage(
             UUID userId, String providerKey, String text, UUID sourceMessageId) {
+        requireRemainingQuota(userId);
         Optional<InterpretationJob> job = jobs.saveIfAbsent(
                 InterpretationJob.fromReceivedMessage(userId, providerKey, text, sourceMessageId, clock.instant()));
         job.ifPresent(saved -> queue.enqueue(saved.id()));
         return job;
+    }
+
+    /**
+     * <b>세는 것은 잡이지 성공한 해석이 아니다.</b> 실패한 해석도 모델을 부른 뒤에 실패하므로 비용은
+     * 이미 나갔고, 성공한 것만 세면 실패를 반복해 상한을 우회할 수 있다.
+     *
+     * <p>세고 나서 저장하는 사이에 다른 요청이 끼어들 수 있다. 그 창에서 한두 건이 더 통과할 수는
+     * 있지만, 상한은 <b>대략 그만큼</b>을 뜻하지 정확히 그만큼을 뜻하지 않는다 — 여기서 잠금을 걸어
+     * 요청을 줄 세울 이유가 없다.
+     */
+    private void requireRemainingQuota(UUID userId) {
+        ZoneId timezone = timezones.timezoneOf(userId);
+        Instant monthStart = YearMonth.now(clock.withZone(timezone))
+                .atDay(1)
+                .atStartOfDay(timezone)
+                .toInstant();
+        long used = jobs.countByUserSince(userId, monthStart);
+        if (used >= monthlyLimit) {
+            throw new PlanLimitExceededException(
+                    PlanLimit.MONTHLY_INTERPRETATION_LIMIT, "이번 달 AI 일정 변환을 " + monthlyLimit + "번 모두 썼어요");
+        }
     }
 }

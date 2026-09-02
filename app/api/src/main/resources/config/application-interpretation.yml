@@ -100,3 +100,13 @@ omnime:
     job-deadline: ${WORKER_JOB_DEADLINE:5m}
     max-attempts: ${WORKER_MAX_ATTEMPTS:3}
     batch-size: ${WORKER_BATCH_SIZE:200}
+
+# 무료 사용자의 상한. **값이 설정인 이유는 이것이 곧 요금제가 되기 때문이다** — 구독이 생기면 코드가
+# 아니라 값이 바뀌어야 한다.
+plan:
+  free:
+    # 한 사람이 붙일 수 있는 연동 수. 지금 이 순간의 상태라 기다린다고 풀리지 않는다.
+    max-integrations: ${PLAN_FREE_MAX_INTEGRATIONS:2}
+    # 한 달에 만들 수 있는 해석 잡 수. 연동에서 흘러들어온 것도 함께 센다 — 무엇을 세느냐가 아니라
+    # 모델을 몇 번 부르느냐가 비용이다. 달이 바뀌면 스스로 풀린다.
+    monthly-interpretations: ${PLAN_FREE_MONTHLY_INTERPRETATIONS:60}
