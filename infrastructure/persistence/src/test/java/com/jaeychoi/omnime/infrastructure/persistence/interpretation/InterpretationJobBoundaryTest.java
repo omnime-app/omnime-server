@@ -330,6 +330,7 @@ class InterpretationJobBoundaryTest {
                 null,
                 null,
                 NOW.plusSeconds(10),
+                NOW.plusSeconds(10),
                 null,
                 null));
     }
@@ -350,6 +351,7 @@ class InterpretationJobBoundaryTest {
                 null,
                 null,
                 null,
+                createdAt,
                 createdAt,
                 null,
                 null));

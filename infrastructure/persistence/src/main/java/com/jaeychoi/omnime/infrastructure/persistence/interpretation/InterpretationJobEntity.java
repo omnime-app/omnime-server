@@ -76,6 +76,10 @@ class InterpretationJobEntity {
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
+    /** 한도를 깎은 때. 비어 있으면 아직 깎지 않았다 — 연동 유입이거나 붙잡아 둔 요청이다. */
+    @Column(name = "charged_at")
+    private OffsetDateTime chargedAt;
+
     @Column(name = "started_at")
     private OffsetDateTime startedAt;
 
@@ -100,6 +104,7 @@ class InterpretationJobEntity {
                 job.failureReason() == null ? null : job.failureReason().name();
         this.interpretationId = job.interpretationId();
         this.createdAt = atUtc(job.createdAt());
+        this.chargedAt = atUtc(job.chargedAt());
         this.startedAt = atUtc(job.startedAt());
         this.finishedAt = atUtc(job.finishedAt());
     }
@@ -124,6 +129,7 @@ class InterpretationJobEntity {
                 failureReason == null ? null : InterpretationFailureReason.valueOf(failureReason),
                 interpretationId,
                 toInstant(createdAt),
+                toInstant(chargedAt),
                 toInstant(startedAt),
                 toInstant(finishedAt));
     }

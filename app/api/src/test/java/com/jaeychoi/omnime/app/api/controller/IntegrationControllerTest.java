@@ -38,6 +38,7 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequest;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
 import com.jaeychoi.omnime.domain.integration.authorization.CompleteIntegrationAuthorization;
+import com.jaeychoi.omnime.domain.integration.authorization.IntegrationQuota;
 import com.jaeychoi.omnime.domain.integration.authorization.StartIntegrationAuthorization;
 import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccessTokenRejectedException;
@@ -97,7 +98,13 @@ class IntegrationControllerTest {
             new StartIntegrationAuthorization(
                     providers, requests, () -> "state-1", oauth, Duration.ofMinutes(10), CLOCK),
             new CompleteIntegrationAuthorization(
-                    providers, requests, oauth, (providerKey, idToken) -> identity, connections, 2, CLOCK),
+                    providers,
+                    requests,
+                    oauth,
+                    (providerKey, idToken) -> identity,
+                    connections,
+                    new IntegrationQuota(connections, 2),
+                    CLOCK),
             new ListIntegrationConnections(connections, CLOCK),
             refreshIntegrationConnection,
             new DisconnectIntegration(connections, oauth),

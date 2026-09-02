@@ -1,0 +1,71 @@
+package com.jaeychoi.omnime.domain.interpretation.job;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.support.common.AfterCommit;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 한도를 다 써서 붙잡아 둔 요청을 다룬다.
+ *
+ * <p><b>스스로 풀리지 않는다.</b> 달이 바뀌어도 자동으로 돌지 않는다 — 저절로 돌면 새 달의 한도가
+ * 앱을 열기도 전에 줄어 있고, 붙잡힌 그 회의는 이미 지났을 수도 있다. 무엇을 되살릴지는 사용자가
+ * 고른다.
+ *
+ * <p><b>삭제는 한도와 무관하다.</b> 마음이 바뀐 것을 못 지우게 하면 보류함이 압력이 아니라 쓰레기가
+ * 된다.
+ */
+@RequiredArgsConstructor
+public class HeldInterpretations {
+
+    private final InterpretationJobRepository jobs;
+    private final InterpretationQuota quota;
+    private final InterpretationJobQueue queue;
+    private final AfterCommit afterCommit;
+    private final Clock clock;
+
+    public List<InterpretationJob> list(UUID userId) {
+        return jobs.findHeld(userId);
+    }
+
+    /**
+     * 붙잡아 둔 요청 하나를 다시 흘려보낸다. <b>한도가 있어야 한다</b> — 없는 동안 풀어 봐야 곧바로
+     * 다시 붙잡히고, 그 왕복은 사용자에게 아무것도 알려 주지 않는다.
+     *
+     * <p><b>한도는 보낸 날이 아니라 푸는 오늘 깎인다.</b> 8월에 붙잡힌 것을 9월에 풀면 9월 몫이 준다 —
+     * 그러지 않으면 달이 바뀔 때마다 쌓아 둔 보류가 한 달치를 통째로 우회한다.
+     *
+     * <p>큐에 싣는 것은 커밋 뒤다. 롤백된 요청이 큐에 남으면 워커가 없는 잡을 집는다.
+     */
+    public InterpretationJob resume(UUID userId, UUID jobId) {
+        InterpretationJob held = jobs.findByIdAndUserId(jobId, userId)
+                .filter(job -> job.status() == InterpretationJobStatus.HELD)
+                .orElseThrow(() -> new InterpretationJobNotFoundException(jobId));
+        quota.requireRemaining(userId);
+
+        InterpretationJob resumed = jobs.save(held.resumed(clock.instant()));
+        afterCommit.run(() -> queue.enqueue(resumed.id()));
+        return resumed;
+    }
+
+    /**
+     * 붙잡아 둔 것만 지운다. 이미 돌기 시작한 잡을 여기서 지우면 워커가 없는 것을 집는다.
+     *
+     * <p>없는 것을 지워 달라고 해도 조용히 끝낸다. 화면에서 <b>밀어서 지우는 손짓</b>은 되돌리기가
+     * 붙어 있어 같은 요청이 두 번 올 수 있고, 두 번째가 실패로 보이면 사용자는 지워지지 않았다고 읽는다.
+     */
+    public void discard(UUID userId, UUID jobId) {
+        jobs.findByIdAndUserId(jobId, userId)
+                .filter(job -> job.status() == InterpretationJobStatus.HELD)
+                .ifPresent(job -> jobs.deleteById(job.id()));
+    }
+
+    /** 화면이 "10월 1일에 처리할 수 있어요"를 그릴 때 쓰는 값. */
+    public Instant resetsAt(UUID userId) {
+        return quota.resetsAt(userId);
+    }
+}

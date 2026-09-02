@@ -32,7 +32,13 @@ public interface InterpretationJobRepository {
      *
      * @param userSubmittedSources {@code InterpretationSource.userSubmittedValues()}
      */
-    long countUserDrivenSince(UUID userId, Instant since, Collection<String> userSubmittedSources);
+    long countChargedSince(UUID userId, Instant since);
+
+    /** 붙잡아 둔 요청을 새것부터. 보류함이 여는 유일한 조회다. */
+    List<InterpretationJob> findHeld(UUID userId);
+
+    /** 붙잡아 둔 요청만 지운다. 호출자가 상태를 먼저 확인한다. */
+    void deleteById(UUID id);
 
     Optional<InterpretationJob> findById(UUID id);
 

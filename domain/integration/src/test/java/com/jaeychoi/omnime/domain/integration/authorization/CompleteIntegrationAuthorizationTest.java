@@ -50,7 +50,13 @@ class CompleteIntegrationAuthorizationTest {
     };
 
     private final CompleteIntegrationAuthorization complete = new CompleteIntegrationAuthorization(
-            providers, requests, oauth, accounts, connections, 2, Clock.fixed(NOW, ZoneOffset.UTC));
+            providers,
+            requests,
+            oauth,
+            accounts,
+            connections,
+            new IntegrationQuota(connections, 2),
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void startedFlow() {
@@ -240,7 +246,13 @@ class CompleteIntegrationAuthorizationTest {
     @Test
     void doesNotCountReconnectingTheSameAccount() {
         CompleteIntegrationAuthorization limited = new CompleteIntegrationAuthorization(
-                providers, requests, oauth, accounts, connections, 1, Clock.fixed(NOW, ZoneOffset.UTC));
+                providers,
+                requests,
+                oauth,
+                accounts,
+                connections,
+                new IntegrationQuota(connections, 1),
+                Clock.fixed(NOW, ZoneOffset.UTC));
         limited.complete(WEBEX, "code-1", "state-1");
 
         requests.save(new AuthorizationRequest("state-2", USER_ID, WEBEX, NOW.plus(Duration.ofMinutes(10))));
@@ -256,7 +268,13 @@ class CompleteIntegrationAuthorizationTest {
     @Test
     void refusesOneMoreConnectionOverTheLimit() {
         CompleteIntegrationAuthorization limited = new CompleteIntegrationAuthorization(
-                providers, requests, oauth, accounts, connections, 1, Clock.fixed(NOW, ZoneOffset.UTC));
+                providers,
+                requests,
+                oauth,
+                accounts,
+                connections,
+                new IntegrationQuota(connections, 1),
+                Clock.fixed(NOW, ZoneOffset.UTC));
         limited.complete(WEBEX, "code-1", "state-1");
 
         requests.save(new AuthorizationRequest("state-d1", USER_ID, DISCORD, NOW.plus(Duration.ofMinutes(10))));

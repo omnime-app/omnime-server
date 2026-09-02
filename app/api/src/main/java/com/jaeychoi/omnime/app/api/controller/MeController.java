@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -17,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.MeApiSpec;
+import com.jaeychoi.omnime.domain.integration.authorization.IntegrationQuota;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.user.account.ChangeNickname;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.account.UserProfile;
@@ -33,11 +36,35 @@ public class MeController implements MeApiSpec {
     private final GetUserProfile getUserProfile;
     private final ChangeNickname changeNickname;
     private final WithdrawUser withdrawUser;
+    private final InterpretationQuota interpretationQuota;
+    private final IntegrationQuota integrationQuota;
 
     @Override
     @GetMapping
     public MeResponse me(@AuthenticationPrincipal Jwt accessToken) {
         return MeResponse.from(getUserProfile.byId(userIdOf(accessToken)));
+    }
+
+    /**
+     * 내 사용량. <b>두 상한을 한 번에 준다</b> — 화면이 하나라서다. 나눠 부르면 두 번의 왕복 사이에
+     * 값이 어긋나고, 사용자는 같은 화면 안에서 앞뒤가 다른 숫자를 본다.
+     *
+     * <p><b>초기화 시각은 서버가 계산해서 준다.</b> 앱이 "다음 달 1일"을 스스로 만들면 사용자의
+     * 시간대와 어긋난다 — 상한을 세는 달의 경계를 아는 쪽은 서버다.
+     *
+     * <p>연동에는 초기화가 없다. 지금 붙어 있는 개수가 곧 조건이라 기다린다고 풀리지 않기 때문이고,
+     * 그래서 응답에도 그 자리를 두지 않는다. 없는 필드가 화면이 잘못 말하는 것을 막는다.
+     */
+    @Override
+    @GetMapping("/usage")
+    public UsageResponse usage(@AuthenticationPrincipal Jwt accessToken) {
+        UUID userId = userIdOf(accessToken);
+        return new UsageResponse(
+                new MonthlyInterpretationUsage(
+                        interpretationQuota.used(userId),
+                        interpretationQuota.limit(),
+                        interpretationQuota.resetsAt(userId)),
+                new IntegrationUsage(integrationQuota.used(userId), integrationQuota.limit()));
     }
 
     @Override
@@ -53,6 +80,14 @@ public class MeController implements MeApiSpec {
         withdrawUser.withdraw(userIdOf(accessToken));
         return ResponseEntity.noContent().build();
     }
+
+    public record UsageResponse(MonthlyInterpretationUsage monthlyInterpretations, IntegrationUsage integrations) {}
+
+    /** 달마다 스스로 풀리는 상한. {@code resetsAt}이 있는 이유가 그것이다. */
+    public record MonthlyInterpretationUsage(long used, int limit, Instant resetsAt) {}
+
+    /** 지금 이 순간의 상태. 초기화가 없으므로 시각도 없다. */
+    public record IntegrationUsage(int used, int limit) {}
 
     /**
      * 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다.
