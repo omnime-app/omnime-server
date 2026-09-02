@@ -22,6 +22,10 @@ import com.jaeychoi.omnime.domain.category.ListCategories;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.SeedDefaultCategories;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
+import com.jaeychoi.omnime.domain.holiday.HolidayCalendarSource;
+import com.jaeychoi.omnime.domain.holiday.HolidayRepository;
+import com.jaeychoi.omnime.domain.holiday.ListHolidays;
+import com.jaeychoi.omnime.domain.holiday.SyncHolidays;
 import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
 import com.jaeychoi.omnime.domain.inquiry.SubmitInquiry;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
@@ -808,5 +812,20 @@ public class DomainConfig {
     StoreScreenedMessage storeScreenedMessage(
             ReceivedMessageRepository receivedMessages, IntegrationConnectionRepository connections) {
         return new StoreScreenedMessage(receivedMessages, connections);
+    }
+
+    /**
+     * 공휴일은 사용자별 데이터가 아니라 나라별 데이터다. 소유자 검사가 없고, 그래서 쓰기 유스케이스도
+     * 없다 — 표를 채우는 것은 마이그레이션의 시드와 아래 동기화뿐이다.
+     */
+    @Bean
+    ListHolidays listHolidays(HolidayRepository holidays) {
+        return new ListHolidays(holidays);
+    }
+
+    /** 출처가 꺼져 있으면 무동작 구현이 올라온다. 그때도 시드로 넣은 양력 고정 공휴일은 그대로 나간다. */
+    @Bean
+    SyncHolidays syncHolidays(HolidayCalendarSource holidayCalendarSource, HolidayRepository holidays) {
+        return new SyncHolidays(holidayCalendarSource, holidays);
     }
 }

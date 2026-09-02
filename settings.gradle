@@ -26,6 +26,7 @@ include(
         'domain:category',
         'domain:integration',
         'domain:notification',
+        'domain:holiday',
         'infrastructure:persistence',
         'infrastructure:ai',
         'infrastructure:redis',
@@ -33,6 +34,7 @@ include(
         'infrastructure:security',
         'infrastructure:integration',
         'infrastructure:push',
+        'infrastructure:holiday',
         'support:common',
         'support:test'
 )

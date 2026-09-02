@@ -13,6 +13,7 @@ dependencies {
     implementation project(':domain:category')
     implementation project(':domain:integration')
     implementation project(':domain:notification')
+    implementation project(':domain:holiday')
 
     implementation project(':infrastructure:persistence')
     implementation project(':infrastructure:ai')
@@ -21,6 +22,7 @@ dependencies {
     implementation project(':infrastructure:security')
     implementation project(':infrastructure:integration')
     implementation project(':infrastructure:push')
+    implementation project(':infrastructure:holiday')
     implementation project(':support:common')
 
     implementation 'org.springframework.boot:spring-boot-starter-web'

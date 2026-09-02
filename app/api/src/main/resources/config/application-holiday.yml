@@ -1,0 +1,19 @@
+holiday:
+  kasi:
+    # 한국천문연구원 특일 정보(공공데이터포털). 음력 기반 공휴일과 임시공휴일, 대체공휴일의 권위 있는
+    # 출처다. **비어 있는 것이 지금의 기본 상태다** — 키가 없으면 어댑터를 만들지 않고, 앱이 받는 것은
+    # 마이그레이션이 심어 둔 양력 고정 공휴일까지다.
+    #
+    # 포털이 주는 두 값 중 **Encoding** 키를 넣는다. Decoding 키를 넣으면 그 안의 `+`가 질의
+    # 문자열에서 공백으로 읽혀 인증에서 거절당한다.
+    service-key: ${KASI_SERVICE_KEY:}
+    base-url: ${KASI_BASE_URL:https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService}
+    max-rows: ${KASI_MAX_ROWS:100}
+
+  # 켜고 끄는 스위치는 다른 워커와 같은 omnime.worker.enabled다.
+  sync:
+    # 하루 한 번. 양력·음력 공휴일은 몇 년째 그대로지만 임시공휴일은 국무회의가 정하는 날 갑자기
+    # 생긴다. 그걸 다음 배포까지 모르면 그 사이의 달력이 틀린다.
+    interval: ${HOLIDAY_SYNC_INTERVAL:24h}
+    # 올해와 내년. 12월에 다음 해 달력을 넘겨 보는 것이 정상 사용이라 올해만 받으면 1월이 빈다.
+    years-ahead: ${HOLIDAY_SYNC_YEARS_AHEAD:1}

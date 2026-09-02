@@ -27,6 +27,7 @@ import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
 import com.jaeychoi.omnime.domain.category.CategoryNameAlreadyExistsException;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
+import com.jaeychoi.omnime.domain.holiday.InvalidHolidayYearException;
 import com.jaeychoi.omnime.domain.integration.authorization.InvalidAuthorizationStateException;
 import com.jaeychoi.omnime.domain.integration.calendar.TooManyCalendarSyncLinksException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionNotFoundException;
@@ -212,6 +213,15 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleNicknameAlreadyTaken(
             NicknameAlreadyTakenException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, request);
+    }
+
+    /**
+     * 달력이 다루는 범위 밖의 연도다. 빈 목록으로 답하지 않는 이유는, 오타 난 연도에 200을 돌려주면
+     * 클라이언트가 "그 해에는 공휴일이 없다"로 읽고 조용히 잘못된 달력을 그리기 때문이다.
+     */
+    @ExceptionHandler(InvalidHolidayYearException.class)
+    ResponseEntity<ErrorResponse> handleInvalidHolidayYear(InvalidHolidayYearException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
     @ExceptionHandler(PolicyNotFoundException.class)
