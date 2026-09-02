@@ -23,7 +23,8 @@ import java.util.UUID;
  * 제안의 후보로 "치과 예약"이 뜬다. 문턱이 너무 높다면 후보를 억지로 보여줄 것이 아니라 실사용 점수
  * 분포를 보고 문턱을 낮추는 것이 맞다.
  */
-public record ScheduleTargetResolution(List<UUID> scheduleIds, List<ScheduleTargetCandidate> candidates) {
+public record ScheduleTargetResolution(
+        List<UUID> scheduleIds, List<ScheduleTargetCandidate> candidates, boolean tooMany) {
 
     public ScheduleTargetResolution {
         scheduleIds = scheduleIds == null ? List.of() : List.copyOf(scheduleIds);
@@ -31,15 +32,23 @@ public record ScheduleTargetResolution(List<UUID> scheduleIds, List<ScheduleTarg
     }
 
     static ScheduleTargetResolution resolved(List<UUID> scheduleIds) {
-        return new ScheduleTargetResolution(scheduleIds, List.of());
+        return new ScheduleTargetResolution(scheduleIds, List.of(), false);
     }
 
     static ScheduleTargetResolution ambiguous(List<ScheduleTargetCandidate> candidates) {
-        return new ScheduleTargetResolution(List.of(), candidates);
+        return new ScheduleTargetResolution(List.of(), candidates, false);
     }
 
+    /**
+     * "전부"라고 말했는데 한 번에 처리할 수 있는 수를 넘었다. <b>후보를 내밀지 않는다</b> —
+     * 다섯을 골라 봐야 나머지는 그대로 남고, 사용자는 전부 처리된 줄 알고 떠난다.
+     */
     static ScheduleTargetResolution notFound() {
-        return new ScheduleTargetResolution(List.of(), List.of());
+        return new ScheduleTargetResolution(List.of(), List.of(), false);
+    }
+
+    static ScheduleTargetResolution tooManyTargets() {
+        return new ScheduleTargetResolution(List.of(), List.of(), true);
     }
 
     public boolean isResolved() {

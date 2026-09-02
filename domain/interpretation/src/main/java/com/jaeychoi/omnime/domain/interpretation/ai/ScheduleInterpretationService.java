@@ -210,6 +210,9 @@ public class ScheduleInterpretationService {
             ScheduleTargetResolution target,
             double confidence) {
         if (type != ProposalType.CREATE && !target.isResolved()) {
+            if (target.tooMany()) {
+                return ProposalReview.requiring(ProposalReviewReason.TARGET_TOO_MANY);
+            }
             return ProposalReview.requiring(
                     target.isAmbiguous()
                             ? ProposalReviewReason.TARGET_AMBIGUOUS
