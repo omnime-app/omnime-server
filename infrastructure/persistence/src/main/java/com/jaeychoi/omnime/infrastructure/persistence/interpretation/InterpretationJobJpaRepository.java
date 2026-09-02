@@ -167,6 +167,23 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
             @Param("lastError") String lastError,
             @Param("finishedAt") OffsetDateTime finishedAt);
 
-    /** 상태를 가리지 않는다. 실패한 해석도 모델을 부른 뒤에 실패하므로 비용은 이미 나갔다. */
-    long countByUserIdAndCreatedAtGreaterThanEqual(UUID userId, OffsetDateTime since);
+    /**
+     * 사용자가 스스로 일으킨 해석만 센다. 연동에서 흘러들어온 것은 빠지고, <b>재시도는 원본이 어디서
+     * 왔든 들어온다</b> — 그것은 사용자가 앱을 열어 누른 것이다.
+     *
+     * <p>상태를 가리지 않는다. 실패한 해석도 모델을 부른 뒤에 실패하므로 비용은 이미 나갔다.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT count(*) FROM interpretation_jobs
+                    WHERE user_id = :userId
+                      AND created_at >= :since
+                      AND (input_source IN (:userSubmittedSources) OR retried_from_job_id IS NOT NULL)
+                    """,
+            nativeQuery = true)
+    long countUserDriven(
+            @Param("userId") UUID userId,
+            @Param("since") OffsetDateTime since,
+            @Param("userSubmittedSources") Collection<String> userSubmittedSources);
 }

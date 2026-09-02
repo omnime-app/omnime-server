@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
@@ -20,6 +21,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 /** 무엇을 다시 보낼 수 있고, 다시 보낸 것이 무엇으로 남는가. */
 class RetryInterpretationJobTest {
@@ -31,7 +33,7 @@ class RetryInterpretationJobTest {
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final RetryInterpretationJob retry =
-            new RetryInterpretationJob(jobs, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC));
+            new RetryInterpretationJob(jobs, queue, Runnable::run, quotaOf(1000), Clock.fixed(NOW, ZoneOffset.UTC));
 
     /** 실패보다 흔한 경우다 — 뭔가 찾긴 했는데 내가 뜻한 일정이 아니다. */
     @Test
@@ -244,5 +246,26 @@ class RetryInterpretationJobTest {
                     job.id(), InterpretationFailureReason.PROVIDER_FAILED, "AiGatewayException: 502", NOW);
         }
         return jobs.findById(job.id()).orElseThrow();
+    }
+
+    /**
+     * <b>재시도도 모델을 새로 부른다.</b> 원본이 이미 한 번 셌다고 해서 두 번째 호출이 공짜가 되지는
+     * 않는다 — 빠뜨리면 한도를 다 쓴 사용자가 재시도만으로 계속 부를 수 있다.
+     */
+    @Test
+    void refusesToRetryOnceTheMonthlyQuotaIsUsedUp() {
+        InterpretationJob failed = jobs.save(
+                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "내일 회의", List.of(), NOW));
+        jobs.finishNoSchedule(failed.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
+        RetryInterpretationJob limited =
+                new RetryInterpretationJob(jobs, queue, Runnable::run, quotaOf(1), Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThatThrownBy(() -> limited.retry(USER_ID, failed.id(), "3시야"))
+                .isInstanceOf(PlanLimitExceededException.class);
+    }
+
+    private InterpretationQuota quotaOf(int monthlyLimit) {
+        return new InterpretationQuota(
+                jobs, userId -> ZoneId.of("Asia/Seoul"), monthlyLimit, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 }

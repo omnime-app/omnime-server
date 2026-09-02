@@ -19,12 +19,20 @@ public interface InterpretationJobRepository {
     Optional<InterpretationJob> saveIfAbsent(InterpretationJob job);
 
     /**
-     * 이 사용자가 {@code since} 이후 만든 잡 수. 무료 상한을 세는 자리다.
+     * 이 사용자가 {@code since} 이후 <b>스스로 일으킨</b> 해석 수. 무료 상한을 세는 자리다.
+     *
+     * <p><b>연동에서 흘러들어온 것은 세지 않는다.</b> 사용자가 누른 것이 아니기 때문이다 — 단톡방에
+     * 메시지가 왔다는 이유로 한도가 줄면, 앱을 열지도 않은 사람이 "다 썼다"를 만난다.
+     *
+     * <p><b>재시도는 센다.</b> 원본이 어디서 왔든 "다시 보내기"는 사용자가 앱을 열어 누른 것이고,
+     * 모델을 새로 부른다 — 원본이 이미 한 번 셌다고 해서 두 번째 호출이 공짜가 되지는 않는다.
      *
      * <p><b>상태를 가리지 않는다.</b> 실패한 해석도 모델을 부른 뒤에 실패하므로 비용은 이미 나갔고,
      * 성공한 것만 세면 실패를 반복해 상한을 우회할 수 있다.
+     *
+     * @param userSubmittedSources {@code InterpretationSource.userSubmittedValues()}
      */
-    long countByUserSince(UUID userId, Instant since);
+    long countUserDrivenSince(UUID userId, Instant since, Collection<String> userSubmittedSources);
 
     Optional<InterpretationJob> findById(UUID id);
 

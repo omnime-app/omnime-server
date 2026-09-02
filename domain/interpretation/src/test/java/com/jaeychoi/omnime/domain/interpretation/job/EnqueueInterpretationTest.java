@@ -26,8 +26,8 @@ class EnqueueInterpretationTest {
 
     private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
-    private final EnqueueInterpretation enqueue = new EnqueueInterpretation(
-            jobs, queue, Runnable::run, 1000, userId -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
+    private final EnqueueInterpretation enqueue =
+            new EnqueueInterpretation(jobs, queue, Runnable::run, quotaOf(1000), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void leavesADirectInputPendingAndOnTheQueue() {
@@ -87,8 +87,8 @@ class EnqueueInterpretationTest {
     @Test
     void stopsAcceptingOnceTheMonthlyQuotaIsUsedUp() {
         UUID userId = UUID.randomUUID();
-        EnqueueInterpretation limited = new EnqueueInterpretation(
-                jobs, queue, Runnable::run, 2, id -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
+        EnqueueInterpretation limited =
+                new EnqueueInterpretation(jobs, queue, Runnable::run, quotaOf(2), Clock.fixed(NOW, ZoneOffset.UTC));
 
         limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "첫 번째", List.of());
         limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "두 번째", List.of());
@@ -103,8 +103,8 @@ class EnqueueInterpretationTest {
     /** 상한은 사람마다 따로다. 남이 다 썼다고 내 것이 막히면 안 된다. */
     @Test
     void countsEachUserSeparately() {
-        EnqueueInterpretation limited = new EnqueueInterpretation(
-                jobs, queue, Runnable::run, 1, id -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
+        EnqueueInterpretation limited =
+                new EnqueueInterpretation(jobs, queue, Runnable::run, quotaOf(1), Clock.fixed(NOW, ZoneOffset.UTC));
         limited.enqueueUserSubmitted(UUID.randomUUID(), InterpretationEntryPoint.DIRECT, "남의 것", List.of());
 
         assertThatCode(() -> limited.enqueueUserSubmitted(
@@ -113,18 +113,34 @@ class EnqueueInterpretationTest {
     }
 
     /**
-     * <b>연동에서 흘러들어온 것도 센다.</b> 무엇을 세느냐가 아니라 모델을 몇 번 부르느냐가 비용이다 —
-     * 그래서 단톡방을 물린 사용자는 앱을 열지 않아도 한도가 찬다.
+     * <b>연동에서 흘러들어온 것은 한도를 깎지 않는다.</b> 사용자가 누른 것이 아니기 때문이다 —
+     * 단톡방에 메시지가 왔다는 이유로 한도가 줄면 앱을 열지도 않은 사람이 "다 썼다"를 만난다.
      */
     @Test
-    void countsWhatFlowedInFromMessengersToo() {
+    void doesNotCountWhatFlowedInFromMessengers() {
         UUID userId = UUID.randomUUID();
-        EnqueueInterpretation limited = new EnqueueInterpretation(
-                jobs, queue, Runnable::run, 1, id -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
+        EnqueueInterpretation limited =
+                new EnqueueInterpretation(jobs, queue, Runnable::run, quotaOf(1), Clock.fixed(NOW, ZoneOffset.UTC));
         limited.enqueueReceivedMessage(userId, "slack", "내일 3시 회의요", UUID.randomUUID());
 
-        assertThatThrownBy(
-                        () -> limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "직접 입력", List.of()))
-                .isInstanceOf(PlanLimitExceededException.class);
+        assertThatCode(() -> limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "직접 입력", List.of()))
+                .doesNotThrowAnyException();
+    }
+
+    /** 한도를 다 써도 연동 유입은 그대로 들어온다. 사용자를 막는 것과 앱이 일하는 것은 다른 문제다. */
+    @Test
+    void keepsAcceptingMessengerInputAfterTheQuotaIsGone() {
+        UUID userId = UUID.randomUUID();
+        EnqueueInterpretation limited =
+                new EnqueueInterpretation(jobs, queue, Runnable::run, quotaOf(1), Clock.fixed(NOW, ZoneOffset.UTC));
+        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "다 썼다", List.of());
+
+        assertThatCode(() -> limited.enqueueReceivedMessage(userId, "slack", "내일 회의요", UUID.randomUUID()))
+                .doesNotThrowAnyException();
+    }
+
+    private InterpretationQuota quotaOf(int monthlyLimit) {
+        return new InterpretationQuota(
+                jobs, userId -> ZoneId.of("Asia/Seoul"), monthlyLimit, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 }
