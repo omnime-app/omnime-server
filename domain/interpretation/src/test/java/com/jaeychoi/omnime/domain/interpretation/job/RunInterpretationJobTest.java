@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
+import com.jaeychoi.omnime.domain.interpretation.ai.DetectDuplicateSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
@@ -255,6 +256,10 @@ class RunInterpretationJobTest {
         }
     };
 
+    /** 달력이 비어 있어 중복이 잡히지 않는다. 생성 경로가 이 판정에 걸리지 않는 상태다. */
+    private static final DetectDuplicateSchedule NO_DUPLICATES =
+            new DetectDuplicateSchedule(Duration.ofMinutes(10), (userId, reference, limit) -> List.of(), 10);
+
     private static final ResolveScheduleTarget NO_TARGETS = new ResolveScheduleTarget(
             (userId, reference, limit) -> List.of(),
             new EmbeddingGateway() {
@@ -285,6 +290,7 @@ class RunInterpretationJobTest {
                 schedules,
                 NO_MUTATIONS,
                 NO_TARGETS,
+                NO_DUPLICATES,
                 userId -> ZoneId.of("Asia/Seoul"),
                 MAX_EVENTS,
                 Clock.fixed(NOW, ZoneOffset.UTC));

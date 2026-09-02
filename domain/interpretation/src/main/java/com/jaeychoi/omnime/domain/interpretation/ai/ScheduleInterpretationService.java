@@ -66,6 +66,7 @@ public class ScheduleInterpretationService {
     private final ConfirmedScheduleCreator schedules;
     private final ConfirmedScheduleMutator mutations;
     private final ResolveScheduleTarget targets;
+    private final DetectDuplicateSchedule duplicates;
     private final UserTimezoneResolver timezones;
 
     /**
@@ -165,7 +166,7 @@ public class ScheduleInterpretationService {
             ScheduleTargetResolution target = type == ProposalType.CREATE
                     ? ScheduleTargetResolution.notFound()
                     : targets.resolve(userId, type, reference, now.toOffsetDateTime(), requestOrigin);
-            ProposalReview review = reviewOf(userId, origin, type, reference, target, event.confidence());
+            ProposalReview review = reviewOf(userId, origin, requestOrigin, type, reference, target, event);
             // **생성과 같은 뜻이다.** 한 입력에서 일정이 여섯 개 나오면 다섯 개까지만 제안이 되고
             // 잘렸다고 표시되는데, 대상을 상한까지만 잡은 변경·취소도 사용자에게는 같은 사실이다 —
             // 내민 것이 전부가 아니다.
@@ -224,10 +225,19 @@ public class ScheduleInterpretationService {
     private ProposalReview reviewOf(
             UUID userId,
             InterpretationSource origin,
+            InterpretationOrigin requestOrigin,
             ProposalType type,
             ScheduleReference reference,
             ScheduleTargetResolution target,
-            double confidence) {
+            InterpretedSchedule event) {
+        double confidence = event.confidence();
+        // 같은 방의 재공지는 자동화 설정보다 먼저 본다. 뒤에 두면 자동 모드에서 확정이 먼저 일어나고,
+        // 그러면 사용자 달력에 같은 일정이 둘로 남은 다음에야 물어보게 된다.
+        if (type == ProposalType.CREATE
+                && duplicates.alreadyOnTheCalendar(
+                        userId, requestOrigin, event.toDraft().startAt())) {
+            return ProposalReview.requiring(ProposalReviewReason.DUPLICATE_SUSPECTED);
+        }
         if (type != ProposalType.CREATE && !target.isResolved()) {
             if (target.tooMany()) {
                 return ProposalReview.requiring(ProposalReviewReason.TARGET_TOO_MANY);

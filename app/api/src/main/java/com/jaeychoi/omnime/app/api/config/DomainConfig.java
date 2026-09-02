@@ -57,8 +57,11 @@ import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.CachingAiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.DetectDuplicateSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
@@ -141,23 +144,40 @@ public class DomainConfig {
     @Bean
     ScheduleInterpretationService scheduleInterpretationService(
             AiGateway aiGateway,
+            InterpretationResponseCache interpretationResponseCache,
             ScheduleProposalRepository proposals,
             ProposalReviewPolicy reviewPolicy,
             ConfirmedScheduleCreator confirmedSchedules,
             ConfirmedScheduleMutator confirmedScheduleMutations,
             ResolveScheduleTarget resolveScheduleTarget,
+            DetectDuplicateSchedule detectDuplicateSchedule,
             UserTimezoneResolver interpretationTimezones,
             @Value("${interpretation.max-events}") int maxEvents) {
         return new ScheduleInterpretationService(
-                aiGateway,
+                // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
+                // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다.
+                new CachingAiGateway(aiGateway, interpretationResponseCache),
                 proposals,
                 reviewPolicy,
                 confirmedSchedules,
                 confirmedScheduleMutations,
                 resolveScheduleTarget,
+                detectDuplicateSchedule,
                 interpretationTimezones,
                 maxEvents,
                 Clock.systemUTC());
+    }
+
+    /**
+     * 같은 방에 같은 공지가 두 번 올라온 것을 알아본다. 창과 상한이 설정인 이유는 대상 판정의
+     * 임계값과 같다 — 실제로 흐르는 대화를 보고서야 알 수 있는 값이라 배포 없이 움직여야 한다.
+     */
+    @Bean
+    DetectDuplicateSchedule detectDuplicateSchedule(
+            ScheduleTargetFinder scheduleTargetFinder,
+            @Value("${interpretation.duplicate-detection.window}") Duration window,
+            @Value("${interpretation.duplicate-detection.fetch-limit}") int fetchLimit) {
+        return new DetectDuplicateSchedule(window, scheduleTargetFinder, fetchLimit);
     }
 
     /**

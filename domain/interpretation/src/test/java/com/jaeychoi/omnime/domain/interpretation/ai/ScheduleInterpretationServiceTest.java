@@ -61,6 +61,10 @@ class ScheduleInterpretationServiceTest {
      * 대상 찾기는 이 클래스의 관심이 아니다({@code ResolveScheduleTargetTest}가 본다). 후보가 없으면
      * 언제나 비므로 변경·취소는 {@code TARGET_NOT_FOUND}로 남는다.
      */
+    /** 달력이 비어 있어 중복이 잡히지 않는다. 생성 경로가 이 판정에 걸리지 않는 상태다. */
+    private static final DetectDuplicateSchedule NO_DUPLICATES =
+            new DetectDuplicateSchedule(Duration.ofMinutes(10), (userId, reference, limit) -> List.of(), 10);
+
     private static final ResolveScheduleTarget NO_TARGETS = new ResolveScheduleTarget(
             (userId, reference, limit) -> List.of(),
             new UnusedEmbeddings(),
@@ -660,6 +664,7 @@ class ScheduleInterpretationServiceTest {
                 schedules,
                 mutations,
                 NO_TARGETS,
+                NO_DUPLICATES,
                 userId -> timezone,
                 maxEvents,
                 Clock.fixed(NOW, ZoneOffset.UTC));
