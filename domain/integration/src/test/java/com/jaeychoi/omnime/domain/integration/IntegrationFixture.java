@@ -115,22 +115,6 @@ public final class IntegrationFixture {
 
         public final Map<UUID, IntegrationConnection> saved = new LinkedHashMap<>();
 
-        /**
-         * 진짜 어댑터처럼 <b>조건과 쓰기가 한 걸음이다.</b> 읽고 나서 비었으면 쓰는 식으로 흉내 내면
-         * 이 대역만 통과시키는 경합이 생겨, 테스트가 지키려는 성질을 지키지 못한다.
-         */
-        public final Map<UUID, Instant> refreshClaims = new LinkedHashMap<>();
-
-        @Override
-        public boolean claimForRefresh(UUID id, Instant claimedUntil, Instant now) {
-            Instant held = refreshClaims.get(id);
-            if (held != null && held.isAfter(now)) {
-                return false;
-            }
-            refreshClaims.put(id, claimedUntil);
-            return true;
-        }
-
         @Override
         public List<IntegrationConnection> findAllByUserId(UUID userId) {
             return saved.values().stream()

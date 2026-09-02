@@ -173,11 +173,6 @@ class MessageScreeningWorkerTest {
 
     /** 워커가 여는 것은 {@code findById} 하나다. 나머지를 부르면 그 자체가 잘못이다. */
     private static final class InMemoryConnections implements IntegrationConnectionRepository {
-        /** 이 테스트는 갱신 선점을 다루지 않는다. 언제나 집히게 두어 흐름이 그대로 이어지게 한다. */
-        @Override
-        public boolean claimForRefresh(UUID id, Instant claimedUntil, Instant now) {
-            return true;
-        }
 
         private final Map<UUID, IntegrationConnection> stored = new LinkedHashMap<>();
 
