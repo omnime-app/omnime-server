@@ -32,10 +32,27 @@ public interface InterpretationJobRepository {
      *
      * @param userSubmittedSources {@code InterpretationSource.userSubmittedValues()}
      */
-    long countChargedSince(UUID userId, Instant since);
+    long countChargedWithin(UUID userId, Instant startsAt, Instant resetsAt);
 
-    /** 붙잡아 둔 요청을 새것부터. 보류함이 여는 유일한 조회다. */
-    List<InterpretationJob> findHeld(UUID userId);
+    /**
+     * 붙잡아 둔 요청 한 페이지. 새것부터.
+     *
+     * <p><b>통째로 주지 않는다.</b> 보류는 한도를 넘긴 뒤로 계속 쌓이기만 하고 스스로 줄지 않는다 —
+     * 한 달에 수백 건이 될 수 있고, 그것을 한 번에 내려보내면 열리지 않는 화면이 된다.
+     *
+     * <p>{@code afterId}가 {@code null}이면 첫 페이지다. 커서가 id인 것은 잡 id가 UUIDv7이라 값
+     * 자체가 시간순이고 유일하기 때문이다 — 만든 때로 자르면 같은 순간에 들어온 둘이 페이지 경계에서
+     * 하나씩 사라지거나 두 번 나온다.
+     */
+    List<InterpretationJob> findHeldPage(UUID userId, UUID afterId, int limit);
+
+    /**
+     * 붙잡아 둔 요청 전체 개수.
+     *
+     * <p>무한 스크롤은 총 개수를 필요로 하지 않지만 이 화면은 필요하다 — 목록 머리의 "3건"과 아크
+     * 위의 배지가 그 숫자이고, <b>지금까지 불러온 만큼</b>을 쓰면 스크롤할 때마다 숫자가 늘어난다.
+     */
+    long countHeld(UUID userId);
 
     /** 붙잡아 둔 요청만 지운다. 호출자가 상태를 먼저 확인한다. */
     void deleteById(UUID id);
@@ -131,5 +148,5 @@ public interface InterpretationJobRepository {
      * <p>{@code PENDING}과 {@code RUNNING}을 함께 본다. 큐에 실리지도 못한 채 예산을 태운 잡도
      * 사용자에게는 똑같이 "안 끝난 것"이다.
      */
-    List<InterpretationJob> failExpired(Instant createdBefore, Instant finishedAt, int limit);
+    List<InterpretationJob> failExpired(Instant queuedBefore, Instant finishedAt, int limit);
 }

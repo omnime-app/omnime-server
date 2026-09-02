@@ -3,9 +3,11 @@ package com.jaeychoi.omnime.domain.interpretation.job;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.support.common.AfterCommit;
+import com.jaeychoi.omnime.support.common.CursorPage;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,8 +30,25 @@ public class HeldInterpretations {
     private final AfterCommit afterCommit;
     private final Clock clock;
 
-    public List<InterpretationJob> list(UUID userId) {
-        return jobs.findHeld(userId);
+    /** 한 페이지에 담는 최대 개수. 앱이 더 큰 값을 보내도 여기서 잘린다. */
+    public static final int MAX_PAGE_SIZE = 50;
+
+    private static final int DEFAULT_PAGE_SIZE = 20;
+
+    /**
+     * 보관함 한 페이지. <b>총 개수는 첫 페이지에서만 센다</b> — 세는 데 목록과 별개의 조회가 한 번 더
+     * 들고, 뒷 페이지에서 다시 세도 화면이 쓰는 숫자는 처음 것뿐이다.
+     */
+    public CursorPage<InterpretationJob> list(UUID userId, UUID afterId, Integer size) {
+        int limit = Math.clamp(size == null ? DEFAULT_PAGE_SIZE : size, 1, MAX_PAGE_SIZE);
+        // 하나 더 읽어 다음 페이지가 있는지 본다. 개수를 또 세는 것보다 싸다.
+        List<InterpretationJob> found = jobs.findHeldPage(userId, afterId, limit + 1);
+        boolean hasNext = found.size() > limit;
+        List<InterpretationJob> page = hasNext ? found.subList(0, limit) : found;
+        String nextCursor =
+                hasNext && !page.isEmpty() ? page.get(page.size() - 1).id().toString() : null;
+        Optional<Long> total = afterId == null ? Optional.of(jobs.countHeld(userId)) : Optional.empty();
+        return new CursorPage<>(page, nextCursor, hasNext, total);
     }
 
     /**

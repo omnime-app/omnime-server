@@ -36,7 +36,7 @@ public interface InterpretationApiSpec {
                     resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산하면 어긋난다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
-    InterpretationController.HeldInterpretationsResponse held(Jwt accessToken);
+    InterpretationController.HeldInterpretationsResponse held(Jwt accessToken, UUID cursor, Integer size);
 
     @Operation(
             summary = "보관함 요청 다시 보내기",

@@ -181,7 +181,7 @@ class EnqueueInterpretationTest {
 
         heldRequests.discard(userId, held.id());
 
-        assertThat(heldRequests.list(userId)).isEmpty();
+        assertThat(heldRequests.list(userId, null, null).content()).isEmpty();
     }
 
     /** 남의 보관함은 열 수 없다. 잡 id를 알아도 소유자가 아니면 없는 것과 같다. */

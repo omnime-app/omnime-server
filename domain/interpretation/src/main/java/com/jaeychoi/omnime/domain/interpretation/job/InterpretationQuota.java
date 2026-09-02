@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
+import com.jaeychoi.omnime.support.common.QuotaPeriod;
 import com.jaeychoi.omnime.support.common.QuotaPeriods;
 
 import lombok.RequiredArgsConstructor;
@@ -52,14 +53,24 @@ public class InterpretationQuota {
 
     public void requireRemaining(UUID userId) {
         if (!hasRemaining(userId)) {
-            throw new PlanLimitExceededException(
-                    PlanLimit.MONTHLY_INTERPRETATION_LIMIT, "이번 달 AI 일정 변환을 " + monthlyLimit + "번 모두 썼어요");
+            throw new PlanLimitExceededException(PlanLimit.MONTHLY_INTERPRETATION_LIMIT, exhaustedMessage());
         }
+    }
+
+    /**
+     * 다 썼다고 말할 때 쓰는 문장.
+     *
+     * <p>앱이 만들지 않고 서버가 준다. <b>60이라는 숫자는 설정값</b>이고, 앱이 하드코딩하면 요금제가
+     * 바뀌는 날 두 곳이 어긋나 화면마다 다른 수를 말한다.
+     */
+    public String exhaustedMessage() {
+        return "이번 달 AI 일정 변환을 " + monthlyLimit + "번 모두 썼어요";
     }
 
     /** 화면이 "52 / 60"을 그릴 때 쓰는 값. 막는 판정과 같은 셈이어야 두 숫자가 어긋나지 않는다. */
     public long used(UUID userId) {
-        return jobs.countChargedSince(userId, periods.of(userId).startsAt());
+        QuotaPeriod period = periods.of(userId);
+        return jobs.countChargedWithin(userId, period.startsAt(), period.resetsAt());
     }
 
     public int limit() {

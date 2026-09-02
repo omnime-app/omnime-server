@@ -44,15 +44,20 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     }
 
     @Override
-    public long countChargedSince(UUID userId, Instant since) {
-        return jobs.countCharged(userId, since.atOffset(ZoneOffset.UTC));
+    public long countChargedWithin(UUID userId, Instant startsAt, Instant resetsAt) {
+        return jobs.countCharged(userId, startsAt.atOffset(ZoneOffset.UTC), resetsAt.atOffset(ZoneOffset.UTC));
     }
 
     @Override
-    public List<InterpretationJob> findHeld(UUID userId) {
-        return jobs.findByUserIdAndStatusOrderByCreatedAtDesc(userId, InterpretationJobStatus.HELD).stream()
+    public List<InterpretationJob> findHeldPage(UUID userId, UUID afterId, int limit) {
+        return jobs.findHeldPage(userId, afterId, PageRequest.ofSize(limit)).stream()
                 .map(InterpretationJobEntity::toDomain)
                 .toList();
+    }
+
+    @Override
+    public long countHeld(UUID userId) {
+        return jobs.countByUserIdAndStatus(userId, InterpretationJobStatus.HELD);
     }
 
     @Override
@@ -167,9 +172,9 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     }
 
     @Override
-    public List<InterpretationJob> failExpired(Instant createdBefore, Instant finishedAt, int limit) {
+    public List<InterpretationJob> failExpired(Instant queuedBefore, Instant finishedAt, int limit) {
         return fail(
-                jobs.findExpired(atUtc(createdBefore), PageRequest.ofSize(limit)),
+                jobs.findExpired(atUtc(queuedBefore), PageRequest.ofSize(limit)),
                 InterpretationFailureReason.TIMED_OUT,
                 "not finished in time",
                 finishedAt);

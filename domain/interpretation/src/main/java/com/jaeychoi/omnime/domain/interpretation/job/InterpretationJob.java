@@ -48,6 +48,15 @@ public record InterpretationJob(
          * 자리에 앉아 이번 달 한도를 하나도 깎지 않는다.
          */
         Instant chargedAt,
+        /**
+         * 워커를 기다리기 시작한 때. <b>시간 예산은 이 값에서 잰다</b> — 사용자가 겪는 것은 잡이
+         * 언제 만들어졌는지가 아니라 자기가 얼마나 기다렸는지다.
+         *
+         * <p>붙잡아 둔 요청은 비어 있다. 아무도 기다리고 있지 않기 때문이고, 보관함에서 푸는 순간
+         * 다시 채워진다. 이것을 만든 때로 재면 8월에 붙잡힌 것이 9월에 큐로 들어가자마자 예산을
+         * 넘긴 것으로 보여 그대로 실패한다.
+         */
+        Instant queuedAt,
         Instant startedAt,
         Instant finishedAt) {
 
@@ -135,6 +144,7 @@ public record InterpretationJob(
                 interpretationId,
                 createdAt,
                 null,
+                null,
                 startedAt,
                 finishedAt);
     }
@@ -162,6 +172,7 @@ public record InterpretationJob(
                 null,
                 null,
                 createdAt,
+                now,
                 now,
                 null,
                 null);
@@ -193,6 +204,7 @@ public record InterpretationJob(
                 null,
                 now,
                 chargedAt,
+                now,
                 null,
                 null);
     }

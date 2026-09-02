@@ -22,13 +22,23 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     private final Map<UUID, InterpretationJob> stored = new LinkedHashMap<>();
 
     @Override
-    public List<InterpretationJob> findHeld(UUID userId) {
+    public List<InterpretationJob> findHeldPage(UUID userId, UUID afterId, int limit) {
+        return held(userId)
+                .filter(job -> afterId == null || job.id().compareTo(afterId) < 0)
+                .limit(limit)
+                .toList();
+    }
+
+    @Override
+    public long countHeld(UUID userId) {
+        return held(userId).count();
+    }
+
+    private java.util.stream.Stream<InterpretationJob> held(UUID userId) {
         return stored.values().stream()
                 .filter(job -> job.userId().equals(userId))
                 .filter(job -> job.status() == InterpretationJobStatus.HELD)
-                .sorted(java.util.Comparator.comparing(InterpretationJob::createdAt)
-                        .reversed())
-                .toList();
+                .sorted(java.util.Comparator.comparing(InterpretationJob::id).reversed());
     }
 
     @Override
@@ -41,11 +51,12 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
      * 어디서 왔든 들어오며, 상태는 가리지 않는다.
      */
     @Override
-    public long countChargedSince(UUID userId, Instant since) {
+    public long countChargedWithin(UUID userId, Instant startsAt, Instant resetsAt) {
         return stored.values().stream()
                 .filter(job -> job.userId().equals(userId))
                 .filter(job -> job.chargedAt() != null)
-                .filter(job -> !job.chargedAt().isBefore(since))
+                .filter(job -> !job.chargedAt().isBefore(startsAt))
+                .filter(job -> job.chargedAt().isBefore(resetsAt))
                 .count();
     }
 
@@ -115,6 +126,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         interpretationId,
                         job.createdAt(),
                         job.chargedAt(),
+                        job.queuedAt(),
                         job.startedAt(),
                         finishedAt));
     }
@@ -216,9 +228,11 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     }
 
     @Override
-    public List<InterpretationJob> failExpired(Instant createdBefore, Instant finishedAt, int limit) {
+    public List<InterpretationJob> failExpired(Instant queuedBefore, Instant finishedAt, int limit) {
         return failAll(
-                job -> job.createdAt().isBefore(createdBefore),
+                // 만든 때가 아니라 큐에 들어간 때다. 보류를 푼 잡은 만든 때가 한참 전이라,
+                // 그것으로 재면 실리자마자 예산을 넘긴 것으로 보인다.
+                job -> job.queuedAt() != null && job.queuedAt().isBefore(queuedBefore),
                 InterpretationFailureReason.TIMED_OUT,
                 "not finished in time",
                 finishedAt,
@@ -285,6 +299,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 job.interpretationId(),
                 job.createdAt(),
                 job.chargedAt(),
+                job.queuedAt(),
                 startedAt,
                 finishedAt);
     }
