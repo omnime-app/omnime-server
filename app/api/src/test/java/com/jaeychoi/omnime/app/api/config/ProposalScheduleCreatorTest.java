@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -239,7 +240,7 @@ class ProposalScheduleCreatorTest {
         }
 
         @Override
-        public void deleteById(UUID userId) {
+        public void softDeleteById(UUID userId, Instant deletedAt) {
             throw new UnsupportedOperationException();
         }
     }

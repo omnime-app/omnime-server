@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.user.account;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,10 +32,14 @@ public interface UserRepository {
     User save(User user);
 
     /**
-     * 사용자를 지운다. 소셜 신원 등 그 사용자가 소유한 데이터도 함께 지워져야 한다.
+     * 탈퇴 표시를 남긴다. <b>행을 지우지 않는다</b> — 지우면 그 사용자가 남긴 기록이 CASCADE로 함께
+     * 사라지고, 탈퇴한 사람의 행동 기록을 남기기로 한 결정과 어긋난다.
+     *
+     * <p>닉네임과 소셜 신원에는 <b>접두어를 붙여</b> 유니크 제약을 풀어 준다. 그러지 않으면 쓰던
+     * 닉네임을 아무도 다시 쓸 수 없고, 같은 소셜 계정으로 다시 가입할 수도 없다.
      *
      * <p>이미 없는 사용자에 대해서는 조용히 아무 일도 하지 않는다. 존재 확인은 호출하는 유스케이스가
      * 먼저 한다.
      */
-    void deleteById(UUID userId);
+    void softDeleteById(UUID userId, Instant deletedAt);
 }

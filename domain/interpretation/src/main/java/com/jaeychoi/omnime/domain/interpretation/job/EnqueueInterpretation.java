@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
@@ -27,6 +28,7 @@ public class EnqueueInterpretation {
 
     private final InterpretationJobRepository jobs;
     private final InterpretationJobQueue queue;
+    private final AfterCommit afterCommit;
 
     /**
      * 한 달에 만들 수 있는 잡 수. <b>연동에서 흘러들어온 것도 함께 센다</b> — 무엇을 세느냐가 아니라
@@ -49,7 +51,7 @@ public class EnqueueInterpretation {
         requireRemainingQuota(userId);
         InterpretationJob job =
                 jobs.save(InterpretationJob.userSubmitted(userId, entryPoint, text, objectKeys, clock.instant()));
-        queue.enqueue(job.id());
+        afterCommit.run(() -> queue.enqueue(job.id()));
         return job;
     }
 
@@ -62,7 +64,7 @@ public class EnqueueInterpretation {
         requireRemainingQuota(userId);
         Optional<InterpretationJob> job = jobs.saveIfAbsent(
                 InterpretationJob.fromReceivedMessage(userId, providerKey, text, sourceMessageId, clock.instant()));
-        job.ifPresent(saved -> queue.enqueue(saved.id()));
+        job.ifPresent(saved -> afterCommit.run(() -> queue.enqueue(saved.id())));
         return job;
     }
 

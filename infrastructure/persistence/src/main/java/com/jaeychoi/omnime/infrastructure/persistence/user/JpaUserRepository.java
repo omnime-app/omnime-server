@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.user;
 
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -33,14 +35,14 @@ final class JpaUserRepository implements UserRepository {
 
     @Override
     public Optional<User> findById(UUID userId) {
-        return users.findById(userId).map(UserEntity::toDomain);
+        return users.findByIdAndDeletedAtIsNull(userId).map(UserEntity::toDomain);
     }
 
     @Override
     public Optional<User> findBySocial(SocialProvider provider, String subject) {
         return identities
                 .findByProviderAndSubject(provider, subject)
-                .flatMap(identity -> users.findById(identity.userId()))
+                .flatMap(identity -> users.findByIdAndDeletedAtIsNull(identity.userId()))
                 .map(UserEntity::toDomain);
     }
 
@@ -86,15 +88,30 @@ final class JpaUserRepository implements UserRepository {
     }
 
     /**
-     * users 행 하나만 지운다. social_identities/schedules/assets/interpretations는 V4 마이그레이션의
-     * {@code ON DELETE CASCADE}가 지운다. 이 모듈은 그중 social_identities만 엔티티로 알고 있고
-     * schedules/assets/interpretations는 아직 영속화 코드조차 없어서, 애플리케이션이 테이블을 하나씩
-     * 나열해 지우는 방식은 여기서 성립하지 않는다.
+     * <b>행을 지우지 않는다.</b> 지우면 열네 개 표가 {@code ON DELETE CASCADE}로 함께 사라지고, 그러면
+     * 탈퇴한 사람이 남긴 기록도 없어진다.
+     *
+     * <p>대신 표시를 남기고 유니크가 걸린 값에 접두어를 붙인다. 접두어는 탈퇴 건마다 다른 값이라,
+     * 같은 닉네임으로 두 사람이 탈퇴해도 서로 부딪히지 않는다.
+     *
+     * <p>둘을 한 트랜잭션에 묶는다. 닉네임만 풀리고 소셜 신원이 그대로 남으면 <b>같은 계정으로 다시
+     * 가입할 수 없는</b> 상태가 된다.
      */
     @Override
-    public void deleteById(UUID userId) {
-        transactionTemplate.executeWithoutResult(
-                status -> users.findById(userId).ifPresent(users::delete));
+    public void softDeleteById(UUID userId, Instant deletedAt) {
+        String prefix = withdrawalPrefix();
+        transactionTemplate.executeWithoutResult(status -> {
+            if (users.softDelete(userId, prefix, deletedAt.atOffset(ZoneOffset.UTC)) == 0) {
+                // 이미 탈퇴한 행이다. 두 번 부르면 접두어가 두 겹으로 붙으므로 신원도 건드리지 않는다.
+                return;
+            }
+            identities.detachWithdrawn(userId, prefix);
+        });
+    }
+
+    /** {@code delete-<uuid 앞 8자리>-}. 짧게 쓰는 이유는 닉네임 컬럼이 50자뿐이기 때문이다. */
+    private static String withdrawalPrefix() {
+        return "delete-" + UUID.randomUUID().toString().substring(0, 8) + "-";
     }
 
     /** 드라이버가 남기는 원인 메시지에 깨진 인덱스 이름이 들어 있다. 이름을 모르면 제약을 구분할 수 없다. */

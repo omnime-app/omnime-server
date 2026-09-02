@@ -27,7 +27,7 @@ class EnqueueInterpretationTest {
     private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
     private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
     private final EnqueueInterpretation enqueue = new EnqueueInterpretation(
-            jobs, queue, 1000, userId -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
+            jobs, queue, Runnable::run, 1000, userId -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void leavesADirectInputPendingAndOnTheQueue() {
@@ -88,7 +88,7 @@ class EnqueueInterpretationTest {
     void stopsAcceptingOnceTheMonthlyQuotaIsUsedUp() {
         UUID userId = UUID.randomUUID();
         EnqueueInterpretation limited = new EnqueueInterpretation(
-                jobs, queue, 2, id -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
+                jobs, queue, Runnable::run, 2, id -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
 
         limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "첫 번째", List.of());
         limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "두 번째", List.of());
@@ -104,7 +104,7 @@ class EnqueueInterpretationTest {
     @Test
     void countsEachUserSeparately() {
         EnqueueInterpretation limited = new EnqueueInterpretation(
-                jobs, queue, 1, id -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
+                jobs, queue, Runnable::run, 1, id -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
         limited.enqueueUserSubmitted(UUID.randomUUID(), InterpretationEntryPoint.DIRECT, "남의 것", List.of());
 
         assertThatCode(() -> limited.enqueueUserSubmitted(
@@ -120,7 +120,7 @@ class EnqueueInterpretationTest {
     void countsWhatFlowedInFromMessengersToo() {
         UUID userId = UUID.randomUUID();
         EnqueueInterpretation limited = new EnqueueInterpretation(
-                jobs, queue, 1, id -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
+                jobs, queue, Runnable::run, 1, id -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC));
         limited.enqueueReceivedMessage(userId, "slack", "내일 3시 회의요", UUID.randomUUID());
 
         assertThatThrownBy(

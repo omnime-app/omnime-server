@@ -159,6 +159,7 @@ import com.jaeychoi.omnime.domain.user.notification.NotificationSettings;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.notification.UpdateNotificationSettings;
 import com.jaeychoi.omnime.infrastructure.push.PushProperties;
+import com.jaeychoi.omnime.support.common.AfterCommit;
 
 @Configuration
 public class DomainConfig {
@@ -215,10 +216,11 @@ public class DomainConfig {
     EnqueueInterpretation enqueueInterpretation(
             InterpretationJobRepository jobs,
             InterpretationJobQueue queue,
+            AfterCommit afterCommit,
             UserTimezoneResolver interpretationTimezones,
             @Value("${plan.free.monthly-interpretations}") int monthlyInterpretations) {
         return new EnqueueInterpretation(
-                jobs, queue, monthlyInterpretations, interpretationTimezones, Clock.systemUTC());
+                jobs, queue, afterCommit, monthlyInterpretations, interpretationTimezones, Clock.systemUTC());
     }
 
     @Bean
@@ -323,8 +325,9 @@ public class DomainConfig {
     }
 
     @Bean
-    RetryInterpretationJob retryInterpretationJob(InterpretationJobRepository jobs, InterpretationJobQueue queue) {
-        return new RetryInterpretationJob(jobs, queue, Clock.systemUTC());
+    RetryInterpretationJob retryInterpretationJob(
+            InterpretationJobRepository jobs, InterpretationJobQueue queue, AfterCommit afterCommit) {
+        return new RetryInterpretationJob(jobs, queue, afterCommit, Clock.systemUTC());
     }
 
     @Bean
@@ -480,8 +483,8 @@ public class DomainConfig {
     }
 
     @Bean
-    WithdrawUser withdrawUser(UserRepository users, RefreshTokenStore refreshTokens) {
-        return new WithdrawUser(users, refreshTokens);
+    WithdrawUser withdrawUser(UserRepository users, RefreshTokenStore refreshTokens, AfterCommit afterCommit) {
+        return new WithdrawUser(users, refreshTokens, afterCommit, Clock.systemUTC());
     }
 
     @Bean

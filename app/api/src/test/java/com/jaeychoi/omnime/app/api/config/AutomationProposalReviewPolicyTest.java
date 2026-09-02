@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Map;
 import java.util.Optional;
@@ -144,6 +145,6 @@ class AutomationProposalReviewPolicyTest {
         }
 
         @Override
-        public void deleteById(UUID userId) {}
+        public void softDeleteById(UUID userId, Instant deletedAt) {}
     }
 }
