@@ -60,6 +60,10 @@ final class JpaIntegrationConnectionRepository implements IntegrationConnectionR
 
     @Override
     public List<IntegrationConnection> findConnectedExpiringBefore(Instant threshold, int limit) {
+        // 배치를 끄려고 0을 넣는 일이 실제로 있다. Limit.of(0)은 예외라서 회차마다 죽는다.
+        if (limit <= 0) {
+            return List.of();
+        }
         return connections
                 .findByStatusAndAccessTokenExpiresAtLessThanEqualOrderByAccessTokenExpiresAtAsc(
                         IntegrationConnectionStatus.CONNECTED, threshold.atOffset(ZoneOffset.UTC), Limit.of(limit))

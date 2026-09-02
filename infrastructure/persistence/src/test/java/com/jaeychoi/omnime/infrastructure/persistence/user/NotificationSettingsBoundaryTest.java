@@ -1,0 +1,221 @@
+package com.jaeychoi.omnime.infrastructure.persistence.user;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.jaeychoi.omnime.domain.user.account.User;
+import com.jaeychoi.omnime.domain.user.notification.NotificationSettings;
+import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsRepository;
+import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
+import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
+
+/**
+ * 알림 설정의 경계값. 이 테이블에서 위험한 것은 boolean이 아니라 <b>시각</b>이다 —
+ * {@code marketing_agreed_at} 하나가 마케팅 수신 동의의 유일한 진실이자 정보통신망법상 근거라,
+ * 있음/없음과 값 자체가 모두 왕복에서 살아남아야 한다.
+ *
+ * <p>{@code NotificationSettingsSchemaTest}가 마이그레이션이 두 컬럼을 어떻게 합쳤는지를 다루므로
+ * 여기서는 합쳐진 뒤의 어댑터 계약만 본다.
+ *
+ * <p>테스트를 감싸는 트랜잭션을 쓰지 않는다. 감싸 두면 저장한 엔티티가 영속성 컨텍스트에 그대로 남아
+ * 조회가 그 객체를 돌려주므로, 저장하면서 값이 바뀌는지를 볼 수 없다.
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Testcontainers
+class NotificationSettingsBoundaryTest {
+
+    private static final Instant AGREED_AT = Instant.parse("2026-09-02T00:00:00Z");
+
+    @Container
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("spring.flyway.enabled", () -> true);
+        registry.add("spring.flyway.locations", MigrationLocations::property);
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+    }
+
+    @Autowired
+    private NotificationSettingsJpaRepository notificationSettingsJpaRepository;
+
+    @Autowired
+    private UserJpaRepository userJpaRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private NotificationSettingsRepository notificationSettings;
+    private UUID userId;
+
+    @BeforeEach
+    void setUp() {
+        notificationSettings = new JpaNotificationSettingsRepository(notificationSettingsJpaRepository);
+        userId = insertUser();
+    }
+
+    @AfterEach
+    void tearDown() {
+        notificationSettingsJpaRepository.deleteAll();
+        userJpaRepository.deleteAll();
+    }
+
+    /** 아직 저장한 적 없는 사용자. 기본값을 어댑터가 지어내지 않는다 — 그 판단은 유스케이스 것이다. */
+    @Test
+    void reportsNoSettingsForAUserThatNeverSavedAny() {
+        assertThat(notificationSettings.findByUserId(userId)).isEmpty();
+    }
+
+    /** 저장은 최초든 변경이든 하나의 upsert다. 사용자당 행이 둘이 되면 어느 쪽이 설정인지 알 수 없다. */
+    @Test
+    void keepsOneRowPerUserAcrossRepeatedSaves() {
+        notificationSettings.save(new NotificationSettings(userId, true, null));
+        notificationSettings.save(new NotificationSettings(userId, false, AGREED_AT));
+
+        assertThat(notificationSettingsJpaRepository.count()).isEqualTo(1);
+        assertThat(notificationSettings.findByUserId(userId))
+                .hasValueSatisfying(found -> assertThat(found.pushEnabled()).isFalse());
+    }
+
+    /** 비어 있는 동의 시각은 미동의다. 빈 값이 시각으로 채워져 돌아오면 동의한 적 없는 사람이 동의자가 된다. */
+    @Test
+    void readsBackANullMarketingAgreement() {
+        notificationSettings.save(new NotificationSettings(userId, true, null));
+
+        assertThat(notificationSettings.findByUserId(userId)).hasValueSatisfying(found -> {
+            assertThat(found.marketingAgreedAt()).isNull();
+            assertThat(found.marketingEnabled()).isFalse();
+        });
+    }
+
+    /** {@code TIMESTAMPTZ}는 마이크로초까지 센다. 그 자리까지는 저장하고 읽어도 값이 그대로여야 한다. */
+    @Test
+    void keepsMicrosecondPrecision() {
+        Instant withMicros = Instant.parse("2026-09-02T00:00:00.123456Z");
+
+        notificationSettings.save(new NotificationSettings(userId, true, withMicros));
+
+        assertThat(notificationSettings.findByUserId(userId))
+                .hasValueSatisfying(
+                        found -> assertThat(found.marketingAgreedAt()).isEqualTo(withMicros));
+    }
+
+    /**
+     * {@link Instant}는 나노초까지 센다. 저장하면서 잘리는 자리가 있으면 저장이 돌려준 값과 다시 읽은
+     * 값이 달라진다 — 동의 시각은 법적 근거라 왕복해도 같아야 한다.
+     */
+    @Test
+    void foldsTheMarketingConsentOntoTheMicrosecondGridItWillBeStoredOn() {
+        Instant withNanos = Instant.parse("2026-09-02T00:00:00.123456789Z");
+
+        NotificationSettings saved = notificationSettings.save(new NotificationSettings(userId, true, withNanos));
+
+        assertThat(saved.marketingAgreedAt())
+                .as("저장이 돌려준 값이 이미 접혀 있어야 다시 읽은 값과 갈리지 않는다")
+                .isEqualTo(withNanos.truncatedTo(ChronoUnit.MICROS));
+        assertThat(notificationSettings.findByUserId(userId))
+                .hasValueSatisfying(
+                        found -> assertThat(found.marketingAgreedAt()).isEqualTo(saved.marketingAgreedAt()));
+    }
+
+    /** 시각 컬럼의 양 끝. 1970년과 먼 미래가 모두 그대로 왕복해야 오래된 계정의 동의 시각이 살아남는다. */
+    @Test
+    void acceptsTheEpochAndAFarFutureInstant() {
+        UUID farFuture = insertUser();
+        notificationSettings.save(new NotificationSettings(userId, true, Instant.EPOCH));
+        notificationSettings.save(new NotificationSettings(farFuture, true, Instant.parse("2999-12-31T23:59:59Z")));
+
+        assertThat(notificationSettings.findByUserId(userId))
+                .hasValueSatisfying(
+                        found -> assertThat(found.marketingAgreedAt()).isEqualTo(Instant.EPOCH));
+        assertThat(notificationSettings.findByUserId(farFuture))
+                .hasValueSatisfying(found ->
+                        assertThat(found.marketingAgreedAt()).isEqualTo(Instant.parse("2999-12-31T23:59:59Z")));
+    }
+
+    /**
+     * 저장은 준 설정으로 행을 통째로 대체한다. 부분 갱신이 아니므로, 시각을 비운 설정을 넘기면 동의는
+     * 철회된다 — 어느 필드만 바꿀지는 도메인의 {@code applying}이 정하고 여기서 되살려 주지 않는다.
+     */
+    @Test
+    void overwritesTheWholeRowRatherThanMerging() {
+        notificationSettings.save(new NotificationSettings(userId, true, AGREED_AT));
+
+        notificationSettings.save(new NotificationSettings(userId, false, null));
+
+        assertThat(notificationSettings.findByUserId(userId))
+                .hasValueSatisfying(
+                        found -> assertThat(found.marketingAgreedAt()).isNull());
+    }
+
+    /** 설정은 사용자에 종속된다. 없는 사용자 앞으로 남은 설정은 아무도 읽지 못하는 채 동의 이력만 남긴다. */
+    @Test
+    void refusesSettingsForAUserThatDoesNotExist() {
+        assertThatThrownBy(
+                        () -> notificationSettings.save(new NotificationSettings(UUID.randomUUID(), true, AGREED_AT)))
+                .isInstanceOf(DataAccessException.class);
+    }
+
+    /** 탈퇴하면 마케팅 동의 시각도 함께 사라져야 한다. 다른 테이블과 같은 규칙이다. */
+    @Test
+    void goesAwayWithTheUser() {
+        notificationSettings.save(new NotificationSettings(userId, true, AGREED_AT));
+
+        jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
+
+        assertThat(notificationSettings.findByUserId(userId)).isEmpty();
+    }
+
+    /**
+     * {@code updated_at}은 이 행이 마지막으로 바뀐 시각이다. V19가 마케팅 동의 시각을 복구할 때 유일한
+     * 근사치로 쓴 값이기도 하다. 삽입 시각에 멈춰 있으면 그 이름이 가리키는 것이 없어진다.
+     */
+    @Test
+    void stampsUpdatedAtWhenTheSettingsChange() {
+        notificationSettings.save(new NotificationSettings(userId, true, null));
+        OffsetDateTime afterInsert = updatedAtOf(userId);
+
+        notificationSettings.save(new NotificationSettings(userId, false, AGREED_AT));
+
+        assertThat(updatedAtOf(userId)).isAfter(afterInsert);
+    }
+
+    private OffsetDateTime updatedAtOf(UUID owner) {
+        return jdbcTemplate.queryForObject(
+                "SELECT updated_at FROM notification_settings WHERE user_id = ?", OffsetDateTime.class, owner);
+    }
+
+    /** 설정은 사용자를 참조하므로 행이 먼저 있어야 한다. 닉네임은 유일해야 해서 id에서 만든다. */
+    private UUID insertUser() {
+        User user = User.create("재영-" + UUID.randomUUID(), ZoneId.of("Asia/Seoul"));
+        userJpaRepository.save(UserEntity.from(user));
+        return user.id();
+    }
+}

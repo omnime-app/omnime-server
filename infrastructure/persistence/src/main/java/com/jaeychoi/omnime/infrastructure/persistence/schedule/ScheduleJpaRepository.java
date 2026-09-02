@@ -56,7 +56,8 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     @Query(
             """
             SELECT s FROM ScheduleEntity s
-            WHERE s.userId = :userId AND COALESCE(s.endAt, s.startAt) > :anchor
+            WHERE s.userId = :userId
+              AND (s.startAt >= :anchor OR COALESCE(s.endAt, s.startAt) > :anchor)
             ORDER BY s.startAt ASC, s.id ASC
             """)
     List<ScheduleEntity> findFromAnchor(
@@ -66,7 +67,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.userId = :userId
-              AND COALESCE(s.endAt, s.startAt) > :anchor
+              AND (s.startAt >= :anchor OR COALESCE(s.endAt, s.startAt) > :anchor)
               AND (s.startAt > :cursorStartAt OR (s.startAt = :cursorStartAt AND s.id > :cursorId))
             ORDER BY s.startAt ASC, s.id ASC
             """)

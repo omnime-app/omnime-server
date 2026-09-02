@@ -54,7 +54,7 @@ public class InquiryController implements InquiryApiSpec {
             @NotNull InquiryCategory category,
             @NotBlank @Size(max = 200) String title,
             @NotBlank String content,
-            @Email String contactEmail) {}
+            @Email @Size(max = 320) String contactEmail) {}
 
     public record InquiryResponse(UUID id, InquiryStatus status) {}
 }

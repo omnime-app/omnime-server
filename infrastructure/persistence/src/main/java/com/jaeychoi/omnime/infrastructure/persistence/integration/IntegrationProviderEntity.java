@@ -49,7 +49,7 @@ class IntegrationProviderEntity {
                 providerKey,
                 kind,
                 displayName,
-                logoUrl == null ? null : URI.create(logoUrl),
+                logoUrl == null || logoUrl.isBlank() ? null : URI.create(logoUrl),
                 available,
                 consentNotice,
                 requirementNotice,
