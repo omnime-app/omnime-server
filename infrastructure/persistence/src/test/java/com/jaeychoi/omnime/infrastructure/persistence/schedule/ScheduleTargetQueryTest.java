@@ -173,6 +173,50 @@ class ScheduleTargetQueryTest {
         assertThat(idsOf(find(query(ANCHOR, NEXT_DAY, null, true)))).containsExactly(allDay.id());
     }
 
+    /**
+     * 끝을 말해 주지 않은 일정은 {@code endAt = startAt}으로 저장돼 길이가 0이고, 종일 일정은 그 날
+     * 00:00에서 시작한다. "오늘 일정 전부"의 {@code from}이 정확히 00:00이라, 겹침을
+     * {@code endAt > from}으로만 보면 <b>그 날의 종일 일정이 하나도 안 잡혔다.</b>
+     */
+    @Test
+    void keepsAZeroLengthAllDayEventThatStartsExactlyAtFrom() {
+        Schedule allDay = save(new NewSchedule(
+                "엄마 생신",
+                null,
+                ANCHOR,
+                ANCHOR,
+                true,
+                "UTC",
+                null,
+                null,
+                null,
+                List.of(),
+                ScheduleRecurrence.NONE,
+                null));
+
+        assertThat(idsOf(find(query(ANCHOR, NEXT_DAY, null, null)))).containsExactly(allDay.id());
+    }
+
+    /** 그렇다고 범위를 뒤로 넓히지는 않는다. {@code from}에 끝난 일정은 이미 지난 일정이다. */
+    @Test
+    void dropsAnEventThatEndedExactlyAtFrom() {
+        save(new NewSchedule(
+                "지난 회의",
+                null,
+                ANCHOR.minusHours(1),
+                ANCHOR,
+                false,
+                "UTC",
+                null,
+                null,
+                null,
+                List.of(),
+                ScheduleRecurrence.NONE,
+                null));
+
+        assertThat(find(query(ANCHOR, NEXT_DAY, null, null))).isEmpty();
+    }
+
     /** 상한을 넘으면 앵커에서 먼 것부터 잘린다. 명령이 가리킨 날에서 먼 일정은 그 명령이 아닐 가능성이 높다. */
     @Test
     void keepsTheOnesNearestTheAnchorWhenThereAreMoreThanTheLimit() {

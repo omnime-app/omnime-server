@@ -80,12 +80,15 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     /**
      * 겹치는 단일 일정과, 기간 안에 회차가 남아 있는 반복 계열을 함께 반환한다. 반복 계열은 첫 회차가
      * 기간보다 앞서도 포함해야 해서 겹침 조건만으로는 걸러진다.
+     *
+     * <p>{@code startAt >= :from}을 따로 두는 이유는 {@link #MATCHES_TARGET_REFERENCE}와 같다.
      */
     @Query(
             """
             SELECT s FROM ScheduleEntity s
             WHERE s.userId = :userId
-              AND ((s.startAt < :to AND COALESCE(s.endAt, s.startAt) > :from)
+              AND ((s.startAt < :to
+                    AND (s.startAt >= :from OR COALESCE(s.endAt, s.startAt) > :from))
                    OR (s.recurrenceRule IS NOT NULL
                        AND s.recurrenceRule <> 'NONE'
                        AND s.startAt < :to
@@ -110,12 +113,18 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
      * <p>기간을 <b>겹침</b>으로 보는 것과 반복 계열을 따로 살리는 것은 {@link #findOverlapping}에서
      * 그대로 가져왔다. {@code startAt}만 보면 기간 일정이 빠지고, 반복 계열은 {@code startAt}이 첫
      * 회차라 오래된 계열일수록 범위에서 빠진다.
+     *
+     * <p><b>시작 시각이 {@code from}과 같은 길이 0짜리 일정을 위해 {@code startAt >= :from}을 따로
+     * 둔다.</b> 끝을 말해 주지 않은 일정은 {@code endAt = startAt}으로 저장돼 길이가 0이고, 종일
+     * 일정은 그 날 00:00에서 시작한다. 겹침을 {@code endAt > from}으로만 보면 "오늘 일정"의 {@code from}이
+     * 정확히 00:00이라 그 날의 종일 일정이 전부 빠졌다.
      */
     String MATCHES_TARGET_REFERENCE =
             """
             s.userId = :userId
               AND s.status = 'ACTIVE'
               AND (:fromUnset = TRUE
+                   OR s.startAt >= :from
                    OR COALESCE(s.endAt, s.startAt) > :from
                    OR (s.recurrenceRule IS NOT NULL
                        AND s.recurrenceRule <> 'NONE'
