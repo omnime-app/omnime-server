@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.asset.Asset;
+import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationHistoryEntry;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
@@ -32,7 +33,10 @@ public record InterpretationHistoryResponse(
         InterpretationJobStatus status,
         /** 빈손으로 끝난 이유. 안내 문구는 이 값을 보고 클라이언트가 만든다. 성공한 요청에는 없다. */
         InterpretationFailureReason failureReason,
+        /** 사용자가 보낸 입력. 다시 보내며 덧붙인 한 줄은 {@code hint}로 갈라 둔다. */
         String inputText,
+        /** 다시 보내며 덧붙인 한 줄. 처음 보낸 요청에는 없다. */
+        String hint,
         List<SourceAssetResponse> inputAssets,
         boolean retryable,
         UUID retriedFromRequestId,
@@ -46,7 +50,8 @@ public record InterpretationHistoryResponse(
                 request.inputSource(),
                 request.status(),
                 request.failureReason(),
-                request.inputText(),
+                UserCorrection.split(request.inputText()).input(),
+                UserCorrection.split(request.inputText()).hint(),
                 SourceAssetResponse.from(inputAssets),
                 retryableOf(entry),
                 request.retriedFromJobId(),
