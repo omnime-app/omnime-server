@@ -55,9 +55,11 @@ class SignInAdminTest {
     void issuesTokenAndLeavesTrail() {
         Admin admin = given("owner@omnime.app", "correct horse", AdminStatus.ACTIVE);
 
-        AdminAccessToken token = signInAdmin.signIn("owner@omnime.app", "correct horse", IP);
+        AdminSession session = signInAdmin.signIn("owner@omnime.app", "correct horse", IP);
 
-        assertThat(token.value()).isEqualTo("token-for-owner@omnime.app");
+        assertThat(session.token().value()).isEqualTo("token-for-owner@omnime.app");
+        assertThat(session.admin().id()).isEqualTo(admin.id());
+        assertThat(session.admin().role()).isEqualTo(AdminRole.OWNER);
         assertThat(admins.findById(admin.id()).orElseThrow().lastSignedInAt()).isEqualTo(NOW);
         assertThat(logs.appended()).singleElement().satisfies(log -> {
             assertThat(log.adminId()).isEqualTo(admin.id());

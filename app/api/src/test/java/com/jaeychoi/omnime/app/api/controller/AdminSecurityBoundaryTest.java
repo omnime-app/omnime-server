@@ -9,6 +9,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
+import jakarta.servlet.http.Cookie;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +40,9 @@ class AdminSecurityBoundaryTest {
 
     /** 아직 핸들러가 없는 경로다. 인증을 통과했는지(404) 못 했는지(401)로만 읽는다. */
     private static final String ADMIN_ENDPOINT = "/admin/v1/overview";
+
+    /** {@code AdminSessionCookie.NAME}. 계약이므로 값을 바꾸면 콘솔이 로그아웃된다. */
+    private static final String SESSION_COOKIE = "omnime_admin_session";
 
     @Autowired
     private MockMvc mockMvc;
@@ -86,6 +91,31 @@ class AdminSecurityBoundaryTest {
     void anAdminTokenPassesAuthentication() throws Exception {
         mockMvc.perform(get(ADMIN_ENDPOINT).header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWithAudience("admin")))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("세션 쿠키만으로 인증을 통과한다 — 콘솔은 토큰을 들고 있지 않는다")
+    void aSessionCookiePassesAuthentication() throws Exception {
+        mockMvc.perform(get(ADMIN_ENDPOINT).cookie(new Cookie(SESSION_COOKIE, tokenWithAudience("admin"))))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("사용자 토큰을 세션 쿠키에 실어도 콘솔은 열리지 않는다")
+    void anAccessTokenInTheSessionCookieIsRejected() throws Exception {
+        mockMvc.perform(get(ADMIN_ENDPOINT).cookie(new Cookie(SESSION_COOKIE, tokenWithAudience("access"))))
+                .andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * 세션 쿠키는 {@code /admin} 경로에만 실린다. 사용자 API에 관리자 세션이 함께 나가는 일이
+     * 구조적으로 없어야 하고, 실려 오더라도 사용자 체인은 그 쿠키를 보지 않는다.
+     */
+    @Test
+    @DisplayName("사용자 API는 관리자 세션 쿠키를 인증으로 받지 않는다")
+    void theUserApiIgnoresTheAdminSessionCookie() throws Exception {
+        mockMvc.perform(get("/v1/schedules").cookie(new Cookie(SESSION_COOKIE, tokenWithAudience("admin"))))
+                .andExpect(status().isUnauthorized());
     }
 
     /**

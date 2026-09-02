@@ -7,6 +7,7 @@ import javax.crypto.SecretKey;
 
 import jakarta.servlet.DispatcherType;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -49,13 +50,16 @@ class AdminSecurityConfiguration {
                         // 본문 없는 401로 바뀐다.
                         .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC)
                         .permitAll()
-                        // 로그인 자리에는 토큰이 실릴 수 없다.
-                        .requestMatchers("/admin/v1/auth/sign-in")
+                        // 로그인 자리에는 세션이 실릴 수 없고, 로그아웃은 이미 만료된 세션도
+                        // 쿠키를 걷을 수 있어야 한다.
+                        .requestMatchers("/admin/v1/auth/**")
                         .permitAll()
                         .anyRequest()
                         .authenticated())
-                .oauth2ResourceServer(
-                        oauth2 -> oauth2.jwt(jwt -> jwt.decoder(SecurityConfiguration.decoderRequiringAudience(
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        // 브라우저는 세션 쿠키로 온다. 콘솔 코드가 토큰을 들고 있지 않게 하려는 것이 목적이다.
+                        .bearerTokenResolver(new AdminBearerTokenResolver())
+                        .jwt(jwt -> jwt.decoder(SecurityConfiguration.decoderRequiringAudience(
                                         jwtSecretKey, AdminJwtTokenIssuer.AUDIENCE))
                                 .jwtAuthenticationConverter(authenticationConverter)))
                 .build();
@@ -73,6 +77,16 @@ class AdminSecurityConfiguration {
     @Bean
     AdminTokenIssuer adminTokenIssuer(JwtEncoder jwtEncoder, JwtProperties properties) {
         return new AdminJwtTokenIssuer(jwtEncoder, properties.issuer(), properties.adminTokenTtl(), Clock.systemUTC());
+    }
+
+    /**
+     * 로컬 http 개발에서만 {@code secure}를 끈다. {@code Secure} 쿠키는 평문 연결에 실리지 않아
+     * 끄지 않으면 로그인 자체가 되지 않는다. 기본값이 {@code true}인 것이 중요하다 — 운영에서
+     * 깜빡 잊는 쪽이 안전한 방향으로 넘어간다.
+     */
+    @Bean
+    AdminSessionCookie adminSessionCookie(@Value("${admin.session.secure:true}") boolean secure) {
+        return new AdminSessionCookie(secure);
     }
 
     @Bean

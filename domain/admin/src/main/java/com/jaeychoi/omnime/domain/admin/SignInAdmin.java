@@ -21,7 +21,7 @@ public class SignInAdmin {
     private final RecordAdminAction audit;
     private final Clock clock;
 
-    public AdminAccessToken signIn(String email, String rawPassword, String ip) {
+    public AdminSession signIn(String email, String rawPassword, String ip) {
         Optional<Admin> found = admins.findByEmail(Admin.normalizeEmail(email));
         if (found.isEmpty()) {
             // 계정이 없어도 해시 한 번의 비용을 그대로 치른다. 건너뛰면 응답 시간이 이메일의
@@ -41,6 +41,6 @@ public class SignInAdmin {
         Instant now = clock.instant();
         admins.touchSignedInAt(admin.id(), now);
         audit.record(admin.id(), AdminAuditAction.SIGN_IN, ip);
-        return tokens.issue(admin);
+        return new AdminSession(admin, tokens.issue(admin));
     }
 }

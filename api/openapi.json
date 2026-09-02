@@ -73,7 +73,7 @@
   "paths" : {
     "/admin/v1/auth/sign-in" : {
       "post" : {
-        "description" : "성공하면 aud=admin 액세스 토큰을 돌려준다. 리프레시 토큰은 발급하지 않는다.",
+        "description" : "성공하면 aud=admin 세션을 httpOnly 쿠키(omnime_admin_session)로 심는다.\n토큰은 응답 본문에 실리지 않는다 — 콘솔 자바스크립트가 토큰을 들고 있지 않게 하려는 것이다.\n리프레시 토큰은 없다. 만료되면 다시 로그인한다.\n",
         "operationId" : "signIn_1",
         "requestBody" : {
           "content" : {
@@ -90,17 +90,17 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/AdminTokenResponse"
+                  "$ref" : "#/components/schemas/AdminSessionResponse"
                 }
               }
             },
-            "description" : "로그인 성공"
+            "description" : "로그인 성공. Set-Cookie로 세션이 심긴다"
           },
           "401" : {
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/AdminTokenResponse"
+                  "$ref" : "#/components/schemas/AdminSessionResponse"
                 }
               }
             },
@@ -109,6 +109,20 @@
         },
         "security" : [ ],
         "summary" : "관리자 로그인",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/auth/sign-out" : {
+      "post" : {
+        "description" : "세션 쿠키를 걷는다. 쿠키가 httpOnly라 콘솔이 스스로 지울 수 없다.",
+        "operationId" : "signOut_1",
+        "responses" : {
+          "204" : {
+            "description" : "쿠키를 걷었다"
+          }
+        },
+        "security" : [ ],
+        "summary" : "관리자 로그아웃",
         "tags" : [ "Admin" ]
       }
     },
@@ -2326,6 +2340,22 @@
           }
         }
       },
+      "AdminSessionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "VIEWER", "OPERATOR", "OWNER" ]
+          }
+        }
+      },
       "AdminSignInRequest" : {
         "type" : "object",
         "properties" : {
@@ -2340,25 +2370,6 @@
           }
         },
         "required" : [ "email", "password" ]
-      },
-      "AdminTokenResponse" : {
-        "type" : "object",
-        "properties" : {
-          "accessToken" : {
-            "type" : "string"
-          },
-          "expiresAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "expiresIn" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "tokenType" : {
-            "type" : "string"
-          }
-        }
       },
       "AuthorizationResponse" : {
         "type" : "object",

@@ -22,21 +22,25 @@ OpenAPI 3.1.0 · 버전 v1
 응답 200:
 ```json
 {
-  "accessToken": "string",
+  "email": "string",
   "expiresAt": "string(date-time)",
-  "expiresIn": "integer(int64)",
-  "tokenType": "string"
+  "role": "VIEWER | OPERATOR | OWNER"
 }
 ```
 응답 401:
 ```json
 {
-  "accessToken": "string",
+  "email": "string",
   "expiresAt": "string(date-time)",
-  "expiresIn": "integer(int64)",
-  "tokenType": "string"
+  "role": "VIEWER | OPERATOR | OWNER"
 }
 ```
+
+## POST /admin/v1/auth/sign-out
+관리자 로그아웃
+인증: 불필요 (공개)
+
+응답 204: (본문 없음)
 
 ## POST /v1/assets/upload-url
 업로드용 presigned URL 발급
