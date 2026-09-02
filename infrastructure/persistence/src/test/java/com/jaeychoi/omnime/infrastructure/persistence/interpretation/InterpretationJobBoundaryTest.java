@@ -336,6 +336,33 @@ class InterpretationJobBoundaryTest {
                 null));
     }
 
+    /**
+     * 보관함이 <b>진짜 DB</b>에서도 세어지는지 본다.
+     *
+     * <p>한때 이 자리가 파생 질의({@code countByUserIdAndStatus})였다. {@code status} 컬럼은
+     * 문자열인데 열거값을 그대로 넘겨서, 컴파일도 통과하고 도메인 테스트도 전부 통과한 채로 실제
+     * 요청에서만 터졌다 — 앱이 보관함을 처음 열었을 때 500이 났다. 대역으로는 절대 잡히지 않는
+     * 종류라 여기서 붙잡는다.
+     */
+    @Test
+    void countsHeldRequestsAgainstARealDatabase() {
+        save(UuidV7.generate(), TEXT, InterpretationJobStatus.HELD, 0, NOW);
+        save(UuidV7.generate(), TEXT, InterpretationJobStatus.HELD, 0, NOW.plusSeconds(1));
+        save(UuidV7.generate(), TEXT, InterpretationJobStatus.DONE, 0, NOW.plusSeconds(2));
+
+        assertThat(jobs.countHeld(userId)).as("붙잡아 둔 것만 센다").isEqualTo(2);
+        assertThat(jobs.countHeld(UUID.randomUUID())).as("남의 보관함은 세지 않는다").isZero();
+    }
+
+    /** 목록 쪽도 같은 컬럼을 본다. 세는 것과 싣는 것이 어긋나면 "3건"인데 두 줄만 나온다. */
+    @Test
+    void listsTheSameHeldRequestsItCounts() {
+        save(UuidV7.generate(), TEXT, InterpretationJobStatus.HELD, 0, NOW);
+        save(UuidV7.generate(), TEXT, InterpretationJobStatus.DONE, 0, NOW.plusSeconds(1));
+
+        assertThat(jobs.findHeldPage(userId, null, 10)).hasSize((int) jobs.countHeld(userId));
+    }
+
     private InterpretationJob save(
             UUID id, String inputSource, InterpretationJobStatus status, int attempts, Instant createdAt) {
         return jobs.save(new InterpretationJob(
