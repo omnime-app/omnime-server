@@ -43,6 +43,10 @@ class AdminSecurityConfiguration {
         authenticationConverter.setJwtGrantedAuthoritiesConverter(AdminSecurityConfiguration::authorities);
 
         return http.securityMatcher("/admin/**")
+                // CORS를 켜지 않는다. 콘솔과 이 API는 nginx가 같은 호스트에 놓으므로 브라우저에게
+                // 같은 오리진이고, 교차 출처 요청이 일어날 자리가 없다. 세션이 쿠키이므로 여는
+                // 순간 allowCredentials가 따라붙고, 그러면 다른 사이트의 자바스크립트가 로그인된
+                // 관리자의 브라우저로 이 API를 부를 수 있다. AdminSecurityBoundaryTest가 잠근다.
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth

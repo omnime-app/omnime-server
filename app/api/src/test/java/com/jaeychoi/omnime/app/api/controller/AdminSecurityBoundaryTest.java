@@ -1,7 +1,9 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
@@ -116,6 +118,37 @@ class AdminSecurityBoundaryTest {
     void theUserApiIgnoresTheAdminSessionCookie() throws Exception {
         mockMvc.perform(get("/v1/schedules").cookie(new Cookie(SESSION_COOKIE, tokenWithAudience("admin"))))
                 .andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * <b>CORS는 설정하지 않는다. 없는 것이 설계다.</b>
+     *
+     * <p>콘솔과 관리 API는 nginx가 같은 호스트에 놓으므로 브라우저에게 같은 오리진이다 — 교차 출처
+     * 요청이 애초에 일어나지 않는다. 로컬 개발도 dev 서버 프록시로 같은 오리진를 유지한다.
+     *
+     * <p>이 테스트가 지키는 것은 <b>누군가 편의로 CORS를 여는 것</b>이다. 세션이 쿠키이므로
+     * 교차 출처를 허용하는 순간 {@code allowCredentials}가 따라붙고, 그러면 다른 사이트의
+     * 자바스크립트가 로그인된 관리자의 브라우저로 관리 API를 부를 수 있다. 전역
+     * {@code CorsConfigurationSource} 빈 하나면 두 체인이 함께 열리므로 여기서 잡는다.
+     */
+    @Test
+    @DisplayName("교차 출처 요청에 허용 헤더를 내주지 않는다")
+    void doesNotGrantCrossOriginAccess() throws Exception {
+        mockMvc.perform(options(ADMIN_ENDPOINT)
+                        .header(HttpHeaders.ORIGIN, "https://evil.example")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"))
+                .andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
+    }
+
+    /** 로그인 자리도 마찬가지다. 여기가 열리면 다른 사이트가 자격 시도를 대신 보낼 수 있다. */
+    @Test
+    @DisplayName("로그인 경로도 교차 출처로 열려 있지 않다")
+    void doesNotGrantCrossOriginAccessToSignIn() throws Exception {
+        mockMvc.perform(options("/admin/v1/auth/sign-in")
+                        .header(HttpHeaders.ORIGIN, "https://evil.example")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
     }
 
     /**
