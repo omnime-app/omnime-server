@@ -80,13 +80,13 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     }
 
     @Override
-    public void finishFailed(UUID id, String lastError, Instant finishedAt) {
+    public void finishFailed(UUID id, InterpretationFailureReason reason, String lastError, Instant finishedAt) {
         jobs.finish(
                 id,
                 InterpretationJobStatus.FAILED.name(),
                 null,
                 lastError,
-                InterpretationFailureReason.PROVIDER_FAILED.name(),
+                reason == null ? null : reason.name(),
                 atUtc(finishedAt));
     }
 
@@ -141,8 +141,38 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     }
 
     @Override
-    public int failExhausted(int maxAttempts, Instant finishedAt) {
-        return jobs.failExhausted(maxAttempts, atUtc(finishedAt));
+    public List<InterpretationJob> failExhausted(int maxAttempts, Instant finishedAt, int limit) {
+        return fail(
+                jobs.findExhausted(maxAttempts, PageRequest.ofSize(limit)),
+                InterpretationFailureReason.PROVIDER_FAILED,
+                "retry limit of " + maxAttempts + " reached",
+                finishedAt);
+    }
+
+    @Override
+    public List<InterpretationJob> failExpired(Instant createdBefore, Instant finishedAt, int limit) {
+        return fail(
+                jobs.findExpired(atUtc(createdBefore), PageRequest.ofSize(limit)),
+                InterpretationFailureReason.TIMED_OUT,
+                "not finished in time",
+                finishedAt);
+    }
+
+    /**
+     * 읽은 뒤 고정한다. <b>돌려주는 것은 고정하기 전에 읽은 모습</b>이고, 부르는 쪽은 그것으로 사용자에게
+     * 알린다 — 필요한 값은 id와 소유자뿐이라 상태가 옛것이어도 상관없다.
+     */
+    private List<InterpretationJob> fail(
+            List<InterpretationJobEntity> found,
+            InterpretationFailureReason reason,
+            String lastError,
+            Instant finishedAt) {
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> ids = found.stream().map(entity -> entity.toDomain().id()).toList();
+        jobs.failAll(ids, reason.name(), lastError, atUtc(finishedAt));
+        return found.stream().map(InterpretationJobEntity::toDomain).toList();
     }
 
     private static OffsetDateTime atUtc(Instant instant) {

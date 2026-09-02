@@ -126,16 +126,44 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
     /**
      * 되살리기만 있고 고정이 없으면 죽은 워커가 남긴 잡이 큐와 DB 사이를 영원히 오간다.
      *
-     * <p>{@code last_error}는 덮어쓰지 않는다 — 마지막 실패 사유가 "한도 초과"라는 사실보다 원인
-     * 자체가 남아 있어야 한다.
+     * <p>고칠 대상을 <b>먼저 읽는 이유는 알려야 하기 때문이다</b> — 상태만 바꾸고 끝내면 화면은
+     * "분석 중"에 멈춘다. 벌크 UPDATE는 바뀐 행을 돌려주지 못하므로 조회와 갱신을 나눈다.
+     */
+    @Query(
+            """
+            SELECT j FROM InterpretationJobEntity j
+             WHERE j.status IN ('PENDING', 'RUNNING') AND j.attempts >= :maxAttempts
+             ORDER BY j.createdAt
+            """)
+    List<InterpretationJobEntity> findExhausted(@Param("maxAttempts") int maxAttempts, Pageable page);
+
+    /** 만들어진 지 오래됐는데 아직 끝나지 않은 잡. 한 건에 허용한 시간을 넘긴 것들이다. */
+    @Query(
+            """
+            SELECT j FROM InterpretationJobEntity j
+             WHERE j.status IN ('PENDING', 'RUNNING') AND j.createdAt < :createdBefore
+             ORDER BY j.createdAt
+            """)
+    List<InterpretationJobEntity> findExpired(@Param("createdBefore") OffsetDateTime createdBefore, Pageable page);
+
+    /**
+     * 더 돌릴 수 없는 잡을 고정한다. {@code last_error}는 <b>이미 값이 있으면 덮어쓰지 않는다</b> —
+     * 마지막 실패 사유가 "한도 초과"라는 사실보다 원인 자체가 남아 있어야 한다.
      */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
             """
             UPDATE InterpretationJobEntity j
-               SET j.status = 'FAILED', j.finishedAt = :finishedAt
-             WHERE j.status IN ('PENDING', 'RUNNING') AND j.attempts >= :maxAttempts
+               SET j.status = 'FAILED',
+                   j.failureReason = :failureReason,
+                   j.lastError = COALESCE(j.lastError, :lastError),
+                   j.finishedAt = :finishedAt
+             WHERE j.id IN :ids AND j.status IN ('PENDING', 'RUNNING')
             """)
-    int failExhausted(@Param("maxAttempts") int maxAttempts, @Param("finishedAt") OffsetDateTime finishedAt);
+    int failAll(
+            @Param("ids") Collection<UUID> ids,
+            @Param("failureReason") String failureReason,
+            @Param("lastError") String lastError,
+            @Param("finishedAt") OffsetDateTime finishedAt);
 }

@@ -33,5 +33,13 @@ public enum InterpretationFailureReason {
     NOTHING_TO_CHANGE,
 
     /** 제공자 오류나 응답 파싱 실패. 사용자가 고칠 것이 없고 잠시 뒤 다시 보내는 것이 유일한 길이다. */
-    PROVIDER_FAILED
+    PROVIDER_FAILED,
+
+    /**
+     * 정해진 시간 안에 끝나지 못했다.
+     *
+     * <p>제공자가 답을 주지 않았거나 워커가 그 잡을 들고 죽은 경우다. <b>둘을 가르지 않는 이유는
+     * 사용자가 할 일이 같기 때문이다</b> — 다시 보내는 것뿐이고, 원인은 {@code last_error}가 든다.
+     */
+    TIMED_OUT
 }

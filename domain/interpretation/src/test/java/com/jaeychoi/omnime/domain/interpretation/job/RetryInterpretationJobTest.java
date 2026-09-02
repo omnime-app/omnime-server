@@ -263,7 +263,8 @@ class RetryInterpretationJobTest {
         switch (status) {
             case DONE -> jobs.finishDone(job.id(), UUID.randomUUID(), NOW);
             case NO_SCHEDULE -> jobs.finishNoSchedule(job.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
-            default -> jobs.finishFailed(job.id(), "AiGatewayException: 502", NOW);
+            default -> jobs.finishFailed(
+                    job.id(), InterpretationFailureReason.PROVIDER_FAILED, "AiGatewayException: 502", NOW);
         }
         return jobs.findById(job.id()).orElseThrow();
     }

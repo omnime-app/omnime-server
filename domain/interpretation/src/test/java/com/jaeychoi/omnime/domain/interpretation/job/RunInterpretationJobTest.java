@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.URI;
 import java.time.Clock;
@@ -134,6 +135,40 @@ class RunInterpretationJobTest {
         assertThat(retried.status()).isEqualTo(InterpretationJobStatus.PENDING);
         assertThat(retried.lastError()).contains("openrouter is down");
         assertThat(queue.enqueued()).containsExactly(job.id());
+    }
+
+    /**
+     * <b>{@code RuntimeException}만 잡으면 {@code Error}가 이 자리를 그냥 지나간다.</b> 그러면 잡은
+     * {@code RUNNING}인 채 남고 사유도 비어, 스윕이 되찾을 때까지 사용자는 아무 소식도 받지 못한다 —
+     * 실제로 그렇게 15분을 기다린 잡이 있었다. 실행 중인 JVM 아래에서 클래스가 바뀌어 링크 오류가
+     * 났고, 그것은 {@code Exception}이 아니다.
+     */
+    @Test
+    void catchesAnErrorTooInsteadOfLeavingTheJobRunning() {
+        InterpretationJob job = pendingJob("내일 3시에 회의");
+        RunInterpretationJob runner = runner(request -> {
+            throw new NoSuchMethodError("SchedulePrompt.text()");
+        });
+
+        runner.run(job.id());
+
+        InterpretationJob retried = jobs.findById(job.id()).orElseThrow();
+        assertThat(retried.status())
+                .as("사유 없이 RUNNING으로 굳으면 스윕이 되찾을 때까지 아무도 모른다")
+                .isEqualTo(InterpretationJobStatus.PENDING);
+        assertThat(retried.lastError()).contains("NoSuchMethodError");
+        assertThat(queue.enqueued()).containsExactly(job.id());
+    }
+
+    /** 힙이 무너진 상태에서 잡을 정리하려 드는 것은 의미가 없다. 워커 루프가 멈추도록 그대로 올린다. */
+    @Test
+    void letsAVirtualMachineErrorThrough() {
+        InterpretationJob job = pendingJob("내일 3시에 회의");
+        RunInterpretationJob runner = runner(request -> {
+            throw new StackOverflowError();
+        });
+
+        assertThatThrownBy(() -> runner.run(job.id())).isInstanceOf(StackOverflowError.class);
     }
 
     @Test

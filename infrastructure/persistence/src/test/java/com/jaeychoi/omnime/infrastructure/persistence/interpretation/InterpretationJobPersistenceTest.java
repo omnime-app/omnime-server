@@ -170,7 +170,7 @@ class InterpretationJobPersistenceTest {
             jobs.release(job.id(), "openrouter is down");
         }
 
-        assertThat(jobs.failExhausted(3, NOW)).isEqualTo(1);
+        assertThat(jobs.failExhausted(3, NOW, 100)).hasSize(1);
 
         InterpretationJob failed = jobs.findById(job.id()).orElseThrow();
         assertThat(failed.status()).isEqualTo(InterpretationJobStatus.FAILED);

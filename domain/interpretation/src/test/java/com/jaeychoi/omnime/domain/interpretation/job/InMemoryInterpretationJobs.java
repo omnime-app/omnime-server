@@ -106,10 +106,18 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     }
 
     @Override
-    public void finishFailed(UUID id, String lastError, Instant finishedAt) {
+    public void finishFailed(UUID id, InterpretationFailureReason reason, String lastError, Instant finishedAt) {
         InterpretationJob job = stored.get(id);
         stored.put(
-                id, with(job, InterpretationJobStatus.FAILED, job.attempts(), lastError, job.startedAt(), finishedAt));
+                id,
+                with(
+                        job,
+                        InterpretationJobStatus.FAILED,
+                        job.attempts(),
+                        lastError,
+                        reason,
+                        job.startedAt(),
+                        finishedAt));
     }
 
     @Override
@@ -169,12 +177,39 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     }
 
     @Override
-    public int failExhausted(int maxAttempts, Instant finishedAt) {
-        List<InterpretationJob> exhausted = stored.values().stream()
-                .filter(job -> !job.status().terminal() && job.attempts() >= maxAttempts)
+    public List<InterpretationJob> failExhausted(int maxAttempts, Instant finishedAt, int limit) {
+        return failAll(
+                job -> job.attempts() >= maxAttempts,
+                InterpretationFailureReason.PROVIDER_FAILED,
+                "attempts exhausted",
+                finishedAt,
+                limit);
+    }
+
+    @Override
+    public List<InterpretationJob> failExpired(Instant createdBefore, Instant finishedAt, int limit) {
+        return failAll(
+                job -> job.createdAt().isBefore(createdBefore),
+                InterpretationFailureReason.TIMED_OUT,
+                "not finished in time",
+                finishedAt,
+                limit);
+    }
+
+    private List<InterpretationJob> failAll(
+            java.util.function.Predicate<InterpretationJob> match,
+            InterpretationFailureReason reason,
+            String lastError,
+            Instant finishedAt,
+            int limit) {
+        List<InterpretationJob> found = stored.values().stream()
+                .filter(job -> !job.status().terminal())
+                .filter(match)
+                .sorted(Comparator.comparing(InterpretationJob::createdAt))
+                .limit(limit)
                 .toList();
-        exhausted.forEach(job -> finishFailed(job.id(), "attempts exhausted", finishedAt));
-        return exhausted.size();
+        found.forEach(job -> finishFailed(job.id(), reason, lastError, finishedAt));
+        return found;
     }
 
     private List<UUID> staleIds(java.util.function.Predicate<InterpretationJob> match, int limit) {
