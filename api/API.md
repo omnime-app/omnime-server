@@ -42,6 +42,245 @@ OpenAPI 3.1.0 · 버전 v1
 
 응답 204: (본문 없음)
 
+## GET /admin/v1/interpretation/quality
+해석 품질
+인증: 필요 (Bearer)
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+
+응답 200:
+```json
+{
+  "byModel": [
+    {
+      "averageConfidence": "...",
+      "model": "...",
+      "promptVersion": "...",
+      "total": "..."
+    }
+  ],
+  "bySource": [
+    {
+      "done": "...",
+      "failed": "...",
+      "inputSource": "...",
+      "noSchedule": "...",
+      "running": "..."
+    }
+  ],
+  "confidenceHistogram": [
+    {
+      "count": "...",
+      "lowerBound": "..."
+    }
+  ],
+  "latency": {
+    "p50Seconds": "number(double)",
+    "p95Seconds": "number(double)"
+  },
+  "retryRate": "number(double)",
+  "reviewReasons": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "truncatedRate": "number(double)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400:
+```json
+{
+  "byModel": [
+    {
+      "averageConfidence": "...",
+      "model": "...",
+      "promptVersion": "...",
+      "total": "..."
+    }
+  ],
+  "bySource": [
+    {
+      "done": "...",
+      "failed": "...",
+      "inputSource": "...",
+      "noSchedule": "...",
+      "running": "..."
+    }
+  ],
+  "confidenceHistogram": [
+    {
+      "count": "...",
+      "lowerBound": "..."
+    }
+  ],
+  "latency": {
+    "p50Seconds": "number(double)",
+    "p95Seconds": "number(double)"
+  },
+  "retryRate": "number(double)",
+  "reviewReasons": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "truncatedRate": "number(double)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/overview
+운영 요약
+인증: 필요 (Bearer)
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+
+응답 200:
+```json
+{
+  "generatedAt": "string(date-time)",
+  "jobsByHour": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "jobsByStatus": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "openInquiries": "integer(int64)",
+  "schedulesCreated": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "signups": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "stuckPending": "integer(int64)",
+  "stuckRunning": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400:
+```json
+{
+  "generatedAt": "string(date-time)",
+  "jobsByHour": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "jobsByStatus": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "openInquiries": "integer(int64)",
+  "schedulesCreated": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "signups": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "stuckPending": "integer(int64)",
+  "stuckRunning": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/screening
+메시지 선별
+인증: 필요 (Bearer)
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+
+응답 200:
+```json
+{
+  "byEmbeddingModel": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "countsByStatus": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "scoreHistogram": [
+    {
+      "accepted": "...",
+      "lowerBound": "...",
+      "rejected": "..."
+    }
+  ],
+  "wastedRate": "number(double)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400:
+```json
+{
+  "byEmbeddingModel": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "countsByStatus": [
+    {
+      "count": "...",
+      "label": "..."
+    }
+  ],
+  "scoreHistogram": [
+    {
+      "accepted": "...",
+      "lowerBound": "...",
+      "rejected": "..."
+    }
+  ],
+  "wastedRate": "number(double)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
 ## POST /v1/assets/upload-url
 업로드용 presigned URL 발급
 인증: 필요 (Bearer)

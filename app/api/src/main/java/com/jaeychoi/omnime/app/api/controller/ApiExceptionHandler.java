@@ -21,6 +21,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import com.jaeychoi.omnime.app.api.config.UnknownInputSourceKeyException;
 import com.jaeychoi.omnime.domain.admin.InvalidAdminCredentialsException;
+import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetSizeLimitExceededException;
 import com.jaeychoi.omnime.domain.asset.UnsupportedAssetMimeTypeException;
@@ -173,6 +174,13 @@ public class ApiExceptionHandler {
     }
 
     /** 페이지·커서 요청이 규칙을 벗어났다. 상한은 컨트롤러가 아니라 도메인이 판단한다. */
+    /** 지표 조회 기간이 규칙을 벗어났다. 상한은 컨트롤러가 아니라 도메인이 판단한다. */
+    @ExceptionHandler(MetricWindow.InvalidMetricWindowException.class)
+    ResponseEntity<ErrorResponse> handleInvalidMetricWindow(
+            MetricWindow.InvalidMetricWindowException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
     @ExceptionHandler({PageRequest.InvalidPageRequestException.class, InvalidScheduleLimitException.class})
     ResponseEntity<ErrorResponse> handleInvalidPaging(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);

@@ -16,6 +16,12 @@ import com.jaeychoi.omnime.domain.admin.AdminTokenIssuer;
 import com.jaeychoi.omnime.domain.admin.BootstrapAdmin;
 import com.jaeychoi.omnime.domain.admin.RecordAdminAction;
 import com.jaeychoi.omnime.domain.admin.SignInAdmin;
+import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
+import com.jaeychoi.omnime.domain.admin.metrics.GetOverviewMetrics;
+import com.jaeychoi.omnime.domain.admin.metrics.GetScreeningMetrics;
+import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
+import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
+import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
@@ -815,5 +821,31 @@ public class DomainConfig {
     @Bean
     BootstrapAdmin bootstrapAdmin(AdminRepository admins, AdminPasswordHasher adminPasswords) {
         return new BootstrapAdmin(admins, adminPasswords, Clock.systemUTC());
+    }
+
+    /**
+     * 운영 지표는 여러 도메인의 이력을 가로질러 읽는다. 도메인 모듈끼리 의존하지 않으므로 질의를
+     * {@code domain:admin}의 포트로 선언하고 {@code infrastructure:persistence}가 SQL로 구현한다 —
+     * 집계를 도메인 모델 위에서 조립하면 행을 전부 끌어와 애플리케이션에서 세게 된다.
+     */
+    @Bean
+    GetOverviewMetrics getOverviewMetrics(OverviewMetricsRepository overviewMetrics) {
+        return new GetOverviewMetrics(overviewMetrics, Clock.systemUTC());
+    }
+
+    @Bean
+    GetInterpretationQuality getInterpretationQuality(InterpretationQualityRepository qualityMetrics) {
+        return new GetInterpretationQuality(qualityMetrics);
+    }
+
+    @Bean
+    GetScreeningMetrics getScreeningMetrics(ScreeningMetricsRepository screeningMetrics) {
+        return new GetScreeningMetrics(screeningMetrics);
+    }
+
+    /** 컨트롤러가 기간 기본값을 만들 때 쓴다. 시각의 출처를 한 곳으로 모은다. */
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
     }
 }

@@ -40,8 +40,14 @@ import org.springframework.test.web.servlet.MockMvc;
 @ActiveProfiles("test")
 class AdminSecurityBoundaryTest {
 
-    /** 아직 핸들러가 없는 경로다. 인증을 통과했는지(404) 못 했는지(401)로만 읽는다. */
-    private static final String ADMIN_ENDPOINT = "/admin/v1/overview";
+    /**
+     * 핸들러가 <b>없는</b> 경로다. 인증을 통과했는지(404) 못 했는지(401)로만 읽는다.
+     *
+     * <p>실재하는 엔드포인트를 쓰면 안 된다 — 테스트 프로파일에 DB가 없어 500이 나고, 그 500이
+     * 인증 성공을 뜻하는지 실패를 뜻하는지 읽는 사람이 매번 되짚어야 한다. 실제로 여기에
+     * {@code /admin/v1/overview}를 적어 뒀다가 그 엔드포인트가 생기는 순간 두 테스트가 깨졌다.
+     */
+    private static final String ADMIN_ENDPOINT = "/admin/v1/no-such-endpoint";
 
     /** 사용자 체인이 그대로인지 보는 자리. 마찬가지로 핸들러가 없는 경로다. */
     private static final String USER_ENDPOINT = "/v1/no-such-endpoint";
