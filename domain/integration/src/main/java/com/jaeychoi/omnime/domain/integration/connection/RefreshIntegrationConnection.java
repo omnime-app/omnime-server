@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.integration.connection;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,11 @@ import lombok.RequiredArgsConstructor;
  * 전까지 그대로 쓴다.
  *
  * <p>연동은 지우지 않는다. 사라진 연동은 사용자에게 아무것도 설명해 주지 못한다.
+ *
+ * <p><b>거절을 그대로 믿지 않는다.</b> 같은 연동을 둘이 동시에 갈아 끼우면 늦게 도착한 쪽은 이미
+ * 회전된 토큰을 들고 가 반드시 거절당한다. 그 거절로 멀쩡한 연동을 내리면 사용자는 아무것도 하지
+ * 않았는데 연동이 끊긴다 — 거절을 받으면 다시 읽어, 저장된 토큰이 바뀌었는지로 <b>내 거절인지 남의
+ * 성공인지</b>를 가른다.
  */
 @RequiredArgsConstructor
 public class RefreshIntegrationConnection {
@@ -70,9 +76,36 @@ public class RefreshIntegrationConnection {
             IntegrationTokens tokens = oauth.refresh(connection.providerKey(), connection.refreshToken());
             return connections.save(connection.refreshedWith(tokens, now));
         } catch (IntegrationRefreshRejectedException rejected) {
-            markNeedingReconsent(connection);
-            throw new IntegrationNeedsReconsentException(connection.id());
+            return handleRejection(connection);
         }
+    }
+
+    /**
+     * <b>이 거절이 우리 것이 아닐 수 있다.</b> 같은 연동을 다른 스레드나 다른 인스턴스가 먼저 갈아
+     * 끼웠으면, 우리가 들고 나간 리프레시 토큰은 이미 회전된 뒤라 <b>반드시</b> 거절당한다. 그 거절을
+     * 그대로 믿고 재동의로 내리면 사용자는 아무것도 하지 않았는데 연동이 끊긴 것을 나중에 발견한다.
+     *
+     * <p>그래서 다시 읽어 본다. 저장된 리프레시 토큰이 우리가 쓴 것과 다르면 <b>누군가 이미 성공했다는
+     * 뜻</b>이고, 그때 답은 그쪽이 남긴 신선한 연동이다.
+     *
+     * <p>{@link TouchIntegrationConnections}의 선점이 이 겹침을 대부분 막지만 그것만으로는 부족하다 —
+     * 선점은 시각으로 풀리고, 요청 경로의 지연 갱신은 선점을 거치지 않는다. <b>막는 것과 틀렸을 때
+     * 안전한 것은 다른 일이라 둘 다 필요하다.</b>
+     */
+    private IntegrationConnection handleRejection(IntegrationConnection used) {
+        IntegrationConnection latest = connections
+                .findById(used.id())
+                // 그 사이에 사용자가 끊었다. 되살리지 않는다 — 저장하면 지운 연동이 되돌아온다.
+                .orElseThrow(() -> new IntegrationNeedsReconsentException(used.id()));
+
+        if (latest.status() == IntegrationConnectionStatus.CONNECTED
+                && !Objects.equals(used.refreshToken(), latest.refreshToken())) {
+            return latest;
+        }
+        // 읽어 온 쪽에 내린다. 우리가 들고 있던 값은 이미 낡았을 수 있고, 그것으로 덮으면 그 사이의
+        // 갱신이 지워진다.
+        markNeedingReconsent(latest);
+        throw new IntegrationNeedsReconsentException(used.id());
     }
 
     /**

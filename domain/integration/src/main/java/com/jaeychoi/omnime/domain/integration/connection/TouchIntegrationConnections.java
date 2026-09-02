@@ -26,6 +26,10 @@ import lombok.extern.slf4j.Slf4j;
  * 넓게 잡고 갱신 판단을 좁게 두면 골라 놓고 아무것도 하지 않는 회차가 돌고, 반대면 만료된 토큰을
  * 지나친다.
  *
+ * <p><b>고른 뒤에 하나씩 집는다.</b> 조건에 맞는 연동을 읽는 것만으로는 부족하다 — 주기 워커와
+ * 요청 경로의 지연 갱신이, 그리고 인스턴스를 늘리면 워커끼리, 같은 연동을 동시에 집을 수 있다.
+ * 회전형 리프레시 토큰에서 그 겹침은 낭비가 아니라 손실이다. 판정은 DB가 한다.
+ *
  * <p><b>만료 시각이 없는 토큰은 대상이 아니다.</b> 갱신할 이유가 없기도 하지만, 그런 연동은 리프레시
  * 토큰 회전 문제도 없다 — {@link IntegrationTokens} 문서대로 만료를 주지 않는 제공자(Slack의 기본
  * 발급)는 리프레시 토큰도 함께 주지 않는다. 회전시킬 것이 없으니 미사용 폐기의 대상도 아니고, 그
@@ -41,6 +45,13 @@ public class TouchIntegrationConnections {
     private final RefreshIntegrationConnection refresh;
     private final Duration refreshLeeway;
     private final int batchSize;
+    /**
+     * 집은 갱신 권리가 살아 있는 시간. <b>제공자 호출 하나를 덮을 만큼만 짧게</b> 잡는다 — 길게 잡으면
+     * 실패한 연동이 그 시간만큼 재시도에서 빠지고, 짧게 잡으면 겹침을 막지 못한다. 주기(10분)보다
+     * 짧아야 실패가 다음 회차에 그대로 다시 잡힌다.
+     */
+    private final Duration refreshClaimTtl;
+
     private final Clock clock;
 
     /** 실제로 갈아 끼운 연동 수를 돌려준다. 워커가 로그로 남긴다. */
@@ -50,6 +61,11 @@ public class TouchIntegrationConnections {
 
         int refreshed = 0;
         for (IntegrationConnection connection : due) {
+            // 집지 못했으면 남이 지금 이 연동을 갈아 끼우고 있다. 같은 리프레시 토큰을 들고 뒤따라
+            // 나가면 회전된 뒤라 거절당하고, 그 거절이 멀쩡한 연동을 재동의로 떨어뜨린다.
+            if (!connections.claimForRefresh(connection.id(), now.plus(refreshClaimTtl), now)) {
+                continue;
+            }
             if (touch(connection)) {
                 refreshed++;
             }

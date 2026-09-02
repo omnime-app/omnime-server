@@ -720,9 +720,10 @@ public class DomainConfig {
             IntegrationConnectionRepository connections,
             RefreshIntegrationConnection refreshIntegrationConnection,
             @Value("${integration.token-touch.leeway}") Duration touchLeeway,
-            @Value("${integration.token-touch.batch-size}") int batchSize) {
+            @Value("${integration.token-touch.batch-size}") int batchSize,
+            @Value("${integration.token-touch.claim-ttl}") Duration claimTtl) {
         return new TouchIntegrationConnections(
-                connections, refreshIntegrationConnection, touchLeeway, batchSize, Clock.systemUTC());
+                connections, refreshIntegrationConnection, touchLeeway, batchSize, claimTtl, Clock.systemUTC());
     }
 
     @Bean

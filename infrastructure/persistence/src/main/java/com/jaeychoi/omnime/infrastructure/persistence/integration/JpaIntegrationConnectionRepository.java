@@ -73,6 +73,12 @@ final class JpaIntegrationConnectionRepository implements IntegrationConnectionR
     }
 
     @Override
+    public boolean claimForRefresh(UUID id, Instant claimedUntil, Instant now) {
+        return connections.claimForRefresh(id, claimedUntil.atOffset(ZoneOffset.UTC), now.atOffset(ZoneOffset.UTC))
+                == 1;
+    }
+
+    @Override
     public IntegrationConnection save(IntegrationConnection connection) {
         return connections
                 .saveAndFlush(IntegrationConnectionEntity.from(connection, cipher))
