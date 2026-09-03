@@ -19,7 +19,8 @@ import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
 import com.jaeychoi.omnime.domain.user.auth.model.VerifiedIdentity;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
-import com.jaeychoi.omnime.domain.user.auth.usecase.SocialSignInTest;
+import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryRefreshTokens;
+import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
 import com.jaeychoi.omnime.domain.user.auth.usecase.TokenPairIssuer;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 
@@ -30,8 +31,8 @@ class WithdrawUserTest {
     /** 시험에는 트랜잭션이 없다. 커밋을 기다릴 것이 없으므로 곧바로 돌린다 — 실제 구현과 같은 규칙이다. */
     private static final AfterCommit IMMEDIATELY = Runnable::run;
 
-    private final SocialSignInTest.InMemoryUsers users = new SocialSignInTest.InMemoryUsers();
-    private final SocialSignInTest.InMemoryRefreshTokens refreshTokens = new SocialSignInTest.InMemoryRefreshTokens();
+    private final InMemoryUsers users = new InMemoryUsers();
+    private final InMemoryRefreshTokens refreshTokens = new InMemoryRefreshTokens();
     private final TokenIssuer tokenIssuer =
             userId -> new AccessToken("access-for-" + userId, Instant.parse("2026-01-01T00:30:00Z"));
     private final TokenPairIssuer tokenPairs = new TokenPairIssuer(tokenIssuer, refreshTokens);

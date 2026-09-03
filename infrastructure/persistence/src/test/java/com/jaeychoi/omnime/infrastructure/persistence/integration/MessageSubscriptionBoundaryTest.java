@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -25,21 +24,17 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import com.jaeychoi.omnime.domain.integration.connection.EncryptedSecret;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
-import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionStatus;
-import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
-import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
  * 구독 저장의 경계. 이 저장소는 <b>목록을 통째로 받는 메서드가 둘</b>이라 빈 목록과 이미 사라진 행이
@@ -61,16 +56,11 @@ class MessageSubscriptionBoundaryTest {
     private static final Instant NOW = Instant.parse("2026-08-29T00:00:00Z");
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("spring.flyway.enabled", () -> true);
-        registry.add("spring.flyway.locations", MigrationLocations::property);
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        POSTGRES.describeTo(registry);
     }
 
     @Autowired
@@ -271,23 +261,5 @@ class MessageSubscriptionBoundaryTest {
                 .setParameter("timezone", "Asia/Seoul")
                 .executeUpdate());
         return id;
-    }
-
-    /** 눈으로 확인할 수 있는 변환. 이 테스트는 암호화 자체를 보지 않으므로 가장 단순한 대역을 끼운다. */
-    private static final class ReversingCipher implements SecretCipher {
-
-        @Override
-        public EncryptedSecret encrypt(String plaintext) {
-            return new EncryptedSecret(
-                    new byte[] {1, 2, 3},
-                    new StringBuilder(plaintext).reverse().toString().getBytes(StandardCharsets.UTF_8));
-        }
-
-        @Override
-        public String decrypt(EncryptedSecret secret) {
-            return new StringBuilder(new String(secret.ciphertext(), StandardCharsets.UTF_8))
-                    .reverse()
-                    .toString();
-        }
     }
 }

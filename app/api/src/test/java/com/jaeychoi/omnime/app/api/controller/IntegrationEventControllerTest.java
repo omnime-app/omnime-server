@@ -11,10 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,9 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
-import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
@@ -39,7 +35,6 @@ import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
 import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 import com.jaeychoi.omnime.domain.integration.message.ScreeningCandidate;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
-import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 
 /**
  * 수신 엔드포인트의 HTTP 계약. 특히 <b>서명 계산에 쓸 원문 바이트가 그대로 도메인에 닿는지</b>를
@@ -53,8 +48,8 @@ class IntegrationEventControllerTest {
     private static final String ACCOUNT = "T1:U1";
     private static final String BODY = "{\"event\":{\"text\":\"내일 3시\"},  \"team_id\":\"T1\"}";
 
-    private final FakeConnections connections = new FakeConnections();
-    private final FakeRooms rooms = new FakeRooms();
+    private final IntegrationFixture.InMemoryConnections connections = new IntegrationFixture.InMemoryConnections();
+    private final IntegrationFixture.InMemoryRooms rooms = new IntegrationFixture.InMemoryRooms();
     private final RecordingScreeningQueue screening = new RecordingScreeningQueue();
     private final RecordingGateway provider = new RecordingGateway();
 
@@ -207,82 +202,6 @@ class IntegrationEventControllerTest {
         @Override
         public InboundMessage materialize(IntegrationConnection connection, InboundMessageRef ref) {
             return new InboundMessage(ref, "내일 3시");
-        }
-    }
-
-    private static final class FakeConnections implements IntegrationConnectionRepository {
-
-        private final Map<UUID, IntegrationConnection> saved = new LinkedHashMap<>();
-
-        @Override
-        public List<IntegrationConnection> findAllByUserId(UUID userId) {
-            return List.copyOf(saved.values());
-        }
-
-        @Override
-        public Optional<IntegrationConnection> findByIdAndUserId(UUID id, UUID userId) {
-            return Optional.ofNullable(saved.get(id));
-        }
-
-        @Override
-        public Optional<IntegrationConnection> findById(UUID id) {
-            return Optional.ofNullable(saved.get(id));
-        }
-
-        @Override
-        public Optional<IntegrationConnection> findByUserIdAndProviderKeyAndExternalAccountId(
-                UUID userId, String providerKey, String externalAccountId) {
-            return Optional.empty();
-        }
-
-        @Override
-        public List<IntegrationConnection> findAllByProviderKeyAndExternalAccountId(
-                String providerKey, String externalAccountId) {
-            return saved.values().stream()
-                    .filter(connection -> connection.providerKey().equals(providerKey)
-                            && connection.externalAccountId().equals(externalAccountId))
-                    .toList();
-        }
-
-        /**
-         * 이 컨트롤러 테스트가 열지 않는 경로다. 그래도 포트의 규칙대로 구현해 둔다 — 빈 목록을
-         * 돌려주는 대역은 나중에 이 자리를 쓰는 테스트를 조용히 통과시킨다.
-         */
-        @Override
-        public List<IntegrationConnection> findConnectedExpiringBefore(Instant threshold, int limit) {
-            return saved.values().stream()
-                    .filter(connection -> connection.status() == IntegrationConnectionStatus.CONNECTED)
-                    .filter(connection -> connection.accessTokenExpiresAt() != null)
-                    .filter(connection -> !connection.accessTokenExpiresAt().isAfter(threshold))
-                    .sorted(Comparator.comparing(IntegrationConnection::accessTokenExpiresAt))
-                    .limit(limit)
-                    .toList();
-        }
-
-        @Override
-        public IntegrationConnection save(IntegrationConnection connection) {
-            saved.put(connection.id(), connection);
-            return connection;
-        }
-
-        @Override
-        public void deleteById(UUID id) {
-            saved.remove(id);
-        }
-    }
-
-    private static final class FakeRooms implements IntegrationRoomRepository {
-
-        private final Map<UUID, List<IntegrationRoom>> byConnection = new LinkedHashMap<>();
-
-        @Override
-        public List<IntegrationRoom> findAllByConnectionId(UUID connectionId) {
-            return byConnection.getOrDefault(connectionId, List.of());
-        }
-
-        @Override
-        public void replaceAll(UUID connectionId, List<IntegrationRoom> selected) {
-            byConnection.put(connectionId, List.copyOf(selected));
         }
     }
 

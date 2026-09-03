@@ -20,7 +20,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -28,8 +27,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
-import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
-import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 /**
@@ -56,16 +54,11 @@ class InterpretationJobBoundaryTest {
     private static final String SLACK = "slack";
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("spring.flyway.enabled", () -> true);
-        registry.add("spring.flyway.locations", MigrationLocations::property);
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        POSTGRES.describeTo(registry);
     }
 
     @Autowired

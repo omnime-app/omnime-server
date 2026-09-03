@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 테스트 전용 인메모리 구현. 삽입 순서를 시퀀스로 흉내내 실제 어댑터의 {@code (sortOrder, createdAt)}
  * 정렬을 재현한다.
  */
-final class InMemoryScheduleCategoryRepository implements ScheduleCategoryRepository {
+public final class InMemoryScheduleCategoryRepository implements ScheduleCategoryRepository {
 
     private final Map<UUID, ScheduleCategory> stored = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> insertionOrder = new ConcurrentHashMap<>();

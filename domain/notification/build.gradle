@@ -1,7 +1,11 @@
-plugins { id 'java-library' }
+plugins {
+    id 'java-library'
+    id 'java-test-fixtures'
+}
 
 dependencies {
     implementation project(':support:common')
+    testFixturesApi project(':support:common')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'org.assertj:assertj-core'
 }

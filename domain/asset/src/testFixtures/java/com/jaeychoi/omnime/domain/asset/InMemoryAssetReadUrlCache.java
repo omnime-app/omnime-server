@@ -9,7 +9,7 @@ import java.util.Optional;
  * {@code RedisAssetReadUrlCacheTest}가 고정한다. 여기서는 {@link #expireEverything()}으로 창이 닫힌
  * 상황을 만든다.
  */
-final class InMemoryAssetReadUrlCache implements AssetReadUrlCache {
+public final class InMemoryAssetReadUrlCache implements AssetReadUrlCache {
 
     private final Map<String, PresignedRead> stored = new HashMap<>();
 

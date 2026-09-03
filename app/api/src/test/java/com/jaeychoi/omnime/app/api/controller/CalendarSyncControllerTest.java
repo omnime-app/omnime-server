@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -22,17 +21,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.support.WebDataBinderFactory;
-import org.springframework.web.context.request.NativeWebRequest;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
-import org.springframework.web.method.support.ModelAndViewContainer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -82,7 +75,7 @@ class CalendarSyncControllerTest {
      */
     private MockMvc mockMvcFor(UUID userId) {
         return MockMvcBuilders.standaloneSetup(controller)
-                .setCustomArgumentResolvers(new FixedAccessToken(userId))
+                .setCustomArgumentResolvers(new FixedAccessToken(userId, NOW))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
                         .findAndRegisterModules()
                         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
@@ -228,28 +221,6 @@ class CalendarSyncControllerTest {
                 {"providerKey":"apple_local","links":[{"externalEventId":"%s","scheduleId":"%s","remoteVersion":"%s"}]}
                 """
                 .formatted(externalEventId, SCHEDULE_ID, remoteVersion);
-    }
-
-    private record FixedAccessToken(UUID userId) implements HandlerMethodArgumentResolver {
-
-        @Override
-        public boolean supportsParameter(MethodParameter parameter) {
-            return Jwt.class.equals(parameter.getParameterType());
-        }
-
-        @Override
-        public Object resolveArgument(
-                MethodParameter parameter,
-                ModelAndViewContainer container,
-                NativeWebRequest request,
-                WebDataBinderFactory binderFactory) {
-            return Jwt.withTokenValue("access")
-                    .header("alg", "HS256")
-                    .subject(userId.toString())
-                    .issuedAt(NOW)
-                    .expiresAt(NOW.plus(Duration.ofMinutes(30)))
-                    .build();
-        }
     }
 
     private static final class FakeProviders implements IntegrationProviderRepository {

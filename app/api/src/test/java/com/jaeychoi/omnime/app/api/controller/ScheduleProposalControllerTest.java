@@ -6,62 +6,46 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.support.WebDataBinderFactory;
-import org.springframework.web.context.request.NativeWebRequest;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
-import org.springframework.web.method.support.ModelAndViewContainer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
 import com.jaeychoi.omnime.domain.asset.Asset;
-import com.jaeychoi.omnime.domain.asset.AssetRepository;
 import com.jaeychoi.omnime.domain.asset.AssetStatus;
 import com.jaeychoi.omnime.domain.asset.AssetType;
+import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
+import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
-import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleCategoryChecker;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
-import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
-import com.jaeychoi.omnime.support.common.CursorPage;
+import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 
 /**
  * 수락의 HTTP 계약. 카테고리를 고르는 본문은 <b>선택</b>이라, 이미 나가 있는 클라이언트가 보내는
@@ -77,9 +61,9 @@ class ScheduleProposalControllerTest {
     private static final UUID MY_CATEGORY_ID = UUID.randomUUID();
     private static final OffsetDateTime START_AT = OffsetDateTime.parse("2026-09-01T09:00:00Z");
 
-    private final FakeProposals proposals = new FakeProposals();
-    private final FakeSchedules schedules = new FakeSchedules();
-    private final FakeAssets assets = new FakeAssets();
+    private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
+    private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
+    private final InMemoryAssetRepository assets = new InMemoryAssetRepository();
 
     /**
      * 내 카테고리 하나만 통과시킨다. 없는 것과 남의 것을 어떻게 가려내는지는 실제 구현과
@@ -140,7 +124,7 @@ class ScheduleProposalControllerTest {
             proposal -> Optional.of(REQUEST_ID));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
-            .setCustomArgumentResolvers(new FixedAccessToken(USER_ID))
+            .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
                     .findAndRegisterModules()
                     .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
@@ -195,7 +179,7 @@ class ScheduleProposalControllerTest {
                         .content("{\"categoryId\":\"%s\"}".formatted(UUID.randomUUID())))
                 .andExpect(status().isNotFound());
 
-        assertThat(schedules.stored).as("실패한 수락은 일정을 만들지 않는다").isEmpty();
+        assertThat(schedules.saved()).as("실패한 수락은 일정을 만들지 않는다").isEmpty();
         mockMvc.perform(get("/v1/schedule-proposals"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
@@ -503,166 +487,5 @@ class ScheduleProposalControllerTest {
                 List.of(),
                 draft,
                 InterpretationTrace.unknown());
-    }
-
-    private record FixedAccessToken(UUID userId) implements HandlerMethodArgumentResolver {
-
-        @Override
-        public boolean supportsParameter(MethodParameter parameter) {
-            return Jwt.class.equals(parameter.getParameterType());
-        }
-
-        @Override
-        public Object resolveArgument(
-                MethodParameter parameter,
-                ModelAndViewContainer container,
-                NativeWebRequest request,
-                WebDataBinderFactory binderFactory) {
-            return Jwt.withTokenValue("access")
-                    .header("alg", "HS256")
-                    .subject(userId.toString())
-                    .issuedAt(NOW)
-                    .expiresAt(NOW.plus(Duration.ofMinutes(30)))
-                    .build();
-        }
-    }
-
-    private static final class FakeProposals implements ScheduleProposalRepository {
-
-        private final Map<UUID, ScheduleProposal> stored = new LinkedHashMap<>();
-
-        @Override
-        public ScheduleProposal save(ScheduleProposal proposal) {
-            stored.put(proposal.id(), proposal);
-            return proposal;
-        }
-
-        @Override
-        public Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId) {
-            return Optional.ofNullable(stored.get(id))
-                    .filter(proposal -> proposal.userId().equals(userId));
-        }
-
-        @Override
-        public Map<UUID, Long> countGroupMembers(UUID userId, Collection<UUID> ids) {
-            return findGroupMembers(userId, ids).stream()
-                    .collect(Collectors.toMap(ScheduleProposal::id, proposal -> 1L));
-        }
-
-        @Override
-        public List<ScheduleProposal> findGroupMembers(UUID userId, Collection<UUID> ids) {
-            return ids.stream()
-                    .map(stored::get)
-                    .filter(proposal -> proposal != null && proposal.userId().equals(userId))
-                    .toList();
-        }
-
-        @Override
-        public List<ScheduleProposal> findByUserIdAndStatus(UUID userId, ProposalStatus status) {
-            return new ArrayList<>(stored.values())
-                    .stream()
-                            .filter(proposal -> proposal.userId().equals(userId) && proposal.status() == status)
-                            .sorted(Comparator.comparing(ScheduleProposal::id).reversed())
-                            .toList();
-        }
-    }
-
-    private static final class FakeAssets implements AssetRepository {
-
-        private final Map<UUID, Asset> stored = new LinkedHashMap<>();
-
-        @Override
-        public Asset save(Asset asset) {
-            stored.put(asset.id(), asset);
-            return asset;
-        }
-
-        @Override
-        public Optional<Asset> findByIdAndUserId(UUID id, UUID userId) {
-            return Optional.ofNullable(stored.get(id))
-                    .filter(asset -> asset.ownerId().equals(userId));
-        }
-
-        @Override
-        public Optional<Asset> findByObjectKeyAndUserId(String objectKey, UUID userId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<Asset> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
-            return ids.stream()
-                    .map(id -> findByIdAndUserId(id, userId))
-                    .flatMap(Optional::stream)
-                    .toList();
-        }
-    }
-
-    /** 수락 경로가 쓰는 것은 저장과 단건 조회뿐이다. 나머지는 이 테스트의 계약 밖이라 부르면 실패한다. */
-    private static final class FakeSchedules implements ScheduleRepository {
-
-        @Override
-        public List<Schedule> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
-            return ids.stream()
-                    .map(id -> findByIdAndUserId(id, userId))
-                    .flatMap(Optional::stream)
-                    .toList();
-        }
-
-        @Override
-        public Map<UUID, UUID> findIdsByInterpretationIds(UUID userId, Collection<UUID> interpretationIds) {
-            return Map.of();
-        }
-
-        private final Map<UUID, Schedule> stored = new LinkedHashMap<>();
-
-        @Override
-        public Schedule save(Schedule schedule) {
-            stored.put(schedule.id(), schedule);
-            return schedule;
-        }
-
-        @Override
-        public Optional<Schedule> findByIdAndUserId(UUID id, UUID userId) {
-            return Optional.ofNullable(stored.get(id))
-                    .filter(schedule -> schedule.userId().equals(userId));
-        }
-
-        @Override
-        public CursorPage<Schedule> findFromAnchor(UUID userId, OffsetDateTime anchor, int limit) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public CursorPage<Schedule> findAfterCursor(UUID userId, ScheduleCursor cursor, int limit) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public java.util.List<com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView> findTargetCandidates(
-                UUID userId, com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery query) {
-            return java.util.List.of();
-        }
-
-        @Override
-        public CursorPage<Schedule> search(
-                UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public CursorPage<Schedule> searchAfterCursor(
-                UUID userId, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void deleteById(UUID id) {
-            stored.remove(id);
-        }
     }
 }

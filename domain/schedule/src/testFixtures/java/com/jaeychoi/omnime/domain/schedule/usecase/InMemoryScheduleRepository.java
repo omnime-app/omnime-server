@@ -28,7 +28,7 @@ import com.jaeychoi.omnime.support.common.CursorPage;
  * startAt ASC, id ASC} 정렬, 커서 튜플 비교, {@code limit+1}로 다음 페이지 존재 여부 판단, {@code
  * COALESCE(endAt, startAt)}로 진행/겹침 판정, 반복 계열의 기간 포함 판정 — 을 그대로 흉내낸다.
  */
-final class InMemoryScheduleRepository implements ScheduleRepository {
+public final class InMemoryScheduleRepository implements ScheduleRepository {
 
     @Override
     public List<Schedule> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
@@ -40,9 +40,31 @@ final class InMemoryScheduleRepository implements ScheduleRepository {
 
     private final Map<UUID, Schedule> stored = new ConcurrentHashMap<>();
 
+    private final List<Schedule> saved = new ArrayList<>();
+
+    /**
+     * 코드가 저장한 일정을 저장한 차례대로. 같은 일정을 두 번 저장하면 두 번 들어간다 — 무엇이 언제
+     * 저장됐는지가 곧 확인 대상인 테스트가 있어서다. {@link #given}으로 미리 심어 둔 것은 여기 없다.
+     */
+    public List<Schedule> saved() {
+        return List.copyOf(saved);
+    }
+
+    /** 가장 마지막에 저장된 일정. */
+    public Schedule lastSaved() {
+        return saved.getLast();
+    }
+
+    /** 이미 있던 일정으로 심는다. 테스트가 준비한 것과 코드가 저장한 것을 가르기 위해 기록에 남기지 않는다. */
+    public Schedule given(Schedule schedule) {
+        stored.put(schedule.id(), schedule);
+        return schedule;
+    }
+
     @Override
     public Schedule save(Schedule schedule) {
         stored.put(schedule.id(), schedule);
+        saved.add(schedule);
         return schedule;
     }
 

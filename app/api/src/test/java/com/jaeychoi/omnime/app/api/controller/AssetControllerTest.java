@@ -7,34 +7,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.core.MethodParameter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.support.WebDataBinderFactory;
-import org.springframework.web.context.request.NativeWebRequest;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
-import org.springframework.web.method.support.ModelAndViewContainer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
-import com.jaeychoi.omnime.domain.asset.AssetRepository;
 import com.jaeychoi.omnime.domain.asset.AssetStorage;
 import com.jaeychoi.omnime.domain.asset.AssetType;
 import com.jaeychoi.omnime.domain.asset.AssetVisibility;
 import com.jaeychoi.omnime.domain.asset.CompleteAssetUpload;
 import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
+import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
 import com.jaeychoi.omnime.domain.asset.PresignedRead;
 import com.jaeychoi.omnime.domain.asset.PresignedUpload;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
@@ -49,7 +39,7 @@ class AssetControllerTest {
     private static final UUID USER_ID = UUID.randomUUID();
     private static final UUID STRANGER_ID = UUID.randomUUID();
 
-    private final FakeAssets assets = new FakeAssets();
+    private final InMemoryAssetRepository assets = new InMemoryAssetRepository();
     private final StubStorage storage = new StubStorage();
 
     private final AssetController controller = new AssetController(
@@ -58,7 +48,7 @@ class AssetControllerTest {
             new GetAssetReadUrl(assets, storage, new NoCache()));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
-            .setCustomArgumentResolvers(new FixedAccessToken(USER_ID))
+            .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
                     .findAndRegisterModules()
                     .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
@@ -102,28 +92,6 @@ class AssetControllerTest {
                 .markUploaded();
     }
 
-    private record FixedAccessToken(UUID userId) implements HandlerMethodArgumentResolver {
-
-        @Override
-        public boolean supportsParameter(MethodParameter parameter) {
-            return Jwt.class.equals(parameter.getParameterType());
-        }
-
-        @Override
-        public Object resolveArgument(
-                MethodParameter parameter,
-                ModelAndViewContainer container,
-                NativeWebRequest request,
-                WebDataBinderFactory binderFactory) {
-            return Jwt.withTokenValue("access")
-                    .header("alg", "HS256")
-                    .subject(userId.toString())
-                    .issuedAt(NOW)
-                    .expiresAt(NOW.plus(Duration.ofMinutes(30)))
-                    .build();
-        }
-    }
-
     /** 캐시 동작은 {@code GetAssetReadUrlTest}와 Redis 어댑터가 고정한다. 여기서는 지나가게만 둔다. */
     private static final class NoCache implements AssetReadUrlCache {
 
@@ -135,33 +103,6 @@ class AssetControllerTest {
         @Override
         public PresignedRead putIfAbsent(String objectKey, PresignedRead read) {
             return read;
-        }
-    }
-
-    private static final class FakeAssets implements AssetRepository {
-
-        private final Map<UUID, Asset> stored = new LinkedHashMap<>();
-
-        @Override
-        public Asset save(Asset asset) {
-            stored.put(asset.id(), asset);
-            return asset;
-        }
-
-        @Override
-        public Optional<Asset> findByIdAndUserId(UUID id, UUID userId) {
-            return Optional.ofNullable(stored.get(id))
-                    .filter(asset -> asset.ownerId().equals(userId));
-        }
-
-        @Override
-        public Optional<Asset> findByObjectKeyAndUserId(String objectKey, UUID userId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<Asset> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
-            throw new UnsupportedOperationException();
         }
     }
 

@@ -2,10 +2,8 @@ package com.jaeychoi.omnime.app.api.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -16,13 +14,11 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.user.account.Nickname;
 import com.jaeychoi.omnime.domain.user.account.User;
-import com.jaeychoi.omnime.domain.user.account.UserRepository;
-import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
-import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
+import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
 import com.jaeychoi.omnime.domain.user.automation.AutomationMode;
 import com.jaeychoi.omnime.domain.user.automation.AutomationSettings;
-import com.jaeychoi.omnime.domain.user.automation.AutomationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.automation.GetAutomationSettings;
+import com.jaeychoi.omnime.domain.user.automation.InMemoryAutomationSettings;
 
 /**
  * 확인이 필요한지에 더해 <b>왜</b> 필요한지를 가리는 자리. 두 사유는 사용자에게 같은 화면을 띄우더라도
@@ -89,62 +85,14 @@ class AutomationProposalReviewPolicyTest {
     }
 
     private static AutomationProposalReviewPolicy policyFor(AutomationSettings settings) {
-        return new AutomationProposalReviewPolicy(
-                new GetAutomationSettings(new StubUsers(), new StoredSettings(settings)));
+        InMemoryAutomationSettings stored = new InMemoryAutomationSettings();
+        stored.save(settings);
+        // 사용자 존재 확인만 통과시키면 되는 자리다. 나머지는 이 판정과 무관하다.
+        InMemoryUsers users = InMemoryUsers.with(new User(USER_ID, Nickname.of("재영"), ZoneId.of("Asia/Seoul")));
+        return new AutomationProposalReviewPolicy(new GetAutomationSettings(users, stored));
     }
 
     private static AutomationSettings settings(AutomationMode mode, double minimumConfidence) {
         return new AutomationSettings(USER_ID, mode, Map.of(), minimumConfidence);
-    }
-
-    /** 설정을 이미 들고 있는 저장소. 기본값 생성 경로는 {@code GetAutomationSettingsTest}가 본다. */
-    private record StoredSettings(AutomationSettings stored) implements AutomationSettingsRepository {
-
-        @Override
-        public Optional<AutomationSettings> findByUserId(UUID userId) {
-            return Optional.of(stored);
-        }
-
-        @Override
-        public AutomationSettings save(AutomationSettings settings) {
-            return settings;
-        }
-    }
-
-    /** 사용자 존재 확인만 통과시키면 되는 자리. 나머지는 이 판정과 무관하다. */
-    private static final class StubUsers implements UserRepository {
-
-        @Override
-        public Optional<User> findById(UUID userId) {
-            return Optional.of(User.create("재영", ZoneId.of("Asia/Seoul")));
-        }
-
-        @Override
-        public Optional<User> findBySocial(SocialProvider provider, String subject) {
-            return Optional.empty();
-        }
-
-        @Override
-        public boolean existsOtherUserWithNickname(Nickname nickname, UUID userId) {
-            return false;
-        }
-
-        @Override
-        public Optional<SocialIdentity> findIdentityByUserId(UUID userId) {
-            return Optional.empty();
-        }
-
-        @Override
-        public User register(User user, SocialIdentity identity) {
-            return user;
-        }
-
-        @Override
-        public User save(User user) {
-            return user;
-        }
-
-        @Override
-        public void softDeleteById(UUID userId, Instant deletedAt) {}
     }
 }

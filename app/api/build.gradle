@@ -40,6 +40,13 @@ dependencies {
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation project(':support:test')
+    testImplementation testFixtures(project(':domain:schedule'))
+    testImplementation testFixtures(project(':domain:asset'))
+    testImplementation testFixtures(project(':domain:category'))
+    testImplementation testFixtures(project(':domain:notification'))
+    testImplementation testFixtures(project(':domain:interpretation'))
+    testImplementation testFixtures(project(':domain:integration'))
+    testImplementation testFixtures(project(':domain:user'))
 }
 
 // `gradle :app:api:bootRun`의 작업 디렉터리를 저장소 루트로 맞춘다. Gradle 기본값은 이 서브프로젝트

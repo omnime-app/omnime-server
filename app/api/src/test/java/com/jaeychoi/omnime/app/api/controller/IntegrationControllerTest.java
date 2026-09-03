@@ -14,8 +14,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,41 +23,29 @@ import java.util.UUID;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.MethodParameter;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.support.WebDataBinderFactory;
-import org.springframework.web.context.request.NativeWebRequest;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
-import org.springframework.web.method.support.ModelAndViewContainer;
 
-import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequest;
-import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
+import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.authorization.CompleteIntegrationAuthorization;
 import com.jaeychoi.omnime.domain.integration.authorization.IntegrationQuota;
 import com.jaeychoi.omnime.domain.integration.authorization.StartIntegrationAuthorization;
 import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccessTokenRejectedException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
-import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationRefreshRejectedException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.connection.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.provider.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
-import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomsUnavailableException;
 import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
@@ -76,10 +62,11 @@ class IntegrationControllerTest {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
     private final FakeProviders providers = new FakeProviders();
-    private final FakeAuthorizationRequests requests = new FakeAuthorizationRequests();
-    private final FakeConnections connections = new FakeConnections();
+    private final IntegrationFixture.InMemoryAuthorizationRequests requests =
+            new IntegrationFixture.InMemoryAuthorizationRequests();
+    private final IntegrationFixture.InMemoryConnections connections = new IntegrationFixture.InMemoryConnections();
     private final FakeOAuth oauth = new FakeOAuth();
-    private final FakeRooms rooms = new FakeRooms();
+    private final IntegrationFixture.InMemoryRooms rooms = new IntegrationFixture.InMemoryRooms();
     private final FakeRoomLookup roomLookup = new FakeRoomLookup();
 
     private static final String APP_RETURN_URI = "omnime://integration-callback";
@@ -115,13 +102,13 @@ class IntegrationControllerTest {
                     rooms,
                     connections,
                     refreshIntegrationConnection,
-                    new FakeSubscriptions(),
+                    new IntegrationFixture.InMemoryMessageSubscriptions(),
                     // 구독 어댑터를 끼우지 않는다. 이 테스트가 지키는 것은 HTTP 경계이고, 등록을
                     // 걸고 푸는 규칙은 ReplaceIntegrationRoomsTest가 따로 고정한다.
                     List.of()));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
-            .setCustomArgumentResolvers(new FixedAccessToken(USER_ID))
+            .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
 
@@ -464,28 +451,6 @@ class IntegrationControllerTest {
         return get("/v1/integrations/webex/callback").param("code", code).param("state", state);
     }
 
-    private record FixedAccessToken(UUID userId) implements HandlerMethodArgumentResolver {
-
-        @Override
-        public boolean supportsParameter(MethodParameter parameter) {
-            return Jwt.class.equals(parameter.getParameterType());
-        }
-
-        @Override
-        public Object resolveArgument(
-                MethodParameter parameter,
-                ModelAndViewContainer container,
-                NativeWebRequest request,
-                WebDataBinderFactory binderFactory) {
-            return Jwt.withTokenValue("access")
-                    .header("alg", "HS256")
-                    .subject(userId.toString())
-                    .issuedAt(NOW)
-                    .expiresAt(NOW.plus(Duration.ofMinutes(30)))
-                    .build();
-        }
-    }
-
     private static final class FakeProviders implements IntegrationProviderRepository {
 
         private final Map<String, IntegrationProvider> byKey = new LinkedHashMap<>();
@@ -522,129 +487,6 @@ class IntegrationControllerTest {
         @Override
         public Optional<IntegrationProvider> findByKey(String key) {
             return Optional.ofNullable(byKey.get(key));
-        }
-    }
-
-    private static final class FakeAuthorizationRequests implements AuthorizationRequestStore {
-
-        private final Map<String, AuthorizationRequest> saved = new LinkedHashMap<>();
-
-        @Override
-        public void save(AuthorizationRequest request) {
-            saved.put(request.state(), request);
-        }
-
-        @Override
-        public Optional<AuthorizationRequest> consume(String state) {
-            return Optional.ofNullable(saved.remove(state));
-        }
-    }
-
-    private static final class FakeConnections implements IntegrationConnectionRepository {
-
-        private final Map<UUID, IntegrationConnection> saved = new LinkedHashMap<>();
-
-        @Override
-        public List<IntegrationConnection> findAllByUserId(UUID userId) {
-            return new ArrayList<>(saved.values());
-        }
-
-        @Override
-        public Optional<IntegrationConnection> findByIdAndUserId(UUID id, UUID userId) {
-            return Optional.ofNullable(saved.get(id));
-        }
-
-        @Override
-        public Optional<IntegrationConnection> findById(UUID id) {
-            return Optional.ofNullable(saved.get(id));
-        }
-
-        @Override
-        public Optional<IntegrationConnection> findByUserIdAndProviderKeyAndExternalAccountId(
-                UUID userId, String providerKey, String externalAccountId) {
-            return saved.values().stream()
-                    .filter(connection -> connection.providerKey().equals(providerKey)
-                            && connection.externalAccountId().equals(externalAccountId))
-                    .findFirst();
-        }
-
-        @Override
-        public List<IntegrationConnection> findAllByProviderKeyAndExternalAccountId(
-                String providerKey, String externalAccountId) {
-            return saved.values().stream()
-                    .filter(connection -> connection.providerKey().equals(providerKey)
-                            && connection.externalAccountId().equals(externalAccountId))
-                    .toList();
-        }
-
-        /**
-         * 이 컨트롤러 테스트가 열지 않는 경로다. 그래도 포트의 규칙대로 구현해 둔다 — 빈 목록을
-         * 돌려주는 대역은 나중에 이 자리를 쓰는 테스트를 조용히 통과시킨다.
-         */
-        @Override
-        public List<IntegrationConnection> findConnectedExpiringBefore(Instant threshold, int limit) {
-            return saved.values().stream()
-                    .filter(connection -> connection.status() == IntegrationConnectionStatus.CONNECTED)
-                    .filter(connection -> connection.accessTokenExpiresAt() != null)
-                    .filter(connection -> !connection.accessTokenExpiresAt().isAfter(threshold))
-                    .sorted(Comparator.comparing(IntegrationConnection::accessTokenExpiresAt))
-                    .limit(limit)
-                    .toList();
-        }
-
-        @Override
-        public IntegrationConnection save(IntegrationConnection connection) {
-            saved.put(connection.id(), connection);
-            return connection;
-        }
-
-        @Override
-        public void deleteById(UUID id) {
-            saved.remove(id);
-        }
-    }
-
-    private static final class FakeRooms implements IntegrationRoomRepository {
-
-        private final Map<UUID, List<IntegrationRoom>> byConnection = new LinkedHashMap<>();
-
-        @Override
-        public List<IntegrationRoom> findAllByConnectionId(UUID connectionId) {
-            return byConnection.getOrDefault(connectionId, List.of());
-        }
-
-        @Override
-        public void replaceAll(UUID connectionId, List<IntegrationRoom> selected) {
-            byConnection.put(connectionId, List.copyOf(selected));
-        }
-    }
-
-    /** 구독은 이 테스트의 관심사가 아니다. 방 선택의 HTTP 계약만 본다. */
-    private static final class FakeSubscriptions implements MessageSubscriptionRepository {
-
-        private final List<MessageSubscription> saved = new ArrayList<>();
-
-        @Override
-        public List<MessageSubscription> findAllByConnectionId(UUID connectionId) {
-            return saved.stream()
-                    .filter(subscription -> subscription.connectionId().equals(connectionId))
-                    .toList();
-        }
-
-        @Override
-        public Optional<MessageSubscription> findByExternalSubscriptionId(String externalSubscriptionId) {
-            return Optional.empty();
-        }
-
-        @Override
-        public List<MessageSubscription> saveAll(List<MessageSubscription> subscriptions) {
-            saved.addAll(subscriptions);
-            return subscriptions;
-        }
-
-        @Override
-        public void deleteAll(List<MessageSubscription> subscriptions) {
-            saved.removeAll(subscriptions);
         }
     }
 

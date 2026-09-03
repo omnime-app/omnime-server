@@ -5,12 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import com.jaeychoi.omnime.domain.user.consent.RecordConsentsTest;
-
-/**
- * {@link GetNotificationSettingsTest}, {@link UpdateNotificationSettingsTest}, {@link RecordConsentsTest}가
- * 함께 쓰는 인메모리 더블.
- */
+/** 사용자당 한 벌만 남는 알림 설정. 실제 어댑터처럼 저장이 이전 값을 덮어쓴다. */
 public final class InMemoryNotificationSettings implements NotificationSettingsRepository {
 
     private final Map<UUID, NotificationSettings> stored = new HashMap<>();

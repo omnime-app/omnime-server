@@ -17,12 +17,11 @@ import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
-import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
 
 /**
  * Flyway가 소유한 계약 중 Java 코드만 봐서는 알 수 없는 것을 실제 Postgres에 걸어 확인한다 — 카테고리를
@@ -34,7 +33,7 @@ import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
 class ScheduleCategorySchemaTest {
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
 
     /**
      * 확장은 스키마가 아니라 데이터베이스에 하나뿐이다. 마이그레이션의

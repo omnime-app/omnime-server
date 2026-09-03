@@ -15,12 +15,11 @@ import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
-import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
 
 /**
  * {@code marketing_enabled}를 지우는 마이그레이션은 boolean만 켜져 있던 행의 유일한 진실을 함께 버릴 수
@@ -37,7 +36,7 @@ class NotificationSettingsSchemaTest {
             "connected_source_enabled", "requested_analysis_enabled", "event_reminder_enabled", "held_request_enabled");
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
 
     @Test
     void reconcilesTheTwoMarketingColumnsBeforeDroppingTheBoolean() throws SQLException {
