@@ -1,0 +1,18 @@
+[Unit]
+Description=Run the Omnime Postgres backup weekly
+
+[Timer]
+# 일요일 19:00 UTC = 월요일 새벽 4시(한국). 사용자가 가장 적은 시간이고, 덤프가 DB를 잠그지는
+# 않지만 I/O는 쓴다.
+#
+# **주 단위라는 것은 최악의 경우 이레치를 잃는다는 뜻이다.** 지금은 사용자가 한 명이고 쌓이는 것이
+# 적어 그 거래가 맞지만, 사람이 늘면 이 값이 가장 먼저 다시 볼 곳이다.
+OnCalendar=Sun *-*-* 19:00:00 UTC
+# **꺼져 있던 사이의 실행을 놓치지 않는다.** 이 서버는 간헐적으로 뜨므로, 이것이 없으면 켜져 있던
+# 날에만 백업이 도는 셈이 된다. 주 단위로 내리면서 더 중요해졌다 — 하루짜리라면 다음 날 따라잡지만,
+# 이레에 한 번인 것을 놓치면 그 공백이 이레다.
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

@@ -163,6 +163,7 @@ db)
     log "could not read omnime-db-password (non-fatal)"
   fi
   unset password
+  write_secret_file omnime-backup-r2 /srv/backup.env
   ;;
 esac
 
@@ -188,8 +189,23 @@ fi
 #       redis  → $DATA_MOUNT/redis (AOF)
 # ---------------------------------------------------------------------------
 case "$ROLE" in
-nginx) mkdir -p "$DATA_MOUNT/letsencrypt" "$DATA_MOUNT/nginx" ;;
-db) mkdir -p "$DATA_MOUNT/postgres" ;;
+nginx) mkdir -p "$DATA_MOUNT/letsencrypt" "$DATA_MOUNT/nginx/acme" ;;
+db)
+  mkdir -p "$DATA_MOUNT/postgres"
+  # 백업 타이머. 배포가 유닛 파일을 올려 두었을 때만 세운다 — 첫 부팅에는 아직 없다.
+  #
+  # **부팅마다 다시 세운다.** 유닛 파일이 배포로 바뀌었을 수 있고, daemon-reload 없이는 옛 내용이
+  # 그대로 돈다. enable은 이미 켜져 있어도 오류가 아니다.
+  if [ -f /srv/deploy/db/omnime-backup.timer ]; then
+    install -m 644 /srv/deploy/db/omnime-backup.service /etc/systemd/system/
+    install -m 644 /srv/deploy/db/omnime-backup.timer /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl enable --now omnime-backup.timer
+    log "backup timer enabled"
+  else
+    log "no backup unit yet, skipping timer"
+  fi
+  ;;
 redis) mkdir -p "$DATA_MOUNT/redis" ;;
 esac
 

@@ -56,6 +56,16 @@ resource "google_secret_manager_secret" "apns_key" {
   }
 }
 
+# 백업을 올릴 R2 자격. **쓰기 전용으로 좁힌 토큰을 넣는다** — 읽기까지 되는 토큰을 db VM에 두면
+# 그 기계가 뚫렸을 때 과거의 모든 백업까지 함께 잃는다. 되돌릴 때는 사람이 자기 자격으로 받는다.
+resource "google_secret_manager_secret" "backup_credentials" {
+  secret_id = "omnime-backup-r2"
+
+  replication {
+    auto {}
+  }
+}
+
 # **DB 비밀번호만 따로 두는 이유는 blast radius다.** 사용자 데이터를 통째로 든 기계가 AI 키와 JWT
 # 서명키까지 읽을 이유가 없다. 같은 값이 app 묶음에도 들어가는 대가를 치르지만, 그것은 의도적으로
 # 바꿀 때만 만지는 값이다.
@@ -81,5 +91,6 @@ output "app_secret_ids" {
     google_secret_manager_secret.app_secrets.secret_id,
     google_secret_manager_secret.apns_key.secret_id,
     google_secret_manager_secret.db_password.secret_id,
+    google_secret_manager_secret.backup_credentials.secret_id,
   ]
 }

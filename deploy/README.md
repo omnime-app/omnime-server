@@ -50,3 +50,76 @@ AI 키, 저장소 자격, `JWT_SECRET`, `INTEGRATION_ENCRYPTION_KEY`, 소셜/메
 - **TLS.** 도메인이 없다. 생기면 `edge_ip`로 A 레코드를 걸고 nginx VM에서 certbot으로 받는다.
   ACME 검증 자리(`/.well-known/acme-challenge/`)는 미리 열어 두었다.
 - **백업.** `pg_dump` → GCS.
+
+## 백업
+
+`pg_dump` → **R2**. db VM의 systemd 타이머가 **주 1회** 돈다 — 월요일 새벽 4시(한국)
+(`deploy/db/omnime-backup.*`).
+
+**주 단위라는 것은 최악의 경우 이레치를 잃는다는 뜻이다.** 지금은 사용자가 한 명이고 쌓이는 것이
+적어 그 거래가 맞다. 사람이 늘면 이 값이 가장 먼저 다시 볼 곳이고, 바꾸는 것은 타이머 한 줄이다.
+
+**R2인 이유는 공짜여야 하기 때문이다.** GCS의 무료 5GB는 미국 리전에만 붙어서 서울 버킷은 첫
+바이트부터 과금이고, 미국에 두면 리전 간 트래픽이 붙는다. R2는 저장 10GB/월이 무료이고 **이그레스가
+0이라 되돌리는 날에도 돈이 들지 않는다.** 디스크 스냅샷은 무료 구간 자체가 없어 쓰지 않는다.
+
+백업하지 않는 것:
+
+- **Redis.** 설계가 "Redis는 속도, DB는 진실"이다. 통째로 날아가도 잡은 DB의 `status`로 스윕이
+  되살리고 토큰은 다시 로그인하면 된다.
+- **R2의 사진.** DB에는 객체 키만 있어서 **DB를 복원해도 사진은 돌아오지 않는다.** 이건 별도 문제다.
+
+### 자격
+
+기동 스크립트가 Secret Manager의 `omnime-backup-r2`를 받아 `/srv/backup.env`에 그대로 놓는다.
+**시크릿의 내용이 곧 env 파일이므로 이 네 줄이어야 한다.**
+
+```
+BACKUP_BUCKET=omnime-backups
+BACKUP_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+BACKUP_ACCESS_KEY=...
+BACKUP_SECRET_KEY=...
+```
+
+```bash
+gcloud secrets versions add omnime-backup-r2 --data-file=secret/backup.env
+```
+
+**쓰기 전용으로 좁힌 R2 토큰을 쓴다** — 읽기까지 되는 토큰을 db VM에 두면 그 기계가 뚫렸을 때 과거의
+모든 백업까지 함께 잃는다. 되돌릴 때는 사람이 자기 자격으로 받는다.
+
+앱이 쓰는 R2 자격(`STORAGE_*`)과 **다른 토큰이어야 한다.** 같은 것을 쓰면 백업 버킷과 사용자 사진
+버킷이 한 자격에 묶여, 나눠 둔 의미가 없어진다.
+
+### 파일은 12개를 넘지 않는다
+
+**지우지 않고 덮어쓴다.** 이 기계의 토큰은 쓰기 전용이라 옛 파일을 지울 수 없고, 지울 수 있는
+토큰을 주면 그 기계가 뚫렸을 때 과거의 백업까지 함께 잃는다. 그래서 좁힌 쪽을 유지하고 **이름을
+돌려 쓴다.**
+
+```
+omnime-w00.dump … omnime-w11.dump      ISO 주차 % 12
+```
+
+파일은 영원히 12개이고 가장 오래된 것이 12주 전이다. **삭제 권한도 수명 규칙도 필요 없고, 늘어날
+방법 자체가 없다.** 개수를 바꾸려면 `BACKUP_SLOTS`를 준다.
+
+이름에 날짜가 없는 대신 R2가 보여 주는 **수정 시각**으로 가린다 — 되돌릴 때 고르는 기준은 어차피
+"사고 전 것"이고 그건 시각으로 판단한다.
+
+### 복원
+
+```bash
+rclone copyto r2:<bucket>/omnime-w<NN>.dump ./omnime.dump
+docker compose --project-directory /srv/deploy/db exec -T postgres \
+  pg_restore --username omnime --dbname omnime --clean --if-exists < ./omnime.dump
+```
+
+**복원해 본 적 없는 백업은 백업이 아니다.** GCP가 준비되면 한 번은 실제로 돌려 보고, 그 결과를
+여기 적는다.
+
+### 버전 올릴 때
+
+이미지 태그를 `pg17` → `pg18`로 바꾸면 **데이터 디렉터리가 호환되지 않아 컨테이너가 뜨지 않는다.**
+태그 한 줄이 아니라 절차다 — 덤프를 뜨고, 새 버전으로 빈 데이터 디렉터리를 만들고, `pg_restore`로
+넣는다. 논리 백업이 버전을 건너뛸 수 있는 유일한 수단인 것도 이 때문이다.
