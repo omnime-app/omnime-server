@@ -19,7 +19,9 @@ metadata() {
 # 역할은 Terraform이 메타데이터로 넣어 준다. 스크립트를 역할마다 복사하지 않는 이유이고, 복사하면
 # 공통 부분이 넷으로 갈라져 한 곳만 고치는 날이 온다.
 readonly ROLE="$(metadata instance/attributes/role)"
-log "role=${ROLE:-unknown}"
+# 크기는 역할마다 다르다. 값을 못 읽으면 2G로 간다 — 스왑이 아예 없는 것보다는 낫다.
+readonly SWAP_GB="$(metadata instance/attributes/swap-gb)"
+log "role=${ROLE:-unknown} swap=${SWAP_GB:-2}G"
 
 # ---------------------------------------------------------------------------
 # 1. 데이터 디스크
@@ -47,11 +49,15 @@ fi
 #
 # app은 임베딩 모델을 처음 읽을 때 순간적으로 튄다. 스왑이 없으면 그 몇 초 때문에 OOM 킬러가
 # JVM을 가져가고, 증상은 "가끔 부팅에 실패한다"로 나타나 원인을 찾기 어렵다.
+#
+# **e2-micro(1GB)에서는 app의 상주 사용량이 이미 램을 넘는다.** 그래서 그 역할만 크게 잡는데,
+# 그것은 완충이 아니라 상시 통로를 내주는 것이고 오래 둘 상태가 아니다.
 # 스왑은 부팅 디스크에 둔다 — 데이터 디스크는 떼어낼 수 있어야 한다.
 # ---------------------------------------------------------------------------
 if [ ! -f "$SWAPFILE" ]; then
-  log "creating 2G swapfile"
-  fallocate -l 2G "$SWAPFILE" || dd if=/dev/zero of="$SWAPFILE" bs=1M count=2048
+  size="${SWAP_GB:-2}"
+  log "creating ${size}G swapfile"
+  fallocate -l "${size}G" "$SWAPFILE" || dd if=/dev/zero of="$SWAPFILE" bs=1M count=$((size * 1024))
   chmod 600 "$SWAPFILE"
   mkswap "$SWAPFILE"
 fi

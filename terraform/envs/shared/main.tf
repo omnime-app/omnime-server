@@ -4,9 +4,10 @@
 module "network" {
   source = "../../modules/network"
 
-  name    = "omnime"
-  region  = var.region
-  subnets = { prod = "10.0.1.0/24", dev = "10.0.2.0/24" }
+  name   = "omnime"
+  region = var.region
+  # dev는 아직 두지 않는다. 10.0.2.0/24는 그때를 위해 비워 둔 자리다.
+  subnets = { prod = "10.0.1.0/24" }
 
   # 역할에서 역할로 나는 길. **여기 없는 조합은 닿지 않는다.**
   role_paths = {
@@ -15,7 +16,6 @@ module "network" {
     "app-to-redis" = { from = "app", to = "redis", port = 6379 }
   }
 
-  dev_allowed_cidrs = var.dev_allowed_cidrs
 }
 
 # Docker Hub의 private 저장소에서 이미지를 당겨 오기 위한 자격.
@@ -38,11 +38,6 @@ resource "google_secret_manager_secret" "dockerhub_token" {
 # TODO: 비밀값은 Secret Manager에 두고 여기서 껍데기만 만든다. 값은 gcloud로 넣는다 —
 #       tfvars에 넣으면 state에 평문으로 남는다.
 #       google_secret_manager_secret { OPENROUTER_API_KEY, DB_PASSWORD, ... }
-
-variable "dev_allowed_cidrs" {
-  type    = list(string)
-  default = []
-}
 
 output "network_name" { value = module.network.network_name }
 output "subnet_ids" { value = module.network.subnet_ids }

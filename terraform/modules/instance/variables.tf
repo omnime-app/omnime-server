@@ -38,10 +38,22 @@ variable "disk_type" {
   default = "pd-standard"
 }
 
-# 예약 주소를 붙일지. DNS가 가리키는 역할에만 켠다.
-variable "static_ip" {
-  type    = bool
-  default = false
+# 외부 주소를 어떻게 둘지. `none` | `ephemeral` | `static`.
+#
+# **불리언 두 개로 나누지 않는다.** "주소가 있는가"와 "고정인가"를 따로 두면 고정인데 주소가 없는
+# 조합이 만들어지고, 그것은 apply할 때까지 드러나지 않는다.
+#
+# 기본이 `none`인 이유는, 주소를 붙이는 것이 결정이어야 하기 때문이다. 인바운드를 방화벽이 막고
+# 있더라도 주소가 있는 기계는 방화벽 한 줄만 잘못 고치면 인터넷에 노출된다. 주소가 없으면 그 실수가
+# 노출로 이어지지 않는다.
+variable "external_address" {
+  type    = string
+  default = "none"
+
+  validation {
+    condition     = contains(["none", "ephemeral", "static"], var.external_address)
+    error_message = "external_address must be one of: none, ephemeral, static."
+  }
 }
 
 variable "image" {
@@ -52,6 +64,15 @@ variable "image" {
 variable "deletion_protection" {
   type    = bool
   default = false
+}
+
+# 스왑 크기(GB). **스왑은 순간을 받으라고 두는 것이지 상시 부족을 메우는 것이 아니다** — JVM은 GC가
+# 힙 전체를 훑어서 스왑으로 나간 페이지를 계속 도로 끌어온다. 그럼에도 역할마다 다르게 두는 이유는
+# 지금 사양(e2-micro, 1GB)에서 app만 상주 사용량이 램을 넘기 때문이다. 정답은 램을 올리는 것이고
+# 이것은 그때까지의 임시 방편이다.
+variable "swap_gb" {
+  type    = number
+  default = 2
 }
 
 variable "startup_script" {
