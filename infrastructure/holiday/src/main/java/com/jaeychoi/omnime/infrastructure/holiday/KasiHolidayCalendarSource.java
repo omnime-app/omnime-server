@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.jaeychoi.omnime.domain.holiday.Holiday;
 import com.jaeychoi.omnime.domain.holiday.HolidayCalendarSource;
 import com.jaeychoi.omnime.domain.holiday.HolidayCountry;
+import com.jaeychoi.omnime.domain.holiday.HolidayLookup;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -56,22 +57,25 @@ final class KasiHolidayCalendarSource implements HolidayCalendarSource {
     private final int maxRows;
 
     /**
-     * 실패해도 예외를 올리지 않고 빈 목록으로 답한다. 이 호출자는 주기 작업이고, 저장이 지우지 않는
-     * upsert라 빈 응답은 "이번 회차에 바뀐 것이 없다"와 같다. 여기서 던지면 공휴일 하나 때문에 워커가
+     * 실패해도 예외를 올리지 않는다. 이 호출자는 주기 작업이라 여기서 던지면 공휴일 하나 때문에 워커가
      * 멈춘다.
+     *
+     * <p><b>실패와 "그 해를 모른다"를 구별해서 돌려준다.</b> 예전에는 둘 다 빈 목록이었고, 그래서
+     * 호출자가 커버리지를 적을 수 없었다 — 모르는 해는 적어 두고 그만 물어야 하지만 실패한 해는 적지
+     * 말고 다시 물어야 한다.
      */
     @Override
-    public List<Holiday> holidaysOf(HolidayCountry country, int year) {
+    public HolidayLookup holidaysOf(HolidayCountry country, int year) {
         if (country != HolidayCountry.KR) {
-            // KASI는 대한민국 특일만 안다. 다른 나라를 물으면 없는 답을 지어내는 대신 비워 둔다.
-            return List.of();
+            // KASI는 대한민국 특일만 안다. 다른 나라는 물어봐야 답이 없는 것이지 실패가 아니다.
+            return HolidayLookup.unknownYear();
         }
         try {
             JsonNode response = http.get().uri(requestUri(year)).retrieve().body(JsonNode.class);
             return holidaysIn(response, year);
         } catch (RestClientException | IllegalArgumentException failure) {
             log.warn("KASI holiday lookup for {} failed: {}", year, failure.toString());
-            return List.of();
+            return HolidayLookup.failed();
         }
     }
 
@@ -97,23 +101,36 @@ final class KasiHolidayCalendarSource implements HolidayCalendarSource {
      * 모양을 바꾸기 때문이다 — 결과가 없는 해에는 객체가 아니라 빈 문자열로 오고, 하나뿐인 해에는
      * 배열이 아니라 객체로 온다. 고정된 record는 그 두 해에만 깨지고, 깨지는 해는 미리 알 수 없다.
      */
-    private List<Holiday> holidaysIn(JsonNode response, int year) {
+    private HolidayLookup holidaysIn(JsonNode response, int year) {
         if (response == null) {
-            return List.of();
+            return HolidayLookup.failed();
         }
         String resultCode =
                 response.path("response").path("header").path("resultCode").asText("");
         if (!RESULT_CODE_OK.equals(resultCode)) {
             log.warn("KASI holiday lookup for {} answered result code {}", year, resultCode);
-            return List.of();
+            return HolidayLookup.failed();
         }
 
         JsonNode items = response.path("response").path("body").path("items").path("item");
+        List<JsonNode> entries = items.isArray() ? toList(items) : items.isObject() ? List.of(items) : List.of();
+        if (entries.isEmpty()) {
+            // 정상 응답인데 그 해에 아는 것이 없다. 실측상 2004년 이전과 2028년 이후가 그렇다.
+            return HolidayLookup.unknownYear();
+        }
+
         List<Holiday> holidays = new ArrayList<>();
-        for (JsonNode item : items.isArray() ? items : List.of(items)) {
+        for (JsonNode item : entries) {
             holidayIn(item).ifPresent(holidays::add);
         }
-        return List.copyOf(holidays);
+        // 답은 왔는데 쉬는 날이 하나도 없는 해는 없다. 그래도 비면 지어내지 않고 모름으로 둔다.
+        return holidays.isEmpty() ? HolidayLookup.unknownYear() : HolidayLookup.answered(holidays);
+    }
+
+    private static List<JsonNode> toList(JsonNode array) {
+        List<JsonNode> entries = new ArrayList<>();
+        array.forEach(entries::add);
+        return entries;
     }
 
     /**
@@ -131,7 +148,9 @@ final class KasiHolidayCalendarSource implements HolidayCalendarSource {
         }
         try {
             LocalDate date = LocalDate.parse(locdate, LOCDATE);
-            return Optional.of(new Holiday(date, name, name.contains(SUBSTITUTE_MARKER)));
+            // 대체 여부는 **정규화 전 이름**으로 본다. 정규화는 '대체휴무일'을 '대체공휴일'로 모으지만,
+            // 그 판정 자체가 정규화 결과에 기대면 매핑을 고칠 때 저장된 불린이 조용히 따라 바뀐다.
+            return Optional.of(new Holiday(date, KasiHolidayNames.normalize(name), name.contains(SUBSTITUTE_MARKER)));
         } catch (DateTimeParseException malformed) {
             // 한 건이 이상하다고 그 해를 통째로 버리지 않는다. 나머지는 멀쩡하다.
             log.warn("KASI holiday item had an unreadable locdate; skipping it");

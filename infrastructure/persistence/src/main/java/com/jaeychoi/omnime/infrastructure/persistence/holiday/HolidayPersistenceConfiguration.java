@@ -6,6 +6,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.holiday.HolidayRepository;
+import com.jaeychoi.omnime.domain.holiday.HolidayRuleRepository;
+import com.jaeychoi.omnime.domain.holiday.HolidayYearCoverageRepository;
 
 /** {@code domain:holiday}가 선언한 포트의 JPA 어댑터를 배선한다. */
 @Configuration
@@ -15,5 +17,17 @@ class HolidayPersistenceConfiguration {
     @Bean
     HolidayRepository holidayRepository(HolidayJpaRepository holidays, PlatformTransactionManager transactionManager) {
         return new JpaHolidayRepository(holidays, new TransactionTemplate(transactionManager));
+    }
+
+    /** 규칙은 열 몇 행뿐이고 읽기만 한다. */
+    @Bean
+    HolidayRuleRepository holidayRuleRepository(HolidayRuleJpaRepository rules) {
+        return new JpaHolidayRuleRepository(rules);
+    }
+
+    @Bean
+    HolidayYearCoverageRepository holidayYearCoverageRepository(
+            HolidayYearCoverageJpaRepository coverage, PlatformTransactionManager transactionManager) {
+        return new JpaHolidayYearCoverageRepository(coverage, new TransactionTemplate(transactionManager));
     }
 }

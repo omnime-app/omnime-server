@@ -18,6 +18,7 @@ import org.springframework.web.client.RestClient;
 
 import com.jaeychoi.omnime.domain.holiday.Holiday;
 import com.jaeychoi.omnime.domain.holiday.HolidayCountry;
+import com.jaeychoi.omnime.domain.holiday.HolidayLookup;
 
 /**
  * KASI와의 계약. 어떤 URL로 가는지, 이 제공자가 모양을 바꾸는 자리를 어떻게 읽는지, 그리고 실패했을 때
@@ -52,25 +53,54 @@ class KasiHolidayCalendarSourceTest {
                         """),
                         MediaType.APPLICATION_JSON));
 
-        assertThat(source.holidaysOf(HolidayCountry.KR, 2026))
+        assertThat(source.holidaysOf(HolidayCountry.KR, 2026).holidays())
                 .containsExactly(new Holiday(LocalDate.of(2026, 10, 3), "개천절", false));
 
         server.verify();
     }
 
-    /** 대체공휴일은 이름으로 알아본다. 이름이 시기마다 달라 정확히 일치로 보지 않는다. */
+    /**
+     * 대체공휴일은 이름으로 알아본다. 이름이 시기마다 달라 정확히 일치로 보지 않는다.
+     *
+     * <p>표시 이름은 정규화되지만 <b>대체 여부는 정규화 전 이름으로 판정한다.</b> 판정이 정규화 결과에
+     * 기대면 매핑을 고칠 때 저장된 불린이 조용히 따라 바뀐다.
+     */
     @Test
-    void marksBothSpellingsOfASubstituteHolidayAsSubstitute() {
+    void marksEverySpellingOfASubstituteHolidayAsSubstitute() {
         respondWith(
                 """
                 [{"dateName":"대체공휴일","isHoliday":"Y","locdate":20261005,"seq":1},
                  {"dateName":"대체휴무일","isHoliday":"Y","locdate":20180507,"seq":1},
+                 {"dateName":"대체공휴일(설날)","isHoliday":"Y","locdate":20270215,"seq":1},
                  {"dateName":"어린이날","isHoliday":"Y","locdate":20260505,"seq":1}]
                 """);
 
-        assertThat(source.holidaysOf(HolidayCountry.KR, 2026))
+        assertThat(source.holidaysOf(HolidayCountry.KR, 2026).holidays())
                 .extracting(Holiday::name, Holiday::substitute)
-                .containsExactly(Tuple.tuple("대체공휴일", true), Tuple.tuple("대체휴무일", true), Tuple.tuple("어린이날", false));
+                .containsExactly(
+                        Tuple.tuple("대체공휴일", true),
+                        Tuple.tuple("대체공휴일", true),
+                        Tuple.tuple("대체공휴일", true),
+                        Tuple.tuple("어린이날", false));
+    }
+
+    /**
+     * 출처가 시기마다 다르게 부르는 이름을 하나로 모아서 내보낸다. 이 값이 달력에 그대로 찍히므로,
+     * 정규화하지 않으면 2015년 달력에 '신정'이 뜬다.
+     */
+    @Test
+    void handsBackOneNamePerHolidayNoMatterWhichYearsSpellingArrived() {
+        respondWith(
+                """
+                [{"dateName":"신정","isHoliday":"Y","locdate":20150101,"seq":1},
+                 {"dateName":"석가탄신일","isHoliday":"Y","locdate":20150525,"seq":1},
+                 {"dateName":"어린이 날","isHoliday":"Y","locdate":20150505,"seq":1},
+                 {"dateName":"제21대 국회의원선거","isHoliday":"Y","locdate":20200415,"seq":1}]
+                """);
+
+        assertThat(source.holidaysOf(HolidayCountry.KR, 2015).holidays())
+                .extracting(Holiday::name)
+                .containsExactly("1월1일", "부처님오신날", "어린이날", "국회의원선거일");
     }
 
     /**
@@ -85,7 +115,7 @@ class KasiHolidayCalendarSourceTest {
                  {"dateName":"개천절","isHoliday":"Y","locdate":20261003,"seq":1}]
                 """);
 
-        assertThat(source.holidaysOf(HolidayCountry.KR, 2026))
+        assertThat(source.holidaysOf(HolidayCountry.KR, 2026).holidays())
                 .extracting(Holiday::name)
                 .containsExactly("개천절");
     }
@@ -101,14 +131,20 @@ class KasiHolidayCalendarSourceTest {
                         """),
                         MediaType.APPLICATION_JSON));
 
-        assertThat(source.holidaysOf(HolidayCountry.KR, 2026))
+        assertThat(source.holidaysOf(HolidayCountry.KR, 2026).holidays())
                 .extracting(Holiday::name)
                 .containsExactly("개천절");
     }
 
-    /** 결과가 없는 해에는 {@code items}가 객체가 아니라 빈 문자열로 온다. */
+    /**
+     * 결과가 없는 해에는 {@code items}가 객체가 아니라 빈 문자열로 온다. 실측상 2003년 이하와 2029년
+     * 이후가 그렇다.
+     *
+     * <p><b>실패가 아니라 "그 해를 모른다"로 답해야 한다.</b> 이 둘을 가르지 못하면 커버리지를 적을 수
+     * 없고, 그러면 백필이 2003년 이하를 매일 다시 묻는다.
+     */
     @Test
-    void readsAYearWithNoItemsAtAll() {
+    void tellsTheYearApartFromAFailureWhenTheSourceSimplyDoesNotKnowIt() {
         server.expect(requestTo(Matchers.startsWith(BASE_URL)))
                 .andRespond(withSuccess(
                         """
@@ -117,7 +153,7 @@ class KasiHolidayCalendarSourceTest {
                         """,
                         MediaType.APPLICATION_JSON));
 
-        assertThat(source.holidaysOf(HolidayCountry.KR, 2026)).isEmpty();
+        assertThat(source.holidaysOf(HolidayCountry.KR, 2026).status()).isEqualTo(HolidayLookup.Status.UNKNOWN_YEAR);
     }
 
     /**
@@ -134,7 +170,9 @@ class KasiHolidayCalendarSourceTest {
                         """,
                         MediaType.APPLICATION_JSON));
 
-        assertThat(source.holidaysOf(HolidayCountry.KR, 2026)).isEmpty();
+        assertThat(source.holidaysOf(HolidayCountry.KR, 2026).status())
+                .as("오류 코드는 실패다. 모름으로 적으면 키를 고친 뒤에도 그 해를 다시 묻지 않는다")
+                .isEqualTo(HolidayLookup.Status.FAILED);
     }
 
     /**
@@ -142,10 +180,10 @@ class KasiHolidayCalendarSourceTest {
      * 워커가 멈춘다 — 저장이 지우지 않으므로 빈 목록은 "이번 회차에 바뀐 것이 없다"와 같다.
      */
     @Test
-    void answersAnEmptyListWhenTheProviderIsDown() {
+    void answersWithAFailureWhenTheProviderIsDown() {
         server.expect(requestTo(Matchers.startsWith(BASE_URL))).andRespond(withServerError());
 
-        assertThat(source.holidaysOf(HolidayCountry.KR, 2026)).isEmpty();
+        assertThat(source.holidaysOf(HolidayCountry.KR, 2026).status()).isEqualTo(HolidayLookup.Status.FAILED);
     }
 
     private void respondWith(String items) {

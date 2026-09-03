@@ -39,8 +39,11 @@ import com.jaeychoi.omnime.domain.category.ListCategories;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.SeedDefaultCategories;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
+import com.jaeychoi.omnime.domain.holiday.BackfillHolidays;
 import com.jaeychoi.omnime.domain.holiday.HolidayCalendarSource;
 import com.jaeychoi.omnime.domain.holiday.HolidayRepository;
+import com.jaeychoi.omnime.domain.holiday.HolidayRuleRepository;
+import com.jaeychoi.omnime.domain.holiday.HolidayYearCoverageRepository;
 import com.jaeychoi.omnime.domain.holiday.ListHolidays;
 import com.jaeychoi.omnime.domain.holiday.SyncHolidays;
 import com.jaeychoi.omnime.domain.inquiry.InquiryRepository;
@@ -905,14 +908,24 @@ public class DomainConfig {
      * 없다 — 표를 채우는 것은 마이그레이션의 시드와 아래 동기화뿐이다.
      */
     @Bean
-    ListHolidays listHolidays(HolidayRepository holidays) {
-        return new ListHolidays(holidays);
+    ListHolidays listHolidays(
+            HolidayRepository holidays, HolidayRuleRepository holidayRules, HolidayYearCoverageRepository coverage) {
+        return new ListHolidays(holidays, holidayRules, coverage);
     }
 
-    /** 출처가 꺼져 있으면 무동작 구현이 올라온다. 그때도 시드로 넣은 양력 고정 공휴일은 그대로 나간다. */
+    /** 출처가 꺼져 있으면 무동작 구현이 올라온다. 그때 앱이 받는 것은 규칙표가 아는 양력 고정까지다. */
     @Bean
-    SyncHolidays syncHolidays(HolidayCalendarSource holidayCalendarSource, HolidayRepository holidays) {
-        return new SyncHolidays(holidayCalendarSource, holidays);
+    SyncHolidays syncHolidays(
+            HolidayCalendarSource holidayCalendarSource,
+            HolidayRepository holidays,
+            HolidayYearCoverageRepository coverage) {
+        return new SyncHolidays(holidayCalendarSource, holidays, coverage, Clock.systemUTC());
+    }
+
+    /** 어느 해를 물을지 정하는 정책. 한 해를 어떻게 반영할지는 {@link SyncHolidays}가 안다. */
+    @Bean
+    BackfillHolidays backfillHolidays(SyncHolidays syncHolidays, HolidayYearCoverageRepository coverage) {
+        return new BackfillHolidays(syncHolidays, coverage, Clock.systemUTC());
     }
 
     /**

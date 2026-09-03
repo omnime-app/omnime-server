@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.domain.holiday.BackfillHolidays;
 import com.jaeychoi.omnime.domain.holiday.HolidayCountry;
 import com.jaeychoi.omnime.domain.holiday.SyncHolidays;
 import com.jaeychoi.omnime.infrastructure.holiday.HolidayProperties;
@@ -36,14 +37,16 @@ import lombok.extern.slf4j.Slf4j;
 public class HolidaySyncWorker {
 
     private final SyncHolidays syncHolidays;
+    private final BackfillHolidays backfillHolidays;
     private final HolidayProperties properties;
 
     /** 이 저장소에는 {@code Clock} 빈이 없다. 시각을 쓰는 자리마다 각자 시스템 시계를 든다. */
     private final Clock clock = Clock.systemUTC();
 
     /**
-     * 올해부터 앞으로 몇 해까지를 한 회차에 집는다. 올해만 받으면 12월에 다음 해 달력을 넘겨 보는
-     * 순간 1월이 빈다.
+     * <b>갱신.</b> 올해부터 앞으로 몇 해까지를 커버리지와 무관하게 매 회차 다시 받는다. 이미 확인한
+     * 해를 또 묻는 이유는 임시공휴일과 선거일이 국무회의가 정하는 날 갑자기 생기기 때문이다 — 지난
+     * 해는 바뀌지 않지만 올해는 바뀐다.
      *
      * <p>{@code RuntimeException}만 잡으면 {@code Error} 하나에 이 자리가 죽는다. 스케줄러는 예외를
      * 삼키고 다음 회차를 돌리지만, 무엇이 어디서 멈췄는지는 우리가 남겨야 한다.
@@ -61,6 +64,25 @@ public class HolidaySyncWorker {
                 // 한 해가 실패해도 나머지 해는 시도한다. 다음 회차가 이 해를 다시 집는다.
                 log.warn("holiday sync for {} failed: {}", year, failure.toString(), failure);
             }
+        }
+    }
+
+    /**
+     * <b>백필.</b> 아직 물어보지 않은 해를 채운다. 갱신과 나누어 두는 이유는 두 작업이 묻는 기준이
+     * 다르기 때문이다 — 갱신은 "바뀔 수 있는 해"를 묻고, 백필은 "아직 모르는 해"를 묻는다.
+     *
+     * <p>첫 회차만 무겁다. 창이 31년이고 그중 출처가 아는 만큼을 한 번에 받은 뒤로는, 뒤집힐 수 있는
+     * 미래의 모름 몇 해만 다시 묻는다. 한도는 개발계정 10,000회/일이다.
+     */
+    @Scheduled(fixedDelayString = "${holiday.sync.interval}")
+    void backfillMissingYears() {
+        try {
+            backfillHolidays.fill(HolidayCountry.KR);
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError fatal) {
+                throw fatal;
+            }
+            log.warn("holiday backfill failed: {}", failure.toString(), failure);
         }
     }
 }

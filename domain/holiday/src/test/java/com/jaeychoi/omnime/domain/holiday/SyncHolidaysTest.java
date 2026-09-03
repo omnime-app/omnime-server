@@ -2,7 +2,10 @@ package com.jaeychoi.omnime.domain.holiday;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -15,7 +18,10 @@ class SyncHolidaysTest {
 
     private static final Holiday SEEDED_CHRISTMAS = new Holiday(LocalDate.of(2026, 12, 25), "기독탄신일", false);
 
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-09-03T00:00:00Z"), ZoneOffset.UTC);
+
     private final InMemoryHolidayRepository holidays = new InMemoryHolidayRepository();
+    private final InMemoryHolidayYearCoverageRepository coverage = new InMemoryHolidayYearCoverageRepository();
 
     /**
      * 출처는 한 날짜를 여러 줄로 준다. 달력이 그리는 것은 하루 한 칸이므로 <b>저장하기 전에</b>
@@ -26,11 +32,9 @@ class SyncHolidaysTest {
         List<Holiday> fetched = List.of(
                 new Holiday(LocalDate.of(2026, 5, 5), "어린이날", false),
                 new Holiday(LocalDate.of(2026, 5, 5), "부처님오신날", false));
-        SyncHolidays syncHolidays = new SyncHolidays(sourceOf(fetched), holidays);
+        SyncHolidays syncHolidays = syncing(fetched);
 
-        assertThat(syncHolidays.sync(HolidayCountry.KR, 2026))
-                .as("두 줄이 한 행이 된다")
-                .isEqualTo(1);
+        assertThat(syncHolidays.sync(HolidayCountry.KR, 2026)).isEqualTo(HolidayLookup.Status.ANSWERED);
         assertThat(holidays.findByCountryAndYear(HolidayCountry.KR, 2026))
                 .extracting(Holiday::name)
                 .containsExactly("어린이날, 부처님오신날");
@@ -42,7 +46,7 @@ class SyncHolidaysTest {
         List<Holiday> fetched = List.of(
                 new Holiday(LocalDate.of(2026, 3, 1), "삼일절", false),
                 new Holiday(LocalDate.of(2026, 3, 1), "삼일절", false));
-        SyncHolidays syncHolidays = new SyncHolidays(sourceOf(fetched), holidays);
+        SyncHolidays syncHolidays = syncing(fetched);
 
         syncHolidays.sync(HolidayCountry.KR, 2026);
 
@@ -60,7 +64,7 @@ class SyncHolidaysTest {
         List<Holiday> mixed = List.of(
                 new Holiday(LocalDate.of(2026, 5, 5), "어린이날", false),
                 new Holiday(LocalDate.of(2026, 5, 5), "대체공휴일(부처님오신날)", true));
-        SyncHolidays syncHolidays = new SyncHolidays(sourceOf(mixed), holidays);
+        SyncHolidays syncHolidays = syncing(mixed);
 
         syncHolidays.sync(HolidayCountry.KR, 2026);
 
@@ -76,7 +80,7 @@ class SyncHolidaysTest {
                 new Holiday(LocalDate.of(2026, 1, 1), "1월1일", false),
                 new Holiday(LocalDate.of(2026, 5, 5), "어린이날", false),
                 new Holiday(LocalDate.of(2026, 1, 1), "신정", false));
-        SyncHolidays syncHolidays = new SyncHolidays(sourceOf(fetched), holidays);
+        SyncHolidays syncHolidays = syncing(fetched);
 
         syncHolidays.sync(HolidayCountry.KR, 2026);
 
@@ -88,29 +92,65 @@ class SyncHolidaysTest {
     @Test
     void storesWhatTheSourceKnowsAboutThatYear() {
         List<Holiday> fetched = List.of(new Holiday(LocalDate.of(2026, 2, 17), "설날", false), SEEDED_CHRISTMAS);
-        SyncHolidays syncHolidays = new SyncHolidays(sourceOf(fetched), holidays);
+        SyncHolidays syncHolidays = syncing(fetched);
 
-        assertThat(syncHolidays.sync(HolidayCountry.KR, 2026)).isEqualTo(2);
+        assertThat(syncHolidays.sync(HolidayCountry.KR, 2026)).isEqualTo(HolidayLookup.Status.ANSWERED);
         assertThat(holidays.findByCountryAndYear(HolidayCountry.KR, 2026))
                 .extracting(Holiday::name)
                 .containsExactly("설날", "기독탄신일");
     }
 
-    /** 자격 증명이 없는 지금의 기본 상태. 출처가 비어 있어도 시드로 넣은 양력 공휴일은 그대로다. */
+    /** 자격 증명이 없는 상태. 출처를 부르지 못해도 이미 저장된 공휴일은 그대로다. */
     @Test
     void leavesTheStoredHolidaysAloneWhenTheSourceIsDisabled() {
         holidays.upsertAll(HolidayCountry.KR, List.of(SEEDED_CHRISTMAS));
-        SyncHolidays syncHolidays = new SyncHolidays(sourceOf(List.of()), holidays);
+        SyncHolidays syncHolidays = syncing(HolidayLookup.failed());
 
-        assertThat(syncHolidays.sync(HolidayCountry.KR, 2026)).isZero();
+        assertThat(syncHolidays.sync(HolidayCountry.KR, 2026)).isEqualTo(HolidayLookup.Status.FAILED);
         assertThat(holidays.findByCountryAndYear(HolidayCountry.KR, 2026)).containsExactly(SEEDED_CHRISTMAS);
+    }
+
+    /**
+     * <b>실패는 적지 않는다.</b> 모름으로 적어 버리면 출처가 돌아오거나 키가 채워진 뒤에도 백필이 그
+     * 해를 다시 묻지 않아, 달력이 왜 그대로인지 아무도 모르게 된다.
+     */
+    @Test
+    void recordsNothingWhenTheCallFailedSoThatTheYearGetsAskedAgain() {
+        syncing(HolidayLookup.failed()).sync(HolidayCountry.KR, 2026);
+
+        assertThat(coverage.find(HolidayCountry.KR, 2026)).isEmpty();
+    }
+
+    /**
+     * 출처가 그 해를 모른다고 하면 <b>적어 둔다.</b> 실패와 갈라야 하는 이유가 이것이다 — 적지 않으면
+     * 백필이 2003년 이하를 매일 다시 묻는다.
+     */
+    @Test
+    void remembersThatTheSourceDoesNotKnowThatYear() {
+        assertThat(syncing(HolidayLookup.unknownYear()).sync(HolidayCountry.KR, 2003))
+                .isEqualTo(HolidayLookup.Status.UNKNOWN_YEAR);
+        assertThat(coverage.find(HolidayCountry.KR, 2003))
+                .get()
+                .extracting(HolidayYearCoverage::status)
+                .isEqualTo(HolidayCoverageStatus.UNAVAILABLE);
+    }
+
+    /** 답을 받은 해는 확인된 해로 적힌다. 이 기록이 있어야 조회가 그 해를 완전하다고 말할 수 있다. */
+    @Test
+    void marksTheYearConfirmedOnceTheSourceHasAnsweredIt() {
+        syncing(List.of(new Holiday(LocalDate.of(2026, 2, 17), "설날", false))).sync(HolidayCountry.KR, 2026);
+
+        assertThat(coverage.find(HolidayCountry.KR, 2026))
+                .get()
+                .extracting(HolidayYearCoverage::status)
+                .isEqualTo(HolidayCoverageStatus.CONFIRMED);
     }
 
     /** 같은 해를 두 번 돌려도 행이 늘지 않는다. 주기 작업이 매일 같은 해를 다시 집는다. */
     @Test
     void staysIdempotentWhenTheSameYearIsSyncedAgain() {
         Holiday substitute = new Holiday(LocalDate.of(2026, 10, 5), "대체공휴일", true);
-        SyncHolidays syncHolidays = new SyncHolidays(sourceOf(List.of(substitute)), holidays);
+        SyncHolidays syncHolidays = syncing(List.of(substitute));
 
         syncHolidays.sync(HolidayCountry.KR, 2026);
         syncHolidays.sync(HolidayCountry.KR, 2026);
@@ -118,7 +158,11 @@ class SyncHolidaysTest {
         assertThat(holidays.findByCountryAndYear(HolidayCountry.KR, 2026)).containsExactly(substitute);
     }
 
-    private static HolidayCalendarSource sourceOf(List<Holiday> holidays) {
-        return (country, year) -> holidays;
+    private SyncHolidays syncing(List<Holiday> fetched) {
+        return syncing(HolidayLookup.answered(fetched));
+    }
+
+    private SyncHolidays syncing(HolidayLookup lookup) {
+        return new SyncHolidays((country, year) -> lookup, holidays, coverage, CLOCK);
     }
 }
