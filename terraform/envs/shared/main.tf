@@ -18,36 +18,20 @@ module "network" {
   dev_allowed_cidrs = var.dev_allowed_cidrs
 }
 
-# 컨테이너 이미지를 두는 곳.
+# Docker Hub의 private 저장소에서 이미지를 당겨 오기 위한 자격.
 #
-# **Docker Hub가 아니라 여기인 이유는 인증이다.** VM의 서비스 계정이 곧 자격이라 기계에 레지스트리
-# 비밀번호를 심을 일이 없다. 저장소를 같은 리전에 두면 당겨 오는 길이 구글 망 안에서 끝나 이그레스도
-# 없다. Docker Hub는 토큰을 VM에 두어야 하고, 다른 대륙에서 당겨 오며, 무료 등급의 pull 제한을 받는다.
-resource "google_artifact_registry_repository" "images" {
-  location      = var.region
-  repository_id = "omnime"
-  format        = "DOCKER"
-  description   = "Omnime container images"
+# **값은 여기 없다.** Terraform은 빈 그릇만 만들고 실제 토큰은 손으로 넣는다 — tfvars에 넣으면 state에
+# 평문으로 남고, state 버킷을 읽을 수 있는 사람 전부가 그 토큰을 읽는다.
+#
+#   printf '%s' '<dockerhub access token>' | gcloud secrets versions add dockerhub-token --data-file=-
+#
+# 계정 비밀번호가 아니라 **access token**을 넣는다. 토큰은 저장소 읽기로 범위를 좁힐 수 있고 따로
+# 폐기할 수 있다. 비밀번호를 넣으면 이 기계가 뚫렸을 때 잃는 것이 저장소 하나가 아니다.
+resource "google_secret_manager_secret" "dockerhub_token" {
+  secret_id = "dockerhub-token"
 
-  # 태그가 없는 이미지는 새 이미지에 밀려난 옛 레이어다. 지우지 않으면 저장 용량만 자란다.
-  cleanup_policies {
-    id     = "drop-untagged"
-    action = "DELETE"
-
-    condition {
-      tag_state  = "UNTAGGED"
-      older_than = "604800s" # 7일. 배포를 되돌릴 창은 남긴다
-    }
-  }
-
-  # 되돌릴 곳이 없으면 배포 사고가 곧 재빌드다.
-  cleanup_policies {
-    id     = "keep-recent"
-    action = "KEEP"
-
-    most_recent_versions {
-      keep_count = 10
-    }
+  replication {
+    auto {}
   }
 }
 
@@ -62,4 +46,4 @@ variable "dev_allowed_cidrs" {
 
 output "network_name" { value = module.network.network_name }
 output "subnet_ids" { value = module.network.subnet_ids }
-output "image_repository" { value = google_artifact_registry_repository.images.name }
+output "dockerhub_token_secret" { value = google_secret_manager_secret.dockerhub_token.secret_id }

@@ -63,10 +63,11 @@ module "instance" {
   region    = var.region
   subnet_id = data.google_compute_subnetwork.prod.id
 
-  machine_type   = each.value.machine_type
-  data_disk_gb   = each.value.data_disk_gb
-  static_ip      = each.value.static_ip
-  startup_script = file("${path.module}/../../scripts/startup.sh")
+  machine_type       = each.value.machine_type
+  data_disk_gb       = each.value.data_disk_gb
+  static_ip          = each.value.static_ip
+  startup_script     = file("${path.module}/../../scripts/startup.sh")
+  dockerhub_username = var.dockerhub_username
 
   deletion_protection = each.value.protected
 }
@@ -87,21 +88,27 @@ resource "google_project_iam_member" "instance" {
   member  = "serviceAccount:${module.instance[each.value.role_name].service_account_email}"
 }
 
-# 이미지를 당겨 오는 권한. **저장소 단위로 준다** — 프로젝트 전체에 reader를 주면 나중에 만드는
-# 저장소까지 함께 열린다.
-resource "google_artifact_registry_repository_iam_member" "pull" {
+# Docker Hub 자격을 읽는 권한. **시크릿 하나에만 준다** — 프로젝트 전체에 accessor를 주면 앞으로
+# 만드는 모든 비밀값이 네 대의 기계에 함께 열린다.
+resource "google_secret_manager_secret_iam_member" "dockerhub" {
   for_each = local.instances
 
-  project    = var.project_id
-  location   = var.region
-  repository = "omnime"
-  role       = "roles/artifactregistry.reader"
-  member     = "serviceAccount:${module.instance[each.key].service_account_email}"
+  project   = var.project_id
+  secret_id = "dockerhub-token"
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${module.instance[each.key].service_account_email}"
 }
 
 variable "zone" {
   type    = string
   default = "asia-northeast3-a"
+}
+
+# Docker Hub 계정 이름. 비워 두면 기동 스크립트가 로그인을 건너뛴다 — public 이미지만 쓰는 동안에는
+# 자격이 필요 없다.
+variable "dockerhub_username" {
+  type    = string
+  default = ""
 }
 
 # DNS가 가리킬 주소. 도메인이 생기면 A 레코드를 이 값으로 건다.

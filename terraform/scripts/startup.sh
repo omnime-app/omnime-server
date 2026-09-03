@@ -19,8 +19,7 @@ metadata() {
 # 역할은 Terraform이 메타데이터로 넣어 준다. 스크립트를 역할마다 복사하지 않는 이유이고, 복사하면
 # 공통 부분이 넷으로 갈라져 한 곳만 고치는 날이 온다.
 readonly ROLE="$(metadata instance/attributes/role)"
-readonly REGION="$(metadata instance/zone | awk -F/ '{print $NF}' | sed 's/-[a-z]$//')"
-log "role=${ROLE:-unknown} region=${REGION:-unknown}"
+log "role=${ROLE:-unknown}"
 
 # ---------------------------------------------------------------------------
 # 1. 데이터 디스크
@@ -78,13 +77,42 @@ if ! command -v docker >/dev/null; then
 fi
 
 # ---------------------------------------------------------------------------
-# 4. 이미지 저장소 인증
+# 4. 이미지 저장소 인증 (Docker Hub private)
 #
-# **비밀번호가 없다.** VM의 서비스 계정이 곧 자격이고, 그 자격은 IAM으로 준다. 기계에 레지스트리
-# 토큰을 심지 않는다는 것이 Docker Hub 대신 Artifact Registry를 고른 이유다.
+# **토큰은 이 기계 어디에도 적혀 있지 않다.** Secret Manager에서 그때 읽고, 읽을 자격은 VM의 서비스
+# 계정이다. 메타데이터에 두면 프로젝트를 볼 수 있는 사람 전부가 읽고, 이미지에 굽면 이미지를 받는
+# 사람 전부가 읽는다.
+#
+# gcloud에 기대지 않는다. GCE 우분투 이미지에 gcloud가 늘 있는 것은 아니라서, 없으면 이 단계가
+# 조용히 건너뛰어지고 증상은 한참 뒤 "이미지를 못 받는다"로 나타난다. 메타데이터 서버에서 받은
+# 토큰으로 REST를 직접 부른다 — curl과 python3은 기본 이미지에 있다.
 # ---------------------------------------------------------------------------
-if [ -n "$REGION" ] && command -v gcloud >/dev/null; then
-  gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet || log "docker auth failed (non-fatal)"
+readonly DOCKERHUB_USERNAME="$(metadata instance/attributes/dockerhub-username)"
+readonly PROJECT_ID="$(metadata project/project-id)"
+readonly DOCKERHUB_SECRET=dockerhub-token
+
+docker_login() {
+  local access_token secret_url payload token
+  access_token="$(metadata 'instance/service-accounts/default/token' |
+    python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
+  [ -n "$access_token" ] || return 1
+
+  secret_url="https://secretmanager.googleapis.com/v1/projects/$PROJECT_ID/secrets/$DOCKERHUB_SECRET/versions/latest:access"
+  payload="$(curl -fsS -H "Authorization: Bearer $access_token" "$secret_url")" || return 1
+  # 시크릿 본문은 base64로 온다.
+  token="$(printf '%s' "$payload" |
+    python3 -c 'import base64,json,sys; print(base64.b64decode(json.load(sys.stdin)["payload"]["data"]).decode())')"
+  [ -n "$token" ] || return 1
+
+  # --password-stdin이라 토큰이 프로세스 목록에도 셸 기록에도 남지 않는다.
+  printf '%s' "$token" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+}
+
+if [ -n "$DOCKERHUB_USERNAME" ]; then
+  # 로그인에 실패해도 기계는 세운다. 여기서 멈추면 SSH로 들어가 원인을 볼 기회조차 없다.
+  docker_login || log "docker hub login failed (non-fatal)"
+else
+  log "no docker hub username, skipping registry login"
 fi
 
 # ---------------------------------------------------------------------------

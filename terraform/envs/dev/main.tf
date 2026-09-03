@@ -15,9 +15,10 @@ module "instance" {
   region    = var.region
   subnet_id = data.google_compute_subnetwork.dev.id
 
-  machine_type   = var.machine_type
-  data_disk_gb   = 10
-  startup_script = file("${path.module}/../../scripts/startup.sh")
+  machine_type       = var.machine_type
+  data_disk_gb       = 10
+  startup_script     = file("${path.module}/../../scripts/startup.sh")
+  dockerhub_username = var.dockerhub_username
 
   # dev는 언제든 지웠다 다시 만든다. 데이터 디스크는 그래도 prevent_destroy가 붙어 있으므로,
   # 정말 지우려면 모듈 코드를 먼저 고쳐야 한다.
@@ -32,17 +33,21 @@ resource "google_project_iam_member" "instance" {
   member  = "serviceAccount:${module.instance.service_account_email}"
 }
 
-resource "google_artifact_registry_repository_iam_member" "pull" {
-  project    = var.project_id
-  location   = var.region
-  repository = "omnime"
-  role       = "roles/artifactregistry.reader"
-  member     = "serviceAccount:${module.instance.service_account_email}"
+resource "google_secret_manager_secret_iam_member" "dockerhub" {
+  project   = var.project_id
+  secret_id = "dockerhub-token"
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${module.instance.service_account_email}"
 }
 
 variable "zone" {
   type    = string
   default = "asia-northeast3-a"
+}
+
+variable "dockerhub_username" {
+  type    = string
+  default = ""
 }
 
 # dev는 한 대에 전부 얹으므로 prod의 app 한 대보다 커야 한다.

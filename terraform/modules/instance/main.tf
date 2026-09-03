@@ -88,5 +88,9 @@ resource "google_compute_instance" "this" {
     # startup 스크립트가 무엇을 세울지 여기서 읽는다. 스크립트를 역할마다 복사하지 않는 이유다.
     role           = var.role
     startup-script = var.startup_script
+
+    # 계정 이름만 둔다. 토큰을 여기 두면 프로젝트를 볼 수 있는 사람 전부가 읽는다 —
+    # 메타데이터는 비밀을 두는 자리가 아니다.
+    dockerhub-username = var.dockerhub_username
   }
 }
