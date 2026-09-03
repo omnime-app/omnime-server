@@ -17,7 +17,7 @@ public interface PushDeliveryLedger {
      *
      * <p>보기와 끊기가 나뉘면 그 사이에 다른 대가 같은 것을 가져간다. 한 걸음이어야 한다.
      */
-    boolean claim(UUID userId, String notificationKey, Instant now);
+    boolean claim(UUID userId, NotificationKey notificationKey, Instant now);
 
     /** 오래된 표를 버린다. 중복을 막아야 하는 창이 지나면 남겨 둘 이유가 없다. */
     void forgetSentBefore(Instant threshold);

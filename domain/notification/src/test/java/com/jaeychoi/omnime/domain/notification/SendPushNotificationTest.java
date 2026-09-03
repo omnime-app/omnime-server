@@ -19,7 +19,10 @@ import org.junit.jupiter.api.Test;
  */
 class SendPushNotificationTest {
 
-    private static final String KEY = "event-reminder:1:2026-09-10T15:00:00Z:10";
+    private static final NotificationKey KEY =
+            NotificationKey.eventReminder(UUID.randomUUID(), Instant.parse("2026-09-10T15:00:00Z"), 10);
+    private static final NotificationKey ANOTHER_KEY =
+            NotificationKey.eventReminder(UUID.randomUUID(), Instant.parse("2026-09-11T15:00:00Z"), 10);
 
     private final List<UUID> delivered = new ArrayList<>();
     private final PushGateway gateway = (userId, notification) -> delivered.add(userId);
@@ -84,7 +87,7 @@ class SendPushNotificationTest {
         SendPushNotification send = sender((recipient, category) -> true);
 
         send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
-        send.send(userId, NotificationCategory.EVENT_REMINDER, KEY + ":next", notification());
+        send.send(userId, NotificationCategory.EVENT_REMINDER, ANOTHER_KEY, notification());
 
         assertThat(delivered).hasSize(2);
     }
@@ -115,8 +118,8 @@ class SendPushNotificationTest {
         private final Set<String> claimed = new HashSet<>();
 
         @Override
-        public boolean claim(UUID userId, String notificationKey, Instant now) {
-            return claimed.add(userId + "|" + notificationKey);
+        public boolean claim(UUID userId, NotificationKey notificationKey, Instant now) {
+            return claimed.add(userId + "|" + notificationKey.value());
         }
 
         @Override

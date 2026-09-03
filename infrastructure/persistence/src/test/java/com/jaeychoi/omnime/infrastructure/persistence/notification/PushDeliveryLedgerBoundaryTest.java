@@ -25,6 +25,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
 import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
 import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
@@ -39,7 +40,10 @@ import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
 @Testcontainers
 class PushDeliveryLedgerBoundaryTest {
 
-    private static final String KEY = "event-reminder:0f5d:2026-09-10T15:00:00Z:10";
+    private static final NotificationKey KEY =
+            NotificationKey.eventReminder(UUID.randomUUID(), Instant.parse("2026-09-10T15:00:00Z"), 10);
+    private static final NotificationKey ANOTHER_OCCURRENCE =
+            NotificationKey.eventReminder(UUID.randomUUID(), Instant.parse("2026-09-11T15:00:00Z"), 10);
     private static final Instant SENT_AT = Instant.parse("2026-09-10T14:50:00Z");
 
     @Container
@@ -121,7 +125,7 @@ class PushDeliveryLedgerBoundaryTest {
         UUID userId = insertUser();
         ledger.claim(userId, KEY, SENT_AT);
 
-        assertThat(ledger.claim(userId, KEY + ":next", SENT_AT)).isTrue();
+        assertThat(ledger.claim(userId, ANOTHER_OCCURRENCE, SENT_AT)).isTrue();
     }
 
     /** 같은 알림이라도 사람이 다르면 각자 받는다. 표는 사용자별로 끊긴다. */
