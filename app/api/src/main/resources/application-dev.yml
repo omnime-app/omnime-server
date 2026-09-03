@@ -1,0 +1,26 @@
+# dev 인스턴스(omnime-dev). `SPRING_PROFILES_ACTIVE=dev`로 켠다.
+#
+# 적는 기준은 application-local.yml 머리말과 같다.
+#
+# 인스턴스 주소(DB_URL, REDIS_HOST, INTEGRATION_PUBLIC_BASE_URL, 각 REDIRECT_URI)와 자격 증명은
+# 여기 없다. 앞의 것은 인스턴스를 만들 때 정해지고 뒤의 것은 비밀이라, 둘 다 환경변수로 들어온다.
+
+storage:
+  # **prod와 버킷을 나눈다.** 하나를 같이 보면 dev에서 지우는 자산이 prod 사용자의 이미지다.
+  # 나누는 것은 실수를 줄이는 장치가 아니라 실수의 사거리를 자르는 장치다.
+  bucket: omnime-dev
+  public-bucket: omnime-dev-public
+
+push:
+  apns:
+    # 기본값과 같지만 못 박는다. 이 값이 어긋나면 APNs가 오류를 주지 않고 푸시만 도착하지 않는다 —
+    # 토큰은 발급 환경에서만 유효하고, 다른 환경으로 보낸 것은 조용히 버려진다.
+    environment: SANDBOX
+
+integration:
+  discord:
+    gateway:
+      # **prod와 같은 봇 토큰을 쓰는 동안은 꺼 둔다.** Gateway는 봇 하나에 연결 하나를 전제한다.
+      # 두 대가 붙으면 같은 메시지가 양쪽에 배달되어 같은 일정이 두 번 생기는데, 어느 쪽이 만든
+      # 것인지 사용자도 우리도 구별할 수 없다. dev 전용 디스코드 앱을 따로 만들면 그때 켠다.
+      enabled: false
