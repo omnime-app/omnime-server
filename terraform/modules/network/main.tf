@@ -18,36 +18,62 @@ resource "google_compute_subnetwork" "this" {
   ip_cidr_range = each.value
 }
 
-# IAP가 SSH를 넘겨주는 대역. 이 규칙 하나로 bastion이 필요 없어지고, 22번 포트가 인터넷에
-# 열리지도 않는다. 대역은 구글이 고정으로 쓰는 값이다.
-resource "google_compute_firewall" "iap_ssh" {
-  name          = "${var.name}-allow-iap-ssh"
+# **이 규칙 하나가 bastion을 대신한다.** 35.235.240.0/20은 IAP가 TCP를 넘겨주는 고정 대역이고,
+# 여기 열린 포트는 인터넷이 아니라 IAP 터널에서만 닿는다. 누가 터널을 열 수 있는지는 방화벽이 아니라
+# IAM(roles/iap.tunnelResourceAccessor)이 정한다 — 그래서 22번을 세상에 열지 않고도 SSH가 되고,
+# psql·redis-cli도 같은 터널로 붙는다.
+#
+#   gcloud compute ssh omnime-prod-app --tunnel-through-iap
+#   gcloud compute start-iap-tunnel omnime-prod-db 5432 --local-host-port=localhost:5432
+#
+# 대상 태그를 두지 않아 이 VPC의 모든 인스턴스에 걸린다. 역할마다 다시 적으면 새 역할을 만들 때
+# 빠뜨리고, 빠뜨린 증상은 "그 기계에만 못 들어간다"라 한참 뒤에 발견된다.
+resource "google_compute_firewall" "iap" {
+  name          = "${var.name}-allow-iap"
   network       = google_compute_network.this.name
   source_ranges = ["35.235.240.0/20"]
-  target_tags   = keys(var.subnets)
 
   allow {
     protocol = "tcp"
-    ports    = ["22"]
+    ports    = var.iap_ports
   }
 }
 
-resource "google_compute_firewall" "prod_https" {
-  name          = "${var.name}-allow-prod-https"
+# 인터넷이 직접 닿는 유일한 자리. 여기서 TLS가 끝나고, 뒤로는 전부 사설 주소로만 간다.
+resource "google_compute_firewall" "internet_to_edge" {
+  name          = "${var.name}-allow-internet-to-edge"
   network       = google_compute_network.this.name
   source_ranges = ["0.0.0.0/0"]
-  target_tags   = ["prod"]
+  target_tags   = ["nginx"]
 
   allow {
     protocol = "tcp"
-    ports    = ["80", "443"]
+    # 80을 함께 여는 이유는 Let's Encrypt의 HTTP-01 검증과 https 리다이렉트 때문이다.
+    ports = ["80", "443"]
   }
 }
 
-# dev는 인터넷에 열지 않는다. 80을 함께 여는 이유는 Let's Encrypt의 HTTP-01 검증 때문인데,
-# 그것도 내 주소에서만 닿으면 되므로 인증서는 DNS-01로 받거나 발급할 때만 잠깐 연다.
-resource "google_compute_firewall" "dev_https" {
-  name          = "${var.name}-allow-dev-https"
+# 역할 사이의 길. **출발지를 대역이 아니라 태그로 적는다** — 서브넷 하나를 통째로 허용하면 그 안의
+# 아무 기계나 DB에 닿게 되고, 나중에 VM을 하나 더 넣는 날 그 사실을 아무도 다시 보지 않는다.
+resource "google_compute_firewall" "between_roles" {
+  for_each = var.role_paths
+
+  name        = "${var.name}-allow-${each.key}"
+  network     = google_compute_network.this.name
+  source_tags = [each.value.from]
+  target_tags = [each.value.to]
+
+  allow {
+    protocol = "tcp"
+    ports    = [tostring(each.value.port)]
+  }
+}
+
+# dev는 인터넷에 열지 않는다. 비워 두면 아무도 닿지 못하고, 그것이 0.0.0.0/0보다 안전한 기본값이다.
+resource "google_compute_firewall" "dev" {
+  count = length(var.dev_allowed_cidrs) > 0 ? 1 : 0
+
+  name          = "${var.name}-allow-dev"
   network       = google_compute_network.this.name
   source_ranges = var.dev_allowed_cidrs
   target_tags   = ["dev"]
@@ -67,7 +93,7 @@ resource "google_compute_firewall" "deny_dev_to_prod" {
   priority    = 900
   direction   = "INGRESS"
   source_tags = ["dev"]
-  target_tags = ["prod"]
+  target_tags = ["nginx", "app", "db", "redis"]
 
   deny {
     protocol = "all"

@@ -6,13 +6,28 @@ variable "region" {
   type = string
 }
 
-# 키가 곧 네트워크 태그가 된다. 태그와 서브넷이 어긋나면 방화벽이 엉뚱한 것을 막는다.
 variable "subnets" {
   type = map(string)
 }
 
-# dev에 닿을 수 있는 주소. 집·사무실 IP를 넣는다. 비워 두면 아무도 닿지 못한다 —
-# 그것이 0.0.0.0/0보다 안전한 기본값이다.
+# IAP 터널로 열어 둘 포트. SSH 말고 DB·Redis가 함께 있는 이유는 bastion을 두지 않기 때문이다 —
+# 운영자가 DB에 붙는 길이 이것뿐이다. 인터넷에서는 여전히 닿지 않는다.
+variable "iap_ports" {
+  type    = list(string)
+  default = ["22", "5432", "6379"]
+}
+
+# 역할에서 역할로 나는 길. 여기 없는 조합은 닿지 않는다.
+variable "role_paths" {
+  type = map(object({
+    from = string
+    to   = string
+    port = number
+  }))
+  default = {}
+}
+
+# dev에 닿을 수 있는 주소. 집·사무실 IP를 넣는다. 비워 두면 규칙 자체를 만들지 않는다.
 variable "dev_allowed_cidrs" {
   type    = list(string)
   default = []

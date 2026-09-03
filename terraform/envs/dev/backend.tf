@@ -20,7 +20,8 @@ provider "google" {
 
 variable "project_id" { type = string }
 
+# 서울. 사용자가 한국에 있고 앱이 화면마다 서버를 부르므로, 왕복 지연이 체감에 가장 크게 남는다.
 variable "region" {
   type    = string
-  default = "us-central1"
+  default = "asia-northeast3"
 }
