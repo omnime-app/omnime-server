@@ -21,6 +21,13 @@ omnime:
   worker:
     enabled: false
 
+# 로그 파일을 저장소 밖으로 돌린다. 기본값(logs/)이면 테스트를 한 번 돌릴 때마다 저장소 안에
+# 디렉터리가 생기고, 그건 개발자가 매번 지워야 하는 자국이다. appender 자체는 끄지 않는다 —
+# 끄면 logback-spring.xml이 실제로 뜨는지 테스트가 확인할 방법이 없다.
+logging:
+  file:
+    path: ${java.io.tmpdir}/omnime-test-logs
+
 # 테스트 전용 키다. 운영 값은 환경변수로 받는다.
 integration:
   encryption-key: b21uaW1lLXRlc3QtaW50ZWdyYXRpb24ta2V5LTMyYiE=

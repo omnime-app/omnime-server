@@ -36,6 +36,7 @@ include(
         'infrastructure:integration',
         'infrastructure:push',
         'infrastructure:holiday',
+        'infrastructure:observability',
         'support:common',
         'support:test'
 )
