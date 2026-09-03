@@ -1,0 +1,63 @@
+# syntax=docker/dockerfile:1
+
+# ── 1단계 · 층 나누기 ────────────────────────────────────────────────────────────
+#
+# **여기서 Gradle을 돌리지 않는다.** 이미지 안에서 빌드하면 CI가 애써 만들어 둔 Gradle 캐시를 쓸 수
+# 없어, 이미지를 구울 때마다 의존성을 다시 받고 25개 모듈을 다시 컴파일한다. jar은 CI가 이미 만든
+# 것을 받는다 — 그 대신 이 이미지는 `./gradlew :app:api:bootJar`이 먼저 돌아야 구워진다.
+#
+# 층을 나누는 이유는 이 저장소의 jar이 194MB이고 그중 193MB가 의존성이기 때문이다. 한 층으로 구우면
+# 코드 한 줄을 고쳐도 매 배포에 194MB가 오간다. 나누면 실제로 움직이는 것은 2MB뿐이다.
+#
+#   dependencies          193M   빌드 파일을 안 건드리는 한 그대로
+#   spring-boot-loader    604K
+#   snapshot-dependencies    0B
+#   application           2.0M   ← 배포마다 바뀌는 것
+FROM eclipse-temurin:21-jre AS layers
+
+WORKDIR /build
+COPY app/api/build/libs/*.jar app.jar
+# 뽑아낼 자리는 비어 있어야 한다. jar이 있는 디렉터리를 그대로 주면 거부한다.
+RUN java -Djarmode=tools -jar app.jar extract --layers --launcher --destination extracted
+
+# ── 2단계 · 실행 ────────────────────────────────────────────────────────────────
+#
+# distroless가 아니라 JRE 이미지를 쓴다. 관리형이 아니라 우리 VM 위에서 도는 컨테이너라, 무슨 일이
+# 생겼을 때 `docker exec`으로 들어가 볼 수 있는 편이 실질적이다.
+FROM eclipse-temurin:21-jre
+
+# curl은 아래 HEALTHCHECK가 쓰고, 들어가서 확인할 때도 쓴다. 그것 말고는 아무것도 더 깔지 않는다.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# 컨테이너가 뚫렸을 때 잃는 것을 줄인다. 앱은 자기 파일을 읽기만 하므로 소유권을 옮길 필요가 없다.
+RUN useradd --system --uid 1001 --create-home --shell /usr/sbin/nologin omnime
+
+WORKDIR /app
+
+# **덜 바뀌는 것부터 넣는다.** 순서가 뒤집히면 층을 나눈 의미가 없어진다 — 위층이 바뀌면 아래층은
+# 내용이 같아도 다시 만들어지고 다시 올라간다.
+COPY --from=layers /build/extracted/dependencies/ ./
+COPY --from=layers /build/extracted/spring-boot-loader/ ./
+COPY --from=layers /build/extracted/snapshot-dependencies/ ./
+COPY --from=layers /build/extracted/application/ ./
+
+USER omnime
+EXPOSE 8080
+
+# 컨테이너에 걸린 메모리 한도를 기준으로 힙을 잡는다. 70이 아니라 60인 이유는 **임베딩 모델이 힙
+# 밖에서 살기 때문이다** — onnxruntime이 쓰는 것은 네이티브 메모리라 -Xmx가 세지 않는다. 그 몫을
+# 남겨 두지 않으면 힙은 여유가 있는데 컨테이너가 통째로 OOM으로 죽는다.
+#
+# ExitOnOutOfMemoryError를 켜는 이유는, 힙이 모자란 JVM은 살아 있어도 아무 일을 못 하면서 헬스체크만
+# 통과하기 때문이다. 죽어야 다시 뜬다.
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp"
+
+# 앱이 뜬 것과 요청을 받을 수 있는 것은 다르다. actuator가 DB·Redis까지 보고 답한다.
+HEALTHCHECK --interval=15s --timeout=3s --start-period=90s --retries=3 \
+    CMD curl -fsS http://localhost:8080/actuator/health || exit 1
+
+# `exec`이 셸을 대신 세워 java가 PID 1이 된다. 이것이 없으면 `docker stop`의 SIGTERM이 셸에서 멈춰
+# 앱이 정리할 틈 없이 10초 뒤 SIGKILL로 죽는다.
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS org.springframework.boot.loader.launch.JarLauncher"]
