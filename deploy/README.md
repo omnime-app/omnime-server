@@ -62,15 +62,14 @@ CI가 테스트를 통과한 커밋에서만 굽고 올린다. **굽는 자리�
 |---|---|---|
 | 이미지 태그 `OMNIME_IMAGE` | 배포가 넘긴다 | CD |
 | 주소 `APP_HOST` `DB_HOST` `REDIS_HOST` | terraform 출력(`internal_ips`) | CD |
+| 앱 설정(비밀 아님) | `deploy/app/prod.env` — 저장소에 있다 | 배포 |
 | 앱 비밀값 `/srv/omnime.env` | Secret Manager `omnime-app-secrets` | 기동 스크립트 |
 | APNs 개인키 `/srv/secrets/apns.p8` | Secret Manager `omnime-apns-key` | 기동 스크립트 |
 | DB 비밀번호 `/srv/db.env` | Secret Manager `omnime-db-password` | 기동 스크립트 |
 
-**주소는 비밀이 아니라 배치의 결과다.** `.env`에는 둘이 섞여 있는데, 그대로 올리면 `DB_URL`이
-`localhost`를 가리켜 틀린 값이 된다. Secret Manager로 가는 것은 `.env.example`의 다음 절이다 —
-AI 키, 저장소 자격, `JWT_SECRET`, `INTEGRATION_ENCRYPTION_KEY`, 소셜/메신저의 `*_SECRET`과
-`DISCORD_BOT_TOKEN`, `KASI_SERVICE_KEY`, `SLACK_ALERT_WEBHOOK_URL`. 나머지(주소·`*_ENABLED`·
-`*_CLIENT_ID`·리다이렉트 URI)는 배포가 넣는다.
+**주소는 비밀이 아니라 배치의 결과다.** 그래서 값의 자리를 목적지로 나눠 두었다 —
+`env-example/README.md`에 무엇이 어디로 가는지 표가 있고, 올릴 때 **파일을 그대로 주므로 고를 것이
+없다.** 고르는 판단이 남아 있으면 언젠가 `DB_URL=localhost`가 운영으로 올라간다.
 
 **바꾼 값은 다시 띄워야 반영된다.** 기동할 때 한 번 읽는다.
 

@@ -53,7 +53,8 @@ OpenRouter is the primary gateway. OpenAI is used only when OpenRouter fails wit
 
 ```bash
 docker compose up -d
-cp .env.example .env
+# 값의 자리는 목적지로 나뉘어 있다. env-example/README.md를 본다.
+for f in app-secrets db backup local; do cp env-example/$f.env secret/.env.${f%-secrets}; done
 # export the values from .env or configure your IDE
 # Requires Gradle 8.x locally; generate the wrapper once with: gradle wrapper
 gradle :app:api:bootRun

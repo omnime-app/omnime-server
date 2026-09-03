@@ -7,8 +7,11 @@ services:
     image: ${OMNIME_IMAGE:?set OMNIME_IMAGE to an immutable tag}
     restart: unless-stopped
 
-    # 비밀값은 기동 스크립트가 Secret Manager에서 받아 이 파일에 쓴다. 저장소에는 없다.
+    # **둘을 함께 읽는다.** 비밀은 기동 스크립트가 Secret Manager에서 받아 놓은 것이고, 나머지
+    # 설정은 저장소에 있는 것이다. 섞어 두면 주소 한 줄 고칠 때마다 시크릿 버전이 생기고, 무엇이
+    # 진짜 비밀인지 흐려진다.
     env_file:
+      - ./prod.env
       - /srv/omnime.env
 
     environment:
