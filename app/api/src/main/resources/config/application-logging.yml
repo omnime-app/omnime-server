@@ -1,0 +1,9 @@
+# 로깅 파이프라인 설정. 실제 appender 구성은 logback-spring.xml에 있고, 여기 값이 그리로 들어간다.
+access-log:
+  # 끄는 것은 요청 완료 한 줄뿐이다. 상관 id는 이 값과 무관하게 항상 붙는다.
+  enabled: ${ACCESS_LOG_ENABLED:true}
+  # 기계가 부르는 자리. 헬스체크는 몇 초마다 오고 스펙 문서는 값이 바뀌지 않는다.
+  excluded-paths:
+    - /actuator/**
+    - /v3/api-docs/**
+    - /favicon.ico
