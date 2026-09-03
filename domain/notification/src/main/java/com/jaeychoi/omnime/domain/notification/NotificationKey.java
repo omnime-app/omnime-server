@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.notification;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -42,12 +43,36 @@ public record NotificationKey(String value) {
      * 전"을 보낸 뒤 "10분 전"이 막히지 않는다.
      */
     public static NotificationKey eventReminder(UUID scheduleId, Instant occurrenceAt, int minutesBefore) {
-        return new NotificationKey(String.join(
-                SEPARATOR,
-                NotificationCategory.EVENT_REMINDER.name().toLowerCase(),
+        return new NotificationKey(join(
+                NotificationCategory.EVENT_REMINDER,
                 scheduleId.toString(),
                 utcSeconds(occurrenceAt),
                 Integer.toString(minutesBefore)));
+    }
+
+    /**
+     * 해석 잡 하나의 결과 한 통.
+     *
+     * <p><b>잡이 단위다.</b> 한 번의 해석에서 제안이 여럿 나와도 사용자가 받을 소식은 "결과가 나왔다"
+     * 하나다. 제안마다 키를 만들면 사진 한 장에서 일정 셋을 찾은 날 알림이 세 번 울린다.
+     *
+     * <p>갈래를 함께 받는 이유는 같은 모양의 소식이 출처에 따라 두 갈래로 갈라지기 때문이다 — 연동에서
+     * 흘러들어온 것과 사용자가 직접 보낸 것은 사용자가 따로 끌 수 있는 서로 다른 알림이다.
+     */
+    public static NotificationKey interpretationResult(NotificationCategory category, UUID jobId) {
+        return new NotificationKey(join(category, jobId.toString()));
+    }
+
+    /**
+     * 갈래 접두사를 붙이는 자리는 여기 하나다. 팩터리마다 이어 붙이면 어느 하나에서 접두사가 빠져도
+     * 컴파일은 그대로 된다.
+     *
+     * <p>소문자로 내릴 때 {@link Locale#ROOT}를 명시하는 이유는 갈래 이름에 {@code I}가 들어 있기
+     * 때문이다. 터키어 로케일에서는 그것이 {@code ı}로 내려가 <b>같은 알림이 서버 로케일에 따라
+     * 다른 키가 된다.</b>
+     */
+    private static String join(NotificationCategory category, String... parts) {
+        return category.name().toLowerCase(Locale.ROOT) + SEPARATOR + String.join(SEPARATOR, parts);
     }
 
     private static String utcSeconds(Instant moment) {
