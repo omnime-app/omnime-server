@@ -53,7 +53,11 @@ AI 키, 저장소 자격, `JWT_SECRET`, `INTEGRATION_ENCRYPTION_KEY`, 소셜/메
 
 ## 백업
 
-`pg_dump` → **R2**. db VM의 systemd 타이머가 매일 한 번 돈다(`deploy/db/omnime-backup.*`).
+`pg_dump` → **R2**. db VM의 systemd 타이머가 **주 1회** 돈다 — 월요일 새벽 4시(한국)
+(`deploy/db/omnime-backup.*`).
+
+**주 단위라는 것은 최악의 경우 이레치를 잃는다는 뜻이다.** 지금은 사용자가 한 명이고 쌓이는 것이
+적어 그 거래가 맞다. 사람이 늘면 이 값이 가장 먼저 다시 볼 곳이고, 바꾸는 것은 타이머 한 줄이다.
 
 **R2인 이유는 공짜여야 하기 때문이다.** GCS의 무료 5GB는 미국 리전에만 붙어서 서울 버킷은 첫
 바이트부터 과금이고, 미국에 두면 리전 간 트래픽이 붙는다. R2는 저장 10GB/월이 무료이고 **이그레스가
@@ -94,7 +98,8 @@ gcloud secrets versions add omnime-backup-r2 --data-file=secret/backup.env
 거는 것이고 terraform이 관리하지 않는다(R2는 이 저장소의 terraform 밖이다).
 
 기준은 "언제 깨졌는지 몰랐다가 며칠 뒤에 알아차린다"가 이 서버의 실제 실패 모양이라는 것이다.
-30일이면 그 창을 덮는다.
+**주 1회로 뜨므로 30일이면 되돌릴 지점이 넷뿐이다** — 90일로 두면 열셋이 되고, 덤프가 MB 단위라
+그래도 무료 구간에 한참 못 미친다.
 
 ### 복원
 
