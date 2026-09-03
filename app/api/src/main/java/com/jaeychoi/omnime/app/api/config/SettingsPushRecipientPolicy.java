@@ -31,6 +31,9 @@ final class SettingsPushRecipientPolicy implements PushRecipientPolicy {
     /**
      * 마스터가 꺼져 있으면 갈래를 볼 것도 없다. switch에 {@code default}를 두지 않는 것이 요점이다 —
      * 갈래가 늘면 여기가 컴파일에서 걸려, 아무도 끌 수 없는 알림이 새로 나가는 일이 생기지 않는다.
+     *
+     * <p>광고성 정보만 조건이 둘이다. <b>수신 동의가 먼저고</b> 그다음이 채널 선택이다 — 동의 없이
+     * 나가면 스위치가 켜져 있었다는 것은 변명이 되지 않는다.
      */
     private static boolean accepts(NotificationSettings stored, NotificationCategory category) {
         if (!stored.pushEnabled()) {
@@ -41,6 +44,7 @@ final class SettingsPushRecipientPolicy implements PushRecipientPolicy {
             case REQUESTED_ANALYSIS -> stored.requestedAnalysisEnabled();
             case EVENT_REMINDER -> stored.eventReminderEnabled();
             case HELD_REQUEST -> stored.heldRequestEnabled();
+            case MARKETING -> stored.marketingEnabled() && stored.marketingPushEnabled();
         };
     }
 }

@@ -49,7 +49,7 @@ class UpdateNotificationSettingsTest {
         users.save(user);
 
         NotificationSettings updated = updateNotificationSettings.update(
-                user.id(), new NotificationSettingsUpdate(null, false, null, null, null, null));
+                user.id(), new NotificationSettingsUpdate(null, false, null, null, null, null, null));
 
         assertThat(updated.connectedSourceEnabled()).isFalse();
         assertThat(updated.requestedAnalysisEnabled()).isTrue();
@@ -66,7 +66,7 @@ class UpdateNotificationSettingsTest {
     void remembersCategoryChoicesWhileTheMasterSwitchIsOff() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        settings.save(new NotificationSettings(user.id(), true, false, true, true, true, null));
+        settings.save(new NotificationSettings(user.id(), true, false, true, true, true, true, null));
 
         updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(false));
         NotificationSettings back =
@@ -117,7 +117,7 @@ class UpdateNotificationSettingsTest {
         updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.marketingOnly(true));
         updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(false));
         updateNotificationSettings.update(
-                user.id(), new NotificationSettingsUpdate(null, false, null, null, null, null));
+                user.id(), new NotificationSettingsUpdate(null, false, null, null, null, null, null));
 
         assertThat(consents.saved).isEmpty();
     }

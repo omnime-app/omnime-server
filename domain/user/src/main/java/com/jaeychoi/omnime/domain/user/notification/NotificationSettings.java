@@ -23,6 +23,7 @@ public record NotificationSettings(
         boolean requestedAnalysisEnabled,
         boolean eventReminderEnabled,
         boolean heldRequestEnabled,
+        boolean marketingPushEnabled,
         Instant marketingAgreedAt) {
 
     /**
@@ -35,7 +36,7 @@ public record NotificationSettings(
 
     /** 갈래를 모두 켠 설정. 갈래별 선택이 없던 시절과 같은 상태다. */
     public static NotificationSettings of(UUID userId, boolean pushEnabled, Instant marketingAgreedAt) {
-        return new NotificationSettings(userId, pushEnabled, true, true, true, true, marketingAgreedAt);
+        return new NotificationSettings(userId, pushEnabled, true, true, true, true, true, marketingAgreedAt);
     }
 
     public boolean marketingEnabled() {
@@ -54,6 +55,7 @@ public record NotificationSettings(
                 applied(update.requestedAnalysisEnabled(), requestedAnalysisEnabled),
                 applied(update.eventReminderEnabled(), eventReminderEnabled),
                 applied(update.heldRequestEnabled(), heldRequestEnabled),
+                applied(update.marketingPushEnabled(), marketingPushEnabled),
                 marketingAgreedAtAfter(update.marketingEnabled(), now));
     }
 
