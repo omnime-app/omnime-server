@@ -10,13 +10,15 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.HolidayApiSpec;
 import com.jaeychoi.omnime.domain.holiday.Holiday;
+import com.jaeychoi.omnime.domain.holiday.HolidayCalendar;
+import com.jaeychoi.omnime.domain.holiday.HolidayCoverage;
 import com.jaeychoi.omnime.domain.holiday.ListHolidays;
 
 import lombok.RequiredArgsConstructor;
 
 /**
  * 읽기 전용이다. 공휴일은 사용자가 만들지도 고치지도 지우지도 못하는 불변 데이터라 쓰기 엔드포인트가
- * 없다 — 표를 채우는 것은 마이그레이션의 시드와 {@code HolidaySyncWorker}뿐이다.
+ * 없다 — 표를 채우는 것은 {@code HolidaySyncWorker}뿐이다.
  */
 @RequiredArgsConstructor
 @RestController
@@ -37,11 +39,18 @@ public class HolidayController implements HolidayApiSpec {
         return HolidaysResponse.from(listHolidays.of(year));
     }
 
-    public record HolidaysResponse(List<HolidayResponse> holidays) {
+    /**
+     * {@code coverage}가 <b>목록만큼 중요하다.</b> 이것이 없으면 "출처가 확인해 준 완전한 해"와
+     * "양력 고정까지만 아는 해"와 "아예 모르는 해"가 모두 {@code 200} + 목록이라, 앱이 반쯤 채워진
+     * 달력을 완전한 것으로 그린다.
+     */
+    public record HolidaysResponse(int year, HolidayCoverage coverage, List<HolidayResponse> holidays) {
 
-        static HolidaysResponse from(List<Holiday> holidays) {
+        static HolidaysResponse from(HolidayCalendar calendar) {
             return new HolidaysResponse(
-                    holidays.stream().map(HolidayResponse::from).toList());
+                    calendar.year(),
+                    calendar.coverage(),
+                    calendar.holidays().stream().map(HolidayResponse::from).toList());
         }
     }
 
