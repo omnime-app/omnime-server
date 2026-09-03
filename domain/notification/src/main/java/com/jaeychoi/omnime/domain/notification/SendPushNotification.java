@@ -28,7 +28,8 @@ public class SendPushNotification {
     private final PushGateway push;
     private final Clock clock;
 
-    public void send(UUID userId, NotificationCategory category, String deliveryKey, PushNotification notification) {
+    public void send(
+            UUID userId, NotificationCategory category, NotificationKey deliveryKey, PushNotification notification) {
         if (!recipients.acceptsPush(userId, category)) {
             return;
         }

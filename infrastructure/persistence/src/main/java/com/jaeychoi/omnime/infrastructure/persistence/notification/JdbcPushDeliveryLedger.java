@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
 
 import lombok.AccessLevel;
@@ -26,7 +27,7 @@ final class JdbcPushDeliveryLedger implements PushDeliveryLedger {
     private final JdbcTemplate jdbc;
 
     @Override
-    public boolean claim(UUID userId, String notificationKey, Instant now) {
+    public boolean claim(UUID userId, NotificationKey notificationKey, Instant now) {
         return jdbc.update(
                         """
                         INSERT INTO push_deliveries (user_id, notification_key, sent_at)
@@ -34,7 +35,7 @@ final class JdbcPushDeliveryLedger implements PushDeliveryLedger {
                         ON CONFLICT (user_id, notification_key) DO NOTHING
                         """,
                         userId,
-                        notificationKey,
+                        notificationKey.value(),
                         Timestamp.from(now))
                 == 1;
     }
