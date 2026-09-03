@@ -96,12 +96,23 @@ jobs:
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
         env:
           REPOSITORY: ${{ vars.DOCKERHUB_REPOSITORY }}
+          OWNER: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
           set -euo pipefail
           if [ -z "${REPOSITORY}" ]; then
             echo "DOCKERHUB_REPOSITORY variable is not set" >&2
             exit 1
           fi
+
+          # **슬래시가 없으면 계정을 앞에 붙인다.** Docker Hub에서 슬래시 없는 이름은 공식 라이브러리
+          # 네임스페이스(`nginx`, `postgres` …)라 아무도 푸시할 수 없고, 실패 메시지가
+          # `denied: requested access to the resource is denied`뿐이라 원인을 짐작하기 어렵다.
+          # 계정은 이미 로그인에 쓴 값이므로 여기서 물을 것이 없다.
+          case "$REPOSITORY" in
+          */*) ;;
+          *) REPOSITORY="${OWNER}/${REPOSITORY}" ;;
+          esac
+
           immutable="${REPOSITORY}:sha-${GITHUB_SHA::12}"
           moving="${REPOSITORY}:${GITHUB_REF_NAME}"
           docker tag omnime-api:ci "$immutable"
