@@ -67,9 +67,34 @@ AI 키, 저장소 자격, `JWT_SECRET`, `INTEGRATION_ENCRYPTION_KEY`, 소셜/메
 
 ### 자격
 
-`/srv/backup.env`에 들어오고 기동 스크립트가 Secret Manager에서 받는다. **쓰기 전용으로 좁힌 R2
-토큰을 쓴다** — 읽기까지 되는 토큰을 db VM에 두면 그 기계가 뚫렸을 때 과거의 모든 백업까지 함께
-잃는다. 되돌릴 때는 사람이 자기 자격으로 받는다.
+기동 스크립트가 Secret Manager의 `omnime-backup-r2`를 받아 `/srv/backup.env`에 그대로 놓는다.
+**시크릿의 내용이 곧 env 파일이므로 이 네 줄이어야 한다.**
+
+```
+BACKUP_BUCKET=omnime-backups
+BACKUP_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+BACKUP_ACCESS_KEY=...
+BACKUP_SECRET_KEY=...
+```
+
+```bash
+gcloud secrets versions add omnime-backup-r2 --data-file=secret/backup.env
+```
+
+**쓰기 전용으로 좁힌 R2 토큰을 쓴다** — 읽기까지 되는 토큰을 db VM에 두면 그 기계가 뚫렸을 때 과거의
+모든 백업까지 함께 잃는다. 되돌릴 때는 사람이 자기 자격으로 받는다.
+
+앱이 쓰는 R2 자격(`STORAGE_*`)과 **다른 토큰이어야 한다.** 같은 것을 쓰면 백업 버킷과 사용자 사진
+버킷이 한 자격에 묶여, 나눠 둔 의미가 없어진다.
+
+### 얼마나 쌓이나
+
+**지우는 사람이 없으면 무한히 쌓인다.** 덤프가 MB 단위라 당장은 무료 10GB에 한참 못 미치지만,
+매일 하나씩 늘어나는 것에는 끝이 없다. R2 버킷에 **수명 규칙을 걸어 오래된 것을 지운다** — 콘솔에서
+거는 것이고 terraform이 관리하지 않는다(R2는 이 저장소의 terraform 밖이다).
+
+기준은 "언제 깨졌는지 몰랐다가 며칠 뒤에 알아차린다"가 이 서버의 실제 실패 모양이라는 것이다.
+30일이면 그 창을 덮는다.
 
 ### 복원
 
