@@ -272,7 +272,13 @@ public class ScheduleController implements ScheduleApiSpec {
         }
     }
 
-    /** 목록 항목은 상세보다 가볍다. 본문 성격의 필드({@code description}, 알림 목록)는 담지 않는다. */
+    /**
+     * 목록 항목은 상세보다 가볍다. 본문 성격의 필드({@code description}, 근거)는 담지 않는다.
+     *
+     * <p><b>미리 알림은 담는다.</b> 앱이 알림을 기기에 예약하려면 목록을 훑으면서 각 일정이 언제
+     * 울려야 하는지를 알아야 하는데, 상세에만 있으면 수십 건을 하나씩 다시 물어야 한다. 무게로 보면
+     * {@code description}과 성격이 다르다 — 대개 비어 있고, 있어도 정수 몇 개다.
+     */
     public record ScheduleSummaryResponse(
             UUID id,
             String title,
@@ -283,6 +289,7 @@ public class ScheduleController implements ScheduleApiSpec {
             String color,
             UUID categoryId,
             String status,
+            List<Integer> reminderMinutesBeforeList,
             ScheduleRecurrence recurrence,
             OffsetDateTime recurrenceEndAt) {
 
@@ -297,6 +304,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.color(),
                     schedule.categoryId(),
                     schedule.status().name(),
+                    schedule.reminderMinutesBeforeList(),
                     schedule.recurrence(),
                     schedule.recurrenceEndAt());
         }
