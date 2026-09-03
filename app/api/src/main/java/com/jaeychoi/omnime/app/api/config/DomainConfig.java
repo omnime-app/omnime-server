@@ -556,8 +556,10 @@ public class DomainConfig {
 
     @Bean
     UpdateNotificationSettings updateNotificationSettings(
-            UserRepository users, NotificationSettingsRepository notificationSettings) {
-        return new UpdateNotificationSettings(users, notificationSettings, Clock.systemUTC());
+            UserRepository users,
+            NotificationSettingsRepository notificationSettings,
+            UserConsentRepository userConsents) {
+        return new UpdateNotificationSettings(users, notificationSettings, userConsents, Clock.systemUTC());
     }
 
     /**

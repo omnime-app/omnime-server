@@ -14,6 +14,9 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.user.account.User;
 import com.jaeychoi.omnime.domain.user.account.UserNotFoundException;
 import com.jaeychoi.omnime.domain.user.auth.usecase.SocialSignInTest;
+import com.jaeychoi.omnime.domain.user.consent.ConsentType;
+import com.jaeychoi.omnime.domain.user.consent.InMemoryUserConsents;
+import com.jaeychoi.omnime.domain.user.consent.UserConsent;
 
 class UpdateNotificationSettingsTest {
 
@@ -21,9 +24,10 @@ class UpdateNotificationSettingsTest {
 
     private final SocialSignInTest.InMemoryUsers users = new SocialSignInTest.InMemoryUsers();
     private final InMemoryNotificationSettings settings = new InMemoryNotificationSettings();
+    private final InMemoryUserConsents consents = new InMemoryUserConsents();
     private final Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
     private final UpdateNotificationSettings updateNotificationSettings =
-            new UpdateNotificationSettings(users, settings, clock);
+            new UpdateNotificationSettings(users, settings, consents, clock);
 
     @Test
     void changesOnlyTheFieldsGivenInTheRequest() {
@@ -70,6 +74,52 @@ class UpdateNotificationSettingsTest {
 
         assertThat(back.pushEnabled()).isTrue();
         assertThat(back.connectedSourceEnabled()).isFalse();
+    }
+
+    /**
+     * 설정 화면에서 끈 것도 이력에 남아야 한다. 여기서 남기지 않으면 이력에는 가입 때의 동의만 있고
+     * 철회가 없어, "이 사용자가 언제 수신을 거부했는가"에 답할 수 없다.
+     */
+    @Test
+    void writesAConsentRowWhenMarketingIsWithdrawnFromTheSettingsScreen() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.save(user);
+        settings.save(NotificationSettings.of(user.id(), true, Instant.parse("2026-01-01T00:00:00Z")));
+
+        updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.marketingOnly(false));
+
+        assertThat(consents.saved)
+                .singleElement()
+                .isEqualTo(new UserConsent(user.id(), ConsentType.MARKETING, false, null, FIXED_NOW));
+    }
+
+    @Test
+    void writesAConsentRowWhenMarketingIsTurnedBackOn() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.save(user);
+        settings.save(NotificationSettings.of(user.id(), true, null));
+
+        updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.marketingOnly(true));
+
+        assertThat(consents.saved).singleElement().satisfies(consent -> {
+            assertThat(consent.agreed()).isTrue();
+            assertThat(consent.agreedAt()).isEqualTo(FIXED_NOW);
+        });
+    }
+
+    /** 같은 값을 다시 보내는 것은 사용자가 한 선언이 아니다. 쌓이면 진짜 철회 시점을 찾기 어려워진다. */
+    @Test
+    void doesNotRecordAConsentRowWhenNothingAboutMarketingChanged() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.save(user);
+        settings.save(NotificationSettings.of(user.id(), true, Instant.parse("2026-01-01T00:00:00Z")));
+
+        updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.marketingOnly(true));
+        updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(false));
+        updateNotificationSettings.update(
+                user.id(), new NotificationSettingsUpdate(null, false, null, null, null, null));
+
+        assertThat(consents.saved).isEmpty();
     }
 
     @Test
