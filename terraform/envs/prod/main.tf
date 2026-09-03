@@ -1,36 +1,100 @@
-# shared가 만든 네트워크를 이름으로 찾는다. remote_state로 엮지 않는 이유는 그렇게 하면
-# prod가 shared의 state 파일 위치까지 알아야 하기 때문이다.
+# prod는 역할마다 VM 한 대다. 한 대에 다 얹는 것보다 비싸지만, 무엇이 무엇에 닿는지를 방화벽으로
+# 적을 수 있고 하나가 메모리를 먹어도 나머지가 함께 죽지 않는다.
+#
+#   인터넷 ──▶ nginx ──▶ app ──┬──▶ db
+#                              └──▶ redis
+#
+# 운영자는 이 그림에 없다. IAP 터널로 각 VM에 바로 붙는다 — bastion을 두지 않은 이유다.
+
 data "google_compute_subnetwork" "prod" {
   name   = "omnime-prod"
   region = var.region
 }
 
+locals {
+  # 사양은 그 역할이 실제로 무엇을 드는지에서 나온다. 못 버티면 이 표의 한 줄을 고치고 apply하면
+  # 재부팅으로 끝난다 — allow_stopping_for_update가 켜져 있다.
+  instances = {
+    # TLS 종단과 리버스 프록시. 램을 거의 쓰지 않는다. 인증서(/etc/letsencrypt)를 VM보다 오래 남기려고
+    # 데이터 디스크를 붙인다 — VM을 갈아끼울 때마다 다시 발급하면 Let's Encrypt의 주당 발급 한도에 걸린다.
+    nginx = {
+      machine_type = "e2-micro"
+      data_disk_gb = 10
+      static_ip    = true
+      protected    = true
+    }
+
+    # Spring + ONNX 임베딩 모델. JVM 512m에 모델 ~300m이 얹혀 ~1GB를 든다. 첫 모델 로드에서 순간적으로
+    # 튀는 것은 스왑이 받아낸다. 상태가 없으므로 데이터 디스크를 붙이지 않는다 — 로그는 파일이 아니라
+    # Cloud Logging으로 간다.
+    app = {
+      machine_type = "e2-small"
+      data_disk_gb = 0
+      static_ip    = false
+      protected    = false
+    }
+
+    # Postgres. shared_buffers를 작게 잡아도 pgvector 인덱스를 만들 때 한 번씩 크게 든다.
+    db = {
+      machine_type = "e2-small"
+      data_disk_gb = 20
+      static_ip    = false
+      protected    = true
+    }
+
+    # Redis. maxmemory 64mb에 AOF뿐이라 가장 가볍다. 디스크가 필요한 이유는 재시작에 리프레시 토큰이
+    # 전부 사라지지 않게 AOF를 켜 두기 때문이다.
+    redis = {
+      machine_type = "e2-micro"
+      data_disk_gb = 10
+      static_ip    = false
+      protected    = true
+    }
+  }
+}
+
 module "instance" {
-  source = "../../modules/app-instance"
+  source   = "../../modules/instance"
+  for_each = local.instances
 
-  name         = "omnime-prod"
-  zone         = var.zone
-  subnet_id    = data.google_compute_subnetwork.prod.id
-  tags         = ["prod"]
-  machine_type = var.machine_type
+  name      = "omnime-prod-${each.key}"
+  role      = each.key
+  zone      = var.zone
+  region    = var.region
+  subnet_id = data.google_compute_subnetwork.prod.id
 
-  # 무료 티어 30GB를 dev와 나눈다.
-  boot_disk_gb = 10
-  data_disk_gb = 10
+  machine_type   = each.value.machine_type
+  data_disk_gb   = each.value.data_disk_gb
+  static_ip      = each.value.static_ip
+  startup_script = file("${path.module}/../../scripts/startup.sh")
 
-  deletion_protection = true
+  deletion_protection = each.value.protected
+}
+
+# 기계가 스스로 할 수 있어야 하는 것만 준다. 배포도 비밀값 읽기도 여기 없다 —
+# 그것은 배포 경로가 자기 자격으로 한다.
+resource "google_project_iam_member" "instance" {
+  for_each = {
+    for pair in setproduct(keys(local.instances), [
+      # ops agent가 로그와 지표를 보낸다. 없으면 Cloud Logging이 조용히 비어 있다.
+      "roles/logging.logWriter",
+      "roles/monitoring.metricWriter",
+    ]) : "${pair[0]}-${basename(pair[1])}" => { role_name = pair[0], iam_role = pair[1] }
+  }
+
+  project = var.project_id
+  role    = each.value.iam_role
+  member  = "serviceAccount:${module.instance[each.value.role_name].service_account_email}"
 }
 
 variable "zone" {
   type    = string
-  default = "us-central1-a"
+  default = "asia-northeast3-a"
 }
 
-# 2GB로 시작한다. 못 버티면 e2-medium으로 한 줄 바꾸고 apply하면 재부팅으로 끝난다 —
-# 작게 시작하는 대가가 거의 없다.
-variable "machine_type" {
-  type    = string
-  default = "e2-small"
-}
+# DNS가 가리킬 주소. 도메인이 생기면 A 레코드를 이 값으로 건다.
+output "edge_ip" { value = module.instance["nginx"].external_ip }
 
-output "external_ip" { value = module.instance.external_ip }
+output "internal_ips" {
+  value = { for role, instance in module.instance : role => instance.internal_ip }
+}

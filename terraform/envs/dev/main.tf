@@ -1,40 +1,48 @@
-# shared가 만든 네트워크를 이름으로 찾는다. remote_state로 엮지 않는 이유는 그렇게 하면
-# prod가 shared의 state 파일 위치까지 알아야 하기 때문이다.
+# dev는 한 대에 다 얹는다. prod처럼 나누면 놀고 있는 VM이 넷이 되는데, dev에서 확인하는 것은 역할
+# 사이의 방화벽이 아니라 앱이 도는지 여부다.
+
 data "google_compute_subnetwork" "dev" {
   name   = "omnime-dev"
   region = var.region
 }
 
 module "instance" {
-  source = "../../modules/app-instance"
+  source = "../../modules/instance"
 
-  name         = "omnime-dev"
-  zone         = var.zone
-  subnet_id    = data.google_compute_subnetwork.dev.id
-  tags         = ["dev"]
-  machine_type = var.machine_type
+  name      = "omnime-dev"
+  role      = "dev"
+  zone      = var.zone
+  region    = var.region
+  subnet_id = data.google_compute_subnetwork.dev.id
 
-  # 무료 티어 30GB를 dev와 나눈다.
-  boot_disk_gb = 10
-  data_disk_gb = 10
+  machine_type   = var.machine_type
+  data_disk_gb   = 10
+  startup_script = file("${path.module}/../../scripts/startup.sh")
 
-  # dev는 언제든 지웠다 다시 만든다.
+  # dev는 언제든 지웠다 다시 만든다. 데이터 디스크는 그래도 prevent_destroy가 붙어 있으므로,
+  # 정말 지우려면 모듈 코드를 먼저 고쳐야 한다.
   deletion_protection = false
+}
+
+resource "google_project_iam_member" "instance" {
+  for_each = toset(["roles/logging.logWriter", "roles/monitoring.metricWriter"])
+
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${module.instance.service_account_email}"
 }
 
 variable "zone" {
   type    = string
-  default = "us-central1-a"
+  default = "asia-northeast3-a"
 }
 
-# 2GB로 시작한다. 못 버티면 e2-medium으로 한 줄 바꾸고 apply하면 재부팅으로 끝난다 —
-# 작게 시작하는 대가가 거의 없다.
+# dev는 한 대에 전부 얹으므로 prod의 app 한 대보다 커야 한다.
 variable "machine_type" {
   type    = string
-  default = "e2-small"
+  default = "e2-medium"
 }
 
-# dev는 쓰지 않을 때 멈춘다. 멈춘 VM은 디스크값만 낸다.
-#   gcloud compute instances stop omnime-dev --zone us-central1-a
-
+# 쓰지 않을 때 멈춘다. 멈춘 VM은 디스크값만 낸다.
+#   gcloud compute instances stop omnime-dev --zone asia-northeast3-a
 output "external_ip" { value = module.instance.external_ip }

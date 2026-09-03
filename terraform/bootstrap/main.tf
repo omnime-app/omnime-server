@@ -40,9 +40,10 @@ variable "project_id" {
   type = string
 }
 
+# state 버킷도 인프라와 같은 리전에 둔다. 다른 리전에 두면 apply마다 대륙을 건너간다.
 variable "region" {
   type    = string
-  default = "us-central1"
+  default = "asia-northeast3"
 }
 
 output "backend_bucket" {
