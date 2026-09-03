@@ -36,7 +36,13 @@ refactor(ai): OpenAI 호환 요청 매핑 분리
 ## 브랜치 / PR
 
 `<type>/<slug>` 형태. 예: `feat/interpretation-confidence`, `fix/ai-auth-fallback`.
-기본 브랜치는 `main`이고 직접 푸시하지 않는다.
+
+**PR은 `develop`으로 낸다.** `main`은 운영에 올라가 있는 것이고 `develop`은 다음에 올라갈 것이다.
+어느 쪽에도 직접 푸시하지 않는다.
+
+릴리스는 `develop → main` PR 하나다. 무엇이 함께 올라가는지가 그 PR 하나에서 보인다.
+
+개발 서버는 아직 없다. 생기면 `develop`이 그리로 배포된다.
 
 PR 제목은 커밋 메시지와 같은 규칙을 따른다. 본문에는 변경 이유와 검증 방법을 적고, 모듈 의존 규칙이
 유지되는지 한 줄로 명시한다.

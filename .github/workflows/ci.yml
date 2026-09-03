@@ -3,14 +3,15 @@
 # **브랜치를 가리지 않는다.** 대상을 적어 두면 그 목록에 없는 이름으로 낸 PR이 조용히 검증을
 # 건너뛰는데, 그 사실은 머지된 뒤에야 드러난다.
 #
-# main에 대한 push도 함께 본다. 각자 통과한 PR 둘이 합쳐졌을 때 깨지는 일이 실제로 있었기
+# 통합 브랜치에 대한 push도 함께 본다. 각자 통과한 PR 둘이 합쳐졌을 때 깨지는 일이 실제로 있었기
 # 때문이다 — 서로 다른 PR은 각자 검증할 때 상대가 없어 그 충돌을 볼 수 없다.
+# `develop`이 다음에 올라갈 것이고 `main`이 올라가 있는 것이다. 둘 다 본다.
 name: CI
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop]
 
 # 같은 PR에 커밋을 연달아 올리면 앞선 실행은 의미가 없다. 다만 main은 취소하지 않는다 —
 # 머지된 상태 하나하나가 "이 시점은 성했다"의 기록이다.
@@ -36,8 +37,16 @@ jobs:
           java-version: '21'
           distribution: temurin
 
+      # **캐시는 통합 브랜치에서만 쓴다.** PR마다 쓰게 두면 브랜치 하나가 남긴 캐시를 뒤따르는 PR이
+      # 전부 읽게 되고, 그 캐시가 무엇으로 만들어졌는지는 아무도 모른다. 읽기는 어디서나 된다 —
+      # PR은 base 브랜치와 기본 브랜치의 캐시를 볼 수 있다.
+      #
+      # 이 조건을 손으로 적는 이유는 액션의 기본값이 "기본 브랜치에서만 쓴다"이기 때문이다.
+      # 이 저장소의 통합 지점은 develop이라 그대로 두면 develop이 캐시를 갱신하지 못한다.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' }}
 
       # **저장소의 compose 파일을 그대로 쓴다.** 워크플로에 services를 따로 적으면 이미지와 포트가
       # 두 곳에 적히고, 언젠가 한쪽만 바뀐다 — postgres를 pgvector 이미지로 올린 것 같은 변경이
