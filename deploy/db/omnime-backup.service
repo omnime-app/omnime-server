@@ -1,0 +1,9 @@
+[Unit]
+Description=Omnime Postgres logical backup to GCS
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/srv/backup.env
+ExecStart=/srv/deploy/db/backup.sh

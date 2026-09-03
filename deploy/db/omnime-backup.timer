@@ -1,0 +1,13 @@
+[Unit]
+Description=Run the Omnime Postgres backup daily
+
+[Timer]
+# 한국 새벽 4시. 사용자가 가장 적은 시간이고, 덤프가 DB를 잠그지는 않지만 I/O는 쓴다.
+OnCalendar=*-*-* 19:00:00 UTC
+# **꺼져 있던 사이의 실행을 놓치지 않는다.** 이 서버는 간헐적으로 뜨므로, 이것이 없으면 켜져 있던
+# 날에만 백업이 도는 셈이 된다.
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target
