@@ -25,15 +25,9 @@ import java.util.UUID;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.MethodParameter;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.support.WebDataBinderFactory;
-import org.springframework.web.context.request.NativeWebRequest;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
-import org.springframework.web.method.support.ModelAndViewContainer;
 
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequest;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
@@ -121,7 +115,7 @@ class IntegrationControllerTest {
                     List.of()));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
-            .setCustomArgumentResolvers(new FixedAccessToken(USER_ID))
+            .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
 
@@ -462,28 +456,6 @@ class IntegrationControllerTest {
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder callback(
             String code, String state) {
         return get("/v1/integrations/webex/callback").param("code", code).param("state", state);
-    }
-
-    private record FixedAccessToken(UUID userId) implements HandlerMethodArgumentResolver {
-
-        @Override
-        public boolean supportsParameter(MethodParameter parameter) {
-            return Jwt.class.equals(parameter.getParameterType());
-        }
-
-        @Override
-        public Object resolveArgument(
-                MethodParameter parameter,
-                ModelAndViewContainer container,
-                NativeWebRequest request,
-                WebDataBinderFactory binderFactory) {
-            return Jwt.withTokenValue("access")
-                    .header("alg", "HS256")
-                    .subject(userId.toString())
-                    .issuedAt(NOW)
-                    .expiresAt(NOW.plus(Duration.ofMinutes(30)))
-                    .build();
-        }
     }
 
     private static final class FakeProviders implements IntegrationProviderRepository {

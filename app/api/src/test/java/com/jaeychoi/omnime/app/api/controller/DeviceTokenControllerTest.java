@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
@@ -15,15 +14,9 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.support.WebDataBinderFactory;
-import org.springframework.web.context.request.NativeWebRequest;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
-import org.springframework.web.method.support.ModelAndViewContainer;
 
 import com.jaeychoi.omnime.domain.notification.DeviceToken;
 import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
@@ -47,7 +40,7 @@ class DeviceTokenControllerTest {
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new DeviceTokenController(
                     new RegisterDeviceToken(deviceTokens, PushEnvironment.SANDBOX, Clock.fixed(NOW, ZoneOffset.UTC)),
                     new UnregisterDeviceToken(deviceTokens)))
-            .setCustomArgumentResolvers(new FixedAccessToken(USER_ID))
+            .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
 
@@ -121,28 +114,6 @@ class DeviceTokenControllerTest {
                                 """
                                         .formatted(TOKEN)))
                 .andExpect(status().isNoContent());
-    }
-
-    private record FixedAccessToken(UUID userId) implements HandlerMethodArgumentResolver {
-
-        @Override
-        public boolean supportsParameter(MethodParameter parameter) {
-            return Jwt.class.equals(parameter.getParameterType());
-        }
-
-        @Override
-        public Object resolveArgument(
-                MethodParameter parameter,
-                ModelAndViewContainer container,
-                NativeWebRequest request,
-                WebDataBinderFactory binderFactory) {
-            return Jwt.withTokenValue("access")
-                    .header("alg", "HS256")
-                    .subject(userId.toString())
-                    .issuedAt(NOW)
-                    .expiresAt(NOW.plus(Duration.ofMinutes(30)))
-                    .build();
-        }
     }
 
     private static final class FakeDeviceTokens implements DeviceTokenRepository {

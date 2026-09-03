@@ -15,15 +15,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.core.MethodParameter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.support.WebDataBinderFactory;
-import org.springframework.web.context.request.NativeWebRequest;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
-import org.springframework.web.method.support.ModelAndViewContainer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -58,7 +52,7 @@ class AssetControllerTest {
             new GetAssetReadUrl(assets, storage, new NoCache()));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
-            .setCustomArgumentResolvers(new FixedAccessToken(USER_ID))
+            .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
                     .findAndRegisterModules()
                     .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
@@ -100,28 +94,6 @@ class AssetControllerTest {
         UUID id = UUID.randomUUID();
         return Asset.pending(id, ownerId, AssetType.IMAGE, ownerId + "/" + id + ".jpg", "image/jpeg", 2048)
                 .markUploaded();
-    }
-
-    private record FixedAccessToken(UUID userId) implements HandlerMethodArgumentResolver {
-
-        @Override
-        public boolean supportsParameter(MethodParameter parameter) {
-            return Jwt.class.equals(parameter.getParameterType());
-        }
-
-        @Override
-        public Object resolveArgument(
-                MethodParameter parameter,
-                ModelAndViewContainer container,
-                NativeWebRequest request,
-                WebDataBinderFactory binderFactory) {
-            return Jwt.withTokenValue("access")
-                    .header("alg", "HS256")
-                    .subject(userId.toString())
-                    .issuedAt(NOW)
-                    .expiresAt(NOW.plus(Duration.ofMinutes(30)))
-                    .build();
-        }
     }
 
     /** 캐시 동작은 {@code GetAssetReadUrlTest}와 Redis 어댑터가 고정한다. 여기서는 지나가게만 둔다. */

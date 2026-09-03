@@ -14,15 +14,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.support.WebDataBinderFactory;
-import org.springframework.web.context.request.NativeWebRequest;
-import org.springframework.web.method.support.HandlerMethodArgumentResolver;
-import org.springframework.web.method.support.ModelAndViewContainer;
 
 import com.jaeychoi.omnime.domain.user.account.ChangeNickname;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
@@ -56,7 +50,7 @@ class MeNicknameTest {
                     // 계약과 아무 관계가 없다 -- 들어오면 무엇이 이 테스트의 주장인지가 흐려진다.
                     null,
                     null))
-            .setCustomArgumentResolvers(new FixedAccessToken(me.id()))
+            .setCustomArgumentResolvers(new FixedAccessToken(me.id(), Instant.parse("2026-01-01T00:00:00Z")))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
 
@@ -132,28 +126,6 @@ class MeNicknameTest {
     }
 
     /** 컨트롤러가 읽는 것은 {@code sub} 하나뿐이다. 필터 체인 없이 그 값만 넣어 준다. */
-    private record FixedAccessToken(UUID userId) implements HandlerMethodArgumentResolver {
-
-        @Override
-        public boolean supportsParameter(MethodParameter parameter) {
-            return Jwt.class.equals(parameter.getParameterType());
-        }
-
-        @Override
-        public Object resolveArgument(
-                MethodParameter parameter,
-                ModelAndViewContainer container,
-                NativeWebRequest request,
-                WebDataBinderFactory binderFactory) {
-            return Jwt.withTokenValue("access")
-                    .header("alg", "HS256")
-                    .subject(userId.toString())
-                    .issuedAt(Instant.parse("2026-01-01T00:00:00Z"))
-                    .expiresAt(Instant.parse("2026-01-01T00:30:00Z"))
-                    .build();
-        }
-    }
-
     private static final class InMemoryUsers implements UserRepository {
 
         private final Map<UUID, User> saved = new HashMap<>();
