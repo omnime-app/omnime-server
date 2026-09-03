@@ -4,6 +4,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.Signature;
 import java.time.Duration;
@@ -11,6 +13,7 @@ import java.time.Instant;
 import java.util.Base64;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -88,15 +91,42 @@ class ApnsProviderTokenTest {
     @Test
     void signsInTheRawFormatJwsRequires() throws Exception {
         String token = providerToken.value();
+
+        assertThat(Base64.getUrlDecoder().decode(token.split("\\.")[2])).hasSize(64);
+        assertThat(verifies(token)).isTrue();
+    }
+
+    private boolean verifies(String token) throws Exception {
         String[] parts = token.split("\\.");
-        byte[] signature = Base64.getUrlDecoder().decode(parts[2]);
-
-        assertThat(signature).hasSize(64);
-
         Signature verifier = Signature.getInstance("SHA256withECDSAinP1363Format");
         verifier.initVerify(keyPair.getPublic());
         verifier.update((parts[0] + "." + parts[1]).getBytes(UTF_8));
-        assertThat(verifier.verify(signature)).isTrue();
+        return verifier.verify(Base64.getUrlDecoder().decode(parts[2]));
+    }
+
+    /**
+     * 개발 기기에는 받아 둔 {@code .p8}가 파일로 있다. 그 경로를 그대로 적을 수 있어야 한다 — 여러 줄
+     * PEM을 {@code .env} 한 줄에 밀어 넣는 과정에서 줄바꿈이 깨지는 것이 흔한 실패다.
+     */
+    @Test
+    void readsTheKeyFromTheFileTheSettingPointsAt(@TempDir Path directory) throws Exception {
+        Path keyFile = Files.writeString(directory.resolve("AuthKey_ABC1234DEF.p8"), EcKeyPairFixture.toPem(keyPair));
+
+        ApnsProviderToken fromFile =
+                new ApnsProviderToken(keyFile.toString(), KEY_ID, TEAM_ID, REFRESH_INTERVAL, clock, json);
+
+        // ECDSA 서명은 매번 달라진다. 같은 키를 읽었다는 것은 같은 공개키로 검증되는지로 확인한다.
+        assertThat(verifies(fromFile.value())).isTrue();
+    }
+
+    /** 경로를 잘못 적으면 그 문자열이 키로 읽히고, 키가 아니므로 기동에서 걸린다. 조용히 넘어가지 않는다. */
+    @Test
+    void refusesAPathThatPointsAtNothing(@TempDir Path directory) {
+        String missing = directory.resolve("AuthKey_MISSING.p8").toString();
+
+        assertThatThrownBy(() -> new ApnsProviderToken(missing, KEY_ID, TEAM_ID, REFRESH_INTERVAL, clock, json))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("PKCS#8");
     }
 
     private ApnsProviderToken providerToken(Duration refreshInterval) {

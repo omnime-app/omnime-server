@@ -1,6 +1,10 @@
 package com.jaeychoi.omnime.infrastructure.push;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.PrivateKey;
@@ -123,7 +127,7 @@ final class ApnsProviderToken {
      * 흔해서 그것도 받는다. 실패해도 키 내용은 남기지 않는다.
      */
     private static PrivateKey readPrivateKey(String privateKey) {
-        String base64 = privateKey
+        String base64 = contentOf(privateKey)
                 .replace("\\n", "\n")
                 .replaceAll("-----BEGIN [A-Z ]+-----", "")
                 .replaceAll("-----END [A-Z ]+-----", "")
@@ -133,6 +137,35 @@ final class ApnsProviderToken {
             return KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(encoded));
         } catch (GeneralSecurityException | IllegalArgumentException e) {
             throw new IllegalStateException("APNs private key is not a readable PKCS#8 EC key (.p8)", e);
+        }
+    }
+
+    /**
+     * 설정값은 키의 내용일 수도, 키 파일의 경로일 수도 있다. 두는 자리가 환경마다 다르기 때문이다 —
+     * 손에 {@code .p8} 파일이 있는 개발 기기에서는 그것을 가리키는 편이 낫고, 파일을 둘 자리가 마땅치
+     * 않은 배포 환경에서는 내용을 환경변수에 담는다.
+     *
+     * <p>둘을 가르는 기준은 <b>읽을 수 있는 파일이 실제로 거기 있는지</b> 하나뿐이다. 키 내용은 200자가
+     * 넘고 줄바꿈을 품고 있어 그런 파일과 겹치지 않는다. 경로를 잘못 적으면 파일이 없으니 내용으로
+     * 읽히고, 곧바로 "읽을 수 없는 키"로 걸린다.
+     *
+     * <p>상대 경로는 프로세스의 작업 디렉터리를 기준으로 푼다.
+     */
+    private static String contentOf(String privateKey) {
+        Path path;
+        try {
+            path = Path.of(privateKey);
+        } catch (InvalidPathException e) {
+            return privateKey;
+        }
+        if (!Files.isRegularFile(path) || !Files.isReadable(path)) {
+            return privateKey;
+        }
+        try {
+            return Files.readString(path, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            // 경로는 비밀이 아니다. 어느 파일을 못 읽었는지 말해 준다.
+            throw new IllegalStateException("Failed to read the APNs private key file at " + path, e);
         }
     }
 }
