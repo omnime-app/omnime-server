@@ -4,7 +4,12 @@
 #   인터넷 ──▶ nginx ──▶ app ──┬──▶ db
 #                              └──▶ redis
 #
-# 운영자는 이 그림에 없다. IAP 터널로 각 VM에 바로 붙는다 — bastion을 두지 않은 이유다.
+# 운영자는 이 그림에 없다. IAP 터널로 각 VM에 바로 붙는다 — bastion을 두지 않은 이유이고, IAP는
+# 외부 IP가 없는 VM에 붙는 것이 원래 용도라 아래 구성과 잘 맞는다.
+#
+# **바깥에서 보이는 것은 nginx 하나다.** 나머지 셋은 외부 주소가 아예 없고, 나가는 길은 Cloud NAT가
+# 준다. 인바운드를 방화벽이 막는 것과 주소가 없는 것은 다르다 — 앞은 규칙 한 줄에 달려 있고,
+# 뒤는 규칙을 잘못 고쳐도 노출될 주소 자체가 없다.
 
 data "google_compute_subnetwork" "prod" {
   name   = "omnime-prod"
@@ -12,34 +17,46 @@ data "google_compute_subnetwork" "prod" {
 }
 
 locals {
-  # 사양은 그 역할이 실제로 무엇을 드는지에서 나온다. 못 버티면 이 표의 한 줄을 고치고 apply하면
-  # 재부팅으로 끝난다 — allow_stopping_for_update가 켜져 있다.
+  # **전부 가장 작은 사양으로 시작한다.** 실제로 무엇이 모자란지는 띄워 보기 전에는 알 수 없고,
+  # 못 버티면 이 표의 한 줄을 고쳐 apply하면 재부팅으로 끝난다 — allow_stopping_for_update가 켜져 있다.
+  #
+  # **e2-micro는 1GB에 기본 0.25 vCPU다.** nginx·redis에는 넉넉하고 db는 이 사용자 수에서 버티지만,
+  # app은 이 저장소의 실측(JVM 512m + ONNX ~300m ≈ 1.0GB)만으로 이미 램을 넘는다. 스왑을 더 크게
+  # 잡아 두지만 그것은 임시 방편이다 — 상주 사용량이 램을 넘으면 스왑은 완충이 아니라 상시 통로가
+  # 되고, JVM은 GC가 힙 전체를 훑어서 그 통로를 가장 나쁘게 쓴다.
   instances = {
     # TLS 종단과 리버스 프록시. 램을 거의 쓰지 않는다. 인증서(/etc/letsencrypt)를 VM보다 오래 남기려고
     # 데이터 디스크를 붙인다 — VM을 갈아끼울 때마다 다시 발급하면 Let's Encrypt의 주당 발급 한도에 걸린다.
     nginx = {
       machine_type = "e2-micro"
       data_disk_gb = 10
-      static_ip    = true
+      address      = "static"
       protected    = true
+      swap_gb      = 2
     }
 
     # Spring + ONNX 임베딩 모델. JVM 512m에 모델 ~300m이 얹혀 ~1GB를 든다. 첫 모델 로드에서 순간적으로
     # 튀는 것은 스왑이 받아낸다. 상태가 없으므로 데이터 디스크를 붙이지 않는다 — 로그는 파일이 아니라
     # Cloud Logging으로 간다.
     app = {
-      machine_type = "e2-small"
+      machine_type = "e2-micro"
       data_disk_gb = 0
-      static_ip    = false
+      address      = "none"
       protected    = false
+      # 램이 1GB인데 상주 사용량이 그것을 넘는다. 첫 모델 로드의 스파이크만 받는 것이 아니라
+      # 평소에도 쓰게 되므로 넉넉히 잡는다. **이 값이 커야 한다는 것 자체가 사양을 올려야 한다는
+      # 신호다.**
+      swap_gb = 4
     }
 
     # Postgres. shared_buffers를 작게 잡아도 pgvector 인덱스를 만들 때 한 번씩 크게 든다.
     db = {
-      machine_type = "e2-small"
+      machine_type = "e2-micro"
       data_disk_gb = 20
-      static_ip    = false
+      address      = "none"
       protected    = true
+      # Postgres는 스왑을 타면 질의 지연이 통째로 흔들린다. 여유는 두되 기대지 않는다.
+      swap_gb = 2
     }
 
     # Redis. maxmemory 64mb에 AOF뿐이라 가장 가볍다. 디스크가 필요한 이유는 재시작에 리프레시 토큰이
@@ -47,8 +64,9 @@ locals {
     redis = {
       machine_type = "e2-micro"
       data_disk_gb = 10
-      static_ip    = false
+      address      = "none"
       protected    = true
+      swap_gb      = 2
     }
   }
 }
@@ -64,8 +82,9 @@ module "instance" {
   subnet_id = data.google_compute_subnetwork.prod.id
 
   machine_type       = each.value.machine_type
+  swap_gb            = each.value.swap_gb
   data_disk_gb       = each.value.data_disk_gb
-  static_ip          = each.value.static_ip
+  external_address   = each.value.address
   startup_script     = file("${path.module}/../../scripts/startup.sh")
   dockerhub_username = var.dockerhub_username
 
