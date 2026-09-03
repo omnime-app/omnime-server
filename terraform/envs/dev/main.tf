@@ -32,6 +32,14 @@ resource "google_project_iam_member" "instance" {
   member  = "serviceAccount:${module.instance.service_account_email}"
 }
 
+resource "google_artifact_registry_repository_iam_member" "pull" {
+  project    = var.project_id
+  location   = var.region
+  repository = "omnime"
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${module.instance.service_account_email}"
+}
+
 variable "zone" {
   type    = string
   default = "asia-northeast3-a"

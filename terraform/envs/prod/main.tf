@@ -87,6 +87,18 @@ resource "google_project_iam_member" "instance" {
   member  = "serviceAccount:${module.instance[each.value.role_name].service_account_email}"
 }
 
+# 이미지를 당겨 오는 권한. **저장소 단위로 준다** — 프로젝트 전체에 reader를 주면 나중에 만드는
+# 저장소까지 함께 열린다.
+resource "google_artifact_registry_repository_iam_member" "pull" {
+  for_each = local.instances
+
+  project    = var.project_id
+  location   = var.region
+  repository = "omnime"
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${module.instance[each.key].service_account_email}"
+}
+
 variable "zone" {
   type    = string
   default = "asia-northeast3-a"

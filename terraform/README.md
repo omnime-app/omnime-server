@@ -55,6 +55,13 @@ bastion VM을 두면 이 기능과 겹치면서 패치할 기계가 하나 늘�
 앱이 화면마다 서버를 부르므로 왕복 지연이 체감에 그대로 남는다. `us-central1`을 쓸 유일한 이유였던
 무료 티어가 사라진 이상, 태평양을 건널 이유가 없다.
 
+### 이미지 저장소가 Artifact Registry인 이유
+
+**기계에 레지스트리 비밀번호를 심지 않기 위해서다.** VM의 서비스 계정이 곧 자격이고 권한은 IAM으로
+준다. 같은 리전에 두면 이미지를 당겨 오는 길이 구글 망 안에서 끝나 이그레스도 없다. Docker Hub는
+private 저장소를 쓸 수는 있지만 토큰을 VM에 두어야 하고, 다른 대륙에서 당겨 오며, 무료 등급의 pull
+제한을 받는다.
+
 ## 적용 순서
 
 ```bash
@@ -62,7 +69,7 @@ bastion VM을 두면 이 기능과 겹치면서 패치할 기계가 하나 늘�
 terraform -chdir=terraform/bootstrap init
 terraform -chdir=terraform/bootstrap apply -var project_id=<PROJECT>
 
-# 2. VPC와 방화벽
+# 2. VPC·방화벽·이미지 저장소
 terraform -chdir=terraform/envs/shared init -backend-config="bucket=<PROJECT>-tfstate"
 terraform -chdir=terraform/envs/shared apply -var project_id=<PROJECT>
 
@@ -71,7 +78,7 @@ terraform -chdir=terraform/envs/prod init -backend-config="bucket=<PROJECT>-tfst
 terraform -chdir=terraform/envs/prod apply -var project_id=<PROJECT>
 ```
 
-`shared`가 먼저다. `prod`는 서브넷을 **이름으로** 찾으므로 없으면 apply가 실패한다.
+`shared`가 먼저다. `prod`는 서브넷과 이미지 저장소를 **이름으로** 찾으므로 없으면 apply가 실패한다.
 
 ## 지켜야 할 것
 
