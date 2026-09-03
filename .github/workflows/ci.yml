@@ -1,0 +1,74 @@
+# PR마다 전체 테스트를 돌린다.
+#
+# **브랜치를 가리지 않는다.** 대상을 적어 두면 그 목록에 없는 이름으로 낸 PR이 조용히 검증을
+# 건너뛰는데, 그 사실은 머지된 뒤에야 드러난다.
+#
+# main에 대한 push도 함께 본다. 각자 통과한 PR 둘이 합쳐졌을 때 깨지는 일이 실제로 있었기
+# 때문이다 — 서로 다른 PR은 각자 검증할 때 상대가 없어 그 충돌을 볼 수 없다.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# 같은 PR에 커밋을 연달아 올리면 앞선 실행은 의미가 없다. 다만 main은 취소하지 않는다 —
+# 머지된 상태 하나하나가 "이 시점은 성했다"의 기록이다.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: build & test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # **저장소의 compose 파일을 그대로 쓴다.** 워크플로에 services를 따로 적으면 이미지와 포트가
+      # 두 곳에 적히고, 언젠가 한쪽만 바뀐다 — postgres를 pgvector 이미지로 올린 것 같은 변경이
+      # 그렇다. --wait이 compose에 적힌 healthcheck가 통과할 때까지 기다린다.
+      #
+      # 볼륨이 빈 채로 시작하므로 **Flyway가 매번 처음부터 훑는다.** 개발 DB에서는 증분으로만
+      # 도는 마이그레이션 사슬 전체가 여기서 확인된다.
+      - name: Start postgres and redis
+        run: docker compose up -d --wait
+
+      # spotlessCheck·전 모듈 테스트가 여기 들어 있다. infrastructure:persistence의 경계 테스트는
+      # Testcontainers로 자기 Postgres를 따로 띄운다 — 실제 스키마에 실제 SQL을 쏘는 자리라
+      # 목으로는 대신할 수 없다.
+      - name: Build and test
+        run: ./gradlew build --no-daemon
+
+      - name: Check architecture rules
+        run: scripts/check-architecture.sh
+
+      - name: Check migrations
+        run: scripts/check-migrations.sh
+
+      # 실패했을 때 무엇이 왜 깨졌는지는 리포트에 있다. 로그만 남기면 스택 하나 보려고 다시 돌리게 된다.
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: '**/build/reports/tests/**'
+          retention-days: 7
+
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose logs --tail=100
