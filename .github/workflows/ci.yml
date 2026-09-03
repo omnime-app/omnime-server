@@ -76,6 +76,54 @@ jobs:
       - name: Build container image
         run: docker build -t omnime-api:ci .
 
+      # **굽는 자리와 올리는 자리를 같은 잡에 둔다.** 워크플로를 나누면 테스트가 끝나기 전에 올라가는
+      # 경쟁이 생기거나, 막으려고 테스트를 한 번 더 돌리게 된다. 여기 두면 **테스트를 통과하지 않은
+      # 이미지가 올라갈 방법이 구조적으로 없다.**
+      #
+      # PR에서는 로그인하지 않는다. 아래 조건이 통합 브랜치에 대한 push일 때만 참이라 자격이 PR
+      # 실행에 노출되지 않는다.
+      - name: Log in to Docker Hub
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # **움직이는 태그로 배포하지 않는다.** 인스턴스마다 당겨 오는 시점이 달라 서로 다른 이미지가
+      # 뜬다. 배포가 가리키는 것은 커밋 하나에 묶인 `sha-<커밋>`이고, `main`/`develop` 태그는 사람이
+      # "지금 저기 뭐가 있나"를 볼 때 쓰는 별명이다.
+      - name: Push image
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+        env:
+          REPOSITORY: ${{ vars.DOCKERHUB_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${REPOSITORY}" ]; then
+            echo "DOCKERHUB_REPOSITORY variable is not set" >&2
+            exit 1
+          fi
+          immutable="${REPOSITORY}:sha-${GITHUB_SHA::12}"
+          moving="${REPOSITORY}:${GITHUB_REF_NAME}"
+          docker tag omnime-api:ci "$immutable"
+          docker tag omnime-api:ci "$moving"
+          docker push "$immutable"
+          docker push "$moving"
+          echo "pushed $immutable"
+          {
+            echo "### 올라간 이미지"
+            echo
+            echo '```'
+            echo "$immutable"
+            echo '```'
+            echo
+            echo "배포는 **위 태그**를 쓴다. \`$moving\`은 사람이 보라고 두는 별명이다."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # TODO(배포): VM에 올리는 단계는 GCP 프로젝트가 생긴 뒤에 붙인다. 모양은 정해져 있다 —
+      #   GitHub OIDC → Workload Identity Federation(키 없는 인증) → IAP 터널 → VM에서
+      #   `docker compose pull && up -d`. **장기 자격을 GitHub에 두지 않는 것이 요점이고**, 그래서
+      #   서비스 계정 키 파일을 시크릿에 넣는 방식은 쓰지 않는다.
+
       # 실패했을 때 무엇이 왜 깨졌는지는 리포트에 있다. 로그만 남기면 스택 하나 보려고 다시 돌리게 된다.
       - name: Upload test reports
         if: failure()
