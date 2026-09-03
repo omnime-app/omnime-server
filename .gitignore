@@ -17,9 +17,6 @@ replay_pid*
 # ---- Spring Boot ----
 out/
 *.pid
-application-local.yml
-application-local.yaml
-application-local.properties
 application-secret.yml
 
 # ---- Env / secrets ----

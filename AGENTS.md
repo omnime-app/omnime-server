@@ -72,15 +72,14 @@ domain:*  ──X──>  infrastructure:*     금지
 
 ## 설정과 스키마
 
-`app/api/src/main/resources/application.yml`은 `spring.application.name`과 `spring.config.import`만
-갖는다. 새 관심사는 `resources/config/application-<concern>.yml` 파일 하나 + import 한 줄이다.
+값의 자리는 셋이다: 기본값 `config/application-<concern>.yml`, 환경 차이
+`application-{local,dev,prod}.yml`, 비밀·인스턴스 주소는 환경변수. 상세는
+`.claude/rules/config-profiles.md`.
 
 스키마는 Flyway가 소유하고 `ddl-auto`는 `validate`다. 변경은
 `infrastructure/persistence/src/main/resources/db/migration/2026/`에
 `V<YYYYMMDD>_<HHMM>__*.sql`을 **추가**하는 것뿐이다. 같은 디렉터리의 `legacy/`(V1~V38)는 봉인이고,
 이미 적용된 파일은 이름도 내용도 바꾸지 않는다. 상세는 `.claude/rules/migrations.md`.
-
-비밀값은 환경변수로 받는다. 새 키는 `.env.example`에 등록한다.
 
 ## 하네스
 

@@ -1,0 +1,23 @@
+# prod 인스턴스(omnime-prod). `SPRING_PROFILES_ACTIVE=prod`로 켠다.
+#
+# 적는 기준은 application-local.yml 머리말과 같다.
+
+springdoc:
+  api-docs:
+    # 스키마를 공개로 내보내지 않는다. 이것이 보안 장치는 아니지만, 공개할 이유가 없는 것을
+    # 공개해 둘 이유도 없다. 클라이언트 생성은 export-openapi.sh로 빌드 때 뽑는다.
+    enabled: false
+
+storage:
+  bucket: omnime
+  public-bucket: omnime-public
+
+push:
+  apns:
+    environment: PRODUCTION
+
+admin:
+  session:
+    # 기본값과 같지만 못 박는다. 로컬 편의로 기본값이 false가 되는 날 prod가 같이 끌려가면,
+    # 관리 세션 쿠키가 평문 연결에도 실려 나간다.
+    secure: true
