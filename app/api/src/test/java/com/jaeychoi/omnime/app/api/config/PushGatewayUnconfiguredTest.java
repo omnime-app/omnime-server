@@ -52,11 +52,19 @@ class PushGatewayUnconfiguredTest {
         assertThat(pushProperties.apns().tokenRefreshInterval()).isNotNull();
     }
 
-    /** 설정이 없으면 무동작 구현이 올라온다. 예외를 던지면 푸시와 상관없는 기능이 함께 멈춘다. */
+    /**
+     * 설정이 없으면 무동작 구현이 올라온다. 예외를 던지면 푸시와 상관없는 기능이 함께 멈춘다.
+     *
+     * <p>{@link SendPushNotification}이 아니라 게이트웨이를 직접 부른다. 발송 유스케이스는 먼저
+     * 수신 설정을 읽으므로 그 경로를 타면 이 테스트가 개발 머신의 실제 DB에 붙는다 — 이 클래스가
+     * "저장소에 붙지 않고 컨텍스트를 띄운다"고 적어 둔 것과 어긋난다. 유스케이스가 조립돼 있다는
+     * 사실은 위의 주입만으로 이미 증명된다.
+     */
     @Test
     void fallsBackToAGatewayThatDropsNotifications() {
         assertThat(pushGateway.getClass().getSimpleName()).isEqualTo("DisabledPushGateway");
-        assertThatCode(() -> sendPushNotification.send(UUID.randomUUID(), PushNotification.of("제목", "본문")))
+        assertThat(sendPushNotification).isNotNull();
+        assertThatCode(() -> pushGateway.send(UUID.randomUUID(), PushNotification.of("제목", "본문")))
                 .doesNotThrowAnyException();
     }
 }

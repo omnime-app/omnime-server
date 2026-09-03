@@ -1,0 +1,25 @@
+package com.jaeychoi.omnime.domain.notification;
+
+/**
+ * 이 알림이 어떤 갈래인지. 보내는 쪽의 어휘다.
+ *
+ * <p>갈래를 나눈 기준은 <b>사용자가 그 알림을 어떻게 만나는가</b>다. 내가 부르지 않았는데 오는 것과
+ * 내가 기다리고 있던 결과는, 둘 다 "AI가 찾은 일정"이지만 꺼 두고 싶은 이유가 서로 다르다.
+ *
+ * <p>수신 설정 자체는 {@code domain:user}가 들고 있고 이 모듈은 그 모듈을 알지 못한다. 둘을 잇는
+ * 일은 {@link PushRecipientPolicy} 구현이 하고, 그 구현은 {@code app:api}에 있다.
+ */
+public enum NotificationCategory {
+
+    /** 연동한 서비스의 대화에서 AI가 찾아낸 일정. */
+    CONNECTED_SOURCE,
+
+    /** 사용자가 글·사진·공유로 직접 요청한 분석의 결과. */
+    REQUESTED_ANALYSIS,
+
+    /** 일정 시작 전 알림. */
+    EVENT_REMINDER,
+
+    /** 한도에 막혀 보관함에 들어간 요청과 한도 관련 알림. */
+    HELD_REQUEST
+}

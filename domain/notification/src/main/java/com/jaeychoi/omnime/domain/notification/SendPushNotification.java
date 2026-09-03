@@ -20,8 +20,8 @@ public class SendPushNotification {
     private final PushRecipientPolicy recipients;
     private final PushGateway push;
 
-    public void send(UUID userId, PushNotification notification) {
-        if (!recipients.acceptsPush(userId)) {
+    public void send(UUID userId, NotificationCategory category, PushNotification notification) {
+        if (!recipients.acceptsPush(userId, category)) {
             return;
         }
         push.send(userId, notification);

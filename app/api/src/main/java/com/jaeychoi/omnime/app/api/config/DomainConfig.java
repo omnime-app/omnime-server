@@ -162,7 +162,6 @@ import com.jaeychoi.omnime.domain.user.consent.PolicyVersionResolver;
 import com.jaeychoi.omnime.domain.user.consent.RecordConsents;
 import com.jaeychoi.omnime.domain.user.consent.UserConsentRepository;
 import com.jaeychoi.omnime.domain.user.notification.GetNotificationSettings;
-import com.jaeychoi.omnime.domain.user.notification.NotificationSettings;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsRepository;
 import com.jaeychoi.omnime.domain.user.notification.UpdateNotificationSettings;
 import com.jaeychoi.omnime.infrastructure.push.PushProperties;
@@ -576,19 +575,9 @@ public class DomainConfig {
         return new UnregisterDeviceToken(deviceTokens);
     }
 
-    /**
-     * {@code domain:notification}과 {@code domain:user}를 엮는 유일한 지점. 수신 설정은 사용자 것이고
-     * 발송은 그 모듈을 알지 못한다.
-     *
-     * <p>설정 행이 아직 없으면 받는 것으로 본다 — {@code NotificationSettings.defaults}가 켜짐이고, 여기서
-     * 행을 만들지 않는 이유는 발송 경로가 읽기만으로 끝나야 하기 때문이다.
-     */
     @Bean
     PushRecipientPolicy pushRecipientPolicy(NotificationSettingsRepository notificationSettings) {
-        return userId -> notificationSettings
-                .findByUserId(userId)
-                .map(NotificationSettings::pushEnabled)
-                .orElse(true);
+        return new SettingsPushRecipientPolicy(notificationSettings);
     }
 
     /** 푸시를 보내는 유일한 입구. 트리거는 {@code PushGateway}가 아니라 이 유스케이스를 주입받는다. */

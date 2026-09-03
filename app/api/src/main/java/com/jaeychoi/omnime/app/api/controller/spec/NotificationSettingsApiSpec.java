@@ -14,13 +14,19 @@ public interface NotificationSettingsApiSpec {
 
     @Operation(
             summary = "알림 설정 조회",
-            description = "푸시 수신 여부와 마케팅 동의 시각을 조회한다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.")
+            description = "푸시 마스터 스위치와 갈래별 수신 여부, 마케팅 동의 시각을 조회한다."
+                    + " 갈래는 넷이다 — connectedSource(연동 서비스에서 찾은 일정), requestedAnalysis(직접 요청한 분석 결과),"
+                    + " eventReminder(일정 시작 전), heldRequest(보관함·한도)."
+                    + " pushEnabled가 false면 갈래 값과 무관하게 아무것도 보내지 않는다."
+                    + " marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     NotificationSettingsResponse get(Jwt accessToken);
 
     @Operation(
             summary = "알림 설정 변경",
-            description = "준 필드만 바꾼다. null인 필드는 값을 유지한다. marketingEnabled를 켜면 서버가 동의 시각을 찍고 끄면 비운다.")
+            description = "준 필드만 바꾼다. null인 필드는 값을 유지한다."
+                    + " 마스터를 껐다 켜도 갈래별 선택은 그대로 남는다 — 끄기 전 상태로 돌아온다."
+                    + " marketingEnabled를 켜면 서버가 동의 시각을 찍고 끄면 비운다.")
     @ApiResponse(responseCode = "200", description = "변경 성공")
     NotificationSettingsResponse update(Jwt accessToken, NotificationSettingsPatchRequest request);
 }

@@ -29,13 +29,47 @@ class UpdateNotificationSettingsTest {
     void changesOnlyTheFieldsGivenInTheRequest() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        settings.save(new NotificationSettings(user.id(), true, Instant.parse("2026-01-01T00:00:00Z")));
+        settings.save(NotificationSettings.of(user.id(), true, Instant.parse("2026-01-01T00:00:00Z")));
 
         NotificationSettings updated =
-                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(false, null));
+                updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(false));
 
         assertThat(updated.pushEnabled()).isFalse();
         assertThat(updated.marketingAgreedAt()).as("주지 않은 필드는 그대로다").isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
+    }
+
+    /** 갈래 하나를 끄는 것이 나머지를 건드리면, 스위치 하나를 누른 사용자가 여러 개를 잃는다. */
+    @Test
+    void turnsOffOneCategoryWithoutTouchingTheOthers() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.save(user);
+
+        NotificationSettings updated = updateNotificationSettings.update(
+                user.id(), new NotificationSettingsUpdate(null, false, null, null, null, null));
+
+        assertThat(updated.connectedSourceEnabled()).isFalse();
+        assertThat(updated.requestedAnalysisEnabled()).isTrue();
+        assertThat(updated.eventReminderEnabled()).isTrue();
+        assertThat(updated.heldRequestEnabled()).isTrue();
+        assertThat(updated.pushEnabled()).as("마스터는 갈래를 끈다고 함께 꺼지지 않는다").isTrue();
+    }
+
+    /**
+     * 마스터를 껐다 켜면 갈래 선택이 그대로 돌아와야 한다. 켤 때 전부 켜지면, 잠깐 조용히 있으려고
+     * 끈 사용자가 예전에 꺼 둔 알림까지 다시 받게 된다.
+     */
+    @Test
+    void remembersCategoryChoicesWhileTheMasterSwitchIsOff() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.save(user);
+        settings.save(new NotificationSettings(user.id(), true, false, true, true, true, null));
+
+        updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(false));
+        NotificationSettings back =
+                updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(true));
+
+        assertThat(back.pushEnabled()).isTrue();
+        assertThat(back.connectedSourceEnabled()).isFalse();
     }
 
     @Test
@@ -44,7 +78,7 @@ class UpdateNotificationSettingsTest {
         users.save(user);
 
         NotificationSettings updated =
-                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(false, null));
+                updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(false));
 
         assertThat(updated.pushEnabled()).isFalse();
         assertThat(updated.marketingAgreedAt()).isNull();
@@ -54,10 +88,10 @@ class UpdateNotificationSettingsTest {
     void recordsTheAgreedAtTimestampWhenMarketingTurnsOn() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        settings.save(new NotificationSettings(user.id(), true, null));
+        settings.save(NotificationSettings.of(user.id(), true, null));
 
         NotificationSettings updated =
-                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(null, true));
+                updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.marketingOnly(true));
 
         assertThat(updated.marketingEnabled()).isTrue();
         assertThat(updated.marketingAgreedAt()).isEqualTo(FIXED_NOW);
@@ -67,10 +101,10 @@ class UpdateNotificationSettingsTest {
     void clearsTheAgreedAtTimestampWhenMarketingTurnsOff() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        settings.save(new NotificationSettings(user.id(), true, Instant.parse("2026-01-01T00:00:00Z")));
+        settings.save(NotificationSettings.of(user.id(), true, Instant.parse("2026-01-01T00:00:00Z")));
 
         NotificationSettings updated =
-                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(null, false));
+                updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.marketingOnly(false));
 
         assertThat(updated.marketingEnabled()).isFalse();
         assertThat(updated.marketingAgreedAt()).isNull();
@@ -81,10 +115,10 @@ class UpdateNotificationSettingsTest {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
         Instant agreedAt = Instant.parse("2026-01-01T00:00:00Z");
-        settings.save(new NotificationSettings(user.id(), true, agreedAt));
+        settings.save(NotificationSettings.of(user.id(), true, agreedAt));
 
         NotificationSettings updated =
-                updateNotificationSettings.update(user.id(), new NotificationSettingsUpdate(null, true));
+                updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.marketingOnly(true));
 
         assertThat(updated.marketingAgreedAt()).isEqualTo(agreedAt);
     }
@@ -93,9 +127,9 @@ class UpdateNotificationSettingsTest {
     void marketingIsOnExactlyWhenTheAgreedAtTimestampIsSet() {
         UUID userId = UUID.randomUUID();
 
-        assertThat(new NotificationSettings(userId, true, FIXED_NOW).marketingEnabled())
+        assertThat(NotificationSettings.of(userId, true, FIXED_NOW).marketingEnabled())
                 .isTrue();
-        assertThat(new NotificationSettings(userId, true, null).marketingEnabled())
+        assertThat(NotificationSettings.of(userId, true, null).marketingEnabled())
                 .as("수신 여부와 동의 시각이 어긋날 수 있는 표현 자체가 없어야 한다")
                 .isFalse();
     }
@@ -104,7 +138,7 @@ class UpdateNotificationSettingsTest {
     void failsWhenTheUserDoesNotExist() {
         UUID gone = UUID.randomUUID();
 
-        assertThatThrownBy(() -> updateNotificationSettings.update(gone, new NotificationSettingsUpdate(false, null)))
+        assertThatThrownBy(() -> updateNotificationSettings.update(gone, NotificationSettingsUpdate.pushOnly(false)))
                 .isInstanceOf(UserNotFoundException.class)
                 .hasMessageContaining(gone.toString());
     }

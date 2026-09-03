@@ -96,18 +96,34 @@ class NotificationSettingsBoundaryTest {
     /** 저장은 최초든 변경이든 하나의 upsert다. 사용자당 행이 둘이 되면 어느 쪽이 설정인지 알 수 없다. */
     @Test
     void keepsOneRowPerUserAcrossRepeatedSaves() {
-        notificationSettings.save(new NotificationSettings(userId, true, null));
-        notificationSettings.save(new NotificationSettings(userId, false, AGREED_AT));
+        notificationSettings.save(NotificationSettings.of(userId, true, null));
+        notificationSettings.save(NotificationSettings.of(userId, false, AGREED_AT));
 
         assertThat(notificationSettingsJpaRepository.count()).isEqualTo(1);
         assertThat(notificationSettings.findByUserId(userId))
                 .hasValueSatisfying(found -> assertThat(found.pushEnabled()).isFalse());
     }
 
+    /**
+     * 갈래 넷은 서로 다른 컬럼이다. 매핑이 어긋나면 사용자가 끈 갈래 대신 켜 둔 갈래가 꺼지는데,
+     * 값이 전부 boolean이라 잘못 이어져도 저장과 조회는 조용히 성공한다.
+     */
+    @Test
+    void keepsEachCategoryInItsOwnColumn() {
+        notificationSettings.save(new NotificationSettings(userId, true, false, true, false, true, null));
+
+        assertThat(notificationSettings.findByUserId(userId)).hasValueSatisfying(found -> {
+            assertThat(found.connectedSourceEnabled()).isFalse();
+            assertThat(found.requestedAnalysisEnabled()).isTrue();
+            assertThat(found.eventReminderEnabled()).isFalse();
+            assertThat(found.heldRequestEnabled()).isTrue();
+        });
+    }
+
     /** 비어 있는 동의 시각은 미동의다. 빈 값이 시각으로 채워져 돌아오면 동의한 적 없는 사람이 동의자가 된다. */
     @Test
     void readsBackANullMarketingAgreement() {
-        notificationSettings.save(new NotificationSettings(userId, true, null));
+        notificationSettings.save(NotificationSettings.of(userId, true, null));
 
         assertThat(notificationSettings.findByUserId(userId)).hasValueSatisfying(found -> {
             assertThat(found.marketingAgreedAt()).isNull();
@@ -120,7 +136,7 @@ class NotificationSettingsBoundaryTest {
     void keepsMicrosecondPrecision() {
         Instant withMicros = Instant.parse("2026-09-02T00:00:00.123456Z");
 
-        notificationSettings.save(new NotificationSettings(userId, true, withMicros));
+        notificationSettings.save(NotificationSettings.of(userId, true, withMicros));
 
         assertThat(notificationSettings.findByUserId(userId))
                 .hasValueSatisfying(
@@ -135,7 +151,7 @@ class NotificationSettingsBoundaryTest {
     void foldsTheMarketingConsentOntoTheMicrosecondGridItWillBeStoredOn() {
         Instant withNanos = Instant.parse("2026-09-02T00:00:00.123456789Z");
 
-        NotificationSettings saved = notificationSettings.save(new NotificationSettings(userId, true, withNanos));
+        NotificationSettings saved = notificationSettings.save(NotificationSettings.of(userId, true, withNanos));
 
         assertThat(saved.marketingAgreedAt())
                 .as("저장이 돌려준 값이 이미 접혀 있어야 다시 읽은 값과 갈리지 않는다")
@@ -149,8 +165,8 @@ class NotificationSettingsBoundaryTest {
     @Test
     void acceptsTheEpochAndAFarFutureInstant() {
         UUID farFuture = insertUser();
-        notificationSettings.save(new NotificationSettings(userId, true, Instant.EPOCH));
-        notificationSettings.save(new NotificationSettings(farFuture, true, Instant.parse("2999-12-31T23:59:59Z")));
+        notificationSettings.save(NotificationSettings.of(userId, true, Instant.EPOCH));
+        notificationSettings.save(NotificationSettings.of(farFuture, true, Instant.parse("2999-12-31T23:59:59Z")));
 
         assertThat(notificationSettings.findByUserId(userId))
                 .hasValueSatisfying(
@@ -166,9 +182,9 @@ class NotificationSettingsBoundaryTest {
      */
     @Test
     void overwritesTheWholeRowRatherThanMerging() {
-        notificationSettings.save(new NotificationSettings(userId, true, AGREED_AT));
+        notificationSettings.save(NotificationSettings.of(userId, true, AGREED_AT));
 
-        notificationSettings.save(new NotificationSettings(userId, false, null));
+        notificationSettings.save(NotificationSettings.of(userId, false, null));
 
         assertThat(notificationSettings.findByUserId(userId))
                 .hasValueSatisfying(
@@ -178,15 +194,14 @@ class NotificationSettingsBoundaryTest {
     /** 설정은 사용자에 종속된다. 없는 사용자 앞으로 남은 설정은 아무도 읽지 못하는 채 동의 이력만 남긴다. */
     @Test
     void refusesSettingsForAUserThatDoesNotExist() {
-        assertThatThrownBy(
-                        () -> notificationSettings.save(new NotificationSettings(UUID.randomUUID(), true, AGREED_AT)))
+        assertThatThrownBy(() -> notificationSettings.save(NotificationSettings.of(UUID.randomUUID(), true, AGREED_AT)))
                 .isInstanceOf(DataAccessException.class);
     }
 
     /** 탈퇴하면 마케팅 동의 시각도 함께 사라져야 한다. 다른 테이블과 같은 규칙이다. */
     @Test
     void goesAwayWithTheUser() {
-        notificationSettings.save(new NotificationSettings(userId, true, AGREED_AT));
+        notificationSettings.save(NotificationSettings.of(userId, true, AGREED_AT));
 
         jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
 
@@ -199,10 +214,10 @@ class NotificationSettingsBoundaryTest {
      */
     @Test
     void stampsUpdatedAtWhenTheSettingsChange() {
-        notificationSettings.save(new NotificationSettings(userId, true, null));
+        notificationSettings.save(NotificationSettings.of(userId, true, null));
         OffsetDateTime afterInsert = updatedAtOf(userId);
 
-        notificationSettings.save(new NotificationSettings(userId, false, AGREED_AT));
+        notificationSettings.save(NotificationSettings.of(userId, false, AGREED_AT));
 
         assertThat(updatedAtOf(userId)).isAfter(afterInsert);
     }

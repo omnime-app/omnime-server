@@ -66,7 +66,7 @@ public class RecordConsents {
         marketingAgreementIn(submissions).ifPresent(agreed -> {
             NotificationSettings current =
                     notificationSettings.findByUserId(userId).orElseGet(() -> NotificationSettings.defaults(userId));
-            notificationSettings.save(current.applying(new NotificationSettingsUpdate(null, agreed), now));
+            notificationSettings.save(current.applying(NotificationSettingsUpdate.marketingOnly(agreed), now));
         });
     }
 
