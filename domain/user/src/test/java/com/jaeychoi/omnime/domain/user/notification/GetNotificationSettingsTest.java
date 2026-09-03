@@ -35,7 +35,7 @@ class GetNotificationSettingsTest {
     void returnsTheStoredSettingsWhenTheyAlreadyExist() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        NotificationSettings stored = new NotificationSettings(user.id(), false, null);
+        NotificationSettings stored = NotificationSettings.of(user.id(), false, null);
         settings.save(stored);
 
         assertThat(getNotificationSettings.settingsFor(user.id())).isEqualTo(stored);

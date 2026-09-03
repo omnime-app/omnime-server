@@ -163,7 +163,7 @@ public class RecordConsentsTest {
     void leavesOtherNotificationSettingsAloneWhenMarketingIsAgreed() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        notificationSettings.save(new NotificationSettings(user.id(), false, null));
+        notificationSettings.save(NotificationSettings.of(user.id(), false, null));
 
         recordConsents.record(user.id(), withMarketing(true));
 
@@ -177,7 +177,7 @@ public class RecordConsentsTest {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
         Instant agreedAt = Instant.parse("2026-01-01T00:00:00Z");
-        notificationSettings.save(new NotificationSettings(user.id(), true, agreedAt));
+        notificationSettings.save(NotificationSettings.of(user.id(), true, agreedAt));
 
         recordConsents.record(user.id(), withMarketing(true));
 

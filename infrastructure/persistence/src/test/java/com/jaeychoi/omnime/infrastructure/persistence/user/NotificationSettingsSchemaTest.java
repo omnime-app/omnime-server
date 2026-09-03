@@ -9,6 +9,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import org.flywaydb.core.Flyway;
@@ -31,6 +32,9 @@ class NotificationSettingsSchemaTest {
     private static final OffsetDateTime SETTINGS_WRITTEN_AT = OffsetDateTime.parse("2026-01-01T00:00:00Z");
     private static final OffsetDateTime ALREADY_AGREED_AT = OffsetDateTime.parse("2026-03-03T00:00:00Z");
     private static final OffsetDateTime WITHDRAWN_AGREED_AT = OffsetDateTime.parse("2026-02-02T00:00:00Z");
+
+    private static final List<String> CATEGORY_COLUMNS = List.of(
+            "connected_source_enabled", "requested_analysis_enabled", "event_reminder_enabled", "held_request_enabled");
 
     @Container
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
@@ -63,6 +67,68 @@ class NotificationSettingsSchemaTest {
             assertThat(marketingAgreedAtOf(connection, alreadyAgreed)).isEqualTo(ALREADY_AGREED_AT);
             assertThat(marketingAgreedAtOf(connection, neverAgreed)).isNull();
             assertThat(hasColumn(connection, schema, "marketing_enabled")).isFalse();
+        }
+    }
+
+    /**
+     * 갈래를 나누는 마이그레이션은 새 컬럼을 켠 채로 붙여야 한다. 기본값을 FALSE로 두면 이 배포가
+     * <b>지금 켜져 있는 알림을 조용히 끄는</b> 셈이 되고, 사용자는 알림이 끊긴 것을 며칠 뒤에야 안다.
+     * 반대로 푸시를 꺼 둔 사람에게는 마스터가 그대로 남아야 한다.
+     */
+    @Test
+    void leavesEveryCategoryOnForRowsThatAlreadyHadPushEnabled() throws SQLException {
+        String schema = "notification_categories";
+        migrate(schema, MigrationVersion.fromVersion("20260903.1716"));
+
+        UUID receiving;
+        UUID silenced;
+        try (Connection connection = connect(schema)) {
+            receiving = insertCategorylessSettings(connection, true);
+            silenced = insertCategorylessSettings(connection, false);
+        }
+
+        migrate(schema, MigrationVersion.LATEST);
+
+        try (Connection connection = connect(schema)) {
+            for (String column : CATEGORY_COLUMNS) {
+                assertThat(flagOf(connection, receiving, column))
+                        .as("%s가 꺼진 채로 붙으면 받고 있던 알림이 멈춘다", column)
+                        .isTrue();
+                assertThat(flagOf(connection, silenced, column))
+                        .as("갈래는 켜져 있어도 마스터가 꺼져 있으면 아무것도 나가지 않는다")
+                        .isTrue();
+            }
+            assertThat(flagOf(connection, silenced, "push_enabled")).isFalse();
+        }
+    }
+
+    private static UUID insertCategorylessSettings(Connection connection, boolean pushEnabled) throws SQLException {
+        UUID userId = UUID.randomUUID();
+        try (PreparedStatement statement =
+                connection.prepareStatement("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, ?)")) {
+            statement.setObject(1, userId);
+            statement.setString(2, "재영-" + userId);
+            statement.setString(3, "Asia/Seoul");
+            statement.executeUpdate();
+        }
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO notification_settings (user_id, push_enabled, updated_at) VALUES (?, ?, ?)")) {
+            statement.setObject(1, userId);
+            statement.setBoolean(2, pushEnabled);
+            statement.setObject(3, SETTINGS_WRITTEN_AT);
+            statement.executeUpdate();
+        }
+        return userId;
+    }
+
+    private static boolean flagOf(Connection connection, UUID userId, String column) throws SQLException {
+        try (PreparedStatement statement =
+                connection.prepareStatement("SELECT " + column + " FROM notification_settings WHERE user_id = ?")) {
+            statement.setObject(1, userId);
+            try (ResultSet rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getBoolean(1);
+            }
         }
     }
 
