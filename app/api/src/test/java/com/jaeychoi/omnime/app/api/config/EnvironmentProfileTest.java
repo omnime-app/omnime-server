@@ -108,6 +108,20 @@ class EnvironmentProfileTest {
         assertThat(resolve("prod").getProperty("push.apns.environment")).isEqualTo("PRODUCTION");
     }
 
+    /**
+     * 시험 푸시 입구는 운영에서 닫혀 있어야 한다. 자기 자신에게만 보낼 수 있는 진단용이지만, 열어 둘
+     * 이유가 없는 것은 닫아 두는 편이 낫다.
+     */
+    @Test
+    void keepsThePushTestEndpointClosedInProduction() {
+        assertThat(resolve("prod").getProperty("push.test-endpoint.enabled", Boolean.class))
+                .isFalse();
+        assertThat(resolve("local").getProperty("push.test-endpoint.enabled", Boolean.class))
+                .isTrue();
+        assertThat(resolve("dev").getProperty("push.test-endpoint.enabled", Boolean.class))
+                .isTrue();
+    }
+
     /** prod는 관리 세션 쿠키를 평문 연결에 싣지 않는다. 기본값이 편의로 바뀌어도 여기는 따라가지 않는다. */
     @Test
     void pinsTheSecureAdminCookieInProductionEvenIfTheDefaultEverChanges() {

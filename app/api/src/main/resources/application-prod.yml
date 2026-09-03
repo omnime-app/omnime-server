@@ -13,6 +13,8 @@ storage:
   public-bucket: omnime-public
 
 push:
+  test-endpoint:
+    enabled: false
   apns:
     environment: PRODUCTION
 
