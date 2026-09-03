@@ -18,6 +18,8 @@ replay_pid*
 out/
 *.pid
 application-secret.yml
+# 로그 파일이 떨어지는 자리(LOG_DIR 기본값). 돌아간 파일은 .log.gz라 위의 *.log로는 걸리지 않는다.
+logs/
 
 # ---- Env / secrets ----
 .env
