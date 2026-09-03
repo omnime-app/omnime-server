@@ -24,6 +24,10 @@
 | `db` | e2-small | 20GB `prevent_destroy` | 임시 |
 | `redis` | e2-micro | 10GB — AOF | 임시 |
 
+부트 디스크는 네 대 모두 20GB다. OS만 두면 10GB로도 남지만 여기에 도커 이미지가 함께 산다 —
+부트 jar 하나가 194MB고, 이전 판을 몇 개 들고 있는 것만으로 금세 찬다. **디스크가 차면 배포가 아니라
+그 위에서 도는 것이 먼저 멈춘다.**
+
 ### 왜 한 대에서 넷으로 되돌렸나
 
 이 디렉터리의 첫 판은 **prod 한 대에 컨테이너를 전부 얹는** 구성이었다. 그 편이 싸고, 그때는 무료
@@ -35,7 +39,7 @@
   쓰는 구성에서는, OOM 킬러가 무엇을 가져갈지 우리가 고르지 못한다.
 
 대신 **무료 티어는 이 구성에서 의미가 없다.** 무료는 e2-micro 1대와 pd-standard 30GB(계정 합산)까지인데
-여기는 VM 4대에 디스크 80GB다. 코드에 남아 있던 "무료 티어라서"라는 근거는 전부 걷어냈다.
+여기는 VM 4대에 디스크 120GB다. 코드에 남아 있던 "무료 티어라서"라는 근거는 전부 걷어냈다.
 
 ### bastion을 두지 않은 이유
 
@@ -55,12 +59,28 @@ bastion VM을 두면 이 기능과 겹치면서 패치할 기계가 하나 늘�
 앱이 화면마다 서버를 부르므로 왕복 지연이 체감에 그대로 남는다. `us-central1`을 쓸 유일한 이유였던
 무료 티어가 사라진 이상, 태평양을 건널 이유가 없다.
 
-### 이미지 저장소가 Artifact Registry인 이유
+### 이미지 저장소는 Docker Hub
 
-**기계에 레지스트리 비밀번호를 심지 않기 위해서다.** VM의 서비스 계정이 곧 자격이고 권한은 IAM으로
-준다. 같은 리전에 두면 이미지를 당겨 오는 길이 구글 망 안에서 끝나 이그레스도 없다. Docker Hub는
-private 저장소를 쓸 수는 있지만 토큰을 VM에 두어야 하고, 다른 대륙에서 당겨 오며, 무료 등급의 pull
-제한을 받는다.
+private 저장소 하나를 쓴다. GCP Artifact Registry도 후보였고 인증 면에서는 그쪽이 낫지만 — VM의
+서비스 계정이 곧 자격이라 기계에 아무것도 두지 않아도 된다 — **Docker Hub는 GCP 밖에서도 그대로
+쓰이고 무료 등급에 private 저장소가 하나 딸려 온다.**
+
+대신 자격을 우리가 들어야 한다. **토큰은 기계 어디에도 적지 않는다.** Secret Manager에 두고, VM의
+서비스 계정에 그 시크릿 하나만 읽을 권한을 준다. 기동 스크립트가 메타데이터 토큰으로 REST를 불러
+값을 받아 `docker login --password-stdin`으로 넘긴다 — 프로세스 목록에도 셸 기록에도 남지 않는다.
+
+계정 비밀번호가 아니라 **access token**을 넣는다. 저장소 읽기로 범위를 좁힐 수 있고 따로 폐기할 수 있다.
+
+```bash
+printf '%s' '<dockerhub access token>' | gcloud secrets versions add dockerhub-token --data-file=-
+terraform -chdir=terraform/envs/prod apply -var project_id=<PROJECT> -var dockerhub_username=<ACCOUNT>
+```
+
+`dockerhub_username`을 비워 두면 로그인을 건너뛴다. public 이미지만 쓰는 동안에는 자격이 필요 없다.
+
+**이미지를 계층으로 굽는 것이 여기서 값을 한다.** 부트 jar이 194MB이고 그중 `onnxruntime`만 93MB라,
+한 층으로 구우면 코드 한 줄을 고쳐도 매번 194MB가 오간다. Spring Boot layered jar으로 나누면
+거의 바뀌지 않는 의존성 층은 재사용되고 배포마다 몇 MB만 움직인다.
 
 ## 적용 순서
 
@@ -69,7 +89,7 @@ private 저장소를 쓸 수는 있지만 토큰을 VM에 두어야 하고, 다�
 terraform -chdir=terraform/bootstrap init
 terraform -chdir=terraform/bootstrap apply -var project_id=<PROJECT>
 
-# 2. VPC·방화벽·이미지 저장소
+# 2. VPC·방화벽·비밀값 그릇
 terraform -chdir=terraform/envs/shared init -backend-config="bucket=<PROJECT>-tfstate"
 terraform -chdir=terraform/envs/shared apply -var project_id=<PROJECT>
 
@@ -78,7 +98,7 @@ terraform -chdir=terraform/envs/prod init -backend-config="bucket=<PROJECT>-tfst
 terraform -chdir=terraform/envs/prod apply -var project_id=<PROJECT>
 ```
 
-`shared`가 먼저다. `prod`는 서브넷과 이미지 저장소를 **이름으로** 찾으므로 없으면 apply가 실패한다.
+`shared`가 먼저다. `prod`는 서브넷과 `dockerhub-token` 시크릿을 **이름으로** 찾으므로 없으면 apply가 실패한다.
 
 ## 지켜야 할 것
 
@@ -92,7 +112,7 @@ terraform -chdir=terraform/envs/prod apply -var project_id=<PROJECT>
 
 ## 비용
 
-VM 4대 + 디스크 80GB + 외부 주소 4개로 **대략 월 $60~70**을 예상한다. 정확한 값은 리전·환율·실제
+VM 4대 + 디스크 120GB + 외부 주소 4개로 **대략 월 $60~75**를 예상한다. 정확한 값은 리전·환율·실제
 사용량에 따라 달라지므로 **가격 계산기로 확인하고 예산 알림을 걸어 실제 청구로 검증한다.** 크레딧
 $300은 90일까지다.
 

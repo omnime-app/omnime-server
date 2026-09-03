@@ -17,9 +17,12 @@ variable "machine_type" {
   default = "e2-small"
 }
 
+# OS만 두면 10GB로도 남지만, 여기에 도커 이미지가 함께 산다. 부트 jar 하나가 194MB이고 그 안의
+# onnxruntime만 93MB라, 이전 판을 몇 개 들고 있는 것만으로 금세 찬다. 디스크가 차면 배포가 아니라
+# 그 위에서 도는 것이 먼저 멈춘다.
 variable "boot_disk_gb" {
   type    = number
-  default = 10
+  default = 20
 }
 
 # 0이면 데이터 디스크를 만들지 않는다. 상태를 들지 않는 역할이 그렇다.
@@ -52,6 +55,13 @@ variable "deletion_protection" {
 }
 
 variable "startup_script" {
+  type    = string
+  default = ""
+}
+
+# Docker Hub 계정 이름. **토큰이 아니다** — 토큰은 Secret Manager에 있고 기동 스크립트가 그때 읽는다.
+# 계정 이름은 비밀이 아니지만 메타데이터에 두는 값이라 그것만 여기로 온다.
+variable "dockerhub_username" {
   type    = string
   default = ""
 }
