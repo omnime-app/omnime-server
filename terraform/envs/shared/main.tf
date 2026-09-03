@@ -35,10 +35,51 @@ resource "google_secret_manager_secret" "dockerhub_token" {
   }
 }
 
-# TODO: 비밀값은 Secret Manager에 두고 여기서 껍데기만 만든다. 값은 gcloud로 넣는다 —
-#       tfvars에 넣으면 state에 평문으로 남는다.
-#       google_secret_manager_secret { OPENROUTER_API_KEY, DB_PASSWORD, ... }
+# 앱이 쓰는 비밀값. **하나로 묶은 이유는 키 목록의 원본이 `.env.example`이기 때문이다** — 키마다
+# 시크릿을 만들면 목록이 두 곳이 되고, 새 키를 추가한 날 한쪽만 바뀐다.
+#
+# 대신 **성격이 다른 셋은 나눈다.** 나누는 축은 "누가 읽어야 하는가"다.
+resource "google_secret_manager_secret" "app_secrets" {
+  secret_id = "omnime-app-secrets"
+
+  replication {
+    auto {}
+  }
+}
+
+# APNs 개인키는 여러 줄 PEM이라 env 파일에 넣으면 줄바꿈에서 깨진다. 파일로 내려두고 앱에는 경로를 준다.
+resource "google_secret_manager_secret" "apns_key" {
+  secret_id = "omnime-apns-key"
+
+  replication {
+    auto {}
+  }
+}
+
+# **DB 비밀번호만 따로 두는 이유는 blast radius다.** 사용자 데이터를 통째로 든 기계가 AI 키와 JWT
+# 서명키까지 읽을 이유가 없다. 같은 값이 app 묶음에도 들어가는 대가를 치르지만, 그것은 의도적으로
+# 바꿀 때만 만지는 값이다.
+resource "google_secret_manager_secret" "db_password" {
+  secret_id = "omnime-db-password"
+
+  replication {
+    auto {}
+  }
+}
 
 output "network_name" { value = module.network.network_name }
 output "subnet_ids" { value = module.network.subnet_ids }
 output "dockerhub_token_secret" { value = google_secret_manager_secret.dockerhub_token.secret_id }
+
+# 값은 여기 없다. 만들어진 그릇에 손으로 넣는다.
+#
+#   gcloud secrets versions add omnime-app-secrets --data-file=secret/app-secrets.env
+#   gcloud secrets versions add omnime-apns-key    --data-file=secret/AuthKey_*.p8
+#   printf '%s' '<db password>' | gcloud secrets versions add omnime-db-password --data-file=-
+output "app_secret_ids" {
+  value = [
+    google_secret_manager_secret.app_secrets.secret_id,
+    google_secret_manager_secret.apns_key.secret_id,
+    google_secret_manager_secret.db_password.secret_id,
+  ]
+}
