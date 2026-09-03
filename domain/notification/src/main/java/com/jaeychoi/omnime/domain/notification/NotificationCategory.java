@@ -21,5 +21,15 @@ public enum NotificationCategory {
     EVENT_REMINDER,
 
     /** 한도에 막혀 보관함에 들어간 요청과 한도 관련 알림. */
-    HELD_REQUEST
+    HELD_REQUEST,
+
+    /**
+     * 이벤트·혜택 등 광고성 정보.
+     *
+     * <p>다른 갈래와 달리 <b>수신 동의가 먼저다.</b> 나머지는 취향이라 스위치 하나로 끝나지만, 이것은
+     * 동의가 없으면 스위치가 켜져 있어도 보낼 수 없다. 동의는 채널과 무관한 의사표시라
+     * {@code notification_settings.marketing_agreed_at}에 따로 있고, 이 갈래는 그중 푸시로도 받을지를
+     * 정한다.
+     */
+    MARKETING
 }

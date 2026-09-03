@@ -110,7 +110,7 @@ class NotificationSettingsBoundaryTest {
      */
     @Test
     void keepsEachCategoryInItsOwnColumn() {
-        notificationSettings.save(new NotificationSettings(userId, true, false, true, false, true, null));
+        notificationSettings.save(new NotificationSettings(userId, true, false, true, false, true, true, null));
 
         assertThat(notificationSettings.findByUserId(userId)).hasValueSatisfying(found -> {
             assertThat(found.connectedSourceEnabled()).isFalse();

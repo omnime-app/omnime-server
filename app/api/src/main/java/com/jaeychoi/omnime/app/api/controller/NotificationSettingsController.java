@@ -45,6 +45,7 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
                         request.requestedAnalysisEnabled(),
                         request.eventReminderEnabled(),
                         request.heldRequestEnabled(),
+                        request.marketingPushEnabled(),
                         request.marketingEnabled()));
         return NotificationSettingsResponse.from(updated);
     }
@@ -70,6 +71,7 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
             Boolean requestedAnalysisEnabled,
             Boolean eventReminderEnabled,
             Boolean heldRequestEnabled,
+            Boolean marketingPushEnabled,
             Boolean marketingEnabled) {}
 
     /** 마케팅 수신 여부는 {@code marketingAgreedAt}이 있는지로 정해진다. 같은 사실을 두 번 내려보내지 않는다. */
@@ -79,6 +81,7 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
             boolean requestedAnalysisEnabled,
             boolean eventReminderEnabled,
             boolean heldRequestEnabled,
+            boolean marketingPushEnabled,
             Instant marketingAgreedAt) {
 
         static NotificationSettingsResponse from(NotificationSettings settings) {
@@ -88,6 +91,7 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
                     settings.requestedAnalysisEnabled(),
                     settings.eventReminderEnabled(),
                     settings.heldRequestEnabled(),
+                    settings.marketingPushEnabled(),
                     settings.marketingAgreedAt());
         }
     }
