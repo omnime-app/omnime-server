@@ -18,12 +18,11 @@ import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
-import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
 
 /**
  * 닉네임 유일성은 애플리케이션이 아니라 DB가 보증한다. 애플리케이션 검사만 있으면 동시에 들어온 두
@@ -36,7 +35,7 @@ import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
 class UserNicknameSchemaTest {
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
 
     /**
      * 확장은 스키마가 아니라 데이터베이스에 하나뿐이다. 마이그레이션의

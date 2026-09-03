@@ -24,14 +24,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentityRepository;
-import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
-import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
  * 계정의 캘린더 동기화 비밀값이 <b>한 번 정해지면 바뀌지 않는다</b>는 것을 실제 Postgres에 걸어
@@ -50,16 +48,11 @@ class CalendarSyncIdentityPersistenceTest {
     private static final int CONCURRENT_FIRST_CALLS = 8;
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("spring.flyway.enabled", () -> true);
-        registry.add("spring.flyway.locations", MigrationLocations::property);
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        POSTGRES.describeTo(registry);
     }
 
     @Autowired

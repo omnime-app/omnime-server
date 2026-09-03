@@ -21,15 +21,13 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.user.account.User;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettings;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsRepository;
-import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
-import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
  * 알림 설정의 경계값. 이 테이블에서 위험한 것은 boolean이 아니라 <b>시각</b>이다 —
@@ -51,16 +49,11 @@ class NotificationSettingsBoundaryTest {
     private static final Instant AGREED_AT = Instant.parse("2026-09-02T00:00:00Z");
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("spring.flyway.enabled", () -> true);
-        registry.add("spring.flyway.locations", MigrationLocations::property);
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        POSTGRES.describeTo(registry);
     }
 
     @Autowired

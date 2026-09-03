@@ -21,13 +21,11 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
-import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
-import com.jaeychoi.omnime.infrastructure.persistence.PostgresImage;
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
  * 중복 발송을 실제로 막는 것은 이 표의 기본키다. 인메모리 더블은 "같은 것을 두 번 주지 않는다"는
@@ -43,16 +41,11 @@ class PushDeliveryLedgerBoundaryTest {
     private static final Instant SENT_AT = Instant.parse("2026-09-10T14:50:00Z");
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(PostgresImage.NAME);
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("spring.flyway.enabled", () -> true);
-        registry.add("spring.flyway.locations", MigrationLocations::property);
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        POSTGRES.describeTo(registry);
     }
 
     @Autowired
