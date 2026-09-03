@@ -122,6 +122,7 @@ import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
+import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.PushGateway;
 import com.jaeychoi.omnime.domain.notification.PushRecipientPolicy;
 import com.jaeychoi.omnime.domain.notification.RegisterDeviceToken;
@@ -584,8 +585,9 @@ public class DomainConfig {
 
     /** 푸시를 보내는 유일한 입구. 트리거는 {@code PushGateway}가 아니라 이 유스케이스를 주입받는다. */
     @Bean
-    SendPushNotification sendPushNotification(PushRecipientPolicy pushRecipients, PushGateway pushGateway) {
-        return new SendPushNotification(pushRecipients, pushGateway);
+    SendPushNotification sendPushNotification(
+            PushRecipientPolicy pushRecipients, PushDeliveryLedger pushDeliveries, PushGateway pushGateway) {
+        return new SendPushNotification(pushRecipients, pushDeliveries, pushGateway, Clock.systemUTC());
     }
 
     @Bean

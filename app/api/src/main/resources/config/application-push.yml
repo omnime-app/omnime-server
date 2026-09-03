@@ -10,3 +10,8 @@ push:
   # 자기 기기로 시험 푸시를 한 통 보내는 진단용 입구. 운영에서는 열지 않는다.
   test-endpoint:
     enabled: ${PUSH_TEST_ENDPOINT_ENABLED:false}
+  # 발송 원장 청소. 이 표가 막는 것은 같은 순간의 중복이라 며칠이면 충분하다 — 넉넉히 두는 것은
+  # 시계가 어긋난 인스턴스와 늦게 도는 재시도를 위해서다.
+  deliveries:
+    retention: ${PUSH_DELIVERY_RETENTION:7d}
+    sweep-interval: ${PUSH_DELIVERY_SWEEP_INTERVAL:6h}
