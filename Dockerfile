@@ -54,10 +54,20 @@ EXPOSE 8080
 # 통과하기 때문이다. 죽어야 다시 뜬다.
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp"
 
-# 앱이 뜬 것과 요청을 받을 수 있는 것은 다르다. actuator가 DB·Redis까지 보고 답한다.
+# **liveness를 본다. 통합 health가 아니다.** 통합 쪽에는 DB와 Redis가 들어 있어서, Postgres가 잠깐
+# 흔들리면 멀쩡한 앱이 unhealthy가 되고 재시작 정책에 따라 죽는다. DB가 돌아오지 않은 채로 재시작해
+# 봐야 또 unhealthy라 재시작만 반복한다 — 재시작이 고치지 못하는 것을 재시작으로 답하는 꼴이다.
+#
+# "지금 요청을 받아도 되는가"(readiness)는 컨테이너가 아니라 로드밸런서가 물을 질문이다.
+#
+# start-period가 긴 이유는 이 앱이 기동하며 임베딩 모델을 읽고 마이그레이션을 돌리기 때문이다.
 HEALTHCHECK --interval=15s --timeout=3s --start-period=90s --retries=3 \
-    CMD curl -fsS http://localhost:8080/actuator/health || exit 1
+    CMD curl -fsS http://localhost:8080/actuator/health/liveness || exit 1
 
 # `exec`이 셸을 대신 세워 java가 PID 1이 된다. 이것이 없으면 `docker stop`의 SIGTERM이 셸에서 멈춰
-# 앱이 정리할 틈 없이 10초 뒤 SIGKILL로 죽는다.
+# 앱이 정리할 틈 없이 SIGKILL로 죽는다.
+#
+# **띄우는 쪽은 기다릴 시간을 늘려 줘야 한다.** 신호를 받은 앱은 (1) 받아 둔 HTTP 요청을 비우고
+# (2) 워커가 돌던 잡을 끝낸다. 두 단계가 차례로 일어나 1분 가까이 걸릴 수 있는데 docker의 기본
+# 유예는 10초다. compose라면 `stop_grace_period: 90s`.
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS org.springframework.boot.loader.launch.JarLauncher"]
