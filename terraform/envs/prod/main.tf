@@ -107,15 +107,31 @@ resource "google_project_iam_member" "instance" {
   member  = "serviceAccount:${module.instance[each.value.role_name].service_account_email}"
 }
 
-# Docker Hub 자격을 읽는 권한. **시크릿 하나에만 준다** — 프로젝트 전체에 accessor를 주면 앞으로
-# 만드는 모든 비밀값이 네 대의 기계에 함께 열린다.
-resource "google_secret_manager_secret_iam_member" "dockerhub" {
-  for_each = local.instances
+# 비밀값을 읽는 권한. **시크릿 하나 단위로 준다** — 프로젝트 전체에 accessor를 주면 앞으로 만드는
+# 모든 비밀값이 네 대의 기계에 함께 열린다.
+#
+# 무엇을 읽는지는 역할이 정한다. **db가 AI 키를 읽을 이유가 없고, app이 DB의 관리자 비밀번호를 만들
+# 이유가 없다.** 기동 스크립트가 잘못 불러도 여기서 막힌다.
+locals {
+  secret_readers = merge(
+    # 이미지를 당겨 오는 것은 넷 다 해야 한다.
+    { for role in keys(local.instances) : "${role}-dockerhub" => { role = role, secret = "dockerhub-token" } },
+    {
+      "app-secrets" = { role = "app", secret = "omnime-app-secrets" }
+      "app-apns"    = { role = "app", secret = "omnime-apns-key" }
+      "app-db-pass" = { role = "app", secret = "omnime-db-password" }
+      "db-password" = { role = "db", secret = "omnime-db-password" }
+    }
+  )
+}
+
+resource "google_secret_manager_secret_iam_member" "readers" {
+  for_each = local.secret_readers
 
   project   = var.project_id
-  secret_id = "dockerhub-token"
+  secret_id = each.value.secret
   role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${module.instance[each.key].service_account_email}"
+  member    = "serviceAccount:${module.instance[each.value.role].service_account_email}"
 }
 
 variable "zone" {

@@ -83,43 +83,88 @@ if ! command -v docker >/dev/null; then
 fi
 
 # ---------------------------------------------------------------------------
-# 4. 이미지 저장소 인증 (Docker Hub private)
+# 4. 비밀값
 #
-# **토큰은 이 기계 어디에도 적혀 있지 않다.** Secret Manager에서 그때 읽고, 읽을 자격은 VM의 서비스
-# 계정이다. 메타데이터에 두면 프로젝트를 볼 수 있는 사람 전부가 읽고, 이미지에 굽면 이미지를 받는
+# **비밀은 이 기계 어디에도 적혀 있지 않다.** Secret Manager에서 그때 읽고, 읽을 자격은 VM의 서비스
+# 계정이다. 메타데이터에 두면 프로젝트를 볼 수 있는 사람 전부가 읽고, 이미지에 구우면 이미지를 받는
 # 사람 전부가 읽는다.
 #
 # gcloud에 기대지 않는다. GCE 우분투 이미지에 gcloud가 늘 있는 것은 아니라서, 없으면 이 단계가
-# 조용히 건너뛰어지고 증상은 한참 뒤 "이미지를 못 받는다"로 나타난다. 메타데이터 서버에서 받은
+# 조용히 건너뛰어지고 증상은 한참 뒤 "설정이 비어 있다"로 나타난다. 메타데이터 서버에서 받은
 # 토큰으로 REST를 직접 부른다 — curl과 python3은 기본 이미지에 있다.
 # ---------------------------------------------------------------------------
 readonly DOCKERHUB_USERNAME="$(metadata instance/attributes/dockerhub-username)"
 readonly PROJECT_ID="$(metadata project/project-id)"
-readonly DOCKERHUB_SECRET=dockerhub-token
+readonly SECRET_DIR=/srv/secrets
 
-docker_login() {
-  local access_token secret_url payload token
-  access_token="$(metadata 'instance/service-accounts/default/token' |
-    python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
-  [ -n "$access_token" ] || return 1
-
-  secret_url="https://secretmanager.googleapis.com/v1/projects/$PROJECT_ID/secrets/$DOCKERHUB_SECRET/versions/latest:access"
-  payload="$(curl -fsS -H "Authorization: Bearer $access_token" "$secret_url")" || return 1
-  # 시크릿 본문은 base64로 온다.
-  token="$(printf '%s' "$payload" |
-    python3 -c 'import base64,json,sys; print(base64.b64decode(json.load(sys.stdin)["payload"]["data"]).decode())')"
-  [ -n "$token" ] || return 1
-
-  # --password-stdin이라 토큰이 프로세스 목록에도 셸 기록에도 남지 않는다.
-  printf '%s' "$token" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+access_token() {
+  metadata 'instance/service-accounts/default/token' |
+    python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])'
 }
 
+# 시크릿 하나를 내려 표준출력으로 준다. 못 읽으면 빈 값이고, 부르는 쪽이 그것을 판단한다.
+read_secret() {
+  local name="$1" token payload
+  token="$(access_token)" || return 1
+  [ -n "$token" ] || return 1
+  payload="$(curl -fsS -H "Authorization: Bearer $token" \
+    "https://secretmanager.googleapis.com/v1/projects/$PROJECT_ID/secrets/$name/versions/latest:access")" || return 1
+  # 본문은 base64로 온다.
+  printf '%s' "$payload" |
+    python3 -c 'import base64,json,sys; sys.stdout.write(base64.b64decode(json.load(sys.stdin)["payload"]["data"]).decode())'
+}
+
+# 받은 값을 파일로 놓는다. **먼저 권한을 세우고 그다음 내용을 쓴다** — 순서를 뒤집으면 그 사이에
+# 누구나 읽을 수 있는 순간이 생긴다.
+write_secret_file() {
+  local name="$1" path="$2"
+  local tmp="${path}.tmp"
+  install -m 600 /dev/null "$tmp"
+  if read_secret "$name" >"$tmp"; then
+    mv "$tmp" "$path"
+    log "wrote $path from secret $name"
+  else
+    rm -f "$tmp"
+    log "could not read secret $name (non-fatal)"
+  fi
+}
+
+mkdir -p "$SECRET_DIR"
+chmod 700 "$SECRET_DIR"
+
 if [ -n "$DOCKERHUB_USERNAME" ]; then
-  # 로그인에 실패해도 기계는 세운다. 여기서 멈추면 SSH로 들어가 원인을 볼 기회조차 없다.
-  docker_login || log "docker hub login failed (non-fatal)"
+  # --password-stdin이라 토큰이 프로세스 목록에도 셸 기록에도 남지 않는다.
+  if token="$(read_secret dockerhub-token)" && [ -n "$token" ]; then
+    printf '%s' "$token" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin ||
+      log "docker hub login failed (non-fatal)"
+  else
+    log "could not read dockerhub-token (non-fatal)"
+  fi
+  unset token
 else
   log "no docker hub username, skipping registry login"
 fi
+
+# 역할마다 필요한 것만 받는다. **db가 AI 키를 읽을 이유가 없고, app이 DB의 관리자 비밀번호를 만들
+# 이유가 없다.** IAM도 그렇게 나뉘어 있어서, 여기서 잘못 불러도 애초에 못 읽는다.
+case "$ROLE" in
+app)
+  write_secret_file omnime-app-secrets /srv/omnime.env
+  write_secret_file omnime-apns-key "$SECRET_DIR/apns.p8"
+  ;;
+db)
+  # compose가 env_file로 읽는다. POSTGRES_PASSWORD라는 이름이어야 하므로 값만 받아 감싼다.
+  if password="$(read_secret omnime-db-password)" && [ -n "$password" ]; then
+    install -m 600 /dev/null /srv/db.env.tmp
+    printf 'POSTGRES_PASSWORD=%s\n' "$password" >/srv/db.env.tmp
+    mv /srv/db.env.tmp /srv/db.env
+    log "wrote /srv/db.env"
+  else
+    log "could not read omnime-db-password (non-fatal)"
+  fi
+  unset password
+  ;;
+esac
 
 # ---------------------------------------------------------------------------
 # 5. ops agent

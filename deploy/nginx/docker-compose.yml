@@ -1,0 +1,29 @@
+# nginx VM에서 도는 것. 바깥에서 보이는 유일한 기계다.
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+
+    environment:
+      # 공식 이미지가 templates/*.template를 envsubst로 풀어 conf.d에 넣는다. app의 내부 IP는
+      # terraform apply 전에는 알 수 없으므로 설정 파일에 박지 않는다.
+      APP_HOST: ${APP_HOST:?set APP_HOST}
+
+    volumes:
+      - ./templates:/etc/nginx/templates:ro
+      # 인증서는 데이터 디스크에 둔다. VM을 갈아끼울 때마다 다시 발급하면 Let's Encrypt의 주당
+      # 발급 한도에 걸린다.
+      - /srv/letsencrypt:/etc/letsencrypt:ro
+      - /srv/nginx/acme:/var/www/certbot:ro
+
+    ports:
+      - "80:80"
+      - "443:443"
+
+    # 설정이 잘못돼도 컨테이너는 뜬다. 실제로 프록시가 되는지까지 본다.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
