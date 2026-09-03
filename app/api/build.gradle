@@ -24,6 +24,9 @@ dependencies {
     implementation project(':infrastructure:integration')
     implementation project(':infrastructure:push')
     implementation project(':infrastructure:holiday')
+    // 이 모듈의 빈을 배선하지 않는다. logback-spring.xml이 클래스 이름으로 appender를 만들 뿐이라
+    // 필요한 것은 런타임 클래스패스 하나다.
+    implementation project(':infrastructure:observability')
     implementation project(':support:common')
 
     implementation 'org.springframework.boot:spring-boot-starter-web'

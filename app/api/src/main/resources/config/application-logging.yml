@@ -14,3 +14,20 @@ access-log:
     - /actuator/**
     - /v3/api-docs/**
     - /favicon.ico
+
+# ERROR 로그를 슬랙으로 알린다. 메신저 연동(integration.slack.*)과는 다른 것이다 — 그쪽은 사용자의
+# 대화를 받아오는 입력원이고, 이쪽은 우리가 서버의 비명을 듣는 통로다. 그래서 키를 갈라 둔다.
+alert:
+  slack:
+    # webhook-url이 비어 있으면 이 값과 무관하게 통째로 꺼진다. 값이 없는 것이 기본이다.
+    enabled: ${SLACK_ALERT_ENABLED:true}
+    webhook-url: ${SLACK_ALERT_WEBHOOK_URL:}
+    # 같은 에러를 다시 알리기까지 기다리는 시간. 워커 루프가 백오프하며 실패를 반복하는 동안에도
+    # 채널이 읽을 수 있게 남는 값이다. logback appender가 직접 읽으므로 Spring의 5m 표기가 아니라
+    # 초로 적는다.
+    suppression-window-seconds: ${SLACK_ALERT_SUPPRESSION_WINDOW_SECONDS:300}
+    # 서로 다른 에러가 한꺼번에 쏟아질 때의 천장. 슬랙 incoming webhook은 초당 한 통 언저리를
+    # 넘기면 429를 주므로 그 아래에 둔다.
+    max-alerts-per-minute: ${SLACK_ALERT_MAX_PER_MINUTE:12}
+    # 여러 대를 띄우게 되면 어느 인스턴스인지 구분한다. 비우면 호스트 이름을 쓴다.
+    instance-id: ${SLACK_ALERT_INSTANCE_ID:}
