@@ -47,6 +47,7 @@ public class InterpretationWorker implements SmartLifecycle {
     private final RunInterpretationJob runInterpretationJob;
     private final SweepInterpretationJobs sweepInterpretationJobs;
     private final Duration pollTimeout;
+    private final Duration shutdownTimeout;
     private final ExecutorService loop = Executors.newSingleThreadExecutor(
             runnable -> Thread.ofPlatform().name("interpretation-worker").unstarted(runnable));
 
@@ -56,11 +57,13 @@ public class InterpretationWorker implements SmartLifecycle {
             InterpretationJobQueue queue,
             RunInterpretationJob runInterpretationJob,
             SweepInterpretationJobs sweepInterpretationJobs,
-            @Value("${omnime.worker.poll-timeout}") Duration pollTimeout) {
+            @Value("${omnime.worker.poll-timeout}") Duration pollTimeout,
+            @Value("${omnime.worker.shutdown-timeout}") Duration shutdownTimeout) {
         this.queue = queue;
         this.runInterpretationJob = runInterpretationJob;
         this.sweepInterpretationJobs = sweepInterpretationJobs;
         this.pollTimeout = pollTimeout;
+        this.shutdownTimeout = shutdownTimeout;
     }
 
     @Override
@@ -70,10 +73,29 @@ public class InterpretationWorker implements SmartLifecycle {
         log.info("interpretation worker started");
     }
 
+    /**
+     * **돌고 있는 것 하나가 끝나기를 기다린 뒤 멈춘다.**
+     *
+     * <p>중간에 끊으면 그 잡은 {@code RUNNING}인 채 남고, 스윕이 되살려 <b>같은 입력으로 AI를 한 번 더
+     * 부른다</b> — 사용자는 그만큼 더 기다리고 비용은 두 번 나간다. 배포는 이 서버에서 가장 자주
+     * 일어나는 "멈춤"이라, 배포할 때마다 그 일이 생기는 셈이었다.
+     *
+     * <p>기다림이 안전한 이유는 루프가 <b>한 번에 하나</b>만 집기 때문이다. {@code running}을 내리면
+     * 지금 것을 끝낸 뒤 다음을 집지 않고 빠져나온다. 큐에서 대기 중이었다면 poll 타임아웃 안에 돌아온다.
+     */
     @Override
     public void stop() {
         running = false;
-        loop.shutdownNow();
+        loop.shutdown();
+        try {
+            if (!loop.awaitTermination(shutdownTimeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                log.warn("interpretation worker did not finish within {}, interrupting", shutdownTimeout);
+                loop.shutdownNow();
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            loop.shutdownNow();
+        }
         log.info("interpretation worker stopped");
     }
 

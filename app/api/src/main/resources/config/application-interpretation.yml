@@ -99,6 +99,10 @@ omnime:
     # 소식 없이 기다린 잡이 실제로 있었다. 사용자가 기다리는 것은 시도가 아니라 시간이다.
     job-deadline: ${WORKER_JOB_DEADLINE:5m}
     max-attempts: ${WORKER_MAX_ATTEMPTS:3}
+    # 멈추라는 신호를 받고 **지금 돌고 있는 것 하나**가 끝나기를 기다리는 시간. 큐에서 꺼내는 데
+    # poll-timeout(5초)이 걸릴 수 있고 관측된 정상 처리 시간이 1.2~7.7초라 그 둘에 여유를 더했다.
+    # 위의 timeout-per-shutdown-phase보다 짧아야 한다 — 길면 스프링이 먼저 포기한다.
+    shutdown-timeout: ${WORKER_SHUTDOWN_TIMEOUT:20s}
     batch-size: ${WORKER_BATCH_SIZE:200}
 
 # 무료 사용자의 상한. **값이 설정인 이유는 이것이 곧 요금제가 되기 때문이다** — 구독이 생기면 코드가
