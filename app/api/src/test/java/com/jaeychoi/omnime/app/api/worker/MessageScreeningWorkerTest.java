@@ -13,6 +13,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
@@ -73,7 +77,8 @@ class MessageScreeningWorkerTest {
             new StoreScreenedMessage(messages, connections),
             new ScreenMessageRelevance(new StubAnchors(), embeddings, 0.5f, Duration.ofMinutes(5), Clock.systemUTC()),
             enqueue,
-            Duration.ofSeconds(1));
+            Duration.ofSeconds(1),
+            Duration.ofSeconds(5));
 
     /**
      * 벡터는 수신 시점에 떠 둔 것이 아니라 <b>이 자리에서 본문으로 뜬다.</b> 저장 전이라 떠 둘 곳이
@@ -128,6 +133,57 @@ class MessageScreeningWorkerTest {
         assertThat(messages.saved).hasSize(1);
         assertThat(messages.saved.getFirst().relevanceScore()).isNull();
         assertThat(enqueue.enqueued).hasSize(1);
+    }
+
+    /**
+     * **배포는 이 서버에서 가장 자주 일어나는 "멈춤"이다.** 그때 돌던 것을 끊으면 그 메시지는 저장도
+     * 해석도 되지 않은 채 사라진다 — 큐에서 이미 꺼냈으므로 다시 오지도 않는다.
+     */
+    @Test
+    void finishesTheMessageItAlreadyPickedUpBeforeStopping() throws Exception {
+        embeddings.started = new CountDownLatch(1);
+        embeddings.release = new CountDownLatch(1);
+        MessageScreeningWorker running = worker(new OneCandidateQueue(candidate("message-1", SCHEDULE_TEXT)));
+
+        running.start();
+        assertThat(embeddings.started.await(5, TimeUnit.SECONDS)).isTrue();
+        // 멈추라는 신호가 판정 도중에 도착한다. 그 뒤에야 판정이 끝난다.
+        CompletableFuture.runAsync(() -> embeddings.release.countDown());
+        running.stop();
+
+        assertThat(messages.saved).hasSize(1);
+        assertThat(enqueue.enqueued).hasSize(1);
+    }
+
+    private MessageScreeningWorker worker(MessageScreeningQueue queue) {
+        return new MessageScreeningWorker(
+                queue,
+                new StoreScreenedMessage(messages, connections),
+                new ScreenMessageRelevance(
+                        new StubAnchors(), embeddings, 0.5f, Duration.ofMinutes(5), Clock.systemUTC()),
+                enqueue,
+                Duration.ofMillis(50),
+                Duration.ofSeconds(5));
+    }
+
+    /** 한 건만 내주고 그 뒤로는 비어 있다. 루프가 실제로 도는 유일한 시험이다. */
+    private static final class OneCandidateQueue implements MessageScreeningQueue {
+
+        private final AtomicReference<ScreeningCandidate> pending;
+
+        private OneCandidateQueue(ScreeningCandidate candidate) {
+            this.pending = new AtomicReference<>(candidate);
+        }
+
+        @Override
+        public void submit(ScreeningCandidate candidate) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<ScreeningCandidate> poll(Duration timeout) {
+            return Optional.ofNullable(pending.getAndSet(null));
+        }
     }
 
     private ScreeningCandidate candidate(String externalMessageId, String text) {
@@ -229,6 +285,10 @@ class MessageScreeningWorkerTest {
                 new HashMap<>(Map.of(SCHEDULE_TEXT, SCHEDULE_AXIS, CHITCHAT_TEXT, CHITCHAT_AXIS));
         private final List<String> embedded = new ArrayList<>();
         private RuntimeException failure;
+        /** 판정을 붙잡아 두는 자리. 멈추라는 신호가 "돌고 있는 동안" 오게 만들려면 이것이 필요하다. */
+        private CountDownLatch started;
+
+        private CountDownLatch release;
 
         @Override
         public String model() {
@@ -237,6 +297,15 @@ class MessageScreeningWorkerTest {
 
         @Override
         public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
+            if (started != null) {
+                started.countDown();
+                try {
+                    release.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("screening was interrupted", interrupted);
+                }
+            }
             if (failure != null) {
                 throw failure;
             }
