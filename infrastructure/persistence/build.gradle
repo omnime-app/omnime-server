@@ -33,3 +33,19 @@ dependencies {
     testImplementation project(':support:test')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
 }
+
+// **이 모듈의 테스트가 전체 테스트 시간의 3분의 2를 쓴다.** 클래스마다 Postgres 컨테이너를 새로
+// 띄우기 때문이고, 그 시간은 대부분 CPU가 아니라 기다림이다. 나눠 돌리면 그 기다림이 겹친다.
+//
+// **클래스별 컨테이너라서 나눠 돌려도 안전하다.** 공유 DB를 쓰는 app:api 테스트와 다른 점이 이것이다 —
+// 거기서 같은 짓을 하면 서로가 커밋한 행을 본다.
+//
+// 컨테이너를 하나로 합치면 더 빠르지만 그렇게 하지 않는다. 격리가 실제로 값을 하고 있다:
+// `@Transactional(NOT_SUPPORTED)`로 도는 테스트와, 사용자를 가리지 않고 "전부"를 훑는 스윕 질의가
+// 다른 클래스가 남긴 행에 걸린다.
+//
+// 코어의 절반만 쓰는 이유는 포크마다 JVM 하나와 컨테이너 하나가 함께 뜨기 때문이다. 전부를 쓰면
+// 개발자의 기계에서 다른 일을 할 수 없고, 러너에서는 컨테이너들이 서로 디스크를 기다린다.
+tasks.named('test') {
+    maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors().intdiv(2))
+}
