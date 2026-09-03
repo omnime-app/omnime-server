@@ -4,6 +4,14 @@
 # 아직 없다. 그럼에도 지금 적어 두는 이유는 배포 절차가 사람의 기억에 남아 있으면 그 사람만 배포할
 # 수 있고, 그 사람도 두 달 뒤에는 기억하지 못하기 때문이다.
 #
+# **브랜치가 환경을 정한다.**
+#
+#     develop  →  dev   (아직 서버가 없다)
+#     main     →  prod
+#
+# 지금은 dev 환경을 두지 않기로 해서 실제로 갈 곳이 prod 하나뿐이다. 그래서 환경을 인자로 받되
+# 기본값을 prod로 둔다 — dev VM이 생기는 날 `push` 트리거를 붙이고 위 대응을 그대로 쓰면 된다.
+#
 # **손으로만 시작한다.** 머지될 때마다 자동으로 나가게 하지 않는 이유는, 지금 배포가 잘못됐는지
 # 확인할 방법이 "열어 보는 것"뿐이기 때문이다. 인스턴스가 둘이 되고 롤링이 가능해지면 그때 다시 본다.
 name: Deploy
@@ -15,9 +23,18 @@ on:
         description: "배포할 이미지 태그. sha-<커밋 12자> 형태의 불변 태그를 쓴다"
         required: true
         type: string
+      environment:
+        description: "어디로 보낼지. dev는 아직 서버가 없다"
+        required: true
+        default: prod
+        type: choice
+        options:
+          - prod
+          - dev
 
+# 같은 환경에 두 배포가 겹치면 어느 것이 이겼는지 알 수 없다. 환경이 다르면 겹쳐도 된다.
 concurrency:
-  group: deploy-prod
+  group: deploy-${{ inputs.environment }}
   cancel-in-progress: false
 
 permissions:
@@ -35,6 +52,8 @@ jobs:
     env:
       ZONE: ${{ vars.GCP_ZONE }}
       PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      # 인스턴스 이름이 `omnime-<환경>-<역할>`이다. terraform이 그렇게 짓는다.
+      ENVIRONMENT: ${{ inputs.environment }}
 
     steps:
       - uses: actions/checkout@v4
@@ -53,7 +72,7 @@ jobs:
         run: |
           set -euo pipefail
           for role in app db redis nginx; do
-            ip="$(gcloud compute instances describe "omnime-prod-$role" \
+            ip="$(gcloud compute instances describe "omnime-$ENVIRONMENT-$role" \
               --zone "$ZONE" --project "$PROJECT" \
               --format='get(networkInterfaces[0].networkIP)')"
             echo "$(echo "$role" | tr '[:lower:]' '[:upper:]')_HOST=$ip" >> "$GITHUB_ENV"
@@ -75,9 +94,9 @@ jobs:
         run: |
           set -euo pipefail
           for role in db redis app nginx; do
-            gcloud compute ssh "omnime-prod-$role" --zone "$ZONE" --project "$PROJECT" \
+            gcloud compute ssh "omnime-$ENVIRONMENT-$role" --zone "$ZONE" --project "$PROJECT" \
               --tunnel-through-iap --command "sudo mkdir -p /srv/deploy && sudo chown -R \$USER /srv/deploy"
-            gcloud compute scp --recurse "deploy/$role" "omnime-prod-$role:/srv/deploy/" \
+            gcloud compute scp --recurse "deploy/$role" "omnime-$ENVIRONMENT-$role:/srv/deploy/" \
               --zone "$ZONE" --project "$PROJECT" --tunnel-through-iap
           done
 
@@ -87,14 +106,14 @@ jobs:
         run: |
           set -euo pipefail
           for role in db redis; do
-            gcloud compute ssh "omnime-prod-$role" --zone "$ZONE" --project "$PROJECT" \
+            gcloud compute ssh "omnime-$ENVIRONMENT-$role" --zone "$ZONE" --project "$PROJECT" \
               --tunnel-through-iap --command "cd /srv/deploy/$role && sudo docker compose up -d --wait"
           done
 
       - name: Start the application
         run: |
           set -euo pipefail
-          gcloud compute ssh omnime-prod-app --zone "$ZONE" --project "$PROJECT" \
+          gcloud compute ssh omnime-$ENVIRONMENT-app --zone "$ZONE" --project "$PROJECT" \
             --tunnel-through-iap --command "cd /srv/deploy/app && sudo docker compose pull && sudo docker compose up -d"
 
       # **뜬 것과 요청을 받을 수 있는 것은 다르다.** 이 앱은 기동하며 임베딩 모델을 읽고 마이그레이션을
@@ -103,7 +122,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 60); do
-            if gcloud compute ssh omnime-prod-app --zone "$ZONE" --project "$PROJECT" \
+            if gcloud compute ssh omnime-$ENVIRONMENT-app --zone "$ZONE" --project "$PROJECT" \
               --tunnel-through-iap --command "curl -fsS http://localhost:8080/actuator/health/readiness" >/dev/null 2>&1; then
               echo "ready after ${attempt} attempts"
               exit 0
@@ -116,13 +135,13 @@ jobs:
       - name: Start the edge
         run: |
           set -euo pipefail
-          gcloud compute ssh omnime-prod-nginx --zone "$ZONE" --project "$PROJECT" \
+          gcloud compute ssh omnime-$ENVIRONMENT-nginx --zone "$ZONE" --project "$PROJECT" \
             --tunnel-through-iap --command "cd /srv/deploy/nginx && sudo docker compose up -d"
 
       - name: Summarize
         run: |
           {
-            echo "### 배포됨"
+            echo "### ${ENVIRONMENT}에 배포됨"
             echo
             echo '```'
             echo "${{ vars.DOCKERHUB_REPOSITORY }}:${{ inputs.image_tag }}"

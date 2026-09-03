@@ -14,6 +14,16 @@ redis VM    deploy/redis    redis:7-alpine
 그 일을 `.github/workflows/deploy.yml`이 한다 — **손으로 시작하고**(`workflow_dispatch`) 이미지
 태그를 인자로 받는다.
 
+**브랜치가 환경을 정한다.**
+
+```
+develop  →  dev   (아직 서버가 없다)
+main     →  prod
+```
+
+지금은 dev 환경을 두지 않기로 해서 실제로 갈 곳이 prod 하나뿐이다. dev VM이 생기는 날 `push`
+트리거를 붙이고 위 대응을 그대로 쓴다.
+
 **아직 돌지 않는다.** GCP 프로젝트와 Workload Identity Federation이 있어야 인증이 된다. 필요한
 저장소 변수는 `GCP_PROJECT_ID`, `GCP_ZONE`, `GCP_WORKLOAD_IDENTITY_PROVIDER`,
 `GCP_DEPLOY_SERVICE_ACCOUNT`이고, **키 파일은 하나도 없다** — GitHub이 발급한 OIDC 토큰을 GCP가
