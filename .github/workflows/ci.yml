@@ -71,6 +71,11 @@ jobs:
       - name: Check migrations
         run: scripts/check-migrations.sh
 
+      # 이미지가 깨진 것은 배포하려는 순간에나 드러난다. 부트 jar은 위의 build가 이미 만들어 두었으므로
+      # 여기서 굽는 값이 싸다 — 층을 뽑아 복사하는 것이 전부다.
+      - name: Build container image
+        run: docker build -t omnime-api:ci .
+
       # 실패했을 때 무엇이 왜 깨졌는지는 리포트에 있다. 로그만 남기면 스택 하나 보려고 다시 돌리게 된다.
       - name: Upload test reports
         if: failure()

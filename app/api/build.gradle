@@ -49,6 +49,12 @@ dependencies {
     testImplementation testFixtures(project(':domain:user'))
 }
 
+// 배포에 쓰는 것은 bootJar 하나다. plain jar을 함께 만들면 build/libs에 jar이 둘이 되어, 이미지가
+// COPY할 때 어느 것인지 가려야 한다. 이 모듈을 라이브러리로 쓰는 곳도 없다.
+tasks.named('jar') {
+    enabled = false
+}
+
 // `gradle :app:api:bootRun`의 작업 디렉터리를 저장소 루트로 맞춘다. Gradle 기본값은 이 서브프로젝트
 // (`app/api`)라, `.env`에 적은 `secret/AuthKey_*.p8` 같은 상대 경로가 저장소 루트가 아니라 여기를
 // 기준으로 풀려 "파일이 없다"가 아니라 "키를 읽을 수 없다"로 나타난다. `.env`도 `docker compose`도
