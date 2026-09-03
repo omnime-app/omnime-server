@@ -1,9 +1,10 @@
 # 로깅 파이프라인 설정. 실제 appender 구성은 logback-spring.xml에 있고, 여기 값이 그리로 들어간다.
 logging:
   file:
-    # 로그 파일을 둘 자리. 기본값은 실행 디렉터리(bootRun이면 저장소 루트)의 logs/이고 gitignore에
-    # 들어 있다. 배포 인스턴스는 LOG_DIR로 /var/log/omnime 같은 자리를 준다 — 저장소 밖이어야
-    # 재배포로 코드를 갈아 끼울 때 지난 로그가 함께 날아가지 않는다.
+    # 로그 파일을 둘 자리. **local과 프로필 없는 실행은 파일을 아예 남기지 않으므로 이 값을 쓰지
+    # 않는다** — 어디에 남길지는 logback-spring.xml이 프로필로 정한다. 배포 인스턴스는 LOG_DIR로
+    # /var/log/omnime 같은 자리를 준다. 저장소 밖이어야 재배포로 코드를 갈아 끼울 때 지난 로그가
+    # 함께 날아가지 않는다.
     path: ${LOG_DIR:logs}
 
 access-log:
