@@ -11,6 +11,8 @@ set -euo pipefail
 
 readonly COMPOSE_DIR=/srv/deploy/db
 readonly BUCKET="${BACKUP_BUCKET:?set BACKUP_BUCKET}"
+# **파일 수의 상한.** 주차를 이 개수로 나눈 나머지가 슬롯이 되어, 그만큼만 돌려 쓴다.
+readonly SLOTS="${BACKUP_SLOTS:-12}"
 # rclone은 설정 파일 없이 환경변수만으로 돈다. 자격은 systemd EnvironmentFile로 들어온다.
 readonly RCLONE_IMAGE=rclone/rclone:1
 
@@ -23,9 +25,25 @@ dump() {
     pg_dump --username omnime --dbname omnime --format=custom --compress=9
 }
 
+# **지우지 않고 덮어쓴다.**
+#
+# 이 기계의 토큰은 쓰기 전용이라 옛 파일을 지울 수 없다. 지울 수 있는 토큰을 주면 그 기계가 뚫렸을
+# 때 과거의 백업까지 함께 잃으므로, 좁힌 쪽을 유지하고 이름을 돌려 쓴다. 슬롯이 12개면 파일은
+# 영원히 12개이고 가장 오래된 것이 12주 전이다.
+#
+# 이름에 날짜가 없는 대신 R2가 보여 주는 수정 시각으로 가린다 — 되돌릴 때 고르는 기준은 어차피
+# "사고 전 것"이고, 그건 시각으로 판단한다.
+slot_name() {
+  local week slot
+  # ISO 주차. 10#은 08·09를 8진수로 읽지 않게 한다.
+  week="$(date -u +%V)"
+  slot=$((10#$week % SLOTS))
+  printf 'omnime-w%02d.dump' "$slot"
+}
+
 main() {
   local stamp tmp
-  stamp="$(date -u +%Y/%m/%d/omnime-%Y%m%dT%H%M%SZ.dump)"
+  stamp="$(slot_name)"
 
   # 파일로 떨어뜨렸다가 올린다. 스트림으로 바로 넘기면 pg_dump가 중간에 실패해도 잘린 파일이 성공한
   # 것처럼 올라간다 — **백업에서 가장 나쁜 실패는 조용히 망가진 백업이다.**
@@ -47,7 +65,7 @@ main() {
     -v "$tmp:/dump:ro" \
     "$RCLONE_IMAGE" copyto /dump "r2:${BUCKET}/${stamp}"
 
-  log "uploaded ${BUCKET}/${stamp} ($(du -h "$tmp" | cut -f1))"
+  log "uploaded ${BUCKET}/${stamp} ($(du -h "$tmp" | cut -f1), slot $((10#$(date -u +%V) % SLOTS)) of ${SLOTS})"
 }
 
 main "$@"

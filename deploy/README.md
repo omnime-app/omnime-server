@@ -91,20 +91,26 @@ gcloud secrets versions add omnime-backup-r2 --data-file=secret/backup.env
 앱이 쓰는 R2 자격(`STORAGE_*`)과 **다른 토큰이어야 한다.** 같은 것을 쓰면 백업 버킷과 사용자 사진
 버킷이 한 자격에 묶여, 나눠 둔 의미가 없어진다.
 
-### 얼마나 쌓이나
+### 파일은 12개를 넘지 않는다
 
-**지우는 사람이 없으면 무한히 쌓인다.** 덤프가 MB 단위라 당장은 무료 10GB에 한참 못 미치지만,
-매일 하나씩 늘어나는 것에는 끝이 없다. R2 버킷에 **수명 규칙을 걸어 오래된 것을 지운다** — 콘솔에서
-거는 것이고 terraform이 관리하지 않는다(R2는 이 저장소의 terraform 밖이다).
+**지우지 않고 덮어쓴다.** 이 기계의 토큰은 쓰기 전용이라 옛 파일을 지울 수 없고, 지울 수 있는
+토큰을 주면 그 기계가 뚫렸을 때 과거의 백업까지 함께 잃는다. 그래서 좁힌 쪽을 유지하고 **이름을
+돌려 쓴다.**
 
-기준은 "언제 깨졌는지 몰랐다가 며칠 뒤에 알아차린다"가 이 서버의 실제 실패 모양이라는 것이다.
-**주 1회로 뜨므로 30일이면 되돌릴 지점이 넷뿐이다** — 90일로 두면 열셋이 되고, 덤프가 MB 단위라
-그래도 무료 구간에 한참 못 미친다.
+```
+omnime-w00.dump … omnime-w11.dump      ISO 주차 % 12
+```
+
+파일은 영원히 12개이고 가장 오래된 것이 12주 전이다. **삭제 권한도 수명 규칙도 필요 없고, 늘어날
+방법 자체가 없다.** 개수를 바꾸려면 `BACKUP_SLOTS`를 준다.
+
+이름에 날짜가 없는 대신 R2가 보여 주는 **수정 시각**으로 가린다 — 되돌릴 때 고르는 기준은 어차피
+"사고 전 것"이고 그건 시각으로 판단한다.
 
 ### 복원
 
 ```bash
-rclone copyto r2:<bucket>/<경로>.dump ./omnime.dump
+rclone copyto r2:<bucket>/omnime-w<NN>.dump ./omnime.dump
 docker compose --project-directory /srv/deploy/db exec -T postgres \
   pg_restore --username omnime --dbname omnime --clean --if-exists < ./omnime.dump
 ```
