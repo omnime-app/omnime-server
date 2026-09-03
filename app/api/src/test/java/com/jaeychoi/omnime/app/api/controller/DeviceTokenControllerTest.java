@@ -8,9 +8,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -19,9 +16,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.jaeychoi.omnime.domain.notification.DeviceToken;
-import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
+import com.jaeychoi.omnime.domain.notification.InMemoryDeviceTokenRepository;
 import com.jaeychoi.omnime.domain.notification.PushEnvironment;
-import com.jaeychoi.omnime.domain.notification.PushProvider;
 import com.jaeychoi.omnime.domain.notification.RegisterDeviceToken;
 import com.jaeychoi.omnime.domain.notification.UnregisterDeviceToken;
 
@@ -35,7 +31,7 @@ class DeviceTokenControllerTest {
     private static final UUID USER_ID = UUID.randomUUID();
     private static final String TOKEN = "5cf1b0aa11";
 
-    private final FakeDeviceTokens deviceTokens = new FakeDeviceTokens();
+    private final InMemoryDeviceTokenRepository deviceTokens = new InMemoryDeviceTokenRepository();
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new DeviceTokenController(
                     new RegisterDeviceToken(deviceTokens, PushEnvironment.SANDBOX, Clock.fixed(NOW, ZoneOffset.UTC)),
@@ -114,43 +110,5 @@ class DeviceTokenControllerTest {
                                 """
                                         .formatted(TOKEN)))
                 .andExpect(status().isNoContent());
-    }
-
-    private static final class FakeDeviceTokens implements DeviceTokenRepository {
-
-        private final Map<String, DeviceToken> rows = new LinkedHashMap<>();
-
-        @Override
-        public DeviceToken register(DeviceToken deviceToken) {
-            rows.put(key(deviceToken.provider(), deviceToken.token()), deviceToken);
-            return deviceToken;
-        }
-
-        @Override
-        public List<DeviceToken> findAllByUserIdAndProvider(UUID userId, PushProvider provider) {
-            return rows.values().stream()
-                    .filter(row -> row.userId().equals(userId) && row.provider() == provider)
-                    .toList();
-        }
-
-        @Override
-        public void deleteByUserIdAndProviderAndToken(UUID userId, PushProvider provider, String token) {
-            rows.entrySet()
-                    .removeIf(entry -> entry.getKey().equals(key(provider, token))
-                            && entry.getValue().userId().equals(userId));
-        }
-
-        @Override
-        public void deleteByProviderAndToken(PushProvider provider, String token) {
-            rows.remove(key(provider, token));
-        }
-
-        List<DeviceToken> all() {
-            return List.copyOf(rows.values());
-        }
-
-        private static String key(PushProvider provider, String token) {
-            return provider + ":" + token;
-        }
     }
 }

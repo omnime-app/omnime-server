@@ -3,16 +3,13 @@ package com.jaeychoi.omnime.app.api.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
+import com.jaeychoi.omnime.domain.user.notification.InMemoryNotificationSettings;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettings;
-import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsRepository;
 
 /**
  * 설정 화면이 거짓말을 하지 않는지 여기서 정해진다. 사용자가 끈 갈래로 알림이 나가면 그 화면의
@@ -23,7 +20,7 @@ class SettingsPushRecipientPolicyTest {
     private static final Instant AGREED_AT = Instant.parse("2026-09-03T00:00:00Z");
 
     private final UUID userId = UUID.randomUUID();
-    private final InMemorySettings settings = new InMemorySettings();
+    private final InMemoryNotificationSettings settings = new InMemoryNotificationSettings();
     private final SettingsPushRecipientPolicy policy = new SettingsPushRecipientPolicy(settings);
 
     /** 설정 행은 최초 조회 때 생긴다. 아직 없다고 알림을 막으면 가입 직후가 통째로 조용해진다. */
@@ -81,21 +78,5 @@ class SettingsPushRecipientPolicyTest {
         settings.save(new NotificationSettings(userId, true, true, true, true, true, true, AGREED_AT));
 
         assertThat(policy.acceptsPush(userId, NotificationCategory.MARKETING)).isTrue();
-    }
-
-    private static final class InMemorySettings implements NotificationSettingsRepository {
-
-        private final Map<UUID, NotificationSettings> stored = new HashMap<>();
-
-        @Override
-        public Optional<NotificationSettings> findByUserId(UUID userId) {
-            return Optional.ofNullable(stored.get(userId));
-        }
-
-        @Override
-        public NotificationSettings save(NotificationSettings settings) {
-            stored.put(settings.userId(), settings);
-            return settings;
-        }
     }
 }

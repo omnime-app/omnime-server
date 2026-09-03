@@ -7,10 +7,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,12 +19,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
-import com.jaeychoi.omnime.domain.asset.AssetRepository;
 import com.jaeychoi.omnime.domain.asset.AssetStorage;
 import com.jaeychoi.omnime.domain.asset.AssetType;
 import com.jaeychoi.omnime.domain.asset.AssetVisibility;
 import com.jaeychoi.omnime.domain.asset.CompleteAssetUpload;
 import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
+import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
 import com.jaeychoi.omnime.domain.asset.PresignedRead;
 import com.jaeychoi.omnime.domain.asset.PresignedUpload;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
@@ -43,7 +39,7 @@ class AssetControllerTest {
     private static final UUID USER_ID = UUID.randomUUID();
     private static final UUID STRANGER_ID = UUID.randomUUID();
 
-    private final FakeAssets assets = new FakeAssets();
+    private final InMemoryAssetRepository assets = new InMemoryAssetRepository();
     private final StubStorage storage = new StubStorage();
 
     private final AssetController controller = new AssetController(
@@ -107,33 +103,6 @@ class AssetControllerTest {
         @Override
         public PresignedRead putIfAbsent(String objectKey, PresignedRead read) {
             return read;
-        }
-    }
-
-    private static final class FakeAssets implements AssetRepository {
-
-        private final Map<UUID, Asset> stored = new LinkedHashMap<>();
-
-        @Override
-        public Asset save(Asset asset) {
-            stored.put(asset.id(), asset);
-            return asset;
-        }
-
-        @Override
-        public Optional<Asset> findByIdAndUserId(UUID id, UUID userId) {
-            return Optional.ofNullable(stored.get(id))
-                    .filter(asset -> asset.ownerId().equals(userId));
-        }
-
-        @Override
-        public Optional<Asset> findByObjectKeyAndUserId(String objectKey, UUID userId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<Asset> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
-            throw new UnsupportedOperationException();
         }
     }
 

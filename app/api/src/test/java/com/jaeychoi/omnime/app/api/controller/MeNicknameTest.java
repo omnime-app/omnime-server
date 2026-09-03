@@ -8,8 +8,6 @@ import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -20,10 +18,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.jaeychoi.omnime.domain.user.account.ChangeNickname;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
-import com.jaeychoi.omnime.domain.user.account.Nickname;
-import com.jaeychoi.omnime.domain.user.account.NicknameAlreadyTakenException;
 import com.jaeychoi.omnime.domain.user.account.User;
-import com.jaeychoi.omnime.domain.user.account.UserRepository;
 import com.jaeychoi.omnime.domain.user.account.WithdrawUser;
 import com.jaeychoi.omnime.domain.user.auth.model.RefreshToken;
 import com.jaeychoi.omnime.domain.user.auth.model.RefreshTokenRecord;
@@ -31,6 +26,7 @@ import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
 import com.jaeychoi.omnime.domain.user.auth.model.VerifiedIdentity;
 import com.jaeychoi.omnime.domain.user.auth.port.RefreshTokenStore;
+import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
 
 /**
  * 닉네임 충돌이 클라이언트에게 어떤 응답으로 보이는지 고정한다. iOS는 {@link
@@ -123,63 +119,6 @@ class MeNicknameTest {
         User user = User.create(nickname, ZoneId.of("Asia/Seoul"));
         return users.register(
                 user, SocialIdentity.of(user.id(), new VerifiedIdentity(SocialProvider.KAKAO, subject, null, false)));
-    }
-
-    /** 컨트롤러가 읽는 것은 {@code sub} 하나뿐이다. 필터 체인 없이 그 값만 넣어 준다. */
-    private static final class InMemoryUsers implements UserRepository {
-
-        private final Map<UUID, User> saved = new HashMap<>();
-        private final Map<UUID, SocialIdentity> identities = new HashMap<>();
-
-        @Override
-        public Optional<User> findById(UUID userId) {
-            return Optional.ofNullable(saved.get(userId));
-        }
-
-        @Override
-        public Optional<User> findBySocial(SocialProvider provider, String subject) {
-            return identities.values().stream()
-                    .filter(identity -> identity.provider() == provider
-                            && identity.subject().equals(subject))
-                    .findFirst()
-                    .map(identity -> saved.get(identity.userId()));
-        }
-
-        @Override
-        public boolean existsOtherUserWithNickname(Nickname nickname, UUID userId) {
-            return saved.values().stream()
-                    .anyMatch(user ->
-                            !user.id().equals(userId) && user.nickname().key().equals(nickname.key()));
-        }
-
-        @Override
-        public Optional<SocialIdentity> findIdentityByUserId(UUID userId) {
-            return identities.values().stream()
-                    .filter(identity -> identity.userId().equals(userId))
-                    .findFirst();
-        }
-
-        @Override
-        public User register(User user, SocialIdentity identity) {
-            saved.put(user.id(), user);
-            identities.put(identity.id(), identity);
-            return user;
-        }
-
-        @Override
-        public User save(User user) {
-            if (existsOtherUserWithNickname(user.nickname(), user.id())) {
-                throw new NicknameAlreadyTakenException(user.nickname());
-            }
-            saved.put(user.id(), user);
-            return user;
-        }
-
-        @Override
-        public void softDeleteById(UUID userId, Instant deletedAt) {
-            saved.remove(userId);
-            identities.values().removeIf(identity -> identity.userId().equals(userId));
-        }
     }
 
     /** 이 테스트는 탈퇴를 부르지 않는다. 컨트롤러를 세우는 데만 필요한 자리다. */
