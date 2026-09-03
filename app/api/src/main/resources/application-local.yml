@@ -16,6 +16,8 @@ admin:
     secure: false
 
 push:
+  test-endpoint:
+    enabled: true
   apns:
     # 로컬에는 APNs 키를 두지 않는다. 켜 두면 자격 증명이 빈 채로 게이트웨이를 만들려 한다.
     enabled: false

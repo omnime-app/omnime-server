@@ -7,3 +7,6 @@ push:
     topic: ${APNS_TOPIC:com.jaeychoi.omnime}
     environment: ${APNS_ENVIRONMENT:SANDBOX}
     token-refresh-interval: ${APNS_TOKEN_REFRESH_INTERVAL:50m}
+  # 자기 기기로 시험 푸시를 한 통 보내는 진단용 입구. 운영에서는 열지 않는다.
+  test-endpoint:
+    enabled: ${PUSH_TEST_ENDPOINT_ENABLED:false}

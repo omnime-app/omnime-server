@@ -12,6 +12,8 @@ storage:
   public-bucket: omnime-dev-public
 
 push:
+  test-endpoint:
+    enabled: true
   apns:
     # 기본값과 같지만 못 박는다. 이 값이 어긋나면 APNs가 오류를 주지 않고 푸시만 도착하지 않는다 —
     # 토큰은 발급 환경에서만 유효하고, 다른 환경으로 보낸 것은 조용히 버려진다.
