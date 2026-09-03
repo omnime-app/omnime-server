@@ -9,7 +9,7 @@ import java.util.UUID;
  * 유일성의 축을 실제 저장소와 같게 흉내 낸다 — 키는 사용자가 아니라 {@code (provider, token)}이다.
  * 이 축이 어긋나면 "같은 기기 재등록"과 "기기 주인이 바뀌는" 두 규칙이 테스트에서 증명되지 않는다.
  */
-class InMemoryDeviceTokenRepository implements DeviceTokenRepository {
+public class InMemoryDeviceTokenRepository implements DeviceTokenRepository {
 
     private final Map<String, DeviceToken> rows = new LinkedHashMap<>();
 
@@ -50,7 +50,8 @@ class InMemoryDeviceTokenRepository implements DeviceTokenRepository {
         rows.remove(key(provider, token));
     }
 
-    List<DeviceToken> all() {
+    /** 등록된 기기 토큰 전부. 유일성의 축이 실제로 지켜졌는지를 보는 테스트가 쓴다. */
+    public List<DeviceToken> all() {
         return List.copyOf(rows.values());
     }
 

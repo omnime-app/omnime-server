@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.user.account.User;
 import com.jaeychoi.omnime.domain.user.account.UserNotFoundException;
-import com.jaeychoi.omnime.domain.user.auth.usecase.SocialSignInTest;
+import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
 import com.jaeychoi.omnime.domain.user.consent.ConsentType;
 import com.jaeychoi.omnime.domain.user.consent.InMemoryUserConsents;
 import com.jaeychoi.omnime.domain.user.consent.UserConsent;
@@ -22,7 +22,7 @@ class UpdateNotificationSettingsTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2026-08-29T00:00:00Z");
 
-    private final SocialSignInTest.InMemoryUsers users = new SocialSignInTest.InMemoryUsers();
+    private final InMemoryUsers users = new InMemoryUsers();
     private final InMemoryNotificationSettings settings = new InMemoryNotificationSettings();
     private final InMemoryUserConsents consents = new InMemoryUserConsents();
     private final Clock clock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);

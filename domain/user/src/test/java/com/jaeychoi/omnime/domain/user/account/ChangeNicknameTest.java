@@ -12,11 +12,11 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
 import com.jaeychoi.omnime.domain.user.auth.model.VerifiedIdentity;
-import com.jaeychoi.omnime.domain.user.auth.usecase.SocialSignInTest;
+import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
 
 class ChangeNicknameTest {
 
-    private final SocialSignInTest.InMemoryUsers users = new SocialSignInTest.InMemoryUsers();
+    private final InMemoryUsers users = new InMemoryUsers();
     private final ChangeNickname changeNickname = new ChangeNickname(users);
 
     @Test

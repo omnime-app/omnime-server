@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-final class InMemoryAssetRepository implements AssetRepository {
+public final class InMemoryAssetRepository implements AssetRepository {
 
     private final Map<UUID, Asset> stored = new ConcurrentHashMap<>();
 

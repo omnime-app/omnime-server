@@ -7,8 +7,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * {@link RecordConsentsTest}, {@link GetConsentsTest}, 그리고 알림 설정 쪽 테스트가 함께 쓰는 인메모리
- * 더블. append 전용이라 저장은 계속 쌓이고, 최신 조회는 타입별 마지막 저장분만 남긴다.
+ * 동의 이력을 쌓아 두는 인메모리 대역. append 전용이라 저장은 계속 쌓이고, 최신 조회는 타입별 마지막
+ * 저장분만 남긴다 — 실제 어댑터가 지켜야 할 계약이 그것이다.
  */
 public final class InMemoryUserConsents implements UserConsentRepository {
 

@@ -18,7 +18,7 @@ class RefreshAccessTokenTest {
 
     private static final UUID USER_ID = UUID.randomUUID();
 
-    private final SocialSignInTest.InMemoryRefreshTokens refreshTokens = new SocialSignInTest.InMemoryRefreshTokens();
+    private final InMemoryRefreshTokens refreshTokens = new InMemoryRefreshTokens();
     private final TokenIssuer tokenIssuer =
             userId -> new AccessToken("access-for-" + userId, Instant.parse("2026-01-01T00:30:00Z"));
     private final TokenPairIssuer tokenPairs = new TokenPairIssuer(tokenIssuer, refreshTokens);

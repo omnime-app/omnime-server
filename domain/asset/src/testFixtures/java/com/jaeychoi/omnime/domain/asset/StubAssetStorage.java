@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** presigned URL 발급 로직 자체는 {@code infrastructure:storage}가 검증한다. 여기서는 호출만 흉내낸다. */
-final class StubAssetStorage implements AssetStorage {
+public final class StubAssetStorage implements AssetStorage {
 
     static final Duration READ_TTL = Duration.ofHours(24);
 

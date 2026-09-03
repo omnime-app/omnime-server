@@ -5,8 +5,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** {@link GetAutomationSettingsTest}와 {@link UpdateAutomationSettingsTest}가 함께 쓰는 인메모리 더블. */
-final class InMemoryAutomationSettings implements AutomationSettingsRepository {
+/** 사용자당 한 벌만 남는 자동화 설정. 실제 어댑터처럼 저장이 이전 값을 덮어쓴다. */
+public final class InMemoryAutomationSettings implements AutomationSettingsRepository {
 
     private final Map<UUID, AutomationSettings> stored = new HashMap<>();
 
