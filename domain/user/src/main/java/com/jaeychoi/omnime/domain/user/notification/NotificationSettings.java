@@ -44,17 +44,29 @@ public record NotificationSettings(
     }
 
     /**
-     * 준 필드만 바꾼 새 설정을 만든다. 마케팅 수신은 켜는 순간의 시각을 기록하고 끄면 비운다. 이미 켜져
-     * 있는데 다시 켜면 처음 동의한 시각을 그대로 둔다 — 동의 시각은 갱신 대상이 아니다.
+     * 준 필드만 바꾼 새 설정을 만든다.
+     *
+     * <p><b>마스터를 껐다 켜면 갈래가 모두 켜진 상태로 돌아온다.</b> 마스터를 끄는 것은 "당분간 전부
+     * 그만"이고 다시 켜는 것은 "이제 받겠다"라, 그 사이에 무엇을 꺼 두었는지를 기억해 두면 사용자는
+     * 다시 켰는데도 오지 않는 알림을 만난다 — 몇 달 전에 자기가 무엇을 껐는지 기억하는 사람은 없다.
+     * 같은 요청이 갈래를 함께 지정했다면 그쪽이 우선이다.
+     *
+     * <p>광고성 푸시는 이 되돌림에서 빠진다. 꺼 두었던 것을 우리가 켜 주면 사용자가 명시적으로
+     * 거절한 광고가 다시 나가는 것이고, 그것은 다른 갈래를 되살리는 것과 무게가 다르다.
+     *
+     * <p>마케팅 수신 동의는 켜는 순간의 시각을 기록하고 끄면 비운다. 이미 켜져 있는데 다시 켜면 처음
+     * 동의한 시각을 그대로 둔다 — 동의 시각은 갱신 대상이 아니다.
      */
     public NotificationSettings applying(NotificationSettingsUpdate update, Instant now) {
+        boolean newPushEnabled = applied(update.pushEnabled(), pushEnabled);
+        boolean reopened = newPushEnabled && !pushEnabled;
         return new NotificationSettings(
                 userId,
-                applied(update.pushEnabled(), pushEnabled),
-                applied(update.connectedSourceEnabled(), connectedSourceEnabled),
-                applied(update.requestedAnalysisEnabled(), requestedAnalysisEnabled),
-                applied(update.eventReminderEnabled(), eventReminderEnabled),
-                applied(update.heldRequestEnabled(), heldRequestEnabled),
+                newPushEnabled,
+                applied(update.connectedSourceEnabled(), reopened || connectedSourceEnabled),
+                applied(update.requestedAnalysisEnabled(), reopened || requestedAnalysisEnabled),
+                applied(update.eventReminderEnabled(), reopened || eventReminderEnabled),
+                applied(update.heldRequestEnabled(), reopened || heldRequestEnabled),
                 applied(update.marketingPushEnabled(), marketingPushEnabled),
                 marketingAgreedAtAfter(update.marketingEnabled(), now));
     }

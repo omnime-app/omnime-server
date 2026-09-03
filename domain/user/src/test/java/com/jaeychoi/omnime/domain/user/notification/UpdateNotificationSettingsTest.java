@@ -59,21 +59,55 @@ class UpdateNotificationSettingsTest {
     }
 
     /**
-     * 마스터를 껐다 켜면 갈래 선택이 그대로 돌아와야 한다. 켤 때 전부 켜지면, 잠깐 조용히 있으려고
-     * 끈 사용자가 예전에 꺼 둔 알림까지 다시 받게 된다.
+     * 마스터를 끄는 것은 "당분간 전부 그만"이고 다시 켜는 것은 "이제 받겠다"다. 그 사이에 무엇을 꺼
+     * 두었는지를 기억해 두면 사용자는 다시 켰는데도 오지 않는 알림을 만난다 — 몇 달 전에 자기가
+     * 무엇을 껐는지 기억하는 사람은 없다.
      */
     @Test
-    void remembersCategoryChoicesWhileTheMasterSwitchIsOff() {
+    void turnsEveryCategoryBackOnWhenPushIsReopened() {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
-        settings.save(new NotificationSettings(user.id(), true, false, true, true, true, true, null));
+        settings.save(new NotificationSettings(user.id(), true, false, false, true, true, true, null));
 
         updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(false));
         NotificationSettings back =
                 updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(true));
 
         assertThat(back.pushEnabled()).isTrue();
-        assertThat(back.connectedSourceEnabled()).isFalse();
+        assertThat(back.connectedSourceEnabled()).isTrue();
+        assertThat(back.requestedAnalysisEnabled()).isTrue();
+        assertThat(back.eventReminderEnabled()).isTrue();
+        assertThat(back.heldRequestEnabled()).isTrue();
+    }
+
+    /**
+     * 꺼 두었던 광고성 푸시까지 우리가 켜 주면, 사용자가 명시적으로 거절한 광고가 다시 나간다.
+     * 다른 갈래를 되살리는 것과 무게가 다르다.
+     */
+    @Test
+    void leavesMarketingPushOffWhenPushIsReopened() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.save(user);
+        settings.save(new NotificationSettings(user.id(), true, true, true, true, true, false, FIXED_NOW));
+
+        updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(false));
+        NotificationSettings back =
+                updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(true));
+
+        assertThat(back.marketingPushEnabled()).isFalse();
+    }
+
+    /** 마스터가 이미 켜져 있으면 되돌림은 일어나지 않는다. 갈래 하나를 끄는 요청이 나머지를 켜면 안 된다. */
+    @Test
+    void doesNotResetCategoriesWhilePushWasAlreadyOn() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.save(user);
+        settings.save(new NotificationSettings(user.id(), true, false, true, true, true, true, null));
+
+        NotificationSettings updated = updateNotificationSettings.update(
+                user.id(), new NotificationSettingsUpdate(true, null, null, null, null, null, null));
+
+        assertThat(updated.connectedSourceEnabled()).isFalse();
     }
 
     /**
