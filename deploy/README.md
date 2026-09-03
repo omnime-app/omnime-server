@@ -11,6 +11,17 @@ redis VM    deploy/redis    redis:7-alpine
 ```
 
 배포는 이 디렉터리를 VM의 `/srv/deploy`로 올리고 `docker compose up -d`를 부르는 것이 전부다.
+그 일을 `.github/workflows/deploy.yml`이 한다 — **손으로 시작하고**(`workflow_dispatch`) 이미지
+태그를 인자로 받는다.
+
+**아직 돌지 않는다.** GCP 프로젝트와 Workload Identity Federation이 있어야 인증이 된다. 필요한
+저장소 변수는 `GCP_PROJECT_ID`, `GCP_ZONE`, `GCP_WORKLOAD_IDENTITY_PROVIDER`,
+`GCP_DEPLOY_SERVICE_ACCOUNT`이고, **키 파일은 하나도 없다** — GitHub이 발급한 OIDC 토큰을 GCP가
+검증해 짧은 수명의 자격을 내준다. 서비스 계정 키를 시크릿에 넣으면 유출됐을 때 회전 말고는 답이
+없고, 회전은 아무도 하지 않는다.
+
+순서가 있다: **db·redis → app → (readiness 대기) → nginx.** 앱은 뜨면서 마이그레이션을 돌리므로
+DB가 먼저 서 있어야 하고, nginx는 앱이 준비된 뒤에 트래픽을 받아야 한다.
 
 ## 값이 오는 길
 

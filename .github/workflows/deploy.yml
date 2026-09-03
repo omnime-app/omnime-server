@@ -1,0 +1,130 @@
+# 올라간 이미지를 운영 VM에 배포한다.
+#
+# **아직 돌지 않는다.** GCP 프로젝트와 Workload Identity Federation이 있어야 인증이 되고, 그 둘이
+# 아직 없다. 그럼에도 지금 적어 두는 이유는 배포 절차가 사람의 기억에 남아 있으면 그 사람만 배포할
+# 수 있고, 그 사람도 두 달 뒤에는 기억하지 못하기 때문이다.
+#
+# **손으로만 시작한다.** 머지될 때마다 자동으로 나가게 하지 않는 이유는, 지금 배포가 잘못됐는지
+# 확인할 방법이 "열어 보는 것"뿐이기 때문이다. 인스턴스가 둘이 되고 롤링이 가능해지면 그때 다시 본다.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "배포할 이미지 태그. sha-<커밋 12자> 형태의 불변 태그를 쓴다"
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  # **키를 두지 않기 위한 줄이다.** GitHub이 발급한 OIDC 토큰을 GCP가 검증해 짧은 수명의 자격을
+  # 내준다. 서비스 계정 키 파일을 시크릿에 넣으면 그 파일이 유출되는 순간 회전 말고는 답이 없고,
+  # 회전은 아무도 하지 않는다.
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      ZONE: ${{ vars.GCP_ZONE }}
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      # **주소를 저장소 변수로 두지 않는다.** terraform이 만든 값이라 손으로 적으면 언젠가 어긋나고,
+      # 어긋난 주소로 배포하면 앱은 뜨는데 DB에 못 붙는다.
+      - name: Resolve internal addresses
+        run: |
+          set -euo pipefail
+          for role in app db redis nginx; do
+            ip="$(gcloud compute instances describe "omnime-prod-$role" \
+              --zone "$ZONE" --project "$PROJECT" \
+              --format='get(networkInterfaces[0].networkIP)')"
+            echo "$(echo "$role" | tr '[:lower:]' '[:upper:]')_HOST=$ip" >> "$GITHUB_ENV"
+          done
+
+      # compose가 프로젝트 디렉터리의 .env를 읽는다. 비밀값은 여기 없다 — 그것은 VM이 기동할 때
+      # Secret Manager에서 직접 받는다.
+      - name: Write deployment environment
+        run: |
+          set -euo pipefail
+          echo "OMNIME_IMAGE=${{ vars.DOCKERHUB_REPOSITORY }}:${{ inputs.image_tag }}" > deploy/app/.env
+          echo "DB_HOST=${DB_HOST}" >> deploy/app/.env
+          echo "REDIS_HOST=${REDIS_HOST}" >> deploy/app/.env
+          echo "APP_HOST=${APP_HOST}" > deploy/nginx/.env
+
+      # IAP 터널로 들어간다. 이 VM들에는 외부 주소가 없고 22번도 인터넷에 열려 있지 않다 —
+      # 누가 터널을 여는지는 방화벽이 아니라 IAM이 정한다.
+      - name: Copy deployment files
+        run: |
+          set -euo pipefail
+          for role in db redis app nginx; do
+            gcloud compute ssh "omnime-prod-$role" --zone "$ZONE" --project "$PROJECT" \
+              --tunnel-through-iap --command "sudo mkdir -p /srv/deploy && sudo chown -R \$USER /srv/deploy"
+            gcloud compute scp --recurse "deploy/$role" "omnime-prod-$role:/srv/deploy/" \
+              --zone "$ZONE" --project "$PROJECT" --tunnel-through-iap
+          done
+
+      # **순서가 있다.** 앱은 뜨면서 마이그레이션을 돌리므로 DB가 먼저 서 있어야 하고, nginx는
+      # 앱이 준비된 뒤에 트래픽을 받아야 한다.
+      - name: Start data services
+        run: |
+          set -euo pipefail
+          for role in db redis; do
+            gcloud compute ssh "omnime-prod-$role" --zone "$ZONE" --project "$PROJECT" \
+              --tunnel-through-iap --command "cd /srv/deploy/$role && sudo docker compose up -d --wait"
+          done
+
+      - name: Start the application
+        run: |
+          set -euo pipefail
+          gcloud compute ssh omnime-prod-app --zone "$ZONE" --project "$PROJECT" \
+            --tunnel-through-iap --command "cd /srv/deploy/app && sudo docker compose pull && sudo docker compose up -d"
+
+      # **뜬 것과 요청을 받을 수 있는 것은 다르다.** 이 앱은 기동하며 임베딩 모델을 읽고 마이그레이션을
+      # 돌리므로, 포트가 열린 뒤에도 한참 준비 중이다. readiness가 올라오기를 기다린다.
+      - name: Wait for readiness
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            if gcloud compute ssh omnime-prod-app --zone "$ZONE" --project "$PROJECT" \
+              --tunnel-through-iap --command "curl -fsS http://localhost:8080/actuator/health/readiness" >/dev/null 2>&1; then
+              echo "ready after ${attempt} attempts"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "the application did not become ready" >&2
+          exit 1
+
+      - name: Start the edge
+        run: |
+          set -euo pipefail
+          gcloud compute ssh omnime-prod-nginx --zone "$ZONE" --project "$PROJECT" \
+            --tunnel-through-iap --command "cd /srv/deploy/nginx && sudo docker compose up -d"
+
+      - name: Summarize
+        run: |
+          {
+            echo "### 배포됨"
+            echo
+            echo '```'
+            echo "${{ vars.DOCKERHUB_REPOSITORY }}:${{ inputs.image_tag }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
