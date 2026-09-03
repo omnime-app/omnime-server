@@ -28,6 +28,7 @@ application-secret.yml
 *.p8
 *.p12
 *.jks
+secret/
 
 # ---- IntelliJ IDEA ----
 .idea/
