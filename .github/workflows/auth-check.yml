@@ -1,0 +1,24 @@
+# WIF 인증만 확인한다. 배포하지 않는다. 확인이 끝나면 이 파일과 브랜치는 지운다.
+name: Auth Check
+on:
+  pull_request:
+    paths: ['.github/workflows/auth-check.yml']
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - run: |
+          set -euo pipefail
+          echo "인증된 계정:"
+          gcloud auth list --format='value(account)'
+          echo "인스턴스 조회:"
+          gcloud compute instances describe omnime-prod-nginx --zone "${{ vars.GCP_ZONE }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" --format='value(name,status)'
