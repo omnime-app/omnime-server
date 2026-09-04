@@ -1,30 +1,13 @@
 # 탈퇴한 사용자에게 푸시가 나가는지를 실제 HTTP · 실제 Postgres · 실제 Redis로 확인하는 E2E 프로파일.
-# 전용 데이터베이스와 Redis 인덱스(7)를 쓴다 — 개발용 omnime/db0도, 다른 E2E 프로파일도 건드리지 않는다.
+#
+# **저장소는 E2EContainers가 띄운다.** 접속 주소와 flyway 설정은 @DynamicPropertySource로 들어오므로
+# 여기에 적지 않는다 — 손으로 만든 데이터베이스를 가리키면 CI에는 그것이 없고, 개발 기계에서는
+# 다른 작업이 쓰는 공유 컨테이너를 함께 건드리게 된다.
 #
 # **test 프로파일 위에 겹쳐서 켠다**(@ActiveProfiles({"test", "e2ewithdraw"})). logback-spring.xml이
 # 파일 appender를 dev|prod|test에서만 붙이고 logback 컨텍스트는 JVM에 하나뿐이라, 이 프로파일만
-# 켜서 컨텍스트를 띄우면 그 뒤에 도는 LogbackFileAppenderTest가 appender를 잃는다. 저장소 연결과
-# flyway는 아래 값이 test의 것을 덮는다 — 나중에 켜진 프로파일이 이긴다.
-#
-# 돌리기 전에 데이터베이스를 만든다. 스키마는 Flyway가 짓는다.
-#   docker exec omnime-server-postgres-1 psql -U omnime -d omnime \
-#     -c 'CREATE DATABASE omnime_fix_p7 OWNER omnime;'
-# 끝나면 지운다.
-#   docker exec omnime-server-postgres-1 psql -U omnime -d omnime -c 'DROP DATABASE omnime_fix_p7;'
+# 켜서 컨텍스트를 띄우면 그 뒤에 도는 LogbackFileAppenderTest가 appender를 잃는다.
 spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/omnime_fix_p7
-    username: omnime
-    password: omnime
-  flyway:
-    # test 프로파일은 저장소에 붙지 않으므로 꺼 두지만, 이 시험은 실제 스키마가 필요하다.
-    enabled: true
-  data:
-    redis:
-      database: 7
-  jpa:
-    hibernate:
-      ddl-auto: none
   # 기록용 PushGateway가 PushConfiguration이 올리는 것을 대신한다.
   main:
     allow-bean-definition-overriding: true

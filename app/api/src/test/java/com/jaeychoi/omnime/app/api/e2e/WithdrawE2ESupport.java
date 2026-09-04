@@ -16,12 +16,17 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 
 /**
  * 탈퇴 슬라이스를 실제 HTTP · 실제 Postgres · 실제 Redis로 두드리는 E2E의 공통 바탕.
  * {@code PushE2ESupport}에서 필요한 것만 가져왔다.
+ *
+ * <p><b>Postgres와 Redis는 이 시험이 직접 띄운다.</b> 개발 기계의 공유 컨테이너에 붙으면 다른
+ * 작업과 같은 자리를 쓰게 되고, CI에는 그 자원이 아예 없다.
  *
  * <p>{@code test} 위에 겹쳐 켜는 이유는 로그 설정에 있다. {@code logback-spring.xml}은 파일
  * appender를 {@code dev|prod|test}에서만 붙이고 logback 컨텍스트는 JVM에 하나뿐이라, 이 프로파일만
@@ -34,6 +39,11 @@ import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 @ActiveProfiles({"test", "e2ewithdraw"})
 @Import(WithdrawE2EConfig.class)
 abstract class WithdrawE2ESupport {
+
+    @DynamicPropertySource
+    static void containers(DynamicPropertyRegistry registry) {
+        E2EContainers.describeTo(registry);
+    }
 
     @Autowired
     protected TestRestTemplate http;
