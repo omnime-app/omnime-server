@@ -36,11 +36,15 @@ locals {
     }
 
     # Spring + ONNX 임베딩 모델. JVM 512m에 모델 ~300m이 얹혀 ~1GB를 든다. 첫 모델 로드에서 순간적으로
-    # 튀는 것은 스왑이 받아낸다. 상태가 없으므로 데이터 디스크를 붙이지 않는다 — 로그는 파일이 아니라
-    # Cloud Logging으로 간다.
+    # 튀는 것은 스왑이 받아낸다.
+    #
+    # **로그 때문에 디스크를 붙인다.** 이 앱은 로그를 파일로 남긴다 — logback이 앱 로그 400MB,
+    # 에러 로그 200MB를 상한으로 굴리므로 600MB면 넉넉하고, 10GB는 pd-standard의 하한이다.
+    # **용량이 아니라 수명이 이유다** — 사양을 바꾸느라 VM을 갈아끼우면 부트 디스크가 사라지고,
+    # 갈아끼우게 만든 그 사건의 로그도 함께 사라진다.
     app = {
       machine_type = "e2-micro"
-      data_disk_gb = 0
+      data_disk_gb = 10
       address      = "none"
       protected    = false
       # 램이 1GB인데 상주 사용량이 그것을 넘는다. 첫 모델 로드의 스파이크만 받는 것이 아니라
@@ -52,7 +56,7 @@ locals {
     # Postgres. shared_buffers를 작게 잡아도 pgvector 인덱스를 만들 때 한 번씩 크게 든다.
     db = {
       machine_type = "e2-micro"
-      data_disk_gb = 20
+      data_disk_gb = 30
       address      = "none"
       protected    = true
       # Postgres는 스왑을 타면 질의 지연이 통째로 흔들린다. 여유는 두되 기대지 않는다.
