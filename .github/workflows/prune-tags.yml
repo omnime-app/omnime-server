@@ -1,0 +1,118 @@
+# Docker Hub에 쌓인 옛 이미지 태그를 걷어낸다.
+#
+# CI가 통합 브랜치에 머지될 때마다 `sha-<커밋 12자>`를 하나씩 만든다. 그것이 옳은 설계지만 —
+# 배포는 움직이지 않는 태그를 가리켜야 한다 — **아무도 지우지 않으면 1년에 수백 개가 쌓인다.**
+#
+# **나이만으로 지우지 않는다.** 한 달 넘게 배포가 없었다면 지금 운영에서 도는 이미지가 30일보다
+# 오래된 태그일 수 있고, 그것을 지우면 되돌릴 길이 사라진다. 그래서 나이와 무관하게 최근 N개는
+# 남긴다 — 이 워크플로는 운영에 무엇이 떠 있는지 알 방법이 없으므로, 모르는 것을 지우지 않는 쪽을 택한다.
+#
+# `main`과 `develop` 같은 움직이는 별명은 대상이 아니다. `sha-` 형식만 본다.
+name: Prune image tags
+
+on:
+  schedule:
+    # 일요일 18:00 UTC = 월요일 새벽 3시(한국).
+    - cron: "0 18 * * 0"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "지우지 않고 지울 것만 보여준다"
+        type: boolean
+        default: true
+      keep_days:
+        description: "이 일수보다 오래된 sha 태그가 대상"
+        type: string
+        default: "30"
+      keep_recent:
+        description: "나이와 무관하게 남길 최근 sha 태그 수 (되돌릴 길)"
+        type: string
+        default: "10"
+
+concurrency:
+  group: prune-tags
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        repository:
+          - ${{ vars.DOCKERHUB_REPOSITORY }}
+          - ${{ vars.DOCKERHUB_CONSOLE_REPOSITORY }}
+
+    steps:
+      - name: Prune
+        env:
+          # **PAT를 Bearer로 그대로 쓴다.** /v2/namespaces/... 아래 엔드포인트는 PAT를 받는다.
+          # 지우려면 그 토큰에 삭제 권한이 있어야 한다 — 없으면 403이 나고, 그때는 조용히 넘어가지 않고
+          # 실패한다. 지운 줄 알았는데 안 지워지는 것이 가장 나쁘다.
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          REPOSITORY: ${{ matrix.repository }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          KEEP_DAYS: ${{ inputs.keep_days || '30' }}
+          KEEP_RECENT: ${{ inputs.keep_recent || '10' }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${REPOSITORY}" ]; then
+            echo "저장소 변수가 비어 있다 — 건너뛴다" >&2
+            exit 0
+          fi
+          case "$REPOSITORY" in
+            */*) ;;
+            *) echo "저장소 이름에 계정이 없다: ${REPOSITORY}" >&2; exit 1 ;;
+          esac
+          NAMESPACE="${REPOSITORY%%/*}"
+          NAME="${REPOSITORY##*/}"
+          API="https://hub.docker.com/v2/namespaces/${NAMESPACE}/repositories/${NAME}/tags"
+
+          # 페이지를 끝까지 넘긴다. 100개에서 멈추면 가장 오래된 것들이 영영 남는다.
+          tags='[]'
+          url="${API}?page_size=100"
+          while [ -n "$url" ]; do
+            body="$(curl -fsS -H "Authorization: Bearer ${TOKEN}" "$url")"
+            tags="$(jq -c --argjson a "$tags" '$a + [.results[] | {name, last_updated}]' <<<"$body")"
+            url="$(jq -r '.next // ""' <<<"$body")"
+          done
+
+          cutoff="$(date -u -d "-${KEEP_DAYS} days" +%s)"
+
+          # sha- 태그만 대상이다. 최신순으로 세워 KEEP_RECENT개를 먼저 떼어 내고, 남은 것 중
+          # 기한을 넘긴 것만 지운다.
+          doomed="$(jq -r --argjson cutoff "$cutoff" --argjson keep "$KEEP_RECENT" '
+            map(select(.name | test("^sha-[0-9a-f]{7,}$")))
+            | sort_by(.last_updated) | reverse
+            | .[$keep:]
+            | map(select((.last_updated | fromdateiso8601) < $cutoff))
+            | .[].name' <<<"$tags")"
+
+          total="$(jq 'length' <<<"$tags")"
+          shas="$(jq '[.[] | select(.name | test("^sha-[0-9a-f]{7,}$"))] | length' <<<"$tags")"
+          count="$(printf '%s' "$doomed" | grep -c . || true)"
+
+          {
+            echo "### ${REPOSITORY}"
+            echo
+            echo "- 전체 태그 ${total}개 (sha 태그 ${shas}개)"
+            echo "- ${KEEP_DAYS}일 초과 · 최근 ${KEEP_RECENT}개 제외 → **${count}개** 대상"
+            [ "$DRY_RUN" = "true" ] && echo "- \`dry_run\`이라 지우지 않았다"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          [ "$count" -eq 0 ] && { echo "지울 것이 없다"; exit 0; }
+
+          printf '%s\n' "$doomed" | while read -r tag; do
+            [ -z "$tag" ] && continue
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "[dry-run] $tag"
+            else
+              curl -fsS -X DELETE -H "Authorization: Bearer ${TOKEN}" "${API}/${tag}"
+              echo "deleted $tag"
+            fi
+          done
