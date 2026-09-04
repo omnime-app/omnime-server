@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
@@ -72,6 +73,16 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
     public Optional<Schedule> findByIdAndUserId(UUID id, UUID userId) {
         return Optional.ofNullable(stored.get(id))
                 .filter(schedule -> schedule.userId().equals(userId));
+    }
+
+    /**
+     * 실제 어댑터는 이 일을 한 트랜잭션 안에서 하고 그 사이 남이 고쳤으면 진다. 인메모리에는 겨룰
+     * 상대가 없으므로 읽고 고쳐 저장하는 것까지만 흉내낸다 — 여기서 확인할 수 있는 것은 소유자
+     * 확인과 "없으면 빈 값"이고, 경합 자체는 실제 DB를 띄우는 E2E가 본다.
+     */
+    @Override
+    public Optional<Schedule> update(UUID id, UUID userId, UnaryOperator<Schedule> mutation) {
+        return findByIdAndUserId(id, userId).map(current -> save(mutation.apply(current)));
     }
 
     @Override

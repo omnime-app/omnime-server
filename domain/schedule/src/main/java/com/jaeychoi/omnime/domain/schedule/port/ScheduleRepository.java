@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
@@ -16,8 +17,23 @@ import com.jaeychoi.omnime.support.common.CursorPage;
 
 public interface ScheduleRepository {
 
-    /** 전체 저장(insert/update)과 알림 목록 전체 교체를 한 단위로 처리한다. */
+    /** 전체 저장(insert/update)과 알림 목록 반영을 한 단위로 처리한다. */
     Schedule save(Schedule schedule);
+
+    /**
+     * 이 사용자의 일정 하나를 읽어 {@code mutation}을 적용하고 저장한다. 그 일정이 없으면 빈 값이다.
+     *
+     * <p><b>읽기와 쓰기를 나누어 부를 수 없어서 있는 메서드다.</b> 나누면 두 요청이 같은 행을 읽고
+     * 각자 고친 뒤 각자 통째로 덮어써서, 둘 다 200을 받고도 한쪽의 수정이 사라진다(lost update).
+     * 트랜잭션을 넓히는 것으로는 풀리지 않는다 — READ COMMITTED에서 두 트랜잭션은 서로의 커밋 전
+     * 상태를 각자 읽고 각자 쓴다. 막는 것은 <b>쓰기가 "내가 읽은 그 행"에만 닿는다는 조건</b>이고,
+     * 그 조건은 읽기와 쓰기가 한 자리에 있어야 걸 수 있다.
+     *
+     * <p>그 사이에 다른 요청이 같은 행을 고쳤으면 이 호출은 <b>진다</b>. 구현은 그때
+     * {@link org.springframework.dao.OptimisticLockingFailureException}에 해당하는 실패를 올리고,
+     * 부르는 쪽은 다시 읽어 다시 시도한다.
+     */
+    Optional<Schedule> update(UUID id, UUID userId, UnaryOperator<Schedule> mutation);
 
     /** 소유자까지 함께 확인한다. 다른 사용자의 일정이면 빈 값이다. */
     Optional<Schedule> findByIdAndUserId(UUID id, UUID userId);
@@ -127,6 +143,12 @@ public interface ScheduleRepository {
      */
     List<ScheduleTargetView> findTargetCandidates(UUID userId, ScheduleTargetQuery query);
 
-    /** 소유권 확인은 호출자 책임이다. 존재를 이미 확인한 id만 넘긴다. */
+    /**
+     * 소유권 확인은 호출자 책임이다. 존재를 이미 확인한 id만 넘긴다.
+     *
+     * <p><b>이미 없는 행을 지우는 것은 실패가 아니다.</b> 확인과 삭제 사이에 다른 요청이 같은 일정을
+     * 지웠다면 부르는 쪽이 바라던 상태는 이미 이루어진 것이다. 끊기는 회선에서 같은 DELETE를 다시
+     * 보내는 것이 정상 사용이므로, 여기서 충돌을 만들면 앱은 "지워졌는데 실패했다"를 받는다.
+     */
     void deleteById(UUID id);
 }

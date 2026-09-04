@@ -41,6 +41,8 @@ import com.jaeychoi.omnime.support.common.CursorPage;
 @Testcontainers
 class ScheduleSearchQueryTest {
 
+    private int nextCategorySlot;
+
     @Container
     private static final MigratedPostgres POSTGRES = new MigratedPostgres();
 
@@ -340,18 +342,20 @@ class ScheduleSearchQueryTest {
         return id;
     }
 
+    /** {@code sort_order}는 사용자당 유일한 자리 번호다. 부를 때마다 다음 자리를 집는다. */
     private UUID insertCategory(String name) {
         UUID id = UUID.randomUUID();
         entityManager
                 .createNativeQuery(
                         """
                         INSERT INTO schedule_categories (id, user_id, name, color, sort_order)
-                        VALUES (:id, :userId, :name, :color, 0)
+                        VALUES (:id, :userId, :name, :color, :slot)
                         """)
                 .setParameter("id", id)
                 .setParameter("userId", userId)
                 .setParameter("name", name)
                 .setParameter("color", "#6366F2")
+                .setParameter("slot", nextCategorySlot++)
                 .executeUpdate();
         return id;
     }

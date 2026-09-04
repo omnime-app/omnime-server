@@ -28,6 +28,7 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.support.common.UuidV7;
 
 /**
  * 데이터베이스가 거절한 쓰기가 <b>어떤 모양으로 웹 계층에 닿는지</b>를 고정한다.
@@ -57,8 +58,6 @@ class ScheduleConstraintViolationBoundaryTest {
 
     /** Postgres가 붙이는 SQLSTATE. 핸들러가 읽는 값과 같아야 한다. */
     private static final String FOREIGN_KEY_VIOLATION = "23503";
-
-    private static final String UNIQUE_VIOLATION = "23505";
 
     @Autowired
     private ScheduleJpaRepository scheduleJpaRepository;
@@ -93,17 +92,25 @@ class ScheduleConstraintViolationBoundaryTest {
     }
 
     /** 같은 일정의 알림을 동시에 고친 두 요청 중 진 쪽이 받는 것. */
+    /**
+     * 같은 알림을 두 번 쓴다. <b>예전에는 여기서 유니크 위반(23505)이 났고</b> 그 코드가 409로
+     * 옮겨졌는데, 두 기기가 같은 알림을 동시에 켜는 것은 사용자 눈에 아무 충돌도 아니다 — 원하는
+     * 결과가 같다. 이제 {@code ON CONFLICT DO NOTHING}이라 둘 다 성공하고 행은 하나다.
+     *
+     * <p>23505를 409로 옮기는 매핑 자체는 {@code ApiExceptionHandlerTest}가 계속 본다. 여기서 볼 것은
+     * <b>이 경로가 더는 그 코드를 만들지 않는다</b>는 쪽이다.
+     */
     @Test
-    void writingTheSameReminderTwiceFailsWithTheUniqueSqlState() {
+    void writingTheSameReminderTwiceLeavesOneRowAndNoError() {
         UUID scheduleId =
                 schedules.save(Schedule.create(userId, withCategory(null))).id();
 
-        assertThatThrownBy(() -> {
-                    reminderJpaRepository.save(new ScheduleReminderEntity(scheduleId, 10));
-                    reminderJpaRepository.saveAndFlush(new ScheduleReminderEntity(scheduleId, 10));
-                })
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .satisfies(e -> assertThat(sqlStateOf(e)).isEqualTo(UNIQUE_VIOLATION));
+        reminderJpaRepository.insertIfAbsent(UuidV7.generate(), scheduleId, 10);
+        reminderJpaRepository.insertIfAbsent(UuidV7.generate(), scheduleId, 10);
+
+        assertThat(reminderJpaRepository.findByScheduleId(scheduleId))
+                .as("두 기기가 같은 알림을 켠 것뿐이다 — 결과가 같으면 충돌이 아니다")
+                .hasSize(1);
     }
 
     private static String sqlStateOf(Throwable e) {

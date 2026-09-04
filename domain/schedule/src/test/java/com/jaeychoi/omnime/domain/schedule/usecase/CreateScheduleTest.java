@@ -16,7 +16,8 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 class CreateScheduleTest {
 
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
-    private final CreateSchedule createSchedule = new CreateSchedule(schedules);
+    private final CreateSchedule createSchedule =
+            new CreateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll());
 
     @Test
     void createsAndPersistsAManualSchedule() {

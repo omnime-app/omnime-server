@@ -9,6 +9,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
@@ -19,6 +20,15 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 /**
  * {@code recurrence_rule}에는 {@link ScheduleRecurrence} 이름을 그대로 담는다. 회차로 펼치는 일은
  * 클라이언트가 하므로 계열은 언제나 한 행이다. V9 이전 행은 값이 없어 {@code NONE}으로 읽는다.
+ *
+ * <p>{@code version}이 있는 이유는 이 행이 <b>읽고 고쳐 쓰는</b> 대상이기 때문이다. 부분 수정은
+ * 바꾸지 않는 필드를 알아야 해서 한 문장으로 줄일 수 없고, 그러면 두 요청이 각자 읽은 옛 값으로 서로를
+ * 덮어쓴다. 버전이 붙으면 UPDATE가 "내가 읽은 그 버전"에만 닿아, 진 쪽은 조용히 사라지는 대신
+ * 낙관적 잠금 실패로 드러난다.
+ *
+ * <p><b>{@code long}(원시형)인 것에 뜻이 있다.</b> Spring Data는 버전이 박싱 타입이면 그 값이
+ * {@code null}인지로 신규 여부를 판단하는데, 이 엔티티의 id는 애플리케이션이 만들어 넣는 UUIDv7이라
+ * 그 판단이 어긋난다. 원시형이면 판단이 id 기준 그대로 남는다.
  */
 @Entity
 @Table(name = "schedules")
@@ -82,6 +92,10 @@ class ScheduleEntity {
 
     @Column(name = "recurrence_end_at")
     private OffsetDateTime recurrenceEndAt;
+
+    @Version
+    @Column(nullable = false)
+    private long version;
 
     protected ScheduleEntity() {}
 
@@ -150,6 +164,35 @@ class ScheduleEntity {
                 schedule.status().name(),
                 schedule.recurrence().name(),
                 schedule.recurrenceEndAt());
+    }
+
+    /**
+     * 관리 중인 이 엔티티에 도메인이 계산한 새 값을 얹는다. 분리된 엔티티를 새로 만들어 {@code merge}
+     * 하지 않는 이유는 그것이 버전 검사를 무력화하기 때문이다 — 밖에서 만든 인스턴스는 자기가 어느
+     * 버전을 읽고 고친 것인지 모른다.
+     *
+     * <p>{@code id}·{@code userId}·{@code version}은 얹지 않는다. 앞의 둘은 이 행의 정체성이고,
+     * 버전은 Hibernate가 올린다.
+     */
+    void apply(Schedule schedule) {
+        this.title = schedule.title();
+        this.description = schedule.description();
+        this.startAt = schedule.startAt();
+        this.endAt = schedule.endAt();
+        this.allDay = schedule.allDay();
+        this.timezone = schedule.timezone().getId();
+        this.location = schedule.location();
+        this.color = schedule.color();
+        this.categoryId = schedule.categoryId();
+        this.source = schedule.source().name();
+        this.interpretationId = schedule.interpretationId();
+        this.sourcePlatform = schedule.origin().platform();
+        this.sourceRoomId = schedule.origin().roomId();
+        this.sourceChannelName = schedule.origin().channelName();
+        this.sourceExternalMessageId = schedule.origin().externalMessageId();
+        this.status = schedule.status().name();
+        this.recurrenceRule = schedule.recurrence().name();
+        this.recurrenceEndAt = schedule.recurrenceEndAt();
     }
 
     Schedule toDomain(List<Integer> reminderMinutesBeforeList) {

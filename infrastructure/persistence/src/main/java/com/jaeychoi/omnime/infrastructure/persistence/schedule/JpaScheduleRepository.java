@@ -6,7 +6,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Pageable;
@@ -20,6 +22,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.support.common.CursorPage;
+import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -34,16 +37,67 @@ final class JpaScheduleRepository implements ScheduleRepository {
     @Override
     public Schedule save(Schedule schedule) {
         // 일정과 알림 목록은 함께 저장돼야 한다. 알림만 반영되고 일정이 실패한(또는 그 반대) 상태를
-        // 만들지 않는다. 삭제를 벌크 쿼리로 먼저 실행한 뒤 새 알림을 insert해 유니크 제약 충돌을 피한다.
+        // 만들지 않는다.
+        //
+        // **있는 행이면 읽어서 얹는다.** 밖에서 만든 인스턴스를 그대로 merge하면 그 인스턴스의 버전
+        // (언제나 0)이 실제 행의 버전과 부딪혀, 두 번째 저장부터 이유 없이 낙관적 잠금 실패가 난다.
         return transactionTemplate.execute(status -> {
-            ScheduleEntity saved = schedules.saveAndFlush(ScheduleEntity.from(schedule));
-            reminders.deleteByScheduleId(saved.id());
-            List<ScheduleReminderEntity> newReminders = schedule.reminderMinutesBeforeList().stream()
-                    .map(minutesBefore -> new ScheduleReminderEntity(saved.id(), minutesBefore))
-                    .toList();
-            reminders.saveAll(newReminders);
-            return saved.toDomain(schedule.reminderMinutesBeforeList());
+            ScheduleEntity target = schedules.findById(schedule.id()).orElse(null);
+            if (target == null) {
+                target = schedules.saveAndFlush(ScheduleEntity.from(schedule));
+            } else {
+                target.apply(schedule);
+                schedules.flush();
+            }
+            syncReminders(target.id(), schedule.reminderMinutesBeforeList());
+            return target.toDomain(schedule.reminderMinutesBeforeList());
         });
+    }
+
+    /**
+     * 읽기·적용·저장을 한 트랜잭션에서 한다. 여기서 읽은 엔티티는 <b>관리 중</b>이므로, 도메인이
+     * 계산한 값을 그 인스턴스에 얹으면 Hibernate가 만드는 UPDATE에 {@code WHERE version = ?}가 함께
+     * 붙는다. 그 사이 남이 같은 행을 고쳤으면 0행이 되고 낙관적 잠금 실패가 올라온다 — 조용히
+     * 덮어쓰는 대신 진 쪽이 그 사실을 안다.
+     *
+     * <p>{@code @Transactional}이 아니라 {@link TransactionTemplate}인 것은 이 클래스의 나머지와 같은
+     * 이유다. 이 어댑터는 스프링 프록시 뒤가 아니라 도메인 포트로 노출된다.
+     */
+    @Override
+    public Optional<Schedule> update(UUID id, UUID userId, UnaryOperator<Schedule> mutation) {
+        return Optional.ofNullable(transactionTemplate.execute(status -> {
+            ScheduleEntity entity = schedules.findByIdAndUserId(id, userId).orElse(null);
+            if (entity == null) {
+                return null;
+            }
+            Schedule updated = mutation.apply(toDomainWithReminders(entity));
+            entity.apply(updated);
+            // 버전 충돌을 알림 반영보다 **먼저** 드러낸다. 뒤로 미루면 진 요청이 알림을 건드린 뒤에야
+            // 되돌려지고, 롤백이 되기는 하지만 유니크 충돌이 먼저 터져 원인이 뒤바뀐다.
+            schedules.flush();
+            syncReminders(id, updated.reminderMinutesBeforeList());
+            return updated;
+        }));
+    }
+
+    /**
+     * 알림 목록을 <b>맞춰 놓는다</b>. 통째로 지우고 다시 넣지 않는 이유는 그 형태가 아무 이유 없이
+     * 경합을 만들기 때문이다 — 같은 알림을 두 기기가 동시에 켜면 두 트랜잭션이 각각 지우고 각각 넣어
+     * {@code (schedule_id, minutes_before)} 유니크 제약에서 부딪힌다. 원하는 결과가 같은 두 요청이
+     * 서로를 실패시킬 이유가 없다.
+     *
+     * <p>지우는 것은 빠질 것만, 넣는 것은 <b>없을 때만</b>이다. 둘 다 여러 번 실행해도 결과가 같다.
+     */
+    private void syncReminders(UUID scheduleId, List<Integer> minutesBeforeList) {
+        Set<Integer> keep = Set.copyOf(minutesBeforeList);
+        if (keep.isEmpty()) {
+            reminders.deleteByScheduleId(scheduleId);
+            return;
+        }
+        reminders.deleteByScheduleIdAndMinutesBeforeNotIn(scheduleId, keep);
+        for (Integer minutesBefore : keep) {
+            reminders.insertIfAbsent(UuidV7.generate(), scheduleId, minutesBefore);
+        }
     }
 
     @Override
@@ -199,7 +253,8 @@ final class JpaScheduleRepository implements ScheduleRepository {
     @Override
     public void deleteById(UUID id) {
         // schedule_reminders.schedule_id는 ON DELETE CASCADE라 별도로 지울 필요가 없다(V9).
-        schedules.deleteById(id);
+        // 이미 없는 행이면 0행이고, 그것을 실패로 만들지 않는 이유는 포트 쪽에 적어 뒀다.
+        schedules.deleteRow(id);
     }
 
     private CursorPage<Schedule> toCursorPage(

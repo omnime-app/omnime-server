@@ -17,7 +17,8 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 class UpdateScheduleTest {
 
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
-    private final UpdateSchedule updateSchedule = new UpdateSchedule(schedules);
+    private final UpdateSchedule updateSchedule =
+            new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll());
 
     @Test
     void updatesOnlyTheGivenFields() {
