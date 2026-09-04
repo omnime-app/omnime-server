@@ -32,4 +32,9 @@ interface CalendarSyncIdentityJpaRepository extends JpaRepository<CalendarSyncId
                     """,
             nativeQuery = true)
     void insertIfAbsent(@Param("userId") UUID userId, @Param("secret") String secret);
+
+    /** 탈퇴 정리. 없는 행을 지우는 것은 실패가 아니라 벌크 삭제를 쓴다. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from CalendarSyncIdentityEntity identity where identity.userId = :userId")
+    void deleteByUserId(@Param("userId") UUID userId);
 }

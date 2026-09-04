@@ -87,6 +87,11 @@ class GetCalendarSyncIdentityTest {
         }
 
         @Override
+        public void deleteByUserId(UUID userId) {
+            stored.remove(userId);
+        }
+
+        @Override
         public CalendarSyncIdentity insertIfAbsent(CalendarSyncIdentity identity) {
             beforeInsert.run();
             return stored.putIfAbsent(identity.userId(), identity) == null ? identity : stored.get(identity.userId());

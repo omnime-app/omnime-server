@@ -27,10 +27,11 @@ class SendPushNotificationTest {
     private final List<UUID> delivered = new ArrayList<>();
     private final PushGateway gateway = (userId, notification) -> delivered.add(userId);
     private final InMemoryLedger ledger = new InMemoryLedger();
+    private final InMemoryActiveUsers activeUsers = new InMemoryActiveUsers();
 
     @Test
     void doesNotSendToAUserWhoTurnedPushOff() {
-        UUID userId = UUID.randomUUID();
+        UUID userId = activeUser();
         SendPushNotification send = sender((recipient, category) -> false);
 
         send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
@@ -40,7 +41,7 @@ class SendPushNotificationTest {
 
     @Test
     void sendsToAUserWhoLeftPushOn() {
-        UUID userId = UUID.randomUUID();
+        UUID userId = activeUser();
         SendPushNotification send = sender((recipient, category) -> true);
 
         send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
@@ -54,7 +55,7 @@ class SendPushNotificationTest {
      */
     @Test
     void asksAboutTheCategoryItIsAboutToSend() {
-        UUID userId = UUID.randomUUID();
+        UUID userId = activeUser();
         SendPushNotification send = sender((recipient, category) -> category == NotificationCategory.EVENT_REMINDER);
 
         send.send(userId, NotificationCategory.CONNECTED_SOURCE, KEY, notification());
@@ -70,7 +71,7 @@ class SendPushNotificationTest {
      */
     @Test
     void sendsTheSameNotificationOnlyOnceNoMatterHowManyTimesItIsAsked() {
-        UUID userId = UUID.randomUUID();
+        UUID userId = activeUser();
         SendPushNotification send = sender((recipient, category) -> true);
 
         send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
@@ -83,7 +84,7 @@ class SendPushNotificationTest {
     /** 회차마다 키가 달라야 매일 반복하는 일정의 내일 것이 정상적으로 나간다. */
     @Test
     void sendsAgainWhenTheKeyIsForAnotherOccurrence() {
-        UUID userId = UUID.randomUUID();
+        UUID userId = activeUser();
         SendPushNotification send = sender((recipient, category) -> true);
 
         send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
@@ -95,7 +96,7 @@ class SendPushNotificationTest {
     /** 수신 거부는 표를 끊기 전에 본다. 끊고 나서 보면 껐다 켠 사용자가 그 알림을 영영 못 받는다. */
     @Test
     void doesNotSpendTheDeliveryTicketOnSomeoneWhoRefusedIt() {
-        UUID userId = UUID.randomUUID();
+        UUID userId = activeUser();
         sender((recipient, category) -> false).send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
 
         sender((recipient, category) -> true).send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
@@ -103,9 +104,49 @@ class SendPushNotificationTest {
         assertThat(delivered).containsExactly(userId);
     }
 
+    /**
+     * <b>탈퇴한 사람에게는 설정을 묻지도 않는다.</b> 정리가 수신 설정 행을 지우고 나면
+     * {@code SettingsPushRecipientPolicy}는 행이 없는 것을 "받는다"로 읽으므로, 설정 판정에 기대면
+     * 오히려 발송이 열린다.
+     */
+    @Test
+    void doesNotSendToAUserWhoWithdrew() {
+        UUID userId = activeUser();
+        activeUsers.withdraw(userId);
+
+        sender((recipient, category) -> true).send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
+
+        assertThat(delivered).isEmpty();
+    }
+
+    /**
+     * 탈퇴 확인이 발송 표보다 앞이다. 표를 먼저 끊으면 보내지도 않은 알림이 원장에 남고, 같은 키가
+     * 다시 쓰일 수 없게 된다.
+     */
+    @Test
+    void doesNotSpendTheDeliveryTicketOnSomeoneWhoWithdrew() {
+        UUID userId = activeUser();
+        activeUsers.withdraw(userId);
+        sender((recipient, category) -> true).send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
+
+        assertThat(ledger.claim(userId, KEY, Instant.parse("2026-09-10T00:00:00Z")))
+                .as("탈퇴한 사용자에게 보내려던 시도는 표를 끊지 않았어야 한다")
+                .isTrue();
+    }
+
+    private UUID activeUser() {
+        UUID userId = UUID.randomUUID();
+        activeUsers.with(userId);
+        return userId;
+    }
+
     private SendPushNotification sender(PushRecipientPolicy recipients) {
         return new SendPushNotification(
-                recipients, ledger, gateway, Clock.fixed(Instant.parse("2026-09-10T00:00:00Z"), ZoneOffset.UTC));
+                activeUsers,
+                recipients,
+                ledger,
+                gateway,
+                Clock.fixed(Instant.parse("2026-09-10T00:00:00Z"), ZoneOffset.UTC));
     }
 
     private static PushNotification notification() {

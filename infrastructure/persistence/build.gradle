@@ -1,5 +1,8 @@
 plugins {
     id 'java-library'
+    // Testcontainers 준비 절차(MigratedPostgres 등)를 app:api의 E2E도 쓴다. src/test에 두면 그
+    // 모듈에서 보이지 않아, 이미지 이름과 마이그레이션 위치가 두 곳에 적히게 된다.
+    id 'java-test-fixtures'
 }
 
 dependencies {
@@ -32,6 +35,11 @@ dependencies {
     // 마이그레이션이 소유한 제약과 JPQL이 만들어내는 SQL은 실제 Postgres에서만 확인할 수 있다.
     testImplementation project(':support:test')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+
+    // 스키마를 세우는 절차는 마이그레이션을 소유한 이 모듈의 것이다. 컨테이너와 스프링 설정 등록을
+    // 함께 내보내므로 쓰는 쪽은 자기가 확인하려는 것만 적으면 된다.
+    testFixturesApi project(':support:test')
+    testFixturesApi 'org.springframework:spring-test'
 }
 
 // **이 모듈의 테스트가 전체 테스트 시간의 3분의 2를 쓴다.** 클래스마다 Postgres 컨테이너를 새로

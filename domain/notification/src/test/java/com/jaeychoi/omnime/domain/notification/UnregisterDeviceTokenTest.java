@@ -47,7 +47,11 @@ class UnregisterDeviceTokenTest {
     }
 
     private void register(UUID userId) {
-        new RegisterDeviceToken(deviceTokens, PushEnvironment.SANDBOX, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
+        new RegisterDeviceToken(
+                        new InMemoryActiveUsers().with(userId),
+                        deviceTokens,
+                        PushEnvironment.SANDBOX,
+                        Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
                 .register(
                         userId,
                         new DeviceTokenRegistration(

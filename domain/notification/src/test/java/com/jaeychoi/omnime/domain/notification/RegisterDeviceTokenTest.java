@@ -17,10 +17,11 @@ class RegisterDeviceTokenTest {
     private static final String TOKEN = "b2f1c0e4a9";
 
     private final InMemoryDeviceTokenRepository deviceTokens = new InMemoryDeviceTokenRepository();
+    private final InMemoryActiveUsers activeUsers = new InMemoryActiveUsers();
 
     @Test
     void keepsOneRowWhenTheSameDeviceRegistersAgain() {
-        UUID userId = UUID.randomUUID();
+        UUID userId = activeUser();
 
         DeviceToken first = register(FIRST_SEEN).register(userId, registration(PushEnvironment.SANDBOX));
         DeviceToken second = register(SECOND_SEEN).register(userId, registration(PushEnvironment.SANDBOX));
@@ -39,8 +40,8 @@ class RegisterDeviceTokenTest {
      */
     @Test
     void movesTheDeviceToTheAccountThatRegisteredItLast() {
-        UUID previousOwner = UUID.randomUUID();
-        UUID newOwner = UUID.randomUUID();
+        UUID previousOwner = activeUser();
+        UUID newOwner = activeUser();
 
         register(FIRST_SEEN).register(previousOwner, registration(PushEnvironment.SANDBOX));
         register(SECOND_SEEN).register(newOwner, registration(PushEnvironment.SANDBOX));
@@ -53,15 +54,14 @@ class RegisterDeviceTokenTest {
 
     @Test
     void fillsInTheServerDefaultEnvironmentWhenTheRequestDoesNotSayOne() {
-        DeviceToken registered = register(FIRST_SEEN).register(UUID.randomUUID(), registration(null));
+        DeviceToken registered = register(FIRST_SEEN).register(activeUser(), registration(null));
 
         assertThat(registered.environment()).isEqualTo(PushEnvironment.SANDBOX);
     }
 
     @Test
     void keepsTheEnvironmentTheRequestAsksFor() {
-        DeviceToken registered =
-                register(FIRST_SEEN).register(UUID.randomUUID(), registration(PushEnvironment.PRODUCTION));
+        DeviceToken registered = register(FIRST_SEEN).register(activeUser(), registration(PushEnvironment.PRODUCTION));
 
         assertThat(registered.environment()).isEqualTo(PushEnvironment.PRODUCTION);
     }
@@ -76,14 +76,33 @@ class RegisterDeviceTokenTest {
 
     @Test
     void doesNotPutTheTokenInToString() {
-        DeviceToken registered =
-                register(FIRST_SEEN).register(UUID.randomUUID(), registration(PushEnvironment.SANDBOX));
+        DeviceToken registered = register(FIRST_SEEN).register(activeUser(), registration(PushEnvironment.SANDBOX));
 
         assertThat(registered.toString()).doesNotContain(TOKEN);
     }
 
+    /**
+     * 형제 엔드포인트들은 같은 토큰에 404를 준다. 여기만 사용자를 조회하지 않아서, 탈퇴한 계정이
+     * 아직 살아 있는 액세스 토큰으로 <b>새 배달 주소를 더할</b> 수 있었다.
+     */
+    @Test
+    void refusesATokenFromAUserWhoIsNotThere() {
+        UUID gone = UUID.randomUUID();
+
+        assertThatThrownBy(() -> register(FIRST_SEEN).register(gone, registration(PushEnvironment.SANDBOX)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(deviceTokens.all()).isEmpty();
+    }
+
+    private UUID activeUser() {
+        UUID userId = UUID.randomUUID();
+        activeUsers.with(userId);
+        return userId;
+    }
+
     private RegisterDeviceToken register(Instant now) {
-        return new RegisterDeviceToken(deviceTokens, PushEnvironment.SANDBOX, Clock.fixed(now, ZoneOffset.UTC));
+        return new RegisterDeviceToken(
+                activeUsers, deviceTokens, PushEnvironment.SANDBOX, Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private static DeviceTokenRegistration registration(PushEnvironment environment) {

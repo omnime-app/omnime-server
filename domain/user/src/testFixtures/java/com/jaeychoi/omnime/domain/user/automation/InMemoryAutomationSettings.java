@@ -20,4 +20,9 @@ public final class InMemoryAutomationSettings implements AutomationSettingsRepos
         stored.put(settings.userId(), settings);
         return settings;
     }
+
+    @Override
+    public void deleteByUserId(UUID userId) {
+        stored.remove(userId);
+    }
 }

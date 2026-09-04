@@ -18,6 +18,7 @@ public interface DeviceTokenApiSpec {
             description = "기기가 받은 푸시 토큰을 등록한다. 같은 기기가 다시 등록해도 행은 하나이고, 다른 계정이 등록하면 그 기기의 수신자가 바뀐다."
                     + " environment를 비우면 서버 설정의 기본 환경(개발 빌드는 SANDBOX)을 쓴다.")
     @ApiResponse(responseCode = "204", description = "등록 성공")
+    @ApiResponse(responseCode = "404", description = "그런 회원이 없다. 탈퇴한 회원도 여기로 온다")
     ResponseEntity<Void> register(Jwt accessToken, RegisterDeviceTokenRequest request);
 
     @Operation(

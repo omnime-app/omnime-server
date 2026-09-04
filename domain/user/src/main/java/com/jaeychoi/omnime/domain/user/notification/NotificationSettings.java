@@ -71,6 +71,21 @@ public record NotificationSettings(
                 marketingAgreedAtAfter(update.marketingEnabled(), now));
     }
 
+    /**
+     * 모든 채널을 끈 설정. 탈퇴 정리가 쓰는 자리다.
+     *
+     * <p><b>행을 지우지 않고 스위치만 내리는 이유는 {@code marketingAgreedAt} 때문이다.</b> 그것은
+     * 설정이 아니라 광고성 정보 수신에 동의했다는 의사표시의 증거이고, 정보통신망법상 남겨야 하는
+     * 것이 바로 그 시각이다. 행을 지우면 동의한 적이 있다는 사실 자체가 사라진다 —— 나중에 그
+     * 발송이 문제가 됐을 때 근거를 댈 수 없게 된다.
+     *
+     * <p>마스터 하나만 내리지 않고 갈래까지 전부 내린다. 마스터를 다시 켜면 갈래가 함께 되살아나기
+     * 때문인데({@link #applying} 참고), 탈퇴한 계정에는 그 되살아남이 일어날 이유가 없어야 한다.
+     */
+    public NotificationSettings silenced() {
+        return new NotificationSettings(userId, false, false, false, false, false, false, marketingAgreedAt);
+    }
+
     private static boolean applied(Boolean requested, boolean current) {
         return requested != null ? requested : current;
     }

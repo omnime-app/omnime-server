@@ -28,6 +28,11 @@ class RecordingDeviceTokenRepository implements DeviceTokenRepository {
     }
 
     @Override
+    public void deleteAllByUserId(UUID userId) {
+        throw new UnsupportedOperationException("The APNs adapter never clears an account");
+    }
+
+    @Override
     public List<DeviceToken> findAllByUserIdAndProvider(UUID userId, PushProvider provider) {
         return devices.stream()
                 .filter(device -> device.userId().equals(userId) && device.provider() == provider)

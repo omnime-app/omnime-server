@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
@@ -160,7 +161,11 @@ class InterpretationResultPushNotifierTest {
         PushRecipientPolicy recordingPolicy = (userId, category) -> asked.add(category);
         PushGateway gateway = (userId, notification) -> sent.add(notification);
         return new SendPushNotification(
-                recordingPolicy, new InMemoryLedger(), gateway, Clock.fixed(NOW, ZoneOffset.UTC));
+                new InMemoryActiveUsers().with(USER_ID),
+                recordingPolicy,
+                new InMemoryLedger(),
+                gateway,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static InterpretationJob job(String inputSource, InterpretationJobStatus status, UUID interpretationId) {

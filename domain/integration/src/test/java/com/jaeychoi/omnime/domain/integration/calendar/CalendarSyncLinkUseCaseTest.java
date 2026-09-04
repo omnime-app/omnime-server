@@ -175,6 +175,11 @@ class CalendarSyncLinkUseCaseTest {
         }
 
         @Override
+        public void deleteAllByUserId(UUID userId) {
+            stored.entrySet().removeIf(entry -> entry.getValue().userId().equals(userId));
+        }
+
+        @Override
         public void deleteAllByUserIdAndIdIn(UUID userId, Collection<UUID> ids) {
             new ArrayList<>(stored.entrySet())
                     .stream()

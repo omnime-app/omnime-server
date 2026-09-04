@@ -49,6 +49,15 @@ final class JpaAutomationSettingsRepository implements AutomationSettingsReposit
         });
     }
 
+    /** 재정의만 남으면 다음 조회가 기본값 위에 남의 시절 재정의를 얹어 읽는다. 둘을 함께 지운다. */
+    @Override
+    public void deleteByUserId(UUID userId) {
+        transactionTemplate.executeWithoutResult(status -> {
+            sourceOverrides.deleteByUserId(userId);
+            automationSettings.deleteByUserId(userId);
+        });
+    }
+
     /**
      * 저장된 출처 키는 V38 이후 소문자다. 그 앞에 대문자로 들어간 행이 남아 있어도
      * {@link InputSourceKey}가 정규화하므로 같은 키로 읽힌다.

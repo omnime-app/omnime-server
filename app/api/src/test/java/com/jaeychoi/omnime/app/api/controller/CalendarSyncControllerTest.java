@@ -275,6 +275,11 @@ class CalendarSyncControllerTest {
         public CalendarSyncIdentity insertIfAbsent(CalendarSyncIdentity identity) {
             return stored.putIfAbsent(identity.userId(), identity) == null ? identity : stored.get(identity.userId());
         }
+
+        @Override
+        public void deleteByUserId(UUID userId) {
+            stored.remove(userId);
+        }
     }
 
     /** 유니크 키로 판정하는 저장소. 그 판정이 계약의 일부라 대역도 같은 키로 덮어쓴다. */
@@ -289,6 +294,11 @@ class CalendarSyncControllerTest {
                             link.userId().equals(userId) && link.providerKey().equals(providerKey))
                     .sorted(Comparator.comparing(CalendarSyncLink::externalEventId))
                     .toList();
+        }
+
+        @Override
+        public void deleteAllByUserId(UUID userId) {
+            stored.entrySet().removeIf(entry -> entry.getValue().userId().equals(userId));
         }
 
         @Override

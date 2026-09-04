@@ -50,6 +50,8 @@ dependencies {
     testImplementation testFixtures(project(':domain:interpretation'))
     testImplementation testFixtures(project(':domain:integration'))
     testImplementation testFixtures(project(':domain:user'))
+    // E2E가 자기 Postgres를 띄운다. 이미지와 마이그레이션 위치는 그것을 소유한 모듈에서 가져온다.
+    testImplementation testFixtures(project(':infrastructure:persistence'))
 }
 
 // 배포에 쓰는 것은 bootJar 하나다. plain jar을 함께 만들면 build/libs에 jar이 둘이 되어, 이미지가
