@@ -1,7 +1,5 @@
 package com.jaeychoi.omnime.app.api.controller;
 
-import java.util.UUID;
-
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -44,7 +42,7 @@ public class DeviceTokenController implements DeviceTokenApiSpec {
     public ResponseEntity<Void> register(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody RegisterDeviceTokenRequest request) {
         registerDeviceToken.register(
-                userIdOf(accessToken),
+                AuthenticatedUserId.of(accessToken),
                 new DeviceTokenRegistration(
                         request.token(), request.platform(), request.provider(), request.environment()));
         return ResponseEntity.noContent().build();
@@ -54,17 +52,8 @@ public class DeviceTokenController implements DeviceTokenApiSpec {
     @DeleteMapping
     public ResponseEntity<Void> unregister(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody UnregisterDeviceTokenRequest request) {
-        unregisterDeviceToken.unregister(userIdOf(accessToken), request.provider(), request.token());
+        unregisterDeviceToken.unregister(AuthenticatedUserId.of(accessToken), request.provider(), request.token());
         return ResponseEntity.noContent().build();
-    }
-
-    /** 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다. {@code MeController}와 같은 방식으로 읽는다. */
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
-        }
     }
 
     /**

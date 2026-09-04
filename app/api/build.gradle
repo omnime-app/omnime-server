@@ -34,6 +34,9 @@ dependencies {
     // 새어 들어오는 것에 기대지 않고 명시한다.
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
+    // 예외 핸들러가 org.springframework.dao 의 데이터 접근 예외를 상태 코드로 옮긴다. 영속성 모듈을
+    // 통해 새어 들어오는 것에 기대지 않고 명시한다.
+    implementation 'org.springframework:spring-tx'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     // Swagger UI(-ui)가 아니라 스펙만 내는 -api 를 쓴다. 에이전트가 읽는 건 JSON이지 HTML이 아니다.
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-api:2.8.13'

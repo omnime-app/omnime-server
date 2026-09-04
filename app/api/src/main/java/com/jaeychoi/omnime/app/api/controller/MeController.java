@@ -42,7 +42,7 @@ public class MeController implements MeApiSpec {
     @Override
     @GetMapping
     public MeResponse me(@AuthenticationPrincipal Jwt accessToken) {
-        return MeResponse.from(getUserProfile.byId(userIdOf(accessToken)));
+        return MeResponse.from(getUserProfile.byId(AuthenticatedUserId.of(accessToken)));
     }
 
     /**
@@ -58,7 +58,7 @@ public class MeController implements MeApiSpec {
     @Override
     @GetMapping("/usage")
     public UsageResponse usage(@AuthenticationPrincipal Jwt accessToken) {
-        UUID userId = userIdOf(accessToken);
+        UUID userId = AuthenticatedUserId.of(accessToken);
         return new UsageResponse(
                 new MonthlyInterpretationUsage(
                         interpretationQuota.used(userId),
@@ -71,13 +71,13 @@ public class MeController implements MeApiSpec {
     @PatchMapping("/nickname")
     public MeResponse changeNickname(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody ChangeNicknameRequest request) {
-        return MeResponse.from(changeNickname.changeNickname(userIdOf(accessToken), request.nickname()));
+        return MeResponse.from(changeNickname.changeNickname(AuthenticatedUserId.of(accessToken), request.nickname()));
     }
 
     @Override
     @DeleteMapping
     public ResponseEntity<Void> withdraw(@AuthenticationPrincipal Jwt accessToken) {
-        withdrawUser.withdraw(userIdOf(accessToken));
+        withdrawUser.withdraw(AuthenticatedUserId.of(accessToken));
         return ResponseEntity.noContent().build();
     }
 
@@ -88,20 +88,6 @@ public class MeController implements MeApiSpec {
 
     /** 지금 이 순간의 상태. 초기화가 없으므로 시각도 없다. */
     public record IntegrationUsage(int used, int limit) {}
-
-    /**
-     * 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다.
-     *
-     * <p>{@code aud=access} 검사를 통과했으므로 여기 오는 토큰은 우리가 발급한 액세스 토큰뿐이지만,
-     * 형식이 어긋나면 500이 아니라 인증 실패로 다룬다.
-     */
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
-        }
-    }
 
     /** {@code email}은 제공자가 주지 않았으면 비어 있다. */
     public record MeResponse(UUID id, String nickname, String timezone, String email, SocialProvider provider) {

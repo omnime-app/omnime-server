@@ -46,13 +46,17 @@ record SlackRequestSignature(String signature, String timestamp) {
     /**
      * 서명이 맞고 리플레이 창 안인지 본다.
      *
-     * @throws InboundEventVerificationFailedException 서명이 어긋났거나 타임스탬프가 5분을 벗어났다
-     * @throws IllegalStateException signing secret이 설정되지 않았다 — 요청이 아니라 우리 설정 문제다
+     * <p>비밀값이 없는 것도 검증 실패다. 우리 설정 문제인 것은 맞지만, 그 차이를 상태 코드로 내보내면
+     * 인증 없이 열린 이 문 앞의 익명 호출자가 설정 상태를 알아내는 통로가 된다. 사유는 로그에만 남는다.
+     *
+     * @throws InboundEventVerificationFailedException 서명이 어긋났거나, 타임스탬프가 5분을 벗어났거나,
+     *     확인에 쓸 비밀값이 없다
      */
     void verify(byte[] body, String signingSecret, Instant now) {
         if (signingSecret == null || signingSecret.isBlank()) {
-            throw new IllegalStateException("integration.oauth.slack.signing-secret is not configured; "
-                    + "set SLACK_SIGNING_SECRET from the app console (Basic Information) before receiving events");
+            throw new InboundEventVerificationFailedException(
+                    "slack signing secret is not configured; set SLACK_SIGNING_SECRET from the app console "
+                            + "(Basic Information) before receiving events");
         }
         requireFreshTimestamp(now);
 

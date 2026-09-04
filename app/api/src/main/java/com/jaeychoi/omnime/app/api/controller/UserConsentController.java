@@ -2,7 +2,6 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -37,7 +36,7 @@ public class UserConsentController implements UserConsentApiSpec {
     @PutMapping
     public List<ConsentResponse> record(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody RecordConsentsRequest request) {
-        return recordConsents.record(userIdOf(accessToken), request.toSubmissions()).stream()
+        return recordConsents.record(AuthenticatedUserId.of(accessToken), request.toSubmissions()).stream()
                 .map(ConsentResponse::from)
                 .toList();
     }
@@ -45,20 +44,9 @@ public class UserConsentController implements UserConsentApiSpec {
     @Override
     @GetMapping
     public List<ConsentResponse> get(@AuthenticationPrincipal Jwt accessToken) {
-        return getConsents.latestFor(userIdOf(accessToken)).stream()
+        return getConsents.latestFor(AuthenticatedUserId.of(accessToken)).stream()
                 .map(ConsentResponse::from)
                 .toList();
-    }
-
-    /**
-     * 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다. {@code MeController}와 같은 방식으로 읽는다.
-     */
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
-        }
     }
 
     /** 온보딩 화면의 체크박스 네 개를 그대로 받는다. 동의한 약관 버전은 서버가 정한다. */

@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.Set;
@@ -8,6 +9,8 @@ import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -70,6 +73,7 @@ import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeExcept
 import com.jaeychoi.omnime.domain.user.account.InvalidNicknameException;
 import com.jaeychoi.omnime.domain.user.account.NicknameAlreadyTakenException;
 import com.jaeychoi.omnime.domain.user.account.UserNotFoundException;
+import com.jaeychoi.omnime.domain.user.auth.exception.InvalidAccessTokenSubjectException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidRefreshTokenException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidSignupTokenException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidSocialIdTokenException;
@@ -86,6 +90,9 @@ import lombok.extern.slf4j.Slf4j;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
+    /** Postgres가 외래 키 위반에 붙이는 SQLSTATE. 표준이 정한 값이라 드라이버 클래스를 알 필요가 없다. */
+    private static final String FOREIGN_KEY_VIOLATION = "23503";
+
     /** 정상 동작 중에도 나올 수 있는 결과라 INFO로 남긴다. 나머지 처리된 예외는 WARN이다. */
     private static final Set<HttpStatus> EXPECTED_CLIENT_OUTCOMES = EnumSet.of(
             HttpStatus.UNAUTHORIZED,
@@ -97,7 +104,8 @@ public class ApiExceptionHandler {
     @ExceptionHandler({
         InvalidSocialIdTokenException.class,
         InvalidSignupTokenException.class,
-        InvalidRefreshTokenException.class
+        InvalidRefreshTokenException.class,
+        InvalidAccessTokenSubjectException.class
     })
     ResponseEntity<ErrorResponse> handleInvalidToken(RuntimeException e, HttpServletRequest request) {
         // 토큰 원문은 남기지 않는다. 사유만 기록한다.
@@ -486,6 +494,64 @@ public class ApiExceptionHandler {
     @ExceptionHandler({IntegrationTokenExchangeFailedException.class, IntegrationRoomsUnavailableException.class})
     ResponseEntity<ErrorResponse> handleIntegrationUpstreamFailure(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_GATEWAY, e, request);
+    }
+
+    /**
+     * 같은 행을 동시에 고친 요청 중 하나가 졌다. 요청 자체는 멀쩡하고 다시 보내면 통과하므로 500이
+     * 아니라 409다 — 앱이 "고쳐서 다시"와 "그대로 다시"를 구분할 수 있어야 한다.
+     *
+     * <p>사유를 응답에 싣지 않는 이유는 Hibernate의 메시지가 엔티티 클래스 이름과 행 id를 그대로
+     * 인용하기 때문이다. 응답에 나가는 문구는 여기서 고정한다.
+     */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    ResponseEntity<ErrorResponse> handleLostRace(OptimisticLockingFailureException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "The resource was changed by another request", request);
+    }
+
+    /**
+     * 데이터베이스가 쓰기를 거절했다. <b>안전망이지 설계가 아니다</b> — 원인을 아는 자리에서 도메인
+     * 예외로 막는 편이 언제나 낫고, 여기까지 온 것은 그 자리가 아직 없다는 뜻이다. 그래도 500으로
+     * 두지 않는 이유는 이 실패들이 대부분 <b>클라이언트가 다음에 할 일이 정해져 있는</b> 실패이기
+     * 때문이다.
+     *
+     * <ul>
+     *   <li>외래 키 위반({@code 23503}) — 요청이 가리킨 행이 없다. 없는 것을 가리킨 것이므로 404다.
+     *   <li>그 밖(유니크·검사 제약) — 지금 상태와 부딪혔다. 다시 읽고 다시 보내라는 뜻의 409다.
+     * </ul>
+     *
+     * <p><b>드라이버 메시지를 로그에도 남기지 않는다.</b> Postgres의 상세 메시지는 부딪힌 값을 그대로
+     * 인용하는데({@code Key (provider, token)=(APNS, ...) already exists}) 그 값이 기기 토큰이거나
+     * 사용자 입력이다. 남기는 것은 SQLSTATE와 우리가 고른 상태 코드뿐이고, 그것으로 어느 제약이었는지는
+     * 마이그레이션을 보면 좁혀진다.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
+            DataIntegrityViolationException e, HttpServletRequest request) {
+        String sqlState = sqlStateOf(e);
+        // 여기까지 왔다는 것 자체가 위쪽에 검사가 없다는 신호다. 답은 4xx여도 이 줄은 WARN으로 남긴다.
+        log.warn(
+                "{} {} the database refused the write (SQLSTATE {})",
+                request.getMethod(),
+                request.getRequestURI(),
+                sqlState);
+        if (FOREIGN_KEY_VIOLATION.equals(sqlState)) {
+            return respond(HttpStatus.NOT_FOUND, e, "A resource this request refers to does not exist", request);
+        }
+        return respond(HttpStatus.CONFLICT, e, "The request conflicts with the current state", request);
+    }
+
+    /**
+     * 예외 사슬을 타고 내려가 드라이버가 붙인 SQLSTATE를 찾는다. Spring이 번역한 예외 타입만으로는
+     * 외래 키와 유니크가 갈리지 않는다 — 둘 다 {@link DataIntegrityViolationException} 하나로 온다.
+     * 값도 문장도 읽지 않고 다섯 자리 코드만 본다.
+     */
+    private static String sqlStateOf(Throwable e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && sql.getSQLState() != null) {
+                return sql.getSQLState();
+            }
+        }
+        return "unknown";
     }
 
     private static ResponseEntity<ErrorResponse> respond(HttpStatus status, Exception e, HttpServletRequest request) {

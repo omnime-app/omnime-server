@@ -44,7 +44,7 @@ public class CategoryController implements CategoryApiSpec {
     @Override
     @GetMapping
     public List<CategoryResponse> list(@AuthenticationPrincipal Jwt accessToken) {
-        return listCategories.list(userIdOf(accessToken)).stream()
+        return listCategories.list(AuthenticatedUserId.of(accessToken)).stream()
                 .map(CategoryResponse::from)
                 .toList();
     }
@@ -53,7 +53,7 @@ public class CategoryController implements CategoryApiSpec {
     @PostMapping
     public ResponseEntity<CategoryResponse> create(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CreateCategoryRequest request) {
-        ScheduleCategory category = createCategory.create(userIdOf(accessToken), request.toNewCategory());
+        ScheduleCategory category = createCategory.create(AuthenticatedUserId.of(accessToken), request.toNewCategory());
         return ResponseEntity.status(HttpStatus.CREATED).body(CategoryResponse.from(category));
     }
 
@@ -63,29 +63,16 @@ public class CategoryController implements CategoryApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @PathVariable UUID id,
             @Valid @RequestBody UpdateCategoryRequest request) {
-        ScheduleCategory category = updateCategory.update(userIdOf(accessToken), id, request.toCategoryUpdate());
+        ScheduleCategory category =
+                updateCategory.update(AuthenticatedUserId.of(accessToken), id, request.toCategoryUpdate());
         return CategoryResponse.from(category);
     }
 
     @Override
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        deleteCategory.delete(userIdOf(accessToken), id);
+        deleteCategory.delete(AuthenticatedUserId.of(accessToken), id);
         return ResponseEntity.noContent().build();
-    }
-
-    /**
-     * 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다.
-     *
-     * <p>{@code aud=access} 검사를 통과했으므로 여기 오는 토큰은 우리가 발급한 액세스 토큰뿐이지만,
-     * 형식이 어긋나면 500이 아니라 인증 실패로 다룬다({@code MeController} 참고).
-     */
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
-        }
     }
 
     /** 색 형식({@code #RRGGBB})은 도메인이 검증한다. 여기서 다시 막으면 오류 본문이 두 갈래가 된다. */

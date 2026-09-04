@@ -52,7 +52,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     @GetMapping
     public List<ScheduleProposalResponse> list(
             @AuthenticationPrincipal Jwt accessToken, @RequestParam(defaultValue = "PENDING") ProposalStatus status) {
-        UUID userId = userIdOf(accessToken);
+        UUID userId = AuthenticatedUserId.of(accessToken);
         List<ScheduleProposal> found = listScheduleProposals.list(userId, status);
         // 근거 자산은 목록 전체분을 한 번에 읽는다. 사진 한 장에서 나온 다섯 건이 질의 다섯 개가
         // 되지 않게 하려는 것이다.
@@ -74,7 +74,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @PathVariable UUID id,
             @RequestBody(required = false) AcceptScheduleProposalRequest request) {
-        UUID userId = userIdOf(accessToken);
+        UUID userId = AuthenticatedUserId.of(accessToken);
         ScheduleProposalAcceptResult result = acceptScheduleProposal.accept(userId, id, choicesOf(request));
         // 수락 응답은 확정된 일정들이고, 그 일정도 자기가 무엇에서 나왔는지를 함께 든다 — 수락 직후
         // 화면에서 원본 사진을 그대로 보여 줄 수 있어야 한다.
@@ -96,7 +96,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     @Override
     @PostMapping("/{id}/reject")
     public ResponseEntity<Void> reject(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        rejectScheduleProposal.reject(userIdOf(accessToken), id);
+        rejectScheduleProposal.reject(AuthenticatedUserId.of(accessToken), id);
         return ResponseEntity.noContent().build();
     }
 
@@ -142,16 +142,5 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
                 ? ScheduleAcceptChoices.none()
                 : new ScheduleAcceptChoices(
                         request.categoryId(), request.reminderMinutesBefore(), request.chosenTargets());
-    }
-
-    /**
-     * 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다. {@code MeController}와 같은 방식으로 읽는다.
-     */
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
-        }
     }
 }

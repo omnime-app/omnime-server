@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.http.HttpMethod;
@@ -36,8 +37,9 @@ public record IntegrationProperties(
      *
      * <p>{@code signingSecret}은 웹훅 요청이 제공자에게서 왔는지 확인하는 데 쓴다. Slack Events API가
      * client secret이 아닌 별도 비밀값으로 서명하므로 따로 받는다({@code SlackInboundEventGateway}).
-     * 이 값이 비면 수신 경로에는 신원을 세울 근거가 하나도 없으므로 검증이 기동이 아니라 첫 요청에서
-     * 멈춘다. 웹훅 서명 방식이 다른 제공자는 비워 둔다.
+     * 이 값이 비면 수신 경로에는 신원을 세울 근거가 하나도 없으므로 어떤 요청도 통과시키지 않는다 —
+     * 설정되지 않은 것과 서명이 어긋난 것을 같은 실패로 다룬다({@link #signingSecret(String)}). 웹훅
+     * 서명 방식이 다른 제공자는 비워 둔다.
      *
      * <p>{@code roomsUrl}에는 페이지 크기 같은 제공자별 질의까지 함께 넣는다. 주소를 통째로 설정이
      * 소유해야 제공자를 늘릴 때 코드가 그대로다.
@@ -169,6 +171,33 @@ public record IntegrationProperties(
                     "integration.oauth." + key + " is enabled but client-id, client-secret or redirect-uri is missing");
         }
         return config;
+    }
+
+    /**
+     * 수신 경로가 쓸 서명 비밀값. 제공자가 꺼져 있거나 값이 없으면 비어 있다.
+     *
+     * <p><b>{@link #provider(String)}를 쓰지 않는다.</b> 그쪽은 OAuth 자격 증명까지 갖춰졌는지 함께 보고
+     * 아니면 {@link IllegalStateException}을 던지는데, 웹훅을 받는 데에는 client id도 secret도 필요
+     * 없다 — 필요한 것은 이 값 하나다. 그 예외가 인증 없이 열린 수신 문까지 올라가면 500이 나가고,
+     * 그러면 헤더만 붙여 두드려 본 익명 호출자가 상태 코드 하나로 이 서버에 그 제공자가 설정돼 있는지를
+     * 알아낸다. 여기서는 없음을 값으로 돌려주고, 부르는 쪽이 그것을 서명이 틀린 것과 같은 결과로 다룬다.
+     */
+    public Optional<String> signingSecret(String key) {
+        return enabled(key).map(Provider::signingSecret).filter(secret -> !isBlank(secret));
+    }
+
+    /**
+     * 이벤트에 본문이 실려 오지 않는 제공자가 본문을 다시 물을 주소. 같은 이유로 OAuth 자격 증명을 함께
+     * 요구하지 않는다 — 본문을 부를 때 쓰는 것은 연동에 저장된 사용자 토큰이지 client secret이 아니다.
+     */
+    public Optional<String> messageUrl(String key) {
+        return enabled(key).map(Provider::messageUrl).filter(url -> !isBlank(url));
+    }
+
+    /** 켜져 있는 제공자 블록. 자격 증명이 갖춰졌는지는 보지 않는다. */
+    private Optional<Provider> enabled(String key) {
+        Provider config = oauth == null ? null : oauth.get(key);
+        return config != null && config.enabled() ? Optional.of(config) : Optional.empty();
     }
 
     /**

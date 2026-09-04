@@ -11,6 +11,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
+import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFailedException;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessage;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
 import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
@@ -73,8 +74,19 @@ final class SlackInboundEventGateway implements InboundEventGateway {
 
     @Override
     public void verify(RawInboundEvent event) {
-        SlackRequestSignature.of(event)
-                .verify(event.body(), properties.provider(PROVIDER_KEY).signingSecret(), clock.instant());
+        SlackRequestSignature.of(event).verify(event.body(), signingSecret(), clock.instant());
+    }
+
+    /**
+     * <b>설정되지 않은 것과 서명이 틀린 것을 같은 실패로 다룬다.</b> 이 문은 인증 없이 열려 있어 누구나
+     * 두드릴 수 있으므로, 둘을 가르면 헤더 두 개만 붙여 본 익명 호출자가 돌아온 상태 코드 하나로 이
+     * 서버에 Slack이 설정돼 있는지를 알아낸다. 설정을 고칠 수 있는 사람은 응답이 아니라 로그를 본다.
+     */
+    private String signingSecret() {
+        return properties
+                .signingSecret(PROVIDER_KEY)
+                .orElseThrow(() -> new InboundEventVerificationFailedException(
+                        "slack is not configured to receive events; no signing secret to verify with"));
     }
 
     @Override
