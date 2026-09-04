@@ -188,7 +188,7 @@ fi
 # 6. 역할별 자리
 #
 # TODO: 각 역할의 컨테이너를 띄우는 일은 배포 경로가 한다. 여기서는 그 경로가 쓸 디렉터리만 만든다.
-#       nginx  → 인증서와 설정을 $DATA_MOUNT에 두고 certbot으로 발급 (도메인이 생긴 뒤)
+#       nginx  → 인증서를 $DATA_MOUNT/letsencrypt에 두고 갱신 타이머를 세운다
 #       app    → $DATA_MOUNT/log (컨테이너의 /var/log/omnime)
 #       db     → $DATA_MOUNT/postgres
 #       redis  → $DATA_MOUNT/redis (AOF)
@@ -201,7 +201,23 @@ app)
   mkdir -p "$DATA_MOUNT/log"
   chown 1001:1001 "$DATA_MOUNT/log"
   ;;
-nginx) mkdir -p "$DATA_MOUNT/letsencrypt" "$DATA_MOUNT/nginx/acme" ;;
+nginx)
+  mkdir -p "$DATA_MOUNT/letsencrypt" "$DATA_MOUNT/nginx/acme"
+  # 인증서 갱신 타이머. db의 백업 타이머와 같은 이유로 부팅마다 다시 세운다 — 유닛 파일이 배포로
+  # 바뀌었을 수 있고, daemon-reload 없이는 옛 내용이 그대로 돈다.
+  #
+  # **이것이 없으면 90일 뒤 조용히 만료된다.** 첫 발급은 사람이 하지만 갱신까지 사람에게 맡기면
+  # 언젠가 잊는다.
+  if [ -f /srv/deploy/nginx/omnime-certbot.timer ]; then
+    install -m 644 /srv/deploy/nginx/omnime-certbot.service /etc/systemd/system/
+    install -m 644 /srv/deploy/nginx/omnime-certbot.timer /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl enable --now omnime-certbot.timer
+    log "certbot timer enabled"
+  else
+    log "no certbot unit yet, skipping timer"
+  fi
+  ;;
 db)
   mkdir -p "$DATA_MOUNT/postgres"
   # 백업 타이머. 배포가 유닛 파일을 올려 두었을 때만 세운다 — 첫 부팅에는 아직 없다.
