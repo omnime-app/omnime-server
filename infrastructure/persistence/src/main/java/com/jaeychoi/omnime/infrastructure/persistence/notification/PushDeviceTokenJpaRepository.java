@@ -68,4 +68,9 @@ interface PushDeviceTokenJpaRepository extends JpaRepository<PushDeviceTokenEnti
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from PushDeviceTokenEntity device where device.provider = :provider and device.token = :token")
     void deleteByProviderAndToken(@Param("provider") PushProvider provider, @Param("token") String token);
+
+    /** 탈퇴 정리. 제공자를 묻지 않는다 —— 하나라도 남으면 그 하나로 발송이 나간다. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from PushDeviceTokenEntity device where device.userId = :userId")
+    void deleteAllByUserId(@Param("userId") UUID userId);
 }

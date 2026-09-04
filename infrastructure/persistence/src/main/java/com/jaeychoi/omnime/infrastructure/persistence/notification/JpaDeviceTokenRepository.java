@@ -60,4 +60,9 @@ final class JpaDeviceTokenRepository implements DeviceTokenRepository {
     public void deleteByProviderAndToken(PushProvider provider, String token) {
         transactions.executeWithoutResult(status -> deviceTokens.deleteByProviderAndToken(provider, token));
     }
+
+    @Override
+    public void deleteAllByUserId(UUID userId) {
+        transactions.executeWithoutResult(status -> deviceTokens.deleteAllByUserId(userId));
+    }
 }

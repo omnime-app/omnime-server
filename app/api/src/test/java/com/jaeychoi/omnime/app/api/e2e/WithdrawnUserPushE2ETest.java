@@ -1,0 +1,231 @@
+package com.jaeychoi.omnime.app.api.e2e;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEvent;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventType;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.SweepInterpretationJobs;
+import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
+import com.jaeychoi.omnime.domain.notification.PushProvider;
+
+/**
+ * <b>탈퇴한 사용자에게 푸시가 나가는가.</b> 답은 이제 "아니다"이고, 그것을 고치기 전과 같은
+ * 방아쇠로 확인한다.
+ *
+ * <p>이 시험은 원래 <b>버그를 재현하던 것</b>이다. 고치기 전에는 아래 세 가지가 전부 반대로
+ * 나왔다 — 게이트웨이가 탈퇴자 앞으로 한 통을 받았고, 그 순간 기기 토큰이 그대로 붙어 있었고,
+ * 탈퇴한 액세스 토큰으로 새 기기 토큰을 더할 수 있었다.
+ *
+ * <p>읽어서 짐작하지 않고 운영과 같은 방아쇠를 당긴다 — 잡을 끝난 상태로 저장하고, 실제 탈퇴 API를
+ * 부르고, {@code INTERPRETATION_COMPLETED}를 실제 발행 포트로 내보낸다. 그 사건은 Redis를 지나
+ * {@code RedisInterpretationEventSubscriber}가 받고 {@code InterpretationResultPushNotifier}가 듣는다 —
+ * 운영에서 그 클래스가 사건을 받는 경로와 같다.
+ *
+ * <p>AI는 부르지 않는다. 워커가 꺼져 있고 끝난 상태는 저장소에 직접 쓴다. 발송도 나가지 않는다 —
+ * {@link RecordingPushGateway}가 이음매를 막고 무엇을 보냈을지만 적는다.
+ */
+class WithdrawnUserPushE2ETest extends WithdrawE2ESupport {
+
+    private static final Duration ARRIVES_WITHIN = Duration.ofSeconds(10);
+
+    /**
+     * 발송이 <b>끝내 오지 않는지</b>를 보는 창. 사건은 Redis pub/sub을 지나 구독자에게 닿으므로
+     * 곧바로 단정하면 아직 도착하지 않은 것을 "막혔다"로 잘못 읽는다. 살아 있는 사용자에게 같은
+     * 사건이 이 창의 몇 분의 일 만에 닿는 것은 아래 대조 시험이 보인다.
+     */
+    private static final Duration STAYS_QUIET_FOR = Duration.ofSeconds(2);
+
+    @Autowired
+    private InterpretationJobRepository jobs;
+
+    @Autowired
+    private InterpretationEventPublisher events;
+
+    @Autowired
+    private DeviceTokenRepository deviceTokens;
+
+    @Autowired
+    private SweepInterpretationJobs sweep;
+
+    @Autowired
+    private RecordingPushGateway push;
+
+    @AfterEach
+    void clearRecordedDeliveries() {
+        push.clear();
+    }
+
+    @Test
+    @DisplayName("탈퇴한 뒤에 발행된 해석 완료 사건은 푸시 게이트웨이까지 닿지 않는다")
+    void noPushReachesTheGatewayAfterWithdrawal() {
+        UUID userId = newUser();
+        try {
+            String accessToken = accessTokenFor(userId);
+            registerDeviceToken(accessToken, "e2e-withdraw-device-token");
+
+            UUID jobId = saveFinishedJob(userId);
+
+            ResponseEntity<String> withdrawn = delete("/v1/me", bearer(accessToken));
+            assertThat(withdrawn.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+            assertThat(deletedAtOf(userId)).isNotNull();
+
+            events.publish(
+                    new InterpretationEvent(InterpretationEventType.INTERPRETATION_COMPLETED, userId, jobId, null));
+
+            // 아무 일도 일어나지 않았음은 기다려 봐야만 알 수 있다. 사건이 Redis를 지나 구독자에게
+            // 닿는 데 걸리는 시간보다 넉넉히 지켜본다.
+            awaitStaysFalse(STAYS_QUIET_FOR, () -> !push.deliveriesTo(userId).isEmpty());
+
+            // 발송 원장도 비어 있어야 한다. 생존 확인이 표를 끊기 전에 오는지가 여기서 갈린다.
+            assertThat(deliveryLedgerRowsFor(userId)).isZero();
+        } finally {
+            purge(userId);
+        }
+    }
+
+    @Test
+    @DisplayName("탈퇴하면 그 계정의 기기 토큰 행이 사라진다")
+    void deviceTokensAreGoneAfterWithdrawal() {
+        UUID userId = newUser();
+        try {
+            String accessToken = accessTokenFor(userId);
+            registerDeviceToken(accessToken, "e2e-withdraw-surviving-token");
+
+            delete("/v1/me", bearer(accessToken));
+
+            assertThat(deviceTokens.findAllByUserIdAndProvider(userId, PushProvider.APNS))
+                    .as("배달 주소는 기록이 아니다. 남겨 두면 탈퇴한 사람의 잠금 화면에 알림이 뜬다")
+                    .isEmpty();
+        } finally {
+            purge(userId);
+        }
+    }
+
+    /**
+     * <b>액세스 토큰은 여전히 수명을 다 산다.</b> 인증 필터는 {@code deleted_at}을 보지 않고, 그것을
+     * 바꾸지도 않았다 — 막는 것은 사용자를 조회하는 유스케이스다. 기기 토큰 등록만 그 조회를 하지
+     * 않아서 탈퇴한 계정이 <b>새 배달 주소를 더할</b> 수 있었고, 이제 형제 엔드포인트들과 같은 404다.
+     */
+    @Test
+    @DisplayName("탈퇴 뒤에는 기기 토큰 등록도 형제 엔드포인트와 같이 404다")
+    void registeringADeviceTokenAfterWithdrawalIsRefused() {
+        UUID userId = newUser();
+        try {
+            String accessToken = accessTokenFor(userId);
+
+            delete("/v1/me", bearer(accessToken));
+
+            assertThat(get("/v1/me", bearer(accessToken)).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+            ResponseEntity<String> registered = registerDeviceToken(accessToken, "e2e-withdraw-post-token");
+            assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+            assertThat(deviceTokens.findAllByUserIdAndProvider(userId, PushProvider.APNS))
+                    .isEmpty();
+        } finally {
+            purge(userId);
+        }
+    }
+
+    /** 탈퇴하지 않은 사용자와 견주어, 위의 결과가 탈퇴와 무관한 배선 사고가 아님을 못 박는다. */
+    @Test
+    @DisplayName("탈퇴하지 않은 사용자에게도 같은 사건이 같은 푸시를 만든다")
+    void theSameEventReachesALivingUser() {
+        UUID userId = newUser();
+        try {
+            String accessToken = accessTokenFor(userId);
+            registerDeviceToken(accessToken, "e2e-living-device-token");
+            UUID jobId = saveFinishedJob(userId);
+
+            events.publish(
+                    new InterpretationEvent(InterpretationEventType.INTERPRETATION_COMPLETED, userId, jobId, null));
+
+            awaitUntil(ARRIVES_WITHIN, () -> !push.deliveriesTo(userId).isEmpty());
+            assertThat(push.deliveriesTo(userId).getFirst().deviceTokens()).containsExactly("e2e-living-device-token");
+        } finally {
+            purge(userId);
+        }
+    }
+
+    /**
+     * <b>운영에서 실제로 열리는 창.</b> 사용자가 요청을 보내고, 아직 도는 중에 탈퇴하고, 그 잡이
+     * 시간 예산을 넘긴다 — 그러면 워커의 정기 스윕이 잡을 {@code FAILED}로 고정하면서
+     * {@code INTERPRETATION_COMPLETED}를 스스로 발행한다.
+     *
+     * <p>이 경로에는 <b>AI 호출이 하나도 없다.</b> 여기서 잡을 끝내는 것은 모델이 아니라 시계이고,
+     * 그래서 워커를 끈 채로도 운영과 같은 일이 그대로 일어난다. 잡의 {@code queued_at}만 예산 밖으로
+     * 옮겨 두었다 — 운영에서는 5분이 지나면 저절로 그렇게 된다.
+     */
+    @Test
+    @DisplayName("돌던 잡을 남기고 탈퇴하면 워커 스윕이 그 잡을 실패로 고정하되 푸시는 보내지 않는다")
+    void theWorkerSweepDoesNotPushToAWithdrawnUser() {
+        UUID userId = newUser();
+        try {
+            String accessToken = accessTokenFor(userId);
+            registerDeviceToken(accessToken, "e2e-sweep-device-token");
+
+            // 사용자가 보냈고 워커가 집어 갔다. 아직 끝나지 않았다.
+            InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
+                    userId, InterpretationEntryPoint.DIRECT, "내일 세 시에 만나자", List.of(), Instant.now()));
+            jobs.claim(job.id(), Instant.now());
+            // 시간 예산(기본 5분)을 넘긴 상태. 운영에서는 그냥 기다리면 이렇게 된다.
+            jdbc.update("UPDATE interpretation_jobs SET queued_at = NOW() - INTERVAL '1 hour' WHERE id = ?", job.id());
+
+            // 도는 중에 탈퇴한다.
+            assertThat(delete("/v1/me", bearer(accessToken)).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+            // 워커가 60초마다 부르는 그 메서드.
+            sweep.sweep();
+
+            awaitStaysFalse(STAYS_QUIET_FOR, () -> !push.deliveriesTo(userId).isEmpty());
+        } finally {
+            purge(userId);
+        }
+    }
+
+    /**
+     * 잡을 끝난 상태로 만든다. <b>{@code NO_SCHEDULE}을 쓰는 이유는 AI도 제안 행도 필요 없기
+     * 때문이다</b> — 사용자가 스스로 보낸 잡이면 빈손도 알림이 나간다
+     * ({@code InterpretationResultPushNotifier}가 {@code REQUESTED_ANALYSIS}로 가른다).
+     */
+    private UUID saveFinishedJob(UUID userId) {
+        InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, "내일 세 시에 만나자", List.of(), Instant.now()));
+        jobs.claim(job.id(), Instant.now());
+        jobs.finishNoSchedule(job.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, Instant.now());
+        return job.id();
+    }
+
+    private ResponseEntity<String> registerDeviceToken(String accessToken, String token) {
+        return post(
+                "/v1/me/device-tokens",
+                bearer(accessToken),
+                """
+                {"token":"%s","platform":"IOS","provider":"APNS","environment":"SANDBOX"}
+                """
+                        .formatted(token));
+    }
+
+    private Object deletedAtOf(UUID userId) {
+        return jdbc.queryForObject("SELECT deleted_at FROM users WHERE id = ?", Object.class, userId);
+    }
+
+    private int deliveryLedgerRowsFor(UUID userId) {
+        return jdbc.queryForObject("SELECT count(*) FROM push_deliveries WHERE user_id = ?", Integer.class, userId);
+    }
+}

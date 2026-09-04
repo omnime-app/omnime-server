@@ -50,6 +50,11 @@ public class InMemoryDeviceTokenRepository implements DeviceTokenRepository {
         rows.remove(key(provider, token));
     }
 
+    @Override
+    public void deleteAllByUserId(UUID userId) {
+        rows.entrySet().removeIf(entry -> entry.getValue().userId().equals(userId));
+    }
+
     /** 등록된 기기 토큰 전부. 유일성의 축이 실제로 지켜졌는지를 보는 테스트가 쓴다. */
     public List<DeviceToken> all() {
         return List.copyOf(rows.values());
