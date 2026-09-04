@@ -11,19 +11,33 @@ import java.util.UUID;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
+/**
+ * {@code @Transactional} 대신 {@link TransactionTemplate}를 쓴다. 애너테이션은 CGLIB 프록시를
+ * 요구해서 이 클래스가 {@code final}일 수 없게 만든다 — 포트 구현을 final로 유지하는 쪽을 택했다.
+ */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaInterpretationJobRepository implements InterpretationJobRepository {
 
+    /**
+     * 자문 잠금의 이름 공간. 같은 DB에서 다른 목적의 자문 잠금이 생겨도 키가 겹치지 않게 한다.
+     * 값 자체에 뜻은 없고 이 저장소 안에서 유일하기만 하면 된다.
+     */
+    private static final int QUOTA_LOCK_NAMESPACE = 20260904;
+
     private final InterpretationJobJpaRepository jobs;
+
+    private final TransactionTemplate transactions;
 
     @Override
     public InterpretationJob save(InterpretationJob job) {
@@ -41,6 +55,43 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
         } catch (DataIntegrityViolationException alreadyQueued) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * 한도를 세는 것과 잡을 남기는 것을 한 트랜잭션에 넣고, 그 앞에 사용자별 자문 잠금을 건다.
+     *
+     * <p><b>여기만 잠금인 이유.</b> 다른 경합은 이미 존재하는 행을 두고 다투므로 조건부 UPDATE나
+     * 유니크 인덱스가 답을 낼 수 있다. 한도는 <b>아직 존재하지 않는 행의 개수</b>를 두고 다투는
+     * 것이라 가리킬 행이 없다. READ COMMITTED에서는 서로의 커밋 전 INSERT가 보이지 않으므로
+     * "세고 나서 넣는다"는 몇 번을 겹쳐도 같은 답을 본다.
+     *
+     * <p><b>초과를 0으로 둔다.</b> 예전에는 이 창을 "한두 건은 더 통과할 수 있다"로 받아들였는데,
+     * 통과하는 양이 부르는 쪽의 스레드 수라 우리가 정하는 값이 아니었다 -- 상한 3에 여덟을 밀어 넣으면
+     * 열 건이 지나갔고, 그 하나하나가 모델 호출이다. 잠그는 범위는 사용자 하나이고 그 안에서 하는
+     * 일은 세기 한 번과 INSERT 한 번뿐이라, 다른 사용자는 서로 기다리지 않는다.
+     *
+     * <p>재시도 잡이 유니크 인덱스에 걸리면 도메인 예외로 바꿔 올린다. 빈 값은 "한도가 없다"는 뜻
+     * 하나만 가져야 부르는 쪽이 402와 409를 가릴 수 있다.
+     */
+    @Override
+    public Optional<InterpretationJob> saveIfWithinQuota(
+            InterpretationJob job, int limit, Instant startsAt, Instant resetsAt) {
+        return transactions.execute(status -> {
+            jobs.lockQuota(QUOTA_LOCK_NAMESPACE, job.userId().hashCode());
+            if (countChargedWithin(job.userId(), startsAt, resetsAt) >= limit) {
+                return Optional.empty();
+            }
+            try {
+                return Optional.of(save(job));
+            } catch (DataIntegrityViolationException conflict) {
+                if (job.retriedFromJobId() == null) {
+                    throw conflict;
+                }
+                // 재시도 링크의 부분 유니크 인덱스가 막은 것이다. 미리 보는 검사는 동시에 온 여덟을
+                // 모두 통과시키고, 그때마다 모델을 한 번 더 부른다 -- 판정은 DB가 한다.
+                throw new InterpretationJobNotRetryableException(job.retriedFromJobId(), conflict);
+            }
+        });
     }
 
     @Override
@@ -85,31 +136,35 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
         return jobs.release(id, lastError) == 1;
     }
 
+    /** 고친 행 수를 그대로 답으로 쓴다. 0이면 이 잡은 이미 다른 곳에서 끝나 있었다. */
     @Override
-    public void finishDone(UUID id, UUID interpretationId, Instant finishedAt) {
-        jobs.finish(id, InterpretationJobStatus.DONE.name(), interpretationId, null, null, atUtc(finishedAt));
+    public boolean finishDone(UUID id, UUID interpretationId, Instant finishedAt) {
+        return jobs.finish(id, InterpretationJobStatus.DONE.name(), interpretationId, null, null, atUtc(finishedAt))
+                == 1;
     }
 
     @Override
-    public void finishNoSchedule(UUID id, InterpretationFailureReason reason, Instant finishedAt) {
-        jobs.finish(
-                id,
-                InterpretationJobStatus.NO_SCHEDULE.name(),
-                null,
-                null,
-                reason == null ? null : reason.name(),
-                atUtc(finishedAt));
+    public boolean finishNoSchedule(UUID id, InterpretationFailureReason reason, Instant finishedAt) {
+        return jobs.finish(
+                        id,
+                        InterpretationJobStatus.NO_SCHEDULE.name(),
+                        null,
+                        null,
+                        reason == null ? null : reason.name(),
+                        atUtc(finishedAt))
+                == 1;
     }
 
     @Override
-    public void finishFailed(UUID id, InterpretationFailureReason reason, String lastError, Instant finishedAt) {
-        jobs.finish(
-                id,
-                InterpretationJobStatus.FAILED.name(),
-                null,
-                lastError,
-                reason == null ? null : reason.name(),
-                atUtc(finishedAt));
+    public boolean finishFailed(UUID id, InterpretationFailureReason reason, String lastError, Instant finishedAt) {
+        return jobs.finish(
+                        id,
+                        InterpretationJobStatus.FAILED.name(),
+                        null,
+                        lastError,
+                        reason == null ? null : reason.name(),
+                        atUtc(finishedAt))
+                == 1;
     }
 
     @Override
@@ -153,8 +208,8 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     }
 
     @Override
-    public List<UUID> findStalePending(Instant createdBefore, int limit) {
-        return jobs.findStalePending(atUtc(createdBefore), PageRequest.ofSize(limit));
+    public List<UUID> findStalePending(Instant queuedBefore, int limit) {
+        return jobs.findStalePending(atUtc(queuedBefore), PageRequest.ofSize(limit));
     }
 
     @Override

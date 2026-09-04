@@ -72,12 +72,20 @@ public class RetryInterpretationJob {
                 || !jobs.findAlreadyRetried(userId, List.of(jobId)).isEmpty()) {
             throw new InterpretationJobNotRetryableException(jobId, original.status());
         }
-        quota.requireRemaining(userId);
-        InterpretationJob retry = jobs.save(InterpretationJob.retryOf(
-                original,
-                UserCorrection.appendTo(original.inputText(), additionalText),
-                original.inputObjectKeys(),
-                clock.instant()));
+        // 한도 검사와 저장을 한 번에 한다. 갈라 놓으면 그 사이에 끼어든 재시도가 상한을 지나간다.
+        //
+        // **원본당 재시도가 하나뿐이라는 것도 여기서 지켜진다.** 위의 findAlreadyRetried는 방금 읽은
+        // 값을 보는 것이라 동시에 온 여덟을 모두 통과시켰고, 그때마다 잡이 여덟 개 만들어져 모델을
+        // 여덟 번 불렀다 -- 그대로 돈이다. 판정은 재시도 링크의 부분 유니크 인덱스가 하고, 진 요청은
+        // InterpretationJobNotRetryableException으로 돌아온다.
+        InterpretationJob retry = quota.saveIfRemaining(
+                        userId,
+                        InterpretationJob.retryOf(
+                                original,
+                                UserCorrection.appendTo(original.inputText(), additionalText),
+                                original.inputObjectKeys(),
+                                clock.instant()))
+                .orElseThrow(quota::exhausted);
         // **원본을 여기서 거두지 않는다.** 재시도가 결과를 낼지 아직 모른다 — 빈손으로 끝나면
         // 사용자에게는 원본도 없고 새 제안도 없는 막다른 길만 남는다. 거두는 일은 재시도가 실제로
         // 제안을 낳은 뒤에 RunInterpretationJob이 한다.

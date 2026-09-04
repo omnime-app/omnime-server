@@ -281,17 +281,23 @@ class InterpretationResultPushNotifierTest {
         }
 
         @Override
-        public void finishDone(UUID id, UUID interpretationId, Instant finishedAt) {
+        public Optional<InterpretationJob> saveIfWithinQuota(
+                InterpretationJob job, int limit, Instant startsAt, Instant resetsAt) {
             throw unexpected();
         }
 
         @Override
-        public void finishNoSchedule(UUID id, InterpretationFailureReason reason, Instant finishedAt) {
+        public boolean finishDone(UUID id, UUID interpretationId, Instant finishedAt) {
             throw unexpected();
         }
 
         @Override
-        public void finishFailed(UUID id, InterpretationFailureReason reason, String lastError, Instant finishedAt) {
+        public boolean finishNoSchedule(UUID id, InterpretationFailureReason reason, Instant finishedAt) {
+            throw unexpected();
+        }
+
+        @Override
+        public boolean finishFailed(UUID id, InterpretationFailureReason reason, String lastError, Instant finishedAt) {
             throw unexpected();
         }
 

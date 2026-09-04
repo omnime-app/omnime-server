@@ -10,6 +10,19 @@ public interface ScheduleProposalRepository {
 
     ScheduleProposal save(ScheduleProposal proposal);
 
+    /**
+     * {@code expected} 상태일 때만 {@code next}로 옮기고, 옮겼는지를 돌려준다.
+     *
+     * <p><b>판정은 애플리케이션이 아니라 DB가 한다.</b> 읽고 나서 쓰면 두 요청이 같은 {@code PENDING}을
+     * 읽고 둘 다 "아직 아무도 정하지 않았다"로 판단한다 — 여덟 갈래가 같은 제안을 동시에 수락하면
+     * 확정 일정이 여덟 줄 생겼고, 사용자의 달력에는 같은 회의가 여덟 개, 미리 알림도 여덟 벌이 됐다.
+     * 조건부 UPDATE는 고친 행 수가 곧 답이라 이길 수 있는 요청이 하나뿐이다.
+     *
+     * <p>진 요청은 예외를 받아 409가 된다. 조용히 성공으로 두면 클라이언트는 자기가 반영했다고 믿고
+     * 실제로 반영한 쪽과 다른 화면을 그린다.
+     */
+    boolean compareAndSetStatus(UUID id, UUID userId, ProposalStatus expected, ProposalStatus next);
+
     /** 소유자까지 함께 확인한다. 다른 사용자의 제안이면 빈 값이다. */
     Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId);
 

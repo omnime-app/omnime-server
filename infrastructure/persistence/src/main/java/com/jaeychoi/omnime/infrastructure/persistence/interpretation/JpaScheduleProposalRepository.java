@@ -76,6 +76,16 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         return saved.toDomain(assetIds, targetIds, candidateIds);
     }
 
+    /**
+     * 상태 한 칸만 조건부로 옮긴다. 행 전체를 저장하지 않는 이유는 링크가 제안이 만들어질 때 정해지고
+     * 그 뒤로 바뀌지 않기 때문이고, 무엇보다 <b>이 문장 하나가 곧 판정</b>이라 앞뒤에 다른 쓰기가
+     * 끼면 이겼다는 사실이 흐려진다.
+     */
+    @Override
+    public boolean compareAndSetStatus(UUID id, UUID userId, ProposalStatus expected, ProposalStatus next) {
+        return proposals.compareAndSetStatus(id, userId, expected.name(), next.name()) == 1;
+    }
+
     @Override
     public Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId) {
         return proposals

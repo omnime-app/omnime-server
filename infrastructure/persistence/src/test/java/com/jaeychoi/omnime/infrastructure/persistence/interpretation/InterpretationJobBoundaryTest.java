@@ -76,7 +76,7 @@ class InterpretationJobBoundaryTest {
 
     @BeforeEach
     void setUp() {
-        jobs = new JpaInterpretationJobRepository(jobJpaRepository);
+        jobs = new JpaInterpretationJobRepository(jobJpaRepository, new TransactionTemplate(transactionManager));
         transactions = new TransactionTemplate(transactionManager);
         userId = insertUser();
         transactions.executeWithoutResult(status -> entityManager

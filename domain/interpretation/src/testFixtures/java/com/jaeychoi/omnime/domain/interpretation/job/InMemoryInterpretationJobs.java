@@ -74,6 +74,38 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
         return duplicate ? Optional.empty() : Optional.of(save(job));
     }
 
+    /**
+     * 세는 것과 쓰는 것을 갈라 놓지 않는다. 실제 어댑터는 사용자별 자문 잠금 안에서 두 문장을 잇고,
+     * 여기서는 {@code synchronized}가 같은 자리를 맡는다 — 상한 시험이 어느 구현에서도 같은 답을
+     * 봐야 뜻이 있다.
+     *
+     * <p>재시도 링크의 유일함도 함께 본다. 실제로는 부분 유니크 인덱스가 잡으므로 저장을 시도한 뒤에
+     * 걸리고, 진 요청은 도메인 예외로 돌아온다.
+     */
+    @Override
+    public synchronized Optional<InterpretationJob> saveIfWithinQuota(
+            InterpretationJob job, int limit, Instant startsAt, Instant resetsAt) {
+        if (countChargedWithin(job.userId(), startsAt, resetsAt) >= limit) {
+            return Optional.empty();
+        }
+        if (job.retriedFromJobId() != null && retryLinkTaken(job.retriedFromJobId())) {
+            throw new InterpretationJobNotRetryableException(
+                    job.retriedFromJobId(), new IllegalStateException("retry link already taken"));
+        }
+        return Optional.of(save(job));
+    }
+
+    /**
+     * 인덱스의 조건과 같다 — 빈손으로 끝난 재시도는 자리를 비운다. {@code findAlreadyRetried}가 세는
+     * 범위와도 같아야 한다. 어긋나면 검사는 통과시키고 저장이 죽는 잡이 생긴다.
+     */
+    private boolean retryLinkTaken(UUID originalJobId) {
+        return stored.values().stream()
+                .filter(existing -> originalJobId.equals(existing.retriedFromJobId()))
+                .anyMatch(existing -> existing.status() != InterpretationJobStatus.NO_SCHEDULE
+                        && existing.status() != InterpretationJobStatus.FAILED);
+    }
+
     @Override
     public Optional<InterpretationJob> findById(UUID id) {
         return Optional.ofNullable(stored.get(id));
@@ -105,9 +137,13 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
         return true;
     }
 
+    /** 실제 어댑터처럼 {@code RUNNING}일 때만 고친다. 0행이면 이 잡은 이미 다른 곳에서 끝나 있었다. */
     @Override
-    public void finishDone(UUID id, UUID interpretationId, Instant finishedAt) {
-        InterpretationJob job = stored.get(id);
+    public synchronized boolean finishDone(UUID id, UUID interpretationId, Instant finishedAt) {
+        InterpretationJob job = running(id);
+        if (job == null) {
+            return false;
+        }
         stored.put(
                 id,
                 new InterpretationJob(
@@ -129,11 +165,15 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         job.queuedAt(),
                         job.startedAt(),
                         finishedAt));
+        return true;
     }
 
     @Override
-    public void finishNoSchedule(UUID id, InterpretationFailureReason reason, Instant finishedAt) {
-        InterpretationJob job = stored.get(id);
+    public synchronized boolean finishNoSchedule(UUID id, InterpretationFailureReason reason, Instant finishedAt) {
+        InterpretationJob job = running(id);
+        if (job == null) {
+            return false;
+        }
         stored.put(
                 id,
                 with(
@@ -144,11 +184,16 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         reason,
                         job.startedAt(),
                         finishedAt));
+        return true;
     }
 
     @Override
-    public void finishFailed(UUID id, InterpretationFailureReason reason, String lastError, Instant finishedAt) {
-        InterpretationJob job = stored.get(id);
+    public synchronized boolean finishFailed(
+            UUID id, InterpretationFailureReason reason, String lastError, Instant finishedAt) {
+        InterpretationJob job = running(id);
+        if (job == null) {
+            return false;
+        }
         stored.put(
                 id,
                 with(
@@ -159,6 +204,12 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         reason,
                         job.startedAt(),
                         finishedAt));
+        return true;
+    }
+
+    private InterpretationJob running(UUID id) {
+        InterpretationJob job = stored.get(id);
+        return job != null && job.status() == InterpretationJobStatus.RUNNING ? job : null;
     }
 
     @Override
@@ -200,11 +251,13 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 .collect(java.util.stream.Collectors.toSet());
     }
 
+    /** 만든 때가 아니라 큐에 들어간 때다. 보관함에서 방금 푼 잡은 만든 때가 한참 전이라 곧장 유실로 보인다. */
     @Override
-    public List<UUID> findStalePending(Instant createdBefore, int limit) {
+    public List<UUID> findStalePending(Instant queuedBefore, int limit) {
         return staleIds(
                 job -> job.status() == InterpretationJobStatus.PENDING
-                        && job.createdAt().isBefore(createdBefore),
+                        && job.queuedAt() != null
+                        && job.queuedAt().isBefore(queuedBefore),
                 limit);
     }
 
@@ -220,7 +273,8 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     @Override
     public List<InterpretationJob> failExhausted(int maxAttempts, Instant finishedAt, int limit) {
         return failAll(
-                job -> job.attempts() >= maxAttempts,
+                // 돌고 있는 시도는 건드리지 않는다. 계약은 InterpretationJobRepository에 적혀 있다.
+                job -> job.status() == InterpretationJobStatus.PENDING && job.attempts() >= maxAttempts,
                 InterpretationFailureReason.PROVIDER_FAILED,
                 "attempts exhausted",
                 finishedAt,
@@ -251,7 +305,18 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 .sorted(Comparator.comparing(InterpretationJob::createdAt))
                 .limit(limit)
                 .toList();
-        found.forEach(job -> finishFailed(job.id(), reason, lastError, finishedAt));
+        // 실제 어댑터의 벌크 UPDATE와 같다 — 상태가 PENDING이든 RUNNING이든 고치고, 이미 적힌
+        // 원문은 덮지 않는다(COALESCE). 한 건씩 끝내는 finish*와는 다른 문장이다.
+        found.forEach(job -> stored.put(
+                job.id(),
+                with(
+                        job,
+                        InterpretationJobStatus.FAILED,
+                        job.attempts(),
+                        job.lastError() == null ? lastError : job.lastError(),
+                        reason,
+                        job.startedAt(),
+                        finishedAt)));
         return found;
     }
 
