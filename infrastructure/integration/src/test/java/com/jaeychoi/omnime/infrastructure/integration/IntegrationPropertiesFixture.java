@@ -89,6 +89,49 @@ public final class IntegrationPropertiesFixture {
                 new IntegrationProperties.Dialect(null, "user_scope", ",", "POST", "GET", null, null));
     }
 
+    /**
+     * 꺼져 있는 Slack. <b>배포 기본값이 이 상태다</b>({@code SLACK_ENABLED=false}) — 수신 경로가 켜지지
+     * 않은 서버에서 어떻게 답하는지가 이 대역으로 확인된다.
+     */
+    public static IntegrationProperties.Provider slackDisabled() {
+        IntegrationProperties.Provider slack = slack();
+        return copyOfSlack(false, slack.clientId(), slack.clientSecret(), slack.redirectUri(), slack.signingSecret());
+    }
+
+    /** OAuth 자격 증명만 비어 있다. 웹훅을 받는 데에는 쓰이지 않는 값들이다. */
+    public static IntegrationProperties.Provider slackWithoutOAuthCredentials() {
+        return copyOfSlack(true, null, null, null, slack().signingSecret());
+    }
+
+    /** 서명에 쓸 비밀값이 없다. 수신 경로에 신원을 세울 근거가 하나도 없는 상태다. */
+    public static IntegrationProperties.Provider slackWithoutSigningSecret() {
+        IntegrationProperties.Provider slack = slack();
+        return copyOfSlack(true, slack.clientId(), slack.clientSecret(), slack.redirectUri(), null);
+    }
+
+    private static IntegrationProperties.Provider copyOfSlack(
+            boolean enabled, String clientId, String clientSecret, URI redirectUri, String signingSecret) {
+        IntegrationProperties.Provider slack = slack();
+        return new IntegrationProperties.Provider(
+                enabled,
+                clientId,
+                clientSecret,
+                redirectUri,
+                slack.authorizeUrl(),
+                slack.tokenUrl(),
+                slack.revokeUrl(),
+                slack.accountUrl(),
+                slack.roomsUrl(),
+                slack.channelsUrl(),
+                slack.webhooksUrl(),
+                slack.messageUrl(),
+                slack.scopes(),
+                slack.authorizeParameters(),
+                signingSecret,
+                slack.botToken(),
+                slack.dialect());
+    }
+
     /** 연동 하나가 길드 하나다. 방 = 그 길드의 채널이고 목록은 봇 토큰으로 한 번에 얻는다. */
     static IntegrationProperties.Provider discord() {
         return new IntegrationProperties.Provider(

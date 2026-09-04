@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.integration.message.InboundMessage;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
 import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationAccountFixture;
+import com.jaeychoi.omnime.infrastructure.integration.IntegrationProperties;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture;
 
 /**
@@ -117,6 +118,40 @@ class SlackInboundEventGatewayTest {
                 "x-slack-request-timestamp", String.valueOf(NOW.getEpochSecond()));
 
         gateway.verify(new RawInboundEvent("slack", body.getBytes(StandardCharsets.UTF_8), headers));
+    }
+
+    /**
+     * <b>설정돼 있지 않은 것과 서명이 틀린 것을 같은 실패로 답한다.</b> 배포 기본값이 꺼진 상태이고
+     * 이 문은 인증 없이 열려 있으므로, 여기서 다른 예외가 나가면 서명 헤더 두 개만 붙여 두드려 본
+     * 익명 호출자가 돌아온 상태 코드 하나로 이 서버에 Slack이 설정돼 있는지를 알아낸다.
+     */
+    @Test
+    void rejectsAnEventTheSameWayWhenTheProviderIsTurnedOff() {
+        SlackInboundEventGateway turnedOff = gatewayWith(IntegrationPropertiesFixture.slackDisabled());
+
+        assertThatThrownBy(() -> turnedOff.verify(signed(messageEvent("Hello world"), NOW)))
+                .isInstanceOf(InboundEventVerificationFailedException.class);
+    }
+
+    /** 확인할 비밀값이 없는 것도 검증 실패다. 우리 설정 문제라는 사실은 로그가 말한다. */
+    @Test
+    void rejectsAnEventTheSameWayWhenNoSigningSecretIsConfigured() {
+        SlackInboundEventGateway withoutSecret = gatewayWith(IntegrationPropertiesFixture.slackWithoutSigningSecret());
+
+        assertThatThrownBy(() -> withoutSecret.verify(signed(messageEvent("Hello world"), NOW)))
+                .isInstanceOf(InboundEventVerificationFailedException.class);
+    }
+
+    /**
+     * 수신에 필요한 것은 signing secret 하나다. client id·secret·redirect uri는 OAuth 흐름의 값이므로,
+     * 그것들이 비었다고 제대로 서명된 이벤트를 떨어뜨리면 안 된다.
+     */
+    @Test
+    void verifiesAProperlySignedEventEvenWithoutTheOAuthCredentials() {
+        SlackInboundEventGateway withoutCredentials =
+                gatewayWith(IntegrationPropertiesFixture.slackWithoutOAuthCredentials());
+
+        withoutCredentials.verify(signed(messageEvent("Hello world"), NOW));
     }
 
     /** 서명 헤더가 없으면 확인할 방법이 없다. 없는 것을 통과시키면 검증이 있으나 마나가 된다. */
@@ -366,6 +401,13 @@ class SlackInboundEventGatewayTest {
                 }
                 """
                 .formatted(subtype);
+    }
+
+    private static SlackInboundEventGateway gatewayWith(IntegrationProperties.Provider slack) {
+        return new SlackInboundEventGateway(
+                IntegrationPropertiesFixture.properties("slack", slack),
+                new ObjectMapper(),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static RawInboundEvent signed(String body, Instant sentAt) {
