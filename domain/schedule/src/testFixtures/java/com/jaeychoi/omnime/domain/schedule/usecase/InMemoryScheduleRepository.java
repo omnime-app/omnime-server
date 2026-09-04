@@ -229,9 +229,20 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
         return effectiveEnd(schedule).isAfter(anchor);
     }
 
-    /** {@code startAt < to AND COALESCE(endAt, startAt) > from} — 기간과 겹치는 일정이다. */
+    /**
+     * {@code startAt < to AND (startAt >= from OR COALESCE(endAt, startAt) > from)} — 기간과 겹치는
+     * 일정이다.
+     *
+     * <p><b>{@code startAt >= from}이 따로 있는 이유는 길이가 0인 일정 때문이다.</b> 끝을 적지 않은
+     * 일정은 {@code COALESCE(endAt, startAt) == startAt}이라 끝이 {@code from}보다 뒤가 아니고, 종일
+     * 일정은 그 날 00:00에서 시작한다. 겹침을 끝으로만 보면 "그 날 하루"를 정확히 요청했을 때
+     * {@code startAt == from}이 되어 <b>그 날의 종일 일정이 전부 빠진다.</b>
+     */
     private static boolean overlaps(Schedule schedule, OffsetDateTime from, OffsetDateTime to) {
-        return schedule.startAt().isBefore(to) && effectiveEnd(schedule).isAfter(from);
+        if (!schedule.startAt().isBefore(to)) {
+            return false;
+        }
+        return !schedule.startAt().isBefore(from) || effectiveEnd(schedule).isAfter(from);
     }
 
     /**
