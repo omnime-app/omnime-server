@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.category;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -74,44 +75,40 @@ class ScheduleCategoryRepositoryBoundaryTest {
     /** {@code sortOrder}가 먼저다. 생성 순이 앞서도 사용자가 정한 순서가 이긴다 — 아니면 목록을 손으로 정렬할 수 없다. */
     @Test
     void ordersBySortOrderBeforeCreationTime() {
-        insertCategory(userId, "나중", INDIGO, 0, EARLY.plusDays(10));
-        insertCategory(userId, "먼저", INDIGO, -1, EARLY.plusDays(20));
+        insertCategory(userId, "나중", INDIGO, 1, EARLY.plusDays(10));
+        insertCategory(userId, "먼저", INDIGO, 0, EARLY.plusDays(20));
 
         assertThat(namesOf(categories.findAllByUserId(userId))).containsExactly("먼저", "나중");
     }
 
-    /** {@code sortOrder}가 같으면 생성 순이 가른다. 타이브레이커가 없으면 같은 목록이 요청마다 뒤바뀐다. */
+    /**
+     * <b>한 자리에 둘이 들어가지 않는다.</b> 상한을 애플리케이션이 세는 것으로 지키면 동시에 들어온
+     * 요청들이 모두 같은 개수를 보고 모두 저장해 20개를 넘는다. 자리를 잡는 것으로 바꿨으므로 판정은
+     * 여기 유니크 제약이 하고, 자리가 20개뿐이라 행도 20개를 넘을 수 없다.
+     */
     @Test
-    void fallsBackToCreationTimeWhenTheSortOrderIsTheSame() {
-        insertCategory(userId, "셋째", INDIGO, 5, EARLY.plusDays(3));
-        insertCategory(userId, "첫째", INDIGO, 5, EARLY.plusDays(1));
-        insertCategory(userId, "둘째", INDIGO, 5, EARLY.plusDays(2));
+    void refusesTwoCategoriesInTheSameSlot() {
+        categories.save(ScheduleCategory.createUserCategory(userId, "먼저", INDIGO, 0));
 
-        assertThat(namesOf(categories.findAllByUserId(userId))).containsExactly("첫째", "둘째", "셋째");
+        assertThatThrownBy(() -> categories.save(ScheduleCategory.createUserCategory(userId, "나중", INDIGO, 0)))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    /** {@code sort_order}는 부호 있는 정수다. 문자열로 정렬하면 {@code -1}이 {@code 0} 뒤로 간다. */
+    /**
+     * 자리 번호는 0부터 상한 직전까지다. 범위를 벗어난 값이 들어가면 자리 수로 개수를 막던 것이
+     * 무너진다. 위반 하나로 트랜잭션이 끝나므로 아래와 나누어 본다.
+     */
     @Test
-    void sortsANegativeSortOrderBeforeZero() {
-        insertCategory(userId, "영", INDIGO, 0, EARLY);
-        insertCategory(userId, "음수", INDIGO, -10, EARLY);
-        insertCategory(userId, "양수", INDIGO, 10, EARLY);
-
-        assertThat(namesOf(categories.findAllByUserId(userId))).containsExactly("음수", "영", "양수");
+    void refusesASlotBelowTheRange() {
+        assertThatThrownBy(() -> categories.save(ScheduleCategory.createUserCategory(userId, "음수", INDIGO, -1)))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    /** {@code INT} 컬럼의 양 끝. 클라이언트가 순서를 재배치하면서 극단값을 보낼 수 있고, 넘치면 저장 자체가 실패한다. */
     @Test
-    void keepsTheFullIntRangeOfSortOrder() {
-        categories.save(ScheduleCategory.createUserCategory(userId, "맨앞", INDIGO, Integer.MIN_VALUE));
-        categories.save(ScheduleCategory.createUserCategory(userId, "가운데", INDIGO, 0));
-        categories.save(ScheduleCategory.createUserCategory(userId, "맨뒤", INDIGO, Integer.MAX_VALUE));
-
-        List<ScheduleCategory> found = categories.findAllByUserId(userId);
-
-        assertThat(namesOf(found)).containsExactly("맨앞", "가운데", "맨뒤");
-        assertThat(found.get(0).sortOrder()).isEqualTo(Integer.MIN_VALUE);
-        assertThat(found.get(2).sortOrder()).isEqualTo(Integer.MAX_VALUE);
+    void refusesASlotAtOrAboveTheCeiling() {
+        assertThatThrownBy(() ->
+                        categories.save(ScheduleCategory.createUserCategory(userId, "넘침", INDIGO, CATEGORY_CEILING)))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     /** 사용자당 20개가 상한이다. 그 20개가 전부 저장되고 정한 순서 그대로 나오는지 상한에서 한 번 확인한다. */
@@ -265,14 +262,21 @@ class ScheduleCategoryRepositoryBoundaryTest {
     @Test
     void keepsTheCreationTimeWhenSavingAnExistingCategory() {
         UUID firstId = insertCategory(userId, "먼저", INDIGO, 0, EARLY);
-        insertCategory(userId, "나중", INDIGO, 0, EARLY.plusDays(1));
 
         ScheduleCategory first = categories.findByIdAndUserId(firstId, userId).orElseThrow();
         categories.save(first.applying(new CategoryUpdate("이름 변경", null)));
 
-        assertThat(namesOf(categories.findAllByUserId(userId)))
-                .as("생성 시각을 지금으로 다시 찍으면 이 카테고리가 뒤로 밀린다")
-                .containsExactly("이름 변경", "나중");
+        // 도메인 모델은 생성 시각을 들고 있지 않다. 정렬이 읽는 것은 컬럼이므로 컬럼을 본다.
+        assertThat(createdAtOf(firstId))
+                .as("생성 시각을 지금으로 다시 찍으면 이 카테고리가 목록에서 뒤로 밀린다")
+                .isEqualTo(EARLY.toInstant());
+    }
+
+    private Instant createdAtOf(UUID categoryId) {
+        return (Instant) entityManager
+                .createNativeQuery("SELECT created_at FROM schedule_categories WHERE id = :id")
+                .setParameter("id", categoryId)
+                .getSingleResult();
     }
 
     /** 기본 카테고리는 이름·색을 바꿀 수 있지만 {@code builtInKey}와 자리는 그대로다. */

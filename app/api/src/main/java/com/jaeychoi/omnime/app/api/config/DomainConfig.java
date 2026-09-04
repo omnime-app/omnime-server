@@ -60,6 +60,7 @@ import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncSecretGenerat
 import com.jaeychoi.omnime.domain.integration.calendar.DeleteCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendar.SyncedScheduleChecker;
 import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccountLookup;
@@ -134,6 +135,7 @@ import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
@@ -478,10 +480,19 @@ public class DomainConfig {
         return new ProposalOriginLookup(jobs, proposals, receivedMessages, rooms);
     }
 
-    /** {@code domain:interpretation}과 {@code domain:category}를 엮는 유일한 지점. */
+    /**
+     * {@code domain:category}를 다른 도메인과 엮는 유일한 지점. 제안 수락 경로와 일정 CRUD 경로가
+     * 각자 포트를 두고 여기서 같은 구현 하나를 받는다 — 이유는 그 클래스에 적어 뒀다.
+     */
     @Bean
-    ScheduleCategoryChecker scheduleCategoryChecker(ScheduleCategoryRepository categories) {
+    OwnedScheduleCategoryChecker ownedScheduleCategoryChecker(ScheduleCategoryRepository categories) {
         return new OwnedScheduleCategoryChecker(categories);
+    }
+
+    /** {@code domain:integration}이 링크가 가리키는 일정의 주인을 확인하는 자리. */
+    @Bean
+    SyncedScheduleChecker syncedScheduleChecker(ScheduleRepository schedules) {
+        return new OwnedSyncedScheduleChecker(schedules);
     }
 
     @Bean
@@ -654,8 +665,8 @@ public class DomainConfig {
     }
 
     @Bean
-    CreateSchedule createSchedule(ScheduleRepository schedules) {
-        return new CreateSchedule(schedules);
+    CreateSchedule createSchedule(ScheduleRepository schedules, ScheduleCategoryOwnership categories) {
+        return new CreateSchedule(schedules, categories);
     }
 
     @Bean
@@ -679,8 +690,8 @@ public class DomainConfig {
     }
 
     @Bean
-    UpdateSchedule updateSchedule(ScheduleRepository schedules) {
-        return new UpdateSchedule(schedules);
+    UpdateSchedule updateSchedule(ScheduleRepository schedules, ScheduleCategoryOwnership categories) {
+        return new UpdateSchedule(schedules, categories);
     }
 
     @Bean
@@ -784,8 +795,10 @@ public class DomainConfig {
     /** {@code lastSyncedAt}은 서버 시각이다. 기기 시각을 받으면 시계가 틀어진 기기가 그것을 민다. */
     @Bean
     UpsertCalendarSyncLinks upsertCalendarSyncLinks(
-            IntegrationProviderRepository providers, CalendarSyncLinkRepository links) {
-        return new UpsertCalendarSyncLinks(providers, links, Clock.systemUTC());
+            IntegrationProviderRepository providers,
+            CalendarSyncLinkRepository links,
+            SyncedScheduleChecker schedules) {
+        return new UpsertCalendarSyncLinks(providers, links, schedules, Clock.systemUTC());
     }
 
     @Bean

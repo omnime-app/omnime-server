@@ -9,6 +9,7 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceEndAtException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidReminderOffsetException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTimeRangeException;
+import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTitleException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidTimezoneException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -42,9 +43,24 @@ public record Schedule(
         ScheduleRecurrence recurrence,
         OffsetDateTime recurrenceEndAt) {
 
+    /** 제목이 담기는 컬럼의 폭({@code VARCHAR(255)}). 여기서 막지 않으면 DB가 쓰기를 거절한다. */
+    private static final int MAX_TITLE_LENGTH = 255;
+
+    /**
+     * 미리 알림 오프셋의 상한(1년). 기기 알림 하나를 예약하는 값이라 물리적으로 말이 되는 범위를
+     * 벗어나면 안 된다 — 상한이 없으면 {@code Integer.MAX_VALUE}분(약 4,084년)이 그대로 저장되고,
+     * 앱은 그것으로 실제 알림을 건다. 넉넉하게 잡은 이유는 이 값의 역할이 쓸모를 재는 것이 아니라
+     * 터무니없는 값을 걸러내는 것이기 때문이다.
+     */
+    private static final int MAX_REMINDER_MINUTES_BEFORE = 365 * 24 * 60;
+
     public Schedule {
+        title = validatedTitle(title);
         reminderMinutesBeforeList = normalizeReminders(reminderMinutesBeforeList);
         recurrence = recurrence == null ? ScheduleRecurrence.NONE : recurrence;
+        // 반복하지 않는 일정에 반복 종료 시각은 뜻이 없다. 남겨 두면 반복을 껐는데도 "언제까지"가
+        // 화면에 남고, 다시 켜는 순간 사용자가 지운 적 없는 옛 종료일이 되살아난다.
+        recurrenceEndAt = recurrence == ScheduleRecurrence.NONE ? null : recurrenceEndAt;
     }
 
     public static Schedule create(UUID userId, NewSchedule input) {
@@ -66,7 +82,7 @@ public record Schedule(
             UUID userId, NewSchedule input, ScheduleSource source, UUID interpretationId, ScheduleOrigin origin) {
         ZoneId zoneId = parseTimezone(input.timezone());
         validateTimeRange(input.allDay(), input.startAt(), input.endAt());
-        validateRecurrenceEndAt(input.startAt(), input.recurrenceEndAt());
+        validateRecurrenceEndAt(input.recurrence(), input.startAt(), input.recurrenceEndAt());
         return new Schedule(
                 UuidV7.generate(),
                 userId,
@@ -109,11 +125,10 @@ public record Schedule(
                 ? update.reminderMinutesBeforeList()
                 : reminderMinutesBeforeList;
         ScheduleRecurrence newRecurrence = update.recurrence() != null ? update.recurrence() : recurrence;
-        OffsetDateTime newRecurrenceEndAt =
-                update.recurrenceEndAt() != null ? update.recurrenceEndAt() : recurrenceEndAt;
+        OffsetDateTime newRecurrenceEndAt = resolveRecurrenceEndAt(update);
 
         validateTimeRange(newAllDay, newStartAt, newEndAt);
-        validateRecurrenceEndAt(newStartAt, newRecurrenceEndAt);
+        validateRecurrenceEndAt(newRecurrence, newStartAt, newRecurrenceEndAt);
 
         return new Schedule(
                 id,
@@ -136,6 +151,14 @@ public record Schedule(
                 newRecurrenceEndAt);
     }
 
+    /** {@code categoryId}와 같은 이유로 비우는 수단을 따로 둔다 — {@link ScheduleUpdate}에 적어 뒀다. */
+    private OffsetDateTime resolveRecurrenceEndAt(ScheduleUpdate update) {
+        if (update.clearRecurrenceEndAt()) {
+            return null;
+        }
+        return update.recurrenceEndAt() != null ? update.recurrenceEndAt() : recurrenceEndAt;
+    }
+
     private UUID resolveCategoryId(ScheduleUpdate update) {
         if (update.clearCategory()) {
             return null;
@@ -143,11 +166,17 @@ public record Schedule(
         return update.categoryId() != null ? update.categoryId() : categoryId;
     }
 
+    /**
+     * <b>종일 깃발은 끝을 <i>생략할 수 있게</i> 할 뿐 순서 검사를 끄지 않는다.</b> 끄면 깃발 하나로
+     * 끝이 시작보다 앞선 일정이 저장되고, 겹침으로 판정하는 기간 조회가 그 일정을 영영 찾지 못한다 —
+     * 사용자에게는 "저장은 됐는데 달력에 없는 일정"으로 보인다.
+     */
     private static void validateTimeRange(boolean allDay, OffsetDateTime startAt, OffsetDateTime endAt) {
-        if (allDay) {
-            return;
-        }
         if (endAt == null) {
+            // 종일 일정은 끝을 적지 않아도 그날 하루로 읽힌다.
+            if (allDay) {
+                return;
+            }
             throw new ScheduleEndAtRequiredException();
         }
         // 길이가 0인 일정(endAt == startAt)은 유효하다. 시각 하나를 찍어 두는 쓰임이 있다.
@@ -156,10 +185,25 @@ public record Schedule(
         }
     }
 
-    private static void validateRecurrenceEndAt(OffsetDateTime startAt, OffsetDateTime recurrenceEndAt) {
+    /** 반복하지 않는 일정의 종료 시각은 어차피 버려지므로 순서를 따지지 않는다. */
+    private static void validateRecurrenceEndAt(
+            ScheduleRecurrence recurrence, OffsetDateTime startAt, OffsetDateTime recurrenceEndAt) {
+        if (recurrence == null || recurrence == ScheduleRecurrence.NONE) {
+            return;
+        }
         if (recurrenceEndAt != null && recurrenceEndAt.isBefore(startAt)) {
             throw new InvalidRecurrenceEndAtException();
         }
+    }
+
+    private static String validatedTitle(String title) {
+        if (title == null || title.isBlank()) {
+            throw new InvalidScheduleTitleException("must not be blank");
+        }
+        if (title.length() > MAX_TITLE_LENGTH) {
+            throw new InvalidScheduleTitleException("must not exceed " + MAX_TITLE_LENGTH + " characters");
+        }
+        return title;
     }
 
     private static ZoneId parseTimezone(String timezone) {
@@ -170,10 +214,10 @@ public record Schedule(
         }
     }
 
-    /** 중복 오프셋은 제거하고, 음수 오프셋은 거부한다. */
+    /** 중복 오프셋은 제거하고, 범위를 벗어난 오프셋은 거부한다. */
     private static List<Integer> normalizeReminders(List<Integer> reminderMinutesBeforeList) {
         for (Integer minutesBefore : reminderMinutesBeforeList) {
-            if (minutesBefore == null || minutesBefore < 0) {
+            if (minutesBefore == null || minutesBefore < 0 || minutesBefore > MAX_REMINDER_MINUTES_BEFORE) {
                 throw new InvalidReminderOffsetException(minutesBefore);
             }
         }

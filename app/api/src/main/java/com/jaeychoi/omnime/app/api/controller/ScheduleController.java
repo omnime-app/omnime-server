@@ -170,6 +170,14 @@ public class ScheduleController implements ScheduleApiSpec {
         }
     }
 
+    /**
+     * 부분 수정이라 {@code null}은 "그대로 두기"다. 그래서 <b>제목에 {@code @NotBlank}를 걸 수
+     * 없다</b> — 생략과 빈 값이 구분되지 않는다. 빈 제목을 막는 일은 도메인이 하고, 생성과 수정이
+     * 같은 규칙을 쓴다.
+     *
+     * <p>{@code clearCategory}와 {@code clearRecurrenceEndAt}이 있는 이유도 같다. 값을 <b>비우는</b>
+     * 수정은 {@code null}로 표현할 수 없다.
+     */
     public record UpdateScheduleRequest(
             @Size(max = 255) String title,
             String description,
@@ -183,7 +191,8 @@ public class ScheduleController implements ScheduleApiSpec {
             boolean clearCategory,
             List<Integer> reminderMinutesBeforeList,
             ScheduleRecurrence recurrence,
-            OffsetDateTime recurrenceEndAt) {
+            OffsetDateTime recurrenceEndAt,
+            boolean clearRecurrenceEndAt) {
 
         ScheduleUpdate toScheduleUpdate() {
             return new ScheduleUpdate(
@@ -199,7 +208,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     clearCategory,
                     reminderMinutesBeforeList,
                     recurrence,
-                    recurrenceEndAt);
+                    recurrenceEndAt,
+                    clearRecurrenceEndAt);
         }
     }
 

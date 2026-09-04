@@ -132,7 +132,20 @@ class ScheduleTest {
         Schedule original = Schedule.create(USER_ID, recurring(ScheduleRecurrence.DAILY, null));
 
         Schedule updated = original.applying(new ScheduleUpdate(
-                null, null, null, null, null, null, null, null, null, false, null, ScheduleRecurrence.NONE, null));
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                ScheduleRecurrence.NONE,
+                null,
+                false));
 
         assertEquals(ScheduleRecurrence.NONE, updated.recurrence());
     }

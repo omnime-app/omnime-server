@@ -8,8 +8,10 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 
@@ -249,4 +251,20 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             @Param("categoryId") UUID categoryId,
             @Param("period") String period,
             @Param("anchor") OffsetDateTime anchor);
+
+    /**
+     * 행 하나를 지운다. <b>없으면 아무 일도 일어나지 않고, 그것이 실패가 아니다.</b>
+     *
+     * <p>{@code CrudRepository.delete}는 엔티티를 읽어 지우므로 그 사이에 남이 먼저 지우면
+     * {@code StaleStateException}이 된다. 삭제는 두 번 불려도 같은 결과여야 하는 요청이고 —— 회선이
+     * 끊긴 기기는 같은 DELETE를 다시 보낸다 —— 그때 409를 돌려주는 것은 "이미 원하던 상태"에
+     * 실패를 붙이는 일이다. 조건부 삭제 한 문장이면 경합 자체가 사라진다.
+     *
+     * <p>{@code schedule_reminders}와 {@code calendar_sync_links}는 DB의 {@code ON DELETE CASCADE}가
+     * 따라 지운다. 벌크 삭제라 JPA가 연관을 훑지 않는다는 사실과 무관하게 성립한다.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM ScheduleEntity s WHERE s.id = :id")
+    int deleteRow(@Param("id") UUID id);
 }

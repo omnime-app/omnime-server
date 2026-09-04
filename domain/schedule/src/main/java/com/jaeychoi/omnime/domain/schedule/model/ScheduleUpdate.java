@@ -12,7 +12,12 @@ import java.util.List;
  * <p>{@code categoryId}도 {@code null}이 "그대로 두기"라서 무카테고리로 되돌릴 수단이 없다.
  * 그래서 {@code clearCategory}를 따로 둔다. 이 값이 참이면 {@code categoryId}는 무시된다.
  *
- * <p>반복을 없애려면 {@code recurrence}에 {@link ScheduleRecurrence#NONE}을 명시한다.
+ * <p>반복을 없애려면 {@code recurrence}에 {@link ScheduleRecurrence#NONE}을 명시한다. 그러면
+ * {@code recurrenceEndAt}은 뜻을 잃으므로 함께 비워진다.
+ *
+ * <p>{@code recurrenceEndAt}에도 {@code categoryId}와 같은 문제가 있다 — {@code null}이 "그대로
+ * 두기"라, 반복은 그대로 두고 끝나는 날만 없애는(계속 반복) 수정을 표현할 길이 없다. 그래서
+ * {@code clearRecurrenceEndAt}을 따로 둔다. 이 값이 참이면 {@code recurrenceEndAt}은 무시된다.
  */
 public record ScheduleUpdate(
         String title,
@@ -27,7 +32,8 @@ public record ScheduleUpdate(
         boolean clearCategory,
         List<Integer> reminderMinutesBeforeList,
         ScheduleRecurrence recurrence,
-        OffsetDateTime recurrenceEndAt) {
+        OffsetDateTime recurrenceEndAt,
+        boolean clearRecurrenceEndAt) {
 
     /** 카테고리도 반복도 건드리지 않는 수정. */
     public ScheduleUpdate(
@@ -53,6 +59,7 @@ public record ScheduleUpdate(
                 false,
                 reminderMinutesBeforeList,
                 null,
-                null);
+                null,
+                false);
     }
 }

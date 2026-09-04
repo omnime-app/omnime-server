@@ -66,6 +66,7 @@ import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleCursorExcept
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleLimitException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleRangeException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTimeRangeException;
+import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTitleException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidTimezoneException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
@@ -390,6 +391,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler({
         ScheduleEndAtRequiredException.class,
         InvalidScheduleTimeRangeException.class,
+        InvalidScheduleTitleException.class,
         InvalidReminderOffsetException.class,
         InvalidRecurrenceEndAtException.class,
         InvalidTimezoneException.class,
