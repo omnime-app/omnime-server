@@ -39,7 +39,7 @@ public class PushTestController {
 
     @PostMapping
     public PushTestResponse send(@AuthenticationPrincipal Jwt accessToken) {
-        UUID userId = userIdOf(accessToken);
+        UUID userId = AuthenticatedUserId.of(accessToken);
         List<DeviceToken> tokens = deviceTokens.findAllByUserIdAndProvider(userId, PushProvider.APNS);
         push.send(userId, PushNotification.of("테스트 알림", "APNs가 여기까지 왔어요"));
         return new PushTestResponse(
@@ -49,14 +49,6 @@ public class PushTestController {
                         .distinct()
                         .toList(),
                 push.getClass().getSimpleName());
-    }
-
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
-        }
     }
 
     /**

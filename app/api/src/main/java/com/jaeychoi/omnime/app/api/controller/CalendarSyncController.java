@@ -61,14 +61,14 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
     @Override
     @GetMapping("/identity")
     public CalendarSyncIdentityResponse identity(@AuthenticationPrincipal Jwt accessToken) {
-        return CalendarSyncIdentityResponse.from(getCalendarSyncIdentity.get(userIdOf(accessToken)));
+        return CalendarSyncIdentityResponse.from(getCalendarSyncIdentity.get(AuthenticatedUserId.of(accessToken)));
     }
 
     @Override
     @GetMapping("/links")
     public List<CalendarSyncLinkResponse> links(
             @AuthenticationPrincipal Jwt accessToken, @RequestParam String providerKey) {
-        return listCalendarSyncLinks.list(userIdOf(accessToken), providerKey).stream()
+        return listCalendarSyncLinks.list(AuthenticatedUserId.of(accessToken), providerKey).stream()
                 .map(CalendarSyncLinkResponse::from)
                 .toList();
     }
@@ -81,7 +81,9 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
     @PutMapping("/links")
     public List<CalendarSyncLinkResponse> upsert(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CalendarSyncLinkUpsertRequest request) {
-        return upsertCalendarSyncLinks.upsert(userIdOf(accessToken), request.providerKey(), request.toDrafts()).stream()
+        return upsertCalendarSyncLinks
+                .upsert(AuthenticatedUserId.of(accessToken), request.providerKey(), request.toDrafts())
+                .stream()
                 .map(CalendarSyncLinkResponse::from)
                 .toList();
     }
@@ -96,7 +98,7 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
     @Override
     @DeleteMapping("/links")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt accessToken, @RequestParam List<UUID> ids) {
-        deleteCalendarSyncLinks.delete(userIdOf(accessToken), ids);
+        deleteCalendarSyncLinks.delete(AuthenticatedUserId.of(accessToken), ids);
         return ResponseEntity.noContent().build();
     }
 
@@ -169,14 +171,6 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
                     link.remoteVersion(),
                     link.remoteUpdatedAt(),
                     link.lastSyncedAt());
-        }
-    }
-
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
         }
     }
 }

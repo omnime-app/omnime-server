@@ -37,17 +37,12 @@ public class InquiryController implements InquiryApiSpec {
     public ResponseEntity<InquiryResponse> submit(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody Request request) {
         Inquiry inquiry = submitInquiry.submit(
-                userIdOf(accessToken), request.category(), request.title(), request.content(), request.contactEmail());
+                AuthenticatedUserId.of(accessToken),
+                request.category(),
+                request.title(),
+                request.content(),
+                request.contactEmail());
         return ResponseEntity.status(HttpStatus.CREATED).body(new InquiryResponse(inquiry.id(), inquiry.status()));
-    }
-
-    /** {@code MeController.userIdOf}와 같은 방식으로 액세스 토큰의 {@code sub}에서 사용자 id를 읽는다. */
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
-        }
     }
 
     public record Request(

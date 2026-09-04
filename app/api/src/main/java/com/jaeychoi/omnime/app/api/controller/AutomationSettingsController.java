@@ -3,7 +3,6 @@ package com.jaeychoi.omnime.app.api.controller;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -37,7 +36,7 @@ public class AutomationSettingsController implements AutomationSettingsApiSpec {
     @Override
     @GetMapping
     public AutomationSettingsResponse get(@AuthenticationPrincipal Jwt accessToken) {
-        return AutomationSettingsResponse.from(getAutomationSettings.settingsFor(userIdOf(accessToken)));
+        return AutomationSettingsResponse.from(getAutomationSettings.settingsFor(AuthenticatedUserId.of(accessToken)));
     }
 
     @Override
@@ -45,7 +44,7 @@ public class AutomationSettingsController implements AutomationSettingsApiSpec {
     public AutomationSettingsResponse update(
             @AuthenticationPrincipal Jwt accessToken, @RequestBody AutomationSettingsPatchRequest request) {
         AutomationSettings updated = updateAutomationSettings.update(
-                userIdOf(accessToken),
+                AuthenticatedUserId.of(accessToken),
                 new AutomationSettingsUpdate(
                         request.defaultMode(), resolve(request.sourceOverrides()), request.minimumConfidence()));
         return AutomationSettingsResponse.from(updated);
@@ -65,17 +64,6 @@ public class AutomationSettingsController implements AutomationSettingsApiSpec {
         Map<InputSourceKey, AutomationMode> resolved = new HashMap<>();
         sourceOverrides.forEach((key, mode) -> resolved.put(inputSourceKeys.resolve(key), mode));
         return resolved;
-    }
-
-    /**
-     * 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다. {@code MeController}와 같은 방식으로 읽는다.
-     */
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
-        }
     }
 
     /**

@@ -48,7 +48,7 @@ public class InterpretationController implements InterpretationApiSpec {
     @PostMapping
     public ResponseEntity<InterpretationJobResponse> interpret(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody Request request) {
-        UUID userId = userIdOf(accessToken);
+        UUID userId = AuthenticatedUserId.of(accessToken);
         InterpretationJob job = enqueueInterpretation.enqueueUserSubmitted(
                 userId, InterpretationEntryPoint.claimed(request.source()), request.text(), request.objectKeys());
         if (job.status() == InterpretationJobStatus.HELD) {
@@ -76,7 +76,7 @@ public class InterpretationController implements InterpretationApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @RequestParam(required = false) UUID cursor,
             @RequestParam(required = false) Integer size) {
-        UUID userId = userIdOf(accessToken);
+        UUID userId = AuthenticatedUserId.of(accessToken);
         CursorPage<InterpretationJob> page = heldInterpretations.list(userId, cursor, size);
         return new HeldInterpretationsResponse(
                 page.content().stream().map(HeldInterpretationResponse::from).toList(),
@@ -95,14 +95,15 @@ public class InterpretationController implements InterpretationApiSpec {
     public ResponseEntity<InterpretationJobResponse> resume(
             @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         return ResponseEntity.accepted()
-                .body(InterpretationJobResponse.from(heldInterpretations.resume(userIdOf(accessToken), id)));
+                .body(InterpretationJobResponse.from(
+                        heldInterpretations.resume(AuthenticatedUserId.of(accessToken), id)));
     }
 
     /** 붙잡아 둔 요청을 버린다. <b>한도와 무관하다</b> — 마음이 바뀐 것을 못 지우면 보관함이 쓰레기가 된다. */
     @Override
     @DeleteMapping("/held/{id}")
     public ResponseEntity<Void> discard(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        heldInterpretations.discard(userIdOf(accessToken), id);
+        heldInterpretations.discard(AuthenticatedUserId.of(accessToken), id);
         return ResponseEntity.noContent().build();
     }
 
@@ -142,17 +143,6 @@ public class InterpretationController implements InterpretationApiSpec {
         static HeldInterpretationResponse from(InterpretationJob job) {
             return new HeldInterpretationResponse(
                     job.id(), job.inputText(), job.inputObjectKeys().size(), job.inputSource(), job.createdAt());
-        }
-    }
-
-    /**
-     * 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다. {@code MeController}와 같은 방식으로 읽는다.
-     */
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
         }
     }
 

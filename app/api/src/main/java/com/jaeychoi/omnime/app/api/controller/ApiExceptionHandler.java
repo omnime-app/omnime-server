@@ -70,6 +70,7 @@ import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeExcept
 import com.jaeychoi.omnime.domain.user.account.InvalidNicknameException;
 import com.jaeychoi.omnime.domain.user.account.NicknameAlreadyTakenException;
 import com.jaeychoi.omnime.domain.user.account.UserNotFoundException;
+import com.jaeychoi.omnime.domain.user.auth.exception.InvalidAccessTokenSubjectException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidRefreshTokenException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidSignupTokenException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidSocialIdTokenException;
@@ -97,7 +98,8 @@ public class ApiExceptionHandler {
     @ExceptionHandler({
         InvalidSocialIdTokenException.class,
         InvalidSignupTokenException.class,
-        InvalidRefreshTokenException.class
+        InvalidRefreshTokenException.class,
+        InvalidAccessTokenSubjectException.class
     })
     ResponseEntity<ErrorResponse> handleInvalidToken(RuntimeException e, HttpServletRequest request) {
         // 토큰 원문은 남기지 않는다. 사유만 기록한다.

@@ -87,7 +87,7 @@ public class IntegrationController implements IntegrationApiSpec {
     @Override
     @GetMapping
     public List<IntegrationConnectionResponse> connections(@AuthenticationPrincipal Jwt accessToken) {
-        return listIntegrationConnections.list(userIdOf(accessToken)).stream()
+        return listIntegrationConnections.list(AuthenticatedUserId.of(accessToken)).stream()
                 .map(IntegrationConnectionResponse::from)
                 .toList();
     }
@@ -96,7 +96,8 @@ public class IntegrationController implements IntegrationApiSpec {
     @PostMapping("/{providerKey}/authorization")
     public AuthorizationResponse startAuthorization(
             @AuthenticationPrincipal Jwt accessToken, @PathVariable String providerKey) {
-        return AuthorizationResponse.from(startIntegrationAuthorization.start(userIdOf(accessToken), providerKey));
+        return AuthorizationResponse.from(
+                startIntegrationAuthorization.start(AuthenticatedUserId.of(accessToken), providerKey));
     }
 
     /**
@@ -180,13 +181,14 @@ public class IntegrationController implements IntegrationApiSpec {
     @Override
     @PostMapping("/{id}/refresh")
     public IntegrationConnectionResponse refresh(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        return IntegrationConnectionResponse.from(refreshIntegrationConnection.refresh(userIdOf(accessToken), id));
+        return IntegrationConnectionResponse.from(
+                refreshIntegrationConnection.refresh(AuthenticatedUserId.of(accessToken), id));
     }
 
     @Override
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> disconnect(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        disconnectIntegration.disconnect(userIdOf(accessToken), id);
+        disconnectIntegration.disconnect(AuthenticatedUserId.of(accessToken), id);
         return ResponseEntity.noContent().build();
     }
 
@@ -194,7 +196,7 @@ public class IntegrationController implements IntegrationApiSpec {
     @Override
     @GetMapping("/{id}/rooms")
     public List<IntegrationRoomResponse> rooms(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        return listSelectedIntegrationRooms.list(userIdOf(accessToken), id).stream()
+        return listSelectedIntegrationRooms.list(AuthenticatedUserId.of(accessToken), id).stream()
                 .map(IntegrationRoomResponse::from)
                 .toList();
     }
@@ -204,7 +206,7 @@ public class IntegrationController implements IntegrationApiSpec {
     @GetMapping("/{id}/rooms/available")
     public List<IntegrationRoomResponse> availableRooms(
             @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        return listIntegrationRooms.list(userIdOf(accessToken), id).stream()
+        return listIntegrationRooms.list(AuthenticatedUserId.of(accessToken), id).stream()
                 .map(IntegrationRoomResponse::from)
                 .toList();
     }
@@ -215,7 +217,9 @@ public class IntegrationController implements IntegrationApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @PathVariable UUID id,
             @Valid @RequestBody RoomSelectionRequest request) {
-        return replaceIntegrationRooms.replace(userIdOf(accessToken), id, request.externalRoomIds()).stream()
+        return replaceIntegrationRooms
+                .replace(AuthenticatedUserId.of(accessToken), id, request.externalRoomIds())
+                .stream()
                 .map(IntegrationRoomResponse::from)
                 .toList();
     }
@@ -231,14 +235,6 @@ public class IntegrationController implements IntegrationApiSpec {
 
         static IntegrationRoomResponse from(IntegrationRoomSelection room) {
             return new IntegrationRoomResponse(room.externalId(), room.name(), room.selected());
-        }
-    }
-
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
         }
     }
 
