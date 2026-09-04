@@ -1,6 +1,8 @@
 package com.jaeychoi.omnime.domain.user.notification;
 
 import java.time.Instant;
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -44,6 +46,43 @@ public record NotificationSettings(
     }
 
     /**
+     * 이번 요청이 쓰려는 값과 <b>실제로 건드리는 칸</b>을 함께 만든다.
+     *
+     * <p>칸을 함께 넘기는 이유는 부분 변경이 서로를 덮지 않게 하기 위해서다. 설정을 통째로 쓰면,
+     * 알림 하나를 끄는 요청이 그 사이에 다른 요청이 끈 알림을 자기가 읽어 둔 켜짐으로 되돌린다.
+     *
+     * <p>마스터를 다시 켜는 요청은 갈래를 지정하지 않아도 갈래 칸까지 쓴다 — 되돌림이 이 요청의
+     * 뜻이기 때문이다({@link #applying} 참고). 동의 시각은 {@code marketingEnabled}를 말한 요청만 쓴다.
+     */
+    public NotificationSettingsPatch patching(NotificationSettingsUpdate update, Instant now) {
+        boolean reopened = Boolean.TRUE.equals(update.pushEnabled()) && !pushEnabled;
+        Set<NotificationSettingsField> changed = EnumSet.noneOf(NotificationSettingsField.class);
+        addIf(changed, NotificationSettingsField.PUSH_ENABLED, update.pushEnabled() != null);
+        addIf(
+                changed,
+                NotificationSettingsField.CONNECTED_SOURCE_ENABLED,
+                reopened || update.connectedSourceEnabled() != null);
+        addIf(
+                changed,
+                NotificationSettingsField.REQUESTED_ANALYSIS_ENABLED,
+                reopened || update.requestedAnalysisEnabled() != null);
+        addIf(
+                changed,
+                NotificationSettingsField.EVENT_REMINDER_ENABLED,
+                reopened || update.eventReminderEnabled() != null);
+        addIf(changed, NotificationSettingsField.HELD_REQUEST_ENABLED, reopened || update.heldRequestEnabled() != null);
+        addIf(changed, NotificationSettingsField.MARKETING_PUSH_ENABLED, update.marketingPushEnabled() != null);
+        addIf(changed, NotificationSettingsField.MARKETING_AGREED_AT, update.marketingEnabled() != null);
+        return new NotificationSettingsPatch(applying(update, now), changed);
+    }
+
+    private static void addIf(Set<NotificationSettingsField> changed, NotificationSettingsField field, boolean write) {
+        if (write) {
+            changed.add(field);
+        }
+    }
+
+    /**
      * 준 필드만 바꾼 새 설정을 만든다.
      *
      * <p><b>마스터를 껐다 켜면 갈래가 모두 켜진 상태로 돌아온다.</b> 마스터를 끄는 것은 "당분간 전부
@@ -57,7 +96,7 @@ public record NotificationSettings(
      * <p>마케팅 수신 동의는 켜는 순간의 시각을 기록하고 끄면 비운다. 이미 켜져 있는데 다시 켜면 처음
      * 동의한 시각을 그대로 둔다 — 동의 시각은 갱신 대상이 아니다.
      */
-    public NotificationSettings applying(NotificationSettingsUpdate update, Instant now) {
+    private NotificationSettings applying(NotificationSettingsUpdate update, Instant now) {
         boolean newPushEnabled = applied(update.pushEnabled(), pushEnabled);
         boolean reopened = newPushEnabled && !pushEnabled;
         return new NotificationSettings(
@@ -79,11 +118,17 @@ public record NotificationSettings(
      * 것이 바로 그 시각이다. 행을 지우면 동의한 적이 있다는 사실 자체가 사라진다 —— 나중에 그
      * 발송이 문제가 됐을 때 근거를 댈 수 없게 된다.
      *
+     * <p>동의 시각 칸은 아예 쓰지 않는다. 값을 그대로 옮겨 적는 것과 결과는 같아 보이지만, 쓰지
+     * 않으면 정리가 도는 사이에 다른 경로가 남긴 동의 시각을 이 요청이 읽어 둔 옛 값으로 되돌릴 수
+     * 없다.
+     *
      * <p>마스터 하나만 내리지 않고 갈래까지 전부 내린다. 마스터를 다시 켜면 갈래가 함께 되살아나기
      * 때문인데({@link #applying} 참고), 탈퇴한 계정에는 그 되살아남이 일어날 이유가 없어야 한다.
      */
-    public NotificationSettings silenced() {
-        return new NotificationSettings(userId, false, false, false, false, false, false, marketingAgreedAt);
+    public NotificationSettingsPatch silencing() {
+        return new NotificationSettingsPatch(
+                new NotificationSettings(userId, false, false, false, false, false, false, marketingAgreedAt),
+                EnumSet.complementOf(EnumSet.of(NotificationSettingsField.MARKETING_AGREED_AT)));
     }
 
     private static boolean applied(Boolean requested, boolean current) {
