@@ -77,6 +77,32 @@ class AdminSecurityBoundaryTest {
                 .getTokenValue();
     }
 
+    /**
+     * <b>로그인하지 않은 브라우저는 401을 받아야 한다.</b> 콘솔은 첫 화면에서 이것을 부르는데,
+     * 예전에는 {@code /admin/v1/auth/**}가 통째로 열려 있어 익명 요청이 컨트롤러까지 닿았다.
+     * 그 자리는 {@code @AuthenticationPrincipal Jwt}가 있다고 보고 {@code getSubject()}를 부르므로
+     * 토큰이 없으면 NPE가 나고, 사용자는 <b>500</b>을 받았다 — "로그인 안 됨"을 알아볼 수 없는 답이다.
+     */
+    @Test
+    void theSessionEndpointRequiresAToken() throws Exception {
+        mockMvc.perform(get("/admin/v1/auth/session")).andExpect(status().isUnauthorized());
+    }
+
+    /** 로그인 자리에는 세션이 실릴 수 없다. 여기까지 잠그면 아무도 로그인할 수 없다. */
+    @Test
+    void signingInStaysOpenWithoutAToken() throws Exception {
+        mockMvc.perform(post("/admin/v1/auth/sign-in")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    /** 로그아웃은 이미 만료된 세션도 쿠키를 걷을 수 있어야 한다. */
+    @Test
+    void signingOutStaysOpenWithoutAToken() throws Exception {
+        mockMvc.perform(post("/admin/v1/auth/sign-out")).andExpect(status().isNoContent());
+    }
+
     @Test
     @DisplayName("사용자 액세스 토큰으로는 관리 콘솔이 열리지 않는다")
     void anAccessTokenDoesNotOpenTheAdminConsole() throws Exception {

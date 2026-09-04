@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
@@ -55,8 +56,14 @@ class AdminSecurityConfiguration {
                         .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC)
                         .permitAll()
                         // 로그인 자리에는 세션이 실릴 수 없고, 로그아웃은 이미 만료된 세션도
-                        // 쿠키를 걷을 수 있어야 한다.
-                        .requestMatchers("/admin/v1/auth/**")
+                        // 쿠키를 걷을 수 있어야 한다. **그 둘만 연다.**
+                        //
+                        // 예전에는 `/admin/v1/auth/**`를 통째로 열었는데, 그러면 `/session`까지
+                        // 익명으로 컨트롤러에 닿는다. 그 자리는 `@AuthenticationPrincipal Jwt`가
+                        // 있다고 보고 `getSubject()`를 부르므로 토큰이 null이면 NPE가 나고,
+                        // 로그인하지 않은 브라우저가 **401이 아니라 500**을 받았다. 콘솔은 첫
+                        // 화면에서 이것을 부르므로 "로그인 안 됨"을 알아볼 수 없었다.
+                        .requestMatchers(HttpMethod.POST, "/admin/v1/auth/sign-in", "/admin/v1/auth/sign-out")
                         .permitAll()
                         .anyRequest()
                         .authenticated())
