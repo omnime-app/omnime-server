@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.config;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.time.ZonedDateTime;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
@@ -81,12 +82,15 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      * <p><b>{@code startAt}과 {@code newDate}가 둘 다 오면 {@code startAt}이 이긴다</b> — 시각까지
      * 말한 쪽이 더 구체적이다. 지시문은 둘을 함께 내지 않게 하지만 모델이 지킨다는 보장은 없다.
      *
-     * <p>날짜만 왔으면 <b>대상이 지금 잡혀 있는 시각을 그 날짜에 얹는다.</b> {@link OffsetDateTime#with}에
-     * 날짜를 넘기면 시·분과 <b>오프셋이 대상의 것 그대로</b> 남는다. 오프셋을 다시 계산하지 않는 이유는
-     * 그 일정이 어느 시간대에서 잡힌 것인지를 여기서 알 수 없기 때문이다 — 사용자 프로필의 시간대로
-     * 다시 매기면 여행 중에 만든 일정의 시각이 조용히 옮겨진다.
+     * <p><b>날짜와 시각은 대상 일정의 시간대에서 읽는다.</b> 모델이 준 {@code date}·{@code timeOfDay}는
+     * 사용자가 말한 벽시계 값이라 그것을 얹을 시간대가 있어야 뜻이 정해지는데, {@code startAt}에 붙어
+     * 있는 오프셋은 그 시간대가 아니다 — {@code start_at}은 {@code timestamptz}라 순간만 저장되고
+     * <b>읽을 때는 언제나 UTC 오프셋으로 돌아온다</b>. 그 오프셋에 벽시계를 얹으면 서울 오후 5시가
+     * 17:00Z, 즉 다음 날 새벽 2시가 된다. 실제로 그렇게 옮겨진 일정이 있었다.
      *
-     * <p>대상마다 따로 계산하므로 여러 일정을 함께 옮겨도 각자 제 시각을 지킨다.
+     * <p>쓸 시간대는 {@link Schedule#timezone()}이다. <b>사용자 프로필이 아니라 일정 자신의 것</b>인
+     * 이유는 여행 중에 잡은 일정이 있기 때문이다 — 프로필로 다시 매기면 그 일정의 시각이 조용히
+     * 옮겨진다. 대상마다 따로 계산하므로 여러 일정을 함께 옮겨도 각자 제 시간대를 쓴다.
      */
     private static OffsetDateTime newStartAt(Schedule current, ScheduleDraft draft) {
         if (draft.startAt() != null) {
@@ -95,11 +99,12 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
         if (current.startAt() == null) {
             return null;
         }
-        OffsetDateTime moved = movedDate(current.startAt(), draft);
+        ZonedDateTime base = current.startAt().atZoneSameInstant(current.timezone());
+        ZonedDateTime moved = movedDate(base, draft);
         if (draft.timeOfDay() != null) {
-            moved = (moved == null ? current.startAt() : moved).with(draft.timeOfDay());
+            moved = (moved == null ? base : moved).with(draft.timeOfDay());
         }
-        return moved;
+        return moved == null ? null : moved.toOffsetDateTime();
     }
 
     /**
@@ -109,13 +114,17 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      * <p>{@code dateShiftDays}가 {@code date}와 다른 점은 <b>기준이 대상 자신</b>이라는 것이다.
      * "내일 일정 전부 열흘 뒤로"에서 {@code date}는 전부를 같은 날짜로 몰아 버리지만, 상대 이동은
      * 대상마다 제 날짜에 더해 서로의 간격을 지킨다.
+     *
+     * <p>{@link ZonedDateTime}에서 세는 이유는 서머타임 때문이다. 고정 오프셋에서 "이레 뒤"는 정확히
+     * 168시간이지만 사용자가 말한 것은 <b>일주일 뒤 같은 시각</b>이고, 그 사이에 시계를 한 시간 돌리는
+     * 날이 끼면 둘이 갈린다.
      */
-    private static OffsetDateTime movedDate(OffsetDateTime currentStartAt, ScheduleDraft draft) {
+    private static ZonedDateTime movedDate(ZonedDateTime base, ScheduleDraft draft) {
         if (draft.date() != null) {
-            return currentStartAt.with(draft.date());
+            return base.with(draft.date());
         }
         if (draft.dateShiftDays() != null) {
-            return currentStartAt.plusDays(draft.dateShiftDays());
+            return base.plusDays(draft.dateShiftDays());
         }
         return null;
     }
@@ -124,11 +133,16 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      * 종료 시각을 말해 주지 않은 변경은 <b>길이를 지킨다.</b> "4시로 미뤄졌다"는 회의가 짧아졌다는 뜻이
      * 아니다. 옮기지 않으면 새 시작이 옛 종료를 넘어서서 끝나는 시각이 시작보다 앞서고, 그러면
      * {@code InvalidScheduleTimeRangeException}으로 수락 자체가 막힌다.
+     *
+     * <p>길이는 <b>실제로 흐른 시간</b>({@link Duration})으로 잰다. 한 시간짜리 회의는 서머타임이 끝나는
+     * 날로 옮겨져도 한 시간이다. 결과를 일정의 시간대로 다시 맞추는 것은 표시용이다 — 순간은 같지만
+     * 오프셋이 시작 쪽과 어긋난 채로 남으면 읽는 사람이 헷갈린다.
      */
     private static OffsetDateTime keepingLength(Schedule current, OffsetDateTime newStartAt) {
         if (newStartAt == null || current.startAt() == null || current.endAt() == null) {
             return null;
         }
-        return newStartAt.plus(Duration.between(current.startAt(), current.endAt()));
+        Duration length = Duration.between(current.startAt(), current.endAt());
+        return newStartAt.plus(length).atZoneSameInstant(current.timezone()).toOffsetDateTime();
     }
 }
