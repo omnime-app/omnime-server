@@ -7,7 +7,7 @@
 | 파일 | 복사할 곳 | 운영에서는 |
 |---|---|---|
 | `app-secrets.env` | `secret/.env.app` | Secret Manager `omnime-app-secrets` |
-| `db.env` | `secret/.env.db` | Secret Manager `omnime-db-password` |
+| `db.env` | `secret/.env.db` | Secret Manager `omnime-db-password` — **값만** 넣는다 (아래) |
 | `backup.env` | `secret/.env.backup` | Secret Manager `omnime-backup-r2` |
 | `local.env` | `secret/.env.local` | **올라가지 않는다.** `deploy/app/prod.env`가 대신한다 |
 
@@ -19,9 +19,27 @@ for f in app-secrets db backup local; do cp env-example/$f.env secret/.env.${f%-
 
 ```bash
 gcloud secrets versions add omnime-app-secrets  --data-file=secret/.env.app
-gcloud secrets versions add omnime-db-password  --data-file=secret/.env.db
 gcloud secrets versions add omnime-backup-r2    --data-file=secret/.env.backup
 gcloud secrets versions add omnime-apns-key     --data-file=secret/AuthKey_*.p8
 ```
 
 APNs 개인키만 파일이다. 여러 줄 PEM이라 env에 넣으면 줄바꿈에서 깨진다.
+
+**`omnime-db-password`만 파일을 그대로 주지 않는다.** 기동 스크립트가 `POSTGRES_PASSWORD=%s` 줄을
+직접 만들어 `/srv/db.env`에 쓰므로, 시크릿에는 **비밀번호 값만** 들어가야 한다. `.env.db`를 통째로
+넣으면 `POSTGRES_PASSWORD=POSTGRES_PASSWORD=...`가 되고 **앱이 DB에 못 붙는다** — 그리고 그 증상은
+컨테이너가 다 뜬 뒤에야 나타난다.
+
+```bash
+grep -m1 '^POSTGRES_PASSWORD=' secret/.env.db | cut -d= -f2- | tr -d '\n' \
+  | gcloud secrets versions add omnime-db-password --data-file=-
+```
+
+넣고 나서 형식만 확인한다. 값은 화면에 띄우지 않는다.
+
+```bash
+gcloud secrets versions access latest --secret=omnime-db-password | grep -q '^POSTGRES_PASSWORD=' \
+  && echo '접두어가 붙어 있다' || echo '값만 들어 있다'
+```
+
+전체 절차는 `deploy/RUNBOOK.md`에 있다.
