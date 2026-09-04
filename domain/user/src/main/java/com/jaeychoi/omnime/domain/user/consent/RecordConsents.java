@@ -10,6 +10,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.transaction.annotation.Transactional;
+
 import com.jaeychoi.omnime.domain.user.account.UserNotFoundException;
 import com.jaeychoi.omnime.domain.user.account.UserRepository;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettings;
@@ -29,6 +31,10 @@ import lombok.RequiredArgsConstructor;
  * <p>{@link ConsentType#MARKETING}은 이력만 남기면 실제 수신 여부가 따라오지 않아, 동의한 사용자가
  * 설정상 거부로 남는다. 그래서 {@link NotificationSettings}까지 함께 반영한다.
  *
+ * <p><b>이력과 수신 설정이 한 트랜잭션이다.</b> 나뉘어 있으면 설정 쓰기가 실패한 요청도 이력은 이미
+ * 커밋한 뒤라, 사용자는 실패를 보는데 기록에는 동의했다고 남는다. 동의 기록은 정보통신망법상 근거라
+ * 사용자가 본 결과와 어긋나서는 안 된다. 이 저장소에서 유스케이스에 트랜잭션 경계를 두는 첫 자리다.
+ *
  * <p>시각은 {@link Clock}을 주입받아 서버가 찍는다. 클라이언트가 보낸 시각을 믿지 않는다.
  */
 @RequiredArgsConstructor
@@ -43,6 +49,7 @@ public class RecordConsents {
     private final PolicyVersionResolver policyVersions;
     private final Clock clock;
 
+    @Transactional
     public List<UserConsent> record(UUID userId, List<ConsentSubmission> submissions) {
         users.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
         requireAllMandatoryConsentsAgreed(submissions);
@@ -66,7 +73,7 @@ public class RecordConsents {
         marketingAgreementIn(submissions).ifPresent(agreed -> {
             NotificationSettings current =
                     notificationSettings.findByUserId(userId).orElseGet(() -> NotificationSettings.defaults(userId));
-            notificationSettings.save(current.applying(NotificationSettingsUpdate.marketingOnly(agreed), now));
+            notificationSettings.apply(current.patching(NotificationSettingsUpdate.marketingOnly(agreed), now));
         });
     }
 

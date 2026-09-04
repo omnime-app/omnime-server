@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,9 @@ import com.jaeychoi.omnime.domain.user.auth.exception.InvalidRefreshTokenExcepti
 import com.jaeychoi.omnime.domain.user.auth.exception.RefreshTokenReusedException;
 import com.jaeychoi.omnime.domain.user.auth.model.AccessToken;
 import com.jaeychoi.omnime.domain.user.auth.model.IssuedTokens;
+import com.jaeychoi.omnime.domain.user.auth.model.RefreshToken;
+import com.jaeychoi.omnime.domain.user.auth.model.RefreshTokenRecord;
+import com.jaeychoi.omnime.domain.user.auth.port.RefreshTokenStore;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 
 class RefreshAccessTokenTest {
@@ -70,14 +74,69 @@ class RefreshAccessTokenTest {
                 .isInstanceOf(InvalidRefreshTokenException.class);
     }
 
+    /** 회전이 끝난 뒤에 같은 토큰이 다시 오는 것은 재사용이다. 읽는 순간 이미 쓰여 있다. */
     @Test
-    void concurrentRefreshLetsOnlyOneWinAndRevokesTheFamily() {
+    void aTokenPresentedAgainAfterItsRotationFinishedIsTreatedAsReuse() {
         IssuedTokens tokens = tokenPairs.issueNewSession(USER_ID);
         String value = tokens.refreshToken().value();
 
         refresh.refresh(value);
 
-        // 같은 토큰으로 들어온 두 번째 요청은 재사용과 구분되지 않는다. 안전한 쪽으로 처리한다.
         assertThatThrownBy(() -> refresh.refresh(value)).isInstanceOf(RefreshTokenReusedException.class);
+    }
+
+    /**
+     * 겹친 요청에서 진 쪽은 계열을 죽이지 않는다. 죽이면 <b>이 사이에 이긴 요청이 받아 간 새 토큰</b>이
+     * 함께 사라져, 200을 받은 클라이언트가 다음 갱신에서 영문 없이 로그아웃된다.
+     */
+    @Test
+    void theLoserOfAConcurrentRotationDoesNotRevokeTheFamily() {
+        RotationLostAfterReading store = new RotationLostAfterReading(USER_ID);
+        RefreshAccessToken racing = new RefreshAccessToken(store, new TokenPairIssuer(tokenIssuer, store));
+
+        assertThatThrownBy(() -> racing.refresh("live-token"))
+                .isInstanceOf(InvalidRefreshTokenException.class)
+                .isNotInstanceOf(RefreshTokenReusedException.class);
+        assertThat(store.revokedFamilies).as("경합에서 진 요청이 계열을 폐기하면 안 된다").isZero();
+    }
+
+    /**
+     * 읽을 때는 살아 있었는데 표시에서 지는 저장소. 실제 경합에서 진 요청이 보는 것과 같은 순서를
+     * 손으로 만든다 — 스레드를 띄우면 이기고 지는 쪽이 실행마다 달라져 무엇을 주장했는지 흐려진다.
+     */
+    private static final class RotationLostAfterReading implements RefreshTokenStore {
+
+        private final UUID userId;
+        private final UUID familyId = UUID.randomUUID();
+        private int revokedFamilies;
+
+        private RotationLostAfterReading(UUID userId) {
+            this.userId = userId;
+        }
+
+        @Override
+        public RefreshToken issue(UUID owner, UUID family) {
+            return new RefreshToken("rotated", family, Instant.parse("2026-01-15T00:00:00Z"));
+        }
+
+        @Override
+        public Optional<RefreshTokenRecord> find(String value) {
+            return Optional.of(new RefreshTokenRecord(value, userId, familyId, false));
+        }
+
+        @Override
+        public boolean markUsed(String value) {
+            return false;
+        }
+
+        @Override
+        public void revokeFamily(UUID owner, UUID family) {
+            revokedFamilies++;
+        }
+
+        @Override
+        public void revokeAllForUser(UUID owner) {
+            revokedFamilies++;
+        }
     }
 }

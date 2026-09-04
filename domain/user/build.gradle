@@ -7,6 +7,10 @@ dependencies {
     implementation project(':support:common')
     testFixturesApi project(':support:common')
     compileOnly 'org.springframework:spring-context'
+    // 동의 이력과 수신 설정을 함께 커밋해야 하는 유스케이스 둘이 @Transactional을 단다. 그 경계는
+    // 어느 포트 하나가 아니라 유스케이스만 알 수 있다. 어노테이션만 참조하므로 런타임 의존은 생기지
+    // 않는다 — spring-context를 이미 그렇게 쓰고 있다.
+    compileOnly 'org.springframework:spring-tx'
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'org.assertj:assertj-core'
 }
