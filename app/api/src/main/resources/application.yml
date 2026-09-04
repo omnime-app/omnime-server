@@ -18,3 +18,4 @@ spring:
       - classpath:config/application-push.yml
       - classpath:config/application-holiday.yml
       - classpath:config/application-logging.yml
+      - classpath:config/application-lifecycle.yml

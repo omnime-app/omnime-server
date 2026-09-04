@@ -147,10 +147,13 @@ final class WebexInboundEventGateway implements InboundEventGateway {
      */
     @Override
     public InboundMessage materialize(IntegrationConnection connection, InboundMessageRef ref) {
-        String messageUrl = properties.provider(PROVIDER_KEY).messageUrl();
-        if (messageUrl == null || messageUrl.isBlank()) {
-            throw new IllegalStateException("integration.oauth." + PROVIDER_KEY + " has no message-url");
-        }
+        // 설정이 비어 있어도 요청 자체를 500으로 떨어뜨리지 않는다. 이 문은 인증 없이 열려 있고,
+        // 던진 예외가 그대로 올라가면 익명 호출자가 상태 코드로 설정 상태를 읽는다. 우리 설정 문제라는
+        // 사실은 로그가 말한다.
+        String messageUrl = properties.messageUrl(PROVIDER_KEY).orElseThrow(() -> {
+            log.warn("webex message-url is not configured; the body of this message cannot be fetched");
+            return new InboundMessageUnavailableException("webex message-url is not configured");
+        });
 
         WebexMessage message;
         try {

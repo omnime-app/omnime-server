@@ -19,6 +19,21 @@ public interface InterpretationJobRepository {
     Optional<InterpretationJob> saveIfAbsent(InterpretationJob job);
 
     /**
+     * 한도가 남아 있을 때만 저장한다. 남지 않았으면 아무것도 쓰지 않고 빈 값을 돌려준다.
+     *
+     * <p><b>세는 것과 쓰는 것이 한 트랜잭션 안에 있어야 한다.</b> 세고 나서 저장하는 사이가 열려
+     * 있으면 초과분이 <b>부르는 쪽의 스레드 수</b>만큼 늘어난다 -- 상한 3에 두 칸을 쓴 사용자가 여덟을
+     * 한꺼번에 밀어 넣으면 열 건이 통과했고, 통과한 잡은 전부 모델을 부른다. "대략 그만큼"이라는
+     * 느슨함은 넘는 양이 <b>우리가 정하는 값</b>일 때만 성립하는데, 그 창의 크기는 클라이언트가 정했다.
+     *
+     * <p>{@code limit}과 구간을 인자로 받는 이유는 그것이 사람마다 다르기 때문이다. 구독이 들어오면
+     * 구간은 결제일에 걸린다 -- 어댑터가 그 차이를 알 필요는 없다.
+     *
+     * <p>이 잡이 <b>한도를 깎는 잡</b>이라는 전제가 있다. 연동에서 흘러들어온 것은 여기로 오지 않는다.
+     */
+    Optional<InterpretationJob> saveIfWithinQuota(InterpretationJob job, int limit, Instant startsAt, Instant resetsAt);
+
+    /**
      * 이 사용자가 {@code since} 이후 <b>스스로 일으킨</b> 해석 수. 무료 상한을 세는 자리다.
      *
      * <p><b>연동에서 흘러들어온 것은 세지 않는다.</b> 사용자가 누른 것이 아니기 때문이다 — 단톡방에
@@ -73,16 +88,24 @@ public interface InterpretationJobRepository {
     /** 실패한 {@code RUNNING} 잡을 다시 {@code PENDING}으로 되돌린다. 이미 끝났으면 {@code false}. */
     boolean release(UUID id, String lastError);
 
-    void finishDone(UUID id, UUID interpretationId, Instant finishedAt);
+    /**
+     * 결과를 적고 {@code DONE}으로 고정한다. <b>적었는지를 돌려준다</b> -- {@code RUNNING}일 때만
+     * 고치므로 0행이면 이 잡은 이미 다른 곳에서 끝난 것이다.
+     *
+     * <p>돌려주지 않던 시절에는 그것이 조용히 지나갔다. 스윕이 도는 시도를 {@code FAILED}로 고정해
+     * 버리면, 실제로 끝내고 돌아온 워커의 이 호출이 아무 행도 고치지 못한 채 성공처럼 끝났다 --
+     * 모델은 불렸고 제안도 저장됐는데 사용자는 실패했다고 들었다.
+     */
+    boolean finishDone(UUID id, UUID interpretationId, Instant finishedAt);
 
-    /** 빈손으로 끝난 이유를 함께 적는다. 사용자 안내가 그 값을 근거로 갈린다. */
-    void finishNoSchedule(UUID id, InterpretationFailureReason reason, Instant finishedAt);
+    /** 빈손으로 끝난 이유를 함께 적는다. 사용자 안내가 그 값을 근거로 갈린다. 적었는지를 돌려준다. */
+    boolean finishNoSchedule(UUID id, InterpretationFailureReason reason, Instant finishedAt);
 
     /**
      * <b>사유를 함께 적는다.</b> {@code lastError}는 원인을 되짚기 위한 개발자용 원문이고,
      * {@code reason}은 화면이 안내를 가르는 값이다 — 둘은 읽는 사람이 다르다.
      */
-    void finishFailed(UUID id, InterpretationFailureReason reason, String lastError, Instant finishedAt);
+    boolean finishFailed(UUID id, InterpretationFailureReason reason, String lastError, Instant finishedAt);
 
     /**
      * 기록 한 페이지. 출처가 {@code directSources} 중 하나이거나 상태가 {@code statusForOthers}인 잡을
@@ -122,8 +145,15 @@ public interface InterpretationJobRepository {
      */
     Set<UUID> findAlreadyRetried(UUID userId, Collection<UUID> jobIds);
 
-    /** 큐에서 유실된 것으로 보이는 {@code PENDING} 잡. */
-    List<UUID> findStalePending(Instant createdBefore, int limit);
+    /**
+     * 큐에서 유실된 것으로 보이는 {@code PENDING} 잡.
+     *
+     * <p><b>기준은 만든 때가 아니라 큐에 들어간 때다.</b> 보관함에서 방금 푼 요청은 만든 때가 지난달
+     * 그대로라, 그것으로 재면 풀자마자 "유실됐다"로 보여 스윕이 매 회차 다시 싣는다. 같은 이유로
+     * 만료 조회가 먼저 {@code queued_at}으로 옮겨졌는데({@code V20260903_0500}) 이쪽이 함께 가지
+     * 않았다.
+     */
+    List<UUID> findStalePending(Instant queuedBefore, int limit);
 
     /** 워커가 죽은 것으로 보이는 {@code RUNNING} 잡. */
     List<UUID> findStaleRunning(Instant startedBefore, int limit);
@@ -134,6 +164,12 @@ public interface InterpretationJobRepository {
      * <p>개수가 아니라 잡을 돌려주는 이유는 <b>알려야 하기 때문이다.</b> 이 경로로 죽은 잡은 사건이
      * 나가지 않아서, 화면이 "분석 중"에 멈춘 채 사용자가 직접 새로고침하기 전까지 끝났다는 사실조차
      * 닿지 않았다.
+     *
+     * <p><b>돌고 있는 시도는 건드리지 않는다.</b> 시도 한도는 "다 썼다"는 뜻이지 "마지막 것을 지금
+     * 끊어도 된다"는 뜻이 아니다. 선점이 시도 횟수를 같은 문장에서 올리므로, 상태를 가리지 않으면
+     * 마지막으로 허용된 시도가 <b>선점되는 순간</b> 조건에 걸려 죽었다 -- 그 뒤에 도착한 성공 결과는
+     * {@code RUNNING}이 아니게 된 잡을 고치지 못해 조용히 버려졌다. 워커가 죽어 멈춰 선 잡은
+     * {@code findStaleRunning}이 {@code PENDING}으로 되돌리므로 다음 회차에 여기로 온다.
      */
     List<InterpretationJob> failExhausted(int maxAttempts, Instant finishedAt, int limit);
 

@@ -24,6 +24,36 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
         return proposal;
     }
 
+    /** 실제 어댑터의 조건부 UPDATE와 같은 계약이다 -- 기대한 상태일 때만 옮기고, 옮겼는지를 돌려준다. */
+    @Override
+    public synchronized boolean compareAndSetStatus(
+            UUID id, UUID userId, ProposalStatus expected, ProposalStatus next) {
+        ScheduleProposal proposal = stored.get(id);
+        if (proposal == null || !proposal.userId().equals(userId) || proposal.status() != expected) {
+            return false;
+        }
+        stored.put(id, withStatus(proposal, next));
+        return true;
+    }
+
+    private static ScheduleProposal withStatus(ScheduleProposal proposal, ProposalStatus status) {
+        return new ScheduleProposal(
+                proposal.id(),
+                proposal.userId(),
+                proposal.groupId(),
+                proposal.type(),
+                proposal.targetScheduleIds(),
+                proposal.targetCandidateIds(),
+                status,
+                proposal.reviewReason(),
+                proposal.confidence(),
+                proposal.truncated(),
+                proposal.originalMessage(),
+                proposal.sourceAssetIds(),
+                proposal.proposedSchedule(),
+                proposal.trace());
+    }
+
     @Override
     public Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId) {
         return Optional.ofNullable(stored.get(id))

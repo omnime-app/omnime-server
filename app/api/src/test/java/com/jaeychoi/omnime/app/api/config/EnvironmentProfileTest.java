@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
@@ -120,6 +121,23 @@ class EnvironmentProfileTest {
                 .isTrue();
         assertThat(resolve("dev").getProperty("push.test-endpoint.enabled", Boolean.class))
                 .isTrue();
+    }
+
+    /**
+     * 연동 콜백과 웹훅이 나오는 공개 주소. **prod만 기본값 없이 요구한다.**
+     *
+     * <p>config/의 기본값은 localhost다. 그것이 운영으로 따라 올라오면 연동 버튼을 누른 사용자가
+     * 자기 폰의 localhost로 튕기고 서버에는 아무 흔적도 남지 않는다. 기동에서 멈추는 편이 배포한 뒤
+     * 사용자가 발견하는 것보다 싸다. 한동안 여기 특정 개발 머신의 주소가 박혀 있었고, 그 사이 값을
+     * 빠뜨린 인스턴스는 실패하지 않고 남의 기계로 콜백을 보냈다.
+     */
+    @Test
+    void makesProductionNameItsOwnPublicAddressInsteadOfFallingBackToLocalhost() {
+        assertThat(resolve().getProperty("integration.public-base-url")).isEqualTo("http://localhost:8080");
+
+        assertThatThrownBy(() -> resolve("prod").getProperty("integration.public-base-url"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("INTEGRATION_PUBLIC_BASE_URL");
     }
 
     /** prod는 관리 세션 쿠키를 평문 연결에 싣지 않는다. 기본값이 편의로 바뀌어도 여기는 따라가지 않는다. */

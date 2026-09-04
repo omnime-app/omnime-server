@@ -36,8 +36,9 @@ class WithdrawUserTest {
     private final TokenIssuer tokenIssuer =
             userId -> new AccessToken("access-for-" + userId, Instant.parse("2026-01-01T00:30:00Z"));
     private final TokenPairIssuer tokenPairs = new TokenPairIssuer(tokenIssuer, refreshTokens);
+    private final RecordingTeardown teardown = new RecordingTeardown();
     private final WithdrawUser withdrawUser =
-            new WithdrawUser(users, refreshTokens, IMMEDIATELY, Clock.fixed(NOW, ZoneOffset.UTC));
+            new WithdrawUser(users, refreshTokens, List.of(teardown), IMMEDIATELY, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void deletesTheAccountAndRevokesEverySessionItHad() {
@@ -79,6 +80,63 @@ class WithdrawUserTest {
         assertThat(ownTokens).isNotNull();
     }
 
+    /**
+     * 기기 토큰·연동 자격증명 같은 <b>살아 있는 장치</b>는 기록이 아니다. 표시만 남기던 동안 그것들이
+     * 전부 살아남아, 탈퇴한 사람에게 푸시가 나가고 그 계정의 OAuth 토큰이 계속 갱신됐다.
+     */
+    @Test
+    void handsTheAccountToEveryTeardownItWasGiven() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.register(user, SocialIdentity.of(user.id(), identity()));
+        RecordingTeardown another = new RecordingTeardown();
+
+        new WithdrawUser(
+                        users, refreshTokens, List.of(teardown, another), IMMEDIATELY, Clock.fixed(NOW, ZoneOffset.UTC))
+                .withdraw(user.id());
+
+        assertThat(teardown.tornDown).containsExactly(user.id());
+        assertThat(another.tornDown).containsExactly(user.id());
+    }
+
+    /**
+     * <b>표시가 먼저다.</b> 정리를 먼저 하면 뒤이은 표시가 실패했을 때 멀쩡한 사용자의 기기 토큰과
+     * 연동만 사라진다. 세션 폐기를 커밋 뒤로 미루는 것과 같은 이유의 순서다.
+     */
+    @Test
+    void marksTheAccountBeforeItTearsAnythingDown() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.register(user, SocialIdentity.of(user.id(), identity()));
+        RecordingTeardown observing = new RecordingTeardown();
+        observing.onTearDown = () -> assertThat(users.findById(user.id()))
+                .as("정리가 도는 시점에는 이미 탈퇴 표시가 남아 있어야 한다")
+                .isEmpty();
+
+        new WithdrawUser(users, refreshTokens, List.of(observing), IMMEDIATELY, Clock.fixed(NOW, ZoneOffset.UTC))
+                .withdraw(user.id());
+
+        assertThat(observing.tornDown).containsExactly(user.id());
+    }
+
+    /**
+     * 한 관심사가 넘어져도 나머지는 돈다. 여기서 예외를 올리면 호출자는 탈퇴가 실패했다고 읽지만
+     * 표시는 이미 커밋된 뒤라 <b>다시 부를 수도 없다</b> — 두 번째 호출은 사용자를 찾지 못한다.
+     */
+    @Test
+    void keepsGoingWhenOneTeardownFails() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.register(user, SocialIdentity.of(user.id(), identity()));
+        WithdrawalTeardown failing = userId -> {
+            throw new IllegalStateException("provider is down");
+        };
+
+        new WithdrawUser(
+                        users, refreshTokens, List.of(failing, teardown), IMMEDIATELY, Clock.fixed(NOW, ZoneOffset.UTC))
+                .withdraw(user.id());
+
+        assertThat(teardown.tornDown).as("앞선 정리가 실패해도 다음 관심사는 자기 것을 놓아야 한다").containsExactly(user.id());
+        assertThat(users.findById(user.id())).as("탈퇴 자체는 성공으로 끝난다").isEmpty();
+    }
+
     private static VerifiedIdentity identity() {
         return new VerifiedIdentity(SocialProvider.KAKAO, "kakao-sub-1", "a@example.com", true);
     }
@@ -98,7 +156,8 @@ class WithdrawUserTest {
         IssuedTokens tokens = tokenPairs.issueNewSession(user.id());
         List<Runnable> deferred = new ArrayList<>();
 
-        new WithdrawUser(users, refreshTokens, deferred::add, Clock.fixed(NOW, ZoneOffset.UTC)).withdraw(user.id());
+        new WithdrawUser(users, refreshTokens, List.of(teardown), deferred::add, Clock.fixed(NOW, ZoneOffset.UTC))
+                .withdraw(user.id());
 
         assertThat(users.findById(user.id())).as("탈퇴 표시는 곧바로 남는다").isEmpty();
         assertThat(refreshTokens.find(tokens.refreshToken().value()))
@@ -108,5 +167,19 @@ class WithdrawUserTest {
         deferred.forEach(Runnable::run);
 
         assertThat(refreshTokens.find(tokens.refreshToken().value())).isEmpty();
+    }
+
+    /** 무엇을 놓았는지만 적어 두는 대역. 실제 구현이 무엇을 지우는지는 각 관심사의 시험이 본다. */
+    private static final class RecordingTeardown implements WithdrawalTeardown {
+
+        private final List<UUID> tornDown = new ArrayList<>();
+
+        private Runnable onTearDown = () -> {};
+
+        @Override
+        public void tearDown(UUID userId) {
+            onTearDown.run();
+            tornDown.add(userId);
+        }
     }
 }

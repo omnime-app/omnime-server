@@ -1,7 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.Instant;
-import java.util.UUID;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -30,7 +29,8 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
     @Override
     @GetMapping
     public NotificationSettingsResponse get(@AuthenticationPrincipal Jwt accessToken) {
-        return NotificationSettingsResponse.from(getNotificationSettings.settingsFor(userIdOf(accessToken)));
+        return NotificationSettingsResponse.from(
+                getNotificationSettings.settingsFor(AuthenticatedUserId.of(accessToken)));
     }
 
     @Override
@@ -38,7 +38,7 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
     public NotificationSettingsResponse update(
             @AuthenticationPrincipal Jwt accessToken, @RequestBody NotificationSettingsPatchRequest request) {
         NotificationSettings updated = updateNotificationSettings.update(
-                userIdOf(accessToken),
+                AuthenticatedUserId.of(accessToken),
                 new NotificationSettingsUpdate(
                         request.pushEnabled(),
                         request.connectedSourceEnabled(),
@@ -48,17 +48,6 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
                         request.marketingPushEnabled(),
                         request.marketingEnabled()));
         return NotificationSettingsResponse.from(updated);
-    }
-
-    /**
-     * 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다. {@code MeController}와 같은 방식으로 읽는다.
-     */
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
-        }
     }
 
     /**

@@ -61,7 +61,7 @@ public class ScheduleController implements ScheduleApiSpec {
     @PostMapping
     public ResponseEntity<ScheduleResponse> create(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CreateScheduleRequest request) {
-        UUID userId = userIdOf(accessToken);
+        UUID userId = AuthenticatedUserId.of(accessToken);
         Schedule schedule = createSchedule.create(userId, request.toNewSchedule());
         return ResponseEntity.status(HttpStatus.CREATED).body(responseFor(userId, schedule));
     }
@@ -73,7 +73,7 @@ public class ScheduleController implements ScheduleApiSpec {
             @RequestParam(required = false) OffsetDateTime from,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20") int limit) {
-        CursorPage<Schedule> page = listSchedules.list(userIdOf(accessToken), from, cursor, limit);
+        CursorPage<Schedule> page = listSchedules.list(AuthenticatedUserId.of(accessToken), from, cursor, limit);
         return ScheduleCursorPageResponse.from(page);
     }
 
@@ -83,7 +83,7 @@ public class ScheduleController implements ScheduleApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @RequestParam OffsetDateTime from,
             @RequestParam OffsetDateTime to) {
-        List<Schedule> schedules = listSchedulesInRange.list(userIdOf(accessToken), from, to);
+        List<Schedule> schedules = listSchedulesInRange.list(AuthenticatedUserId.of(accessToken), from, to);
         return schedules.stream().map(ScheduleSummaryResponse::from).toList();
     }
 
@@ -97,14 +97,15 @@ public class ScheduleController implements ScheduleApiSpec {
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20") int limit) {
         ScheduleSearchCriteria criteria = new ScheduleSearchCriteria(q, categoryId, period);
-        CursorPage<Schedule> page = searchSchedules.search(userIdOf(accessToken), criteria, cursor, limit);
+        CursorPage<Schedule> page =
+                searchSchedules.search(AuthenticatedUserId.of(accessToken), criteria, cursor, limit);
         return ScheduleCursorPageResponse.from(page);
     }
 
     @Override
     @GetMapping("/{id}")
     public ScheduleResponse detail(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        UUID userId = userIdOf(accessToken);
+        UUID userId = AuthenticatedUserId.of(accessToken);
         return responseFor(userId, getSchedule.byIdForUser(userId, id));
     }
 
@@ -114,7 +115,7 @@ public class ScheduleController implements ScheduleApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @PathVariable UUID id,
             @Valid @RequestBody UpdateScheduleRequest request) {
-        UUID userId = userIdOf(accessToken);
+        UUID userId = AuthenticatedUserId.of(accessToken);
         Schedule schedule = updateSchedule.update(userId, id, request.toScheduleUpdate());
         return responseFor(userId, schedule);
     }
@@ -122,7 +123,7 @@ public class ScheduleController implements ScheduleApiSpec {
     @Override
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        deleteSchedule.delete(userIdOf(accessToken), id);
+        deleteSchedule.delete(AuthenticatedUserId.of(accessToken), id);
         return ResponseEntity.noContent().build();
     }
 
@@ -136,20 +137,6 @@ public class ScheduleController implements ScheduleApiSpec {
         return ScheduleResponse.from(
                 schedule,
                 provenance.ofInterpretation(userId, schedule.interpretationId()).orElse(null));
-    }
-
-    /**
-     * 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다.
-     *
-     * <p>{@code aud=access} 검사를 통과했으므로 여기 오는 토큰은 우리가 발급한 액세스 토큰뿐이지만,
-     * 형식이 어긋나면 500이 아니라 인증 실패로 다룬다({@code MeController} 참고).
-     */
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
-        }
     }
 
     public record CreateScheduleRequest(
@@ -183,6 +170,14 @@ public class ScheduleController implements ScheduleApiSpec {
         }
     }
 
+    /**
+     * 부분 수정이라 {@code null}은 "그대로 두기"다. 그래서 <b>제목에 {@code @NotBlank}를 걸 수
+     * 없다</b> — 생략과 빈 값이 구분되지 않는다. 빈 제목을 막는 일은 도메인이 하고, 생성과 수정이
+     * 같은 규칙을 쓴다.
+     *
+     * <p>{@code clearCategory}와 {@code clearRecurrenceEndAt}이 있는 이유도 같다. 값을 <b>비우는</b>
+     * 수정은 {@code null}로 표현할 수 없다.
+     */
     public record UpdateScheduleRequest(
             @Size(max = 255) String title,
             String description,
@@ -196,7 +191,8 @@ public class ScheduleController implements ScheduleApiSpec {
             boolean clearCategory,
             List<Integer> reminderMinutesBeforeList,
             ScheduleRecurrence recurrence,
-            OffsetDateTime recurrenceEndAt) {
+            OffsetDateTime recurrenceEndAt,
+            boolean clearRecurrenceEndAt) {
 
         ScheduleUpdate toScheduleUpdate() {
             return new ScheduleUpdate(
@@ -212,7 +208,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     clearCategory,
                     reminderMinutesBeforeList,
                     recurrence,
-                    recurrenceEndAt);
+                    recurrenceEndAt,
+                    clearRecurrenceEndAt);
         }
     }
 

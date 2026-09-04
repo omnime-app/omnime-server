@@ -51,13 +51,16 @@ curl -s -m 10 "$URL/actuator/health"
 
 ## 4. `.env` 맞추기
 
-콜백 경로는 `/v1/integrations/{providerKey}/callback`이다(`IntegrationController`).
-제공자별 변수에 **경로까지** 넣는다.
+**주소 하나만 준다.** 콜백은 `<주소>/v1/integrations/{providerKey}/callback`으로 설정이 유도하므로
+제공자별 변수를 따로 맞추지 않는다.
 
 ```bash
-sed -i '' "s|^SLACK_REDIRECT_URI=.*|SLACK_REDIRECT_URI=$URL/v1/integrations/slack/callback|" .env
-sed -i '' "s|^WEBEX_REDIRECT_URI=.*|WEBEX_REDIRECT_URI=$URL/v1/integrations/webex/callback|" .env
+grep -q '^INTEGRATION_PUBLIC_BASE_URL=' .env \
+  && sed -i '' "s|^INTEGRATION_PUBLIC_BASE_URL=.*|INTEGRATION_PUBLIC_BASE_URL=$URL|" .env \
+  || echo "INTEGRATION_PUBLIC_BASE_URL=$URL" >> .env
 ```
+
+**끝에 슬래시를 붙이지 않는다.** 유도가 문자열을 이어 붙이므로 경로가 `//v1/...`이 된다.
 
 서버는 기동 시점에 이 값을 읽으므로 **재시작해야 반영된다.**
 

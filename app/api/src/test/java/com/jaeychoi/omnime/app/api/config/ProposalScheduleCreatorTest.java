@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.account.Nickname;
@@ -40,8 +41,10 @@ class ProposalScheduleCreatorTest {
     private final InMemoryUsers users =
             InMemoryUsers.with(new User(USER_ID, Nickname.of("오늘의나"), ZoneId.of("Asia/Seoul")));
 
-    private final ProposalScheduleCreator creator =
-            new ProposalScheduleCreator(new CreateSchedule(schedules), new GetUserProfile(users), noOrigin());
+    private final ProposalScheduleCreator creator = new ProposalScheduleCreator(
+            new CreateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
+            new GetUserProfile(users),
+            noOrigin());
 
     /** 이 테스트가 보는 것은 초안이 일정으로 옮겨지는 매핑이다. 출처 조회는 그 매핑에 관여하지 않는다. */
     private static ProposalOriginLookup noOrigin() {

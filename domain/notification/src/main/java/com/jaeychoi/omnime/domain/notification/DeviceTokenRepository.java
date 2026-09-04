@@ -22,4 +22,12 @@ public interface DeviceTokenRepository {
      * 판정이 사용자가 아니라 토큰에 대한 것이기 때문이다.
      */
     void deleteByProviderAndToken(PushProvider provider, String token);
+
+    /**
+     * 그 사용자의 수신 주소를 제공자와 무관하게 전부 지운다. 탈퇴 정리가 쓰는 자리다.
+     *
+     * <p>제공자로 좁히지 않는 이유는 발송과 방향이 반대이기 때문이다 —— 보낼 때는 제공자별로 보내는
+     * 곳이 다르지만, 놓을 때 하나라도 남으면 그 하나로 발송이 나간다.
+     */
+    void deleteAllByUserId(UUID userId);
 }

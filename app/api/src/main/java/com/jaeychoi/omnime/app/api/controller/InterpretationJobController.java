@@ -59,7 +59,7 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
     @GetMapping
     public CursorPage<InterpretationHistoryResponse> history(
             @AuthenticationPrincipal Jwt accessToken, @RequestParam(required = false) String cursor) {
-        UUID userId = userIdOf(accessToken);
+        UUID userId = AuthenticatedUserId.of(accessToken);
         CursorPage<InterpretationHistoryEntry> page = listInterpretationHistory.list(userId, cursor);
         List<InterpretationHistoryResponse> content = page.content().stream()
                 .map(entry -> InterpretationHistoryResponse.from(
@@ -76,7 +76,7 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
     @Override
     @GetMapping("/{id}/proposals")
     public List<ScheduleProposalResponse> proposals(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        UUID userId = userIdOf(accessToken);
+        UUID userId = AuthenticatedUserId.of(accessToken);
         List<ScheduleProposal> found = listRequestProposals.list(userId, id);
         Map<UUID, List<Asset>> sourceAssets = provenance.assetsByProposal(userId, found);
         Map<UUID, List<Schedule>> candidates = targetCandidates.candidatesByProposal(userId, found);
@@ -106,7 +106,8 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
             @PathVariable UUID id,
             @RequestBody(required = false) @Valid RetryInterpretationRequest request) {
         String additionalText = request == null ? null : request.additionalText();
-        return InterpretationJobResponse.from(retryInterpretationJob.retry(userIdOf(accessToken), id, additionalText));
+        return InterpretationJobResponse.from(
+                retryInterpretationJob.retry(AuthenticatedUserId.of(accessToken), id, additionalText));
     }
 
     /**
@@ -124,15 +125,6 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
     @Override
     @GetMapping("/{id}")
     public InterpretationJobResponse get(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        return InterpretationJobResponse.from(getInterpretationJob.get(userIdOf(accessToken), id));
-    }
-
-    /** {@code MeController.userIdOf}와 같은 방식이다. */
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
-        }
+        return InterpretationJobResponse.from(getInterpretationJob.get(AuthenticatedUserId.of(accessToken), id));
     }
 }

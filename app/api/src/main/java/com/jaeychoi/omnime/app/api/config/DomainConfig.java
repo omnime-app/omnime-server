@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.config;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -59,6 +60,7 @@ import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncSecretGenerat
 import com.jaeychoi.omnime.domain.integration.calendar.DeleteCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendar.SyncedScheduleChecker;
 import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccountLookup;
@@ -121,6 +123,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalReposi
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
+import com.jaeychoi.omnime.domain.notification.ActiveUserChecker;
 import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
 import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.PushGateway;
@@ -132,6 +135,7 @@ import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
@@ -146,6 +150,7 @@ import com.jaeychoi.omnime.domain.user.account.NicknameGenerator;
 import com.jaeychoi.omnime.domain.user.account.UserProvisioner;
 import com.jaeychoi.omnime.domain.user.account.UserRepository;
 import com.jaeychoi.omnime.domain.user.account.WithdrawUser;
+import com.jaeychoi.omnime.domain.user.account.WithdrawalTeardown;
 import com.jaeychoi.omnime.domain.user.auth.port.RefreshTokenStore;
 import com.jaeychoi.omnime.domain.user.auth.port.SignupTokenService;
 import com.jaeychoi.omnime.domain.user.auth.port.SocialIdTokenVerifier;
@@ -155,6 +160,7 @@ import com.jaeychoi.omnime.domain.user.auth.usecase.SignInWithSocialIdToken;
 import com.jaeychoi.omnime.domain.user.auth.usecase.SignUpWithSignupToken;
 import com.jaeychoi.omnime.domain.user.auth.usecase.TokenPairIssuer;
 import com.jaeychoi.omnime.domain.user.automation.AutomationSettingsRepository;
+import com.jaeychoi.omnime.domain.user.automation.AutomationSettingsWithdrawalTeardown;
 import com.jaeychoi.omnime.domain.user.automation.GetAutomationSettings;
 import com.jaeychoi.omnime.domain.user.automation.UpdateAutomationSettings;
 import com.jaeychoi.omnime.domain.user.consent.ConsentType;
@@ -164,6 +170,7 @@ import com.jaeychoi.omnime.domain.user.consent.RecordConsents;
 import com.jaeychoi.omnime.domain.user.consent.UserConsentRepository;
 import com.jaeychoi.omnime.domain.user.notification.GetNotificationSettings;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsRepository;
+import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsWithdrawalTeardown;
 import com.jaeychoi.omnime.domain.user.notification.UpdateNotificationSettings;
 import com.jaeychoi.omnime.infrastructure.push.PushProperties;
 import com.jaeychoi.omnime.support.common.AfterCommit;
@@ -473,10 +480,19 @@ public class DomainConfig {
         return new ProposalOriginLookup(jobs, proposals, receivedMessages, rooms);
     }
 
-    /** {@code domain:interpretation}과 {@code domain:category}를 엮는 유일한 지점. */
+    /**
+     * {@code domain:category}를 다른 도메인과 엮는 유일한 지점. 제안 수락 경로와 일정 CRUD 경로가
+     * 각자 포트를 두고 여기서 같은 구현 하나를 받는다 — 이유는 그 클래스에 적어 뒀다.
+     */
     @Bean
-    ScheduleCategoryChecker scheduleCategoryChecker(ScheduleCategoryRepository categories) {
+    OwnedScheduleCategoryChecker ownedScheduleCategoryChecker(ScheduleCategoryRepository categories) {
         return new OwnedScheduleCategoryChecker(categories);
+    }
+
+    /** {@code domain:integration}이 링크가 가리키는 일정의 주인을 확인하는 자리. */
+    @Bean
+    SyncedScheduleChecker syncedScheduleChecker(ScheduleRepository schedules) {
+        return new OwnedSyncedScheduleChecker(schedules);
     }
 
     @Bean
@@ -529,9 +545,45 @@ public class DomainConfig {
         return new RefreshAccessToken(refreshTokens, tokenPairs);
     }
 
+    /**
+     * 정리 구현은 관심사마다 하나씩이고 목록으로 받는다. 탈퇴가 관심사를 하나씩 이름으로 부르면 새
+     * 관심사가 생길 때마다 {@code domain:user}가 그것을 알아야 하고, 그 순간 도메인 모듈끼리
+     * 의존하지 않는다는 규칙이 깨진다.
+     */
     @Bean
-    WithdrawUser withdrawUser(UserRepository users, RefreshTokenStore refreshTokens, AfterCommit afterCommit) {
-        return new WithdrawUser(users, refreshTokens, afterCommit, Clock.systemUTC());
+    WithdrawUser withdrawUser(
+            UserRepository users,
+            RefreshTokenStore refreshTokens,
+            List<WithdrawalTeardown> withdrawalTeardowns,
+            AfterCommit afterCommit) {
+        return new WithdrawUser(users, refreshTokens, withdrawalTeardowns, afterCommit, Clock.systemUTC());
+    }
+
+    @Bean
+    WithdrawalTeardown notificationSettingsWithdrawalTeardown(NotificationSettingsRepository notificationSettings) {
+        return new NotificationSettingsWithdrawalTeardown(notificationSettings);
+    }
+
+    @Bean
+    WithdrawalTeardown automationSettingsWithdrawalTeardown(AutomationSettingsRepository automationSettings) {
+        return new AutomationSettingsWithdrawalTeardown(automationSettings);
+    }
+
+    @Bean
+    WithdrawalTeardown deviceTokenWithdrawalTeardown(DeviceTokenRepository deviceTokens) {
+        return new DeviceTokenWithdrawalTeardown(deviceTokens);
+    }
+
+    @Bean
+    WithdrawalTeardown integrationWithdrawalTeardown(
+            IntegrationConnectionRepository connections,
+            IntegrationRoomRepository rooms,
+            MessageSubscriptionRepository subscriptions,
+            IntegrationOAuthGateway oauth,
+            CalendarSyncIdentityRepository calendarSyncIdentities,
+            CalendarSyncLinkRepository calendarSyncLinks) {
+        return new IntegrationWithdrawalTeardown(
+                connections, rooms, subscriptions, oauth, calendarSyncIdentities, calendarSyncLinks);
     }
 
     @Bean
@@ -569,8 +621,10 @@ public class DomainConfig {
      * 무시되고 빈 문자열이 그대로 들어와 enum 변환에서 기동이 죽는다. 정규화를 끝낸 record를 받는다.
      */
     @Bean
-    RegisterDeviceToken registerDeviceToken(DeviceTokenRepository deviceTokens, PushProperties pushProperties) {
-        return new RegisterDeviceToken(deviceTokens, pushProperties.apns().environment(), Clock.systemUTC());
+    RegisterDeviceToken registerDeviceToken(
+            ActiveUserChecker activeUsers, DeviceTokenRepository deviceTokens, PushProperties pushProperties) {
+        return new RegisterDeviceToken(
+                activeUsers, deviceTokens, pushProperties.apns().environment(), Clock.systemUTC());
     }
 
     @Bean
@@ -583,11 +637,20 @@ public class DomainConfig {
         return new SettingsPushRecipientPolicy(notificationSettings);
     }
 
+    /** 수신 설정과 다른 물음이라 판정도 따로다. 자세한 이유는 {@link ActiveUserChecker}에 있다. */
+    @Bean
+    ActiveUserChecker activeUserChecker(UserRepository users) {
+        return new AccountActiveUserChecker(users);
+    }
+
     /** 푸시를 보내는 유일한 입구. 트리거는 {@code PushGateway}가 아니라 이 유스케이스를 주입받는다. */
     @Bean
     SendPushNotification sendPushNotification(
-            PushRecipientPolicy pushRecipients, PushDeliveryLedger pushDeliveries, PushGateway pushGateway) {
-        return new SendPushNotification(pushRecipients, pushDeliveries, pushGateway, Clock.systemUTC());
+            ActiveUserChecker activeUsers,
+            PushRecipientPolicy pushRecipients,
+            PushDeliveryLedger pushDeliveries,
+            PushGateway pushGateway) {
+        return new SendPushNotification(activeUsers, pushRecipients, pushDeliveries, pushGateway, Clock.systemUTC());
     }
 
     @Bean
@@ -602,8 +665,8 @@ public class DomainConfig {
     }
 
     @Bean
-    CreateSchedule createSchedule(ScheduleRepository schedules) {
-        return new CreateSchedule(schedules);
+    CreateSchedule createSchedule(ScheduleRepository schedules, ScheduleCategoryOwnership categories) {
+        return new CreateSchedule(schedules, categories);
     }
 
     @Bean
@@ -627,8 +690,8 @@ public class DomainConfig {
     }
 
     @Bean
-    UpdateSchedule updateSchedule(ScheduleRepository schedules) {
-        return new UpdateSchedule(schedules);
+    UpdateSchedule updateSchedule(ScheduleRepository schedules, ScheduleCategoryOwnership categories) {
+        return new UpdateSchedule(schedules, categories);
     }
 
     @Bean
@@ -732,8 +795,10 @@ public class DomainConfig {
     /** {@code lastSyncedAt}은 서버 시각이다. 기기 시각을 받으면 시계가 틀어진 기기가 그것을 민다. */
     @Bean
     UpsertCalendarSyncLinks upsertCalendarSyncLinks(
-            IntegrationProviderRepository providers, CalendarSyncLinkRepository links) {
-        return new UpsertCalendarSyncLinks(providers, links, Clock.systemUTC());
+            IntegrationProviderRepository providers,
+            CalendarSyncLinkRepository links,
+            SyncedScheduleChecker schedules) {
+        return new UpsertCalendarSyncLinks(providers, links, schedules, Clock.systemUTC());
     }
 
     @Bean

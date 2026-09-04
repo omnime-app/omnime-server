@@ -34,6 +34,9 @@ dependencies {
     // 새어 들어오는 것에 기대지 않고 명시한다.
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
+    // 예외 핸들러가 org.springframework.dao 의 데이터 접근 예외를 상태 코드로 옮긴다. 영속성 모듈을
+    // 통해 새어 들어오는 것에 기대지 않고 명시한다.
+    implementation 'org.springframework:spring-tx'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     // Swagger UI(-ui)가 아니라 스펙만 내는 -api 를 쓴다. 에이전트가 읽는 건 JSON이지 HTML이 아니다.
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-api:2.8.13'
@@ -47,6 +50,14 @@ dependencies {
     testImplementation testFixtures(project(':domain:interpretation'))
     testImplementation testFixtures(project(':domain:integration'))
     testImplementation testFixtures(project(':domain:user'))
+    // E2E가 자기 Postgres를 띄운다. 이미지와 마이그레이션 위치는 그것을 소유한 모듈에서 가져온다.
+    testImplementation testFixtures(project(':infrastructure:persistence'))
+}
+
+// 배포에 쓰는 것은 bootJar 하나다. plain jar을 함께 만들면 build/libs에 jar이 둘이 되어, 이미지가
+// COPY할 때 어느 것인지 가려야 한다. 이 모듈을 라이브러리로 쓰는 곳도 없다.
+tasks.named('jar') {
+    enabled = false
 }
 
 // `gradle :app:api:bootRun`의 작업 디렉터리를 저장소 루트로 맞춘다. Gradle 기본값은 이 서브프로젝트

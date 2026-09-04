@@ -57,11 +57,18 @@ public class AcceptScheduleProposal {
             categories.requireOwned(userId, chosen.categoryId());
         }
 
-        // accepted()가 이미 처리된 제안을 여기서 걸러낸다. 저장 시점은 조치에 따라 다르다.
+        // accepted()가 이미 처리된 제안을 여기서 걸러낸다. 다만 그 판정은 **방금 읽은 값**을 보는
+        // 것이라 동시에 온 둘을 모두 통과시킨다 — 진짜 판정은 아래 조건부 UPDATE가 한다.
         ScheduleProposal accepted = targeted.accepted();
+
+        // **반영하기 전에 뒤집는다.** 순서를 바꾸면 중복 수락이 같은 일정을 두 개 남긴다. 뒤집기가
+        // PENDING일 때만 성공하므로 이 줄을 지나는 요청은 언제나 하나뿐이고, 진 쪽은 409를 받는다.
+        if (!proposals.compareAndSetStatus(accepted.id(), userId, ProposalStatus.PENDING, ProposalStatus.ACCEPTED)) {
+            throw new ScheduleProposalAlreadyResolvedException(accepted.id());
+        }
         if (accepted.type() == ProposalType.CREATE) {
-            // 생성은 **먼저 뒤집고 나서** 만든다. 순서를 바꾸면 중복 수락이 같은 일정을 두 개 남긴다.
-            proposals.save(accepted);
+            // 상태는 방금 뒤집었고 생성 제안에는 저장할 링크가 없다(대상도 후보도 비어 있고, 근거
+            // 자산은 제안이 만들어질 때 이미 붙었다). 여기서 save를 또 부르면 같은 값을 다시 쓴다.
             return ScheduleProposalAcceptResult.of(schedules.createFrom(accepted, chosen));
         }
         return applyToEachTarget(accepted);
@@ -73,11 +80,13 @@ public class AcceptScheduleProposal {
      * <p><b>한 대상의 실패가 나머지를 막지 않는다.</b> 셋 중 하나가 이미 지워졌다고 전부 되돌리면
      * 사용자는 아무것도 못 한 채 같은 화면으로 돌아온다.
      *
-     * <p><b>전부 실패했으면 첫 예외를 그대로 다시 던진다.</b> 그러지 않으면 클라이언트가 200에 빈
-     * 목록을 받고 성공으로 오해한다. 그리고 제안은 PENDING으로 남는다 — 아무 일도 일어나지 않았는데
-     * 제안만 소진되면 사용자가 다시 시도할 곳이 없다. 생성과 달리 여기서 상태를 나중에 뒤집어도
-     * 안전한 이유는 변경·취소가 두 번 적용돼도 결과가 같기 때문이다(같은 값을 다시 얹거나, 이미 지워진
-     * 일정을 다시 지우려다 걸린다).
+     * <p><b>전부 실패했으면 첫 예외를 그대로 다시 던지고 제안을 PENDING으로 되돌린다.</b> 그러지
+     * 않으면 클라이언트가 200에 빈 목록을 받고 성공으로 오해한다. 그리고 아무 일도 일어나지 않았는데
+     * 제안만 소진되면 사용자가 다시 시도할 곳이 없다.
+     *
+     * <p><b>되돌리기가 뒤집기와 짝이 된 것은 뒤집기가 앞으로 왔기 때문이다.</b> 예전에는 반영한 뒤에
+     * 저장했다 — 실패하면 저장을 건너뛰는 것만으로 PENDING이 유지됐지만, 그 창에서 동시에 온 수락이
+     * 전부 통과했다. 지금은 이기는 요청이 하나뿐인 대신 진 자리를 스스로 치운다.
      */
     private ScheduleProposalAcceptResult applyToEachTarget(ScheduleProposal accepted) {
         List<UUID> applied = new ArrayList<>();
@@ -93,6 +102,8 @@ public class AcceptScheduleProposal {
             }
         }
         if (applied.isEmpty()) {
+            proposals.compareAndSetStatus(
+                    accepted.id(), accepted.userId(), ProposalStatus.ACCEPTED, ProposalStatus.PENDING);
             throw firstFailure;
         }
         proposals.save(accepted);

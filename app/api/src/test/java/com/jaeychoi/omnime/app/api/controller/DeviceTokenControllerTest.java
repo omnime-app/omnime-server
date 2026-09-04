@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.jaeychoi.omnime.domain.notification.DeviceToken;
+import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
 import com.jaeychoi.omnime.domain.notification.InMemoryDeviceTokenRepository;
 import com.jaeychoi.omnime.domain.notification.PushEnvironment;
 import com.jaeychoi.omnime.domain.notification.RegisterDeviceToken;
@@ -34,7 +35,11 @@ class DeviceTokenControllerTest {
     private final InMemoryDeviceTokenRepository deviceTokens = new InMemoryDeviceTokenRepository();
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new DeviceTokenController(
-                    new RegisterDeviceToken(deviceTokens, PushEnvironment.SANDBOX, Clock.fixed(NOW, ZoneOffset.UTC)),
+                    new RegisterDeviceToken(
+                            new InMemoryActiveUsers().with(USER_ID),
+                            deviceTokens,
+                            PushEnvironment.SANDBOX,
+                            Clock.fixed(NOW, ZoneOffset.UTC)),
                     new UnregisterDeviceToken(deviceTokens)))
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
             .setControllerAdvice(new ApiExceptionHandler())

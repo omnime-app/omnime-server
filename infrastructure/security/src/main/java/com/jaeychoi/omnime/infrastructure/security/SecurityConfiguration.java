@@ -56,7 +56,11 @@ public class SecurityConfiguration {
                         // 실제 400/500을 본문 없는 401로 바꿔 버린다. 상태 코드를 그대로 내보내기 위한 줄이다.
                         .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC)
                         .permitAll()
-                        .requestMatchers("/actuator/health")
+                        // 하위 경로까지 연다. liveness와 readiness가 여기 있고, 그것을 부르는 것은
+                        // 로그인할 수 없는 것들이다 — 컨테이너 런타임과 로드밸런서. 정확히
+                        // "/actuator/health"만 열어 두면 둘 다 401을 받고, 증상은 "앱이 뜨자마자
+                        // 죽는다"로 나타난다. 노출한 엔드포인트가 health와 info뿐이라 여기서 새는 것은 없다.
+                        .requestMatchers("/actuator/health/**")
                         .permitAll()
                         .requestMatchers("/v1/auth/**")
                         .permitAll()

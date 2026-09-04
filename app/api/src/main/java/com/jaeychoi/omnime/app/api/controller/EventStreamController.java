@@ -1,7 +1,5 @@
 package com.jaeychoi.omnime.app.api.controller;
 
-import java.util.UUID;
-
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -36,15 +34,6 @@ public class EventStreamController implements EventStreamApiSpec {
     @Override
     @GetMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(@AuthenticationPrincipal Jwt accessToken) {
-        return streams.open(userIdOf(accessToken));
-    }
-
-    /** {@code MeController.userIdOf}와 같은 방식이다. */
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
-        }
+        return streams.open(AuthenticatedUserId.of(accessToken));
     }
 }

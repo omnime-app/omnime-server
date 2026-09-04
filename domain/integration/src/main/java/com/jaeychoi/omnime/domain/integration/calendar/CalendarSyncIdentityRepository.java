@@ -16,4 +16,11 @@ public interface CalendarSyncIdentityRepository {
      * 한 행이라는 제약이 하고, 진 쪽은 자기가 만든 값을 버리고 이긴 값을 받아 간다.
      */
     CalendarSyncIdentity insertIfAbsent(CalendarSyncIdentity identity);
+
+    /**
+     * 그 계정의 서명 비밀값을 버린다. 없으면 조용히 아무 일도 하지 않는다.
+     *
+     * <p>기록이 아니라 열쇠다. 남겨 두면 그것으로 서명한 미러 요청이 탈퇴 뒤에도 계속 통과한다.
+     */
+    void deleteByUserId(UUID userId);
 }

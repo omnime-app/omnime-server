@@ -59,7 +59,12 @@ public class RunInterpretationJob {
             // 잡은 결과 하나만 가리킬 수 있다(interpretation_id는 컬럼 하나다). 나머지는 제안마다 나가는
             // 사건과 인박스 목록으로 닿는다 — 같은 입력에서 나온 것들은 묶음 id를 공유한다.
             UUID first = created.getFirst().id();
-            jobs.finishDone(jobId, first, clock.instant());
+            if (!jobs.finishDone(jobId, first, clock.instant())) {
+                // 0행이면 이 잡은 이미 다른 곳에서 끝나 있었다 -- 스윕이 예산 초과로 고정한 경우가
+                // 그것이다. **제안은 이미 저장돼 인박스에 보이므로 없던 일이 되지는 않지만**, 기록은
+                // 실패로 남는다. 조용히 지나가지 않게 남긴다.
+                log.warn("interpretation job {} was already finished elsewhere; result kept in the inbox", jobId);
+            }
             // 결과가 나온 지금에서야 원본의 옛 답을 거둔다. 빈손으로 끝나는 경로에서는 이 줄을
             // 지나지 않으므로 원본이 인박스에 그대로 남는다.
             supersedeRetried.supersede(job);

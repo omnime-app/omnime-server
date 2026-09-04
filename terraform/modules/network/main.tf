@@ -16,6 +16,40 @@ resource "google_compute_subnetwork" "this" {
   network       = google_compute_network.this.id
   region        = var.region
   ip_cidr_range = each.value
+
+  # 외부 IP가 없는 VM도 구글 API(Secret Manager, Cloud Logging)에는 닿게 한다. **무료이고 NAT를
+  # 거치지 않는다** — 켜 두지 않으면 그 트래픽까지 NAT의 데이터 처리 요금을 문다.
+  private_ip_google_access = true
+}
+
+# 외부 IP가 없는 VM이 바깥으로 나가는 유일한 길.
+#
+# **필요한 이유는 인바운드가 아니라 아웃바운드다.** app은 OpenRouter·APNs·소셜 로그인 토큰
+# 엔드포인트를 부르고, 세 대 모두 apt와 docker pull을 해야 한다. 주소를 떼면 들어오는 길만 막히는
+# 것이 아니라 나가는 길도 함께 막힌다.
+#
+# 외부 IP를 가진 VM(nginx)은 이 길을 쓰지 않는다. 자기 주소로 직접 나간다.
+resource "google_compute_router" "nat" {
+  name    = "${var.name}-router"
+  network = google_compute_network.this.id
+  region  = var.region
+}
+
+resource "google_compute_router_nat" "this" {
+  name   = "${var.name}-nat"
+  router = google_compute_router.nat.name
+  region = var.region
+
+  # 주소를 구글이 알아서 잡는다. 고정 주소를 쥐어 주는 것은 나가는 IP를 상대가 화이트리스트에
+  # 넣어야 할 때인데, 지금 그런 상대가 없다.
+  nat_ip_allocate_option             = "AUTO_ONLY"
+  source_subnetwork_ip_ranges_to_nat = "ALL_SUBNETWORKS_ALL_IP_RANGES"
+
+  # 성공까지 남기면 로그가 곧 비용이 된다. 나가지 못한 것만 남긴다 — 알고 싶은 것은 그쪽이다.
+  log_config {
+    enable = true
+    filter = "ERRORS_ONLY"
+  }
 }
 
 # **이 규칙 하나가 bastion을 대신한다.** 35.235.240.0/20은 IAP가 TCP를 넘겨주는 고정 대역이고,
@@ -87,7 +121,12 @@ resource "google_compute_firewall" "dev" {
 # 커스텀 VPC에는 내부 통신을 여는 기본 규칙이 없어서 dev는 이미 prod에 닿지 못한다. 그럼에도
 # 명시적으로 막아 두는 이유는, 나중에 누군가 "내부는 열어두자"며 넓은 allow를 하나 넣었을 때
 # 이 규칙이 더 높은 우선순위로 남아 있어야 하기 때문이다.
+#
+# dev 서브넷이 없으면 만들지 않는다. 가리킬 대상이 없는 규칙은 읽는 사람에게 "dev가 어딘가 있다"고
+# 잘못 말한다.
 resource "google_compute_firewall" "deny_dev_to_prod" {
+  count = contains(keys(var.subnets), "dev") ? 1 : 0
+
   name        = "${var.name}-deny-dev-to-prod"
   network     = google_compute_network.this.name
   priority    = 900

@@ -1,0 +1,189 @@
+# 올라간 이미지를 운영 VM에 배포한다.
+#
+# **아직 돌지 않는다.** GCP 프로젝트와 Workload Identity Federation이 있어야 인증이 되고, 그 둘이
+# 아직 없다. 그럼에도 지금 적어 두는 이유는 배포 절차가 사람의 기억에 남아 있으면 그 사람만 배포할
+# 수 있고, 그 사람도 두 달 뒤에는 기억하지 못하기 때문이다.
+#
+# **브랜치가 환경을 정한다.**
+#
+#     develop  →  dev   (아직 서버가 없다)
+#     main     →  prod
+#
+# 지금은 dev 환경을 두지 않기로 해서 실제로 갈 곳이 prod 하나뿐이다. 그래서 환경을 인자로 받되
+# 기본값을 prod로 둔다 — dev VM이 생기는 날 `push` 트리거를 붙이고 위 대응을 그대로 쓰면 된다.
+#
+# **손으로만 시작한다.** 머지될 때마다 자동으로 나가게 하지 않는 이유는, 지금 배포가 잘못됐는지
+# 확인할 방법이 "열어 보는 것"뿐이기 때문이다. 인스턴스가 둘이 되고 롤링이 가능해지면 그때 다시 본다.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "배포할 API 이미지 태그. sha-<커밋 12자> 형태의 불변 태그를 쓴다"
+        required: true
+        type: string
+      console_tag:
+        description: "배포할 관리 콘솔 이미지 태그(omnime-admin). 비우면 콘솔을 건드리지 않는다"
+        required: false
+        type: string
+      environment:
+        description: "어디로 보낼지. dev는 아직 서버가 없다"
+        required: true
+        default: prod
+        type: choice
+        options:
+          - prod
+          - dev
+
+# 같은 환경에 두 배포가 겹치면 어느 것이 이겼는지 알 수 없다. 환경이 다르면 겹쳐도 된다.
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+permissions:
+  # **키를 두지 않기 위한 줄이다.** GitHub이 발급한 OIDC 토큰을 GCP가 검증해 짧은 수명의 자격을
+  # 내준다. 서비스 계정 키 파일을 시크릿에 넣으면 그 파일이 유출되는 순간 회전 말고는 답이 없고,
+  # 회전은 아무도 하지 않는다.
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      ZONE: ${{ vars.GCP_ZONE }}
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      # 인스턴스 이름이 `omnime-<환경>-<역할>`이다. terraform이 그렇게 짓는다.
+      ENVIRONMENT: ${{ inputs.environment }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      # **주소를 저장소 변수로 두지 않는다.** terraform이 만든 값이라 손으로 적으면 언젠가 어긋나고,
+      # 어긋난 주소로 배포하면 앱은 뜨는데 DB에 못 붙는다.
+      - name: Resolve internal addresses
+        run: |
+          set -euo pipefail
+          for role in app db redis nginx; do
+            ip="$(gcloud compute instances describe "omnime-$ENVIRONMENT-$role" \
+              --zone "$ZONE" --project "$PROJECT" \
+              --format='get(networkInterfaces[0].networkIP)')"
+            echo "$(echo "$role" | tr '[:lower:]' '[:upper:]')_HOST=$ip" >> "$GITHUB_ENV"
+          done
+
+      # compose가 프로젝트 디렉터리의 .env를 읽는다. 비밀값은 여기 없다 — 그것은 VM이 기동할 때
+      # Secret Manager에서 직접 받는다.
+      #
+      # **도메인 이름은 여기서 쓰지 않는다.** 그것은 배치의 결과가 아니라 정해진 사실이라
+      # deploy/nginx/prod.env에 있고 저장소와 함께 올라간다. 여기 쓰는 것은 terraform이 낸 주소뿐이다.
+      # TLS_PHASE도 여기 없다 — 인증서가 데이터 디스크에 있어 러너는 그것을 볼 수 없다.
+      - name: Write deployment environment
+        run: |
+          set -euo pipefail
+          echo "OMNIME_IMAGE=${{ vars.DOCKERHUB_REPOSITORY }}:${{ inputs.image_tag }}" > deploy/app/.env
+          echo "DB_HOST=${DB_HOST}" >> deploy/app/.env
+          echo "REDIS_HOST=${REDIS_HOST}" >> deploy/app/.env
+          echo "APP_HOST=${APP_HOST}" > deploy/nginx/.env
+
+      # IAP 터널로 들어간다. 이 VM들에는 외부 주소가 없고 22번도 인터넷에 열려 있지 않다 —
+      # 누가 터널을 여는지는 방화벽이 아니라 IAM이 정한다.
+      - name: Copy deployment files
+        run: |
+          set -euo pipefail
+          for role in db redis app nginx; do
+            gcloud compute ssh "omnime-$ENVIRONMENT-$role" --zone "$ZONE" --project "$PROJECT" \
+              --tunnel-through-iap --command "sudo mkdir -p /srv/deploy && sudo chown -R \$USER /srv/deploy"
+            gcloud compute scp --recurse "deploy/$role" "omnime-$ENVIRONMENT-$role:/srv/deploy/" \
+              --zone "$ZONE" --project "$PROJECT" --tunnel-through-iap
+          done
+
+      # **순서가 있다.** 앱은 뜨면서 마이그레이션을 돌리므로 DB가 먼저 서 있어야 하고, nginx는
+      # 앱이 준비된 뒤에 트래픽을 받아야 한다.
+      - name: Start data services
+        run: |
+          set -euo pipefail
+          for role in db redis; do
+            gcloud compute ssh "omnime-$ENVIRONMENT-$role" --zone "$ZONE" --project "$PROJECT" \
+              --tunnel-through-iap --command "cd /srv/deploy/$role && sudo docker compose up -d --wait"
+          done
+
+      - name: Start the application
+        run: |
+          set -euo pipefail
+          gcloud compute ssh omnime-$ENVIRONMENT-app --zone "$ZONE" --project "$PROJECT" \
+            --tunnel-through-iap --command "cd /srv/deploy/app && sudo docker compose pull && sudo docker compose up -d"
+
+      # **뜬 것과 요청을 받을 수 있는 것은 다르다.** 이 앱은 기동하며 임베딩 모델을 읽고 마이그레이션을
+      # 돌리므로, 포트가 열린 뒤에도 한참 준비 중이다. readiness가 올라오기를 기다린다.
+      - name: Wait for readiness
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            if gcloud compute ssh omnime-$ENVIRONMENT-app --zone "$ZONE" --project "$PROJECT" \
+              --tunnel-through-iap --command "curl -fsS http://localhost:8080/actuator/health/readiness" >/dev/null 2>&1; then
+              echo "ready after ${attempt} attempts"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "the application did not become ready" >&2
+          exit 1
+
+      # **콘솔은 여기서 굽지 않는다.** omnime-admin이 자기 CI에서 구운 이미지를 태그로 받아 푼다 —
+      # 배포할 때 빌드하면 무엇이 올라갔는지 나중에 말할 수 없다. 릴리스 디렉터리 이름이 곧 태그이고,
+      # 콘솔이 스스로 /admin/version.txt로도 그것을 답한다.
+      #
+      # **태그를 비우면 건드리지 않는다.** API만 올리는 배포가 콘솔까지 함께 움직일 이유가 없고,
+      # 둘은 각자 판올림된다.
+      - name: Install the admin console
+        if: inputs.console_tag != ''
+        env:
+          CONSOLE_REPOSITORY: ${{ vars.DOCKERHUB_CONSOLE_REPOSITORY }}
+          CONSOLE_TAG: ${{ inputs.console_tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CONSOLE_REPOSITORY}" ]; then
+            echo "DOCKERHUB_CONSOLE_REPOSITORY variable is not set" >&2
+            exit 1
+          fi
+          gcloud compute ssh omnime-$ENVIRONMENT-nginx --zone "$ZONE" --project "$PROJECT" \
+            --tunnel-through-iap \
+            --command "sudo sh /srv/deploy/nginx/install-console.sh '${CONSOLE_REPOSITORY}:${CONSOLE_TAG}'"
+
+      # **TLS 단계는 이 기계에서 정한다.** 인증서는 데이터 디스크에 있어 VM보다 오래 살고, 러너는
+      # 그것을 볼 수 없다. 여기서 보게 하면 인증서를 받은 다음 배포가 저절로 https로 넘어가고,
+      # 인증서가 이미 있는 디스크에 새 VM을 붙여도 손대지 않고 https로 뜬다.
+      - name: Start the edge
+        run: |
+          set -euo pipefail
+          gcloud compute ssh omnime-$ENVIRONMENT-nginx --zone "$ZONE" --project "$PROJECT" \
+            --tunnel-through-iap \
+            --command "cd /srv/deploy/nginx && sudo sh select-tls-phase.sh && sudo docker compose up -d"
+
+      # **무엇을 올렸는지 한 자리에 남긴다.** 두 표면이 따로 판올림되므로 "지금 저기 뭐가 도나"의
+      # 답은 태그 둘이다.
+      - name: Summarize
+        run: |
+          {
+            echo "### ${ENVIRONMENT}에 배포됨"
+            echo
+            echo '```'
+            echo "api     ${{ vars.DOCKERHUB_REPOSITORY }}:${{ inputs.image_tag }}"
+            if [ -n "${{ inputs.console_tag }}" ]; then
+              echo "console ${{ vars.DOCKERHUB_CONSOLE_REPOSITORY }}:${{ inputs.console_tag }}"
+            else
+              echo "console (건드리지 않음 — VM에 있던 릴리스가 그대로)"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

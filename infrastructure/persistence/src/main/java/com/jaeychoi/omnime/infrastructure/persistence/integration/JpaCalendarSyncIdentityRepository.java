@@ -31,6 +31,12 @@ final class JpaCalendarSyncIdentityRepository implements CalendarSyncIdentityRep
      * 넣고 나서 되읽는다. 넣은 값을 그대로 돌려주면 충돌해서 들어가지 않은 경우에 서버에 없는 비밀값을
      * 내주게 된다 — 그것으로 서명한 미러는 다음 동기화에서 남의 것으로 보인다.
      */
+    /** 없는 행을 지우는 것은 실패가 아니므로 {@code deleteById} 대신 존재를 묻지 않는 삭제를 쓴다. */
+    @Override
+    public void deleteByUserId(UUID userId) {
+        transactions.executeWithoutResult(status -> identities.deleteByUserId(userId));
+    }
+
     @Override
     public CalendarSyncIdentity insertIfAbsent(CalendarSyncIdentity identity) {
         return transactions.execute(status -> {

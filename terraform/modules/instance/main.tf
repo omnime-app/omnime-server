@@ -11,7 +11,7 @@ resource "google_service_account" "this" {
 # 이 VM만 쓸 예약 주소. DNS가 가리키는 곳은 VM보다 오래 살아야 하므로 인스턴스를 갈아끼워도 주소가
 # 유지되어야 한다. 나머지 역할은 임시 주소면 충분하다 — 바깥에서 이름으로 찾을 일이 없다.
 resource "google_compute_address" "external" {
-  count = var.static_ip ? 1 : 0
+  count = var.external_address == "static" ? 1 : 0
 
   name         = "${var.name}-ip"
   region       = var.region
@@ -68,10 +68,14 @@ resource "google_compute_instance" "this" {
   network_interface {
     subnetwork = var.subnet_id
 
-    # 외부 IP를 직접 붙인다. Cloud NAT는 게이트웨이 하나가 VM 몇 대 값이라 이 규모에서는 그쪽이 훨씬
-    # 비싸다. 인바운드는 방화벽이 전부 막으므로 이 주소는 바깥으로 나가는 길로만 쓰인다.
-    access_config {
-      nat_ip = var.static_ip ? google_compute_address.external[0].address : null
+    # **주소를 두지 않는 것이 기본이다.** 나가는 길은 Cloud NAT가 준다. 주소가 필요한 것은 바깥에서
+    # 이름으로 찾아와야 하는 역할뿐이고, 지금은 nginx 하나다.
+    dynamic "access_config" {
+      for_each = var.external_address == "none" ? [] : [1]
+
+      content {
+        nat_ip = var.external_address == "static" ? google_compute_address.external[0].address : null
+      }
     }
   }
 
@@ -92,5 +96,6 @@ resource "google_compute_instance" "this" {
     # 계정 이름만 둔다. 토큰을 여기 두면 프로젝트를 볼 수 있는 사람 전부가 읽는다 —
     # 메타데이터는 비밀을 두는 자리가 아니다.
     dockerhub-username = var.dockerhub_username
+    swap-gb            = tostring(var.swap_gb)
   }
 }

@@ -1,6 +1,8 @@
 package com.jaeychoi.omnime.domain.schedule.model;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -23,8 +25,13 @@ public record NewSchedule(
         OffsetDateTime recurrenceEndAt) {
 
     public NewSchedule {
-        reminderMinutesBeforeList =
-                reminderMinutesBeforeList == null ? List.of() : List.copyOf(reminderMinutesBeforeList);
+        // **{@code List.copyOf}로 베끼지 않는다.** 그것은 원소에 {@code null}이 섞이면 그 자리에서
+        // NPE를 던지는데, 그러면 오프셋을 판정하는 {@code Schedule}의 검사에 닿기도 전에 500이 된다 —
+        // 같은 목록의 {@code -5}는 400인데 {@code null}만 500이었다. 여기서는 방어 복사만 하고
+        // 판정은 판정하는 자리에 맡긴다.
+        reminderMinutesBeforeList = reminderMinutesBeforeList == null
+                ? List.of()
+                : Collections.unmodifiableList(new ArrayList<>(reminderMinutesBeforeList));
         recurrence = recurrence == null ? ScheduleRecurrence.NONE : recurrence;
     }
 

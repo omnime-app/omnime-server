@@ -1,0 +1,46 @@
+# app VM에서 도는 것. 이 기계에는 이것 하나뿐이다.
+
+services:
+  api:
+    # **불변 태그를 쓴다.** latest로 두면 인스턴스마다 당겨 오는 시점이 달라 서로 다른 이미지가
+    # 뜬다. 지금은 한 대라 안 드러나지만, 늘리는 날 원인을 찾기 가장 어려운 종류의 버그가 된다.
+    image: ${OMNIME_IMAGE:?set OMNIME_IMAGE to an immutable tag}
+    restart: unless-stopped
+
+    # **앱이 읽는 설정은 전부 여기 하나에서 온다.** 기동 스크립트가 Secret Manager에서 받아 놓은
+    # 파일이다. 저장소에 있던 deploy/app/prod.env를 없앤 이유는, 값을 "비밀인가"로 갈랐더니
+    # `SLACK_ENABLED`는 저장소에 `SLACK_CLIENT_ID`는 시크릿에 있는 꼴이 되어 제공자 하나를 켜는 데
+    # 두 곳을 고쳐야 했기 때문이다. 키 목록은 `env-example/app-secrets.env`에 있다.
+    #
+    # **환경마다 다르지만 인스턴스와 무관한 값은 여기가 아니다.** 버킷 이름·APNs 환경·스키마 공개
+    # 여부는 `application-prod.yml`에 있다 — 이미지와 함께 버전이 남고 EnvironmentProfileTest가 지킨다.
+    env_file:
+      - /srv/omnime.env
+
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      # 주소는 비밀이 아니라 배치의 결과다. terraform이 내는 내부 IP를 배포가 넣는다.
+      DB_URL: jdbc:postgresql://${DB_HOST:?set DB_HOST}:5432/omnime
+      REDIS_HOST: ${REDIS_HOST:?set REDIS_HOST}
+      # APNs 개인키는 여러 줄 PEM이라 env 파일에 넣으면 줄바꿈에서 깨진다. 파일로 내려두고
+      # 경로만 준다 — 앱이 경로도 받는다.
+      APNS_PRIVATE_KEY: /srv/secrets/apns.p8
+      LOG_DIR: /var/log/omnime
+
+    volumes:
+      - /srv/secrets:/srv/secrets:ro
+      # **호스트 쪽은 데이터 디스크다.** 부트 디스크에 두면 사양을 바꾸느라 VM을 갈아끼울 때
+      # 지난 로그가 함께 사라진다. 디렉터리와 소유자는 기동 스크립트가 만들어 둔다.
+      - /srv/log:/var/log/omnime
+
+    ports:
+      - "8080:8080"
+
+    # **기본값 10초로는 둘 다 잘린다.** 신호를 받은 앱은 (1) 받아 둔 HTTP 요청을 비우고
+    # (2) 워커가 돌던 잡을 끝낸다. 중간에 끊기면 그 잡은 RUNNING인 채 남아 스윕이 되살리고,
+    # 같은 입력으로 AI를 한 번 더 부른다.
+    stop_grace_period: 90s
+
+    # 메모리 한도를 두지 않는다. 이 VM에는 이것뿐이고, 한도를 두면 OS가 스왑으로 받아 낼 상황에서
+    # 컨테이너만 먼저 죽어 스왑 4GB를 잡아 둔 의미가 없어진다. 힙 상한은 이미지의 JAVA_OPTS가
+    # MaxRAMPercentage로 정한다.

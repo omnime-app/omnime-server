@@ -1,0 +1,50 @@
+# 탈퇴한 사용자에게 푸시가 나가는지를 실제 HTTP · 실제 Postgres · 실제 Redis로 확인하는 E2E 프로파일.
+#
+# **저장소는 E2EContainers가 띄운다.** 접속 주소와 flyway 설정은 @DynamicPropertySource로 들어오므로
+# 여기에 적지 않는다 — 손으로 만든 데이터베이스를 가리키면 CI에는 그것이 없고, 개발 기계에서는
+# 다른 작업이 쓰는 공유 컨테이너를 함께 건드리게 된다.
+#
+# **test 프로파일 위에 겹쳐서 켠다**(@ActiveProfiles({"test", "e2ewithdraw"})). logback-spring.xml이
+# 파일 appender를 dev|prod|test에서만 붙이고 logback 컨텍스트는 JVM에 하나뿐이라, 이 프로파일만
+# 켜서 컨텍스트를 띄우면 그 뒤에 도는 LogbackFileAppenderTest가 appender를 잃는다.
+spring:
+  # 기록용 PushGateway가 PushConfiguration이 올리는 것을 대신한다.
+  main:
+    allow-bean-definition-overriding: true
+
+# 워커를 띄우지 않는다. AI를 부르는 경로가 이 테스트에는 하나도 없어야 한다.
+omnime:
+  worker:
+    enabled: false
+
+security:
+  jwt:
+    secret: e2e-withdraw-jwt-secret-that-is-long-enough-for-hs256
+
+admin:
+  session:
+    secure: true
+  bootstrap:
+    email: e2e-withdraw-owner@omnime.test
+    password: e2e-withdraw-owner-password
+
+integration:
+  discord:
+    gateway:
+      enabled: false
+  oauth:
+    slack:
+      enabled: false
+    discord:
+      enabled: false
+    webex:
+      enabled: false
+
+# 실제 발송이 나갈 수 없는 상태를 유지한다. 자격증명이 없으면 DisabledPushGateway가 올라오고,
+# 그것마저 기록용 대역이 덮는다.
+push:
+  apns:
+    enabled: false
+    key-id: ""
+    team-id: ""
+    private-key: ""

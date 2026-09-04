@@ -3,6 +3,8 @@ package com.jaeychoi.omnime.app.api.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -142,6 +144,23 @@ class IntegrationPropertiesBindingTest {
     void buildsTheInboundEventUrlFromOnePublicAddress() {
         assertThat(properties.eventsUrl("webex"))
                 .hasToString(properties.publicBaseUrl() + "/v1/integrations/webex/events");
+    }
+
+    /**
+     * 제공자에게 "여기로 돌려보내라"고 알려 줄 콜백 주소. 이것도 공개 주소 하나에서 나온다 — 넷이 같은
+     * 호스트를 각자 들고 있으면 도메인을 옮기는 날 하나가 옛 주소로 남고, authorize와 토큰 교환에 서로
+     * 다른 값이 실려 제공자가 redirect_uri_mismatch로 거절한다.
+     *
+     * <p>yml의 중첩 플레이스홀더({@code ${A:${B}/x}})는 눈으로 확인되지 않는다. 되는 것처럼 보이고
+     * 안 되면 사용자가 연동 버튼을 누르는 순간에야 드러나므로 여기서 고정한다.
+     */
+    @Test
+    void buildsEveryRedirectUriFromTheOnePublicAddress() {
+        for (String key : List.of("webex", "slack", "discord")) {
+            assertThat(properties.oauth().get(key).redirectUri())
+                    .as(key)
+                    .hasToString(properties.publicBaseUrl() + "/v1/integrations/" + key + "/callback");
+        }
     }
 
     /** 웹훅으로 메시지를 받지 않는 제공자에게는 두 주소가 없어야 한다. 있으면 엉뚱한 곳에 등록이 간다. */

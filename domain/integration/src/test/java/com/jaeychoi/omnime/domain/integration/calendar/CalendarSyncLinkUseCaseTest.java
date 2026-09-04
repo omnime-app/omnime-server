@@ -37,8 +37,9 @@ class CalendarSyncLinkUseCaseTest {
     private final InMemoryLinks links = new InMemoryLinks();
 
     private final ListCalendarSyncLinks list = new ListCalendarSyncLinks(providers, links);
+    private final RecordingScheduleChecker schedules = new RecordingScheduleChecker();
     private final UpsertCalendarSyncLinks upsert =
-            new UpsertCalendarSyncLinks(providers, links, Clock.fixed(NOW, ZoneOffset.UTC));
+            new UpsertCalendarSyncLinks(providers, links, schedules, Clock.fixed(NOW, ZoneOffset.UTC));
     private final DeleteCalendarSyncLinks delete = new DeleteCalendarSyncLinks(links);
 
     /**
@@ -175,6 +176,11 @@ class CalendarSyncLinkUseCaseTest {
         }
 
         @Override
+        public void deleteAllByUserId(UUID userId) {
+            stored.entrySet().removeIf(entry -> entry.getValue().userId().equals(userId));
+        }
+
+        @Override
         public void deleteAllByUserIdAndIdIn(UUID userId, Collection<UUID> ids) {
             new ArrayList<>(stored.entrySet())
                     .stream()
@@ -185,6 +191,39 @@ class CalendarSyncLinkUseCaseTest {
 
         private static String key(CalendarSyncLink link) {
             return link.userId() + "|" + link.providerKey() + "|" + link.externalEventId();
+        }
+    }
+
+    /**
+     * 링크가 가리키는 일정이 남의 것이면 요청 전체를 거절한다. 외래 키는 "그 일정이 있는가"만 보고
+     * "누구의 것인가"는 보지 않아서, 남의 일정 id를 실은 링크가 그대로 저장됐다 — 그러면 그 일정의
+     * 주인이 일정을 지우는 순간 CASCADE가 남의 링크까지 함께 지운다.
+     */
+    @Test
+    void refusesTheWholeBatchWhenAnyLinkPointsAtSomeoneElsesSchedule() {
+        schedules.refuse();
+
+        assertThatThrownBy(() -> upsert.upsert(USER_ID, APPLE, List.of(draft("evt-1", "hash-1"))))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(links.findAllByUserIdAndProviderKey(USER_ID, APPLE))
+                .as("부분 저장은 앱이 다음 대조에서 무엇을 다시 올려야 하는지 알 수 없게 만든다")
+                .isEmpty();
+    }
+
+    /** 소유권 확인은 {@code app:api}가 두 도메인을 엮어서 한다. 여기서는 불렸는지와 결과만 본다. */
+    private static final class RecordingScheduleChecker implements SyncedScheduleChecker {
+
+        private boolean refusing;
+
+        void refuse() {
+            refusing = true;
+        }
+
+        @Override
+        public void requireOwned(UUID userId, Collection<UUID> scheduleIds) {
+            if (refusing) {
+                throw new IllegalStateException("schedule is not owned by " + userId);
+            }
         }
     }
 }

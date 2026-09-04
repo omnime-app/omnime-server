@@ -107,13 +107,22 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
             @Param("afterId") UUID afterId,
             Pageable page);
 
+    /**
+     * 큐에서 유실된 것으로 보이는 잡. <b>기준은 만든 때가 아니라 큐에 들어간 때다</b> -- 보관함에서
+     * 방금 푼 요청은 만든 때가 지난달 그대로라, 그것으로 재면 풀자마자 유실로 보여 스윕이 매 회차
+     * 다시 싣는다. 만료 조회가 같은 이유로 먼저 옮겨졌는데({@code V20260903_0500}) 이쪽이 함께
+     * 가지 않았다.
+     *
+     * <p>보류는 {@code queued_at}이 비어 있어 비교가 참이 되지 않는다 -- 상태 목록에 기대지 않고도
+     * 건드리지 않는다.
+     */
     @Query(
             """
             SELECT j.id FROM InterpretationJobEntity j
-             WHERE j.status = 'PENDING' AND j.createdAt < :createdBefore
-             ORDER BY j.createdAt
+             WHERE j.status = 'PENDING' AND j.queuedAt < :queuedBefore
+             ORDER BY j.queuedAt
             """)
-    List<UUID> findStalePending(@Param("createdBefore") OffsetDateTime createdBefore, Pageable page);
+    List<UUID> findStalePending(@Param("queuedBefore") OffsetDateTime queuedBefore, Pageable page);
 
     @Query(
             """
@@ -128,12 +137,21 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
      *
      * <p>고칠 대상을 <b>먼저 읽는 이유는 알려야 하기 때문이다</b> — 상태만 바꾸고 끝내면 화면은
      * "분석 중"에 멈춘다. 벌크 UPDATE는 바뀐 행을 돌려주지 못하므로 조회와 갱신을 나눈다.
+     *
+     * <p><b>{@code PENDING}만 본다.</b> 예전에는 {@code RUNNING}도 함께 봤는데, 선점이 시도 횟수를
+     * 같은 문장에서 올리므로 마지막으로 허용된 시도가 <b>선점되는 순간</b> 이 조건에 걸렸다. 그러면
+     * 그 시도가 실제로 끝내고 돌아와 적는 {@code finish}는 {@code WHERE status = 'RUNNING'}에 막혀
+     * 아무 행도 고치지 못한다 -- 모델은 불렸고 제안도 저장됐는데 잡은 실패로 남는다.
+     *
+     * <p>워커가 죽어 멈춰 선 {@code RUNNING}은 잃어버리지 않는다. {@code findStaleRunning}이 그것을
+     * {@code PENDING}으로 되돌리므로 다음 회차에 여기로 온다. 시간 예산을 넘긴 것은 상태를 가리지
+     * 않는 {@code findExpired}가 따로 본다.
      */
     @Query(
             """
             SELECT j FROM InterpretationJobEntity j
-             WHERE j.status IN ('PENDING', 'RUNNING') AND j.attempts >= :maxAttempts
-             ORDER BY j.createdAt
+             WHERE j.status = 'PENDING' AND j.attempts >= :maxAttempts
+             ORDER BY j.queuedAt
             """)
     List<InterpretationJobEntity> findExhausted(@Param("maxAttempts") int maxAttempts, Pageable page);
 
@@ -227,4 +245,19 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
      */
     @Query("SELECT count(j) FROM InterpretationJobEntity j WHERE j.userId = :userId AND j.status = 'HELD'")
     long countHeld(@Param("userId") UUID userId);
+
+    /**
+     * 이 사용자의 한도 칸을 잠근다. 잡을 곳은 자문 잠금(advisory lock)이라 잠글 행이 없어도 되고,
+     * 트랜잭션이 끝나면 저절로 풀린다.
+     *
+     * <p><b>왜 잠그냐면, 셀 것이 아직 없기 때문이다.</b> 한도는 "이 구간에 깎은 행이 몇 개인가"라
+     * 막아야 할 것은 <b>아직 존재하지 않는 행</b>이다. 조건부 UPDATE도 유니크 인덱스도 없는 행을
+     * 가리키지 못한다 -- 그래서 이 하나만 잠금으로 간다. 잠그는 범위는 사용자 하나이고 그 안에서
+     * 하는 일은 세기와 INSERT 한 번뿐이라, 다른 사용자의 요청은 서로 기다리지 않는다.
+     *
+     * <p>키는 사용자 id에서 뽑은 정수 하나다. 서로 다른 사용자가 같은 키로 겹치면 잠깐 줄을 서게
+     * 될 뿐 틀린 답이 나오지는 않는다.
+     */
+    @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(:namespace, :key)) locked", nativeQuery = true)
+    Integer lockQuota(@Param("namespace") int namespace, @Param("key") int key);
 }

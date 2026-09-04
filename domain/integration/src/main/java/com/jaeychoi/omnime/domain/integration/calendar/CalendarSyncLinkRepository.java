@@ -22,4 +22,7 @@ public interface CalendarSyncLinkRepository {
      * 결과여야 하고, "이미 없다"는 실패가 아니다.
      */
     void deleteAllByUserIdAndIdIn(UUID userId, Collection<UUID> ids);
+
+    /** 그 사용자의 대응표를 통째로 버린다. 탈퇴 정리가 쓰는 자리라 id를 고르지 않는다. */
+    void deleteAllByUserId(UUID userId);
 }

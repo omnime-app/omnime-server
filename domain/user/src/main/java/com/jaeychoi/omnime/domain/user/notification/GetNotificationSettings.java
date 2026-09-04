@@ -14,8 +14,13 @@ public class GetNotificationSettings {
     private final UserRepository users;
     private final NotificationSettingsRepository settings;
 
+    /**
+     * 조회지만 쓰기를 한 번 한다. <b>조회했는지 먼저 보고 없으면 만드는 것이 아니라</b> "없으면 만들고
+     * 있으면 그대로 둬라"를 한 문장으로 보낸다 — 앱이 화면 둘에서 동시에 설정을 읽는 것은 흔한 일이고,
+     * 나눠서 하면 그중 하나가 기본키 충돌로 죽는다.
+     */
     public NotificationSettings settingsFor(UUID userId) {
         users.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
-        return settings.findByUserId(userId).orElseGet(() -> settings.save(NotificationSettings.defaults(userId)));
+        return settings.apply(NotificationSettingsPatch.creating(NotificationSettings.defaults(userId)));
     }
 }

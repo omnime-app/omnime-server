@@ -46,14 +46,14 @@ public class AssetController implements AssetApiSpec {
     public ResponseEntity<UploadUrlResponse> requestUploadUrl(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody UploadUrlRequest request) {
         RequestedAssetUpload upload = requestAssetUpload.requestUpload(
-                userIdOf(accessToken), request.type(), request.mimeType(), request.sizeBytes());
+                AuthenticatedUserId.of(accessToken), request.type(), request.mimeType(), request.sizeBytes());
         return ResponseEntity.status(HttpStatus.CREATED).body(UploadUrlResponse.from(upload));
     }
 
     @Override
     @PostMapping("/{id}/complete")
     public CompleteUploadResponse complete(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        CompletedAssetUpload completed = completeAssetUpload.complete(userIdOf(accessToken), id);
+        CompletedAssetUpload completed = completeAssetUpload.complete(AuthenticatedUserId.of(accessToken), id);
         return CompleteUploadResponse.from(completed);
     }
 
@@ -67,19 +67,7 @@ public class AssetController implements AssetApiSpec {
     @Override
     @GetMapping("/{id}/read-url")
     public ReadUrlResponse readUrl(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        return ReadUrlResponse.from(getAssetReadUrl.byIdForUser(userIdOf(accessToken), id));
-    }
-
-    /**
-     * 액세스 토큰의 {@code sub}은 우리가 넣은 사용자 UUID다. {@code MeController.userIdOf}와 같은
-     * 방식이다.
-     */
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
-        }
+        return ReadUrlResponse.from(getAssetReadUrl.byIdForUser(AuthenticatedUserId.of(accessToken), id));
     }
 
     public record UploadUrlRequest(@NotNull AssetType type, @NotBlank String mimeType, @Positive long sizeBytes) {}

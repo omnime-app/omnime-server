@@ -7,6 +7,7 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -61,14 +62,14 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
     @Override
     @GetMapping("/identity")
     public CalendarSyncIdentityResponse identity(@AuthenticationPrincipal Jwt accessToken) {
-        return CalendarSyncIdentityResponse.from(getCalendarSyncIdentity.get(userIdOf(accessToken)));
+        return CalendarSyncIdentityResponse.from(getCalendarSyncIdentity.get(AuthenticatedUserId.of(accessToken)));
     }
 
     @Override
     @GetMapping("/links")
     public List<CalendarSyncLinkResponse> links(
             @AuthenticationPrincipal Jwt accessToken, @RequestParam String providerKey) {
-        return listCalendarSyncLinks.list(userIdOf(accessToken), providerKey).stream()
+        return listCalendarSyncLinks.list(AuthenticatedUserId.of(accessToken), providerKey).stream()
                 .map(CalendarSyncLinkResponse::from)
                 .toList();
     }
@@ -81,7 +82,9 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
     @PutMapping("/links")
     public List<CalendarSyncLinkResponse> upsert(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CalendarSyncLinkUpsertRequest request) {
-        return upsertCalendarSyncLinks.upsert(userIdOf(accessToken), request.providerKey(), request.toDrafts()).stream()
+        return upsertCalendarSyncLinks
+                .upsert(AuthenticatedUserId.of(accessToken), request.providerKey(), request.toDrafts())
+                .stream()
                 .map(CalendarSyncLinkResponse::from)
                 .toList();
     }
@@ -96,7 +99,7 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
     @Override
     @DeleteMapping("/links")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt accessToken, @RequestParam List<UUID> ids) {
-        deleteCalendarSyncLinks.delete(userIdOf(accessToken), ids);
+        deleteCalendarSyncLinks.delete(AuthenticatedUserId.of(accessToken), ids);
         return ResponseEntity.noContent().build();
     }
 
@@ -120,13 +123,16 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
      * <p>{@code remoteVersion}에는 제공자가 주는 변경 표시를 그대로 넣는다. 애플 로컬 캘린더처럼
      * 아무것도 주지 않는 제공자에서는 앱이 뜬 내용 해시가 그 자리에 들어간다 — 서버는 그것이 해시인지
      * etag인지 알 필요가 없고, 지난번 값과 같은지만 본다.
+     *
+     * <p>길이 상한은 컬럼 폭({@code VARCHAR(255)})과 같다. 없으면 긴 값이 검증을 지나 DB에서 거절되고,
+     * 클라이언트는 "고칠 수 있는 값"을 "상태 충돌"로 받는다.
      */
     public record LinkRequest(
             UUID connectionId,
-            String externalCalendarId,
-            @NotBlank String externalEventId,
+            @Size(max = 255) String externalCalendarId,
+            @NotBlank @Size(max = 255) String externalEventId,
             @NotNull UUID scheduleId,
-            @NotBlank String remoteVersion,
+            @NotBlank @Size(max = 255) String remoteVersion,
             Instant remoteUpdatedAt) {
 
         CalendarSyncLinkDraft toDraft() {
@@ -169,14 +175,6 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
                     link.remoteVersion(),
                     link.remoteUpdatedAt(),
                     link.lastSyncedAt());
-        }
-    }
-
-    private static UUID userIdOf(Jwt accessToken) {
-        try {
-            return UUID.fromString(accessToken.getSubject());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Access token subject is not a user id", e);
         }
     }
 }

@@ -61,7 +61,9 @@ class CalendarSyncControllerTest {
     private final CalendarSyncController controller = new CalendarSyncController(
             new GetCalendarSyncIdentity(identities, new CountingSecrets()),
             new ListCalendarSyncLinks(providers, links),
-            new UpsertCalendarSyncLinks(providers, links, Clock.fixed(NOW, ZoneOffset.UTC)),
+            // 소유권 확인 자체는 OwnedSyncedScheduleChecker의 몫이다. 여기서 보는 것은 컨트롤러의 배선이다.
+            new UpsertCalendarSyncLinks(
+                    providers, links, (userId, scheduleIds) -> {}, Clock.fixed(NOW, ZoneOffset.UTC)),
             new DeleteCalendarSyncLinks(links));
 
     private final MockMvc mockMvc = mockMvcFor(USER_ID);
@@ -275,6 +277,11 @@ class CalendarSyncControllerTest {
         public CalendarSyncIdentity insertIfAbsent(CalendarSyncIdentity identity) {
             return stored.putIfAbsent(identity.userId(), identity) == null ? identity : stored.get(identity.userId());
         }
+
+        @Override
+        public void deleteByUserId(UUID userId) {
+            stored.remove(userId);
+        }
     }
 
     /** 유니크 키로 판정하는 저장소. 그 판정이 계약의 일부라 대역도 같은 키로 덮어쓴다. */
@@ -289,6 +296,11 @@ class CalendarSyncControllerTest {
                             link.userId().equals(userId) && link.providerKey().equals(providerKey))
                     .sorted(Comparator.comparing(CalendarSyncLink::externalEventId))
                     .toList();
+        }
+
+        @Override
+        public void deleteAllByUserId(UUID userId) {
+            stored.entrySet().removeIf(entry -> entry.getValue().userId().equals(userId));
         }
 
         @Override

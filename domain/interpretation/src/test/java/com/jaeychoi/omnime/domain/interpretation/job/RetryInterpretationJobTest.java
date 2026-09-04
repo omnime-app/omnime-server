@@ -256,6 +256,8 @@ class RetryInterpretationJobTest {
     void refusesToRetryOnceTheMonthlyQuotaIsUsedUp() {
         InterpretationJob failed = jobs.save(
                 InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "내일 회의", List.of(), NOW));
+        // 끝내려면 먼저 선점해야 한다. finish*는 RUNNING인 잡만 고친다 — 실제 어댑터가 그렇다.
+        jobs.claim(failed.id(), NOW);
         jobs.finishNoSchedule(failed.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
         RetryInterpretationJob limited =
                 new RetryInterpretationJob(jobs, queue, Runnable::run, quotaOf(1), Clock.fixed(NOW, ZoneOffset.UTC));

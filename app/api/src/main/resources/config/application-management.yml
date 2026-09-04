@@ -3,3 +3,26 @@ management:
     web:
       exposure:
         include: health,info
+  endpoint:
+    health:
+      # **liveness와 readiness를 따로 낸다.** 둘은 다른 질문이고, 아니라고 답했을 때 하는 행동이 다르다 —
+      # liveness가 아니면 죽여서 다시 띄우고, readiness가 아니면 트래픽만 뺀다. 하나로 두면 둘 다 못 한다.
+      #
+      # 이 앱은 기동이 느리다. JVM이 뜨고 임베딩 모델을 읽고 마이그레이션이 돌아야 준비되는데,
+      # Tomcat이 포트를 여는 시점은 그보다 앞이다. 포트가 열렸다고 요청을 보내면 아직 준비되지 않은
+      # 앱이 받는다.
+      #
+      # 종료할 때가 더 중요하다. 신호를 받으면 readiness가 먼저 내려가 로드밸런서가 새 요청을 끊고,
+      # 그동안 받아 둔 요청과 돌던 잡이 마저 끝난다. **이 신호가 없으면 무중단 배포의 톱니가 맞지 않는다.**
+      probes:
+        enabled: true
+      group:
+        # **공유 의존성을 넣지 않는다.** DB가 흔들리면 모든 인스턴스의 readiness가 동시에 내려가는데,
+        # 일부가 빠지는 것과 달리 그것은 전면 장애이고 트래픽을 옮길 곳도 없다. DB가 죽은 것은 알림이
+        # 알릴 일이지 로드밸런서가 판단할 일이 아니다.
+        readiness:
+          include: readinessState
+        # 프로세스 자체만 본다. 여기에 DB를 넣으면 DB가 돌아오지 않은 채로 앱만 재시작을 반복한다 —
+        # 재시작이 고치지 못하는 것을 재시작으로 답하는 꼴이다.
+        liveness:
+          include: livenessState
