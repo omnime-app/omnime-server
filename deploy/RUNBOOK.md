@@ -294,9 +294,22 @@ gh variable set DOCKERHUB_CONSOLE_REPOSITORY --body '<계정>/omnime-console'
 `DOCKERHUB_REPOSITORY` 변수가 필요하다. **그 저장소에는 GCP 자격을 두지 않는다** — 레지스트리까지만
 간다. VM에 붙는 자격은 여기 하나뿐이다.
 
-## 10. 첫 배포
+## 10. 배포
+
+**평소에는 부를 일이 없다.** `main`에 머지되면 CI가 이미지를 굽고, 그 잡이 성공하면 배포가 이어서
+돈다. 자동 배포는 **API만** 옮긴다.
+
+**자동으로 나가는 곳은 prod 하나다.** dev 서버가 없어서 `develop`은 트리거에 걸지 않았다 — 갈 곳이
+없는 배포는 실패만 쌓는다. 생기는 날 `deploy.yml`의 `workflow_run.branches`에 `develop` 한 줄을
+더하면 된다(`main → prod`, `develop → dev` 대응표는 `resolve` 잡에 이미 있다).
+
+손으로 부르는 자리는 둘이다.
 
 ```bash
+# 되돌리기 — 지난 커밋의 태그를 그대로 넣는다
+gh workflow run deploy.yml -f environment=prod -f image_tag="sha-<되돌릴 커밋 12자>"
+
+# 콘솔만 옮기기 — API 태그는 지금 도는 것을 그대로 적는다
 gh workflow run deploy.yml -f environment=prod \
   -f image_tag="sha-$(git rev-parse --short=12 origin/main)" \
   -f console_tag="sha-<omnime-admin의 커밋 12자>"
@@ -305,6 +318,10 @@ gh run watch
 
 **태그 둘을 각각 고른다.** API와 콘솔은 따로 판올림된다 — `console_tag`를 비우면 콘솔은 건드리지
 않고 VM에 있던 릴리스가 그대로 산다. 콘솔 태그는 `omnime-admin`의 CI가 step summary에 찍어 준다.
+
+**무중단이 아니다.** 앱 VM이 한 대라 컨테이너를 recreate하는 동안 nginx는 502를 낸다 — upstream이
+하나뿐이라 뺄 곳이 없다. 받아 둔 요청은 graceful shutdown이 지키지만, 그 사이 새로 오는 요청은
+막지 못한다.
 
 순서는 워크플로가 지킨다: **db·redis → app → readiness 대기 → nginx.**
 nginx 단계가 콘솔을 풀고 `select-tls-phase.sh`로 단계를 정한 뒤 띄운다.
