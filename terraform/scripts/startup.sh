@@ -39,6 +39,10 @@ if [ -e "$DATA_DEVICE" ]; then
     echo "$DATA_DEVICE $DATA_MOUNT ext4 discard,defaults,nofail 0 2" >>/etc/fstab
   fi
   mount -a
+  # 디스크를 키우는 것과 파일시스템을 키우는 것은 다른 일이다. terraform에서 크기 한 줄을 올리면
+  # 블록 장치만 커지고 ext4는 그대로라, 늘렸는데도 계속 가득 찬 채로 남는다. 이미 맞는 크기면
+  # 아무 일도 하지 않는다.
+  resize2fs "$DATA_DEVICE" || log "resize2fs skipped"
   log "data disk mounted at $DATA_MOUNT"
 else
   log "no data disk attached"
@@ -185,10 +189,18 @@ fi
 #
 # TODO: 각 역할의 컨테이너를 띄우는 일은 배포 경로가 한다. 여기서는 그 경로가 쓸 디렉터리만 만든다.
 #       nginx  → 인증서와 설정을 $DATA_MOUNT에 두고 certbot으로 발급 (도메인이 생긴 뒤)
+#       app    → $DATA_MOUNT/log (컨테이너의 /var/log/omnime)
 #       db     → $DATA_MOUNT/postgres
 #       redis  → $DATA_MOUNT/redis (AOF)
 # ---------------------------------------------------------------------------
 case "$ROLE" in
+app)
+  # **소유자를 맞춰 주는 것이 요점이다.** 컨테이너는 uid 1001로 돌고, 바인드 마운트 원본이 없으면
+  # Docker가 root:root 0755로 만든다. 그러면 앱은 로그 파일을 만들지 못한 채 그냥 뜨고 — logback은
+  # stderr에 한 줄 뱉을 뿐이다 — 로그가 필요해진 날에야 없다는 것을 안다.
+  mkdir -p "$DATA_MOUNT/log"
+  chown 1001:1001 "$DATA_MOUNT/log"
+  ;;
 nginx) mkdir -p "$DATA_MOUNT/letsencrypt" "$DATA_MOUNT/nginx/acme" ;;
 db)
   mkdir -p "$DATA_MOUNT/postgres"

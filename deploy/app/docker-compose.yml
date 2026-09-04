@@ -26,7 +26,9 @@ services:
 
     volumes:
       - /srv/secrets:/srv/secrets:ro
-      - /var/log/omnime:/var/log/omnime
+      # **호스트 쪽은 데이터 디스크다.** 부트 디스크에 두면 사양을 바꾸느라 VM을 갈아끼울 때
+      # 지난 로그가 함께 사라진다. 디렉터리와 소유자는 기동 스크립트가 만들어 둔다.
+      - /srv/log:/var/log/omnime
 
     ports:
       - "8080:8080"

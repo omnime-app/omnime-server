@@ -36,11 +36,22 @@ locals {
     }
 
     # Spring + ONNX 임베딩 모델. JVM 512m에 모델 ~300m이 얹혀 ~1GB를 든다. 첫 모델 로드에서 순간적으로
-    # 튀는 것은 스왑이 받아낸다. 상태가 없으므로 데이터 디스크를 붙이지 않는다 — 로그는 파일이 아니라
-    # Cloud Logging으로 간다.
+    # 튀는 것은 스왑이 받아낸다.
+    #
+    # **로그 때문에 디스크를 붙인다.** 이 앱은 로그를 파일로 남긴다 — logback이 앱 로그 400MB,
+    # 에러 로그 200MB를 상한으로 굴리므로 600MB면 넉넉하고, 10GB는 pd-standard의 하한이다.
+    #
+    # **용량이 아니라 격리가 이유다.** 부트 디스크 20GB에는 /var/lib/docker가 함께 있다. 로그를
+    # 거기 두면 넘치는 로그가 docker pull과 apt까지 멈춰 세워 기계 전체를 흔들고, 반대로 쌓인
+    # 이미지가 디스크를 채우면 로그가 함께 멎는다. 상한을 믿는 것과 물리적으로 갈라 두는 것은
+    # 다르다.
+    #
+    # 인스턴스를 갈아끼울 때 남는 것은 부수적인 이득이다. **사양 변경은 여기 해당하지 않는다** —
+    # allow_stopping_for_update가 제자리에서 처리하므로 부트 디스크는 그대로 살아 있다. OS
+    # 이미지를 바꾸거나 VM을 다시 만들 때가 그렇다.
     app = {
       machine_type = "e2-micro"
-      data_disk_gb = 0
+      data_disk_gb = 10
       address      = "none"
       protected    = false
       # 램이 1GB인데 상주 사용량이 그것을 넘는다. 첫 모델 로드의 스파이크만 받는 것이 아니라
@@ -52,7 +63,7 @@ locals {
     # Postgres. shared_buffers를 작게 잡아도 pgvector 인덱스를 만들 때 한 번씩 크게 든다.
     db = {
       machine_type = "e2-micro"
-      data_disk_gb = 20
+      data_disk_gb = 30
       address      = "none"
       protected    = true
       # Postgres는 스왑을 타면 질의 지연이 통째로 흔들린다. 여유는 두되 기대지 않는다.
