@@ -159,8 +159,8 @@ $300은 90일까지다.
 
 ## 남은 TODO
 
-- **HTTPS 인증서.** 도메인이 아직 없다. 생기면 `edge_ip` 출력값으로 A 레코드를 걸고 nginx VM에서
-  certbot으로 받는다. 인증서는 `/srv/letsencrypt`(데이터 디스크)에 두어 VM을 갈아끼워도 남게 한다.
+- **인증서 갱신 타이머.** 발급과 켜기는 `deploy/RUNBOOK.md` 8단계로 끝나고 인증서는
+  `/srv/letsencrypt`(데이터 디스크)에 남아 VM을 갈아끼워도 살아남는다. 90일 갱신만 아직 사람이 돌린다.
 - `envs/shared` — Secret Manager 껍데기
 - 앱 배포 경로 (Terraform이 하지 않는다)
 - `startup.sh`의 역할별 컨테이너 기동

@@ -157,7 +157,7 @@ variable "dockerhub_username" {
   default = ""
 }
 
-# DNS가 가리킬 주소. 도메인이 생기면 A 레코드를 이 값으로 건다.
+# DNS가 가리킬 주소. omnime.p-e.kr과 api.omnime.p-e.kr의 A 레코드가 둘 다 이 값을 가리킨다.
 output "edge_ip" { value = module.instance["nginx"].external_ip }
 
 output "internal_ips" {
