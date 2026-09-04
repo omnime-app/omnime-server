@@ -297,8 +297,11 @@ gh variable set DOCKERHUB_CONSOLE_REPOSITORY --body '<계정>/omnime-console'
 ## 10. 배포
 
 **평소에는 부를 일이 없다.** `main`에 머지되면 CI가 이미지를 굽고, 그 잡이 성공하면 배포가 이어서
-돈다. 브랜치가 환경을 정한다 — `main → prod`, `develop → dev`(서버가 생기고 `DEV_DEPLOY_ENABLED`가
-`true`가 된 뒤부터). 자동 배포는 **API만** 옮긴다.
+돈다. 자동 배포는 **API만** 옮긴다.
+
+**자동으로 나가는 곳은 prod 하나다.** dev 서버가 없어서 `develop`은 트리거에 걸지 않았다 — 갈 곳이
+없는 배포는 실패만 쌓는다. 생기는 날 `deploy.yml`의 `workflow_run.branches`에 `develop` 한 줄을
+더하면 된다(`main → prod`, `develop → dev` 대응표는 `resolve` 잡에 이미 있다).
 
 손으로 부르는 자리는 둘이다.
 

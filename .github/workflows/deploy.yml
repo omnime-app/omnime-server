@@ -9,9 +9,9 @@
 #     develop  →  dev   (아직 서버가 없다)
 #     main     →  prod
 #
-# 이 대응을 아래 `resolve` 잡이 실제로 쓴다. dev VM은 아직 없으므로 그쪽 갈래는 저장소 변수
-# `DEV_DEPLOY_ENABLED`가 `true`가 되기 전까지 **실패가 아니라 건너뜀**으로 끝난다 — 서버가 없다는
-# 이유로 develop 머지마다 빨간 X가 남으면, 그 X를 아무도 보지 않게 된다.
+# **지금 dev 서버는 없다.** 그래서 자동 트리거에는 `main`만 걸려 있고, 위 대응은 `resolve` 잡에
+# 미리 적어 둔 자리다 — dev VM이 생기는 날 트리거 목록에 `develop` 한 줄을 더하면 나머지는 그대로
+# 맞는다. `workflow_dispatch`의 environment 선택지에는 dev가 이미 있다.
 #
 # **`main`에 들어간 것은 자동으로 나간다.** CI가 `main`에서 성공하면 — 그 잡이 곧 이미지를 굽고
 # 올린 잡이다 — 그 커밋의 태그로 이 워크플로가 이어서 돈다. 사람이 태그를 옮겨 적는 단계를 두면
@@ -29,13 +29,13 @@ on:
   # CI가 이미지를 굽고 올린 뒤에만 돈다. `push: main`으로 걸면 이미지가 아직 없는 순간에 배포가
   # 시작해 `docker compose pull`이 실패한다 — 굽는 잡의 성공이 곧 이 잡의 전제다.
   #
-  # **두 브랜치를 다 본다.** 위에 적은 대응(develop → dev, main → prod)을 여기서 실제로 쓴다.
-  # dev 서버가 생기는 날 이 파일을 고칠 필요가 없도록, 지금부터 갈래를 만들어 두고 `DEV_DEPLOY_ENABLED`
-  # 변수로 잠가 둔다.
+  # **지금 자동으로 나가는 곳은 prod 하나다.** dev 서버가 없으므로 `develop`은 여기 넣지 않는다 —
+  # 갈 곳이 없는 배포를 돌려 봐야 실패만 쌓이고, 쌓인 실패는 아무도 보지 않게 된다. 생기는 날
+  # 아래 목록에 `develop`을 더하면 된다(대응표는 `resolve` 잡에 이미 있다).
   workflow_run:
     workflows: [CI]
     types: [completed]
-    branches: [main, develop]
+    branches: [main]
 
   workflow_dispatch:
     inputs:
@@ -92,7 +92,6 @@ jobs:
           IN_ENVIRONMENT: ${{ inputs.environment }}
           IN_IMAGE_TAG: ${{ inputs.image_tag }}
           IN_CONSOLE_TAG: ${{ inputs.console_tag }}
-          DEV_DEPLOY_ENABLED: ${{ vars.DEV_DEPLOY_ENABLED }}
         run: |
           set -euo pipefail
           reason=""
@@ -106,6 +105,8 @@ jobs:
             deploy=true
           else
             # **브랜치가 환경을 정한다.** 이 대응이 이 파일에 두 번 적히지 않도록 여기 하나만 둔다.
+            # `develop`은 아직 자동 트리거에 걸려 있지 않다 — dev 서버가 생기면 위 `branches:`에
+            # 한 줄을 더하는 것으로 이 갈래가 살아난다.
             case "${RUN_BRANCH}" in
             main) environment=prod ;;
             develop) environment=dev ;;
@@ -132,9 +133,6 @@ jobs:
             if [ "${RUN_CONCLUSION}" != "success" ]; then
               deploy=false
               reason="CI가 실패했다: ${RUN_CONCLUSION}"
-            elif [ "${environment}" = "dev" ] && [ "${DEV_DEPLOY_ENABLED:-}" != "true" ]; then
-              deploy=false
-              reason="dev 서버가 아직 없다 — DEV_DEPLOY_ENABLED를 true로 두면 여기서 나간다"
             fi
           fi
 
