@@ -1,16 +1,20 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -19,6 +23,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.jaeychoi.omnime.domain.user.auth.exception.InvalidAccessTokenSubjectException;
 
 /**
  * 바인딩·검증 실패는 핸들러가 없으면 Spring 기본 오류 본문으로 나간다. 클라이언트는
@@ -64,6 +70,81 @@ class ApiExceptionHandlerTest {
                 .andExpect(jsonPath("$.message").value("Malformed request body"));
     }
 
+    /**
+     * 없는 카테고리를 가리킨 일정 생성, 없는 일정을 가리킨 캘린더 링크, 탈퇴한 사용자의 기기 토큰이
+     * 모두 이 모양으로 올라온다. 가리킨 행이 없다는 뜻이므로 그 자원을 직접 조회한 것과 같은 404다.
+     */
+    @Test
+    void aForeignKeyViolationIsAnErrorResponseWith404() throws Exception {
+        mockMvc.perform(get("/probe/foreign-key-violation"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.error").value("Not Found"))
+                .andExpect(jsonPath("$.message").value("A resource this request refers to does not exist"));
+    }
+
+    /**
+     * 같은 일정의 알림을 동시에 고치거나 알림 설정을 처음으로 동시에 쓰면 유니크 제약이 둘 중 하나를
+     * 튕긴다. 요청은 멀쩡했고 다시 보내면 통과하므로 409다.
+     */
+    @Test
+    void aUniqueConstraintViolationIsAnErrorResponseWith409() throws Exception {
+        mockMvc.perform(get("/probe/unique-violation"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.error").value("Conflict"))
+                .andExpect(jsonPath("$.message").value("The request conflicts with the current state"));
+    }
+
+    /** SQLSTATE를 읽을 수 없어도 500으로 되돌아가지 않는다. 분류하지 못한 제약 위반은 충돌로 답한다. */
+    @Test
+    void aConstraintViolationWithNoSqlStateIsStillAnErrorResponseWith409() throws Exception {
+        mockMvc.perform(get("/probe/opaque-integrity-violation"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("The request conflicts with the current state"));
+    }
+
+    /** 같은 일정을 동시에 지우거나, 지우는 요청과 고치는 요청이 겹쳤을 때. */
+    @Test
+    void losingARaceAgainstAConcurrentWriteIsAnErrorResponseWith409() throws Exception {
+        mockMvc.perform(get("/probe/lost-race"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value("The resource was changed by another request"));
+    }
+
+    /**
+     * <b>본문에 클래스 이름도 SQL 조각도 실리지 않아야 한다.</b> 데이터 접근 예외의 메시지는 엔티티
+     * 클래스 이름과 부딪힌 값을 그대로 인용하므로, 그것을 그대로 내보내면 응답이 우리 스키마를 설명하는
+     * 문서가 된다.
+     */
+    @Test
+    void neitherClassNamesNorSqlLeakIntoTheResponseBody() throws Exception {
+        for (String path :
+                new String[] {"/probe/foreign-key-violation", "/probe/unique-violation", "/probe/lost-race"}) {
+            String body = mockMvc.perform(get(path)).andReturn().getResponse().getContentAsString();
+
+            assertThat(body)
+                    .as(path)
+                    .doesNotContain("Exception")
+                    .doesNotContain("com.jaeychoi")
+                    .doesNotContain("schedules_category_id_fkey")
+                    .doesNotContain("insert");
+        }
+    }
+
+    /**
+     * 액세스 토큰의 {@code sub}이 UUID가 아니다. 어긋난 것은 우리 상태가 아니라 제시된 자격 증명이므로
+     * 500이 아니라 401이고, 사유는 로그에만 남는다.
+     */
+    @Test
+    void anAccessTokenWhoseSubjectIsNotAUserIdIsAnErrorResponseWith401() throws Exception {
+        mockMvc.perform(get("/probe/bad-subject"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.error").value("Unauthorized"));
+    }
+
     @RestController
     static class BindingProbeController {
 
@@ -75,6 +156,43 @@ class ApiExceptionHandlerTest {
         @PostMapping("/probe")
         String create(@Valid @RequestBody ProbeRequest request) {
             return request.title();
+        }
+
+        /**
+         * Spring이 번역해 컨트롤러 밖으로 올려 보내는 모양 그대로다 — 드라이버의 {@link SQLException}이
+         * 사슬 안에 있고 그 SQLSTATE만이 외래 키와 유니크를 가른다.
+         */
+        @GetMapping("/probe/foreign-key-violation")
+        String foreignKeyViolation() {
+            throw new DataIntegrityViolationException(
+                    "could not execute statement [ERROR: insert or update on table \"schedules\" violates foreign key"
+                            + " constraint \"schedules_category_id_fkey\"]",
+                    new SQLException("violates foreign key constraint", "23503"));
+        }
+
+        @GetMapping("/probe/unique-violation")
+        String uniqueViolation() {
+            throw new DataIntegrityViolationException(
+                    "could not execute statement [ERROR: duplicate key value violates unique constraint"
+                            + " \"schedule_reminders_schedule_id_minutes_before_key\"]",
+                    new SQLException("duplicate key value", "23505"));
+        }
+
+        @GetMapping("/probe/opaque-integrity-violation")
+        String opaqueIntegrityViolation() {
+            throw new DataIntegrityViolationException("the driver said nothing we can classify");
+        }
+
+        @GetMapping("/probe/lost-race")
+        String lostRace() {
+            throw new OptimisticLockingFailureException("Row was updated or deleted by another transaction"
+                    + " (com.jaeychoi.omnime.infrastructure.persistence.schedule.ScheduleEntity#1)");
+        }
+
+        @GetMapping("/probe/bad-subject")
+        String badSubject() {
+            throw new InvalidAccessTokenSubjectException(
+                    "Access token subject is not a user id", new IllegalArgumentException("Invalid UUID string"));
         }
     }
 
