@@ -6,12 +6,40 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEntity, UUID> {
 
     Optional<ScheduleProposalEntity> findByIdAndUserId(UUID id, UUID userId);
+
+    /**
+     * 결정을 뒤집는 조건부 UPDATE. 기대한 상태일 때만 고치므로 <b>고친 행 수가 곧 이겼는지</b>다.
+     *
+     * <p>읽고 나서 쓰면 여덟 갈래가 같은 {@code PENDING}을 읽고 여덟 번 수락한다 -- 실제로 한 제안이
+     * 확정 일정 여덟 줄을 남겼다. 판정은 애플리케이션이 아니라 DB가 해야 한다.
+     *
+     * <p>소유자를 함께 보는 이유는 남의 제안을 뒤집지 못하게 하기 위해서다. 조회에서 한 번 걸렀어도
+     * 실제로 쓰는 문장이 스스로 확인해야 한다.
+     *
+     * <p>{@code @Transactional}이 붙는 이유는 {@code @Modifying} 질의가 트랜잭션을 요구하기
+     * 때문이다. 원자성을 위해서가 아니다 -- 잃어버린 갱신을 막는 것은 {@code WHERE}의 상태 비교다.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            UPDATE ScheduleProposalEntity p
+               SET p.status = :next
+             WHERE p.id = :id AND p.userId = :userId AND p.status = :expected
+            """)
+    int compareAndSetStatus(
+            @Param("id") UUID id,
+            @Param("userId") UUID userId,
+            @Param("expected") String expected,
+            @Param("next") String next);
 
     /**
      * <b>{@code createdAt}만으로는 차례가 정해지지 않는다.</b> 값을 DB {@code NOW()}가 채우는데

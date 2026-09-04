@@ -64,9 +64,10 @@ public class HeldInterpretations {
         InterpretationJob held = jobs.findByIdAndUserId(jobId, userId)
                 .filter(job -> job.status() == InterpretationJobStatus.HELD)
                 .orElseThrow(() -> new InterpretationJobNotFoundException(jobId));
-        quota.requireRemaining(userId);
-
-        InterpretationJob resumed = jobs.save(held.resumed(clock.instant()));
+        // 검사와 저장이 갈라져 있으면 동시에 푼 여러 건이 남은 한 칸을 함께 통과한다. 자리가 있을
+        // 때만 쓰는 한 번의 저장으로 합친다.
+        InterpretationJob resumed =
+                quota.saveIfRemaining(userId, held.resumed(clock.instant())).orElseThrow(quota::exhausted);
         afterCommit.run(() -> queue.enqueue(resumed.id()));
         return resumed;
     }

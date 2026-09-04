@@ -73,7 +73,7 @@ class InterpretationJobPersistenceTest {
 
     @BeforeEach
     void setUp() {
-        jobs = new JpaInterpretationJobRepository(jobJpaRepository);
+        jobs = new JpaInterpretationJobRepository(jobJpaRepository, new TransactionTemplate(transactionManager));
         transactions = new TransactionTemplate(transactionManager);
         userId = insertUser();
         // 롤백이 없어(NOT_SUPPORTED) 테이블이 테스트 사이에 남는다. 스윕 질의는 "전부"를 보므로

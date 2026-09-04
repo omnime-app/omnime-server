@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
@@ -20,9 +21,14 @@ class InterpretationPersistenceConfiguration {
         return new JpaScheduleProposalRepository(proposals, sourceAssets, targetCandidates, targets);
     }
 
+    /**
+     * 한도를 세는 것과 잡을 남기는 것을 한 트랜잭션에 묶어야 해서 {@link TransactionTemplate}를 받는다.
+     * 어댑터가 {@code final}이라 {@code @Transactional} 프록시를 쓸 수 없다.
+     */
     @Bean
-    InterpretationJobRepository interpretationJobRepository(InterpretationJobJpaRepository jobs) {
-        return new JpaInterpretationJobRepository(jobs);
+    InterpretationJobRepository interpretationJobRepository(
+            InterpretationJobJpaRepository jobs, TransactionTemplate transactionTemplate) {
+        return new JpaInterpretationJobRepository(jobs, transactionTemplate);
     }
 
     @Bean

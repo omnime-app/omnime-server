@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.support.common.PlanLimit;
@@ -42,19 +43,46 @@ public class InterpretationQuota {
     private final int monthlyLimit;
 
     /**
-     * 세고 나서 저장하는 사이에 다른 요청이 끼어들 수 있다. 그 창에서 한두 건이 더 통과할 수는
-     * 있지만, 상한은 <b>대략 그만큼</b>을 뜻하지 정확히 그만큼을 뜻하지 않는다 — 여기서 잠금을 걸어
-     * 요청을 줄 세울 이유가 없다.
+     * 남았는지만 본다. <b>이것으로 막지 않는다</b> — 세고 나서 저장하기까지 다른 요청이 끼어들 수
+     * 있고, 그 창에서 통과하는 양은 부르는 쪽의 스레드 수만큼이다. 화면이 "52 / 60"을 그릴 때처럼
+     * 값을 <b>보여 주는</b> 자리에 쓴다.
+     *
+     * <p>한때 이 창을 "한두 건이 더 통과할 수는 있지만 상한은 대략 그만큼을 뜻한다"로 적어 두고
+     * 받아들였다. <b>느슨함 자체는 맞았지만 크기를 우리가 정하지 않았다</b> — 상한 3에 두 칸을 쓴
+     * 사용자가 여덟을 한꺼번에 밀어 넣자 열 건이 통과했고, 스레드를 늘리면 그만큼 더 통과한다.
+     * 넘는 양이 클라이언트가 정하는 값이면 그것은 상한이 아니다. 그래서 실제로 깎는 자리는
+     * {@link #saveIfRemaining}으로 옮겼고, 거기서는 초과가 <b>0</b>이다.
      */
-    /** 붙잡아 두는 쪽은 예외가 아니라 이 값으로 갈린다 — 던지고 나면 잡을 남길 수 없다. */
     public boolean hasRemaining(UUID userId) {
         return used(userId) < monthlyLimit;
     }
 
+    /**
+     * 잡을 남길 수 없는 자리에서 먼저 막을 때 쓴다. 저장까지 함께 하는 자리에서는
+     * {@link #saveIfRemaining}을 쓴다 — 이쪽만으로는 검사와 저장 사이가 열려 있다.
+     */
     public void requireRemaining(UUID userId) {
         if (!hasRemaining(userId)) {
-            throw new PlanLimitExceededException(PlanLimit.MONTHLY_INTERPRETATION_LIMIT, exhaustedMessage());
+            throw exhausted();
         }
+    }
+
+    /**
+     * 한도가 남아 있을 때만 잡을 저장한다. 남지 않았으면 <b>아무것도 쓰지 않고</b> 빈 값이다.
+     *
+     * <p>모델을 새로 부르는 잡이 생기는 자리는 전부 이것을 지난다 — 처음 보낸 것, 다시 보낸 것,
+     * 보관함에서 푼 것. 세는 것과 쓰는 것이 갈라져 있으면 세 자리 모두 같은 구멍을 갖는다.
+     *
+     * <p>붙잡아 둘지 402를 낼지는 부르는 쪽이 정한다. 여기서는 "자리가 있었는지"만 답한다.
+     */
+    public Optional<InterpretationJob> saveIfRemaining(UUID userId, InterpretationJob job) {
+        QuotaPeriod period = periods.of(userId);
+        return jobs.saveIfWithinQuota(job, monthlyLimit, period.startsAt(), period.resetsAt());
+    }
+
+    /** 다 썼다고 알리는 예외. 402의 문장을 만드는 곳이 하나여야 화면마다 다른 말을 하지 않는다. */
+    public PlanLimitExceededException exhausted() {
+        return new PlanLimitExceededException(PlanLimit.MONTHLY_INTERPRETATION_LIMIT, exhaustedMessage());
     }
 
     /**
