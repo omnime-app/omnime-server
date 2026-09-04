@@ -18,6 +18,15 @@ push:
   apns:
     environment: PRODUCTION
 
+integration:
+  # **여기만 기본값을 두지 않는다.** config/의 기본값은 localhost인데, 그것이 운영으로 따라 올라오면
+  # 연동 버튼을 누른 사용자가 자기 폰에서 localhost로 튕긴다 — 서버에는 아무 흔적도 남지 않는다.
+  # 값이 없으면 기동에서 멈추게 한다. 배포한 뒤 사용자가 발견하는 것보다 싸다.
+  #
+  # 프로필에 기본값의 사본을 두지 않는다는 규칙의 예외다(.claude/rules/config-profiles.md의
+  # "틀렸을 때 조용히 실패하는 값").
+  public-base-url: ${INTEGRATION_PUBLIC_BASE_URL}
+
 admin:
   session:
     # 기본값과 같지만 못 박는다. 로컬 편의로 기본값이 false가 되는 날 prod가 같이 끌려가면,

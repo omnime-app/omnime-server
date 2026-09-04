@@ -1,6 +1,14 @@
 integration:
   encryption-key: ${INTEGRATION_ENCRYPTION_KEY:}
-  public-base-url: ${INTEGRATION_PUBLIC_BASE_URL:https://jaeychoi.tailf90769.ts.net}
+  # 우리 서버가 인터넷에서 불리는 주소. 제공자에게 알려 줄 콜백과 웹훅 주소가 전부 여기서 나온다.
+  # **끝에 슬래시를 붙이지 않는다** — 아래 redirect-uri가 문자열로 이어 붙인다.
+  #
+  # 기본값이 한동안 특정 개발 머신의 Tailscale Funnel 주소였다. 그 사이 환경변수를 빠뜨린 인스턴스는
+  # 실패하지 않고 **남의 기계로 콜백을 보냈다** — 값이 없을 때 멈춰야 할 자리에서 조용히 성공했다.
+  # localhost는 그럴 수 없다. 제공자는 콜백도 웹훅도 공개 https 주소로만 받으므로 즉시 거절한다.
+  #
+  # **prod에는 기본값이 없다**(application-prod.yml). 거기서는 값을 빠뜨리면 기동에서 멈춘다.
+  public-base-url: ${INTEGRATION_PUBLIC_BASE_URL:http://localhost:8080}
   app-return-uri: ${INTEGRATION_APP_RETURN_URI:omnime://integration-callback}
   state-ttl: ${INTEGRATION_STATE_TTL:10m}
   refresh-leeway: ${INTEGRATION_REFRESH_LEEWAY:5m}
@@ -47,7 +55,15 @@ integration:
       enabled: ${WEBEX_ENABLED:true}
       client-id: ${WEBEX_CLIENT_ID:}
       client-secret: ${WEBEX_CLIENT_SECRET:}
-      redirect-uri: ${WEBEX_REDIRECT_URI:}
+      # 콜백 주소는 제공자 것이 아니라 **우리 것**이다. 경로는 IntegrationController가 여는 한 벌
+      # (/v1/integrations/{providerKey}/callback)이라 공개 주소 하나에서 유도한다 — 제공자마다 전체
+      # 주소를 적어 두면 호스트가 바뀌는 날 하나가 옛 주소로 남고, 그러면 authorize와 토큰 교환에
+      # 서로 다른 값이 실려 제공자가 redirect_uri_mismatch로 거절한다. eventsUrl이 같은 이유로
+      # 이미 그렇게 한다(IntegrationProperties.eventsUrl).
+      #
+      # 오버라이드를 남기는 이유는 제공자 콘솔에 이미 다른 값이 등록돼 있을 수 있어서다. **콘솔의
+      # 값과 여기서 나오는 값이 한 글자라도 다르면 거절당한다.**
+      redirect-uri: ${WEBEX_REDIRECT_URI:${integration.public-base-url}/v1/integrations/webex/callback}
       authorize-url: https://webexapis.com/v1/authorize
       token-url: https://webexapis.com/v1/access_token
       revoke-url: ${WEBEX_REVOKE_URL:}
@@ -64,7 +80,7 @@ integration:
       enabled: ${SLACK_ENABLED:false}
       client-id: ${SLACK_CLIENT_ID:}
       client-secret: ${SLACK_CLIENT_SECRET:}
-      redirect-uri: ${SLACK_REDIRECT_URI:}
+      redirect-uri: ${SLACK_REDIRECT_URI:${integration.public-base-url}/v1/integrations/slack/callback}
       authorize-url: https://slack.com/oauth/v2/authorize
       token-url: https://slack.com/api/oauth.v2.access
       revoke-url: ${SLACK_REVOKE_URL:https://slack.com/api/auth.revoke}
@@ -82,7 +98,7 @@ integration:
       enabled: ${DISCORD_ENABLED:false}
       client-id: ${DISCORD_CLIENT_ID:}
       client-secret: ${DISCORD_CLIENT_SECRET:}
-      redirect-uri: ${DISCORD_REDIRECT_URI:}
+      redirect-uri: ${DISCORD_REDIRECT_URI:${integration.public-base-url}/v1/integrations/discord/callback}
       authorize-url: https://discord.com/oauth2/authorize
       token-url: https://discord.com/api/v10/oauth2/token
       revoke-url: ${DISCORD_REVOKE_URL:https://discord.com/api/v10/oauth2/token/revoke}

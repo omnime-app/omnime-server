@@ -7,11 +7,14 @@ services:
     image: ${OMNIME_IMAGE:?set OMNIME_IMAGE to an immutable tag}
     restart: unless-stopped
 
-    # **둘을 함께 읽는다.** 비밀은 기동 스크립트가 Secret Manager에서 받아 놓은 것이고, 나머지
-    # 설정은 저장소에 있는 것이다. 섞어 두면 주소 한 줄 고칠 때마다 시크릿 버전이 생기고, 무엇이
-    # 진짜 비밀인지 흐려진다.
+    # **앱이 읽는 설정은 전부 여기 하나에서 온다.** 기동 스크립트가 Secret Manager에서 받아 놓은
+    # 파일이다. 저장소에 있던 deploy/app/prod.env를 없앤 이유는, 값을 "비밀인가"로 갈랐더니
+    # `SLACK_ENABLED`는 저장소에 `SLACK_CLIENT_ID`는 시크릿에 있는 꼴이 되어 제공자 하나를 켜는 데
+    # 두 곳을 고쳐야 했기 때문이다. 키 목록은 `env-example/app-secrets.env`에 있다.
+    #
+    # **환경마다 다르지만 인스턴스와 무관한 값은 여기가 아니다.** 버킷 이름·APNs 환경·스키마 공개
+    # 여부는 `application-prod.yml`에 있다 — 이미지와 함께 버전이 남고 EnvironmentProfileTest가 지킨다.
     env_file:
-      - ./prod.env
       - /srv/omnime.env
 
     environment:

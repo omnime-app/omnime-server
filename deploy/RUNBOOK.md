@@ -87,6 +87,10 @@ gcloud compute firewall-rules list --format='table(name,sourceRanges.list(),targ
 그릇만 생겼고 값은 비어 있다. **`prod`를 올리기 전에 채운다** — 비어 있으면 VM이 부팅해도
 기동 스크립트가 아무것도 못 받는다.
 
+**`omnime-app-secrets`가 앱 설정 전부를 든다.** 키 목록과 각 키가 비었을 때 무엇이 안 되는지는
+`env-example/app-secrets.env`에 있다. 저장소에 있던 `deploy/app/prod.env`는 없앴다 — 값을
+"비밀인가"로 갈랐더니 `SLACK_ENABLED`는 저장소에 `SLACK_CLIENT_ID`는 시크릿에 있는 꼴이 되었다.
+
 ```bash
 gcloud secrets versions add omnime-app-secrets --data-file=secret/.env.app
 gcloud secrets versions add omnime-apns-key    --data-file=secret/AuthKey_*.p8
@@ -152,24 +156,90 @@ gcloud billing budgets create \
   --threshold-rule=percent=0.5 --threshold-rule=percent=0.9 --threshold-rule=percent=1.0
 ```
 
-## 8. DNS · TLS
+## 8. DNS · TLS — **두 단계다**
+
+이름 둘이 같은 nginx VM을 가리킨다.
+
+```
+api.omnime.p-e.kr   모바일 앱 API   /v1/**
+omnime.p-e.kr       관리 콘솔       /admin/ (정적) + /admin/v1/** (프록시)
+```
+
+콘솔이 서브도메인이 아니라 apex의 `/admin` 경로인 이유는 관리 세션 쿠키다. 서버가 심는 쿠키가
+`HttpOnly; Secure; SameSite=Strict; Path=/admin`이라 콘솔과 관리 API가 **같은 오리진**이어야 실린다.
+
+**닭과 달걀이 있다.** certbot의 HTTP-01 검증은 80번에서 답하는 nginx가 있어야 하고, nginx는 아직 없는
+인증서를 가리키는 `listen 443 ssl`로는 뜨지 않는다. 그래서 80으로 먼저 띄우고, 인증서를 받고, 켠다.
+
+### 8-1. A 레코드 둘
 
 ```bash
 terraform -chdir=terraform/envs/prod output -raw edge_ip
 ```
-그 주소로 A 레코드를 건다. 전파를 확인한 **뒤에** 인증서를 받는다 — Let's Encrypt는 주당 발급
-한도가 있어서 실패를 반복하면 잠긴다.
+
+**두 이름 모두** 그 주소로 A 레코드를 건다. 전파를 확인한 **뒤에** 인증서를 받는다 —
+Let's Encrypt는 주당 발급 한도가 있어서 실패를 반복하면 잠긴다.
 
 ```bash
-dig +short <도메인>          # edge_ip와 같아야 한다
+dig +short omnime.p-e.kr api.omnime.p-e.kr    # 둘 다 edge_ip와 같아야 한다
+curl -fsS http://api.omnime.p-e.kr/healthz    # 10단계 배포 뒤. 80단계 nginx가 답한다
+```
 
+> 이 단계에서는 **콘솔에 로그인할 수 없다.** 세션 쿠키가 `Secure`라 평문 연결에 실리지 않는다.
+
+### 8-2. 인증서 — **이름 둘을 한 장에**
+
+```bash
 gcloud compute ssh omnime-prod-nginx --zone "$ZONE" --tunnel-through-iap
 # nginx VM 안에서
 sudo docker run --rm -v /srv/letsencrypt:/etc/letsencrypt -v /srv/nginx/acme:/var/www/certbot \
-  certbot/certbot certonly --webroot -w /var/www/certbot -d <도메인> --agree-tos -m <이메일> -n
+  certbot/certbot certonly --webroot -w /var/www/certbot \
+  --cert-name omnime -d omnime.p-e.kr -d api.omnime.p-e.kr \
+  --agree-tos -m <이메일> -n
 ```
 
+**`--cert-name omnime`을 빠뜨리지 않는다.** nginx 설정이 `/etc/letsencrypt/live/omnime/`을 고정
+경로로 읽는다 — 이름을 도메인에서 따오면 그 경로가 `tls/https/listen.inc`에 변수로 들어가야 하는데,
+그 디렉터리는 envsubst를 지나지 않는다(단계를 파일 선택으로 고르기 때문이다).
+
 인증서는 `/srv/letsencrypt`(데이터 디스크)에 남아 VM을 갈아끼워도 살아남는다.
+
+### 8-3. TLS 켜기 — **한 줄이다**
+
+```bash
+# nginx VM 안에서
+cd /srv/deploy/nginx && sudo sh select-tls-phase.sh && sudo docker compose up -d
+```
+
+`select-tls-phase.sh`가 인증서가 있는지 보고 `.env`에 `TLS_PHASE=https`를 적는다. compose가 그 값으로
+`tls/http`와 `tls/https` 중 하나를 `/etc/nginx/tls`에 놓는다 — envsubst에는 조건이 없으므로 단계를
+템플릿 안에서 분기하지 않고 **파일 선택**으로 고른다.
+
+**배포 워크플로가 매번 같은 두 줄을 돌린다.** 그래서 이 명령을 직접 치는 것은 지금 한 번뿐이고,
+다음부터는 배포가 알아서 맞춘다. 인증서가 이미 있는 데이터 디스크에 새 VM을 붙여도 마찬가지다 —
+판단이 러너가 아니라 그 기계에서 일어나기 때문이다.
+
+확인:
+```bash
+curl -fsS https://omnime.p-e.kr/admin/ -o /dev/null -w '%{http_code}\n'         # 200
+curl -fsS https://omnime.p-e.kr/admin/users/x -o /dev/null -w '%{http_code}\n'  # 200 (SPA 폴백)
+curl -s https://api.omnime.p-e.kr/admin/v1/overview -o /dev/null -w '%{http_code}\n'  # 404
+curl -s https://omnime.p-e.kr/v1/schedule-interpretations -o /dev/null -w '%{http_code}\n'  # 404
+curl -sI http://api.omnime.p-e.kr/v1/x | head -2                                # 308
+```
+
+### 8-4. 갱신 — **아직 자동이 아니다**
+
+인증서는 90일짜리다. **타이머가 없으므로 지금은 사람이 돌려야 한다.**
+
+```bash
+sudo docker run --rm -v /srv/letsencrypt:/etc/letsencrypt -v /srv/nginx/acme:/var/www/certbot \
+  certbot/certbot renew --webroot -w /var/www/certbot
+cd /srv/deploy/nginx && sudo docker compose exec nginx nginx -s reload
+```
+
+ACME 경로는 https 단계에서도 리다이렉트하지 않는다(`snippets/edge.inc`). 갱신에 설정 변경이 필요 없는
+이유다. db VM의 백업 타이머와 같은 모양의 systemd 타이머를 붙이는 것이 다음 할 일이다.
 
 ## 9. Workload Identity Federation — GitHub에 키를 두지 않는다
 
@@ -215,22 +285,37 @@ gh variable set GCP_ZONE       --body "$ZONE"
 gh variable set GCP_DEPLOY_SERVICE_ACCOUNT --body "$SA"
 gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER \
   --body "projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/providers/github"
+
+# 관리 콘솔 이미지가 사는 곳. omnime-admin의 CI가 여기에 올리고 배포가 여기서 당긴다.
+gh variable set DOCKERHUB_CONSOLE_REPOSITORY --body '<계정>/omnime-console'
 ```
+
+콘솔을 굽는 쪽(`omnime-admin` 저장소)에도 `DOCKERHUB_USERNAME`·`DOCKERHUB_TOKEN` 시크릿과
+`DOCKERHUB_REPOSITORY` 변수가 필요하다. **그 저장소에는 GCP 자격을 두지 않는다** — 레지스트리까지만
+간다. VM에 붙는 자격은 여기 하나뿐이다.
 
 ## 10. 첫 배포
 
 ```bash
-gh workflow run deploy.yml -f image_tag="sha-$(git rev-parse --short=12 origin/main)" -f environment=prod
+gh workflow run deploy.yml -f environment=prod \
+  -f image_tag="sha-$(git rev-parse --short=12 origin/main)" \
+  -f console_tag="sha-<omnime-admin의 커밋 12자>"
 gh run watch
 ```
 
-순서는 워크플로가 지킨다: **db·redis → app → readiness 대기 → nginx.**
+**태그 둘을 각각 고른다.** API와 콘솔은 따로 판올림된다 — `console_tag`를 비우면 콘솔은 건드리지
+않고 VM에 있던 릴리스가 그대로 산다. 콘솔 태그는 `omnime-admin`의 CI가 step summary에 찍어 준다.
 
-확인:
+순서는 워크플로가 지킨다: **db·redis → app → readiness 대기 → nginx.**
+nginx 단계가 콘솔을 풀고 `select-tls-phase.sh`로 단계를 정한 뒤 띄운다.
+
+확인 — **8단계 전에는 http, 그 뒤에는 https다.**
 ```bash
-curl -fsS https://<도메인>/actuator/health/readiness
+curl -fsS http://api.omnime.p-e.kr/healthz            # nginx가 답한다(앱을 거치지 않는다)
 gcloud compute ssh omnime-prod-app --zone "$ZONE" --tunnel-through-iap \
-  --command 'sudo docker compose --project-directory /srv/deploy/app logs --tail 50'
+  --command 'curl -fsS http://localhost:8080/actuator/health/readiness'   # actuator는 밖에 열려 있지 않다
+gcloud compute ssh omnime-prod-nginx --zone "$ZONE" --tunnel-through-iap \
+  --command 'readlink /srv/omnime-admin/current'      # 지금 어느 콘솔 릴리스가 도나
 ```
 
 ## 11. 운영 중 자주 쓰는 것
@@ -249,6 +334,11 @@ gcloud compute ssh omnime-prod-app --zone "$ZONE" --tunnel-through-iap \
 
 # 사양 변경 — envs/prod/main.tf의 instances 표 한 줄을 고치고
 terraform -chdir=terraform/envs/prod apply -var project_id="$PROJECT"   # 재부팅으로 끝난다
+
+# 콘솔 되돌리기 — 심링크 한 줄이다. 직전 릴리스 다섯 벌이 남아 있다
+gcloud compute ssh omnime-prod-nginx --zone "$ZONE" --tunnel-through-iap --command '
+  ls -1t /srv/omnime-admin/releases
+  cd /srv/omnime-admin && sudo ln -sfn releases/<옛 태그> current.new && sudo mv -T current.new current'
 
 # 시크릿 갱신 — 새 버전을 넣고 컨테이너를 다시 띄운다 (기동할 때 한 번 읽는다)
 gcloud secrets versions add omnime-app-secrets --data-file=secret/.env.app
@@ -304,3 +394,9 @@ gcloud compute ssh omnime-prod-db --zone "$ZONE" --tunnel-through-iap \
 | 배포가 `Permission denied (publickey)` | 배포 SA에 `roles/compute.osAdminLogin`이 없다 (9단계) |
 | 배포가 어느 저장소에서든 됨 | WIF provider에 `--attribute-condition`이 없다 (9단계) |
 | certbot이 rate limit | A 레코드 전파를 확인하기 전에 여러 번 시도했다 (8단계) |
+| nginx가 `TLS_PHASE` 없이 못 뜬다 | `select-tls-phase.sh`를 먼저 돌려야 한다. 배포는 매번 돌린다 (8-3) |
+| 인증서를 받았는데 계속 http | `--cert-name omnime`을 빠뜨렸다. `/srv/letsencrypt/live/omnime/`을 본다 (8-2) |
+| `/admin/`은 되는데 깊은 경로만 404 | 콘솔이 풀리지 않았다. `readlink /srv/omnime-admin/current` (10단계) |
+| 콘솔 로그인이 200인데 세션이 안 남는다 | 아직 http 단계다. 세션 쿠키가 `Secure`라 평문에 실리지 않는다 (8-1) |
+| 연동 콜백이 `redirect_uri_mismatch` | 제공자 콘솔의 redirect URI가 옛 주소다. 서버 설정만으로는 안 된다 |
+| 로그인이 전부 실패 | `KAKAO_CLIENT_IDS`가 시크릿에 없다 (5단계) |

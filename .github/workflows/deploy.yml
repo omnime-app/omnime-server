@@ -20,8 +20,12 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: "배포할 이미지 태그. sha-<커밋 12자> 형태의 불변 태그를 쓴다"
+        description: "배포할 API 이미지 태그. sha-<커밋 12자> 형태의 불변 태그를 쓴다"
         required: true
+        type: string
+      console_tag:
+        description: "배포할 관리 콘솔 이미지 태그(omnime-admin). 비우면 콘솔을 건드리지 않는다"
+        required: false
         type: string
       environment:
         description: "어디로 보낼지. dev는 아직 서버가 없다"
@@ -80,6 +84,10 @@ jobs:
 
       # compose가 프로젝트 디렉터리의 .env를 읽는다. 비밀값은 여기 없다 — 그것은 VM이 기동할 때
       # Secret Manager에서 직접 받는다.
+      #
+      # **도메인 이름은 여기서 쓰지 않는다.** 그것은 배치의 결과가 아니라 정해진 사실이라
+      # deploy/nginx/prod.env에 있고 저장소와 함께 올라간다. 여기 쓰는 것은 terraform이 낸 주소뿐이다.
+      # TLS_PHASE도 여기 없다 — 인증서가 데이터 디스크에 있어 러너는 그것을 볼 수 없다.
       - name: Write deployment environment
         run: |
           set -euo pipefail
@@ -132,18 +140,50 @@ jobs:
           echo "the application did not become ready" >&2
           exit 1
 
+      # **콘솔은 여기서 굽지 않는다.** omnime-admin이 자기 CI에서 구운 이미지를 태그로 받아 푼다 —
+      # 배포할 때 빌드하면 무엇이 올라갔는지 나중에 말할 수 없다. 릴리스 디렉터리 이름이 곧 태그이고,
+      # 콘솔이 스스로 /admin/version.txt로도 그것을 답한다.
+      #
+      # **태그를 비우면 건드리지 않는다.** API만 올리는 배포가 콘솔까지 함께 움직일 이유가 없고,
+      # 둘은 각자 판올림된다.
+      - name: Install the admin console
+        if: inputs.console_tag != ''
+        env:
+          CONSOLE_REPOSITORY: ${{ vars.DOCKERHUB_CONSOLE_REPOSITORY }}
+          CONSOLE_TAG: ${{ inputs.console_tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CONSOLE_REPOSITORY}" ]; then
+            echo "DOCKERHUB_CONSOLE_REPOSITORY variable is not set" >&2
+            exit 1
+          fi
+          gcloud compute ssh omnime-$ENVIRONMENT-nginx --zone "$ZONE" --project "$PROJECT" \
+            --tunnel-through-iap \
+            --command "sudo sh /srv/deploy/nginx/install-console.sh '${CONSOLE_REPOSITORY}:${CONSOLE_TAG}'"
+
+      # **TLS 단계는 이 기계에서 정한다.** 인증서는 데이터 디스크에 있어 VM보다 오래 살고, 러너는
+      # 그것을 볼 수 없다. 여기서 보게 하면 인증서를 받은 다음 배포가 저절로 https로 넘어가고,
+      # 인증서가 이미 있는 디스크에 새 VM을 붙여도 손대지 않고 https로 뜬다.
       - name: Start the edge
         run: |
           set -euo pipefail
           gcloud compute ssh omnime-$ENVIRONMENT-nginx --zone "$ZONE" --project "$PROJECT" \
-            --tunnel-through-iap --command "cd /srv/deploy/nginx && sudo docker compose up -d"
+            --tunnel-through-iap \
+            --command "cd /srv/deploy/nginx && sudo sh select-tls-phase.sh && sudo docker compose up -d"
 
+      # **무엇을 올렸는지 한 자리에 남긴다.** 두 표면이 따로 판올림되므로 "지금 저기 뭐가 도나"의
+      # 답은 태그 둘이다.
       - name: Summarize
         run: |
           {
             echo "### ${ENVIRONMENT}에 배포됨"
             echo
             echo '```'
-            echo "${{ vars.DOCKERHUB_REPOSITORY }}:${{ inputs.image_tag }}"
+            echo "api     ${{ vars.DOCKERHUB_REPOSITORY }}:${{ inputs.image_tag }}"
+            if [ -n "${{ inputs.console_tag }}" ]; then
+              echo "console ${{ vars.DOCKERHUB_CONSOLE_REPOSITORY }}:${{ inputs.console_tag }}"
+            else
+              echo "console (건드리지 않음 — VM에 있던 릴리스가 그대로)"
+            fi
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

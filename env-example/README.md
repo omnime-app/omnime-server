@@ -9,13 +9,18 @@
 | `app-secrets.env` | `secret/.env.app` | Secret Manager `omnime-app-secrets` |
 | `db.env` | `secret/.env.db` | Secret Manager `omnime-db-password` — **값만** 넣는다 (아래) |
 | `backup.env` | `secret/.env.backup` | Secret Manager `omnime-backup-r2` |
-| `local.env` | `secret/.env.local` | **올라가지 않는다.** `deploy/app/prod.env`가 대신한다 |
+| `local.env` | `secret/.env.local` | **올라가지 않는다.** 운영은 `app-secrets.env`가 통째로 대신한다 |
 
 ```bash
 for f in app-secrets db backup local; do cp env-example/$f.env secret/.env.${f%-secrets}; done
 ```
 
 올릴 때는 파일을 그대로 준다. 고를 것이 없다.
+
+**앱이 읽는 설정은 `app-secrets.env` 하나에 전부 있다.** 저장소에 있던 `deploy/app/prod.env`는
+없앴다 — 값을 "비밀인가"로 갈랐더니 `SLACK_ENABLED`는 저장소에 `SLACK_CLIENT_ID`는 시크릿에 있는
+꼴이 되어, 제공자 하나를 켜는 데 두 곳을 고쳐야 했다. 여기 없는 것은 배치의 결과(compose의
+`environment:`)와 환경마다 다른 인스턴스 무관 값(`application-prod.yml`)뿐이다.
 
 ```bash
 gcloud secrets versions add omnime-app-secrets  --data-file=secret/.env.app
