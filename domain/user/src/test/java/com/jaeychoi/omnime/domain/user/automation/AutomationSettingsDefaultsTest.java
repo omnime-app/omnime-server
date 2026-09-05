@@ -2,53 +2,72 @@ package com.jaeychoi.omnime.domain.user.automation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.Arrays;
 import java.util.UUID;
-import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 기본값이 <b>사용자가 스스로 보낸 입력 전부</b>를 확인 대상으로 두는지.
+ * <b>고른 모드가 이름대로 동작하는가.</b>
  *
- * <p>이 시험이 있는 이유는 목록이 한때 손으로 적혀 있었기 때문이다. 공유하기가 새로 생겼을 때 같은
- * 물음을 쓰는 다른 자리(알림 갈래)는 따라갔지만 여기는 그대로였고, 그래서 공유로 들어온 것만 확인
- * 없이 자동 반영됐다. 값을 하나씩 적어 확인하는 대신 enum을 훑는 이유가 그것이다 — 입구가 하나 더
- * 생기면 이 시험이 먼저 깨져야 한다.
+ * <p>앞서 기본값이 직접 입력(text/image)을 MANUAL로 고정해 두었다. 그래서 사용자가 완전자동을 골라도
+ * 자기가 넣은 사진과 글은 계속 확인을 받았고, 그 예외는 화면 어디에도 적혀 있지 않았다. 여기서 못
+ * 박는 것은 <b>기본값이 어떤 출처도 미리 고정하지 않는다</b>는 것이다.
  */
 class AutomationSettingsDefaultsTest {
 
+    private static final UUID USER = UUID.randomUUID();
+
     @Test
-    @DisplayName("사용자가 스스로 보낸 입력은 모두 확인(MANUAL)으로 시작한다")
-    void everyUserSubmittedSourceStartsAsManual() {
-        AutomationSettings defaults = AutomationSettings.defaults(UUID.randomUUID());
-
-        Stream<InputSourceKey> userSubmitted = Stream.concat(
-                Arrays.stream(DirectInputKind.values()).map(InputSourceKey::direct),
-                Arrays.stream(AppOriginKind.values()).map(InputSourceKey::appOrigin));
-
-        userSubmitted.forEach(
-                key -> assertThat(defaults.modeFor(key)).as("%s", key.value()).isEqualTo(AutomationMode.MANUAL));
+    @DisplayName("기본값은 출처별 재정의를 하나도 두지 않는다")
+    void startsWithNoSourceOverridesAtAll() {
+        assertThat(AutomationSettings.defaults(USER).sourceOverrides())
+                .as("재정의는 사용자가 연동한 곳마다 스스로 만드는 것이지 미리 깔아 두는 것이 아니다")
+                .isEmpty();
     }
 
     @Test
-    @DisplayName("공유하기도 확인 대상이다")
-    void shareIsConfirmedLikeTheOtherThingsTheUserSentThemselves() {
-        AutomationSettings defaults = AutomationSettings.defaults(UUID.randomUUID());
+    @DisplayName("완전자동을 고르면 직접 넣은 것도 확인 없이 반영된다")
+    void fullyAutomaticMeansFullyAutomaticEvenForWhatTheUserSentThemselves() {
+        AutomationSettings automatic = new AutomationSettings(
+                USER,
+                AutomationMode.AUTOMATIC,
+                AutomationSettings.defaults(USER).sourceOverrides(),
+                0.85);
 
-        assertThat(defaults.modeFor(InputSourceKey.appOrigin(AppOriginKind.SHARE)))
-                .as("공유로 온 글은 사용자가 쓴 것도 아니고 남의 대화 원문이라 오인식 위험이 더 크다")
-                .isEqualTo(AutomationMode.MANUAL);
+        for (DirectInputKind kind : DirectInputKind.values()) {
+            assertThat(automatic.modeFor(InputSourceKey.direct(kind)))
+                    .as("%s", kind)
+                    .isEqualTo(AutomationMode.AUTOMATIC);
+        }
+        for (AppOriginKind kind : AppOriginKind.values()) {
+            assertThat(automatic.modeFor(InputSourceKey.appOrigin(kind)))
+                    .as("%s", kind)
+                    .isEqualTo(AutomationMode.AUTOMATIC);
+        }
+    }
+
+    /**
+     * 고정을 푼 자리를 받치는 것이 이 관문이다. 모드가 무엇이든 신뢰도가 문턱에 못 미치면 확인을
+     * 받으므로, 오인식이 조용히 달력에 들어가는 길은 여전히 막혀 있다.
+     */
+    @Test
+    @DisplayName("완전자동이어도 신뢰도가 문턱에 못 미치면 확인을 받는다")
+    void lowConfidenceStillAsksEvenInTheFullyAutomaticMode() {
+        AutomationSettings automatic = new AutomationSettings(USER, AutomationMode.AUTOMATIC, java.util.Map.of(), 0.85);
+
+        assertThat(AutomationPolicy.requiresConfirmation(
+                        automatic, ScheduleActionType.CREATE, 0.5, InputSourceKey.direct(DirectInputKind.IMAGE)))
+                .isTrue();
+        assertThat(AutomationPolicy.requiresConfirmation(
+                        automatic, ScheduleActionType.CREATE, 0.9, InputSourceKey.direct(DirectInputKind.IMAGE)))
+                .isFalse();
     }
 
     @Test
-    @DisplayName("연동에서 온 것은 기본 모드를 따른다")
-    void connectedSourcesStillFollowTheDefaultMode() {
-        AutomationSettings defaults = AutomationSettings.defaults(UUID.randomUUID());
-
-        assertThat(defaults.modeFor(InputSourceKey.of("slack")))
-                .as("재정의를 두지 않는다. 연동마다 다르게 두는 것은 사용자가 정할 일이다")
+    @DisplayName("연동에서 온 것도 같은 기본 모드를 따른다")
+    void connectedSourcesFollowTheSameDefaultMode() {
+        assertThat(AutomationSettings.defaults(USER).modeFor(InputSourceKey.of("slack")))
                 .isEqualTo(AutomationMode.SEMI_AUTOMATIC);
     }
 }

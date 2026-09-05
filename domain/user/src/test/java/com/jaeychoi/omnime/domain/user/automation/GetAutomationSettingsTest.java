@@ -29,11 +29,8 @@ class GetAutomationSettingsTest {
         assertThat(result.defaultMode()).isEqualTo(AutomationMode.SEMI_AUTOMATIC);
         assertThat(result.minimumConfidence()).isEqualTo(0.85);
         assertThat(result.sourceOverrides())
-                .as("사용자가 스스로 보낸 입력은 전부 MANUAL로 시작한다. 음성은 구현된 적이 없어 여기 없다")
-                .containsEntry(InputSourceKey.direct(DirectInputKind.IMAGE), AutomationMode.MANUAL)
-                .containsEntry(InputSourceKey.direct(DirectInputKind.TEXT), AutomationMode.MANUAL)
-                .containsEntry(InputSourceKey.appOrigin(AppOriginKind.SHARE), AutomationMode.MANUAL)
-                .hasSize(3);
+                .as("재정의를 미리 깔지 않는다. 고른 모드가 곧 모든 출처에 적용된다")
+                .isEmpty();
         assertThat(settings.findByUserId(user.id())).contains(result);
     }
 

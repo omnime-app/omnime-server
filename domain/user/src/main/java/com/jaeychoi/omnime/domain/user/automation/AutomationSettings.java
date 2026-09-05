@@ -25,25 +25,21 @@ public record AutomationSettings(
     }
 
     /**
-     * 기본값. 신뢰도 0.85, 기본 모드는 반자동(SEMI_AUTOMATIC)이다. <b>사용자가 스스로 보낸 입력은
-     * 전부 확인(MANUAL)으로 재정의된 상태로 시작한다</b> — 오인식 위험이 크고, 보낸 사람이 그 자리에
-     * 있어 확인을 받는 비용이 거의 없다.
+     * 기본값. 신뢰도 0.85, 기본 모드는 반자동(SEMI_AUTOMATIC), <b>출처별 재정의는 없다.</b>
      *
-     * <p><b>목록을 손으로 적지 않고 enum에서 만든다.</b> 앞서 {@link DirectInputKind} 둘만 적어 두었을
-     * 때 공유하기가 새로 생겼고, 같은 물음을 쓰는 다른 자리(알림 갈래를 가르는
-     * {@code userSubmittedValues()})는 따라갔지만 여기는 그대로였다. 그 결과 공유로 들어온 것만
-     * {@code defaultMode}로 떨어져 확인 없이 자동 반영됐다. 파생시켜 두면 입구가 하나 더 생겨도
-     * 한쪽만 바뀌지 않는다.
+     * <p>재정의를 미리 깔아 두지 않는 이유는 모드가 이름대로 동작해야 하기 때문이다. 앞서 직접
+     * 입력(text/image)을 MANUAL로 고정해 두었는데, 그러면 사용자가 완전자동을 골라도 자기가 넣은
+     * 사진과 글은 계속 확인을 받았다 — 고른 것과 일어나는 일이 달랐고, 그 예외는 화면 어디에도
+     * 적혀 있지 않았다.
+     *
+     * <p>오인식을 막는 일은 {@link #meetsMinimumConfidence}가 이미 하고 있다. 신뢰도가 문턱에
+     * 못 미치면 자동 모드에서도 확인을 받으므로, 그 위에 출처를 하나 더 고정해 두는 것은 같은 일을
+     * 두 번 하면서 모드의 뜻만 흐리는 것이다.
+     *
+     * <p>재정의는 사용자가 연동한 곳마다 따로 두고 싶을 때 <b>스스로</b> 만든다.
      */
     public static AutomationSettings defaults(UUID userId) {
-        Map<InputSourceKey, AutomationMode> userSubmitted = new HashMap<>();
-        for (DirectInputKind kind : DirectInputKind.values()) {
-            userSubmitted.put(InputSourceKey.direct(kind), AutomationMode.MANUAL);
-        }
-        for (AppOriginKind kind : AppOriginKind.values()) {
-            userSubmitted.put(InputSourceKey.appOrigin(kind), AutomationMode.MANUAL);
-        }
-        return new AutomationSettings(userId, AutomationMode.SEMI_AUTOMATIC, userSubmitted, 0.85);
+        return new AutomationSettings(userId, AutomationMode.SEMI_AUTOMATIC, Map.of(), 0.85);
     }
 
     /**
