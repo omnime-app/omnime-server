@@ -65,9 +65,15 @@ class AutomationSettingsDefaultsTest {
     }
 
     @Test
-    @DisplayName("연동에서 온 것도 같은 기본 모드를 따른다")
-    void connectedSourcesFollowTheSameDefaultMode() {
-        assertThat(AutomationSettings.defaults(USER).modeFor(InputSourceKey.of("slack")))
-                .isEqualTo(AutomationMode.SEMI_AUTOMATIC);
+    @DisplayName("기본 모드는 항상 확인이다")
+    void everythingIsConfirmedUntilTheUserSaysOtherwise() {
+        AutomationSettings defaults = AutomationSettings.defaults(USER);
+
+        assertThat(defaults.defaultMode())
+                .as("자동으로 들어간 일정은 사용자가 생긴 줄도 모른 채 달력을 믿게 만든다")
+                .isEqualTo(AutomationMode.MANUAL);
+        assertThat(defaults.modeFor(InputSourceKey.of("slack"))).isEqualTo(AutomationMode.MANUAL);
+        assertThat(defaults.modeFor(InputSourceKey.direct(DirectInputKind.IMAGE)))
+                .isEqualTo(AutomationMode.MANUAL);
     }
 }

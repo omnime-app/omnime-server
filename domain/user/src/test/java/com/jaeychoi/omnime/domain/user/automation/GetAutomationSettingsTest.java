@@ -26,7 +26,7 @@ class GetAutomationSettingsTest {
 
         AutomationSettings result = getAutomationSettings.settingsFor(user.id());
 
-        assertThat(result.defaultMode()).isEqualTo(AutomationMode.SEMI_AUTOMATIC);
+        assertThat(result.defaultMode()).as("처음 쓰는 사람에게는 확인을 받는 쪽이 기본이다").isEqualTo(AutomationMode.MANUAL);
         assertThat(result.minimumConfidence()).isEqualTo(0.85);
         assertThat(result.sourceOverrides())
                 .as("재정의를 미리 깔지 않는다. 고른 모드가 곧 모든 출처에 적용된다")
