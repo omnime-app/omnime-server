@@ -903,7 +903,7 @@ class ScheduleInterpretationServiceTest {
      * <p>같은 문장을 취소로 말하면 고르는 화면이 나왔다. 그 비대칭이 사용자에게 보인 증상이다.
      */
     @Test
-    void anUpdateThatTouchesSeveralSchedulesAlwaysAsksFirst() {
+    void anUpdateThatCouldTouchSeveralSchedulesLetsTheUserPick() {
         ScheduleInterpretationService service = service(
                 gatewayReturning(updateEverythingTomorrow(0.99)),
                 automaticPolicy(),
@@ -914,9 +914,13 @@ class ScheduleInterpretationServiceTest {
         ScheduleProposal proposal = only(service.interpret(USER_ID, "내일 일정 다음주로 옮겨줘", List.of()));
 
         assertThat(proposal.type()).isEqualTo(ProposalType.UPDATE);
-        assertThat(proposal.targetScheduleIds()).as("대상은 셋 그대로 잡히되").hasSize(3);
-        assertThat(proposal.status()).as("반영은 사용자가 보고 정한다").isEqualTo(ProposalStatus.PENDING);
-        assertThat(mutated).as("확인 전에는 아무 일정도 건드리지 않는다").isEmpty();
+        assertThat(proposal.targetScheduleIds())
+                .as("대상을 확정해 두면 사용자가 뒤늦게 좁힐 길이 없다 — targeting이 선택을 거절한다")
+                .isEmpty();
+        assertThat(proposal.targetCandidateIds()).as("셋을 후보로 내밀어 고르게 한다").hasSize(3);
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_AMBIGUOUS);
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(mutated).as("고르기 전에는 아무 일정도 건드리지 않는다").isEmpty();
     }
 
     /** 검색어 없는 "전부" 변경. 모델이 범위를 ALL로 읽은 상태를 그대로 흉내 낸다. */
