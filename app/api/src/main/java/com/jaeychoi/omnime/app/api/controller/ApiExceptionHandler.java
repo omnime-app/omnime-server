@@ -27,6 +27,8 @@ import com.jaeychoi.omnime.app.api.config.UnknownInputSourceKeyException;
 import com.jaeychoi.omnime.domain.admin.AdminAccessDeniedException;
 import com.jaeychoi.omnime.domain.admin.InvalidAdminCredentialsException;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserNotFoundException;
+import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryNotFoundException;
+import com.jaeychoi.omnime.domain.admin.inquiry.InquiryAlreadyAnsweredException;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetSizeLimitExceededException;
@@ -228,6 +230,21 @@ public class ApiExceptionHandler {
     @ExceptionHandler(AdminUserNotFoundException.class)
     ResponseEntity<ErrorResponse> handleAdminUserNotFound(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /** 그런 문의가 없다. 작성자 계정이 통째로 지워지면 문의도 함께 사라지므로 그 경우도 여기로 온다. */
+    @ExceptionHandler(AdminInquiryNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleAdminInquiryNotFound(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /**
+     * 이미 답한 문의다. 요청이 잘못된 것이 아니라 지금 상태와 부딪힌 것이므로 400이 아니라 409다 —
+     * 콘솔은 이 답을 받으면 다시 읽어서 먼저 나간 답을 보여 줘야 한다.
+     */
+    @ExceptionHandler(InquiryAlreadyAnsweredException.class)
+    ResponseEntity<ErrorResponse> handleInquiryAlreadyAnswered(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, request);
     }
 
     /**
