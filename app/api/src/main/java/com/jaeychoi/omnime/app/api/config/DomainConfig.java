@@ -21,6 +21,10 @@ import com.jaeychoi.omnime.domain.admin.SignInAdmin;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
 import com.jaeychoi.omnime.domain.admin.directory.ListAdminUsers;
+import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
+import com.jaeychoi.omnime.domain.admin.inquiry.AnswerInquiry;
+import com.jaeychoi.omnime.domain.admin.inquiry.GetAdminInquiry;
+import com.jaeychoi.omnime.domain.admin.inquiry.ListAdminInquiries;
 import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.GetOverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.GetScreeningMetrics;
@@ -1029,6 +1033,23 @@ public class DomainConfig {
     @Bean
     GetAdminUser getAdminUser(AdminUserDirectoryRepository adminUsers, RecordAdminAction recordAdminAction) {
         return new GetAdminUser(adminUsers, recordAdminAction);
+    }
+
+    @Bean
+    ListAdminInquiries listAdminInquiries(AdminInquiryRepository adminInquiries) {
+        return new ListAdminInquiries(adminInquiries);
+    }
+
+    /** 상세 조회는 감사 로그를 남긴다. 목록에 본문이 실리지 않는 것과 한 쌍이다. */
+    @Bean
+    GetAdminInquiry getAdminInquiry(AdminInquiryRepository adminInquiries, RecordAdminAction recordAdminAction) {
+        return new GetAdminInquiry(adminInquiries, recordAdminAction);
+    }
+
+    /** 콘솔이 문의를 고치는 유일한 경로라 기록기를 함께 받는다. 시각의 출처도 여기서 정해진다. */
+    @Bean
+    AnswerInquiry answerInquiry(AdminInquiryRepository adminInquiries, RecordAdminAction recordAdminAction) {
+        return new AnswerInquiry(adminInquiries, recordAdminAction, Clock.systemUTC());
     }
 
     @Bean

@@ -55,9 +55,6 @@
     "description" : "공휴일 조회",
     "name" : "Holiday"
   }, {
-    "description" : "앱 행동 이벤트 수집",
-    "name" : "Analytics"
-  }, {
     "description" : "사용자에게 일어난 일을 밀어 주는 서버 전송 이벤트 스트림",
     "name" : "Events"
   }, {
@@ -170,6 +167,178 @@
         },
         "security" : [ ],
         "summary" : "관리자 로그아웃",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/inquiries" : {
+      "get" : {
+        "description" : "**본문이 실리지 않는다.** 목록은 \"무엇이 밀려 있나\"까지만 답한다 — 목록을 여는 것만으로\n전 문의의 내용이 브라우저에 내려오면 열람 기록이 아무것도 증명하지 못한다.\n연락처도 없다. 목록에서 답할 일이 없으므로 필요하지 않다.\nstatus로 미답변(RECEIVED)만 좁혀 볼 수 있고, 값을 주지 않으면 전부다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 기본은 30건이다.\n이 조회는 감사 로그를 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 열람 기록이 묻힌다.\n",
+        "operationId" : "list_6",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "RECEIVED", "ANSWERED" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageAdminInquirySummaryResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageAdminInquirySummaryResponse"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람"
+          }
+        },
+        "summary" : "문의 목록",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/inquiries/{id}" : {
+      "get" : {
+        "description" : "**이 조회는 감사 로그(VIEW_INQUIRY)를 남긴다.** 사용자가 직접 쓴 글을 연 순간이기 때문이다.\ncontactEmail은 서버가 가려서 내려보낸다(ja****@gmail.com). 원문을 주는 경로는 없다.\nansweredByEmail은 관리자 이메일이라 가리지 않는다 — 누가 답했는지를 답해야 한다.\n",
+        "operationId" : "detail_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminInquiryDetailResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminInquiryDetailResponse"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminInquiryDetailResponse"
+                }
+              }
+            },
+            "description" : "그런 문의가 없다"
+          }
+        },
+        "summary" : "문의 상세",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/inquiries/{id}/answer" : {
+      "post" : {
+        "description" : "**한 번만 답할 수 있다.** 이미 답한 문의는 409다 — 답변은 사용자에게 이미 나간 글이라,\n고치면 사용자가 받은 것과 기록에 남은 것이 갈린다.\nOPERATOR 이상만 답할 수 있다. 감사 로그(ANSWER_INQUIRY)를 남긴다.\n응답은 답변까지 반영된 문의 상세다.\n",
+        "operationId" : "answer",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AnswerRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminInquiryDetailResponse"
+                }
+              }
+            },
+            "description" : "답변 완료"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminInquiryDetailResponse"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람(VIEWER는 답할 수 없다)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminInquiryDetailResponse"
+                }
+              }
+            },
+            "description" : "그런 문의가 없다"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminInquiryDetailResponse"
+                }
+              }
+            },
+            "description" : "이미 답한 문의"
+          }
+        },
+        "summary" : "문의 답변",
         "tags" : [ "Admin" ]
       }
     },
@@ -1032,27 +1201,6 @@
         },
         "summary" : "이벤트 스트림 구독",
         "tags" : [ "Events" ]
-      },
-      "post" : {
-        "description" : "앱이 모아 둔 이벤트를 한 번에 받는다. clientEventId가 멱등키이고, 같은 값이 다시 오면 접힌다. 쓸 수 없는 이벤트는 그 한 건만 빠지고 나머지는 저장된다 — 배치를 거절하면 클라이언트가 같은 배치를 영원히 다시 보낸다.",
-        "operationId" : "record_1",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/EventBatchRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "202" : {
-            "description" : "접수함. 몇 건이 저장됐는지는 돌려주지 않는다"
-          }
-        },
-        "summary" : "행동 이벤트 배치 수집",
-        "tags" : [ "Analytics" ]
       }
     },
     "/v1/holidays" : {
@@ -2821,6 +2969,80 @@
           }
         }
       },
+      "AdminInquiryDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "answer" : {
+            "type" : "string"
+          },
+          "answeredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "answeredByEmail" : {
+            "type" : "string"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "ACCOUNT", "SCHEDULE", "AI_RESULT", "PAYMENT", "BUG", "ETC" ]
+          },
+          "contactEmail" : {
+            "type" : "string"
+          },
+          "content" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "RECEIVED", "ANSWERED" ]
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "user" : {
+            "$ref" : "#/components/schemas/InquiryUserResponse"
+          }
+        }
+      },
+      "AdminInquirySummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "answeredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "ACCOUNT", "SCHEDULE", "AI_RESULT", "PAYMENT", "BUG", "ETC" ]
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "RECEIVED", "ANSWERED" ]
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "userNickname" : {
+            "type" : "string"
+          }
+        }
+      },
       "AdminSessionResponse" : {
         "type" : "object",
         "properties" : {
@@ -2968,6 +3190,17 @@
             "format" : "int64"
           }
         }
+      },
+      "AnswerRequest" : {
+        "type" : "object",
+        "properties" : {
+          "answer" : {
+            "type" : "string",
+            "maxLength" : 5000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "answer" ]
       },
       "AuthorizationResponse" : {
         "type" : "object",
@@ -3246,6 +3479,27 @@
         },
         "required" : [ "startAt", "timezone", "title" ]
       },
+      "CursorPageAdminInquirySummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AdminInquirySummaryResponse"
+            }
+          },
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "CursorPageAdminUserSummaryResponse" : {
         "type" : "object",
         "properties" : {
@@ -3285,59 +3539,6 @@
           "totalElements" : {
             "type" : "integer",
             "format" : "int64"
-          }
-        }
-      },
-      "EventBatchRequest" : {
-        "type" : "object",
-        "properties" : {
-          "events" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/EventPayload"
-            },
-            "maxItems" : 200,
-            "minItems" : 0
-          }
-        },
-        "required" : [ "events" ]
-      },
-      "EventPayload" : {
-        "type" : "object",
-        "properties" : {
-          "anonymousId" : {
-            "type" : "string"
-          },
-          "appVersion" : {
-            "type" : "string"
-          },
-          "clientEventId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "locale" : {
-            "type" : "string"
-          },
-          "name" : {
-            "type" : "string"
-          },
-          "occurredAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "osVersion" : {
-            "type" : "string"
-          },
-          "props" : {
-            "type" : "object",
-            "additionalProperties" : { }
-          },
-          "sessionId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "timezone" : {
-            "type" : "string"
           }
         }
       },
@@ -3459,7 +3660,19 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "RECEIVED" ]
+            "enum" : [ "RECEIVED", "ANSWERED" ]
+          }
+        }
+      },
+      "InquiryUserResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "nickname" : {
+            "type" : "string"
           }
         }
       },

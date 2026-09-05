@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
 import com.jaeychoi.omnime.domain.admin.AdminRepository;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
+import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
@@ -29,6 +30,16 @@ class AdminPersistenceConfiguration {
     @Bean
     AdminUserDirectoryRepository adminUserDirectoryRepository(JdbcTemplate jdbc) {
         return new JdbcAdminUserDirectoryRepository(jdbc);
+    }
+
+    /**
+     * 문의 훑기도 화면 모양이다 — 작성자 닉네임과 답변자 이메일이 붙는다. 답변 쓰기가 같은 어댑터에
+     * 있는 이유는 그것이 <b>조건부 UPDATE 한 번</b>이기 때문이다. 애그리거트를 읽어서 고치고 저장하면
+     * 두 관리자가 같은 순간에 답할 때 나중 것이 먼저 것을 덮는다.
+     */
+    @Bean
+    AdminInquiryRepository adminInquiryRepository(JdbcTemplate jdbc) {
+        return new JdbcAdminInquiryRepository(jdbc);
     }
 
     @Bean

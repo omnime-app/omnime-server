@@ -1,0 +1,42 @@
+# 관리 콘솔의 문의 처리를 실제 HTTP · 실제 Postgres로 확인하는 E2E 프로파일.
+#
+# **저장소는 E2EContainers가 띄운다.** 접속 주소와 flyway 설정은 @DynamicPropertySource로 들어오므로
+# 여기에 적지 않는다 — 손으로 만든 데이터베이스를 가리키면 CI에는 그것이 없고, 개발 기계에서는
+# 다른 작업이 쓰는 공유 컨테이너를 함께 건드리게 된다.
+#
+# **test 프로파일 위에 겹쳐서 켠다**(@ActiveProfiles({"test", "e2eadmin"})). 이유는
+# application-e2ewithdraw.yml에 적어 두었다 — logback 컨텍스트가 JVM에 하나뿐이다.
+
+# 워커를 띄우지 않는다. AI를 부르는 경로가 이 테스트에는 하나도 없어야 한다.
+omnime:
+  worker:
+    enabled: false
+
+security:
+  jwt:
+    secret: e2e-admin-jwt-secret-that-is-long-enough-for-hs256
+
+# 부트스트랩 계정을 만들지 않는다. 이 시험은 등급마다 무엇을 할 수 있는지를 보므로 관리자를
+# 직접 심는다 — 기동이 만들어 준 계정 하나에 기대면 등급을 갈라 볼 수 없다.
+admin:
+  session:
+    secure: true
+
+integration:
+  discord:
+    gateway:
+      enabled: false
+  oauth:
+    slack:
+      enabled: false
+    discord:
+      enabled: false
+    webex:
+      enabled: false
+
+push:
+  apns:
+    enabled: false
+    key-id: ""
+    team-id: ""
+    private-key: ""

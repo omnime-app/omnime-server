@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.inquiry;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -44,6 +45,15 @@ class InquiryEntity {
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
+    @Column
+    private String answer;
+
+    @Column(name = "answered_at")
+    private OffsetDateTime answeredAt;
+
+    @Column(name = "answered_by")
+    private UUID answeredBy;
+
     protected InquiryEntity() {}
 
     private InquiryEntity(
@@ -53,7 +63,10 @@ class InquiryEntity {
             String title,
             String content,
             String contactEmail,
-            InquiryStatus status) {
+            InquiryStatus status,
+            String answer,
+            OffsetDateTime answeredAt,
+            UUID answeredBy) {
         this.id = id;
         this.userId = userId;
         this.category = category;
@@ -61,6 +74,9 @@ class InquiryEntity {
         this.content = content;
         this.contactEmail = contactEmail;
         this.status = status;
+        this.answer = answer;
+        this.answeredAt = answeredAt;
+        this.answeredBy = answeredBy;
     }
 
     static InquiryEntity from(Inquiry inquiry) {
@@ -71,10 +87,23 @@ class InquiryEntity {
                 inquiry.title(),
                 inquiry.content(),
                 inquiry.contactEmail(),
-                inquiry.status());
+                inquiry.status(),
+                inquiry.answer(),
+                inquiry.answeredAt() == null ? null : inquiry.answeredAt().atOffset(ZoneOffset.UTC),
+                inquiry.answeredBy());
     }
 
     Inquiry toDomain() {
-        return new Inquiry(id, userId, category, title, content, contactEmail, status);
+        return new Inquiry(
+                id,
+                userId,
+                category,
+                title,
+                content,
+                contactEmail,
+                status,
+                answer,
+                answeredAt == null ? null : answeredAt.toInstant(),
+                answeredBy);
     }
 }

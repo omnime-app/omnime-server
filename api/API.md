@@ -71,6 +71,210 @@ OpenAPI 3.1.0 · 버전 v1
 
 응답 204: (본문 없음)
 
+## GET /admin/v1/inquiries
+문의 목록
+인증: 필요 (Bearer)
+
+파라미터:
+- `status` (query, 선택): RECEIVED | ANSWERED
+- `cursor` (query, 선택): string
+- `size` (query, 선택): integer(int32)
+
+응답 200:
+```json
+{
+  "content": [
+    {
+      "answeredAt": "...",
+      "category": "...",
+      "createdAt": "...",
+      "id": "...",
+      "status": "...",
+      "title": "...",
+      "userNickname": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 403:
+```json
+{
+  "content": [
+    {
+      "answeredAt": "...",
+      "category": "...",
+      "createdAt": "...",
+      "id": "...",
+      "status": "...",
+      "title": "...",
+      "userNickname": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+
+## GET /admin/v1/inquiries/{id}
+문의 상세
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200:
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "answeredByEmail": "string",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string",
+  "user": {
+    "id": "string(uuid)",
+    "nickname": "string"
+  }
+}
+```
+응답 403:
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "answeredByEmail": "string",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string",
+  "user": {
+    "id": "string(uuid)",
+    "nickname": "string"
+  }
+}
+```
+응답 404:
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "answeredByEmail": "string",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string",
+  "user": {
+    "id": "string(uuid)",
+    "nickname": "string"
+  }
+}
+```
+
+## POST /admin/v1/inquiries/{id}/answer
+문의 답변
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "answer": "string"
+}
+```
+
+응답 200:
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "answeredByEmail": "string",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string",
+  "user": {
+    "id": "string(uuid)",
+    "nickname": "string"
+  }
+}
+```
+응답 403:
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "answeredByEmail": "string",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string",
+  "user": {
+    "id": "string(uuid)",
+    "nickname": "string"
+  }
+}
+```
+응답 404:
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "answeredByEmail": "string",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string",
+  "user": {
+    "id": "string(uuid)",
+    "nickname": "string"
+  }
+}
+```
+응답 409:
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "answeredByEmail": "string",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string",
+  "user": {
+    "id": "string(uuid)",
+    "nickname": "string"
+  }
+}
+```
+
 ## GET /admin/v1/interpretation/quality
 해석 품질
 인증: 필요 (Bearer)
@@ -960,32 +1164,6 @@ OpenAPI 3.1.0 · 버전 v1
 "string"
 ```
 
-## POST /v1/events
-행동 이벤트 배치 수집
-인증: 필요 (Bearer)
-
-요청 본문:
-```json
-{
-  "events": [
-    {
-      "anonymousId": "...",
-      "appVersion": "...",
-      "clientEventId": "...",
-      "locale": "...",
-      "name": "...",
-      "occurredAt": "...",
-      "osVersion": "...",
-      "props": "...",
-      "sessionId": "...",
-      "timezone": "..."
-    }
-  ]
-}
-```
-
-응답 202: (본문 없음)
-
 ## GET /v1/holidays
 한 해의 공휴일 조회
 인증: 필요 (Bearer)
@@ -1041,7 +1219,7 @@ OpenAPI 3.1.0 · 버전 v1
 ```json
 {
   "id": "string(uuid)",
-  "status": "RECEIVED"
+  "status": "RECEIVED | ANSWERED"
 }
 ```
 
