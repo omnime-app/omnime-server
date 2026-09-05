@@ -33,6 +33,12 @@ import com.jaeychoi.omnime.domain.admin.metrics.GetScreeningMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
+import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeRepository;
+import com.jaeychoi.omnime.domain.admin.notice.DeleteNotice;
+import com.jaeychoi.omnime.domain.admin.notice.EditNotice;
+import com.jaeychoi.omnime.domain.admin.notice.GetAdminNotice;
+import com.jaeychoi.omnime.domain.admin.notice.ListAdminNotices;
+import com.jaeychoi.omnime.domain.admin.notice.WriteNotice;
 import com.jaeychoi.omnime.domain.analytics.AnalyticsEventRepository;
 import com.jaeychoi.omnime.domain.analytics.RecordAnalyticsEvents;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
@@ -1052,6 +1058,37 @@ public class DomainConfig {
     @Bean
     AnswerInquiry answerInquiry(AdminInquiryRepository adminInquiries, RecordAdminAction recordAdminAction) {
         return new AnswerInquiry(adminInquiries, recordAdminAction, Clock.systemUTC());
+    }
+
+    /**
+     * 콘솔의 공지 목록·상세는 감사 로그를 남기지 않는다. 공지는 원래 모두에게 공개되는 글이고
+     * 목록에 본문도 없어, 읽은 것을 기록해서 지킬 것이 없다 — 문의와 갈리는 지점이 이것이다.
+     */
+    @Bean
+    ListAdminNotices listAdminNotices(AdminNoticeRepository adminNotices) {
+        return new ListAdminNotices(adminNotices);
+    }
+
+    @Bean
+    GetAdminNotice getAdminNotice(AdminNoticeRepository adminNotices) {
+        return new GetAdminNotice(adminNotices);
+    }
+
+    /** 쓰기 셋은 전부 기록을 남긴다. 사용자 전체에게 나가는 글이라 누가 언제 손댔는지가 남아야 한다. */
+    @Bean
+    WriteNotice writeNotice(AdminNoticeRepository adminNotices, RecordAdminAction recordAdminAction) {
+        return new WriteNotice(adminNotices, recordAdminAction);
+    }
+
+    @Bean
+    EditNotice editNotice(AdminNoticeRepository adminNotices, RecordAdminAction recordAdminAction) {
+        return new EditNotice(adminNotices, recordAdminAction);
+    }
+
+    /** 되돌릴 수 없으므로 기록이 특히 중요하다. 지워진 뒤에는 그 글이 있었다는 사실을 로그만이 말한다. */
+    @Bean
+    DeleteNotice deleteNotice(AdminNoticeRepository adminNotices, RecordAdminAction recordAdminAction) {
+        return new DeleteNotice(adminNotices, recordAdminAction);
     }
 
     @Bean

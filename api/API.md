@@ -427,6 +427,228 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
+## GET /admin/v1/notices
+공지 목록
+인증: 필요 (Bearer)
+
+파라미터:
+- `page` (query, 선택): integer(int32)
+- `size` (query, 선택): integer(int32)
+
+응답 200:
+```json
+{
+  "content": [
+    {
+      "createdAt": "...",
+      "id": "...",
+      "pinned": "...",
+      "publishedAt": "...",
+      "title": "..."
+    }
+  ],
+  "page": "integer(int32)",
+  "size": "integer(int32)",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400:
+```json
+{
+  "content": [
+    {
+      "createdAt": "...",
+      "id": "...",
+      "pinned": "...",
+      "publishedAt": "...",
+      "title": "..."
+    }
+  ],
+  "page": "integer(int32)",
+  "size": "integer(int32)",
+  "totalElements": "integer(int64)"
+}
+```
+응답 403:
+```json
+{
+  "content": [
+    {
+      "createdAt": "...",
+      "id": "...",
+      "pinned": "...",
+      "publishedAt": "...",
+      "title": "..."
+    }
+  ],
+  "page": "integer(int32)",
+  "size": "integer(int32)",
+  "totalElements": "integer(int64)"
+}
+```
+
+## POST /admin/v1/notices
+공지 작성
+인증: 필요 (Bearer)
+
+요청 본문:
+```json
+{
+  "content": "string",
+  "pinned": "boolean",
+  "publishedAt": "string(date-time)",
+  "title": "string"
+}
+```
+
+응답 201:
+```json
+{
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "pinned": "boolean",
+  "publishedAt": "string(date-time)",
+  "title": "string"
+}
+```
+응답 400:
+```json
+{
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "pinned": "boolean",
+  "publishedAt": "string(date-time)",
+  "title": "string"
+}
+```
+응답 403:
+```json
+{
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "pinned": "boolean",
+  "publishedAt": "string(date-time)",
+  "title": "string"
+}
+```
+
+## GET /admin/v1/notices/{id}
+공지 상세
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200:
+```json
+{
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "pinned": "boolean",
+  "publishedAt": "string(date-time)",
+  "title": "string"
+}
+```
+응답 403:
+```json
+{
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "pinned": "boolean",
+  "publishedAt": "string(date-time)",
+  "title": "string"
+}
+```
+응답 404:
+```json
+{
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "pinned": "boolean",
+  "publishedAt": "string(date-time)",
+  "title": "string"
+}
+```
+
+## PATCH /admin/v1/notices/{id}
+공지 수정
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "content": "string",
+  "pinned": "boolean",
+  "publishedAt": "string(date-time)",
+  "title": "string"
+}
+```
+
+응답 200:
+```json
+{
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "pinned": "boolean",
+  "publishedAt": "string(date-time)",
+  "title": "string"
+}
+```
+응답 400:
+```json
+{
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "pinned": "boolean",
+  "publishedAt": "string(date-time)",
+  "title": "string"
+}
+```
+응답 403:
+```json
+{
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "pinned": "boolean",
+  "publishedAt": "string(date-time)",
+  "title": "string"
+}
+```
+응답 404:
+```json
+{
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "pinned": "boolean",
+  "publishedAt": "string(date-time)",
+  "title": "string"
+}
+```
+
+## DELETE /admin/v1/notices/{id}
+공지 삭제
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 204: (본문 없음)
+응답 403: (본문 없음)
+응답 404: (본문 없음)
+
 ## GET /admin/v1/overview
 운영 요약
 인증: 필요 (Bearer)
