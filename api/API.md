@@ -1288,11 +1288,10 @@ OpenAPI 3.1.0 · 버전 v1
 요청 본문:
 ```json
 {
-  "objectKeys": [
-    "string"
-  ],
-  "source": "string",
-  "text": "string"
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string(email)",
+  "content": "string",
+  "title": "string"
 }
 ```
 

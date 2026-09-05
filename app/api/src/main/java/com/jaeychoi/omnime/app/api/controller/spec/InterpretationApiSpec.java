@@ -6,7 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.InterpretationController;
-import com.jaeychoi.omnime.app.api.controller.InterpretationController.Request;
+import com.jaeychoi.omnime.app.api.controller.InterpretationController.InterpretationRequest;
 import com.jaeychoi.omnime.app.api.controller.InterpretationJobResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -26,7 +26,7 @@ public interface InterpretationApiSpec {
                     """)
     @ApiResponse(responseCode = "202", description = "해석 접수됨")
     @ApiResponse(responseCode = "400", description = "텍스트와 이미지가 모두 비어 있음")
-    ResponseEntity<InterpretationJobResponse> interpret(Jwt accessToken, Request request);
+    ResponseEntity<InterpretationJobResponse> interpret(Jwt accessToken, InterpretationRequest request);
 
     @Operation(
             summary = "보관함",
