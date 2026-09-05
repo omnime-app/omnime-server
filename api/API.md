@@ -1164,6 +1164,32 @@ OpenAPI 3.1.0 · 버전 v1
 "string"
 ```
 
+## POST /v1/events
+행동 이벤트 배치 수집
+인증: 필요 (Bearer)
+
+요청 본문:
+```json
+{
+  "events": [
+    {
+      "anonymousId": "...",
+      "appVersion": "...",
+      "clientEventId": "...",
+      "locale": "...",
+      "name": "...",
+      "occurredAt": "...",
+      "osVersion": "...",
+      "props": "...",
+      "sessionId": "...",
+      "timezone": "..."
+    }
+  ]
+}
+```
+
+응답 202: (본문 없음)
+
 ## GET /v1/holidays
 한 해의 공휴일 조회
 인증: 필요 (Bearer)

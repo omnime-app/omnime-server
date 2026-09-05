@@ -55,6 +55,9 @@
     "description" : "공휴일 조회",
     "name" : "Holiday"
   }, {
+    "description" : "앱 행동 이벤트 수집",
+    "name" : "Analytics"
+  }, {
     "description" : "사용자에게 일어난 일을 밀어 주는 서버 전송 이벤트 스트림",
     "name" : "Events"
   }, {
@@ -1201,6 +1204,27 @@
         },
         "summary" : "이벤트 스트림 구독",
         "tags" : [ "Events" ]
+      },
+      "post" : {
+        "description" : "앱이 모아 둔 이벤트를 한 번에 받는다. clientEventId가 멱등키이고, 같은 값이 다시 오면 접힌다. 쓸 수 없는 이벤트는 그 한 건만 빠지고 나머지는 저장된다 — 배치를 거절하면 클라이언트가 같은 배치를 영원히 다시 보낸다.",
+        "operationId" : "record_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EventBatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "접수함. 몇 건이 저장됐는지는 돌려주지 않는다"
+          }
+        },
+        "summary" : "행동 이벤트 배치 수집",
+        "tags" : [ "Analytics" ]
       }
     },
     "/v1/holidays" : {
@@ -3539,6 +3563,59 @@
           "totalElements" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "EventBatchRequest" : {
+        "type" : "object",
+        "properties" : {
+          "events" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EventPayload"
+            },
+            "maxItems" : 200,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "events" ]
+      },
+      "EventPayload" : {
+        "type" : "object",
+        "properties" : {
+          "anonymousId" : {
+            "type" : "string"
+          },
+          "appVersion" : {
+            "type" : "string"
+          },
+          "clientEventId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locale" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "osVersion" : {
+            "type" : "string"
+          },
+          "props" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          },
+          "sessionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "timezone" : {
+            "type" : "string"
           }
         }
       },
