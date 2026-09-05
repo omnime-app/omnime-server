@@ -112,6 +112,11 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     }
 
     @Override
+    public List<UUID> findUserIdsWithHeldJobs(int limit) {
+        return jobs.findUserIdsWithHeldJobs(PageRequest.ofSize(limit));
+    }
+
+    @Override
     public void deleteById(UUID id) {
         jobs.deleteById(id);
     }

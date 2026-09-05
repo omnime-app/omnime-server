@@ -51,6 +51,19 @@ public record NotificationKey(String value) {
     }
 
     /**
+     * 보관함 요청을 다시 보낼 수 있게 됐다는 소식 한 통.
+     *
+     * <p><b>한도 구간이 단위다.</b> 사람에게 한 통이고, 보관함에 몇 건이 들어 있든 한 통이다 —
+     * 붙잡힌 요청마다 울리면 안내가 아니라 소음이 된다.
+     *
+     * <p>구간 시작 시각이 키에 들어가야 다음 달 것이 정상적으로 나간다. 사람마다 구간이 다를 수
+     * 있다는 것도 이 값 하나로 따라온다.
+     */
+    public static NotificationKey heldRequestAvailable(Instant periodStartsAt) {
+        return new NotificationKey(join(NotificationCategory.HELD_REQUEST, utcSeconds(periodStartsAt)));
+    }
+
+    /**
      * 해석 잡 하나의 결과 한 통.
      *
      * <p><b>잡이 단위다.</b> 한 번의 해석에서 제안이 여럿 나와도 사용자가 받을 소식은 "결과가 나왔다"

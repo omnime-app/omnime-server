@@ -261,6 +261,11 @@ class InterpretationResultPushNotifierTest {
         }
 
         @Override
+        public List<UUID> findUserIdsWithHeldJobs(int limit) {
+            throw unexpected();
+        }
+
+        @Override
         public void deleteById(UUID id) {
             throw unexpected();
         }
