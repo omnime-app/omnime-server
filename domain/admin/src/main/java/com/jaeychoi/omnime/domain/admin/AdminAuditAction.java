@@ -16,7 +16,12 @@ public enum AdminAuditAction {
      */
     VIEW_INQUIRY,
     ANSWER_INQUIRY,
+    /** 공지를 새로 썼다. 사용자 전체에게 나가는 글이라 누가 썼는지가 남아야 한다. */
     PUBLISH_NOTICE,
+    /** 공지를 고쳤다. 사용자가 이미 읽은 글이 바뀔 수 있어 쓴 기록만으로는 답할 수 없다. */
+    EDIT_NOTICE,
+    /** 공지를 지웠다. 지워진 뒤에는 그 글이 있었다는 사실을 이 로그 말고는 말할 자리가 없다. */
+    DELETE_NOTICE,
     PUBLISH_POLICY,
     /** 다른 관리자 계정을 추가하거나 정지했다. */
     MANAGE_ADMIN
