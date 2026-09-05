@@ -122,7 +122,7 @@ public class ResolveScheduleTarget {
             return ScheduleTargetResolution.notFound();
         }
         if (reference.query() == null) {
-            return withoutQuery(reference, found);
+            return withoutQuery(type, reference, found);
         }
 
         List<Double> scores = score(reference, now, origin, found);
@@ -147,7 +147,7 @@ public class ResolveScheduleTarget {
                 qualified.stream().map(Scored::candidate).toList();
 
         if (reference.scope() == ReferenceScope.ALL) {
-            return resolvedUpToLimit(ranked);
+            return everythingMatching(type, ranked);
         }
         if (ranked.size() == 1) {
             return ScheduleTargetResolution.resolved(List.of(ranked.getFirst().scheduleId()));
@@ -169,13 +169,37 @@ public class ResolveScheduleTarget {
      * 이름을 대지 않은 요청이다. 후보가 하나뿐이면 그것이 답이고, 여럿이면 사용자가 고른다. 조회하기
      * 전에 버리지 않는 이유가 이것이다.
      */
-    private ScheduleTargetResolution withoutQuery(ScheduleReference reference, List<ScheduleTargetCandidate> found) {
+    private ScheduleTargetResolution withoutQuery(
+            ProposalType type, ScheduleReference reference, List<ScheduleTargetCandidate> found) {
         if (reference.scope() == ReferenceScope.ALL) {
-            return resolvedUpToLimit(found);
+            return everythingMatching(type, found);
         }
         return found.size() == 1
                 ? ScheduleTargetResolution.resolved(List.of(found.getFirst().scheduleId()))
                 : offer(found);
+    }
+
+    /**
+     * "전부"에 걸린 것들. <b>변경이면 여럿일 때 고르게 한다.</b>
+     *
+     * <p>범위가 {@code ALL}이라는 것은 모델의 판정이다. "내일 일정 다음주로 옮겨줘"는 한국어에서
+     * 전부인지 그중 하나인지 정말로 모호하고, 모델은 이것을 {@code ALL}로 읽는다 — 그러면 내일 있던
+     * 세 건이 통째로 옮겨진다. 실제로 그렇게 동작했다.
+     *
+     * <p>여기서 대상을 확정해 버리면 사용자가 뒤늦게 좁힐 길이 없다.
+     * {@code ScheduleProposal.targeting}은 서버가 이미 정한 대상에는 선택을 받지 않기 때문이다 —
+     * 화면에서 할 수 있는 것이 "셋 다 하기"와 "안 하기"뿐이 된다. 후보로 내밀면 취소가 이미 쓰고 있는
+     * 그 선택 화면이 그대로 열린다.
+     *
+     * <p><b>취소는 그대로 둔다.</b> "내일 일정 전부 취소"에서 열두 건 중 다섯을 고르라고 되묻는 것은
+     * 사용자가 하지 않은 결정을 시키는 것이고, 그러면서 나머지 일곱은 여전히 남는다 — 그 판단은
+     * {@link #resolvedUpToLimit}에 적힌 그대로 유효하다.
+     */
+    private ScheduleTargetResolution everythingMatching(ProposalType type, List<ScheduleTargetCandidate> targets) {
+        if (type == ProposalType.UPDATE && targets.size() > 1) {
+            return offer(targets);
+        }
+        return resolvedUpToLimit(targets);
     }
 
     /**

@@ -254,14 +254,22 @@ public class ScheduleInterpretationService {
     }
 
     /**
-     * 대상을 정했는데도 사람에게 보여야 하는 경우. <b>가르는 기준은 되돌릴 수 있는지다.</b>
+     * 대상을 정했는데도 사람에게 보여야 하는 경우.
      *
      * <ul>
-     *   <li><b>여러 건을 지우는 취소는 언제나 묻는다.</b> 잘못 고른 변경은 달력에 이상한 시각으로 남아
-     *       사용자가 보고 고칠 수 있지만, 잘못 지운 일정은 사라졌다는 사실조차 보이지 않는다.
-     *   <li><b>검색어로 고른 다건 변경도 묻는다.</b> "내일 일정 전부"는 범위가 곧 답이라 오분류할 여지가
-     *       없지만, "내일 <i>회의</i> 전부"는 임베딩이 고른 결과다 — 무엇이 걸렸는지 사용자가 봐야 한다.
+     *   <li><b>여러 건에 손대는 변경과 취소는 언제나 묻는다.</b> 무엇이 걸렸는지 사용자가 보고
+     *       고를 수 있어야 한다.
+     *   <li><b>취소는 범위가 "전부"이기만 해도 묻는다.</b> 한 건이어도 그렇다 — 지운 일정은 사라졌다는
+     *       사실조차 보이지 않아서, 틀렸다는 것을 알아챌 길이 없다.
      * </ul>
+     *
+     * <p><b>변경에서 검색어를 따지지 않는다.</b> 예전에는 {@code query != null}일 때만 물었고, 근거는
+     * "내일 일정 전부"라면 범위가 곧 답이라는 것이었다. 그 전제는 모델이 범위를 정확히 읽을 때만
+     * 성립하는데 "내일 일정 다음주로 옮겨줘"는 한국어에서 모호하고 모델은 {@code ALL}로 읽는다.
+     *
+     * <p>이제 그 경우는 여기까지 오지 않는다 — {@code ResolveScheduleTarget}이 여럿에 걸리는 변경을
+     * 아예 후보로 내밀어 사용자가 고르게 한다. 이 줄은 그 앞을 지나쳐 여러 대상이 확정되는 길이
+     * 생기더라도 확인 없이 나가지 않게 받치는 자리다.
      */
     private static boolean requiresHumanEyes(
             ProposalType type, ScheduleReference reference, ScheduleTargetResolution target) {
@@ -272,7 +280,7 @@ public class ScheduleInterpretationService {
         if (type == ProposalType.CANCEL) {
             return many || reference.scope() == ReferenceScope.ALL;
         }
-        return many && reference.query() != null;
+        return many;
     }
 
     /**
