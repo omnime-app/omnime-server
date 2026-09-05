@@ -25,17 +25,25 @@ public record AutomationSettings(
     }
 
     /**
-     * 기본값. 신뢰도 0.85, 기본 모드는 반자동(SEMI_AUTOMATIC)이다. 직접 입력({@link DirectInputKind})은
-     * 오인식 위험이 커서 전부 확인(MANUAL)으로 재정의된 상태로 시작한다.
+     * 기본값. 신뢰도 0.85, 기본 모드는 반자동(SEMI_AUTOMATIC)이다. <b>사용자가 스스로 보낸 입력은
+     * 전부 확인(MANUAL)으로 재정의된 상태로 시작한다</b> — 오인식 위험이 크고, 보낸 사람이 그 자리에
+     * 있어 확인을 받는 비용이 거의 없다.
+     *
+     * <p><b>목록을 손으로 적지 않고 enum에서 만든다.</b> 앞서 {@link DirectInputKind} 둘만 적어 두었을
+     * 때 공유하기가 새로 생겼고, 같은 물음을 쓰는 다른 자리(알림 갈래를 가르는
+     * {@code userSubmittedValues()})는 따라갔지만 여기는 그대로였다. 그 결과 공유로 들어온 것만
+     * {@code defaultMode}로 떨어져 확인 없이 자동 반영됐다. 파생시켜 두면 입구가 하나 더 생겨도
+     * 한쪽만 바뀌지 않는다.
      */
     public static AutomationSettings defaults(UUID userId) {
-        return new AutomationSettings(
-                userId,
-                AutomationMode.SEMI_AUTOMATIC,
-                Map.of(
-                        InputSourceKey.direct(DirectInputKind.IMAGE), AutomationMode.MANUAL,
-                        InputSourceKey.direct(DirectInputKind.TEXT), AutomationMode.MANUAL),
-                0.85);
+        Map<InputSourceKey, AutomationMode> userSubmitted = new HashMap<>();
+        for (DirectInputKind kind : DirectInputKind.values()) {
+            userSubmitted.put(InputSourceKey.direct(kind), AutomationMode.MANUAL);
+        }
+        for (AppOriginKind kind : AppOriginKind.values()) {
+            userSubmitted.put(InputSourceKey.appOrigin(kind), AutomationMode.MANUAL);
+        }
+        return new AutomationSettings(userId, AutomationMode.SEMI_AUTOMATIC, userSubmitted, 0.85);
     }
 
     /**
