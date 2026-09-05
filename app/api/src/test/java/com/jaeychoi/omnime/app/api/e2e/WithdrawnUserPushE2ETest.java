@@ -99,7 +99,7 @@ class WithdrawnUserPushE2ETest extends WithdrawE2ESupport {
         UUID canary = newUser();
         try {
             registerDeviceToken(accessTokenFor(canary), "e2e-canary-device-token");
-            publishUntilDelivered(canary, saveFinishedJob(canary));
+            publishUntilDelivered(canary);
         } finally {
             purge(canary);
             push.clear();
@@ -112,23 +112,29 @@ class WithdrawnUserPushE2ETest extends WithdrawE2ESupport {
     }
 
     /**
-     * 닿을 때까지 <b>다시 발행한다.</b> 잃은 사건은 기다려서 오지 않으므로, 기다리는 대신 다시 보낸다.
+     * 닿을 때까지 다시 보내되, <b>회차마다 새 잡을 만든다.</b>
      *
-     * <p>여러 번 보내도 발송은 한 번이다 — {@code SendPushNotification}이 보내기 <b>전에</b> 발송
-     * 원장을 끊고, 키는 잡 하나에 하나다. 첫 사건이 실제로 닿았다면 이 반복은 원장에서 막히고,
-     * 잃었다면 원장에 아무것도 없으므로 다음 발행이 통과한다.
+     * <p>같은 잡으로 되풀이하면 첫 회차가 남긴 발송 원장이 나머지를 전부 막는다.
+     * {@code SendPushNotification}은 보내기 <b>전에</b> 원장을 끊으므로, 그 뒤의 발송이 어떤 이유로든
+     * 죽으면 줄만 남고 알림은 사라진다 — 운영에서는 같은 알림이 두 번 뜨지 않게 하는 의도된 성질이고,
+     * 실제로 이 자리에서 그 일이 일어났다(원장에 줄 1, 게이트웨이 기록 0). 그때 같은 키로 아무리
+     * 다시 보내도 영영 닿지 않는다.
+     *
+     * <p>잡이 바뀌면 키가 바뀐다. 그래서 이 되풀이는 앞 회차가 남긴 자국에 걸리지 않는다.
      */
-    private void publishUntilDelivered(UUID userId, UUID jobId) {
+    private void publishUntilDelivered(UUID userId) {
         Instant deadline = Instant.now().plus(ARRIVES_WITHIN);
         while (Instant.now().isBefore(deadline)) {
-            events.publish(
-                    new InterpretationEvent(InterpretationEventType.INTERPRETATION_COMPLETED, userId, jobId, null));
+            events.publish(new InterpretationEvent(
+                    InterpretationEventType.INTERPRETATION_COMPLETED, userId, saveFinishedJob(userId), null));
             if (waitsUntil(
                     Duration.ofSeconds(1), () -> !push.deliveriesTo(userId).isEmpty())) {
                 return;
             }
         }
-        throw new AssertionError("사건이 구독자까지 닿지 않는다. 발송 경로가 서 있지 않다");
+        Integer ledger =
+                jdbc.queryForObject("SELECT count(*) FROM push_deliveries WHERE user_id = ?", Integer.class, userId);
+        throw new AssertionError("사건이 게이트웨이까지 닿지 않는다. 발송 원장에 남은 줄 = " + ledger);
     }
 
     /** 조건이 참이 되면 곧바로 {@code true}, 창이 지나면 {@code false}. 던지지 않는다. */
@@ -226,9 +232,10 @@ class WithdrawnUserPushE2ETest extends WithdrawE2ESupport {
         try {
             String accessToken = accessTokenFor(userId);
             registerDeviceToken(accessToken, "e2e-living-device-token");
-            UUID jobId = saveFinishedJob(userId);
 
-            publishUntilDelivered(userId, jobId);
+            // 발송이 원장을 먼저 끊고 보내므로, 한 번 보내고 기다리기만 하면 그 사이의 실패가
+            // 영영 닿지 않는 상태로 굳는다. 회차마다 새 잡으로 다시 보낸다.
+            publishUntilDelivered(userId);
 
             assertThat(push.deliveriesTo(userId).getFirst().deviceTokens()).containsExactly("e2e-living-device-token");
         } finally {
