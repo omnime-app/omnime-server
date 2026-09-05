@@ -48,3 +48,11 @@ push:
     key-id: ""
     team-id: ""
     private-key: ""
+
+# **채널을 프로파일마다 다르게 둔다.** E2E 프로파일들이 컨테이너 한 벌을 나눠 쓰는데, 스프링
+# 컨텍스트는 프로파일마다 따로 뜬다 — 채널이 같으면 한쪽이 발행한 사건을 양쪽 구독자가 모두 받는다.
+# 그리고 발송 원장은 같은 Postgres에 있어 그중 하나만 통과시키므로, 다른 컨텍스트가 이기면 이쪽
+# 시험의 기록기는 끝내 비어 있다. 기다림으로는 고쳐지지 않고 실제로 CI가 그렇게 터졌다.
+interpretation:
+  events:
+    channel: omnime:e2ewithdraw:interpretation:events
