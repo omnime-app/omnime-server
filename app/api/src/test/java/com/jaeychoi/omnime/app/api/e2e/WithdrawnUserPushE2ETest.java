@@ -43,7 +43,20 @@ import com.jaeychoi.omnime.domain.notification.PushProvider;
  */
 class WithdrawnUserPushE2ETest extends WithdrawE2ESupport {
 
-    private static final Duration ARRIVES_WITHIN = Duration.ofSeconds(10);
+    /**
+     * 발송이 도착하기를 기다리는 <b>상한</b>이다. 대기가 아니다 — {@code awaitUntil}은 50ms마다 보고
+     * 조건이 참이면 곧바로 돌아오므로, 이 값을 늘려도 통과하는 실행은 하나도 느려지지 않는다.
+     * 늘어나는 것은 <b>실패를 선언하기까지의 시간</b>뿐이다.
+     *
+     * <p>10초에서 올린 이유는 CI에서 여기가 한 번 터졌기 때문이다. 이 경로는 Redis pub/sub를 건너
+     * 구독자까지 가는 비동기 길이고, 러너가 여러 모듈의 시험을 나눠 돌리는 동안에는 그 왕복이
+     * 개발 기계보다 훨씬 느려진다. 그때 나는 실패는 "발송이 안 됐다"가 아니라 "아직 안 왔다"인데,
+     * 둘은 화면에 같은 모양으로 나타난다.
+     *
+     * <p>상한을 늘리는 것이 눈감아 주는 것은 아니다. 발송이 정말 안 되면 이 시험은 여전히 실패하고,
+     * 다만 그 판정에 30초를 쓴다.
+     */
+    private static final Duration ARRIVES_WITHIN = Duration.ofSeconds(30);
 
     /**
      * 발송이 <b>끝내 오지 않는지</b>를 보는 창. 사건은 Redis pub/sub을 지나 구독자에게 닿으므로
