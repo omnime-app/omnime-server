@@ -254,14 +254,24 @@ public class ScheduleInterpretationService {
     }
 
     /**
-     * 대상을 정했는데도 사람에게 보여야 하는 경우. <b>가르는 기준은 되돌릴 수 있는지다.</b>
+     * 대상을 정했는데도 사람에게 보여야 하는 경우.
      *
      * <ul>
-     *   <li><b>여러 건을 지우는 취소는 언제나 묻는다.</b> 잘못 고른 변경은 달력에 이상한 시각으로 남아
-     *       사용자가 보고 고칠 수 있지만, 잘못 지운 일정은 사라졌다는 사실조차 보이지 않는다.
-     *   <li><b>검색어로 고른 다건 변경도 묻는다.</b> "내일 일정 전부"는 범위가 곧 답이라 오분류할 여지가
-     *       없지만, "내일 <i>회의</i> 전부"는 임베딩이 고른 결과다 — 무엇이 걸렸는지 사용자가 봐야 한다.
+     *   <li><b>여러 건에 손대는 변경과 취소는 언제나 묻는다.</b> 무엇이 걸렸는지 사용자가 보고
+     *       고를 수 있어야 한다.
+     *   <li><b>취소는 범위가 "전부"이기만 해도 묻는다.</b> 한 건이어도 그렇다 — 지운 일정은 사라졌다는
+     *       사실조차 보이지 않아서, 틀렸다는 것을 알아챌 길이 없다.
      * </ul>
+     *
+     * <p><b>변경에서 검색어를 따지지 않는 이유.</b> 예전에는 {@code query != null}일 때만 물었다.
+     * 근거는 "내일 일정 전부"라면 범위가 곧 답이라 오분류할 여지가 없다는 것이었는데, 그 전제가
+     * 성립하려면 <b>범위를 모델이 정확히 읽어야 한다.</b> "내일 일정 다음주로 옮겨줘"는 한국어에서
+     * 전부인지 그중 하나인지 정말로 모호하고, 모델은 이것을 {@code ALL}로 읽는다 — 그러면 내일 있던
+     * 세 건이 확인 없이 통째로 다음 주로 간다. 실제로 그렇게 동작했다.
+     *
+     * <p>모델의 범위 분류에 안전을 걸지 않는다. 사용자가 정말 "전부"를 뜻했다면 확인 화면에서 세 건을
+     * 보고 한 번 더 누르면 되고, 그 비용은 남의 일정 두 건이 조용히 옮겨진 것을 나중에 발견하는
+     * 비용보다 훨씬 싸다.
      */
     private static boolean requiresHumanEyes(
             ProposalType type, ScheduleReference reference, ScheduleTargetResolution target) {
@@ -272,7 +282,7 @@ public class ScheduleInterpretationService {
         if (type == ProposalType.CANCEL) {
             return many || reference.scope() == ReferenceScope.ALL;
         }
-        return many && reference.query() != null;
+        return many;
     }
 
     /**

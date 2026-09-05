@@ -657,13 +657,22 @@ class ScheduleInterpretationServiceTest {
 
     private ScheduleInterpretationService service(
             AiGateway gateway, ProposalReviewPolicy policy, ZoneId timezone, int maxEvents) {
+        return service(gateway, policy, timezone, maxEvents, NO_TARGETS);
+    }
+
+    private ScheduleInterpretationService service(
+            AiGateway gateway,
+            ProposalReviewPolicy policy,
+            ZoneId timezone,
+            int maxEvents,
+            ResolveScheduleTarget targets) {
         return new ScheduleInterpretationService(
                 gateway,
                 proposals,
                 policy,
                 schedules,
                 mutations,
-                NO_TARGETS,
+                targets,
                 NO_DUPLICATES,
                 userId -> timezone,
                 maxEvents,
@@ -881,6 +890,64 @@ class ScheduleInterpretationServiceTest {
                         .isEqualTo(InterpretationFailureReason.TIME_UNRESOLVED));
         assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
                 .isEmpty();
+    }
+
+    /**
+     * <b>"내일 일정 다음주로 옮겨줘"에 내일 일정이 셋 있으면 셋 다 조용히 옮겨졌다.</b>
+     *
+     * <p>예전 규칙은 다건 변경 중 <b>검색어가 있는 것만</b> 물었다. 근거는 "내일 일정 전부"라면 범위가
+     * 곧 답이라는 것이었는데, 그 전제는 모델이 범위를 정확히 읽을 때만 성립한다. 한국어에서 저 문장은
+     * 전부인지 그중 하나인지 모호하고 모델은 {@code ALL}로 읽는다 — 그러면 확인 한 번 없이 세 건이
+     * 다음 주로 간다.
+     *
+     * <p>같은 문장을 취소로 말하면 고르는 화면이 나왔다. 그 비대칭이 사용자에게 보인 증상이다.
+     */
+    @Test
+    void anUpdateThatTouchesSeveralSchedulesAlwaysAsksFirst() {
+        ScheduleInterpretationService service = service(
+                gatewayReturning(updateEverythingTomorrow(0.99)),
+                automaticPolicy(),
+                SEOUL,
+                MAX_EVENTS,
+                threeTomorrow());
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "내일 일정 다음주로 옮겨줘", List.of()));
+
+        assertThat(proposal.type()).isEqualTo(ProposalType.UPDATE);
+        assertThat(proposal.targetScheduleIds()).as("대상은 셋 그대로 잡히되").hasSize(3);
+        assertThat(proposal.status()).as("반영은 사용자가 보고 정한다").isEqualTo(ProposalStatus.PENDING);
+        assertThat(mutated).as("확인 전에는 아무 일정도 건드리지 않는다").isEmpty();
+    }
+
+    /** 검색어 없는 "전부" 변경. 모델이 범위를 ALL로 읽은 상태를 그대로 흉내 낸다. */
+    private static String updateEverythingTomorrow(double confidence) {
+        return ("{\"action\":\"UPDATE\",\"confidence\":%s,"
+                        + "\"reference\":{\"scope\":\"ALL\","
+                        + "\"from\":\"2026-09-02T00:00:00+09:00\",\"to\":\"2026-09-03T00:00:00+09:00\"},"
+                        + "\"changes\":{\"startAt\":\"2026-09-09T10:00:00+09:00\"}}")
+                .formatted(confidence);
+    }
+
+    /** 내일 있는 일정 셋. 검색어가 없으므로 점수를 매길 것이 없고 조건을 통과한 것이 곧 대상이다. */
+    private static ResolveScheduleTarget threeTomorrow() {
+        List<ScheduleTargetCandidate> found = List.of(
+                candidateAt("팀 회의", "2026-09-02T10:00:00+09:00"),
+                candidateAt("치과 예약", "2026-09-02T14:00:00+09:00"),
+                candidateAt("저녁 약속", "2026-09-02T19:00:00+09:00"));
+        return new ResolveScheduleTarget(
+                (userId, reference, limit) -> found,
+                new UnusedEmbeddings(),
+                Duration.ofDays(7),
+                0.6,
+                0.7,
+                0.1,
+                20,
+                5,
+                5);
+    }
+
+    private static ScheduleTargetCandidate candidateAt(String title, String startAt) {
+        return new ScheduleTargetCandidate(UUID.randomUUID(), title, null, OffsetDateTime.parse(startAt), null, false);
     }
 
     /** AUTOMATIC 모드: 최소 신뢰도를 넘긴 생성만 확인 없이 확정한다. */
