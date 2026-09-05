@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -80,9 +81,71 @@ class WithdrawnUserPushE2ETest extends WithdrawE2ESupport {
     @Autowired
     private RecordingPushGateway push;
 
+    /**
+     * <b>구독자가 붙기 전에 발행된 사건은 사라진다.</b> Redis pub/sub에는 재생이 없어서, 그렇게 잃은
+     * 사건은 아무리 기다려도 오지 않는다 — 상한을 10초에서 30초로 올려도 CI가 같은 자리에서 계속
+     * 터진 이유가 그것이다. 기다림이 모자란 것이 아니라 기다릴 것이 없었다.
+     *
+     * <p><b>더 나쁜 쪽은 "오지 않아야 한다"를 보는 시험들이다.</b> 사건이 사라져도 조용하므로 그
+     * 시험들은 통과하는데, 그때의 통과는 아무것도 증명하지 않는다 — 막아서 조용한 것과 잃어서
+     * 조용한 것이 같은 모양이다.
+     *
+     * <p>그래서 시험마다 <b>대조 사건 하나를 먼저 끝까지 통과시킨다.</b> 그것이 닿는 것을 본 뒤라야
+     * 이어지는 판정이 뜻을 갖는다. 여기서 실패하면 시험이 아니라 길이 막힌 것이고, 그 말이 그대로
+     * 오류에 적힌다.
+     */
+    @BeforeEach
+    void proveTheEventPathIsLive() {
+        UUID canary = newUser();
+        try {
+            registerDeviceToken(accessTokenFor(canary), "e2e-canary-device-token");
+            publishUntilDelivered(canary, saveFinishedJob(canary));
+        } finally {
+            purge(canary);
+            push.clear();
+        }
+    }
+
     @AfterEach
     void clearRecordedDeliveries() {
         push.clear();
+    }
+
+    /**
+     * 닿을 때까지 <b>다시 발행한다.</b> 잃은 사건은 기다려서 오지 않으므로, 기다리는 대신 다시 보낸다.
+     *
+     * <p>여러 번 보내도 발송은 한 번이다 — {@code SendPushNotification}이 보내기 <b>전에</b> 발송
+     * 원장을 끊고, 키는 잡 하나에 하나다. 첫 사건이 실제로 닿았다면 이 반복은 원장에서 막히고,
+     * 잃었다면 원장에 아무것도 없으므로 다음 발행이 통과한다.
+     */
+    private void publishUntilDelivered(UUID userId, UUID jobId) {
+        Instant deadline = Instant.now().plus(ARRIVES_WITHIN);
+        while (Instant.now().isBefore(deadline)) {
+            events.publish(
+                    new InterpretationEvent(InterpretationEventType.INTERPRETATION_COMPLETED, userId, jobId, null));
+            if (waitsUntil(
+                    Duration.ofSeconds(1), () -> !push.deliveriesTo(userId).isEmpty())) {
+                return;
+            }
+        }
+        throw new AssertionError("사건이 구독자까지 닿지 않는다. 발송 경로가 서 있지 않다");
+    }
+
+    /** 조건이 참이 되면 곧바로 {@code true}, 창이 지나면 {@code false}. 던지지 않는다. */
+    private static boolean waitsUntil(Duration window, java.util.function.BooleanSupplier condition) {
+        Instant deadline = Instant.now().plus(window);
+        while (Instant.now().isBefore(deadline)) {
+            if (condition.getAsBoolean()) {
+                return true;
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
+            }
+        }
+        return condition.getAsBoolean();
     }
 
     @Test
@@ -165,10 +228,8 @@ class WithdrawnUserPushE2ETest extends WithdrawE2ESupport {
             registerDeviceToken(accessToken, "e2e-living-device-token");
             UUID jobId = saveFinishedJob(userId);
 
-            events.publish(
-                    new InterpretationEvent(InterpretationEventType.INTERPRETATION_COMPLETED, userId, jobId, null));
+            publishUntilDelivered(userId, jobId);
 
-            awaitUntil(ARRIVES_WITHIN, () -> !push.deliveriesTo(userId).isEmpty());
             assertThat(push.deliveriesTo(userId).getFirst().deviceTokens()).containsExactly("e2e-living-device-token");
         } finally {
             purge(userId);
