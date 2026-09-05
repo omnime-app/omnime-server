@@ -215,6 +215,11 @@ class InterpretationResultPushNotifierTest {
         }
 
         @Override
+        public void release(UUID userId, NotificationKey notificationKey) {
+            claimed.remove(userId + "|" + notificationKey.value());
+        }
+
+        @Override
         public void forgetSentBefore(Instant threshold) {}
     }
 

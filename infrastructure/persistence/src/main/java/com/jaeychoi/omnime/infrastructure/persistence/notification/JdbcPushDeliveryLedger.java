@@ -41,6 +41,14 @@ final class JdbcPushDeliveryLedger implements PushDeliveryLedger {
     }
 
     @Override
+    public void release(UUID userId, NotificationKey notificationKey) {
+        jdbc.update(
+                "DELETE FROM push_deliveries WHERE user_id = ? AND notification_key = ?",
+                userId,
+                notificationKey.value());
+    }
+
+    @Override
     public void forgetSentBefore(Instant threshold) {
         jdbc.update("DELETE FROM push_deliveries WHERE sent_at < ?", Timestamp.from(threshold));
     }
