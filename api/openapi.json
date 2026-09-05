@@ -6,7 +6,7 @@
     "version" : "v1"
   },
   "servers" : [ {
-    "url" : "http://localhost:8081",
+    "url" : "http://localhost:8080",
     "description" : "Generated server url"
   } ],
   "security" : [ {
@@ -52,6 +52,12 @@
     "description" : "이미지 첨부 파일 업로드",
     "name" : "Asset"
   }, {
+    "description" : "공휴일 조회",
+    "name" : "Holiday"
+  }, {
+    "description" : "앱 행동 이벤트 수집",
+    "name" : "Analytics"
+  }, {
     "description" : "사용자에게 일어난 일을 밀어 주는 서버 전송 이벤트 스트림",
     "name" : "Events"
   }, {
@@ -71,6 +77,47 @@
     "name" : "NotificationSettings"
   } ],
   "paths" : {
+    "/admin/v1/auth/session" : {
+      "get" : {
+        "description" : "지금 누구로 로그인해 있는지. 세션 쿠키가 httpOnly라 콘솔은 새로고침 뒤에 자기가 누구인지도,\n어떤 등급인지도 알 방법이 없다 — 물어보는 것이 유일한 길이다.\n등급은 토큰이 아니라 다시 읽은 계정에서 온다. 강등·정지가 즉시 반영된다.\n",
+        "operationId" : "session",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSessionResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSessionResponse"
+                }
+              }
+            },
+            "description" : "세션 쿠키가 없거나 만료됨"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminSessionResponse"
+                }
+              }
+            },
+            "description" : "정지된 계정"
+          }
+        },
+        "security" : [ ],
+        "summary" : "현재 세션",
+        "tags" : [ "Admin" ]
+      }
+    },
     "/admin/v1/auth/sign-in" : {
       "post" : {
         "description" : "성공하면 aud=admin 세션을 httpOnly 쿠키(omnime_admin_session)로 심는다.\n토큰은 응답 본문에 실리지 않는다 — 콘솔 자바스크립트가 토큰을 들고 있지 않게 하려는 것이다.\n리프레시 토큰은 없다. 만료되면 다시 로그인한다.\n",
@@ -264,6 +311,108 @@
           }
         },
         "summary" : "메시지 선별",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/users" : {
+      "get" : {
+        "description" : "닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.\n이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.\nlastActiveAt은 앱을 연 시각이 아니라 일정을 넣거나 고친 시각이다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.\n",
+        "operationId" : "list_5",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageAdminUserSummaryResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageAdminUserSummaryResponse"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람"
+          }
+        },
+        "summary" : "회원 목록",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/users/{id}" : {
+      "get" : {
+        "description" : "**이 조회는 감사 로그(VIEW_USER)를 남긴다.** 남의 개인정보를 연 순간이기 때문이다.\n목록 조회는 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 정작 열람 기록이 묻힌다.\n등급은 토큰이 아니라 요청마다 다시 읽은 계정에서 판단한다.\n",
+        "operationId" : "detail_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserDetailResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserDetailResponse"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserDetailResponse"
+                }
+              }
+            },
+            "description" : "그런 회원이 없다. 탈퇴한 회원도 여기로 온다"
+          }
+        },
+        "summary" : "회원 상세",
         "tags" : [ "Admin" ]
       }
     },
@@ -883,6 +1032,66 @@
         },
         "summary" : "이벤트 스트림 구독",
         "tags" : [ "Events" ]
+      },
+      "post" : {
+        "description" : "앱이 모아 둔 이벤트를 한 번에 받는다. clientEventId가 멱등키이고, 같은 값이 다시 오면 접힌다. 쓸 수 없는 이벤트는 그 한 건만 빠지고 나머지는 저장된다 — 배치를 거절하면 클라이언트가 같은 배치를 영원히 다시 보낸다.",
+        "operationId" : "record_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EventBatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "접수함. 몇 건이 저장됐는지는 돌려주지 않는다"
+          }
+        },
+        "summary" : "행동 이벤트 배치 수집",
+        "tags" : [ "Analytics" ]
+      }
+    },
+    "/v1/holidays" : {
+      "get" : {
+        "description" : "그 해의 공휴일을 통째로 돌려준다. 사용자가 고칠 수 없는 불변 데이터라 조회만 있다.\n\n`coverage`가 이 답을 어디까지 믿을 수 있는지 말한다.\n- `CONFIRMED` — 출처가 그 해를 확인했다. 음력·대체·임시공휴일·선거일이 모두 들어 있다.\n- `PARTIAL` — 양력 고정까지만 안다. 설날과 추석이 빠져 있으므로 그대로 그리면 안 된다.\n- `UNKNOWN` — 그 해를 모른다. 목록은 비어 있다.\n",
+        "operationId" : "list_4",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HolidaysResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HolidaysResponse"
+                }
+              }
+            },
+            "description" : "달력이 다루는 범위(1900~2100) 밖의 연도"
+          }
+        },
+        "summary" : "한 해의 공휴일 조회",
+        "tags" : [ "Holiday" ]
       }
     },
     "/v1/inquiries" : {
@@ -1764,6 +1973,9 @@
         "responses" : {
           "204" : {
             "description" : "등록 성공"
+          },
+          "404" : {
+            "description" : "그런 회원이 없다. 탈퇴한 회원도 여기로 온다"
           }
         },
         "summary" : "기기 푸시 토큰 등록",
@@ -1812,7 +2024,7 @@
     },
     "/v1/me/notification-settings" : {
       "get" : {
-        "description" : "푸시 수신 여부와 마케팅 동의 시각을 조회한다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.",
+        "description" : "푸시 마스터 스위치와 갈래별 수신 여부, 마케팅 동의 시각을 조회한다. 갈래는 다섯이다 — connectedSource(연동 서비스에서 찾은 일정), requestedAnalysis(직접 요청한 분석 결과), eventReminder(일정 시작 전), heldRequest(보관함·한도), marketingPush(광고성 정보를 푸시로도 받을지). marketingPush는 수신 동의(marketingAgreedAt)가 있어야 의미가 있다 — 동의가 없으면 켜져 있어도 보내지 않는다. pushEnabled가 false면 갈래 값과 무관하게 아무것도 보내지 않는다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.",
         "operationId" : "get_1",
         "responses" : {
           "200" : {
@@ -1830,7 +2042,7 @@
         "tags" : [ "NotificationSettings" ]
       },
       "patch" : {
-        "description" : "준 필드만 바꾼다. null인 필드는 값을 유지한다. marketingEnabled를 켜면 서버가 동의 시각을 찍고 끄면 비운다.",
+        "description" : "준 필드만 바꾼다. null인 필드는 값을 유지한다. 마스터를 껐다 켜도 갈래별 선택은 그대로 남는다 — 끄기 전 상태로 돌아온다. marketingEnabled를 켜면 서버가 동의 시각을 찍고 끄면 비운다.",
         "operationId" : "update_1",
         "requestBody" : {
           "content" : {
@@ -1856,6 +2068,26 @@
         },
         "summary" : "알림 설정 변경",
         "tags" : [ "NotificationSettings" ]
+      }
+    },
+    "/v1/me/usage" : {
+      "get" : {
+        "description" : "이번 달 AI 일정 변환 사용량과 지금 붙어 있는 연동 수를 함께 준다. 해석 상한은 달마다 초기화되므로 초기화 시각을 함께 주고, 연동 상한은 지금 이 순간의 상태라 초기화가 없다.",
+        "operationId" : "usage",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UsageResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "내 사용량 조회",
+        "tags" : [ "Me" ]
       }
     },
     "/v1/notices" : {
@@ -2024,6 +2256,114 @@
           }
         },
         "summary" : "일정 해석 접수",
+        "tags" : [ "Interpretation" ]
+      }
+    },
+    "/v1/schedule-interpretations/held" : {
+      "get" : {
+        "description" : "무료 한도를 다 써서 붙잡아 둔 요청. 올린 사진과 쓴 문장을 그대로 들고 있다.\nresetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산하면 어긋난다.\n",
+        "operationId" : "held",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HeldInterpretationsResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "보관함",
+        "tags" : [ "Interpretation" ]
+      }
+    },
+    "/v1/schedule-interpretations/held/{id}" : {
+      "delete" : {
+        "description" : "한도와 무관하게 언제나 지울 수 있다.",
+        "operationId" : "discard",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "지웠거나 이미 없다"
+          }
+        },
+        "summary" : "보관함 요청 버리기",
+        "tags" : [ "Interpretation" ]
+      }
+    },
+    "/v1/schedule-interpretations/held/{id}/resume" : {
+      "post" : {
+        "description" : "붙잡아 둔 요청 하나를 다시 흘려보낸다. **한도가 있어야 한다** — 없는 동안 풀어 봐야\n곧바로 다시 붙잡히므로 402로 막는다. 자동으로 풀리지는 않는다: 달이 바뀌어도\n사용자가 눌러야 움직인다.\n",
+        "operationId" : "resume",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "202" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InterpretationJobResponse"
+                }
+              }
+            },
+            "description" : "다시 큐에 실렸다"
+          },
+          "402" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InterpretationJobResponse"
+                }
+              }
+            },
+            "description" : "이번 달 한도가 남아 있지 않다"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InterpretationJobResponse"
+                }
+              }
+            },
+            "description" : "그런 보류 요청이 없다"
+          }
+        },
+        "summary" : "보관함 요청 다시 보내기",
         "tags" : [ "Interpretation" ]
       }
     },
@@ -2512,6 +2852,123 @@
         },
         "required" : [ "email", "password" ]
       },
+      "AdminUserCounts" : {
+        "type" : "object",
+        "properties" : {
+          "inquiries" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "jobsLast30d" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pendingProposals" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "schedules" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "AdminUserDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "automationMode" : {
+            "type" : "string"
+          },
+          "calendarSyncProviders" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "counts" : {
+            "$ref" : "#/components/schemas/AdminUserCounts"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "identities" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/IdentityResponse"
+            }
+          },
+          "integrations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/IntegrationResponse"
+            }
+          },
+          "maskedEmail" : {
+            "type" : "string"
+          },
+          "minimumConfidence" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "nickname" : {
+            "type" : "string"
+          },
+          "providers" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "pushEnabled" : {
+            "type" : "boolean"
+          },
+          "timezone" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AdminUserSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "integrationCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lastActiveAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "maskedEmail" : {
+            "type" : "string"
+          },
+          "nickname" : {
+            "type" : "string"
+          },
+          "providers" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "scheduleCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "AuthorizationResponse" : {
         "type" : "object",
         "properties" : {
@@ -2789,6 +3246,27 @@
         },
         "required" : [ "startAt", "timezone", "title" ]
       },
+      "CursorPageAdminUserSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AdminUserSummaryResponse"
+            }
+          },
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "CursorPageInterpretationHistoryResponse" : {
         "type" : "object",
         "properties" : {
@@ -2810,6 +3288,59 @@
           }
         }
       },
+      "EventBatchRequest" : {
+        "type" : "object",
+        "properties" : {
+          "events" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EventPayload"
+            },
+            "maxItems" : 200,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "events" ]
+      },
+      "EventPayload" : {
+        "type" : "object",
+        "properties" : {
+          "anonymousId" : {
+            "type" : "string"
+          },
+          "appVersion" : {
+            "type" : "string"
+          },
+          "clientEventId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locale" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "osVersion" : {
+            "type" : "string"
+          },
+          "props" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          },
+          "sessionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "timezone" : {
+            "type" : "string"
+          }
+        }
+      },
       "FailedTargetResponse" : {
         "type" : "object",
         "properties" : {
@@ -2819,6 +3350,103 @@
           "scheduleId" : {
             "type" : "string",
             "format" : "uuid"
+          }
+        }
+      },
+      "HeldInterpretationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "heldAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "imageCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "jobId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        }
+      },
+      "HeldInterpretationsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/HeldInterpretationResponse"
+            }
+          },
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          },
+          "resetsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "HolidayResponse" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "substitute" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "HolidaysResponse" : {
+        "type" : "object",
+        "properties" : {
+          "coverage" : {
+            "type" : "string",
+            "enum" : [ "CONFIRMED", "PARTIAL", "UNKNOWN" ]
+          },
+          "holidays" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/HolidayResponse"
+            }
+          },
+          "year" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "IdentityResponse" : {
+        "type" : "object",
+        "properties" : {
+          "connectedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "maskedEmail" : {
+            "type" : "string"
+          },
+          "provider" : {
+            "type" : "string"
           }
         }
       },
@@ -2903,6 +3531,25 @@
           }
         }
       },
+      "IntegrationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "connectedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "needsReconsent" : {
+            "type" : "boolean"
+          },
+          "providerKey" : {
+            "type" : "string"
+          },
+          "roomCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "IntegrationRoomResponse" : {
         "type" : "object",
         "properties" : {
@@ -2914,6 +3561,19 @@
           },
           "selected" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "IntegrationUsage" : {
+        "type" : "object",
+        "properties" : {
+          "limit" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "used" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
@@ -2960,7 +3620,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "PENDING", "RUNNING", "DONE", "NO_SCHEDULE", "FAILED" ]
+            "enum" : [ "PENDING", "RUNNING", "DONE", "NO_SCHEDULE", "FAILED", "HELD" ]
           }
         }
       },
@@ -2981,7 +3641,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "PENDING", "RUNNING", "DONE", "NO_SCHEDULE", "FAILED" ]
+            "enum" : [ "PENDING", "RUNNING", "DONE", "NO_SCHEDULE", "FAILED", "HELD" ]
           }
         }
       },
@@ -3061,11 +3721,14 @@
             "format" : "uuid"
           },
           "externalCalendarId" : {
-            "type" : "string"
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
           },
           "externalEventId" : {
             "type" : "string",
-            "minLength" : 1
+            "maxLength" : 255,
+            "minLength" : 0
           },
           "remoteUpdatedAt" : {
             "type" : "string",
@@ -3073,7 +3736,8 @@
           },
           "remoteVersion" : {
             "type" : "string",
-            "minLength" : 1
+            "maxLength" : 255,
+            "minLength" : 0
           },
           "scheduleId" : {
             "type" : "string",
@@ -3131,6 +3795,23 @@
             "type" : "string"
           },
           "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "MonthlyInterpretationUsage" : {
+        "type" : "object",
+        "properties" : {
+          "limit" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "resetsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "used" : {
             "type" : "integer",
             "format" : "int64"
           }
@@ -3203,10 +3884,25 @@
       "NotificationSettingsPatchRequest" : {
         "type" : "object",
         "properties" : {
+          "connectedSourceEnabled" : {
+            "type" : "boolean"
+          },
+          "eventReminderEnabled" : {
+            "type" : "boolean"
+          },
+          "heldRequestEnabled" : {
+            "type" : "boolean"
+          },
           "marketingEnabled" : {
             "type" : "boolean"
           },
+          "marketingPushEnabled" : {
+            "type" : "boolean"
+          },
           "pushEnabled" : {
+            "type" : "boolean"
+          },
+          "requestedAnalysisEnabled" : {
             "type" : "boolean"
           }
         }
@@ -3214,11 +3910,26 @@
       "NotificationSettingsResponse" : {
         "type" : "object",
         "properties" : {
+          "connectedSourceEnabled" : {
+            "type" : "boolean"
+          },
+          "eventReminderEnabled" : {
+            "type" : "boolean"
+          },
+          "heldRequestEnabled" : {
+            "type" : "boolean"
+          },
           "marketingAgreedAt" : {
             "type" : "string",
             "format" : "date-time"
           },
+          "marketingPushEnabled" : {
+            "type" : "boolean"
+          },
           "pushEnabled" : {
+            "type" : "boolean"
+          },
+          "requestedAnalysisEnabled" : {
             "type" : "boolean"
           }
         }
@@ -3511,7 +4222,7 @@
           },
           "reviewReason" : {
             "type" : "string",
-            "enum" : [ "BELOW_CONFIDENCE", "AUTOMATION_MODE", "TARGET_NOT_FOUND", "TARGET_AMBIGUOUS", "TARGET_TOO_MANY" ]
+            "enum" : [ "BELOW_CONFIDENCE", "AUTOMATION_MODE", "TARGET_NOT_FOUND", "TARGET_AMBIGUOUS", "TARGET_TOO_MANY", "DUPLICATE_SUSPECTED" ]
           },
           "scheduleId" : {
             "type" : "string",
@@ -3666,6 +4377,13 @@
           "recurrenceEndAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "reminderMinutesBeforeList" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
           },
           "startAt" : {
             "type" : "string",
@@ -3907,6 +4625,9 @@
           "clearCategory" : {
             "type" : "boolean"
           },
+          "clearRecurrenceEndAt" : {
+            "type" : "boolean"
+          },
           "color" : {
             "type" : "string",
             "maxLength" : 16,
@@ -3988,6 +4709,17 @@
           "uploadUrl" : {
             "type" : "string",
             "format" : "uri"
+          }
+        }
+      },
+      "UsageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "integrations" : {
+            "$ref" : "#/components/schemas/IntegrationUsage"
+          },
+          "monthlyInterpretations" : {
+            "$ref" : "#/components/schemas/MonthlyInterpretationUsage"
           }
         }
       }

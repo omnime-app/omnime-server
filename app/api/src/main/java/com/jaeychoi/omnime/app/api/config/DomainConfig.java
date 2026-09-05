@@ -27,6 +27,8 @@ import com.jaeychoi.omnime.domain.admin.metrics.GetScreeningMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
+import com.jaeychoi.omnime.domain.analytics.AnalyticsEventRepository;
+import com.jaeychoi.omnime.domain.analytics.RecordAnalyticsEvents;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
@@ -415,6 +417,11 @@ public class DomainConfig {
      * {@code domain:user}와 {@code domain:integration}을 엮는 유일한 지점. 자동화 설정의 출처 키는 열려
      * 있어 실재 여부를 도메인이 판단하지 못한다 — 연동 카탈로그를 아는 곳에서 확인한다.
      */
+    @Bean
+    RecordAnalyticsEvents recordAnalyticsEvents(AnalyticsEventRepository analyticsEvents, Clock clock) {
+        return new RecordAnalyticsEvents(analyticsEvents, clock);
+    }
+
     @Bean
     KnownInputSourceKeys knownInputSourceKeys(IntegrationProviderRepository providers) {
         return new KnownInputSourceKeys(providers);
