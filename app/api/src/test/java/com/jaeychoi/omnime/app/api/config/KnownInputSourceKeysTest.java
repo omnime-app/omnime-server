@@ -42,6 +42,13 @@ class KnownInputSourceKeysTest {
     }
 
     @Test
+    void acceptsShareBecauseItIsARealDoorIntoTheApp() {
+        assertThat(inputSourceKeys.resolve("SHARE").value())
+                .as("공유 시트로 들어오는 길은 실제로 동작한다. 연동도 모달리티도 아니라 세 번째 갈래다")
+                .isEqualTo("share");
+    }
+
+    @Test
     void rejectsAudioBecauseVoiceInputWasNeverImplemented() {
         assertThatThrownBy(() -> inputSourceKeys.resolve("AUDIO"))
                 .as("설정만 있고 기능이 없던 출처는 더 이상 받지 않는다")

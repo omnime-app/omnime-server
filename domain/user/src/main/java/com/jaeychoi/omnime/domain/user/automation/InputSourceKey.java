@@ -31,6 +31,11 @@ public record InputSourceKey(String value) {
         return new InputSourceKey(kind.name());
     }
 
+    /** 앱이 스스로 만드는 출처. {@code "share"}가 된다. */
+    public static InputSourceKey appOrigin(AppOriginKind kind) {
+        return new InputSourceKey(kind.name());
+    }
+
     /** 연동 제공자 키나 그 밖의 출처. {@code "slack"} {@code "gmail"} … */
     public static InputSourceKey of(String key) {
         return new InputSourceKey(key);
