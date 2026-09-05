@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -153,6 +154,51 @@ class SendPushNotificationTest {
         return PushNotification.of("일정이 잡혔어요", "내일 15시 회의");
     }
 
+    /**
+     * <b>보내지 못한 알림이 영영 가지 못하는 것을 막는다.</b>
+     *
+     * <p>표를 먼저 끊는 것은 중복을 막기 위해서다. 그런데 끊고 나서 발송이 죽으면 그 표가 남아 다음
+     * 시도를 막는다 — 결과는 "두 번 감"이 아니라 <b>"한 번도 못 감"</b>이다. 실제로 그 상태가
+     * 관측됐다(원장에 줄 1, 게이트웨이 호출 0).
+     */
+    @Test
+    void releasesTheClaimSoAFailedPushCanBeSentAgain() {
+        UUID userId = activeUser();
+        boolean[] failedOnce = {false};
+        List<UUID> sent = new ArrayList<>();
+        PushGateway flaky = (recipient, notification) -> {
+            if (!failedOnce[0]) {
+                failedOnce[0] = true;
+                throw new IllegalStateException("gateway is down");
+            }
+            sent.add(recipient);
+        };
+        SendPushNotification send = new SendPushNotification(
+                activeUsers,
+                (recipient, category) -> true,
+                ledger,
+                flaky,
+                Clock.fixed(Instant.parse("2026-09-10T00:00:00Z"), ZoneOffset.UTC));
+
+        assertThatThrownBy(() -> send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification()))
+                .isInstanceOf(IllegalStateException.class);
+        send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
+
+        assertThat(sent).as("첫 번째는 죽었고 두 번째가 실제로 나갔다").containsExactly(userId);
+    }
+
+    /** 성공한 발송의 표는 남는다. 놓는 것이 실패했을 때뿐이라야 중복을 막는 장치가 살아 있다. */
+    @Test
+    void keepsTheClaimAfterASuccessfulSend() {
+        UUID userId = activeUser();
+        SendPushNotification send = sender((recipient, category) -> true);
+
+        send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
+        send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
+
+        assertThat(delivered).containsExactly(userId);
+    }
+
     /** 실제 표는 Postgres의 기본키가 끊는다. 여기서는 "같은 것을 두 번 주지 않는다"만 흉내 낸다. */
     private static final class InMemoryLedger implements PushDeliveryLedger {
 
@@ -161,6 +207,11 @@ class SendPushNotificationTest {
         @Override
         public boolean claim(UUID userId, NotificationKey notificationKey, Instant now) {
             return claimed.add(userId + "|" + notificationKey.value());
+        }
+
+        @Override
+        public void release(UUID userId, NotificationKey notificationKey) {
+            claimed.remove(userId + "|" + notificationKey.value());
         }
 
         @Override
