@@ -30,6 +30,17 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     }
 
     @Override
+    public List<UUID> findUserIdsWithHeldJobs(int limit) {
+        return stored.values().stream()
+                .filter(job -> job.status() == InterpretationJobStatus.HELD)
+                .map(InterpretationJob::userId)
+                .distinct()
+                .sorted()
+                .limit(limit)
+                .toList();
+    }
+
+    @Override
     public long countHeld(UUID userId) {
         return held(userId).count();
     }

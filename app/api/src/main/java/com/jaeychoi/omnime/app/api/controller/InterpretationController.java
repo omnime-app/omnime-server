@@ -47,7 +47,7 @@ public class InterpretationController implements InterpretationApiSpec {
     @Override
     @PostMapping
     public ResponseEntity<InterpretationJobResponse> interpret(
-            @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody Request request) {
+            @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody InterpretationRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         InterpretationJob job = enqueueInterpretation.enqueueUserSubmitted(
                 userId, InterpretationEntryPoint.claimed(request.source()), request.text(), request.objectKeys());
@@ -158,5 +158,11 @@ public class InterpretationController implements InterpretationApiSpec {
      * {@code source}는 <b>공유하기로 보냈는지</b>만 말한다. 연동 출처를 자칭할 수는 없다 —
      * {@link InterpretationEntryPoint#claimed}가 그 밖의 값을 전부 앱 안 입력으로 접는다.
      */
-    public record Request(String text, List<String> objectKeys, String source) {}
+    /**
+     * <b>이름을 {@code Request}로 두지 않는다.</b> springdoc은 중첩 record를 <b>단순 이름</b>으로
+     * 스키마에 올려서, 같은 이름이 둘이면 하나가 다른 하나를 덮는다. 실제로 이 저장소의 생성된
+     * 스펙에서 {@code POST /v1/inquiries}가 오랫동안 해석 요청의 본문으로 적혀 있었다 — 스펙만 보고
+     * 부르면 400을 받는데, 생성물이라 사람이 손으로 고칠 수도 없다.
+     */
+    public record InterpretationRequest(String text, List<String> objectKeys, String source) {}
 }

@@ -187,7 +187,7 @@ class ResolveScheduleTargetTest {
                         20,
                         5,
                         3)
-                .resolve(USER_ID, ProposalType.UPDATE, everythingTomorrow, NOW, origin(null));
+                .resolve(USER_ID, ProposalType.CANCEL, everythingTomorrow, NOW, origin(null));
 
         assertThat(resolved.scheduleIds()).containsExactly(first, second);
     }
@@ -243,7 +243,7 @@ class ResolveScheduleTargetTest {
                         20,
                         2,
                         5)
-                .resolve(USER_ID, ProposalType.UPDATE, everythingToday, NOW, origin(null));
+                .resolve(USER_ID, ProposalType.CANCEL, everythingToday, NOW, origin(null));
 
         assertThat(resolved.scheduleIds()).as("상한까지는 처리한다").containsExactly(first, second);
         assertThat(resolved.isTruncated())
@@ -270,7 +270,7 @@ class ResolveScheduleTargetTest {
                         20,
                         5,
                         5)
-                .resolve(USER_ID, ProposalType.UPDATE, everythingToday, NOW, origin(null));
+                .resolve(USER_ID, ProposalType.CANCEL, everythingToday, NOW, origin(null));
 
         assertThat(resolved.scheduleIds()).hasSize(2);
         assertThat(resolved.isTruncated()).isFalse();
@@ -292,7 +292,7 @@ class ResolveScheduleTargetTest {
                         candidate(UUID.randomUUID(), "점심 약속", START_AT.plusHours(2), "slack"))
                 .resolve(
                         USER_ID,
-                        ProposalType.UPDATE,
+                        ProposalType.CANCEL,
                         new ScheduleReference(ReferenceScope.ALL, "회의", DAY_START, NEXT_DAY, null, null),
                         NOW,
                         origin("slack"));

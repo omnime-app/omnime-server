@@ -243,6 +243,15 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
      * 넘기면 Hibernate가 변환하지 못하고 요청 시점에 터진다 — 컴파일도 통과하고 도메인 테스트도
      * 통과한다. 목록 질의와 같은 방식으로 적어 두 곳이 같은 값을 본다.
      */
+    /**
+     * 붙잡아 둔 요청이 있는 사용자들. 사람 단위로 접어서 돌려주므로 보관함에 몇 건이 들어 있든 한 줄이다.
+     *
+     * <p>정렬을 두는 이유는 페이지가 회차마다 흔들리지 않게 하기 위해서다 — 순서가 없으면 같은
+     * 사용자가 매번 앞에 오는지도, 뒤에 밀린 사용자가 언젠가 뽑히는지도 보장되지 않는다.
+     */
+    @Query("SELECT DISTINCT j.userId FROM InterpretationJobEntity j WHERE j.status = 'HELD' ORDER BY j.userId")
+    List<UUID> findUserIdsWithHeldJobs(Pageable pageable);
+
     @Query("SELECT count(j) FROM InterpretationJobEntity j WHERE j.userId = :userId AND j.status = 'HELD'")
     long countHeld(@Param("userId") UUID userId);
 

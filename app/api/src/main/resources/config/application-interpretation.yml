@@ -2,6 +2,13 @@ interpretation:
   # 한 입력에서 뽑을 일정 수의 상한. 상수가 아니라 설정인 이유는 이 값이 나중에 무료/유료 경계가 되기
   # 때문이다 — 배포 없이 움직일 수 있어야 한다.
   max-events: ${INTERPRETATION_MAX_EVENTS:5}
+  held-request:
+    # 보관함 요청을 다시 보낼 수 있게 됐다고 알리는 주기.
+    #
+    # **짧게 잡을 이유가 없다.** 한도는 이미 풀려 있고 이 소식은 급하지 않다. 그리고 발송이 한 번인
+    # 것은 이 주기가 아니라 발송 원장의 키(한도 구간 시작 시각)가 보장하므로, 자주 돈다고 알림이 더
+    # 나가지도 않는다 — 여기서 정하는 것은 "한도가 풀린 뒤 얼마나 늦게 알리는가"뿐이다.
+    notify-interval: ${HELD_REQUEST_NOTIFY_INTERVAL:1h}
   events:
     channel: ${INTERPRETATION_EVENTS_CHANNEL:omnime:interpretation:events}
     stream-ttl: ${INTERPRETATION_STREAM_TTL:30m}

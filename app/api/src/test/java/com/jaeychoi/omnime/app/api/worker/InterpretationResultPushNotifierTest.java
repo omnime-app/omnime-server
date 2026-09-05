@@ -215,6 +215,11 @@ class InterpretationResultPushNotifierTest {
         }
 
         @Override
+        public void release(UUID userId, NotificationKey notificationKey) {
+            claimed.remove(userId + "|" + notificationKey.value());
+        }
+
+        @Override
         public void forgetSentBefore(Instant threshold) {}
     }
 
@@ -257,6 +262,11 @@ class InterpretationResultPushNotifierTest {
 
         @Override
         public long countHeld(UUID userId) {
+            throw unexpected();
+        }
+
+        @Override
+        public List<UUID> findUserIdsWithHeldJobs(int limit) {
             throw unexpected();
         }
 

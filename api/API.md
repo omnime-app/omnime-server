@@ -7,6 +7,35 @@ OpenAPI 3.1.0 · 버전 v1
 
 인증이 필요한 엔드포인트는 `Authorization: Bearer <accessToken>` 를 요구한다.
 
+## GET /admin/v1/auth/session
+현재 세션
+인증: 불필요 (공개)
+
+응답 200:
+```json
+{
+  "email": "string",
+  "expiresAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER"
+}
+```
+응답 401:
+```json
+{
+  "email": "string",
+  "expiresAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER"
+}
+```
+응답 403:
+```json
+{
+  "email": "string",
+  "expiresAt": "string(date-time)",
+  "role": "VIEWER | OPERATOR | OWNER"
+}
+```
+
 ## POST /admin/v1/auth/sign-in
 관리자 로그인
 인증: 불필요 (공개)
@@ -41,6 +70,265 @@ OpenAPI 3.1.0 · 버전 v1
 인증: 불필요 (공개)
 
 응답 204: (본문 없음)
+
+## GET /admin/v1/events/funnel
+입력 퍼널
+인증: 필요 (Bearer)
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+
+응답 200:
+```json
+{
+  "breakdowns": [
+    {
+      "key": "...",
+      "name": "...",
+      "values": "..."
+    }
+  ],
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400:
+```json
+{
+  "breakdowns": [
+    {
+      "key": "...",
+      "name": "...",
+      "values": "..."
+    }
+  ],
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/inquiries
+문의 목록
+인증: 필요 (Bearer)
+
+파라미터:
+- `status` (query, 선택): RECEIVED | ANSWERED
+- `cursor` (query, 선택): string
+- `size` (query, 선택): integer(int32)
+
+응답 200:
+```json
+{
+  "content": [
+    {
+      "answeredAt": "...",
+      "category": "...",
+      "createdAt": "...",
+      "id": "...",
+      "status": "...",
+      "title": "...",
+      "userNickname": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 403:
+```json
+{
+  "content": [
+    {
+      "answeredAt": "...",
+      "category": "...",
+      "createdAt": "...",
+      "id": "...",
+      "status": "...",
+      "title": "...",
+      "userNickname": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+
+## GET /admin/v1/inquiries/{id}
+문의 상세
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200:
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "answeredByEmail": "string",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string",
+  "user": {
+    "id": "string(uuid)",
+    "nickname": "string"
+  }
+}
+```
+응답 403:
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "answeredByEmail": "string",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string",
+  "user": {
+    "id": "string(uuid)",
+    "nickname": "string"
+  }
+}
+```
+응답 404:
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "answeredByEmail": "string",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string",
+  "user": {
+    "id": "string(uuid)",
+    "nickname": "string"
+  }
+}
+```
+
+## POST /admin/v1/inquiries/{id}/answer
+문의 답변
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "answer": "string"
+}
+```
+
+응답 200:
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "answeredByEmail": "string",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string",
+  "user": {
+    "id": "string(uuid)",
+    "nickname": "string"
+  }
+}
+```
+응답 403:
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "answeredByEmail": "string",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string",
+  "user": {
+    "id": "string(uuid)",
+    "nickname": "string"
+  }
+}
+```
+응답 404:
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "answeredByEmail": "string",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string",
+  "user": {
+    "id": "string(uuid)",
+    "nickname": "string"
+  }
+}
+```
+응답 409:
+```json
+{
+  "answer": "string",
+  "answeredAt": "string(date-time)",
+  "answeredByEmail": "string",
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string",
+  "content": "string",
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "status": "RECEIVED | ANSWERED",
+  "title": "string",
+  "user": {
+    "id": "string(uuid)",
+    "nickname": "string"
+  }
+}
+```
 
 ## GET /admin/v1/interpretation/quality
 해석 품질
@@ -278,6 +566,184 @@ OpenAPI 3.1.0 · 버전 v1
     "from": "string(date-time)",
     "to": "string(date-time)"
   }
+}
+```
+
+## GET /admin/v1/users
+회원 목록
+인증: 필요 (Bearer)
+
+파라미터:
+- `q` (query, 선택): string
+- `cursor` (query, 선택): string
+- `size` (query, 선택): integer(int32)
+
+응답 200:
+```json
+{
+  "content": [
+    {
+      "createdAt": "...",
+      "id": "...",
+      "integrationCount": "...",
+      "lastActiveAt": "...",
+      "maskedEmail": "...",
+      "nickname": "...",
+      "providers": "...",
+      "scheduleCount": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 403:
+```json
+{
+  "content": [
+    {
+      "createdAt": "...",
+      "id": "...",
+      "integrationCount": "...",
+      "lastActiveAt": "...",
+      "maskedEmail": "...",
+      "nickname": "...",
+      "providers": "...",
+      "scheduleCount": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+
+## GET /admin/v1/users/{id}
+회원 상세
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200:
+```json
+{
+  "automationMode": "string",
+  "calendarSyncProviders": [
+    "string"
+  ],
+  "counts": {
+    "inquiries": "integer(int64)",
+    "jobsLast30d": "integer(int64)",
+    "pendingProposals": "integer(int64)",
+    "schedules": "integer(int64)"
+  },
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "identities": [
+    {
+      "connectedAt": "...",
+      "maskedEmail": "...",
+      "provider": "..."
+    }
+  ],
+  "integrations": [
+    {
+      "connectedAt": "...",
+      "needsReconsent": "...",
+      "providerKey": "...",
+      "roomCount": "..."
+    }
+  ],
+  "maskedEmail": "string",
+  "minimumConfidence": "number(double)",
+  "nickname": "string",
+  "providers": [
+    "string"
+  ],
+  "pushEnabled": "boolean",
+  "timezone": "string"
+}
+```
+응답 403:
+```json
+{
+  "automationMode": "string",
+  "calendarSyncProviders": [
+    "string"
+  ],
+  "counts": {
+    "inquiries": "integer(int64)",
+    "jobsLast30d": "integer(int64)",
+    "pendingProposals": "integer(int64)",
+    "schedules": "integer(int64)"
+  },
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "identities": [
+    {
+      "connectedAt": "...",
+      "maskedEmail": "...",
+      "provider": "..."
+    }
+  ],
+  "integrations": [
+    {
+      "connectedAt": "...",
+      "needsReconsent": "...",
+      "providerKey": "...",
+      "roomCount": "..."
+    }
+  ],
+  "maskedEmail": "string",
+  "minimumConfidence": "number(double)",
+  "nickname": "string",
+  "providers": [
+    "string"
+  ],
+  "pushEnabled": "boolean",
+  "timezone": "string"
+}
+```
+응답 404:
+```json
+{
+  "automationMode": "string",
+  "calendarSyncProviders": [
+    "string"
+  ],
+  "counts": {
+    "inquiries": "integer(int64)",
+    "jobsLast30d": "integer(int64)",
+    "pendingProposals": "integer(int64)",
+    "schedules": "integer(int64)"
+  },
+  "createdAt": "string(date-time)",
+  "id": "string(uuid)",
+  "identities": [
+    {
+      "connectedAt": "...",
+      "maskedEmail": "...",
+      "provider": "..."
+    }
+  ],
+  "integrations": [
+    {
+      "connectedAt": "...",
+      "needsReconsent": "...",
+      "providerKey": "...",
+      "roomCount": "..."
+    }
+  ],
+  "maskedEmail": "string",
+  "minimumConfidence": "number(double)",
+  "nickname": "string",
+  "providers": [
+    "string"
+  ],
+  "pushEnabled": "boolean",
+  "timezone": "string"
 }
 ```
 
@@ -753,6 +1219,68 @@ OpenAPI 3.1.0 · 버전 v1
 "string"
 ```
 
+## POST /v1/events
+행동 이벤트 배치 수집
+인증: 필요 (Bearer)
+
+요청 본문:
+```json
+{
+  "events": [
+    {
+      "anonymousId": "...",
+      "appVersion": "...",
+      "clientEventId": "...",
+      "locale": "...",
+      "name": "...",
+      "occurredAt": "...",
+      "osVersion": "...",
+      "props": "...",
+      "sessionId": "...",
+      "timezone": "..."
+    }
+  ]
+}
+```
+
+응답 202: (본문 없음)
+
+## GET /v1/holidays
+한 해의 공휴일 조회
+인증: 필요 (Bearer)
+
+파라미터:
+- `year` (query, 필수): integer(int32)
+
+응답 200:
+```json
+{
+  "coverage": "CONFIRMED | PARTIAL | UNKNOWN",
+  "holidays": [
+    {
+      "date": "...",
+      "name": "...",
+      "substitute": "..."
+    }
+  ],
+  "year": "integer(int32)"
+}
+```
+응답 400:
+```json
+{
+  "coverage": "CONFIRMED | PARTIAL | UNKNOWN",
+  "holidays": [
+    {
+      "date": "...",
+      "name": "...",
+      "substitute": "..."
+    }
+  ],
+  "year": "integer(int32)"
+}
+```
+
 ## POST /v1/inquiries
 문의 접수
 인증: 필요 (Bearer)
@@ -760,11 +1288,10 @@ OpenAPI 3.1.0 · 버전 v1
 요청 본문:
 ```json
 {
-  "objectKeys": [
-    "string"
-  ],
-  "source": "string",
-  "text": "string"
+  "category": "ACCOUNT | SCHEDULE | AI_RESULT | PAYMENT | BUG | ETC",
+  "contactEmail": "string(email)",
+  "content": "string",
+  "title": "string"
 }
 ```
 
@@ -772,7 +1299,7 @@ OpenAPI 3.1.0 · 버전 v1
 ```json
 {
   "id": "string(uuid)",
-  "status": "RECEIVED"
+  "status": "RECEIVED | ANSWERED"
 }
 ```
 
@@ -1161,7 +1688,7 @@ AI 요청 기록 조회
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
 }
 ```
 응답 404:
@@ -1170,7 +1697,7 @@ AI 요청 기록 조회
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
 }
 ```
 
@@ -1205,7 +1732,7 @@ AI 요청 기록 조회
       "title": "..."
     },
     "requestId": "string(uuid)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
       "..."
@@ -1247,7 +1774,7 @@ AI 요청 기록 조회
       "title": "..."
     },
     "requestId": "string(uuid)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
       "..."
@@ -1286,7 +1813,7 @@ AI 요청 기록 조회
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
 }
 ```
 응답 404:
@@ -1295,7 +1822,7 @@ AI 요청 기록 조회
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
 }
 ```
 응답 409:
@@ -1304,7 +1831,7 @@ AI 요청 기록 조회
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
 }
 ```
 
@@ -1432,6 +1959,7 @@ AI 요청 기록 조회
 ```
 
 응답 204: (본문 없음)
+응답 404: (본문 없음)
 
 ## DELETE /v1/me/device-tokens
 기기 푸시 토큰 해제
@@ -1486,8 +2014,13 @@ AI 요청 기록 조회
 응답 200:
 ```json
 {
+  "connectedSourceEnabled": "boolean",
+  "eventReminderEnabled": "boolean",
+  "heldRequestEnabled": "boolean",
   "marketingAgreedAt": "string(date-time)",
-  "pushEnabled": "boolean"
+  "marketingPushEnabled": "boolean",
+  "pushEnabled": "boolean",
+  "requestedAnalysisEnabled": "boolean"
 }
 ```
 
@@ -1498,16 +2031,45 @@ AI 요청 기록 조회
 요청 본문:
 ```json
 {
+  "connectedSourceEnabled": "boolean",
+  "eventReminderEnabled": "boolean",
+  "heldRequestEnabled": "boolean",
   "marketingEnabled": "boolean",
-  "pushEnabled": "boolean"
+  "marketingPushEnabled": "boolean",
+  "pushEnabled": "boolean",
+  "requestedAnalysisEnabled": "boolean"
 }
 ```
 
 응답 200:
 ```json
 {
+  "connectedSourceEnabled": "boolean",
+  "eventReminderEnabled": "boolean",
+  "heldRequestEnabled": "boolean",
   "marketingAgreedAt": "string(date-time)",
-  "pushEnabled": "boolean"
+  "marketingPushEnabled": "boolean",
+  "pushEnabled": "boolean",
+  "requestedAnalysisEnabled": "boolean"
+}
+```
+
+## GET /v1/me/usage
+내 사용량 조회
+인증: 필요 (Bearer)
+
+응답 200:
+```json
+{
+  "integrations": {
+    "limit": "integer(int32)",
+    "used": "integer(int32)"
+  },
+  "monthlyInterpretations": {
+    "limit": "integer(int32)",
+    "resetsAt": "string(date-time)",
+    "used": "integer(int64)"
+  }
 }
 ```
 
@@ -1629,7 +2191,7 @@ AI 요청 기록 조회
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
 }
 ```
 응답 400:
@@ -1638,7 +2200,78 @@ AI 요청 기록 조회
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+}
+```
+
+## GET /v1/schedule-interpretations/held
+보관함
+인증: 필요 (Bearer)
+
+파라미터:
+- `cursor` (query, 선택): string(uuid)
+- `size` (query, 선택): integer(int32)
+
+응답 200:
+```json
+{
+  "content": [
+    {
+      "heldAt": "...",
+      "imageCount": "...",
+      "jobId": "...",
+      "source": "...",
+      "text": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "resetsAt": "string(date-time)",
+  "totalElements": "integer(int64)"
+}
+```
+
+## DELETE /v1/schedule-interpretations/held/{id}
+보관함 요청 버리기
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 204: (본문 없음)
+
+## POST /v1/schedule-interpretations/held/{id}/resume
+보관함 요청 다시 보내기
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 202:
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+}
+```
+응답 402:
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+}
+```
+응답 404:
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
 }
 ```
 
@@ -1673,7 +2306,7 @@ AI 요청 기록 조회
       "title": "..."
     },
     "requestId": "string(uuid)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
       "..."
@@ -1855,6 +2488,7 @@ AI 요청 기록 조회
       "location": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
+      "reminderMinutesBeforeList": "...",
       "startAt": "...",
       "status": "...",
       "title": "..."
@@ -1947,6 +2581,9 @@ AI 요청 기록 조회
     "location": "string",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
+    "reminderMinutesBeforeList": [
+      "integer(int32)"
+    ],
     "startAt": "string(date-time)",
     "status": "string",
     "title": "string"
@@ -1965,6 +2602,9 @@ AI 요청 기록 조회
     "location": "string",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
+    "reminderMinutesBeforeList": [
+      "integer(int32)"
+    ],
     "startAt": "string(date-time)",
     "status": "string",
     "title": "string"
@@ -1996,6 +2636,7 @@ AI 요청 기록 조회
       "location": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
+      "reminderMinutesBeforeList": "...",
       "startAt": "...",
       "status": "...",
       "title": "..."
@@ -2019,6 +2660,7 @@ AI 요청 기록 조회
       "location": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
+      "reminderMinutesBeforeList": "...",
       "startAt": "...",
       "status": "...",
       "title": "..."
@@ -2123,6 +2765,7 @@ AI 요청 기록 조회
   "allDay": "boolean",
   "categoryId": "string(uuid)",
   "clearCategory": "boolean",
+  "clearRecurrenceEndAt": "boolean",
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",

@@ -58,6 +58,10 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
      * 그 둘의 사정은 각각 아래 시험이 따로 본다.
      */
     private static final List<String> RETAINED_TABLES = List.of(
+            // 행동 기록이지 살아 있는 장치가 아니다. 내용을 담지 않고(무엇을 눌렀는지와 개수뿐)
+            // 지금 무언가를 일으킬 수 있는 값도 아니라, 탈퇴를 삭제가 아니라 표시로 바꾼 결정이
+            // 그대로 적용되는 쪽이다.
+            "analytics_events",
             "assets",
             "inquiries",
             "integration_connections",
@@ -230,7 +234,8 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
     private int count(String table, UUID userId) {
         String where =
                 switch (table) {
-                    case "automation_source_overrides",
+                    case "analytics_events",
+                            "automation_source_overrides",
                             "assets",
                             "automation_settings",
                             "calendar_sync_identities",
@@ -314,6 +319,11 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                 "requested_analysis:x");
         jdbc.update(
                 "INSERT INTO inquiries (id, user_id, category, title, content) VALUES (?, ?, 'ETC', '제목', '본문')",
+                UUID.randomUUID(),
+                userId);
+        jdbc.update(
+                "INSERT INTO analytics_events (id, client_event_id, user_id, name, occurred_at) VALUES (?, ?, ?, 'add_button_expanded', NOW())",
+                UUID.randomUUID(),
                 UUID.randomUUID(),
                 userId);
         jdbc.update(

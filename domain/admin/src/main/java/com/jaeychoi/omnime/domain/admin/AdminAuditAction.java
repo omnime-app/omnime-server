@@ -10,6 +10,11 @@ public enum AdminAuditAction {
     VIEW_USER,
     /** 해석 잡의 입력 원문을 열었다. 가림을 걷어낸 순간이라 따로 남긴다. */
     VIEW_JOB_INPUT,
+    /**
+     * 문의 한 건을 열었다. 목록에는 본문이 실리지 않으므로, 사용자가 쓴 글을 실제로 읽은 순간은
+     * 여기뿐이다 — 목록이 내용을 감추는 것과 이 기록은 한 쌍이다.
+     */
+    VIEW_INQUIRY,
     ANSWER_INQUIRY,
     PUBLISH_NOTICE,
     PUBLISH_POLICY,

@@ -21,12 +21,20 @@ import com.jaeychoi.omnime.domain.admin.SignInAdmin;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
 import com.jaeychoi.omnime.domain.admin.directory.ListAdminUsers;
+import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
+import com.jaeychoi.omnime.domain.admin.inquiry.AnswerInquiry;
+import com.jaeychoi.omnime.domain.admin.inquiry.GetAdminInquiry;
+import com.jaeychoi.omnime.domain.admin.inquiry.ListAdminInquiries;
+import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
+import com.jaeychoi.omnime.domain.admin.metrics.GetFunnel;
 import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.GetOverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.GetScreeningMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
+import com.jaeychoi.omnime.domain.analytics.AnalyticsEventRepository;
+import com.jaeychoi.omnime.domain.analytics.RecordAnalyticsEvents;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
@@ -415,6 +423,11 @@ public class DomainConfig {
      * {@code domain:user}와 {@code domain:integration}을 엮는 유일한 지점. 자동화 설정의 출처 키는 열려
      * 있어 실재 여부를 도메인이 판단하지 못한다 — 연동 카탈로그를 아는 곳에서 확인한다.
      */
+    @Bean
+    RecordAnalyticsEvents recordAnalyticsEvents(AnalyticsEventRepository analyticsEvents, Clock clock) {
+        return new RecordAnalyticsEvents(analyticsEvents, clock);
+    }
+
     @Bean
     KnownInputSourceKeys knownInputSourceKeys(IntegrationProviderRepository providers) {
         return new KnownInputSourceKeys(providers);
@@ -1025,6 +1038,23 @@ public class DomainConfig {
     }
 
     @Bean
+    ListAdminInquiries listAdminInquiries(AdminInquiryRepository adminInquiries) {
+        return new ListAdminInquiries(adminInquiries);
+    }
+
+    /** 상세 조회는 감사 로그를 남긴다. 목록에 본문이 실리지 않는 것과 한 쌍이다. */
+    @Bean
+    GetAdminInquiry getAdminInquiry(AdminInquiryRepository adminInquiries, RecordAdminAction recordAdminAction) {
+        return new GetAdminInquiry(adminInquiries, recordAdminAction);
+    }
+
+    /** 콘솔이 문의를 고치는 유일한 경로라 기록기를 함께 받는다. 시각의 출처도 여기서 정해진다. */
+    @Bean
+    AnswerInquiry answerInquiry(AdminInquiryRepository adminInquiries, RecordAdminAction recordAdminAction) {
+        return new AnswerInquiry(adminInquiries, recordAdminAction, Clock.systemUTC());
+    }
+
+    @Bean
     BootstrapAdmin bootstrapAdmin(AdminRepository admins, AdminPasswordHasher adminPasswords) {
         return new BootstrapAdmin(admins, adminPasswords, Clock.systemUTC());
     }
@@ -1034,6 +1064,11 @@ public class DomainConfig {
      * {@code domain:admin}의 포트로 선언하고 {@code infrastructure:persistence}가 SQL로 구현한다 —
      * 집계를 도메인 모델 위에서 조립하면 행을 전부 끌어와 애플리케이션에서 세게 된다.
      */
+    @Bean
+    GetFunnel getFunnel(FunnelRepository funnel) {
+        return new GetFunnel(funnel);
+    }
+
     @Bean
     GetOverviewMetrics getOverviewMetrics(OverviewMetricsRepository overviewMetrics) {
         return new GetOverviewMetrics(overviewMetrics, Clock.systemUTC());
