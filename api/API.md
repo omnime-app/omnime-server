@@ -71,6 +71,61 @@ OpenAPI 3.1.0 · 버전 v1
 
 응답 204: (본문 없음)
 
+## GET /admin/v1/events/funnel
+입력 퍼널
+인증: 필요 (Bearer)
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+
+응답 200:
+```json
+{
+  "breakdowns": [
+    {
+      "key": "...",
+      "name": "...",
+      "values": "..."
+    }
+  ],
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400:
+```json
+{
+  "breakdowns": [
+    {
+      "key": "...",
+      "name": "...",
+      "values": "..."
+    }
+  ],
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
 ## GET /admin/v1/inquiries
 문의 목록
 인증: 필요 (Bearer)

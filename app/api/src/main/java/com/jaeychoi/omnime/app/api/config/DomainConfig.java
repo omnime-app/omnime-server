@@ -25,6 +25,8 @@ import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AnswerInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.GetAdminInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.ListAdminInquiries;
+import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
+import com.jaeychoi.omnime.domain.admin.metrics.GetFunnel;
 import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.GetOverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.GetScreeningMetrics;
@@ -1062,6 +1064,11 @@ public class DomainConfig {
      * {@code domain:admin}의 포트로 선언하고 {@code infrastructure:persistence}가 SQL로 구현한다 —
      * 집계를 도메인 모델 위에서 조립하면 행을 전부 끌어와 애플리케이션에서 세게 된다.
      */
+    @Bean
+    GetFunnel getFunnel(FunnelRepository funnel) {
+        return new GetFunnel(funnel);
+    }
+
     @Bean
     GetOverviewMetrics getOverviewMetrics(OverviewMetricsRepository overviewMetrics) {
         return new GetOverviewMetrics(overviewMetrics, Clock.systemUTC());
