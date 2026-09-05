@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.AdminMetricsApiSpec;
+import com.jaeychoi.omnime.domain.admin.metrics.Funnel;
+import com.jaeychoi.omnime.domain.admin.metrics.GetFunnel;
 import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.GetOverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.GetScreeningMetrics;
@@ -36,6 +38,7 @@ import lombok.RequiredArgsConstructor;
 public class AdminMetricsController implements AdminMetricsApiSpec {
 
     private final GetOverviewMetrics getOverviewMetrics;
+    private final GetFunnel getFunnel;
     private final GetInterpretationQuality getInterpretationQuality;
     private final GetScreeningMetrics getScreeningMetrics;
     private final Clock clock;
@@ -54,6 +57,14 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
         return getInterpretationQuality.of(window(from, to));
+    }
+
+    @Override
+    @GetMapping("/events/funnel")
+    public Funnel funnel(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
+        return getFunnel.of(window(from, to));
     }
 
     @Override

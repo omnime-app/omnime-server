@@ -8,6 +8,7 @@ import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
 import com.jaeychoi.omnime.domain.admin.AdminRepository;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
+import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
@@ -40,6 +41,11 @@ class AdminPersistenceConfiguration {
     @Bean
     AdminInquiryRepository adminInquiryRepository(JdbcTemplate jdbc) {
         return new JdbcAdminInquiryRepository(jdbc);
+    }
+
+    @Bean
+    FunnelRepository funnelRepository(JdbcTemplate jdbc) {
+        return new JdbcFunnelRepository(jdbc);
     }
 
     @Bean

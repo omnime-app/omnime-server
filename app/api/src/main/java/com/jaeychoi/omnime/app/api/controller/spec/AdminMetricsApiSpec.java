@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.controller.spec;
 
 import java.time.Instant;
 
+import com.jaeychoi.omnime.domain.admin.metrics.Funnel;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetrics;
@@ -24,6 +25,20 @@ public interface AdminMetricsApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "from이 to보다 뒤이거나 기간이 92일을 넘음")
     OverviewMetrics overview(Instant from, Instant to);
+
+    @Operation(
+            summary = "입력 퍼널",
+            description =
+                    """
+                    추가 버튼을 누른 사람이 일정을 넣기까지 어디서 떨어지는지. 단계마다 사람 수와 이벤트 수를
+                    함께 돌려준다 — 같은 사람이 스무 번 누른 것과 스무 명이 한 번씩 누른 것은 다른 이야기다.
+                    steps의 배열 순서가 곧 화면 순서이고, 좁아지는 길만 단계로 둔다.
+                    breakdowns는 서버가 정한 축(갈래 선택·입력 출처·제안 종류)으로 쪼갠 것이다.
+                    from/to를 주지 않으면 최근 24시간이다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "from이 to보다 뒤이거나 기간이 92일을 넘음")
+    Funnel funnel(Instant from, Instant to);
 
     @Operation(
             summary = "해석 품질",
