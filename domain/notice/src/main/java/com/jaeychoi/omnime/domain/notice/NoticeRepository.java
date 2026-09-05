@@ -4,6 +4,9 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.support.common.PageRequest;
+import com.jaeychoi.omnime.support.common.PageResult;
+
 public interface NoticeRepository {
 
     /** 발행된({@code publishedAt <= now}) 공지만, 고정(pinned) 우선·발행일 최신순으로 반환한다. */

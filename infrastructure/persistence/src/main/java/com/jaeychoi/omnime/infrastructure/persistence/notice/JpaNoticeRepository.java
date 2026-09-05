@@ -12,8 +12,8 @@ import org.springframework.data.domain.Pageable;
 import com.jaeychoi.omnime.domain.notice.Notice;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.notice.NoticeSummary;
-import com.jaeychoi.omnime.domain.notice.PageRequest;
-import com.jaeychoi.omnime.domain.notice.PageResult;
+import com.jaeychoi.omnime.support.common.PageRequest;
+import com.jaeychoi.omnime.support.common.PageResult;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

@@ -1,9 +1,10 @@
-package com.jaeychoi.omnime.domain.notice;
-
-import com.jaeychoi.omnime.support.common.DomainException;
+package com.jaeychoi.omnime.support.common;
 
 /**
  * Spring Data의 {@code Pageable}을 대신하는 도메인 전용 페이지 요청.
+ *
+ * <p><b>{@code support:common}에 있다.</b> 공지와 관리 콘솔이 같은 모양의 페이지를 쓰는데 도메인
+ * 모듈끼리는 서로를 알지 못한다 — 한쪽에 두면 다른 쪽이 같은 것을 한 벌 더 만들게 된다.
  *
  * <p>상한을 HTTP 경계가 아니라 여기서 막는다. 컨트롤러에 Jakarta 파라미터 제약을 붙이려면
  * {@code @Validated}가 필요한데, 그러면 ApiSpec 인터페이스를 구현하는 메서드가 파라미터 제약을

@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.notice;
+package com.jaeychoi.omnime.support.common;
 
 import java.util.List;
 

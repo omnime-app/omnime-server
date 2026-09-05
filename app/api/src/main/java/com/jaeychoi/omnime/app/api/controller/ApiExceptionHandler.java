@@ -60,7 +60,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTarget
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
-import com.jaeychoi.omnime.domain.notice.PageRequest;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceEndAtException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidReminderOffsetException;
@@ -85,6 +84,7 @@ import com.jaeychoi.omnime.domain.user.auth.exception.SocialIdentityAlreadyRegis
 import com.jaeychoi.omnime.domain.user.automation.InvalidInputSourceKeyException;
 import com.jaeychoi.omnime.domain.user.automation.InvalidMinimumConfidenceException;
 import com.jaeychoi.omnime.domain.user.consent.RequiredConsentsNotAgreedException;
+import com.jaeychoi.omnime.support.common.PageRequest;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 import lombok.extern.slf4j.Slf4j;
