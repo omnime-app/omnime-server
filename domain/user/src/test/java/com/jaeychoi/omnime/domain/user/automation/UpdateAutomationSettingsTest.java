@@ -32,9 +32,11 @@ class UpdateAutomationSettingsTest {
         assertThat(updated.defaultMode()).isEqualTo(AutomationMode.AUTOMATIC);
         assertThat(updated.minimumConfidence()).as("주지 않은 필드는 기본값을 그대로 따른다").isEqualTo(0.85);
         assertThat(updated.sourceOverrides())
-                .as("주지 않은 필드는 기본값을 그대로 따른다")
-                .containsEntry(InputSourceKey.direct(DirectInputKind.IMAGE), AutomationMode.MANUAL)
-                .containsEntry(InputSourceKey.direct(DirectInputKind.TEXT), AutomationMode.MANUAL);
+                .as("기본값은 재정의를 두지 않으므로, 고른 모드가 모든 출처에 그대로 적용된다")
+                .isEmpty();
+        assertThat(updated.modeFor(InputSourceKey.direct(DirectInputKind.IMAGE)))
+                .as("완전자동을 골랐으면 직접 넣은 것도 완전자동이다")
+                .isEqualTo(AutomationMode.AUTOMATIC);
     }
 
     @Test
