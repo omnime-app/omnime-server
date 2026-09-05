@@ -594,9 +594,18 @@ public class DomainConfig {
             MessageSubscriptionRepository subscriptions,
             IntegrationOAuthGateway oauth,
             CalendarSyncIdentityRepository calendarSyncIdentities,
-            CalendarSyncLinkRepository calendarSyncLinks) {
+            CalendarSyncLinkRepository calendarSyncLinks,
+            List<MessageSubscriptionGateway> subscriptionGateways) {
         return new IntegrationWithdrawalTeardown(
-                connections, rooms, subscriptions, oauth, calendarSyncIdentities, calendarSyncLinks);
+                connections,
+                rooms,
+                subscriptions,
+                oauth,
+                calendarSyncIdentities,
+                calendarSyncLinks,
+                subscriptionGateways.stream()
+                        .collect(java.util.stream.Collectors.toMap(
+                                MessageSubscriptionGateway::providerKey, gateway -> gateway)));
     }
 
     @Bean
