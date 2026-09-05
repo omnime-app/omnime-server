@@ -69,6 +69,17 @@ public interface InterpretationJobRepository {
      */
     long countHeld(UUID userId);
 
+    /**
+     * 붙잡아 둔 요청이 하나라도 있는 사용자들.
+     *
+     * <p>사용자 단위로 접어서 돌려준다 — 알림은 사람에게 한 통이지 붙잡힌 요청마다 한 통이 아니다.
+     * 한도가 풀린 사람에게 보관함에 든 수만큼 알림이 울리면 그것은 안내가 아니라 소음이다.
+     *
+     * <p>{@code limit}으로 끊는 이유는 이 질의를 주기적으로 도는 워커가 부르기 때문이다. 한 회차가
+     * 전부를 훑지 못해도 다음 회차가 이어 집는다.
+     */
+    List<UUID> findUserIdsWithHeldJobs(int limit);
+
     /** 붙잡아 둔 요청만 지운다. 호출자가 상태를 먼저 확인한다. */
     void deleteById(UUID id);
 

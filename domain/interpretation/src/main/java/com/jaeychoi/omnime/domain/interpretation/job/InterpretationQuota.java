@@ -53,6 +53,15 @@ public class InterpretationQuota {
      * 넘는 양이 클라이언트가 정하는 값이면 그것은 상한이 아니다. 그래서 실제로 깎는 자리는
      * {@link #saveIfRemaining}으로 옮겼고, 거기서는 초과가 <b>0</b>이다.
      */
+    /**
+     * 이 사용자의 지금 한도 구간. <b>구간을 아는 유일한 자리가 여기라서</b> 여기서 내준다 — 부르는
+     * 쪽이 {@link QuotaPeriods}를 따로 주입받으면 같은 사용자에게 두 구현이 답할 수 있고, 그때
+     * "초기화됐다고 했는데 여전히 막힘"이 난다.
+     */
+    public QuotaPeriod periodOf(UUID userId) {
+        return periods.of(userId);
+    }
+
     public boolean hasRemaining(UUID userId) {
         return used(userId) < monthlyLimit;
     }

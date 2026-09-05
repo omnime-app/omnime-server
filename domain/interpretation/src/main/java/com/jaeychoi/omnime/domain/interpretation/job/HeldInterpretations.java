@@ -52,6 +52,23 @@ public class HeldInterpretations {
     }
 
     /**
+     * 붙잡아 둔 요청이 있고 <b>지금 풀 자리도 있는</b> 사용자들.
+     *
+     * <p>남은 한도를 함께 보는 것이 이 조회의 전부다. 보관함에 무언가 있다는 것만으로 알리면 한도를
+     * 다 쓴 그 순간에 "이제 보낼 수 있어요"가 울린다 — 사용자가 방금 막힌 자리에서.
+     *
+     * <p><b>풀어 주지는 않는다.</b> 달이 바뀌어도 저절로 돌지 않는다는 이 클래스의 규칙은 그대로다.
+     * 무엇을 되살릴지는 여전히 사용자가 고르고, 여기서 하는 일은 고를 수 있게 됐다고 알리는 것뿐이다.
+     */
+    public List<ResumableHeldRequests> resumable(int limit) {
+        return jobs.findUserIdsWithHeldJobs(limit).stream()
+                .filter(quota::hasRemaining)
+                .map(userId ->
+                        new ResumableHeldRequests(userId, quota.periodOf(userId).startsAt(), jobs.countHeld(userId)))
+                .toList();
+    }
+
+    /**
      * 붙잡아 둔 요청 하나를 다시 흘려보낸다. <b>한도가 있어야 한다</b> — 없는 동안 풀어 봐야 곧바로
      * 다시 붙잡히고, 그 왕복은 사용자에게 아무것도 알려 주지 않는다.
      *
