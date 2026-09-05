@@ -1321,7 +1321,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/Request"
+                "$ref" : "#/components/schemas/InquirySubmitRequest"
               }
             }
           },
@@ -2446,7 +2446,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/Request"
+                "$ref" : "#/components/schemas/InterpretationRequest"
               }
             }
           },
@@ -3857,6 +3857,31 @@
           }
         }
       },
+      "InquirySubmitRequest" : {
+        "type" : "object",
+        "properties" : {
+          "category" : {
+            "type" : "string",
+            "enum" : [ "ACCOUNT", "SCHEDULE", "AI_RESULT", "PAYMENT", "BUG", "ETC" ]
+          },
+          "contactEmail" : {
+            "type" : "string",
+            "format" : "email",
+            "maxLength" : 320,
+            "minLength" : 0
+          },
+          "content" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "title" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "category", "content", "title" ]
+      },
       "InquiryUserResponse" : {
         "type" : "object",
         "properties" : {
@@ -4091,6 +4116,23 @@
           },
           "window" : {
             "$ref" : "#/components/schemas/MetricWindow"
+          }
+        }
+      },
+      "InterpretationRequest" : {
+        "type" : "object",
+        "properties" : {
+          "objectKeys" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
           }
         }
       },
@@ -4519,23 +4561,6 @@
           }
         },
         "required" : [ "platform", "provider", "token" ]
-      },
-      "Request" : {
-        "type" : "object",
-        "properties" : {
-          "objectKeys" : {
-            "type" : "array",
-            "items" : {
-              "type" : "string"
-            }
-          },
-          "source" : {
-            "type" : "string"
-          },
-          "text" : {
-            "type" : "string"
-          }
-        }
       },
       "RetryInterpretationRequest" : {
         "type" : "object",

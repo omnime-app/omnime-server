@@ -35,7 +35,7 @@ public class InquiryController implements InquiryApiSpec {
     @Override
     @PostMapping
     public ResponseEntity<InquiryResponse> submit(
-            @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody Request request) {
+            @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody InquirySubmitRequest request) {
         Inquiry inquiry = submitInquiry.submit(
                 AuthenticatedUserId.of(accessToken),
                 request.category(),
@@ -45,7 +45,13 @@ public class InquiryController implements InquiryApiSpec {
         return ResponseEntity.status(HttpStatus.CREATED).body(new InquiryResponse(inquiry.id(), inquiry.status()));
     }
 
-    public record Request(
+    /**
+     * <b>이름을 {@code Request}로 두지 않는다.</b> springdoc은 중첩 record를 <b>단순 이름</b>으로
+     * 스키마에 올려서, 같은 이름이 둘이면 하나가 다른 하나를 덮는다. 실제로 이 저장소의 생성된
+     * 스펙에서 {@code POST /v1/inquiries}가 오랫동안 해석 요청의 본문으로 적혀 있었다 — 스펙만 보고
+     * 부르면 400을 받는데, 생성물이라 사람이 손으로 고칠 수도 없다.
+     */
+    public record InquirySubmitRequest(
             @NotNull InquiryCategory category,
             @NotBlank @Size(max = 200) String title,
             @NotBlank String content,
