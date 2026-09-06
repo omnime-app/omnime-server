@@ -10,8 +10,10 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -22,6 +24,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.app.api.config.ProposalRequestLookup;
+import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.asset.AssetStatus;
@@ -121,7 +125,27 @@ class ScheduleProposalControllerTest {
             new GetSchedule(schedules),
             new InterpretationProvenanceLookup(proposals, assets),
             new ProposalTargetCandidateLookup(schedules),
-            proposal -> Optional.of(REQUEST_ID));
+            REQUESTS);
+
+    /**
+     * 이 시험이 보는 것은 수락·거절의 HTTP 경계라 요청 상태는 고정값이면 충분하다. 다시 보낼 수
+     * 있다고 두는 이유는 <b>그것이 지금까지의 동작</b>이기 때문이다 — 이 시험이 재시도 가능 여부를
+     * 다루기 시작하면 그때 갈라 쓴다.
+     */
+    private static final ProposalRequestLookup REQUESTS = new ProposalRequestLookup() {
+
+        @Override
+        public Optional<UUID> requestIdOf(ScheduleProposal proposal) {
+            return Optional.of(REQUEST_ID);
+        }
+
+        @Override
+        public Map<UUID, ProposalRequestState> requestStatesByProposal(UUID userId, List<ScheduleProposal> proposals) {
+            return proposals.stream()
+                    .collect(Collectors.toMap(
+                            ScheduleProposal::id, proposal -> new ProposalRequestState(REQUEST_ID, true)));
+        }
+    };
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
