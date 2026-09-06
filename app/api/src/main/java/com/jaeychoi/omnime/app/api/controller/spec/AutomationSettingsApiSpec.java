@@ -12,11 +12,23 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "AutomationSettings", description = "AI 자동 처리 모드 설정 조회·변경")
 public interface AutomationSettingsApiSpec {
 
-    @Operation(summary = "자동화 설정 조회", description = "입력 소스별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값으로 만들어 돌려준다.")
+    @Operation(
+            summary = "자동화 설정 조회",
+            description =
+                    """
+                    입력 소스별·연동별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값으로 만들어 돌려준다.
+                    connectionOverrides의 키는 연동 id다 — 앱은 연동 목록과 이 값을 맞대어 줄마다 지금 설정을 그린다.""")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     AutomationSettingsResponse get(Jwt accessToken);
 
-    @Operation(summary = "자동화 설정 변경", description = "준 필드만 바꾼다. sourceOverrides는 준 키만 갱신하고 값이 null이면 그 소스의 재정의를 제거한다.")
+    @Operation(
+            summary = "자동화 설정 변경",
+            description =
+                    """
+                    준 필드만 바꾼다. sourceOverrides와 connectionOverrides는 준 키만 갱신하고, 값이 null이면 그 재정의를 제거해 한 단계 위 설정을 따르게 한다.
+                    모드는 연동 → 소스 → 기본 순으로 좁은 것이 이긴다. 같은 제공자를 여러 계정 연동할 수 있어(Slack 워크스페이스, Discord 서버) 소스 키 하나로는 그 둘을 가를 수 없다.
+                    connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값이 null인 항목은 재정의 제거라 그 검사를 건너뛴다 — 이미 끊긴 연동의 설정도 지울 수 있어야 한다.""")
     @ApiResponse(responseCode = "200", description = "변경 성공")
+    @ApiResponse(responseCode = "404", description = "connectionOverrides가 이 사용자의 연동이 아닌 id를 가리킨다")
     AutomationSettingsResponse update(Jwt accessToken, AutomationSettingsPatchRequest request);
 }

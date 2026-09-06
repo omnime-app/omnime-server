@@ -35,14 +35,16 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
     private final GetAutomationSettings getAutomationSettings;
 
     @Override
-    public ProposalReview review(UUID userId, InterpretationSource source, ProposalType type, double confidence) {
+    public ProposalReview review(
+            UUID userId, InterpretationSource source, ProposalType type, double confidence, UUID connectionId) {
         AutomationSettings settings = getAutomationSettings.settingsFor(userId);
         ScheduleActionType actionType = actionTypeOf(type);
         if (!settings.meetsMinimumConfidence(actionType, confidence)) {
             return ProposalReview.requiring(ProposalReviewReason.BELOW_CONFIDENCE);
         }
+        // 연동 id까지 넘긴다. 같은 제공자라도 어느 워크스페이스에서 왔느냐로 모드가 갈릴 수 있다.
         boolean requiresConfirmation = AutomationPolicy.requiresConfirmation(
-                settings, actionType, confidence, InputSourceKey.of(source.value()));
+                settings, actionType, confidence, InputSourceKey.of(source.value()), connectionId);
         return requiresConfirmation
                 ? ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE)
                 : ProposalReview.automatic();

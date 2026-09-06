@@ -14,7 +14,8 @@ import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
-import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessageRoomLookup;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessageOrigin;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessageOriginLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
@@ -32,7 +33,7 @@ import lombok.RequiredArgsConstructor;
  * 사라진다. 어느 쪽이든 일정 확정을 막을 이유가 아니므로 출처만 비운 채 진행한다.
  */
 @RequiredArgsConstructor
-public class ProposalOriginLookup implements ProposalRequestLookup, InterpretationMessageRoomLookup {
+public class ProposalOriginLookup implements ProposalRequestLookup, InterpretationMessageOriginLookup {
 
     private final InterpretationJobRepository jobs;
     private final ScheduleProposalRepository proposals;
@@ -40,12 +41,16 @@ public class ProposalOriginLookup implements ProposalRequestLookup, Interpretati
     private final IntegrationRoomRepository rooms;
 
     /**
-     * 해석 <b>중에</b> 이 요청이 어느 방에서 왔는지. 수락 시점의 {@link #of}가 걷는 길의 앞부분만
-     * 걷는다 — 방 이름은 화면에 쓰는 값이라 여기서는 묻지 않는다. 판정은 이름이 아니라 id로 한다.
+     * 해석 <b>중에</b> 이 요청이 어느 연동의 어느 방에서 왔는지. 수락 시점의 {@link #of}가 걷는
+     * 길의 앞부분만 걷는다 — 방 이름은 화면에 쓰는 값이라 여기서는 묻지 않는다. 판정은 이름이 아니라
+     * id로 한다.
      */
     @Override
-    public Optional<String> roomOf(UUID sourceMessageId) {
-        return receivedMessages.findById(sourceMessageId).map(ReceivedMessage::externalRoomId);
+    public Optional<InterpretationMessageOrigin> originOf(UUID sourceMessageId) {
+        // 같은 행이 연동 id와 방 id를 함께 든다. 따로 물으면 같은 행을 두 번 읽는다.
+        return receivedMessages
+                .findById(sourceMessageId)
+                .map(message -> new InterpretationMessageOrigin(message.connectionId(), message.externalRoomId()));
     }
 
     ScheduleOrigin of(ScheduleProposal proposal) {

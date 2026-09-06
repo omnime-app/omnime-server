@@ -21,13 +21,15 @@ final class JpaAutomationSettingsRepository implements AutomationSettingsReposit
 
     private final AutomationSettingsJpaRepository automationSettings;
     private final AutomationSourceOverrideJpaRepository sourceOverrides;
+    private final AutomationConnectionOverrideJpaRepository connectionOverrides;
     private final TransactionTemplate transactionTemplate;
 
     @Override
     public Optional<AutomationSettings> findByUserId(UUID userId) {
         return automationSettings
                 .findById(userId)
-                .map(entity -> toDomain(entity, sourceOverrides.findByUserId(userId)));
+                .map(entity -> toDomain(
+                        entity, sourceOverrides.findByUserId(userId), connectionOverrides.findByUserId(userId)));
     }
 
     @Override
@@ -45,7 +47,18 @@ final class JpaAutomationSettingsRepository implements AutomationSettingsReposit
                             entry.getValue().name()))
                     .toList();
             sourceOverrides.saveAll(newOverrides);
-            return toDomain(saved, newOverrides);
+            // 연동별 재정의도 같은 트랜잭션에서 통째로 갈아 끼운다. 출처 재정의만 반영되고 이쪽이
+            // 실패한 상태를 만들지 않는다.
+            connectionOverrides.deleteByUserId(saved.userId());
+            List<AutomationConnectionOverrideEntity> newConnectionOverrides =
+                    settings.connectionOverrides().entrySet().stream()
+                            .map(entry -> new AutomationConnectionOverrideEntity(
+                                    saved.userId(),
+                                    entry.getKey(),
+                                    entry.getValue().name()))
+                            .toList();
+            connectionOverrides.saveAll(newConnectionOverrides);
+            return toDomain(saved, newOverrides, newConnectionOverrides);
         });
     }
 
@@ -54,6 +67,7 @@ final class JpaAutomationSettingsRepository implements AutomationSettingsReposit
     public void deleteByUserId(UUID userId) {
         transactionTemplate.executeWithoutResult(status -> {
             sourceOverrides.deleteByUserId(userId);
+            connectionOverrides.deleteByUserId(userId);
             automationSettings.deleteByUserId(userId);
         });
     }
@@ -63,7 +77,9 @@ final class JpaAutomationSettingsRepository implements AutomationSettingsReposit
      * {@link InputSourceKey}가 정규화하므로 같은 키로 읽힌다.
      */
     private AutomationSettings toDomain(
-            AutomationSettingsEntity entity, List<AutomationSourceOverrideEntity> overrideEntities) {
+            AutomationSettingsEntity entity,
+            List<AutomationSourceOverrideEntity> overrideEntities,
+            List<AutomationConnectionOverrideEntity> connectionOverrideEntities) {
         Map<InputSourceKey, AutomationMode> overridesByKey = overrideEntities.stream()
                 .collect(Collectors.toMap(
                         override -> InputSourceKey.of(override.sourceKind()),
@@ -72,10 +88,16 @@ final class JpaAutomationSettingsRepository implements AutomationSettingsReposit
                         // 그것을 막지 못한다. 병합 함수가 없으면 그 사용자는 설정 화면도 자동화 판정도
                         // 통째로 못 쓴다 — 어느 쪽을 남기든 죽는 것보다 낫다.
                         (kept, duplicate) -> kept));
+        Map<UUID, AutomationMode> overridesByConnection = connectionOverrideEntities.stream()
+                .collect(Collectors.toMap(
+                        AutomationConnectionOverrideEntity::connectionId,
+                        override -> AutomationMode.valueOf(override.mode()),
+                        (kept, duplicate) -> kept));
         return new AutomationSettings(
                 entity.userId(),
                 AutomationMode.valueOf(entity.defaultMode()),
                 overridesByKey,
+                overridesByConnection,
                 entity.minimumConfidence());
     }
 }

@@ -286,7 +286,8 @@ class RunInterpretationJobTest {
         ScheduleInterpretationService interpretation = new ScheduleInterpretationService(
                 aiGateway,
                 savedProposals,
-                (userId, source, type, confidence) -> ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE),
+                (userId, source, type, confidence, connectionId) ->
+                        ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE),
                 schedules,
                 NO_MUTATIONS,
                 NO_TARGETS,
