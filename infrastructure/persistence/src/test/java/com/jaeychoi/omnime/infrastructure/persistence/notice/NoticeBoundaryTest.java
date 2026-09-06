@@ -21,9 +21,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
 import com.jaeychoi.omnime.domain.notice.NoticeSummary;
-import com.jaeychoi.omnime.domain.notice.PageRequest;
-import com.jaeychoi.omnime.domain.notice.PageResult;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.support.common.PageRequest;
+import com.jaeychoi.omnime.support.common.PageResult;
 
 /**
  * 공지 조회의 <b>게시 시각 경계</b>와 <b>페이지 경계</b>를 실제 Postgres에 걸어 고정한다.

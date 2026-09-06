@@ -2,6 +2,9 @@ package com.jaeychoi.omnime.domain.notice;
 
 import java.time.Clock;
 
+import com.jaeychoi.omnime.support.common.PageRequest;
+import com.jaeychoi.omnime.support.common.PageResult;
+
 import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor

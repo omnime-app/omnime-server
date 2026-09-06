@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
+import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeRepository;
 
 /** {@code domain:admin}이 선언한 포트의 JPA 어댑터를 배선한다. */
 @Configuration
@@ -41,6 +42,16 @@ class AdminPersistenceConfiguration {
     @Bean
     AdminInquiryRepository adminInquiryRepository(JdbcTemplate jdbc) {
         return new JdbcAdminInquiryRepository(jdbc);
+    }
+
+    /**
+     * 콘솔의 공지는 사용자용 어댑터와 <b>같은 표를 다른 조건으로</b> 읽는다 — 발행 여부를 가리지
+     * 않는다. 부분 수정을 한 문장으로 끝내려고 JPA가 아니라 SQL인 이유는
+     * {@link JdbcAdminNoticeRepository}에 있다.
+     */
+    @Bean
+    AdminNoticeRepository adminNoticeRepository(JdbcTemplate jdbc) {
+        return new JdbcAdminNoticeRepository(jdbc);
     }
 
     @Bean

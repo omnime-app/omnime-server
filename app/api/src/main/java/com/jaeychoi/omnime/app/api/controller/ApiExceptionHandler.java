@@ -30,6 +30,8 @@ import com.jaeychoi.omnime.domain.admin.directory.AdminUserNotFoundException;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryNotFoundException;
 import com.jaeychoi.omnime.domain.admin.inquiry.InquiryAlreadyAnsweredException;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
+import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeNotFoundException;
+import com.jaeychoi.omnime.domain.admin.notice.NoticeEditIsEmptyException;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetSizeLimitExceededException;
 import com.jaeychoi.omnime.domain.asset.UnsupportedAssetMimeTypeException;
@@ -60,7 +62,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTarget
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
-import com.jaeychoi.omnime.domain.notice.PageRequest;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceEndAtException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidReminderOffsetException;
@@ -85,6 +86,7 @@ import com.jaeychoi.omnime.domain.user.auth.exception.SocialIdentityAlreadyRegis
 import com.jaeychoi.omnime.domain.user.automation.InvalidInputSourceKeyException;
 import com.jaeychoi.omnime.domain.user.automation.InvalidMinimumConfidenceException;
 import com.jaeychoi.omnime.domain.user.consent.RequiredConsentsNotAgreedException;
+import com.jaeychoi.omnime.support.common.PageRequest;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 import lombok.extern.slf4j.Slf4j;
@@ -236,6 +238,21 @@ public class ApiExceptionHandler {
     @ExceptionHandler(AdminInquiryNotFoundException.class)
     ResponseEntity<ErrorResponse> handleAdminInquiryNotFound(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /** 그런 공지가 없다. 사용자용 조회와 달리 예약된 것도 찾으므로, 여기서 없다면 정말로 없는 것이다. */
+    @ExceptionHandler(AdminNoticeNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleAdminNoticeNotFound(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /**
+     * 바꿀 칸을 하나도 주지 않은 수정이다. 지금 상태와 부딪힌 것이 아니라 요청 자체가 비어 있는
+     * 것이므로 409가 아니라 400이다 — 값을 채워 다시 부르면 그대로 통과한다.
+     */
+    @ExceptionHandler(NoticeEditIsEmptyException.class)
+    ResponseEntity<ErrorResponse> handleNoticeEditIsEmpty(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
     /**

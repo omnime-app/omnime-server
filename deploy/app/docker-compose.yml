@@ -26,12 +26,22 @@ services:
       # 경로만 준다 — 앱이 경로도 받는다.
       APNS_PRIVATE_KEY: /srv/secrets/apns.p8
       LOG_DIR: /var/log/omnime
+      # **모델을 컨테이너 밖에 둔다.** 기본값은 컨테이너 안의 홈($HOME/.omnime/models/...)이라
+      # 배포마다 쓰기 레이어와 함께 사라지고, 그러면 첫 변경·취소 요청이 135MB를 다시 받느라
+      # 15초 넘게 걸린다. 재시작은 캐시를 지키지만 배포는 지우지 못한다.
+      #
+      # **모델 이름이 경로에 들어 있는 것은 일부러다.** 받은 파일이 model.onnx / tokenizer.json이라
+      # 이름에 모델이 없다. 한 디렉터리를 돌려 쓰면 EMBEDDING_MODEL을 바꾼 뒤에도 옛 가중치가
+      # 그대로 읽힌다 — 모델을 바꾸면 이 줄도 함께 바꾼다.
+      EMBEDDING_MODEL_DIR: /srv/models/multilingual-e5-small
 
     volumes:
       - /srv/secrets:/srv/secrets:ro
       # **호스트 쪽은 데이터 디스크다.** 부트 디스크에 두면 사양을 바꾸느라 VM을 갈아끼울 때
       # 지난 로그가 함께 사라진다. 디렉터리와 소유자는 기동 스크립트가 만들어 둔다.
       - /srv/log:/var/log/omnime
+      # 임베딩 모델. 로그와 같은 데이터 디스크에 있고, 이유도 같다 — VM을 갈아끼워도 남아야 한다.
+      - /srv/models:/srv/models
 
     ports:
       - "8080:8080"

@@ -30,3 +30,6 @@ ai:
     model-dir: ${EMBEDDING_MODEL_DIR:${user.home}/.omnime/models/multilingual-e5-small}
     dimensions: ${EMBEDDING_DIMENSIONS:384}
     max-tokens: ${EMBEDDING_MAX_TOKENS:256}
+    # 기동 직후에 모델을 미리 올린다. 끄면 사용자의 첫 변경·취소 요청이 그 값(십수 초)을 낸다.
+    # model-dir가 배포 사이에 남는 자리를 가리키면 이 준비는 두 번째 기동부터 1초 아래로 떨어진다.
+    warm-up-on-start: ${EMBEDDING_WARM_UP_ON_START:true}

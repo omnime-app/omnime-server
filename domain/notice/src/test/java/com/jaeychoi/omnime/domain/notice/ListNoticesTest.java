@@ -9,6 +9,9 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.support.common.PageRequest;
+import com.jaeychoi.omnime.support.common.PageResult;
+
 class ListNoticesTest {
 
     private static final Instant NOW = Instant.parse("2026-08-29T00:00:00Z");
