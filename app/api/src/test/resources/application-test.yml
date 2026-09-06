@@ -28,6 +28,12 @@ logging:
   file:
     path: ${java.io.tmpdir}/omnime-test-logs
 
+# 임베딩 모델을 미리 올리지 않는다. 워커를 끄는 것과 같은 이유다 — 컨텍스트를 띄우는 것만으로
+# HuggingFace에서 135MB를 받게 두면, HTTP 경계만 보는 테스트가 네트워크와 디스크를 건드린다.
+ai:
+  embedding:
+    warm-up-on-start: false
+
 # 테스트 전용 키다. 운영 값은 환경변수로 받는다.
 integration:
   encryption-key: b21uaW1lLXRlc3QtaW50ZWdyYXRpb24ta2V5LTMyYiE=

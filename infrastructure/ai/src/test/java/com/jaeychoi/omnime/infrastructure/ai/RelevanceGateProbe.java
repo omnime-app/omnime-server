@@ -28,7 +28,8 @@ class RelevanceGateProbe {
             "intfloat/multilingual-e5-small",
             "onnx/model_qint8_avx512_vnni.onnx",
             384,
-            256));
+            256,
+            false));
 
     /** 사용자가 실제로 보냈다가 빈손으로 끝난 것 + 같은 결의 변경·취소 표현. */
     private static final List<String> MUTATIONS = List.of(

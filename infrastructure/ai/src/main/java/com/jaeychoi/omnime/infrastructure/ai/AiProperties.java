@@ -19,7 +19,8 @@ public record AiProperties(String primary, Provider openrouter, Provider openai,
             String sourceRepository,
             String onnxFile,
             Integer dimensions,
-            Integer maxTokens) {
+            Integer maxTokens,
+            Boolean warmUpOnStart) {
 
         private static final int DEFAULT_DIMENSIONS = 384;
 
@@ -35,6 +36,19 @@ public record AiProperties(String primary, Provider openrouter, Provider openai,
 
         public int maxTokensOrDefault() {
             return maxTokens == null || maxTokens <= 0 ? DEFAULT_MAX_TOKENS : maxTokens;
+        }
+
+        /**
+         * 기동 직후에 모델을 미리 올려 둘지. <b>기본은 올린다.</b>
+         *
+         * <p>지연 로딩만 두면 그 값을 <b>사용자의 첫 요청이 낸다</b> — 배포 직후 첫 변경·취소가
+         * 모델을 받고 세션을 만드느라 십수 초를 기다린다. 그 일을 아무도 기다리지 않는 시각으로
+         * 옮기는 것이 이 값이다.
+         *
+         * <p>끄는 자리는 테스트다. 컨텍스트를 띄우는 것만으로 135MB를 받게 두면 CI가 그 값을 낸다.
+         */
+        public boolean warmUpOnStartOrDefault() {
+            return warmUpOnStart == null || warmUpOnStart;
         }
     }
 

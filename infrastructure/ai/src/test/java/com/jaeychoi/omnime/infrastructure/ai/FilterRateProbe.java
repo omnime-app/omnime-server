@@ -26,7 +26,8 @@ class FilterRateProbe {
             "intfloat/multilingual-e5-small",
             "onnx/model_qint8_avx512_vnni.onnx",
             384,
-            256));
+            256,
+            false));
 
     /** 일정과 관련 있는 말. 통과해야 한다. */
     private static final List<String> SCHEDULE = List.of(
