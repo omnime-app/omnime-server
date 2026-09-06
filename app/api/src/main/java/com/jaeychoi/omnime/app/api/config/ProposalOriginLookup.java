@@ -1,7 +1,10 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
@@ -58,6 +61,40 @@ public class ProposalOriginLookup implements ProposalRequestLookup, Interpretati
     @Override
     public Optional<UUID> requestIdOf(ScheduleProposal proposal) {
         return findJob(proposal).map(InterpretationJob::id);
+    }
+
+    /**
+     * 목록 한 페이지분의 요청 상태.
+     *
+     * <p><b>"이미 다시 보냈나"는 한 번만 묻는다.</b> 제안마다 물으면 인박스 한 번이 N+1이 되고, 그
+     * 조회는 이미 그렇게 쓰라고 목록을 받는다({@code findAlreadyRetried}).
+     *
+     * <p><b>판정은 기록 화면과 같은 식이어야 한다</b> — 끝난 요청이고, 그 자체가 재시도가 아니며,
+     * 아직 다시 보내지 않았을 때만 참이다. 한쪽만 고치면 같은 "다시 보내기"가 화면에 따라 되고
+     * 안 되는 상태로 돌아간다.
+     */
+    @Override
+    public Map<UUID, ProposalRequestState> requestStatesByProposal(UUID userId, List<ScheduleProposal> proposals) {
+        Map<UUID, InterpretationJob> jobByProposal = new LinkedHashMap<>();
+        for (ScheduleProposal proposal : proposals) {
+            findJob(proposal).ifPresent(job -> jobByProposal.put(proposal.id(), job));
+        }
+        if (jobByProposal.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> alreadyRetried = jobs.findAlreadyRetried(
+                userId,
+                jobByProposal.values().stream().map(InterpretationJob::id).toList());
+
+        Map<UUID, ProposalRequestState> states = new LinkedHashMap<>();
+        jobByProposal.forEach((proposalId, job) -> states.put(
+                proposalId,
+                new ProposalRequestState(
+                        job.id(),
+                        job.status().terminal()
+                                && job.retriedFromJobId() == null
+                                && !alreadyRetried.contains(job.id()))));
+        return states;
     }
 
     /**

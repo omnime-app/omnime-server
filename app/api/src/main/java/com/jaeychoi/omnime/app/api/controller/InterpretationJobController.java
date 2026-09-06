@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.app.api.config.ProposalRequestLookup;
+import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
 import com.jaeychoi.omnime.app.api.controller.spec.InterpretationJobApiSpec;
 import com.jaeychoi.omnime.domain.asset.Asset;
@@ -49,6 +51,7 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
     private final InterpretationProvenanceLookup provenance;
     private final ProposalTargetCandidateLookup targetCandidates;
     private final ScheduleRepository schedules;
+    private final ProposalRequestLookup requests;
 
     /**
      * "내가 AI에게 무엇을 시켰나"의 기록. 사용자가 직접 넣은 요청은 결과와 무관하게 전부, 연동
@@ -82,12 +85,19 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
         Map<UUID, List<Schedule>> candidates = targetCandidates.candidatesByProposal(userId, found);
         Map<UUID, UUID> scheduleIds = schedules.findIdsByInterpretationIds(
                 userId, found.stream().map(ScheduleProposal::id).toList());
+        // 여기서는 요청 id를 이미 안다(경로가 그것이다). 배치 조회에서 가져오는 것은 **다시 보낼 수
+        // 있는지** 하나뿐이고, 그 판정을 인박스와 같은 자리에서 하는 것이 요점이다 — 갈라 두면 같은
+        // 요청이 화면에 따라 다시 보내지고 안 되는 상태로 돌아간다.
+        Map<UUID, ProposalRequestState> requestStates = requests.requestStatesByProposal(userId, found);
         return found.stream()
                 .map(proposal -> ScheduleProposalResponse.from(
                         proposal,
                         sourceAssets.getOrDefault(proposal.id(), List.of()),
                         candidates.getOrDefault(proposal.id(), List.of()),
-                        id,
+                        new ProposalRequestState(
+                                id,
+                                requestStates.containsKey(proposal.id())
+                                        && requestStates.get(proposal.id()).retryable()),
                         scheduleIds.get(proposal.id())))
                 .toList();
     }
