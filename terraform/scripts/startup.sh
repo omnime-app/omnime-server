@@ -189,7 +189,7 @@ fi
 #
 # TODO: 각 역할의 컨테이너를 띄우는 일은 배포 경로가 한다. 여기서는 그 경로가 쓸 디렉터리만 만든다.
 #       nginx  → 인증서를 $DATA_MOUNT/letsencrypt에 두고 갱신 타이머를 세운다
-#       app    → $DATA_MOUNT/log (컨테이너의 /var/log/omnime)
+#       app    → $DATA_MOUNT/log (컨테이너의 /var/log/omnime), $DATA_MOUNT/models (임베딩 모델)
 #       db     → $DATA_MOUNT/postgres
 #       redis  → $DATA_MOUNT/redis (AOF)
 # ---------------------------------------------------------------------------
@@ -200,6 +200,11 @@ app)
   # stderr에 한 줄 뱉을 뿐이다 — 로그가 필요해진 날에야 없다는 것을 안다.
   mkdir -p "$DATA_MOUNT/log"
   chown 1001:1001 "$DATA_MOUNT/log"
+  # **임베딩 모델도 데이터 디스크에 둔다.** 컨테이너 쓰기 레이어에 받으면 배포마다 recreate되며
+  # 사라져 135MB를 매번 다시 받는다. 소유자를 맞추는 이유는 로그와 같다 — 앱이 여기에 파일을
+  # 쓰기 때문이다.
+  mkdir -p "$DATA_MOUNT/models"
+  chown 1001:1001 "$DATA_MOUNT/models"
   ;;
 nginx)
   mkdir -p "$DATA_MOUNT/letsencrypt" "$DATA_MOUNT/nginx/acme"
