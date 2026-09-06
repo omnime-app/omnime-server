@@ -155,6 +155,17 @@ case "$ROLE" in
 app)
   write_secret_file omnime-app-secrets /srv/omnime.env
   write_secret_file omnime-apns-key "$SECRET_DIR/apns.p8"
+  # **이 파일만 컨테이너 안 프로세스가 직접 읽는다.** 나머지 시크릿은 Docker 데몬이 root로 읽어
+  # 넘기지만(env_file), 개인키는 앱이 경로를 받아 스스로 연다. 컨테이너는 uid 1001로 돌므로 root
+  # 소유 0600이면 못 읽는다.
+  #
+  # **못 읽는 것이 조용히 끝나지 않는다.** ApnsProviderToken은 읽을 수 없는 경로를 "키 내용"으로
+  # 보고 그 문자열을 base64로 디코드하려 든다 — 그러면 빈 생성에서 예외가 나고 서버가 아예 뜨지
+  # 못한다. /srv/log에 소유자를 맞춰 주는 것과 같은 이유이고, 그쪽보다 실패가 요란하다.
+  if [ -f "$SECRET_DIR/apns.p8" ]; then
+    chown 1001:1001 "$SECRET_DIR/apns.p8"
+    log "apns.p8 owner set to the container user"
+  fi
   ;;
 db)
   # compose가 env_file로 읽는다. POSTGRES_PASSWORD라는 이름이어야 하므로 값만 받아 감싼다.
