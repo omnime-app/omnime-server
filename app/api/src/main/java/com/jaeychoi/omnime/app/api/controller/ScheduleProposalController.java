@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup.Provenance;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestLookup;
+import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleProposalApiSpec;
@@ -59,12 +60,15 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         Map<UUID, List<Asset>> sourceAssets = provenance.assetsByProposal(userId, found);
         // 고를 후보도 목록 전체분을 한 번에 읽는다. 이유는 근거 자산과 같다.
         Map<UUID, List<Schedule>> candidates = targetCandidates.candidatesByProposal(userId, found);
+        // 요청 상태도 목록 전체분을 한 번에 읽는다. 제안마다 "이미 다시 보냈나"를 물으면 인박스 한 번이
+        // N+1이 된다 — 근거 자산·후보와 같은 이유다.
+        Map<UUID, ProposalRequestState> requestStates = requests.requestStatesByProposal(userId, found);
         return found.stream()
                 .map(proposal -> ScheduleProposalResponse.from(
                         proposal,
                         sourceAssets.getOrDefault(proposal.id(), List.of()),
                         candidates.getOrDefault(proposal.id(), List.of()),
-                        requests.requestIdOf(proposal).orElse(null)))
+                        requestStates.get(proposal.id())))
                 .toList();
     }
 

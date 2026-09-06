@@ -9,6 +9,7 @@ import java.util.UUID;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
@@ -53,6 +54,15 @@ public record ScheduleProposalResponse(
         UUID id,
         /** 이 제안을 낳은 요청. 인박스에서 다시 보낼 때 이 id로 건다. 못 찾으면 비어 있다. */
         UUID requestId,
+        /**
+         * 그 요청을 <b>지금 다시 보낼 수 있는지.</b> 판정은 기록 화면이 쓰는 것과 같다 — 끝난
+         * 요청이고, 그 자체가 재시도가 아니며, 아직 다시 보내지 않았을 때만 참이다.
+         *
+         * <p><b>이 값이 없으면 앱이 버튼을 지울 근거가 없다.</b> 재시도는 한 요청에 한 번뿐인데
+         * 제안 카드는 그것을 모른 채 버튼을 계속 그렸고, 누를 때마다 409가 돌아왔다. 사용자에게는
+         * 빠져나갈 길이 없는 카드가 남는다.
+         */
+        boolean retryable,
         UUID groupId,
         ProposalType type,
         List<UUID> targetScheduleIds,
@@ -76,8 +86,11 @@ public record ScheduleProposalResponse(
         ProposedScheduleResponse proposedSchedule) {
 
     static ScheduleProposalResponse from(
-            ScheduleProposal proposal, List<Asset> sourceAssets, List<Schedule> targetCandidates, UUID requestId) {
-        return from(proposal, sourceAssets, targetCandidates, requestId, null);
+            ScheduleProposal proposal,
+            List<Asset> sourceAssets,
+            List<Schedule> targetCandidates,
+            ProposalRequestState request) {
+        return from(proposal, sourceAssets, targetCandidates, request, null);
     }
 
     /**
@@ -89,11 +102,12 @@ public record ScheduleProposalResponse(
             ScheduleProposal proposal,
             List<Asset> sourceAssets,
             List<Schedule> targetCandidates,
-            UUID requestId,
+            ProposalRequestState request,
             UUID scheduleId) {
         return new ScheduleProposalResponse(
                 proposal.id(),
-                requestId,
+                request == null ? null : request.requestId(),
+                request != null && request.retryable(),
                 proposal.groupId(),
                 proposal.type(),
                 proposal.targetScheduleIds(),
