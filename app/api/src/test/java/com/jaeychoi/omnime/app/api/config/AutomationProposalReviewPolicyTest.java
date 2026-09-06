@@ -35,8 +35,8 @@ class AutomationProposalReviewPolicyTest {
 
     @Test
     void asksBecauseOfConfidenceWhenTheResultIsBelowTheMinimum() {
-        ProposalReview review =
-                policyFor(settings(AutomationMode.AUTOMATIC, 0.85)).review(USER_ID, SLACK, ProposalType.CREATE, 0.4);
+        ProposalReview review = policyFor(settings(AutomationMode.AUTOMATIC, 0.85))
+                .review(USER_ID, SLACK, ProposalType.CREATE, 0.4, null);
 
         assertThat(review.reason()).isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
         assertThat(review.requiresConfirmation()).isTrue();
@@ -46,23 +46,23 @@ class AutomationProposalReviewPolicyTest {
     @Test
     void prefersConfidenceOverModeWhenBothWouldAsk() {
         ProposalReview review =
-                policyFor(settings(AutomationMode.MANUAL, 0.85)).review(USER_ID, SLACK, ProposalType.CREATE, 0.4);
+                policyFor(settings(AutomationMode.MANUAL, 0.85)).review(USER_ID, SLACK, ProposalType.CREATE, 0.4, null);
 
         assertThat(review.reason()).isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
     }
 
     @Test
     void asksBecauseOfTheModeWhenConfidenceIsFineButTheModeConfirms() {
-        ProposalReview review =
-                policyFor(settings(AutomationMode.MANUAL, 0.85)).review(USER_ID, SLACK, ProposalType.CREATE, 0.95);
+        ProposalReview review = policyFor(settings(AutomationMode.MANUAL, 0.85))
+                .review(USER_ID, SLACK, ProposalType.CREATE, 0.95, null);
 
         assertThat(review.reason()).isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
     }
 
     @Test
     void leavesNoReasonWhenNothingAsks() {
-        ProposalReview review =
-                policyFor(settings(AutomationMode.AUTOMATIC, 0.85)).review(USER_ID, SLACK, ProposalType.CREATE, 0.95);
+        ProposalReview review = policyFor(settings(AutomationMode.AUTOMATIC, 0.85))
+                .review(USER_ID, SLACK, ProposalType.CREATE, 0.95, null);
 
         assertThat(review.reason()).isNull();
         assertThat(review.requiresConfirmation()).isFalse();
@@ -76,11 +76,14 @@ class AutomationProposalReviewPolicyTest {
     void carriesTheActionSoSemiAutomaticStillConfirmsMutations() {
         AutomationProposalReviewPolicy policy = policyFor(settings(AutomationMode.SEMI_AUTOMATIC, 0.85));
 
-        assertThat(policy.review(USER_ID, SLACK, ProposalType.CREATE, 0.95).reason())
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.CREATE, 0.95, null)
+                        .reason())
                 .isNull();
-        assertThat(policy.review(USER_ID, SLACK, ProposalType.UPDATE, 0.95).reason())
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.UPDATE, 0.95, null)
+                        .reason())
                 .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
-        assertThat(policy.review(USER_ID, SLACK, ProposalType.CANCEL, 0.95).reason())
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.CANCEL, 0.95, null)
+                        .reason())
                 .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
     }
 

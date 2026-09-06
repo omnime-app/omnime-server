@@ -960,13 +960,14 @@ class ScheduleInterpretationServiceTest {
     }
 
     private static ProposalReviewPolicy automaticPolicy() {
-        return (userId, source, type, resultConfidence) -> resultConfidence < MINIMUM_CONFIDENCE
+        return (userId, source, type, resultConfidence, connectionId) -> resultConfidence < MINIMUM_CONFIDENCE
                 ? ProposalReview.requiring(ProposalReviewReason.BELOW_CONFIDENCE)
                 : ProposalReview.automatic();
     }
 
     private static ProposalReviewPolicy alwaysConfirm() {
-        return (userId, source, type, confidence) -> ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
+        return (userId, source, type, confidence, connectionId) ->
+                ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
     }
 
     /** 모델에 실제로 나간 지시문을 붙잡아 둔다. */
@@ -980,7 +981,7 @@ class ScheduleInterpretationServiceTest {
 
     /** 판정에 넘어간 출처를 붙잡아 둔다. 확인 필요로 고정해 확정 흐름을 타지 않게 한다. */
     private ScheduleInterpretationService recordingSourceInto(List<InterpretationSource> seen) {
-        ProposalReviewPolicy policy = (userId, source, type, confidence) -> {
+        ProposalReviewPolicy policy = (userId, source, type, confidence, connectionId) -> {
             seen.add(source);
             return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
         };

@@ -15,6 +15,7 @@ public record AutomationSettings(
         UUID userId,
         AutomationMode defaultMode,
         Map<InputSourceKey, AutomationMode> sourceOverrides,
+        Map<UUID, AutomationMode> connectionOverrides,
         double minimumConfidence) {
 
     public AutomationSettings {
@@ -22,6 +23,16 @@ public record AutomationSettings(
             throw new InvalidMinimumConfidenceException(minimumConfidence);
         }
         sourceOverrides = sourceOverrides == null ? Map.of() : Map.copyOf(sourceOverrides);
+        connectionOverrides = connectionOverrides == null ? Map.of() : Map.copyOf(connectionOverrides);
+    }
+
+    /** 연동별 재정의 없이 만드는 설정. 그것을 모르는 기존 생성부가 그대로 컴파일된다. */
+    public AutomationSettings(
+            UUID userId,
+            AutomationMode defaultMode,
+            Map<InputSourceKey, AutomationMode> sourceOverrides,
+            double minimumConfidence) {
+        this(userId, defaultMode, sourceOverrides, Map.of(), minimumConfidence);
     }
 
     /**
@@ -64,6 +75,31 @@ public record AutomationSettings(
 
     /** 주어진 입력 출처에 실제로 적용되는 모드. 재정의가 없으면 {@code defaultMode}를 따른다. */
     public AutomationMode modeFor(InputSourceKey sourceKey) {
+        return modeFor(sourceKey, null);
+    }
+
+    /**
+     * 이 연동에서 온 입력에 실제로 적용되는 모드. <b>연동 → 출처 → 기본</b> 순으로 좁은 것이 이긴다.
+     *
+     * <p><b>같은 제공자를 여럿 연동하는 것이 실재한다.</b> Slack은 워크스페이스마다, Discord는
+     * 서버(길드)마다 연동 행이 따로 생긴다({@code integration_connections}의
+     * {@code (user_id, provider_key, external_account_id)} 유니크). 회사 워크스페이스는 자동으로 넣고
+     * 사이드 프로젝트는 확인을 받고 싶은데, 제공자 단위 키 하나로는 그 둘을 가를 수 없었다.
+     *
+     * <p><b>출처 재정의를 없애지 않는다.</b> "Slack에서 오는 것 전부"는 여전히 쓸모가 있고, 연동을
+     * 새로 붙일 때마다 사용자가 하나하나 다시 정하게 만들 이유가 없다 — 새 연동은 제 제공자의
+     * 재정의를 물려받고, 다르게 하고 싶을 때만 따로 건다.
+     *
+     * <p>{@code connectionId}가 {@code null}인 것은 연동에서 온 입력이 아니라는 뜻이다. 직접 입력과
+     * 공유하기가 그렇고, 연동이라도 어느 연동인지 못 풀 때가 있다.
+     */
+    public AutomationMode modeFor(InputSourceKey sourceKey, UUID connectionId) {
+        if (connectionId != null) {
+            AutomationMode connectionMode = connectionOverrides.get(connectionId);
+            if (connectionMode != null) {
+                return connectionMode;
+            }
+        }
         return sourceOverrides.getOrDefault(sourceKey, defaultMode);
     }
 
@@ -87,6 +123,18 @@ public record AutomationSettings(
             });
         }
 
-        return new AutomationSettings(userId, newDefaultMode, newSourceOverrides, newMinimumConfidence);
+        Map<UUID, AutomationMode> newConnectionOverrides = new HashMap<>(connectionOverrides);
+        if (update.connectionOverrides() != null) {
+            update.connectionOverrides().forEach((connectionId, mode) -> {
+                if (mode == null) {
+                    newConnectionOverrides.remove(connectionId);
+                } else {
+                    newConnectionOverrides.put(connectionId, mode);
+                }
+            });
+        }
+
+        return new AutomationSettings(
+                userId, newDefaultMode, newSourceOverrides, newConnectionOverrides, newMinimumConfidence);
     }
 }
