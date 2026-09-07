@@ -1,0 +1,63 @@
+# 해석 결과를 앱까지 나르는 두 길(폴링 / SSE)을 실측하는 프로파일.
+#
+# **앞선 E2E 프로파일들과 갈리는 점은 워커를 켠다는 것 하나다.** 재려는 것이 "접수부터 결과가
+# 손에 들어오기까지"라서 실제로 잡을 처리하는 것이 있어야 한다. 대신 AI 게이트웨이를 대역으로
+# 덮어(BenchAiConfig) 외부로 나가는 호출은 하나도 없다.
+spring:
+  main:
+    allow-bean-definition-overriding: true
+
+omnime:
+  worker:
+    enabled: true
+    # 큐가 비었을 때 BRPOP이 매달리는 시간. 짧게 두어야 접수 직후에 워커가 곧바로 집는다 —
+    # 기본값 5초로 재면 폴링·SSE 양쪽에 같은 지연이 얹혀 두 길의 차이가 그만큼 묻힌다.
+    poll-timeout: 1s
+
+security:
+  jwt:
+    secret: e2e-bench-jwt-secret-that-is-long-enough-for-hs256
+
+admin:
+  session:
+    secure: true
+  bootstrap:
+    email: e2e-bench-owner@omnime.test
+    password: e2e-bench-owner-password
+
+integration:
+  discord:
+    gateway:
+      enabled: false
+  oauth:
+    slack:
+      enabled: false
+    discord:
+      enabled: false
+    webex:
+      enabled: false
+
+push:
+  apns:
+    enabled: false
+    key-id: ""
+    team-id: ""
+    private-key: ""
+
+# 프로파일마다 채널을 갈라 둔다. 컨테이너 한 벌을 나눠 쓰는데 채널이 같으면 다른 컨텍스트의
+# 구독자가 이쪽 사건을 함께 받는다.
+interpretation:
+  events:
+    channel: omnime:e2ebench:interpretation:events
+
+# **밖으로 나갈 수 없는 상태를 함께 만들어 둔다.** BenchAiConfig가 게이트웨이를 대역으로 덮지만,
+# 그 덮기가 어긋나는 날 조용히 실제 제공자를 부르는 것보다 자격증명이 없어 터지는 편이 낫다.
+# 시험 자체도 물린 게이트웨이가 대역인지 시작할 때 확인한다.
+ai:
+  openrouter:
+    api-key: ""
+  openai:
+    enabled: false
+    api-key: ""
+  embedding:
+    warm-up-on-start: false
