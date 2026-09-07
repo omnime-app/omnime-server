@@ -69,6 +69,9 @@ class AutomationSettingsBoundaryTest {
     private AutomationSourceOverrideJpaRepository sourceOverrideJpaRepository;
 
     @Autowired
+    private AutomationConnectionOverrideJpaRepository connectionOverrideJpaRepository;
+
+    @Autowired
     private UserJpaRepository userJpaRepository;
 
     @Autowired
@@ -85,6 +88,7 @@ class AutomationSettingsBoundaryTest {
         settings = new JpaAutomationSettingsRepository(
                 automationSettingsJpaRepository,
                 sourceOverrideJpaRepository,
+                connectionOverrideJpaRepository,
                 new TransactionTemplate(transactionManager));
         userId = insertUser();
     }

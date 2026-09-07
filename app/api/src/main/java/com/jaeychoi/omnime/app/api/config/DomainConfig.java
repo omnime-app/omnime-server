@@ -118,7 +118,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublishe
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
-import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessageRoomLookup;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessageOriginLookup;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
@@ -333,7 +333,7 @@ public class DomainConfig {
             InterpretationJobRepository jobs,
             InterpretationJobQueue queue,
             InterpretationImageResolver images,
-            InterpretationMessageRoomLookup rooms,
+            InterpretationMessageOriginLookup messageOrigins,
             ScheduleInterpretationService scheduleInterpretationService,
             InterpretationEventPublisher events,
             SupersedeRetriedProposals supersedeRetriedProposals,
@@ -342,7 +342,7 @@ public class DomainConfig {
                 jobs,
                 queue,
                 images,
-                rooms,
+                messageOrigins,
                 scheduleInterpretationService,
                 events,
                 supersedeRetriedProposals,
@@ -506,6 +506,16 @@ public class DomainConfig {
     @Bean
     OwnedScheduleCategoryChecker ownedScheduleCategoryChecker(ScheduleCategoryRepository categories) {
         return new OwnedScheduleCategoryChecker(categories);
+    }
+
+    /**
+     * 자동화 재정의가 가리키는 연동이 이 사용자의 것인지 본다. {@code domain:user}는 연동 카탈로그를
+     * 알지 못하므로 그 확인은 두 도메인을 함께 아는 여기서 조립한다 —
+     * {@link KnownInputSourceKeys}가 출처 키에 대해 하는 일과 같다.
+     */
+    @Bean
+    OwnedConnectionChecker ownedConnectionChecker(IntegrationConnectionRepository connections) {
+        return new OwnedConnectionChecker(connections);
     }
 
     /** {@code domain:integration}이 링크가 가리키는 일정의 주인을 확인하는 자리. */

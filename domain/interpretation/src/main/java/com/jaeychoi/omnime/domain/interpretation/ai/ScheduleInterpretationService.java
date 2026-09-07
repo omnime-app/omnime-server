@@ -112,6 +112,23 @@ public class ScheduleInterpretationService {
      */
     public List<ScheduleProposal> interpret(
             UUID userId, String text, List<InterpretationImage> images, InterpretationSource source, String room) {
+        return interpret(userId, text, images, source, room, null);
+    }
+
+    /**
+     * 어느 <b>연동</b>에서 왔는지까지 아는 해석. 사용자가 워크스페이스마다 다른 반영 방식을 걸 수
+     * 있어서, 같은 제공자라도 어느 연동이냐에 따라 확인을 받을지가 갈린다.
+     *
+     * <p>방과 갈라 받는 이유는 <b>쓰는 자리가 다르기 때문이다</b> — 방은 대상 판정을 좁히고, 연동은
+     * 자동화 설정을 고른다. 같은 메시지 행에서 함께 나오지만 여기서 하는 일이 서로 다르다.
+     */
+    public List<ScheduleProposal> interpret(
+            UUID userId,
+            String text,
+            List<InterpretationImage> images,
+            InterpretationSource source,
+            String room,
+            UUID connectionId) {
         List<InterpretationImage> inputImages = images == null ? List.of() : images;
         if ((text == null || text.isBlank()) && inputImages.isEmpty()) {
             throw new InterpretationInputRequiredException();
@@ -166,7 +183,8 @@ public class ScheduleInterpretationService {
             ScheduleTargetResolution target = type == ProposalType.CREATE
                     ? ScheduleTargetResolution.notFound()
                     : targets.resolve(userId, type, reference, now.toOffsetDateTime(), requestOrigin);
-            ProposalReview review = reviewOf(userId, origin, requestOrigin, type, reference, target, event);
+            ProposalReview review =
+                    reviewOf(userId, origin, requestOrigin, type, reference, target, event, connectionId);
             // **생성과 같은 뜻이다.** 한 입력에서 일정이 여섯 개 나오면 다섯 개까지만 제안이 되고
             // 잘렸다고 표시되는데, 대상을 상한까지만 잡은 변경·취소도 사용자에게는 같은 사실이다 —
             // 내민 것이 전부가 아니다.
@@ -229,7 +247,8 @@ public class ScheduleInterpretationService {
             ProposalType type,
             ScheduleReference reference,
             ScheduleTargetResolution target,
-            InterpretedSchedule event) {
+            InterpretedSchedule event,
+            UUID connectionId) {
         double confidence = event.confidence();
         // 같은 방의 재공지는 자동화 설정보다 먼저 본다. 뒤에 두면 자동 모드에서 확정이 먼저 일어나고,
         // 그러면 사용자 달력에 같은 일정이 둘로 남은 다음에야 물어보게 된다.
@@ -250,7 +269,7 @@ public class ScheduleInterpretationService {
         if (requiresHumanEyes(type, reference, target)) {
             return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
         }
-        return reviewPolicy.review(userId, origin, type, confidence);
+        return reviewPolicy.review(userId, origin, type, confidence, connectionId);
     }
 
     /**
