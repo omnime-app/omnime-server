@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
 
+import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
@@ -73,6 +74,18 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
     public Optional<Schedule> findByIdAndUserId(UUID id, UUID userId) {
         return Optional.ofNullable(stored.get(id))
                 .filter(schedule -> schedule.userId().equals(userId));
+    }
+
+    /** 실제 어댑터는 유니크 인덱스가 지키는 조회다. 여기서는 같은 조건을 훑어 흉내낸다. */
+    @Override
+    public Optional<Schedule> findByExternalCalendar(UUID userId, ExternalCalendarLink link) {
+        if (!link.isPresent()) {
+            return Optional.empty();
+        }
+        return stored.values().stream()
+                .filter(schedule -> schedule.userId().equals(userId))
+                .filter(schedule -> link.equals(schedule.externalCalendar()))
+                .findFirst();
     }
 
     /**

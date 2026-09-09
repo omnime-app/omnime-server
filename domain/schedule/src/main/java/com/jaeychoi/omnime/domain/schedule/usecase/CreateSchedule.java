@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.schedule.usecase;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
@@ -17,8 +18,26 @@ public class CreateSchedule {
     private final ScheduleRepository schedules;
     private final ScheduleCategoryOwnership categories;
 
+    /**
+     * 외부 캘린더의 같은 이벤트로 이미 만든 일정이 있으면 <b>새로 만들지 않고 그것을 돌려준다.</b>
+     *
+     * <p>이 경로는 다시 보내지는 것이 정상이기 때문이다. 캘린더 동기화가 일정을 만들 때 서버는
+     * 만들었는데 클라이언트가 응답을 못 받는 일이 있고, 그러면 다음 대조가 같은 이벤트를 아직 짝이
+     * 없는 것으로 보고 다시 보낸다. 여기서 두 번째 행을 만들면 사용자 달력에 같은 약속이 두 벌로
+     * 남는다. 409로 막는 것으로는 부족하다 — 클라이언트가 이미 만들어진 일정의 id를 알 길이 없어
+     * 다음 대조에서도 같은 자리에 걸린다.
+     *
+     * <p>기존 일정의 내용을 요청대로 덮지는 않는다. 재시도인지 사용자가 그 사이 고친 것인지 여기서는
+     * 가를 수 없고, 고친 쪽을 지우는 것이 더 나쁘다. 내용은 뒤이은 수정 요청이 맞춘다.
+     */
     public Schedule create(UUID userId, NewSchedule input) {
         requireOwnedCategory(userId, input);
+        if (input.externalCalendar().isPresent()) {
+            Optional<Schedule> paired = schedules.findByExternalCalendar(userId, input.externalCalendar());
+            if (paired.isPresent()) {
+                return paired.get();
+            }
+        }
         return schedules.save(Schedule.create(userId, input));
     }
 

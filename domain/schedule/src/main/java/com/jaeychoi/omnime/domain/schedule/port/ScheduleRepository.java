@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 
+import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
@@ -37,6 +38,15 @@ public interface ScheduleRepository {
 
     /** 소유자까지 함께 확인한다. 다른 사용자의 일정이면 빈 값이다. */
     Optional<Schedule> findByIdAndUserId(UUID id, UUID userId);
+
+    /**
+     * 외부 캘린더의 그 이벤트와 짝지어진 일정. 사용자마다 하나뿐이고, 유니크 인덱스가 그것을 지킨다.
+     *
+     * <p>같은 이벤트를 두 번 만들지 않기 위한 조회다. 동기화가 일정을 만들 때 <b>서버는 만들었는데
+     * 클라이언트가 응답을 못 받는</b> 일이 있고(해독 실패·시간 초과), 그때 다시 보낸 요청이 두 번째
+     * 행을 만들면 사용자 달력에 같은 약속이 두 벌로 남는다.
+     */
+    Optional<Schedule> findByExternalCalendar(UUID userId, ExternalCalendarLink link);
 
     /**
      * 주어진 id 중 이 사용자의 것만 돌려준다. 순서는 보장하지 않는다 — 부르는 쪽이 원하는 차례를 안다.

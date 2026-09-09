@@ -22,7 +22,8 @@ public record NewSchedule(
         java.util.UUID categoryId,
         List<Integer> reminderMinutesBeforeList,
         ScheduleRecurrence recurrence,
-        OffsetDateTime recurrenceEndAt) {
+        OffsetDateTime recurrenceEndAt,
+        ExternalCalendarLink externalCalendar) {
 
     public NewSchedule {
         // **{@code List.copyOf}로 베끼지 않는다.** 그것은 원소에 {@code null}이 섞이면 그 자리에서
@@ -33,6 +34,37 @@ public record NewSchedule(
                 ? List.of()
                 : Collections.unmodifiableList(new ArrayList<>(reminderMinutesBeforeList));
         recurrence = recurrence == null ? ScheduleRecurrence.NONE : recurrence;
+        externalCalendar = externalCalendar == null ? ExternalCalendarLink.none() : externalCalendar;
+    }
+
+    /** 외부 캘린더와 짝지어지지 않은 일정. 앱에서 손으로 만든 것이 전부 여기다. */
+    public NewSchedule(
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            String timezone,
+            String location,
+            String color,
+            java.util.UUID categoryId,
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt) {
+        this(
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                ExternalCalendarLink.none());
     }
 
     /** 카테고리도 반복도 없이 만든다. 무카테고리는 예외 상황이 아니라 정상 상태다. */

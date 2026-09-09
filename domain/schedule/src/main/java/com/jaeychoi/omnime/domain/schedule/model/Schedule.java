@@ -38,6 +38,7 @@ public record Schedule(
         ScheduleSource source,
         UUID interpretationId,
         ScheduleOrigin origin,
+        ExternalCalendarLink externalCalendar,
         ScheduleStatus status,
         List<Integer> reminderMinutesBeforeList,
         ScheduleRecurrence recurrence,
@@ -61,6 +62,7 @@ public record Schedule(
         // 반복하지 않는 일정에 반복 종료 시각은 뜻이 없다. 남겨 두면 반복을 껐는데도 "언제까지"가
         // 화면에 남고, 다시 켜는 순간 사용자가 지운 적 없는 옛 종료일이 되살아난다.
         recurrenceEndAt = recurrence == ScheduleRecurrence.NONE ? null : recurrenceEndAt;
+        externalCalendar = externalCalendar == null ? ExternalCalendarLink.none() : externalCalendar;
     }
 
     public static Schedule create(UUID userId, NewSchedule input) {
@@ -98,6 +100,7 @@ public record Schedule(
                 source,
                 interpretationId,
                 origin == null ? ScheduleOrigin.none() : origin,
+                input.externalCalendar(),
                 ScheduleStatus.ACTIVE,
                 input.reminderMinutesBeforeList(),
                 input.recurrence(),
@@ -126,6 +129,7 @@ public record Schedule(
                 : reminderMinutesBeforeList;
         ScheduleRecurrence newRecurrence = update.recurrence() != null ? update.recurrence() : recurrence;
         OffsetDateTime newRecurrenceEndAt = resolveRecurrenceEndAt(update);
+        ExternalCalendarLink newExternalCalendar = resolveExternalCalendar(update);
 
         validateTimeRange(newAllDay, newStartAt, newEndAt);
         validateRecurrenceEndAt(newRecurrence, newStartAt, newRecurrenceEndAt);
@@ -145,10 +149,23 @@ public record Schedule(
                 source,
                 interpretationId,
                 origin,
+                newExternalCalendar,
                 status,
                 newReminders,
                 newRecurrence,
                 newRecurrenceEndAt);
+    }
+
+    /**
+     * 외부 캘린더와의 짝도 {@code categoryId}와 같은 이유로 비우는 수단을 따로 둔다. 동기화를 끄거나
+     * 외부에서 그 이벤트가 사라지면 짝이 없어져야 하는데, {@code null}이 "그대로 두기"이면 한 번 걸린
+     * 짝을 영영 떼지 못한다.
+     */
+    private ExternalCalendarLink resolveExternalCalendar(ScheduleUpdate update) {
+        if (update.clearExternalCalendar()) {
+            return ExternalCalendarLink.none();
+        }
+        return update.externalCalendar() != null ? update.externalCalendar() : externalCalendar;
     }
 
     /** {@code categoryId}와 같은 이유로 비우는 수단을 따로 둔다 — {@link ScheduleUpdate}에 적어 뒀다. */
