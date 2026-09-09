@@ -61,7 +61,30 @@ location /admin/ {
     try_files $uri $uri/ /admin/index.html;
 }
 
-# **모바일 API는 이 이름으로 열리지 않는다.** /v1/**도, /actuator/**도 여기서는 없는 경로다.
+# 랜딩과 지원·정책 페이지. **정적 파일이라 앱을 거치지 않는다** — 앱 VM이 죽어 있어도 이 페이지들은
+# 그대로 선다. 애플이 앱 심사에서 보는 지원 URL과 개인정보처리방침 URL이 여기라, 그 독립성이 곧
+# 이 자리를 고른 이유다. 원본은 omnime-landing 저장소에 있고 그쪽 scripts/deploy.sh가 올린다.
+#
+# 콘솔과 같은 릴리스 모양을 쓴다 — `current`는 릴리스 디렉터리를 가리키는 심링크이고 배포가 그것을
+# 갈아 끼운다. **docker 볼륨은 심링크가 아니라 그 부모를 마운트한다**(docker-compose.yml).
+#
+# **모바일 API는 여전히 이 이름으로 열리지 않는다.** /v1/**도 /actuator/**도 디스크에 그런 파일이
+# 없어 여기서 404가 된다. 프록시로 넘어가는 자리는 위의 /admin/v1/** 하나뿐이다.
 location / {
-    return 404;
+    root /srv/omnime-landing/current;
+
+    # /support/ 처럼 디렉터리로 오면 그 안의 index.html을 준다.
+    try_files $uri $uri/ $uri/index.html =404;
+
+    # **자산 이름에 해시가 없다.** 손으로 쓴 CSS 한 벌이라 빌드가 이름을 바꿔 주지 않으므로, 길게
+    # 잡으면 고친 페이지가 그 시간만큼 반영되지 않는다. `add_header`가 아니라 `expires`인 이유는
+    # 위와 같다 — location에 add_header를 두면 상위의 HSTS를 통째로 잃는다.
+    expires 5m;
+
+    error_page 404 /404.html;
+}
+
+location = /404.html {
+    root /srv/omnime-landing/current;
+    internal;
 }

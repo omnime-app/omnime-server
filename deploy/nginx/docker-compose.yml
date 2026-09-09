@@ -35,6 +35,8 @@ services:
       # 관리 콘솔 번들. **current 심링크가 아니라 그 부모를 마운트한다** — 심링크를 마운트하면 그
       # 시점의 대상이 고정되어, 배포가 심링크를 갈아 끼워도 컨테이너는 옛 릴리스를 계속 준다.
       - /srv/omnime-admin:/srv/omnime-admin:ro
+      # 랜딩·지원·정책 페이지(omnime-landing). 콘솔과 같은 이유로 심링크가 아니라 부모를 마운트한다.
+      - /srv/omnime-landing:/srv/omnime-landing:ro
 
     ports:
       - "80:80"
