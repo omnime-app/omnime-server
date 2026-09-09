@@ -13,6 +13,7 @@ import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleCursorPageResponse;
+import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -65,6 +66,7 @@ class ScheduleCursorPageResponseTest {
                 ScheduleSource.MANUAL,
                 null,
                 ScheduleOrigin.none(),
+                ExternalCalendarLink.none(),
                 ScheduleStatus.ACTIVE,
                 List.of(),
                 ScheduleRecurrence.NONE,

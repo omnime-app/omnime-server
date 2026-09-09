@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup.Provenance;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleApiSpec;
+import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
@@ -151,7 +152,9 @@ public class ScheduleController implements ScheduleApiSpec {
             UUID categoryId,
             List<Integer> reminderMinutesBeforeList,
             ScheduleRecurrence recurrence,
-            OffsetDateTime recurrenceEndAt) {
+            OffsetDateTime recurrenceEndAt,
+            @Size(max = 32) String externalCalendarProvider,
+            @Size(max = 255) String externalCalendarEventId) {
 
         NewSchedule toNewSchedule() {
             return new NewSchedule(
@@ -166,7 +169,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     categoryId,
                     reminderMinutesBeforeList,
                     recurrence,
-                    recurrenceEndAt);
+                    recurrenceEndAt,
+                    new ExternalCalendarLink(externalCalendarProvider, externalCalendarEventId));
         }
     }
 
@@ -192,7 +196,10 @@ public class ScheduleController implements ScheduleApiSpec {
             List<Integer> reminderMinutesBeforeList,
             ScheduleRecurrence recurrence,
             OffsetDateTime recurrenceEndAt,
-            boolean clearRecurrenceEndAt) {
+            boolean clearRecurrenceEndAt,
+            @Size(max = 32) String externalCalendarProvider,
+            @Size(max = 255) String externalCalendarEventId,
+            boolean clearExternalCalendar) {
 
         ScheduleUpdate toScheduleUpdate() {
             return new ScheduleUpdate(
@@ -209,7 +216,9 @@ public class ScheduleController implements ScheduleApiSpec {
                     reminderMinutesBeforeList,
                     recurrence,
                     recurrenceEndAt,
-                    clearRecurrenceEndAt);
+                    clearRecurrenceEndAt,
+                    new ExternalCalendarLink(externalCalendarProvider, externalCalendarEventId),
+                    clearExternalCalendar);
         }
     }
 
@@ -233,6 +242,8 @@ public class ScheduleController implements ScheduleApiSpec {
             List<Integer> reminderMinutesBeforeList,
             ScheduleRecurrence recurrence,
             OffsetDateTime recurrenceEndAt,
+            String externalCalendarProvider,
+            String externalCalendarEventId,
             String sourceMessage,
             List<SourceAssetResponse> sourceAssets) {
 
@@ -264,6 +275,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.reminderMinutesBeforeList(),
                     schedule.recurrence(),
                     schedule.recurrenceEndAt(),
+                    schedule.externalCalendar().provider(),
+                    schedule.externalCalendar().eventId(),
                     provenance == null ? null : provenance.originalMessage(),
                     provenance == null ? List.of() : SourceAssetResponse.from(provenance.assets()));
         }
@@ -275,6 +288,10 @@ public class ScheduleController implements ScheduleApiSpec {
      * <p><b>미리 알림은 담는다.</b> 앱이 알림을 기기에 예약하려면 목록을 훑으면서 각 일정이 언제
      * 울려야 하는지를 알아야 하는데, 상세에만 있으면 수십 건을 하나씩 다시 물어야 한다. 무게로 보면
      * {@code description}과 성격이 다르다 — 대개 비어 있고, 있어도 정수 몇 개다.
+     *
+     * <p><b>외부 캘린더와의 짝도 담는다.</b> 같은 이유다. 동기화는 목록을 훑으며 "이 이벤트는 이미
+     * 들여온 것인가"를 물어야 하는데, 상세에만 있으면 한 번 맞춰 보기 위해 수십 건을 하나씩 다시
+     * 물어야 한다. 두 칸은 대개 비어 있고 짧다.
      */
     public record ScheduleSummaryResponse(
             UUID id,
@@ -288,7 +305,9 @@ public class ScheduleController implements ScheduleApiSpec {
             String status,
             List<Integer> reminderMinutesBeforeList,
             ScheduleRecurrence recurrence,
-            OffsetDateTime recurrenceEndAt) {
+            OffsetDateTime recurrenceEndAt,
+            String externalCalendarProvider,
+            String externalCalendarEventId) {
 
         static ScheduleSummaryResponse from(Schedule schedule) {
             return new ScheduleSummaryResponse(
@@ -303,7 +322,9 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.status().name(),
                     schedule.reminderMinutesBeforeList(),
                     schedule.recurrence(),
-                    schedule.recurrenceEndAt());
+                    schedule.recurrenceEndAt(),
+                    schedule.externalCalendar().provider(),
+                    schedule.externalCalendar().eventId());
         }
     }
 

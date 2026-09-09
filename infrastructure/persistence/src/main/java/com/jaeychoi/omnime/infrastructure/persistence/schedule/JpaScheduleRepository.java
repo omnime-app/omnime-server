@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
@@ -103,6 +104,17 @@ final class JpaScheduleRepository implements ScheduleRepository {
     @Override
     public Optional<Schedule> findByIdAndUserId(UUID id, UUID userId) {
         return schedules.findByIdAndUserId(id, userId).map(this::toDomainWithReminders);
+    }
+
+    @Override
+    public Optional<Schedule> findByExternalCalendar(UUID userId, ExternalCalendarLink link) {
+        if (!link.isPresent()) {
+            return Optional.empty();
+        }
+        return schedules
+                .findByUserIdAndExternalCalendarProviderAndExternalCalendarEventId(
+                        userId, link.provider(), link.eventId())
+                .map(this::toDomainWithReminders);
     }
 
     @Override
