@@ -287,12 +287,30 @@ jobs:
       # **TLS 단계는 이 기계에서 정한다.** 인증서는 데이터 디스크에 있어 VM보다 오래 살고, 러너는
       # 그것을 볼 수 없다. 여기서 보게 하면 인증서를 받은 다음 배포가 저절로 https로 넘어가고,
       # 인증서가 이미 있는 디스크에 새 VM을 붙여도 손대지 않고 https로 뜬다.
+      #
+      # **`up -d`만으로는 설정 변경이 반영되지 않는다.** 설정은 바인드 마운트라 파일은 바로
+      # 바뀌지만, compose는 서비스 정의(이미지·환경·포트·마운트 경로)가 그대로면 컨테이너를 다시
+      # 만들지 않고 nginx는 기동할 때 읽은 것을 계속 쓴다. 그래서 **배포는 초록불인데 옛 설정이
+      # 도는** 상태가 된다 — apex에 정책 경로를 연 변경(#166)이 실제로 그렇게 나갔고, 컨테이너가
+      # 18시간 전 설정으로 돌고 있어 손으로 리로드해야 했다.
+      #
+      # 그래서 올린 뒤 매번 리로드한다. `nginx -t`를 먼저 부르는 이유는 **잘못된 설정으로
+      # 리로드하면 nginx가 거절하고 옛 설정으로 계속 도는데, 그때도 배포는 성공으로 끝나기**
+      # 때문이다. 여기서 먼저 깨뜨려 배포를 세운다.
+      #
+      # 리로드는 무중단이다 — 마스터가 새 워커를 띄우고 옛 워커는 처리 중인 요청을 마치고 나간다.
+      # 방금 컨테이너가 다시 만들어졌으면 이미 새 설정이라 리로드는 하는 일이 없다. 그 값이 싸서
+      # "바뀌었을 때만" 판별하지 않는다 — 판별을 두면 그 판별이 틀리는 날 이 문제가 그대로 돌아온다.
       - name: Start the edge
         run: |
           set -euo pipefail
           gcloud compute ssh omnime-$ENVIRONMENT-nginx --zone "$ZONE" --project "$PROJECT" \
             --tunnel-through-iap \
-            --command "cd /srv/deploy/nginx && sudo sh select-tls-phase.sh && sudo docker compose up -d"
+            --command "cd /srv/deploy/nginx \
+              && sudo sh select-tls-phase.sh \
+              && sudo docker compose up -d \
+              && sudo docker compose exec -T nginx nginx -t \
+              && sudo docker compose exec -T nginx nginx -s reload"
 
       # **무엇을 올렸는지 한 자리에 남긴다.** 두 표면이 따로 판올림되므로 "지금 저기 뭐가 도나"의
       # 답은 태그 둘이다.
