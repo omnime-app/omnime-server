@@ -117,9 +117,9 @@ omnime:
 plan:
   free:
     # 한 사람이 붙일 수 있는 연동 수. 지금 이 순간의 상태라 기다린다고 풀리지 않는다.
-    max-integrations: ${PLAN_FREE_MAX_INTEGRATIONS:2}
+    max-integrations: ${PLAN_FREE_MAX_INTEGRATIONS:1}
     # 한 달에 사용자가 일으킬 수 있는 해석 수. **연동에서 흘러들어온 것은 세지 않는다** — 사용자가
     # 누른 것이 아니기 때문이다. 단톡방에 메시지가 왔다는 이유로 한도가 줄면 앱을 열지도 않은 사람이
     # "다 썼다"를 만난다. 재시도는 센다. 그것은 사용자가 앱을 열어 누른 것이다.
     # 달이 바뀌면 스스로 풀린다.
-    monthly-interpretations: ${PLAN_FREE_MONTHLY_INTERPRETATIONS:60}
+    monthly-interpretations: ${PLAN_FREE_MONTHLY_INTERPRETATIONS:30}
