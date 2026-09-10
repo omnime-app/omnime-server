@@ -68,8 +68,8 @@ location /admin/ {
 # 콘솔과 같은 릴리스 모양을 쓴다 — `current`는 릴리스 디렉터리를 가리키는 심링크이고 배포가 그것을
 # 갈아 끼운다. **docker 볼륨은 심링크가 아니라 그 부모를 마운트한다**(docker-compose.yml).
 #
-# **모바일 API는 여전히 이 이름으로 열리지 않는다.** /v1/**도 /actuator/**도 디스크에 그런 파일이
-# 없어 여기서 404가 된다. 프록시로 넘어가는 자리는 위의 /admin/v1/** 하나뿐이다.
+# **모바일 API는 여전히 이 이름으로 열리지 않는다.** /actuator/**도, /v1/** 중 아래에서 명시로
+# 연 것 말고는 디스크에 그런 파일이 없어 여기서 404가 된다.
 location / {
     root /srv/omnime-landing/current;
 
@@ -87,4 +87,30 @@ location / {
 location = /404.html {
     root /srv/omnime-landing/current;
     internal;
+}
+
+# 약관과 개인정보처리방침의 원문. **랜딩이 사본을 들고 있지 않다** — 정책 페이지는 열릴 때마다
+# 이 경로에서 받아 그린다(omnime-landing의 public/assets/policy.js). 앱이 설정 화면에서 보는 것과
+# 웹이 보여 주는 것이 같은 응답이라 어긋날 자리가 없다.
+#
+# **같은 오리진이라 CORS가 필요 없다.** api 이름으로 직접 부르면 교차 출처가 되어 공개 API 표면에
+# Access-Control-Allow-Origin을 달아야 하는데, 정책 문서 하나 때문에 그 표면을 넓히는 것보다
+# 읽기 전용 GET 경로 하나를 이쪽에 여는 편이 좁다.
+#
+# **이 이름에서 프록시로 넘어가는 /v1은 이것뿐이다.** `^~`라 아래 정규식 location이 가로채지
+# 못하고, 접두어가 정확히 /v1/policies/여서 나머지 /v1/**은 그대로 정적 404로 떨어진다.
+# 인증도 쿠키도 지나지 않는다 — 로그인 없이 누구나 받을 수 있는 문서다.
+location ^~ /v1/policies/ {
+    proxy_pass http://omnime_api;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+
+    proxy_connect_timeout 5s;
+    proxy_send_timeout 10s;
+    proxy_read_timeout 10s;
+
+    # 문서를 받아 가는 GET뿐이다. 본문을 받을 이유가 없다.
+    client_max_body_size 1k;
+
+    include /etc/nginx/snippets/forwarded.inc;
 }
