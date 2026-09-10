@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -84,6 +85,12 @@ class ScheduleEntity {
     @Column(name = "source_external_message_id")
     private String sourceExternalMessageId;
 
+    @Column(name = "external_calendar_provider")
+    private String externalCalendarProvider;
+
+    @Column(name = "external_calendar_event_id")
+    private String externalCalendarEventId;
+
     @Column(nullable = false)
     private String status;
 
@@ -117,6 +124,8 @@ class ScheduleEntity {
             String sourceRoomId,
             String sourceChannelName,
             String sourceExternalMessageId,
+            String externalCalendarProvider,
+            String externalCalendarEventId,
             String status,
             String recurrenceRule,
             OffsetDateTime recurrenceEndAt) {
@@ -137,6 +146,8 @@ class ScheduleEntity {
         this.sourceRoomId = sourceRoomId;
         this.sourceChannelName = sourceChannelName;
         this.sourceExternalMessageId = sourceExternalMessageId;
+        this.externalCalendarProvider = externalCalendarProvider;
+        this.externalCalendarEventId = externalCalendarEventId;
         this.status = status;
         this.recurrenceRule = recurrenceRule;
         this.recurrenceEndAt = recurrenceEndAt;
@@ -161,6 +172,8 @@ class ScheduleEntity {
                 schedule.origin().roomId(),
                 schedule.origin().channelName(),
                 schedule.origin().externalMessageId(),
+                schedule.externalCalendar().provider(),
+                schedule.externalCalendar().eventId(),
                 schedule.status().name(),
                 schedule.recurrence().name(),
                 schedule.recurrenceEndAt());
@@ -190,6 +203,8 @@ class ScheduleEntity {
         this.sourceRoomId = schedule.origin().roomId();
         this.sourceChannelName = schedule.origin().channelName();
         this.sourceExternalMessageId = schedule.origin().externalMessageId();
+        this.externalCalendarProvider = schedule.externalCalendar().provider();
+        this.externalCalendarEventId = schedule.externalCalendar().eventId();
         this.status = schedule.status().name();
         this.recurrenceRule = schedule.recurrence().name();
         this.recurrenceEndAt = schedule.recurrenceEndAt();
@@ -211,6 +226,7 @@ class ScheduleEntity {
                 ScheduleSource.valueOf(source),
                 interpretationId,
                 new ScheduleOrigin(sourcePlatform, sourceRoomId, sourceChannelName, sourceExternalMessageId),
+                new ExternalCalendarLink(externalCalendarProvider, externalCalendarEventId),
                 ScheduleStatus.valueOf(status),
                 reminderMinutesBeforeList,
                 recurrenceRule == null ? ScheduleRecurrence.NONE : ScheduleRecurrence.valueOf(recurrenceRule),

@@ -45,6 +45,9 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
 
     Optional<ScheduleEntity> findByIdAndUserId(UUID id, UUID userId);
 
+    Optional<ScheduleEntity> findByUserIdAndExternalCalendarProviderAndExternalCalendarEventId(
+            UUID userId, String externalCalendarProvider, String externalCalendarEventId);
+
     List<ScheduleEntity> findByIdInAndUserId(Collection<UUID> ids, UUID userId);
 
     @Query(

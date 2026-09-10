@@ -15,6 +15,10 @@ import java.util.List;
  * <p>반복을 없애려면 {@code recurrence}에 {@link ScheduleRecurrence#NONE}을 명시한다. 그러면
  * {@code recurrenceEndAt}은 뜻을 잃으므로 함께 비워진다.
  *
+ * <p>{@code externalCalendar}에도 같은 문제가 있어 {@code clearExternalCalendar}를 따로 둔다.
+ * 동기화를 끄거나 외부에서 그 이벤트가 사라지면 짝이 떨어져야 하는데, {@code null}이 "그대로 두기"이면
+ * 한 번 걸린 짝을 영영 떼지 못한다.
+ *
  * <p>{@code recurrenceEndAt}에도 {@code categoryId}와 같은 문제가 있다 — {@code null}이 "그대로
  * 두기"라, 반복은 그대로 두고 끝나는 날만 없애는(계속 반복) 수정을 표현할 길이 없다. 그래서
  * {@code clearRecurrenceEndAt}을 따로 둔다. 이 값이 참이면 {@code recurrenceEndAt}은 무시된다.
@@ -33,7 +37,44 @@ public record ScheduleUpdate(
         List<Integer> reminderMinutesBeforeList,
         ScheduleRecurrence recurrence,
         OffsetDateTime recurrenceEndAt,
-        boolean clearRecurrenceEndAt) {
+        boolean clearRecurrenceEndAt,
+        ExternalCalendarLink externalCalendar,
+        boolean clearExternalCalendar) {
+
+    /** 외부 캘린더와의 짝을 건드리지 않는 수정. */
+    public ScheduleUpdate(
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            String timezone,
+            String location,
+            String color,
+            java.util.UUID categoryId,
+            boolean clearCategory,
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt,
+            boolean clearRecurrenceEndAt) {
+        this(
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                clearCategory,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                clearRecurrenceEndAt,
+                null,
+                false);
+    }
 
     /** 카테고리도 반복도 건드리지 않는 수정. */
     public ScheduleUpdate(

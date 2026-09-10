@@ -1954,6 +1954,7 @@ AI 요청 기록 조회
       "title": "..."
     },
     "requestId": "string(uuid)",
+    "retryable": "boolean",
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
@@ -1996,6 +1997,7 @@ AI 요청 기록 조회
       "title": "..."
     },
     "requestId": "string(uuid)",
+    "retryable": "boolean",
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
@@ -2085,6 +2087,7 @@ AI 요청 기록 조회
 응답 200:
 ```json
 {
+  "connectionOverrides": {},
   "defaultMode": "AUTOMATIC | SEMI_AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
@@ -2098,6 +2101,7 @@ AI 요청 기록 조회
 요청 본문:
 ```json
 {
+  "connectionOverrides": {},
   "defaultMode": "AUTOMATIC | SEMI_AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
@@ -2107,6 +2111,16 @@ AI 요청 기록 조회
 응답 200:
 ```json
 {
+  "connectionOverrides": {},
+  "defaultMode": "AUTOMATIC | SEMI_AUTOMATIC | MANUAL",
+  "minimumConfidence": "number(double)",
+  "sourceOverrides": {}
+}
+```
+응답 404:
+```json
+{
+  "connectionOverrides": {},
   "defaultMode": "AUTOMATIC | SEMI_AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
@@ -2528,6 +2542,7 @@ AI 요청 기록 조회
       "title": "..."
     },
     "requestId": "string(uuid)",
+    "retryable": "boolean",
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
@@ -2584,6 +2599,8 @@ AI 요청 기록 조회
       "color": "...",
       "description": "...",
       "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
       "id": "...",
       "interpretationId": "...",
       "location": "...",
@@ -2620,6 +2637,8 @@ AI 요청 기록 조회
       "color": "...",
       "description": "...",
       "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
       "id": "...",
       "interpretationId": "...",
       "location": "...",
@@ -2656,6 +2675,8 @@ AI 요청 기록 조회
       "color": "...",
       "description": "...",
       "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
       "id": "...",
       "interpretationId": "...",
       "location": "...",
@@ -2706,6 +2727,8 @@ AI 요청 기록 조회
       "categoryId": "...",
       "color": "...",
       "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
       "id": "...",
       "location": "...",
       "recurrence": "...",
@@ -2734,6 +2757,8 @@ AI 요청 기록 조회
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
   "location": "string",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
@@ -2754,6 +2779,8 @@ AI 요청 기록 조회
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
@@ -2799,6 +2826,8 @@ AI 요청 기록 조회
     "categoryId": "string(uuid)",
     "color": "string",
     "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "location": "string",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
@@ -2820,6 +2849,8 @@ AI 요청 기록 조회
     "categoryId": "string(uuid)",
     "color": "string",
     "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "location": "string",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
@@ -2854,6 +2885,8 @@ AI 요청 기록 조회
       "categoryId": "...",
       "color": "...",
       "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
       "id": "...",
       "location": "...",
       "recurrence": "...",
@@ -2878,6 +2911,8 @@ AI 요청 기록 조회
       "categoryId": "...",
       "color": "...",
       "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
       "id": "...",
       "location": "...",
       "recurrence": "...",
@@ -2909,6 +2944,8 @@ AI 요청 기록 조회
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
@@ -2945,6 +2982,8 @@ AI 요청 기록 조회
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
@@ -2987,10 +3026,13 @@ AI 요청 기록 조회
   "allDay": "boolean",
   "categoryId": "string(uuid)",
   "clearCategory": "boolean",
+  "clearExternalCalendar": "boolean",
   "clearRecurrenceEndAt": "boolean",
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
   "location": "string",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
@@ -3011,6 +3053,8 @@ AI 요청 기록 조회
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
@@ -3047,6 +3091,8 @@ AI 요청 기록 조회
   "color": "string",
   "description": "string",
   "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
