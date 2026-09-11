@@ -111,7 +111,14 @@ public class MessageScreeningWorker implements SmartLifecycle {
     void screen(ScreeningCandidate candidate) {
         RelevanceVerdict verdict = relevance.screen(candidate.text());
         if (!verdict.worthInterpreting()) {
-            // 저장하지 않고 그대로 버린다. 이 메시지는 DB에 한 번도 닿지 않는다.
+            // 저장하지 않고 그대로 버린다. 이 메시지는 DB에 한 번도 닿지 않는다. 그래서 점수만은 로그에
+            // 남긴다 — 남기지 않으면 관문이 무엇을 버리는지 볼 곳이 없다. 본문은 남기지 않는다.
+            log.info(
+                    "screening rejected a message from connection {} room {}: score {} ({} chars)",
+                    candidate.connectionId(),
+                    candidate.externalRoomId(),
+                    verdict.score(),
+                    candidate.text() == null ? 0 : candidate.text().length());
             return;
         }
 
