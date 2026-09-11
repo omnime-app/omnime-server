@@ -24,5 +24,7 @@ public enum AdminAuditAction {
     DELETE_NOTICE,
     PUBLISH_POLICY,
     /** 다른 관리자 계정을 추가하거나 정지했다. */
-    MANAGE_ADMIN
+    MANAGE_ADMIN,
+    /** 회원의 이번 달 AI 일정 변환 사용량을 초기화했다. 콘솔이 회원을 고치는 경로라 누가 풀어 줬는지가 남아야 한다. */
+    RESET_USER_USAGE
 }

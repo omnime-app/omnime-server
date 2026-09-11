@@ -2,10 +2,12 @@ package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.QuotaResetRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 
 /** {@code domain:interpretation}이 선언한 포트의 JPA 어댑터를 배선한다. */
@@ -34,5 +36,10 @@ class InterpretationPersistenceConfiguration {
     @Bean
     RelevanceAnchorRepository relevanceAnchorRepository(RelevanceAnchorJpaRepository anchors) {
         return new JpaRelevanceAnchorRepository(anchors);
+    }
+
+    @Bean
+    QuotaResetRepository quotaResetRepository(JdbcTemplate jdbc) {
+        return new JdbcQuotaResetRepository(jdbc);
     }
 }

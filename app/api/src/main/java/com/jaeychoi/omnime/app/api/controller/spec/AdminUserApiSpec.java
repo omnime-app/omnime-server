@@ -8,6 +8,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.AdminUserController.AdminUserDetailResponse;
 import com.jaeychoi.omnime.app.api.controller.AdminUserController.AdminUserSummaryResponse;
+import com.jaeychoi.omnime.app.api.controller.AdminUserController.AdminUserUsageResponse;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -37,9 +38,25 @@ public interface AdminUserApiSpec {
                     **이 조회는 감사 로그(VIEW_USER)를 남긴다.** 남의 개인정보를 연 순간이기 때문이다.
                     목록 조회는 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 정작 열람 기록이 묻힌다.
                     등급은 토큰이 아니라 요청마다 다시 읽은 계정에서 판단한다.
+                    usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과 같은 셈이다.
+                    탈퇴 유예 중인 회원이면 셀 수 없어 비어 있다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
     @ApiResponse(responseCode = "404", description = "그런 회원이 없다. 탈퇴한 회원도 여기로 온다")
     AdminUserDetailResponse detail(Jwt admin, UUID id, HttpServletRequest request);
+
+    @Operation(
+            summary = "회원 이번 달 사용량 초기화",
+            description =
+                    """
+                    이번 달 AI 일정 변환 사용량을 0으로 되돌리고, 초기화 뒤의 사용량을 돌려준다.
+                    해석 잡 기록은 지우지 않는다. 한도를 세는 구간의 시작만 지금으로 당기므로 상한 판정과 앱의
+                    사용량 화면이 함께 바뀌고, 다음 자동 초기화 시각(resetsAt)은 그대로다.
+                    **이 요청은 감사 로그(RESET_USER_USAGE)를 남긴다.** OPERATOR 이상만 할 수 있다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "초기화 뒤의 사용량")
+    @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람(VIEWER)")
+    @ApiResponse(responseCode = "404", description = "그런 회원이 없거나 탈퇴한 회원")
+    AdminUserUsageResponse resetUsage(Jwt admin, UUID id, HttpServletRequest request);
 }

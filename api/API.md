@@ -885,9 +885,18 @@ OpenAPI 3.1.0 · 버전 v1
     "string"
   ],
   "pushEnabled": "boolean",
-  "timezone": "string"
+  "timezone": "string",
+  "usage": {
+    "lastResetAt": "string(date-time)",
+    "limit": "integer(int32)",
+    "periodStartsAt": "string(date-time)",
+    "resetsAt": "string(date-time)",
+    "used": "integer(int64)"
+  }
 }
 ```
+`usage`는 이번 달 AI 일정 변환 사용량이다. 탈퇴 유예 중인 회원이면 비어 있다(`null`).
+
 응답 403:
 ```json
 {
@@ -968,6 +977,30 @@ OpenAPI 3.1.0 · 버전 v1
   "timezone": "string"
 }
 ```
+
+## POST /admin/v1/users/{id}/usage/reset
+회원 이번 달 사용량 초기화
+인증: 필요 (Bearer, OPERATOR 이상)
+
+이번 달 AI 일정 변환 사용량을 0으로 되돌린다. 해석 잡 기록은 지우지 않고 한도를 세는 구간의 시작만 지금으로
+당기므로, 상한 판정과 앱의 사용량 화면(`GET /v1/me/usage`)이 함께 바뀐다. 다음 자동 초기화 시각(`resetsAt`)은
+그대로다. 감사 로그 `RESET_USER_USAGE`를 남긴다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (초기화 뒤의 사용량):
+```json
+{
+  "lastResetAt": "string(date-time)",
+  "limit": "integer(int32)",
+  "periodStartsAt": "string(date-time)",
+  "resetsAt": "string(date-time)",
+  "used": "integer(int64)"
+}
+```
+응답 403: 정지된 계정이거나 등급이 모자람(VIEWER)
+응답 404: 그런 회원이 없거나 탈퇴한 회원
 
 ## POST /v1/assets/upload-url
 업로드용 presigned URL 발급
