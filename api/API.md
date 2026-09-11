@@ -1079,8 +1079,30 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
+## POST /v1/auth/restore
+탈퇴 계정 복구 — 로그인이 돌려준 복구 토큰으로 탈퇴 후 30일 유예 중인 계정을 되살리고 토큰 쌍을 발급한다. 연동은 탈퇴 때 끊겼으므로 다시 연결해야 한다.
+인증: 불필요 (공개)
+
+요청 본문:
+```json
+{
+  "restoreToken": "string"
+}
+```
+
+응답 200:
+```json
+{
+  "accessToken": "string",
+  "expiresIn": "integer(int64)",
+  "refreshToken": "string",
+  "tokenType": "string"
+}
+```
+응답 401: 복구 토큰이 유효하지 않거나 유예 기간이 끝남
+
 ## POST /v1/auth/sign-in
-소셜 로그인
+소셜 로그인 — 기존 회원이면 토큰(SIGNED_IN)을, 계정이 없으면 가입 토큰(SIGNUP_REQUIRED)을, 탈퇴 후 30일 유예 중인 계정이면 복구 토큰과 복구 기한(RESTORE_AVAILABLE)을 돌려준다. 유예 중인 소셜 계정으로는 새로 가입할 수 없다.
 인증: 불필요 (공개)
 
 요청 본문:
@@ -1097,7 +1119,9 @@ OpenAPI 3.1.0 · 버전 v1
   "accessToken": "string",
   "expiresIn": "integer(int64)",
   "refreshToken": "string",
-  "result": "SIGNED_IN | SIGNUP_REQUIRED",
+  "restorableUntil": "string(date-time)",
+  "restoreToken": "string",
+  "result": "SIGNED_IN | SIGNUP_REQUIRED | RESTORE_AVAILABLE",
   "signupToken": "string",
   "tokenType": "string"
 }
@@ -1108,7 +1132,9 @@ OpenAPI 3.1.0 · 버전 v1
   "accessToken": "string",
   "expiresIn": "integer(int64)",
   "refreshToken": "string",
-  "result": "SIGNED_IN | SIGNUP_REQUIRED",
+  "restorableUntil": "string(date-time)",
+  "restoreToken": "string",
+  "result": "SIGNED_IN | SIGNUP_REQUIRED | RESTORE_AVAILABLE",
   "signupToken": "string",
   "tokenType": "string"
 }
@@ -2075,7 +2101,7 @@ AI 요청 기록 조회
 ```
 
 ## DELETE /v1/me
-회원 탈퇴
+회원 탈퇴 — 계정에 탈퇴 표시를 남기고 세션·기기 토큰·연동을 끊는다. 30일 동안은 같은 소셜 계정으로 로그인하면 복구할 수 있고(`POST /v1/auth/restore`), 그동안 같은 소셜 계정으로 새로 가입할 수 없다. 30일이 지나면 계정 정보(소셜 신원·이메일·닉네임)와 연동 정보, 알림·자동화 설정이 지워진다. 일정·메시지 기록은 계정과 분리해 탈퇴 후 3년간 보관한 뒤 계정과 함께 모두 지운다.
 인증: 필요 (Bearer)
 
 응답 204: (본문 없음)

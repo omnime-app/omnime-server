@@ -38,4 +38,11 @@ public final class InMemoryAssetRepository implements AssetRepository {
                 .flatMap(Optional::stream)
                 .toList();
     }
+
+    @Override
+    public List<Asset> findAllByUserId(UUID userId) {
+        return stored.values().stream()
+                .filter(asset -> asset.ownerId().equals(userId))
+                .toList();
+    }
 }

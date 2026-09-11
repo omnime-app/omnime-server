@@ -24,4 +24,7 @@ public interface AssetRepository {
      * 전체를 실패시키면 안 된다.
      */
     List<Asset> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId);
+
+    /** 한 사용자의 자산 전부. 탈퇴 계정을 지울 때 저장소에 남은 파일을 찾으려고 쓴다. */
+    List<Asset> findAllByUserId(UUID userId);
 }

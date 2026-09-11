@@ -109,6 +109,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler({
         InvalidSocialIdTokenException.class,
         InvalidSignupTokenException.class,
+        com.jaeychoi.omnime.domain.user.auth.exception.InvalidRestoreTokenException.class,
         InvalidRefreshTokenException.class,
         InvalidAccessTokenSubjectException.class
     })

@@ -67,6 +67,13 @@ public class RedisConfiguration {
         return new RedisIntegrationTokenTouchLock(redisTemplate);
     }
 
+    /** 탈퇴 계정 정리 한 회차를 한 대만 돌게 한다. 토큰 갈아 끼우기 잠금과 같은 이유로 여기 둔다. */
+    @Bean
+    com.jaeychoi.omnime.domain.user.account.WithdrawnUserCleanupLock withdrawnUserCleanupLock(
+            StringRedisTemplate redisTemplate) {
+        return new RedisWithdrawnUserCleanupLock(redisTemplate);
+    }
+
     @Bean
     InterpretationJobQueue interpretationJobQueue(StringRedisTemplate redisTemplate) {
         return new RedisInterpretationJobQueue(redisTemplate);

@@ -14,4 +14,6 @@ interface AssetJpaRepository extends JpaRepository<AssetEntity, UUID> {
     Optional<AssetEntity> findByObjectKeyAndUserId(String objectKey, UUID userId);
 
     List<AssetEntity> findByIdInAndUserId(Collection<UUID> ids, UUID userId);
+
+    List<AssetEntity> findByUserId(UUID userId);
 }

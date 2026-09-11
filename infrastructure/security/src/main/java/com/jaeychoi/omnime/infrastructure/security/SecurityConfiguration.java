@@ -148,6 +148,18 @@ public class SecurityConfiguration {
                 Clock.systemUTC());
     }
 
+    /** 복구 토큰은 가입 토큰과 같은 수명이다. 둘 다 소셜 인증을 막 마친 사람이 곧바로 쓰는 토큰이다. */
+    @Bean
+    com.jaeychoi.omnime.domain.user.auth.port.RestoreTokenService restoreTokenService(
+            JwtEncoder jwtEncoder, SecretKey jwtSecretKey, JwtProperties properties) {
+        return new JwtRestoreTokenService(
+                jwtEncoder,
+                signupTokenDecoder(jwtSecretKey),
+                properties.issuer(),
+                properties.signupTokenTtl(),
+                Clock.systemUTC());
+    }
+
     @Bean
     NicknameGenerator nicknameGenerator() {
         return new SecureRandomNicknameGenerator(new SecureRandom());
