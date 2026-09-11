@@ -192,31 +192,30 @@ class UserRepositoryBoundaryTest {
         assertThat(users.findById(user.id())).as("살아 있는 것으로 세지는 않는다").isEmpty();
     }
 
-    /** 접두어가 유니크를 풀어 준다. 풀지 않으면 쓰던 닉네임을 아무도 다시 쓸 수 없다. */
+    /** 유예 동안 닉네임은 그대로 묶여 있다. 복구할 때 되돌릴 것이 없어야 하고, 이름은 익명화가 비운다. */
     @Test
-    void freesTheNicknameWhenTheUserGoesAway() {
+    void keepsTheNicknameReservedWhileTheWithdrawalCanBeUndone() {
         User first = register("재영", "kakao-sub-1");
 
         users.softDeleteById(first.id(), Instant.now());
 
         User again = User.create("재영", ZoneId.of("Asia/Seoul"));
         assertThat(users.existsOtherUserWithNickname(again.nickname(), again.id()))
-                .as("탈퇴한 사람이 쓰던 이름은 비어 있어야 한다")
-                .isFalse();
+                .isTrue();
     }
 
-    /** 두 번 불러도 접두어가 두 겹으로 붙지 않는다. 재시도로 같은 요청이 두 번 올 수 있다. */
+    /** 두 번 불러도 탈퇴 시각이 바뀌지 않는다. 재시도로 같은 요청이 두 번 올 수 있다. */
     @Test
     void doesNothingWhenTheUserHasAlreadyGone() {
         User user = register("재영", "kakao-sub-1");
-        users.softDeleteById(user.id(), Instant.now());
-        String afterFirst =
-                userJpaRepository.findAll().getFirst().toDomain().nickname().value();
+        Instant first = Instant.parse("2026-01-01T00:00:00Z");
+        users.softDeleteById(user.id(), first);
 
-        users.softDeleteById(user.id(), Instant.now());
+        users.softDeleteById(user.id(), first.plusSeconds(60));
 
-        assertThat(userJpaRepository.findAll().getFirst().toDomain().nickname().value())
-                .isEqualTo(afterFirst);
+        assertThat(users.findWithdrawnById(user.id())
+                        .map(com.jaeychoi.omnime.domain.user.account.WithdrawnUser::withdrawnAt))
+                .contains(first);
     }
 
     /** 존재 확인은 유스케이스가 먼저 한다. 여기까지 온 이상 이미 없는 것은 이미 원하는 상태다. */
@@ -230,18 +229,57 @@ class UserRepositoryBoundaryTest {
     }
 
     /**
-     * 탈퇴가 소셜 신원까지 놓지 못하면 그 사람은 같은 계정으로 다시 가입할 수 없다 — 남아 있는 행이
-     * {@code (provider, subject)} 유니크 제약에 걸린다.
+     * 유예 동안 소셜 신원은 그대로다. 같은 소셜 계정으로 새로 가입하면 {@code (provider, subject)} 유니크
+     * 제약에 걸리고, 로그인은 이 계정을 탈퇴한 계정으로 찾아 복구를 권한다.
      */
     @Test
-    void freesTheSocialIdentityWhenTheUserGoesAway() {
+    void keepsTheSocialIdentityWhileTheWithdrawalCanBeUndone() {
         User first = register("재영", "kakao-sub-1");
-
         users.softDeleteById(first.id(), Instant.now());
 
-        User again = User.create("재영", ZoneId.of("Asia/Seoul"));
+        User again = User.create("다른이름", ZoneId.of("Asia/Seoul"));
+        assertThatCode(() -> users.register(again, SocialIdentity.of(again.id(), identity("kakao-sub-1"))))
+                .isInstanceOf(
+                        com.jaeychoi.omnime.domain.user.auth.exception.SocialIdentityAlreadyRegisteredException.class);
+        assertThat(users.findBySocial(SocialProvider.KAKAO, "kakao-sub-1")).isEmpty();
+        assertThat(users.findWithdrawnBySocial(SocialProvider.KAKAO, "kakao-sub-1"))
+                .isPresent();
+    }
+
+    /** 유예가 끝난 뒤 로그인이 신원을 풀면, 익명화를 기다리지 않고 같은 소셜 계정으로 새로 가입할 수 있다. */
+    @Test
+    void releasingTheIdentityLetsTheSameSocialAccountSignUpAgain() {
+        User first = register("재영", "kakao-sub-1");
+        users.softDeleteById(first.id(), Instant.now());
+
+        users.releaseIdentity(first.id());
+
+        User again = User.create("다른이름", ZoneId.of("Asia/Seoul"));
         assertThatCode(() -> users.register(again, SocialIdentity.of(again.id(), identity("kakao-sub-1"))))
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    void restoringBringsTheUserBack() {
+        User user = register("재영", "kakao-sub-1");
+        users.softDeleteById(user.id(), Instant.now());
+
+        assertThat(users.restore(user.id())).isTrue();
+
+        assertThat(users.findById(user.id())).isPresent();
+        assertThat(users.findBySocial(SocialProvider.KAKAO, "kakao-sub-1")).isPresent();
+        assertThat(users.restore(user.id())).as("살아 있는 계정은 되살릴 것이 없다").isFalse();
+    }
+
+    @Test
+    void findsOnlyWithdrawalsOlderThanTheCutoff() {
+        User old = register("오래전", "kakao-sub-1");
+        User recent = register("최근", "kakao-sub-2");
+        users.softDeleteById(old.id(), Instant.parse("2026-01-01T00:00:00Z"));
+        users.softDeleteById(recent.id(), Instant.parse("2026-01-25T00:00:00Z"));
+
+        assertThat(users.findWithdrawnBefore(Instant.parse("2026-01-10T00:00:00Z"), 10))
+                .containsExactly(old.id());
     }
 
     private User register(String nickname, String subject) {

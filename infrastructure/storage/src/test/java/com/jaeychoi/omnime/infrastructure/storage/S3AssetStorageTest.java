@@ -17,6 +17,7 @@ import com.jaeychoi.omnime.domain.asset.PresignedUpload;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
@@ -26,6 +27,9 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 class S3AssetStorageTest {
 
     private S3Presigner presigner;
+    /** 발급 시험은 이것을 부르지 않는다. 만들어도 네트워크로 나가지 않는다. */
+    private S3Client client;
+
     private S3AssetStorage storage;
 
     @BeforeEach
@@ -35,8 +39,14 @@ class S3AssetStorageTest {
                 .credentialsProvider(
                         StaticCredentialsProvider.create(AwsBasicCredentials.create("dummy-access", "dummy-secret")))
                 .build();
+        client = S3Client.builder()
+                .region(Region.AP_NORTHEAST_2)
+                .credentialsProvider(
+                        StaticCredentialsProvider.create(AwsBasicCredentials.create("dummy-access", "dummy-secret")))
+                .build();
         storage = new S3AssetStorage(
                 presigner,
+                client,
                 new StorageProperties(
                         "omnime-assets",
                         null,
@@ -52,6 +62,7 @@ class S3AssetStorageTest {
     @AfterEach
     void tearDown() {
         presigner.close();
+        client.close();
     }
 
     @Test
@@ -88,6 +99,7 @@ class S3AssetStorageTest {
                 .build()) {
             var storage = new S3AssetStorage(
                     r2,
+                    client,
                     new StorageProperties(
                             "omnime",
                             null,
@@ -136,6 +148,7 @@ class S3AssetStorageTest {
     void publicAssetsGoToThePublicBucketAndGetAPermanentUrl() {
         var storage = new S3AssetStorage(
                 presigner,
+                client,
                 new StorageProperties(
                         "omnime",
                         "omnime-public",
@@ -191,6 +204,7 @@ class S3AssetStorageTest {
     void readUrlUsesTheConfiguredTtl() {
         var storageWithShortTtl = new S3AssetStorage(
                 presigner,
+                client,
                 new StorageProperties(
                         "omnime-assets",
                         null,

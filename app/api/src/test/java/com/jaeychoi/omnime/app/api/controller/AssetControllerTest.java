@@ -118,5 +118,10 @@ class AssetControllerTest {
         public PresignedRead presignedRead(String objectKey, AssetVisibility visibility) {
             return new PresignedRead(URI.create("https://signed.example/" + objectKey), NOW.plus(Duration.ofHours(24)));
         }
+
+        @Override
+        public void delete(String objectKey, AssetVisibility visibility) {
+            throw new UnsupportedOperationException();
+        }
     }
 }

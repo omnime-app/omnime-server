@@ -4,11 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.user.account.Nickname;
+import com.jaeychoi.omnime.domain.user.account.User;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidRefreshTokenException;
 import com.jaeychoi.omnime.domain.user.auth.exception.RefreshTokenReusedException;
 import com.jaeychoi.omnime.domain.user.auth.model.AccessToken;
@@ -26,7 +29,20 @@ class RefreshAccessTokenTest {
     private final TokenIssuer tokenIssuer =
             userId -> new AccessToken("access-for-" + userId, Instant.parse("2026-01-01T00:30:00Z"));
     private final TokenPairIssuer tokenPairs = new TokenPairIssuer(tokenIssuer, refreshTokens);
-    private final RefreshAccessToken refresh = new RefreshAccessToken(refreshTokens, tokenPairs);
+    private final InMemoryUsers users =
+            InMemoryUsers.with(new User(USER_ID, Nickname.of("리프레시"), ZoneId.of("Asia/Seoul")));
+    private final RefreshAccessToken refresh = new RefreshAccessToken(refreshTokens, tokenPairs, users);
+
+    /** 탈퇴가 세션 폐기를 커밋 뒤에 하므로 그 폐기가 실패해도, 갱신이 탈퇴한 사람에게 토큰을 내주지 않는다. */
+    @Test
+    void refusesToRefreshForAWithdrawnAccount() {
+        IssuedTokens tokens = tokenPairs.issueNewSession(USER_ID);
+        users.softDeleteById(USER_ID, Instant.parse("2026-01-01T00:00:00Z"));
+
+        assertThatThrownBy(() -> refresh.refresh(tokens.refreshToken().value()))
+                .isInstanceOf(InvalidRefreshTokenException.class)
+                .isNotInstanceOf(RefreshTokenReusedException.class);
+    }
 
     @Test
     void rotatesToANewTokenWithinTheSameFamily() {
@@ -92,7 +108,7 @@ class RefreshAccessTokenTest {
     @Test
     void theLoserOfAConcurrentRotationDoesNotRevokeTheFamily() {
         RotationLostAfterReading store = new RotationLostAfterReading(USER_ID);
-        RefreshAccessToken racing = new RefreshAccessToken(store, new TokenPairIssuer(tokenIssuer, store));
+        RefreshAccessToken racing = new RefreshAccessToken(store, new TokenPairIssuer(tokenIssuer, store), users);
 
         assertThatThrownBy(() -> racing.refresh("live-token"))
                 .isInstanceOf(InvalidRefreshTokenException.class)

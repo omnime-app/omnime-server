@@ -131,6 +131,19 @@ public record NotificationSettings(
                 EnumSet.complementOf(EnumSet.of(NotificationSettingsField.MARKETING_AGREED_AT)));
     }
 
+    /**
+     * 탈퇴 정리가 끈 채널을 되살린 설정. 탈퇴 유예 중인 계정을 복구하는 자리다.
+     *
+     * <p><b>광고성 푸시는 되살리지 않는다.</b> 사용자가 다시 켜기 전에는 광고가 나가지 않아야 한다 —
+     * {@link #applying}이 마스터를 다시 켤 때 광고성 푸시를 빼는 것과 같은 이유다. 동의 시각 칸은
+     * {@link #silencing}과 같은 이유로 쓰지 않는다.
+     */
+    public NotificationSettingsPatch reopening() {
+        return new NotificationSettingsPatch(
+                new NotificationSettings(userId, true, true, true, true, true, false, marketingAgreedAt),
+                EnumSet.complementOf(EnumSet.of(NotificationSettingsField.MARKETING_AGREED_AT)));
+    }
+
     private static boolean applied(Boolean requested, boolean current) {
         return requested != null ? requested : current;
     }

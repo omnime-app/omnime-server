@@ -1,0 +1,12 @@
+account:
+  withdrawal:
+    # 탈퇴 뒤 계정을 되살릴 수 있는 기간. 이 기간 동안 같은 소셜 계정으로는 새로 가입할 수 없다 — 무료
+    # 한도가 사용자별로 세어져, 막지 않으면 탈퇴·재가입으로 한도를 되돌릴 수 있었다.
+    grace-period: ${ACCOUNT_WITHDRAWAL_GRACE_PERIOD:30d}
+    # 탈퇴 뒤 일정·메시지 기록을 남겨 두는 기간. 지나면 계정 행과 올린 파일까지 모두 지운다. 개인정보처리방침
+    # 3조에 적힌 기간이라 바꾸려면 방침부터 고친다. 달력으로 세는 기간이라 일이 아니라 년으로 적는다.
+    content-retention: ${ACCOUNT_WITHDRAWAL_CONTENT_RETENTION:3y}
+    # 탈퇴 계정 정리(익명화·파기) 주기와 한 번에 처리하는 계정 수. 여러 대가 떠 있어도 한 주기에 한 대만
+    # 돈다(Redis 잠금).
+    cleanup-interval: ${ACCOUNT_WITHDRAWAL_CLEANUP_INTERVAL:1h}
+    cleanup-batch-size: ${ACCOUNT_WITHDRAWAL_CLEANUP_BATCH_SIZE:100}
