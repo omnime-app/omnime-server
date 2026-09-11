@@ -21,4 +21,10 @@ public interface AssetStorage {
      * 만료 없는 영구 주소다.
      */
     PresignedRead presignedRead(String objectKey, AssetVisibility visibility);
+
+    /**
+     * 객체를 지운다. 발급과 달리 <b>저장소로 요청이 나간다.</b> 없는 객체를 지우는 것은 오류가 아니다 —
+     * 업로드되지 않은 채 남은 자산이나 도중에 멈춘 정리를 다시 돌려도 되게 한다.
+     */
+    void delete(String objectKey, AssetVisibility visibility);
 }

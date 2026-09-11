@@ -11,6 +11,7 @@ import com.jaeychoi.omnime.domain.asset.AssetStorage;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 @Configuration
@@ -28,8 +29,21 @@ public class StorageConfiguration {
     S3Presigner s3Presigner(StorageProperties properties) {
         S3Presigner.Builder builder = S3Presigner.builder()
                 .region(Region.of(properties.region()))
-                .credentialsProvider(StaticCredentialsProvider.create(
-                        AwsBasicCredentials.create(properties.accessKey(), properties.secretKey())));
+                .credentialsProvider(credentials(properties));
+        if (properties.endpoint() != null) {
+            builder.endpointOverride(URI.create(properties.endpoint()));
+        }
+        return builder.build();
+    }
+
+    /**
+     * 파일을 지울 때만 쓴다. 서명기와 달리 실제로 저장소에 요청을 보낸다. 주소·자격증명은 서명기와 같다 —
+     * 올린 곳과 지우는 곳이 달라지면 안 된다.
+     */
+    @Bean(destroyMethod = "close")
+    S3Client s3Client(StorageProperties properties) {
+        var builder =
+                S3Client.builder().region(Region.of(properties.region())).credentialsProvider(credentials(properties));
         if (properties.endpoint() != null) {
             builder.endpointOverride(URI.create(properties.endpoint()));
         }
@@ -37,7 +51,12 @@ public class StorageConfiguration {
     }
 
     @Bean
-    AssetStorage assetStorage(S3Presigner presigner, StorageProperties properties) {
-        return new S3AssetStorage(presigner, properties);
+    AssetStorage assetStorage(S3Presigner presigner, S3Client client, StorageProperties properties) {
+        return new S3AssetStorage(presigner, client, properties);
+    }
+
+    private static StaticCredentialsProvider credentials(StorageProperties properties) {
+        return StaticCredentialsProvider.create(
+                AwsBasicCredentials.create(properties.accessKey(), properties.secretKey()));
     }
 }

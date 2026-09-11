@@ -40,4 +40,9 @@ final class JpaAssetRepository implements AssetRepository {
                 .map(AssetEntity::toDomain)
                 .toList();
     }
+
+    @Override
+    public List<Asset> findAllByUserId(UUID userId) {
+        return assets.findByUserId(userId).stream().map(AssetEntity::toDomain).toList();
+    }
 }

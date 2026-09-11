@@ -2,15 +2,18 @@ package com.jaeychoi.omnime.domain.user.auth.usecase;
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.user.account.Nickname;
 import com.jaeychoi.omnime.domain.user.account.NicknameAlreadyTakenException;
 import com.jaeychoi.omnime.domain.user.account.User;
 import com.jaeychoi.omnime.domain.user.account.UserRepository;
+import com.jaeychoi.omnime.domain.user.account.WithdrawnUser;
 import com.jaeychoi.omnime.domain.user.auth.exception.SocialIdentityAlreadyRegisteredException;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialIdentity;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
@@ -18,11 +21,16 @@ import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
 /**
  * 테스트 전용 인메모리 구현. 실제 저장소에서 유니크 인덱스가 하는 일까지 흉내낸다 — 확인을 통과하고도
  * 저장이 막힐 수 있어야 닉네임 충돌과 소셜 재가입을 테스트가 증명할 수 있다.
+ *
+ * <p>탈퇴도 실제와 같게 흉내낸다. 행과 소셜 신원이 남아 유예 동안 같은 소셜 계정의 가입을 막고, 닉네임도
+ * 그대로 묶여 있다.
  */
 public final class InMemoryUsers implements UserRepository {
 
     private final Map<UUID, User> saved = new HashMap<>();
     private final Map<UUID, SocialIdentity> identities = new HashMap<>();
+    private final Map<UUID, Instant> withdrawnAt = new HashMap<>();
+    private final Set<UUID> anonymized = new HashSet<>();
 
     /** 이미 가입해 있는 사용자와 함께 시작한다. 조회만 필요한 테스트가 준비를 한 줄로 끝내려고 쓴다. */
     public static InMemoryUsers with(User... existing) {
@@ -33,9 +41,11 @@ public final class InMemoryUsers implements UserRepository {
         return users;
     }
 
-    /** 저장된 사용자. 무엇이 남았는지를 보는 테스트가 쓴다. */
+    /** 살아 있는 사용자. 무엇이 남았는지를 보는 테스트가 쓴다. */
     public List<User> saved() {
-        return List.copyOf(saved.values());
+        return saved.values().stream()
+                .filter(user -> !withdrawnAt.containsKey(user.id()))
+                .toList();
     }
 
     /** 저장된 소셜 신원. */
@@ -43,18 +53,33 @@ public final class InMemoryUsers implements UserRepository {
         return List.copyOf(identities.values());
     }
 
+    /** 이 계정을 익명화된 것으로 표시한다. 익명화 뒤의 동작을 보는 테스트가 쓴다. */
+    public void markAnonymized(UUID userId) {
+        anonymized.add(userId);
+        identities.values().removeIf(identity -> identity.userId().equals(userId));
+    }
+
     @Override
     public Optional<User> findById(UUID userId) {
-        return Optional.ofNullable(saved.get(userId));
+        return Optional.ofNullable(saved.get(userId)).filter(user -> !withdrawnAt.containsKey(user.id()));
     }
 
     @Override
     public Optional<User> findBySocial(SocialProvider provider, String subject) {
-        return identities.values().stream()
-                .filter(identity ->
-                        identity.provider() == provider && identity.subject().equals(subject))
-                .findFirst()
-                .map(identity -> saved.get(identity.userId()));
+        return identityOf(provider, subject).flatMap(identity -> findById(identity.userId()));
+    }
+
+    @Override
+    public Optional<WithdrawnUser> findWithdrawnBySocial(SocialProvider provider, String subject) {
+        return identityOf(provider, subject).flatMap(identity -> findWithdrawnById(identity.userId()));
+    }
+
+    @Override
+    public Optional<WithdrawnUser> findWithdrawnById(UUID userId) {
+        if (!withdrawnAt.containsKey(userId) || anonymized.contains(userId)) {
+            return Optional.empty();
+        }
+        return Optional.of(new WithdrawnUser(saved.get(userId), withdrawnAt.get(userId)));
     }
 
     @Override
@@ -73,7 +98,8 @@ public final class InMemoryUsers implements UserRepository {
 
     @Override
     public User register(User user, SocialIdentity identity) {
-        if (findBySocial(identity.provider(), identity.subject()).isPresent()) {
+        // 실제 저장소에서는 (provider, subject) 유니크 인덱스가 하는 일이다. 탈퇴 유예 중인 신원도 막는다.
+        if (identityOf(identity.provider(), identity.subject()).isPresent()) {
             throw new SocialIdentityAlreadyRegisteredException(identity.provider());
         }
         // 실제 저장소에서는 유니크 인덱스가 하는 일이다. 확인을 통과하고도 저장이 막힐 수 있어야 한다.
@@ -96,7 +122,57 @@ public final class InMemoryUsers implements UserRepository {
 
     @Override
     public void softDeleteById(UUID userId, Instant deletedAt) {
-        saved.remove(userId);
+        if (saved.containsKey(userId)) {
+            withdrawnAt.putIfAbsent(userId, deletedAt);
+        }
+    }
+
+    @Override
+    public boolean restore(UUID userId) {
+        if (!withdrawnAt.containsKey(userId) || anonymized.contains(userId)) {
+            return false;
+        }
+        withdrawnAt.remove(userId);
+        return true;
+    }
+
+    @Override
+    public void releaseIdentity(UUID userId) {
         identities.values().removeIf(identity -> identity.userId().equals(userId));
+    }
+
+    @Override
+    public List<UUID> findWithdrawnBefore(Instant cutoff, int limit) {
+        return withdrawnAt.entrySet().stream()
+                .filter(entry -> entry.getValue().isBefore(cutoff) && !anonymized.contains(entry.getKey()))
+                .sorted(Map.Entry.comparingByValue())
+                .limit(limit)
+                .map(Map.Entry::getKey)
+                .toList();
+    }
+
+    @Override
+    public List<UUID> findAllWithdrawnBefore(Instant cutoff, int limit) {
+        return withdrawnAt.entrySet().stream()
+                .filter(entry -> entry.getValue().isBefore(cutoff))
+                .sorted(Map.Entry.comparingByValue())
+                .limit(limit)
+                .map(Map.Entry::getKey)
+                .toList();
+    }
+
+    /** 계정을 흔적 없이 지운 것으로 만든다. 보관 기간이 끝난 뒤의 동작을 보는 테스트가 쓴다. */
+    public void markPurged(UUID userId) {
+        saved.remove(userId);
+        withdrawnAt.remove(userId);
+        anonymized.remove(userId);
+        identities.values().removeIf(identity -> identity.userId().equals(userId));
+    }
+
+    private Optional<SocialIdentity> identityOf(SocialProvider provider, String subject) {
+        return identities.values().stream()
+                .filter(identity ->
+                        identity.provider() == provider && identity.subject().equals(subject))
+                .findFirst();
     }
 }

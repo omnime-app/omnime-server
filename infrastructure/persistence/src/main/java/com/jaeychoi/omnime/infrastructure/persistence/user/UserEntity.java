@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.infrastructure.persistence.user;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.UUID;
@@ -35,6 +36,10 @@ class UserEntity {
     @Column(name = "deleted_at", insertable = false, updatable = false)
     private OffsetDateTime deletedAt;
 
+    /** 익명화 표시. 탈퇴 유예가 끝나 개인정보를 지운 시각이다. 이 값이 있으면 복구할 수 없다. */
+    @Column(name = "anonymized_at", insertable = false, updatable = false)
+    private OffsetDateTime anonymizedAt;
+
     @Column(name = "updated_at", insertable = false, updatable = false)
     private OffsetDateTime updatedAt;
 
@@ -53,5 +58,9 @@ class UserEntity {
 
     User toDomain() {
         return new User(id, Nickname.of(nickname), ZoneId.of(timezone));
+    }
+
+    Instant deletedAt() {
+        return deletedAt == null ? null : deletedAt.toInstant();
     }
 }

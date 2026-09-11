@@ -12,8 +12,11 @@ import com.jaeychoi.omnime.domain.asset.PresignedUpload;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
@@ -21,7 +24,8 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequ
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 /**
- * {@code S3Presigner}로 서명만 계산한다 — 발급 시점에 S3로 네트워크 호출을 하지 않는다.
+ * {@code S3Presigner}로 서명만 계산한다 — 발급 시점에 S3로 네트워크 호출을 하지 않는다. 저장소로 요청이
+ * 나가는 것은 삭제뿐이다.
  *
  * <p>{@code contentLength}를 {@code PutObjectRequest}에 실어 서명에 포함시킨다. 클라이언트가 다른
  * 크기의 본문으로 PUT하면 서명이 맞지 않아 S3가 요청을 거부한다 — presigned 조건으로 최대 크기를
@@ -30,7 +34,11 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class S3AssetStorage implements AssetStorage {
 
+    /** 없는 객체를 지우라고 했을 때 저장소가 돌려줄 수 있는 오류 코드. 지울 것이 이미 없으니 성공이다. */
+    private static final String NO_SUCH_KEY = "NoSuchKey";
+
     private final S3Presigner presigner;
+    private final S3Client client;
     private final StorageProperties properties;
 
     @Override
@@ -86,6 +94,26 @@ final class S3AssetStorage implements AssetStorage {
 
         PresignedGetObjectRequest presigned = presigner.presignGetObject(presignRequest);
         return new PresignedRead(toUri(presigned.url()), presigned.expiration());
+    }
+
+    /**
+     * 없는 객체만 성공으로 삼는다. 버킷이 없거나 권한이 없는 것까지 삼키면, 파일은 그대로 남았는데 부르는
+     * 쪽은 지웠다고 믿고 그 파일을 가리키던 행을 지워 버린다.
+     */
+    @Override
+    public void delete(String objectKey, AssetVisibility visibility) {
+        DeleteObjectRequest request = DeleteObjectRequest.builder()
+                .bucket(bucketFor(visibility))
+                .key(objectKey)
+                .build();
+        try {
+            client.deleteObject(request);
+        } catch (S3Exception failure) {
+            if (failure.awsErrorDetails() == null
+                    || !NO_SUCH_KEY.equals(failure.awsErrorDetails().errorCode())) {
+                throw failure;
+            }
+        }
     }
 
     /**

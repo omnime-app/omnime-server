@@ -549,8 +549,54 @@ public class DomainConfig {
             SocialIdTokenVerifier verifier,
             UserRepository users,
             TokenPairIssuer tokenPairs,
-            SignupTokenService signupTokens) {
-        return new SignInWithSocialIdToken(verifier, users, tokenPairs, signupTokens);
+            SignupTokenService signupTokens,
+            com.jaeychoi.omnime.domain.user.auth.port.RestoreTokenService restoreTokens,
+            @Value("${account.withdrawal.grace-period}") Duration withdrawalGracePeriod) {
+        return new SignInWithSocialIdToken(
+                verifier, users, tokenPairs, signupTokens, restoreTokens, withdrawalGracePeriod, Clock.systemUTC());
+    }
+
+    @Bean
+    com.jaeychoi.omnime.domain.user.auth.usecase.RestoreWithdrawnUser restoreWithdrawnUser(
+            com.jaeychoi.omnime.domain.user.auth.port.RestoreTokenService restoreTokens,
+            UserRepository users,
+            NotificationSettingsRepository notificationSettings,
+            TokenPairIssuer tokenPairs,
+            @Value("${account.withdrawal.grace-period}") Duration withdrawalGracePeriod) {
+        return new com.jaeychoi.omnime.domain.user.auth.usecase.RestoreWithdrawnUser(
+                restoreTokens, users, notificationSettings, tokenPairs, withdrawalGracePeriod, Clock.systemUTC());
+    }
+
+    @Bean
+    com.jaeychoi.omnime.domain.user.account.AnonymizeWithdrawnUsers anonymizeWithdrawnUsers(
+            UserRepository users,
+            com.jaeychoi.omnime.domain.user.account.WithdrawnUserAnonymizer anonymizer,
+            @Value("${account.withdrawal.grace-period}") Duration withdrawalGracePeriod) {
+        return new com.jaeychoi.omnime.domain.user.account.AnonymizeWithdrawnUsers(
+                users, anonymizer, withdrawalGracePeriod, Clock.systemUTC());
+    }
+
+    @Bean
+    com.jaeychoi.omnime.domain.asset.DeleteAssetObjectsOfUser deleteAssetObjectsOfUser(
+            AssetRepository assets, AssetStorage storage) {
+        return new com.jaeychoi.omnime.domain.asset.DeleteAssetObjectsOfUser(assets, storage);
+    }
+
+    /** {@code domain:user}는 {@code domain:asset}을 알지 못하므로 탈퇴 계정의 파일을 지우는 일은 여기서 엮는다. */
+    @Bean
+    com.jaeychoi.omnime.domain.user.account.WithdrawnUserFiles withdrawnUserFiles(
+            com.jaeychoi.omnime.domain.asset.DeleteAssetObjectsOfUser deleteAssetObjects) {
+        return deleteAssetObjects::deleteAll;
+    }
+
+    @Bean
+    com.jaeychoi.omnime.domain.user.account.PurgeWithdrawnUsers purgeWithdrawnUsers(
+            UserRepository users,
+            com.jaeychoi.omnime.domain.user.account.WithdrawnUserFiles files,
+            com.jaeychoi.omnime.domain.user.account.WithdrawnUserPurger purger,
+            @Value("${account.withdrawal.content-retention}") java.time.Period contentRetention) {
+        return new com.jaeychoi.omnime.domain.user.account.PurgeWithdrawnUsers(
+                users, files, purger, contentRetention, Clock.systemUTC());
     }
 
     @Bean
@@ -570,8 +616,9 @@ public class DomainConfig {
     }
 
     @Bean
-    RefreshAccessToken refreshAccessToken(RefreshTokenStore refreshTokens, TokenPairIssuer tokenPairs) {
-        return new RefreshAccessToken(refreshTokens, tokenPairs);
+    RefreshAccessToken refreshAccessToken(
+            RefreshTokenStore refreshTokens, TokenPairIssuer tokenPairs, UserRepository users) {
+        return new RefreshAccessToken(refreshTokens, tokenPairs, users);
     }
 
     /**

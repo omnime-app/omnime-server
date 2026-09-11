@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.user.auth.usecase;
 
+import com.jaeychoi.omnime.domain.user.account.UserRepository;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidRefreshTokenException;
 import com.jaeychoi.omnime.domain.user.auth.exception.RefreshTokenReusedException;
 import com.jaeychoi.omnime.domain.user.auth.model.IssuedTokens;
@@ -29,12 +30,16 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>구분해도 재사용 감지는 그대로다. 탈취한 토큰을 나중에 쓰는 것은 회전이 끝난 뒤라 읽는 순간
  * 이미 쓰여 있고, 그 경로는 예전과 똑같이 계열을 죽인다.
+ *
+ * <p><b>탈퇴한 계정의 토큰은 새로 발급하지 않는다.</b> 탈퇴는 세션 폐기를 커밋 뒤에 하므로, 그 폐기가
+ * 실패하면 이 경로가 탈퇴한 사람에게 토큰을 계속 내준다. 여기서 한 번 더 막고 남은 세션을 모두 폐기한다.
  */
 @RequiredArgsConstructor
 public class RefreshAccessToken {
 
     private final RefreshTokenStore refreshTokens;
     private final TokenPairIssuer tokenPairs;
+    private final UserRepository users;
 
     public IssuedTokens refresh(String refreshTokenValue) {
         RefreshTokenRecord stored = refreshTokens
@@ -44,6 +49,11 @@ public class RefreshAccessToken {
         if (stored.used()) {
             refreshTokens.revokeFamily(stored.userId(), stored.familyId());
             throw new RefreshTokenReusedException();
+        }
+
+        if (users.findById(stored.userId()).isEmpty()) {
+            refreshTokens.revokeAllForUser(stored.userId());
+            throw new InvalidRefreshTokenException("The account behind this refresh token is not active");
         }
 
         // markUsed가 원자적이므로 겹친 요청 중 한 쪽만 통과한다. 진 쪽은 계열을 건드리지 않는다 —

@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.user;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,14 +32,14 @@ interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
     /** 살아 있는 사용자만. 행이 남으므로 거르지 않으면 탈퇴한 사용자가 살아 있는 토큰으로 그대로 들어온다. */
     Optional<UserEntity> findByIdAndDeletedAtIsNull(UUID id);
 
+    /** 탈퇴 표시만 남고 아직 익명화되지 않은 사용자. 복구와 유예 판정이 이것을 본다. */
+    Optional<UserEntity> findByIdAndDeletedAtIsNotNullAndAnonymizedAtIsNull(UUID id);
+
     /**
-     * 탈퇴 표시를 남기고 닉네임에 접두어를 붙인다. <b>접두어가 유니크 제약을 풀어 준다</b> — 행이
-     * 남으면 {@code ux_users_nickname} 때문에 쓰던 닉네임을 아무도 다시 쓸 수 없다.
+     * 탈퇴 표시를 남긴다. <b>닉네임은 건드리지 않는다</b> — 유예 동안 그 이름을 예약해 두어야 복구할 때
+     * 되돌릴 것이 없다. 이름은 유예가 끝난 뒤 익명화가 비운다.
      *
-     * <p>{@code left(...)}로 자르는 이유는 컬럼이 50자이기 때문이다. 접두어가 16자라 원래 이름은 34자
-     * 까지만 남는데, 지운 계정의 이름을 온전히 보관하는 것이 목적이 아니라 자리를 비우는 것이 목적이다.
-     *
-     * <p>이미 탈퇴한 행은 건드리지 않는다. 두 번 부르면 접두어가 두 겹으로 붙는다.
+     * <p>이미 탈퇴한 행은 건드리지 않는다.
      */
     @Modifying
     @Query(
@@ -46,10 +47,45 @@ interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
                     """
                     UPDATE users
                     SET deleted_at = :deletedAt,
-                        nickname = left(:prefix || nickname, 50),
                         updated_at = NOW()
                     WHERE id = :id AND deleted_at IS NULL
                     """,
             nativeQuery = true)
-    int softDelete(@Param("id") UUID id, @Param("prefix") String prefix, @Param("deletedAt") OffsetDateTime deletedAt);
+    int softDelete(@Param("id") UUID id, @Param("deletedAt") OffsetDateTime deletedAt);
+
+    /** 탈퇴 표시를 걷는다. 익명화된 계정은 되살리지 않는다 — 되살릴 개인정보가 이미 없다. */
+    @Modifying
+    @Query(
+            value =
+                    """
+                    UPDATE users
+                    SET deleted_at = NULL,
+                        updated_at = NOW()
+                    WHERE id = :id AND deleted_at IS NOT NULL AND anonymized_at IS NULL
+                    """,
+            nativeQuery = true)
+    int restore(@Param("id") UUID id);
+
+    @Query(
+            value =
+                    """
+                    SELECT id FROM users
+                    WHERE deleted_at < :cutoff AND anonymized_at IS NULL
+                    ORDER BY deleted_at
+                    LIMIT :limit
+                    """,
+            nativeQuery = true)
+    List<UUID> findWithdrawnBefore(@Param("cutoff") OffsetDateTime cutoff, @Param("limit") int limit);
+
+    /** 익명화 여부를 가리지 않는다. 보관 기간이 끝나면 어느 쪽이든 지운다. */
+    @Query(
+            value =
+                    """
+                    SELECT id FROM users
+                    WHERE deleted_at < :cutoff
+                    ORDER BY deleted_at
+                    LIMIT :limit
+                    """,
+            nativeQuery = true)
+    List<UUID> findAllWithdrawnBefore(@Param("cutoff") OffsetDateTime cutoff, @Param("limit") int limit);
 }

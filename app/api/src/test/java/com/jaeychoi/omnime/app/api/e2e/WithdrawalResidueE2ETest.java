@@ -190,12 +190,12 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
     }
 
     /**
-     * 탈퇴가 유니크 제약을 푸는 두 자리. 닉네임과 소셜 신원에 접두어가 붙는다 — 재가입을 막지 않기
-     * 위해서이고, 신원 자체는 지워지지 않는다.
+     * 탈퇴는 유예 동안 닉네임과 소셜 신원을 그대로 둔다. 같은 소셜 계정의 새 가입을 막고, 그 안에 다시
+     * 로그인하면 되돌릴 것 없이 복구한다. 지우는 것은 유예가 끝난 뒤의 익명화다.
      */
     @Test
-    @DisplayName("탈퇴는 닉네임과 소셜 신원의 subject에 접두어를 붙일 뿐 지우지 않는다")
-    void withdrawalOnlyPrefixesTheUniqueColumns() {
+    @DisplayName("탈퇴는 유예 동안 닉네임과 소셜 신원을 그대로 두고 표시만 남긴다")
+    void withdrawalKeepsTheUniqueColumnsDuringTheGracePeriod() {
         UUID userId = newUser();
         try {
             jdbc.update(
@@ -205,6 +205,8 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                     "KAKAO",
                     "kakao-subject-" + userId,
                     "someone@example.com");
+            String nicknameBefore =
+                    jdbc.queryForObject("SELECT nickname FROM users WHERE id = ?", String.class, userId);
 
             delete("/v1/me", bearer(accessTokenFor(userId)));
 
@@ -213,12 +215,13 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
             String email =
                     jdbc.queryForObject("SELECT email FROM social_identities WHERE user_id = ?", String.class, userId);
             String nickname = jdbc.queryForObject("SELECT nickname FROM users WHERE id = ?", String.class, userId);
+            Boolean marked =
+                    jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM users WHERE id = ?", Boolean.class, userId);
 
-            assertThat(subject).startsWith("delete-").contains("kakao-subject-" + userId);
-            assertThat(nickname).startsWith("delete-");
-            // 이메일에도 같은 접두어가 붙는다. 다만 원래 주소는 그대로 뒤에 남는다 — 가려지는 것이지
-            // 지워지는 것이 아니다.
-            assertThat(email).startsWith("delete-").endsWith("someone@example.com");
+            assertThat(subject).isEqualTo("kakao-subject-" + userId);
+            assertThat(email).isEqualTo("someone@example.com");
+            assertThat(nickname).isEqualTo(nicknameBefore);
+            assertThat(marked).isTrue();
         } finally {
             purge(userId);
         }

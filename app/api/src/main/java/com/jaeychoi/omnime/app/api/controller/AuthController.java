@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.user.auth.model.IssuedTokens;
 import com.jaeychoi.omnime.domain.user.auth.model.SignInResult;
 import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
 import com.jaeychoi.omnime.domain.user.auth.usecase.RefreshAccessToken;
+import com.jaeychoi.omnime.domain.user.auth.usecase.RestoreWithdrawnUser;
 import com.jaeychoi.omnime.domain.user.auth.usecase.SignInWithSocialIdToken;
 import com.jaeychoi.omnime.domain.user.auth.usecase.SignUpWithSignupToken;
 
@@ -35,6 +36,7 @@ public class AuthController implements AuthApiSpec {
     private final SignInWithSocialIdToken signIn;
     private final SignUpWithSignupToken signUp;
     private final RefreshAccessToken refreshTokens;
+    private final RestoreWithdrawnUser restoreWithdrawn;
 
     @Override
     @PostMapping("/sign-in")
@@ -45,6 +47,7 @@ public class AuthController implements AuthApiSpec {
             case SignInResult.SignedIn signedIn -> SignInResponse.signedIn(signedIn);
             case SignInResult.SignupRequired signupRequired -> SignInResponse.signupRequired(
                     signupRequired.signupToken());
+            case SignInResult.RestoreAvailable restoreAvailable -> SignInResponse.restoreAvailable(restoreAvailable);
         };
     }
 
@@ -54,6 +57,12 @@ public class AuthController implements AuthApiSpec {
         SignInResult.SignedIn signedIn = signUp.signUp(request.signupToken(), ZoneId.of(request.timezone()));
 
         return ResponseEntity.status(HttpStatus.CREATED).body(TokenResponse.from(signedIn));
+    }
+
+    @Override
+    @PostMapping("/restore")
+    public ResponseEntity<TokenResponse> restore(@Valid @RequestBody RestoreRequest request) {
+        return ResponseEntity.ok(TokenResponse.from(restoreWithdrawn.restore(request.restoreToken())));
     }
 
     @Override
@@ -75,6 +84,8 @@ public class AuthController implements AuthApiSpec {
 
     public record SignUpRequest(@NotBlank String signupToken, @NotBlank String timezone) {}
 
+    public record RestoreRequest(@NotBlank String restoreToken) {}
+
     public record TokenResponse(String accessToken, String refreshToken, String tokenType, long expiresIn) {
 
         static TokenResponse from(SignInResult.SignedIn signedIn) {
@@ -91,9 +102,10 @@ public class AuthController implements AuthApiSpec {
     }
 
     /**
-     * 로그인 응답. 기존 회원이면 토큰이, 계정이 없으면 가입 토큰이 채워지고 나머지는 {@code null}이다.
+     * 로그인 응답. 기존 회원이면 토큰이, 계정이 없으면 가입 토큰이, 탈퇴 유예 중이면 복구 토큰과 복구 기한이
+     * 채워지고 나머지는 {@code null}이다.
      *
-     * <p>두 결과를 상태 코드가 아니라 {@code result} 필드로 구분한다. 앱 클라이언트는 2xx를 하나의
+     * <p>결과를 상태 코드가 아니라 {@code result} 필드로 구분한다. 앱 클라이언트는 2xx를 하나의
      * 스키마로 디코딩하므로, 분기마다 응답 타입이 달라지면 디코딩 자체가 실패한다.
      */
     public record SignInResponse(
@@ -102,7 +114,9 @@ public class AuthController implements AuthApiSpec {
             String refreshToken,
             String tokenType,
             Long expiresIn,
-            String signupToken) {
+            String signupToken,
+            String restoreToken,
+            Instant restorableUntil) {
 
         static SignInResponse signedIn(SignInResult.SignedIn signedIn) {
             TokenResponse tokens = TokenResponse.from(signedIn);
@@ -112,17 +126,34 @@ public class AuthController implements AuthApiSpec {
                     tokens.refreshToken(),
                     tokens.tokenType(),
                     tokens.expiresIn(),
+                    null,
+                    null,
                     null);
         }
 
         /** 소셜 인증은 끝났지만 계정이 없다. 앱은 온보딩을 거쳐 sign-up으로 돌아온다. */
         static SignInResponse signupRequired(String signupToken) {
-            return new SignInResponse(SignInResultType.SIGNUP_REQUIRED, null, null, null, null, signupToken);
+            return new SignInResponse(
+                    SignInResultType.SIGNUP_REQUIRED, null, null, null, null, signupToken, null, null);
+        }
+
+        /** 탈퇴 유예 중인 계정이다. 앱은 복구할지 묻고, 복구하면 restore로 돌아온다. */
+        static SignInResponse restoreAvailable(SignInResult.RestoreAvailable restoreAvailable) {
+            return new SignInResponse(
+                    SignInResultType.RESTORE_AVAILABLE,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    restoreAvailable.restoreToken(),
+                    restoreAvailable.restorableUntil());
         }
     }
 
     public enum SignInResultType {
         SIGNED_IN,
-        SIGNUP_REQUIRED
+        SIGNUP_REQUIRED,
+        RESTORE_AVAILABLE
     }
 }
