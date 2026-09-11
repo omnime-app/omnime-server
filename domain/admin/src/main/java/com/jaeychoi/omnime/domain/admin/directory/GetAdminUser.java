@@ -26,5 +26,5 @@ public class GetAdminUser {
         return detail;
     }
 
-    private static final String TARGET_TYPE = "user";
+    static final String TARGET_TYPE = "user";
 }

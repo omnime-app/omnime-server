@@ -259,10 +259,16 @@ public class DomainConfig {
      * <p>구독이 들어오면 <b>이 빈 하나만</b> 결제일에 걸린 구현으로 바뀐다. 세는 쿼리도 화면도
      * 그대로다 — 15일에 결제한 사람은 그 순간부터 새 구간이 열리고, 카운터를 옮기는 코드 없이
      * 한도가 다시 찬다.
+     *
+     * <p>관리자가 초기화하면 구간의 시작만 그 시각으로 당겨진다. 감싸는 자리가 여기 하나라 상한 판정과
+     * 앱의 사용량 화면이 같은 구간을 본다.
      */
     @Bean
-    QuotaPeriods quotaPeriods(UserTimezoneResolver interpretationTimezones) {
-        return new CalendarMonthQuotaPeriods(interpretationTimezones, Clock.systemUTC());
+    QuotaPeriods quotaPeriods(
+            UserTimezoneResolver interpretationTimezones,
+            com.jaeychoi.omnime.domain.interpretation.job.QuotaResetRepository quotaResets) {
+        return new com.jaeychoi.omnime.domain.interpretation.job.ResettableQuotaPeriods(
+                new CalendarMonthQuotaPeriods(interpretationTimezones, Clock.systemUTC()), quotaResets);
     }
 
     @Bean
@@ -1107,6 +1113,29 @@ public class DomainConfig {
     @Bean
     GetAdminUser getAdminUser(AdminUserDirectoryRepository adminUsers, RecordAdminAction recordAdminAction) {
         return new GetAdminUser(adminUsers, recordAdminAction);
+    }
+
+    @Bean
+    com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationUsage getInterpretationUsage(
+            InterpretationQuota interpretationQuota,
+            com.jaeychoi.omnime.domain.interpretation.job.QuotaResetRepository quotaResets) {
+        return new com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationUsage(
+                interpretationQuota, quotaResets);
+    }
+
+    /** {@code domain:admin}은 한도를 알지 못한다. 초기화를 실제로 남기는 일은 여기서 한도 쪽 저장소에 엮는다. */
+    @Bean
+    com.jaeychoi.omnime.domain.admin.directory.UserUsageResets userUsageResets(
+            com.jaeychoi.omnime.domain.interpretation.job.QuotaResetRepository quotaResets) {
+        return quotaResets::record;
+    }
+
+    @Bean
+    com.jaeychoi.omnime.domain.admin.directory.ResetUserUsage resetUserUsage(
+            com.jaeychoi.omnime.domain.admin.directory.UserUsageResets userUsageResets,
+            RecordAdminAction recordAdminAction) {
+        return new com.jaeychoi.omnime.domain.admin.directory.ResetUserUsage(
+                userUsageResets, recordAdminAction, Clock.systemUTC());
     }
 
     @Bean

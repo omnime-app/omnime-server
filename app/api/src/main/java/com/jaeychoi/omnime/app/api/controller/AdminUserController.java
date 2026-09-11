@@ -10,6 +10,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,17 +25,21 @@ import com.jaeychoi.omnime.domain.admin.directory.AdminUserIntegration;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserSummary;
 import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
 import com.jaeychoi.omnime.domain.admin.directory.ListAdminUsers;
+import com.jaeychoi.omnime.domain.admin.directory.ResetUserUsage;
+import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationUsage;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationUsage;
+import com.jaeychoi.omnime.domain.user.account.UserNotFoundException;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 import lombok.RequiredArgsConstructor;
 
 /**
- * 관리 콘솔의 회원 조회. <b>읽기만 있다</b> — 고칠 수 있게 하려면 그때 별도의 유스케이스와 감사 기록이
- * 함께 와야 한다.
+ * 관리 콘솔의 회원 조회와, 회원을 고치는 유일한 경로인 사용량 초기화. 고치는 쪽은 유스케이스 안에서 감사
+ * 기록을 함께 남긴다.
  *
- * <p>두 엔드포인트가 등급을 <b>명시적으로</b> 요구한다. 지금은 둘 다 {@code VIEWER} 이상이라 사실상
- * 모든 관리자가 통과하지만, 요구하지 않는 것과 "읽기는 누구나"는 코드에서 구분되어야 등급을 늘리는
- * 날 이 자리를 빠뜨리지 않는다.
+ * <p>모든 엔드포인트가 등급을 <b>명시적으로</b> 요구한다. 읽기는 {@code VIEWER}, 초기화는 {@code OPERATOR}
+ * 이상이다 — 요구하지 않는 것과 "읽기는 누구나"는 코드에서 구분되어야 등급을 늘리는 날 이 자리를
+ * 빠뜨리지 않는다.
  *
  * <p><b>토큰의 등급을 믿지 않고 계정을 다시 읽는다.</b> 이유는 {@link AuthorizeAdminAccess}에 있다 —
  * 개인정보를 여는 경로에서 8시간짜리 토큰을 그대로 믿으면, 정지시킨 관리자가 그 시간 동안 그대로
@@ -50,6 +55,8 @@ public class AdminUserController implements AdminUserApiSpec {
     private final AuthorizeAdminAccess authorize;
     private final ListAdminUsers listAdminUsers;
     private final GetAdminUser getAdminUser;
+    private final ResetUserUsage resetUserUsage;
+    private final GetInterpretationUsage getInterpretationUsage;
 
     @Override
     @GetMapping
@@ -76,7 +83,35 @@ public class AdminUserController implements AdminUserApiSpec {
         UUID adminId = adminId(admin);
         authorize.require(adminId, AdminRole.VIEWER);
 
-        return AdminUserDetailResponse.from(getAdminUser.byId(adminId, id, ClientIp.of(request)));
+        AdminUserDetail detail = getAdminUser.byId(adminId, id, ClientIp.of(request));
+        return AdminUserDetailResponse.from(detail, usageOf(id));
+    }
+
+    /**
+     * 이번 달 AI 일정 변환 사용량을 초기화하고 초기화 뒤의 사용량을 돌려준다. 잡 기록은 지우지 않고 세는
+     * 구간의 시작만 지금으로 당긴다. 감사 로그는 유스케이스 안에서 남는다.
+     */
+    @Override
+    @PostMapping("/{id}/usage/reset")
+    public AdminUserUsageResponse resetUsage(
+            @AuthenticationPrincipal Jwt admin, @PathVariable UUID id, HttpServletRequest request) {
+        UUID adminId = adminId(admin);
+        authorize.require(adminId, AdminRole.OPERATOR);
+
+        resetUserUsage.reset(adminId, id, ClientIp.of(request));
+        return AdminUserUsageResponse.from(getInterpretationUsage.of(id));
+    }
+
+    /**
+     * 탈퇴 유예 중인 회원은 상세에는 보이지만 한도 구간을 셀 시간대를 읽을 수 없다. 숫자를 지어내지 않고
+     * 비운다 — 0 / 30은 다 남았다는 뜻이라 모른다는 것과 정반대를 말한다.
+     */
+    private AdminUserUsageResponse usageOf(UUID userId) {
+        try {
+            return AdminUserUsageResponse.from(getInterpretationUsage.of(userId));
+        } catch (UserNotFoundException withdrawn) {
+            return null;
+        }
     }
 
     private static UUID adminId(Jwt admin) {
@@ -119,9 +154,10 @@ public class AdminUserController implements AdminUserApiSpec {
             boolean pushEnabled,
             List<IntegrationResponse> integrations,
             List<String> calendarSyncProviders,
-            AdminUserCounts counts) {
+            AdminUserCounts counts,
+            AdminUserUsageResponse usage) {
 
-        static AdminUserDetailResponse from(AdminUserDetail detail) {
+        static AdminUserDetailResponse from(AdminUserDetail detail, AdminUserUsageResponse usage) {
             return new AdminUserDetailResponse(
                     detail.id(),
                     detail.nickname(),
@@ -137,7 +173,8 @@ public class AdminUserController implements AdminUserApiSpec {
                             .map(IntegrationResponse::from)
                             .toList(),
                     detail.calendarSyncProviders(),
-                    detail.counts());
+                    detail.counts(),
+                    usage);
         }
     }
 
@@ -156,6 +193,22 @@ public class AdminUserController implements AdminUserApiSpec {
                     integration.connectedAt(),
                     integration.roomCount(),
                     integration.needsReconsent());
+        }
+    }
+
+    /**
+     * 이번 구간의 AI 일정 변환 사용량. 앱의 사용량 화면과 상한 판정이 보는 것과 같은 셈이다.
+     *
+     * <p>{@code periodStartsAt}은 지금 세기 시작한 시각(달의 첫날 또는 그 뒤의 초기화), {@code lastResetAt}은
+     * 이번 구간 안에서 관리자가 초기화한 시각이다. <b>이름에 {@code Admin}을 붙인다</b> — springdoc은 중첩
+     * record를 단순 이름으로 스키마에 올려, 앱의 {@code UsageResponse}와 부딪힌다.
+     */
+    public record AdminUserUsageResponse(
+            long used, int limit, Instant periodStartsAt, Instant resetsAt, Instant lastResetAt) {
+
+        static AdminUserUsageResponse from(InterpretationUsage usage) {
+            return new AdminUserUsageResponse(
+                    usage.used(), usage.limit(), usage.periodStartsAt(), usage.resetsAt(), usage.lastResetAt());
         }
     }
 }
