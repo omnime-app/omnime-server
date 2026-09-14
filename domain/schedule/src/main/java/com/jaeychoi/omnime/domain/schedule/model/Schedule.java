@@ -160,12 +160,17 @@ public record Schedule(
      * 외부 캘린더와의 짝도 {@code categoryId}와 같은 이유로 비우는 수단을 따로 둔다. 동기화를 끄거나
      * 외부에서 그 이벤트가 사라지면 짝이 없어져야 하는데, {@code null}이 "그대로 두기"이면 한 번 걸린
      * 짝을 영영 떼지 못한다.
+     *
+     * <p><b>빈 짝은 "그대로 두기"다.</b> 컨트롤러는 본문에 짝이 없어도 {@link ExternalCalendarLink}를 만들어
+     * 넘기고, 그 값은 {@code null}이 아니라 비어 있는 짝이다. 그것을 새 값으로 받으면 짝을 모르는 수정(앱의
+     * 편집 폼)이 올 때마다 짝이 지워져, 동기화가 이 일정을 알아보지 못하고 같은 이벤트를 한 벌 더 들인다.
      */
     private ExternalCalendarLink resolveExternalCalendar(ScheduleUpdate update) {
         if (update.clearExternalCalendar()) {
             return ExternalCalendarLink.none();
         }
-        return update.externalCalendar() != null ? update.externalCalendar() : externalCalendar;
+        ExternalCalendarLink given = update.externalCalendar();
+        return given != null && given.isPresent() ? given : externalCalendar;
     }
 
     /** {@code categoryId}와 같은 이유로 비우는 수단을 따로 둔다 — {@link ScheduleUpdate}에 적어 뒀다. */
