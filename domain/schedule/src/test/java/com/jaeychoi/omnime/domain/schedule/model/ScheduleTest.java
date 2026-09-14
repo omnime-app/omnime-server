@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.schedule.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -199,6 +200,60 @@ class ScheduleTest {
                 original.applying(new ScheduleUpdate("변경 제목", null, null, null, null, null, null, null, null));
 
         assertEquals(List.of(10, 30), updated.reminderMinutesBeforeList());
+    }
+
+    /**
+     * 컨트롤러는 본문에 짝이 없어도 빈 짝을 만들어 넘긴다. 그것을 새 값으로 받으면 앱의 편집 폼으로 일정 종류만
+     * 바꿔도 짝이 지워져, 캘린더 동기화가 같은 애플 일정을 한 벌 더 들였다.
+     */
+    @Test
+    void applyingKeepsTheExternalCalendarWhenTheUpdateCarriesAnEmptyLink() {
+        Schedule original = Schedule.create(USER_ID, imported("apple", "ext-1"));
+
+        Schedule updated = original.applying(externalCalendarUpdate(new ExternalCalendarLink(null, null), false));
+
+        assertEquals("apple", updated.externalCalendar().provider());
+        assertEquals("ext-1", updated.externalCalendar().eventId());
+    }
+
+    @Test
+    void applyingReplacesTheExternalCalendarWhenAPairIsGiven() {
+        Schedule original = Schedule.create(USER_ID, imported("apple", "ext-1"));
+
+        Schedule updated = original.applying(externalCalendarUpdate(new ExternalCalendarLink("apple", "ext-2"), false));
+
+        assertEquals("ext-2", updated.externalCalendar().eventId());
+    }
+
+    @Test
+    void applyingClearsTheExternalCalendarOnlyWhenAskedExplicitly() {
+        Schedule original = Schedule.create(USER_ID, imported("apple", "ext-1"));
+
+        Schedule updated = original.applying(externalCalendarUpdate(new ExternalCalendarLink(null, null), true));
+
+        assertFalse(updated.externalCalendar().isPresent());
+    }
+
+    private static ScheduleUpdate externalCalendarUpdate(ExternalCalendarLink link, boolean clear) {
+        return new ScheduleUpdate(
+                null, null, null, null, null, null, null, null, null, false, null, null, null, false, link, clear);
+    }
+
+    private static NewSchedule imported(String provider, String eventId) {
+        return new NewSchedule(
+                "치과",
+                null,
+                START_AT,
+                START_AT.plusHours(1),
+                false,
+                "UTC",
+                null,
+                null,
+                null,
+                List.of(),
+                ScheduleRecurrence.NONE,
+                null,
+                new ExternalCalendarLink(provider, eventId));
     }
 
     private static NewSchedule recurring(ScheduleRecurrence recurrence, OffsetDateTime recurrenceEndAt) {
