@@ -22,18 +22,22 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class GetTabActions {
 
+    /**
+     * 자리는 앱에서 그 이벤트를 보내는 화면이 어느 탭에 붙어 있는지로 정한다. 일정 상세(열기·수정·삭제·출처
+     * 보기)는 어느 탭에서든 열리므로 common이고, 검색은 캘린더 탭 머리의 검색 막대에서만 들어가므로 calendar다.
+     */
     private static final List<Action> ACTIONS = List.of(
             new Action("common", "event_opened", List.of("from")),
             new Action("common", "event_edited", List.of("from", "is_ai_created")),
             new Action("common", "event_deleted", List.of("from", "is_ai_created")),
             new Action("common", "undo_used", List.of("action")),
-            new Action("common", "search_used", List.of("result_count_bucket")),
+            new Action("common", "source_evidence_opened", List.of()),
             new Action("common", "notification_opened", List.of("type")),
             new Action("calendar", "calendar_mode_changed", List.of("mode")),
             new Action("calendar", "calendar_day_selected", List.of("event_count_bucket")),
             new Action("calendar", "event_moved", List.of()),
+            new Action("calendar", "search_used", List.of("result_count_bucket")),
             new Action("inbox", "inbox_viewed", List.of("pending_count_bucket")),
-            new Action("inbox", "source_evidence_opened", List.of()),
             new Action("inbox", "request_history_opened", List.of()),
             new Action("settings", "settings_item_opened", List.of("item")));
 
