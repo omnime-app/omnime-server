@@ -25,5 +25,14 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "deny": [
+      "Read(./secret/**)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)"
+    ]
   }
 }

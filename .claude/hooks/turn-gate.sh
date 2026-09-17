@@ -32,7 +32,14 @@ if ! oversized=$(sh "$root/scripts/check-docs.sh" 2>&1); then
 $oversized")
 fi
 
-# 4. 포맷 미적용
+# 4. secret/.env*의 실제 값이 저장소 파일에 들어갔는지 (출력에는 파일·키 이름만 나온다)
+if ! leaked=$(sh "$root/scripts/check-secrets.sh" 2>&1); then
+    problems+=("secret 값이 저장소 파일에 들어 있다. 값을 지우고 환경변수 참조로 바꿀 것. 값을 대화나 출력에 옮기지 않는다.
+
+$leaked")
+fi
+
+# 5. 포맷 미적용
 if [ -x ./gradlew ]; then
     if ! ./gradlew spotlessCheck -q >/dev/null 2>&1; then
         problems+=("Spotless 미적용 파일이 있다. \`./gradlew spotlessApply\`를 실행할 것. 손으로 고치지 않는다.")
