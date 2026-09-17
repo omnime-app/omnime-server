@@ -42,6 +42,12 @@ import com.jaeychoi.omnime.domain.admin.notice.EditNotice;
 import com.jaeychoi.omnime.domain.admin.notice.GetAdminNotice;
 import com.jaeychoi.omnime.domain.admin.notice.ListAdminNotices;
 import com.jaeychoi.omnime.domain.admin.notice.WriteNotice;
+import com.jaeychoi.omnime.domain.admin.usage.GetImportOutcomes;
+import com.jaeychoi.omnime.domain.admin.usage.GetRetention;
+import com.jaeychoi.omnime.domain.admin.usage.GetTabActions;
+import com.jaeychoi.omnime.domain.admin.usage.GetTabUsage;
+import com.jaeychoi.omnime.domain.admin.usage.GetUsage;
+import com.jaeychoi.omnime.domain.admin.usage.UsageMetricsRepository;
 import com.jaeychoi.omnime.domain.analytics.AnalyticsEventRepository;
 import com.jaeychoi.omnime.domain.analytics.RecordAnalyticsEvents;
 import com.jaeychoi.omnime.domain.analytics.RecordUserActivity;
@@ -1236,6 +1242,32 @@ public class DomainConfig {
     @Bean
     GetScreeningMetrics getScreeningMetrics(ScreeningMetricsRepository screeningMetrics) {
         return new GetScreeningMetrics(screeningMetrics);
+    }
+
+    @Bean
+    GetUsage getUsage(UsageMetricsRepository usageMetrics) {
+        return new GetUsage(usageMetrics);
+    }
+
+    @Bean
+    GetRetention getRetention(UsageMetricsRepository usageMetrics, Clock clock) {
+        return new GetRetention(usageMetrics, clock);
+    }
+
+    @Bean
+    GetTabUsage getTabUsage(UsageMetricsRepository usageMetrics) {
+        return new GetTabUsage(usageMetrics);
+    }
+
+    /** 탭 행동은 퍼널 독립 모드와 같은 방법으로 센다. 같은 이벤트를 두 질의가 다르게 세지 않게 포트를 공유한다. */
+    @Bean
+    GetTabActions getTabActions(FunnelRepository funnel) {
+        return new GetTabActions(funnel);
+    }
+
+    @Bean
+    GetImportOutcomes getImportOutcomes(UsageMetricsRepository usageMetrics, FunnelRepository funnel) {
+        return new GetImportOutcomes(usageMetrics, funnel);
     }
 
     /** 컨트롤러가 기간 기본값을 만들 때 쓴다. 시각의 출처를 한 곳으로 모은다. */

@@ -6,6 +6,11 @@ import com.jaeychoi.omnime.domain.admin.metrics.Funnel;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetrics;
+import com.jaeychoi.omnime.domain.admin.usage.ImportOutcomes;
+import com.jaeychoi.omnime.domain.admin.usage.Retention;
+import com.jaeychoi.omnime.domain.admin.usage.TabActions;
+import com.jaeychoi.omnime.domain.admin.usage.TabUsage;
+import com.jaeychoi.omnime.domain.admin.usage.Usage;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -69,4 +74,69 @@ public interface AdminMetricsApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어남")
     ScreeningMetrics screening(Instant from, Instant to);
+
+    @Operation(
+            summary = "사용량",
+            description =
+                    """
+                    UTC 날짜별 DAU, 그날로 끝나는 7일 WAU·30일 MAU, WAU/MAU, 참여 사용자.
+                    활성은 인증된 API 요청(user_daily_activity)이라 앱 버전과 무관하다. 참여는
+                    engagedEvents(import_submitted·manual_event_created·proposal_accepted·event_edited) 이벤트라
+                    계측된 빌드만 센다. summary는 기간 안의 활성 사용자와 그중 참여한 사용자다.
+                    활성 표 도입 전 날짜는 이벤트 수신일로 채운 과소 집계이고, 2026-09-05 이전은 불완전하다.
+                    excludeTestUsers=true는 users.is_test 계정을 뺀다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어남")
+    Usage activeUsers(Instant from, Instant to, boolean excludeTestUsers);
+
+    @Operation(
+            summary = "가입 주 코호트 리텐션",
+            description =
+                    """
+                    [from, to)에 가입한 사용자를 UTC 주(월요일 시작, from은 그 주 월요일로 당긴다)로 묶어
+                    D1/D7/D30을 준다. DN은 가입일(UTC) + N일 그 하루에 활성(인증된 API 요청)이었는지다.
+                    eligible은 그 날이 이미 끝난 사람 수이고 rate = retained / eligible이다.
+                    2026-09-05 이전 활성은 불완전하다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어남")
+    Retention retention(Instant from, Instant to, boolean excludeTestUsers);
+
+    @Operation(
+            summary = "탭 사용",
+            description =
+                    """
+                    tab_viewed 기준 탭별 조회 수·고유 사용자, 머문 시간(다음 tab_viewed의 prev_seconds를
+                    prev_tab에 붙여 평균·중앙값, timedViews가 표본 수), 그리고 app_foregrounded 바로 다음
+                    tab_viewed의 탭(firstTabs). 이벤트 기반이라 계측된 빌드만 센다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
+    TabUsage tabUsage(Instant from, Instant to, String appVersion, String minAppVersion, boolean excludeTestUsers);
+
+    @Operation(
+            summary = "탭별 행동",
+            description =
+                    """
+                    행동 이벤트마다 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해. tab은 그 행동이 주로
+                    일어나는 자리(calendar·inbox·settings)이고, 여러 탭에서 일어나는 것은 common이다.
+                    actions의 순서가 화면 순서다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
+    TabActions tabActions(Instant from, Instant to, String appVersion, String minAppVersion, boolean excludeTestUsers);
+
+    @Operation(
+            summary = "가져오기 결과",
+            description =
+                    """
+                    bySource는 interpretation_jobs의 입력 출처 × 상태(모든 빌드, 서버 이력). submitted·failed·
+                    failures는 앱 이벤트(import_submitted, import_submit_failed의 source × reason)이고
+                    submitFailureRate = 실패 이벤트 / (제출 + 실패 이벤트)다. 앱 버전 필터는 이벤트 쪽에만 걸린다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
+    ImportOutcomes importOutcomes(
+            Instant from, Instant to, String appVersion, String minAppVersion, boolean excludeTestUsers);
 }
