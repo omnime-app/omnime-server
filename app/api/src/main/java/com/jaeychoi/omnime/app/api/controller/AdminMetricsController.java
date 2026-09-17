@@ -10,7 +10,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.AdminMetricsApiSpec;
+import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.Funnel;
+import com.jaeychoi.omnime.domain.admin.metrics.FunnelMode;
 import com.jaeychoi.omnime.domain.admin.metrics.GetFunnel;
 import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.GetOverviewMetrics;
@@ -63,8 +65,13 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
     @GetMapping("/events/funnel")
     public Funnel funnel(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
-        return getFunnel.of(window(from, to));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false) String mode,
+            @RequestParam(required = false) String appVersion,
+            @RequestParam(required = false) String minAppVersion,
+            @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
+        return getFunnel.of(
+                window(from, to), FunnelMode.parse(mode), EventFilter.of(appVersion, minAppVersion, excludeTestUsers));
     }
 
     @Override
