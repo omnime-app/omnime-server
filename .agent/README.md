@@ -3,7 +3,7 @@
 이 디렉터리는 AI coding agent가 Omnime 서버의 제품 의도와 아키텍처를 유지하도록 하는 프로젝트 컨텍스트다.
 
 작업 전 다음 문서를 순서대로 읽는다.
-1. `product.md`
+1. `product.md`, `current-state.md`
 2. `architecture.md`
 3. `domain-rules.md`, `interpretation-rules.md`, `target-resolution.md`, `interpretation-jobs.md`, `auth-rules.md`
 4. `coding-conventions.md`
