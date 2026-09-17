@@ -363,6 +363,26 @@ gcloud compute ssh omnime-prod-app --zone "$ZONE" --tunnel-through-iap \
   --command 'sudo systemctl restart google-startup-scripts && cd /srv/deploy/app && sudo docker compose up -d --force-recreate'
 ```
 
+### 시험 계정 표시 — 지금은 SQL로만 한다
+
+내부 시험 계정은 `users.is_test`로 표시한다. 관리 콘솔 지표(퍼널·사용량·리텐션·탭·탭별 행동·가져오기
+결과)에서 `excludeTestUsers=true`를 켜면 이 값이 참인 계정이 빠진다. **켜고 끄는 화면은 없다** — 쓰는
+일이 실제로 생기면 감사 로그와 함께 만든다. 그때까지는 아래 절차만 쓴다.
+
+1. **운영자가 한다.** 먼저 어느 계정을 왜 바꾸는지 PR이나 이슈에 적는다 — 누가, 언제, 어느 `id`,
+   켜는지 끄는지, 이유. 화면이 없어 감사 로그가 남지 않으므로 그 기록이 감사 기록이다.
+2. 위 IAP 터널로 psql에 붙어 `id`로만 바꾼다. 이메일·닉네임으로 고르지 않는다.
+
+```sql
+BEGIN;
+UPDATE users SET is_test = true  WHERE id = '<user-uuid>';   -- 표시
+-- UPDATE users SET is_test = false WHERE id = '<user-uuid>'; -- 해제
+SELECT id, is_test FROM users WHERE id = '<user-uuid>';      -- 한 행인지 보고
+COMMIT;
+```
+
+3. 결과(바뀐 행 수)를 1의 PR/이슈에 덧붙인다. 지표는 조회할 때 계산하므로 다음 조회부터 반영된다.
+
 ## 12. 백업 (R2)
 
 **버킷만으로는 안 된다 — 네 값이 필요하다.** Cloudflare 대시보드에서:

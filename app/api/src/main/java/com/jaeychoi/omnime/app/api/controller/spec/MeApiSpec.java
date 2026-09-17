@@ -33,7 +33,15 @@ public interface MeApiSpec {
     @ApiResponse(responseCode = "409", description = "다른 사용자가 이미 쓰는 닉네임")
     MeResponse changeNickname(Jwt accessToken, ChangeNicknameRequest request);
 
-    @Operation(summary = "회원 탈퇴", description = "계정과 그 계정의 모든 리프레시 토큰(로그인 세션)을 함께 폐기한다.")
+    @Operation(
+            summary = "회원 탈퇴",
+            description =
+                    """
+                    계정에 탈퇴 표시를 남기고 세션·기기 토큰·연동을 끊는다. 30일 동안은 같은 소셜 계정으로 로그인하면
+                    복구할 수 있고(POST /v1/auth/restore), 그동안 같은 소셜 계정으로 새로 가입할 수 없다.
+                    30일이 지나면 계정 정보(소셜 신원·이메일·닉네임)와 연동 정보, 알림·자동화 설정이 지워진다.
+                    일정·메시지 기록은 계정과 분리해 탈퇴 후 3년간 보관한 뒤 계정과 함께 모두 지운다.
+                    """)
     @ApiResponse(responseCode = "204", description = "탈퇴 성공")
     ResponseEntity<Void> withdraw(Jwt accessToken);
 }

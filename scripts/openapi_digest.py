@@ -35,6 +35,12 @@ def json_content(content):
     return content.get("application/json") or next(iter(content.values()), {})
 
 
+def response_meaning(response):
+    """@ApiResponse의 description. springdoc이 설명 없이 채우는 기본값(OK 등)은 정보가 없어 뺀다."""
+    description = " ".join((response.get("description") or "").split())
+    return "" if description in ("OK", "Created", "No Content", "default response") else description
+
+
 def main(spec_path, out_path):
     spec = json.loads(open(spec_path, encoding="utf-8").read())
     info = spec.get("info", {})
@@ -63,6 +69,12 @@ def main(spec_path, out_path):
             public = op.get("security") == []
             lines.append("인증: " + ("불필요 (공개)" if public else "필요 (Bearer)"))
             lines.append("")
+            # 설명은 스펙 주석(@Operation description)에만 쓴다. 여기서 빠뜨리면 사람이 API.md를 손으로
+            # 고치게 되고, 그 글은 다음 재생성에서 조용히 지워진다.
+            description = (op.get("description") or "").strip()
+            if description:
+                lines.extend(line.rstrip() for line in description.splitlines())
+                lines.append("")
 
             params = op.get("parameters") or []
             if params:
@@ -82,11 +94,13 @@ def main(spec_path, out_path):
                 lines.append("")
 
             for code in sorted(op.get("responses", {})):
-                content = json_content(op["responses"][code].get("content", {}))
+                response = op["responses"][code]
+                meaning = response_meaning(response)
+                content = json_content(response.get("content", {}))
                 if not content:
-                    lines.append(f"응답 {code}: (본문 없음)")
+                    lines.append(f"응답 {code}: {meaning or '(본문 없음)'}")
                     continue
-                lines.append(f"응답 {code}:")
+                lines.append(f"응답 {code}" + (f" ({meaning})" if meaning else "") + ":")
                 lines.append("```json")
                 lines.append(json.dumps(resolve(content.get("schema", {}), spec), ensure_ascii=False, indent=2))
                 lines.append("```")

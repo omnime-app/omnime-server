@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.domain.admin.InvalidAdminCredentialsException;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserNotFoundException;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryNotFoundException;
 import com.jaeychoi.omnime.domain.admin.inquiry.InquiryAlreadyAnsweredException;
+import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeNotFoundException;
 import com.jaeychoi.omnime.domain.admin.notice.NoticeEditIsEmptyException;
@@ -198,9 +199,8 @@ public class ApiExceptionHandler {
 
     /** 페이지·커서 요청이 규칙을 벗어났다. 상한은 컨트롤러가 아니라 도메인이 판단한다. */
     /** 지표 조회 기간이 규칙을 벗어났다. 상한은 컨트롤러가 아니라 도메인이 판단한다. */
-    @ExceptionHandler(MetricWindow.InvalidMetricWindowException.class)
-    ResponseEntity<ErrorResponse> handleInvalidMetricWindow(
-            MetricWindow.InvalidMetricWindowException e, HttpServletRequest request) {
+    @ExceptionHandler({MetricWindow.InvalidMetricWindowException.class, EventFilter.InvalidEventFilterException.class})
+    ResponseEntity<ErrorResponse> handleInvalidMetricWindow(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 

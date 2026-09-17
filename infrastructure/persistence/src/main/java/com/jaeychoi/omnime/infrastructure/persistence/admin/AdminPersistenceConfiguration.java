@@ -13,6 +13,7 @@ import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeRepository;
+import com.jaeychoi.omnime.domain.admin.usage.UsageMetricsRepository;
 
 /** {@code domain:admin}이 선언한 포트의 JPA 어댑터를 배선한다. */
 @Configuration
@@ -72,5 +73,10 @@ class AdminPersistenceConfiguration {
     @Bean
     ScreeningMetricsRepository screeningMetricsRepository(JdbcTemplate jdbc) {
         return new JdbcScreeningMetricsRepository(jdbc);
+    }
+
+    @Bean
+    UsageMetricsRepository usageMetricsRepository(JdbcTemplate jdbc) {
+        return new JdbcUsageMetricsRepository(jdbc);
     }
 }

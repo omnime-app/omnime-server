@@ -21,7 +21,7 @@ public interface AuthApiSpec {
     @Operation(
             summary = "소셜 로그인",
             description = "기존 회원이면 토큰을, 계정이 없으면 가입 토큰을, 탈퇴 후 30일 유예 중인 계정이면 복구 토큰과 "
-                    + "복구 기한을 돌려준다. 모두 200이고 result 필드로 구분한다.")
+                    + "복구 기한을 돌려준다. 모두 200이고 result 필드로 구분한다. 유예 중인 소셜 계정으로는 새로 가입할 수 없다.")
     @ApiResponse(
             responseCode = "200",
             description = "로그인 성공(SIGNED_IN), 가입 필요(SIGNUP_REQUIRED), 복구 가능(RESTORE_AVAILABLE)")
@@ -36,7 +36,7 @@ public interface AuthApiSpec {
 
     @Operation(
             summary = "탈퇴 계정 복구",
-            description = "로그인이 돌려준 복구 토큰으로 탈퇴 유예 중인 계정을 되살리고 토큰 쌍을 발급한다. " + "연동은 탈퇴 때 끊겼으므로 다시 연결해야 한다.")
+            description = "로그인이 돌려준 복구 토큰으로 탈퇴 후 30일 유예 중인 계정을 되살리고 토큰 쌍을 발급한다. " + "연동은 탈퇴 때 끊겼으므로 다시 연결해야 한다.")
     @ApiResponse(responseCode = "200", description = "복구 성공")
     @ApiResponse(responseCode = "401", description = "복구 토큰이 유효하지 않거나 유예 기간이 끝남")
     ResponseEntity<AuthController.TokenResponse> restore(RestoreRequest request);

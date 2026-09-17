@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -20,8 +21,11 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
+import com.jaeychoi.omnime.domain.admin.metrics.FunnelMode;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelStep;
+import com.jaeychoi.omnime.domain.admin.metrics.FunnelStepDefinition;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelValueCount;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
@@ -74,7 +78,8 @@ class FunnelQueryTest {
         event(alone, "add_button_expanded", INSIDE, "{}");
         event(user(), "add_button_expanded", INSIDE, "{}");
 
-        assertThat(funnel.countSteps(List.of("add_button_expanded"), window()))
+        assertThat(funnel.countSteps(
+                        steps("add_button_expanded"), window(), FunnelMode.INDEPENDENT, EventFilter.none()))
                 .containsExactly(new FunnelStep("add_button_expanded", 2, 4));
     }
 
@@ -87,7 +92,11 @@ class FunnelQueryTest {
     void keepsEmptyStepsInPlace() {
         event(user(), "add_button_expanded", INSIDE, "{}");
 
-        assertThat(funnel.countSteps(List.of("add_button_expanded", "import_submitted"), window()))
+        assertThat(funnel.countSteps(
+                        steps("add_button_expanded", "import_submitted"),
+                        window(),
+                        FunnelMode.INDEPENDENT,
+                        EventFilter.none()))
                 .containsExactly(new FunnelStep("add_button_expanded", 1, 1), new FunnelStep("import_submitted", 0, 0));
     }
 
@@ -99,7 +108,11 @@ class FunnelQueryTest {
         event(user, "import_submitted", INSIDE, "{}");
         event(user, "add_button_expanded", INSIDE, "{}");
 
-        assertThat(funnel.countSteps(List.of("add_button_expanded", "import_submitted"), window()))
+        assertThat(funnel.countSteps(
+                        steps("add_button_expanded", "import_submitted"),
+                        window(),
+                        FunnelMode.INDEPENDENT,
+                        EventFilter.none()))
                 .extracting(FunnelStep::name)
                 .containsExactly("add_button_expanded", "import_submitted");
     }
@@ -111,7 +124,8 @@ class FunnelQueryTest {
         event(user(), "add_button_expanded", FROM, "{}");
         event(user(), "add_button_expanded", TO, "{}");
 
-        assertThat(funnel.countSteps(List.of("add_button_expanded"), window()))
+        assertThat(funnel.countSteps(
+                        steps("add_button_expanded"), window(), FunnelMode.INDEPENDENT, EventFilter.none()))
                 .containsExactly(new FunnelStep("add_button_expanded", 1, 1));
     }
 
@@ -124,7 +138,7 @@ class FunnelQueryTest {
         event(second, "add_action_selected", INSIDE, "{\"action\":\"camera\"}");
         event(first, "add_action_selected", INSIDE, "{\"action\":\"form\"}");
 
-        assertThat(funnel.breakDownBy("add_action_selected", "action", window()))
+        assertThat(funnel.breakDownBy("add_action_selected", "action", window(), EventFilter.none()))
                 .containsExactly(new FunnelValueCount("camera", 2, 2), new FunnelValueCount("form", 1, 1));
     }
 
@@ -138,7 +152,7 @@ class FunnelQueryTest {
         event(user(), "add_action_selected", INSIDE, "{\"action\":\"camera\"}");
         event(user(), "add_action_selected", INSIDE, "{}");
 
-        assertThat(funnel.breakDownBy("add_action_selected", "action", window()))
+        assertThat(funnel.breakDownBy("add_action_selected", "action", window(), EventFilter.none()))
                 .containsExactly(new FunnelValueCount("camera", 1, 1));
     }
 
@@ -148,8 +162,121 @@ class FunnelQueryTest {
         event(user(), "add_action_selected", INSIDE, "{\"action\":\"camera\"}");
         event(user(), "import_submitted", INSIDE, "{\"action\":\"camera\"}");
 
-        assertThat(funnel.breakDownBy("add_action_selected", "action", window()))
+        assertThat(funnel.breakDownBy("add_action_selected", "action", window(), EventFilter.none()))
                 .containsExactly(new FunnelValueCount("camera", 1, 1));
+    }
+
+    /**
+     * 직접 만들기로 끝낸 사람은 {@code import_submitted}를 보내지 않는다. 합친 단계의 사람 수는 두 이벤트의
+     * 사람 수 합이 아니라 합집합이다 — 한 사람이 둘 다 했을 수 있다.
+     */
+    @Test
+    @DisplayName("여러 이벤트로 된 단계는 어느 쪽이든 한 사람을 한 번 세고 이벤트별 수를 함께 준다")
+    void countsACompositeStepAsTheUnionAndKeepsEachPart() {
+        UUID both = user();
+        event(both, "import_submitted", INSIDE, "{}");
+        event(both, "manual_event_created", INSIDE, "{}");
+        event(user(), "manual_event_created", INSIDE, "{}");
+
+        List<FunnelStep> counted = funnel.countSteps(
+                List.of(new FunnelStepDefinition(
+                        "input_completed", List.of("import_submitted", "manual_event_created"))),
+                window(),
+                FunnelMode.INDEPENDENT,
+                EventFilter.none());
+
+        assertThat(counted)
+                .containsExactly(new FunnelStep(
+                        "input_completed",
+                        2,
+                        3,
+                        List.of(
+                                new FunnelValueCount("import_submitted", 1, 1),
+                                new FunnelValueCount("manual_event_created", 2, 2))));
+    }
+
+    /**
+     * 같은 세션 모드는 앞 단계를 <b>같은 세션에서, 먼저</b> 한 사람만 다음 단계로 센다. 다른 세션에서
+     * 제출했거나 펼치기 전에 제출한 것은 이 길을 지난 것이 아니다.
+     */
+    @Test
+    @DisplayName("같은 세션 모드는 같은 세션에서 앞 단계 뒤에 온 사람만 센다")
+    void sameSessionModeCountsOnlyPeopleWhoCameThroughThePreviousStep() {
+        UUID session = UUID.randomUUID();
+        UUID through = user();
+        event(through, "add_button_expanded", INSIDE, "{}", session, null);
+        event(through, "add_action_selected", INSIDE.plusSeconds(5), "{}", session, null);
+        UUID otherSession = user();
+        event(otherSession, "add_button_expanded", INSIDE, "{}", UUID.randomUUID(), null);
+        event(otherSession, "add_action_selected", INSIDE.plusSeconds(5), "{}", UUID.randomUUID(), null);
+        UUID outOfOrder = user();
+        UUID reversed = UUID.randomUUID();
+        event(outOfOrder, "add_action_selected", INSIDE, "{}", reversed, null);
+        event(outOfOrder, "add_button_expanded", INSIDE.plusSeconds(5), "{}", reversed, null);
+
+        List<FunnelStep> counted = funnel.countSteps(
+                steps("add_button_expanded", "add_action_selected"),
+                window(),
+                FunnelMode.SAME_SESSION,
+                EventFilter.none());
+
+        assertThat(counted)
+                .containsExactly(
+                        new FunnelStep("add_button_expanded", 3, 3), new FunnelStep("add_action_selected", 1, 1));
+    }
+
+    @Test
+    @DisplayName("독립 모드는 앞 단계를 묻지 않는다")
+    void independentModeDoesNotAskAboutThePreviousStep() {
+        event(user(), "add_action_selected", INSIDE, "{}", UUID.randomUUID(), null);
+
+        assertThat(funnel.countSteps(
+                        steps("add_button_expanded", "add_action_selected"),
+                        window(),
+                        FunnelMode.INDEPENDENT,
+                        EventFilter.none()))
+                .extracting(FunnelStep::users)
+                .containsExactly(0L, 1L);
+    }
+
+    /** 문자열로 비교하면 1.10이 1.9보다 작다. 1.4와 1.4.0은 같은 버전이다. */
+    @Test
+    @DisplayName("최소 앱 버전은 자리마다 숫자로 비교하고 정확한 버전은 문자열 그대로 비교한다")
+    void filtersByAppVersionNumerically() {
+        event(user(), "add_button_expanded", INSIDE, "{}", null, "1.9.2");
+        event(user(), "add_button_expanded", INSIDE, "{}", null, "1.10");
+        event(user(), "add_button_expanded", INSIDE, "{}", null, "1.4");
+        event(user(), "add_button_expanded", INSIDE, "{}", null, null);
+
+        assertThat(countExpanded(EventFilter.of(null, "1.4.0", false))).isEqualTo(3);
+        assertThat(countExpanded(EventFilter.of(null, "1.10", false))).isEqualTo(1);
+        assertThat(countExpanded(EventFilter.of("1.9.2", null, false))).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("시험 계정을 빼면 그 사람의 이벤트는 단계와 분해 어디에도 세지 않는다")
+    void excludesTestUsersEverywhere() {
+        UUID tester = user();
+        jdbc.update("UPDATE users SET is_test = TRUE WHERE id = ?", tester);
+        event(tester, "add_action_selected", INSIDE, "{\"action\":\"camera\"}");
+        event(user(), "add_action_selected", INSIDE, "{\"action\":\"form\"}");
+        EventFilter excludingTesters = EventFilter.of(null, null, true);
+
+        assertThat(funnel.countSteps(steps("add_action_selected"), window(), FunnelMode.INDEPENDENT, excludingTesters))
+                .extracting(FunnelStep::users)
+                .containsExactly(1L);
+        assertThat(funnel.breakDownBy("add_action_selected", "action", window(), excludingTesters))
+                .containsExactly(new FunnelValueCount("form", 1, 1));
+    }
+
+    private long countExpanded(EventFilter filter) {
+        return funnel.countSteps(steps("add_button_expanded"), window(), FunnelMode.INDEPENDENT, filter)
+                .get(0)
+                .users();
+    }
+
+    private static List<FunnelStepDefinition> steps(String... names) {
+        return Arrays.stream(names).map(FunnelStepDefinition::single).toList();
     }
 
     private static MetricWindow window() {
@@ -157,17 +284,24 @@ class FunnelQueryTest {
     }
 
     private void event(UUID userId, String name, Instant occurredAt, String props) {
+        event(userId, name, occurredAt, props, null, null);
+    }
+
+    private void event(UUID userId, String name, Instant occurredAt, String props, UUID sessionId, String appVersion) {
         jdbc.update(
                 """
-                INSERT INTO analytics_events (id, client_event_id, user_id, name, occurred_at, props)
-                VALUES (?, ?, ?, ?, ?, ?::jsonb)
+                INSERT INTO analytics_events
+                    (id, client_event_id, user_id, name, occurred_at, props, session_id, app_version)
+                VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?)
                 """,
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 userId,
                 name,
                 java.sql.Timestamp.from(occurredAt),
-                props);
+                props,
+                sessionId,
+                appVersion);
     }
 
     private UUID user() {

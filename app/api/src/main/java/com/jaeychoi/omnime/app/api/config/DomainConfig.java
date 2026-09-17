@@ -7,9 +7,12 @@ import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.security.SecurityProperties;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
 import com.jaeychoi.omnime.domain.admin.AdminPasswordHasher;
 import com.jaeychoi.omnime.domain.admin.AdminRepository;
@@ -39,8 +42,16 @@ import com.jaeychoi.omnime.domain.admin.notice.EditNotice;
 import com.jaeychoi.omnime.domain.admin.notice.GetAdminNotice;
 import com.jaeychoi.omnime.domain.admin.notice.ListAdminNotices;
 import com.jaeychoi.omnime.domain.admin.notice.WriteNotice;
+import com.jaeychoi.omnime.domain.admin.usage.GetImportOutcomes;
+import com.jaeychoi.omnime.domain.admin.usage.GetRetention;
+import com.jaeychoi.omnime.domain.admin.usage.GetTabActions;
+import com.jaeychoi.omnime.domain.admin.usage.GetTabUsage;
+import com.jaeychoi.omnime.domain.admin.usage.GetUsage;
+import com.jaeychoi.omnime.domain.admin.usage.UsageMetricsRepository;
 import com.jaeychoi.omnime.domain.analytics.AnalyticsEventRepository;
 import com.jaeychoi.omnime.domain.analytics.RecordAnalyticsEvents;
+import com.jaeychoi.omnime.domain.analytics.RecordUserActivity;
+import com.jaeychoi.omnime.domain.analytics.UserActivityRepository;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
@@ -438,6 +449,23 @@ public class DomainConfig {
     @Bean
     RecordAnalyticsEvents recordAnalyticsEvents(AnalyticsEventRepository analyticsEvents, Clock clock) {
         return new RecordAnalyticsEvents(analyticsEvents, clock);
+    }
+
+    @Bean
+    RecordUserActivity recordUserActivity(UserActivityRepository userActivity, Clock clock) {
+        return new RecordUserActivity(userActivity, clock);
+    }
+
+    /**
+     * 활성 기록 필터는 보안 체인 <b>안쪽</b>에 건다. 바깥에서는 인증 정보가 이미 비어 있다.
+     * {@code AuthenticatedUserFilter}(+1) 바로 다음이다.
+     */
+    @Bean
+    FilterRegistrationBean<UserActivityFilter> userActivityFilter(RecordUserActivity recordUserActivity) {
+        FilterRegistrationBean<UserActivityFilter> registration =
+                new FilterRegistrationBean<>(new UserActivityFilter(recordUserActivity));
+        registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER + 2);
+        return registration;
     }
 
     @Bean
@@ -1214,6 +1242,32 @@ public class DomainConfig {
     @Bean
     GetScreeningMetrics getScreeningMetrics(ScreeningMetricsRepository screeningMetrics) {
         return new GetScreeningMetrics(screeningMetrics);
+    }
+
+    @Bean
+    GetUsage getUsage(UsageMetricsRepository usageMetrics) {
+        return new GetUsage(usageMetrics);
+    }
+
+    @Bean
+    GetRetention getRetention(UsageMetricsRepository usageMetrics, Clock clock) {
+        return new GetRetention(usageMetrics, clock);
+    }
+
+    @Bean
+    GetTabUsage getTabUsage(UsageMetricsRepository usageMetrics) {
+        return new GetTabUsage(usageMetrics);
+    }
+
+    /** 탭 행동은 퍼널 독립 모드와 같은 방법으로 센다. 같은 이벤트를 두 질의가 다르게 세지 않게 포트를 공유한다. */
+    @Bean
+    GetTabActions getTabActions(FunnelRepository funnel) {
+        return new GetTabActions(funnel);
+    }
+
+    @Bean
+    GetImportOutcomes getImportOutcomes(UsageMetricsRepository usageMetrics, FunnelRepository funnel) {
+        return new GetImportOutcomes(usageMetrics, funnel);
     }
 
     /** 컨트롤러가 기간 기본값을 만들 때 쓴다. 시각의 출처를 한 곳으로 모은다. */

@@ -11,7 +11,11 @@ OpenAPI 3.1.0 · 버전 v1
 현재 세션
 인증: 불필요 (공개)
 
-응답 200:
+지금 누구로 로그인해 있는지. 세션 쿠키가 httpOnly라 콘솔은 새로고침 뒤에 자기가 누구인지도,
+어떤 등급인지도 알 방법이 없다 — 물어보는 것이 유일한 길이다.
+등급은 토큰이 아니라 다시 읽은 계정에서 온다. 강등·정지가 즉시 반영된다.
+
+응답 200 (조회 성공):
 ```json
 {
   "email": "string",
@@ -19,7 +23,7 @@ OpenAPI 3.1.0 · 버전 v1
   "role": "VIEWER | OPERATOR | OWNER"
 }
 ```
-응답 401:
+응답 401 (세션 쿠키가 없거나 만료됨):
 ```json
 {
   "email": "string",
@@ -27,7 +31,7 @@ OpenAPI 3.1.0 · 버전 v1
   "role": "VIEWER | OPERATOR | OWNER"
 }
 ```
-응답 403:
+응답 403 (정지된 계정):
 ```json
 {
   "email": "string",
@@ -40,6 +44,10 @@ OpenAPI 3.1.0 · 버전 v1
 관리자 로그인
 인증: 불필요 (공개)
 
+성공하면 aud=admin 세션을 httpOnly 쿠키(omnime_admin_session)로 심는다.
+토큰은 응답 본문에 실리지 않는다 — 콘솔 자바스크립트가 토큰을 들고 있지 않게 하려는 것이다.
+리프레시 토큰은 없다. 만료되면 다시 로그인한다.
+
 요청 본문:
 ```json
 {
@@ -48,7 +56,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 200:
+응답 200 (로그인 성공. Set-Cookie로 세션이 심긴다):
 ```json
 {
   "email": "string",
@@ -56,7 +64,7 @@ OpenAPI 3.1.0 · 버전 v1
   "role": "VIEWER | OPERATOR | OWNER"
 }
 ```
-응답 401:
+응답 401 (이메일·비밀번호가 맞지 않거나 정지된 계정 — 이유를 구분해 알리지 않는다):
 ```json
 {
   "email": "string",
@@ -69,17 +77,35 @@ OpenAPI 3.1.0 · 버전 v1
 관리자 로그아웃
 인증: 불필요 (공개)
 
-응답 204: (본문 없음)
+세션 쿠키를 걷는다. 쿠키가 httpOnly라 콘솔이 스스로 지울 수 없다.
+
+응답 204: 쿠키를 걷었다
 
 ## GET /admin/v1/events/funnel
 입력 퍼널
 인증: 필요 (Bearer)
 
+추가 버튼을 누른 사람이 일정을 넣기까지 어디서 떨어지는지. 단계마다 사람 수와 이벤트 수를
+함께 돌려준다 — 같은 사람이 스무 번 누른 것과 스무 명이 한 번씩 누른 것은 다른 이야기다.
+steps의 배열 순서가 곧 화면 순서이고, 좁아지는 길만 단계로 둔다.
+input_completed 단계는 import_submitted 또는 manual_event_created이고, 이벤트별 수는 parts에 있다.
+mode=independent(기본)는 단계마다 따로 세고, mode=same_session은 같은 세션에서 앞 단계 뒤에
+온 사람만 센다(session_id가 없는 이벤트는 빠진다).
+appVersion은 정확히 그 버전, minAppVersion은 그 이상(자리마다 숫자 비교),
+excludeTestUsers=true는 users.is_test 계정을 뺀다.
+breakdowns는 서버가 정한 축(갈래 선택·입력 출처·직접 만들기 진입점·제안 종류)으로 쪼갠 것이다.
+2026-09-05 이전 이벤트는 계측 도입 전이라 불완전하다.
+from/to를 주지 않으면 최근 24시간이다.
+
 파라미터:
 - `from` (query, 선택): string(date-time)
 - `to` (query, 선택): string(date-time)
+- `mode` (query, 선택): string
+- `appVersion` (query, 선택): string
+- `minAppVersion` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "breakdowns": [
@@ -89,10 +115,17 @@ OpenAPI 3.1.0 · 버전 v1
       "values": "..."
     }
   ],
+  "filter": {
+    "appVersion": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "mode": "INDEPENDENT | SAME_SESSION",
   "steps": [
     {
       "events": "...",
       "name": "...",
+      "parts": "...",
       "users": "..."
     }
   ],
@@ -102,7 +135,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 }
 ```
-응답 400:
+응답 400 (기간이 규칙을 벗어났거나 mode·minAppVersion 형식이 틀림):
 ```json
 {
   "breakdowns": [
@@ -112,13 +145,270 @@ OpenAPI 3.1.0 · 버전 v1
       "values": "..."
     }
   ],
+  "filter": {
+    "appVersion": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "mode": "INDEPENDENT | SAME_SESSION",
   "steps": [
     {
       "events": "...",
       "name": "...",
+      "parts": "...",
       "users": "..."
     }
   ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/events/tab-actions
+탭별 행동
+인증: 필요 (Bearer)
+
+행동 이벤트마다 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해. tab은 그 행동이 주로
+일어나는 자리(calendar·inbox·settings)이고, 여러 탭에서 일어나는 것은 common이다.
+actions의 순서가 화면 순서다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `minAppVersion` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "actions": [
+    {
+      "breakdowns": "...",
+      "events": "...",
+      "name": "...",
+      "tab": "...",
+      "users": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간 또는 필터가 규칙을 벗어남):
+```json
+{
+  "actions": [
+    {
+      "breakdowns": "...",
+      "events": "...",
+      "name": "...",
+      "tab": "...",
+      "users": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/events/tabs
+탭 사용
+인증: 필요 (Bearer)
+
+tab_viewed 기준 탭별 조회 수·고유 사용자, 머문 시간(다음 tab_viewed의 prev_seconds를
+prev_tab에 붙여 평균·중앙값, timedViews가 표본 수), 그리고 app_foregrounded 바로 다음
+tab_viewed의 탭(firstTabs). 이벤트 기반이라 계측된 빌드만 센다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `minAppVersion` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "filter": {
+    "appVersion": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "firstTabs": [
+    {
+      "events": "...",
+      "users": "...",
+      "value": "..."
+    }
+  ],
+  "tabs": [
+    {
+      "avgSeconds": "...",
+      "medianSeconds": "...",
+      "tab": "...",
+      "timedViews": "...",
+      "users": "...",
+      "views": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간 또는 필터가 규칙을 벗어남):
+```json
+{
+  "filter": {
+    "appVersion": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "firstTabs": [
+    {
+      "events": "...",
+      "users": "...",
+      "value": "..."
+    }
+  ],
+  "tabs": [
+    {
+      "avgSeconds": "...",
+      "medianSeconds": "...",
+      "tab": "...",
+      "timedViews": "...",
+      "users": "...",
+      "views": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/imports/outcomes
+가져오기 결과
+인증: 필요 (Bearer)
+
+bySource는 interpretation_jobs의 입력 출처 × 상태(모든 빌드, 서버 이력). submitted·failed·
+failures는 앱 이벤트(import_submitted, import_submit_failed의 source × reason)이고
+submitFailureRate = 실패 이벤트 / (제출 + 실패 이벤트)다. 앱 버전 필터는 이벤트 쪽에만 걸린다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `minAppVersion` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "bySource": [
+    {
+      "inputSource": "...",
+      "jobs": "...",
+      "statuses": "...",
+      "users": "..."
+    }
+  ],
+  "failed": {
+    "events": "integer(int64)",
+    "name": "string",
+    "parts": [
+      "..."
+    ],
+    "users": "integer(int64)"
+  },
+  "failures": [
+    {
+      "events": "...",
+      "reason": "...",
+      "source": "...",
+      "users": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "submitFailureRate": "number(double)",
+  "submitted": {
+    "events": "integer(int64)",
+    "name": "string",
+    "parts": [
+      "..."
+    ],
+    "users": "integer(int64)"
+  },
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간 또는 필터가 규칙을 벗어남):
+```json
+{
+  "bySource": [
+    {
+      "inputSource": "...",
+      "jobs": "...",
+      "statuses": "...",
+      "users": "..."
+    }
+  ],
+  "failed": {
+    "events": "integer(int64)",
+    "name": "string",
+    "parts": [
+      "..."
+    ],
+    "users": "integer(int64)"
+  },
+  "failures": [
+    {
+      "events": "...",
+      "reason": "...",
+      "source": "...",
+      "users": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "submitFailureRate": "number(double)",
+  "submitted": {
+    "events": "integer(int64)",
+    "name": "string",
+    "parts": [
+      "..."
+    ],
+    "users": "integer(int64)"
+  },
   "window": {
     "from": "string(date-time)",
     "to": "string(date-time)"
@@ -130,12 +420,19 @@ OpenAPI 3.1.0 · 버전 v1
 문의 목록
 인증: 필요 (Bearer)
 
+**본문이 실리지 않는다.** 목록은 "무엇이 밀려 있나"까지만 답한다 — 목록을 여는 것만으로
+전 문의의 내용이 브라우저에 내려오면 열람 기록이 아무것도 증명하지 못한다.
+연락처도 없다. 목록에서 답할 일이 없으므로 필요하지 않다.
+status로 미답변(RECEIVED)만 좁혀 볼 수 있고, 값을 주지 않으면 전부다.
+한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 기본은 30건이다.
+이 조회는 감사 로그를 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 열람 기록이 묻힌다.
+
 파라미터:
 - `status` (query, 선택): RECEIVED | ANSWERED
 - `cursor` (query, 선택): string
 - `size` (query, 선택): integer(int32)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "content": [
@@ -154,7 +451,7 @@ OpenAPI 3.1.0 · 버전 v1
   "totalElements": "integer(int64)"
 }
 ```
-응답 403:
+응답 403 (정지된 계정이거나 등급이 모자람):
 ```json
 {
   "content": [
@@ -178,10 +475,14 @@ OpenAPI 3.1.0 · 버전 v1
 문의 상세
 인증: 필요 (Bearer)
 
+**이 조회는 감사 로그(VIEW_INQUIRY)를 남긴다.** 사용자가 직접 쓴 글을 연 순간이기 때문이다.
+contactEmail은 서버가 가려서 내려보낸다(ja****@gmail.com). 원문을 주는 경로는 없다.
+answeredByEmail은 관리자 이메일이라 가리지 않는다 — 누가 답했는지를 답해야 한다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "answer": "string",
@@ -200,7 +501,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 }
 ```
-응답 403:
+응답 403 (정지된 계정이거나 등급이 모자람):
 ```json
 {
   "answer": "string",
@@ -219,7 +520,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 }
 ```
-응답 404:
+응답 404 (그런 문의가 없다):
 ```json
 {
   "answer": "string",
@@ -243,6 +544,11 @@ OpenAPI 3.1.0 · 버전 v1
 문의 답변
 인증: 필요 (Bearer)
 
+**한 번만 답할 수 있다.** 이미 답한 문의는 409다 — 답변은 사용자에게 이미 나간 글이라,
+고치면 사용자가 받은 것과 기록에 남은 것이 갈린다.
+OPERATOR 이상만 답할 수 있다. 감사 로그(ANSWER_INQUIRY)를 남긴다.
+응답은 답변까지 반영된 문의 상세다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
@@ -253,7 +559,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 200:
+응답 200 (답변 완료):
 ```json
 {
   "answer": "string",
@@ -272,7 +578,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 }
 ```
-응답 403:
+응답 403 (정지된 계정이거나 등급이 모자람(VIEWER는 답할 수 없다)):
 ```json
 {
   "answer": "string",
@@ -291,7 +597,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 }
 ```
-응답 404:
+응답 404 (그런 문의가 없다):
 ```json
 {
   "answer": "string",
@@ -310,7 +616,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 }
 ```
-응답 409:
+응답 409 (이미 답한 문의):
 ```json
 {
   "answer": "string",
@@ -334,11 +640,15 @@ OpenAPI 3.1.0 · 버전 v1
 해석 품질
 인증: 필요 (Bearer)
 
+입력 출처별 결과 분포, confidence 히스토그램(0.1 간격 열 칸), 검토 사유,
+처리 시간 p50/p95, 재시도율, 잘림 비율, 모델·프롬프트 버전별 성적.
+NO_SCHEDULE은 FAILED와 나눠 센다 — 잡담에 일정이 없는 것은 실패가 아니다.
+
 파라미터:
 - `from` (query, 선택): string(date-time)
 - `to` (query, 선택): string(date-time)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "byModel": [
@@ -382,7 +692,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 }
 ```
-응답 400:
+응답 400 (기간이 규칙을 벗어남):
 ```json
 {
   "byModel": [
@@ -431,11 +741,17 @@ OpenAPI 3.1.0 · 버전 v1
 공지 목록
 인증: 필요 (Bearer)
 
+**발행 여부를 가리지 않는다.** 사용자용 목록과 갈리는 지점이 이것이다 — 예약해 둔 글도
+나와야 고칠 수 있고, publishedAt이 앞으로면 아직 사용자에게 보이지 않는다는 뜻이다.
+고정 우선, 그다음 발행일 최신순. 본문은 실리지 않는다.
+한 페이지는 최대 100건이고 기본은 20건이다. VIEWER 이상이면 볼 수 있다.
+감사 로그를 남기지 않는다 — 공지는 원래 모두에게 공개되는 글이라 지킬 것이 없다.
+
 파라미터:
 - `page` (query, 선택): integer(int32)
 - `size` (query, 선택): integer(int32)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "content": [
@@ -452,7 +768,7 @@ OpenAPI 3.1.0 · 버전 v1
   "totalElements": "integer(int64)"
 }
 ```
-응답 400:
+응답 400 (page 또는 size가 허용 범위를 벗어남):
 ```json
 {
   "content": [
@@ -469,7 +785,7 @@ OpenAPI 3.1.0 · 버전 v1
   "totalElements": "integer(int64)"
 }
 ```
-응답 403:
+응답 403 (정지된 계정이거나 등급이 모자람):
 ```json
 {
   "content": [
@@ -491,6 +807,11 @@ OpenAPI 3.1.0 · 버전 v1
 공지 작성
 인증: 필요 (Bearer)
 
+**publishedAt이 곧 예약이다.** 앞으로 두면 그때까지 사용자에게 보이지 않는다 —
+사용자용 조회가 이미 `publishedAt <= now`만 주므로 별도 상태나 워커를 두지 않는다.
+OPERATOR 이상만 쓸 수 있다. 감사 로그(PUBLISH_NOTICE)를 남긴다.
+응답은 방금 쓴 공지의 상세다.
+
 요청 본문:
 ```json
 {
@@ -501,7 +822,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 201:
+응답 201 (작성 완료):
 ```json
 {
   "content": "string",
@@ -512,7 +833,7 @@ OpenAPI 3.1.0 · 버전 v1
   "title": "string"
 }
 ```
-응답 400:
+응답 400 (제목·본문·발행 시각이 비었거나 제목이 200자를 넘음):
 ```json
 {
   "content": "string",
@@ -523,7 +844,7 @@ OpenAPI 3.1.0 · 버전 v1
   "title": "string"
 }
 ```
-응답 403:
+응답 403 (정지된 계정이거나 등급이 모자람(VIEWER는 쓸 수 없다)):
 ```json
 {
   "content": "string",
@@ -539,10 +860,13 @@ OpenAPI 3.1.0 · 버전 v1
 공지 상세
 인증: 필요 (Bearer)
 
+아직 발행되지 않은 공지도 열린다. 예약해 둔 글을 고치려면 먼저 열어야 한다.
+VIEWER 이상이면 볼 수 있다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "content": "string",
@@ -553,7 +877,7 @@ OpenAPI 3.1.0 · 버전 v1
   "title": "string"
 }
 ```
-응답 403:
+응답 403 (정지된 계정이거나 등급이 모자람):
 ```json
 {
   "content": "string",
@@ -564,7 +888,7 @@ OpenAPI 3.1.0 · 버전 v1
   "title": "string"
 }
 ```
-응답 404:
+응답 404 (그런 공지가 없다):
 ```json
 {
   "content": "string",
@@ -580,6 +904,11 @@ OpenAPI 3.1.0 · 버전 v1
 공지 수정
 인증: 필요 (Bearer)
 
+**보내지 않은 칸은 그대로 둔다.** 전체를 보내게 하면 두 관리자가 같은 공지를 열어 두었을 때
+나중 저장이 앞의 수정을 통째로 되돌린다.
+바꿀 것을 하나도 주지 않으면 400이다 — 값을 채우면 통과하므로 요청이 잘못된 것이다.
+OPERATOR 이상만 고칠 수 있다. 감사 로그(EDIT_NOTICE)를 남긴다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
@@ -593,7 +922,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 200:
+응답 200 (수정 완료):
 ```json
 {
   "content": "string",
@@ -604,7 +933,7 @@ OpenAPI 3.1.0 · 버전 v1
   "title": "string"
 }
 ```
-응답 400:
+응답 400 (바꿀 칸을 하나도 주지 않았거나 값이 허용 범위를 벗어남):
 ```json
 {
   "content": "string",
@@ -615,7 +944,7 @@ OpenAPI 3.1.0 · 버전 v1
   "title": "string"
 }
 ```
-응답 403:
+응답 403 (정지된 계정이거나 등급이 모자람(VIEWER는 고칠 수 없다)):
 ```json
 {
   "content": "string",
@@ -626,7 +955,7 @@ OpenAPI 3.1.0 · 버전 v1
   "title": "string"
 }
 ```
-응답 404:
+응답 404 (그런 공지가 없다):
 ```json
 {
   "content": "string",
@@ -642,22 +971,31 @@ OpenAPI 3.1.0 · 버전 v1
 공지 삭제
 인증: 필요 (Bearer)
 
+**되돌릴 수 없다.** 지워진 뒤에는 그 글이 있었다는 사실을 감사 로그(DELETE_NOTICE) 말고는
+말할 자리가 없다. 없는 공지를 지워 달라고 하면 404다 — 조용히 성공으로 답하면 운영자는
+지웠다고 믿는데 화면에는 그대로 남아 있는 상태가 생긴다.
+OPERATOR 이상만 지울 수 있다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 204: (본문 없음)
-응답 403: (본문 없음)
-응답 404: (본문 없음)
+응답 204: 삭제 완료
+응답 403: 정지된 계정이거나 등급이 모자람(VIEWER는 지울 수 없다)
+응답 404: 그런 공지가 없다
 
 ## GET /admin/v1/overview
 운영 요약
 인증: 필요 (Bearer)
 
+"지금 정상인가"에 답하는 한 묶음. 가입·일정 생성은 직전 같은 길이 구간과 함께 돌려준다.
+밀린 잡(stuckPending, stuckRunning)은 기간과 무관하게 지금 값이다.
+from/to를 주지 않으면 최근 24시간이다.
+
 파라미터:
 - `from` (query, 선택): string(date-time)
 - `to` (query, 선택): string(date-time)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "generatedAt": "string(date-time)",
@@ -690,7 +1028,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 }
 ```
-응답 400:
+응답 400 (from이 to보다 뒤이거나 기간이 92일을 넘음):
 ```json
 {
   "generatedAt": "string(date-time)",
@@ -728,11 +1066,14 @@ OpenAPI 3.1.0 · 버전 v1
 메시지 선별
 인증: 필요 (Bearer)
 
+선별 상태 분포와 relevance_score 히스토그램(0.05 간격, 통과·탈락을 같은 칸에서 함께 센다).
+wastedRate는 선별을 통과했는데 NO_SCHEDULE로 끝난 비율 — 임계값을 옮길 근거다.
+
 파라미터:
 - `from` (query, 선택): string(date-time)
 - `to` (query, 선택): string(date-time)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "byEmbeddingModel": [
@@ -761,7 +1102,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 }
 ```
-응답 400:
+응답 400 (기간이 규칙을 벗어남):
 ```json
 {
   "byEmbeddingModel": [
@@ -788,6 +1129,125 @@ OpenAPI 3.1.0 · 버전 v1
     "from": "string(date-time)",
     "to": "string(date-time)"
   }
+}
+```
+
+## GET /admin/v1/usage/active-users
+사용량
+인증: 필요 (Bearer)
+
+UTC 날짜별 DAU, 그날로 끝나는 7일 WAU·30일 MAU, WAU/MAU, 참여 사용자.
+활성은 인증된 API 요청(user_daily_activity)이라 앱 버전과 무관하다. 참여는
+engagedEvents(import_submitted·manual_event_created·proposal_accepted·event_edited) 이벤트라
+계측된 빌드만 센다. summary는 기간 안의 활성 사용자와 그중 참여한 사용자다.
+활성 표 도입 전 날짜는 이벤트 수신일로 채운 과소 집계이고, 2026-09-05 이전은 불완전하다.
+excludeTestUsers=true는 users.is_test 계정을 뺀다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "days": [
+    {
+      "dau": "...",
+      "day": "...",
+      "engaged": "...",
+      "mau": "...",
+      "wau": "...",
+      "wauOverMau": "..."
+    }
+  ],
+  "engagedEvents": [
+    "string"
+  ],
+  "summary": {
+    "activeUsers": "integer(int64)",
+    "engagedRate": "number(double)",
+    "engagedUsers": "integer(int64)"
+  },
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간이 규칙을 벗어남):
+```json
+{
+  "days": [
+    {
+      "dau": "...",
+      "day": "...",
+      "engaged": "...",
+      "mau": "...",
+      "wau": "...",
+      "wauOverMau": "..."
+    }
+  ],
+  "engagedEvents": [
+    "string"
+  ],
+  "summary": {
+    "activeUsers": "integer(int64)",
+    "engagedRate": "number(double)",
+    "engagedUsers": "integer(int64)"
+  },
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/usage/retention
+가입 주 코호트 리텐션
+인증: 필요 (Bearer)
+
+[from, to)에 가입한 사용자를 UTC 주(월요일 시작, from은 그 주 월요일로 당긴다)로 묶어
+D1/D7/D30을 준다. DN은 가입일(UTC) + N일 그 하루에 활성(인증된 API 요청)이었는지다 —
+N일 안에 한 번이라도 온 것이 아니다. eligible은 그 날(UTC)이 이미 끝난 사람 수이고
+rate = retained / eligible이다. 아직 그 날이 끝나지 않은 사람은 분모에도 분자에도 없다.
+2026-09-05 이전 활성은 불완전하다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "cohorts": [
+    {
+      "d1": "...",
+      "d30": "...",
+      "d7": "...",
+      "users": "...",
+      "weekStart": "..."
+    }
+  ],
+  "signupFrom": "string(date-time)",
+  "signupTo": "string(date-time)"
+}
+```
+응답 400 (기간이 규칙을 벗어남):
+```json
+{
+  "cohorts": [
+    {
+      "d1": "...",
+      "d30": "...",
+      "d7": "...",
+      "users": "...",
+      "weekStart": "..."
+    }
+  ],
+  "signupFrom": "string(date-time)",
+  "signupTo": "string(date-time)"
 }
 ```
 
@@ -795,12 +1255,17 @@ OpenAPI 3.1.0 · 버전 v1
 회원 목록
 인증: 필요 (Bearer)
 
+닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.
+이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.
+lastActiveAt은 앱을 연 시각이 아니라 일정을 넣거나 고친 시각이다.
+한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.
+
 파라미터:
 - `q` (query, 선택): string
 - `cursor` (query, 선택): string
 - `size` (query, 선택): integer(int32)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "content": [
@@ -820,7 +1285,7 @@ OpenAPI 3.1.0 · 버전 v1
   "totalElements": "integer(int64)"
 }
 ```
-응답 403:
+응답 403 (정지된 계정이거나 등급이 모자람):
 ```json
 {
   "content": [
@@ -845,10 +1310,16 @@ OpenAPI 3.1.0 · 버전 v1
 회원 상세
 인증: 필요 (Bearer)
 
+**이 조회는 감사 로그(VIEW_USER)를 남긴다.** 남의 개인정보를 연 순간이기 때문이다.
+목록 조회는 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 정작 열람 기록이 묻힌다.
+등급은 토큰이 아니라 요청마다 다시 읽은 계정에서 판단한다.
+usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과 같은 셈이다.
+탈퇴 유예 중인 회원이면 셀 수 없어 비어 있다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "automationMode": "string",
@@ -895,9 +1366,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 }
 ```
-`usage`는 이번 달 AI 일정 변환 사용량이다. 탈퇴 유예 중인 회원이면 비어 있다(`null`).
-
-응답 403:
+응답 403 (정지된 계정이거나 등급이 모자람):
 ```json
 {
   "automationMode": "string",
@@ -934,10 +1403,17 @@ OpenAPI 3.1.0 · 버전 v1
     "string"
   ],
   "pushEnabled": "boolean",
-  "timezone": "string"
+  "timezone": "string",
+  "usage": {
+    "lastResetAt": "string(date-time)",
+    "limit": "integer(int32)",
+    "periodStartsAt": "string(date-time)",
+    "resetsAt": "string(date-time)",
+    "used": "integer(int64)"
+  }
 }
 ```
-응답 404:
+응답 404 (그런 회원이 없다. 탈퇴한 회원도 여기로 온다):
 ```json
 {
   "automationMode": "string",
@@ -974,17 +1450,25 @@ OpenAPI 3.1.0 · 버전 v1
     "string"
   ],
   "pushEnabled": "boolean",
-  "timezone": "string"
+  "timezone": "string",
+  "usage": {
+    "lastResetAt": "string(date-time)",
+    "limit": "integer(int32)",
+    "periodStartsAt": "string(date-time)",
+    "resetsAt": "string(date-time)",
+    "used": "integer(int64)"
+  }
 }
 ```
 
 ## POST /admin/v1/users/{id}/usage/reset
 회원 이번 달 사용량 초기화
-인증: 필요 (Bearer, OPERATOR 이상)
+인증: 필요 (Bearer)
 
-이번 달 AI 일정 변환 사용량을 0으로 되돌린다. 해석 잡 기록은 지우지 않고 한도를 세는 구간의 시작만 지금으로
-당기므로, 상한 판정과 앱의 사용량 화면(`GET /v1/me/usage`)이 함께 바뀐다. 다음 자동 초기화 시각(`resetsAt`)은
-그대로다. 감사 로그 `RESET_USER_USAGE`를 남긴다.
+이번 달 AI 일정 변환 사용량을 0으로 되돌리고, 초기화 뒤의 사용량을 돌려준다.
+해석 잡 기록은 지우지 않는다. 한도를 세는 구간의 시작만 지금으로 당기므로 상한 판정과 앱의
+사용량 화면(GET /v1/me/usage)이 함께 바뀌고, 다음 자동 초기화 시각(resetsAt)은 그대로다.
+**이 요청은 감사 로그(RESET_USER_USAGE)를 남긴다.** OPERATOR 이상만 할 수 있다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -999,12 +1483,32 @@ OpenAPI 3.1.0 · 버전 v1
   "used": "integer(int64)"
 }
 ```
-응답 403: 정지된 계정이거나 등급이 모자람(VIEWER)
-응답 404: 그런 회원이 없거나 탈퇴한 회원
+응답 403 (정지된 계정이거나 등급이 모자람(VIEWER)):
+```json
+{
+  "lastResetAt": "string(date-time)",
+  "limit": "integer(int32)",
+  "periodStartsAt": "string(date-time)",
+  "resetsAt": "string(date-time)",
+  "used": "integer(int64)"
+}
+```
+응답 404 (그런 회원이 없거나 탈퇴한 회원):
+```json
+{
+  "lastResetAt": "string(date-time)",
+  "limit": "integer(int32)",
+  "periodStartsAt": "string(date-time)",
+  "resetsAt": "string(date-time)",
+  "used": "integer(int64)"
+}
+```
 
 ## POST /v1/assets/upload-url
 업로드용 presigned URL 발급
 인증: 필요 (Bearer)
+
+타입·MIME 타입·크기를 검증하고 S3에 직접 PUT할 수 있는 presigned URL을 발급한다.
 
 요청 본문:
 ```json
@@ -1015,7 +1519,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 201:
+응답 201 (발급 성공):
 ```json
 {
   "assetId": "string(uuid)",
@@ -1024,7 +1528,7 @@ OpenAPI 3.1.0 · 버전 v1
   "uploadUrl": "string(uri)"
 }
 ```
-응답 400:
+응답 400 (지원하지 않는 MIME 타입이거나 크기가 허용 범위를 벗어남):
 ```json
 {
   "assetId": "string(uuid)",
@@ -1038,10 +1542,12 @@ OpenAPI 3.1.0 · 버전 v1
 업로드 완료 처리
 인증: 필요 (Bearer)
 
+클라이언트가 presigned URL로 업로드를 마친 뒤 호출한다. 자산 상태를 완료로 바꾸고 공개 URL을 돌려준다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 200:
+응답 200 (완료 처리 성공):
 ```json
 {
   "assetId": "string(uuid)",
@@ -1049,7 +1555,7 @@ OpenAPI 3.1.0 · 버전 v1
   "url": "string(uri)"
 }
 ```
-응답 404:
+응답 404 (다른 사용자의 자산이거나 존재하지 않음):
 ```json
 {
   "assetId": "string(uuid)",
@@ -1062,10 +1568,14 @@ OpenAPI 3.1.0 · 버전 v1
 읽기용 presigned URL 발급
 인증: 필요 (Bearer)
 
+업로드한 자산을 내려받을 수 있는 서명 주소를 만료 시각과 함께 돌려준다. AI가 사진에서 만든 일정의 원본 보기가 이 주소로 그려진다.
+
+같은 자산을 다시 물으면 캐시된 창 안에서는 같은 주소가 나온다. 주소가 매번 달라지면 앱의 이미지 캐시가 매번 빗나가기 때문이다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 200:
+응답 200 (발급 성공):
 ```json
 {
   "assetId": "string(uuid)",
@@ -1073,7 +1583,7 @@ OpenAPI 3.1.0 · 버전 v1
   "url": "string(uri)"
 }
 ```
-응답 404:
+응답 404 (다른 사용자의 자산이거나 존재하지 않음):
 ```json
 {
   "assetId": "string(uuid)",
@@ -1086,6 +1596,8 @@ OpenAPI 3.1.0 · 버전 v1
 토큰 재발급
 인증: 불필요 (공개)
 
+리프레시 토큰을 회전시켜 새 액세스·리프레시 토큰 쌍을 발급한다.
+
 요청 본문:
 ```json
 {
@@ -1093,7 +1605,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 200:
+응답 200 (재발급 성공):
 ```json
 {
   "accessToken": "string",
@@ -1102,7 +1614,7 @@ OpenAPI 3.1.0 · 버전 v1
   "tokenType": "string"
 }
 ```
-응답 401:
+응답 401 (리프레시 토큰이 없거나 이미 사용되어 세션이 폐기됨, 또는 탈퇴한 계정):
 ```json
 {
   "accessToken": "string",
@@ -1113,8 +1625,10 @@ OpenAPI 3.1.0 · 버전 v1
 ```
 
 ## POST /v1/auth/restore
-탈퇴 계정 복구 — 로그인이 돌려준 복구 토큰으로 탈퇴 후 30일 유예 중인 계정을 되살리고 토큰 쌍을 발급한다. 연동은 탈퇴 때 끊겼으므로 다시 연결해야 한다.
+탈퇴 계정 복구
 인증: 불필요 (공개)
+
+로그인이 돌려준 복구 토큰으로 탈퇴 후 30일 유예 중인 계정을 되살리고 토큰 쌍을 발급한다. 연동은 탈퇴 때 끊겼으므로 다시 연결해야 한다.
 
 요청 본문:
 ```json
@@ -1123,7 +1637,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 200:
+응답 200 (복구 성공):
 ```json
 {
   "accessToken": "string",
@@ -1132,11 +1646,21 @@ OpenAPI 3.1.0 · 버전 v1
   "tokenType": "string"
 }
 ```
-응답 401: 복구 토큰이 유효하지 않거나 유예 기간이 끝남
+응답 401 (복구 토큰이 유효하지 않거나 유예 기간이 끝남):
+```json
+{
+  "accessToken": "string",
+  "expiresIn": "integer(int64)",
+  "refreshToken": "string",
+  "tokenType": "string"
+}
+```
 
 ## POST /v1/auth/sign-in
-소셜 로그인 — 기존 회원이면 토큰(SIGNED_IN)을, 계정이 없으면 가입 토큰(SIGNUP_REQUIRED)을, 탈퇴 후 30일 유예 중인 계정이면 복구 토큰과 복구 기한(RESTORE_AVAILABLE)을 돌려준다. 유예 중인 소셜 계정으로는 새로 가입할 수 없다.
+소셜 로그인
 인증: 불필요 (공개)
+
+기존 회원이면 토큰을, 계정이 없으면 가입 토큰을, 탈퇴 후 30일 유예 중인 계정이면 복구 토큰과 복구 기한을 돌려준다. 모두 200이고 result 필드로 구분한다. 유예 중인 소셜 계정으로는 새로 가입할 수 없다.
 
 요청 본문:
 ```json
@@ -1146,7 +1670,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 200:
+응답 200 (로그인 성공(SIGNED_IN), 가입 필요(SIGNUP_REQUIRED), 복구 가능(RESTORE_AVAILABLE)):
 ```json
 {
   "accessToken": "string",
@@ -1159,7 +1683,7 @@ OpenAPI 3.1.0 · 버전 v1
   "tokenType": "string"
 }
 ```
-응답 401:
+응답 401 (id_token 검증 실패):
 ```json
 {
   "accessToken": "string",
@@ -1177,6 +1701,8 @@ OpenAPI 3.1.0 · 버전 v1
 로그아웃
 인증: 불필요 (공개)
 
+리프레시 토큰이 속한 세션 계열을 통째로 폐기한다.
+
 요청 본문:
 ```json
 {
@@ -1184,11 +1710,13 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 204: (본문 없음)
+응답 204: 로그아웃 성공
 
 ## POST /v1/auth/sign-up
 회원가입
 인증: 불필요 (공개)
+
+가입 토큰과 프로필 정보로 계정을 만들고 토큰 쌍을 발급한다.
 
 요청 본문:
 ```json
@@ -1198,7 +1726,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 201:
+응답 201 (가입 성공):
 ```json
 {
   "accessToken": "string",
@@ -1207,7 +1735,7 @@ OpenAPI 3.1.0 · 버전 v1
   "tokenType": "string"
 }
 ```
-응답 401:
+응답 401 (가입 토큰이 유효하지 않음):
 ```json
 {
   "accessToken": "string",
@@ -1216,7 +1744,7 @@ OpenAPI 3.1.0 · 버전 v1
   "tokenType": "string"
 }
 ```
-응답 409:
+응답 409 (이미 같은 소셜 계정으로 가입됨):
 ```json
 {
   "accessToken": "string",
@@ -1230,7 +1758,9 @@ OpenAPI 3.1.0 · 버전 v1
 캘린더 동기화 식별자
 인증: 필요 (Bearer)
 
-응답 200:
+기기 캘린더에 남긴 미러가 이 계정의 것임을 표시할 때 쓰는 계정별 비밀값. 앱은 미러의 표시를 이 값으로 서명하고(HMAC-SHA256), 다시 읽을 때 서명이 맞는 것만 자기 것으로 본다. 기기 캘린더는 공용 자원이라 한 기기를 여러 계정이 거쳐 갈 수 있고, 서명이 없으면 나중 계정이 앞 계정의 미러를 자기 것으로 읽어 다시 가져오거나 지운다. 처음 부르면 만들어 주고 그다음부터는 같은 값이다 — 값이 바뀌면 이미 남긴 미러를 알아보지 못해 같은 일정이 두 벌이 된다. 그래서 기기가 만들지 않고 서버가 갖는다: 새 기기에서도 iCloud에 남아 있는 자기 미러를 알아봐야 한다. 대상은 언제나 토큰의 주체다 — 계정을 가리키는 파라미터가 없다.
+
+응답 200 (조회 성공. 없었으면 이번 호출이 만든 것이다):
 ```json
 {
   "secret": "string"
@@ -1241,10 +1771,12 @@ OpenAPI 3.1.0 · 버전 v1
 캘린더 동기화 링크 목록
 인증: 필요 (Bearer)
 
+그 제공자의 링크 전부. 앱은 이것을 받아 외부 캘린더와 대조한다. remoteVersion은 제공자가 주는 변경 표시를 그대로 담는다 — 애플 로컬 캘린더는 변경 표시가 없어 앱이 뜬 내용 해시가, 구글·CalDAV는 etag가 들어간다. connectionId는 비어 있을 수 있고, 그것은 OAuth 연결이 없는 제공자라는 뜻이다(애플 로컬).
+
 파라미터:
 - `providerKey` (query, 필수): string
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 [
   {
@@ -1260,7 +1792,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 ]
 ```
-응답 400:
+응답 400 (캘린더 제공자가 아닌 providerKey):
 ```json
 [
   {
@@ -1276,7 +1808,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 ]
 ```
-응답 404:
+응답 404 (카탈로그에 없는 providerKey):
 ```json
 [
   {
@@ -1297,6 +1829,8 @@ OpenAPI 3.1.0 · 버전 v1
 캘린더 동기화 링크 묶음 저장
 인증: 필요 (Bearer)
 
+(user, providerKey, externalEventId) 기준 upsert다. 앱이 한 번 대조하고 나서 바뀐 링크를 한꺼번에 올린다. 부분 갱신이라 받은 목록에 없는 링크는 지우지 않는다 — 대조가 3개월 창 안에서만 일어나므로 없다는 것이 지워졌다는 뜻이 아니다. 지우는 것은 DELETE가 받는다. 응답은 그 제공자의 전체 링크다. 방금 올린 것의 id를 앱이 알아야 나중에 지울 대상을 가리킬 수 있다. lastSyncedAt은 서버가 찍으므로 요청에 담지 않는다.
+
 요청 본문:
 ```json
 {
@@ -1314,7 +1848,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 200:
+응답 200 (저장 성공):
 ```json
 [
   {
@@ -1330,7 +1864,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 ]
 ```
-응답 400:
+응답 400 (캘린더 제공자가 아니거나, 한 번에 보낼 수 있는 수(500)를 넘었다):
 ```json
 [
   {
@@ -1346,7 +1880,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 ]
 ```
-응답 404:
+응답 404 (카탈로그에 없는 providerKey):
 ```json
 [
   {
@@ -1367,17 +1901,21 @@ OpenAPI 3.1.0 · 버전 v1
 캘린더 동기화 링크 묶음 삭제
 인증: 필요 (Bearer)
 
+앱이 미러를 지웠을 때 남은 링크를 정리한다. 링크만 지우고 일정은 건드리지 않는다. 지울 링크는 올릴 링크와 같은 대조 한 번에서 나오므로 id를 묶음으로 받는다. 본문이 아니라 질의 문자열인 것은 DELETE 본문을 중간 경로가 실어 나른다는 보장이 없어서이고, 대신 URL 길이에 걸려 한 번에 100개까지다. 남의 링크와 없는 id는 조용히 지나가 두 번 불려도 같은 결과다.
+
 파라미터:
 - `ids` (query, 필수): ['string(uuid)']
 
-응답 204: (본문 없음)
-응답 400: (본문 없음)
+응답 204: 삭제 성공
+응답 400: 한 번에 보낼 수 있는 수(100)를 넘었다
 
 ## GET /v1/categories
 카테고리 목록 조회
 인증: 필요 (Bearer)
 
-응답 200:
+사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 4개를 포함한다.
+
+응답 200 (조회 성공):
 ```json
 [
   {
@@ -1393,6 +1931,8 @@ OpenAPI 3.1.0 · 버전 v1
 카테고리 생성
 인증: 필요 (Bearer)
 
+카테고리를 만든다. 색은 #RRGGBB 헥스다. 이름 중복이거나 최대 개수(가입 시 만들어진 4개 포함 20개)를 넘으면 거부한다.
+
 요청 본문:
 ```json
 {
@@ -1401,7 +1941,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 201:
+응답 201 (생성 성공):
 ```json
 {
   "color": "string",
@@ -1410,7 +1950,7 @@ OpenAPI 3.1.0 · 버전 v1
   "sortOrder": "integer(int32)"
 }
 ```
-응답 400:
+응답 400 (색이 #RRGGBB 형식이 아님):
 ```json
 {
   "color": "string",
@@ -1419,7 +1959,7 @@ OpenAPI 3.1.0 · 버전 v1
   "sortOrder": "integer(int32)"
 }
 ```
-응답 409:
+응답 409 (이름이 이미 있거나 카테고리 개수 상한을 초과함):
 ```json
 {
   "color": "string",
@@ -1433,6 +1973,8 @@ OpenAPI 3.1.0 · 버전 v1
 카테고리 수정
 인증: 필요 (Bearer)
 
+이름·색을 바꾼다. 색은 #RRGGBB 헥스다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
@@ -1444,7 +1986,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 200:
+응답 200 (수정 성공):
 ```json
 {
   "color": "string",
@@ -1453,7 +1995,7 @@ OpenAPI 3.1.0 · 버전 v1
   "sortOrder": "integer(int32)"
 }
 ```
-응답 400:
+응답 400 (색이 #RRGGBB 형식이 아님):
 ```json
 {
   "color": "string",
@@ -1462,7 +2004,7 @@ OpenAPI 3.1.0 · 버전 v1
   "sortOrder": "integer(int32)"
 }
 ```
-응답 404:
+응답 404 (다른 사용자의 카테고리이거나 존재하지 않음):
 ```json
 {
   "color": "string",
@@ -1471,7 +2013,7 @@ OpenAPI 3.1.0 · 버전 v1
   "sortOrder": "integer(int32)"
 }
 ```
-응답 409:
+응답 409 (바꾸려는 이름이 이미 있음):
 ```json
 {
   "color": "string",
@@ -1485,17 +2027,23 @@ OpenAPI 3.1.0 · 버전 v1
 카테고리 삭제
 인증: 필요 (Bearer)
 
+카테고리를 지운다. 그 카테고리를 쓰던 일정은 무카테고리가 된다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 204: (본문 없음)
-응답 404: (본문 없음)
+응답 204: 삭제 성공
+응답 404: 다른 사용자의 카테고리이거나 존재하지 않음
 
 ## GET /v1/events
 이벤트 스트림 구독
 인증: 필요 (Bearer)
 
-응답 200:
+text/event-stream으로 사용자 한 명의 사건을 밀어 준다. 이벤트 이름은 interpretation.completed · proposal.created · schedule.confirmed이고 본문에는 식별자만 실린다 — 내용은 각자의 조회 API로 읽는다.
+스트림은 잡별이 아니라 사용자 단위다. 메신저에서 온 해석은 앱이 잡 id를 모르므로 잡별 스트림으로는 받을 수 없다.
+끊겨 있던 사이의 사건은 다시 오지 않는다. GET /v1/interpretation-jobs/{id} 폴링이 그 구멍을 메우는 폴백이고, 앱은 아직 그쪽만 쓴다.
+
+응답 200 (스트림 열림):
 ```json
 "string"
 ```
@@ -1503,6 +2051,8 @@ OpenAPI 3.1.0 · 버전 v1
 ## POST /v1/events
 행동 이벤트 배치 수집
 인증: 필요 (Bearer)
+
+앱이 모아 둔 이벤트를 한 번에 받는다. clientEventId가 멱등키이고, 같은 값이 다시 오면 접힌다. 쓸 수 없는 이벤트는 그 한 건만 빠지고 나머지는 저장된다 — 배치를 거절하면 클라이언트가 같은 배치를 영원히 다시 보낸다.
 
 요청 본문:
 ```json
@@ -1524,16 +2074,23 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 202: (본문 없음)
+응답 202: 접수함. 몇 건이 저장됐는지는 돌려주지 않는다
 
 ## GET /v1/holidays
 한 해의 공휴일 조회
 인증: 필요 (Bearer)
 
+그 해의 공휴일을 통째로 돌려준다. 사용자가 고칠 수 없는 불변 데이터라 조회만 있다.
+
+`coverage`가 이 답을 어디까지 믿을 수 있는지 말한다.
+- `CONFIRMED` — 출처가 그 해를 확인했다. 음력·대체·임시공휴일·선거일이 모두 들어 있다.
+- `PARTIAL` — 양력 고정까지만 안다. 설날과 추석이 빠져 있으므로 그대로 그리면 안 된다.
+- `UNKNOWN` — 그 해를 모른다. 목록은 비어 있다.
+
 파라미터:
 - `year` (query, 필수): integer(int32)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "coverage": "CONFIRMED | PARTIAL | UNKNOWN",
@@ -1547,7 +2104,7 @@ OpenAPI 3.1.0 · 버전 v1
   "year": "integer(int32)"
 }
 ```
-응답 400:
+응답 400 (달력이 다루는 범위(1900~2100) 밖의 연도):
 ```json
 {
   "coverage": "CONFIRMED | PARTIAL | UNKNOWN",
@@ -1566,6 +2123,8 @@ OpenAPI 3.1.0 · 버전 v1
 문의 접수
 인증: 필요 (Bearer)
 
+사용자의 문의를 접수한다.
+
 요청 본문:
 ```json
 {
@@ -1576,7 +2135,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 201:
+응답 201 (접수 성공):
 ```json
 {
   "id": "string(uuid)",
@@ -1588,7 +2147,9 @@ OpenAPI 3.1.0 · 버전 v1
 내 연동 목록
 인증: 필요 (Bearer)
 
-응답 200:
+상태는 조회 시점으로 계산한다. NEEDS_RECONSENT면 다시 연결해야 한다.
+
+응답 200 (조회 성공):
 ```json
 [
   {
@@ -1609,10 +2170,12 @@ OpenAPI 3.1.0 · 버전 v1
 연동 가능한 서비스 목록
 인증: 필요 (Bearer)
 
+서버가 카탈로그를 소유한다. available이 false면 목록에는 보이되 아직 연결할 수 없다. 클라이언트는 모르는 key를 준비 중으로 그린다. requirementNotice는 고르기 전 목록 행에 붙는 한 줄 제약이고, consentNotice는 고른 뒤 보여 주는 설명이다. 둘 다 비어 있을 수 있다. kind를 주지 않으면 MESSENGER만 온다 — 캘린더가 카탈로그에 들어오기 전에 배포된 앱이 파라미터 없이 이 목록을 연동하기 화면에 그리고 있어, 전부 돌려주면 캘린더 행이 거기 끼어든다.
+
 파라미터:
 - `kind` (query, 선택): MESSENGER | CALENDAR
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 [
   {
@@ -1627,7 +2190,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 ]
 ```
-응답 400:
+응답 400 (알 수 없는 kind):
 ```json
 [
   {
@@ -1647,20 +2210,24 @@ OpenAPI 3.1.0 · 버전 v1
 연동 해제
 인증: 필요 (Bearer)
 
+제공자 쪽 토큰을 폐기하고 저장된 연동을 지운다. 폐기가 실패해도 삭제는 진행한다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 204: (본문 없음)
-응답 404: (본문 없음)
+응답 204: 해제 성공
+응답 404: 없는 연동
 
 ## POST /v1/integrations/{id}/refresh
 액세스 토큰 갱신
 인증: 필요 (Bearer)
 
+만료가 가까우면 갱신하고 리프레시 토큰도 응답에 온 값으로 바꿔 끼운다. 리프레시 토큰이 거절되면 연동을 NEEDS_RECONSENT로 남기고 409를 준다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 200:
+응답 200 (갱신 성공 또는 이미 신선함):
 ```json
 {
   "accessTokenExpiresAt": "string(date-time)",
@@ -1674,7 +2241,7 @@ OpenAPI 3.1.0 · 버전 v1
   "status": "CONNECTED | NEEDS_RECONSENT"
 }
 ```
-응답 409:
+응답 409 (다시 연결해야 한다):
 ```json
 {
   "accessTokenExpiresAt": "string(date-time)",
@@ -1688,7 +2255,7 @@ OpenAPI 3.1.0 · 버전 v1
   "status": "CONNECTED | NEEDS_RECONSENT"
 }
 ```
-응답 502:
+응답 502 (제공자와 통신하지 못했다):
 ```json
 {
   "accessTokenExpiresAt": "string(date-time)",
@@ -1707,10 +2274,12 @@ OpenAPI 3.1.0 · 버전 v1
 고른 대화방
 인증: 필요 (Bearer)
 
+우리 저장소만 읽는다. 외부를 부르지 않으므로 빠르다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 [
   {
@@ -1720,7 +2289,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 ]
 ```
-응답 404:
+응답 404 (없는 연동):
 ```json
 [
   {
@@ -1735,6 +2304,8 @@ OpenAPI 3.1.0 · 버전 v1
 대화방 선택 저장
 인증: 필요 (Bearer)
 
+고른 방 전체를 받아 통째로 갈아 끼운다. 추가·삭제를 따로 받으면 클라이언트가 순서를 틀렸을 때 서버 상태가 화면과 어긋난다. 빈 배열은 아무것도 고르지 않았다는 뜻이다. 이름은 요청이 아니라 제공자 목록에서 가져오고, 제공자가 주지 않은 id는 무시한다. 응답은 저장 결과가 반영된 전체 목록이다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
@@ -1747,7 +2318,7 @@ OpenAPI 3.1.0 · 버전 v1
 }
 ```
 
-응답 200:
+응답 200 (저장 성공):
 ```json
 [
   {
@@ -1757,7 +2328,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 ]
 ```
-응답 404:
+응답 404 (없는 연동):
 ```json
 [
   {
@@ -1767,7 +2338,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 ]
 ```
-응답 409:
+응답 409 (제공자가 토큰을 거절했다. 다시 연결해야 한다):
 ```json
 [
   {
@@ -1777,7 +2348,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 ]
 ```
-응답 502:
+응답 502 (제공자가 목록을 주지 못했다. 연동 상태는 그대로다):
 ```json
 [
   {
@@ -1792,10 +2363,12 @@ OpenAPI 3.1.0 · 버전 v1
 연동 계정이 참여 중인 대화방 전체
 인증: 필요 (Bearer)
 
+제공자에게 물어 온다. 외부 호출이라 느릴 수 있다. 이미 고른 방은 selected로 표시된다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 [
   {
@@ -1805,7 +2378,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 ]
 ```
-응답 404:
+응답 404 (없는 연동):
 ```json
 [
   {
@@ -1815,7 +2388,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 ]
 ```
-응답 409:
+응답 409 (제공자가 토큰을 거절했다. 다시 연결해야 한다):
 ```json
 [
   {
@@ -1825,7 +2398,7 @@ OpenAPI 3.1.0 · 버전 v1
   }
 ]
 ```
-응답 502:
+응답 502 (제공자와 통신하지 못했다):
 ```json
 [
   {
@@ -1840,24 +2413,26 @@ OpenAPI 3.1.0 · 버전 v1
 OAuth 인증 시작
 인증: 필요 (Bearer)
 
+서버가 state를 만들어 저장하고 authorize URL을 조립해 준다. 앱은 이 주소를 ASWebAuthenticationSession으로 연다. client secret은 앱에 내려가지 않는다.
+
 파라미터:
 - `providerKey` (path, 필수): string
 
-응답 200:
+응답 200 (시작 성공):
 ```json
 {
   "authorizeUrl": "string",
   "state": "string"
 }
 ```
-응답 404:
+응답 404 (카탈로그에 없는 provider):
 ```json
 {
   "authorizeUrl": "string",
   "state": "string"
 }
 ```
-응답 409:
+응답 409 (아직 연결할 수 없는 provider):
 ```json
 {
   "authorizeUrl": "string",
@@ -1869,17 +2444,21 @@ OAuth 인증 시작
 OAuth 콜백 처리
 인증: 필요 (Bearer)
 
+제공자가 브라우저를 이 주소로 되돌린다. 로그인 토큰이 없는 요청이므로 주인은 state로 되찾는다. state를 한 번만 쓰고 code를 client secret과 함께 토큰으로 교환한 뒤, 제공자의 계정 API로 연동 계정을 확인하고 토큰을 암호화해 저장한다. 결과와 무관하게 앱 스킴으로 302를 보낸다 — 사용자를 브라우저에 남겨두지 않는다.
+
 파라미터:
 - `providerKey` (path, 필수): string
 - `code` (query, 선택): string
 - `state` (query, 선택): string
 - `error` (query, 선택): string
 
-응답 302: (본문 없음)
+응답 302: 앱으로 복귀. status=connected|denied|failed. connected에는 방금 만들어진 연동의 connectionId가 함께 실린다 — 한 제공자에 계정을 여러 개 붙일 수 있어 앱이 제공자만으로는 어느 연동인지 알 수 없다.
 
 ## POST /v1/integrations/{providerKey}/events
 메신저 이벤트 수신
 인증: 필요 (Bearer)
+
+제공자가 직접 부르는 주소다. 앱은 부르지 않는다. 로그인 토큰이 없는 요청이므로 신원은 서명 검증으로만 선다 — 서명은 알고리즘도 헤더도 키의 출처도 제공자마다 달라 제공자별 어댑터가 검증한다. 본문은 파싱하지 않고 원문 바이트 그대로 검증에 쓴다. 파싱 후 재직렬화하면 HMAC이 어긋난다. 사용자가 고르지 않은 대화방의 메시지는 조용히 버리고, 같은 메시지는 재전송이 와도 한 번만 저장한다.
 
 파라미터:
 - `providerKey` (path, 필수): string
@@ -1889,15 +2468,15 @@ OAuth 콜백 처리
 "string(byte)"
 ```
 
-응답 200:
+응답 200 (받았다. 주소 확인 요청이면 제공자가 요구한 응답 본문이 실린다):
 ```json
 "string"
 ```
-응답 401:
+응답 401 (서명이 서지 않았다. 사유는 알려 주지 않는다):
 ```json
 "string"
 ```
-응답 404:
+응답 404 (수신을 받는 provider가 아니다):
 ```json
 "string"
 ```
@@ -1906,10 +2485,19 @@ OAuth 콜백 처리
 AI 요청 기록 조회
 인증: 필요 (Bearer)
 
+AI에 보낸 요청과 그 결과를 최신순으로 돌려준다. 요청 하나가 한 줄이고 그것이 낳은 제안이 함께 실린다.
+사용자가 직접 넣은 요청(inputSource가 text · image)은 결과와 무관하게 전부 나온다 — 일정을 찾지 못한 요청도 사용자가 보낸 것이라 기록에 남는다.
+연동 메신저에서 자동으로 읽은 요청은 일정을 찾은 것(DONE)만 나온다. 사용자가 보낸 적 없는 잡담은 기록에 오르지 않는다.
+inputSource는 열린 키다. 직접 입력이면 모달리티 이름이고 연동에서 왔으면 제공자 키라, 앱이 모르는 값이 올 수 있다.
+inputAssets는 그 요청이 올린 사진이다. 제안이 아니라 요청에 달려 있어, 일정을 찾지 못한 요청에서도 무엇을 올렸는지 볼 수 있다.
+제안 본문은 싣지 않는다. 목록은 근거와 scheduleCount까지이고, 무엇이 만들어졌는지는 GET /v1/interpretation-jobs/{id}/proposals로 따로 가져간다.
+retryable이 true면 POST /v1/interpretation-jobs/{id}/retry로 다시 보낼 수 있다.
+한 페이지는 10건이다. nextCursor를 cursor로 넘겨 다음 페이지를 받는다. 총 개수는 세지 않으므로 totalElements는 비어 있다.
+
 파라미터:
 - `cursor` (query, 선택): string
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "content": [
@@ -1932,7 +2520,7 @@ AI 요청 기록 조회
   "totalElements": "integer(int64)"
 }
 ```
-응답 400:
+응답 400 (우리가 만든 형식이 아닌 커서):
 ```json
 {
   "content": [
@@ -1960,10 +2548,13 @@ AI 요청 기록 조회
 해석 잡 조회
 인증: 필요 (Bearer)
 
+접수한 해석의 상태를 확인한다. status는 PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED다.
+DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다. NO_SCHEDULE은 실패가 아니라 입력에 일정이 없었다는 뜻이라 결과가 없고 다시 시도해도 같다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
@@ -1972,7 +2563,7 @@ AI 요청 기록 조회
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
 }
 ```
-응답 404:
+응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
@@ -1986,10 +2577,13 @@ AI 요청 기록 조회
 요청이 낳은 제안 조회
 인증: 필요 (Bearer)
 
+기록에서 요청 하나를 열었을 때 그 요청이 만든 제안 전부를 돌려준다. 한 입력에서 여러 건이 나왔으면 전부 들어 있다.
+아직 결과가 없거나 일정을 찾지 못한 요청은 빈 배열이다 — 없는 것이지 오류가 아니다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 [
   {
@@ -2032,7 +2626,7 @@ AI 요청 기록 조회
   }
 ]
 ```
-응답 404:
+응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 [
   {
@@ -2080,6 +2674,9 @@ AI 요청 기록 조회
 실패한 요청 다시 보내기
 인증: 필요 (Bearer)
 
+실패한 요청을 같은 입력으로 다시 보낸다. 새 잡이 만들어지므로 기록에는 실패한 요청과 다시 시도한 요청이 각각 남는다.
+FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_SCHEDULE은 다시 돌려도 같은 답이라 대상이 아니고, 메신저에서 받은 메시지는 원본 메시지마다 잡이 하나라는 제약이 있어 대상이 아니다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
@@ -2090,7 +2687,7 @@ AI 요청 기록 조회
 }
 ```
 
-응답 200:
+응답 200 (다시 접수됨):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
@@ -2099,7 +2696,7 @@ AI 요청 기록 조회
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
 }
 ```
-응답 404:
+응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
@@ -2108,7 +2705,7 @@ AI 요청 기록 조회
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
 }
 ```
-응답 409:
+응답 409 (아직 끝나지 않은 요청):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
@@ -2122,7 +2719,9 @@ AI 요청 기록 조회
 내 프로필 조회
 인증: 필요 (Bearer)
 
-응답 200:
+액세스 토큰의 사용자 id로 프로필과 연결된 소셜 계정을 조회한다.
+
+응답 200 (조회 성공):
 ```json
 {
   "email": "string",
@@ -2134,16 +2733,24 @@ AI 요청 기록 조회
 ```
 
 ## DELETE /v1/me
-회원 탈퇴 — 계정에 탈퇴 표시를 남기고 세션·기기 토큰·연동을 끊는다. 30일 동안은 같은 소셜 계정으로 로그인하면 복구할 수 있고(`POST /v1/auth/restore`), 그동안 같은 소셜 계정으로 새로 가입할 수 없다. 30일이 지나면 계정 정보(소셜 신원·이메일·닉네임)와 연동 정보, 알림·자동화 설정이 지워진다. 일정·메시지 기록은 계정과 분리해 탈퇴 후 3년간 보관한 뒤 계정과 함께 모두 지운다.
+회원 탈퇴
 인증: 필요 (Bearer)
 
-응답 204: (본문 없음)
+계정에 탈퇴 표시를 남기고 세션·기기 토큰·연동을 끊는다. 30일 동안은 같은 소셜 계정으로 로그인하면
+복구할 수 있고(POST /v1/auth/restore), 그동안 같은 소셜 계정으로 새로 가입할 수 없다.
+30일이 지나면 계정 정보(소셜 신원·이메일·닉네임)와 연동 정보, 알림·자동화 설정이 지워진다.
+일정·메시지 기록은 계정과 분리해 탈퇴 후 3년간 보관한 뒤 계정과 함께 모두 지운다.
+
+응답 204: 탈퇴 성공
 
 ## GET /v1/me/automation-settings
 자동화 설정 조회
 인증: 필요 (Bearer)
 
-응답 200:
+입력 소스별·연동별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값으로 만들어 돌려준다.
+connectionOverrides의 키는 연동 id다 — 앱은 연동 목록과 이 값을 맞대어 줄마다 지금 설정을 그린다.
+
+응답 200 (조회 성공):
 ```json
 {
   "connectionOverrides": {},
@@ -2157,6 +2764,10 @@ AI 요청 기록 조회
 자동화 설정 변경
 인증: 필요 (Bearer)
 
+준 필드만 바꾼다. sourceOverrides와 connectionOverrides는 준 키만 갱신하고, 값이 null이면 그 재정의를 제거해 한 단계 위 설정을 따르게 한다.
+모드는 연동 → 소스 → 기본 순으로 좁은 것이 이긴다. 같은 제공자를 여러 계정 연동할 수 있어(Slack 워크스페이스, Discord 서버) 소스 키 하나로는 그 둘을 가를 수 없다.
+connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값이 null인 항목은 재정의 제거라 그 검사를 건너뛴다 — 이미 끊긴 연동의 설정도 지울 수 있어야 한다.
+
 요청 본문:
 ```json
 {
@@ -2167,7 +2778,7 @@ AI 요청 기록 조회
 }
 ```
 
-응답 200:
+응답 200 (변경 성공):
 ```json
 {
   "connectionOverrides": {},
@@ -2176,7 +2787,7 @@ AI 요청 기록 조회
   "sourceOverrides": {}
 }
 ```
-응답 404:
+응답 404 (connectionOverrides가 이 사용자의 연동이 아닌 id를 가리킨다):
 ```json
 {
   "connectionOverrides": {},
@@ -2190,7 +2801,9 @@ AI 요청 기록 조회
 동의 이력 조회
 인증: 필요 (Bearer)
 
-응답 200:
+타입별 가장 최근 동의 상태를 조회한다.
+
+응답 200 (조회 성공):
 ```json
 [
   {
@@ -2206,6 +2819,8 @@ AI 요청 기록 조회
 약관 동의 일괄 기록
 인증: 필요 (Bearer)
 
+만 14세 이상/이용약관/개인정보 수집·이용 필수 3종이 모두 동의되지 않으면 아무 것도 저장하지 않고 거부한다. 동의한 약관 버전은 서버가 시행 중인 문서에서 정한다.
+
 요청 본문:
 ```json
 {
@@ -2216,7 +2831,7 @@ AI 요청 기록 조회
 }
 ```
 
-응답 200:
+응답 200 (기록 성공):
 ```json
 [
   {
@@ -2227,7 +2842,7 @@ AI 요청 기록 조회
   }
 ]
 ```
-응답 400:
+응답 400 (필수 동의 항목이 모두 agreed=true가 아님):
 ```json
 [
   {
@@ -2243,6 +2858,8 @@ AI 요청 기록 조회
 기기 푸시 토큰 등록
 인증: 필요 (Bearer)
 
+기기가 받은 푸시 토큰을 등록한다. 같은 기기가 다시 등록해도 행은 하나이고, 다른 계정이 등록하면 그 기기의 수신자가 바뀐다. environment를 비우면 서버 설정의 기본 환경(개발 빌드는 SANDBOX)을 쓴다.
+
 요청 본문:
 ```json
 {
@@ -2253,12 +2870,14 @@ AI 요청 기록 조회
 }
 ```
 
-응답 204: (본문 없음)
-응답 404: (본문 없음)
+응답 204: 등록 성공
+응답 404: 그런 회원이 없다. 탈퇴한 회원도 여기로 온다
 
 ## DELETE /v1/me/device-tokens
 기기 푸시 토큰 해제
 인증: 필요 (Bearer)
+
+로그아웃하는 기기가 자기 토큰을 놓는다. 놓지 않으면 그 기기에 다음으로 로그인한 사람이 앞사람의 알림을 받는다. 토큰이 URL에 남지 않도록 본문으로 받는다. 없는 토큰을 해제해도 성공이다.
 
 요청 본문:
 ```json
@@ -2268,11 +2887,13 @@ AI 요청 기록 조회
 }
 ```
 
-응답 204: (본문 없음)
+응답 204: 해제 성공
 
 ## PATCH /v1/me/nickname
 닉네임 변경
 인증: 필요 (Bearer)
+
+내 닉네임을 바꾼다. 닉네임은 사용자 사이에서 유일하며 대소문자와 유니코드 정규화 차이를 무시하고 비교한다. 지금 쓰는 자기 닉네임으로 바꾸는 것은 충돌이 아니다.
 
 요청 본문:
 ```json
@@ -2281,7 +2902,7 @@ AI 요청 기록 조회
 }
 ```
 
-응답 200:
+응답 200 (변경 성공):
 ```json
 {
   "email": "string",
@@ -2291,7 +2912,7 @@ AI 요청 기록 조회
   "timezone": "string"
 }
 ```
-응답 409:
+응답 409 (다른 사용자가 이미 쓰는 닉네임):
 ```json
 {
   "email": "string",
@@ -2306,7 +2927,9 @@ AI 요청 기록 조회
 알림 설정 조회
 인증: 필요 (Bearer)
 
-응답 200:
+푸시 마스터 스위치와 갈래별 수신 여부, 마케팅 동의 시각을 조회한다. 갈래는 다섯이다 — connectedSource(연동 서비스에서 찾은 일정), requestedAnalysis(직접 요청한 분석 결과), eventReminder(일정 시작 전), heldRequest(보관함·한도), marketingPush(광고성 정보를 푸시로도 받을지). marketingPush는 수신 동의(marketingAgreedAt)가 있어야 의미가 있다 — 동의가 없으면 켜져 있어도 보내지 않는다. pushEnabled가 false면 갈래 값과 무관하게 아무것도 보내지 않는다. marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.
+
+응답 200 (조회 성공):
 ```json
 {
   "connectedSourceEnabled": "boolean",
@@ -2323,6 +2946,8 @@ AI 요청 기록 조회
 알림 설정 변경
 인증: 필요 (Bearer)
 
+준 필드만 바꾼다. null인 필드는 값을 유지한다. 마스터를 껐다 켜도 갈래별 선택은 그대로 남는다 — 끄기 전 상태로 돌아온다. marketingEnabled를 켜면 서버가 동의 시각을 찍고 끄면 비운다.
+
 요청 본문:
 ```json
 {
@@ -2336,7 +2961,7 @@ AI 요청 기록 조회
 }
 ```
 
-응답 200:
+응답 200 (변경 성공):
 ```json
 {
   "connectedSourceEnabled": "boolean",
@@ -2353,7 +2978,9 @@ AI 요청 기록 조회
 내 사용량 조회
 인증: 필요 (Bearer)
 
-응답 200:
+이번 달 AI 일정 변환 사용량과 지금 붙어 있는 연동 수를 함께 준다. 해석 상한은 달마다 초기화되므로 초기화 시각을 함께 주고, 연동 상한은 지금 이 순간의 상태라 초기화가 없다.
+
+응답 200 (조회 성공):
 ```json
 {
   "integrations": {
@@ -2372,11 +2999,13 @@ AI 요청 기록 조회
 공지사항 목록 조회
 인증: 불필요 (공개)
 
+발행된 공지를 고정 우선, 발행일 최신순으로 페이지네이션해 돌려준다.
+
 파라미터:
 - `page` (query, 선택): integer(int32)
 - `size` (query, 선택): integer(int32)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "content": [
@@ -2392,7 +3021,7 @@ AI 요청 기록 조회
   "totalElements": "integer(int64)"
 }
 ```
-응답 400:
+응답 400 (page 또는 size 파라미터가 허용 범위를 벗어남):
 ```json
 {
   "content": [
@@ -2413,10 +3042,12 @@ AI 요청 기록 조회
 공지사항 상세 조회
 인증: 불필요 (공개)
 
+발행된 공지 하나의 본문을 돌려준다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "content": "string",
@@ -2426,7 +3057,7 @@ AI 요청 기록 조회
   "title": "string"
 }
 ```
-응답 404:
+응답 404 (해당 id의 발행된 공지가 없음):
 ```json
 {
   "content": "string",
@@ -2441,10 +3072,12 @@ AI 요청 기록 조회
 현재 시행 중인 정책 문서 조회
 인증: 불필요 (공개)
 
+약관 종류(kebab-case 경로)로 지금 시행 중인 버전을 돌려준다.
+
 파라미터:
 - `type` (path, 필수): string
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "content": "string",
@@ -2454,7 +3087,7 @@ AI 요청 기록 조회
   "version": "string"
 }
 ```
-응답 404:
+응답 404 (해당 종류의 시행 중인 정책 문서가 없음):
 ```json
 {
   "content": "string",
@@ -2469,6 +3102,10 @@ AI 요청 기록 조회
 일정 해석 접수
 인증: 필요 (Bearer)
 
+텍스트와 이미지 객체 키에서 일정 초안을 추출하도록 해석 잡을 만들어 대기열에 싣는다. 텍스트와 이미지는 각각 선택이지만 적어도 하나는 있어야 한다.
+응답은 즉시 돌아오고 해석은 워커가 뒤에서 처리한다. 결과는 GET /v1/interpretation-jobs/{id}로 조회한다.
+이미지는 읽기 주소가 아니라 POST /v1/assets/upload-url이 돌려준 objectKey로 넘긴다 — 읽기 주소는 만료되므로 재시도 시점에 이미 죽어 있을 수 있다.
+
 요청 본문:
 ```json
 {
@@ -2480,7 +3117,7 @@ AI 요청 기록 조회
 }
 ```
 
-응답 202:
+응답 202 (해석 접수됨):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
@@ -2489,7 +3126,7 @@ AI 요청 기록 조회
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
 }
 ```
-응답 400:
+응답 400 (텍스트와 이미지가 모두 비어 있음):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
@@ -2503,11 +3140,14 @@ AI 요청 기록 조회
 보관함
 인증: 필요 (Bearer)
 
+무료 한도를 다 써서 붙잡아 둔 요청. 올린 사진과 쓴 문장을 그대로 들고 있다.
+resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산하면 어긋난다.
+
 파라미터:
 - `cursor` (query, 선택): string(uuid)
 - `size` (query, 선택): integer(int32)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "content": [
@@ -2530,19 +3170,25 @@ AI 요청 기록 조회
 보관함 요청 버리기
 인증: 필요 (Bearer)
 
+한도와 무관하게 언제나 지울 수 있다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 204: (본문 없음)
+응답 204: 지웠거나 이미 없다
 
 ## POST /v1/schedule-interpretations/held/{id}/resume
 보관함 요청 다시 보내기
 인증: 필요 (Bearer)
 
+붙잡아 둔 요청 하나를 다시 흘려보낸다. **한도가 있어야 한다** — 없는 동안 풀어 봐야
+곧바로 다시 붙잡히므로 402로 막는다. 자동으로 풀리지는 않는다: 달이 바뀌어도
+사용자가 눌러야 움직인다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 202:
+응답 202 (다시 큐에 실렸다):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
@@ -2551,7 +3197,7 @@ AI 요청 기록 조회
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
 }
 ```
-응답 402:
+응답 402 (이번 달 한도가 남아 있지 않다):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
@@ -2560,7 +3206,7 @@ AI 요청 기록 조회
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
 }
 ```
-응답 404:
+응답 404 (그런 보류 요청이 없다):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
@@ -2574,10 +3220,12 @@ AI 요청 기록 조회
 제안 목록 조회
 인증: 필요 (Bearer)
 
+해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다.
+
 파라미터:
 - `status` (query, 선택): PENDING | ACCEPTED | REJECTED
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 [
   {
@@ -2625,6 +3273,8 @@ AI 요청 기록 조회
 제안 수락
 인증: 필요 (Bearer)
 
+제안을 확정 일정에 반영하고 제안을 ACCEPTED로 바꾼다. 반영된 일정과, 반영하지 못한 대상을 함께 돌려준다. 본문은 선택이다 — 보내지 않거나 categoryId가 null이면 무카테고리 일정이 되고, 보내면 그 카테고리로 만든다. reminderMinutesBefore는 시작 몇 분 전에 알릴지를 담은 목록이고 0은 시작 시각이다. 비우거나 보내지 않으면 알림 없이 만든다. 변경·취소는 targetScheduleIds로 대상을 여러 개 고를 수 있고 고른 전부에 같은 명령이 적용된다(단수 targetScheduleId는 예전 클라이언트용이며 곧 지운다). 후보에 없는 id가 하나라도 섞이면 409이고 아무것도 반영되지 않는다. 일부 대상만 실패하면 나머지는 반영되고 실패한 것만 failures에 담겨 200으로 나간다. 대상이 전부 실패하면 그 사유가 그대로 오류로 나간다. 카테고리가 그 사용자의 것이 아니면 404이고 제안은 PENDING으로 남는다. 음수 오프셋은 400이다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
@@ -2642,7 +3292,7 @@ AI 요청 기록 조회
 }
 ```
 
-응답 200:
+응답 200 (수락 성공. 일부 대상은 실패했을 수 있다):
 ```json
 {
   "failures": [
@@ -2680,7 +3330,7 @@ AI 요청 기록 조회
   ]
 }
 ```
-응답 404:
+응답 404 (다른 사용자의 제안·카테고리이거나 존재하지 않음. 대상 일정이 전부 사라진 경우도 포함):
 ```json
 {
   "failures": [
@@ -2718,7 +3368,7 @@ AI 요청 기록 조회
   ]
 }
 ```
-응답 409:
+응답 409 (이미 수락하거나 거절한 제안이거나, 내놓지 않은 대상을 골랐거나, 대상을 정하지 못한 변경·취소):
 ```json
 {
   "failures": [
@@ -2761,23 +3411,27 @@ AI 요청 기록 조회
 제안 거절
 인증: 필요 (Bearer)
 
+제안을 REJECTED로 바꾼다. 일정은 만들지 않는다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 204: (본문 없음)
-응답 404: (본문 없음)
-응답 409: (본문 없음)
+응답 204: 거절 성공
+응답 404: 다른 사용자의 제안이거나 존재하지 않음
+응답 409: 이미 수락하거나 거절한 제안
 
 ## GET /v1/schedules
 일정 커서 페이지 조회
 인증: 필요 (Bearer)
+
+정렬은 startAt ASC, id ASC로 고정이다. cursor가 있으면 from은 무시한다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
 - `cursor` (query, 선택): string
 - `limit` (query, 선택): integer(int32)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "content": [
@@ -2808,6 +3462,8 @@ AI 요청 기록 조회
 일정 생성
 인증: 필요 (Bearer)
 
+확정 일정을 만든다.
+
 요청 본문:
 ```json
 {
@@ -2830,7 +3486,7 @@ AI 요청 기록 조회
 }
 ```
 
-응답 201:
+응답 201 (생성 성공):
 ```json
 {
   "allDay": "boolean",
@@ -2873,11 +3529,13 @@ AI 요청 기록 조회
 기간 내 일정 조회
 인증: 필요 (Bearer)
 
+월간 캘린더 그리드용. from~to 기간과 겹치는 일정을 페이지 메타 없이 전부 반환한다. 둘 다 필수다. 반복 일정은 계열이 아직 끝나지 않았으면 첫 회차가 기간보다 앞서도 포함하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다.
+
 파라미터:
 - `from` (query, 필수): string(date-time)
 - `to` (query, 필수): string(date-time)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 [
   {
@@ -2900,7 +3558,7 @@ AI 요청 기록 조회
   }
 ]
 ```
-응답 400:
+응답 400 (to가 from보다 앞서거나 기간이 허용 범위를 초과함):
 ```json
 [
   {
@@ -2928,6 +3586,8 @@ AI 요청 기록 조회
 일정 검색
 인증: 필요 (Bearer)
 
+제목·장소·설명 부분 일치(q), 카테고리(categoryId), 기간(period)을 AND로 묶어 검색한다. q는 대소문자를 가리지 않고 %·_ 도 그냥 문자로 다룬다. period는 ALL(기본)·UPCOMING·PAST이고, UPCOMING은 startAt 오름차순, ALL·PAST는 내림차순으로 정렬한다. 세 조건이 모두 비어 있으면 사용자의 일정 전체를 페이지로 돌려준다. 반복 일정은 계열이 끝났는지로 기간을 판정하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다. 페이징은 GET /v1/schedules와 같은 커서 방식이고, 조건을 바꾸면 커서 없이 다시 시작한다. totalElements는 조건에 맞는 전체 개수로 첫 페이지(cursor 없음)에서만 채워지고 limit과 무관하다 — 이후 페이지와 GET /v1/schedules에서는 null이다.
+
 파라미터:
 - `q` (query, 선택): string
 - `categoryId` (query, 선택): string(uuid)
@@ -2935,7 +3595,7 @@ AI 요청 기록 조회
 - `cursor` (query, 선택): string
 - `limit` (query, 선택): integer(int32)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "content": [
@@ -2961,7 +3621,7 @@ AI 요청 기록 조회
   "totalElements": "integer(int64)"
 }
 ```
-응답 400:
+응답 400 (limit이 허용 범위를 벗어났거나 cursor·period 형식이 잘못됨):
 ```json
 {
   "content": [
@@ -2992,10 +3652,12 @@ AI 요청 기록 조회
 일정 상세 조회
 인증: 필요 (Bearer)
 
+일정 하나를 id로 조회한다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 200:
+응답 200 (조회 성공):
 ```json
 {
   "allDay": "boolean",
@@ -3033,7 +3695,7 @@ AI 요청 기록 조회
   "title": "string"
 }
 ```
-응답 404:
+응답 404 (다른 사용자의 일정이거나 존재하지 않음):
 ```json
 {
   "allDay": "boolean",
@@ -3076,6 +3738,8 @@ AI 요청 기록 조회
 일정 수정
 인증: 필요 (Bearer)
 
+준 필드만 바꾼다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
@@ -3104,7 +3768,7 @@ AI 요청 기록 조회
 }
 ```
 
-응답 200:
+응답 200 (수정 성공):
 ```json
 {
   "allDay": "boolean",
@@ -3142,7 +3806,7 @@ AI 요청 기록 조회
   "title": "string"
 }
 ```
-응답 404:
+응답 404 (다른 사용자의 일정이거나 존재하지 않음):
 ```json
 {
   "allDay": "boolean",
@@ -3185,8 +3849,10 @@ AI 요청 기록 조회
 일정 삭제
 인증: 필요 (Bearer)
 
+일정을 지운다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
-응답 204: (본문 없음)
-응답 404: (본문 없음)
+응답 204: 삭제 성공
+응답 404: 다른 사용자의 일정이거나 존재하지 않음
