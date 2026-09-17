@@ -10,7 +10,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.AdminMetricsApiSpec;
+import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.Funnel;
+import com.jaeychoi.omnime.domain.admin.metrics.FunnelMode;
 import com.jaeychoi.omnime.domain.admin.metrics.GetFunnel;
 import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.GetOverviewMetrics;
@@ -19,6 +21,16 @@ import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetrics;
+import com.jaeychoi.omnime.domain.admin.usage.GetImportOutcomes;
+import com.jaeychoi.omnime.domain.admin.usage.GetRetention;
+import com.jaeychoi.omnime.domain.admin.usage.GetTabActions;
+import com.jaeychoi.omnime.domain.admin.usage.GetTabUsage;
+import com.jaeychoi.omnime.domain.admin.usage.GetUsage;
+import com.jaeychoi.omnime.domain.admin.usage.ImportOutcomes;
+import com.jaeychoi.omnime.domain.admin.usage.Retention;
+import com.jaeychoi.omnime.domain.admin.usage.TabActions;
+import com.jaeychoi.omnime.domain.admin.usage.TabUsage;
+import com.jaeychoi.omnime.domain.admin.usage.Usage;
 
 import lombok.RequiredArgsConstructor;
 
@@ -41,6 +53,11 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
     private final GetFunnel getFunnel;
     private final GetInterpretationQuality getInterpretationQuality;
     private final GetScreeningMetrics getScreeningMetrics;
+    private final GetUsage getUsage;
+    private final GetRetention getRetention;
+    private final GetTabUsage getTabUsage;
+    private final GetTabActions getTabActions;
+    private final GetImportOutcomes getImportOutcomes;
     private final Clock clock;
 
     @Override
@@ -63,8 +80,13 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
     @GetMapping("/events/funnel")
     public Funnel funnel(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
-        return getFunnel.of(window(from, to));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false) String mode,
+            @RequestParam(required = false) String appVersion,
+            @RequestParam(required = false) String minAppVersion,
+            @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
+        return getFunnel.of(
+                window(from, to), FunnelMode.parse(mode), EventFilter.of(appVersion, minAppVersion, excludeTestUsers));
     }
 
     @Override
@@ -73,6 +95,57 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
         return getScreeningMetrics.of(window(from, to));
+    }
+
+    @Override
+    @GetMapping("/usage/active-users")
+    public Usage activeUsers(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
+        return getUsage.of(window(from, to), excludeTestUsers);
+    }
+
+    @Override
+    @GetMapping("/usage/retention")
+    public Retention retention(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
+        return getRetention.of(window(from, to), excludeTestUsers);
+    }
+
+    @Override
+    @GetMapping("/events/tabs")
+    public TabUsage tabUsage(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false) String appVersion,
+            @RequestParam(required = false) String minAppVersion,
+            @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
+        return getTabUsage.of(window(from, to), EventFilter.of(appVersion, minAppVersion, excludeTestUsers));
+    }
+
+    @Override
+    @GetMapping("/events/tab-actions")
+    public TabActions tabActions(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false) String appVersion,
+            @RequestParam(required = false) String minAppVersion,
+            @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
+        return getTabActions.of(window(from, to), EventFilter.of(appVersion, minAppVersion, excludeTestUsers));
+    }
+
+    @Override
+    @GetMapping("/imports/outcomes")
+    public ImportOutcomes importOutcomes(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false) String appVersion,
+            @RequestParam(required = false) String minAppVersion,
+            @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
+        return getImportOutcomes.of(window(from, to), EventFilter.of(appVersion, minAppVersion, excludeTestUsers));
     }
 
     private MetricWindow window(Instant from, Instant to) {

@@ -52,7 +52,7 @@ public interface AdminUserApiSpec {
                     """
                     이번 달 AI 일정 변환 사용량을 0으로 되돌리고, 초기화 뒤의 사용량을 돌려준다.
                     해석 잡 기록은 지우지 않는다. 한도를 세는 구간의 시작만 지금으로 당기므로 상한 판정과 앱의
-                    사용량 화면이 함께 바뀌고, 다음 자동 초기화 시각(resetsAt)은 그대로다.
+                    사용량 화면(GET /v1/me/usage)이 함께 바뀌고, 다음 자동 초기화 시각(resetsAt)은 그대로다.
                     **이 요청은 감사 로그(RESET_USER_USAGE)를 남긴다.** OPERATOR 이상만 할 수 있다.
                     """)
     @ApiResponse(responseCode = "200", description = "초기화 뒤의 사용량")
