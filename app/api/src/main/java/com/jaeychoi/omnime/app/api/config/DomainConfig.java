@@ -7,9 +7,12 @@ import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.security.SecurityProperties;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
 import com.jaeychoi.omnime.domain.admin.AdminPasswordHasher;
 import com.jaeychoi.omnime.domain.admin.AdminRepository;
@@ -41,6 +44,8 @@ import com.jaeychoi.omnime.domain.admin.notice.ListAdminNotices;
 import com.jaeychoi.omnime.domain.admin.notice.WriteNotice;
 import com.jaeychoi.omnime.domain.analytics.AnalyticsEventRepository;
 import com.jaeychoi.omnime.domain.analytics.RecordAnalyticsEvents;
+import com.jaeychoi.omnime.domain.analytics.RecordUserActivity;
+import com.jaeychoi.omnime.domain.analytics.UserActivityRepository;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
@@ -438,6 +443,23 @@ public class DomainConfig {
     @Bean
     RecordAnalyticsEvents recordAnalyticsEvents(AnalyticsEventRepository analyticsEvents, Clock clock) {
         return new RecordAnalyticsEvents(analyticsEvents, clock);
+    }
+
+    @Bean
+    RecordUserActivity recordUserActivity(UserActivityRepository userActivity, Clock clock) {
+        return new RecordUserActivity(userActivity, clock);
+    }
+
+    /**
+     * 활성 기록 필터는 보안 체인 <b>안쪽</b>에 건다. 바깥에서는 인증 정보가 이미 비어 있다.
+     * {@code AuthenticatedUserFilter}(+1) 바로 다음이다.
+     */
+    @Bean
+    FilterRegistrationBean<UserActivityFilter> userActivityFilter(RecordUserActivity recordUserActivity) {
+        FilterRegistrationBean<UserActivityFilter> registration =
+                new FilterRegistrationBean<>(new UserActivityFilter(recordUserActivity));
+        registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER + 2);
+        return registration;
     }
 
     @Bean
