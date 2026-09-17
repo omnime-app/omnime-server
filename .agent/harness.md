@@ -23,6 +23,8 @@
 | `check-architecture.sh` | `application.yml`에 직접 추가된 최상위 키 |
 | `check-migrations.sh` | 마이그레이션 위치(`legacy/` 봉인)와 타임스탬프 이름 |
 | `check-docs.sh` | 에이전트 문서 100줄 제한 |
+| `check-secrets.sh` | `secret/.env*`의 비밀 값이 저장소 파일에 들어갔는지 (값은 출력하지 않음) |
+| `.claude/settings.json` `permissions.deny` | 에이전트의 `secret/`·`.env` 파일 읽기 |
 | `spotlessCheck` (build 포함) | 포맷·import 순서 |
 | `java-guard.sh` (PostToolUse) | 편집한 모듈 자동 포맷 + 위반 시 차단 |
 | `turn-gate.sh` (Stop) | 턴 종료 전 아키텍처·포맷·문서 드리프트 |
