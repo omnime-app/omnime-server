@@ -95,8 +95,9 @@ public interface AdminMetricsApiSpec {
             description =
                     """
                     [from, to)에 가입한 사용자를 UTC 주(월요일 시작, from은 그 주 월요일로 당긴다)로 묶어
-                    D1/D7/D30을 준다. DN은 가입일(UTC) + N일 그 하루에 활성(인증된 API 요청)이었는지다.
-                    eligible은 그 날이 이미 끝난 사람 수이고 rate = retained / eligible이다.
+                    D1/D7/D30을 준다. DN은 가입일(UTC) + N일 그 하루에 활성(인증된 API 요청)이었는지다 —
+                    N일 안에 한 번이라도 온 것이 아니다. eligible은 그 날(UTC)이 이미 끝난 사람 수이고
+                    rate = retained / eligible이다. 아직 그 날이 끝나지 않은 사람은 분모에도 분자에도 없다.
                     2026-09-05 이전 활성은 불완전하다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
