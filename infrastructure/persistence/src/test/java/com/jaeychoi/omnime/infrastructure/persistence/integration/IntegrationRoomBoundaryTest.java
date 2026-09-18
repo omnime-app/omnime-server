@@ -7,6 +7,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import jakarta.persistence.EntityManager;
 
@@ -222,6 +228,72 @@ class IntegrationRoomBoundaryTest {
         assertThat(rooms.findAllByConnectionId(connectionId))
                 .extracting(IntegrationRoom::externalId)
                 .containsExactlyInAnyOrder("room-1", "room-2");
+    }
+
+    /**
+     * 같은 연동에 동시에 들어온 두 교체는 줄을 서야 한다. 서지 않으면 서로가 넣은 행을 커밋 전이라 보지
+     * 못해 지우지 못하고, 둘 다 커밋되면 두 선택이 합쳐져 방 수 상한을 넘는다.
+     *
+     * <p>앞선 교체의 트랜잭션을 커밋하지 않은 채 붙잡아 두고 뒤의 교체를 보낸다. 잠금이 있으면 뒤의
+     * 교체는 반드시 기다리므로 이 테스트는 타이밍에 기대어 통과하지 않는다 — 기다림을 재는 시간은
+     * 잠금이 <b>없을</b> 때 실패를 드러내는 데만 쓰인다.
+     */
+    @Test
+    void serializesConcurrentReplacementsOfTheSameConnection() throws Exception {
+        CountDownLatch firstWritten = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            CompletableFuture<Void> first = CompletableFuture.runAsync(
+                    () -> transactions.executeWithoutResult(status -> {
+                        rooms.replaceAll(
+                                connectionId,
+                                List.of(
+                                        new IntegrationRoom("a-1", "A1"),
+                                        new IntegrationRoom("a-2", "A2"),
+                                        new IntegrationRoom("a-3", "A3")));
+                        firstWritten.countDown();
+                        await(releaseFirst);
+                    }),
+                    threads);
+            assertThat(firstWritten.await(10, TimeUnit.SECONDS)).isTrue();
+
+            CompletableFuture<Void> second = CompletableFuture.runAsync(
+                    () -> rooms.replaceAll(
+                            connectionId,
+                            List.of(
+                                    new IntegrationRoom("b-1", "B1"),
+                                    new IntegrationRoom("b-2", "B2"),
+                                    new IntegrationRoom("b-3", "B3"))),
+                    threads);
+
+            assertThatThrownBy(() -> second.get(1, TimeUnit.SECONDS))
+                    .as("앞선 교체가 커밋되기 전에는 뒤의 교체가 끝나지 않는다")
+                    .isInstanceOf(TimeoutException.class);
+
+            releaseFirst.countDown();
+            first.get(10, TimeUnit.SECONDS);
+            second.get(10, TimeUnit.SECONDS);
+        } finally {
+            releaseFirst.countDown();
+            threads.shutdownNow();
+        }
+
+        assertThat(rooms.findAllByConnectionId(connectionId))
+                .extracting(IntegrationRoom::externalId)
+                .as("뒤에 선 교체가 앞의 결과를 지우고 자기 것만 남긴다")
+                .containsExactlyInAnyOrder("b-1", "b-2", "b-3");
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Timed out waiting for the test to release the transaction");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
     }
 
     private IntegrationConnection connection(UUID owner) {
