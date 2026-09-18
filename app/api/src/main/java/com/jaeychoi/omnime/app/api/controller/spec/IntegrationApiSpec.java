@@ -39,8 +39,11 @@ public interface IntegrationApiSpec {
     @Operation(
             summary = "OAuth 인증 시작",
             description = "서버가 state를 만들어 저장하고 authorize URL을 조립해 준다."
-                    + " 앱은 이 주소를 ASWebAuthenticationSession으로 연다. client secret은 앱에 내려가지 않는다.")
+                    + " 앱은 이 주소를 ASWebAuthenticationSession으로 연다. client secret은 앱에 내려가지 않는다."
+                    + " 붙일 수 있는 연동 수를 이미 채웠으면 인가 창을 열기 전에 402로 막는다."
+                    + " 이 제공자에 재동의가 필요한 연동이 있으면 재연결일 수 있어 통과시키고 판정을 콜백에 맡긴다.")
     @ApiResponse(responseCode = "200", description = "시작 성공")
+    @ApiResponse(responseCode = "402", description = "붙일 수 있는 연동 수를 채웠다. code=INTEGRATION_LIMIT")
     @ApiResponse(responseCode = "404", description = "카탈로그에 없는 provider")
     @ApiResponse(responseCode = "409", description = "아직 연결할 수 없는 provider")
     AuthorizationResponse startAuthorization(Jwt accessToken, String providerKey);
@@ -55,7 +58,8 @@ public interface IntegrationApiSpec {
             responseCode = "302",
             description = "앱으로 복귀. status=connected|denied|failed."
                     + " connected에는 방금 만들어진 연동의 connectionId가 함께 실린다 —"
-                    + " 한 제공자에 계정을 여러 개 붙일 수 있어 앱이 제공자만으로는 어느 연동인지 알 수 없다.")
+                    + " 한 제공자에 계정을 여러 개 붙일 수 있어 앱이 제공자만으로는 어느 연동인지 알 수 없다."
+                    + " failed에는 원인을 좁힐 수 있으면 reason이 실린다. 붙일 수 있는 연동 수를 넘었으면 reason=INTEGRATION_LIMIT.")
     ResponseEntity<Void> completeAuthorization(String providerKey, String code, String state, String error);
 
     @Operation(
@@ -89,8 +93,10 @@ public interface IntegrationApiSpec {
             description = "고른 방 전체를 받아 통째로 갈아 끼운다. 추가·삭제를 따로 받으면 클라이언트가 순서를 틀렸을 때"
                     + " 서버 상태가 화면과 어긋난다. 빈 배열은 아무것도 고르지 않았다는 뜻이다."
                     + " 이름은 요청이 아니라 제공자 목록에서 가져오고, 제공자가 주지 않은 id는 무시한다."
-                    + " 응답은 저장 결과가 반영된 전체 목록이다.")
+                    + " 응답은 저장 결과가 반영된 전체 목록이다."
+                    + " 연동 하나가 고를 수 있는 방 수에 상한이 있고, 중복을 뺀 id 수가 넘으면 제공자에게 묻기 전에 402로 막는다.")
     @ApiResponse(responseCode = "200", description = "저장 성공")
+    @ApiResponse(responseCode = "402", description = "고를 수 있는 방 수를 넘었다. code=INTEGRATION_ROOM_LIMIT")
     @ApiResponse(responseCode = "404", description = "없는 연동")
     @ApiResponse(responseCode = "409", description = "제공자가 토큰을 거절했다. 다시 연결해야 한다")
     @ApiResponse(responseCode = "502", description = "제공자가 목록을 주지 못했다. 연동 상태는 그대로다")

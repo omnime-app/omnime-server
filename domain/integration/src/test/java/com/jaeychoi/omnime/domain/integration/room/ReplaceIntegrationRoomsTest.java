@@ -4,6 +4,7 @@ import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.WEBEX;
 import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.identity;
 import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.tokens;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -20,6 +21,8 @@ import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConne
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionFailedException;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
+import com.jaeychoi.omnime.support.common.PlanLimit;
+import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 /**
  * 방 선택은 사용자의 의도이고 구독은 그것을 제공자 쪽에 반영한 부수 효과다. 둘 중 무엇이 무엇을
@@ -174,9 +177,61 @@ class ReplaceIntegrationRoomsTest {
         assertThat(rooms.byConnection.get(connectionId)).containsExactly(new IntegrationRoom("room-1", "Sprint 0"));
     }
 
+    /** 상한까지는 그대로 저장된다. 경계에서 하나 모자라게 막으면 무료 사용자가 약속받은 자리를 잃는다. */
+    @Test
+    void savesExactlyAsManyRoomsAsTheLimitAllows() {
+        UUID connectionId = connect();
+        roomLookup.rooms = List.of(
+                new IntegrationRoom("room-1", "Sprint 0"),
+                new IntegrationRoom("room-2", "잡담"),
+                new IntegrationRoom("room-3", "공지"));
+
+        replace.replace(USER_ID, connectionId, List.of("room-1", "room-2", "room-3"));
+
+        assertThat(rooms.byConnection.get(connectionId)).hasSize(3);
+    }
+
+    /**
+     * 넘은 요청은 저장되지 않으므로 제공자에게 물을 이유가 없다. 먼저 막아야 외부 호출도, 토큰 갱신도
+     * 일어나지 않는다.
+     */
+    @Test
+    void refusesOneRoomOverTheLimitBeforeAskingTheProvider() {
+        UUID connectionId = connect();
+        roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"));
+        rooms.replaceAll(connectionId, List.of(new IntegrationRoom("room-1", "Sprint 0")));
+
+        assertThatThrownBy(
+                        () -> replace.replace(USER_ID, connectionId, List.of("room-1", "room-2", "room-3", "room-4")))
+                .isInstanceOf(PlanLimitExceededException.class)
+                .hasMessage("연동마다 대화방을 최대 3개까지 선택할 수 있어요.")
+                .extracting(thrown -> ((PlanLimitExceededException) thrown).limit())
+                .isEqualTo(PlanLimit.INTEGRATION_ROOM_LIMIT);
+        assertThat(roomLookup.asked).as("제공자를 부르지 않는다").isNull();
+        assertThat(rooms.byConnection.get(connectionId))
+                .as("막힌 요청은 있던 선택을 건드리지 않는다")
+                .containsExactly(new IntegrationRoom("room-1", "Sprint 0"));
+        assertThat(gateway.subscribed).isEmpty();
+    }
+
+    /** 같은 방을 두 번 보냈다고 두 자리를 차지하지 않는다. 저장되는 것도 하나다. */
+    @Test
+    void countsARoomSentTwiceOnlyOnce() {
+        UUID connectionId = connect();
+        roomLookup.rooms = List.of(
+                new IntegrationRoom("room-1", "Sprint 0"),
+                new IntegrationRoom("room-2", "잡담"),
+                new IntegrationRoom("room-3", "공지"));
+
+        replace.replace(USER_ID, connectionId, List.of("room-1", "room-2", "room-3", "room-1"));
+
+        assertThat(rooms.byConnection.get(connectionId)).hasSize(3);
+    }
+
     private ReplaceIntegrationRooms replaceWith(MessageSubscriptionGateway... gateways) {
         return new ReplaceIntegrationRooms(
                 new ListIntegrationRooms(connections, rooms, roomLookup, refresh),
+                new IntegrationRoomQuota(3),
                 rooms,
                 connections,
                 refresh,

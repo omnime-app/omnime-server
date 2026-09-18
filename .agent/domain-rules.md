@@ -66,6 +66,12 @@
   비켜 간다. 계정을 못 만드는 것이 이름이 못생긴 것보다 나쁘다.
 - 지금 쓰는 자기 닉네임으로 바꾸는 것은 충돌이 아니다.
 
+## 연동 대화방
+
+- 연동 하나(`integration_connections` 한 행)가 고를 수 있는 방은 `plan.free.max-rooms-per-integration`개다
+  (402 `INTEGRATION_ROOM_LIMIT`). 선택 저장에서만 막고 목록 조회·이름 맞추기는 막지 않는다 — 이미 넘게
+  고른 연동도 목록을 열어 방을 뺄 수 있어야 한다.
+
 ## 아직 없는 것
 
 S3 presigned upload, pgvector, Kafka, 별도 AI worker.

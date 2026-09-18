@@ -21,7 +21,8 @@ public interface MeApiSpec {
     @Operation(
             summary = "내 사용량 조회",
             description = "이번 달 AI 일정 변환 사용량과 지금 붙어 있는 연동 수를 함께 준다."
-                    + " 해석 상한은 달마다 초기화되므로 초기화 시각을 함께 주고, 연동 상한은 지금 이 순간의 상태라 초기화가 없다.")
+                    + " 해석 상한은 달마다 초기화되므로 초기화 시각을 함께 주고, 연동 상한은 지금 이 순간의 상태라 초기화가 없다."
+                    + " integrationRooms.limit은 연동 하나가 고를 수 있는 대화방 수다. 연동마다 따로 세므로 used가 없다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     UsageResponse usage(Jwt accessToken);
 

@@ -44,6 +44,7 @@ class ListIntegrationRoomsTest {
 
     private final ReplaceIntegrationRooms replace = new ReplaceIntegrationRooms(
             list,
+            new IntegrationRoomQuota(3),
             rooms,
             connections,
             refresh,
@@ -85,6 +86,34 @@ class ListIntegrationRoomsTest {
 
         assertThat(list.list(USER_ID, connectionId)).isEmpty();
         assertThat(rooms.byConnection.get(connectionId)).containsExactly(new IntegrationRoom("room-1", "Sprint 0"));
+    }
+
+    /**
+     * 상한은 선택을 저장할 때만 본다. 상한이 생기기 전에 이미 더 많이 고른 연동이 목록 조회에서 막히면
+     * 방을 뺄 화면조차 열지 못한다. 이름 맞추기도 그대로 된다.
+     */
+    @Test
+    void listsAndRenamesAConnectionThatAlreadyHoldsMoreRoomsThanTheLimit() {
+        UUID connectionId = connect();
+        List<IntegrationRoom> stored = List.of(
+                new IntegrationRoom("room-1", "옛 이름"),
+                new IntegrationRoom("room-2", "잡담"),
+                new IntegrationRoom("room-3", "공지"),
+                new IntegrationRoom("room-4", "스터디"));
+        rooms.replaceAll(connectionId, stored);
+        roomLookup.rooms = List.of(
+                new IntegrationRoom("room-1", "새 이름"),
+                new IntegrationRoom("room-2", "잡담"),
+                new IntegrationRoom("room-3", "공지"),
+                new IntegrationRoom("room-4", "스터디"));
+
+        assertThat(list.list(USER_ID, connectionId))
+                .extracting(IntegrationRoomSelection::selected)
+                .containsExactly(true, true, true, true);
+        assertThat(rooms.byConnection.get(connectionId))
+                .hasSize(4)
+                .first()
+                .isEqualTo(new IntegrationRoom("room-1", "새 이름"));
     }
 
     /** 제공자가 토큰을 거절하면 갱신 거절과 결말이 같다. 재동의로 내린다. */

@@ -107,6 +107,7 @@ import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.provider.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomQuota;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
@@ -933,9 +934,18 @@ public class DomainConfig {
             AuthorizationRequestStore authorizationRequests,
             AuthorizationStateGenerator states,
             IntegrationOAuthGateway oauth,
+            IntegrationConnectionRepository connections,
+            IntegrationQuota integrationQuota,
             @Value("${integration.state-ttl}") Duration stateTtl) {
         return new StartIntegrationAuthorization(
-                providers, authorizationRequests, states, oauth, stateTtl, Clock.systemUTC());
+                providers,
+                authorizationRequests,
+                states,
+                oauth,
+                connections,
+                integrationQuota,
+                stateTtl,
+                Clock.systemUTC());
     }
 
     /** 상한을 아는 곳은 여기 하나다. 연동을 늘리는 자리와 사용량을 보여 주는 자리가 같은 값을 본다. */
@@ -943,6 +953,13 @@ public class DomainConfig {
     IntegrationQuota integrationQuota(
             IntegrationConnectionRepository connections, @Value("${plan.free.max-integrations}") int maxIntegrations) {
         return new IntegrationQuota(connections, maxIntegrations);
+    }
+
+    /** 방 선택을 저장하는 자리와 사용량을 보여 주는 자리가 같은 값을 본다. */
+    @Bean
+    IntegrationRoomQuota integrationRoomQuota(
+            @Value("${plan.free.max-rooms-per-integration}") int maxRoomsPerIntegration) {
+        return new IntegrationRoomQuota(maxRoomsPerIntegration);
     }
 
     @Bean
@@ -1024,6 +1041,7 @@ public class DomainConfig {
     @Bean
     ReplaceIntegrationRooms replaceIntegrationRooms(
             ListIntegrationRooms listIntegrationRooms,
+            IntegrationRoomQuota integrationRoomQuota,
             IntegrationRoomRepository rooms,
             IntegrationConnectionRepository connections,
             RefreshIntegrationConnection refreshIntegrationConnection,
@@ -1031,6 +1049,7 @@ public class DomainConfig {
             ObjectProvider<MessageSubscriptionGateway> subscriptionGateways) {
         return new ReplaceIntegrationRooms(
                 listIntegrationRooms,
+                integrationRoomQuota,
                 rooms,
                 connections,
                 refreshIntegrationConnection,
