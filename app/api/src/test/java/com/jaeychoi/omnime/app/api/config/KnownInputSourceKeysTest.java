@@ -49,6 +49,14 @@ class KnownInputSourceKeysTest {
     }
 
     @Test
+    void acceptsVoiceBecauseItIsADoorTheUserCanSetAModeFor() {
+        assertThat(inputSourceKeys.resolve("VOICE").value())
+                .as("기기가 받아쓴 음성은 글로 오지만, 사용자는 음성에만 다른 자동화 모드를 걸 수 있다")
+                .isEqualTo("voice");
+        assertThat(inputSourceKeys.resolve("voice").value()).isEqualTo("voice");
+    }
+
+    @Test
     void rejectsAudioBecauseVoiceInputWasNeverImplemented() {
         assertThatThrownBy(() -> inputSourceKeys.resolve("AUDIO"))
                 .as("설정만 있고 기능이 없던 출처는 더 이상 받지 않는다")
