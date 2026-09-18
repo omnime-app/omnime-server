@@ -46,6 +46,7 @@ import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderReposi
 import com.jaeychoi.omnime.domain.integration.provider.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomQuota;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomsUnavailableException;
 import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
@@ -99,6 +100,7 @@ class IntegrationControllerTest {
             new ListSelectedIntegrationRooms(connections, rooms),
             new ReplaceIntegrationRooms(
                     listIntegrationRooms,
+                    new IntegrationRoomQuota(3),
                     rooms,
                     connections,
                     refreshIntegrationConnection,
@@ -384,6 +386,24 @@ class IntegrationControllerTest {
         assertThat(rooms.byConnection.get(connectionId))
                 .as("제공자가 주지 않은 id는 이름을 알 수 없어 저장할 수도 없다")
                 .containsExactly(new IntegrationRoom("room-1", "Sprint 0"));
+    }
+
+    /**
+     * 방 수 상한은 연동 수 상한과 같은 402다. 앱은 {@code code}로 안내 문구를 고르므로 그 값이 계약이다.
+     * 제공자에게 묻기 전에 막으므로 제공자가 흔들려도 답이 같다.
+     */
+    @Test
+    void choosingMoreRoomsThanTheLimitIsPaymentRequired() throws Exception {
+        UUID connectionId = connect().id();
+        roomLookup.failure = new IntegrationRoomsUnavailableException("must not be asked");
+
+        mockMvc.perform(put("/v1/integrations/" + connectionId + "/rooms")
+                        .contentType("application/json")
+                        .content("{\"externalRoomIds\":[\"room-1\",\"room-2\",\"room-3\",\"room-4\"]}"))
+                .andExpect(status().isPaymentRequired())
+                .andExpect(jsonPath("$.status").value(402))
+                .andExpect(jsonPath("$.code").value("INTEGRATION_ROOM_LIMIT"))
+                .andExpect(jsonPath("$.message").value("연동마다 대화방을 최대 3개까지 선택할 수 있어요."));
     }
 
     /** 빈 문자열이나 null이 섞인 요청은 저장에 닿기 전에 막는다. 그런 id는 어떤 방도 가리키지 않는다. */

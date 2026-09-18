@@ -107,6 +107,7 @@ import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.provider.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomQuota;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
@@ -945,6 +946,13 @@ public class DomainConfig {
         return new IntegrationQuota(connections, maxIntegrations);
     }
 
+    /** 방 선택을 저장하는 자리와 사용량을 보여 주는 자리가 같은 값을 본다. */
+    @Bean
+    IntegrationRoomQuota integrationRoomQuota(
+            @Value("${plan.free.max-rooms-per-integration}") int maxRoomsPerIntegration) {
+        return new IntegrationRoomQuota(maxRoomsPerIntegration);
+    }
+
     @Bean
     CompleteIntegrationAuthorization completeIntegrationAuthorization(
             IntegrationProviderRepository providers,
@@ -1024,6 +1032,7 @@ public class DomainConfig {
     @Bean
     ReplaceIntegrationRooms replaceIntegrationRooms(
             ListIntegrationRooms listIntegrationRooms,
+            IntegrationRoomQuota integrationRoomQuota,
             IntegrationRoomRepository rooms,
             IntegrationConnectionRepository connections,
             RefreshIntegrationConnection refreshIntegrationConnection,
@@ -1031,6 +1040,7 @@ public class DomainConfig {
             ObjectProvider<MessageSubscriptionGateway> subscriptionGateways) {
         return new ReplaceIntegrationRooms(
                 listIntegrationRooms,
+                integrationRoomQuota,
                 rooms,
                 connections,
                 refreshIntegrationConnection,

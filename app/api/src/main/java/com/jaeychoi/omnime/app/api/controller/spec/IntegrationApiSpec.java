@@ -89,8 +89,10 @@ public interface IntegrationApiSpec {
             description = "고른 방 전체를 받아 통째로 갈아 끼운다. 추가·삭제를 따로 받으면 클라이언트가 순서를 틀렸을 때"
                     + " 서버 상태가 화면과 어긋난다. 빈 배열은 아무것도 고르지 않았다는 뜻이다."
                     + " 이름은 요청이 아니라 제공자 목록에서 가져오고, 제공자가 주지 않은 id는 무시한다."
-                    + " 응답은 저장 결과가 반영된 전체 목록이다.")
+                    + " 응답은 저장 결과가 반영된 전체 목록이다."
+                    + " 연동 하나가 고를 수 있는 방 수에 상한이 있고, 중복을 뺀 id 수가 넘으면 제공자에게 묻기 전에 402로 막는다.")
     @ApiResponse(responseCode = "200", description = "저장 성공")
+    @ApiResponse(responseCode = "402", description = "고를 수 있는 방 수를 넘었다. code=INTEGRATION_ROOM_LIMIT")
     @ApiResponse(responseCode = "404", description = "없는 연동")
     @ApiResponse(responseCode = "409", description = "제공자가 토큰을 거절했다. 다시 연결해야 한다")
     @ApiResponse(responseCode = "502", description = "제공자가 목록을 주지 못했다. 연동 상태는 그대로다")

@@ -11,6 +11,8 @@ package com.jaeychoi.omnime.support.common;
 public enum PlanLimit {
     /** 연동 개수. <b>기다린다고 풀리지 않는다</b> — 하나를 빼거나 구독해야 한다. */
     INTEGRATION_LIMIT,
+    /** 연동 하나가 고를 수 있는 대화방 수. <b>기다린다고 풀리지 않는다</b> — 방을 하나 빼거나 구독해야 한다. */
+    INTEGRATION_ROOM_LIMIT,
     /** 이번 달 AI 일정 변환 횟수. 달이 바뀌면 스스로 풀린다. */
     MONTHLY_INTERPRETATION_LIMIT
 }
