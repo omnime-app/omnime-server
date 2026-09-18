@@ -272,6 +272,29 @@ class IntegrationControllerTest {
         assertThat(locationOf(callback("code-1", "never-issued"))).isEqualTo(APP_RETURN_URI + "?status=failed");
     }
 
+    /**
+     * 시작을 통과한 뒤 완료 자리에서 연동 수 상한에 걸리면 이유를 실어 돌려보낸다. 없으면 앱은
+     * "연동하지 못했어요"만 말할 수 있고, 사용자는 다시 시도해도 같다는 것을 모른다.
+     */
+    @Test
+    void aCallbackThatHitsTheIntegrationLimitCarriesTheReason() throws Exception {
+        identity = new IntegrationIdentity("T1:U1", null, "회사");
+        authorize();
+        mockMvc.perform(post("/v1/integrations/webex/authorization")).andExpect(status().isOk());
+        // 시작과 완료 사이에 다른 경로로 연동이 하나 더 붙었다.
+        connections.save(IntegrationConnection.connect(
+                USER_ID,
+                "webex",
+                new IntegrationIdentity("T2:U1", null, "사이드"),
+                new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),
+                NOW));
+        identity = new IntegrationIdentity("T3:U1", null, "세 번째");
+
+        assertThat(locationOf(callback("code-1", "state-1")))
+                .isEqualTo(APP_RETURN_URI + "?status=failed&reason=INTEGRATION_LIMIT");
+        assertThat(connections.saved).hasSize(2);
+    }
+
     @Test
     void aRejectedRefreshTokenAsksTheUserToReconnect() throws Exception {
         UUID connectionId = connections

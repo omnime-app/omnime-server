@@ -41,6 +41,8 @@ import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomSelection;
 import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
+import com.jaeychoi.omnime.support.common.PlanLimit;
+import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -150,6 +152,13 @@ public class IntegrationController implements IntegrationApiSpec {
         try {
             IntegrationConnection connection = completeIntegrationAuthorization.complete(providerKey, code, state);
             return CallbackOutcome.connected(connection.id());
+        } catch (PlanLimitExceededException e) {
+            // 연동 수 상한은 사용자가 할 일이 다르다 — 다시 시도해도 같고 하나를 빼야 한다. 이유를 싣지
+            // 않으면 앱은 "연동하지 못했어요"만 말할 수 있다. 다른 상한은 이 자리에 올 일이 없어 이유를
+            // 싣지 않는다.
+            log.warn("{} authorization callback hit plan limit {}", providerKey, e.limit());
+            return CallbackOutcome.failed(
+                    e.limit() == PlanLimit.INTEGRATION_LIMIT ? e.limit().name() : null);
         } catch (RuntimeException e) {
             log.warn("{} authorization callback failed: {}", providerKey, e.toString());
             return CallbackOutcome.failed(null);
