@@ -36,6 +36,7 @@ import com.jaeychoi.omnime.domain.admin.notice.NoticeEditIsEmptyException;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetSizeLimitExceededException;
 import com.jaeychoi.omnime.domain.asset.UnsupportedAssetMimeTypeException;
+import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRejectedException;
 import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
 import com.jaeychoi.omnime.domain.category.CategoryNameAlreadyExistsException;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
@@ -281,6 +282,19 @@ public class ApiExceptionHandler {
                 e.getMessage(),
                 request,
                 e.limit().name());
+    }
+
+    /**
+     * 받지 않는 거래. {@code code}로 가른다 — 앱이 할 일이 다르다. 다른 계정의 구매는 지금 상태와 부딪힌
+     * 것이라 409이고, 나머지(서명이 틀림·가족 공유·파는 상품 아님)는 요청 자체가 받을 수 없는 것이라 422다.
+     */
+    @ExceptionHandler(StorePurchaseRejectedException.class)
+    ResponseEntity<ErrorResponse> handleStorePurchaseRejected(
+            StorePurchaseRejectedException e, HttpServletRequest request) {
+        HttpStatus status = e.reason() == StorePurchaseRejectedException.Reason.OTHER_ACCOUNT
+                ? HttpStatus.CONFLICT
+                : HttpStatus.UNPROCESSABLE_ENTITY;
+        return respond(status, e, e.getMessage(), request, e.reason().name());
     }
 
     @ExceptionHandler(UserNotFoundException.class)

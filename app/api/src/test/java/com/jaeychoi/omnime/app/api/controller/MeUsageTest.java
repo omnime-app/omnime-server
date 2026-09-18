@@ -39,6 +39,7 @@ class MeUsageTest {
                             30),
                     new IntegrationQuota(new IntegrationFixture.InMemoryConnections(), 1),
                     new IntegrationRoomQuota(3),
+                    null,
                     null))
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
             .setControllerAdvice(new ApiExceptionHandler())

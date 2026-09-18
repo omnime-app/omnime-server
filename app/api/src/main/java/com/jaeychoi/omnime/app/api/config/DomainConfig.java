@@ -64,6 +64,10 @@ import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
 import com.jaeychoi.omnime.domain.billing.PlanCatalog;
 import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
+import com.jaeychoi.omnime.domain.billing.purchase.ProductCatalog;
+import com.jaeychoi.omnime.domain.billing.purchase.RecordStorePurchase;
+import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRepository;
+import com.jaeychoi.omnime.domain.billing.purchase.StoreTransactionVerifier;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
 import com.jaeychoi.omnime.domain.category.ListCategories;
@@ -209,7 +213,7 @@ import com.jaeychoi.omnime.support.common.QuotaPeriods;
 import com.jaeychoi.omnime.support.common.UserLimit;
 
 @Configuration
-@EnableConfigurationProperties(PlanProperties.class)
+@EnableConfigurationProperties({PlanProperties.class, BillingProperties.class})
 public class DomainConfig {
 
     /** 요금제마다의 상한. 설정이 모든 요금제의 값을 갖고 있지 않으면 기동에서 멈춘다. */
@@ -220,8 +224,24 @@ public class DomainConfig {
 
     /** 누가 어느 요금제인지 정하는 유일한 자리. 상한을 막는 빈들과 앱에 알려 주는 자리가 모두 이것을 본다. */
     @Bean
-    ResolveUserPlan resolveUserPlan(PlanCatalog planCatalog) {
-        return new ResolveUserPlan(planCatalog);
+    ResolveUserPlan resolveUserPlan(
+            PlanCatalog planCatalog, StorePurchaseRepository storePurchases, BillingProperties billing) {
+        return new ResolveUserPlan(planCatalog, storePurchases, billing.refundPolicy(), Clock.systemUTC());
+    }
+
+    /** 파는 상품. 비어 있으면 앱은 결제 화면을 그리지 않는다. */
+    @Bean
+    ProductCatalog productCatalog(BillingProperties billing) {
+        return billing.toCatalog();
+    }
+
+    /** 권한은 이것을 지나야만 생긴다. 앱이 "샀다"고 말하는 것만으로는 아무것도 바뀌지 않는다. */
+    @Bean
+    RecordStorePurchase recordStorePurchase(
+            StoreTransactionVerifier storeTransactionVerifier,
+            ProductCatalog productCatalog,
+            StorePurchaseRepository storePurchases) {
+        return new RecordStorePurchase(storeTransactionVerifier, productCatalog, storePurchases, Clock.systemUTC());
     }
 
     @Bean

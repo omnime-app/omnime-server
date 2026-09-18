@@ -1,0 +1,105 @@
+package com.jaeychoi.omnime.domain.billing;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.billing.purchase.Entitlement;
+import com.jaeychoi.omnime.domain.billing.purchase.InMemoryStorePurchases;
+import com.jaeychoi.omnime.domain.billing.purchase.RefundPolicy;
+import com.jaeychoi.omnime.domain.billing.purchase.StorePurchase;
+import com.jaeychoi.omnime.domain.billing.purchase.Transactions;
+import com.jaeychoi.omnime.domain.billing.purchase.VerifiedTransaction;
+
+class ResolveUserPlanTest {
+
+    private static final Instant BOUGHT = Instant.parse("2026-09-01T00:00:00Z");
+    private static final UUID USER = UUID.randomUUID();
+    private static final PlanLimits FREE = new PlanLimits(30, 1, 3, 30, 1000, false);
+    private static final PlanLimits PLUS = new PlanLimits(300, 3, 20, 180, 5000, true);
+
+    private final InMemoryStorePurchases purchases = new InMemoryStorePurchases();
+    private final PlanCatalog catalog = new PlanCatalog(Map.of(PlanId.FREE, FREE, PlanId.PLUS, PLUS));
+
+    private UserPlan planAt(Instant now, RefundPolicy policy) {
+        return new ResolveUserPlan(catalog, purchases, policy, Clock.fixed(now, ZoneOffset.UTC)).of(USER);
+    }
+
+    private void bought(VerifiedTransaction transaction, Entitlement entitlement) {
+        purchases.save(StorePurchase.record(USER, transaction, entitlement, BOUGHT));
+    }
+
+    @Test
+    void isFreeWithoutAnyPurchase() {
+        UserPlan plan = planAt(BOUGHT, RefundPolicy.REVOKE_IMMEDIATELY);
+
+        assertThat(plan.plan()).isEqualTo(PlanId.FREE);
+        assertThat(plan.source()).isEqualTo(PlanSource.DEFAULT);
+        assertThat(plan.adFree()).isFalse();
+    }
+
+    @Test
+    void isPlusUntilThePaidPeriodEndsAndFreeAfter() {
+        VerifiedTransaction monthly = Transactions.monthly(USER, "t-1", BOUGHT);
+        bought(monthly, Entitlement.PLUS);
+
+        UserPlan during = planAt(BOUGHT.plus(Duration.ofDays(29)), RefundPolicy.REVOKE_IMMEDIATELY);
+        UserPlan after = planAt(monthly.expiresAt(), RefundPolicy.REVOKE_IMMEDIATELY);
+
+        assertThat(during.plan()).isEqualTo(PlanId.PLUS);
+        assertThat(during.source()).isEqualTo(PlanSource.SUBSCRIPTION);
+        assertThat(during.expiresAt()).isEqualTo(monthly.expiresAt());
+        assertThat(during.limits()).isEqualTo(PLUS);
+        assertThat(during.adFree()).as("Plus에는 광고가 없다").isTrue();
+        assertThat(after.plan()).isEqualTo(PlanId.FREE);
+    }
+
+    /** 갱신마다 거래가 하나씩 는다. 끝나는 시각은 가장 늦은 것이다. */
+    @Test
+    void endsWithTheLatestRenewal() {
+        bought(Transactions.monthly(USER, "t-1", BOUGHT), Entitlement.PLUS);
+        VerifiedTransaction renewal = Transactions.monthly(USER, "t-2", BOUGHT.plus(Duration.ofDays(30)));
+        bought(renewal, Entitlement.PLUS);
+
+        assertThat(planAt(BOUGHT.plus(Duration.ofDays(40)), RefundPolicy.REVOKE_IMMEDIATELY)
+                        .expiresAt())
+                .isEqualTo(renewal.expiresAt());
+    }
+
+    @Test
+    void aRefundTakesPlusAwayAtOnceWhenThePolicySaysSo() {
+        VerifiedTransaction monthly = Transactions.monthly(USER, "t-1", BOUGHT);
+        bought(Transactions.revoked(monthly, BOUGHT.plus(Duration.ofDays(3))), Entitlement.PLUS);
+
+        assertThat(planAt(BOUGHT.plus(Duration.ofDays(4)), RefundPolicy.REVOKE_IMMEDIATELY)
+                        .plan())
+                .isEqualTo(PlanId.FREE);
+        assertThat(planAt(BOUGHT.plus(Duration.ofDays(4)), RefundPolicy.KEEP_UNTIL_PERIOD_ENDS)
+                        .plan())
+                .as("기간 끝까지 두는 정책이면 결제한 기간은 남는다")
+                .isEqualTo(PlanId.PLUS);
+    }
+
+    /** 광고 제거는 요금제와 따로다. 무료라도 광고가 없고, 환불되면 기간이 없어 곧바로 되돌아간다. */
+    @Test
+    void adFreeStandsApartFromThePlanAndGoesAwayOnRefund() {
+        VerifiedTransaction adFree = Transactions.adFree(USER, "t-9", BOUGHT);
+        bought(adFree, Entitlement.AD_FREE);
+
+        UserPlan kept = planAt(BOUGHT.plus(Duration.ofDays(400)), RefundPolicy.KEEP_UNTIL_PERIOD_ENDS);
+        assertThat(kept.plan()).isEqualTo(PlanId.FREE);
+        assertThat(kept.adFree()).isTrue();
+
+        bought(Transactions.revoked(adFree, BOUGHT.plus(Duration.ofDays(1))), Entitlement.AD_FREE);
+        assertThat(planAt(BOUGHT.plus(Duration.ofDays(2)), RefundPolicy.KEEP_UNTIL_PERIOD_ENDS)
+                        .adFree())
+                .isFalse();
+    }
+}
