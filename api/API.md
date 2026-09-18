@@ -3093,6 +3093,30 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 }
 ```
 
+## GET /v1/me/plan
+내 요금제
+인증: 필요 (Bearer)
+
+지금 요금제(free/plus)와 그 상한, 광고를 보일지, 지금 파는 상품이 있는지(purchasable)를 준다. 음성 한 번의 길이·글자 수는 앱이 막는 상한이라 앱이 이 값을 읽어 쓴다. source는 이 요금제인 이유(DEFAULT/SUBSCRIPTION/GRANT), expiresAt은 무료면 없다.
+
+응답 200 (조회 성공):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "limits": {
+    "maxIntegrations": "integer(int32)",
+    "maxRoomsPerIntegration": "integer(int32)",
+    "monthlyInterpretations": "integer(int32)",
+    "voiceCharacters": "integer(int32)",
+    "voiceSeconds": "integer(int32)"
+  },
+  "plan": "string",
+  "purchasable": "boolean",
+  "source": "string"
+}
+```
+
 ## GET /v1/me/usage
 내 사용량 조회
 인증: 필요 (Bearer)

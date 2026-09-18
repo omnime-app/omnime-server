@@ -23,6 +23,6 @@ public class GetInterpretationUsage {
         Instant lastResetAt =
                 resets.latestResetAt(userId).filter(period.startsAt()::equals).orElse(null);
         return new InterpretationUsage(
-                quota.used(userId), quota.limit(), period.startsAt(), period.resetsAt(), lastResetAt);
+                quota.used(userId), quota.limit(userId), period.startsAt(), period.resetsAt(), lastResetAt);
     }
 }

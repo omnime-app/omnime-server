@@ -5,6 +5,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.MeController.ChangeNicknameRequest;
 import com.jaeychoi.omnime.app.api.controller.MeController.MeResponse;
+import com.jaeychoi.omnime.app.api.controller.MeController.PlanResponse;
 import com.jaeychoi.omnime.app.api.controller.MeController.UsageResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,6 +26,14 @@ public interface MeApiSpec {
                     + " integrationRooms.limit은 연동 하나가 고를 수 있는 대화방 수다. 연동마다 따로 세므로 used가 없다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     UsageResponse usage(Jwt accessToken);
+
+    @Operation(
+            summary = "내 요금제",
+            description = "지금 요금제(free/plus)와 그 상한, 광고를 보일지, 지금 파는 상품이 있는지(purchasable)를 준다."
+                    + " 음성 한 번의 길이·글자 수는 앱이 막는 상한이라 앱이 이 값을 읽어 쓴다."
+                    + " source는 이 요금제인 이유(DEFAULT/SUBSCRIPTION/GRANT), expiresAt은 무료면 없다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    PlanResponse plan(Jwt accessToken);
 
     @Operation(
             summary = "닉네임 변경",

@@ -8,6 +8,7 @@ import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.security.SecurityProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -61,6 +62,8 @@ import com.jaeychoi.omnime.domain.asset.AssetStorage;
 import com.jaeychoi.omnime.domain.asset.CompleteAssetUpload;
 import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
+import com.jaeychoi.omnime.domain.billing.PlanCatalog;
+import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
 import com.jaeychoi.omnime.domain.category.ListCategories;
@@ -203,9 +206,23 @@ import com.jaeychoi.omnime.domain.user.notification.UpdateNotificationSettings;
 import com.jaeychoi.omnime.infrastructure.push.PushProperties;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.QuotaPeriods;
+import com.jaeychoi.omnime.support.common.UserLimit;
 
 @Configuration
+@EnableConfigurationProperties(PlanProperties.class)
 public class DomainConfig {
+
+    /** 요금제마다의 상한. 설정이 모든 요금제의 값을 갖고 있지 않으면 기동에서 멈춘다. */
+    @Bean
+    PlanCatalog planCatalog(PlanProperties plans) {
+        return plans.toCatalog();
+    }
+
+    /** 누가 어느 요금제인지 정하는 유일한 자리. 상한을 막는 빈들과 앱에 알려 주는 자리가 모두 이것을 본다. */
+    @Bean
+    ResolveUserPlan resolveUserPlan(PlanCatalog planCatalog) {
+        return new ResolveUserPlan(planCatalog);
+    }
 
     @Bean
     ScheduleInterpretationService scheduleInterpretationService(
@@ -261,10 +278,9 @@ public class DomainConfig {
      */
     @Bean
     InterpretationQuota interpretationQuota(
-            InterpretationJobRepository jobs,
-            QuotaPeriods quotaPeriods,
-            @Value("${plan.free.monthly-interpretations}") int monthlyInterpretations) {
-        return new InterpretationQuota(jobs, quotaPeriods, monthlyInterpretations);
+            InterpretationJobRepository jobs, QuotaPeriods quotaPeriods, ResolveUserPlan plans) {
+        return new InterpretationQuota(jobs, quotaPeriods, (UserLimit)
+                userId -> plans.of(userId).limits().monthlyInterpretations());
     }
 
     /**
@@ -950,16 +966,16 @@ public class DomainConfig {
 
     /** 상한을 아는 곳은 여기 하나다. 연동을 늘리는 자리와 사용량을 보여 주는 자리가 같은 값을 본다. */
     @Bean
-    IntegrationQuota integrationQuota(
-            IntegrationConnectionRepository connections, @Value("${plan.free.max-integrations}") int maxIntegrations) {
-        return new IntegrationQuota(connections, maxIntegrations);
+    IntegrationQuota integrationQuota(IntegrationConnectionRepository connections, ResolveUserPlan plans) {
+        return new IntegrationQuota(
+                connections, (UserLimit) userId -> plans.of(userId).limits().maxIntegrations());
     }
 
     /** 방 선택을 저장하는 자리와 사용량을 보여 주는 자리가 같은 값을 본다. */
     @Bean
-    IntegrationRoomQuota integrationRoomQuota(
-            @Value("${plan.free.max-rooms-per-integration}") int maxRoomsPerIntegration) {
-        return new IntegrationRoomQuota(maxRoomsPerIntegration);
+    IntegrationRoomQuota integrationRoomQuota(ResolveUserPlan plans) {
+        return new IntegrationRoomQuota(
+                (UserLimit) userId -> plans.of(userId).limits().maxRoomsPerIntegration());
     }
 
     @Bean
