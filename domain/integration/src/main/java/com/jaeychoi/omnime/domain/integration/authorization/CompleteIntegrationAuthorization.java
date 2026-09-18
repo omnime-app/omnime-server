@@ -43,9 +43,9 @@ public class CompleteIntegrationAuthorization {
      * <b>기다린다고 풀리지 않는 상한이다.</b> 지금 붙어 있는 개수가 조건이므로, 사용자가 할 일은
      * 하나를 빼거나 구독하는 것뿐이다 — 그래서 응답도 "잠시 후 다시"가 아니다.
      *
-     * <p>인가를 마친 <b>뒤에</b> 본다. 앞에서 막으면 사용자가 제공자 화면에서 승인까지 다 한 다음에
-     * 거절당하는 대신 아예 시작하지 못하지만, 그러려면 인가를 시작하는 자리에서도 같은 검사를 해야
-     * 하고 그 사이에 개수가 바뀔 수 있다. 판정은 실제로 늘어나는 이 자리 하나에 둔다.
+     * <p>인가를 시작하는 자리({@link StartIntegrationAuthorization})도 같은 검사를 해서 사용자가 제공자
+     * 화면에 들어가기 전에 멈추게 한다. 그래도 <b>보증은 여기다</b> — 그 사이에 개수가 바뀔 수 있고,
+     * 재연결로 통과한 인가가 실제로는 다른 계정을 고를 수 있다. 판정은 실제로 늘어나는 이 자리에 둔다.
      */
     private void requireRoomForAnotherConnection(UUID userId) {
         quota.requireRoomForAnother(userId);

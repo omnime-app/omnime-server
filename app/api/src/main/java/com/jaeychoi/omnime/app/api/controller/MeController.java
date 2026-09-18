@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.MeApiSpec;
 import com.jaeychoi.omnime.domain.integration.authorization.IntegrationQuota;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.user.account.ChangeNickname;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
@@ -38,6 +39,7 @@ public class MeController implements MeApiSpec {
     private final WithdrawUser withdrawUser;
     private final InterpretationQuota interpretationQuota;
     private final IntegrationQuota integrationQuota;
+    private final IntegrationRoomQuota integrationRoomQuota;
 
     @Override
     @GetMapping
@@ -54,6 +56,9 @@ public class MeController implements MeApiSpec {
      *
      * <p>연동에는 초기화가 없다. 지금 붙어 있는 개수가 곧 조건이라 기다린다고 풀리지 않기 때문이고,
      * 그래서 응답에도 그 자리를 두지 않는다. 없는 필드가 화면이 잘못 말하는 것을 막는다.
+     *
+     * <p>방 수 상한은 연동마다 따로라 사용자 하나에 대한 "쓴 양"이 없다. 상한만 싣고, 연동마다 몇 개를
+     * 골랐는지는 앱이 이미 가진 방 목록이 말한다.
      */
     @Override
     @GetMapping("/usage")
@@ -64,7 +69,8 @@ public class MeController implements MeApiSpec {
                         interpretationQuota.used(userId),
                         interpretationQuota.limit(),
                         interpretationQuota.resetsAt(userId)),
-                new IntegrationUsage(integrationQuota.used(userId), integrationQuota.limit()));
+                new IntegrationUsage(integrationQuota.used(userId), integrationQuota.limit()),
+                new IntegrationRoomUsage(integrationRoomQuota.limit()));
     }
 
     @Override
@@ -81,13 +87,19 @@ public class MeController implements MeApiSpec {
         return ResponseEntity.noContent().build();
     }
 
-    public record UsageResponse(MonthlyInterpretationUsage monthlyInterpretations, IntegrationUsage integrations) {}
+    public record UsageResponse(
+            MonthlyInterpretationUsage monthlyInterpretations,
+            IntegrationUsage integrations,
+            IntegrationRoomUsage integrationRooms) {}
 
     /** 달마다 스스로 풀리는 상한. {@code resetsAt}이 있는 이유가 그것이다. */
     public record MonthlyInterpretationUsage(long used, int limit, Instant resetsAt) {}
 
     /** 지금 이 순간의 상태. 초기화가 없으므로 시각도 없다. */
     public record IntegrationUsage(int used, int limit) {}
+
+    /** 연동 하나가 고를 수 있는 방 수. 연동마다 따로 세므로 사용자 단위의 {@code used}가 없다. */
+    public record IntegrationRoomUsage(int limit) {}
 
     /** {@code email}은 제공자가 주지 않았으면 비어 있다. */
     public record MeResponse(UUID id, String nickname, String timezone, String email, SocialProvider provider) {

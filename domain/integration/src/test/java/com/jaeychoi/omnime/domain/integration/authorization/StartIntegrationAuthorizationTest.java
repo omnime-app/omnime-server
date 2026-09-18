@@ -1,6 +1,9 @@
 package com.jaeychoi.omnime.domain.integration.authorization;
 
+import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.DISCORD;
 import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.WEBEX;
+import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.identity;
+import static com.jaeychoi.omnime.domain.integration.IntegrationFixture.tokens;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -13,8 +16,11 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotAvailableException;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotFoundException;
+import com.jaeychoi.omnime.support.common.PlanLimit;
+import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 class StartIntegrationAuthorizationTest {
 
@@ -26,9 +32,17 @@ class StartIntegrationAuthorizationTest {
             new IntegrationFixture.InMemoryAuthorizationRequests();
     private final IntegrationFixture.StubOAuth oauth = new IntegrationFixture.StubOAuth();
     private final AuthorizationStateGenerator states = () -> "state-1";
+    private final IntegrationFixture.InMemoryConnections connections = new IntegrationFixture.InMemoryConnections();
 
     private final StartIntegrationAuthorization start = new StartIntegrationAuthorization(
-            providers, requests, states, oauth, Duration.ofMinutes(10), Clock.fixed(NOW, ZoneOffset.UTC));
+            providers,
+            requests,
+            states,
+            oauth,
+            connections,
+            new IntegrationQuota(connections, 1),
+            Duration.ofMinutes(10),
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     /**
      * 콜백은 로그인 토큰 없이 서버로 온다. 그때 주인을 되찾는 단서가 state뿐이므로, 시작 시점에
@@ -44,6 +58,33 @@ class StartIntegrationAuthorizationTest {
         assertThat(stored.userId()).isEqualTo(USER_ID);
         assertThat(stored.providerKey()).isEqualTo(WEBEX);
         assertThat(stored.expiresAt()).isEqualTo(NOW.plus(Duration.ofMinutes(10)));
+    }
+
+    /**
+     * 상한만큼 붙인 사용자는 인가 창이 열리기 전에 멈춘다. 완료 자리에서만 막으면 제공자 화면에서
+     * 로그인과 승인을 다 한 뒤에야 "더 붙일 수 없다"를 듣는다.
+     */
+    @Test
+    void refusesToStartWhenTheUserAlreadyHasAsManyConnectionsAsThePlanAllows() {
+        connections.save(IntegrationConnection.connect(USER_ID, DISCORD, identity(), tokens("a", "r"), NOW));
+
+        assertThatThrownBy(() -> start.start(USER_ID, WEBEX))
+                .isInstanceOf(PlanLimitExceededException.class)
+                .extracting(thrown -> ((PlanLimitExceededException) thrown).limit())
+                .isEqualTo(PlanLimit.INTEGRATION_LIMIT);
+        assertThat(requests.saved).isEmpty();
+    }
+
+    /**
+     * 재동의가 필요한 연동을 되살리는 것은 개수를 늘리지 않는다. 이것까지 막으면 상한만큼 붙인
+     * 사용자는 토큰이 죽은 연동을 지우고 다시 붙이는 수밖에 없고, 그러면 고른 대화방까지 잃는다.
+     */
+    @Test
+    void letsTheUserReconnectAConnectionThatNeedsReconsentEvenAtTheLimit() {
+        connections.save(IntegrationConnection.connect(USER_ID, WEBEX, identity(), tokens("a", "r"), NOW)
+                .needingReconsent());
+
+        assertThat(start.start(USER_ID, WEBEX).state()).isEqualTo("state-1");
     }
 
     @Test

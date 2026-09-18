@@ -40,6 +40,7 @@ import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionReposit
 public class ReplaceIntegrationRooms {
 
     private final ListIntegrationRooms rooms;
+    private final IntegrationRoomQuota quota;
     private final IntegrationRoomRepository repository;
     private final IntegrationConnectionRepository connections;
     private final RefreshIntegrationConnection refresh;
@@ -48,6 +49,7 @@ public class ReplaceIntegrationRooms {
 
     public ReplaceIntegrationRooms(
             ListIntegrationRooms rooms,
+            IntegrationRoomQuota quota,
             IntegrationRoomRepository repository,
             IntegrationConnectionRepository connections,
             RefreshIntegrationConnection refresh,
@@ -56,6 +58,7 @@ public class ReplaceIntegrationRooms {
         Map<String, MessageSubscriptionGateway> byProviderKey = new LinkedHashMap<>();
         subscriptionGateways.forEach(gateway -> byProviderKey.put(gateway.providerKey(), gateway));
         this.rooms = rooms;
+        this.quota = quota;
         this.repository = repository;
         this.connections = connections;
         this.refresh = refresh;
@@ -66,8 +69,12 @@ public class ReplaceIntegrationRooms {
     /**
      * 제공자가 주지 않은 방 id는 무시한다. 사용자가 나간 방이거나 이 계정의 방이 아니고, 이름을 알 수
      * 없어 저장할 수도 없다. 무엇이 실제로 저장됐는지는 반환값이 말해 준다.
+     *
+     * <p>상한은 제공자에게 묻기 <b>전에</b> 본다. 넘은 요청은 어차피 저장되지 않으므로 외부 호출을
+     * 일으킬 이유가 없다.
      */
     public List<IntegrationRoomSelection> replace(UUID userId, UUID connectionId, Collection<String> externalRoomIds) {
+        quota.requireWithin(externalRoomIds);
         List<IntegrationRoomSelection> available = rooms.list(userId, connectionId);
         Set<String> requested = Set.copyOf(externalRoomIds);
 

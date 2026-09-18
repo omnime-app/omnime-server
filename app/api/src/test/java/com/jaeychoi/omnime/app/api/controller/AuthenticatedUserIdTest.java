@@ -30,7 +30,8 @@ import com.jaeychoi.omnime.domain.user.auth.exception.InvalidAccessTokenSubjectE
  */
 class AuthenticatedUserIdTest {
 
-    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MeController(null, null, null, null, null))
+    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
+                    new MeController(null, null, null, null, null, null))
             .setCustomArgumentResolvers(new AccessTokenWithSubject("kakao-sub-1"))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
