@@ -33,11 +33,12 @@ final class JdbcStorePurchaseRepository implements StorePurchaseRepository {
     private final JdbcTemplate jdbc;
 
     @Override
-    public StorePurchase save(StorePurchase purchase) {
+    public Optional<StorePurchase> save(StorePurchase purchase) {
+        // 주인이 있는 계정일 때만 쓴다. 지워진 계정의 구독 알림이 외래 키에 부딪혀 계속 실패하지 않게 한다.
         jdbc.update(
                 """
                 INSERT INTO store_purchases (%s, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now())
+                SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now() FROM users WHERE id = ?
                 ON CONFLICT (transaction_id) DO UPDATE
                    SET expires_at = EXCLUDED.expires_at,
                        revoked_at = EXCLUDED.revoked_at,
@@ -46,7 +47,6 @@ final class JdbcStorePurchaseRepository implements StorePurchaseRepository {
                 """
                         .formatted(COLUMNS),
                 purchase.id(),
-                purchase.userId(),
                 purchase.transactionId(),
                 purchase.originalTransactionId(),
                 purchase.productId(),
@@ -57,8 +57,9 @@ final class JdbcStorePurchaseRepository implements StorePurchaseRepository {
                 utc(purchase.revokedAt()),
                 purchase.freeTrial(),
                 utc(purchase.signedAt()),
-                utc(purchase.recordedAt()));
-        return findByTransactionId(purchase.transactionId()).orElseThrow();
+                utc(purchase.recordedAt()),
+                purchase.userId());
+        return findByTransactionId(purchase.transactionId());
     }
 
     @Override

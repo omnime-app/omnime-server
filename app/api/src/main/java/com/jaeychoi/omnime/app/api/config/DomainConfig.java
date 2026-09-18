@@ -64,6 +64,10 @@ import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
 import com.jaeychoi.omnime.domain.billing.PlanCatalog;
 import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
+import com.jaeychoi.omnime.domain.billing.notification.HandleStoreNotification;
+import com.jaeychoi.omnime.domain.billing.notification.StoreNotificationLog;
+import com.jaeychoi.omnime.domain.billing.notification.StoreNotificationVerifier;
+import com.jaeychoi.omnime.domain.billing.notification.SubscriptionStateRepository;
 import com.jaeychoi.omnime.domain.billing.purchase.ProductCatalog;
 import com.jaeychoi.omnime.domain.billing.purchase.RecordStorePurchase;
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRepository;
@@ -225,8 +229,12 @@ public class DomainConfig {
     /** 누가 어느 요금제인지 정하는 유일한 자리. 상한을 막는 빈들과 앱에 알려 주는 자리가 모두 이것을 본다. */
     @Bean
     ResolveUserPlan resolveUserPlan(
-            PlanCatalog planCatalog, StorePurchaseRepository storePurchases, BillingProperties billing) {
-        return new ResolveUserPlan(planCatalog, storePurchases, billing.refundPolicy(), Clock.systemUTC());
+            PlanCatalog planCatalog,
+            StorePurchaseRepository storePurchases,
+            SubscriptionStateRepository subscriptionStates,
+            BillingProperties billing) {
+        return new ResolveUserPlan(
+                planCatalog, storePurchases, subscriptionStates, billing.refundPolicy(), Clock.systemUTC());
     }
 
     /** 파는 상품. 비어 있으면 앱은 결제 화면을 그리지 않는다. */
@@ -242,6 +250,23 @@ public class DomainConfig {
             ProductCatalog productCatalog,
             StorePurchaseRepository storePurchases) {
         return new RecordStorePurchase(storeTransactionVerifier, productCatalog, storePurchases, Clock.systemUTC());
+    }
+
+    /** 앱이 꺼져 있어도 구독이 바뀌는 길. 갱신·만료·환불·결제 실패 유예가 여기로 온다. */
+    @Bean
+    HandleStoreNotification handleStoreNotification(
+            StoreNotificationVerifier storeNotificationVerifier,
+            StoreNotificationLog storeNotificationLog,
+            RecordStorePurchase recordStorePurchase,
+            StorePurchaseRepository storePurchases,
+            SubscriptionStateRepository subscriptionStates) {
+        return new HandleStoreNotification(
+                storeNotificationVerifier,
+                storeNotificationLog,
+                recordStorePurchase,
+                storePurchases,
+                subscriptionStates,
+                Clock.systemUTC());
     }
 
     @Bean

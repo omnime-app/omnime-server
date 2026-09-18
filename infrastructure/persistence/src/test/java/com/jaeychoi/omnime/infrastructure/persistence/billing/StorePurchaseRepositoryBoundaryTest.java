@@ -67,7 +67,8 @@ class StorePurchaseRepositoryBoundaryTest {
     void readsBackWhatItWrote() {
         UUID userId = newUser();
 
-        StorePurchase saved = purchases.save(purchase(userId, "t-1", ENDS, null));
+        StorePurchase saved =
+                purchases.save(purchase(userId, "t-1", ENDS, null)).orElseThrow();
 
         assertThat(saved.userId()).isEqualTo(userId);
         assertThat(saved.entitlement()).isEqualTo(Entitlement.PLUS);
@@ -82,14 +83,24 @@ class StorePurchaseRepositoryBoundaryTest {
     @Test
     void keepsOneRowPerTransactionAndTakesOnlyTheChangingFields() {
         UUID userId = newUser();
-        StorePurchase first = purchases.save(purchase(userId, "t-1", ENDS, null));
+        StorePurchase first =
+                purchases.save(purchase(userId, "t-1", ENDS, null)).orElseThrow();
 
         Instant revoked = Instant.parse("2026-09-05T00:00:00Z");
-        StorePurchase again = purchases.save(purchase(userId, "t-1", ENDS, revoked));
+        StorePurchase again =
+                purchases.save(purchase(userId, "t-1", ENDS, revoked)).orElseThrow();
 
         assertThat(again.id()).as("처음 쓴 행이 그대로다").isEqualTo(first.id());
         assertThat(again.revokedAt()).isEqualTo(revoked);
         assertThat(purchases.findAllByUserId(userId)).hasSize(1);
+    }
+
+    /** 탈퇴해 지워진 계정의 구독 알림이 와도 외래 키에 부딪혀 실패하지 않는다. 쓰지 않을 뿐이다. */
+    @Test
+    void writesNothingForAnAccountThatNoLongerExists() {
+        assertThat(purchases.save(purchase(UUID.randomUUID(), "t-gone", ENDS, null)))
+                .isEmpty();
+        assertThat(purchases.findByTransactionId("t-gone")).isEmpty();
     }
 
     @Test

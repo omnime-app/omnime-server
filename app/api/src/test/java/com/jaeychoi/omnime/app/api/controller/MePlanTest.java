@@ -18,6 +18,7 @@ import com.jaeychoi.omnime.domain.billing.PlanCatalog;
 import com.jaeychoi.omnime.domain.billing.PlanId;
 import com.jaeychoi.omnime.domain.billing.PlanLimits;
 import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
+import com.jaeychoi.omnime.domain.billing.notification.InMemorySubscriptionStates;
 import com.jaeychoi.omnime.domain.billing.purchase.InMemoryStorePurchases;
 import com.jaeychoi.omnime.domain.billing.purchase.ProductCatalog;
 import com.jaeychoi.omnime.domain.billing.purchase.RefundPolicy;
@@ -36,6 +37,7 @@ class MePlanTest {
     private final ResolveUserPlan plans = new ResolveUserPlan(
             catalog,
             new InMemoryStorePurchases(),
+            new InMemorySubscriptionStates(),
             RefundPolicy.KEEP_UNTIL_PERIOD_ENDS,
             Clock.fixed(Instant.parse("2026-09-19T00:00:00Z"), ZoneOffset.UTC));
 

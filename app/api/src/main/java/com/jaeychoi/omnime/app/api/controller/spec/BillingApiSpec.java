@@ -2,7 +2,9 @@ package com.jaeychoi.omnime.app.api.controller.spec;
 
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import com.jaeychoi.omnime.app.api.controller.BillingController.AppStoreNotificationRequest;
 import com.jaeychoi.omnime.app.api.controller.BillingController.AppStoreTransactionRequest;
+import com.jaeychoi.omnime.app.api.controller.BillingController.NotificationResponse;
 import com.jaeychoi.omnime.app.api.controller.BillingController.ProductsResponse;
 import com.jaeychoi.omnime.app.api.controller.PlanResponse;
 
@@ -30,4 +32,13 @@ public interface BillingApiSpec {
             responseCode = "422",
             description = "INVALID_TRANSACTION(서명·앱이 맞지 않음) / FAMILY_SHARED(가족 공유) / UNKNOWN_PRODUCT(파는 상품 아님)")
     PlanResponse recordAppStoreTransaction(Jwt accessToken, AppStoreTransactionRequest request);
+
+    @Operation(
+            summary = "App Store 서버 알림",
+            description = "Apple이 보내는 App Store Server Notifications V2. 로그인 없이 받는다 — 본문이 Apple 인증서로 서명돼 있다."
+                    + " 갱신·만료·환불·결제 실패 유예·해지 예정이 여기로 온다. 같은 알림은 한 번만 반영한다."
+                    + " 앱은 이 경로를 부르지 않는다.")
+    @ApiResponse(responseCode = "200", description = "받음 — outcome: APPLIED/DUPLICATE/UNOWNED/REJECTED")
+    @ApiResponse(responseCode = "422", description = "INVALID_TRANSACTION — Apple 서명이 아니다")
+    NotificationResponse receiveAppStoreNotification(AppStoreNotificationRequest request);
 }

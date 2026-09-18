@@ -24,7 +24,17 @@ public class RecordStorePurchase {
     private final Clock clock;
 
     public StorePurchase record(UUID userId, String signedTransaction) {
-        VerifiedTransaction transaction = verifier.verify(signedTransaction);
+        return apply(userId, verifier.verify(signedTransaction))
+                .orElseThrow(() -> new IllegalStateException("purchaser vanished while recording: " + userId));
+    }
+
+    /**
+     * 검증을 마친 거래를 {@code owner}의 것으로 받아 둔다. 앱이 보낸 것과 Apple 알림이 실어 온 것이 같은 규칙을
+     * 지난다 — 두 길이 따로 판정하면 한쪽으로만 들어온 가족 공유 구매가 권한을 켠다.
+     *
+     * @return 받아 둔 거래. 주인 계정이 이미 없으면 빈 값
+     */
+    public Optional<StorePurchase> apply(UUID userId, VerifiedTransaction transaction) {
         if (transaction.familyShared()) {
             throw new StorePurchaseRejectedException(Reason.FAMILY_SHARED, "가족 공유로 받은 구매는 쓸 수 없어요");
         }

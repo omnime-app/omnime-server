@@ -11,7 +11,6 @@ import org.springframework.context.annotation.Configuration;
 
 import com.apple.itunes.storekit.model.Environment;
 import com.apple.itunes.storekit.verification.SignedDataVerifier;
-import com.jaeychoi.omnime.domain.billing.purchase.StoreTransactionVerifier;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -29,15 +28,18 @@ public class AppStoreConfiguration {
 
     private static final String ROOT_CERTIFICATE = "/appstore/AppleRootCA-G3.cer";
 
+    /**
+     * 거래와 알림을 같은 검증기가 본다 — 믿는 뿌리와 환경 순서가 두 길에서 어긋나지 않게. 두 포트
+     * ({@code StoreTransactionVerifier}, {@code StoreNotificationVerifier})를 이 빈 하나가 함께 채운다.
+     */
     @Bean
-    StoreTransactionVerifier storeTransactionVerifier(AppStoreProperties properties) {
+    AppStoreVerifier appStoreVerifier(AppStoreProperties properties) {
         SignedDataVerifier sandbox = verifier(properties, Environment.SANDBOX, null);
         if (properties.appAppleId() == null) {
             log.warn("App Store app id is not configured; only sandbox (TestFlight) transactions will be accepted");
-            return new AppStoreTransactionVerifier(null, sandbox);
+            return new AppStoreVerifier(null, sandbox);
         }
-        return new AppStoreTransactionVerifier(
-                verifier(properties, Environment.PRODUCTION, properties.appAppleId()), sandbox);
+        return new AppStoreVerifier(verifier(properties, Environment.PRODUCTION, properties.appAppleId()), sandbox);
     }
 
     private static SignedDataVerifier verifier(

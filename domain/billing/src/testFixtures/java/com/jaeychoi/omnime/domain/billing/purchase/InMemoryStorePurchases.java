@@ -13,9 +13,9 @@ public class InMemoryStorePurchases implements StorePurchaseRepository {
     private final Map<String, StorePurchase> byTransactionId = new LinkedHashMap<>();
 
     @Override
-    public StorePurchase save(StorePurchase purchase) {
+    public Optional<StorePurchase> save(StorePurchase purchase) {
         byTransactionId.put(purchase.transactionId(), purchase);
-        return purchase;
+        return Optional.of(purchase);
     }
 
     @Override

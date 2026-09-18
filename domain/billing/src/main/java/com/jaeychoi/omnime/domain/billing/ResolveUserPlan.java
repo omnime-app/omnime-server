@@ -4,8 +4,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.billing.notification.SubscriptionState;
+import com.jaeychoi.omnime.domain.billing.notification.SubscriptionStateRepository;
 import com.jaeychoi.omnime.domain.billing.purchase.Entitlement;
 import com.jaeychoi.omnime.domain.billing.purchase.RefundPolicy;
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchase;
@@ -27,6 +30,7 @@ public class ResolveUserPlan {
 
     private final PlanCatalog catalog;
     private final StorePurchaseRepository purchases;
+    private final SubscriptionStateRepository subscriptions;
     private final RefundPolicy refundPolicy;
     private final Clock clock;
 
@@ -41,8 +45,21 @@ public class ResolveUserPlan {
                 .filter(purchase -> purchase.entitlement() == Entitlement.PLUS)
                 .map(StorePurchase::expiresAt)
                 .max(Comparator.naturalOrder())
+                .or(() -> gracePeriodEnd(userId, now))
                 .map(expiresAt -> plus(expiresAt, boughtAdFree))
                 .orElseGet(() -> free(boughtAdFree));
+    }
+
+    /**
+     * 갱신 결제가 실패했지만 Apple이 유예를 준 구독. 기간은 지났어도 유예가 끝날 때까지 Plus다 — 카드가 만료된
+     * 것만으로 쓰던 것을 곧바로 잃지 않게 하려는 것이 유예의 뜻이다. 유예 안에 결제되면 새 거래가 와서 그대로
+     * 이어지고, 끝까지 실패하면 이 날짜가 지나며 무료가 된다.
+     */
+    private Optional<Instant> gracePeriodEnd(UUID userId, Instant now) {
+        return subscriptions.findAllByUserId(userId).stream()
+                .filter(state -> state.inGracePeriodAt(now))
+                .map(SubscriptionState::gracePeriodExpiresAt)
+                .max(Comparator.naturalOrder());
     }
 
     private UserPlan plus(Instant expiresAt, boolean boughtAdFree) {

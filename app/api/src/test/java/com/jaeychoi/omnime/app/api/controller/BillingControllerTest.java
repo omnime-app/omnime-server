@@ -20,11 +20,17 @@ import com.jaeychoi.omnime.domain.billing.PlanCatalog;
 import com.jaeychoi.omnime.domain.billing.PlanId;
 import com.jaeychoi.omnime.domain.billing.PlanLimits;
 import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
+import com.jaeychoi.omnime.domain.billing.notification.HandleStoreNotification;
+import com.jaeychoi.omnime.domain.billing.notification.InMemoryStoreNotificationLog;
+import com.jaeychoi.omnime.domain.billing.notification.InMemorySubscriptionStates;
+import com.jaeychoi.omnime.domain.billing.notification.StoreNotificationVerifier;
+import com.jaeychoi.omnime.domain.billing.notification.VerifiedNotification;
 import com.jaeychoi.omnime.domain.billing.purchase.Entitlement;
 import com.jaeychoi.omnime.domain.billing.purchase.InMemoryStorePurchases;
 import com.jaeychoi.omnime.domain.billing.purchase.ProductCatalog;
 import com.jaeychoi.omnime.domain.billing.purchase.RecordStorePurchase;
 import com.jaeychoi.omnime.domain.billing.purchase.RefundPolicy;
+import com.jaeychoi.omnime.domain.billing.purchase.StoreEnvironment;
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRejectedException;
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRejectedException.Reason;
 import com.jaeychoi.omnime.domain.billing.purchase.StoreTransactionVerifier;
@@ -37,6 +43,8 @@ class BillingControllerTest {
     private static final Instant NOW = Instant.parse("2026-09-19T00:00:00Z");
 
     private final InMemoryStorePurchases purchases = new InMemoryStorePurchases();
+    private final InMemorySubscriptionStates subscriptions = new InMemorySubscriptionStates();
+    private final InMemoryStoreNotificationLog notificationLog = new InMemoryStoreNotificationLog();
     private final ProductCatalog products = new ProductCatalog(
             Map.of(Transactions.MONTHLY, Entitlement.PLUS, Transactions.AD_FREE, Entitlement.AD_FREE));
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
@@ -45,12 +53,21 @@ class BillingControllerTest {
                     PlanId.FREE, new PlanLimits(30, 1, 3, 30, 1000, false),
                     PlanId.PLUS, new PlanLimits(300, 3, 20, 180, 5000, true))),
             purchases,
+            subscriptions,
             RefundPolicy.KEEP_UNTIL_PERIOD_ENDS,
             clock);
 
     private MockMvc mvcWith(StoreTransactionVerifier verifier) {
-        return MockMvcBuilders.standaloneSetup(new BillingController(
-                        products, new RecordStorePurchase(verifier, products, purchases, clock), plans))
+        return mvcWith(verifier, payload -> {
+            throw new StorePurchaseRejectedException(Reason.INVALID_TRANSACTION, "확인할 수 없는 서명이에요");
+        });
+    }
+
+    private MockMvc mvcWith(StoreTransactionVerifier verifier, StoreNotificationVerifier notificationVerifier) {
+        RecordStorePurchase record = new RecordStorePurchase(verifier, products, purchases, clock);
+        HandleStoreNotification notifications = new HandleStoreNotification(
+                notificationVerifier, notificationLog, record, purchases, subscriptions, clock);
+        return MockMvcBuilders.standaloneSetup(new BillingController(products, record, plans, notifications))
                 .setCustomArgumentResolvers(new FixedAccessToken(BUYER, NOW))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();
@@ -111,5 +128,40 @@ class BillingControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"signedTransaction\":\"\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    /** 반영했든 이미 받았든 200이다. Apple은 200이 아니면 같은 알림을 계속 다시 보낸다. */
+    @Test
+    void answersAppleWithOkWhetherAppliedOrAlreadySeen() throws Exception {
+        VerifiedNotification renewal = new VerifiedNotification(
+                "n-1",
+                "DID_RENEW",
+                null,
+                StoreEnvironment.PRODUCTION,
+                NOW,
+                Transactions.monthly(BUYER, "t-2", NOW),
+                null);
+        MockMvc mvc = mvcWith(signed -> null, payload -> renewal);
+
+        mvc.perform(post("/v1/billing/app-store/notifications")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"signedPayload\":\"eyJ.apple.jws\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome").value("APPLIED"));
+        mvc.perform(post("/v1/billing/app-store/notifications")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"signedPayload\":\"eyJ.apple.jws\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome").value("DUPLICATE"));
+    }
+
+    @Test
+    void refusesANotificationAppleDidNotSign() throws Exception {
+        mvcWith(signed -> null)
+                .perform(post("/v1/billing/app-store/notifications")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"signedPayload\":\"forged\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("INVALID_TRANSACTION"));
     }
 }
