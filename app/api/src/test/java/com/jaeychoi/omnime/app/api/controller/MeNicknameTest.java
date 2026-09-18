@@ -42,9 +42,10 @@ class MeNicknameTest {
                     new GetUserProfile(users),
                     new ChangeNickname(users),
                     new WithdrawUser(users, new UnusedRefreshTokens(), List.of(), Runnable::run, Clock.systemUTC()),
-                    // 이 테스트가 부르는 것은 닉네임 하나뿐이라 두 상한은 비워 둔다. 여기서 진짜를
+                    // 이 테스트가 부르는 것은 닉네임 하나뿐이라 상한들은 비워 둔다. 여기서 진짜를
                     // 세우려면 잡 저장소와 연동 저장소 대역이 함께 와야 하고, 그것들은 닉네임 충돌
                     // 계약과 아무 관계가 없다 -- 들어오면 무엇이 이 테스트의 주장인지가 흐려진다.
+                    null,
                     null,
                     null))
             .setCustomArgumentResolvers(new FixedAccessToken(me.id(), Instant.parse("2026-01-01T00:00:00Z")))
