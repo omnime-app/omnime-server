@@ -249,6 +249,82 @@
         "tags" : [ "Admin" ]
       }
     },
+    "/admin/v1/events/onboarding-funnel" : {
+      "get" : {
+        "description" : "온보딩이 사람을 실제 사용까지 데려가는지. 두 갈래로 나눠 돌려준다 — 체험을 건너뛴 사람도\n온보딩을 끝낼 수 있어서 한 줄에 세우면 뒤 단계가 앞 단계의 일부가 아니게 된다.\ntrial은 onboarding_started → onboarding_trial_shared(공유 시트에서 Omnime을 고름) →\nonboarding_trial_accepted(체험 제안을 추가함)다.\ncompletion은 onboarding_started → onboarding_completed → first_import_after_onboarding이다.\n마지막 단계는 기간 안에 온보딩을 처음 끝낸 시각부터 followUpDays일 안에 import_submitted를\n보낸 사람이며, 기간 끝을 넘은 가져오기도 센다. 필터는 완료 이벤트 쪽에만 건다.\nbreakdowns는 장면별 도달(onboarding_scene_viewed.scene)과 건너뛴 묶음(onboarding_skipped.chapter)이다.\nmode·appVersion·minAppVersion·excludeTestUsers는 입력 퍼널과 같다.\nfrom/to를 주지 않으면 최근 24시간이다.\n",
+        "operationId" : "onboardingFunnel",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "mode",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "appVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "minAppVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "excludeTestUsers",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OnboardingFunnel"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OnboardingFunnel"
+                }
+              }
+            },
+            "description" : "기간이 규칙을 벗어났거나 mode·minAppVersion 형식이 틀림"
+          }
+        },
+        "summary" : "온보딩 퍼널",
+        "tags" : [ "Admin" ]
+      }
+    },
     "/admin/v1/events/tab-actions" : {
       "get" : {
         "description" : "행동 이벤트마다 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해. tab은 그 행동이 주로\n일어나는 자리(calendar·inbox·settings)이고, 여러 탭에서 일어나는 것은 common이다.\nactions의 순서가 화면 순서다.\n",
@@ -5347,6 +5423,43 @@
           },
           "requestedAnalysisEnabled" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "OnboardingFunnel" : {
+        "type" : "object",
+        "properties" : {
+          "breakdowns" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FunnelBreakdown"
+            }
+          },
+          "completion" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FunnelStep"
+            }
+          },
+          "filter" : {
+            "$ref" : "#/components/schemas/EventFilter"
+          },
+          "followUpDays" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "mode" : {
+            "type" : "string",
+            "enum" : [ "INDEPENDENT", "SAME_SESSION" ]
+          },
+          "trial" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FunnelStep"
+            }
+          },
+          "window" : {
+            "$ref" : "#/components/schemas/MetricWindow"
           }
         }
       },

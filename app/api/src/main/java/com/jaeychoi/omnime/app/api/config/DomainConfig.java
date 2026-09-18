@@ -42,6 +42,8 @@ import com.jaeychoi.omnime.domain.admin.notice.EditNotice;
 import com.jaeychoi.omnime.domain.admin.notice.GetAdminNotice;
 import com.jaeychoi.omnime.domain.admin.notice.ListAdminNotices;
 import com.jaeychoi.omnime.domain.admin.notice.WriteNotice;
+import com.jaeychoi.omnime.domain.admin.onboarding.GetOnboardingFunnel;
+import com.jaeychoi.omnime.domain.admin.onboarding.OnboardingFollowUpRepository;
 import com.jaeychoi.omnime.domain.admin.usage.GetImportOutcomes;
 import com.jaeychoi.omnime.domain.admin.usage.GetRetention;
 import com.jaeychoi.omnime.domain.admin.usage.GetTabActions;
@@ -1227,6 +1229,11 @@ public class DomainConfig {
     @Bean
     GetFunnel getFunnel(FunnelRepository funnel) {
         return new GetFunnel(funnel);
+    }
+
+    @Bean
+    GetOnboardingFunnel getOnboardingFunnel(FunnelRepository funnel, OnboardingFollowUpRepository followUps) {
+        return new GetOnboardingFunnel(funnel, followUps);
     }
 
     @Bean

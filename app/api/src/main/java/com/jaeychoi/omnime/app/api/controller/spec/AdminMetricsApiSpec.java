@@ -6,6 +6,7 @@ import com.jaeychoi.omnime.domain.admin.metrics.Funnel;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetrics;
+import com.jaeychoi.omnime.domain.admin.onboarding.OnboardingFunnel;
 import com.jaeychoi.omnime.domain.admin.usage.ImportOutcomes;
 import com.jaeychoi.omnime.domain.admin.usage.Retention;
 import com.jaeychoi.omnime.domain.admin.usage.TabActions;
@@ -50,6 +51,26 @@ public interface AdminMetricsApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어났거나 mode·minAppVersion 형식이 틀림")
     Funnel funnel(
+            Instant from, Instant to, String mode, String appVersion, String minAppVersion, boolean excludeTestUsers);
+
+    @Operation(
+            summary = "온보딩 퍼널",
+            description =
+                    """
+                    온보딩이 사람을 실제 사용까지 데려가는지. 두 갈래로 나눠 돌려준다 — 체험을 건너뛴 사람도
+                    온보딩을 끝낼 수 있어서 한 줄에 세우면 뒤 단계가 앞 단계의 일부가 아니게 된다.
+                    trial은 onboarding_started → onboarding_trial_shared(공유 시트에서 Omnime을 고름) →
+                    onboarding_trial_accepted(체험 제안을 추가함)다.
+                    completion은 onboarding_started → onboarding_completed → first_import_after_onboarding이다.
+                    마지막 단계는 기간 안에 온보딩을 처음 끝낸 시각부터 followUpDays일 안에 import_submitted를
+                    보낸 사람이며, 기간 끝을 넘은 가져오기도 센다. 필터는 완료 이벤트 쪽에만 건다.
+                    breakdowns는 장면별 도달(onboarding_scene_viewed.scene)과 건너뛴 묶음(onboarding_skipped.chapter)이다.
+                    mode·appVersion·minAppVersion·excludeTestUsers는 입력 퍼널과 같다.
+                    from/to를 주지 않으면 최근 24시간이다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어났거나 mode·minAppVersion 형식이 틀림")
+    OnboardingFunnel onboardingFunnel(
             Instant from, Instant to, String mode, String appVersion, String minAppVersion, boolean excludeTestUsers);
 
     @Operation(

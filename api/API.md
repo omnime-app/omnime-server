@@ -166,6 +166,108 @@ from/to를 주지 않으면 최근 24시간이다.
 }
 ```
 
+## GET /admin/v1/events/onboarding-funnel
+온보딩 퍼널
+인증: 필요 (Bearer)
+
+온보딩이 사람을 실제 사용까지 데려가는지. 두 갈래로 나눠 돌려준다 — 체험을 건너뛴 사람도
+온보딩을 끝낼 수 있어서 한 줄에 세우면 뒤 단계가 앞 단계의 일부가 아니게 된다.
+trial은 onboarding_started → onboarding_trial_shared(공유 시트에서 Omnime을 고름) →
+onboarding_trial_accepted(체험 제안을 추가함)다.
+completion은 onboarding_started → onboarding_completed → first_import_after_onboarding이다.
+마지막 단계는 기간 안에 온보딩을 처음 끝낸 시각부터 followUpDays일 안에 import_submitted를
+보낸 사람이며, 기간 끝을 넘은 가져오기도 센다. 필터는 완료 이벤트 쪽에만 건다.
+breakdowns는 장면별 도달(onboarding_scene_viewed.scene)과 건너뛴 묶음(onboarding_skipped.chapter)이다.
+mode·appVersion·minAppVersion·excludeTestUsers는 입력 퍼널과 같다.
+from/to를 주지 않으면 최근 24시간이다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `mode` (query, 선택): string
+- `appVersion` (query, 선택): string
+- `minAppVersion` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "breakdowns": [
+    {
+      "key": "...",
+      "name": "...",
+      "values": "..."
+    }
+  ],
+  "completion": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "users": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "followUpDays": "integer(int64)",
+  "mode": "INDEPENDENT | SAME_SESSION",
+  "trial": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간이 규칙을 벗어났거나 mode·minAppVersion 형식이 틀림):
+```json
+{
+  "breakdowns": [
+    {
+      "key": "...",
+      "name": "...",
+      "values": "..."
+    }
+  ],
+  "completion": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "users": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "followUpDays": "integer(int64)",
+  "mode": "INDEPENDENT | SAME_SESSION",
+  "trial": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
 ## GET /admin/v1/events/tab-actions
 탭별 행동
 인증: 필요 (Bearer)

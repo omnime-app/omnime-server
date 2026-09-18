@@ -21,6 +21,8 @@ import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetrics;
+import com.jaeychoi.omnime.domain.admin.onboarding.GetOnboardingFunnel;
+import com.jaeychoi.omnime.domain.admin.onboarding.OnboardingFunnel;
 import com.jaeychoi.omnime.domain.admin.usage.GetImportOutcomes;
 import com.jaeychoi.omnime.domain.admin.usage.GetRetention;
 import com.jaeychoi.omnime.domain.admin.usage.GetTabActions;
@@ -51,6 +53,7 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
 
     private final GetOverviewMetrics getOverviewMetrics;
     private final GetFunnel getFunnel;
+    private final GetOnboardingFunnel getOnboardingFunnel;
     private final GetInterpretationQuality getInterpretationQuality;
     private final GetScreeningMetrics getScreeningMetrics;
     private final GetUsage getUsage;
@@ -86,6 +89,19 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
             @RequestParam(required = false) String minAppVersion,
             @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
         return getFunnel.of(
+                window(from, to), FunnelMode.parse(mode), EventFilter.of(appVersion, minAppVersion, excludeTestUsers));
+    }
+
+    @Override
+    @GetMapping("/events/onboarding-funnel")
+    public OnboardingFunnel onboardingFunnel(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false) String mode,
+            @RequestParam(required = false) String appVersion,
+            @RequestParam(required = false) String minAppVersion,
+            @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
+        return getOnboardingFunnel.of(
                 window(from, to), FunnelMode.parse(mode), EventFilter.of(appVersion, minAppVersion, excludeTestUsers));
     }
 
