@@ -89,6 +89,16 @@ class InterpretationResultPushNotifierTest {
                 .contains("찾지 못했어요"));
     }
 
+    /** 말로 한 요청도 사용자가 보낸 요청이다. 연동 잡담으로 분류되면 빈손일 때 아무 말이 없다. */
+    @Test
+    void treatsAVoiceRequestAsTheUsersOwnRequest() {
+        completed(job("voice", InterpretationJobStatus.NO_SCHEDULE, null));
+
+        assertThat(asked).containsExactly(NotificationCategory.REQUESTED_ANALYSIS);
+        assertThat(sent).singleElement().satisfies(push -> assertThat(push.body())
+                .contains("찾지 못했어요"));
+    }
+
     /** 실패는 "일정이 없었다"와 다른 말이다. 다시 해 볼 수 있다는 것을 알려야 한다. */
     @Test
     void separatesAFailureFromAnEmptyResult() {

@@ -116,7 +116,8 @@ public class ProposalOriginLookup implements ProposalRequestLookup, Interpretati
     private Optional<ScheduleOrigin> originOf(InterpretationJob job) {
         if (job.sourceMessageId() == null) {
             // 공유하기에는 가리킬 메시지가 없지만 밖에서 왔다는 것은 안다. 셋을 한 덩어리로 묶어 두면
-            // 방과 메시지가 없다는 이유로 아는 것까지 함께 버린다. 앱 안 입력에는 그것조차 없다.
+            // 방과 메시지가 없다는 이유로 아는 것까지 함께 버린다. 앱 안 입력에는 그것조차 없다 — 음성도
+            // 앱 안에서 말한 것이라 여기 남길 출처가 없다.
             return InterpretationSource.of(job.inputSource()).isShare()
                     ? Optional.of(new ScheduleOrigin(InterpretationSource.SHARE, null, null, null))
                     : Optional.empty();
