@@ -39,8 +39,11 @@ public interface IntegrationApiSpec {
     @Operation(
             summary = "OAuth 인증 시작",
             description = "서버가 state를 만들어 저장하고 authorize URL을 조립해 준다."
-                    + " 앱은 이 주소를 ASWebAuthenticationSession으로 연다. client secret은 앱에 내려가지 않는다.")
+                    + " 앱은 이 주소를 ASWebAuthenticationSession으로 연다. client secret은 앱에 내려가지 않는다."
+                    + " 붙일 수 있는 연동 수를 이미 채웠으면 인가 창을 열기 전에 402로 막는다."
+                    + " 이 제공자에 재동의가 필요한 연동이 있으면 재연결일 수 있어 통과시키고 판정을 콜백에 맡긴다.")
     @ApiResponse(responseCode = "200", description = "시작 성공")
+    @ApiResponse(responseCode = "402", description = "붙일 수 있는 연동 수를 채웠다. code=INTEGRATION_LIMIT")
     @ApiResponse(responseCode = "404", description = "카탈로그에 없는 provider")
     @ApiResponse(responseCode = "409", description = "아직 연결할 수 없는 provider")
     AuthorizationResponse startAuthorization(Jwt accessToken, String providerKey);

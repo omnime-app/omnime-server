@@ -934,9 +934,18 @@ public class DomainConfig {
             AuthorizationRequestStore authorizationRequests,
             AuthorizationStateGenerator states,
             IntegrationOAuthGateway oauth,
+            IntegrationConnectionRepository connections,
+            IntegrationQuota integrationQuota,
             @Value("${integration.state-ttl}") Duration stateTtl) {
         return new StartIntegrationAuthorization(
-                providers, authorizationRequests, states, oauth, stateTtl, Clock.systemUTC());
+                providers,
+                authorizationRequests,
+                states,
+                oauth,
+                connections,
+                integrationQuota,
+                stateTtl,
+                Clock.systemUTC());
     }
 
     /** 상한을 아는 곳은 여기 하나다. 연동을 늘리는 자리와 사용량을 보여 주는 자리가 같은 값을 본다. */

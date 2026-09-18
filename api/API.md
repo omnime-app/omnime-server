@@ -2525,12 +2525,19 @@ text/event-stream으로 사용자 한 명의 사건을 밀어 준다. 이벤트 
 OAuth 인증 시작
 인증: 필요 (Bearer)
 
-서버가 state를 만들어 저장하고 authorize URL을 조립해 준다. 앱은 이 주소를 ASWebAuthenticationSession으로 연다. client secret은 앱에 내려가지 않는다.
+서버가 state를 만들어 저장하고 authorize URL을 조립해 준다. 앱은 이 주소를 ASWebAuthenticationSession으로 연다. client secret은 앱에 내려가지 않는다. 붙일 수 있는 연동 수를 이미 채웠으면 인가 창을 열기 전에 402로 막는다. 이 제공자에 재동의가 필요한 연동이 있으면 재연결일 수 있어 통과시키고 판정을 콜백에 맡긴다.
 
 파라미터:
 - `providerKey` (path, 필수): string
 
 응답 200 (시작 성공):
+```json
+{
+  "authorizeUrl": "string",
+  "state": "string"
+}
+```
+응답 402 (붙일 수 있는 연동 수를 채웠다. code=INTEGRATION_LIMIT):
 ```json
 {
   "authorizeUrl": "string",

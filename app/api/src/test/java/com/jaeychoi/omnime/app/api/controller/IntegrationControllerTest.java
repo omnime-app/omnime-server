@@ -84,7 +84,14 @@ class IntegrationControllerTest {
     private final IntegrationController controller = new IntegrationController(
             new ListIntegrationProviders(providers),
             new StartIntegrationAuthorization(
-                    providers, requests, () -> "state-1", oauth, Duration.ofMinutes(10), CLOCK),
+                    providers,
+                    requests,
+                    () -> "state-1",
+                    oauth,
+                    connections,
+                    new IntegrationQuota(connections, 2),
+                    Duration.ofMinutes(10),
+                    CLOCK),
             new CompleteIntegrationAuthorization(
                     providers,
                     requests,
@@ -183,6 +190,22 @@ class IntegrationControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.message").value(Matchers.containsString("not available yet")));
+    }
+
+    /**
+     * 상한만큼 붙인 사용자는 인가 창이 열리기 전에 402를 받는다. 앱은 {@code code}로 안내 문구를 고른다.
+     */
+    @Test
+    void startingAuthorizationAtTheIntegrationLimitIsPaymentRequired() throws Exception {
+        identity = new IntegrationIdentity("T1:U1", null, "회사");
+        authorize();
+        identity = new IntegrationIdentity("T2:U1", null, "사이드");
+        authorize();
+
+        mockMvc.perform(post("/v1/integrations/webex/authorization"))
+                .andExpect(status().isPaymentRequired())
+                .andExpect(jsonPath("$.code").value("INTEGRATION_LIMIT"));
+        assertThat(requests.saved).as("인가 창을 열 state를 만들지 않는다").isEmpty();
     }
 
     @Test
