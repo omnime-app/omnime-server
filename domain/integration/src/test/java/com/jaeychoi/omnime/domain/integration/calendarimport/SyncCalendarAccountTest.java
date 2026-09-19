@@ -118,6 +118,21 @@ class SyncCalendarAccountTest {
     }
 
     @Test
+    void anEventTheScheduleModelRefusesIsSkippedWithoutStoppingTheRest() {
+        CalendarAccount account = connected();
+        remote.add(event("uid-1", "v1", InMemoryCalendarImport.Writer.REJECTED_TITLE));
+        remote.add(event("uid-2", "v1", "XX치과"));
+
+        CalendarAccount synced = sync.sync(account);
+
+        assertThat(writer.titles.values()).containsExactly("XX치과");
+        assertThat(links.findAllByUserIdAndProviderKey(USER, NAVER))
+                .extracting(CalendarSyncLink::externalEventId)
+                .containsExactly("uid-2");
+        assertThat(synced.lastSyncedAt()).isEqualTo(NOW);
+    }
+
+    @Test
     void rejectedCredentialsLeaveTheAccountNeedingReconnectAndTouchNothing() {
         CalendarAccount account = connected();
         rejectCredentials = true;

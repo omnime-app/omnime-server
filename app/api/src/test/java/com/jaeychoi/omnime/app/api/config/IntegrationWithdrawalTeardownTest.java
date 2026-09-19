@@ -28,6 +28,8 @@ import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentityRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLink;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
+import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccount;
+import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccountRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
@@ -53,6 +55,7 @@ class IntegrationWithdrawalTeardownTest {
     private RecordingSubscriptionGateway webexGateway;
     private IntegrationConnection connection;
     private boolean unreachableOAuth;
+    private final List<UUID> deletedCalendarAccountsOf = new java.util.ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -75,7 +78,54 @@ class IntegrationWithdrawalTeardownTest {
                 unreachableOAuth ? failingRevoke() : oauth,
                 new NoCalendarSyncIdentities(),
                 new NoCalendarSyncLinks(),
+                calendarAccounts(),
                 Map.of(webexGateway.providerKey(), webexGateway));
+    }
+
+    /** 지우라는 요청만 기록한다. 나머지는 탈퇴 정리가 부르지 않는다. */
+    private CalendarAccountRepository calendarAccounts() {
+        return new CalendarAccountRepository() {
+            @Override
+            public Optional<CalendarAccount> findByUserIdAndProviderKey(UUID userId, String providerKey) {
+                return Optional.empty();
+            }
+
+            @Override
+            public List<CalendarAccount> findDue(Instant syncedBefore, int limit) {
+                return List.of();
+            }
+
+            @Override
+            public boolean tryClaim(UUID id, Instant now, Instant until) {
+                return false;
+            }
+
+            @Override
+            public void release(UUID id) {}
+
+            @Override
+            public CalendarAccount save(CalendarAccount account) {
+                return account;
+            }
+
+            @Override
+            public Optional<CalendarAccount> markSynced(UUID id, Instant syncedAt) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<CalendarAccount> markNeedsReconnect(UUID id) {
+                return Optional.empty();
+            }
+
+            @Override
+            public void deleteById(UUID id) {}
+
+            @Override
+            public void deleteAllByUserId(UUID userId) {
+                deletedCalendarAccountsOf.add(userId);
+            }
+        };
     }
 
     /** 폐기에서 죽는 제공자. {@code StubOAuth}가 final이라 감싸지 않고 따로 세운다. */
@@ -113,6 +163,14 @@ class IntegrationWithdrawalTeardownTest {
         assertThat(rooms.byConnection.get(connection.id())).isEmpty();
         assertThat(subscriptions.saved).isEmpty();
         assertThat(oauth.revoked).containsExactly("access-1");
+    }
+
+    @Test
+    @DisplayName("가져오기 계정을 지운다 —— 남으면 주기 워커가 탈퇴한 사람의 비밀번호로 네이버를 계속 부른다")
+    void deletesCalendarImportAccounts() {
+        teardown(rooms).tearDown(USER_ID);
+
+        assertThat(deletedCalendarAccountsOf).containsExactly(USER_ID);
     }
 
     @Test

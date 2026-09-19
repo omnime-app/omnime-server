@@ -16,7 +16,7 @@ public interface ImportedEventWriter {
     UUID create(UUID userId, RemoteEvent event, ImportOrigin origin);
 
     /** 원본대로 맞춘다. 그 일정이 이미 없으면 빈 값이다. */
-    Optional<UUID> update(UUID userId, UUID scheduleId, RemoteEvent event);
+    Optional<UUID> update(UUID userId, UUID scheduleId, RemoteEvent event, ImportOrigin origin);
 
     /** 이미 없으면 조용히 지나간다. */
     void delete(UUID userId, UUID scheduleId);

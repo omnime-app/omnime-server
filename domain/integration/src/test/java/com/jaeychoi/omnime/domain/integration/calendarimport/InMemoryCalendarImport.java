@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLink;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
+import com.jaeychoi.omnime.support.common.DomainException;
 
 /** 가져오기 시험이 함께 쓰는 대역들. 이 패키지의 시험만 쓴다. */
 final class InMemoryCalendarImport {
@@ -143,11 +144,17 @@ final class InMemoryCalendarImport {
     /** 일정 대신 제목만 기억한다. 무엇을 만들고 고치고 지웠는지가 시험의 관심사다. */
     static final class Writer implements ImportedEventWriter {
 
+        /** 이 제목의 이벤트는 일정 모델이 거절한 것처럼 군다. */
+        static final String REJECTED_TITLE = "거절될 예약";
+
         final Map<UUID, String> titles = new LinkedHashMap<>();
         final List<String> calls = new ArrayList<>();
 
         @Override
         public UUID create(UUID userId, RemoteEvent event, ImportOrigin origin) {
+            if (event.title().equals(REJECTED_TITLE)) {
+                throw new DomainException("the schedule model refused this event");
+            }
             UUID id = UUID.randomUUID();
             titles.put(id, event.title());
             calls.add("create " + event.uid());
@@ -155,7 +162,7 @@ final class InMemoryCalendarImport {
         }
 
         @Override
-        public Optional<UUID> update(UUID userId, UUID scheduleId, RemoteEvent event) {
+        public Optional<UUID> update(UUID userId, UUID scheduleId, RemoteEvent event, ImportOrigin origin) {
             calls.add("update " + event.uid());
             if (!titles.containsKey(scheduleId)) {
                 return Optional.empty();

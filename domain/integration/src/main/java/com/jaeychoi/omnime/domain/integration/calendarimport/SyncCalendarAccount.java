@@ -13,6 +13,7 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLink;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkDraft;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
+import com.jaeychoi.omnime.support.common.DomainException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -105,9 +106,18 @@ public class SyncCalendarAccount {
             if (link != null && link.remoteVersion().equals(event.version())) {
                 continue;
             }
-            UUID scheduleId = link == null ? create(account, event) : follow(account, link, event);
-            changed.add(new CalendarSyncLinkDraft(
-                    null, account.calendarUrl(), event.uid(), scheduleId, event.version(), null));
+            try {
+                UUID scheduleId = link == null ? create(account, event) : follow(account, link, event);
+                changed.add(new CalendarSyncLinkDraft(
+                        null, account.calendarUrl(), event.uid(), scheduleId, event.version(), null));
+            } catch (DomainException rejected) {
+                // 일정 모델이 받지 않는 이벤트(끝이 시작보다 앞서는 등) 하나 때문에 나머지 예약까지 못
+                // 가져오면 안 된다. 대응표에 적지 않으므로 원본이 고쳐지면 다음 회차가 다시 시도한다.
+                log.warn(
+                        "calendar import skipped an event: accountId={} reason={}",
+                        account.id(),
+                        rejected.getClass().getSimpleName());
+            }
         }
 
         // 남은 것은 원본에서 사라졌거나 취소된 이벤트다.
@@ -161,7 +171,7 @@ public class SyncCalendarAccount {
 
     /** 대응하던 일정이 그 사이 사라졌으면(탈퇴 정리·수동 삭제 등) 새로 만든다. 원본에는 아직 있다. */
     private UUID follow(CalendarAccount account, CalendarSyncLink link, RemoteEvent event) {
-        Optional<UUID> updated = writer.update(account.userId(), link.scheduleId(), event);
+        Optional<UUID> updated = writer.update(account.userId(), link.scheduleId(), event, account.origin());
         return updated.orElseGet(() -> create(account, event));
     }
 }
