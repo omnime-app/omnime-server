@@ -1,0 +1,7 @@
+plugins { id 'java-library' }
+
+dependencies {
+    implementation project(':support:common')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core'
+}

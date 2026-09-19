@@ -4514,3 +4514,45 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 
 응답 204: 삭제 성공
 응답 404: 다른 사용자의 일정이거나 존재하지 않음
+
+## GET /v1/themes
+컬러 테마 목록
+인증: 불필요 (공개)
+
+앱의 기본 테마를 뺀 테마들을 보여 줄 순서대로 돌려준다. 글자 대비 기준을 넘지 못한 테마는 빠진다. 색은 모두 #RRGGBB. formatVersion이 앱이 아는 것보다 높으면 앱은 이 목록을 쓰지 않는다.
+
+파라미터:
+- `If-None-Match` (header, 선택): string
+
+응답 200 (목록. ETag 헤더에 version이 실린다):
+```json
+{
+  "formatVersion": "integer(int32)",
+  "themes": [
+    {
+      "brightness": "...",
+      "colors": "...",
+      "id": "...",
+      "name": "...",
+      "tier": "..."
+    }
+  ],
+  "version": "string"
+}
+```
+응답 304 (If-None-Match의 version과 같아 바뀐 것이 없음):
+```json
+{
+  "formatVersion": "integer(int32)",
+  "themes": [
+    {
+      "brightness": "...",
+      "colors": "...",
+      "id": "...",
+      "name": "...",
+      "tier": "..."
+    }
+  ],
+  "version": "string"
+}
+```

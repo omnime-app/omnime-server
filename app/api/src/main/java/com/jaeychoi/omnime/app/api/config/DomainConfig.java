@@ -189,6 +189,8 @@ import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
+import com.jaeychoi.omnime.domain.theme.ColorThemeRepository;
+import com.jaeychoi.omnime.domain.theme.ListColorThemes;
 import com.jaeychoi.omnime.domain.user.account.ChangeNickname;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.account.NicknameGenerator;
@@ -814,6 +816,11 @@ public class DomainConfig {
                 subscriptionGateways.stream()
                         .collect(java.util.stream.Collectors.toMap(
                                 MessageSubscriptionGateway::providerKey, gateway -> gateway)));
+    }
+
+    @Bean
+    ListColorThemes listColorThemes(ColorThemeRepository themes) {
+        return new ListColorThemes(themes);
     }
 
     @Bean
