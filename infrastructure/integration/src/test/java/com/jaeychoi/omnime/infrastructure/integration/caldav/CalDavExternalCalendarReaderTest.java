@@ -25,12 +25,12 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarCredentials;
-import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarCredentialsRejectedException;
-import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarImportNotSupportedException;
-import com.jaeychoi.omnime.domain.integration.calendarimport.ExternalCalendarUnavailableException;
 import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteCalendar;
 import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteEvent;
 import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteEventVersion;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarCredentialsRejectedException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarImportNotSupportedException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.ExternalCalendarUnavailableException;
 
 /**
  * CalDAV 탐색과 이벤트 조회의 계약. 어느 주소에 무슨 메서드를 보내는지, 응답에서 무엇을 읽는지, 어떤

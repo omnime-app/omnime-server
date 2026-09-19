@@ -25,13 +25,13 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarCredentials;
-import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarCredentialsRejectedException;
-import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarImportNotSupportedException;
 import com.jaeychoi.omnime.domain.integration.calendarimport.ExternalCalendarReader;
-import com.jaeychoi.omnime.domain.integration.calendarimport.ExternalCalendarUnavailableException;
 import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteCalendar;
 import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteEvent;
 import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteEventVersion;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarCredentialsRejectedException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarImportNotSupportedException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.ExternalCalendarUnavailableException;
 
 import lombok.RequiredArgsConstructor;
 

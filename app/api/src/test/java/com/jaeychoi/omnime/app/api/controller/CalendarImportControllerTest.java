@@ -33,12 +33,10 @@ import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepositor
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccount;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccountRepository;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarCredentials;
-import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarCredentialsRejectedException;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarImportSource;
 import com.jaeychoi.omnime.domain.integration.calendarimport.ConnectCalendarAccount;
 import com.jaeychoi.omnime.domain.integration.calendarimport.DisconnectCalendarAccount;
 import com.jaeychoi.omnime.domain.integration.calendarimport.ExternalCalendarReader;
-import com.jaeychoi.omnime.domain.integration.calendarimport.ExternalCalendarUnavailableException;
 import com.jaeychoi.omnime.domain.integration.calendarimport.GetCalendarAccount;
 import com.jaeychoi.omnime.domain.integration.calendarimport.ImportOrigin;
 import com.jaeychoi.omnime.domain.integration.calendarimport.ImportedEventWriter;
@@ -46,6 +44,8 @@ import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteCalendar;
 import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteEvent;
 import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteEventVersion;
 import com.jaeychoi.omnime.domain.integration.calendarimport.SyncCalendarAccount;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarCredentialsRejectedException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.ExternalCalendarUnavailableException;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
@@ -107,7 +107,7 @@ class CalendarImportControllerTest {
 
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final SyncCalendarAccount sync = new SyncCalendarAccount(
-            accounts, links, reader, writer, Duration.ofMinutes(5), Duration.ofMinutes(1), clock);
+            accounts, links, reader, writer, Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofDays(30), clock);
     private final CalendarImportController controller = new CalendarImportController(
             new GetCalendarAccount(accounts),
             new ConnectCalendarAccount(
@@ -206,6 +206,14 @@ class CalendarImportControllerTest {
     private static final class Accounts implements CalendarAccountRepository {
 
         private final Map<UUID, CalendarAccount> stored = new LinkedHashMap<>();
+
+        @Override
+        public Map<String, String> findSkippedEvents(UUID accountId) {
+            return Map.of();
+        }
+
+        @Override
+        public void replaceSkippedEvents(UUID accountId, Map<String, String> skipped) {}
 
         @Override
         public Optional<CalendarAccount> findByUserIdAndProviderKey(UUID userId, String providerKey) {

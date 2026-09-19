@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -145,6 +146,20 @@ class CalendarImportAccountPersistenceTest {
         assertThat(synced.password()).isEqualTo("app-password");
         accounts.deleteById(saved.id());
         assertThat(accounts.markSynced(saved.id(), NOW)).isEmpty();
+    }
+
+    @Test
+    void remembersSkippedEventsAndForgetsThemWithTheAccount() {
+        CalendarAccount saved = accounts.save(account(insertUser()));
+
+        accounts.replaceSkippedEvents(saved.id(), Map.of("/c/1.ics", "\"e1\"", "/c/2.ics", "\"e2\""));
+        accounts.replaceSkippedEvents(saved.id(), Map.of("/c/2.ics", "\"e3\""));
+
+        assertThat(accounts.findSkippedEvents(saved.id())).containsExactly(Map.entry("/c/2.ics", "\"e3\""));
+        accounts.deleteById(saved.id());
+        assertThat(accounts.findSkippedEvents(saved.id()))
+                .as("계정과 함께 사라진다(CASCADE)")
+                .isEmpty();
     }
 
     private static CalendarAccount account(UUID userId) {

@@ -24,6 +24,17 @@ final class InMemoryCalendarImport {
 
         final Map<UUID, CalendarAccount> stored = new LinkedHashMap<>();
         final Map<UUID, Instant> claims = new HashMap<>();
+        final Map<UUID, Map<String, String>> skipped = new HashMap<>();
+
+        @Override
+        public Map<String, String> findSkippedEvents(UUID accountId) {
+            return skipped.getOrDefault(accountId, Map.of());
+        }
+
+        @Override
+        public void replaceSkippedEvents(UUID accountId, Map<String, String> events) {
+            skipped.put(accountId, Map.copyOf(events));
+        }
 
         @Override
         public Optional<CalendarAccount> findByUserIdAndProviderKey(UUID userId, String providerKey) {

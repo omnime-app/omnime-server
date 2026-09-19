@@ -18,7 +18,7 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 
-import com.jaeychoi.omnime.domain.integration.calendarimport.ExternalCalendarUnavailableException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.ExternalCalendarUnavailableException;
 
 /**
  * WebDAV {@code 207 Multi-Status} 응답. CalDAV의 PROPFIND와 REPORT가 모두 이 모양으로 답한다.

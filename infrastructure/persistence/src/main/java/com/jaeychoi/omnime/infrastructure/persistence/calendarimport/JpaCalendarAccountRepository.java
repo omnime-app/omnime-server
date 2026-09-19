@@ -1,7 +1,9 @@
 package com.jaeychoi.omnime.infrastructure.persistence.calendarimport;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -52,6 +54,27 @@ final class JpaCalendarAccountRepository implements CalendarAccountRepository {
     public CalendarAccount save(CalendarAccount account) {
         return transactions.execute(status -> accounts.saveAndFlush(CalendarImportAccountEntity.from(account, cipher))
                 .toDomain(cipher));
+    }
+
+    @Override
+    public Map<String, String> findSkippedEvents(UUID accountId) {
+        Map<String, String> skipped = new LinkedHashMap<>();
+        for (Object[] row : accounts.findSkippedEvents(accountId)) {
+            skipped.put((String) row[0], (String) row[1]);
+        }
+        return skipped;
+    }
+
+    /**
+     * 지우고 다시 넣는다. 한 계정의 목록은 많아야 수백 줄이고 계정 하나를 둘이 동시에 맞추지 않으므로
+     * (동기화 집기) 서로의 쓰기와 부딪힐 일이 없다.
+     */
+    @Override
+    public void replaceSkippedEvents(UUID accountId, Map<String, String> skipped) {
+        transactions.executeWithoutResult(status -> {
+            accounts.deleteSkippedEvents(accountId);
+            skipped.forEach((eventId, version) -> accounts.insertSkippedEvent(accountId, eventId, version));
+        });
     }
 
     @Override

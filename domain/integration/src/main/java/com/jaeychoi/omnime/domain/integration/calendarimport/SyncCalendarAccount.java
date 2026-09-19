@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.integration.calendarimport;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -15,6 +16,9 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLink;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkDraft;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarAccountNotFoundException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarCredentialsRejectedException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.ExternalCalendarUnavailableException;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 import lombok.RequiredArgsConstructor;
@@ -55,6 +59,13 @@ public class SyncCalendarAccount {
      * 것이 그대로 제공자 왕복이 되면 우리 서버 주소가 네이버에 두들기는 쪽으로 보인다.
      */
     private final Duration manualCooldown;
+
+    /**
+     * 처음 가져올 때 얼마나 지난 예약까지 가져오는지. 연결하는 순간 몇 년 치 지난 예약이 달력에 쏟아지지
+     * 않게 하면서, 방금 다녀온 예약은 볼 수 있게 한다. <b>새로 가져올지만 정한다</b> — 이미 가져온 예약은
+     * 날짜가 지나도 남고, 원본에서 사라졌는지는 기간과 무관하게 전부와 대조한다.
+     */
+    private final Duration lookback;
 
     private final Clock clock;
 
@@ -113,16 +124,28 @@ public class SyncCalendarAccount {
             known.put(link.externalEventId(), link);
         }
 
+        Map<String, String> skipped = accounts.findSkippedEvents(account.id());
         List<String> stale = remote.entrySet().stream()
                 .filter(entry -> {
                     CalendarSyncLink link = known.get(entry.getKey());
-                    return link == null || !link.remoteVersion().equals(entry.getValue());
+                    String seen = link != null ? link.remoteVersion() : skipped.get(entry.getKey());
+                    return !entry.getValue().equals(seen);
                 })
                 .map(Map.Entry::getKey)
                 .toList();
+        Set<String> staleIds = new HashSet<>(stale);
         List<RemoteEvent> fetched = stale.isEmpty()
                 ? List.of()
                 : reader.events(account.providerKey(), account.credentials(), account.calendarUrl(), stale);
+
+        // 아직 원본에 있고 여전히 가져오지 않은 것만 기억을 이어 간다. 이번에 다시 본 것은 아래에서 새로 판정한다.
+        Map<String, String> stillSkipped = new LinkedHashMap<>();
+        skipped.forEach((id, version) -> {
+            if (remote.containsKey(id) && !known.containsKey(id) && !staleIds.contains(id)) {
+                stillSkipped.put(id, version);
+            }
+        });
+        Instant cutoff = now.minus(lookback);
 
         List<CalendarSyncLinkDraft> changed = new ArrayList<>();
         List<UUID> gone = new ArrayList<>();
@@ -137,11 +160,17 @@ public class SyncCalendarAccount {
                 if (link != null) {
                     writer.delete(account.userId(), link.scheduleId());
                     gone.add(link.id());
+                } else {
+                    stillSkipped.put(event.id(), remote.get(event.id()));
                 }
                 continue;
             }
             // 목록이 준 버전을 적는다. 다음 회차가 비교하는 것이 그 값이다.
             String version = remote.get(event.id());
+            if (link == null && endsBefore(event, cutoff)) {
+                stillSkipped.put(event.id(), version);
+                continue;
+            }
             try {
                 UUID scheduleId = link == null ? create(account, event) : follow(account, link, event);
                 changed.add(
@@ -164,6 +193,9 @@ public class SyncCalendarAccount {
             }
         }
 
+        if (!stillSkipped.equals(skipped)) {
+            accounts.replaceSkippedEvents(account.id(), stillSkipped);
+        }
         links.upsertAll(changed.stream()
                 .map(draft -> CalendarSyncLink.of(account.userId(), account.providerKey(), draft, now))
                 .toList());
@@ -186,6 +218,12 @@ public class SyncCalendarAccount {
         writer.deleteAll(account.userId(), account.providerKey());
         links.deleteAllByUserIdAndProviderKey(account.userId(), account.providerKey());
         return account;
+    }
+
+    /** 끝난 시각으로 본다. 여러 날에 걸친 예약은 시작이 기준보다 앞서도 아직 끝나지 않았을 수 있다. */
+    private static boolean endsBefore(RemoteEvent event, Instant cutoff) {
+        OffsetDateTime end = event.endAt() != null ? event.endAt() : event.startAt();
+        return end.toInstant().isBefore(cutoff);
     }
 
     private UUID create(CalendarAccount account, RemoteEvent event) {

@@ -63,6 +63,10 @@ integration:
     claim-ttl: ${CALENDAR_IMPORT_CLAIM_TTL:5m}
     # "지금 가져오기"를 연달아 눌러도 이 간격 안이면 네이버를 다시 부르지 않는다.
     manual-cooldown: ${CALENDAR_IMPORT_MANUAL_COOLDOWN:1m}
+    # 처음 가져올 때 얼마나 지난 예약까지 가져오는지. 연결하는 순간 몇 년 치 지난 예약이 달력에 쏟아지지
+    # 않게 하면서 방금 다녀온 예약은 보이게 한다. 새로 가져올지만 정한다 — 가져온 예약은 날짜가 지나도
+    # 남고, 원본에서 사라졌는지는 기간과 무관하게 전부와 대조한다.
+    lookback: ${CALENDAR_IMPORT_LOOKBACK:30d}
     # 원본이 시간대를 적지 않았거나 알아볼 수 없을 때 일정에 적을 시간대.
     fallback-timezone: Asia/Seoul
     naver:

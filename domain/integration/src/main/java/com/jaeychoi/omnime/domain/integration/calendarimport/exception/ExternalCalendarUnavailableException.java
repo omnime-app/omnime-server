@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.integration.calendarimport;
+package com.jaeychoi.omnime.domain.integration.calendarimport.exception;
 
 import com.jaeychoi.omnime.support.common.DomainException;
 

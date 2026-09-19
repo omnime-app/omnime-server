@@ -16,6 +16,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLink;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarAccountNotFoundException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarCredentialsRejectedException;
 
 class SyncCalendarAccountTest {
 
@@ -62,6 +64,7 @@ class SyncCalendarAccountTest {
             writer,
             Duration.ofMinutes(5),
             Duration.ofMinutes(1),
+            Duration.ofDays(30),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
@@ -120,6 +123,62 @@ class SyncCalendarAccountTest {
 
         assertThat(writer.calls).isEmpty();
         assertThat(links.findAllByUserIdAndProviderKey(USER, NAVER)).isEmpty();
+    }
+
+    @Test
+    void reservationsOlderThanTheLookbackAreNotImportedNorFetchedAgain() {
+        CalendarAccount account = connected();
+        remote.add(eventOn("old", "v1", "2023년 미용실", "2023-08-19T10:00:00+09:00"));
+        remote.add(eventOn("recent", "v1", "지난주 치과", "2026-09-12T10:00:00+09:00"));
+
+        sync.sync(account);
+        fetched.clear();
+        sync.sync(account);
+
+        assertThat(writer.titles.values()).containsExactly("지난주 치과");
+        assertThat(fetched).as("건너뛴 예약은 버전이 그대로면 다시 받지 않는다").isEmpty();
+        assertThat(accounts.findSkippedEvents(account.id())).containsOnlyKeys("old");
+    }
+
+    @Test
+    void aSkippedReservationMovedIntoTheWindowIsImported() {
+        CalendarAccount account = connected();
+        remote.add(eventOn("old", "v1", "미용실", "2023-08-19T10:00:00+09:00"));
+        sync.sync(account);
+
+        remote.set(0, eventOn("old", "v2", "미용실", "2026-10-02T10:00:00+09:00"));
+        sync.sync(account);
+
+        assertThat(writer.titles.values()).containsExactly("미용실");
+        assertThat(accounts.findSkippedEvents(account.id())).isEmpty();
+    }
+
+    @Test
+    void anImportedReservationKeepsFollowingTheOriginalAfterItAgesOut() {
+        CalendarAccount account = connected();
+        remote.add(eventOn("r", "v1", "미용실", "2026-09-12T10:00:00+09:00"));
+        sync.sync(account);
+        writer.calls.clear();
+
+        remote.set(0, eventOn("r", "v2", "미용실 (메모 수정)", "2026-08-01T10:00:00+09:00"));
+        sync.sync(account);
+
+        assertThat(writer.calls).containsExactly("update r");
+        remote.clear();
+        sync.sync(account);
+        assertThat(writer.titles).as("기간과 무관하게 원본에서 사라지면 지운다").isEmpty();
+    }
+
+    @Test
+    void aSkippedReservationThatDisappearsIsForgotten() {
+        CalendarAccount account = connected();
+        remote.add(eventOn("old", "v1", "미용실", "2023-08-19T10:00:00+09:00"));
+        sync.sync(account);
+
+        remote.clear();
+        sync.sync(account);
+
+        assertThat(accounts.findSkippedEvents(account.id())).isEmpty();
     }
 
     @Test
@@ -234,6 +293,12 @@ class SyncCalendarAccountTest {
     private static RemoteEvent event(String uid, String version, String title) {
         OffsetDateTime start = OffsetDateTime.parse("2026-09-27T14:00:00+09:00");
         return new RemoteEvent(uid, version, title, null, null, start, start.plusHours(1), false, "Asia/Seoul", false);
+    }
+
+    private static RemoteEvent eventOn(String id, String version, String title, String start) {
+        OffsetDateTime startAt = OffsetDateTime.parse(start);
+        return new RemoteEvent(
+                id, version, title, null, null, startAt, startAt.plusHours(1), false, "Asia/Seoul", false);
     }
 
     private static RemoteEvent cancelled(String uid) {

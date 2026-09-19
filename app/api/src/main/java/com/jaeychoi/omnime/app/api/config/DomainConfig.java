@@ -1083,8 +1083,10 @@ public class DomainConfig {
             ExternalCalendarReader reader,
             ImportedEventWriter writer,
             @Value("${integration.calendar-import.claim-ttl}") Duration claimTtl,
-            @Value("${integration.calendar-import.manual-cooldown}") Duration manualCooldown) {
-        return new SyncCalendarAccount(accounts, links, reader, writer, claimTtl, manualCooldown, Clock.systemUTC());
+            @Value("${integration.calendar-import.manual-cooldown}") Duration manualCooldown,
+            @Value("${integration.calendar-import.lookback}") Duration lookback) {
+        return new SyncCalendarAccount(
+                accounts, links, reader, writer, claimTtl, manualCooldown, lookback, Clock.systemUTC());
     }
 
     @Bean
