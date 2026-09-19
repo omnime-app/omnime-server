@@ -6,9 +6,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.jaeychoi.omnime.domain.theme.ColorTheme;
 import com.jaeychoi.omnime.domain.theme.ColorThemeRepository;
-import com.jaeychoi.omnime.domain.theme.ThemeBrightness;
-import com.jaeychoi.omnime.domain.theme.ThemeColors;
-import com.jaeychoi.omnime.domain.theme.ThemeTier;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,24 +25,6 @@ class JdbcColorThemeRepository implements ColorThemeRepository {
                  WHERE published
                  ORDER BY sort_order, id
                 """,
-                (rs, row) -> new ColorTheme(
-                        rs.getString("id"),
-                        rs.getString("name"),
-                        ThemeBrightness.valueOf(rs.getString("brightness")),
-                        ThemeTier.valueOf(rs.getString("tier")),
-                        rs.getInt("sort_order"),
-                        new ThemeColors(
-                                rs.getString("background"),
-                                rs.getString("surface"),
-                                rs.getString("fill"),
-                                rs.getString("text_primary"),
-                                rs.getString("text_secondary"),
-                                rs.getString("text_tertiary"),
-                                rs.getString("border"),
-                                rs.getString("accent"),
-                                rs.getString("accent_pressed"),
-                                rs.getString("on_accent"),
-                                rs.getString("holiday"),
-                                rs.getString("saturday"))));
+                (rs, row) -> ColorThemeRows.theme(rs));
     }
 }
