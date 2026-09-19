@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.BillingApiSpec;
 import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
+import com.jaeychoi.omnime.domain.billing.notification.HandleStoreNotification;
 import com.jaeychoi.omnime.domain.billing.purchase.ProductCatalog;
 import com.jaeychoi.omnime.domain.billing.purchase.RecordStorePurchase;
 
@@ -28,6 +29,7 @@ public class BillingController implements BillingApiSpec {
     private final ProductCatalog productCatalog;
     private final RecordStorePurchase recordStorePurchase;
     private final ResolveUserPlan resolveUserPlan;
+    private final HandleStoreNotification handleStoreNotification;
 
     /**
      * 파는 상품 ID와 각각이 켜 주는 것. <b>가격은 싣지 않는다</b> — 나라마다 다른 값을 App Store가 들고 있고,
@@ -59,7 +61,27 @@ public class BillingController implements BillingApiSpec {
         return PlanResponse.from(resolveUserPlan.of(userId), productCatalog.purchasable());
     }
 
+    /**
+     * App Store Server Notifications V2. <b>로그인 없이 열려 있다</b> — Apple은 우리 토큰을 갖고 오지 않는다. 대신
+     * 본문 전체가 Apple 인증서로 서명돼 있고, 서명을 검증하지 못하면 아무것도 반영하지 않는다(422).
+     *
+     * <p>반영했든, 이미 받은 알림이든, 아직 누구의 것인지 모르든 200으로 답한다 — Apple은 200이 아니면 같은
+     * 알림을 계속 다시 보내는데, 다시 보내도 결과가 같다.
+     */
+    @Override
+    @PostMapping("/app-store/notifications")
+    public NotificationResponse receiveAppStoreNotification(@Valid @RequestBody AppStoreNotificationRequest request) {
+        return new NotificationResponse(
+                handleStoreNotification.handle(request.signedPayload()).name());
+    }
+
     public record AppStoreTransactionRequest(@NotBlank String signedTransaction) {}
+
+    /** Apple이 보내는 본문 그대로다. */
+    public record AppStoreNotificationRequest(@NotBlank String signedPayload) {}
+
+    /** @param outcome {@code APPLIED} / {@code DUPLICATE} / {@code UNOWNED} / {@code REJECTED} — 운영 확인용 */
+    public record NotificationResponse(String outcome) {}
 
     public record ProductsResponse(List<ProductResponse> products) {}
 

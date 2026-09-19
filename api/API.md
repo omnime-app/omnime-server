@@ -1856,6 +1856,32 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
 }
 ```
 
+## POST /v1/billing/app-store/notifications
+App Store 서버 알림
+인증: 필요 (Bearer)
+
+Apple이 보내는 App Store Server Notifications V2. 로그인 없이 받는다 — 본문이 Apple 인증서로 서명돼 있다. 갱신·만료·환불·결제 실패 유예·해지 예정이 여기로 온다. 같은 알림은 한 번만 반영한다. 앱은 이 경로를 부르지 않는다.
+
+요청 본문:
+```json
+{
+  "signedPayload": "string"
+}
+```
+
+응답 200 (받음 — outcome: APPLIED/DUPLICATE/UNOWNED/REJECTED):
+```json
+{
+  "outcome": "string"
+}
+```
+응답 422 (INVALID_TRANSACTION — Apple 서명이 아니다):
+```json
+{
+  "outcome": "string"
+}
+```
+
 ## POST /v1/billing/app-store/transactions
 App Store 거래 등록
 인증: 필요 (Bearer)

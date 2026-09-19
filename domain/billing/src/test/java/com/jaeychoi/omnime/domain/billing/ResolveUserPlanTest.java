@@ -11,6 +11,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.billing.notification.InMemorySubscriptionStates;
+import com.jaeychoi.omnime.domain.billing.notification.SubscriptionState;
 import com.jaeychoi.omnime.domain.billing.purchase.Entitlement;
 import com.jaeychoi.omnime.domain.billing.purchase.InMemoryStorePurchases;
 import com.jaeychoi.omnime.domain.billing.purchase.RefundPolicy;
@@ -26,10 +28,12 @@ class ResolveUserPlanTest {
     private static final PlanLimits PLUS = new PlanLimits(300, 3, 20, 180, 5000, true);
 
     private final InMemoryStorePurchases purchases = new InMemoryStorePurchases();
+    private final InMemorySubscriptionStates subscriptions = new InMemorySubscriptionStates();
     private final PlanCatalog catalog = new PlanCatalog(Map.of(PlanId.FREE, FREE, PlanId.PLUS, PLUS));
 
     private UserPlan planAt(Instant now, RefundPolicy policy) {
-        return new ResolveUserPlan(catalog, purchases, policy, Clock.fixed(now, ZoneOffset.UTC)).of(USER);
+        return new ResolveUserPlan(catalog, purchases, subscriptions, policy, Clock.fixed(now, ZoneOffset.UTC))
+                .of(USER);
     }
 
     private void bought(VerifiedTransaction transaction, Entitlement entitlement) {
@@ -85,6 +89,22 @@ class ResolveUserPlanTest {
                         .plan())
                 .as("기간 끝까지 두는 정책이면 결제한 기간은 남는다")
                 .isEqualTo(PlanId.PLUS);
+    }
+
+    /** 갱신 결제가 실패해도 Apple이 준 유예가 끝날 때까지는 Plus다. 유예가 지나면 무료다. */
+    @Test
+    void staysPlusThroughTheBillingGracePeriod() {
+        VerifiedTransaction monthly = Transactions.monthly(USER, "t-1", BOUGHT);
+        bought(monthly, Entitlement.PLUS);
+        Instant graceEnds = monthly.expiresAt().plus(Duration.ofDays(16));
+        subscriptions.save(new SubscriptionState(monthly.originalTransactionId(), USER, true, graceEnds, BOUGHT));
+
+        UserPlan inGrace = planAt(monthly.expiresAt().plus(Duration.ofDays(3)), RefundPolicy.REVOKE_IMMEDIATELY);
+        UserPlan afterGrace = planAt(graceEnds, RefundPolicy.REVOKE_IMMEDIATELY);
+
+        assertThat(inGrace.plan()).isEqualTo(PlanId.PLUS);
+        assertThat(inGrace.expiresAt()).isEqualTo(graceEnds);
+        assertThat(afterGrace.plan()).isEqualTo(PlanId.FREE);
     }
 
     /** 광고 제거는 요금제와 따로다. 무료라도 광고가 없고, 환불되면 기간이 없어 곧바로 되돌아간다. */
