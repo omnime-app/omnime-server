@@ -5,8 +5,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.MeController.ChangeNicknameRequest;
 import com.jaeychoi.omnime.app.api.controller.MeController.MeResponse;
-import com.jaeychoi.omnime.app.api.controller.MeController.PlanResponse;
 import com.jaeychoi.omnime.app.api.controller.MeController.UsageResponse;
+import com.jaeychoi.omnime.app.api.controller.PlanResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;

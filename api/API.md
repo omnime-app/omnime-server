@@ -1856,6 +1856,89 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
 }
 ```
 
+## POST /v1/billing/app-store/transactions
+App Store 거래 등록
+인증: 필요 (Bearer)
+
+구매·복원 직후 StoreKit 2의 서명된 거래(Transaction.jwsRepresentation)를 보낸다. 서버가 Apple 서명을 검증해 받아 두고 결과 요금제를 돌려준다. 같은 거래는 여러 번 보내도 한 번만 반영된다. 앱은 이 응답을 받은 뒤에 거래를 끝낸다(finish).
+
+요청 본문:
+```json
+{
+  "signedTransaction": "string"
+}
+```
+
+응답 200 (등록 성공 — 새 요금제):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "limits": {
+    "maxIntegrations": "integer(int32)",
+    "maxRoomsPerIntegration": "integer(int32)",
+    "monthlyInterpretations": "integer(int32)",
+    "voiceCharacters": "integer(int32)",
+    "voiceSeconds": "integer(int32)"
+  },
+  "plan": "string",
+  "purchasable": "boolean",
+  "source": "string"
+}
+```
+응답 409 (OTHER_ACCOUNT — 다른 Omnime 계정이 산 것):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "limits": {
+    "maxIntegrations": "integer(int32)",
+    "maxRoomsPerIntegration": "integer(int32)",
+    "monthlyInterpretations": "integer(int32)",
+    "voiceCharacters": "integer(int32)",
+    "voiceSeconds": "integer(int32)"
+  },
+  "plan": "string",
+  "purchasable": "boolean",
+  "source": "string"
+}
+```
+응답 422 (INVALID_TRANSACTION(서명·앱이 맞지 않음) / FAMILY_SHARED(가족 공유) / UNKNOWN_PRODUCT(파는 상품 아님)):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "limits": {
+    "maxIntegrations": "integer(int32)",
+    "maxRoomsPerIntegration": "integer(int32)",
+    "monthlyInterpretations": "integer(int32)",
+    "voiceCharacters": "integer(int32)",
+    "voiceSeconds": "integer(int32)"
+  },
+  "plan": "string",
+  "purchasable": "boolean",
+  "source": "string"
+}
+```
+
+## GET /v1/billing/products
+파는 상품
+인증: 필요 (Bearer)
+
+상품 ID와 각각이 켜 주는 것(PLUS/AD_FREE). 가격은 없다 — 앱이 StoreKit에서 받는다. 비어 있으면 파는 것이 없다.
+
+응답 200 (조회 성공):
+```json
+{
+  "products": [
+    {
+      "grants": "...",
+      "productId": "..."
+    }
+  ]
+}
+```
+
 ## GET /v1/calendar-sync/identity
 캘린더 동기화 식별자
 인증: 필요 (Bearer)

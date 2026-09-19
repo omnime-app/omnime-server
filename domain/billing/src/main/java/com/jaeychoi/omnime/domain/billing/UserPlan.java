@@ -11,9 +11,4 @@ import java.time.Instant;
  * @param expiresAt 이 요금제가 끝나는 시각. 무료면 없다
  * @param adFree 광고를 보이지 않는가 — 요금제가 광고 없음이거나 광고 제거를 샀으면 참
  */
-public record UserPlan(PlanId plan, PlanLimits limits, PlanSource source, Instant expiresAt, boolean adFree) {
-
-    public static UserPlan free(PlanLimits limits) {
-        return new UserPlan(PlanId.FREE, limits, PlanSource.DEFAULT, null, limits.adFree());
-    }
-}
+public record UserPlan(PlanId plan, PlanLimits limits, PlanSource source, Instant expiresAt, boolean adFree) {}

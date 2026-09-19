@@ -1,6 +1,15 @@
 package com.jaeychoi.omnime.domain.billing;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.billing.purchase.Entitlement;
+import com.jaeychoi.omnime.domain.billing.purchase.RefundPolicy;
+import com.jaeychoi.omnime.domain.billing.purchase.StorePurchase;
+import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -10,14 +19,39 @@ import lombok.RequiredArgsConstructor;
  * <p>해석 수·연동 수·방 수를 막는 자리도, 앱에 요금제를 알려 주는 자리도 모두 이것을 본다. 두 곳이 따로
  * 판정하면 "화면은 Plus라는데 막힌다"가 난다.
  *
- * <p>지금은 모두가 무료다. 구매를 기록하는 곳이 생기면 그것을 여기서 읽는다 — 부르는 쪽은 바뀌지 않는다.
+ * <p>판정은 받아 둔 거래에서만 한다. 지금 유효한 Plus 거래가 하나라도 있으면 Plus이고, 끝나는 시각은 그중
+ * 가장 늦은 것이다. 광고 제거는 요금제와 따로 본다.
  */
 @RequiredArgsConstructor
 public class ResolveUserPlan {
 
     private final PlanCatalog catalog;
+    private final StorePurchaseRepository purchases;
+    private final RefundPolicy refundPolicy;
+    private final Clock clock;
 
     public UserPlan of(UUID userId) {
-        return UserPlan.free(catalog.limitsOf(PlanId.FREE));
+        Instant now = clock.instant();
+        List<StorePurchase> active = purchases.findAllByUserId(userId).stream()
+                .filter(purchase -> purchase.grantsAccessAt(now, refundPolicy))
+                .toList();
+        boolean boughtAdFree = active.stream().anyMatch(purchase -> purchase.entitlement() == Entitlement.AD_FREE);
+
+        return active.stream()
+                .filter(purchase -> purchase.entitlement() == Entitlement.PLUS)
+                .map(StorePurchase::expiresAt)
+                .max(Comparator.naturalOrder())
+                .map(expiresAt -> plus(expiresAt, boughtAdFree))
+                .orElseGet(() -> free(boughtAdFree));
+    }
+
+    private UserPlan plus(Instant expiresAt, boolean boughtAdFree) {
+        PlanLimits limits = catalog.limitsOf(PlanId.PLUS);
+        return new UserPlan(PlanId.PLUS, limits, PlanSource.SUBSCRIPTION, expiresAt, limits.adFree() || boughtAdFree);
+    }
+
+    private UserPlan free(boolean boughtAdFree) {
+        PlanLimits limits = catalog.limitsOf(PlanId.FREE);
+        return new UserPlan(PlanId.FREE, limits, PlanSource.DEFAULT, null, limits.adFree() || boughtAdFree);
     }
 }

@@ -1,0 +1,20 @@
+# 결제. 누가 무엇을 쓸 수 있는지는 서버가 Apple 서명을 검증해 받아 둔 거래로만 정한다.
+billing:
+  # 파는 상품과 각각이 켜 주는 것(PLUS / AD_FREE). **비어 있으면 파는 것이 없다** — 앱은 결제 화면을
+  # 그리지 않고, 검증할 거래도 생기지 않는다. 따로 끄는 스위치가 없는 이유다.
+  # App Store Connect에 상품을 만든 뒤 여기 적는다. 상품 ID에 점이 있어 키를 대괄호로 감싼다:
+  #   "[app.omnime.plus.monthly]": PLUS
+  #   "[app.omnime.plus.yearly]": PLUS
+  #   "[app.omnime.adfree]": AD_FREE
+  products: {}
+  # Apple이 환불해 거둔 거래를 어떻게 할지. 해지(자동 갱신 끄기)는 여기와 무관하게 결제한 기간 끝까지 간다.
+  #   KEEP_UNTIL_PERIOD_ENDS: 구독은 결제한 기간 끝까지 둔다. 광고 제거(기간 없음)는 거둔다
+  #   REVOKE_IMMEDIATELY:     거둔 순간 거둔다(Apple 쪽 상태와 같다)
+  refund-policy: ${BILLING_REFUND_POLICY:KEEP_UNTIL_PERIOD_ENDS}
+  app-store:
+    bundle-id: ${APP_STORE_BUNDLE_ID:com.jaeychoi.omnime}
+    # App Store Connect가 정한 앱 번호. **운영 거래를 검증할 때만** 필요하다 — 비어 있으면 샌드박스
+    # (TestFlight) 거래만 받는다.
+    app-apple-id: ${APP_STORE_APP_APPLE_ID:}
+    # 인증서 폐기 여부를 Apple에 묻는다. 운영에서는 켠다.
+    online-checks: ${APP_STORE_ONLINE_CHECKS:true}

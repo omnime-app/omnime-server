@@ -39,6 +39,7 @@ include(
         'infrastructure:push',
         'infrastructure:holiday',
         'infrastructure:observability',
+        'infrastructure:appstore',
         'support:common',
         'support:test'
 )

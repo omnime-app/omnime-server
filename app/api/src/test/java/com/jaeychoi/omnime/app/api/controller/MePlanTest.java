@@ -4,7 +4,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
 
@@ -16,6 +18,9 @@ import com.jaeychoi.omnime.domain.billing.PlanCatalog;
 import com.jaeychoi.omnime.domain.billing.PlanId;
 import com.jaeychoi.omnime.domain.billing.PlanLimits;
 import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
+import com.jaeychoi.omnime.domain.billing.purchase.InMemoryStorePurchases;
+import com.jaeychoi.omnime.domain.billing.purchase.ProductCatalog;
+import com.jaeychoi.omnime.domain.billing.purchase.RefundPolicy;
 
 /**
  * 요금제 응답의 모양. 앱이 음성 한 번의 길이와 광고 표시를 이 본문에서 읽으므로 필드 이름이 계약이다.
@@ -28,9 +33,15 @@ class MePlanTest {
             PlanId.FREE, new PlanLimits(30, 1, 3, 30, 1000, false),
             PlanId.PLUS, new PlanLimits(300, 3, 20, 180, 5000, true)));
 
+    private final ResolveUserPlan plans = new ResolveUserPlan(
+            catalog,
+            new InMemoryStorePurchases(),
+            RefundPolicy.KEEP_UNTIL_PERIOD_ENDS,
+            Clock.fixed(Instant.parse("2026-09-19T00:00:00Z"), ZoneOffset.UTC));
+
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
                     // 요금제만 부른다. 프로필·사용량은 이 계약과 관계가 없다.
-                    new MeController(null, null, null, null, null, null, new ResolveUserPlan(catalog)))
+                    new MeController(null, null, null, null, null, null, plans, new ProductCatalog(Map.of())))
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, Instant.parse("2026-09-19T00:00:00Z")))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
