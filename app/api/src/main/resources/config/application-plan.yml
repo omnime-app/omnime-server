@@ -9,7 +9,7 @@ plans:
     # 누른 것이 아니기 때문이다. 단톡방에 메시지가 왔다는 이유로 한도가 줄면 앱을 열지도 않은 사람이
     # "다 썼다"를 만난다. 재시도는 센다. 그것은 사용자가 앱을 열어 누른 것이다.
     # 달이 바뀌면 스스로 풀린다.
-    monthly-interpretations: ${PLAN_FREE_MONTHLY_INTERPRETATIONS:30}
+    monthly-interpretations: ${PLAN_FREE_MONTHLY_INTERPRETATIONS:20}
     # 한 사람이 붙일 수 있는 연동 수. 지금 이 순간의 상태라 기다린다고 풀리지 않는다.
     max-integrations: ${PLAN_FREE_MAX_INTEGRATIONS:1}
     # 연동 하나(Slack 워크스페이스×사람, Webex 사람, Discord 서버)가 고를 수 있는 대화방 수. 연동 수와
@@ -18,7 +18,7 @@ plans:
     max-rooms-per-integration: ${PLAN_FREE_MAX_ROOMS_PER_INTEGRATION:3}
     # 음성 입력 한 번. **앱이 막는다** — 녹음은 기기 밖으로 나오지 않아 서버는 볼 수 없다. 앱이
     # 이 값을 읽어 듣는 시간과 받아쓰는 글자를 자른다.
-    voice-seconds: ${PLAN_FREE_VOICE_SECONDS:30}
+    voice-seconds: ${PLAN_FREE_VOICE_SECONDS:10}
     voice-characters: ${PLAN_FREE_VOICE_CHARACTERS:1000}
     ad-free: false
   # 구독자. **숫자는 가안이다** — Plus가 사람들에게 정말 끌리는 항목인지 다시 보고 정한다.
