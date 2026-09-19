@@ -1006,7 +1006,7 @@
     "/admin/v1/overview" : {
       "get" : {
         "description" : "\"지금 정상인가\"에 답하는 한 묶음. 가입·일정 생성은 직전 같은 길이 구간과 함께 돌려준다.\n밀린 잡(stuckPending, stuckRunning)은 기간과 무관하게 지금 값이다.\nfrom/to를 주지 않으면 최근 24시간이다.\n",
-        "operationId" : "overview",
+        "operationId" : "overview_1",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -1306,6 +1306,161 @@
           }
         },
         "summary" : "회원 상세",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/users/{id}/billing" : {
+      "get" : {
+        "description" : "지금 요금제(plan/source/expiresAt/adFree)와 거래(최근 것부터), 구독 상태(해지 예정·결제 실패 유예),\n관리자가 준 권한, Apple 서버 알림 최근 50건. 결제 문의에 답하는 데 쓴다.\n환불은 여기서 하지 않는다 — Apple이 받고 Apple이 정하며, 결과는 알림으로 와서 반영된다.\n",
+        "operationId" : "overview",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserBillingResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserBillingResponse"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람"
+          }
+        },
+        "summary" : "회원 결제",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/users/{id}/billing/grants" : {
+      "post" : {
+        "description" : "기한을 정해 PLUS 또는 AD_FREE를 준다(지금부터 endsAt까지, 1년 안). 이유는 필수다.\n**감사 로그(GRANT_ENTITLEMENT)를 남긴다.** OPERATOR 이상.\n",
+        "operationId" : "grant",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GrantRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserBillingResponse"
+                }
+              }
+            },
+            "description" : "준 뒤의 회원 결제"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserBillingResponse"
+                }
+              }
+            },
+            "description" : "끝나는 때·이유·종류가 맞지 않음"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserBillingResponse"
+                }
+              }
+            },
+            "description" : "등급이 모자람"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserBillingResponse"
+                }
+              }
+            },
+            "description" : "없거나 탈퇴한 회원"
+          }
+        },
+        "summary" : "권한 주기",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/users/{id}/billing/grants/{grantId}" : {
+      "delete" : {
+        "description" : "관리자가 준 권한을 거둔다. **감사 로그(REVOKE_ENTITLEMENT)를 남긴다.** OPERATOR 이상. 구매로 생긴 권한은 거둘 수 없다 — Apple이 환불해야 한다.",
+        "operationId" : "revoke",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "grantId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserBillingResponse"
+                }
+              }
+            },
+            "description" : "거둔 뒤의 회원 결제"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminUserBillingResponse"
+                }
+              }
+            },
+            "description" : "그 회원에게 거둘 그런 권한이 없음"
+          }
+        },
+        "summary" : "권한 거두기",
         "tags" : [ "Admin" ]
       }
     },
@@ -4167,6 +4322,48 @@
         },
         "required" : [ "email", "password" ]
       },
+      "AdminUserBillingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "adFree" : {
+            "type" : "boolean"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "grants" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/GrantResponse"
+            }
+          },
+          "notifications" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/NotificationResponse"
+            }
+          },
+          "plan" : {
+            "type" : "string"
+          },
+          "purchases" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PurchaseResponse"
+            }
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "subscriptions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SubscriptionResponse"
+            }
+          }
+        }
+      },
       "AdminUserCounts" : {
         "type" : "object",
         "properties" : {
@@ -4865,6 +5062,56 @@
           },
           "value" : {
             "type" : "string"
+          }
+        }
+      },
+      "GrantRequest" : {
+        "type" : "object",
+        "properties" : {
+          "endsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "entitlement" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "reason" : {
+            "type" : "string",
+            "maxLength" : 500,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "endsAt", "entitlement", "reason" ]
+      },
+      "GrantResponse" : {
+        "type" : "object",
+        "properties" : {
+          "endsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "entitlement" : {
+            "type" : "string"
+          },
+          "grantedBy" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "revokedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "startsAt" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },
@@ -5880,6 +6127,41 @@
         },
         "required" : [ "recurrence" ]
       },
+      "PurchaseResponse" : {
+        "type" : "object",
+        "properties" : {
+          "entitlement" : {
+            "type" : "string"
+          },
+          "environment" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "freeTrial" : {
+            "type" : "boolean"
+          },
+          "originalTransactionId" : {
+            "type" : "string"
+          },
+          "productId" : {
+            "type" : "string"
+          },
+          "purchasedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "revokedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "transactionId" : {
+            "type" : "string"
+          }
+        }
+      },
       "ReadUrlResponse" : {
         "type" : "object",
         "properties" : {
@@ -6450,6 +6732,21 @@
           "users" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "SubscriptionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "autoRenew" : {
+            "type" : "boolean"
+          },
+          "gracePeriodExpiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "originalTransactionId" : {
+            "type" : "string"
           }
         }
       },

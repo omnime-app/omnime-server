@@ -26,5 +26,12 @@ public enum AdminAuditAction {
     /** 다른 관리자 계정을 추가하거나 정지했다. */
     MANAGE_ADMIN,
     /** 회원의 이번 달 AI 일정 변환 사용량을 초기화했다. 콘솔이 회원을 고치는 경로라 누가 풀어 줬는지가 남아야 한다. */
-    RESET_USER_USAGE
+    RESET_USER_USAGE,
+    /**
+     * 회원에게 기한을 정해 Plus·광고 제거를 주었다. 돈을 받지 않고 유료 기능을 여는 경로라 누가 왜 줬는지가
+     * 남아야 한다 — 이유는 권한 자체에, 누가는 여기에 남는다.
+     */
+    GRANT_ENTITLEMENT,
+    /** 관리자가 준 권한을 거뒀다. */
+    REVOKE_ENTITLEMENT
 }

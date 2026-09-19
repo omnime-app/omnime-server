@@ -11,6 +11,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.billing.grant.EntitlementGrant;
+import com.jaeychoi.omnime.domain.billing.grant.InMemoryEntitlementGrants;
 import com.jaeychoi.omnime.domain.billing.notification.InMemorySubscriptionStates;
 import com.jaeychoi.omnime.domain.billing.notification.SubscriptionState;
 import com.jaeychoi.omnime.domain.billing.purchase.Entitlement;
@@ -29,10 +31,11 @@ class ResolveUserPlanTest {
 
     private final InMemoryStorePurchases purchases = new InMemoryStorePurchases();
     private final InMemorySubscriptionStates subscriptions = new InMemorySubscriptionStates();
+    private final InMemoryEntitlementGrants grants = new InMemoryEntitlementGrants();
     private final PlanCatalog catalog = new PlanCatalog(Map.of(PlanId.FREE, FREE, PlanId.PLUS, PLUS));
 
     private UserPlan planAt(Instant now, RefundPolicy policy) {
-        return new ResolveUserPlan(catalog, purchases, subscriptions, policy, Clock.fixed(now, ZoneOffset.UTC))
+        return new ResolveUserPlan(catalog, purchases, subscriptions, grants, policy, Clock.fixed(now, ZoneOffset.UTC))
                 .of(USER);
     }
 
@@ -121,5 +124,39 @@ class ResolveUserPlanTest {
         assertThat(planAt(BOUGHT.plus(Duration.ofDays(2)), RefundPolicy.KEEP_UNTIL_PERIOD_ENDS)
                         .adFree())
                 .isFalse();
+    }
+
+    /** 구독이 없어도 관리자가 준 Plus가 있으면 그 기한까지 Plus다. 이유는 GRANT로 남는다. */
+    @Test
+    void isPlusWhileAnAdminGrantLasts() {
+        Instant ends = BOUGHT.plus(Duration.ofDays(14));
+        grants.save(new EntitlementGrant(
+                UUID.randomUUID(), USER, Entitlement.PLUS, BOUGHT, ends, "결제 반영 지연 보상", UUID.randomUUID(), null));
+
+        UserPlan during = planAt(BOUGHT.plus(Duration.ofDays(1)), RefundPolicy.REVOKE_IMMEDIATELY);
+
+        assertThat(during.plan()).isEqualTo(PlanId.PLUS);
+        assertThat(during.source()).isEqualTo(PlanSource.GRANT);
+        assertThat(during.expiresAt()).isEqualTo(ends);
+        assertThat(planAt(ends, RefundPolicy.REVOKE_IMMEDIATELY).plan()).isEqualTo(PlanId.FREE);
+    }
+
+    /** 구독과 관리자 권한이 함께 있으면 구독이 이유다 — 결제 문의에 답할 때 "왜 Plus인가"가 구독이어야 맞다. */
+    @Test
+    void preferTheSubscriptionAsTheReasonWhenBothExist() {
+        bought(Transactions.monthly(USER, "t-1", BOUGHT), Entitlement.PLUS);
+        grants.save(new EntitlementGrant(
+                UUID.randomUUID(),
+                USER,
+                Entitlement.PLUS,
+                BOUGHT,
+                BOUGHT.plus(Duration.ofDays(90)),
+                "보상",
+                UUID.randomUUID(),
+                null));
+
+        assertThat(planAt(BOUGHT.plus(Duration.ofDays(1)), RefundPolicy.REVOKE_IMMEDIATELY)
+                        .source())
+                .isEqualTo(PlanSource.SUBSCRIPTION);
     }
 }

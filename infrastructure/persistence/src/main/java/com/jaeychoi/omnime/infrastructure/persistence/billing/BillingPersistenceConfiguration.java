@@ -4,6 +4,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.jaeychoi.omnime.domain.billing.grant.EntitlementGrantRepository;
 import com.jaeychoi.omnime.domain.billing.notification.StoreNotificationLog;
 import com.jaeychoi.omnime.domain.billing.notification.SubscriptionStateRepository;
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRepository;
@@ -25,5 +26,10 @@ class BillingPersistenceConfiguration {
     @Bean
     StoreNotificationLog storeNotificationLog(JdbcTemplate jdbc) {
         return new JdbcStoreNotificationLog(jdbc);
+    }
+
+    @Bean
+    EntitlementGrantRepository entitlementGrantRepository(JdbcTemplate jdbc) {
+        return new JdbcEntitlementGrantRepository(jdbc);
     }
 }

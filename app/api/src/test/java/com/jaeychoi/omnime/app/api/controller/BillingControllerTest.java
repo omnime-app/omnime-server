@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.billing.PlanCatalog;
 import com.jaeychoi.omnime.domain.billing.PlanId;
 import com.jaeychoi.omnime.domain.billing.PlanLimits;
 import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
+import com.jaeychoi.omnime.domain.billing.grant.InMemoryEntitlementGrants;
 import com.jaeychoi.omnime.domain.billing.notification.HandleStoreNotification;
 import com.jaeychoi.omnime.domain.billing.notification.InMemoryStoreNotificationLog;
 import com.jaeychoi.omnime.domain.billing.notification.InMemorySubscriptionStates;
@@ -54,6 +55,7 @@ class BillingControllerTest {
                     PlanId.PLUS, new PlanLimits(300, 3, 20, 180, 5000, true))),
             purchases,
             subscriptions,
+            new InMemoryEntitlementGrants(),
             RefundPolicy.KEEP_UNTIL_PERIOD_ENDS,
             clock);
 

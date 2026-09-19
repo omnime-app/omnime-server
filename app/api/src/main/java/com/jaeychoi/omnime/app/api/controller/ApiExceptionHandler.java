@@ -26,6 +26,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.jaeychoi.omnime.app.api.config.UnknownInputSourceKeyException;
 import com.jaeychoi.omnime.domain.admin.AdminAccessDeniedException;
 import com.jaeychoi.omnime.domain.admin.InvalidAdminCredentialsException;
+import com.jaeychoi.omnime.domain.admin.billing.AdminEntitlementGrantNotFoundException;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserNotFoundException;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryNotFoundException;
 import com.jaeychoi.omnime.domain.admin.inquiry.InquiryAlreadyAnsweredException;
@@ -36,6 +37,7 @@ import com.jaeychoi.omnime.domain.admin.notice.NoticeEditIsEmptyException;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetSizeLimitExceededException;
 import com.jaeychoi.omnime.domain.asset.UnsupportedAssetMimeTypeException;
+import com.jaeychoi.omnime.domain.billing.grant.InvalidEntitlementGrantException;
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRejectedException;
 import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
 import com.jaeychoi.omnime.domain.category.CategoryNameAlreadyExistsException;
@@ -295,6 +297,18 @@ public class ApiExceptionHandler {
                 ? HttpStatus.CONFLICT
                 : HttpStatus.UNPROCESSABLE_ENTITY;
         return respond(status, e, e.getMessage(), request, e.reason().name());
+    }
+
+    /** 관리자가 줄 수 없는 권한(끝나는 때·이유·종류가 맞지 않음). 값을 고치면 통과한다. */
+    @ExceptionHandler(InvalidEntitlementGrantException.class)
+    ResponseEntity<ErrorResponse> handleInvalidEntitlementGrant(
+            InvalidEntitlementGrantException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    @ExceptionHandler(AdminEntitlementGrantNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleEntitlementGrantNotFound(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
     @ExceptionHandler(UserNotFoundException.class)
