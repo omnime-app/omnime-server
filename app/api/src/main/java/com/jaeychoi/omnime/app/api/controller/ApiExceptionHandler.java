@@ -78,6 +78,9 @@ import com.jaeychoi.omnime.domain.schedule.exception.InvalidTimezoneException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeException;
+import com.jaeychoi.omnime.domain.theme.manage.ColorThemeAlreadyExistsException;
+import com.jaeychoi.omnime.domain.theme.manage.ColorThemeNotFoundException;
+import com.jaeychoi.omnime.domain.theme.manage.UnreadableColorThemeException;
 import com.jaeychoi.omnime.domain.user.account.InvalidNicknameException;
 import com.jaeychoi.omnime.domain.user.account.NicknameAlreadyTakenException;
 import com.jaeychoi.omnime.domain.user.account.UserNotFoundException;
@@ -245,6 +248,24 @@ public class ApiExceptionHandler {
     }
 
     /** 그런 공지가 없다. 사용자용 조회와 달리 예약된 것도 찾으므로, 여기서 없다면 정말로 없는 것이다. */
+    @ExceptionHandler(ColorThemeNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleColorThemeNotFound(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /** 이름은 한 번 내보내면 바꾸지 않는 것이라, 이미 있는 이름으로 만들려는 것은 지금 상태와 부딪힌 것이다. */
+    @ExceptionHandler(ColorThemeAlreadyExistsException.class)
+    ResponseEntity<ErrorResponse> handleColorThemeAlreadyExists(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, request);
+    }
+
+    /** 글자가 바탕 위에서 읽히지 않는 테마. 모자란 곳이 message에 있다 — 색을 고치면 통과한다. */
+    @ExceptionHandler(UnreadableColorThemeException.class)
+    ResponseEntity<ErrorResponse> handleUnreadableColorTheme(
+            UnreadableColorThemeException e, HttpServletRequest request) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "UNREADABLE_THEME");
+    }
+
     @ExceptionHandler(AdminNoticeNotFoundException.class)
     ResponseEntity<ErrorResponse> handleAdminNoticeNotFound(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
