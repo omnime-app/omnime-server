@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,7 +41,16 @@ class ConnectCalendarAccountTest {
         }
 
         @Override
-        public List<RemoteEvent> events(String providerKey, CalendarCredentials credentials, String calendarUrl) {
+        public List<RemoteEventVersion> versions(
+                String providerKey, CalendarCredentials credentials, String calendarUrl) {
+            return calendarUrl.equals("/calendar/personal/")
+                    ? List.of(new RemoteEventVersion("/p/1.ics", "e1"), new RemoteEventVersion("/p/2.ics", "e2"))
+                    : List.of();
+        }
+
+        @Override
+        public List<RemoteEvent> events(
+                String providerKey, CalendarCredentials credentials, String calendarUrl, Collection<String> ids) {
             return List.of();
         }
     };
@@ -73,6 +83,9 @@ class ConnectCalendarAccountTest {
         assertThat(account.calendarName()).isEqualTo("네이버 예약");
         assertThat(account.username()).isEqualTo("omnime_user");
         assertThat(account.lastSyncedAt()).isEqualTo(NOW);
+        assertThat(account.otherCalendarEventCount())
+                .as("가져오지 않는 캘린더의 일정은 수만 센다")
+                .isEqualTo(2);
     }
 
     @Test

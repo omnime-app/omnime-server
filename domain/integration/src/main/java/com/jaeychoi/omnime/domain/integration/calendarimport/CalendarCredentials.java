@@ -10,8 +10,9 @@ package com.jaeychoi.omnime.domain.integration.calendarimport;
 public record CalendarCredentials(String username, String password) {
 
     /**
-     * 비밀번호의 공백은 전부 뺀다. 발급 화면이 네 글자씩 띄워 보여 주는 경우가 있어 그대로 옮겨 적은
-     * 값이 틀린 비밀번호가 된다. 비밀번호 자체에는 공백이 들어가지 않는다.
+     * 비밀번호의 공백은 전부 뺀다. 발급된 값을 복사해 붙일 때 앞뒤나 사이에 공백이 섞이는 일이 흔하고,
+     * 애플리케이션 비밀번호에는 공백이 들어가지 않는다. 대소문자는 여기서 바꾸지 않는다 — 제공자마다 규칙이
+     * 달라 어댑터가 정한다.
      */
     public CalendarCredentials {
         username = username == null ? "" : username.strip();

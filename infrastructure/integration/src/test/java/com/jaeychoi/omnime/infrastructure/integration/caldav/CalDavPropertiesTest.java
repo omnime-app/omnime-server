@@ -20,7 +20,8 @@ class CalDavPropertiesTest {
     void keepsTheUnderscoreInABracketedProviderKey() {
         Binder binder = new Binder(new MapConfigurationPropertySource(Map.of(
                 "integration.caldav.providers[naver_calendar].base-url", "https://caldav.calendar.naver.com/",
-                "integration.caldav.providers[naver_calendar].default-timezone", "Asia/Seoul")));
+                "integration.caldav.providers[naver_calendar].default-timezone", "Asia/Seoul",
+                "integration.caldav.providers[naver_calendar].uppercase-password", "true")));
 
         CalDavProperties properties =
                 binder.bind("integration.caldav", CalDavProperties.class).get();

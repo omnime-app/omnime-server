@@ -2,11 +2,13 @@ package com.jaeychoi.omnime.infrastructure.integration.caldav;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withUnauthorizedRequest;
 
 import java.net.URI;
@@ -28,6 +30,7 @@ import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarImportNotSu
 import com.jaeychoi.omnime.domain.integration.calendarimport.ExternalCalendarUnavailableException;
 import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteCalendar;
 import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteEvent;
+import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteEventVersion;
 
 /**
  * CalDAV 탐색과 이벤트 조회의 계약. 어느 주소에 무슨 메서드를 보내는지, 응답에서 무엇을 읽는지, 어떤
@@ -37,17 +40,18 @@ import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteEvent;
 class CalDavExternalCalendarReaderTest {
 
     private static final String BASE = "https://caldav.example.test/";
-    private static final CalendarCredentials CREDENTIALS = new CalendarCredentials("omnime_user", "app-password");
-    /** {@code omnime_user:app-password}의 Base64. */
-    private static final String BASIC = "Basic b21uaW1lX3VzZXI6YXBwLXBhc3N3b3Jk";
+    private static final CalendarCredentials CREDENTIALS = new CalendarCredentials("omnime_user", "APPPW0RD1234");
+    /** {@code omnime_user:APPPW0RD1234}의 Base64. */
+    private static final String BASIC =
+            "Basic %s".formatted(java.util.Base64.getEncoder().encodeToString("omnime_user:APPPW0RD1234".getBytes()));
 
     private final RestClient.Builder builder = RestClient.builder();
     private final MockRestServiceServer server =
             MockRestServiceServer.bindTo(builder).build();
     private final CalDavExternalCalendarReader reader = new CalDavExternalCalendarReader(
             builder.build(),
-            new CalDavProperties(
-                    Map.of("naver_calendar", new CalDavProperties.Server(URI.create(BASE), ZoneId.of("Asia/Seoul")))));
+            new CalDavProperties(Map.of(
+                    "naver_calendar", new CalDavProperties.Server(URI.create(BASE), ZoneId.of("Asia/Seoul"), true))));
 
     @Test
     void discoversCalendarsThroughPrincipalAndHome() {
@@ -97,18 +101,46 @@ class CalDavExternalCalendarReaderTest {
                         new RemoteCalendar("/calendars/omnime_user/booking/", "네이버 예약"));
     }
 
+    /**
+     * 네이버가 실제로 이렇게 답한다: calendar-query에 calendar-data를 청해도 etag만 온다(2026-09-19, 60건 전부).
+     * 목록은 주소와 etag로만 쓴다.
+     */
     @Test
-    void readsEveryEventWithItsEtag() {
+    void listsAddressesAndEtagsWithoutBodies() {
         expect(
                 "REPORT",
-                BASE + "calendars/omnime_user/booking/",
+                BASE + "cal/booking/",
                 "1",
                 multistatus(
                         """
-                <d:response><d:href>/calendars/omnime_user/booking/1.ics</d:href>
-                  <d:propstat><d:prop>
-                    <d:getetag>"etag-1"</d:getetag>
-                    <c:calendar-data>BEGIN:VCALENDAR
+                <d:response><d:href>/cal/booking/</d:href><d:propstat><d:prop>
+                  <d:getetag>"collection"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+                <d:response><d:href>/cal/booking/1.ics</d:href><d:propstat><d:prop>
+                  <d:getetag>"e1"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+                <d:response><d:href>/cal/booking/2.ics</d:href><d:propstat><d:prop>
+                  <d:getetag>"e2"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+                """));
+
+        List<RemoteEventVersion> versions = reader.versions("naver_calendar", CREDENTIALS, "/cal/booking/");
+
+        server.verify();
+        assertThat(versions)
+                .containsExactly(
+                        new RemoteEventVersion("/cal/booking/1.ics", "\"e1\""),
+                        new RemoteEventVersion("/cal/booking/2.ics", "\"e2\""));
+    }
+
+    @Test
+    void fetchesBodiesWithMultigetAndFallsBackToGetForWhatItLeftOut() {
+        expect(
+                "REPORT",
+                BASE + "cal/booking/",
+                "1",
+                multistatus(
+                        """
+                <d:response><d:href>/cal/booking/1.ics</d:href><d:propstat><d:prop>
+                  <d:getetag>"e1"</d:getetag>
+                  <c:calendar-data>BEGIN:VCALENDAR
                 BEGIN:VEVENT
                 UID:booking-1
                 SUMMARY:OO헤어
@@ -116,18 +148,54 @@ class CalDavExternalCalendarReaderTest {
                 DTEND;TZID=Asia/Seoul:20260927T150000
                 END:VEVENT
                 END:VCALENDAR</c:calendar-data>
-                  </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
-                </d:response>
+                </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+                <d:response><d:href>/cal/booking/2.ics</d:href><d:propstat><d:prop>
+                  <d:getetag>"e2"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
                 """));
+        server.expect(requestTo(BASE + "cal/booking/2.ics"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", BASIC))
+                .andRespond(withSuccess(ics("XX치과"), MediaType.valueOf("text/calendar"))
+                        .header("ETag", "\"e2\""));
 
-        List<RemoteEvent> events = reader.events("naver_calendar", CREDENTIALS, "/calendars/omnime_user/booking/");
+        List<RemoteEvent> events = reader.events(
+                "naver_calendar", CREDENTIALS, "/cal/booking/", List.of("/cal/booking/1.ics", "/cal/booking/2.ics"));
 
         server.verify();
+        assertThat(events)
+                .extracting(RemoteEvent::id, RemoteEvent::version, RemoteEvent::title)
+                .containsExactly(
+                        tuple("/cal/booking/1.ics", "\"e1\"", "OO헤어"), tuple("/cal/booking/2.ics", "\"e2\"", "XX치과"));
+        assertThat(events.getFirst().startAt()).isEqualTo(OffsetDateTime.parse("2026-09-27T14:00:00+09:00"));
+    }
+
+    @Test
+    void aServerWithoutMultigetIsReadOneByOneAndVanishedOnesAreSkipped() {
+        server.expect(requestTo(BASE + "cal/booking/")).andRespond(withStatus(HttpStatus.NOT_IMPLEMENTED));
+        server.expect(requestTo(BASE + "cal/booking/1.ics"))
+                .andRespond(withSuccess(ics("OO헤어"), MediaType.valueOf("text/calendar")));
+        server.expect(requestTo(BASE + "cal/booking/2.ics")).andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        List<RemoteEvent> events = reader.events(
+                "naver_calendar", CREDENTIALS, "/cal/booking/", List.of("/cal/booking/1.ics", "/cal/booking/2.ics"));
+
         assertThat(events).singleElement().satisfies(event -> {
-            assertThat(event.uid()).isEqualTo("booking-1");
-            assertThat(event.version()).isEqualTo("\"etag-1\"");
-            assertThat(event.startAt()).isEqualTo(OffsetDateTime.parse("2026-09-27T14:00:00+09:00"));
+            assertThat(event.title()).isEqualTo("OO헤어");
+            assertThat(event.version()).as("etag가 없으면 본문 해시").startsWith("sha256:");
         });
+    }
+
+    @Test
+    void sendsTheApplicationPasswordInUpperCase() {
+        server.expect(requestTo(BASE + "c/"))
+                .andExpect(header("Authorization", BASIC))
+                .andRespond(withStatus(HttpStatus.MULTI_STATUS)
+                        .contentType(MediaType.APPLICATION_XML)
+                        .body(multistatus("")));
+
+        reader.versions("naver_calendar", new CalendarCredentials("omnime_user", "apppw0rd1234"), "/c/");
+
+        server.verify();
     }
 
     @Test
@@ -142,7 +210,7 @@ class CalDavExternalCalendarReaderTest {
     void serverErrorsAndRedirectsAreTemporaryNotRejections() {
         server.expect(requestTo(BASE + "c/")).andRespond(withServerError());
 
-        assertThatThrownBy(() -> reader.events("naver_calendar", CREDENTIALS, "/c/"))
+        assertThatThrownBy(() -> reader.versions("naver_calendar", CREDENTIALS, "/c/"))
                 .isInstanceOf(ExternalCalendarUnavailableException.class);
     }
 
@@ -153,7 +221,7 @@ class CalDavExternalCalendarReaderTest {
                         .contentType(MediaType.TEXT_HTML)
                         .body("<html>"));
 
-        assertThatThrownBy(() -> reader.events("naver_calendar", CREDENTIALS, "/c/"))
+        assertThatThrownBy(() -> reader.versions("naver_calendar", CREDENTIALS, "/c/"))
                 .isInstanceOf(ExternalCalendarUnavailableException.class);
     }
 
@@ -170,7 +238,7 @@ class CalDavExternalCalendarReaderTest {
                                 <d:multistatus xmlns:d="DAV:"><d:response><d:href>&x;</d:href></d:response></d:multistatus>
                                 """));
 
-        assertThatThrownBy(() -> reader.events("naver_calendar", CREDENTIALS, "/c/"))
+        assertThatThrownBy(() -> reader.versions("naver_calendar", CREDENTIALS, "/c/"))
                 .isInstanceOf(ExternalCalendarUnavailableException.class);
     }
 
@@ -188,6 +256,20 @@ class CalDavExternalCalendarReaderTest {
                 .andRespond(withStatus(HttpStatus.MULTI_STATUS)
                         .contentType(MediaType.APPLICATION_XML)
                         .body(body));
+    }
+
+    private static String ics(String title) {
+        return """
+                BEGIN:VCALENDAR
+                BEGIN:VEVENT
+                UID:x
+                SUMMARY:%s
+                DTSTART;TZID=Asia/Seoul:20260927T140000
+                DTEND;TZID=Asia/Seoul:20260927T150000
+                END:VEVENT
+                END:VCALENDAR
+                """
+                .formatted(title);
     }
 
     private static String multistatus(String responses) {

@@ -44,6 +44,7 @@ import com.jaeychoi.omnime.domain.integration.calendarimport.ImportOrigin;
 import com.jaeychoi.omnime.domain.integration.calendarimport.ImportedEventWriter;
 import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteCalendar;
 import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteEvent;
+import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteEventVersion;
 import com.jaeychoi.omnime.domain.integration.calendarimport.SyncCalendarAccount;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
@@ -79,7 +80,14 @@ class CalendarImportControllerTest {
         }
 
         @Override
-        public List<RemoteEvent> events(String providerKey, CalendarCredentials credentials, String calendarUrl) {
+        public List<RemoteEventVersion> versions(
+                String providerKey, CalendarCredentials credentials, String calendarUrl) {
+            return List.of();
+        }
+
+        @Override
+        public List<RemoteEvent> events(
+                String providerKey, CalendarCredentials credentials, String calendarUrl, Collection<String> ids) {
             return List.of();
         }
     };

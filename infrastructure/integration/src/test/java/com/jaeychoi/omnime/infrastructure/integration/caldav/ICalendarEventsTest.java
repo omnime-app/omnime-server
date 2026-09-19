@@ -31,7 +31,7 @@ class ICalendarEventsTest {
                 """);
 
         assertThat(events).singleElement().satisfies(event -> {
-            assertThat(event.uid()).isEqualTo("booking-1@naver");
+            assertThat(event.id()).isEqualTo("/calendar/booking/1.ics");
             assertThat(event.version()).isEqualTo("\"etag-1\"");
             assertThat(event.title()).isEqualTo("OO헤어 강남점");
             assertThat(event.location()).isEqualTo("서울 강남구 테헤란로 1, 2층");
@@ -134,14 +134,13 @@ class ICalendarEventsTest {
                 """);
 
         assertThat(events).singleElement().satisfies(event -> {
-            assertThat(event.uid()).isEqualTo("a");
             assertThat(event.timezone()).isEqualTo("Asia/Seoul");
             assertThat(event.startAt()).isEqualTo(OffsetDateTime.parse("2026-09-27T14:00:00+09:00"));
         });
     }
 
     @Test
-    void usesTheResourceAddressWhenUidIsMissing() {
+    void theResourceAddressIsTheIdEvenWithoutAUid() {
         List<RemoteEvent> events = parse(
                 """
                 BEGIN:VEVENT
@@ -150,10 +149,31 @@ class ICalendarEventsTest {
                 END:VEVENT
                 """);
 
-        assertThat(events.getFirst().uid()).isEqualTo("/calendar/booking/1.ics");
+        assertThat(events.getFirst().id()).isEqualTo("/calendar/booking/1.ics");
     }
 
+    @Test
+    void anUnreadableFirstEventFallsThroughToTheNextOne() {
+        List<RemoteEvent> events = parse(
+                """
+                BEGIN:VEVENT
+                UID:b
+                SUMMARY:깨진 날짜
+                DTSTART:2026-09-27
+                END:VEVENT
+                BEGIN:VEVENT
+                UID:c
+                SUMMARY:읽히는 것
+                DTSTART;TZID=Asia/Seoul:20260927T140000
+                END:VEVENT
+                """);
+
+        assertThat(events).singleElement().extracting(RemoteEvent::title).isEqualTo("읽히는 것");
+    }
+
+    /** 리소스 하나의 대표 이벤트만 나온다. 목록 모양을 유지해 시험이 "하나"와 "없음"을 같은 식으로 본다. */
     private static List<RemoteEvent> parse(String ics) {
-        return ICalendarEvents.parse(ics, "\"etag-1\"", "/calendar/booking/1.ics", SEOUL);
+        return ICalendarEvents.parse(ics, "/calendar/booking/1.ics", "\"etag-1\"", SEOUL).stream()
+                .toList();
     }
 }
