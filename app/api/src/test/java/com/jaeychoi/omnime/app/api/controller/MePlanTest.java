@@ -1,0 +1,53 @@
+package com.jaeychoi.omnime.app.api.controller;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import com.jaeychoi.omnime.domain.billing.PlanCatalog;
+import com.jaeychoi.omnime.domain.billing.PlanId;
+import com.jaeychoi.omnime.domain.billing.PlanLimits;
+import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
+
+/**
+ * 요금제 응답의 모양. 앱이 음성 한 번의 길이와 광고 표시를 이 본문에서 읽으므로 필드 이름이 계약이다.
+ */
+class MePlanTest {
+
+    private static final UUID USER_ID = UUID.randomUUID();
+
+    private final PlanCatalog catalog = new PlanCatalog(Map.of(
+            PlanId.FREE, new PlanLimits(30, 1, 3, 30, 1000, false),
+            PlanId.PLUS, new PlanLimits(300, 3, 20, 180, 5000, true)));
+
+    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(
+                    // 요금제만 부른다. 프로필·사용량은 이 계약과 관계가 없다.
+                    new MeController(null, null, null, null, null, null, new ResolveUserPlan(catalog)))
+            .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, Instant.parse("2026-09-19T00:00:00Z")))
+            .setControllerAdvice(new ApiExceptionHandler())
+            .build();
+
+    @Test
+    void anyoneWithoutAPurchaseIsOnTheFreePlanAndCannotBuyYet() throws Exception {
+        mockMvc.perform(get("/v1/me/plan"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.plan").value("free"))
+                .andExpect(jsonPath("$.source").value("DEFAULT"))
+                .andExpect(jsonPath("$.expiresAt").doesNotExist())
+                .andExpect(jsonPath("$.adFree").value(false))
+                .andExpect(jsonPath("$.purchasable").value(false))
+                .andExpect(jsonPath("$.limits.monthlyInterpretations").value(30))
+                .andExpect(jsonPath("$.limits.maxIntegrations").value(1))
+                .andExpect(jsonPath("$.limits.maxRoomsPerIntegration").value(3))
+                .andExpect(jsonPath("$.limits.voiceSeconds").value(30))
+                .andExpect(jsonPath("$.limits.voiceCharacters").value(1000));
+    }
+}

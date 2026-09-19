@@ -8,6 +8,7 @@ import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 import com.jaeychoi.omnime.support.common.QuotaPeriod;
 import com.jaeychoi.omnime.support.common.QuotaPeriods;
+import com.jaeychoi.omnime.support.common.UserLimit;
 
 import lombok.RequiredArgsConstructor;
 
@@ -40,7 +41,13 @@ public class InterpretationQuota {
      */
     private final QuotaPeriods periods;
 
-    private final int monthlyLimit;
+    /** 한 구간에 일으킬 수 있는 해석 수. <b>요금제마다 다르다</b> — 무료와 구독자가 다른 값을 본다. */
+    private final UserLimit monthlyLimit;
+
+    /** 모두에게 같은 상한. 요금제를 모르는 자리(테스트)에서 쓴다. */
+    public InterpretationQuota(InterpretationJobRepository jobs, QuotaPeriods periods, int monthlyLimit) {
+        this(jobs, periods, UserLimit.fixed(monthlyLimit));
+    }
 
     /**
      * 남았는지만 본다. <b>이것으로 막지 않는다</b> — 세고 나서 저장하기까지 다른 요청이 끼어들 수
@@ -63,7 +70,7 @@ public class InterpretationQuota {
     }
 
     public boolean hasRemaining(UUID userId) {
-        return used(userId) < monthlyLimit;
+        return used(userId) < monthlyLimit.of(userId);
     }
 
     /**
@@ -86,7 +93,7 @@ public class InterpretationQuota {
      */
     public Optional<InterpretationJob> saveIfRemaining(UUID userId, InterpretationJob job) {
         QuotaPeriod period = periods.of(userId);
-        return jobs.saveIfWithinQuota(job, monthlyLimit, period.startsAt(), period.resetsAt());
+        return jobs.saveIfWithinQuota(job, monthlyLimit.of(userId), period.startsAt(), period.resetsAt());
     }
 
     /** 다 썼다고 알리는 예외. 402의 문장을 만드는 곳이 하나여야 화면마다 다른 말을 하지 않는다. */
@@ -114,8 +121,8 @@ public class InterpretationQuota {
         return jobs.countChargedWithin(userId, period.startsAt(), period.resetsAt());
     }
 
-    public int limit() {
-        return monthlyLimit;
+    public int limit(UUID userId) {
+        return monthlyLimit.of(userId);
     }
 
     /**

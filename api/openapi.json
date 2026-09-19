@@ -3083,6 +3083,26 @@
         "tags" : [ "NotificationSettings" ]
       }
     },
+    "/v1/me/plan" : {
+      "get" : {
+        "description" : "지금 요금제(free/plus)와 그 상한, 광고를 보일지, 지금 파는 상품이 있는지(purchasable)를 준다. 음성 한 번의 길이·글자 수는 앱이 막는 상한이라 앱이 이 값을 읽어 쓴다. source는 이 요금제인 이유(DEFAULT/SUBSCRIPTION/GRANT), expiresAt은 무료면 없다.",
+        "operationId" : "plan",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlanResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "내 요금제",
+        "tags" : [ "Me" ]
+      }
+    },
     "/v1/me/usage" : {
       "get" : {
         "description" : "이번 달 AI 일정 변환 사용량과 지금 붙어 있는 연동 수를 함께 준다. 해석 상한은 달마다 초기화되므로 초기화 시각을 함께 주고, 연동 상한은 지금 이 순간의 상태라 초기화가 없다. integrationRooms.limit은 연동 하나가 고를 수 있는 대화방 수다. 연동마다 따로 세므로 used가 없다.",
@@ -5557,6 +5577,55 @@
           "totalElements" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "PlanLimitsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "maxIntegrations" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxRoomsPerIntegration" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "monthlyInterpretations" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "voiceCharacters" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "voiceSeconds" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "PlanResponse" : {
+        "type" : "object",
+        "properties" : {
+          "adFree" : {
+            "type" : "boolean"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "limits" : {
+            "$ref" : "#/components/schemas/PlanLimitsResponse"
+          },
+          "plan" : {
+            "type" : "string"
+          },
+          "purchasable" : {
+            "type" : "boolean"
+          },
+          "source" : {
+            "type" : "string"
           }
         }
       },

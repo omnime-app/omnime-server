@@ -38,7 +38,8 @@ class MeUsageTest {
                             userId -> new QuotaPeriod(Instant.parse("2026-09-01T00:00:00Z"), RESETS_AT),
                             30),
                     new IntegrationQuota(new IntegrationFixture.InMemoryConnections(), 1),
-                    new IntegrationRoomQuota(3)))
+                    new IntegrationRoomQuota(3),
+                    null))
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();

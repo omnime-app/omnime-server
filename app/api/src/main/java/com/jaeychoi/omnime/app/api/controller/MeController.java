@@ -18,6 +18,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.MeApiSpec;
+import com.jaeychoi.omnime.domain.billing.PlanLimits;
+import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
+import com.jaeychoi.omnime.domain.billing.UserPlan;
 import com.jaeychoi.omnime.domain.integration.authorization.IntegrationQuota;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
@@ -40,6 +43,7 @@ public class MeController implements MeApiSpec {
     private final InterpretationQuota interpretationQuota;
     private final IntegrationQuota integrationQuota;
     private final IntegrationRoomQuota integrationRoomQuota;
+    private final ResolveUserPlan resolveUserPlan;
 
     @Override
     @GetMapping
@@ -67,10 +71,26 @@ public class MeController implements MeApiSpec {
         return new UsageResponse(
                 new MonthlyInterpretationUsage(
                         interpretationQuota.used(userId),
-                        interpretationQuota.limit(),
+                        interpretationQuota.limit(userId),
                         interpretationQuota.resetsAt(userId)),
-                new IntegrationUsage(integrationQuota.used(userId), integrationQuota.limit()),
-                new IntegrationRoomUsage(integrationRoomQuota.limit()));
+                new IntegrationUsage(integrationQuota.used(userId), integrationQuota.limit(userId)),
+                new IntegrationRoomUsage(integrationRoomQuota.limit(userId)));
+    }
+
+    /**
+     * 내 요금제와 그 상한. <b>앱이 막는 상한</b>(음성 한 번의 길이)과 광고를 보일지를 여기서 읽는다 —
+     * 요금제를 바꿀 때 앱을 새로 내지 않아도 따라오게 하려는 것이다.
+     *
+     * <p>사용량({@link #usage})과 나눈 이유는 바뀌는 빈도가 달라서다. 사용량은 해석할 때마다 바뀌고,
+     * 요금제는 사거나 끝날 때만 바뀐다.
+     *
+     * <p>{@code purchasable}은 지금 팔고 있는 상품이 있는지다. 앱은 이것이 거짓이면 결제 화면을 그리지
+     * 않는다 — 아직 파는 것이 없다.
+     */
+    @Override
+    @GetMapping("/plan")
+    public PlanResponse plan(@AuthenticationPrincipal Jwt accessToken) {
+        return PlanResponse.from(resolveUserPlan.of(AuthenticatedUserId.of(accessToken)), false);
     }
 
     @Override
@@ -91,6 +111,48 @@ public class MeController implements MeApiSpec {
             MonthlyInterpretationUsage monthlyInterpretations,
             IntegrationUsage integrations,
             IntegrationRoomUsage integrationRooms) {}
+
+    /**
+     * @param plan {@code free} 또는 {@code plus}
+     * @param source {@code DEFAULT}(아무것도 사지 않음), {@code SUBSCRIPTION}, {@code GRANT}(관리자가 줌)
+     * @param expiresAt 이 요금제가 끝나는 시각. 무료면 없다
+     */
+    public record PlanResponse(
+            String plan,
+            String source,
+            Instant expiresAt,
+            boolean adFree,
+            boolean purchasable,
+            PlanLimitsResponse limits) {
+
+        static PlanResponse from(UserPlan plan, boolean purchasable) {
+            return new PlanResponse(
+                    plan.plan().key(),
+                    plan.source().name(),
+                    plan.expiresAt(),
+                    plan.adFree(),
+                    purchasable,
+                    PlanLimitsResponse.from(plan.limits()));
+        }
+    }
+
+    /** 음성 두 값은 앱이 막는다. 녹음은 서버로 오지 않는다. */
+    public record PlanLimitsResponse(
+            int monthlyInterpretations,
+            int maxIntegrations,
+            int maxRoomsPerIntegration,
+            int voiceSeconds,
+            int voiceCharacters) {
+
+        static PlanLimitsResponse from(PlanLimits limits) {
+            return new PlanLimitsResponse(
+                    limits.monthlyInterpretations(),
+                    limits.maxIntegrations(),
+                    limits.maxRoomsPerIntegration(),
+                    limits.voiceSeconds(),
+                    limits.voiceCharacters());
+        }
+    }
 
     /** 달마다 스스로 풀리는 상한. {@code resetsAt}이 있는 이유가 그것이다. */
     public record MonthlyInterpretationUsage(long used, int limit, Instant resetsAt) {}
