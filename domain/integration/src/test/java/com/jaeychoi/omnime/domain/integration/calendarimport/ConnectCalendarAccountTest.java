@@ -73,7 +73,7 @@ class ConnectCalendarAccountTest {
 
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final SyncCalendarAccount sync = new SyncCalendarAccount(
-            accounts, links, reader, writer, Duration.ofMinutes(5), Duration.ofMinutes(1), clock);
+            accounts, links, reader, writer, Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofDays(30), clock);
     private final ConnectCalendarAccount connect = new ConnectCalendarAccount(
             providers, accounts, reader, sync, List.of(new CalendarImportSource(NAVER, List.of("예약"))), clock);
 

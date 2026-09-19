@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.integration.calendarimport;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -33,6 +34,16 @@ public interface CalendarAccountRepository {
     void release(UUID id);
 
     CalendarAccount save(CalendarAccount account);
+
+    /**
+     * 가져오지 않기로 한 이벤트의 주소와 그때 본 버전. 가져오기 기간보다 오래된 예약과 취소 표시만 남은
+     * 예약이 여기 있다. 기억하지 않으면 동기화마다 그것들을 처음 보는 이벤트로 알고 본문을 다시 받는다 —
+     * 몇 년 치 예약이 있는 계정이면 30분마다 수십 건이다. 버전이 바뀌면(날짜를 옮기는 등) 다시 본다.
+     */
+    Map<String, String> findSkippedEvents(UUID accountId);
+
+    /** 건너뛴 이벤트 목록을 통째로 갈아 끼운다. 원본에서 사라진 것은 여기서도 빠진다. */
+    void replaceSkippedEvents(UUID accountId, Map<String, String> skipped);
 
     /**
      * 맞춘 시각만 적고 상태를 {@code CONNECTED}로 둔다. 계정 전체를 저장하지 않는 이유는 동기화 도중

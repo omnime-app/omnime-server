@@ -61,6 +61,27 @@ interface CalendarImportAccountJpaRepository extends JpaRepository<CalendarImpor
             nativeQuery = true)
     int markNeedsReconnect(@Param("id") UUID id);
 
+    @Query(
+            value =
+                    "SELECT external_event_id, remote_version FROM calendar_import_skipped_events WHERE account_id = :id",
+            nativeQuery = true)
+    List<Object[]> findSkippedEvents(@Param("id") UUID accountId);
+
+    @Modifying
+    @Query(value = "DELETE FROM calendar_import_skipped_events WHERE account_id = :id", nativeQuery = true)
+    int deleteSkippedEvents(@Param("id") UUID accountId);
+
+    @Modifying
+    @Query(
+            value =
+                    """
+                    INSERT INTO calendar_import_skipped_events (account_id, external_event_id, remote_version)
+                    VALUES (:id, :eventId, :version)
+                    """,
+            nativeQuery = true)
+    int insertSkippedEvent(
+            @Param("id") UUID accountId, @Param("eventId") String eventId, @Param("version") String version);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from CalendarImportAccountEntity account where account.id = :id")
     int deleteRow(@Param("id") UUID id);

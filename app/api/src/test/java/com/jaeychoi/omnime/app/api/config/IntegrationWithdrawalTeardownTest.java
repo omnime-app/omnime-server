@@ -119,6 +119,14 @@ class IntegrationWithdrawalTeardownTest {
             }
 
             @Override
+            public Map<String, String> findSkippedEvents(UUID accountId) {
+                return Map.of();
+            }
+
+            @Override
+            public void replaceSkippedEvents(UUID accountId, Map<String, String> skipped) {}
+
+            @Override
             public void deleteById(UUID id) {}
 
             @Override

@@ -107,7 +107,7 @@ class CalendarImportControllerTest {
 
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final SyncCalendarAccount sync = new SyncCalendarAccount(
-            accounts, links, reader, writer, Duration.ofMinutes(5), Duration.ofMinutes(1), clock);
+            accounts, links, reader, writer, Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofDays(30), clock);
     private final CalendarImportController controller = new CalendarImportController(
             new GetCalendarAccount(accounts),
             new ConnectCalendarAccount(
@@ -206,6 +206,14 @@ class CalendarImportControllerTest {
     private static final class Accounts implements CalendarAccountRepository {
 
         private final Map<UUID, CalendarAccount> stored = new LinkedHashMap<>();
+
+        @Override
+        public Map<String, String> findSkippedEvents(UUID accountId) {
+            return Map.of();
+        }
+
+        @Override
+        public void replaceSkippedEvents(UUID accountId, Map<String, String> skipped) {}
 
         @Override
         public Optional<CalendarAccount> findByUserIdAndProviderKey(UUID userId, String providerKey) {
