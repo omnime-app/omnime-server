@@ -1234,6 +1234,421 @@ wastedRate는 선별을 통과했는데 NO_SCHEDULE로 끝난 비율 — 임계�
 }
 ```
 
+## GET /admin/v1/themes
+테마 전체
+인증: 필요 (Bearer)
+
+내린 것까지 모두 보여 줄 순서대로. 줄마다 글자 대비가 모자란 곳(contrastProblems)을 함께 준다. VIEWER 이상.
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "brightness": "LIGHT | DARK",
+    "colors": {
+      "accent": "...",
+      "accentPressed": "...",
+      "background": "...",
+      "border": "...",
+      "fill": "...",
+      "holiday": "...",
+      "onAccent": "...",
+      "saturday": "...",
+      "surface": "...",
+      "textPrimary": "...",
+      "textSecondary": "...",
+      "textTertiary": "..."
+    },
+    "contrastProblems": [
+      "string"
+    ],
+    "id": "string",
+    "name": "string",
+    "published": "boolean",
+    "sortOrder": "integer(int32)",
+    "tier": "FREE | PLUS"
+  }
+]
+```
+응답 403 (관리자 권한 없음):
+```json
+[
+  {
+    "brightness": "LIGHT | DARK",
+    "colors": {
+      "accent": "...",
+      "accentPressed": "...",
+      "background": "...",
+      "border": "...",
+      "fill": "...",
+      "holiday": "...",
+      "onAccent": "...",
+      "saturday": "...",
+      "surface": "...",
+      "textPrimary": "...",
+      "textSecondary": "...",
+      "textTertiary": "..."
+    },
+    "contrastProblems": [
+      "string"
+    ],
+    "id": "string",
+    "name": "string",
+    "published": "boolean",
+    "sortOrder": "integer(int32)",
+    "tier": "FREE | PLUS"
+  }
+]
+```
+
+## POST /admin/v1/themes
+테마 만들기
+인증: 필요 (Bearer)
+
+OPERATOR 이상. 글자 대비가 모자라면 저장하지 않는다. CREATE_COLOR_THEME이 감사 로그에 남는다.
+
+요청 본문:
+```json
+{
+  "brightness": "LIGHT | DARK",
+  "colors": {
+    "accent": "string",
+    "accentPressed": "string",
+    "background": "string",
+    "border": "string",
+    "fill": "string",
+    "holiday": "string",
+    "onAccent": "string",
+    "saturday": "string",
+    "surface": "string",
+    "textPrimary": "string",
+    "textSecondary": "string",
+    "textTertiary": "string"
+  },
+  "id": "string",
+  "name": "string",
+  "published": "boolean",
+  "sortOrder": "integer(int32)",
+  "tier": "FREE | PLUS"
+}
+```
+
+응답 201 (만듦):
+```json
+{
+  "brightness": "LIGHT | DARK",
+  "colors": {
+    "accent": "string",
+    "accentPressed": "string",
+    "background": "string",
+    "border": "string",
+    "fill": "string",
+    "holiday": "string",
+    "onAccent": "string",
+    "saturday": "string",
+    "surface": "string",
+    "textPrimary": "string",
+    "textSecondary": "string",
+    "textTertiary": "string"
+  },
+  "contrastProblems": [
+    "string"
+  ],
+  "id": "string",
+  "name": "string",
+  "published": "boolean",
+  "sortOrder": "integer(int32)",
+  "tier": "FREE | PLUS"
+}
+```
+응답 400 (형식이 맞지 않음(id·색 #RRGGBB 등)):
+```json
+{
+  "brightness": "LIGHT | DARK",
+  "colors": {
+    "accent": "string",
+    "accentPressed": "string",
+    "background": "string",
+    "border": "string",
+    "fill": "string",
+    "holiday": "string",
+    "onAccent": "string",
+    "saturday": "string",
+    "surface": "string",
+    "textPrimary": "string",
+    "textSecondary": "string",
+    "textTertiary": "string"
+  },
+  "contrastProblems": [
+    "string"
+  ],
+  "id": "string",
+  "name": "string",
+  "published": "boolean",
+  "sortOrder": "integer(int32)",
+  "tier": "FREE | PLUS"
+}
+```
+응답 403 (OPERATOR 미만):
+```json
+{
+  "brightness": "LIGHT | DARK",
+  "colors": {
+    "accent": "string",
+    "accentPressed": "string",
+    "background": "string",
+    "border": "string",
+    "fill": "string",
+    "holiday": "string",
+    "onAccent": "string",
+    "saturday": "string",
+    "surface": "string",
+    "textPrimary": "string",
+    "textSecondary": "string",
+    "textTertiary": "string"
+  },
+  "contrastProblems": [
+    "string"
+  ],
+  "id": "string",
+  "name": "string",
+  "published": "boolean",
+  "sortOrder": "integer(int32)",
+  "tier": "FREE | PLUS"
+}
+```
+응답 409 (같은 id가 이미 있음):
+```json
+{
+  "brightness": "LIGHT | DARK",
+  "colors": {
+    "accent": "string",
+    "accentPressed": "string",
+    "background": "string",
+    "border": "string",
+    "fill": "string",
+    "holiday": "string",
+    "onAccent": "string",
+    "saturday": "string",
+    "surface": "string",
+    "textPrimary": "string",
+    "textSecondary": "string",
+    "textTertiary": "string"
+  },
+  "contrastProblems": [
+    "string"
+  ],
+  "id": "string",
+  "name": "string",
+  "published": "boolean",
+  "sortOrder": "integer(int32)",
+  "tier": "FREE | PLUS"
+}
+```
+응답 422 (글자 대비가 모자람(code UNREADABLE_THEME, message에 모자란 곳)):
+```json
+{
+  "brightness": "LIGHT | DARK",
+  "colors": {
+    "accent": "string",
+    "accentPressed": "string",
+    "background": "string",
+    "border": "string",
+    "fill": "string",
+    "holiday": "string",
+    "onAccent": "string",
+    "saturday": "string",
+    "surface": "string",
+    "textPrimary": "string",
+    "textSecondary": "string",
+    "textTertiary": "string"
+  },
+  "contrastProblems": [
+    "string"
+  ],
+  "id": "string",
+  "name": "string",
+  "published": "boolean",
+  "sortOrder": "integer(int32)",
+  "tier": "FREE | PLUS"
+}
+```
+
+## PUT /admin/v1/themes/{id}
+테마 고치기
+인증: 필요 (Bearer)
+
+id는 바꾸지 않고 나머지를 보낸 값으로 덮는다. 내리려면 published를 끈다(지우기는 없다). OPERATOR 이상. EDIT_COLOR_THEME이 남는다.
+
+파라미터:
+- `id` (path, 필수): string
+
+요청 본문:
+```json
+{
+  "brightness": "LIGHT | DARK",
+  "colors": {
+    "accent": "string",
+    "accentPressed": "string",
+    "background": "string",
+    "border": "string",
+    "fill": "string",
+    "holiday": "string",
+    "onAccent": "string",
+    "saturday": "string",
+    "surface": "string",
+    "textPrimary": "string",
+    "textSecondary": "string",
+    "textTertiary": "string"
+  },
+  "name": "string",
+  "published": "boolean",
+  "sortOrder": "integer(int32)",
+  "tier": "FREE | PLUS"
+}
+```
+
+응답 200 (고침):
+```json
+{
+  "brightness": "LIGHT | DARK",
+  "colors": {
+    "accent": "string",
+    "accentPressed": "string",
+    "background": "string",
+    "border": "string",
+    "fill": "string",
+    "holiday": "string",
+    "onAccent": "string",
+    "saturday": "string",
+    "surface": "string",
+    "textPrimary": "string",
+    "textSecondary": "string",
+    "textTertiary": "string"
+  },
+  "contrastProblems": [
+    "string"
+  ],
+  "id": "string",
+  "name": "string",
+  "published": "boolean",
+  "sortOrder": "integer(int32)",
+  "tier": "FREE | PLUS"
+}
+```
+응답 400 (형식이 맞지 않음):
+```json
+{
+  "brightness": "LIGHT | DARK",
+  "colors": {
+    "accent": "string",
+    "accentPressed": "string",
+    "background": "string",
+    "border": "string",
+    "fill": "string",
+    "holiday": "string",
+    "onAccent": "string",
+    "saturday": "string",
+    "surface": "string",
+    "textPrimary": "string",
+    "textSecondary": "string",
+    "textTertiary": "string"
+  },
+  "contrastProblems": [
+    "string"
+  ],
+  "id": "string",
+  "name": "string",
+  "published": "boolean",
+  "sortOrder": "integer(int32)",
+  "tier": "FREE | PLUS"
+}
+```
+응답 403 (OPERATOR 미만):
+```json
+{
+  "brightness": "LIGHT | DARK",
+  "colors": {
+    "accent": "string",
+    "accentPressed": "string",
+    "background": "string",
+    "border": "string",
+    "fill": "string",
+    "holiday": "string",
+    "onAccent": "string",
+    "saturday": "string",
+    "surface": "string",
+    "textPrimary": "string",
+    "textSecondary": "string",
+    "textTertiary": "string"
+  },
+  "contrastProblems": [
+    "string"
+  ],
+  "id": "string",
+  "name": "string",
+  "published": "boolean",
+  "sortOrder": "integer(int32)",
+  "tier": "FREE | PLUS"
+}
+```
+응답 404 (없는 테마):
+```json
+{
+  "brightness": "LIGHT | DARK",
+  "colors": {
+    "accent": "string",
+    "accentPressed": "string",
+    "background": "string",
+    "border": "string",
+    "fill": "string",
+    "holiday": "string",
+    "onAccent": "string",
+    "saturday": "string",
+    "surface": "string",
+    "textPrimary": "string",
+    "textSecondary": "string",
+    "textTertiary": "string"
+  },
+  "contrastProblems": [
+    "string"
+  ],
+  "id": "string",
+  "name": "string",
+  "published": "boolean",
+  "sortOrder": "integer(int32)",
+  "tier": "FREE | PLUS"
+}
+```
+응답 422 (글자 대비가 모자람(code UNREADABLE_THEME)):
+```json
+{
+  "brightness": "LIGHT | DARK",
+  "colors": {
+    "accent": "string",
+    "accentPressed": "string",
+    "background": "string",
+    "border": "string",
+    "fill": "string",
+    "holiday": "string",
+    "onAccent": "string",
+    "saturday": "string",
+    "surface": "string",
+    "textPrimary": "string",
+    "textSecondary": "string",
+    "textTertiary": "string"
+  },
+  "contrastProblems": [
+    "string"
+  ],
+  "id": "string",
+  "name": "string",
+  "published": "boolean",
+  "sortOrder": "integer(int32)",
+  "tier": "FREE | PLUS"
+}
+```
+
 ## GET /admin/v1/usage/active-users
 사용량
 인증: 필요 (Bearer)

@@ -81,6 +81,9 @@
   }, {
     "description" : "알림 수신 설정 조회·변경",
     "name" : "NotificationSettings"
+  }, {
+    "description" : "관리 콘솔의 컬러 테마 추가·수정",
+    "name" : "Admin Theme"
   } ],
   "paths" : {
     "/admin/v1/auth/session" : {
@@ -541,7 +544,7 @@
     "/admin/v1/inquiries" : {
       "get" : {
         "description" : "**본문이 실리지 않는다.** 목록은 \"무엇이 밀려 있나\"까지만 답한다 — 목록을 여는 것만으로\n전 문의의 내용이 브라우저에 내려오면 열람 기록이 아무것도 증명하지 못한다.\n연락처도 없다. 목록에서 답할 일이 없으므로 필요하지 않다.\nstatus로 미답변(RECEIVED)만 좁혀 볼 수 있고, 값을 주지 않으면 전부다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 기본은 30건이다.\n이 조회는 감사 로그를 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 열람 기록이 묻힌다.\n",
-        "operationId" : "list_8",
+        "operationId" : "list_9",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -760,7 +763,7 @@
     "/admin/v1/notices" : {
       "get" : {
         "description" : "**발행 여부를 가리지 않는다.** 사용자용 목록과 갈리는 지점이 이것이다 — 예약해 둔 글도\n나와야 고칠 수 있고, publishedAt이 앞으로면 아직 사용자에게 보이지 않는다는 뜻이다.\n고정 우선, 그다음 발행일 최신순. 본문은 실리지 않는다.\n한 페이지는 최대 100건이고 기본은 20건이다. VIEWER 이상이면 볼 수 있다.\n감사 로그를 남기지 않는다 — 공지는 원래 모두에게 공개되는 글이라 지킬 것이 없다.\n",
-        "operationId" : "list_2",
+        "operationId" : "list_3",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -940,7 +943,7 @@
       },
       "patch" : {
         "description" : "**보내지 않은 칸은 그대로 둔다.** 전체를 보내게 하면 두 관리자가 같은 공지를 열어 두었을 때\n나중 저장이 앞의 수정을 통째로 되돌린다.\n바꿀 것을 하나도 주지 않으면 400이다 — 값을 채우면 통과하므로 요청이 잘못된 것이다.\nOPERATOR 이상만 고칠 수 있다. 감사 로그(EDIT_NOTICE)를 남긴다.\n",
-        "operationId" : "edit",
+        "operationId" : "edit_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1100,6 +1103,188 @@
         "tags" : [ "Admin" ]
       }
     },
+    "/admin/v1/themes" : {
+      "get" : {
+        "description" : "내린 것까지 모두 보여 줄 순서대로. 줄마다 글자 대비가 모자란 곳(contrastProblems)을 함께 준다. VIEWER 이상.",
+        "operationId" : "list_2",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AdminColorThemeResponse"
+                  }
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AdminColorThemeResponse"
+                  }
+                }
+              }
+            },
+            "description" : "관리자 권한 없음"
+          }
+        },
+        "summary" : "테마 전체",
+        "tags" : [ "Admin Theme" ]
+      },
+      "post" : {
+        "description" : "OPERATOR 이상. 글자 대비가 모자라면 저장하지 않는다. CREATE_COLOR_THEME이 감사 로그에 남는다.",
+        "operationId" : "create_2",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ColorThemeCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminColorThemeResponse"
+                }
+              }
+            },
+            "description" : "만듦"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminColorThemeResponse"
+                }
+              }
+            },
+            "description" : "형식이 맞지 않음(id·색 #RRGGBB 등)"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminColorThemeResponse"
+                }
+              }
+            },
+            "description" : "OPERATOR 미만"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminColorThemeResponse"
+                }
+              }
+            },
+            "description" : "같은 id가 이미 있음"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminColorThemeResponse"
+                }
+              }
+            },
+            "description" : "글자 대비가 모자람(code UNREADABLE_THEME, message에 모자란 곳)"
+          }
+        },
+        "summary" : "테마 만들기",
+        "tags" : [ "Admin Theme" ]
+      }
+    },
+    "/admin/v1/themes/{id}" : {
+      "put" : {
+        "description" : "id는 바꾸지 않고 나머지를 보낸 값으로 덮는다. 내리려면 published를 끈다(지우기는 없다). OPERATOR 이상. EDIT_COLOR_THEME이 남는다.",
+        "operationId" : "edit",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ColorThemeBody"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminColorThemeResponse"
+                }
+              }
+            },
+            "description" : "고침"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminColorThemeResponse"
+                }
+              }
+            },
+            "description" : "형식이 맞지 않음"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminColorThemeResponse"
+                }
+              }
+            },
+            "description" : "OPERATOR 미만"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminColorThemeResponse"
+                }
+              }
+            },
+            "description" : "없는 테마"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminColorThemeResponse"
+                }
+              }
+            },
+            "description" : "글자 대비가 모자람(code UNREADABLE_THEME)"
+          }
+        },
+        "summary" : "테마 고치기",
+        "tags" : [ "Admin Theme" ]
+      }
+    },
     "/admin/v1/usage/active-users" : {
       "get" : {
         "description" : "UTC 날짜별 DAU, 그날로 끝나는 7일 WAU·30일 MAU, WAU/MAU, 참여 사용자.\n활성은 인증된 API 요청(user_daily_activity)이라 앱 버전과 무관하다. 참여는\nengagedEvents(import_submitted·manual_event_created·proposal_accepted·event_edited) 이벤트라\n계측된 빌드만 센다. summary는 기간 안의 활성 사용자와 그중 참여한 사용자다.\n활성 표 도입 전 날짜는 이벤트 수신일로 채운 과소 집계이고, 2026-09-05 이전은 불완전하다.\nexcludeTestUsers=true는 users.is_test 계정을 뺀다.\n",
@@ -1213,7 +1398,7 @@
     "/admin/v1/users" : {
       "get" : {
         "description" : "닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.\n이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.\nlastActiveAt은 앱을 연 시각이 아니라 일정을 넣거나 고친 시각이다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.\n",
-        "operationId" : "list_7",
+        "operationId" : "list_8",
         "parameters" : [ {
           "in" : "query",
           "name" : "q",
@@ -2309,7 +2494,7 @@
     "/v1/holidays" : {
       "get" : {
         "description" : "그 해의 공휴일을 통째로 돌려준다. 사용자가 고칠 수 없는 불변 데이터라 조회만 있다.\n\n`coverage`가 이 답을 어디까지 믿을 수 있는지 말한다.\n- `CONFIRMED` — 출처가 그 해를 확인했다. 음력·대체·임시공휴일·선거일이 모두 들어 있다.\n- `PARTIAL` — 양력 고정까지만 안다. 설날과 추석이 빠져 있으므로 그대로 그리면 안 된다.\n- `UNKNOWN` — 그 해를 모른다. 목록은 비어 있다.\n",
-        "operationId" : "list_6",
+        "operationId" : "list_7",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -3397,7 +3582,7 @@
     "/v1/notices" : {
       "get" : {
         "description" : "발행된 공지를 고정 우선, 발행일 최신순으로 페이지네이션해 돌려준다.",
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -3674,7 +3859,7 @@
     "/v1/schedule-proposals" : {
       "get" : {
         "description" : "해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다.",
-        "operationId" : "list_4",
+        "operationId" : "list_5",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -4098,7 +4283,7 @@
     "/v1/themes" : {
       "get" : {
         "description" : "앱의 기본 테마를 뺀 테마들을 보여 줄 순서대로 돌려준다. 글자 대비 기준을 넘지 못한 테마는 빠진다. 색은 모두 #RRGGBB. formatVersion이 앱이 아는 것보다 높으면 앱은 이 목록을 쓰지 않는다.",
-        "operationId" : "list_3",
+        "operationId" : "list_4",
         "parameters" : [ {
           "description" : "가진 목록의 ETag(따옴표 포함)",
           "in" : "header",
@@ -4208,6 +4393,41 @@
           "engagedUsers" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "AdminColorThemeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "brightness" : {
+            "type" : "string",
+            "enum" : [ "LIGHT", "DARK" ]
+          },
+          "colors" : {
+            "$ref" : "#/components/schemas/ThemeColors"
+          },
+          "contrastProblems" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "published" : {
+            "type" : "boolean"
+          },
+          "sortOrder" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "tier" : {
+            "type" : "string",
+            "enum" : [ "FREE", "PLUS" ]
           }
         }
       },
@@ -4751,6 +4971,123 @@
           }
         },
         "required" : [ "nickname" ]
+      },
+      "ColorThemeBody" : {
+        "type" : "object",
+        "properties" : {
+          "brightness" : {
+            "type" : "string",
+            "enum" : [ "LIGHT", "DARK" ]
+          },
+          "colors" : {
+            "$ref" : "#/components/schemas/ColorThemeColors"
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 32,
+            "minLength" : 0
+          },
+          "published" : {
+            "type" : "boolean"
+          },
+          "sortOrder" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "tier" : {
+            "type" : "string",
+            "enum" : [ "FREE", "PLUS" ]
+          }
+        },
+        "required" : [ "brightness", "colors", "name", "tier" ]
+      },
+      "ColorThemeColors" : {
+        "type" : "object",
+        "properties" : {
+          "accent" : {
+            "type" : "string",
+            "pattern" : "#[0-9A-F]{6}"
+          },
+          "accentPressed" : {
+            "type" : "string",
+            "pattern" : "#[0-9A-F]{6}"
+          },
+          "background" : {
+            "type" : "string",
+            "pattern" : "#[0-9A-F]{6}"
+          },
+          "border" : {
+            "type" : "string",
+            "pattern" : "#[0-9A-F]{6}"
+          },
+          "fill" : {
+            "type" : "string",
+            "pattern" : "#[0-9A-F]{6}"
+          },
+          "holiday" : {
+            "type" : "string",
+            "pattern" : "#[0-9A-F]{6}"
+          },
+          "onAccent" : {
+            "type" : "string",
+            "pattern" : "#[0-9A-F]{6}"
+          },
+          "saturday" : {
+            "type" : "string",
+            "pattern" : "#[0-9A-F]{6}"
+          },
+          "surface" : {
+            "type" : "string",
+            "pattern" : "#[0-9A-F]{6}"
+          },
+          "textPrimary" : {
+            "type" : "string",
+            "pattern" : "#[0-9A-F]{6}"
+          },
+          "textSecondary" : {
+            "type" : "string",
+            "pattern" : "#[0-9A-F]{6}"
+          },
+          "textTertiary" : {
+            "type" : "string",
+            "pattern" : "#[0-9A-F]{6}"
+          }
+        },
+        "required" : [ "accent", "accentPressed", "background", "border", "fill", "holiday", "onAccent", "saturday", "surface", "textPrimary", "textSecondary", "textTertiary" ]
+      },
+      "ColorThemeCreateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "brightness" : {
+            "type" : "string",
+            "enum" : [ "LIGHT", "DARK" ]
+          },
+          "colors" : {
+            "$ref" : "#/components/schemas/ColorThemeColors"
+          },
+          "id" : {
+            "type" : "string",
+            "minLength" : 1,
+            "pattern" : "[a-z][a-z0-9-]{0,31}"
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 32,
+            "minLength" : 0
+          },
+          "published" : {
+            "type" : "boolean"
+          },
+          "sortOrder" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "tier" : {
+            "type" : "string",
+            "enum" : [ "FREE", "PLUS" ]
+          }
+        },
+        "required" : [ "brightness", "colors", "id", "name", "tier" ]
       },
       "CompleteUploadResponse" : {
         "type" : "object",
