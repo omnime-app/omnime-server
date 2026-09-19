@@ -14,5 +14,13 @@ package com.jaeychoi.omnime.domain.user.automation;
  * 제공자가 데이터인 것과 갈리는 지점이다.
  */
 public enum AppOriginKind {
-    SHARE
+    SHARE,
+    /**
+     * 앱 안에서 말로 한 것. 기기가 받아쓴 글이 오므로 모달리티로는 텍스트지만, 사용자가 음성에만
+     * 다른 자동화 모드를 걸 수 있도록 문을 따로 둔다.
+     *
+     * <p>V38에서 걷어낸 {@code audio}와는 다른 것이다. 그것은 소리를 올리는 모달리티였고 구현된 적이
+     * 없었다 — 지금도 소리는 서버에 오지 않는다.
+     */
+    VOICE
 }

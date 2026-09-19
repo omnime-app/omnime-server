@@ -74,7 +74,7 @@ public class ReplaceIntegrationRooms {
      * 일으킬 이유가 없다.
      */
     public List<IntegrationRoomSelection> replace(UUID userId, UUID connectionId, Collection<String> externalRoomIds) {
-        quota.requireWithin(externalRoomIds);
+        quota.requireWithin(userId, externalRoomIds);
         List<IntegrationRoomSelection> available = rooms.list(userId, connectionId);
         Set<String> requested = Set.copyOf(externalRoomIds);
 

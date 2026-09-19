@@ -71,6 +71,11 @@ public class SecurityConfiguration {
                         // 신원은 제공자별 서명 검증으로만 선다.
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/v1/integrations/*/events")
                         .permitAll()
+                        // Apple 서버 알림. Apple은 우리 토큰을 갖고 오지 않는다 — 대신 본문 전체가 Apple 인증서로
+                        // 서명돼 있고, 서명을 검증하지 못하면 아무것도 반영하지 않는다.
+                        .requestMatchers(
+                                org.springframework.http.HttpMethod.POST, "/v1/billing/app-store/notifications")
+                        .permitAll()
                         // 약관·개인정보처리방침은 가입 화면에서 로그인 전에 보여야 한다.
                         .requestMatchers("/v1/policies/**")
                         .permitAll()

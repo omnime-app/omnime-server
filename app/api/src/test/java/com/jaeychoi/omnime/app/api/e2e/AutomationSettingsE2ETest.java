@@ -69,7 +69,8 @@ class AutomationSettingsE2ETest {
                     """
                     {"defaultMode":"SEMI_AUTOMATIC",
                      "sourceOverrides":{"SLACK":"AUTOMATIC","DISCORD":"MANUAL","WEBEX":null,
-                                        "IMAGE":"MANUAL","TEXT":"MANUAL","SHARE":"MANUAL"},
+                                        "IMAGE":"MANUAL","TEXT":"MANUAL","SHARE":"MANUAL",
+                                        "VOICE":"AUTOMATIC"},
                      "minimumConfidence":0.85}
                     """);
 
@@ -82,6 +83,8 @@ class AutomationSettingsE2ETest {
                     .containsEntry("text", "MANUAL")
                     .as("공유하기도 출처다. iOS는 이 키를 이미 보내고 있었고 서버만 모르고 있었다")
                     .containsEntry("share", "MANUAL")
+                    .as("음성은 받아쓴 글이지만 텍스트와 따로 정하는 출처다")
+                    .containsEntry("voice", "AUTOMATIC")
                     .as("null은 재정의 제거다. 행이 남으면 기본 모드를 따르지 않는다")
                     .doesNotContainKey("webex");
         } finally {

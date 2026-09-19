@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.user.automation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -74,6 +75,35 @@ class AutomationSettingsDefaultsTest {
                 .isEqualTo(AutomationMode.MANUAL);
         assertThat(defaults.modeFor(InputSourceKey.of("slack"))).isEqualTo(AutomationMode.MANUAL);
         assertThat(defaults.modeFor(InputSourceKey.direct(DirectInputKind.IMAGE)))
+                .isEqualTo(AutomationMode.MANUAL);
+    }
+
+    /**
+     * 음성은 받아쓰기가 틀릴 수 있어 가장 보수적인 쪽에서 시작해야 한다. 그것을 <b>재정의로 깔지 않고</b>
+     * 기본 모드로 받는다 — 깔아 두면 사용자가 완전자동을 골라도 음성만 확인을 받는, 앞서 걷어낸 예외가
+     * 되살아난다.
+     */
+    @Test
+    @DisplayName("음성은 재정의 없이 기본 모드인 항상 확인을 따른다")
+    void voiceStartsAtAlwaysConfirmWithoutAPinnedOverride() {
+        AutomationSettings defaults = AutomationSettings.defaults(USER);
+        InputSourceKey voice = InputSourceKey.appOrigin(AppOriginKind.VOICE);
+
+        assertThat(voice.value()).isEqualTo("voice");
+        assertThat(defaults.modeFor(voice)).isEqualTo(AutomationMode.MANUAL);
+        assertThat(defaults.sourceOverrides()).doesNotContainKey(voice);
+    }
+
+    @Test
+    @DisplayName("음성에만 다른 모드를 걸 수 있다")
+    void voiceCanBeConfiguredApartFromTypedText() {
+        AutomationSettings settings = AutomationSettings.defaults(USER)
+                .applying(new AutomationSettingsUpdate(
+                        null, Map.of(InputSourceKey.appOrigin(AppOriginKind.VOICE), AutomationMode.AUTOMATIC), null));
+
+        assertThat(settings.modeFor(InputSourceKey.of("VOICE"))).isEqualTo(AutomationMode.AUTOMATIC);
+        assertThat(settings.modeFor(InputSourceKey.direct(DirectInputKind.TEXT)))
+                .as("말로 한 것과 친 것은 같은 텍스트지만 설정은 따로 간다")
                 .isEqualTo(AutomationMode.MANUAL);
     }
 }

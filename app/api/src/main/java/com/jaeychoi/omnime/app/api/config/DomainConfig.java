@@ -8,6 +8,7 @@ import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.security.SecurityProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,6 +22,9 @@ import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.BootstrapAdmin;
 import com.jaeychoi.omnime.domain.admin.RecordAdminAction;
 import com.jaeychoi.omnime.domain.admin.SignInAdmin;
+import com.jaeychoi.omnime.domain.admin.billing.GrantUserEntitlement;
+import com.jaeychoi.omnime.domain.admin.billing.RevokeUserEntitlement;
+import com.jaeychoi.omnime.domain.admin.billing.UserEntitlementGrants;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
 import com.jaeychoi.omnime.domain.admin.directory.ListAdminUsers;
@@ -61,6 +65,19 @@ import com.jaeychoi.omnime.domain.asset.AssetStorage;
 import com.jaeychoi.omnime.domain.asset.CompleteAssetUpload;
 import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
+import com.jaeychoi.omnime.domain.billing.GetUserBillingOverview;
+import com.jaeychoi.omnime.domain.billing.PlanCatalog;
+import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
+import com.jaeychoi.omnime.domain.billing.grant.EntitlementGrantRepository;
+import com.jaeychoi.omnime.domain.billing.grant.GrantEntitlement;
+import com.jaeychoi.omnime.domain.billing.notification.HandleStoreNotification;
+import com.jaeychoi.omnime.domain.billing.notification.StoreNotificationLog;
+import com.jaeychoi.omnime.domain.billing.notification.StoreNotificationVerifier;
+import com.jaeychoi.omnime.domain.billing.notification.SubscriptionStateRepository;
+import com.jaeychoi.omnime.domain.billing.purchase.ProductCatalog;
+import com.jaeychoi.omnime.domain.billing.purchase.RecordStorePurchase;
+import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRepository;
+import com.jaeychoi.omnime.domain.billing.purchase.StoreTransactionVerifier;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
 import com.jaeychoi.omnime.domain.category.ListCategories;
@@ -203,9 +220,101 @@ import com.jaeychoi.omnime.domain.user.notification.UpdateNotificationSettings;
 import com.jaeychoi.omnime.infrastructure.push.PushProperties;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.QuotaPeriods;
+import com.jaeychoi.omnime.support.common.UserLimit;
 
 @Configuration
+@EnableConfigurationProperties({PlanProperties.class, BillingProperties.class})
 public class DomainConfig {
+
+    /** 요금제마다의 상한. 설정이 모든 요금제의 값을 갖고 있지 않으면 기동에서 멈춘다. */
+    @Bean
+    PlanCatalog planCatalog(PlanProperties plans) {
+        return plans.toCatalog();
+    }
+
+    /** 누가 어느 요금제인지 정하는 유일한 자리. 상한을 막는 빈들과 앱에 알려 주는 자리가 모두 이것을 본다. */
+    @Bean
+    ResolveUserPlan resolveUserPlan(
+            PlanCatalog planCatalog,
+            StorePurchaseRepository storePurchases,
+            SubscriptionStateRepository subscriptionStates,
+            EntitlementGrantRepository entitlementGrants,
+            BillingProperties billing) {
+        return new ResolveUserPlan(
+                planCatalog,
+                storePurchases,
+                subscriptionStates,
+                entitlementGrants,
+                billing.refundPolicy(),
+                Clock.systemUTC());
+    }
+
+    /** 파는 상품. 비어 있으면 앱은 결제 화면을 그리지 않는다. */
+    @Bean
+    ProductCatalog productCatalog(BillingProperties billing) {
+        return billing.toCatalog();
+    }
+
+    /** 권한은 이것을 지나야만 생긴다. 앱이 "샀다"고 말하는 것만으로는 아무것도 바뀌지 않는다. */
+    @Bean
+    RecordStorePurchase recordStorePurchase(
+            StoreTransactionVerifier storeTransactionVerifier,
+            ProductCatalog productCatalog,
+            StorePurchaseRepository storePurchases) {
+        return new RecordStorePurchase(storeTransactionVerifier, productCatalog, storePurchases, Clock.systemUTC());
+    }
+
+    @Bean
+    GrantEntitlement grantEntitlement(EntitlementGrantRepository entitlementGrants) {
+        return new GrantEntitlement(entitlementGrants, Clock.systemUTC());
+    }
+
+    /** {@code domain:admin}은 권한을 알지 못한다. 실제로 주고 거두는 일은 여기서 billing 쪽에 엮는다. */
+    @Bean
+    UserEntitlementGrants userEntitlementGrants(
+            GrantEntitlement grantEntitlement, EntitlementGrantRepository entitlementGrants) {
+        return new AdminEntitlementGrants(grantEntitlement, entitlementGrants, Clock.systemUTC());
+    }
+
+    @Bean
+    GrantUserEntitlement grantUserEntitlement(
+            UserEntitlementGrants userEntitlementGrants, RecordAdminAction recordAdminAction) {
+        return new GrantUserEntitlement(userEntitlementGrants, recordAdminAction);
+    }
+
+    @Bean
+    RevokeUserEntitlement revokeUserEntitlement(
+            UserEntitlementGrants userEntitlementGrants, RecordAdminAction recordAdminAction) {
+        return new RevokeUserEntitlement(userEntitlementGrants, recordAdminAction);
+    }
+
+    @Bean
+    GetUserBillingOverview getUserBillingOverview(
+            ResolveUserPlan resolveUserPlan,
+            StorePurchaseRepository storePurchases,
+            SubscriptionStateRepository subscriptionStates,
+            EntitlementGrantRepository entitlementGrants,
+            StoreNotificationLog storeNotificationLog) {
+        return new GetUserBillingOverview(
+                resolveUserPlan, storePurchases, subscriptionStates, entitlementGrants, storeNotificationLog);
+    }
+
+    /** 앱이 꺼져 있어도 구독이 바뀌는 길. 갱신·만료·환불·결제 실패 유예가 여기로 온다. */
+    @Bean
+    HandleStoreNotification handleStoreNotification(
+            StoreNotificationVerifier storeNotificationVerifier,
+            StoreNotificationLog storeNotificationLog,
+            RecordStorePurchase recordStorePurchase,
+            StorePurchaseRepository storePurchases,
+            SubscriptionStateRepository subscriptionStates) {
+        return new HandleStoreNotification(
+                storeNotificationVerifier,
+                storeNotificationLog,
+                recordStorePurchase,
+                storePurchases,
+                subscriptionStates,
+                Clock.systemUTC());
+    }
 
     @Bean
     ScheduleInterpretationService scheduleInterpretationService(
@@ -261,10 +370,9 @@ public class DomainConfig {
      */
     @Bean
     InterpretationQuota interpretationQuota(
-            InterpretationJobRepository jobs,
-            QuotaPeriods quotaPeriods,
-            @Value("${plan.free.monthly-interpretations}") int monthlyInterpretations) {
-        return new InterpretationQuota(jobs, quotaPeriods, monthlyInterpretations);
+            InterpretationJobRepository jobs, QuotaPeriods quotaPeriods, ResolveUserPlan plans) {
+        return new InterpretationQuota(jobs, quotaPeriods, (UserLimit)
+                userId -> plans.of(userId).limits().monthlyInterpretations());
     }
 
     /**
@@ -950,16 +1058,16 @@ public class DomainConfig {
 
     /** 상한을 아는 곳은 여기 하나다. 연동을 늘리는 자리와 사용량을 보여 주는 자리가 같은 값을 본다. */
     @Bean
-    IntegrationQuota integrationQuota(
-            IntegrationConnectionRepository connections, @Value("${plan.free.max-integrations}") int maxIntegrations) {
-        return new IntegrationQuota(connections, maxIntegrations);
+    IntegrationQuota integrationQuota(IntegrationConnectionRepository connections, ResolveUserPlan plans) {
+        return new IntegrationQuota(
+                connections, (UserLimit) userId -> plans.of(userId).limits().maxIntegrations());
     }
 
     /** 방 선택을 저장하는 자리와 사용량을 보여 주는 자리가 같은 값을 본다. */
     @Bean
-    IntegrationRoomQuota integrationRoomQuota(
-            @Value("${plan.free.max-rooms-per-integration}") int maxRoomsPerIntegration) {
-        return new IntegrationRoomQuota(maxRoomsPerIntegration);
+    IntegrationRoomQuota integrationRoomQuota(ResolveUserPlan plans) {
+        return new IntegrationRoomQuota(
+                (UserLimit) userId -> plans.of(userId).limits().maxRoomsPerIntegration());
     }
 
     @Bean

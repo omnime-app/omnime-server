@@ -49,6 +49,26 @@ class EnqueueInterpretationTest {
         assertThat(job.inputObjectKeys()).containsExactly("me/a.png");
     }
 
+    /**
+     * 기기가 받아쓴 음성은 친 글과 같은 요청으로 온다. 출처는 문이고, 한도는 친 글과 똑같이 깎는다 —
+     * 모델을 부르는 것은 같은 텍스트 해석이다.
+     */
+    @Test
+    void keepsVoiceAsTheSourceOfTranscribedSpeechAndChargesItLikeText() {
+        UUID userId = UUID.randomUUID();
+        InterpretationQuota quota = quotaOf(1000);
+        EnqueueInterpretation counted =
+                new EnqueueInterpretation(jobs, queue, Runnable::run, quota, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        InterpretationJob job =
+                counted.enqueueUserSubmitted(userId, InterpretationEntryPoint.VOICE, "내일 3시에 회의", List.of());
+
+        assertThat(job.status()).isEqualTo(InterpretationJobStatus.PENDING);
+        assertThat(job.inputSource()).isEqualTo("voice");
+        assertThat(queue.enqueued()).containsExactly(job.id());
+        assertThat(quota.used(userId)).isEqualTo(1);
+    }
+
     @Test
     void refusesAnInputThatHasNeitherTextNorImages() {
         assertThatThrownBy(

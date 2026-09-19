@@ -33,6 +33,13 @@ public record InterpretationSource(String value) {
     /** 공유하기로 들어온 입력. 어느 앱이었는지는 알 수 없어 경로만 남는다. */
     public static final String SHARE = "share";
 
+    /**
+     * 앱 안에서 말로 넣은 입력. 기기가 받아쓴 글이 온다 — 소리는 서버에 오지 않는다. 모달리티는
+     * 텍스트지만 출처를 {@code "text"}와 가르는 이유는 사용자가 음성에만 다른 자동화 모드를 걸 수 있어야
+     * 하기 때문이다.
+     */
+    public static final String VOICE = "voice";
+
     /** 앱에서 곧바로 넣은 입력. 출처가 곧 모달리티다. */
     public static InterpretationSource direct(InterpretationInputKind inputKind) {
         return new InterpretationSource(inputKind.name());
@@ -41,11 +48,15 @@ public record InterpretationSource(String value) {
     /**
      * 사용자가 스스로 보낸 입력. 앱 안에서 쓴 것은 모달리티가 곧 출처이고, 공유하기로 온 것은
      * {@code "share"} 하나다 — 어느 앱에서 왔는지는 {@link InterpretationEntryPoint}에 적어 둔
-     * 이유로 알 수 없다.
+     * 이유로 알 수 없다. 말로 한 것은 {@code "voice"}다.
      */
     public static InterpretationSource userSubmitted(
             InterpretationEntryPoint entryPoint, InterpretationInputKind inputKind) {
-        return entryPoint == InterpretationEntryPoint.SHARE ? new InterpretationSource(SHARE) : direct(inputKind);
+        return switch (entryPoint) {
+            case SHARE -> new InterpretationSource(SHARE);
+            case VOICE -> new InterpretationSource(VOICE);
+            case DIRECT -> direct(inputKind);
+        };
     }
 
     /** 공유하기로 들어온 것인지. 확정 일정에 남길 출처가 있는지가 여기서 갈린다. */
@@ -60,7 +71,7 @@ public record InterpretationSource(String value) {
 
     /**
      * <b>사용자가 스스로 보낸</b> 입력의 출처 값 전부. 앱 안에서 쓴 것은 모달리티가 곧 출처이므로
-     * 모달리티에서 유도하고, 거기에 공유하기 하나를 더한다 — 목록을 따로 적어 두면 모달리티가
+     * 모달리티에서 유도하고, 거기에 공유하기와 음성을 더한다 — 목록을 따로 적어 두면 모달리티가
      * 늘어날 때 한쪽만 바뀐다.
      *
      * <p>여기 없는 값은 전부 연동 제공자 키다. 제공자는 서버가 들고 있는 데이터라 열거할 수 없고,
@@ -70,7 +81,7 @@ public record InterpretationSource(String value) {
         return Stream.concat(
                         Arrays.stream(InterpretationInputKind.values())
                                 .map(kind -> direct(kind).value()),
-                        Stream.of(SHARE))
+                        Stream.of(SHARE, VOICE))
                 .toList();
     }
 }

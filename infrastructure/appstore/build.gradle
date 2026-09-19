@@ -1,0 +1,19 @@
+plugins { id 'java-library' }
+
+dependencies {
+    implementation project(':domain:billing')
+    implementation project(':support:common')
+
+    // Apple이 내는 App Store 서버 라이브러리. JWS 서명과 인증서 사슬 검증을 손으로 짜지 않는다 — 사슬을
+    // 잘못 확인하면 누구나 "샀다"를 지어낼 수 있다.
+    implementation 'com.apple.itunes.storekit:app-store-server-library:5.2.0'
+    // 알림에 적힌 환경을 서명 검증 전에 읽는다(어느 검증기로 볼지 고르려고). 라이브러리가 쓰는 것과 같은 구현이다.
+    implementation 'com.auth0:java-jwt:4.5.1'
+    implementation 'org.springframework.boot:spring-boot-starter'
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core'
+    // 테스트에서 가짜 Apple 인증서 사슬을 만들어 서명한다. 라이브러리가 이미 끌어오는 것과 같은 것이다.
+    testImplementation 'org.bouncycastle:bcpkix-jdk18on:1.84'
+}

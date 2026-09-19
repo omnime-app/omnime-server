@@ -1563,6 +1563,409 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
 }
 ```
 
+## GET /admin/v1/users/{id}/billing
+회원 결제
+인증: 필요 (Bearer)
+
+지금 요금제(plan/source/expiresAt/adFree)와 거래(최근 것부터), 구독 상태(해지 예정·결제 실패 유예),
+관리자가 준 권한, Apple 서버 알림 최근 50건. 결제 문의에 답하는 데 쓴다.
+환불은 여기서 하지 않는다 — Apple이 받고 Apple이 정하며, 결과는 알림으로 와서 반영된다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "grants": [
+    {
+      "endsAt": "...",
+      "entitlement": "...",
+      "grantedBy": "...",
+      "id": "...",
+      "reason": "...",
+      "revokedAt": "...",
+      "startsAt": "..."
+    }
+  ],
+  "notifications": [
+    {
+      "outcome": "..."
+    }
+  ],
+  "plan": "string",
+  "purchases": [
+    {
+      "entitlement": "...",
+      "environment": "...",
+      "expiresAt": "...",
+      "freeTrial": "...",
+      "originalTransactionId": "...",
+      "productId": "...",
+      "purchasedAt": "...",
+      "revokedAt": "...",
+      "transactionId": "..."
+    }
+  ],
+  "source": "string",
+  "subscriptions": [
+    {
+      "autoRenew": "...",
+      "gracePeriodExpiresAt": "...",
+      "originalTransactionId": "..."
+    }
+  ]
+}
+```
+응답 403 (정지된 계정이거나 등급이 모자람):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "grants": [
+    {
+      "endsAt": "...",
+      "entitlement": "...",
+      "grantedBy": "...",
+      "id": "...",
+      "reason": "...",
+      "revokedAt": "...",
+      "startsAt": "..."
+    }
+  ],
+  "notifications": [
+    {
+      "outcome": "..."
+    }
+  ],
+  "plan": "string",
+  "purchases": [
+    {
+      "entitlement": "...",
+      "environment": "...",
+      "expiresAt": "...",
+      "freeTrial": "...",
+      "originalTransactionId": "...",
+      "productId": "...",
+      "purchasedAt": "...",
+      "revokedAt": "...",
+      "transactionId": "..."
+    }
+  ],
+  "source": "string",
+  "subscriptions": [
+    {
+      "autoRenew": "...",
+      "gracePeriodExpiresAt": "...",
+      "originalTransactionId": "..."
+    }
+  ]
+}
+```
+
+## POST /admin/v1/users/{id}/billing/grants
+권한 주기
+인증: 필요 (Bearer)
+
+기한을 정해 PLUS 또는 AD_FREE를 준다(지금부터 endsAt까지, 1년 안). 이유는 필수다.
+**감사 로그(GRANT_ENTITLEMENT)를 남긴다.** OPERATOR 이상.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "endsAt": "string(date-time)",
+  "entitlement": "string",
+  "reason": "string"
+}
+```
+
+응답 200 (준 뒤의 회원 결제):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "grants": [
+    {
+      "endsAt": "...",
+      "entitlement": "...",
+      "grantedBy": "...",
+      "id": "...",
+      "reason": "...",
+      "revokedAt": "...",
+      "startsAt": "..."
+    }
+  ],
+  "notifications": [
+    {
+      "outcome": "..."
+    }
+  ],
+  "plan": "string",
+  "purchases": [
+    {
+      "entitlement": "...",
+      "environment": "...",
+      "expiresAt": "...",
+      "freeTrial": "...",
+      "originalTransactionId": "...",
+      "productId": "...",
+      "purchasedAt": "...",
+      "revokedAt": "...",
+      "transactionId": "..."
+    }
+  ],
+  "source": "string",
+  "subscriptions": [
+    {
+      "autoRenew": "...",
+      "gracePeriodExpiresAt": "...",
+      "originalTransactionId": "..."
+    }
+  ]
+}
+```
+응답 400 (끝나는 때·이유·종류가 맞지 않음):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "grants": [
+    {
+      "endsAt": "...",
+      "entitlement": "...",
+      "grantedBy": "...",
+      "id": "...",
+      "reason": "...",
+      "revokedAt": "...",
+      "startsAt": "..."
+    }
+  ],
+  "notifications": [
+    {
+      "outcome": "..."
+    }
+  ],
+  "plan": "string",
+  "purchases": [
+    {
+      "entitlement": "...",
+      "environment": "...",
+      "expiresAt": "...",
+      "freeTrial": "...",
+      "originalTransactionId": "...",
+      "productId": "...",
+      "purchasedAt": "...",
+      "revokedAt": "...",
+      "transactionId": "..."
+    }
+  ],
+  "source": "string",
+  "subscriptions": [
+    {
+      "autoRenew": "...",
+      "gracePeriodExpiresAt": "...",
+      "originalTransactionId": "..."
+    }
+  ]
+}
+```
+응답 403 (등급이 모자람):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "grants": [
+    {
+      "endsAt": "...",
+      "entitlement": "...",
+      "grantedBy": "...",
+      "id": "...",
+      "reason": "...",
+      "revokedAt": "...",
+      "startsAt": "..."
+    }
+  ],
+  "notifications": [
+    {
+      "outcome": "..."
+    }
+  ],
+  "plan": "string",
+  "purchases": [
+    {
+      "entitlement": "...",
+      "environment": "...",
+      "expiresAt": "...",
+      "freeTrial": "...",
+      "originalTransactionId": "...",
+      "productId": "...",
+      "purchasedAt": "...",
+      "revokedAt": "...",
+      "transactionId": "..."
+    }
+  ],
+  "source": "string",
+  "subscriptions": [
+    {
+      "autoRenew": "...",
+      "gracePeriodExpiresAt": "...",
+      "originalTransactionId": "..."
+    }
+  ]
+}
+```
+응답 404 (없거나 탈퇴한 회원):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "grants": [
+    {
+      "endsAt": "...",
+      "entitlement": "...",
+      "grantedBy": "...",
+      "id": "...",
+      "reason": "...",
+      "revokedAt": "...",
+      "startsAt": "..."
+    }
+  ],
+  "notifications": [
+    {
+      "outcome": "..."
+    }
+  ],
+  "plan": "string",
+  "purchases": [
+    {
+      "entitlement": "...",
+      "environment": "...",
+      "expiresAt": "...",
+      "freeTrial": "...",
+      "originalTransactionId": "...",
+      "productId": "...",
+      "purchasedAt": "...",
+      "revokedAt": "...",
+      "transactionId": "..."
+    }
+  ],
+  "source": "string",
+  "subscriptions": [
+    {
+      "autoRenew": "...",
+      "gracePeriodExpiresAt": "...",
+      "originalTransactionId": "..."
+    }
+  ]
+}
+```
+
+## DELETE /admin/v1/users/{id}/billing/grants/{grantId}
+권한 거두기
+인증: 필요 (Bearer)
+
+관리자가 준 권한을 거둔다. **감사 로그(REVOKE_ENTITLEMENT)를 남긴다.** OPERATOR 이상. 구매로 생긴 권한은 거둘 수 없다 — Apple이 환불해야 한다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `grantId` (path, 필수): string(uuid)
+
+응답 200 (거둔 뒤의 회원 결제):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "grants": [
+    {
+      "endsAt": "...",
+      "entitlement": "...",
+      "grantedBy": "...",
+      "id": "...",
+      "reason": "...",
+      "revokedAt": "...",
+      "startsAt": "..."
+    }
+  ],
+  "notifications": [
+    {
+      "outcome": "..."
+    }
+  ],
+  "plan": "string",
+  "purchases": [
+    {
+      "entitlement": "...",
+      "environment": "...",
+      "expiresAt": "...",
+      "freeTrial": "...",
+      "originalTransactionId": "...",
+      "productId": "...",
+      "purchasedAt": "...",
+      "revokedAt": "...",
+      "transactionId": "..."
+    }
+  ],
+  "source": "string",
+  "subscriptions": [
+    {
+      "autoRenew": "...",
+      "gracePeriodExpiresAt": "...",
+      "originalTransactionId": "..."
+    }
+  ]
+}
+```
+응답 404 (그 회원에게 거둘 그런 권한이 없음):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "grants": [
+    {
+      "endsAt": "...",
+      "entitlement": "...",
+      "grantedBy": "...",
+      "id": "...",
+      "reason": "...",
+      "revokedAt": "...",
+      "startsAt": "..."
+    }
+  ],
+  "notifications": [
+    {
+      "outcome": "..."
+    }
+  ],
+  "plan": "string",
+  "purchases": [
+    {
+      "entitlement": "...",
+      "environment": "...",
+      "expiresAt": "...",
+      "freeTrial": "...",
+      "originalTransactionId": "...",
+      "productId": "...",
+      "purchasedAt": "...",
+      "revokedAt": "...",
+      "transactionId": "..."
+    }
+  ],
+  "source": "string",
+  "subscriptions": [
+    {
+      "autoRenew": "...",
+      "gracePeriodExpiresAt": "...",
+      "originalTransactionId": "..."
+    }
+  ]
+}
+```
+
 ## POST /admin/v1/users/{id}/usage/reset
 회원 이번 달 사용량 초기화
 인증: 필요 (Bearer)
@@ -1853,6 +2256,115 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
   "expiresIn": "integer(int64)",
   "refreshToken": "string",
   "tokenType": "string"
+}
+```
+
+## POST /v1/billing/app-store/notifications
+App Store 서버 알림
+인증: 필요 (Bearer)
+
+Apple이 보내는 App Store Server Notifications V2. 로그인 없이 받는다 — 본문이 Apple 인증서로 서명돼 있다. 갱신·만료·환불·결제 실패 유예·해지 예정이 여기로 온다. 같은 알림은 한 번만 반영한다. 앱은 이 경로를 부르지 않는다.
+
+요청 본문:
+```json
+{
+  "signedPayload": "string"
+}
+```
+
+응답 200 (받음 — outcome: APPLIED/DUPLICATE/UNOWNED/REJECTED):
+```json
+{
+  "outcome": "string"
+}
+```
+응답 422 (INVALID_TRANSACTION — Apple 서명이 아니다):
+```json
+{
+  "outcome": "string"
+}
+```
+
+## POST /v1/billing/app-store/transactions
+App Store 거래 등록
+인증: 필요 (Bearer)
+
+구매·복원 직후 StoreKit 2의 서명된 거래(Transaction.jwsRepresentation)를 보낸다. 서버가 Apple 서명을 검증해 받아 두고 결과 요금제를 돌려준다. 같은 거래는 여러 번 보내도 한 번만 반영된다. 앱은 이 응답을 받은 뒤에 거래를 끝낸다(finish).
+
+요청 본문:
+```json
+{
+  "signedTransaction": "string"
+}
+```
+
+응답 200 (등록 성공 — 새 요금제):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "limits": {
+    "maxIntegrations": "integer(int32)",
+    "maxRoomsPerIntegration": "integer(int32)",
+    "monthlyInterpretations": "integer(int32)",
+    "voiceCharacters": "integer(int32)",
+    "voiceSeconds": "integer(int32)"
+  },
+  "plan": "string",
+  "purchasable": "boolean",
+  "source": "string"
+}
+```
+응답 409 (OTHER_ACCOUNT — 다른 Omnime 계정이 산 것):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "limits": {
+    "maxIntegrations": "integer(int32)",
+    "maxRoomsPerIntegration": "integer(int32)",
+    "monthlyInterpretations": "integer(int32)",
+    "voiceCharacters": "integer(int32)",
+    "voiceSeconds": "integer(int32)"
+  },
+  "plan": "string",
+  "purchasable": "boolean",
+  "source": "string"
+}
+```
+응답 422 (INVALID_TRANSACTION(서명·앱이 맞지 않음) / FAMILY_SHARED(가족 공유) / UNKNOWN_PRODUCT(파는 상품 아님)):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "limits": {
+    "maxIntegrations": "integer(int32)",
+    "maxRoomsPerIntegration": "integer(int32)",
+    "monthlyInterpretations": "integer(int32)",
+    "voiceCharacters": "integer(int32)",
+    "voiceSeconds": "integer(int32)"
+  },
+  "plan": "string",
+  "purchasable": "boolean",
+  "source": "string"
+}
+```
+
+## GET /v1/billing/products
+파는 상품
+인증: 필요 (Bearer)
+
+상품 ID와 각각이 켜 주는 것(PLUS/AD_FREE). 가격은 없다 — 앱이 StoreKit에서 받는다. 비어 있으면 파는 것이 없다.
+
+응답 200 (조회 성공):
+```json
+{
+  "products": [
+    {
+      "grants": "...",
+      "productId": "..."
+    }
+  ]
 }
 ```
 
@@ -3090,6 +3602,30 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "marketingPushEnabled": "boolean",
   "pushEnabled": "boolean",
   "requestedAnalysisEnabled": "boolean"
+}
+```
+
+## GET /v1/me/plan
+내 요금제
+인증: 필요 (Bearer)
+
+지금 요금제(free/plus)와 그 상한, 광고를 보일지, 지금 파는 상품이 있는지(purchasable)를 준다. 음성 한 번의 길이·글자 수는 앱이 막는 상한이라 앱이 이 값을 읽어 쓴다. source는 이 요금제인 이유(DEFAULT/SUBSCRIPTION/GRANT), expiresAt은 무료면 없다.
+
+응답 200 (조회 성공):
+```json
+{
+  "adFree": "boolean",
+  "expiresAt": "string(date-time)",
+  "limits": {
+    "maxIntegrations": "integer(int32)",
+    "maxRoomsPerIntegration": "integer(int32)",
+    "monthlyInterpretations": "integer(int32)",
+    "voiceCharacters": "integer(int32)",
+    "voiceSeconds": "integer(int32)"
+  },
+  "plan": "string",
+  "purchasable": "boolean",
+  "source": "string"
 }
 ```
 

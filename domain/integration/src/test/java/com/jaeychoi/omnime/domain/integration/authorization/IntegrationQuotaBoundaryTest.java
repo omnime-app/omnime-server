@@ -47,7 +47,7 @@ class IntegrationQuotaBoundaryTest {
         connect("webex-user-2");
         IntegrationQuota quota = new IntegrationQuota(connections, 2);
 
-        assertThat(quota.used(USER_ID)).isEqualTo(quota.limit());
+        assertThat(quota.used(USER_ID)).isEqualTo(quota.limit(USER_ID));
         assertThatThrownBy(() -> quota.requireRoomForAnother(USER_ID))
                 .isInstanceOf(PlanLimitExceededException.class)
                 .extracting(failure -> ((PlanLimitExceededException) failure).limit())

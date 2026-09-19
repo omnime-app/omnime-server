@@ -47,6 +47,8 @@ class MeNicknameTest {
                     // 계약과 아무 관계가 없다 -- 들어오면 무엇이 이 테스트의 주장인지가 흐려진다.
                     null,
                     null,
+                    null,
+                    null,
                     null))
             .setCustomArgumentResolvers(new FixedAccessToken(me.id(), Instant.parse("2026-01-01T00:00:00Z")))
             .setControllerAdvice(new ApiExceptionHandler())

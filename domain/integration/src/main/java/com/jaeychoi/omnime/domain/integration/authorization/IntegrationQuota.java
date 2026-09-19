@@ -5,6 +5,7 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
+import com.jaeychoi.omnime.support.common.UserLimit;
 
 import lombok.RequiredArgsConstructor;
 
@@ -24,20 +25,27 @@ public class IntegrationQuota {
     private final IntegrationConnectionRepository connections;
 
     /** 값이 설정인 이유는 이것이 곧 요금제가 되기 때문이다. 구독이 생기면 코드가 아니라 값이 바뀐다. */
-    private final int maxConnections;
+    /** 붙일 수 있는 연동 수. <b>요금제마다 다르다.</b> */
+    private final UserLimit maxConnections;
+
+    /** 모두에게 같은 상한. 요금제를 모르는 자리(테스트)에서 쓴다. */
+    public IntegrationQuota(IntegrationConnectionRepository connections, int maxConnections) {
+        this(connections, UserLimit.fixed(maxConnections));
+    }
 
     public int used(UUID userId) {
         return connections.findAllByUserId(userId).size();
     }
 
-    public int limit() {
-        return maxConnections;
+    public int limit(UUID userId) {
+        return maxConnections.of(userId);
     }
 
     /** 자리가 없으면 막는다. 문구가 "잠시 후 다시"가 아닌 이유는 기다려서 풀리는 상한이 아니어서다. */
     public void requireRoomForAnother(UUID userId) {
-        if (used(userId) >= maxConnections) {
-            throw new PlanLimitExceededException(PlanLimit.INTEGRATION_LIMIT, "연동은 " + maxConnections + "개까지 붙일 수 있어요");
+        int limit = maxConnections.of(userId);
+        if (used(userId) >= limit) {
+            throw new PlanLimitExceededException(PlanLimit.INTEGRATION_LIMIT, "연동은 " + limit + "개까지 붙일 수 있어요");
         }
     }
 }

@@ -2,9 +2,11 @@ package com.jaeychoi.omnime.domain.integration.room;
 
 import java.util.Collection;
 import java.util.Set;
+import java.util.UUID;
 
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
+import com.jaeychoi.omnime.support.common.UserLimit;
 
 import lombok.RequiredArgsConstructor;
 
@@ -24,11 +26,16 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class IntegrationRoomQuota {
 
-    /** 값이 설정인 이유는 이것이 곧 요금제가 되기 때문이다. 구독이 생기면 코드가 아니라 값이 바뀐다. */
-    private final int maxRoomsPerIntegration;
+    /** 요금제가 정한다 — 무료와 구독자가 다른 값을 본다. */
+    private final UserLimit maxRoomsPerIntegration;
 
-    public int limit() {
-        return maxRoomsPerIntegration;
+    /** 모두에게 같은 상한. 요금제를 모르는 자리(테스트)에서 쓴다. */
+    public IntegrationRoomQuota(int maxRoomsPerIntegration) {
+        this(UserLimit.fixed(maxRoomsPerIntegration));
+    }
+
+    public int limit(UUID userId) {
+        return maxRoomsPerIntegration.of(userId);
     }
 
     /**
@@ -37,10 +44,11 @@ public class IntegrationRoomQuota {
      * <p>제공자가 모르는 id도 센다. 그걸 거르려면 제공자에게 먼저 물어야 하는데, 상한을 넘은 요청으로
      * 외부 호출을 일으킬 이유가 없다.
      */
-    public void requireWithin(Collection<String> requestedExternalRoomIds) {
-        if (Set.copyOf(requestedExternalRoomIds).size() > maxRoomsPerIntegration) {
+    public void requireWithin(UUID userId, Collection<String> requestedExternalRoomIds) {
+        int limit = maxRoomsPerIntegration.of(userId);
+        if (Set.copyOf(requestedExternalRoomIds).size() > limit) {
             throw new PlanLimitExceededException(
-                    PlanLimit.INTEGRATION_ROOM_LIMIT, "연동마다 대화방을 최대 " + maxRoomsPerIntegration + "개까지 선택할 수 있어요.");
+                    PlanLimit.INTEGRATION_ROOM_LIMIT, "연동마다 대화방을 최대 " + limit + "개까지 선택할 수 있어요.");
         }
     }
 }

@@ -16,6 +16,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredException;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
+import com.jaeychoi.omnime.support.common.UserLimit;
 
 /**
  * 상한 <b>바로 그 숫자</b>에서 무엇이 갈리는지 본다. 한 칸 남았을 때, 딱 맞을 때, 이미 넘겼을 때 —
@@ -108,7 +109,7 @@ class MonthlyQuotaLimitBoundaryTest {
         assertThat(quota.hasRemaining(USER_ID)).as("한 칸 남았을 때는 열려 있다").isTrue();
 
         chargeDirectly(1);
-        assertThat(quota.used(USER_ID)).isEqualTo(quota.limit());
+        assertThat(quota.used(USER_ID)).isEqualTo(quota.limit(USER_ID));
         assertThat(quota.hasRemaining(USER_ID)).as("딱 채운 순간 닫힌다").isFalse();
         assertThatThrownBy(() -> quota.requireRemaining(USER_ID))
                 .isInstanceOf(PlanLimitExceededException.class)
@@ -211,6 +212,29 @@ class MonthlyQuotaLimitBoundaryTest {
         assertThat(jobs.findHeldPage(USER_ID, null, 100))
                 .as("빈 요청은 보관함에도 남지 않는다")
                 .isEmpty();
+    }
+
+    /** 상한은 요금제마다 다르다. 같은 날 같은 양을 써도 구독자는 통과하고 무료는 막힌다. */
+    @Test
+    void appliesEachUsersOwnLimitBecausePlansDiffer() {
+        UUID subscriber = UUID.randomUUID();
+        InterpretationQuota quota = new InterpretationQuota(
+                jobs,
+                new CalendarMonthQuotaPeriods(userId -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC)),
+                (UserLimit) userId -> userId.equals(subscriber) ? 3 : 1);
+        EnqueueInterpretation enqueue = enqueueWith(quota);
+        enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "무료 첫 번째", List.of());
+        enqueue.enqueueUserSubmitted(subscriber, InterpretationEntryPoint.DIRECT, "구독 첫 번째", List.of());
+
+        InterpretationJob free =
+                enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "무료 두 번째", List.of());
+        InterpretationJob paid =
+                enqueue.enqueueUserSubmitted(subscriber, InterpretationEntryPoint.DIRECT, "구독 두 번째", List.of());
+
+        assertThat(free.status()).isEqualTo(InterpretationJobStatus.HELD);
+        assertThat(paid.status()).isEqualTo(InterpretationJobStatus.PENDING);
+        assertThat(quota.limit(subscriber)).isEqualTo(3);
+        assertThat(quota.limit(USER_ID)).isEqualTo(1);
     }
 
     private EnqueueInterpretation enqueueWith(InterpretationQuota quota) {

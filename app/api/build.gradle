@@ -16,6 +16,7 @@ dependencies {
     implementation project(':domain:integration')
     implementation project(':domain:notification')
     implementation project(':domain:holiday')
+    implementation project(':domain:billing')
 
     implementation project(':infrastructure:persistence')
     implementation project(':infrastructure:ai')
@@ -24,6 +25,7 @@ dependencies {
     implementation project(':infrastructure:security')
     implementation project(':infrastructure:integration')
     implementation project(':infrastructure:push')
+    implementation project(':infrastructure:appstore')
     implementation project(':infrastructure:holiday')
     // 이 모듈의 빈을 배선하지 않는다. logback-spring.xml이 클래스 이름으로 appender를 만들 뿐이라
     // 필요한 것은 런타임 클래스패스 하나다.
@@ -51,6 +53,7 @@ dependencies {
     testImplementation testFixtures(project(':domain:interpretation'))
     testImplementation testFixtures(project(':domain:integration'))
     testImplementation testFixtures(project(':domain:user'))
+    testImplementation testFixtures(project(':domain:billing'))
     // E2E가 자기 Postgres를 띄운다. 이미지와 마이그레이션 위치는 그것을 소유한 모듈에서 가져온다.
     testImplementation testFixtures(project(':infrastructure:persistence'))
 }

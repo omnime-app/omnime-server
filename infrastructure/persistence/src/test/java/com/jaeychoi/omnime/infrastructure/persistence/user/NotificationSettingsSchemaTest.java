@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.BlankPostgres;
 import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
 
 /**
@@ -36,7 +36,7 @@ class NotificationSettingsSchemaTest {
             "connected_source_enabled", "requested_analysis_enabled", "event_reminder_enabled", "held_request_enabled");
 
     @Container
-    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
+    private static final BlankPostgres POSTGRES = new BlankPostgres();
 
     @Test
     void reconcilesTheTwoMarketingColumnsBeforeDroppingTheBoolean() throws SQLException {

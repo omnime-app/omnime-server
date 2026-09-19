@@ -23,6 +23,7 @@ class OriginAffinityTest {
     private static final InterpretationOrigin PHOTO = InterpretationOrigin.of("image");
     private static final InterpretationOrigin MADE_BY_HAND = InterpretationOrigin.direct();
     private static final InterpretationOrigin SHARED = InterpretationOrigin.of(InterpretationSource.SHARE);
+    private static final InterpretationOrigin SPOKEN = InterpretationOrigin.of(InterpretationSource.VOICE);
 
     @Test
     void scoresTheSameRoomHighest() {
@@ -119,6 +120,21 @@ class OriginAffinityTest {
         assertThat(OriginAffinity.between(TYPED, MADE_BY_HAND)).isZero();
         assertThat(affinity(SLACK, TEAM_ROOM, DISCORD, CLUB_ROOM)).isZero();
         assertThat(OriginAffinity.between(TYPED, InterpretationOrigin.of(SLACK, TEAM_ROOM)))
+                .isZero();
+    }
+
+    /**
+     * 음성은 자동화 설정에서만 따로 고를 수 있는 문이지, 밖에서 왔다는 표시가 아니다. <b>앱 안 입력과
+     * 같은 자리에 선다</b> — 음성끼리에 점수를 주면 없음끼리 맞은 것에 점수를 주는 것과 같다.
+     */
+    @Test
+    void treatsVoiceAsAnotherInAppInput() {
+        assertThat(OriginAffinity.between(SPOKEN, SPOKEN)).isZero();
+        assertThat(OriginAffinity.between(SPOKEN, MADE_BY_HAND)).isZero();
+        assertThat(OriginAffinity.between(SPOKEN, TYPED)).isZero();
+        assertThat(OriginAffinity.between(SPOKEN, SHARED)).isEqualTo(0.2);
+        assertThat(OriginAffinity.between(SPOKEN, InterpretationOrigin.of(SLACK, TEAM_ROOM)))
+                .as("음성도 사용자 무리다. 연동 무리로 새면 슬랙 일정과 잴 것이 생긴다")
                 .isZero();
     }
 

@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.MeApiSpec;
+import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
+import com.jaeychoi.omnime.domain.billing.purchase.ProductCatalog;
 import com.jaeychoi.omnime.domain.integration.authorization.IntegrationQuota;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
@@ -40,6 +42,8 @@ public class MeController implements MeApiSpec {
     private final InterpretationQuota interpretationQuota;
     private final IntegrationQuota integrationQuota;
     private final IntegrationRoomQuota integrationRoomQuota;
+    private final ResolveUserPlan resolveUserPlan;
+    private final ProductCatalog productCatalog;
 
     @Override
     @GetMapping
@@ -67,10 +71,26 @@ public class MeController implements MeApiSpec {
         return new UsageResponse(
                 new MonthlyInterpretationUsage(
                         interpretationQuota.used(userId),
-                        interpretationQuota.limit(),
+                        interpretationQuota.limit(userId),
                         interpretationQuota.resetsAt(userId)),
-                new IntegrationUsage(integrationQuota.used(userId), integrationQuota.limit()),
-                new IntegrationRoomUsage(integrationRoomQuota.limit()));
+                new IntegrationUsage(integrationQuota.used(userId), integrationQuota.limit(userId)),
+                new IntegrationRoomUsage(integrationRoomQuota.limit(userId)));
+    }
+
+    /**
+     * 내 요금제와 그 상한. <b>앱이 막는 상한</b>(음성 한 번의 길이)과 광고를 보일지를 여기서 읽는다 —
+     * 요금제를 바꿀 때 앱을 새로 내지 않아도 따라오게 하려는 것이다.
+     *
+     * <p>사용량({@link #usage})과 나눈 이유는 바뀌는 빈도가 달라서다. 사용량은 해석할 때마다 바뀌고,
+     * 요금제는 사거나 끝날 때만 바뀐다.
+     *
+     * <p>{@code purchasable}은 지금 팔고 있는 상품이 있는지다. 앱은 이것이 거짓이면 결제 화면을 그리지
+     * 않는다 — 아직 파는 것이 없다.
+     */
+    @Override
+    @GetMapping("/plan")
+    public PlanResponse plan(@AuthenticationPrincipal Jwt accessToken) {
+        return PlanResponse.from(resolveUserPlan.of(AuthenticatedUserId.of(accessToken)), productCatalog.purchasable());
     }
 
     @Override

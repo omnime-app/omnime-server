@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.infrastructure.persistence.BlankPostgres;
 import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
 
 /**
@@ -33,7 +33,7 @@ import com.jaeychoi.omnime.infrastructure.persistence.MigrationLocations;
 class ScheduleCategorySchemaTest {
 
     @Container
-    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
+    private static final BlankPostgres POSTGRES = new BlankPostgres();
 
     /**
      * 확장은 스키마가 아니라 데이터베이스에 하나뿐이다. 마이그레이션의
