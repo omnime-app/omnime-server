@@ -20,7 +20,7 @@ import lombok.RequiredArgsConstructor;
  * 아는 곳은 {@code app:api}뿐이라 여기에 둔다.
  *
  * <p>일정의 출처 칸에는 어느 캘린더의 어느 이벤트인지를 적는다 — 제공자 키, 캘린더 주소, 캘린더 이름,
- * 이벤트 UID. 앱은 이것으로 "네이버 예약에서 가져옴"을 그리고, 동기화는 대응표가 없을 때 이것으로 일정을
+ * 이벤트 주소(CalDAV 리소스 href). 앱은 이것으로 "네이버 예약에서 가져옴"을 그리고, 동기화는 대응표가 없을 때 이것으로 일정을
  * 다시 찾는다.
  *
  * <p>원본이 비워 둔 칸은 여기서 메운다. 제목이 없으면 캘린더 이름을, 알아볼 수 없는 시간대면
@@ -39,7 +39,7 @@ final class ImportedScheduleWriter implements ImportedEventWriter {
     @Override
     public UUID create(UUID userId, RemoteEvent event, ImportOrigin origin) {
         ScheduleOrigin scheduleOrigin =
-                new ScheduleOrigin(origin.providerKey(), origin.calendarUrl(), origin.calendarName(), event.uid());
+                new ScheduleOrigin(origin.providerKey(), origin.calendarUrl(), origin.calendarName(), event.id());
         return schedules
                 .create(userId, content(event, origin.calendarName()), scheduleOrigin)
                 .id();

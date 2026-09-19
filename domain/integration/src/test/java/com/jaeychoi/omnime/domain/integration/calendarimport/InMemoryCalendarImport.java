@@ -157,13 +157,13 @@ final class InMemoryCalendarImport {
             }
             UUID id = UUID.randomUUID();
             titles.put(id, event.title());
-            calls.add("create " + event.uid());
+            calls.add("create " + event.id());
             return id;
         }
 
         @Override
         public Optional<UUID> update(UUID userId, UUID scheduleId, RemoteEvent event, ImportOrigin origin) {
-            calls.add("update " + event.uid());
+            calls.add("update " + event.id());
             if (!titles.containsKey(scheduleId)) {
                 return Optional.empty();
             }

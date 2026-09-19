@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,6 +27,7 @@ class SyncCalendarAccountTest {
     private final InMemoryCalendarImport.Links links = new InMemoryCalendarImport.Links();
     private final InMemoryCalendarImport.Writer writer = new InMemoryCalendarImport.Writer();
     private final List<RemoteEvent> remote = new ArrayList<>();
+    private final List<String> fetched = new ArrayList<>();
     private boolean rejectCredentials;
 
     private final ExternalCalendarReader reader = new ExternalCalendarReader() {
@@ -35,11 +37,21 @@ class SyncCalendarAccountTest {
         }
 
         @Override
-        public List<RemoteEvent> events(String providerKey, CalendarCredentials credentials, String calendarUrl) {
+        public List<RemoteEventVersion> versions(
+                String providerKey, CalendarCredentials credentials, String calendarUrl) {
             if (rejectCredentials) {
                 throw new CalendarCredentialsRejectedException(providerKey);
             }
-            return List.copyOf(remote);
+            return remote.stream()
+                    .map(event -> new RemoteEventVersion(event.id(), event.version()))
+                    .toList();
+        }
+
+        @Override
+        public List<RemoteEvent> events(
+                String providerKey, CalendarCredentials credentials, String calendarUrl, Collection<String> ids) {
+            fetched.addAll(ids);
+            return remote.stream().filter(event -> ids.contains(event.id())).toList();
         }
     };
 
@@ -82,6 +94,32 @@ class SyncCalendarAccountTest {
 
         assertThat(writer.calls).containsExactly("update uid-2");
         assertThat(writer.titles.values()).containsExactlyInAnyOrder("OO헤어", "XX치과 (시간 변경)");
+    }
+
+    @Test
+    void onlyNewOrChangedEventsHaveTheirBodiesFetched() {
+        CalendarAccount account = connected();
+        remote.add(event("uid-1", "v1", "OO헤어"));
+        remote.add(event("uid-2", "v1", "XX치과"));
+        sync.sync(account);
+        fetched.clear();
+
+        remote.set(1, event("uid-2", "v2", "XX치과 (시간 변경)"));
+        remote.add(event("uid-3", "v1", "OO식당"));
+        sync.sync(account);
+
+        assertThat(fetched).containsExactlyInAnyOrder("uid-2", "uid-3");
+    }
+
+    @Test
+    void aCancelledEventSeenForTheFirstTimeIsNotImported() {
+        CalendarAccount account = connected();
+        remote.add(cancelled("uid-1"));
+
+        sync.sync(account);
+
+        assertThat(writer.calls).isEmpty();
+        assertThat(links.findAllByUserIdAndProviderKey(USER, NAVER)).isEmpty();
     }
 
     @Test
@@ -189,6 +227,7 @@ class SyncCalendarAccountTest {
                 NAVER,
                 new CalendarCredentials("omnime_user", "app-password"),
                 new RemoteCalendar("/calendar/booking/", "네이버 예약"),
+                null,
                 NOW.minus(Duration.ofDays(1))));
     }
 

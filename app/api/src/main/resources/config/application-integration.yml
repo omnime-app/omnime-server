@@ -79,6 +79,9 @@ integration:
         base-url: ${NAVER_CALDAV_BASE_URL:https://caldav.calendar.naver.com/}
         # 시간대 없이 적힌(떠 있는) 시각을 읽는 시간대. 네이버는 한국 서비스다.
         default-timezone: Asia/Seoul
+        # 네이버의 애플리케이션 비밀번호는 영문 대문자·숫자 12자리이고 대소문자를 가린다(2026-09-19 실제
+        # 계정으로 확인). 소문자로 옮겨 적은 사용자도 통과하도록 대문자로 바꿔 보낸다.
+        uppercase-password: true
   discord:
     gateway:
       enabled: ${DISCORD_GATEWAY_ENABLED:true}

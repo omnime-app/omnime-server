@@ -65,19 +65,46 @@ public class ConnectCalendarAccount {
             throw new IntegrationProviderNotAvailableException(providerKey);
         }
 
-        RemoteCalendar calendar = source.pick(reader.calendars(providerKey, credentials))
-                .orElseThrow(() -> new ImportCalendarNotFoundException(providerKey));
+        List<RemoteCalendar> calendars = reader.calendars(providerKey, credentials);
+        RemoteCalendar calendar =
+                source.pick(calendars).orElseThrow(() -> new ImportCalendarNotFoundException(providerKey));
+        Integer otherEvents = countOtherEvents(providerKey, credentials, calendars, calendar);
 
         Instant now = clock.instant();
         CalendarAccount account = accounts.save(accounts.findByUserIdAndProviderKey(userId, providerKey)
-                .map(existing -> existing.reconnectedWith(credentials, calendar, now))
-                .orElseGet(() -> CalendarAccount.connect(userId, providerKey, credentials, calendar, now)));
+                .map(existing -> existing.reconnectedWith(credentials, calendar, otherEvents, now))
+                .orElseGet(
+                        () -> CalendarAccount.connect(userId, providerKey, credentials, calendar, otherEvents, now)));
 
         try {
             return sync.sync(account);
         } catch (ExternalCalendarUnavailableException unavailable) {
             log.warn("first calendar import failed: accountId={} reason={}", account.id(), unavailable.toString());
             return account;
+        }
+    }
+
+    /**
+     * 가져오지 않는 캘린더들의 일정 수. 그 캘린더까지 가져올지 판단할 숫자라 <b>수만 센다</b> — 주소와 버전만
+     * 받고 본문은 받지 않는다. 세다 실패해도 연결은 막지 않는다. 비어 있는 값은 "세지 못함"이다.
+     */
+    private Integer countOtherEvents(
+            String providerKey,
+            CalendarCredentials credentials,
+            List<RemoteCalendar> calendars,
+            RemoteCalendar picked) {
+        try {
+            int count = 0;
+            for (RemoteCalendar other : calendars) {
+                if (!other.url().equals(picked.url())) {
+                    count += reader.versions(providerKey, credentials, other.url())
+                            .size();
+                }
+            }
+            return count;
+        } catch (ExternalCalendarUnavailableException unavailable) {
+            log.info("could not count other calendars: provider={} reason={}", providerKey, unavailable.toString());
+            return null;
         }
     }
 }

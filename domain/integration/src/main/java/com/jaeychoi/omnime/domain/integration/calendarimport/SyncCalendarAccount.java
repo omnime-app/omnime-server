@@ -4,10 +4,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLink;
@@ -23,7 +25,7 @@ import lombok.extern.slf4j.Slf4j;
  * 사라지거나 취소된 것은 지운다. 방향은 원본 → Omnime 하나뿐이다.
  *
  * <p>대응은 {@code calendar_sync_links}가 든다. 애플 캘린더 동기화가 앱에서 쓰던 그 표를 서버가 직접
- * 쓴다 — 외부 이벤트 id(원본 UID)와 우리 일정, 마지막으로 본 버전(etag)을 적는다. OAuth 연결이 없으므로
+ * 쓴다 — 외부 이벤트 id(CalDAV 리소스 주소)와 우리 일정, 마지막으로 본 버전(etag)을 적는다. OAuth 연결이 없으므로
  * {@code connectionId}는 비어 있고, 캘린더 주소를 {@code externalCalendarId}에 적는다.
  *
  * <p><b>원본의 이벤트를 전부 읽어 전부 대조한다.</b> 기간으로 잘라 읽으면 기간 밖으로 밀려난 예약과
@@ -87,12 +89,23 @@ public class SyncCalendarAccount {
     }
 
     private CalendarAccount syncClaimed(CalendarAccount account, Instant now) {
-        List<RemoteEvent> events;
         try {
-            events = reader.events(account.providerKey(), account.credentials(), account.calendarUrl());
+            return syncWithRemote(account, now);
         } catch (CalendarCredentialsRejectedException rejected) {
             log.info("calendar import credentials rejected: accountId={}", account.id());
             return accounts.markNeedsReconnect(account.id()).orElse(account.needingReconnect());
+        }
+    }
+
+    /**
+     * 주소와 버전을 먼저 받아 대조하고, <b>새로 생겼거나 바뀐 것만</b> 본문을 받는다. 30분마다 예약 전부의
+     * 본문을 다시 받지 않는다.
+     */
+    private CalendarAccount syncWithRemote(CalendarAccount account, Instant now) {
+        Map<String, String> remote = new LinkedHashMap<>();
+        for (RemoteEventVersion version :
+                reader.versions(account.providerKey(), account.credentials(), account.calendarUrl())) {
+            remote.putIfAbsent(version.id(), version.version());
         }
 
         Map<String, CalendarSyncLink> known = new LinkedHashMap<>();
@@ -100,16 +113,39 @@ public class SyncCalendarAccount {
             known.put(link.externalEventId(), link);
         }
 
+        List<String> stale = remote.entrySet().stream()
+                .filter(entry -> {
+                    CalendarSyncLink link = known.get(entry.getKey());
+                    return link == null || !link.remoteVersion().equals(entry.getValue());
+                })
+                .map(Map.Entry::getKey)
+                .toList();
+        List<RemoteEvent> fetched = stale.isEmpty()
+                ? List.of()
+                : reader.events(account.providerKey(), account.credentials(), account.calendarUrl(), stale);
+
         List<CalendarSyncLinkDraft> changed = new ArrayList<>();
-        for (RemoteEvent event : liveEvents(events)) {
-            CalendarSyncLink link = known.remove(event.uid());
-            if (link != null && link.remoteVersion().equals(event.version())) {
+        List<UUID> gone = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (RemoteEvent event : fetched) {
+            if (!remote.containsKey(event.id()) || !seen.add(event.id())) {
                 continue;
             }
+            CalendarSyncLink link = known.get(event.id());
+            if (event.cancelled()) {
+                // 취소 표시만 남긴 예약. 있던 일정은 지우고, 처음 보는 것이면 만들지 않는다.
+                if (link != null) {
+                    writer.delete(account.userId(), link.scheduleId());
+                    gone.add(link.id());
+                }
+                continue;
+            }
+            // 목록이 준 버전을 적는다. 다음 회차가 비교하는 것이 그 값이다.
+            String version = remote.get(event.id());
             try {
                 UUID scheduleId = link == null ? create(account, event) : follow(account, link, event);
-                changed.add(new CalendarSyncLinkDraft(
-                        null, account.calendarUrl(), event.uid(), scheduleId, event.version(), null));
+                changed.add(
+                        new CalendarSyncLinkDraft(null, account.calendarUrl(), event.id(), scheduleId, version, null));
             } catch (DomainException rejected) {
                 // 일정 모델이 받지 않는 이벤트(끝이 시작보다 앞서는 등) 하나 때문에 나머지 예약까지 못
                 // 가져오면 안 된다. 대응표에 적지 않으므로 원본이 고쳐지면 다음 회차가 다시 시도한다.
@@ -120,11 +156,12 @@ public class SyncCalendarAccount {
             }
         }
 
-        // 남은 것은 원본에서 사라졌거나 취소된 이벤트다.
-        List<UUID> gone = new ArrayList<>();
+        // 목록에 없는 링크는 원본에서 사라진 이벤트다.
         for (CalendarSyncLink link : known.values()) {
-            writer.delete(account.userId(), link.scheduleId());
-            gone.add(link.id());
+            if (!remote.containsKey(link.externalEventId())) {
+                writer.delete(account.userId(), link.scheduleId());
+                gone.add(link.id());
+            }
         }
 
         links.upsertAll(changed.stream()
@@ -149,20 +186,6 @@ public class SyncCalendarAccount {
         writer.deleteAll(account.userId(), account.providerKey());
         links.deleteAllByUserIdAndProviderKey(account.userId(), account.providerKey());
         return account;
-    }
-
-    /**
-     * 취소된 것은 없는 것으로 본다. 같은 UID가 여러 번 오면(반복 일정의 예외 회차가 따로 오는 경우) 처음
-     * 것만 쓴다 — 대응표는 UID 하나에 일정 하나다.
-     */
-    private static List<RemoteEvent> liveEvents(List<RemoteEvent> events) {
-        Map<String, RemoteEvent> byUid = new LinkedHashMap<>();
-        for (RemoteEvent event : events) {
-            if (!event.cancelled()) {
-                byUid.putIfAbsent(event.uid(), event);
-            }
-        }
-        return List.copyOf(byUid.values());
     }
 
     private UUID create(CalendarAccount account, RemoteEvent event) {

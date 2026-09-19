@@ -38,7 +38,7 @@ class ImportedScheduleWriterTest {
         assertThat(schedule.origin().platform()).isEqualTo("naver_calendar");
         assertThat(schedule.origin().roomId()).isEqualTo("/c/booking/");
         assertThat(schedule.origin().channelName()).isEqualTo("네이버 예약");
-        assertThat(schedule.origin().externalMessageId()).isEqualTo("uid-1");
+        assertThat(schedule.origin().externalMessageId()).isEqualTo("/c/booking/uid-1.ics");
     }
 
     @Test
@@ -63,6 +63,16 @@ class ImportedScheduleWriterTest {
     }
 
     private static RemoteEvent event(String uid, String title, String timezone) {
-        return new RemoteEvent(uid, "v1", title, null, null, START, START.plusHours(1), false, timezone, false);
+        return new RemoteEvent(
+                "/c/booking/" + uid + ".ics",
+                "v1",
+                title,
+                null,
+                null,
+                START,
+                START.plusHours(1),
+                false,
+                timezone,
+                false);
     }
 }

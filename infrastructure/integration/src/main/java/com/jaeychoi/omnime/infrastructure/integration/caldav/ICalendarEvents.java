@@ -24,7 +24,10 @@ import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteEvent;
  *
  * <p>라이브러리를 들이지 않은 이유는 읽는 것이 이것뿐이어서다. 반복 규칙({@code RRULE})은 펼치지 않고 첫
  * 회차만 가져온다. 예약은 반복하지 않는다. 반복 일정의 예외 회차({@code RECURRENCE-ID})는 건너뛴다 —
- * 대응표는 UID 하나에 일정 하나다.
+ * 대응표는 리소스 하나에 일정 하나다.
+ *
+ * <p>이벤트의 id는 UID가 아니라 <b>리소스 주소</b>다. 동기화가 본문 없이 주소와 버전만으로 대조하기
+ * 때문이다({@code ExternalCalendarReader}).
  *
  * <p>시간대: {@code TZID}가 IANA 이름이면 그대로 쓰고, 알아볼 수 없거나 없으면(떠 있는 시각)
  * {@code defaultZone}에서 읽는다. {@code Z}로 끝나면 UTC다.
@@ -37,10 +40,15 @@ final class ICalendarEvents {
     private ICalendarEvents() {}
 
     /**
-     * {@code version}은 이 본문 전체의 변경 표시(etag)라 안의 이벤트가 함께 나눠 쓴다. {@code fallbackUid}는
-     * UID가 빠진 이벤트에 쓴다 — 리소스 주소는 캘린더 안에서 변하지 않는다.
+     * 리소스 하나의 본문에서 대표 이벤트(예외 회차가 아닌 첫 {@code VEVENT})를 읽는다. 알아볼 수 있는 것이
+     * 없으면 비어 있다. {@code version}은 이 리소스의 변경 표시(etag)다.
      */
-    static List<RemoteEvent> parse(String ics, String version, String fallbackUid, ZoneId defaultZone) {
+    static Optional<RemoteEvent> parse(String ics, String id, String version, ZoneId defaultZone) {
+        List<RemoteEvent> events = parseAll(ics, version, id, defaultZone);
+        return events.isEmpty() ? Optional.empty() : Optional.of(events.getFirst());
+    }
+
+    private static List<RemoteEvent> parseAll(String ics, String version, String id, ZoneId defaultZone) {
         List<RemoteEvent> events = new ArrayList<>();
         Map<String, Property> current = null;
         int depth = 0;
@@ -64,7 +72,7 @@ final class ICalendarEvents {
                     depth--;
                 } else if (property.value.equalsIgnoreCase("VEVENT")) {
                     try {
-                        toEvent(current, version, fallbackUid, defaultZone).ifPresent(events::add);
+                        toEvent(current, version, id, defaultZone).ifPresent(events::add);
                     } catch (DateTimeException unreadable) {
                         // 날짜를 알아볼 수 없는 이벤트 하나 때문에 나머지 예약까지 못 가져오면 안 된다.
                     }
@@ -80,7 +88,7 @@ final class ICalendarEvents {
     }
 
     private static Optional<RemoteEvent> toEvent(
-            Map<String, Property> properties, String version, String fallbackUid, ZoneId defaultZone) {
+            Map<String, Property> properties, String version, String id, ZoneId defaultZone) {
         if (properties.containsKey("RECURRENCE-ID")) {
             return Optional.empty();
         }
@@ -93,10 +101,9 @@ final class ICalendarEvents {
         OffsetDateTime startAt = start.dateTime(zone);
         OffsetDateTime endAt = end(properties, start, startAt, allDay, zone);
 
-        String uid = text(properties, "UID").orElse(fallbackUid);
         String status = text(properties, "STATUS").orElse("");
         return Optional.of(new RemoteEvent(
-                uid,
+                id,
                 version,
                 text(properties, "SUMMARY").orElse(""),
                 text(properties, "DESCRIPTION").orElse(null),

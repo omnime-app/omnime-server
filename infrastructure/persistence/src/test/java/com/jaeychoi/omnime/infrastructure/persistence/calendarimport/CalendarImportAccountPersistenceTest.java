@@ -83,8 +83,10 @@ class CalendarImportAccountPersistenceTest {
         assertThat(new String(stored, StandardCharsets.UTF_8)).isNotEqualTo("app-password");
         assertThat(accounts.findByUserIdAndProviderKey(saved.userId(), NAVER))
                 .get()
-                .extracting(CalendarAccount::password)
-                .isEqualTo("app-password");
+                .satisfies(found -> {
+                    assertThat(found.password()).isEqualTo("app-password");
+                    assertThat(found.otherCalendarEventCount()).isEqualTo(7);
+                });
     }
 
     @Test
@@ -110,7 +112,7 @@ class CalendarImportAccountPersistenceTest {
         accounts.tryClaim(saved.id(), NOW, NOW.plusSeconds(300));
 
         accounts.save(saved.reconnectedWith(
-                new CalendarCredentials("omnime_user", "new-password"), new RemoteCalendar("/c/", "네이버 예약"), NOW));
+                new CalendarCredentials("omnime_user", "new-password"), new RemoteCalendar("/c/", "네이버 예약"), 7, NOW));
 
         assertThat(accounts.tryClaim(saved.id(), NOW.plusSeconds(10), NOW.plusSeconds(310)))
                 .isFalse();
@@ -151,6 +153,7 @@ class CalendarImportAccountPersistenceTest {
                 NAVER,
                 new CalendarCredentials("omnime_user", "app-password"),
                 new RemoteCalendar("/calendar/booking/", "네이버 예약"),
+                7,
                 NOW);
     }
 

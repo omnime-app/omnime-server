@@ -60,6 +60,9 @@ class CalendarImportAccountEntity {
     @Column(name = "last_synced_at")
     private Instant lastSyncedAt;
 
+    @Column(name = "other_calendar_event_count")
+    private Integer otherCalendarEventCount;
+
     protected CalendarImportAccountEntity() {}
 
     private CalendarImportAccountEntity(CalendarAccount account, SecretCipher cipher) {
@@ -75,6 +78,7 @@ class CalendarImportAccountEntity {
         this.status = account.status();
         this.connectedAt = account.connectedAt();
         this.lastSyncedAt = account.lastSyncedAt();
+        this.otherCalendarEventCount = account.otherCalendarEventCount();
     }
 
     static CalendarImportAccountEntity from(CalendarAccount account, SecretCipher cipher) {
@@ -92,6 +96,7 @@ class CalendarImportAccountEntity {
                 calendarName,
                 status,
                 connectedAt,
-                lastSyncedAt);
+                lastSyncedAt,
+                otherCalendarEventCount);
     }
 }
