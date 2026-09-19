@@ -22,6 +22,9 @@ import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.BootstrapAdmin;
 import com.jaeychoi.omnime.domain.admin.RecordAdminAction;
 import com.jaeychoi.omnime.domain.admin.SignInAdmin;
+import com.jaeychoi.omnime.domain.admin.billing.GrantUserEntitlement;
+import com.jaeychoi.omnime.domain.admin.billing.RevokeUserEntitlement;
+import com.jaeychoi.omnime.domain.admin.billing.UserEntitlementGrants;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
 import com.jaeychoi.omnime.domain.admin.directory.ListAdminUsers;
@@ -62,8 +65,11 @@ import com.jaeychoi.omnime.domain.asset.AssetStorage;
 import com.jaeychoi.omnime.domain.asset.CompleteAssetUpload;
 import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
+import com.jaeychoi.omnime.domain.billing.GetUserBillingOverview;
 import com.jaeychoi.omnime.domain.billing.PlanCatalog;
 import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
+import com.jaeychoi.omnime.domain.billing.grant.EntitlementGrantRepository;
+import com.jaeychoi.omnime.domain.billing.grant.GrantEntitlement;
 import com.jaeychoi.omnime.domain.billing.notification.HandleStoreNotification;
 import com.jaeychoi.omnime.domain.billing.notification.StoreNotificationLog;
 import com.jaeychoi.omnime.domain.billing.notification.StoreNotificationVerifier;
@@ -232,9 +238,15 @@ public class DomainConfig {
             PlanCatalog planCatalog,
             StorePurchaseRepository storePurchases,
             SubscriptionStateRepository subscriptionStates,
+            EntitlementGrantRepository entitlementGrants,
             BillingProperties billing) {
         return new ResolveUserPlan(
-                planCatalog, storePurchases, subscriptionStates, billing.refundPolicy(), Clock.systemUTC());
+                planCatalog,
+                storePurchases,
+                subscriptionStates,
+                entitlementGrants,
+                billing.refundPolicy(),
+                Clock.systemUTC());
     }
 
     /** 파는 상품. 비어 있으면 앱은 결제 화면을 그리지 않는다. */
@@ -250,6 +262,41 @@ public class DomainConfig {
             ProductCatalog productCatalog,
             StorePurchaseRepository storePurchases) {
         return new RecordStorePurchase(storeTransactionVerifier, productCatalog, storePurchases, Clock.systemUTC());
+    }
+
+    @Bean
+    GrantEntitlement grantEntitlement(EntitlementGrantRepository entitlementGrants) {
+        return new GrantEntitlement(entitlementGrants, Clock.systemUTC());
+    }
+
+    /** {@code domain:admin}은 권한을 알지 못한다. 실제로 주고 거두는 일은 여기서 billing 쪽에 엮는다. */
+    @Bean
+    UserEntitlementGrants userEntitlementGrants(
+            GrantEntitlement grantEntitlement, EntitlementGrantRepository entitlementGrants) {
+        return new AdminEntitlementGrants(grantEntitlement, entitlementGrants, Clock.systemUTC());
+    }
+
+    @Bean
+    GrantUserEntitlement grantUserEntitlement(
+            UserEntitlementGrants userEntitlementGrants, RecordAdminAction recordAdminAction) {
+        return new GrantUserEntitlement(userEntitlementGrants, recordAdminAction);
+    }
+
+    @Bean
+    RevokeUserEntitlement revokeUserEntitlement(
+            UserEntitlementGrants userEntitlementGrants, RecordAdminAction recordAdminAction) {
+        return new RevokeUserEntitlement(userEntitlementGrants, recordAdminAction);
+    }
+
+    @Bean
+    GetUserBillingOverview getUserBillingOverview(
+            ResolveUserPlan resolveUserPlan,
+            StorePurchaseRepository storePurchases,
+            SubscriptionStateRepository subscriptionStates,
+            EntitlementGrantRepository entitlementGrants,
+            StoreNotificationLog storeNotificationLog) {
+        return new GetUserBillingOverview(
+                resolveUserPlan, storePurchases, subscriptionStates, entitlementGrants, storeNotificationLog);
     }
 
     /** 앱이 꺼져 있어도 구독이 바뀌는 길. 갱신·만료·환불·결제 실패 유예가 여기로 온다. */
