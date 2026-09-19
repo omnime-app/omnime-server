@@ -24,6 +24,7 @@ include(
         'domain:asset',
         'domain:policy',
         'domain:notice',
+        'domain:theme',
         'domain:inquiry',
         'domain:category',
         'domain:integration',

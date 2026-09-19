@@ -19,6 +19,9 @@
     "description" : "공지사항 목록·상세 조회",
     "name" : "Notice"
   }, {
+    "description" : "앱에서 고르는 컬러 테마 목록",
+    "name" : "Theme"
+  }, {
     "description" : "확정 일정 생성·조회·수정·삭제",
     "name" : "Schedule"
   }, {
@@ -538,7 +541,7 @@
     "/admin/v1/inquiries" : {
       "get" : {
         "description" : "**본문이 실리지 않는다.** 목록은 \"무엇이 밀려 있나\"까지만 답한다 — 목록을 여는 것만으로\n전 문의의 내용이 브라우저에 내려오면 열람 기록이 아무것도 증명하지 못한다.\n연락처도 없다. 목록에서 답할 일이 없으므로 필요하지 않다.\nstatus로 미답변(RECEIVED)만 좁혀 볼 수 있고, 값을 주지 않으면 전부다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 기본은 30건이다.\n이 조회는 감사 로그를 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 열람 기록이 묻힌다.\n",
-        "operationId" : "list_7",
+        "operationId" : "list_8",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -1210,7 +1213,7 @@
     "/admin/v1/users" : {
       "get" : {
         "description" : "닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.\n이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.\nlastActiveAt은 앱을 연 시각이 아니라 일정을 넣거나 고친 시각이다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.\n",
-        "operationId" : "list_6",
+        "operationId" : "list_7",
         "parameters" : [ {
           "in" : "query",
           "name" : "q",
@@ -2306,7 +2309,7 @@
     "/v1/holidays" : {
       "get" : {
         "description" : "그 해의 공휴일을 통째로 돌려준다. 사용자가 고칠 수 없는 불변 데이터라 조회만 있다.\n\n`coverage`가 이 답을 어디까지 믿을 수 있는지 말한다.\n- `CONFIRMED` — 출처가 그 해를 확인했다. 음력·대체·임시공휴일·선거일이 모두 들어 있다.\n- `PARTIAL` — 양력 고정까지만 안다. 설날과 추석이 빠져 있으므로 그대로 그리면 안 된다.\n- `UNKNOWN` — 그 해를 모른다. 목록은 비어 있다.\n",
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -3394,7 +3397,7 @@
     "/v1/notices" : {
       "get" : {
         "description" : "발행된 공지를 고정 우선, 발행일 최신순으로 페이지네이션해 돌려준다.",
-        "operationId" : "list_4",
+        "operationId" : "list_5",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -3671,7 +3674,7 @@
     "/v1/schedule-proposals" : {
       "get" : {
         "description" : "해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다.",
-        "operationId" : "list_3",
+        "operationId" : "list_4",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -4090,6 +4093,46 @@
         },
         "summary" : "일정 수정",
         "tags" : [ "Schedule" ]
+      }
+    },
+    "/v1/themes" : {
+      "get" : {
+        "description" : "앱의 기본 테마를 뺀 테마들을 보여 줄 순서대로 돌려준다. 글자 대비 기준을 넘지 못한 테마는 빠진다. 색은 모두 #RRGGBB. formatVersion이 앱이 아는 것보다 높으면 앱은 이 목록을 쓰지 않는다.",
+        "operationId" : "list_3",
+        "parameters" : [ {
+          "description" : "가진 목록의 ETag(따옴표 포함)",
+          "in" : "header",
+          "name" : "If-None-Match",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThemeCatalogResponse"
+                }
+              }
+            },
+            "description" : "목록. ETag 헤더에 version이 실린다"
+          },
+          "304" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThemeCatalogResponse"
+                }
+              }
+            },
+            "description" : "If-None-Match의 version과 같아 바뀐 것이 없음"
+          }
+        },
+        "security" : [ ],
+        "summary" : "컬러 테마 목록",
+        "tags" : [ "Theme" ]
       }
     }
   },
@@ -6864,6 +6907,87 @@
           }
         },
         "required" : [ "id", "startAt", "title" ]
+      },
+      "ThemeCatalogResponse" : {
+        "type" : "object",
+        "properties" : {
+          "formatVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "themes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ThemeResponse"
+            }
+          },
+          "version" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ThemeColors" : {
+        "type" : "object",
+        "properties" : {
+          "accent" : {
+            "type" : "string"
+          },
+          "accentPressed" : {
+            "type" : "string"
+          },
+          "background" : {
+            "type" : "string"
+          },
+          "border" : {
+            "type" : "string"
+          },
+          "fill" : {
+            "type" : "string"
+          },
+          "holiday" : {
+            "type" : "string"
+          },
+          "onAccent" : {
+            "type" : "string"
+          },
+          "saturday" : {
+            "type" : "string"
+          },
+          "surface" : {
+            "type" : "string"
+          },
+          "textPrimary" : {
+            "type" : "string"
+          },
+          "textSecondary" : {
+            "type" : "string"
+          },
+          "textTertiary" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ThemeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "brightness" : {
+            "type" : "string",
+            "enum" : [ "LIGHT", "DARK" ]
+          },
+          "colors" : {
+            "$ref" : "#/components/schemas/ThemeColors"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "tier" : {
+            "type" : "string",
+            "enum" : [ "FREE", "PLUS" ]
+          }
+        }
       },
       "TokenResponse" : {
         "type" : "object",

@@ -82,6 +82,9 @@ public class SecurityConfiguration {
                         // 점검 공지는 로그인하지 못하는 상황에서도 보여야 한다.
                         .requestMatchers("/v1/notices/**")
                         .permitAll()
+                        // 테마 목록은 누구에게나 같고 개인 정보가 없다. 로그인 화면도 테마를 입는다.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/v1/themes")
+                        .permitAll()
                         // API 스펙. 운영에서 닫으려면 springdoc.api-docs.enabled=false 로 끈다.
                         .requestMatchers("/v3/api-docs/**")
                         .permitAll()
