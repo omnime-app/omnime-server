@@ -180,7 +180,7 @@ class IntegrationProviderBoundaryTest {
                 .doesNotContain("test-gcal");
         assertThat(providers.findAllByKind(IntegrationProviderKind.CALENDAR))
                 .extracting(IntegrationProvider::key)
-                .containsExactly("test-gcal", "apple_local");
+                .containsExactly("test-gcal", "apple_local", "naver_calendar");
     }
 
     private void insertProvider(

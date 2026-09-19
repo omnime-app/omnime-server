@@ -46,6 +46,11 @@ import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
 import com.jaeychoi.omnime.domain.holiday.InvalidHolidayYearException;
 import com.jaeychoi.omnime.domain.integration.authorization.InvalidAuthorizationStateException;
 import com.jaeychoi.omnime.domain.integration.calendar.TooManyCalendarSyncLinksException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccountNotFoundException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarCredentialsRejectedException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarImportNotSupportedException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.ExternalCalendarUnavailableException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.ImportCalendarNotFoundException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionNotFoundException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationNeedsReconsentException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenExchangeFailedException;
@@ -75,6 +80,7 @@ import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleRangeExcepti
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTimeRangeException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTitleException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidTimezoneException;
+import com.jaeychoi.omnime.domain.schedule.exception.ReadOnlyScheduleException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeException;
@@ -472,6 +478,15 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
+    /**
+     * 외부 캘린더가 원본을 가진 일정을 고치거나 지우려 했다. 409는 다른 충돌에도 쓰이므로 앱이 "원본에서
+     * 바꿔 주세요"를 띄울 수 있게 코드를 붙인다.
+     */
+    @ExceptionHandler(ReadOnlyScheduleException.class)
+    ResponseEntity<ErrorResponse> handleReadOnlySchedule(ReadOnlyScheduleException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "SCHEDULE_READ_ONLY");
+    }
+
     @ExceptionHandler({
         ScheduleEndAtRequiredException.class,
         InvalidScheduleTimeRangeException.class,
@@ -580,6 +595,39 @@ public class ApiExceptionHandler {
     @ExceptionHandler({IntegrationTokenExchangeFailedException.class, IntegrationRoomsUnavailableException.class})
     ResponseEntity<ErrorResponse> handleIntegrationUpstreamFailure(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_GATEWAY, e, request);
+    }
+
+    /** 가져오기 계정이 없다. 연결하지 않았거나 이미 끊었다 — 앱은 "연결 안 됨"을 그린다. */
+    @ExceptionHandler(CalendarAccountNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleCalendarAccountNotFound(
+            CalendarAccountNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "CALENDAR_ACCOUNT_NOT_FOUND");
+    }
+
+    /** 서버가 가져오지 않는 제공자(애플 로컬 등)다. 키를 고치면 통과하므로 400이다. */
+    @ExceptionHandler(CalendarImportNotSupportedException.class)
+    ResponseEntity<ErrorResponse> handleCalendarImportNotSupported(
+            CalendarImportNotSupportedException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /**
+     * 연결을 받지 못했다. 둘은 사용자가 할 일이 달라 코드로 가른다 — 자격 거절이면 "애플리케이션
+     * 비밀번호를 확인하세요", 예약 캘린더가 없으면 "네이버에서 예약을 한 번 해 보세요"다.
+     */
+    @ExceptionHandler({CalendarCredentialsRejectedException.class, ImportCalendarNotFoundException.class})
+    ResponseEntity<ErrorResponse> handleCalendarConnectRefused(RuntimeException e, HttpServletRequest request) {
+        String code = e instanceof CalendarCredentialsRejectedException
+                ? "CALENDAR_CREDENTIALS_REJECTED"
+                : "IMPORT_CALENDAR_NOT_FOUND";
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, code);
+    }
+
+    /** 네이버에 닿지 못했다. 다른 제공자 실패와 같은 이유로 502이고, 다시 시도하면 된다. */
+    @ExceptionHandler(ExternalCalendarUnavailableException.class)
+    ResponseEntity<ErrorResponse> handleExternalCalendarUnavailable(
+            ExternalCalendarUnavailableException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_GATEWAY, e, e.getMessage(), request, "CALENDAR_UNAVAILABLE");
     }
 
     /**

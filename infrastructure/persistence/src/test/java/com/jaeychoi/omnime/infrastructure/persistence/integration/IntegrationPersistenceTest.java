@@ -110,10 +110,10 @@ class IntegrationPersistenceTest {
     void keepsCalendarProvidersOutOfTheMessengerCatalog() {
         assertThat(providers.findAllByKind(IntegrationProviderKind.CALENDAR))
                 .extracting(IntegrationProvider::key, IntegrationProvider::available)
-                .containsExactly(tuple("apple_local", true));
+                .containsExactly(tuple("apple_local", true), tuple("naver_calendar", true));
         assertThat(providers.findAllByKind(IntegrationProviderKind.MESSENGER))
                 .extracting(IntegrationProvider::key)
-                .doesNotContain("apple_local");
+                .doesNotContain("apple_local", "naver_calendar");
     }
 
     /**

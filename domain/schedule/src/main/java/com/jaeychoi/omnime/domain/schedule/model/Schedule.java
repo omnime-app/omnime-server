@@ -11,6 +11,7 @@ import com.jaeychoi.omnime.domain.schedule.exception.InvalidReminderOffsetExcept
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTimeRangeException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTitleException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidTimezoneException;
+import com.jaeychoi.omnime.domain.schedule.exception.ReadOnlyScheduleException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
@@ -80,6 +81,66 @@ public record Schedule(
         return create(userId, input, ScheduleSource.AI, interpretationId, origin);
     }
 
+    /**
+     * 외부 캘린더에서 가져온 일정. 출처는 {@link ScheduleSource#IMPORTED}이고 {@code origin}이 어느
+     * 캘린더의 어느 이벤트인지를 든다 — 메신저에서 온 일정이 어느 대화의 어느 메시지인지를 드는 것과
+     * 같은 자리다. 서버만 채우는 값이라는 점도 같다.
+     *
+     * <p>{@code externalCalendar}는 비워 둔다. 그 칸은 이 일정을 <b>기기 캘린더로 내보낸</b> 짝이 쓴다.
+     * 가져온 원본을 거기 적으면 애플 캘린더 동기화가 이 일정을 내보내고도 짝을 적을 자리가 없다.
+     */
+    public static Schedule imported(UUID userId, ImportedScheduleContent content, ScheduleOrigin origin) {
+        return create(
+                userId,
+                new NewSchedule(
+                        content.title(),
+                        content.description(),
+                        content.startAt(),
+                        content.endAt(),
+                        content.allDay(),
+                        content.timezone(),
+                        content.location(),
+                        null,
+                        List.of()),
+                ScheduleSource.IMPORTED,
+                null,
+                origin);
+    }
+
+    /** 사용자 경로로 고칠 수 없는 일정인가. 원본을 외부 캘린더가 가진 일정이 그렇다. */
+    public boolean isReadOnly() {
+        return source == ScheduleSource.IMPORTED;
+    }
+
+    /**
+     * 원본이 바뀐 것을 따라간다. 원본이 가진 칸만 바꾸고 나머지(외부 캘린더 짝 등)는 그대로 둔다.
+     * 사용자 수정이 아니므로 {@link #applying}의 읽기 전용 검사를 지나지 않는다.
+     */
+    public Schedule reimportedWith(ImportedScheduleContent content) {
+        ZoneId zoneId = parseTimezone(content.timezone());
+        validateTimeRange(content.allDay(), content.startAt(), content.endAt());
+        return new Schedule(
+                id,
+                userId,
+                content.title(),
+                content.description(),
+                content.startAt(),
+                content.endAt(),
+                content.allDay(),
+                zoneId,
+                content.location(),
+                color,
+                categoryId,
+                source,
+                interpretationId,
+                origin,
+                externalCalendar,
+                status,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt);
+    }
+
     private static Schedule create(
             UUID userId, NewSchedule input, ScheduleSource source, UUID interpretationId, ScheduleOrigin origin) {
         ZoneId zoneId = parseTimezone(input.timezone());
@@ -111,10 +172,17 @@ public record Schedule(
      * 준 필드만 바꾼 새 일정을 만든다. {@code source}/{@code interpretationId}/{@code origin}/
      * {@code status}는 이 CRUD 범위 밖이라 바뀌지 않는다.
      *
+     * <p>사용자의 수정이 지나는 자리라, 읽기 전용 일정이면 {@link ReadOnlyScheduleException}을 던진다.
+     *
      * <p>{@code categoryId}는 예외다. {@code null}을 "그대로 두기"로 해석하면 무카테고리로 되돌릴
      * 방법이 없으므로, {@link ScheduleUpdate#clearCategory()}로 명시적으로 비운다.
      */
     public Schedule applying(ScheduleUpdate update) {
+        // 읽기 전용 일정에 들어오는 사용자 수정은 전부 막는다 — 앱의 편집도, 수락한 AI 변경 제안도
+        // 이 자리를 지난다. 외부 캘린더 짝만 바꾸는 수정은 내용이 아니라서 받는다.
+        if (isReadOnly() && !update.touchesOnlyExternalCalendar()) {
+            throw new ReadOnlyScheduleException(id);
+        }
         String newTitle = update.title() != null ? update.title() : title;
         String newDescription = update.description() != null ? update.description() : description;
         OffsetDateTime newStartAt = update.startAt() != null ? update.startAt() : startAt;

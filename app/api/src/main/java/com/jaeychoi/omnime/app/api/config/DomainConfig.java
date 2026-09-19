@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.config;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -106,6 +107,15 @@ import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.SyncedScheduleChecker;
 import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccountRepository;
+import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarImportSource;
+import com.jaeychoi.omnime.domain.integration.calendarimport.ConnectCalendarAccount;
+import com.jaeychoi.omnime.domain.integration.calendarimport.DisconnectCalendarAccount;
+import com.jaeychoi.omnime.domain.integration.calendarimport.ExternalCalendarReader;
+import com.jaeychoi.omnime.domain.integration.calendarimport.GetCalendarAccount;
+import com.jaeychoi.omnime.domain.integration.calendarimport.ImportedEventWriter;
+import com.jaeychoi.omnime.domain.integration.calendarimport.SyncCalendarAccount;
+import com.jaeychoi.omnime.domain.integration.calendarimport.SyncDueCalendarAccounts;
 import com.jaeychoi.omnime.domain.integration.connection.DisconnectIntegration;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccountLookup;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
@@ -188,6 +198,7 @@ import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.SyncImportedSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 import com.jaeychoi.omnime.domain.theme.ColorThemeRepository;
 import com.jaeychoi.omnime.domain.theme.ListColorThemes;
@@ -807,6 +818,7 @@ public class DomainConfig {
             IntegrationOAuthGateway oauth,
             CalendarSyncIdentityRepository calendarSyncIdentities,
             CalendarSyncLinkRepository calendarSyncLinks,
+            CalendarAccountRepository calendarAccounts,
             List<MessageSubscriptionGateway> subscriptionGateways) {
         return new IntegrationWithdrawalTeardown(
                 connections,
@@ -815,6 +827,7 @@ public class DomainConfig {
                 oauth,
                 calendarSyncIdentities,
                 calendarSyncLinks,
+                calendarAccounts,
                 subscriptionGateways.stream()
                         .collect(java.util.stream.Collectors.toMap(
                                 MessageSubscriptionGateway::providerKey, gateway -> gateway)));
@@ -1048,6 +1061,70 @@ public class DomainConfig {
     @Bean
     DeleteCalendarSyncLinks deleteCalendarSyncLinks(CalendarSyncLinkRepository links) {
         return new DeleteCalendarSyncLinks(links);
+    }
+
+    /** 서버가 외부 캘린더에서 가져온 일정을 만들고 고치고 지운다. 사용자 경로와 나뉜 입구다. */
+    @Bean
+    SyncImportedSchedules syncImportedSchedules(ScheduleRepository schedules) {
+        return new SyncImportedSchedules(schedules);
+    }
+
+    @Bean
+    ImportedEventWriter importedEventWriter(
+            SyncImportedSchedules syncImportedSchedules,
+            @Value("${integration.calendar-import.fallback-timezone}") ZoneId fallbackTimezone) {
+        return new ImportedScheduleWriter(syncImportedSchedules, fallbackTimezone);
+    }
+
+    @Bean
+    SyncCalendarAccount syncCalendarAccount(
+            CalendarAccountRepository accounts,
+            CalendarSyncLinkRepository links,
+            ExternalCalendarReader reader,
+            ImportedEventWriter writer,
+            @Value("${integration.calendar-import.claim-ttl}") Duration claimTtl,
+            @Value("${integration.calendar-import.manual-cooldown}") Duration manualCooldown) {
+        return new SyncCalendarAccount(accounts, links, reader, writer, claimTtl, manualCooldown, Clock.systemUTC());
+    }
+
+    @Bean
+    SyncDueCalendarAccounts syncDueCalendarAccounts(
+            CalendarAccountRepository accounts,
+            SyncCalendarAccount syncCalendarAccount,
+            @Value("${integration.calendar-import.interval}") Duration interval,
+            @Value("${integration.calendar-import.batch-size}") int batchSize) {
+        return new SyncDueCalendarAccounts(accounts, syncCalendarAccount, interval, batchSize, Clock.systemUTC());
+    }
+
+    /**
+     * 가져오는 제공자는 지금 네이버 예약 하나다. 예약 캘린더를 고르는 낱말이 설정인 이유는 네이버가 이름을
+     * 바꾸는 날 배포 없이 맞추기 위해서다.
+     */
+    @Bean
+    ConnectCalendarAccount connectCalendarAccount(
+            IntegrationProviderRepository providers,
+            CalendarAccountRepository accounts,
+            ExternalCalendarReader reader,
+            SyncCalendarAccount syncCalendarAccount,
+            @Value("${integration.calendar-import.naver.calendar-name-keywords}") List<String> naverKeywords) {
+        return new ConnectCalendarAccount(
+                providers,
+                accounts,
+                reader,
+                syncCalendarAccount,
+                List.of(new CalendarImportSource("naver_calendar", naverKeywords)),
+                Clock.systemUTC());
+    }
+
+    @Bean
+    GetCalendarAccount getCalendarAccount(CalendarAccountRepository accounts) {
+        return new GetCalendarAccount(accounts);
+    }
+
+    @Bean
+    DisconnectCalendarAccount disconnectCalendarAccount(
+            CalendarAccountRepository accounts, CalendarSyncLinkRepository links, ImportedEventWriter writer) {
+        return new DisconnectCalendarAccount(accounts, links, writer);
     }
 
     @Bean

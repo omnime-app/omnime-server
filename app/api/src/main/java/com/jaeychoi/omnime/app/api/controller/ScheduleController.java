@@ -245,7 +245,8 @@ public class ScheduleController implements ScheduleApiSpec {
             String externalCalendarProvider,
             String externalCalendarEventId,
             String sourceMessage,
-            List<SourceAssetResponse> sourceAssets) {
+            List<SourceAssetResponse> sourceAssets,
+            boolean readOnly) {
 
         /**
          * {@code sourceMessage}와 {@code sourceAssets}는 이 일정을 만들어 낸 입력이다 — 앱의 "원본 보기"가
@@ -253,6 +254,10 @@ public class ScheduleController implements ScheduleApiSpec {
          *
          * <p>{@code sourcePlatform} 계열이 <b>어디서 왔는지</b>라면 이 둘은 <b>무엇을 보고 만들었는지</b>다.
          * 메신저에서 온 일정은 둘 다 있고, 앱에서 사진을 올린 일정은 뒤만 있다.
+         *
+         * <p>{@code readOnly}가 참이면 외부 캘린더(네이버 예약 등)가 원본을 가진 일정이다. 고치거나 지우면
+         * 409({@code SCHEDULE_READ_ONLY})다. 어느 캘린더에서 왔는지는 {@code sourcePlatform}(제공자 키)과
+         * {@code sourceChannelName}(캘린더 이름)이 말한다.
          */
         static ScheduleResponse from(Schedule schedule, Provenance provenance) {
             return new ScheduleResponse(
@@ -278,7 +283,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.externalCalendar().provider(),
                     schedule.externalCalendar().eventId(),
                     provenance == null ? null : provenance.originalMessage(),
-                    provenance == null ? List.of() : SourceAssetResponse.from(provenance.assets()));
+                    provenance == null ? List.of() : SourceAssetResponse.from(provenance.assets()),
+                    schedule.isReadOnly());
         }
     }
 
@@ -307,7 +313,8 @@ public class ScheduleController implements ScheduleApiSpec {
             ScheduleRecurrence recurrence,
             OffsetDateTime recurrenceEndAt,
             String externalCalendarProvider,
-            String externalCalendarEventId) {
+            String externalCalendarEventId,
+            boolean readOnly) {
 
         static ScheduleSummaryResponse from(Schedule schedule) {
             return new ScheduleSummaryResponse(
@@ -324,7 +331,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.recurrence(),
                     schedule.recurrenceEndAt(),
                     schedule.externalCalendar().provider(),
-                    schedule.externalCalendar().eventId());
+                    schedule.externalCalendar().eventId(),
+                    schedule.isReadOnly());
         }
     }
 

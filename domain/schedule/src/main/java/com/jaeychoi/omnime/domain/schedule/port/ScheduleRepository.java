@@ -49,6 +49,22 @@ public interface ScheduleRepository {
     Optional<Schedule> findByExternalCalendar(UUID userId, ExternalCalendarLink link);
 
     /**
+     * 그 외부 캘린더 이벤트에서 가져온 일정. {@code platform}과 {@code externalId}는 가져올 때 {@link
+     * com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin}에 적은 제공자 키와 이벤트 id다.
+     *
+     * <p>가져오기의 짝은 동기화 쪽 대응표가 들고 있다. 이 조회는 그 대응표를 적기 전에 멈춘 동기화가
+     * 남긴 일정을 다시 찾는 데 쓴다 — 못 찾으면 다음 동기화가 같은 예약을 한 벌 더 만들고, 사용자는
+     * 읽기 전용이라 그것을 지울 수도 없다.
+     */
+    Optional<Schedule> findImported(UUID userId, String platform, String externalId);
+
+    /**
+     * 그 제공자에서 가져온 이 사용자의 일정을 전부 지우고 지운 수를 돌려준다. 가져오기 연결을 끊을 때
+     * 쓴다 — 원본을 더는 따라가지 못하는 읽기 전용 일정은 틀린 채로 남아 사용자가 지울 수도 없다.
+     */
+    int deleteAllImported(UUID userId, String platform);
+
+    /**
      * 주어진 id 중 이 사용자의 것만 돌려준다. 순서는 보장하지 않는다 — 부르는 쪽이 원하는 차례를 안다.
      *
      * <p>제안이 내민 후보를 화면에 그리려면 제목과 시각이 필요한데, 후보마다 한 건씩 읽으면 인박스
@@ -147,6 +163,10 @@ public interface ScheduleRepository {
      *
      * <p><b>반복 계열은 거리를 재지 않고 먼저 남긴다.</b> {@code startAt}이 첫 회차라 오래된 계열일수록
      * 멀어지는데, 계열이 살아 있다면 앵커 날짜에도 회차가 있다.
+     *
+     * <p><b>읽기 전용 일정({@link com.jaeychoi.omnime.domain.schedule.model.ScheduleSource#IMPORTED})은
+     * 후보가 아니다.</b> 변경·취소 제안은 사용자가 수락하면 그 일정을 고치는데, 읽기 전용 일정은 고칠 수
+     * 없다. 후보로 내밀면 "그 예약 미뤄 줘"가 네이버 예약을 가리키고, 수락하는 순간 실패한다.
      *
      * <p>기간 조건은 <b>겹침</b>으로 본다. {@code startAt}만 보면 "9/5~9/6 워크샵"이 9/6로 좁힌 범위에서
      * 빠진다.

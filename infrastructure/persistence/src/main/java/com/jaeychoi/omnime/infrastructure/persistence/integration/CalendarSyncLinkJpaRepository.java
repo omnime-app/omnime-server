@@ -67,6 +67,10 @@ interface CalendarSyncLinkJpaRepository extends JpaRepository<CalendarSyncLinkEn
     @Query("delete from CalendarSyncLinkEntity link where link.userId = :userId and link.id in :ids")
     void deleteAllByUserIdAndIdIn(@Param("userId") UUID userId, @Param("ids") Collection<UUID> ids);
 
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from CalendarSyncLinkEntity link where link.userId = :userId and link.providerKey = :providerKey")
+    void deleteAllByUserIdAndProviderKey(@Param("userId") UUID userId, @Param("providerKey") String providerKey);
+
     /** 탈퇴 정리. 고를 id가 없으므로 사용자 전체를 한 문장으로 지운다. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from CalendarSyncLinkEntity link where link.userId = :userId")
