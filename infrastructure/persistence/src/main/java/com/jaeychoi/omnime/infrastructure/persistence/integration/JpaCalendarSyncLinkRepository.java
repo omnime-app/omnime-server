@@ -62,6 +62,11 @@ final class JpaCalendarSyncLinkRepository implements CalendarSyncLinkRepository 
     }
 
     @Override
+    public void deleteAllByUserIdAndProviderKey(UUID userId, String providerKey) {
+        transactions.executeWithoutResult(status -> links.deleteAllByUserIdAndProviderKey(userId, providerKey));
+    }
+
+    @Override
     public void deleteAllByUserId(UUID userId) {
         transactions.executeWithoutResult(status -> links.deleteAllByUserId(userId));
     }

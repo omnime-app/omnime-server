@@ -218,6 +218,9 @@ class IntegrationWithdrawalTeardownTest {
         public void deleteAllByUserIdAndIdIn(UUID userId, Collection<UUID> ids) {}
 
         @Override
+        public void deleteAllByUserIdAndProviderKey(UUID userId, String providerKey) {}
+
+        @Override
         public void deleteAllByUserId(UUID userId) {}
     }
 }
