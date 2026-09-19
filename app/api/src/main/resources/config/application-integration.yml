@@ -46,6 +46,15 @@ integration:
     # 한 회차가 부르는 제공자 왕복 수의 상한. 넘친 것은 10분 뒤 다음 회차가 만료가 이른 순으로
     # 집으므로 잃지 않는다. 연동이 늘어 한 회차가 따라가지 못하면 이 값을 올린다.
     batch-size: ${INTEGRATION_TOKEN_TOUCH_BATCH_SIZE:100}
+  # 서버가 CalDAV로 읽는 캘린더 제공자. 키는 integration_providers.provider_key이고 **대괄호로 감싼다** —
+  # 감싸지 않으면 스프링이 맵 키의 밑줄을 지워 naver_calendar가 navercalendar로 묶이고, 조회가 조용히
+  # "지원하지 않는 제공자"로 끝난다.
+  caldav:
+    providers:
+      "[naver_calendar]":
+        base-url: ${NAVER_CALDAV_BASE_URL:https://caldav.calendar.naver.com/}
+        # 시간대 없이 적힌(떠 있는) 시각을 읽는 시간대. 네이버는 한국 서비스다.
+        default-timezone: Asia/Seoul
   discord:
     gateway:
       enabled: ${DISCORD_GATEWAY_ENABLED:true}
