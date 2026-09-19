@@ -50,6 +50,17 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
 
     List<ScheduleEntity> findByIdInAndUserId(Collection<UUID> ids, UUID userId);
 
+    Optional<ScheduleEntity> findFirstByUserIdAndSourceAndSourcePlatformAndSourceExternalMessageId(
+            UUID userId, String source, String sourcePlatform, String sourceExternalMessageId);
+
+    /** 알림 행은 {@code schedule_reminders.schedule_id}의 ON DELETE CASCADE가 함께 지운다(V9). */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            "DELETE FROM ScheduleEntity s WHERE s.userId = :userId AND s.source = :source AND s.sourcePlatform = :platform")
+    int deleteAllBySource(
+            @Param("userId") UUID userId, @Param("source") String source, @Param("platform") String platform);
+
     @Query(
             """
             SELECT s.interpretationId, s.id FROM ScheduleEntity s
@@ -129,6 +140,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             """
             s.userId = :userId
               AND s.status = 'ACTIVE'
+              AND s.source <> 'IMPORTED'
               AND (:fromUnset = TRUE
                    OR s.startAt >= :from
                    OR COALESCE(s.endAt, s.startAt) > :from

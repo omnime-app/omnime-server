@@ -4386,6 +4386,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "id": "...",
       "interpretationId": "...",
       "location": "...",
+      "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "reminderMinutesBeforeList": "...",
@@ -4424,6 +4425,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "id": "...",
       "interpretationId": "...",
       "location": "...",
+      "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "reminderMinutesBeforeList": "...",
@@ -4462,6 +4464,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "id": "...",
       "interpretationId": "...",
       "location": "...",
+      "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "reminderMinutesBeforeList": "...",
@@ -4517,6 +4520,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "externalCalendarProvider": "...",
       "id": "...",
       "location": "...",
+      "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "reminderMinutesBeforeList": "...",
@@ -4572,6 +4576,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
   "reminderMinutesBeforeList": [
@@ -4620,6 +4625,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "location": "string",
+    "readOnly": "boolean",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
     "reminderMinutesBeforeList": [
@@ -4643,6 +4649,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "location": "string",
+    "readOnly": "boolean",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
     "reminderMinutesBeforeList": [
@@ -4681,6 +4688,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "externalCalendarProvider": "...",
       "id": "...",
       "location": "...",
+      "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "reminderMinutesBeforeList": "...",
@@ -4707,6 +4715,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "externalCalendarProvider": "...",
       "id": "...",
       "location": "...",
+      "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "reminderMinutesBeforeList": "...",
@@ -4743,6 +4752,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
   "reminderMinutesBeforeList": [
@@ -4781,6 +4791,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
   "reminderMinutesBeforeList": [
@@ -4811,7 +4822,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 일정 수정
 인증: 필요 (Bearer)
 
-준 필드만 바꾼다.
+준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만 바꿀 수 있고, 그 밖의 칸을 주면 409다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -4854,6 +4865,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
   "reminderMinutesBeforeList": [
@@ -4892,6 +4904,46 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "readOnly": "boolean",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
+  "sourcePlatform": "string",
+  "startAt": "string(date-time)",
+  "status": "string",
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 409 (readOnly 일정이라 고칠 수 없음 (code SCHEDULE_READ_ONLY)):
+```json
+{
+  "allDay": "boolean",
+  "categoryId": "string(uuid)",
+  "color": "string",
+  "description": "string",
+  "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
+  "id": "string(uuid)",
+  "interpretationId": "string(uuid)",
+  "location": "string",
+  "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
   "reminderMinutesBeforeList": [
@@ -4922,13 +4974,14 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 일정 삭제
 인증: 필요 (Bearer)
 
-일정을 지운다.
+일정을 지운다. readOnly 일정은 지울 수 없다 — 원본에서 지우면 다음 동기화가 따라온다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
 
 응답 204: 삭제 성공
 응답 404: 다른 사용자의 일정이거나 존재하지 않음
+응답 409: readOnly 일정이라 지울 수 없음 (code SCHEDULE_READ_ONLY)
 
 ## GET /v1/themes
 컬러 테마 목록

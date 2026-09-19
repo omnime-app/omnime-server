@@ -51,13 +51,18 @@ public interface ScheduleApiSpec {
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
     ScheduleResponse detail(Jwt accessToken, UUID id);
 
-    @Operation(summary = "일정 수정", description = "준 필드만 바꾼다.")
+    @Operation(
+            summary = "일정 수정",
+            description = "준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만"
+                    + " 바꿀 수 있고, 그 밖의 칸을 주면 409다.")
     @ApiResponse(responseCode = "200", description = "수정 성공")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
+    @ApiResponse(responseCode = "409", description = "readOnly 일정이라 고칠 수 없음 (code SCHEDULE_READ_ONLY)")
     ScheduleResponse update(Jwt accessToken, UUID id, UpdateScheduleRequest request);
 
-    @Operation(summary = "일정 삭제", description = "일정을 지운다.")
+    @Operation(summary = "일정 삭제", description = "일정을 지운다. readOnly 일정은 지울 수 없다 — 원본에서 지우면 다음 동기화가 따라온다.")
     @ApiResponse(responseCode = "204", description = "삭제 성공")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
+    @ApiResponse(responseCode = "409", description = "readOnly 일정이라 지울 수 없음 (code SCHEDULE_READ_ONLY)")
     ResponseEntity<Void> delete(Jwt accessToken, UUID id);
 }

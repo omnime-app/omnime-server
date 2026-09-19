@@ -4173,7 +4173,7 @@
     },
     "/v1/schedules/{id}" : {
       "delete" : {
-        "description" : "일정을 지운다.",
+        "description" : "일정을 지운다. readOnly 일정은 지울 수 없다 — 원본에서 지우면 다음 동기화가 따라온다.",
         "operationId" : "delete_1",
         "parameters" : [ {
           "in" : "path",
@@ -4190,6 +4190,9 @@
           },
           "404" : {
             "description" : "다른 사용자의 일정이거나 존재하지 않음"
+          },
+          "409" : {
+            "description" : "readOnly 일정이라 지울 수 없음 (code SCHEDULE_READ_ONLY)"
           }
         },
         "summary" : "일정 삭제",
@@ -4233,7 +4236,7 @@
         "tags" : [ "Schedule" ]
       },
       "patch" : {
-        "description" : "준 필드만 바꾼다.",
+        "description" : "준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만 바꿀 수 있고, 그 밖의 칸을 주면 409다.",
         "operationId" : "update",
         "parameters" : [ {
           "in" : "path",
@@ -4274,6 +4277,16 @@
               }
             },
             "description" : "다른 사용자의 일정이거나 존재하지 않음"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleResponse"
+                }
+              }
+            },
+            "description" : "readOnly 일정이라 고칠 수 없음 (code SCHEDULE_READ_ONLY)"
           }
         },
         "summary" : "일정 수정",
@@ -6833,6 +6846,9 @@
           "location" : {
             "type" : "string"
           },
+          "readOnly" : {
+            "type" : "boolean"
+          },
           "recurrence" : {
             "type" : "string",
             "enum" : [ "NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY" ]
@@ -6913,6 +6929,9 @@
           },
           "location" : {
             "type" : "string"
+          },
+          "readOnly" : {
+            "type" : "boolean"
           },
           "recurrence" : {
             "type" : "string",

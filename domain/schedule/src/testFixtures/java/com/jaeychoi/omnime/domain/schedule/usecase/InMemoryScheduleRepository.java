@@ -88,6 +88,28 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
                 .findFirst();
     }
 
+    @Override
+    public Optional<Schedule> findImported(UUID userId, String platform, String externalId) {
+        return stored.values().stream()
+                .filter(schedule -> schedule.userId().equals(userId))
+                .filter(Schedule::isReadOnly)
+                .filter(schedule -> platform.equals(schedule.origin().platform()))
+                .filter(schedule -> externalId.equals(schedule.origin().externalMessageId()))
+                .findFirst();
+    }
+
+    @Override
+    public int deleteAllImported(UUID userId, String platform) {
+        List<UUID> doomed = stored.values().stream()
+                .filter(schedule -> schedule.userId().equals(userId))
+                .filter(Schedule::isReadOnly)
+                .filter(schedule -> platform.equals(schedule.origin().platform()))
+                .map(Schedule::id)
+                .toList();
+        doomed.forEach(stored::remove);
+        return doomed.size();
+    }
+
     /**
      * 실제 어댑터는 이 일을 한 트랜잭션 안에서 하고 그 사이 남이 고쳤으면 진다. 인메모리에는 겨룰
      * 상대가 없으므로 읽고 고쳐 저장하는 것까지만 흉내낸다 — 여기서 확인할 수 있는 것은 소유자
@@ -126,6 +148,7 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
     @Override
     public List<ScheduleTargetView> findTargetCandidates(UUID userId, ScheduleTargetQuery query) {
         return sortedForUser(userId).stream()
+                .filter(schedule -> !schedule.isReadOnly())
                 .filter(schedule -> query.from() == null
                         || schedule.startAt().isAfter(query.from())
                         || seriesReachesInto(schedule, query.from(), query.from()))

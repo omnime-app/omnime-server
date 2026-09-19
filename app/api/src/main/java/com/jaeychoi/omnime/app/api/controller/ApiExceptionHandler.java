@@ -75,6 +75,7 @@ import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleRangeExcepti
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTimeRangeException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTitleException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidTimezoneException;
+import com.jaeychoi.omnime.domain.schedule.exception.ReadOnlyScheduleException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeException;
@@ -470,6 +471,15 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ScheduleNotFoundException.class)
     ResponseEntity<ErrorResponse> handleScheduleNotFound(ScheduleNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /**
+     * 외부 캘린더가 원본을 가진 일정을 고치거나 지우려 했다. 409는 다른 충돌에도 쓰이므로 앱이 "원본에서
+     * 바꿔 주세요"를 띄울 수 있게 코드를 붙인다.
+     */
+    @ExceptionHandler(ReadOnlyScheduleException.class)
+    ResponseEntity<ErrorResponse> handleReadOnlySchedule(ReadOnlyScheduleException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "SCHEDULE_READ_ONLY");
     }
 
     @ExceptionHandler({
