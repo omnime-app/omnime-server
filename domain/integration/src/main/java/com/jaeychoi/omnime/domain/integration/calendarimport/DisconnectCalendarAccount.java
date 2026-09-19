@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.integration.calendarimport;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarAccountNotFoundException;
 
 import lombok.RequiredArgsConstructor;
 

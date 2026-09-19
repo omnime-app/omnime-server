@@ -15,6 +15,9 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLink;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkDraft;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarAccountNotFoundException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarCredentialsRejectedException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.ExternalCalendarUnavailableException;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 import lombok.RequiredArgsConstructor;

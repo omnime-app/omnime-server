@@ -16,6 +16,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLink;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarAccountNotFoundException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarCredentialsRejectedException;
 
 class SyncCalendarAccountTest {
 

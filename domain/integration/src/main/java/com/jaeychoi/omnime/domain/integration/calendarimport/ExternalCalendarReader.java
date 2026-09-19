@@ -3,6 +3,9 @@ package com.jaeychoi.omnime.domain.integration.calendarimport;
 import java.util.Collection;
 import java.util.List;
 
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarCredentialsRejectedException;
+import com.jaeychoi.omnime.domain.integration.calendarimport.exception.ExternalCalendarUnavailableException;
+
 /**
  * 외부 캘린더를 읽는 포트. 쓰지 않는다 — 가져오기는 한 방향이다.
  *
