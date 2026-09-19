@@ -13,8 +13,8 @@ import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
  *
  * <p><b>두 시험 클래스가 한 벌을 나눠 쓴다.</b> 클래스마다 띄우면 컨테이너 넷이 뜨고 스프링
  * 컨텍스트도 둘이 된다. 여기서 그래도 되는 이유는 두 시험이 <b>각자 만든 사용자 id로만</b> 세고
- * 끝나면 지우기 때문이다 —— {@code infrastructure:persistence}의 경계 시험이 클래스마다 한 대씩
- * 띄우는 것과 갈리는 지점이 이것이다. 그쪽은 사용자를 가리지 않고 "전부"를 훑는 질의를 본다.
+ * 끝나면 지우기 때문이다 —— {@code infrastructure:persistence}의 경계 시험이 클래스마다 자기
+ * 데이터베이스를 받는 것과 갈리는 지점이 이것이다. 그쪽은 사용자를 가리지 않고 "전부"를 훑는 질의를 본다.
  *
  * <p>멈추지 않는다. 두 클래스 중 어느 한쪽이 끝났다고 멈추면 아직 캐시된 스프링 컨텍스트가 죽은
  * 데이터 원본을 들고 남는다. 뒷정리는 Testcontainers의 Ryuk이 JVM이 끝날 때 한다.
