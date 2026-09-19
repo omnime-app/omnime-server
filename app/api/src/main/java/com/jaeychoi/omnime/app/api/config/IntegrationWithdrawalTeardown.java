@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentityRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
+import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccountRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
@@ -54,11 +55,16 @@ final class IntegrationWithdrawalTeardown implements WithdrawalTeardown {
     private final IntegrationOAuthGateway oauth;
     private final CalendarSyncIdentityRepository calendarSyncIdentities;
     private final CalendarSyncLinkRepository calendarSyncLinks;
+    /** 네이버 예약 같은 가져오기 계정. 애플리케이션 비밀번호를 들고 있어 가장 먼저 지운다. */
+    private final CalendarAccountRepository calendarAccounts;
     /** 제공자 키로 찾는다. 웹훅으로 받지 않는 제공자는 여기 없다. */
     private final Map<String, MessageSubscriptionGateway> subscriptionGateways;
 
     @Override
     public void tearDown(UUID userId) {
+        // 가져오기 계정은 연동 행과 달리 매달린 기록이 없어 행째 지운다. 주기 워커가 탈퇴한 사람의 자격으로
+        // 네이버를 계속 부르는 것도 이것으로 멈춘다.
+        calendarAccounts.deleteAllByUserId(userId);
         calendarSyncLinks.deleteAllByUserId(userId);
         calendarSyncIdentities.deleteByUserId(userId);
         connections.findAllByUserId(userId).forEach(this::revoke);

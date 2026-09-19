@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
@@ -115,6 +116,19 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 .findByUserIdAndExternalCalendarProviderAndExternalCalendarEventId(
                         userId, link.provider(), link.eventId())
                 .map(this::toDomainWithReminders);
+    }
+
+    @Override
+    public Optional<Schedule> findImported(UUID userId, String platform, String externalId) {
+        return schedules
+                .findFirstByUserIdAndSourceAndSourcePlatformAndSourceExternalMessageId(
+                        userId, ScheduleSource.IMPORTED.name(), platform, externalId)
+                .map(this::toDomainWithReminders);
+    }
+
+    @Override
+    public int deleteAllImported(UUID userId, String platform) {
+        return schedules.deleteAllBySource(userId, ScheduleSource.IMPORTED.name(), platform);
     }
 
     @Override

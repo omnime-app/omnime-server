@@ -23,6 +23,9 @@ public interface CalendarSyncLinkRepository {
      */
     void deleteAllByUserIdAndIdIn(UUID userId, Collection<UUID> ids);
 
+    /** 그 제공자의 대응표를 버린다. 서버가 가져오는 캘린더의 연결을 끊을 때 쓴다. */
+    void deleteAllByUserIdAndProviderKey(UUID userId, String providerKey);
+
     /** 그 사용자의 대응표를 통째로 버린다. 탈퇴 정리가 쓰는 자리라 id를 고르지 않는다. */
     void deleteAllByUserId(UUID userId);
 }

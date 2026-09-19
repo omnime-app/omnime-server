@@ -103,4 +103,25 @@ public record ScheduleUpdate(
                 null,
                 false);
     }
+    /**
+     * 외부 캘린더와의 짝만 바꾸는 수정인가. 읽기 전용 일정도 이것만은 받는다 — 내용이 아니라 기기
+     * 캘린더와 맞춰 둔 기록이라서다. 막으면 가져온 일정을 애플 캘린더로 내보낸 동기화가 짝을 적지 못해,
+     * 다음 대조마다 같은 일정을 한 벌씩 더 내보낸다.
+     */
+    public boolean touchesOnlyExternalCalendar() {
+        return title == null
+                && description == null
+                && startAt == null
+                && endAt == null
+                && allDay == null
+                && timezone == null
+                && location == null
+                && color == null
+                && categoryId == null
+                && !clearCategory
+                && reminderMinutesBeforeList == null
+                && recurrence == null
+                && recurrenceEndAt == null
+                && !clearRecurrenceEndAt;
+    }
 }
