@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.domain.billing;
 
+import java.time.Duration;
+
 /**
  * 한 요금제가 허락하는 것.
  *
@@ -13,6 +15,7 @@ package com.jaeychoi.omnime.domain.billing;
  * @param voiceSeconds 음성 입력 한 번의 최대 길이(초)
  * @param voiceCharacters 음성 한 번에 받아쓰는 최대 글자 수
  * @param adFree 광고를 보이지 않는가
+ * @param calendarImportInterval 붙여 둔 외부 캘린더(네이버 예약)를 다시 가져오기까지의 간격
  */
 public record PlanLimits(
         int monthlyInterpretations,
@@ -20,7 +23,8 @@ public record PlanLimits(
         int maxRoomsPerIntegration,
         int voiceSeconds,
         int voiceCharacters,
-        boolean adFree) {
+        boolean adFree,
+        Duration calendarImportInterval) {
 
     public PlanLimits {
         requirePositive(monthlyInterpretations, "monthlyInterpretations");
@@ -28,6 +32,14 @@ public record PlanLimits(
         requirePositive(maxRoomsPerIntegration, "maxRoomsPerIntegration");
         requirePositive(voiceSeconds, "voiceSeconds");
         requirePositive(voiceCharacters, "voiceCharacters");
+        requirePositive(calendarImportInterval);
+    }
+
+    /** 0이면 워커가 같은 계정을 쉬지 않고 두들긴다. 제공자 쪽에서 막히는 것은 그다음이다. */
+    private static void requirePositive(Duration interval) {
+        if (interval == null || interval.isZero() || interval.isNegative()) {
+            throw new IllegalArgumentException("calendarImportInterval must be positive: " + interval);
+        }
     }
 
     /** 0 이하는 설정 실수다. 0이면 아무것도 못 하는 요금제가 조용히 생긴다. */

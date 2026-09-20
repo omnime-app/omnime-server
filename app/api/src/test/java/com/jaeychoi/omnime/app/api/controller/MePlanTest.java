@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
@@ -32,8 +33,8 @@ class MePlanTest {
     private static final UUID USER_ID = UUID.randomUUID();
 
     private final PlanCatalog catalog = new PlanCatalog(Map.of(
-            PlanId.FREE, new PlanLimits(30, 1, 3, 30, 1000, false),
-            PlanId.PLUS, new PlanLimits(300, 3, 20, 180, 5000, true)));
+            PlanId.FREE, new PlanLimits(30, 1, 3, 30, 1000, false, Duration.ofHours(1)),
+            PlanId.PLUS, new PlanLimits(300, 3, 20, 180, 5000, true, Duration.ofMinutes(10))));
 
     private final ResolveUserPlan plans = new ResolveUserPlan(
             catalog,

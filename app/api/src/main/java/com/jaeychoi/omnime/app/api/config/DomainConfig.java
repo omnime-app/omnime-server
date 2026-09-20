@@ -108,6 +108,7 @@ import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.SyncedScheduleChecker;
 import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccountRepository;
+import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarImportCadence;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarImportSource;
 import com.jaeychoi.omnime.domain.integration.calendarimport.ConnectCalendarAccount;
 import com.jaeychoi.omnime.domain.integration.calendarimport.DisconnectCalendarAccount;
@@ -1089,13 +1090,20 @@ public class DomainConfig {
                 accounts, links, reader, writer, claimTtl, manualCooldown, lookback, Clock.systemUTC());
     }
 
+    /** 다시 부르는 간격은 요금제가 정한다. 설정에 한 값으로 두면 무료와 구독이 같은 주기로 돈다. */
+    @Bean
+    CalendarImportCadence calendarImportCadence(ResolveUserPlan resolveUserPlan, PlanCatalog planCatalog) {
+        return new PlanCalendarImportCadence(resolveUserPlan, planCatalog);
+    }
+
     @Bean
     SyncDueCalendarAccounts syncDueCalendarAccounts(
             CalendarAccountRepository accounts,
             SyncCalendarAccount syncCalendarAccount,
-            @Value("${integration.calendar-import.interval}") Duration interval,
+            CalendarImportCadence calendarImportCadence,
             @Value("${integration.calendar-import.batch-size}") int batchSize) {
-        return new SyncDueCalendarAccounts(accounts, syncCalendarAccount, interval, batchSize, Clock.systemUTC());
+        return new SyncDueCalendarAccounts(
+                accounts, syncCalendarAccount, calendarImportCadence, batchSize, Clock.systemUTC());
     }
 
     /**
