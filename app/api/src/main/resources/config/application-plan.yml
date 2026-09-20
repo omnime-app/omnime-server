@@ -18,7 +18,7 @@ plans:
     max-rooms-per-integration: ${PLAN_FREE_MAX_ROOMS_PER_INTEGRATION:3}
     # 음성 입력 한 번. **앱이 막는다** — 녹음은 기기 밖으로 나오지 않아 서버는 볼 수 없다. 앱이
     # 이 값을 읽어 듣는 시간과 받아쓰는 글자를 자른다.
-    voice-seconds: ${PLAN_FREE_VOICE_SECONDS:10}
+    voice-seconds: ${PLAN_FREE_VOICE_SECONDS:15}
     voice-characters: ${PLAN_FREE_VOICE_CHARACTERS:1000}
     ad-free: false
   # 구독자. **숫자는 가안이다** — Plus가 사람들에게 정말 끌리는 항목인지 다시 보고 정한다.
