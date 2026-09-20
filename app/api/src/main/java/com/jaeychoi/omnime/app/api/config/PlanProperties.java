@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.time.Duration;
 import java.util.Map;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -22,7 +23,8 @@ public record PlanProperties(Limits free, Limits plus) {
             int maxRoomsPerIntegration,
             int voiceSeconds,
             int voiceCharacters,
-            boolean adFree) {
+            boolean adFree,
+            Duration calendarImportInterval) {
 
         PlanLimits toDomain() {
             return new PlanLimits(
@@ -31,7 +33,8 @@ public record PlanProperties(Limits free, Limits plus) {
                     maxRoomsPerIntegration,
                     voiceSeconds,
                     voiceCharacters,
-                    adFree);
+                    adFree,
+                    calendarImportInterval);
         }
     }
 
