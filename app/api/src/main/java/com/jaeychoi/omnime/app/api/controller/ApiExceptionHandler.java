@@ -89,6 +89,7 @@ import com.jaeychoi.omnime.domain.theme.manage.ColorThemeNotFoundException;
 import com.jaeychoi.omnime.domain.theme.manage.UnreadableColorThemeException;
 import com.jaeychoi.omnime.domain.user.account.InvalidNicknameException;
 import com.jaeychoi.omnime.domain.user.account.NicknameAlreadyTakenException;
+import com.jaeychoi.omnime.domain.user.account.UnknownTimezoneException;
 import com.jaeychoi.omnime.domain.user.account.UserNotFoundException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidAccessTokenSubjectException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidRefreshTokenException;
@@ -361,6 +362,11 @@ public class ApiExceptionHandler {
     /** 정규화하고 나면 빈 이름이거나 컬럼 길이를 넘는다. 클라이언트가 고칠 수 있으므로 400이다. */
     @ExceptionHandler(InvalidNicknameException.class)
     ResponseEntity<ErrorResponse> handleInvalidNickname(InvalidNicknameException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    @ExceptionHandler(UnknownTimezoneException.class)
+    ResponseEntity<ErrorResponse> handleUnknownTimezone(UnknownTimezoneException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
