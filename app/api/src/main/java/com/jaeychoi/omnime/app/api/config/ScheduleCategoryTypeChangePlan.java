@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.CategoryTypeChangeEffects;
@@ -36,6 +36,7 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
 
     private final ScheduleRepository schedules;
     private final ScheduleSteps steps;
+    private final TransactionTemplate transactionTemplate;
 
     @Override
     public CategoryTypeChangeEffects preview(UUID userId, UUID categoryId, CategoryType from, CategoryType to) {
@@ -51,19 +52,22 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
      * 수 없는 행이 된다.
      */
     @Override
-    @Transactional
     public void apply(UUID userId, UUID categoryId, CategoryType from, CategoryType to, String recurrence) {
-        for (Schedule schedule : schedules.findAllByCategoryId(userId, categoryId)) {
-            String description = from == CategoryType.TASK ? movedDescription(schedule) : null;
-            ScheduleRecurrence newRecurrence = resolveRecurrence(schedule, to, recurrence);
+        // `@Transactional`을 쓰지 않는 것은 이 클래스가 final이라서다 — 스프링이 CGLIB으로 감싸지 못해
+        // 컨텍스트가 뜨지 않는다. 같은 까닭으로 `JpaScheduleSteps`도 템플릿을 쓴다.
+        transactionTemplate.executeWithoutResult(status -> {
+            for (Schedule schedule : schedules.findAllByCategoryId(userId, categoryId)) {
+                String description = from == CategoryType.TASK ? movedDescription(schedule) : null;
+                ScheduleRecurrence newRecurrence = resolveRecurrence(schedule, to, recurrence);
 
-            if (description != null || newRecurrence != null) {
-                schedules.save(schedule.applying(update(description, newRecurrence)));
+                if (description != null || newRecurrence != null) {
+                    schedules.save(schedule.applying(update(description, newRecurrence)));
+                }
+                if (from == CategoryType.TASK) {
+                    steps.replace(schedule.id(), List.of());
+                }
             }
-            if (from == CategoryType.TASK) {
-                steps.replace(schedule.id(), List.of());
-            }
-        }
+        });
     }
 
     /** 옮겨 적을 것이 없으면 메모를 건드리지 않는다. 빈 머리글만 남기면 사용자 글에 군더더기가 는다. */

@@ -13,6 +13,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
@@ -1032,8 +1034,9 @@ public class DomainConfig {
     }
 
     @Bean
-    CategoryTypeChangePlan categoryTypeChangePlan(ScheduleRepository schedules, ScheduleSteps steps) {
-        return new ScheduleCategoryTypeChangePlan(schedules, steps);
+    CategoryTypeChangePlan categoryTypeChangePlan(
+            ScheduleRepository schedules, ScheduleSteps steps, PlatformTransactionManager transactionManager) {
+        return new ScheduleCategoryTypeChangePlan(schedules, steps, new TransactionTemplate(transactionManager));
     }
 
     @Bean
