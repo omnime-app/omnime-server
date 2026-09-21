@@ -106,6 +106,14 @@ class ScheduleEntity {
     @Column(name = "recurrence_end_at")
     private OffsetDateTime recurrenceEndAt;
 
+    /// "해마다" 기념일의 처음 해. 비어 있으면 몇 번째인지 세지 않고 D-수만 보인다.
+    @Column(name = "anniversary_since_year")
+    private Integer anniversarySinceYear;
+
+    /// "며칠째" 기념일의 회차들(`100,200,1000`). 같은 간격이 아니라 반복 규칙으로 담기지 않는다.
+    @Column(name = "milestone_days")
+    private String milestoneDays;
+
     @Version
     @Column(nullable = false)
     private long version;
@@ -214,6 +222,8 @@ class ScheduleEntity {
         this.status = schedule.status().name();
         this.recurrenceRule = schedule.recurrence().name();
         this.recurrenceWeekdays = joinWeekdays(schedule.recurrenceWeekdays());
+        this.anniversarySinceYear = schedule.anniversarySinceYear();
+        this.milestoneDays = joinWeekdays(schedule.milestoneDays());
         this.recurrenceEndAt = schedule.recurrenceEndAt();
     }
 
@@ -238,10 +248,16 @@ class ScheduleEntity {
                 reminderMinutesBeforeList,
                 recurrenceRule == null ? ScheduleRecurrence.NONE : ScheduleRecurrence.valueOf(recurrenceRule),
                 recurrenceEndAt,
-                splitWeekdays(recurrenceWeekdays));
+                splitWeekdays(recurrenceWeekdays),
+                anniversarySinceYear,
+                splitWeekdays(milestoneDays));
     }
 
-    /** 비어 있으면 칸도 비운다. 빈 문자열을 남기면 "고른 적 없음"과 "골랐다 지웠음"이 갈린다. */
+    /**
+     * 비어 있으면 칸도 비운다. 빈 문자열을 남기면 "고른 적 없음"과 "골랐다 지웠음"이 갈린다.
+     *
+     * <p>요일과 기념일 회차가 같은 함수를 쓴다 — 둘 다 작은 정수 목록이고 조건으로 삼지 않는 값이다.
+     */
     private static String joinWeekdays(List<Integer> weekdays) {
         return weekdays == null || weekdays.isEmpty()
                 ? null
