@@ -75,8 +75,10 @@ jobs:
             exit 0
           fi
 
-          run_id="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow Image --branch develop --event push \
-            --commit "${candidate}" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          # 이름이 아니라 파일로 가리킨다 — 이름은 워크플로를 꺼 두면 찾지 못하고, 여기는 `set -e`다.
+          run_id="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow image.yml --branch develop --event push \
+            --commit "${candidate}" --limit 1 --json databaseId --jq '.[0].databaseId // empty' \
+            2>/dev/null || true)"
           if [ -z "${run_id}" ]; then
             echo "sha=" >> "$GITHUB_OUTPUT"
             echo "### 새로 굽는다 — ${candidate::12}에 develop push 실행이 없다" >> "$GITHUB_STEP_SUMMARY"
