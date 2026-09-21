@@ -71,6 +71,8 @@ class ScheduleCursorPageResponseTest {
                 List.of(),
                 ScheduleRecurrence.NONE,
                 null,
+                List.of(),
+                null,
                 List.of());
     }
 }

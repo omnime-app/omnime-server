@@ -37,10 +37,53 @@ public record ScheduleUpdate(
         List<Integer> reminderMinutesBeforeList,
         ScheduleRecurrence recurrence,
         List<Integer> recurrenceWeekdays,
+        Integer anniversarySinceYear,
+        List<Integer> milestoneDays,
         OffsetDateTime recurrenceEndAt,
         boolean clearRecurrenceEndAt,
         ExternalCalendarLink externalCalendar,
         boolean clearExternalCalendar) {
+
+    /** 기념일의 두 칸을 건드리지 않는 수정. 기념일이 아닌 일정은 그 칸을 쓸 일이 없다. */
+    public ScheduleUpdate(
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            String timezone,
+            String location,
+            String color,
+            java.util.UUID categoryId,
+            boolean clearCategory,
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            List<Integer> recurrenceWeekdays,
+            OffsetDateTime recurrenceEndAt,
+            boolean clearRecurrenceEndAt,
+            ExternalCalendarLink externalCalendar,
+            boolean clearExternalCalendar) {
+        this(
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                clearCategory,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceWeekdays,
+                null,
+                null,
+                recurrenceEndAt,
+                clearRecurrenceEndAt,
+                externalCalendar,
+                clearExternalCalendar);
+    }
 
     /** 외부 캘린더와의 짝을 건드리지 않는 수정. */
     public ScheduleUpdate(
@@ -72,6 +115,8 @@ public record ScheduleUpdate(
                 clearCategory,
                 reminderMinutesBeforeList,
                 recurrence,
+                null,
+                null,
                 null,
                 recurrenceEndAt,
                 clearRecurrenceEndAt,

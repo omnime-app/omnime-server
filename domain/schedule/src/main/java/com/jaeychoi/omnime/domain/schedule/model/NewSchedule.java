@@ -24,7 +24,44 @@ public record NewSchedule(
         ScheduleRecurrence recurrence,
         OffsetDateTime recurrenceEndAt,
         ExternalCalendarLink externalCalendar,
-        List<Integer> recurrenceWeekdays) {
+        List<Integer> recurrenceWeekdays,
+        Integer anniversarySinceYear,
+        List<Integer> milestoneDays) {
+
+    /** 기념일의 두 칸 없이 만드는 길. */
+    public NewSchedule(
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            String timezone,
+            String location,
+            String color,
+            java.util.UUID categoryId,
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt,
+            ExternalCalendarLink externalCalendar,
+            List<Integer> recurrenceWeekdays) {
+        this(
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                externalCalendar,
+                recurrenceWeekdays,
+                null,
+                List.of());
+    }
 
     /**
      * 요일 없이 만드는 길. <b>매주가 아니면 고를 요일이 없고</b>, 매주여도 비워 두면 시작일의
@@ -58,6 +95,8 @@ public record NewSchedule(
                 recurrence,
                 recurrenceEndAt,
                 externalCalendar,
+                List.of(),
+                null,
                 List.of());
     }
 

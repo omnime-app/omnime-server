@@ -6,6 +6,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.exception.InvalidMilestoneDaysException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceEndAtException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceWeekdaysException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidReminderOffsetException;
@@ -45,7 +46,9 @@ public record Schedule(
         List<Integer> reminderMinutesBeforeList,
         ScheduleRecurrence recurrence,
         OffsetDateTime recurrenceEndAt,
-        List<Integer> recurrenceWeekdays) {
+        List<Integer> recurrenceWeekdays,
+        Integer anniversarySinceYear,
+        List<Integer> milestoneDays) {
 
     /**
      * 요일을 고르지 않은 매주 반복은 <b>시작일의 요일</b>로 읽는다. 지금까지의 동작이 그것이고,
@@ -61,6 +64,28 @@ public record Schedule(
         }
         return normalized;
     }
+
+    /**
+     * 처음 날부터 센 회차들(100·200·1000일). <b>같은 간격이 아니라 어떤 반복 규칙으로도 떨어지지
+     * 않는다</b> — 그래서 반복이 아니라 목록이다. 날을 계산하는 일은 클라이언트가 한다.
+     */
+    private static List<Integer> normalizeMilestones(List<Integer> days) {
+        if (days == null || days.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> normalized = days.stream().distinct().sorted().toList();
+        if (normalized.size() > MAX_MILESTONES
+                || normalized.stream().anyMatch(day -> day == null || day < 1 || day > MAX_MILESTONE_DAY)) {
+            throw new InvalidMilestoneDaysException(days);
+        }
+        return normalized;
+    }
+
+    /** 고를 수 있는 회차 수. 스무 개면 그것은 기념일이 아니라 달력을 채우는 일이다. */
+    private static final int MAX_MILESTONES = 20;
+
+    /** 회차 하나의 상한(약 137년). 물리적으로 말이 되는 범위를 벗어난 값을 거른다. */
+    private static final int MAX_MILESTONE_DAY = 50_000;
 
     /** 제목이 담기는 컬럼의 폭({@code VARCHAR(255)}). 여기서 막지 않으면 DB가 쓰기를 거절한다. */
     private static final int MAX_TITLE_LENGTH = 255;
@@ -84,6 +109,10 @@ public record Schedule(
         // 없는 옛 요일이 되살아난다 — recurrenceEndAt을 지우는 것과 같은 까닭이다.
         recurrenceWeekdays =
                 recurrence == ScheduleRecurrence.WEEKLY ? normalizeWeekdays(recurrenceWeekdays) : List.of();
+        // 기념일이 세는 방식은 둘이고, 서로의 칸을 쓰지 않는다. "해마다"는 매년 반복이고 "며칠째"는
+        // 반복이 아니다 — 한 칸에 섞으면 며칠째를 넣을 자리가 없다.
+        anniversarySinceYear = recurrence == ScheduleRecurrence.YEARLY ? anniversarySinceYear : null;
+        milestoneDays = recurrence == ScheduleRecurrence.NONE ? normalizeMilestones(milestoneDays) : List.of();
         externalCalendar = externalCalendar == null ? ExternalCalendarLink.none() : externalCalendar;
     }
 
@@ -160,7 +189,9 @@ public record Schedule(
                 reminderMinutesBeforeList,
                 recurrence,
                 recurrenceEndAt,
-                recurrenceWeekdays);
+                recurrenceWeekdays,
+                anniversarySinceYear,
+                milestoneDays);
     }
 
     private static Schedule create(
@@ -188,7 +219,9 @@ public record Schedule(
                 input.reminderMinutesBeforeList(),
                 input.recurrence(),
                 input.recurrenceEndAt(),
-                input.recurrenceWeekdays());
+                input.recurrenceWeekdays(),
+                input.anniversarySinceYear(),
+                input.milestoneDays());
     }
 
     /**
@@ -245,7 +278,9 @@ public record Schedule(
                 newReminders,
                 newRecurrence,
                 newRecurrenceEndAt,
-                update.recurrenceWeekdays() != null ? update.recurrenceWeekdays() : recurrenceWeekdays);
+                update.recurrenceWeekdays() != null ? update.recurrenceWeekdays() : recurrenceWeekdays,
+                update.anniversarySinceYear() != null ? update.anniversarySinceYear() : anniversarySinceYear,
+                update.milestoneDays() != null ? update.milestoneDays() : milestoneDays);
     }
 
     /**

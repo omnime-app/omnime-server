@@ -285,6 +285,10 @@ public class ScheduleController implements ScheduleApiSpec {
             OffsetDateTime recurrenceEndAt,
             /// 매주 반복이 도는 요일(1=월 … 7=일). 비워 두면 시작일의 요일이다.
             List<Integer> recurrenceWeekdays,
+            /// "해마다" 기념일의 처음 해. 모르면 비워 둔다 — 그때는 D-수만 보인다.
+            Integer anniversarySinceYear,
+            /// "며칠째" 기념일의 회차들(100·200·1000). 반복이 아니라 목록이다.
+            List<Integer> milestoneDays,
             @Size(max = 32) String externalCalendarProvider,
             @Size(max = 255) String externalCalendarEventId) {
 
@@ -303,7 +307,9 @@ public class ScheduleController implements ScheduleApiSpec {
                     recurrence,
                     recurrenceEndAt,
                     new ExternalCalendarLink(externalCalendarProvider, externalCalendarEventId),
-                    recurrenceWeekdays == null ? List.of() : recurrenceWeekdays);
+                    recurrenceWeekdays == null ? List.of() : recurrenceWeekdays,
+                    anniversarySinceYear,
+                    milestoneDays == null ? List.of() : milestoneDays);
         }
     }
 
@@ -330,6 +336,8 @@ public class ScheduleController implements ScheduleApiSpec {
             ScheduleRecurrence recurrence,
             /// 매주 반복이 도는 요일(1=월 … 7=일). 비워 두면 시작일의 요일이다.
             List<Integer> recurrenceWeekdays,
+            Integer anniversarySinceYear,
+            List<Integer> milestoneDays,
             OffsetDateTime recurrenceEndAt,
             boolean clearRecurrenceEndAt,
             @Size(max = 32) String externalCalendarProvider,
@@ -351,6 +359,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     reminderMinutesBeforeList,
                     recurrence,
                     recurrenceWeekdays,
+                    anniversarySinceYear,
+                    milestoneDays,
                     recurrenceEndAt,
                     clearRecurrenceEndAt,
                     new ExternalCalendarLink(externalCalendarProvider, externalCalendarEventId),
@@ -379,6 +389,8 @@ public class ScheduleController implements ScheduleApiSpec {
             ScheduleRecurrence recurrence,
             OffsetDateTime recurrenceEndAt,
             List<Integer> recurrenceWeekdays,
+            Integer anniversarySinceYear,
+            List<Integer> milestoneDays,
             String externalCalendarProvider,
             String externalCalendarEventId,
             String sourceMessage,
@@ -427,6 +439,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.recurrence(),
                     schedule.recurrenceEndAt(),
                     schedule.recurrenceWeekdays(),
+                    schedule.anniversarySinceYear(),
+                    schedule.milestoneDays(),
                     schedule.externalCalendar().provider(),
                     schedule.externalCalendar().eventId(),
                     provenance == null ? null : provenance.originalMessage(),
@@ -482,6 +496,8 @@ public class ScheduleController implements ScheduleApiSpec {
             ScheduleRecurrence recurrence,
             OffsetDateTime recurrenceEndAt,
             List<Integer> recurrenceWeekdays,
+            Integer anniversarySinceYear,
+            List<Integer> milestoneDays,
             String externalCalendarProvider,
             String externalCalendarEventId,
             boolean readOnly,
@@ -509,6 +525,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.recurrence(),
                     schedule.recurrenceEndAt(),
                     schedule.recurrenceWeekdays(),
+                    schedule.anniversarySinceYear(),
+                    schedule.milestoneDays(),
                     schedule.externalCalendar().provider(),
                     schedule.externalCalendar().eventId(),
                     schedule.isReadOnly(),
