@@ -8,10 +8,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
@@ -42,6 +44,7 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
                 .toList();
     }
 
+    private final Set<UUID> completed = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Schedule> stored = new ConcurrentHashMap<>();
 
     private final List<Schedule> saved = new ArrayList<>();
@@ -63,6 +66,41 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
     public Schedule given(Schedule schedule) {
         stored.put(schedule.id(), schedule);
         return schedule;
+    }
+
+    /**
+     * 완료 기록은 이 대역이 들고 있지 않다. 테스트가 {@link #markCompleted}로 알려 준 일정만 끝난 것으로
+     * 본다 — 실제 어댑터의 {@code NOT EXISTS}와 같은 뜻이다.
+     */
+    @Override
+    public List<Schedule> findOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf, int limit) {
+        return overdue(userId, categoryIds, asOf).limit(limit).toList();
+    }
+
+    @Override
+    public long countOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf) {
+        return overdue(userId, categoryIds, asOf).count();
+    }
+
+    /** 테스트에서 "이 일정은 체크됐다"고 알린다. */
+    public void markCompleted(UUID scheduleId) {
+        completed.add(scheduleId);
+    }
+
+    private Stream<Schedule> overdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf) {
+        return stored.values().stream()
+                .filter(schedule -> schedule.userId().equals(userId))
+                .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
+                .filter(schedule -> schedule.categoryId() != null && categoryIds.contains(schedule.categoryId()))
+                .filter(schedule -> schedule.recurrence() == ScheduleRecurrence.NONE)
+                .filter(schedule -> deadlineOf(schedule).isBefore(asOf))
+                .filter(schedule -> !completed.contains(schedule.id()))
+                .sorted(Comparator.comparing(InMemoryScheduleRepository::deadlineOf)
+                        .reversed());
+    }
+
+    private static OffsetDateTime deadlineOf(Schedule schedule) {
+        return schedule.endAt() == null ? schedule.startAt() : schedule.endAt();
     }
 
     @Override

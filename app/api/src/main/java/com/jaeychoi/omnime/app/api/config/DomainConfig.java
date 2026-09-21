@@ -193,6 +193,7 @@ import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
+import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
@@ -201,6 +202,7 @@ import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
@@ -994,6 +996,16 @@ public class DomainConfig {
     @Bean
     SetScheduleStepDone setScheduleStepDone(ScheduleRepository schedules, ScheduleSteps steps, Clock clock) {
         return new SetScheduleStepDone(schedules, steps, clock);
+    }
+
+    @Bean
+    DeadlineCategories deadlineCategories(ScheduleCategoryRepository categories) {
+        return new TodoCategoryIds(categories);
+    }
+
+    @Bean
+    ListOverdueSchedules listOverdueSchedules(ScheduleRepository schedules, DeadlineCategories deadlineCategories) {
+        return new ListOverdueSchedules(schedules, deadlineCategories);
     }
 
     @Bean

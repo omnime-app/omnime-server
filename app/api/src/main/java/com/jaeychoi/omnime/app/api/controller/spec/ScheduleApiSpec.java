@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.CreateScheduleRequest;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.OverdueScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ReplaceStepsRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleCursorPageResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
@@ -110,4 +111,16 @@ public interface ScheduleApiSpec {
     @ApiResponse(responseCode = "204", description = "바꿨다")
     @ApiResponse(responseCode = "404", description = "그 일정에 그런 단계가 없음")
     ResponseEntity<Void> patchStep(Jwt accessToken, UUID id, UUID stepId, StepDoneRequest request);
+
+    @Operation(
+            summary = "밀린 일 조회",
+            description =
+                    """
+                    마감이 asOf보다 앞인데 아직 체크하지 않은 일정. 예정 탭과 오늘 칸이 맨 위 한 묶음으로 그린다.
+                    **asOf는 사용자 시간대의 오늘 0시**다 — 오늘 마감은 아직 밀린 것이 아니다.
+                    성격이 할 일·단계인 종류만 센다. 챌린지의 놓친 회차는 오늘로 넘어오지 않는다.
+                    반복하는 일정은 빼고 센다. 한 번에 50건까지 주고, 잘리기 전의 전체 수를 total로 함께 준다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    OverdueScheduleResponse overdue(Jwt accessToken, OffsetDateTime asOf);
 }
