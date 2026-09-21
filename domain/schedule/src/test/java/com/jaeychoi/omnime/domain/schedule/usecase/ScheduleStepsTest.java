@@ -130,6 +130,68 @@ class ScheduleStepsTest {
                 .isInstanceOf(InvalidScheduleStepTitleException.class);
     }
 
+    /** 줄 하나를 더했다고 해 둔 것이 사라지면, 줄을 더한 대가가 너무 크다. */
+    @Test
+    void keepsWhatWasDoneWhenAStepIsAdded() {
+        UUID userId = UUID.randomUUID();
+        Schedule schedule = save(userId);
+        List<ScheduleStep> created = replace.replace(userId, schedule.id(), List.of("자료 모으기", "초안 쓰기"));
+        setDone.set(userId, schedule.id(), created.getFirst().id(), true);
+
+        replace.replace(userId, schedule.id(), List.of("자료 모으기", "초안 쓰기", "보내기"));
+
+        assertThat(list.forSchedule(schedule.id()))
+                .extracting(ScheduleStep::title, ScheduleStep::isDone)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("자료 모으기", true),
+                        org.assertj.core.groups.Tuple.tuple("초안 쓰기", false),
+                        org.assertj.core.groups.Tuple.tuple("보내기", false));
+    }
+
+    /** 글자가 달라진 줄은 다른 일이다. 고친 사람은 방금 그 줄을 보고 있었다. */
+    @Test
+    void clearsTheCheckWhenTheTitleChanges() {
+        UUID userId = UUID.randomUUID();
+        Schedule schedule = save(userId);
+        List<ScheduleStep> created = replace.replace(userId, schedule.id(), List.of("자료 모으기"));
+        setDone.set(userId, schedule.id(), created.getFirst().id(), true);
+
+        replace.replace(userId, schedule.id(), List.of("자료 다시 모으기"));
+
+        assertThat(list.forSchedule(schedule.id()).getFirst().isDone()).isFalse();
+    }
+
+    /** 같은 제목 둘 중 하나만 해 뒀다면 하나만 살아난다. 한 번 물려준 표시는 다시 쓰지 않는다. */
+    @Test
+    void carriesOneCheckPerMatchingTitle() {
+        UUID userId = UUID.randomUUID();
+        Schedule schedule = save(userId);
+        List<ScheduleStep> created = replace.replace(userId, schedule.id(), List.of("확인", "확인"));
+        setDone.set(userId, schedule.id(), created.getFirst().id(), true);
+
+        replace.replace(userId, schedule.id(), List.of("확인", "확인", "확인"));
+
+        assertThat(list.forSchedule(schedule.id()))
+                .extracting(ScheduleStep::isDone)
+                .containsExactly(true, false, false);
+    }
+
+    /** 지운 줄의 표시는 되살아나지 않는다. */
+    @Test
+    void dropsTheCheckOfARemovedStep() {
+        UUID userId = UUID.randomUUID();
+        Schedule schedule = save(userId);
+        List<ScheduleStep> created = replace.replace(userId, schedule.id(), List.of("하나", "둘"));
+        setDone.set(userId, schedule.id(), created.get(1).id(), true);
+
+        replace.replace(userId, schedule.id(), List.of("하나"));
+        replace.replace(userId, schedule.id(), List.of("하나", "둘"));
+
+        assertThat(list.forSchedule(schedule.id()))
+                .extracting(ScheduleStep::isDone)
+                .containsExactly(false, false);
+    }
+
     /** 달력 칸에는 "2/5" 두 숫자만 뜬다. 제목까지 실어 보낼 까닭이 없다. */
     @Test
     void countsProgressForTheCalendarCell() {
