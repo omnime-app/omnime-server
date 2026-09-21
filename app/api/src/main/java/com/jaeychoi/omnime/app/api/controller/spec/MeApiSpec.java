@@ -4,6 +4,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.MeController.ChangeNicknameRequest;
+import com.jaeychoi.omnime.app.api.controller.MeController.ChangeTimezoneRequest;
 import com.jaeychoi.omnime.app.api.controller.MeController.MeResponse;
 import com.jaeychoi.omnime.app.api.controller.MeController.UsageResponse;
 import com.jaeychoi.omnime.app.api.controller.PlanResponse;
@@ -42,6 +43,15 @@ public interface MeApiSpec {
     @ApiResponse(responseCode = "200", description = "변경 성공")
     @ApiResponse(responseCode = "409", description = "다른 사용자가 이미 쓰는 닉네임")
     MeResponse changeNickname(Jwt accessToken, ChangeNicknameRequest request);
+
+    @Operation(
+            summary = "시간대 변경",
+            description = "내 시간대를 바꾼다. **AI가 \"내일 3시\" 같은 말을 푸는 기준 달력이다.**"
+                    + " 가입할 때 기기에서 한 번 받지만 사람은 옮겨 다니므로 앱이 앞으로 나올 때마다 기기 시간대를 보낸다."
+                    + " 같은 값이면 아무것도 쓰지 않는다. 값은 IANA 식별자(예: Asia/Seoul)다.")
+    @ApiResponse(responseCode = "200", description = "변경 성공")
+    @ApiResponse(responseCode = "400", description = "알 수 없는 시간대")
+    MeResponse changeTimezone(Jwt accessToken, ChangeTimezoneRequest request);
 
     @Operation(
             summary = "회원 탈퇴",
