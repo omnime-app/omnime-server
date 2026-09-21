@@ -1,0 +1,227 @@
+# 배포할 컨테이너 이미지를 굽고 올린다.
+#
+# **`Verify`와 이어져 있지 않다.** 이으면 검증을 끄는 순간 배포할 이미지가 사라진다 — 2026-09-22에
+# `CI` 하나에 둘이 묶여 있어 그 일을 겪었다. 검증이 성했는지는 **배포하는 자리**(`deploy.yml`)가
+# 마지막에 본다. 올라가는 것과 배포되는 것은 다르다.
+#
+# **굽는 것과 올리는 것은 한 잡에 둔다.** 나누면 굽기가 끝나기 전에 올리는 경쟁이 생기거나, 막으려고
+# 한 번 더 굽게 된다.
+#
+# **같은 트리는 두 번 굽지 않는다.** 릴리스(develop→main)는 대개 develop에서 이미 구운 트리와 한 글자도
+# 다르지 않다. 그때는 레지스트리 안에서 **태그만 붙인다**(`promote`) — 운영에 나가는 이미지가 develop에서
+# 확인한 바로 그 이미지가 된다.
+name: Image
+
+on:
+  # PR에서도 굽는다(올리지는 않는다). Dockerfile이 깨진 것은 배포하려는 순간에나 드러나는데 그때는 늦다.
+  pull_request:
+  push:
+    branches: [main, develop]
+
+concurrency:
+  group: image-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  # gate가 같은 트리를 구운 develop 실행을 찾는다.
+  actions: read
+
+jobs:
+  # **다시 구울지 태그만 붙일지 여기서 정한다.** 몇 초면 끝난다.
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      verified_sha: ${{ steps.built.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      # **develop push가 이미 구운 커밋 중 트리가 같은 것**을 찾는다. 후보는 둘이다:
+      #   - 릴리스 PR: PR의 head(= develop의 커밋). 체크아웃된 것은 합친 결과라, 그 트리가 head의 트리와
+      #     같을 때만(= main에 따로 들어간 것이 없을 때만) 후보가 된다.
+      #   - main push: 머지 커밋의 두 번째 부모(= 머지한 develop 커밋).
+      # 기능 PR의 head에는 develop push 실행이 없으므로 여기서 걸러진다 — 기능 PR은 언제나 새로 굽는다.
+      #
+      # develop 실행이 아직 도는 중이면 **끝날 때까지 기다린다.** 그 이미지가 나와야 태그를 붙일 수 있다.
+      - name: Find the develop run that already built this tree
+        id: built
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          candidate=""
+          if [ "${EVENT}" = "pull_request" ] && [ "${PR_BASE_REF}" = "main" ] && [ "${PR_HEAD_REF}" = "develop" ]; then
+            git fetch --no-tags --depth=1 origin "${PR_HEAD}"
+            [ "$(git rev-parse "${PR_HEAD}^{tree}")" = "${tree}" ] && candidate="${PR_HEAD}"
+          elif [ "${EVENT}" = "push" ] && [ "${REF}" = "refs/heads/main" ]; then
+            if second="$(git rev-parse --verify --quiet 'HEAD^2')"; then
+              [ "$(git rev-parse "${second}^{tree}")" = "${tree}" ] && candidate="${second}"
+            fi
+          fi
+
+          if [ -z "${candidate}" ]; then
+            echo "sha=" >> "$GITHUB_OUTPUT"
+            echo "### 새로 굽는다 — 이 트리를 구운 develop 실행이 없다" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          run_id="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow Image --branch develop --event push \
+            --commit "${candidate}" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          if [ -z "${run_id}" ]; then
+            echo "sha=" >> "$GITHUB_OUTPUT"
+            echo "### 새로 굽는다 — ${candidate::12}에 develop push 실행이 없다" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # 끝났으면 곧바로, 도는 중이면 끝날 때까지. 실패면 여기서 실패한다 — 붙일 이미지가 없다.
+          gh run watch "${run_id}" --repo "${GITHUB_REPOSITORY}" --interval 20 > /dev/null || true
+          conclusion="$(gh run view "${run_id}" --repo "${GITHUB_REPOSITORY}" --json conclusion --jq .conclusion)"
+          if [ "${conclusion}" != "success" ]; then
+            echo "::error::이 트리를 구운 develop 실행 #${run_id}이(가) ${conclusion}로 끝났다"
+            exit 1
+          fi
+          echo "sha=${candidate}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### 다시 굽지 않는다"
+            echo
+            echo "이 트리(\`${tree::12}\`)는 develop 커밋 \`${candidate::12}\`에서 이미 구워졌다 — 실행 #${run_id}."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: build image
+    needs: gate
+    if: needs.gate.outputs.verified_sha == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' }}
+
+      # Dockerfile은 Gradle을 돌리지 않는다. 층을 뽑아 복사할 뿐이라 jar이 먼저 있어야 한다.
+      # 테스트를 돌리지 않으므로 `build`가 아니라 `bootJar`다.
+      - name: Build the boot jar
+        run: ./gradlew :app:api:bootJar
+
+      - name: Build container image
+        run: docker build -t omnime-api:ci .
+
+      # PR에서는 로그인하지 않는다. 아래 조건이 통합 브랜치에 대한 push일 때만 참이라 자격이 PR
+      # 실행에 노출되지 않는다.
+      - name: Log in to Docker Hub
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # **움직이는 태그로 배포하지 않는다.** 인스턴스마다 당겨 오는 시점이 달라 서로 다른 이미지가
+      # 뜬다. 배포가 가리키는 것은 커밋 하나에 묶인 `sha-<커밋>`이고, `main`/`develop` 태그는 사람이
+      # "지금 저기 뭐가 있나"를 볼 때 쓰는 별명이다.
+      - name: Push image
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+        env:
+          REPOSITORY: ${{ vars.DOCKERHUB_REPOSITORY }}
+          OWNER: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          set -euo pipefail
+          if [ -z "${REPOSITORY}" ]; then
+            echo "DOCKERHUB_REPOSITORY variable is not set" >&2
+            exit 1
+          fi
+
+          # **슬래시가 없으면 계정을 앞에 붙인다.** Docker Hub에서 슬래시 없는 이름은 공식 라이브러리
+          # 네임스페이스(`nginx`, `postgres` …)라 아무도 푸시할 수 없고, 실패 메시지가
+          # `denied: requested access to the resource is denied`뿐이라 원인을 짐작하기 어렵다.
+          # 계정은 이미 로그인에 쓴 값이므로 여기서 물을 것이 없다.
+          case "$REPOSITORY" in
+          */*) ;;
+          *) REPOSITORY="${OWNER}/${REPOSITORY}" ;;
+          esac
+
+          immutable="${REPOSITORY}:sha-${GITHUB_SHA::12}"
+          moving="${REPOSITORY}:${GITHUB_REF_NAME}"
+          docker tag omnime-api:ci "$immutable"
+          docker tag omnime-api:ci "$moving"
+          docker push "$immutable"
+          docker push "$moving"
+          echo "pushed $immutable"
+          {
+            echo "### 올라간 이미지"
+            echo
+            echo '```'
+            echo "$immutable"
+            echo '```'
+            echo
+            echo "배포는 **위 태그**를 쓴다. \`$moving\`은 사람이 보라고 두는 별명이다."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # **VM에 올리는 일은 여기서 하지 않는다.** `deploy.yml`이 따로 한다.
+      #
+      # 둘을 가른 축은 "언제 일어나야 하는가"다. 이미지를 굽고 올리는 것은 **머지될 때마다** 일어나야
+      # 하고 — 그래야 어느 커밋이든 배포할 수 있다 — 배포는 **사람이 정한 때에** 일어난다.
+
+  # **이미 구운 트리의 main push는 다시 굽지 않고 태그만 붙인다.** develop push가 그 커밋으로 올려 둔
+  # `sha-<develop 커밋>` 이미지에 `sha-<main 커밋>`과 `main`을 더한다. 레지스트리 안에서 태그만 추가하므로
+  # 이미지를 당겨 오지도 다시 굽지도 않는다. Deploy는 `sha-<main 커밋>`으로 배포한다.
+  promote:
+    name: promote image
+    needs: gate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.gate.outputs.verified_sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Tag the built image for main
+        env:
+          REPOSITORY: ${{ vars.DOCKERHUB_REPOSITORY }}
+          OWNER: ${{ secrets.DOCKERHUB_USERNAME }}
+          VERIFIED_SHA: ${{ needs.gate.outputs.verified_sha }}
+        run: |
+          set -euo pipefail
+          # 슬래시가 없으면 계정을 앞에 붙인다 — build 잡의 Push image와 같은 까닭이다.
+          case "$REPOSITORY" in
+          */*) ;;
+          *) REPOSITORY="${OWNER}/${REPOSITORY}" ;;
+          esac
+
+          source="${REPOSITORY}:sha-${VERIFIED_SHA::12}"
+          immutable="${REPOSITORY}:sha-${GITHUB_SHA::12}"
+          moving="${REPOSITORY}:${GITHUB_REF_NAME}"
+          docker buildx imagetools create --tag "$immutable" --tag "$moving" "$source"
+          {
+            echo "### 올라간 이미지"
+            echo
+            echo '```'
+            echo "$immutable"
+            echo '```'
+            echo
+            echo "develop에서 구운 \`${source}\`에 태그만 붙였다. 배포는 **위 태그**를 쓴다."
+          } >> "$GITHUB_STEP_SUMMARY"
