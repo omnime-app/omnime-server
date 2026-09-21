@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.jaeychoi.omnime.domain.category.BuiltInCategory;
+import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 
 @Entity
@@ -27,6 +28,9 @@ class ScheduleCategoryEntity {
     @Column(nullable = false)
     private String color;
 
+    @Column(nullable = false)
+    private String type;
+
     @Column(name = "built_in_key")
     private String builtInKey;
 
@@ -43,6 +47,7 @@ class ScheduleCategoryEntity {
             UUID userId,
             String name,
             String color,
+            String type,
             String builtInKey,
             int sortOrder,
             OffsetDateTime createdAt) {
@@ -50,6 +55,7 @@ class ScheduleCategoryEntity {
         this.userId = userId;
         this.name = name;
         this.color = color;
+        this.type = type;
         this.builtInKey = builtInKey;
         this.sortOrder = sortOrder;
         this.createdAt = createdAt;
@@ -62,6 +68,7 @@ class ScheduleCategoryEntity {
                 category.userId(),
                 category.name(),
                 category.color(),
+                category.type().name(),
                 category.builtInKey() != null ? category.builtInKey().name() : null,
                 category.sortOrder(),
                 createdAt);
@@ -69,7 +76,13 @@ class ScheduleCategoryEntity {
 
     ScheduleCategory toDomain() {
         return new ScheduleCategory(
-                id, userId, name, color, builtInKey != null ? BuiltInCategory.valueOf(builtInKey) : null, sortOrder);
+                id,
+                userId,
+                name,
+                color,
+                CategoryType.valueOf(type),
+                builtInKey != null ? BuiltInCategory.valueOf(builtInKey) : null,
+                sortOrder);
     }
 
     OffsetDateTime createdAt() {

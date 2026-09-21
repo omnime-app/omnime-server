@@ -1,0 +1,57 @@
+package com.jaeychoi.omnime.infrastructure.persistence.schedule;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStepProgress;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
+
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
+final class JpaScheduleSteps implements ScheduleSteps {
+
+    private final ScheduleStepJpaRepository steps;
+    private final TransactionTemplate transactionTemplate;
+
+    @Override
+    public List<ScheduleStep> of(UUID scheduleId) {
+        return steps.findAllByScheduleIdOrderBySortOrderAsc(scheduleId).stream()
+                .map(ScheduleStepEntity::toDomain)
+                .toList();
+    }
+
+    /**
+     * 지우고 다시 쓰는 일이 <b>한 단위여야 한다.</b> 중간에 끊기면 단계가 사라진 채로 남는다 — 사용자가
+     * 순서만 바꾸려다 다섯 줄을 잃는다.
+     */
+    @Override
+    public void replace(UUID scheduleId, List<ScheduleStep> replacement) {
+        transactionTemplate.executeWithoutResult(status -> {
+            steps.deleteAllForSchedule(scheduleId);
+            steps.saveAll(replacement.stream()
+                    .map(step -> ScheduleStepEntity.from(scheduleId, step))
+                    .toList());
+        });
+    }
+
+    @Override
+    public int setDone(UUID scheduleId, UUID stepId, Instant doneAt) {
+        return steps.setDone(scheduleId, stepId, doneAt);
+    }
+
+    @Override
+    public Map<UUID, ScheduleStepProgress> progressOf(Collection<UUID> scheduleIds) {
+        return steps.findProgress(scheduleIds).stream()
+                .collect(Collectors.toMap(
+                        row -> (UUID) row[0],
+                        row -> new ScheduleStepProgress(((Number) row[1]).intValue(), ((Number) row[2]).intValue())));
+    }
+}

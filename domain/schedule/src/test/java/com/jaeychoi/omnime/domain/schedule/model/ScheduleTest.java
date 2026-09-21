@@ -236,7 +236,8 @@ class ScheduleTest {
 
     private static ScheduleUpdate externalCalendarUpdate(ExternalCalendarLink link, boolean clear) {
         return new ScheduleUpdate(
-                null, null, null, null, null, null, null, null, null, false, null, null, null, false, link, clear);
+                null, null, null, null, null, null, null, null, null, false, null, null, null, null, false, link,
+                clear);
     }
 
     private static NewSchedule imported(String provider, String eventId) {

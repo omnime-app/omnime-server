@@ -13,6 +13,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
@@ -79,9 +81,14 @@ import com.jaeychoi.omnime.domain.billing.purchase.ProductCatalog;
 import com.jaeychoi.omnime.domain.billing.purchase.RecordStorePurchase;
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRepository;
 import com.jaeychoi.omnime.domain.billing.purchase.StoreTransactionVerifier;
+import com.jaeychoi.omnime.domain.category.CategoryLimit;
+import com.jaeychoi.omnime.domain.category.CategoryTypeChangePlan;
+import com.jaeychoi.omnime.domain.category.CategoryUsage;
+import com.jaeychoi.omnime.domain.category.ChangeCategoryType;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
 import com.jaeychoi.omnime.domain.category.ListCategories;
+import com.jaeychoi.omnime.domain.category.PreviewCategoryTypeChange;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.SeedDefaultCategories;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
@@ -191,15 +198,25 @@ import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
+import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
+import com.jaeychoi.omnime.domain.schedule.usecase.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.usecase.SyncImportedSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 import com.jaeychoi.omnime.domain.theme.ColorThemeRepository;
 import com.jaeychoi.omnime.domain.theme.ListColorThemes;
@@ -965,13 +982,82 @@ public class DomainConfig {
     }
 
     @Bean
-    ListCategories listCategories(ScheduleCategoryRepository categories) {
-        return new ListCategories(categories);
+    CompleteScheduleOccurrence completeScheduleOccurrence(
+            ScheduleRepository schedules, ScheduleCompletions completions, Clock clock) {
+        return new CompleteScheduleOccurrence(schedules, completions, clock);
     }
 
     @Bean
-    CreateCategory createCategory(ScheduleCategoryRepository categories) {
-        return new CreateCategory(categories);
+    UncompleteScheduleOccurrence uncompleteScheduleOccurrence(
+            ScheduleRepository schedules, ScheduleCompletions completions) {
+        return new UncompleteScheduleOccurrence(schedules, completions);
+    }
+
+    @Bean
+    ReplaceScheduleSteps replaceScheduleSteps(ScheduleRepository schedules, ScheduleSteps steps) {
+        return new ReplaceScheduleSteps(schedules, steps);
+    }
+
+    @Bean
+    SetScheduleStepDone setScheduleStepDone(ScheduleRepository schedules, ScheduleSteps steps, Clock clock) {
+        return new SetScheduleStepDone(schedules, steps, clock);
+    }
+
+    @Bean
+    DeadlineCategories deadlineCategories(ScheduleCategoryRepository categories) {
+        return new TodoCategoryIds(categories);
+    }
+
+    @Bean
+    ListOverdueSchedules listOverdueSchedules(ScheduleRepository schedules, DeadlineCategories deadlineCategories) {
+        return new ListOverdueSchedules(schedules, deadlineCategories);
+    }
+
+    @Bean
+    ListScheduleSteps listScheduleSteps(ScheduleSteps steps) {
+        return new ListScheduleSteps(steps);
+    }
+
+    @Bean
+    ListScheduleCompletions listScheduleCompletions(ScheduleCompletions completions) {
+        return new ListScheduleCompletions(completions);
+    }
+
+    @Bean
+    ListCategories listCategories(ScheduleCategoryRepository categories, CategoryUsage categoryUsage) {
+        return new ListCategories(categories, categoryUsage);
+    }
+
+    @Bean
+    CategoryUsage categoryUsage(ScheduleRepository schedules) {
+        return new ScheduleCategoryUsage(schedules);
+    }
+
+    @Bean
+    CategoryTypeChangePlan categoryTypeChangePlan(
+            ScheduleRepository schedules, ScheduleSteps steps, PlatformTransactionManager transactionManager) {
+        return new ScheduleCategoryTypeChangePlan(schedules, steps, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    ChangeCategoryType changeCategoryType(ScheduleCategoryRepository categories, CategoryTypeChangePlan plan) {
+        return new ChangeCategoryType(categories, plan);
+    }
+
+    @Bean
+    PreviewCategoryTypeChange previewCategoryTypeChange(
+            ScheduleCategoryRepository categories, CategoryTypeChangePlan plan) {
+        return new PreviewCategoryTypeChange(categories, plan);
+    }
+
+    @Bean
+    CategoryLimit categoryLimit(ResolveUserPlan plans) {
+        return new PlanCategoryLimit(plans);
+    }
+
+    @Bean
+    CreateCategory createCategory(ScheduleCategoryRepository categories, CategoryLimit categoryLimit) {
+        return new CreateCategory(categories, categoryLimit);
     }
 
     @Bean

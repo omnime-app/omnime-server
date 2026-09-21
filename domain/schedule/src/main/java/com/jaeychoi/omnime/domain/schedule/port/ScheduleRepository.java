@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 
@@ -20,6 +21,28 @@ public interface ScheduleRepository {
 
     /** 전체 저장(insert/update)과 알림 목록 반영을 한 단위로 처리한다. */
     Schedule save(Schedule schedule);
+
+    /**
+     * 카테고리별 살아 있는 일정 수. 카테고리를 지울지 정하는 화면이 쓴다.
+     *
+     * <p>지운 일정은 세지 않는다 — 휴지통에 있는 것 때문에 "0개"가 아니면 지울 후보를 찾을 수 없다.
+     * 카테고리가 붙지 않은 일정은 결과에 없다.
+     */
+    Map<UUID, Long> countActiveByCategoryId(UUID userId);
+
+    /** 한 종류를 쓰는 살아 있는 일정 전부. 성격을 바꿀 때 이것들을 정리한다. */
+    List<Schedule> findAllByCategoryId(UUID userId, UUID categoryId);
+
+    /**
+     * 마감이 {@code asOf}보다 앞인데 아직 완료 기록이 없는 일정. 마감이 늦은 것부터 준다.
+     *
+     * <p>반복하는 일정은 빼고 센다 — 반복의 지난 회차는 오늘로 넘어오지 않는다. 그래서 회차가 하나뿐이고,
+     * 완료 기록이 하나라도 있으면 끝낸 것이다.
+     */
+    List<Schedule> findOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf, int limit);
+
+    /** 상한에 잘리기 전의 전체 수. 화면의 "밀린 일 3"이 이 값을 쓴다. */
+    long countOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf);
 
     /**
      * 이 사용자의 일정 하나를 읽어 {@code mutation}을 적용하고 저장한다. 그 일정이 없으면 빈 값이다.

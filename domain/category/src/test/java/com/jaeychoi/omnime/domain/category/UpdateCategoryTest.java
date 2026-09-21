@@ -20,7 +20,8 @@ class UpdateCategoryTest {
         UUID userId = UUID.randomUUID();
         ScheduleCategory meeting = seedAndFindMeeting(userId);
 
-        ScheduleCategory updated = updateCategory.update(userId, meeting.id(), new CategoryUpdate("업무 회의", "#E64545"));
+        ScheduleCategory updated =
+                updateCategory.update(userId, meeting.id(), new CategoryUpdate("업무 회의", "#E64545", null));
 
         assertThat(updated.name()).isEqualTo("업무 회의");
         assertThat(updated.color()).isEqualTo("#E64545");
@@ -32,7 +33,8 @@ class UpdateCategoryTest {
         UUID userId = UUID.randomUUID();
         ScheduleCategory meeting = seedAndFindMeeting(userId);
 
-        ScheduleCategory updated = updateCategory.update(userId, meeting.id(), new CategoryUpdate(null, "#e64545"));
+        ScheduleCategory updated =
+                updateCategory.update(userId, meeting.id(), new CategoryUpdate(null, "#e64545", null));
 
         assertThat(updated.color()).isEqualTo("#E64545");
     }
@@ -43,7 +45,7 @@ class UpdateCategoryTest {
         UUID userId = UUID.randomUUID();
         ScheduleCategory meeting = seedAndFindMeeting(userId);
 
-        assertThatThrownBy(() -> updateCategory.update(userId, meeting.id(), new CategoryUpdate(null, color)))
+        assertThatThrownBy(() -> updateCategory.update(userId, meeting.id(), new CategoryUpdate(null, color, null)))
                 .isInstanceOf(InvalidCategoryColorException.class);
     }
 
@@ -52,7 +54,7 @@ class UpdateCategoryTest {
         UUID userId = UUID.randomUUID();
         ScheduleCategory meeting = seedAndFindMeeting(userId);
 
-        assertThatThrownBy(() -> updateCategory.update(userId, meeting.id(), new CategoryUpdate("마감", null)))
+        assertThatThrownBy(() -> updateCategory.update(userId, meeting.id(), new CategoryUpdate("마감", null, null)))
                 .isInstanceOf(CategoryNameAlreadyExistsException.class);
     }
 
@@ -62,7 +64,7 @@ class UpdateCategoryTest {
         UUID intruder = UUID.randomUUID();
         ScheduleCategory meeting = seedAndFindMeeting(owner);
 
-        assertThatThrownBy(() -> updateCategory.update(intruder, meeting.id(), new CategoryUpdate("탈취", null)))
+        assertThatThrownBy(() -> updateCategory.update(intruder, meeting.id(), new CategoryUpdate("탈취", null, null)))
                 .isInstanceOf(CategoryNotFoundException.class);
     }
 

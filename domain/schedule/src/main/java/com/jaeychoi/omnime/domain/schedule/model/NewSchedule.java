@@ -23,7 +23,82 @@ public record NewSchedule(
         List<Integer> reminderMinutesBeforeList,
         ScheduleRecurrence recurrence,
         OffsetDateTime recurrenceEndAt,
-        ExternalCalendarLink externalCalendar) {
+        ExternalCalendarLink externalCalendar,
+        List<Integer> recurrenceWeekdays,
+        Integer anniversarySinceYear,
+        List<Integer> milestoneDays) {
+
+    /** 기념일의 두 칸 없이 만드는 길. */
+    public NewSchedule(
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            String timezone,
+            String location,
+            String color,
+            java.util.UUID categoryId,
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt,
+            ExternalCalendarLink externalCalendar,
+            List<Integer> recurrenceWeekdays) {
+        this(
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                externalCalendar,
+                recurrenceWeekdays,
+                null,
+                List.of());
+    }
+
+    /**
+     * 요일 없이 만드는 길. <b>매주가 아니면 고를 요일이 없고</b>, 매주여도 비워 두면 시작일의
+     * 요일로 읽힌다 — 지금까지의 동작이 그것이다.
+     */
+    public NewSchedule(
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            String timezone,
+            String location,
+            String color,
+            java.util.UUID categoryId,
+            List<Integer> reminderMinutesBeforeList,
+            ScheduleRecurrence recurrence,
+            OffsetDateTime recurrenceEndAt,
+            ExternalCalendarLink externalCalendar) {
+        this(
+                title,
+                description,
+                startAt,
+                endAt,
+                allDay,
+                timezone,
+                location,
+                color,
+                categoryId,
+                reminderMinutesBeforeList,
+                recurrence,
+                recurrenceEndAt,
+                externalCalendar,
+                List.of(),
+                null,
+                List.of());
+    }
 
     public NewSchedule {
         // **{@code List.copyOf}로 베끼지 않는다.** 그것은 원소에 {@code null}이 섞이면 그 자리에서

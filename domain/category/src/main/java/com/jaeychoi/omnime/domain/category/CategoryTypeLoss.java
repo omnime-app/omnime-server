@@ -1,0 +1,13 @@
+package com.jaeychoi.omnime.domain.category;
+
+/** 성격을 바꿀 때 화면에서 사라지는 것. */
+public enum CategoryTypeLoss {
+    /** 반복이 끊긴다. 되돌려도 지난 회차가 살아나지 않아 이 줄은 확인 창 맨 앞에 온다. */
+    RECURRENCE,
+    /** 하위 단계가 메모로 옮겨진다. 지우는 것이 아니다. */
+    STEPS,
+    /** 연속 일수가 보이지 않게 된다. <b>기록은 지우지 않는다</b> — 되돌리면 다시 보인다. */
+    STREAK,
+    /** 체크칸이 사라진다. 해낼 것이 아닌 성격으로 가는 길이다. */
+    CHECK
+}

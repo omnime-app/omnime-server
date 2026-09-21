@@ -83,6 +83,7 @@ class SyncImportedSchedulesTest {
                 null,
                 null,
                 null,
+                null,
                 false,
                 new ExternalCalendarLink("apple_local", "EK-1"),
                 false);

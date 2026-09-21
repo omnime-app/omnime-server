@@ -282,4 +282,61 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM ScheduleEntity s WHERE s.id = :id")
     int deleteRow(@Param("id") UUID id);
+
+    /**
+     * 마감이 지났는데 아직 체크하지 않은 일정.
+     *
+     * <p><b>반복하는 일정은 뺀다.</b> 반복의 지난 회차는 오늘로 넘어오지 않는다 — 그래서 회차가 하나뿐이고,
+     * 완료 기록이 하나라도 있으면 끝낸 것이다. 회차를 날짜로 맞춰 보지 않는 이유도 이것이다.
+     *
+     * <p>마감은 {@code COALESCE(endAt, startAt)}이다. 끝을 적지 않은 일정은 시작이 곧 마감이다.
+     */
+    String IS_OVERDUE =
+            """
+            s.userId = :userId
+              AND s.status = 'ACTIVE'
+              AND s.categoryId IN :categoryIds
+              AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
+              AND COALESCE(s.endAt, s.startAt) < :asOf
+              AND NOT EXISTS (
+                  SELECT 1 FROM ScheduleCompletionEntity c WHERE c.scheduleId = s.id)
+            """;
+
+    @Query("SELECT s FROM ScheduleEntity s WHERE " + IS_OVERDUE + " ORDER BY COALESCE(s.endAt, s.startAt) DESC")
+    List<ScheduleEntity> findOverdue(
+            @Param("userId") UUID userId,
+            @Param("categoryIds") Collection<UUID> categoryIds,
+            @Param("asOf") OffsetDateTime asOf,
+            Pageable pageable);
+
+    @Query("SELECT COUNT(s) FROM ScheduleEntity s WHERE " + IS_OVERDUE)
+    long countOverdue(
+            @Param("userId") UUID userId,
+            @Param("categoryIds") Collection<UUID> categoryIds,
+            @Param("asOf") OffsetDateTime asOf);
+
+    @Query(
+            """
+            SELECT s FROM ScheduleEntity s
+            WHERE s.userId = :userId AND s.status = 'ACTIVE' AND s.categoryId = :categoryId
+            ORDER BY s.startAt
+            """)
+    List<ScheduleEntity> findAllByCategoryId(@Param("userId") UUID userId, @Param("categoryId") UUID categoryId);
+
+    /**
+     * 카테고리마다 살아 있는 일정이 몇 건인지. 카테고리를 지울지 정하는 화면이 쓴다.
+     *
+     * <p><b>지운 일정은 세지 않는다</b>({@code status = 'ACTIVE'}) — 휴지통에 있는 것 때문에 0건이 아니면
+     * 지울 후보를 찾을 수 없다. 카테고리가 붙지 않은 일정은 묶을 키가 없어 빠진다.
+     *
+     * <p>목록 한 번에 한 번만 부른다. 카테고리마다 세면 질의가 스무 번 난다.
+     */
+    @Query(
+            """
+            SELECT s.categoryId, COUNT(s)
+            FROM ScheduleEntity s
+            WHERE s.userId = :userId AND s.status = 'ACTIVE' AND s.categoryId IS NOT NULL
+            GROUP BY s.categoryId
+            """)
+    List<Object[]> countActiveByCategoryId(@Param("userId") UUID userId);
 }

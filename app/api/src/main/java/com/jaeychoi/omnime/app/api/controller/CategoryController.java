@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpStatus;
@@ -18,14 +19,20 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.CategoryApiSpec;
+import com.jaeychoi.omnime.domain.category.CategoryType;
+import com.jaeychoi.omnime.domain.category.CategoryTypeChangeEffects;
 import com.jaeychoi.omnime.domain.category.CategoryUpdate;
+import com.jaeychoi.omnime.domain.category.CategoryWithUsage;
+import com.jaeychoi.omnime.domain.category.ChangeCategoryType;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
 import com.jaeychoi.omnime.domain.category.ListCategories;
 import com.jaeychoi.omnime.domain.category.NewCategory;
+import com.jaeychoi.omnime.domain.category.PreviewCategoryTypeChange;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
 
@@ -40,6 +47,8 @@ public class CategoryController implements CategoryApiSpec {
     private final CreateCategory createCategory;
     private final UpdateCategory updateCategory;
     private final DeleteCategory deleteCategory;
+    private final PreviewCategoryTypeChange previewTypeChange;
+    private final ChangeCategoryType changeType;
 
     @Override
     @GetMapping
@@ -68,6 +77,34 @@ public class CategoryController implements CategoryApiSpec {
         return CategoryResponse.from(category);
     }
 
+    /**
+     * <b>아무것도 바꾸지 않고</b> 성격을 바꾸면 무슨 일이 일어날지만 돌려준다. 확인 창의 재료다 —
+     * "바꿀까요?"만 물으면 무엇을 잃는지 모른 채 누르게 된다.
+     */
+    @Override
+    @GetMapping("/{id}/type-change")
+    public TypeChangePreviewResponse previewTypeChange(
+            @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id, @RequestParam CategoryType to) {
+        return TypeChangePreviewResponse.from(previewTypeChange.preview(AuthenticatedUserId.of(accessToken), id, to));
+    }
+
+    /**
+     * 성격을 바꾸고 그 종류의 일정을 함께 정리한다. 성격만 바꾸고 일정을 두면 화면과 표가 어긋난다.
+     *
+     * <p>챌린지로 갈 때 오는 쪽에 반복이 없으면 <b>400</b>이다. 기본값을 슬쩍 넣으면 안 된다 —
+     * 매일로 넣었는데 주 2회였던 사람은 매일 체크칸을 보게 된다.
+     */
+    @Override
+    @PatchMapping("/{id}/type")
+    public CategoryResponse changeType(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody ChangeTypeRequest request) {
+        ScheduleCategory category =
+                changeType.change(AuthenticatedUserId.of(accessToken), id, request.type(), request.recurrence());
+        return CategoryResponse.from(category);
+    }
+
     @Override
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
@@ -75,25 +112,76 @@ public class CategoryController implements CategoryApiSpec {
         return ResponseEntity.noContent().build();
     }
 
-    /** 색 형식({@code #RRGGBB})은 도메인이 검증한다. 여기서 다시 막으면 오류 본문이 두 갈래가 된다. */
-    public record CreateCategoryRequest(@NotBlank @Size(max = 10) String name, @NotBlank String color) {
+    /**
+     * 색 형식({@code #RRGGBB})은 도메인이 검증한다. 여기서 다시 막으면 오류 본문이 두 갈래가 된다.
+     *
+     * <p>{@code type}이 없으면 기본이다. 성격을 모르는 앱(1.5.x)이 이 칸 없이 보내는데 거절하면 업데이트하지
+     * 않은 사람의 종류 만들기가 죽는다.
+     */
+    public record CreateCategoryRequest(
+            @NotBlank @Size(max = 10) String name, @NotBlank String color, CategoryType type) {
 
         NewCategory toNewCategory() {
-            return new NewCategory(name, color);
+            return new NewCategory(name, color, type);
         }
     }
 
-    public record UpdateCategoryRequest(@Size(max = 10) String name, String color) {
+    /**
+     * @param recurrence 챌린지로 갈 때만 보낸다({@code DAILY}/{@code WEEKLY}/…). 미리보기가
+     *     {@code needsRecurrence}를 참으로 주면 앱이 반복 고르개를 먼저 띄워 받아 온다
+     */
+    public record ChangeTypeRequest(@NotNull CategoryType type, String recurrence) {}
+
+    /**
+     * @param affected 이 종류로 지정한 일정 수
+     * @param movesToDescription 메모로 옮겨 적을 단계 수. <b>지우는 것이 아니라 옮기는 것이다</b>
+     * @param needsRecurrence 참이면 앱이 반복을 먼저 받아야 한다
+     * @param loses 무엇을 잃는지 — {@code RECURRENCE}/{@code STEPS}/{@code STREAK}/{@code CHECK}
+     */
+    public record TypeChangePreviewResponse(
+            int affected, int movesToDescription, boolean needsRecurrence, List<String> loses) {
+
+        static TypeChangePreviewResponse from(CategoryTypeChangeEffects effects) {
+            return new TypeChangePreviewResponse(
+                    effects.affected(),
+                    effects.movesToDescription(),
+                    effects.needsRecurrence(),
+                    effects.loses().stream().map(Enum::name).sorted().toList());
+        }
+    }
+
+    /** {@code null} 칸은 그대로 둔다는 뜻이다 — 성격도 같다. */
+    public record UpdateCategoryRequest(@Size(max = 10) String name, String color, CategoryType type) {
 
         CategoryUpdate toCategoryUpdate() {
-            return new CategoryUpdate(name, color);
+            return new CategoryUpdate(name, color, type);
         }
     }
 
-    public record CategoryResponse(UUID id, String name, String color, int sortOrder) {
+    /**
+     * @param builtIn 가입 때 심어 준 넷인지. 동작은 사용자가 만든 것과 같고, <b>한도를 셀 때만</b> 갈린다 —
+     *     앱이 "5개 중 3개"를 세려면 어느 것이 심어 준 것인지 알아야 한다
+     */
+    public record CategoryResponse(
+            UUID id, String name, String color, CategoryType type, boolean builtIn, int sortOrder, long scheduleCount) {
 
         static CategoryResponse from(ScheduleCategory category) {
-            return new CategoryResponse(category.id(), category.name(), category.color(), category.sortOrder());
+            return from(category, 0);
+        }
+
+        static CategoryResponse from(CategoryWithUsage entry) {
+            return from(entry.category(), entry.scheduleCount());
+        }
+
+        private static CategoryResponse from(ScheduleCategory category, long scheduleCount) {
+            return new CategoryResponse(
+                    category.id(),
+                    category.name(),
+                    category.color(),
+                    category.type(),
+                    category.isBuiltIn(),
+                    category.sortOrder(),
+                    scheduleCount);
         }
     }
 }

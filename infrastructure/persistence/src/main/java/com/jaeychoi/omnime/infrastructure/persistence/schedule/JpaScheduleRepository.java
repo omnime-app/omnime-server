@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -35,6 +36,31 @@ final class JpaScheduleRepository implements ScheduleRepository {
     private final ScheduleJpaRepository schedules;
     private final ScheduleReminderJpaRepository reminders;
     private final TransactionTemplate transactionTemplate;
+
+    @Override
+    public List<Schedule> findOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf, int limit) {
+        return schedules.findOverdue(userId, categoryIds, asOf, PageRequest.of(0, limit)).stream()
+                .map(entity -> entity.toDomain(List.of()))
+                .toList();
+    }
+
+    @Override
+    public long countOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf) {
+        return schedules.countOverdue(userId, categoryIds, asOf);
+    }
+
+    @Override
+    public List<Schedule> findAllByCategoryId(UUID userId, UUID categoryId) {
+        return schedules.findAllByCategoryId(userId, categoryId).stream()
+                .map(entity -> entity.toDomain(List.of()))
+                .toList();
+    }
+
+    @Override
+    public Map<UUID, Long> countActiveByCategoryId(UUID userId) {
+        return schedules.countActiveByCategoryId(userId).stream()
+                .collect(Collectors.toMap(row -> (UUID) row[0], row -> (Long) row[1]));
+    }
 
     @Override
     public Schedule save(Schedule schedule) {

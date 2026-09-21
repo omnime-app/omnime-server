@@ -27,13 +27,19 @@ public record PlanResponse(
                 Limits.from(plan.limits()));
     }
 
-    /** 음성 두 값은 앱이 막는다. 녹음은 서버로 오지 않는다. */
+    /**
+     * 음성 두 값은 앱이 막는다. 녹음은 서버로 오지 않는다.
+     *
+     * <p>{@code maxOwnCategories}는 서버가 막지만 앱도 함께 안다 — 만들려다 막히기 <b>전에</b> 몇 개까지인지
+     * 보여야 한다. 402를 받고서야 알게 하면 이름과 색을 다 고른 뒤에 안 된다고 말하는 것이 된다.
+     */
     public record Limits(
             int monthlyInterpretations,
             int maxIntegrations,
             int maxRoomsPerIntegration,
             int voiceSeconds,
-            int voiceCharacters) {
+            int voiceCharacters,
+            int maxOwnCategories) {
 
         static Limits from(PlanLimits limits) {
             return new Limits(
@@ -41,7 +47,8 @@ public record PlanResponse(
                     limits.maxIntegrations(),
                     limits.maxRoomsPerIntegration(),
                     limits.voiceSeconds(),
-                    limits.voiceCharacters());
+                    limits.voiceCharacters(),
+                    limits.maxOwnCategories());
         }
     }
 }

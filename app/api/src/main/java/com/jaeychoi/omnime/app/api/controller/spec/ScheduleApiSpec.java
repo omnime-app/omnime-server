@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller.spec;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -8,9 +9,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.CreateScheduleRequest;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.OverdueScheduleResponse;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.ReplaceStepsRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleCursorPageResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleStepResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleSummaryResponse;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.StepDoneRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.UpdateScheduleRequest;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 
@@ -21,7 +26,14 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "Schedule", description = "확정 일정 생성·조회·수정·삭제")
 public interface ScheduleApiSpec {
 
-    @Operation(summary = "일정 생성", description = "확정 일정을 만든다.")
+    @Operation(
+            summary = "일정 생성",
+            description =
+                    """
+                    확정 일정을 만든다.
+                    recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
+                    **비워 두면 시작일의 요일**로 읽고, 매주가 아니면 저장하지 않는다.
+                    """)
     @ApiResponse(responseCode = "201", description = "생성 성공")
     ResponseEntity<ScheduleResponse> create(Jwt accessToken, CreateScheduleRequest request);
 
@@ -65,4 +77,57 @@ public interface ScheduleApiSpec {
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
     @ApiResponse(responseCode = "409", description = "readOnly 일정이라 지울 수 없음 (code SCHEDULE_READ_ONLY)")
     ResponseEntity<Void> delete(Jwt accessToken, UUID id);
+
+    @Operation(
+            summary = "회차 완료 체크",
+            description =
+                    """
+                    그 날짜의 회차를 해냈다고 적는다. **이미 적혀 있어도 204다** — 체크는 두 번 닿기 쉬운 자리라
+                    두 번째를 실패로 만들지 않는다. 날짜는 앱이 정한다(사용자 시간대의 '그날'이다).
+                    반복하지 않는 일정도 같은 길을 쓴다 — 회차가 하나뿐인 것으로 본다.
+                    """)
+    @ApiResponse(responseCode = "204", description = "적었거나, 이미 적혀 있었다")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
+    ResponseEntity<Void> complete(Jwt accessToken, UUID id, LocalDate date);
+
+    @Operation(summary = "회차 완료 되돌리기", description = "체크를 지운다. **없던 것을 지워도 204다.**")
+    @ApiResponse(responseCode = "204", description = "지웠거나, 없었다")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
+    ResponseEntity<Void> uncomplete(Jwt accessToken, UUID id, LocalDate date);
+
+    @Operation(
+            summary = "단계 목록 바꾸기",
+            description =
+                    """
+                    단계 목록을 **통째로** 바꾼다. 순서 바꾸기·지우기·더하기가 한 번에 일어나는 화면이라
+                    낱개 연산으로 나누지 않는다. **순서는 보낸 차례다** — sortOrder를 받지 않는다.
+                    빈 배열을 보내면 단계를 모두 지운다. 한 일정에 최대 50개.
+                    """)
+    @ApiResponse(responseCode = "200", description = "바뀐 목록")
+    @ApiResponse(responseCode = "400", description = "제목이 비었거나 50개를 넘음")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
+    List<ScheduleStepResponse> putSteps(Jwt accessToken, UUID id, ReplaceStepsRequest request);
+
+    @Operation(
+            summary = "단계 체크",
+            description =
+                    """
+                    단계 하나를 체크하거나 되돌린다. **단계를 다 해도 위 일정이 저절로 완료되지 않는다** —
+                    마지막 판단은 사람이 한다.
+                    """)
+    @ApiResponse(responseCode = "204", description = "바꿨다")
+    @ApiResponse(responseCode = "404", description = "그 일정에 그런 단계가 없음")
+    ResponseEntity<Void> patchStep(Jwt accessToken, UUID id, UUID stepId, StepDoneRequest request);
+
+    @Operation(
+            summary = "밀린 일 조회",
+            description =
+                    """
+                    마감이 asOf보다 앞인데 아직 체크하지 않은 일정. 예정 탭과 오늘 칸이 맨 위 한 묶음으로 그린다.
+                    **asOf는 사용자 시간대의 오늘 0시**다 — 오늘 마감은 아직 밀린 것이 아니다.
+                    성격이 할 일·단계인 종류만 센다. 챌린지의 놓친 회차는 오늘로 넘어오지 않는다.
+                    반복하는 일정은 빼고 센다. 한 번에 50건까지 주고, 잘리기 전의 전체 수를 total로 함께 준다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    OverdueScheduleResponse overdue(Jwt accessToken, OffsetDateTime asOf);
 }
