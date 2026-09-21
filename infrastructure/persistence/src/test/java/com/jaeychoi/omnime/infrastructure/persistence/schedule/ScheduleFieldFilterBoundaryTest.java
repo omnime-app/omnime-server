@@ -383,10 +383,22 @@ class ScheduleFieldFilterBoundaryTest {
                 .containsExactlyInAnyOrder(0, 10);
     }
 
-    /** 음수 알림은 "일정이 지난 뒤에 알림"이라 뜻이 없다. 데이터베이스에 닿기 전에 도메인이 막는다. */
+    /**
+     * 음수 알림은 <b>시작 뒤</b>를 뜻한다. 하루 종일 일정은 자정에 시작하므로 "그날 아침 7시"가
+     * -420이고, 컬럼이 {@code INT}라 그대로 저장된다.
+     */
     @Test
-    void refusesANegativeReminderOffsetBeforeItReachesTheDatabase() {
-        assertThatThrownBy(() -> Schedule.create(userId, reminding(List.of(-1))))
+    void keepsAnOffsetAfterTheStart() {
+        Schedule saved = schedules.save(Schedule.create(userId, reminding(List.of(-420))));
+
+        assertThat(schedules.findByIdAndUserId(saved.id(), userId).orElseThrow().reminderMinutesBeforeList())
+                .containsExactly(-420);
+    }
+
+    /** 자정에서 하루를 넘어가면 이미 그날이 아니다. 데이터베이스에 닿기 전에 도메인이 막는다. */
+    @Test
+    void refusesAnOffsetMoreThanADayAfterTheStartBeforeItReachesTheDatabase() {
+        assertThatThrownBy(() -> Schedule.create(userId, reminding(List.of(-1441))))
                 .isInstanceOf(InvalidReminderOffsetException.class);
     }
 

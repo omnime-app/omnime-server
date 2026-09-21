@@ -87,10 +87,33 @@ class ScheduleTest {
         assertEquals(List.of(10, 1440), schedule.reminderMinutesBeforeList());
     }
 
+    /**
+     * 하루 종일 일정은 자정에 시작한다. "그날 아침 7시"는 시작보다 420분 뒤라, 음수가 아니면 그날
+     * 안의 어떤 시각도 가리킬 수 없다 — 7시간 전은 전날 오후 5시다.
+     */
     @Test
-    void rejectsNegativeReminderOffset() {
+    void acceptsAnOffsetAfterTheStartForAllDaySchedules() {
         NewSchedule input =
-                new NewSchedule("title", null, START_AT, START_AT.plusHours(1), false, "UTC", null, null, List.of(-1));
+                new NewSchedule("title", null, START_AT, START_AT.plusDays(1), true, "UTC", null, null, List.of(-420));
+
+        Schedule schedule = Schedule.create(USER_ID, input);
+
+        assertEquals(List.of(-420), schedule.reminderMinutesBeforeList());
+    }
+
+    /** 자정에서 하루를 넘어가면 이미 그날이 아니다 — 그것은 다음 회차가 맡을 일이다. */
+    @Test
+    void rejectsAnOffsetMoreThanADayAfterTheStart() {
+        NewSchedule input = new NewSchedule(
+                "title", null, START_AT, START_AT.plusHours(1), false, "UTC", null, null, List.of(-1441));
+
+        assertThrows(InvalidReminderOffsetException.class, () -> Schedule.create(USER_ID, input));
+    }
+
+    @Test
+    void rejectsAnOffsetBeyondAYearBeforeTheStart() {
+        NewSchedule input = new NewSchedule(
+                "title", null, START_AT, START_AT.plusHours(1), false, "UTC", null, null, List.of(365 * 24 * 60 + 1));
 
         assertThrows(InvalidReminderOffsetException.class, () -> Schedule.create(USER_ID, input));
     }

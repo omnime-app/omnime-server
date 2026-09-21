@@ -98,6 +98,18 @@ public record Schedule(
      */
     private static final int MAX_REMINDER_MINUTES_BEFORE = 365 * 24 * 60;
 
+    /**
+     * 시작 <b>뒤</b>로 얼마나 늦게까지 울릴 수 있나(하루). 음수 오프셋이 그 자리다.
+     *
+     * <p><b>하루 종일 일정은 자정에 시작한다.</b> 그래서 "그날 아침 7시"는 시작보다 420분 뒤이고,
+     * "몇 분 전"으로는 그날 안의 어떤 시각도 가리킬 수 없다 — 7시간 전은 전날 오후 5시다. 자정에
+     * 울리는 알림은 아무에게도 쓸모가 없어, 종일 일정은 시각으로 고르고 그 값이 음수로 담긴다.
+     *
+     * <p>하루로 끊는 까닭은 그것이 이 값의 쓰임 전부라서다. 자정에서 하루를 넘어가면 이미 그날이
+     * 아니고, 그것은 다음 회차가 맡을 일이다.
+     */
+    private static final int MAX_REMINDER_MINUTES_AFTER = 24 * 60;
+
     public Schedule {
         title = validatedTitle(title);
         reminderMinutesBeforeList = normalizeReminders(reminderMinutesBeforeList);
@@ -363,10 +375,17 @@ public record Schedule(
         }
     }
 
-    /** 중복 오프셋은 제거하고, 범위를 벗어난 오프셋은 거부한다. */
+    /**
+     * 중복 오프셋은 제거하고, 범위를 벗어난 오프셋은 거부한다.
+     *
+     * <p><b>음수는 시작 뒤를 가리킨다</b>({@link #MAX_REMINDER_MINUTES_AFTER}). 하루 종일 일정이
+     * 그날 몇 시에 알릴지를 이 부호로 담는다.
+     */
     private static List<Integer> normalizeReminders(List<Integer> reminderMinutesBeforeList) {
         for (Integer minutesBefore : reminderMinutesBeforeList) {
-            if (minutesBefore == null || minutesBefore < 0 || minutesBefore > MAX_REMINDER_MINUTES_BEFORE) {
+            if (minutesBefore == null
+                    || minutesBefore < -MAX_REMINDER_MINUTES_AFTER
+                    || minutesBefore > MAX_REMINDER_MINUTES_BEFORE) {
                 throw new InvalidReminderOffsetException(minutesBefore);
             }
         }
