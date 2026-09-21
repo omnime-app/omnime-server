@@ -46,10 +46,12 @@ public class CreateCategory {
         return categories.save(category);
     }
 
-    /** 심어 준 기본 넷은 세지 않는다. 사용자가 고른 것이 아니다. */
+    /**
+     * <b>가지고 있는 전부를 센다.</b> 심어 준 넷도 이름·색·성격을 바꿀 수 있어 그 사람의 종류이고,
+     * 목록에 다섯 줄이 보이는데 더 만들어지면 세는 규칙이 화면과 어긋난다.
+     */
     private void requireRoom(UUID userId, List<ScheduleCategory> existing) {
-        long own = existing.stream().filter(ScheduleCategory::countsTowardLimit).count();
-        if (own >= limit.maxOwnCategoriesFor(userId)) {
+        if (existing.size() >= limit.maxCategoriesFor(userId)) {
             throw new CategoryLimitExceededException(userId);
         }
     }

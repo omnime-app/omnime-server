@@ -71,18 +71,20 @@ class CategoryTypeTest {
         assertThat(updated.name()).isEqualTo("헬스");
     }
 
-    /** 고른 적 없는 넷 때문에 만들 자리가 없으면 "왜 쓰지도 않는 회의 때문에 못 만들지"가 된다. */
+    /**
+     * 심어 준 넷도 이름·색·성격을 바꿀 수 있어 그 사람의 종류다. 목록에 다섯 줄이 보이는데 더
+     * 만들어지면 세는 규칙이 화면과 어긋난다.
+     */
     @Test
-    void doesNotCountTheSeededFourAgainstTheLimit() {
+    void countsTheSeededFourAgainstTheLimit() {
         UUID userId = UUID.randomUUID();
         new SeedDefaultCategories(categories).seed(userId);
-        CreateCategory createCategory = new CreateCategory(categories, user -> 2);
+        CreateCategory createCategory = new CreateCategory(categories, user -> 5);
 
         createCategory.create(userId, new NewCategory("여행", "#1AA6AD", null));
-        createCategory.create(userId, new NewCategory("독서", "#E85999", null));
 
-        assertThat(categories.findAllByUserId(userId)).hasSize(6);
-        assertThatThrownBy(() -> createCategory.create(userId, new NewCategory("운동", "#21B273", null)))
+        assertThat(categories.findAllByUserId(userId)).hasSize(5);
+        assertThatThrownBy(() -> createCategory.create(userId, new NewCategory("독서", "#E85999", null)))
                 .isInstanceOf(CategoryLimitExceededException.class);
     }
 
