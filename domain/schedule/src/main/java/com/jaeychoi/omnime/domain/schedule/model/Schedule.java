@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceEndAtException;
+import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceWeekdaysException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidReminderOffsetException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTimeRangeException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTitleException;
@@ -43,7 +44,23 @@ public record Schedule(
         ScheduleStatus status,
         List<Integer> reminderMinutesBeforeList,
         ScheduleRecurrence recurrence,
-        OffsetDateTime recurrenceEndAt) {
+        OffsetDateTime recurrenceEndAt,
+        List<Integer> recurrenceWeekdays) {
+
+    /**
+     * 요일을 고르지 않은 매주 반복은 <b>시작일의 요일</b>로 읽는다. 지금까지의 동작이 그것이고,
+     * 비어 있는 것이 곧 그 뜻이다 — 값을 지어내 채우면 사용자가 고른 적 없는 요일이 저장된다.
+     */
+    private static List<Integer> normalizeWeekdays(List<Integer> weekdays) {
+        if (weekdays == null || weekdays.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> normalized = weekdays.stream().distinct().sorted().toList();
+        if (normalized.stream().anyMatch(day -> day == null || day < 1 || day > 7)) {
+            throw new InvalidRecurrenceWeekdaysException(weekdays);
+        }
+        return normalized;
+    }
 
     /** 제목이 담기는 컬럼의 폭({@code VARCHAR(255)}). 여기서 막지 않으면 DB가 쓰기를 거절한다. */
     private static final int MAX_TITLE_LENGTH = 255;
@@ -63,6 +80,10 @@ public record Schedule(
         // 반복하지 않는 일정에 반복 종료 시각은 뜻이 없다. 남겨 두면 반복을 껐는데도 "언제까지"가
         // 화면에 남고, 다시 켜는 순간 사용자가 지운 적 없는 옛 종료일이 되살아난다.
         recurrenceEndAt = recurrence == ScheduleRecurrence.NONE ? null : recurrenceEndAt;
+        // 매주가 아니면 고를 요일이 없다. 남겨 두면 매일로 바꿨다가 매주로 되돌린 사람에게 지운 적
+        // 없는 옛 요일이 되살아난다 — recurrenceEndAt을 지우는 것과 같은 까닭이다.
+        recurrenceWeekdays =
+                recurrence == ScheduleRecurrence.WEEKLY ? normalizeWeekdays(recurrenceWeekdays) : List.of();
         externalCalendar = externalCalendar == null ? ExternalCalendarLink.none() : externalCalendar;
     }
 
@@ -138,7 +159,8 @@ public record Schedule(
                 status,
                 reminderMinutesBeforeList,
                 recurrence,
-                recurrenceEndAt);
+                recurrenceEndAt,
+                recurrenceWeekdays);
     }
 
     private static Schedule create(
@@ -165,7 +187,8 @@ public record Schedule(
                 ScheduleStatus.ACTIVE,
                 input.reminderMinutesBeforeList(),
                 input.recurrence(),
-                input.recurrenceEndAt());
+                input.recurrenceEndAt(),
+                input.recurrenceWeekdays());
     }
 
     /**
@@ -221,7 +244,8 @@ public record Schedule(
                 status,
                 newReminders,
                 newRecurrence,
-                newRecurrenceEndAt);
+                newRecurrenceEndAt,
+                update.recurrenceWeekdays() != null ? update.recurrenceWeekdays() : recurrenceWeekdays);
     }
 
     /**

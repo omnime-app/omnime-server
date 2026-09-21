@@ -2,8 +2,10 @@ package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -96,6 +98,10 @@ class ScheduleEntity {
 
     @Column(name = "recurrence_rule")
     private String recurrenceRule;
+
+    /// 쉼표로 이은 요일(`1,3`). 조건으로 삼지 않는 값이라 배열 타입을 들이지 않는다.
+    @Column(name = "recurrence_weekdays")
+    private String recurrenceWeekdays;
 
     @Column(name = "recurrence_end_at")
     private OffsetDateTime recurrenceEndAt;
@@ -207,6 +213,7 @@ class ScheduleEntity {
         this.externalCalendarEventId = schedule.externalCalendar().eventId();
         this.status = schedule.status().name();
         this.recurrenceRule = schedule.recurrence().name();
+        this.recurrenceWeekdays = joinWeekdays(schedule.recurrenceWeekdays());
         this.recurrenceEndAt = schedule.recurrenceEndAt();
     }
 
@@ -230,7 +237,21 @@ class ScheduleEntity {
                 ScheduleStatus.valueOf(status),
                 reminderMinutesBeforeList,
                 recurrenceRule == null ? ScheduleRecurrence.NONE : ScheduleRecurrence.valueOf(recurrenceRule),
-                recurrenceEndAt);
+                recurrenceEndAt,
+                splitWeekdays(recurrenceWeekdays));
+    }
+
+    /** 비어 있으면 칸도 비운다. 빈 문자열을 남기면 "고른 적 없음"과 "골랐다 지웠음"이 갈린다. */
+    private static String joinWeekdays(List<Integer> weekdays) {
+        return weekdays == null || weekdays.isEmpty()
+                ? null
+                : weekdays.stream().map(String::valueOf).collect(Collectors.joining(","));
+    }
+
+    private static List<Integer> splitWeekdays(String stored) {
+        return stored == null || stored.isBlank()
+                ? List.of()
+                : Arrays.stream(stored.split(",")).map(Integer::valueOf).toList();
     }
 
     UUID id() {

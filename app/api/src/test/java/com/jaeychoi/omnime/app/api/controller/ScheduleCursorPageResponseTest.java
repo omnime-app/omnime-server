@@ -70,6 +70,7 @@ class ScheduleCursorPageResponseTest {
                 ScheduleStatus.ACTIVE,
                 List.of(),
                 ScheduleRecurrence.NONE,
-                null);
+                null,
+                List.of());
     }
 }
