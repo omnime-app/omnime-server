@@ -1,7 +1,9 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -9,6 +11,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,6 +21,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,12 +37,15 @@ import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
@@ -56,6 +63,9 @@ public class ScheduleController implements ScheduleApiSpec {
     private final SearchSchedules searchSchedules;
     private final UpdateSchedule updateSchedule;
     private final DeleteSchedule deleteSchedule;
+    private final CompleteScheduleOccurrence completeOccurrence;
+    private final UncompleteScheduleOccurrence uncompleteOccurrence;
+    private final ListScheduleCompletions completions;
     private final InterpretationProvenanceLookup provenance;
 
     @Override
@@ -78,6 +88,12 @@ public class ScheduleController implements ScheduleApiSpec {
         return ScheduleCursorPageResponse.from(page);
     }
 
+    /**
+     * 완료 기록을 <b>이 응답에 함께 싣는다.</b> 달력 한 화면이 서른 건인데 체크를 따로 물으면 요청이
+     * 서른 번 는다. 구간 조회에 얹으면 0번이다.
+     *
+     * <p>구간에 걸친 회차만 준다. 이 화면이 그리는 것이 그 구간이다.
+     */
     @Override
     @GetMapping("/range")
     public List<ScheduleSummaryResponse> range(
@@ -85,7 +101,38 @@ public class ScheduleController implements ScheduleApiSpec {
             @RequestParam OffsetDateTime from,
             @RequestParam OffsetDateTime to) {
         List<Schedule> schedules = listSchedulesInRange.list(AuthenticatedUserId.of(accessToken), from, to);
-        return schedules.stream().map(ScheduleSummaryResponse::from).toList();
+        Map<UUID, List<LocalDate>> done = completions.inRange(
+                schedules.stream().map(Schedule::id).toList(), from.toLocalDate(), to.toLocalDate());
+        return schedules.stream()
+                .map(schedule -> ScheduleSummaryResponse.from(schedule, done.getOrDefault(schedule.id(), List.of())))
+                .toList();
+    }
+
+    /**
+     * 그 회차를 해냈다고 적는다. <b>이미 적혀 있어도 성공이다</b> — 체크는 손가락이 두 번 닿기 쉬운
+     * 자리이고, 두 번째가 실패로 떨어지면 앱이 "문제가 생겼어요"를 띄우는데 실제로는 원하던 상태다.
+     *
+     * <p>날짜는 <b>앱이 정한다.</b> 어느 날인지는 사용자 시간대의 것이라 서버 시계로 자르면 하루 어긋난다.
+     */
+    @Override
+    @PutMapping("/{id}/completions/{date}")
+    public ResponseEntity<Void> complete(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        completeOccurrence.complete(AuthenticatedUserId.of(accessToken), id, date);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** 체크를 되돌린다. 없던 것을 지워도 성공이다. */
+    @Override
+    @DeleteMapping("/{id}/completions/{date}")
+    public ResponseEntity<Void> uncomplete(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        uncompleteOccurrence.uncomplete(AuthenticatedUserId.of(accessToken), id, date);
+        return ResponseEntity.noContent().build();
     }
 
     @Override
@@ -314,9 +361,14 @@ public class ScheduleController implements ScheduleApiSpec {
             OffsetDateTime recurrenceEndAt,
             String externalCalendarProvider,
             String externalCalendarEventId,
-            boolean readOnly) {
+            boolean readOnly,
+            List<LocalDate> completedDates) {
 
         static ScheduleSummaryResponse from(Schedule schedule) {
+            return from(schedule, List.of());
+        }
+
+        static ScheduleSummaryResponse from(Schedule schedule, List<LocalDate> completedDates) {
             return new ScheduleSummaryResponse(
                     schedule.id(),
                     schedule.title(),
@@ -332,7 +384,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.recurrenceEndAt(),
                     schedule.externalCalendar().provider(),
                     schedule.externalCalendar().eventId(),
-                    schedule.isReadOnly());
+                    schedule.isReadOnly(),
+                    completedDates);
         }
     }
 
