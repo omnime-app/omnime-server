@@ -421,6 +421,29 @@ gcloud compute ssh omnime-prod-db --zone "$ZONE" --tunnel-through-iap \
 
 **복원해 본 적 없는 백업은 백업이 아니다.** 복원 절차는 `deploy/README.md`에 있다.
 
+### 백업이 안 돌 때 볼 곳 — 2026-09-22에 겪은 것
+
+`0 timers listed`가 나오면 타이머가 아예 서 있지 않은 것이다. 두 자리를 본다.
+
+```bash
+# ① 유닛이 설치됐나 (배포의 "Install the backup timer"가 하는 일)
+gcloud compute ssh omnime-prod-db --zone "$ZONE" --tunnel-through-iap \
+  --command 'ls -la /etc/systemd/system/omnime-backup*'
+
+# ② R2 자격을 읽었나 (db VM 서비스 계정에 omnime-backup-r2 읽기 권한이 필요하다)
+gcloud compute ssh omnime-prod-db --zone "$ZONE" --tunnel-through-iap \
+  --command 'sudo test -f /srv/backup.env && echo 있음 || echo 없음'
+
+# 기동 때 무엇이 실패했는지
+gcloud compute ssh omnime-prod-db --zone "$ZONE" --tunnel-through-iap \
+  --command 'sudo journalctl -u google-startup-scripts --no-pager | grep -i "backup\|secret"'
+```
+
+**2026-09-04 VM을 세운 뒤로 한 번도 돌지 않았다.** 둘이 동시에 비어 있었다 — terraform의
+`secret_readers`에 `omnime-backup-r2`가 없어 자격을 못 읽었고(`could not read secret … (non-fatal)`),
+유닛은 첫 부팅에 파일이 없어 건너뛴 뒤(`no backup unit yet, skipping timer`) 아무도 설치하지 않았다.
+둘 다 고쳤다. **`non-fatal`로 넘어가는 것들은 이렇게 조용히 쌓인다.**
+
 ---
 
 ## 잘 막히는 곳
