@@ -29,7 +29,8 @@ class MeUsageTest {
     private static final Instant RESETS_AT = Instant.parse("2026-10-01T00:00:00Z");
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MeController(
-                    // 사용량만 부른다. 프로필·닉네임·탈퇴는 이 계약과 관계가 없다.
+                    // 사용량만 부른다. 프로필·닉네임·시간대·탈퇴는 이 계약과 관계가 없다.
+                    null,
                     null,
                     null,
                     null,

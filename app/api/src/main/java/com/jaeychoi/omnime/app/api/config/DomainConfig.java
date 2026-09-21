@@ -206,6 +206,7 @@ import com.jaeychoi.omnime.domain.theme.ListColorThemes;
 import com.jaeychoi.omnime.domain.theme.manage.ColorThemeStore;
 import com.jaeychoi.omnime.domain.theme.manage.ManageColorThemes;
 import com.jaeychoi.omnime.domain.user.account.ChangeNickname;
+import com.jaeychoi.omnime.domain.user.account.ChangeUserTimezone;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.account.NicknameGenerator;
 import com.jaeychoi.omnime.domain.user.account.UserProvisioner;
@@ -693,6 +694,12 @@ public class DomainConfig {
     @Bean
     ChangeNickname changeNickname(UserRepository users) {
         return new ChangeNickname(users);
+    }
+
+    /** 시간대를 바꾸는 유일한 자리. AI가 상대 날짜를 푸는 기준이라 사람이 옮겨 다니면 따라가야 한다. */
+    @Bean
+    ChangeUserTimezone changeUserTimezone(UserRepository users) {
+        return new ChangeUserTimezone(users);
     }
 
     @Bean

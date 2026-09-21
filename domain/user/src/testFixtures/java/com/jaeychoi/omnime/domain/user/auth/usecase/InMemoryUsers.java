@@ -27,6 +27,8 @@ import com.jaeychoi.omnime.domain.user.auth.model.SocialProvider;
  */
 public final class InMemoryUsers implements UserRepository {
 
+    private int saveCount;
+
     private final Map<UUID, User> saved = new HashMap<>();
     private final Map<UUID, SocialIdentity> identities = new HashMap<>();
     private final Map<UUID, Instant> withdrawnAt = new HashMap<>();
@@ -116,8 +118,14 @@ public final class InMemoryUsers implements UserRepository {
         if (existsOtherUserWithNickname(user.nickname(), user.id())) {
             throw new NicknameAlreadyTakenException(user.nickname());
         }
+        saveCount++;
         saved.put(user.id(), user);
         return user;
+    }
+
+    /** 쓰기가 실제로 일어났는지 보는 시험이 있다("같은 값이면 쓰지 않는다"). */
+    public int saveCount() {
+        return saveCount;
     }
 
     @Override

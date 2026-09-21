@@ -12,4 +12,8 @@ public record User(UUID id, Nickname nickname, ZoneId timezone) {
     public User withNickname(Nickname nickname) {
         return new User(id, nickname, timezone);
     }
+
+    public User withTimezone(ZoneId timezone) {
+        return new User(id, nickname, timezone);
+    }
 }

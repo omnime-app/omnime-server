@@ -24,6 +24,7 @@ import com.jaeychoi.omnime.domain.integration.authorization.IntegrationQuota;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.user.account.ChangeNickname;
+import com.jaeychoi.omnime.domain.user.account.ChangeUserTimezone;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.account.UserProfile;
 import com.jaeychoi.omnime.domain.user.account.WithdrawUser;
@@ -38,6 +39,7 @@ public class MeController implements MeApiSpec {
 
     private final GetUserProfile getUserProfile;
     private final ChangeNickname changeNickname;
+    private final ChangeUserTimezone changeUserTimezone;
     private final WithdrawUser withdrawUser;
     private final InterpretationQuota interpretationQuota;
     private final IntegrationQuota integrationQuota;
@@ -101,6 +103,14 @@ public class MeController implements MeApiSpec {
     }
 
     @Override
+    @PatchMapping("/timezone")
+    public MeResponse changeTimezone(
+            @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody ChangeTimezoneRequest request) {
+        return MeResponse.from(
+                changeUserTimezone.changeTimezone(AuthenticatedUserId.of(accessToken), request.timezone()));
+    }
+
+    @Override
     @DeleteMapping
     public ResponseEntity<Void> withdraw(@AuthenticationPrincipal Jwt accessToken) {
         withdrawUser.withdraw(AuthenticatedUserId.of(accessToken));
@@ -135,4 +145,7 @@ public class MeController implements MeApiSpec {
     }
 
     public record ChangeNicknameRequest(@NotBlank @Size(max = 50) String nickname) {}
+
+    /** IANA 식별자. 길이 상한은 가장 긴 식별자(America/Argentina/ComodRivadavia, 30자)보다 넉넉하게 둔다. */
+    public record ChangeTimezoneRequest(@NotBlank @Size(max = 64) String timezone) {}
 }
