@@ -8,7 +8,9 @@
 --
 -- 쉼표로 이은 문자열인 까닭은 recurrence_weekdays와 같다: 서버는 읽고 쓰기만 하고 조건으로 삼지 않는다.
 ALTER TABLE schedules
-    ADD COLUMN anniversary_since_year SMALLINT
+    -- SMALLINT가 아니라 INTEGER다. 도메인이 Integer로 들고 있어 SMALLINT로 두면 Hibernate의
+    -- 스키마 검증이 int2와 int4가 다르다고 거절한다. 해 하나를 두 바이트 아끼자고 타입을 가를 까닭이 없다.
+    ADD COLUMN anniversary_since_year INTEGER
         CHECK (anniversary_since_year IS NULL OR anniversary_since_year BETWEEN 1900 AND 2999),
     ADD COLUMN milestone_days VARCHAR(128)
         CHECK (milestone_days IS NULL OR milestone_days ~ '^[1-9][0-9]{0,4}(,[1-9][0-9]{0,4})*$');
