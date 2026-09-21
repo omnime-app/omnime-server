@@ -41,14 +41,27 @@ slot_name() {
   printf 'omnime-w%02d.dump' "$slot"
 }
 
+# **치우는 자리는 전역이어야 한다.** EXIT trap은 함수가 끝난 뒤에 도는데, `local tmp`는 그때 이미
+# 사라져 있다 — `set -u`가 거기서 `unbound variable`로 죽는다. 올리기는 이미 끝난 뒤라 백업은
+# 멀쩡한데 **서비스는 늘 실패로 기록되고 임시 파일도 안 지워졌다**(2026-09-22에 확인했다).
+tmp=""
+# `[ -n "" ]`가 거짓을 돌려주면 그것이 trap의 마지막 명령이 되어 **스크립트 종료 코드가 1이 된다.**
+# 치우다가 실패를 지어내지 않도록 성공으로 닫는다.
+cleanup() {
+  [ -n "${tmp}" ] && rm -f "${tmp}"
+  return 0
+}
+trap cleanup EXIT
+
 main() {
-  local stamp tmp
+  local stamp
   stamp="$(slot_name)"
 
   # 파일로 떨어뜨렸다가 올린다. 스트림으로 바로 넘기면 pg_dump가 중간에 실패해도 잘린 파일이 성공한
   # 것처럼 올라간다 — **백업에서 가장 나쁜 실패는 조용히 망가진 백업이다.**
+  # 앞선 실패가 남긴 것이 있으면 함께 치운다 — 이 버그가 도는 동안 매주 하나씩 쌓였다.
+  find /srv -maxdepth 1 -name 'tmp.*' -type f -mmin +60 -delete 2>/dev/null || true
   tmp="$(mktemp -p /srv)"
-  trap 'rm -f "$tmp"' EXIT
 
   dump >"$tmp"
   [ -s "$tmp" ] || {
