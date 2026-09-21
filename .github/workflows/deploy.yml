@@ -150,9 +150,15 @@ jobs:
             #
             # 실행이 아예 없으면 그대로 간다. Verify가 쉬는 중이라는 뜻이고, 그때 검증은 사람이
             # 로컬에서 하고 나온다. 없는 것을 실패로 치면 쉬는 동안 배포가 통째로 멈춘다.
+            #
+            # **워크플로를 이름이 아니라 파일로 가리킨다.** 꺼 둔 워크플로는 이름으로 찾으면
+            # `could not find any workflows named Verify`로 실패하는데, 여기는 `set -e`라 그 자리에서
+            # 배포가 통째로 죽는다 — 검증을 쉬려고 껐더니 배포가 멈추는, 이 설계가 피하려던 바로 그 일이다.
+            # 파일 이름은 꺼져 있어도 조회되고, 실행이 없으면 빈 값이 온다.
             if [ "${deploy}" = "true" ]; then
-              verify_id="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow Verify \
-                --commit "${RUN_SHA}" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+              verify_id="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow verify.yml \
+                --commit "${RUN_SHA}" --limit 1 --json databaseId --jq '.[0].databaseId // empty' \
+                2>/dev/null || true)"
               if [ -n "${verify_id}" ]; then
                 gh run watch "${verify_id}" --repo "${GITHUB_REPOSITORY}" --interval 20 > /dev/null || true
                 verify="$(gh run view "${verify_id}" --repo "${GITHUB_REPOSITORY}" \
