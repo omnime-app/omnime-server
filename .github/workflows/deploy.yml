@@ -144,14 +144,23 @@ jobs:
             fi
 
             # **검증을 마지막으로 확인한다.** Verify는 Image와 이어져 있지 않으므로 여기서 묻는다.
-            # 실행이 없으면(쉬는 중이면) 그대로 간다 — 그때 검증은 사람이 로컬에서 하고 나온다.
+            #
+            # **끝날 때까지 기다린다.** 이미지는 1분이면 나오고 검증은 7~8분이 걸려, 기다리지 않으면
+            # 검증이 도는 중에 배포가 끝나 버린다 — 그러면 확인하는 뜻이 없다.
+            #
+            # 실행이 아예 없으면 그대로 간다. Verify가 쉬는 중이라는 뜻이고, 그때 검증은 사람이
+            # 로컬에서 하고 나온다. 없는 것을 실패로 치면 쉬는 동안 배포가 통째로 멈춘다.
             if [ "${deploy}" = "true" ]; then
-              verify="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow Verify \
-                --commit "${RUN_SHA}" --limit 1 --json conclusion,status \
-                --jq '.[0] | select(.status == "completed") | .conclusion' 2>/dev/null || true)"
-              if [ -n "${verify}" ] && [ "${verify}" != "success" ]; then
-                deploy=false
-                reason="검증이 실패했다: ${verify}"
+              verify_id="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow Verify \
+                --commit "${RUN_SHA}" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+              if [ -n "${verify_id}" ]; then
+                gh run watch "${verify_id}" --repo "${GITHUB_REPOSITORY}" --interval 20 > /dev/null || true
+                verify="$(gh run view "${verify_id}" --repo "${GITHUB_REPOSITORY}" \
+                  --json conclusion --jq .conclusion)"
+                if [ "${verify}" != "success" ]; then
+                  deploy=false
+                  reason="검증이 실패했다: ${verify} (실행 #${verify_id})"
+                fi
               fi
             fi
           fi
