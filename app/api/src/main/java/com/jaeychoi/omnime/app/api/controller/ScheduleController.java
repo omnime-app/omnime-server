@@ -33,6 +33,7 @@ import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup.Provena
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleApiSpec;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.OverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCompletionLog;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
@@ -45,6 +46,7 @@ import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
@@ -76,6 +78,7 @@ public class ScheduleController implements ScheduleApiSpec {
     private final ReplaceScheduleSteps replaceSteps;
     private final SetScheduleStepDone setStepDone;
     private final ListScheduleSteps steps;
+    private final ListOverdueSchedules overdueSchedules;
     private final InterpretationProvenanceLookup provenance;
     private final Clock clock;
 
@@ -121,6 +124,30 @@ public class ScheduleController implements ScheduleApiSpec {
                         done.getOrDefault(schedule.id(), List.of()),
                         progress.getOrDefault(schedule.id(), ScheduleStepProgress.none())))
                 .toList();
+    }
+
+    /**
+     * 마감이 지났는데 아직 체크하지 않은 일정. 예정 탭과 오늘 칸이 <b>맨 위 한 묶음</b>으로 그린다.
+     *
+     * <p>이것은 <b>조회 구간 밖</b>에 있다 — 9월 10일 마감이 9월 18일 화면에 떠야 하는데, 예정 탭이 묻는
+     * 구간은 오늘부터다. 그래서 따로 묻는 길이 있다.
+     *
+     * <p>{@code asOf}는 <b>사용자 시간대의 오늘 0시</b>다. 서버 시계로 정하면 시간대를 바꾼 사람에게
+     * 하루 어긋나고, <b>오늘 마감은 아직 밀린 것이 아니다.</b>
+     */
+    @Override
+    @GetMapping("/overdue")
+    public OverdueScheduleResponse overdue(
+            @AuthenticationPrincipal Jwt accessToken, @RequestParam OffsetDateTime asOf) {
+        OverdueSchedules overdue = overdueSchedules.list(AuthenticatedUserId.of(accessToken), asOf);
+        Map<UUID, ScheduleStepProgress> progress =
+                steps.progress(overdue.schedules().stream().map(Schedule::id).toList());
+        return new OverdueScheduleResponse(
+                overdue.schedules().stream()
+                        .map(schedule -> ScheduleSummaryResponse.from(
+                                schedule, List.of(), progress.getOrDefault(schedule.id(), ScheduleStepProgress.none())))
+                        .toList(),
+                overdue.total());
     }
 
     /**
@@ -402,6 +429,12 @@ public class ScheduleController implements ScheduleApiSpec {
                     completions.total());
         }
     }
+
+    /**
+     * @param content 마감이 늦은 것부터. 한 번에 50건까지다
+     * @param total 잘리기 전의 전체 수. 화면의 "밀린 일 3"이 이 값이다
+     */
+    public record OverdueScheduleResponse(List<ScheduleSummaryResponse> content, long total) {}
 
     /** 단계 하나. 날짜가 없다 — 날은 위의 마감 하나뿐이다. */
     public record ScheduleStepResponse(UUID id, String title, int sortOrder, boolean done) {
