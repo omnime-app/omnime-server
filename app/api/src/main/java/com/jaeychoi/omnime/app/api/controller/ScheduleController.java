@@ -283,6 +283,8 @@ public class ScheduleController implements ScheduleApiSpec {
             List<Integer> reminderMinutesBeforeList,
             ScheduleRecurrence recurrence,
             OffsetDateTime recurrenceEndAt,
+            /// 매주 반복이 도는 요일(1=월 … 7=일). 비워 두면 시작일의 요일이다.
+            List<Integer> recurrenceWeekdays,
             @Size(max = 32) String externalCalendarProvider,
             @Size(max = 255) String externalCalendarEventId) {
 
@@ -300,7 +302,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     reminderMinutesBeforeList,
                     recurrence,
                     recurrenceEndAt,
-                    new ExternalCalendarLink(externalCalendarProvider, externalCalendarEventId));
+                    new ExternalCalendarLink(externalCalendarProvider, externalCalendarEventId),
+                    recurrenceWeekdays == null ? List.of() : recurrenceWeekdays);
         }
     }
 
@@ -325,6 +328,8 @@ public class ScheduleController implements ScheduleApiSpec {
             boolean clearCategory,
             List<Integer> reminderMinutesBeforeList,
             ScheduleRecurrence recurrence,
+            /// 매주 반복이 도는 요일(1=월 … 7=일). 비워 두면 시작일의 요일이다.
+            List<Integer> recurrenceWeekdays,
             OffsetDateTime recurrenceEndAt,
             boolean clearRecurrenceEndAt,
             @Size(max = 32) String externalCalendarProvider,
@@ -345,6 +350,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     clearCategory,
                     reminderMinutesBeforeList,
                     recurrence,
+                    recurrenceWeekdays,
                     recurrenceEndAt,
                     clearRecurrenceEndAt,
                     new ExternalCalendarLink(externalCalendarProvider, externalCalendarEventId),
@@ -372,6 +378,7 @@ public class ScheduleController implements ScheduleApiSpec {
             List<Integer> reminderMinutesBeforeList,
             ScheduleRecurrence recurrence,
             OffsetDateTime recurrenceEndAt,
+            List<Integer> recurrenceWeekdays,
             String externalCalendarProvider,
             String externalCalendarEventId,
             String sourceMessage,
@@ -419,6 +426,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.reminderMinutesBeforeList(),
                     schedule.recurrence(),
                     schedule.recurrenceEndAt(),
+                    schedule.recurrenceWeekdays(),
                     schedule.externalCalendar().provider(),
                     schedule.externalCalendar().eventId(),
                     provenance == null ? null : provenance.originalMessage(),
@@ -473,6 +481,7 @@ public class ScheduleController implements ScheduleApiSpec {
             List<Integer> reminderMinutesBeforeList,
             ScheduleRecurrence recurrence,
             OffsetDateTime recurrenceEndAt,
+            List<Integer> recurrenceWeekdays,
             String externalCalendarProvider,
             String externalCalendarEventId,
             boolean readOnly,
@@ -499,6 +508,7 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.reminderMinutesBeforeList(),
                     schedule.recurrence(),
                     schedule.recurrenceEndAt(),
+                    schedule.recurrenceWeekdays(),
                     schedule.externalCalendar().provider(),
                     schedule.externalCalendar().eventId(),
                     schedule.isReadOnly(),

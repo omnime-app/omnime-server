@@ -26,7 +26,14 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "Schedule", description = "확정 일정 생성·조회·수정·삭제")
 public interface ScheduleApiSpec {
 
-    @Operation(summary = "일정 생성", description = "확정 일정을 만든다.")
+    @Operation(
+            summary = "일정 생성",
+            description =
+                    """
+                    확정 일정을 만든다.
+                    recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
+                    **비워 두면 시작일의 요일**로 읽고, 매주가 아니면 저장하지 않는다.
+                    """)
     @ApiResponse(responseCode = "201", description = "생성 성공")
     ResponseEntity<ScheduleResponse> create(Jwt accessToken, CreateScheduleRequest request);
 

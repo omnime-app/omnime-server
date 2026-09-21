@@ -36,6 +36,7 @@ public record ScheduleUpdate(
         boolean clearCategory,
         List<Integer> reminderMinutesBeforeList,
         ScheduleRecurrence recurrence,
+        List<Integer> recurrenceWeekdays,
         OffsetDateTime recurrenceEndAt,
         boolean clearRecurrenceEndAt,
         ExternalCalendarLink externalCalendar,
@@ -57,6 +58,7 @@ public record ScheduleUpdate(
             ScheduleRecurrence recurrence,
             OffsetDateTime recurrenceEndAt,
             boolean clearRecurrenceEndAt) {
+        // 요일을 말하지 않는 옛 수정 요청. null이 "그대로 두기"다.
         this(
                 title,
                 description,
@@ -70,6 +72,7 @@ public record ScheduleUpdate(
                 clearCategory,
                 reminderMinutesBeforeList,
                 recurrence,
+                null,
                 recurrenceEndAt,
                 clearRecurrenceEndAt,
                 null,
