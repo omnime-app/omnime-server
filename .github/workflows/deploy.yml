@@ -267,6 +267,25 @@ jobs:
               sudo systemctl daemon-reload
               sudo systemctl enable --now omnime-certbot.timer"
 
+      # **백업 타이머도 같은 까닭으로 여기서 설치한다.** 기동 스크립트는 부팅 때 한 번만 세우는데,
+      # 첫 부팅에는 유닛 파일이 아직 없어 건너뛴다(`no backup unit yet, skipping timer`). 그 뒤
+      # 배포가 파일을 올려도 설치하는 사람이 없어, **재부팅 전까지 백업이 영영 돌지 않았다** —
+      # 2026-09-22에 `systemctl list-timers`가 `0 timers listed`로 답해 알았다. 위 인증서 타이머가
+      # 같은 일을 겪고 이 자리로 옮겨졌는데, 백업은 함께 옮기지 못했다.
+      #
+      # 타이머는 `Persistent=true`라, 세워지는 순간 놓친 실행을 곧바로 따라잡는다.
+      - name: Install the backup timer
+        run: |
+          set -euo pipefail
+          gcloud compute ssh omnime-$ENVIRONMENT-db --zone "$ZONE" --project "$PROJECT" \
+            --tunnel-through-iap --command "set -e
+              sudo install -m 644 /srv/deploy/db/omnime-backup.service /etc/systemd/system/
+              sudo install -m 644 /srv/deploy/db/omnime-backup.timer /etc/systemd/system/
+              sudo systemctl daemon-reload
+              sudo systemctl enable --now omnime-backup.timer
+              # 자격이 없으면 타이머는 서지만 돌 때마다 실패한다. 그 사실을 배포 로그에 남긴다.
+              test -f /srv/backup.env || echo '::warning::/srv/backup.env가 없다 — R2 자격을 읽지 못했다'"
+
       # **순서가 있다.** 앱은 뜨면서 마이그레이션을 돌리므로 DB가 먼저 서 있어야 하고, nginx는
       # 앱이 준비된 뒤에 트래픽을 받아야 한다.
       - name: Start data services
