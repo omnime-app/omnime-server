@@ -1,0 +1,134 @@
+# 코드가 성한지 본다. 전 모듈 테스트 · spotless · 모듈 의존 방향 · 마이그레이션 이름.
+#
+# **이것만 끌 수 있다.** 이미지를 굽는 일(`image.yml`)도 배포(`deploy.yml`)도 이 워크플로를 거치지
+# 않으므로, 한도를 아껴야 할 때 여기만 멈추면 된다. **트리거를 손대지 않는다** — 워크플로를 끄면
+# 꺼져 있다는 사실이 Actions 탭에 계속 보이고, 되돌리는 것도 한 줄이다.
+#
+#     gh workflow disable Verify -R omnime-app/omnime-server   # 쉰다
+#     gh workflow enable  Verify -R omnime-app/omnime-server   # 되돌린다
+#
+# **쉬는 동안 검증은 로컬이 한다.** PR을 올리기 전에 돌린다:
+#
+#     docker compose up -d postgres redis
+#     ./gradlew build
+#
+# 모듈 하나만 돌리지 않는다 — 2026-09-22에 `:domain:schedule:test`만 돌려 다른 모듈이 깨진 것을
+# 놓쳤다. Redis·Postgres 없이 돌리면 `@SpringBootTest` 계열 49건이 무더기로 실패해 진짜 실패가 묻힌다.
+#
+# **PR의 브랜치를 가리지 않는다.** 대상을 적어 두면 그 목록에 없는 이름으로 낸 PR이 조용히 검증을
+# 건너뛰는데, 그 사실은 머지된 뒤에야 드러난다.
+name: Verify
+
+# **PR이 주된 자리다.** 머지해도 되는지 묻는 것이 검증이라, 묻는 때는 머지하기 전이다.
+#
+# push도 함께 보는 까닭은 따로 있다 — **각자 통과한 PR 둘이 합쳐졌을 때 깨지는 일이 실제로 있었다.**
+# 서로 다른 PR은 각자 검증할 때 상대가 없어 그 충돌을 볼 수 없다. 그래서 PR은 "넣어도 되나"를 묻고,
+# push는 "넣고 나니 성한가"를 묻는다. 둘은 다른 질문이다.
+#
+# 아껴야 할 때는 트리거를 손대지 않고 **워크플로를 끈다**(맨 위 참고). 트리거를 빼면 검증이 PR에서는
+# 안 돌고 머지된 뒤에만 도는 이상한 상태가 된다 — 2026-09-22에 한 번 그렇게 만들었다.
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+# 같은 PR에 커밋을 연달아 올리면 앞선 실행은 의미가 없다. 다만 main은 취소하지 않는다 —
+# 머지된 상태 하나하나가 "이 시점은 성했다"의 기록이다.
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  # 문서만 바뀌었는지 보려고 PR이 바꾼 파일을 읽는다.
+  pull-requests: read
+
+jobs:
+  # **문서만 바꾼 PR은 테스트를 건너뛴다.** `paths-ignore`로 걸면 워크플로가 아예 돌지 않아 "통과"도
+  # 남지 않으므로 여기서 가른다. 몇 초면 끝난다.
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.docs.outputs.docs_only }}
+    steps:
+      - name: Check whether only documents changed
+        id: docs
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          files="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --jq '.[].filename')"
+          code="$(printf '%s\n' "${files}" | grep -Ev '(^|/)[^/]*\.md$|^\.agent/|^\.claude/|^docs/' || true)"
+          if [ -n "${files}" ] && [ -z "${code}" ]; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            echo "### 문서만 바뀌었다 — 테스트를 건너뛴다" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    name: test
+    needs: gate
+    if: needs.gate.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+
+      # **캐시는 통합 브랜치에서만 쓴다.** PR마다 쓰게 두면 브랜치 하나가 남긴 캐시를 뒤따르는 PR이
+      # 전부 읽게 되고, 그 캐시가 무엇으로 만들어졌는지는 아무도 모른다. 읽기는 어디서나 된다 —
+      # PR은 base 브랜치와 기본 브랜치의 캐시를 볼 수 있다.
+      #
+      # 이 조건을 손으로 적는 이유는 액션의 기본값이 "기본 브랜치에서만 쓴다"이기 때문이다.
+      # 이 저장소의 통합 지점은 develop이라 그대로 두면 develop이 캐시를 갱신하지 못한다.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' }}
+
+      # **저장소의 compose 파일을 그대로 쓴다.** 워크플로에 services를 따로 적으면 이미지와 포트가
+      # 두 곳에 적히고, 언젠가 한쪽만 바뀐다 — postgres를 pgvector 이미지로 올린 것 같은 변경이
+      # 그렇다. --wait이 compose에 적힌 healthcheck가 통과할 때까지 기다린다.
+      #
+      # 볼륨이 빈 채로 시작하므로 **Flyway가 매번 처음부터 훑는다.** 개발 DB에서는 증분으로만
+      # 도는 마이그레이션 사슬 전체가 여기서 확인된다.
+      - name: Start postgres and redis
+        run: docker compose up -d --wait
+
+      # spotlessCheck·전 모듈 테스트가 여기 들어 있다. infrastructure:persistence의 경계 테스트는
+      # Testcontainers로 자기 Postgres를 따로 띄운다(시험 JVM마다 한 대, 클래스마다 자기 데이터베이스) —
+      # 실제 스키마에 실제 SQL을 쏘는 자리라 목으로는 대신할 수 없다.
+      # --no-daemon을 쓰지 않는다. gradle/actions/setup-gradle이 실행이 끝난 뒤 데몬을 직접 멈추고,
+      # 데몬이 살아 있어야 캐시 저장이 온전히 일어난다.
+      - name: Build and test
+        run: ./gradlew build
+
+      - name: Check architecture rules
+        run: scripts/check-architecture.sh
+
+      - name: Check migrations
+        run: scripts/check-migrations.sh
+
+      # 실패했을 때 무엇이 왜 깨졌는지는 리포트에 있다. 로그만 남기면 스택 하나 보려고 다시 돌리게 된다.
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: '**/build/reports/tests/**'
+          retention-days: 7
+
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose logs --tail=100

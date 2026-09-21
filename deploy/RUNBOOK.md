@@ -296,8 +296,11 @@ gh variable set DOCKERHUB_CONSOLE_REPOSITORY --body '<계정>/omnime-console'
 
 ## 10. 배포
 
-**평소에는 부를 일이 없다.** `main`에 머지되면 CI가 이미지를 굽고, 그 잡이 성공하면 배포가 이어서
+**평소에는 부를 일이 없다.** `main`에 머지되면 `Image`가 이미지를 굽고, 그것이 성공하면 배포가 이어서
 돈다. 자동 배포는 **API만** 옮긴다.
+
+배포 직전에 같은 커밋의 `Verify`를 한 번 더 본다. 검증이 실패했으면 배포하지 않고, 검증 실행이 아예
+없으면(쉬는 중이면) 그대로 간다.
 
 **자동으로 나가는 곳은 prod 하나다.** dev 서버가 없어서 `develop`은 트리거에 걸지 않았다 — 갈 곳이
 없는 배포는 실패만 쌓는다. 생기는 날 `deploy.yml`의 `workflow_run.branches`에 `develop` 한 줄을

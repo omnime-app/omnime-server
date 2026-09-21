@@ -13,9 +13,14 @@
 # 미리 적어 둔 자리다 — dev VM이 생기는 날 트리거 목록에 `develop` 한 줄을 더하면 나머지는 그대로
 # 맞는다. `workflow_dispatch`의 environment 선택지에는 dev가 이미 있다.
 #
-# **`main`에 들어간 것은 자동으로 나간다.** CI가 `main`에서 성공하면 — 그 잡이 곧 이미지를 굽고
-# 올린 잡이다 — 그 커밋의 태그로 이 워크플로가 이어서 돈다. 사람이 태그를 옮겨 적는 단계를 두면
+# **`main`에 들어간 것은 자동으로 나간다.** `Image`가 `main`에서 성공하면 — 그 워크플로가 곧 이미지를
+# 굽고 올린다 — 그 커밋의 태그로 이 워크플로가 이어서 돈다. 사람이 태그를 옮겨 적는 단계를 두면
 # 언젠가 다른 태그를 적고, 그 사실은 배포된 뒤에야 드러난다.
+#
+# **검증이 성했는지는 여기가 마지막으로 본다.** `Verify`는 `Image`와 이어져 있지 않다(그래야 검증만
+# 끌 수 있다). 대신 이 자리에서 같은 커밋의 `Verify` 실행을 찾아, 실패였으면 배포하지 않는다.
+# **실행이 아예 없으면 배포한다** — `Verify`가 쉬는 중이라는 뜻이고, 그때 검증은 사람이 로컬에서
+# 하고 나온다. 없는 것을 실패로 치면 쉬는 동안 배포가 통째로 멈춘다.
 #
 # `workflow_dispatch`도 남긴다. **되돌릴 때 쓴다** — 지난 커밋의 `sha-` 태그를 넣으면 그 시점으로
 # 돌아간다. 콘솔만 따로 올릴 때도 이쪽이다.
@@ -33,7 +38,7 @@ on:
   # 갈 곳이 없는 배포를 돌려 봐야 실패만 쌓이고, 쌓인 실패는 아무도 보지 않게 된다. 생기는 날
   # 아래 목록에 `develop`을 더하면 된다(대응표는 `resolve` 잡에 이미 있다).
   workflow_run:
-    workflows: [CI]
+    workflows: [Image]
     types: [completed]
     branches: [main]
 
@@ -69,6 +74,8 @@ permissions:
   # 회전은 아무도 하지 않는다.
   id-token: write
   contents: read
+  # 같은 커밋의 Verify 실행이 성했는지 묻는다.
+  actions: read
 
 jobs:
   # **무엇을 어디로 보낼지 한 자리에서 정한다.** 두 트리거가 같은 값을 서로 다른 곳에서 꺼내므로,
@@ -86,6 +93,7 @@ jobs:
       - id: pick
         env:
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
           RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
@@ -117,8 +125,8 @@ jobs:
               ;;
             esac
 
-            # CI가 올린 그 이미지를 가리킨다. 사람이 태그를 옮겨 적는 단계를 두면 언젠가 다른 태그를
-            # 적고, 그 사실은 배포된 뒤에야 드러난다.
+            # Image가 올린 그 이미지를 가리킨다. 사람이 태그를 옮겨 적는 단계를 두면 언젠가 다른
+            # 태그를 적고, 그 사실은 배포된 뒤에야 드러난다.
             image_tag="sha-${RUN_SHA:0:12}"
 
             # **API만 올린다.** 콘솔은 omnime-admin이 자기 판올림 주기로 움직이므로, 서버 머지가
@@ -132,7 +140,28 @@ jobs:
             deploy="${deploy:-true}"
             if [ "${RUN_CONCLUSION}" != "success" ]; then
               deploy=false
-              reason="CI가 실패했다: ${RUN_CONCLUSION}"
+              reason="이미지를 만들지 못했다: ${RUN_CONCLUSION}"
+            fi
+
+            # **검증을 마지막으로 확인한다.** Verify는 Image와 이어져 있지 않으므로 여기서 묻는다.
+            #
+            # **끝날 때까지 기다린다.** 이미지는 1분이면 나오고 검증은 7~8분이 걸려, 기다리지 않으면
+            # 검증이 도는 중에 배포가 끝나 버린다 — 그러면 확인하는 뜻이 없다.
+            #
+            # 실행이 아예 없으면 그대로 간다. Verify가 쉬는 중이라는 뜻이고, 그때 검증은 사람이
+            # 로컬에서 하고 나온다. 없는 것을 실패로 치면 쉬는 동안 배포가 통째로 멈춘다.
+            if [ "${deploy}" = "true" ]; then
+              verify_id="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow Verify \
+                --commit "${RUN_SHA}" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+              if [ -n "${verify_id}" ]; then
+                gh run watch "${verify_id}" --repo "${GITHUB_REPOSITORY}" --interval 20 > /dev/null || true
+                verify="$(gh run view "${verify_id}" --repo "${GITHUB_REPOSITORY}" \
+                  --json conclusion --jq .conclusion)"
+                if [ "${verify}" != "success" ]; then
+                  deploy=false
+                  reason="검증이 실패했다: ${verify} (실행 #${verify_id})"
+                fi
+              fi
             fi
           fi
 
