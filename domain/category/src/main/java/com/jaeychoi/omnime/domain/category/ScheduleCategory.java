@@ -49,11 +49,6 @@ public record ScheduleCategory(
         return new ScheduleCategory(id, userId, newName, newColor, newType, builtInKey, sortOrder);
     }
 
-    /** 사용자가 직접 만든 것인가. 한도를 셀 때만 갈린다 — 동작은 심어 준 것과 완전히 같다. */
-    public boolean countsTowardLimit() {
-        return !isBuiltIn();
-    }
-
     /** {@code #RGB} 축약, 색 이름, 알파 채널은 모두 거부한다. 저장 형태는 하나뿐이어야 한다. */
     private static String normalizedColor(String color) {
         if (color == null || !HEX_COLOR.matcher(color).matches()) {
