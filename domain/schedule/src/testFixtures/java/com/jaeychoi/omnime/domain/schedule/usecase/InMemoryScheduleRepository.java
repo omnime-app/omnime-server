@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
@@ -18,6 +19,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
@@ -61,6 +63,15 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
     public Schedule given(Schedule schedule) {
         stored.put(schedule.id(), schedule);
         return schedule;
+    }
+
+    @Override
+    public Map<UUID, Long> countActiveByCategoryId(UUID userId) {
+        return stored.values().stream()
+                .filter(schedule -> schedule.userId().equals(userId))
+                .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
+                .filter(schedule -> schedule.categoryId() != null)
+                .collect(Collectors.groupingBy(Schedule::categoryId, Collectors.counting()));
     }
 
     @Override

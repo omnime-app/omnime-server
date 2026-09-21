@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jaeychoi.omnime.app.api.controller.spec.CategoryApiSpec;
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.CategoryUpdate;
+import com.jaeychoi.omnime.domain.category.CategoryWithUsage;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
 import com.jaeychoi.omnime.domain.category.ListCategories;
@@ -103,16 +104,25 @@ public class CategoryController implements CategoryApiSpec {
      *     앱이 "5개 중 3개"를 세려면 어느 것이 심어 준 것인지 알아야 한다
      */
     public record CategoryResponse(
-            UUID id, String name, String color, CategoryType type, boolean builtIn, int sortOrder) {
+            UUID id, String name, String color, CategoryType type, boolean builtIn, int sortOrder, long scheduleCount) {
 
         static CategoryResponse from(ScheduleCategory category) {
+            return from(category, 0);
+        }
+
+        static CategoryResponse from(CategoryWithUsage entry) {
+            return from(entry.category(), entry.scheduleCount());
+        }
+
+        private static CategoryResponse from(ScheduleCategory category, long scheduleCount) {
             return new CategoryResponse(
                     category.id(),
                     category.name(),
                     category.color(),
                     category.type(),
                     category.isBuiltIn(),
-                    category.sortOrder());
+                    category.sortOrder(),
+                    scheduleCount);
         }
     }
 }

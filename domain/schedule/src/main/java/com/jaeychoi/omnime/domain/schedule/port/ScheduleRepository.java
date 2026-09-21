@@ -22,6 +22,14 @@ public interface ScheduleRepository {
     Schedule save(Schedule schedule);
 
     /**
+     * 카테고리별 살아 있는 일정 수. 카테고리를 지울지 정하는 화면이 쓴다.
+     *
+     * <p>지운 일정은 세지 않는다 — 휴지통에 있는 것 때문에 "0개"가 아니면 지울 후보를 찾을 수 없다.
+     * 카테고리가 붙지 않은 일정은 결과에 없다.
+     */
+    Map<UUID, Long> countActiveByCategoryId(UUID userId);
+
+    /**
      * 이 사용자의 일정 하나를 읽어 {@code mutation}을 적용하고 저장한다. 그 일정이 없으면 빈 값이다.
      *
      * <p><b>읽기와 쓰기를 나누어 부를 수 없어서 있는 메서드다.</b> 나누면 두 요청이 같은 행을 읽고

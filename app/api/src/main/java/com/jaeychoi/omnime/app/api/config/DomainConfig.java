@@ -80,6 +80,7 @@ import com.jaeychoi.omnime.domain.billing.purchase.RecordStorePurchase;
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRepository;
 import com.jaeychoi.omnime.domain.billing.purchase.StoreTransactionVerifier;
 import com.jaeychoi.omnime.domain.category.CategoryLimit;
+import com.jaeychoi.omnime.domain.category.CategoryUsage;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
 import com.jaeychoi.omnime.domain.category.ListCategories;
@@ -966,8 +967,13 @@ public class DomainConfig {
     }
 
     @Bean
-    ListCategories listCategories(ScheduleCategoryRepository categories) {
-        return new ListCategories(categories);
+    ListCategories listCategories(ScheduleCategoryRepository categories, CategoryUsage categoryUsage) {
+        return new ListCategories(categories, categoryUsage);
+    }
+
+    @Bean
+    CategoryUsage categoryUsage(ScheduleRepository schedules) {
+        return new ScheduleCategoryUsage(schedules);
     }
 
     @Bean

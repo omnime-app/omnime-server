@@ -37,6 +37,12 @@ final class JpaScheduleRepository implements ScheduleRepository {
     private final TransactionTemplate transactionTemplate;
 
     @Override
+    public Map<UUID, Long> countActiveByCategoryId(UUID userId) {
+        return schedules.countActiveByCategoryId(userId).stream()
+                .collect(Collectors.toMap(row -> (UUID) row[0], row -> (Long) row[1]));
+    }
+
+    @Override
     public Schedule save(Schedule schedule) {
         // 일정과 알림 목록은 함께 저장돼야 한다. 알림만 반영되고 일정이 실패한(또는 그 반대) 상태를
         // 만들지 않는다.

@@ -282,4 +282,21 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM ScheduleEntity s WHERE s.id = :id")
     int deleteRow(@Param("id") UUID id);
+
+    /**
+     * 카테고리마다 살아 있는 일정이 몇 건인지. 카테고리를 지울지 정하는 화면이 쓴다.
+     *
+     * <p><b>지운 일정은 세지 않는다</b>({@code status = 'ACTIVE'}) — 휴지통에 있는 것 때문에 0건이 아니면
+     * 지울 후보를 찾을 수 없다. 카테고리가 붙지 않은 일정은 묶을 키가 없어 빠진다.
+     *
+     * <p>목록 한 번에 한 번만 부른다. 카테고리마다 세면 질의가 스무 번 난다.
+     */
+    @Query(
+            """
+            SELECT s.categoryId, COUNT(s)
+            FROM ScheduleEntity s
+            WHERE s.userId = :userId AND s.status = 'ACTIVE' AND s.categoryId IS NOT NULL
+            GROUP BY s.categoryId
+            """)
+    List<Object[]> countActiveByCategoryId(@Param("userId") UUID userId);
 }
