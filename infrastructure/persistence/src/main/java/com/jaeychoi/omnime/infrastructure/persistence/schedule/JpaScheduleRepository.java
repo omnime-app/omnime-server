@@ -50,6 +50,13 @@ final class JpaScheduleRepository implements ScheduleRepository {
     }
 
     @Override
+    public List<Schedule> findAllByCategoryId(UUID userId, UUID categoryId) {
+        return schedules.findAllByCategoryId(userId, categoryId).stream()
+                .map(entity -> entity.toDomain(List.of()))
+                .toList();
+    }
+
+    @Override
     public Map<UUID, Long> countActiveByCategoryId(UUID userId) {
         return schedules.countActiveByCategoryId(userId).stream()
                 .collect(Collectors.toMap(row -> (UUID) row[0], row -> (Long) row[1]));

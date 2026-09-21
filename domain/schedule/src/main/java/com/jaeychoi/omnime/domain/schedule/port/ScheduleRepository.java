@@ -30,6 +30,9 @@ public interface ScheduleRepository {
      */
     Map<UUID, Long> countActiveByCategoryId(UUID userId);
 
+    /** 한 종류를 쓰는 살아 있는 일정 전부. 성격을 바꿀 때 이것들을 정리한다. */
+    List<Schedule> findAllByCategoryId(UUID userId, UUID categoryId);
+
     /**
      * 마감이 {@code asOf}보다 앞인데 아직 완료 기록이 없는 일정. 마감이 늦은 것부터 준다.
      *

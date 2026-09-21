@@ -13,6 +13,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
@@ -80,10 +82,13 @@ import com.jaeychoi.omnime.domain.billing.purchase.RecordStorePurchase;
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRepository;
 import com.jaeychoi.omnime.domain.billing.purchase.StoreTransactionVerifier;
 import com.jaeychoi.omnime.domain.category.CategoryLimit;
+import com.jaeychoi.omnime.domain.category.CategoryTypeChangePlan;
 import com.jaeychoi.omnime.domain.category.CategoryUsage;
+import com.jaeychoi.omnime.domain.category.ChangeCategoryType;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
 import com.jaeychoi.omnime.domain.category.ListCategories;
+import com.jaeychoi.omnime.domain.category.PreviewCategoryTypeChange;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.SeedDefaultCategories;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
@@ -1026,6 +1031,23 @@ public class DomainConfig {
     @Bean
     CategoryUsage categoryUsage(ScheduleRepository schedules) {
         return new ScheduleCategoryUsage(schedules);
+    }
+
+    @Bean
+    CategoryTypeChangePlan categoryTypeChangePlan(
+            ScheduleRepository schedules, ScheduleSteps steps, PlatformTransactionManager transactionManager) {
+        return new ScheduleCategoryTypeChangePlan(schedules, steps, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    ChangeCategoryType changeCategoryType(ScheduleCategoryRepository categories, CategoryTypeChangePlan plan) {
+        return new ChangeCategoryType(categories, plan);
+    }
+
+    @Bean
+    PreviewCategoryTypeChange previewCategoryTypeChange(
+            ScheduleCategoryRepository categories, CategoryTypeChangePlan plan) {
+        return new PreviewCategoryTypeChange(categories, plan);
     }
 
     @Bean

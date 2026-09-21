@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpStatus;
@@ -18,16 +19,20 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.CategoryApiSpec;
 import com.jaeychoi.omnime.domain.category.CategoryType;
+import com.jaeychoi.omnime.domain.category.CategoryTypeChangeEffects;
 import com.jaeychoi.omnime.domain.category.CategoryUpdate;
 import com.jaeychoi.omnime.domain.category.CategoryWithUsage;
+import com.jaeychoi.omnime.domain.category.ChangeCategoryType;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
 import com.jaeychoi.omnime.domain.category.ListCategories;
 import com.jaeychoi.omnime.domain.category.NewCategory;
+import com.jaeychoi.omnime.domain.category.PreviewCategoryTypeChange;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
 
@@ -42,6 +47,8 @@ public class CategoryController implements CategoryApiSpec {
     private final CreateCategory createCategory;
     private final UpdateCategory updateCategory;
     private final DeleteCategory deleteCategory;
+    private final PreviewCategoryTypeChange previewTypeChange;
+    private final ChangeCategoryType changeType;
 
     @Override
     @GetMapping
@@ -70,6 +77,34 @@ public class CategoryController implements CategoryApiSpec {
         return CategoryResponse.from(category);
     }
 
+    /**
+     * <b>아무것도 바꾸지 않고</b> 성격을 바꾸면 무슨 일이 일어날지만 돌려준다. 확인 창의 재료다 —
+     * "바꿀까요?"만 물으면 무엇을 잃는지 모른 채 누르게 된다.
+     */
+    @Override
+    @GetMapping("/{id}/type-change")
+    public TypeChangePreviewResponse previewTypeChange(
+            @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id, @RequestParam CategoryType to) {
+        return TypeChangePreviewResponse.from(previewTypeChange.preview(AuthenticatedUserId.of(accessToken), id, to));
+    }
+
+    /**
+     * 성격을 바꾸고 그 종류의 일정을 함께 정리한다. 성격만 바꾸고 일정을 두면 화면과 표가 어긋난다.
+     *
+     * <p>챌린지로 갈 때 오는 쪽에 반복이 없으면 <b>400</b>이다. 기본값을 슬쩍 넣으면 안 된다 —
+     * 매일로 넣었는데 주 2회였던 사람은 매일 체크칸을 보게 된다.
+     */
+    @Override
+    @PatchMapping("/{id}/type")
+    public CategoryResponse changeType(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody ChangeTypeRequest request) {
+        ScheduleCategory category =
+                changeType.change(AuthenticatedUserId.of(accessToken), id, request.type(), request.recurrence());
+        return CategoryResponse.from(category);
+    }
+
     @Override
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
@@ -88,6 +123,30 @@ public class CategoryController implements CategoryApiSpec {
 
         NewCategory toNewCategory() {
             return new NewCategory(name, color, type);
+        }
+    }
+
+    /**
+     * @param recurrence 챌린지로 갈 때만 보낸다({@code DAILY}/{@code WEEKLY}/…). 미리보기가
+     *     {@code needsRecurrence}를 참으로 주면 앱이 반복 고르개를 먼저 띄워 받아 온다
+     */
+    public record ChangeTypeRequest(@NotNull CategoryType type, String recurrence) {}
+
+    /**
+     * @param affected 이 종류로 지정한 일정 수
+     * @param movesToDescription 메모로 옮겨 적을 단계 수. <b>지우는 것이 아니라 옮기는 것이다</b>
+     * @param needsRecurrence 참이면 앱이 반복을 먼저 받아야 한다
+     * @param loses 무엇을 잃는지 — {@code RECURRENCE}/{@code STEPS}/{@code STREAK}/{@code CHECK}
+     */
+    public record TypeChangePreviewResponse(
+            int affected, int movesToDescription, boolean needsRecurrence, List<String> loses) {
+
+        static TypeChangePreviewResponse from(CategoryTypeChangeEffects effects) {
+            return new TypeChangePreviewResponse(
+                    effects.affected(),
+                    effects.movesToDescription(),
+                    effects.needsRecurrence(),
+                    effects.loses().stream().map(Enum::name).sorted().toList());
         }
     }
 

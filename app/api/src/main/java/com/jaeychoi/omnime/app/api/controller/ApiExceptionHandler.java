@@ -43,6 +43,7 @@ import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
 import com.jaeychoi.omnime.domain.category.CategoryNameAlreadyExistsException;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
+import com.jaeychoi.omnime.domain.category.RecurrenceRequiredException;
 import com.jaeychoi.omnime.domain.holiday.InvalidHolidayYearException;
 import com.jaeychoi.omnime.domain.integration.authorization.InvalidAuthorizationStateException;
 import com.jaeychoi.omnime.domain.integration.calendar.TooManyCalendarSyncLinksException;
@@ -523,9 +524,8 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.CONFLICT, e, request);
     }
 
-    @ExceptionHandler(InvalidCategoryColorException.class)
-    ResponseEntity<ErrorResponse> handleInvalidCategoryColor(
-            InvalidCategoryColorException e, HttpServletRequest request) {
+    @ExceptionHandler({InvalidCategoryColorException.class, RecurrenceRequiredException.class})
+    ResponseEntity<ErrorResponse> handleInvalidCategoryColor(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
