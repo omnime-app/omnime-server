@@ -194,14 +194,18 @@ import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.SyncImportedSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 import com.jaeychoi.omnime.domain.theme.ColorThemeRepository;
 import com.jaeychoi.omnime.domain.theme.ListColorThemes;
@@ -964,6 +968,23 @@ public class DomainConfig {
     @Bean
     DeleteSchedule deleteSchedule(ScheduleRepository schedules) {
         return new DeleteSchedule(schedules);
+    }
+
+    @Bean
+    CompleteScheduleOccurrence completeScheduleOccurrence(
+            ScheduleRepository schedules, ScheduleCompletions completions, Clock clock) {
+        return new CompleteScheduleOccurrence(schedules, completions, clock);
+    }
+
+    @Bean
+    UncompleteScheduleOccurrence uncompleteScheduleOccurrence(
+            ScheduleRepository schedules, ScheduleCompletions completions) {
+        return new UncompleteScheduleOccurrence(schedules, completions);
+    }
+
+    @Bean
+    ListScheduleCompletions listScheduleCompletions(ScheduleCompletions completions) {
+        return new ListScheduleCompletions(completions);
     }
 
     @Bean

@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 
 /** {@code domain:schedule}이 선언한 포트의 JPA 어댑터를 배선한다. */
@@ -17,5 +18,10 @@ class SchedulePersistenceConfiguration {
             ScheduleReminderJpaRepository reminders,
             PlatformTransactionManager transactionManager) {
         return new JpaScheduleRepository(schedules, reminders, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    ScheduleCompletions scheduleCompletions(ScheduleCompletionJpaRepository completions) {
+        return new JpaScheduleCompletions(completions);
     }
 }

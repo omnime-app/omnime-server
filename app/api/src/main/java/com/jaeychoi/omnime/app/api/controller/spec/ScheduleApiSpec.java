@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller.spec;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -65,4 +66,21 @@ public interface ScheduleApiSpec {
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
     @ApiResponse(responseCode = "409", description = "readOnly 일정이라 지울 수 없음 (code SCHEDULE_READ_ONLY)")
     ResponseEntity<Void> delete(Jwt accessToken, UUID id);
+
+    @Operation(
+            summary = "회차 완료 체크",
+            description =
+                    """
+                    그 날짜의 회차를 해냈다고 적는다. **이미 적혀 있어도 204다** — 체크는 두 번 닿기 쉬운 자리라
+                    두 번째를 실패로 만들지 않는다. 날짜는 앱이 정한다(사용자 시간대의 '그날'이다).
+                    반복하지 않는 일정도 같은 길을 쓴다 — 회차가 하나뿐인 것으로 본다.
+                    """)
+    @ApiResponse(responseCode = "204", description = "적었거나, 이미 적혀 있었다")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
+    ResponseEntity<Void> complete(Jwt accessToken, UUID id, LocalDate date);
+
+    @Operation(summary = "회차 완료 되돌리기", description = "체크를 지운다. **없던 것을 지워도 204다.**")
+    @ApiResponse(responseCode = "204", description = "지웠거나, 없었다")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
+    ResponseEntity<Void> uncomplete(Jwt accessToken, UUID id, LocalDate date);
 }
