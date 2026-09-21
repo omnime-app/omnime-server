@@ -26,8 +26,8 @@ class ResolveUserPlanTest {
 
     private static final Instant BOUGHT = Instant.parse("2026-09-01T00:00:00Z");
     private static final UUID USER = UUID.randomUUID();
-    private static final PlanLimits FREE = new PlanLimits(30, 1, 3, 30, 1000, false, Duration.ofHours(1));
-    private static final PlanLimits PLUS = new PlanLimits(300, 3, 20, 180, 5000, true, Duration.ofMinutes(10));
+    private static final PlanLimits FREE = new PlanLimits(30, 1, 3, 30, 1000, 5, false, Duration.ofHours(1));
+    private static final PlanLimits PLUS = new PlanLimits(300, 3, 20, 180, 5000, 5, true, Duration.ofMinutes(10));
 
     private final InMemoryStorePurchases purchases = new InMemoryStorePurchases();
     private final InMemorySubscriptionStates subscriptions = new InMemorySubscriptionStates();

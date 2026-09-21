@@ -33,8 +33,8 @@ class MePlanTest {
     private static final UUID USER_ID = UUID.randomUUID();
 
     private final PlanCatalog catalog = new PlanCatalog(Map.of(
-            PlanId.FREE, new PlanLimits(30, 1, 3, 30, 1000, false, Duration.ofHours(1)),
-            PlanId.PLUS, new PlanLimits(300, 3, 20, 180, 5000, true, Duration.ofMinutes(10))));
+            PlanId.FREE, new PlanLimits(30, 1, 3, 30, 1000, 5, false, Duration.ofHours(1)),
+            PlanId.PLUS, new PlanLimits(300, 3, 20, 180, 5000, 5, true, Duration.ofMinutes(10))));
 
     private final ResolveUserPlan plans = new ResolveUserPlan(
             catalog,

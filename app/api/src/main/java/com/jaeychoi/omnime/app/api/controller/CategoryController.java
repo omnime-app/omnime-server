@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.CategoryApiSpec;
+import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.CategoryUpdate;
 import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
@@ -75,25 +76,43 @@ public class CategoryController implements CategoryApiSpec {
         return ResponseEntity.noContent().build();
     }
 
-    /** 색 형식({@code #RRGGBB})은 도메인이 검증한다. 여기서 다시 막으면 오류 본문이 두 갈래가 된다. */
-    public record CreateCategoryRequest(@NotBlank @Size(max = 10) String name, @NotBlank String color) {
+    /**
+     * 색 형식({@code #RRGGBB})은 도메인이 검증한다. 여기서 다시 막으면 오류 본문이 두 갈래가 된다.
+     *
+     * <p>{@code type}이 없으면 기본이다. 성격을 모르는 앱(1.5.x)이 이 칸 없이 보내는데 거절하면 업데이트하지
+     * 않은 사람의 종류 만들기가 죽는다.
+     */
+    public record CreateCategoryRequest(
+            @NotBlank @Size(max = 10) String name, @NotBlank String color, CategoryType type) {
 
         NewCategory toNewCategory() {
-            return new NewCategory(name, color);
+            return new NewCategory(name, color, type);
         }
     }
 
-    public record UpdateCategoryRequest(@Size(max = 10) String name, String color) {
+    /** {@code null} 칸은 그대로 둔다는 뜻이다 — 성격도 같다. */
+    public record UpdateCategoryRequest(@Size(max = 10) String name, String color, CategoryType type) {
 
         CategoryUpdate toCategoryUpdate() {
-            return new CategoryUpdate(name, color);
+            return new CategoryUpdate(name, color, type);
         }
     }
 
-    public record CategoryResponse(UUID id, String name, String color, int sortOrder) {
+    /**
+     * @param builtIn 가입 때 심어 준 넷인지. 동작은 사용자가 만든 것과 같고, <b>한도를 셀 때만</b> 갈린다 —
+     *     앱이 "5개 중 3개"를 세려면 어느 것이 심어 준 것인지 알아야 한다
+     */
+    public record CategoryResponse(
+            UUID id, String name, String color, CategoryType type, boolean builtIn, int sortOrder) {
 
         static CategoryResponse from(ScheduleCategory category) {
-            return new CategoryResponse(category.id(), category.name(), category.color(), category.sortOrder());
+            return new CategoryResponse(
+                    category.id(),
+                    category.name(),
+                    category.color(),
+                    category.type(),
+                    category.isBuiltIn(),
+                    category.sortOrder());
         }
     }
 }

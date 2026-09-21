@@ -22,6 +22,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.category.BuiltInCategory;
+import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.CategoryUpdate;
 import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
@@ -88,9 +89,10 @@ class ScheduleCategoryRepositoryBoundaryTest {
      */
     @Test
     void refusesTwoCategoriesInTheSameSlot() {
-        categories.save(ScheduleCategory.createUserCategory(userId, "먼저", INDIGO, 0));
+        categories.save(ScheduleCategory.createUserCategory(userId, "먼저", INDIGO, CategoryType.PLAIN, 0));
 
-        assertThatThrownBy(() -> categories.save(ScheduleCategory.createUserCategory(userId, "나중", INDIGO, 0)))
+        assertThatThrownBy(() -> categories.save(
+                        ScheduleCategory.createUserCategory(userId, "나중", INDIGO, CategoryType.PLAIN, 0)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -100,14 +102,15 @@ class ScheduleCategoryRepositoryBoundaryTest {
      */
     @Test
     void refusesASlotBelowTheRange() {
-        assertThatThrownBy(() -> categories.save(ScheduleCategory.createUserCategory(userId, "음수", INDIGO, -1)))
+        assertThatThrownBy(() -> categories.save(
+                        ScheduleCategory.createUserCategory(userId, "음수", INDIGO, CategoryType.PLAIN, -1)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void refusesASlotAtOrAboveTheCeiling() {
-        assertThatThrownBy(() ->
-                        categories.save(ScheduleCategory.createUserCategory(userId, "넘침", INDIGO, CATEGORY_CEILING)))
+        assertThatThrownBy(() -> categories.save(ScheduleCategory.createUserCategory(
+                        userId, "넘침", INDIGO, CategoryType.PLAIN, CATEGORY_CEILING)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -115,7 +118,8 @@ class ScheduleCategoryRepositoryBoundaryTest {
     @Test
     void returnsEveryCategoryUpToTheCeilingInOrder() {
         for (int index = 0; index < CATEGORY_CEILING; index++) {
-            categories.save(ScheduleCategory.createUserCategory(userId, "분류%02d".formatted(index), INDIGO, index));
+            categories.save(ScheduleCategory.createUserCategory(
+                    userId, "분류%02d".formatted(index), INDIGO, CategoryType.PLAIN, index));
         }
 
         assertThat(categories.countByUserId(userId)).isEqualTo(CATEGORY_CEILING);
@@ -134,8 +138,8 @@ class ScheduleCategoryRepositoryBoundaryTest {
     @Test
     void neverReturnsAnotherUsersCategories() {
         UUID otherUserId = insertUser();
-        categories.save(ScheduleCategory.createUserCategory(userId, "내 분류", INDIGO, 0));
-        categories.save(ScheduleCategory.createUserCategory(otherUserId, "남의 분류", INDIGO, 0));
+        categories.save(ScheduleCategory.createUserCategory(userId, "내 분류", INDIGO, CategoryType.PLAIN, 0));
+        categories.save(ScheduleCategory.createUserCategory(otherUserId, "남의 분류", INDIGO, CategoryType.PLAIN, 0));
 
         assertThat(namesOf(categories.findAllByUserId(userId))).containsExactly("내 분류");
         assertThat(categories.countByUserId(userId)).isEqualTo(1);
@@ -154,7 +158,8 @@ class ScheduleCategoryRepositoryBoundaryTest {
     @Test
     void returnsAnEmptyOptionalForAnotherUsersCategory() {
         UUID otherUserId = insertUser();
-        ScheduleCategory theirs = categories.save(ScheduleCategory.createUserCategory(otherUserId, "남", INDIGO, 0));
+        ScheduleCategory theirs =
+                categories.save(ScheduleCategory.createUserCategory(otherUserId, "남", INDIGO, CategoryType.PLAIN, 0));
 
         assertThat(categories.findByIdAndUserId(theirs.id(), userId)).isEmpty();
         assertThat(categories.findByIdAndUserId(theirs.id(), otherUserId)).isPresent();
@@ -195,7 +200,8 @@ class ScheduleCategoryRepositoryBoundaryTest {
      */
     @Test
     void neverMatchesAUserCategoryWhenLookingUpABuiltInKey() {
-        categories.save(ScheduleCategory.createUserCategory(userId, BuiltInCategory.MEETING.defaultName(), INDIGO, 0));
+        categories.save(ScheduleCategory.createUserCategory(
+                userId, BuiltInCategory.MEETING.defaultName(), INDIGO, CategoryType.PLAIN, 0));
 
         assertThat(categories.findByUserIdAndBuiltInKey(userId, BuiltInCategory.MEETING))
                 .as("built_in_key가 비어 있으면 기본 카테고리가 아니다")
@@ -209,7 +215,7 @@ class ScheduleCategoryRepositoryBoundaryTest {
      */
     @Test
     void matchesTheNameExactlyAndNotByCase() {
-        categories.save(ScheduleCategory.createUserCategory(userId, "Work", INDIGO, 0));
+        categories.save(ScheduleCategory.createUserCategory(userId, "Work", INDIGO, CategoryType.PLAIN, 0));
 
         assertThat(categories.existsByUserIdAndName(userId, "Work")).isTrue();
         assertThat(categories.existsByUserIdAndName(userId, "work"))
@@ -220,7 +226,7 @@ class ScheduleCategoryRepositoryBoundaryTest {
 
     @Test
     void treatsSurroundingWhitespaceAsADifferentName() {
-        categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, 0));
+        categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, CategoryType.PLAIN, 0));
 
         assertThat(categories.existsByUserIdAndName(userId, " 회의")).isFalse();
         assertThat(categories.existsByUserIdAndName(userId, "회의 ")).isFalse();
@@ -230,7 +236,7 @@ class ScheduleCategoryRepositoryBoundaryTest {
     /** 빈 이름은 저장될 수 없는 이름이므로 언제나 없다. 빈 문자열이 아무거나 걸어 오면 안 된다. */
     @Test
     void answersFalseForAnEmptyName() {
-        categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, 0));
+        categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, CategoryType.PLAIN, 0));
 
         assertThat(categories.existsByUserIdAndName(userId, "")).isFalse();
     }
@@ -238,7 +244,7 @@ class ScheduleCategoryRepositoryBoundaryTest {
     @Test
     void neverSeesAnotherUsersName() {
         UUID otherUserId = insertUser();
-        categories.save(ScheduleCategory.createUserCategory(otherUserId, "회의", INDIGO, 0));
+        categories.save(ScheduleCategory.createUserCategory(otherUserId, "회의", INDIGO, CategoryType.PLAIN, 0));
 
         assertThat(categories.existsByUserIdAndName(userId, "회의")).isFalse();
         assertThat(categories.existsByUserIdAndName(otherUserId, "회의")).isTrue();
@@ -247,7 +253,7 @@ class ScheduleCategoryRepositoryBoundaryTest {
     /** 이름은 한글과 이모지를 그대로 담는다. 인코딩이 어긋나면 저장은 되고 검사만 못 찾는다. */
     @Test
     void matchesKoreanAndEmojiNamesExactly() {
-        categories.save(ScheduleCategory.createUserCategory(userId, "운동🏃", INDIGO, 0));
+        categories.save(ScheduleCategory.createUserCategory(userId, "운동🏃", INDIGO, CategoryType.PLAIN, 0));
 
         assertThat(categories.existsByUserIdAndName(userId, "운동🏃")).isTrue();
         assertThat(categories.existsByUserIdAndName(userId, "운동")).isFalse();
@@ -264,7 +270,7 @@ class ScheduleCategoryRepositoryBoundaryTest {
         UUID firstId = insertCategory(userId, "먼저", INDIGO, 0, EARLY);
 
         ScheduleCategory first = categories.findByIdAndUserId(firstId, userId).orElseThrow();
-        categories.save(first.applying(new CategoryUpdate("이름 변경", null)));
+        categories.save(first.applying(new CategoryUpdate("이름 변경", null, null)));
 
         // 도메인 모델은 생성 시각을 들고 있지 않다. 정렬이 읽는 것은 컬럼이므로 컬럼을 본다.
         assertThat(createdAtOf(firstId))
@@ -284,7 +290,7 @@ class ScheduleCategoryRepositoryBoundaryTest {
     void leavesTheBuiltInKeyAndSortOrderUntouchedOnUpdate() {
         ScheduleCategory builtIn = categories.save(ScheduleCategory.createBuiltIn(userId, BuiltInCategory.TASK, 7));
 
-        ScheduleCategory renamed = categories.save(builtIn.applying(new CategoryUpdate("업무", "#21B273")));
+        ScheduleCategory renamed = categories.save(builtIn.applying(new CategoryUpdate("업무", "#21B273", null)));
 
         assertThat(renamed.name()).isEqualTo("업무");
         assertThat(renamed.color()).isEqualTo("#21B273");
@@ -296,9 +302,10 @@ class ScheduleCategoryRepositoryBoundaryTest {
     /** 같은 id로 두 번 저장하면 행이 하나여야 한다. 두 개가 되면 목록에 같은 카테고리가 두 번 뜬다. */
     @Test
     void savingTheSameIdTwiceUpdatesTheRowInsteadOfAddingOne() {
-        ScheduleCategory saved = categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, 0));
+        ScheduleCategory saved =
+                categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, CategoryType.PLAIN, 0));
 
-        categories.save(saved.applying(new CategoryUpdate("회의록", null)));
+        categories.save(saved.applying(new CategoryUpdate("회의록", null, null)));
 
         assertThat(categories.countByUserId(userId)).isEqualTo(1);
         assertThat(namesOf(categories.findAllByUserId(userId))).containsExactly("회의록");
@@ -307,7 +314,8 @@ class ScheduleCategoryRepositoryBoundaryTest {
     /** 색은 저장 전에 대문자로 정규화된다. 같은 색이 두 형태로 남으면 클라이언트가 색을 비교할 수 없다. */
     @Test
     void normalizesTheColorToUppercaseHexOnWrite() {
-        ScheduleCategory saved = categories.save(ScheduleCategory.createUserCategory(userId, "회의", "#6366f2", 0));
+        ScheduleCategory saved =
+                categories.save(ScheduleCategory.createUserCategory(userId, "회의", "#6366f2", CategoryType.PLAIN, 0));
 
         assertThat(saved.color()).isEqualTo(INDIGO);
         assertThat(categories
@@ -320,13 +328,13 @@ class ScheduleCategoryRepositoryBoundaryTest {
     /** {@code #RGB} 축약·색 이름·알파 채널은 저장 형태를 둘로 만든다. 데이터베이스에 닿기 전에 막는다. */
     @Test
     void refusesAnyColorThatIsNotSixDigitHexBeforeItReachesTheDatabase() {
-        assertThatThrownBy(() -> ScheduleCategory.createUserCategory(userId, "회의", "#63F", 0))
+        assertThatThrownBy(() -> ScheduleCategory.createUserCategory(userId, "회의", "#63F", CategoryType.PLAIN, 0))
                 .isInstanceOf(InvalidCategoryColorException.class);
-        assertThatThrownBy(() -> ScheduleCategory.createUserCategory(userId, "회의", "INDIGO", 0))
+        assertThatThrownBy(() -> ScheduleCategory.createUserCategory(userId, "회의", "INDIGO", CategoryType.PLAIN, 0))
                 .isInstanceOf(InvalidCategoryColorException.class);
-        assertThatThrownBy(() -> ScheduleCategory.createUserCategory(userId, "회의", "#6366F2FF", 0))
+        assertThatThrownBy(() -> ScheduleCategory.createUserCategory(userId, "회의", "#6366F2FF", CategoryType.PLAIN, 0))
                 .isInstanceOf(InvalidCategoryColorException.class);
-        assertThatThrownBy(() -> ScheduleCategory.createUserCategory(userId, "회의", null, 0))
+        assertThatThrownBy(() -> ScheduleCategory.createUserCategory(userId, "회의", null, CategoryType.PLAIN, 0))
                 .isInstanceOf(InvalidCategoryColorException.class);
     }
 
@@ -350,7 +358,8 @@ class ScheduleCategoryRepositoryBoundaryTest {
     /** 사용자 카테고리는 {@code builtInKey}가 비어 있다. 그 비어 있음이 "지울 수 있다"는 뜻이다. */
     @Test
     void leavesTheBuiltInKeyEmptyForAUserCategory() {
-        ScheduleCategory saved = categories.save(ScheduleCategory.createUserCategory(userId, "취미", INDIGO, 0));
+        ScheduleCategory saved =
+                categories.save(ScheduleCategory.createUserCategory(userId, "취미", INDIGO, CategoryType.PLAIN, 0));
 
         assertThat(categories
                         .findByIdAndUserId(saved.id(), userId)
@@ -363,7 +372,8 @@ class ScheduleCategoryRepositoryBoundaryTest {
     /** {@code name}은 {@code VARCHAR(10)}이다. Postgres는 바이트가 아니라 문자로 세므로 한글도 10자까지 들어간다. */
     @Test
     void storesANameOfExactlyTenCharacters() {
-        ScheduleCategory saved = categories.save(ScheduleCategory.createUserCategory(userId, "가나다라마바사아자차", INDIGO, 0));
+        ScheduleCategory saved = categories.save(
+                ScheduleCategory.createUserCategory(userId, "가나다라마바사아자차", INDIGO, CategoryType.PLAIN, 0));
 
         assertThat(categories
                         .findByIdAndUserId(saved.id(), userId)
@@ -375,16 +385,18 @@ class ScheduleCategoryRepositoryBoundaryTest {
     /** 한 글자만 넘어도 데이터베이스가 거절한다. 잘리지 않고 실패하는 것이 맞다 — 잘리면 다른 이름이 된다. */
     @Test
     void rejectsANameOfElevenCharacters() {
-        assertThatThrownBy(() -> categories.save(ScheduleCategory.createUserCategory(userId, "가나다라마바사아자차카", INDIGO, 0)))
+        assertThatThrownBy(() -> categories.save(
+                        ScheduleCategory.createUserCategory(userId, "가나다라마바사아자차카", INDIGO, CategoryType.PLAIN, 0)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     /** 유일성 보증은 애플리케이션 검사가 아니라 이 인덱스가 한다. 동시에 들어온 두 요청은 검사를 둘 다 통과한다. */
     @Test
     void rejectsADuplicateNameForTheSameUser() {
-        categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, 0));
+        categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, CategoryType.PLAIN, 0));
 
-        assertThatThrownBy(() -> categories.save(ScheduleCategory.createUserCategory(userId, "회의", "#21B273", 1)))
+        assertThatThrownBy(() -> categories.save(
+                        ScheduleCategory.createUserCategory(userId, "회의", "#21B273", CategoryType.PLAIN, 1)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -392,9 +404,10 @@ class ScheduleCategoryRepositoryBoundaryTest {
     @Test
     void allowsTheSameNameForDifferentUsers() {
         UUID otherUserId = insertUser();
-        categories.save(ScheduleCategory.createUserCategory(otherUserId, "회의", INDIGO, 0));
+        categories.save(ScheduleCategory.createUserCategory(otherUserId, "회의", INDIGO, CategoryType.PLAIN, 0));
 
-        ScheduleCategory mine = categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, 0));
+        ScheduleCategory mine =
+                categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, CategoryType.PLAIN, 0));
 
         assertThat(categories.findByIdAndUserId(mine.id(), userId)).isPresent();
         assertThat(categories.countByUserId(userId)).isEqualTo(1);
@@ -409,7 +422,8 @@ class ScheduleCategoryRepositoryBoundaryTest {
     @Test
     void allowsManyCategoriesWithoutABuiltInKey() {
         for (int index = 0; index < 5; index++) {
-            categories.save(ScheduleCategory.createUserCategory(userId, "분류" + index, INDIGO, index));
+            categories.save(
+                    ScheduleCategory.createUserCategory(userId, "분류" + index, INDIGO, CategoryType.PLAIN, index));
         }
 
         assertThat(categories.countByUserId(userId)).isEqualTo(5);
@@ -420,14 +434,15 @@ class ScheduleCategoryRepositoryBoundaryTest {
     void rejectsASecondCategoryWithTheSameBuiltInKey() {
         categories.save(ScheduleCategory.createBuiltIn(userId, BuiltInCategory.PERSONAL, 0));
 
-        assertThatThrownBy(() -> categories.save(
-                        new ScheduleCategory(UUID.randomUUID(), userId, "개인2", INDIGO, BuiltInCategory.PERSONAL, 1)))
+        assertThatThrownBy(() -> categories.save(new ScheduleCategory(
+                        UUID.randomUUID(), userId, "개인2", INDIGO, CategoryType.PLAIN, BuiltInCategory.PERSONAL, 1)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void removesADeletedCategoryFromEveryQuery() {
-        ScheduleCategory saved = categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, 0));
+        ScheduleCategory saved =
+                categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, CategoryType.PLAIN, 0));
 
         categories.deleteById(saved.id());
 
@@ -440,7 +455,7 @@ class ScheduleCategoryRepositoryBoundaryTest {
     /** 사용자를 지우면 그 카테고리도 함께 사라진다({@code ON DELETE CASCADE}). 남으면 주인 없는 행이 된다. */
     @Test
     void removesTheCategoriesWhenTheUserIsDeleted() {
-        categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, 0));
+        categories.save(ScheduleCategory.createUserCategory(userId, "회의", INDIGO, CategoryType.PLAIN, 0));
 
         entityManager
                 .createNativeQuery("DELETE FROM users WHERE id = :id")
