@@ -7,8 +7,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.CategoryController.CategoryResponse;
+import com.jaeychoi.omnime.app.api.controller.CategoryController.ChangeTypeRequest;
 import com.jaeychoi.omnime.app.api.controller.CategoryController.CreateCategoryRequest;
+import com.jaeychoi.omnime.app.api.controller.CategoryController.TypeChangePreviewResponse;
 import com.jaeychoi.omnime.app.api.controller.CategoryController.UpdateCategoryRequest;
+import com.jaeychoi.omnime.domain.category.CategoryType;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -53,4 +56,31 @@ public interface CategoryApiSpec {
     @ApiResponse(responseCode = "204", description = "삭제 성공")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 카테고리이거나 존재하지 않음")
     ResponseEntity<Void> delete(Jwt accessToken, UUID id);
+
+    @Operation(
+            summary = "성격을 바꾸면 무슨 일이 일어나나",
+            description =
+                    """
+                    **아무것도 바꾸지 않는다.** 확인 창의 재료만 돌려준다.
+                    affected는 이 종류로 지정한 일정 수, movesToDescription은 메모로 옮겨 적을 단계 수다
+                    (지우는 것이 아니라 옮기는 것이다).
+                    needsRecurrence가 참이면 앱이 반복을 먼저 받아야 한다 — 챌린지는 반복이 필수다.
+                    loses는 RECURRENCE/STEPS/STREAK/CHECK 중 해당하는 것들이다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 카테고리이거나 존재하지 않음")
+    TypeChangePreviewResponse previewTypeChange(Jwt accessToken, UUID id, CategoryType to);
+
+    @Operation(
+            summary = "성격 바꾸기",
+            description =
+                    """
+                    성격을 바꾸고 그 종류의 일정을 한 단위로 정리한다.
+                    단계는 메모 맨 아래로 옮겨 적고 표에서 지운다. **완료 기록은 지우지 않는다** — 되돌리면 되살아나야 한다.
+                    챌린지로 갈 때 오는 쪽에 반복이 없으면 recurrence를 함께 보내야 하고, 없으면 400이다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "바꾼 카테고리")
+    @ApiResponse(responseCode = "400", description = "챌린지로 바꾸는데 반복을 주지 않음")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 카테고리이거나 존재하지 않음")
+    CategoryResponse changeType(Jwt accessToken, UUID id, ChangeTypeRequest request);
 }

@@ -315,6 +315,14 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             @Param("categoryIds") Collection<UUID> categoryIds,
             @Param("asOf") OffsetDateTime asOf);
 
+    @Query(
+            """
+            SELECT s FROM ScheduleEntity s
+            WHERE s.userId = :userId AND s.status = 'ACTIVE' AND s.categoryId = :categoryId
+            ORDER BY s.startAt
+            """)
+    List<ScheduleEntity> findAllByCategoryId(@Param("userId") UUID userId, @Param("categoryId") UUID categoryId);
+
     /**
      * 카테고리마다 살아 있는 일정이 몇 건인지. 카테고리를 지울지 정하는 화면이 쓴다.
      *

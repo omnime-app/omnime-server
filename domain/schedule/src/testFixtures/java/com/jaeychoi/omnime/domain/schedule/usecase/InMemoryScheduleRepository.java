@@ -104,6 +104,16 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
     }
 
     @Override
+    public List<Schedule> findAllByCategoryId(UUID userId, UUID categoryId) {
+        return stored.values().stream()
+                .filter(schedule -> schedule.userId().equals(userId))
+                .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
+                .filter(schedule -> categoryId.equals(schedule.categoryId()))
+                .sorted(Comparator.comparing(Schedule::startAt))
+                .toList();
+    }
+
+    @Override
     public Map<UUID, Long> countActiveByCategoryId(UUID userId) {
         return stored.values().stream()
                 .filter(schedule -> schedule.userId().equals(userId))

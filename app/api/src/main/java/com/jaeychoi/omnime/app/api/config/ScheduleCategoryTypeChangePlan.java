@@ -1,0 +1,155 @@
+package com.jaeychoi.omnime.app.api.config;
+
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.transaction.annotation.Transactional;
+
+import com.jaeychoi.omnime.domain.category.CategoryType;
+import com.jaeychoi.omnime.domain.category.CategoryTypeChangeEffects;
+import com.jaeychoi.omnime.domain.category.CategoryTypeChangePlan;
+import com.jaeychoi.omnime.domain.category.CategoryTypeLoss;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 성격을 바꿀 때 그 종류의 일정을 정리한다. {@code domain:category}와 {@code domain:schedule}을 함께
+ * 아는 곳은 {@code app:api}뿐이라 여기에 둔다 — {@code ScheduleCategoryUsage}와 같은 꼴이다.
+ *
+ * <p><b>옮기는 것과 버리는 것을 가른다.</b> 단계는 메모로 옮기고 표에서 지운다(두 벌이 되면 한쪽을
+ * 체크해도 다른 쪽이 안 바뀐다). 완료 기록은 <b>지우지 않는다</b> — 성격을 되돌리면 되살아나야 한다.
+ */
+@RequiredArgsConstructor
+final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
+
+    /** 메모에 붙이는 머리글. **우리가 쓴 표식**이라 되돌릴 때 이 줄로 알아본다. */
+    private static final String STEP_HEADING = "—— 단계";
+
+    private final ScheduleRepository schedules;
+    private final ScheduleSteps steps;
+
+    @Override
+    public CategoryTypeChangeEffects preview(UUID userId, UUID categoryId, CategoryType from, CategoryType to) {
+        List<Schedule> affected = schedules.findAllByCategoryId(userId, categoryId);
+        int movedSteps = from == CategoryType.TASK ? countSteps(affected) : 0;
+
+        return new CategoryTypeChangeEffects(
+                affected.size(), movedSteps, needsRecurrence(affected, to), losses(from, to));
+    }
+
+    /**
+     * <b>한 단위로 일어난다.</b> 중간에 끊기면 성격은 할 일인데 단계가 그대로 남아 어느 화면에서도 볼
+     * 수 없는 행이 된다.
+     */
+    @Override
+    @Transactional
+    public void apply(UUID userId, UUID categoryId, CategoryType from, CategoryType to, String recurrence) {
+        for (Schedule schedule : schedules.findAllByCategoryId(userId, categoryId)) {
+            String description = from == CategoryType.TASK ? movedDescription(schedule) : null;
+            ScheduleRecurrence newRecurrence = resolveRecurrence(schedule, to, recurrence);
+
+            if (description != null || newRecurrence != null) {
+                schedules.save(schedule.applying(update(description, newRecurrence)));
+            }
+            if (from == CategoryType.TASK) {
+                steps.replace(schedule.id(), List.of());
+            }
+        }
+    }
+
+    /** 옮겨 적을 것이 없으면 메모를 건드리지 않는다. 빈 머리글만 남기면 사용자 글에 군더더기가 는다. */
+    private String movedDescription(Schedule schedule) {
+        List<ScheduleStep> stepList = steps.of(schedule.id());
+        if (stepList.isEmpty()) {
+            return null;
+        }
+
+        List<String> lines = new ArrayList<>();
+        if (schedule.description() != null && !schedule.description().isBlank()) {
+            lines.add(schedule.description());
+            lines.add("");
+        }
+        long done = stepList.stream().filter(ScheduleStep::isDone).count();
+        lines.add("%s (%d/%d)".formatted(STEP_HEADING, done, stepList.size()));
+        // 체크한 것은 체크한 채로 적는다. 2/5까지 해놓고 바꿨는데 다 지워지면 일한 것이 없어진다.
+        stepList.forEach(step -> lines.add((step.isDone() ? "☑︎ " : "☐ ") + step.title()));
+        return String.join("\n", lines);
+    }
+
+    /**
+     * 챌린지로 가면 받은 반복을, 기념일로 가면 매년을, 해낼 것으로 가면 반복을 끊는다.
+     *
+     * <p>바꿀 것이 없으면 {@code null}이라 그 일정은 저장을 건너뛴다.
+     */
+    private ScheduleRecurrence resolveRecurrence(Schedule schedule, CategoryType to, String recurrence) {
+        ScheduleRecurrence target =
+                switch (to) {
+                    case CHALLENGE -> recurrence == null ? null : ScheduleRecurrence.valueOf(recurrence);
+                    case ANNIVERSARY -> ScheduleRecurrence.YEARLY;
+                        // 반복하는 할 일의 지난 회차는 오늘로 넘어오지 않는다. 해낼 것으로 가면 회차를 하나로 만든다.
+                    case TODO, TASK -> ScheduleRecurrence.NONE;
+                    case PLAIN -> null;
+                };
+        return target == schedule.recurrence() ? null : target;
+    }
+
+    private ScheduleUpdate update(String description, ScheduleRecurrence recurrence) {
+        return new ScheduleUpdate(
+                null,
+                description,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                recurrence,
+                null,
+                null,
+                false,
+                null,
+                false);
+    }
+
+    /** 오는 쪽에 반복이 하나도 없으면 챌린지가 될 수 없다. 앱이 반복 고르개를 먼저 띄워야 한다. */
+    private boolean needsRecurrence(List<Schedule> affected, CategoryType to) {
+        return to == CategoryType.CHALLENGE
+                && affected.stream().anyMatch(schedule -> schedule.recurrence() == ScheduleRecurrence.NONE);
+    }
+
+    private int countSteps(List<Schedule> affected) {
+        return affected.stream()
+                .mapToInt(schedule -> steps.of(schedule.id()).size())
+                .sum();
+    }
+
+    private Set<CategoryTypeLoss> losses(CategoryType from, CategoryType to) {
+        Set<CategoryTypeLoss> loses = EnumSet.noneOf(CategoryTypeLoss.class);
+        if (from == CategoryType.TASK) {
+            loses.add(CategoryTypeLoss.STEPS);
+        }
+        if (from == CategoryType.CHALLENGE) {
+            loses.add(CategoryTypeLoss.STREAK);
+            loses.add(CategoryTypeLoss.RECURRENCE);
+        }
+        if (to == CategoryType.PLAIN || to == CategoryType.ANNIVERSARY) {
+            loses.add(CategoryTypeLoss.CHECK);
+        }
+        if (from == CategoryType.ANNIVERSARY && to != CategoryType.CHALLENGE) {
+            loses.add(CategoryTypeLoss.RECURRENCE);
+        }
+        return loses;
+    }
+}
