@@ -9,9 +9,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.CreateScheduleRequest;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.ReplaceStepsRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleCursorPageResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleStepResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleSummaryResponse;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.StepDoneRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.UpdateScheduleRequest;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 
@@ -83,4 +86,28 @@ public interface ScheduleApiSpec {
     @ApiResponse(responseCode = "204", description = "지웠거나, 없었다")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
     ResponseEntity<Void> uncomplete(Jwt accessToken, UUID id, LocalDate date);
+
+    @Operation(
+            summary = "단계 목록 바꾸기",
+            description =
+                    """
+                    단계 목록을 **통째로** 바꾼다. 순서 바꾸기·지우기·더하기가 한 번에 일어나는 화면이라
+                    낱개 연산으로 나누지 않는다. **순서는 보낸 차례다** — sortOrder를 받지 않는다.
+                    빈 배열을 보내면 단계를 모두 지운다. 한 일정에 최대 50개.
+                    """)
+    @ApiResponse(responseCode = "200", description = "바뀐 목록")
+    @ApiResponse(responseCode = "400", description = "제목이 비었거나 50개를 넘음")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
+    List<ScheduleStepResponse> putSteps(Jwt accessToken, UUID id, ReplaceStepsRequest request);
+
+    @Operation(
+            summary = "단계 체크",
+            description =
+                    """
+                    단계 하나를 체크하거나 되돌린다. **단계를 다 해도 위 일정이 저절로 완료되지 않는다** —
+                    마지막 판단은 사람이 한다.
+                    """)
+    @ApiResponse(responseCode = "204", description = "바꿨다")
+    @ApiResponse(responseCode = "404", description = "그 일정에 그런 단계가 없음")
+    ResponseEntity<Void> patchStep(Jwt accessToken, UUID id, UUID stepId, StepDoneRequest request);
 }

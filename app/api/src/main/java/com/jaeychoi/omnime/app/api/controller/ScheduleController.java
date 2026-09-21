@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -33,18 +34,24 @@ import com.jaeychoi.omnime.app.api.controller.spec.ScheduleApiSpec;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleCompletionLog;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStepProgress;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
+import com.jaeychoi.omnime.domain.schedule.usecase.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 import com.jaeychoi.omnime.support.common.CursorPage;
@@ -66,7 +73,11 @@ public class ScheduleController implements ScheduleApiSpec {
     private final CompleteScheduleOccurrence completeOccurrence;
     private final UncompleteScheduleOccurrence uncompleteOccurrence;
     private final ListScheduleCompletions completions;
+    private final ReplaceScheduleSteps replaceSteps;
+    private final SetScheduleStepDone setStepDone;
+    private final ListScheduleSteps steps;
     private final InterpretationProvenanceLookup provenance;
+    private final Clock clock;
 
     @Override
     @PostMapping
@@ -101,10 +112,14 @@ public class ScheduleController implements ScheduleApiSpec {
             @RequestParam OffsetDateTime from,
             @RequestParam OffsetDateTime to) {
         List<Schedule> schedules = listSchedulesInRange.list(AuthenticatedUserId.of(accessToken), from, to);
-        Map<UUID, List<LocalDate>> done = completions.inRange(
-                schedules.stream().map(Schedule::id).toList(), from.toLocalDate(), to.toLocalDate());
+        List<UUID> ids = schedules.stream().map(Schedule::id).toList();
+        Map<UUID, List<LocalDate>> done = completions.inRange(ids, from.toLocalDate(), to.toLocalDate());
+        Map<UUID, ScheduleStepProgress> progress = steps.progress(ids);
         return schedules.stream()
-                .map(schedule -> ScheduleSummaryResponse.from(schedule, done.getOrDefault(schedule.id(), List.of())))
+                .map(schedule -> ScheduleSummaryResponse.from(
+                        schedule,
+                        done.getOrDefault(schedule.id(), List.of()),
+                        progress.getOrDefault(schedule.id(), ScheduleStepProgress.none())))
                 .toList();
     }
 
@@ -121,6 +136,41 @@ public class ScheduleController implements ScheduleApiSpec {
             @PathVariable UUID id,
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         completeOccurrence.complete(AuthenticatedUserId.of(accessToken), id, date);
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 단계 목록을 <b>통째로</b> 바꾼다. 순서 바꾸기·지우기·더하기가 한 번에 일어나는 화면이라
+     * 낱개 연산으로 나누면 중간 상태가 화면과 표 양쪽에 생긴다.
+     *
+     * <p><b>순서는 받은 차례다.</b> 보낸 {@code sortOrder}를 믿으면 빠진 번호와 겹친 번호가 그대로
+     * 들어온다 — 화면이 보여준 차례가 사용자가 정한 것이다.
+     */
+    @Override
+    @PutMapping("/{id}/steps")
+    public List<ScheduleStepResponse> putSteps(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody ReplaceStepsRequest request) {
+        return replaceSteps.replace(AuthenticatedUserId.of(accessToken), id, request.titles()).stream()
+                .map(ScheduleStepResponse::from)
+                .toList();
+    }
+
+    /**
+     * 단계 하나를 체크하거나 되돌린다.
+     *
+     * <p><b>단계를 다 해도 위를 저절로 완료하지 않는다.</b> 다섯 단계를 다 했어도 "보냈다"는 사람이
+     * 판단한다. 저절로 닫으면 되돌리는 길을 또 만들어야 한다.
+     */
+    @Override
+    @PatchMapping("/{id}/steps/{stepId}")
+    public ResponseEntity<Void> patchStep(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @PathVariable UUID stepId,
+            @Valid @RequestBody StepDoneRequest request) {
+        setStepDone.set(AuthenticatedUserId.of(accessToken), id, stepId, request.done());
         return ResponseEntity.noContent().build();
     }
 
@@ -182,9 +232,15 @@ public class ScheduleController implements ScheduleApiSpec {
      * 건이고, 그 전부에 대해 해석과 자산을 읽는 것은 아무도 열어 보지 않을 값을 위한 비용이다.
      */
     private ScheduleResponse responseFor(UUID userId, Schedule schedule) {
+        return responseFor(userId, schedule, steps.forSchedule(schedule.id()));
+    }
+
+    private ScheduleResponse responseFor(UUID userId, Schedule schedule, List<ScheduleStep> stepList) {
         return ScheduleResponse.from(
                 schedule,
-                provenance.ofInterpretation(userId, schedule.interpretationId()).orElse(null));
+                provenance.ofInterpretation(userId, schedule.interpretationId()).orElse(null),
+                stepList,
+                completions.forSchedule(schedule.id(), LocalDate.now(clock)));
     }
 
     public record CreateScheduleRequest(
@@ -293,7 +349,10 @@ public class ScheduleController implements ScheduleApiSpec {
             String externalCalendarEventId,
             String sourceMessage,
             List<SourceAssetResponse> sourceAssets,
-            boolean readOnly) {
+            boolean readOnly,
+            List<ScheduleStepResponse> steps,
+            List<LocalDate> completedDates,
+            long completedTotal) {
 
         /**
          * {@code sourceMessage}와 {@code sourceAssets}는 이 일정을 만들어 낸 입력이다 — 앱의 "원본 보기"가
@@ -306,7 +365,13 @@ public class ScheduleController implements ScheduleApiSpec {
          * 409({@code SCHEDULE_READ_ONLY})다. 어느 캘린더에서 왔는지는 {@code sourcePlatform}(제공자 키)과
          * {@code sourceChannelName}(캘린더 이름)이 말한다.
          */
+        /** 막 만든 일정에는 단계도 완료 기록도 없다. 제안을 수락해 만든 일정이 이 길로 온다. */
         static ScheduleResponse from(Schedule schedule, Provenance provenance) {
+            return from(schedule, provenance, List.of(), ScheduleCompletionLog.empty());
+        }
+
+        static ScheduleResponse from(
+                Schedule schedule, Provenance provenance, List<ScheduleStep> steps, ScheduleCompletionLog completions) {
             return new ScheduleResponse(
                     schedule.id(),
                     schedule.title(),
@@ -331,9 +396,25 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.externalCalendar().eventId(),
                     provenance == null ? null : provenance.originalMessage(),
                     provenance == null ? List.of() : SourceAssetResponse.from(provenance.assets()),
-                    schedule.isReadOnly());
+                    schedule.isReadOnly(),
+                    steps.stream().map(ScheduleStepResponse::from).toList(),
+                    completions.recentDates(),
+                    completions.total());
         }
     }
+
+    /** 단계 하나. 날짜가 없다 — 날은 위의 마감 하나뿐이다. */
+    public record ScheduleStepResponse(UUID id, String title, int sortOrder, boolean done) {
+
+        static ScheduleStepResponse from(ScheduleStep step) {
+            return new ScheduleStepResponse(step.id(), step.title(), step.sortOrder(), step.isDone());
+        }
+    }
+
+    /** 순서는 받은 차례다. 그래서 제목만 받는다 — 번호를 받으면 빠진 번호와 겹친 번호가 들어온다. */
+    public record ReplaceStepsRequest(@NotNull List<@NotBlank @Size(max = 255) String> titles) {}
+
+    public record StepDoneRequest(@NotNull Boolean done) {}
 
     /**
      * 목록 항목은 상세보다 가볍다. 본문 성격의 필드({@code description}, 근거)는 담지 않는다.
@@ -362,13 +443,16 @@ public class ScheduleController implements ScheduleApiSpec {
             String externalCalendarProvider,
             String externalCalendarEventId,
             boolean readOnly,
-            List<LocalDate> completedDates) {
+            List<LocalDate> completedDates,
+            int stepTotal,
+            int stepDone) {
 
         static ScheduleSummaryResponse from(Schedule schedule) {
-            return from(schedule, List.of());
+            return from(schedule, List.of(), ScheduleStepProgress.none());
         }
 
-        static ScheduleSummaryResponse from(Schedule schedule, List<LocalDate> completedDates) {
+        static ScheduleSummaryResponse from(
+                Schedule schedule, List<LocalDate> completedDates, ScheduleStepProgress progress) {
             return new ScheduleSummaryResponse(
                     schedule.id(),
                     schedule.title(),
@@ -385,7 +469,9 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.externalCalendar().provider(),
                     schedule.externalCalendar().eventId(),
                     schedule.isReadOnly(),
-                    completedDates);
+                    completedDates,
+                    progress.total(),
+                    progress.done());
         }
     }
 

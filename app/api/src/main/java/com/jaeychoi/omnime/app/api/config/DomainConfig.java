@@ -196,14 +196,18 @@ import com.jaeychoi.omnime.domain.policy.PolicyType;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
+import com.jaeychoi.omnime.domain.schedule.usecase.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.usecase.SyncImportedSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
@@ -980,6 +984,21 @@ public class DomainConfig {
     UncompleteScheduleOccurrence uncompleteScheduleOccurrence(
             ScheduleRepository schedules, ScheduleCompletions completions) {
         return new UncompleteScheduleOccurrence(schedules, completions);
+    }
+
+    @Bean
+    ReplaceScheduleSteps replaceScheduleSteps(ScheduleRepository schedules, ScheduleSteps steps) {
+        return new ReplaceScheduleSteps(schedules, steps);
+    }
+
+    @Bean
+    SetScheduleStepDone setScheduleStepDone(ScheduleRepository schedules, ScheduleSteps steps, Clock clock) {
+        return new SetScheduleStepDone(schedules, steps, clock);
+    }
+
+    @Bean
+    ListScheduleSteps listScheduleSteps(ScheduleSteps steps) {
+        return new ListScheduleSteps(steps);
     }
 
     @Bean
