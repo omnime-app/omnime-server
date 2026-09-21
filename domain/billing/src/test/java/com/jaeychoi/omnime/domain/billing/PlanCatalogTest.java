@@ -2,14 +2,15 @@ package com.jaeychoi.omnime.domain.billing;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
 class PlanCatalogTest {
 
-    private static final PlanLimits FREE = new PlanLimits(30, 1, 3, 30, 1000, false);
-    private static final PlanLimits PLUS = new PlanLimits(300, 3, 20, 180, 5000, true);
+    private static final PlanLimits FREE = new PlanLimits(30, 1, 3, 30, 1000, false, Duration.ofHours(1));
+    private static final PlanLimits PLUS = new PlanLimits(300, 3, 20, 180, 5000, true, Duration.ofMinutes(10));
 
     @Test
     void refusesToStartWhenAPlanHasNoLimits() {
@@ -20,7 +21,7 @@ class PlanCatalogTest {
 
     @Test
     void refusesALimitOfZeroBecauseItSilentlyMakesAPlanThatCanDoNothing() {
-        assertThatThrownBy(() -> new PlanLimits(0, 1, 3, 30, 1000, false))
+        assertThatThrownBy(() -> new PlanLimits(0, 1, 3, 30, 1000, false, Duration.ofHours(1)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("monthlyInterpretations");
     }

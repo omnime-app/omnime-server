@@ -50,12 +50,8 @@ integration:
   # omnime.worker.enabled다.
   calendar-import:
     # 워커가 깨어나 맞출 때가 된 계정을 찾는 주기. 한 회차가 여는 것은 상한이 걸린 질의 하나라 자주 돌아도
-    # 싸고, 한 계정을 실제로 다시 부르는 간격은 아래 interval이 정한다.
+    # 싸고, 한 계정을 실제로 다시 부르는 간격은 요금제가 정한다(application-plan.yml의 calendar-import-interval).
     tick: ${CALENDAR_IMPORT_TICK:1m}
-    # 한 계정을 다시 맞추기까지의 간격. 예약은 대개 하루 이상 앞서 잡혀 30분이면 충분하고, 여러 사람의
-    # CalDAV를 서버 한 곳에서 부르므로 네이버 쪽 속도 제한에 걸리지 않게 넉넉히 둔다. 공개된 한도가
-    # 없으니 실패율을 보고 조정한다.
-    interval: ${CALENDAR_IMPORT_INTERVAL:30m}
     # 한 회차가 부르는 계정 수의 상한. 넘친 것은 다음 회차가 오래된 순으로 집는다.
     batch-size: ${CALENDAR_IMPORT_BATCH_SIZE:50}
     # 계정 하나를 집어 두는 시간. 제공자 왕복 몇 번과 바뀐 건수만큼의 쓰기보다 넉넉하고, 집은 쪽이

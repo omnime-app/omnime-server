@@ -18,9 +18,13 @@ plans:
     max-rooms-per-integration: ${PLAN_FREE_MAX_ROOMS_PER_INTEGRATION:3}
     # 음성 입력 한 번. **앱이 막는다** — 녹음은 기기 밖으로 나오지 않아 서버는 볼 수 없다. 앱이
     # 이 값을 읽어 듣는 시간과 받아쓰는 글자를 자른다.
-    voice-seconds: ${PLAN_FREE_VOICE_SECONDS:10}
+    voice-seconds: ${PLAN_FREE_VOICE_SECONDS:15}
     voice-characters: ${PLAN_FREE_VOICE_CHARACTERS:1000}
     ad-free: false
+    # 붙여 둔 네이버 예약을 다시 가져오기까지의 간격. 예약은 대개 하루 이상 앞서 잡히고 한 번 잡은 예약이
+    # 몇 분 안에 달라지는 일은 드물어, 무료는 한 시간에 한 번이면 놓치는 것이 없다. 여러 사람의 CalDAV를
+    # 서버 한 곳에서 부르므로 이 값이 곧 네이버에 가는 부하다.
+    calendar-import-interval: ${PLAN_FREE_CALENDAR_IMPORT_INTERVAL:1h}
   # 구독자. **숫자는 가안이다** — Plus가 사람들에게 정말 끌리는 항목인지 다시 보고 정한다.
   plus:
     monthly-interpretations: ${PLAN_PLUS_MONTHLY_INTERPRETATIONS:300}
@@ -29,3 +33,4 @@ plans:
     voice-seconds: ${PLAN_PLUS_VOICE_SECONDS:180}
     voice-characters: ${PLAN_PLUS_VOICE_CHARACTERS:5000}
     ad-free: true
+    calendar-import-interval: ${PLAN_PLUS_CALENDAR_IMPORT_INTERVAL:10m}
