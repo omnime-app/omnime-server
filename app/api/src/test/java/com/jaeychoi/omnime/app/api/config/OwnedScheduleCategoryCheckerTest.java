@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
+import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 
@@ -47,6 +48,6 @@ class OwnedScheduleCategoryCheckerTest {
 
     /** 소유자를 가진 카테고리 하나. 소유권 판정에 필요한 것은 주인과 id뿐이라 나머지는 아무 값이나 둔다. */
     private ScheduleCategory add(UUID userId, String name) {
-        return categories.save(ScheduleCategory.createUserCategory(userId, name, "#6366F1", 0));
+        return categories.save(ScheduleCategory.createUserCategory(userId, name, "#6366F1", CategoryType.PLAIN, 0));
     }
 }

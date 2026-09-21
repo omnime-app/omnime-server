@@ -11,7 +11,7 @@ class DeleteCategoryTest {
 
     private final InMemoryScheduleCategoryRepository categories = new InMemoryScheduleCategoryRepository();
     private final SeedDefaultCategories seedDefaultCategories = new SeedDefaultCategories(categories);
-    private final CreateCategory createCategory = new CreateCategory(categories);
+    private final CreateCategory createCategory = new CreateCategory(categories, user -> 20);
     private final DeleteCategory deleteCategory = new DeleteCategory(categories);
 
     @Test
@@ -42,7 +42,7 @@ class DeleteCategoryTest {
     void userCategoryIsDeletedAndOtherCategoriesRemain() {
         UUID userId = UUID.randomUUID();
         seedDefaultCategories.seed(userId);
-        ScheduleCategory custom = createCategory.create(userId, new NewCategory("스터디", "#1AA6AD"));
+        ScheduleCategory custom = createCategory.create(userId, new NewCategory("스터디", "#1AA6AD", null));
 
         deleteCategory.delete(userId, custom.id());
 
@@ -57,7 +57,7 @@ class DeleteCategoryTest {
         UUID owner = UUID.randomUUID();
         UUID intruder = UUID.randomUUID();
         seedDefaultCategories.seed(owner);
-        ScheduleCategory custom = createCategory.create(owner, new NewCategory("스터디", "#1AA6AD"));
+        ScheduleCategory custom = createCategory.create(owner, new NewCategory("스터디", "#1AA6AD", null));
 
         assertThatThrownBy(() -> deleteCategory.delete(intruder, custom.id()))
                 .isInstanceOf(CategoryNotFoundException.class);

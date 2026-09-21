@@ -12,12 +12,18 @@ import java.util.regex.Pattern;
  * 색이 {@code #6366f2}와 {@code #6366F2} 두 형태로 남으면 클라이언트가 색을 비교할 수 없다.
  */
 public record ScheduleCategory(
-        UUID id, UUID userId, String name, String color, BuiltInCategory builtInKey, int sortOrder) {
+        UUID id, UUID userId, String name, String color, CategoryType type, BuiltInCategory builtInKey, int sortOrder) {
+
+    public ScheduleCategory {
+        // 성격은 나중에 생긴 칸이다. 비어 있으면 기본으로 읽는다 — 성격이 없었던 것의 이름이 기본이다.
+        type = type == null ? CategoryType.PLAIN : type;
+    }
 
     private static final Pattern HEX_COLOR = Pattern.compile("#[0-9A-Fa-f]{6}");
 
-    public static ScheduleCategory createUserCategory(UUID userId, String name, String color, int sortOrder) {
-        return new ScheduleCategory(UUID.randomUUID(), userId, name, normalizedColor(color), null, sortOrder);
+    public static ScheduleCategory createUserCategory(
+            UUID userId, String name, String color, CategoryType type, int sortOrder) {
+        return new ScheduleCategory(UUID.randomUUID(), userId, name, normalizedColor(color), type, null, sortOrder);
     }
 
     public static ScheduleCategory createBuiltIn(UUID userId, BuiltInCategory builtInKey, int sortOrder) {
@@ -26,6 +32,7 @@ public record ScheduleCategory(
                 userId,
                 builtInKey.defaultName(),
                 normalizedColor(builtInKey.defaultColor()),
+                builtInKey.defaultType(),
                 builtInKey,
                 sortOrder);
     }
@@ -38,7 +45,13 @@ public record ScheduleCategory(
     public ScheduleCategory applying(CategoryUpdate update) {
         String newName = update.name() != null ? update.name() : name;
         String newColor = update.color() != null ? normalizedColor(update.color()) : color;
-        return new ScheduleCategory(id, userId, newName, newColor, builtInKey, sortOrder);
+        CategoryType newType = update.type() != null ? update.type() : type;
+        return new ScheduleCategory(id, userId, newName, newColor, newType, builtInKey, sortOrder);
+    }
+
+    /** 사용자가 직접 만든 것인가. 한도를 셀 때만 갈린다 — 동작은 심어 준 것과 완전히 같다. */
+    public boolean countsTowardLimit() {
+        return !isBuiltIn();
     }
 
     /** {@code #RGB} 축약, 색 이름, 알파 채널은 모두 거부한다. 저장 형태는 하나뿐이어야 한다. */
