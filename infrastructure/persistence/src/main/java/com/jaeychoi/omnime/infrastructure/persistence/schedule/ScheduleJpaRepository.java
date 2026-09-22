@@ -100,6 +100,11 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
      * 기간보다 앞서도 포함해야 해서 겹침 조건만으로는 걸러진다.
      *
      * <p>{@code startAt >= :from}을 따로 두는 이유는 {@link #MATCHES_TARGET_REFERENCE}와 같다.
+     *
+     * <p><b>처음 해를 적은 매년 기념일은 등록한 날보다 앞선 기간에도 보낸다.</b> 그 계열은 등록한 날이
+     * 아니라 처음 해부터 돈다 — 생일을 내년으로 등록하고 태어난 해를 적으면 지난 생일도 달력에 있어야
+     * 한다. {@code startAt < :to}로 자르면 앱이 그 해의 회차를 셀 기회조차 없다. 그 해에 실제로 회차가
+     * 있는지는 앱이 처음 해를 보고 가른다.
      */
     @Query(
             """
@@ -109,7 +114,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
                     AND (s.startAt >= :from OR COALESCE(s.endAt, s.startAt) > :from))
                    OR (s.recurrenceRule IS NOT NULL
                        AND s.recurrenceRule <> 'NONE'
-                       AND s.startAt < :to
+                       AND (s.startAt < :to OR s.anniversarySinceYear IS NOT NULL)
                        AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from)))
             ORDER BY s.startAt ASC, s.id ASC
             """)

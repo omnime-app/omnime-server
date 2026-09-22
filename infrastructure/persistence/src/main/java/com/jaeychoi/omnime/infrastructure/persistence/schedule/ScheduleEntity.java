@@ -184,8 +184,12 @@ class ScheduleEntity {
         this.recurrenceEndAt = recurrenceEndAt;
     }
 
+    /**
+     * 새 행. <b>생성자가 받지 않는 칸도 여기서 옮긴다</b> — {@link #apply}만 채우면 만들 때 적은 매주
+     * 요일·기념일의 처음 해·며칠째 회차가 버려지고, 한 번 고친 뒤에야 살아난다.
+     */
     static ScheduleEntity from(Schedule schedule) {
-        return new ScheduleEntity(
+        ScheduleEntity entity = new ScheduleEntity(
                 schedule.id(),
                 schedule.userId(),
                 schedule.title(),
@@ -208,6 +212,10 @@ class ScheduleEntity {
                 schedule.status().name(),
                 schedule.recurrence().name(),
                 schedule.recurrenceEndAt());
+        entity.recurrenceWeekdays = joinWeekdays(schedule.recurrenceWeekdays());
+        entity.anniversarySinceYear = schedule.anniversarySinceYear();
+        entity.milestoneDays = joinWeekdays(schedule.milestoneDays());
+        return entity;
     }
 
     /**
