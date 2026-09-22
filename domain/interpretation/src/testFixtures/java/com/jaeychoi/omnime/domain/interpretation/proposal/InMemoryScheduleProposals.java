@@ -51,7 +51,9 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
                 proposal.originalMessage(),
                 proposal.sourceAssetIds(),
                 proposal.proposedSchedule(),
-                java.util.List.of(),
+                // 실제 어댑터는 저장된 칸에서 그대로 읽어 온다. 여기서 비우면 대역이 진짜보다
+                // 너그러워져, 상태를 바꾸면 하위 작업이 사라지는 것을 시험이 못 본다.
+                proposal.proposedSteps(),
                 proposal.trace());
     }
 
