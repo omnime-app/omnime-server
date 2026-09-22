@@ -13,6 +13,9 @@
     "bearerAuth" : [ ]
   } ],
   "tags" : [ {
+    "description" : "앱이 켜질 때 묻는 버전 정책",
+    "name" : "AppVersion"
+  }, {
     "description" : "앱에서 고르는 컬러 테마 목록",
     "name" : "Theme"
   }, {
@@ -1702,6 +1705,46 @@
         },
         "summary" : "회원 이번 달 사용량 초기화",
         "tags" : [ "Admin" ]
+      }
+    },
+    "/v1/app-versions/{platform}" : {
+      "get" : {
+        "description" : "minimumVersion보다 낮은 앱은 업데이트 화면으로 막고, latestVersion보다 낮은 앱은 새 버전이 있다고 한 번 알린다. 버전은 1.6 또는 1.6.1 꼴이고 빈 자리는 0으로 읽는다. 로그인 전에도 부른다.",
+        "operationId" : "policy",
+        "parameters" : [ {
+          "description" : "ios",
+          "in" : "path",
+          "name" : "platform",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AppVersionResponse"
+                }
+              }
+            },
+            "description" : "정책"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AppVersionResponse"
+                }
+              }
+            },
+            "description" : "정책이 없는 플랫폼"
+          }
+        },
+        "security" : [ ],
+        "summary" : "앱 버전 정책",
+        "tags" : [ "AppVersion" ]
       }
     },
     "/v1/assets/upload-url" : {
@@ -5430,6 +5473,17 @@
           }
         },
         "required" : [ "signedTransaction" ]
+      },
+      "AppVersionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "minimumVersion" : {
+            "type" : "string"
+          },
+          "latestVersion" : {
+            "type" : "string"
+          }
+        }
       },
       "AuthorizationResponse" : {
         "type" : "object",

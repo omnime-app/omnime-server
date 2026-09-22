@@ -2424,6 +2424,30 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
 }
 ```
 
+## GET /v1/app-versions/{platform}
+앱 버전 정책
+인증: 불필요 (공개)
+
+minimumVersion보다 낮은 앱은 업데이트 화면으로 막고, latestVersion보다 낮은 앱은 새 버전이 있다고 한 번 알린다. 버전은 1.6 또는 1.6.1 꼴이고 빈 자리는 0으로 읽는다. 로그인 전에도 부른다.
+
+파라미터:
+- `platform` (path, 필수): string
+
+응답 200 (정책):
+```json
+{
+  "minimumVersion": "string",
+  "latestVersion": "string"
+}
+```
+응답 404 (정책이 없는 플랫폼):
+```json
+{
+  "minimumVersion": "string",
+  "latestVersion": "string"
+}
+```
+
 ## POST /v1/assets/upload-url
 업로드용 presigned URL 발급
 인증: 필요 (Bearer)
