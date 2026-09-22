@@ -87,7 +87,7 @@ class IntegrationRoomBoundaryTest {
     @BeforeEach
     void setUp() {
         transactions = new TransactionTemplate(transactionManager);
-        connections = new JpaIntegrationConnectionRepository(connectionJpaRepository, new ReversingCipher());
+        connections = new JpaIntegrationConnectionRepository(connectionJpaRepository);
         rooms = new JpaIntegrationRoomRepository(roomJpaRepository, transactions);
         connectionId = connections.save(connection(insertUser())).id();
     }

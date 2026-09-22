@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -12,8 +13,8 @@ import jakarta.persistence.Table;
 
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccount;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccountStatus;
-import com.jaeychoi.omnime.domain.integration.connection.EncryptedSecret;
-import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
 /**
  * 가져오기 계정 한 행. 비밀번호는 암호문과 IV로만 이 테이블에 들어가고 평문은 도메인 record 안에서만
@@ -38,11 +39,10 @@ class CalendarImportAccountEntity {
     @Column(nullable = false)
     private String username;
 
-    @Column(nullable = false)
-    private byte[] password;
-
-    @Column(name = "password_iv", nullable = false)
-    private byte[] passwordIv;
+    /** 잠근 비밀번호. 열쇠 번호가 값 안에 있다 — 칸 둘이던 옛 모양에는 그것이 없었다. */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "password_enc")
+    private SealedText password;
 
     @Column(name = "calendar_url", nullable = false)
     private String calendarUrl;
@@ -65,14 +65,12 @@ class CalendarImportAccountEntity {
 
     protected CalendarImportAccountEntity() {}
 
-    private CalendarImportAccountEntity(CalendarAccount account, SecretCipher cipher) {
+    private CalendarImportAccountEntity(CalendarAccount account) {
         this.id = account.id();
         this.userId = account.userId();
         this.providerKey = account.providerKey();
         this.username = account.username();
-        EncryptedSecret encrypted = cipher.encrypt(account.password());
-        this.password = encrypted.ciphertext();
-        this.passwordIv = encrypted.iv();
+        this.password = SealedText.of(account.password());
         this.calendarUrl = account.calendarUrl();
         this.calendarName = account.calendarName();
         this.status = account.status();
@@ -81,17 +79,17 @@ class CalendarImportAccountEntity {
         this.otherCalendarEventCount = account.otherCalendarEventCount();
     }
 
-    static CalendarImportAccountEntity from(CalendarAccount account, SecretCipher cipher) {
-        return new CalendarImportAccountEntity(account, cipher);
+    static CalendarImportAccountEntity from(CalendarAccount account) {
+        return new CalendarImportAccountEntity(account);
     }
 
-    CalendarAccount toDomain(SecretCipher cipher) {
+    CalendarAccount toDomain() {
         return new CalendarAccount(
                 id,
                 userId,
                 providerKey,
                 username,
-                cipher.decrypt(new EncryptedSecret(passwordIv, password)),
+                SealedText.textOf(password),
                 calendarUrl,
                 calendarName,
                 status,

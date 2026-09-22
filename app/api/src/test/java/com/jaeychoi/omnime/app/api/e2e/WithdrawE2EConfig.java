@@ -4,7 +4,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
-import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
 
 /**
@@ -34,11 +33,5 @@ class WithdrawE2EConfig {
     @Primary
     RecordingOAuthGateway recordingOAuthGateway() {
         return new RecordingOAuthGateway();
-    }
-
-    @Bean
-    @Primary
-    SecretCipher passthroughSecretCipher() {
-        return new PassthroughSecretCipher();
     }
 }

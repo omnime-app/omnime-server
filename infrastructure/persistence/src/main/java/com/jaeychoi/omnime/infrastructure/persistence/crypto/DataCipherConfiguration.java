@@ -16,7 +16,7 @@ import com.jaeychoi.omnime.support.common.crypto.DataKey;
  *
  * <p><b>열쇠가 없으면 뜨지 않는다.</b> 평문으로 물러나 계속 도는 길을 두지 않는 이유는, 그렇게 한 번
  * 뜨고 나면 그 뒤로 쌓이는 데이터가 평문이 되고 <b>그것을 나중에 알아볼 방법이 없어서다</b> — 봉투가
- * 아닌 값과 잠그지 않기로 한 값이 구분되지 않는다. 기존 {@code AesGcmSecretCipher}가 같은 판단을
+ * 아닌 값과 잠그지 않기로 한 값이 구분되지 않는다. 연동 토큰을 잠그던 옛 구현도 같은 판단을
  * 해 두었다.
  */
 @Configuration

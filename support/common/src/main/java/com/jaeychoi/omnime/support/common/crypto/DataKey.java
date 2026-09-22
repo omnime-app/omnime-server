@@ -36,7 +36,7 @@ public record DataKey(int version, SecretKeySpec key) {
      *
      * <p><b>길이가 틀리면 여기서 죽는다.</b> 짧은 열쇠로 조용히 도는 것보다 못 뜨는 편이 낫다 —
      * 뜨고 나면 그 열쇠로 잠근 데이터가 쌓이고, 그때는 되돌리는 값이 훨씬 비싸다.
-     * 기존 {@code AesGcmSecretCipher}가 같은 판단을 해 두었다.
+     * 연동 토큰을 잠그던 옛 구현도 같은 판단을 해 두었다.
      */
     public static DataKey fromBase64(int version, String base64) {
         if (base64 == null || base64.isBlank()) {

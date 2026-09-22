@@ -1,5 +1,4 @@
 integration:
-  encryption-key: ${INTEGRATION_ENCRYPTION_KEY:}
   # 우리 서버가 인터넷에서 불리는 주소. 제공자에게 알려 줄 콜백과 웹훅 주소가 전부 여기서 나온다.
   # **끝에 슬래시를 붙이지 않는다** — 아래 redirect-uri가 문자열로 이어 붙인다.
   #

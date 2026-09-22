@@ -84,8 +84,7 @@ class ReceivedMessageBoundaryTest {
 
     @BeforeEach
     void setUp() {
-        IntegrationConnectionRepository connections =
-                new JpaIntegrationConnectionRepository(connectionJpaRepository, new ReversingCipher());
+        IntegrationConnectionRepository connections = new JpaIntegrationConnectionRepository(connectionJpaRepository);
         receivedMessages = new JpaReceivedMessageRepository(receivedMessageJpaRepository);
         transactions = new TransactionTemplate(transactionManager);
         connectionId = connections.save(connection(insertUser())).id();

@@ -94,8 +94,8 @@ class IntegrationMessagePersistenceTest {
 
     @BeforeEach
     void setUp() {
-        connections = new JpaIntegrationConnectionRepository(connectionJpaRepository, new ReversingCipher());
-        subscriptions = new JpaMessageSubscriptionRepository(subscriptionJpaRepository, new ReversingCipher());
+        connections = new JpaIntegrationConnectionRepository(connectionJpaRepository);
+        subscriptions = new JpaMessageSubscriptionRepository(subscriptionJpaRepository);
         receivedMessages = new JpaReceivedMessageRepository(receivedMessageJpaRepository);
         transactions = new TransactionTemplate(transactionManager);
         userId = insertUser();
@@ -257,7 +257,7 @@ class IntegrationMessagePersistenceTest {
 
     private String storedSecret(UUID id) {
         byte[] stored = transactions.execute(status -> (byte[]) entityManager
-                .createNativeQuery("SELECT secret FROM integration_message_subscriptions WHERE id = :id")
+                .createNativeQuery("SELECT secret_enc FROM integration_message_subscriptions WHERE id = :id")
                 .setParameter("id", id)
                 .getSingleResult());
         return new String(stored, StandardCharsets.UTF_8);

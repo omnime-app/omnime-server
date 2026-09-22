@@ -11,7 +11,6 @@ import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationStateGe
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncSecretGenerator;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationAccountLookup;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
-import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
 
 /**
@@ -32,15 +31,6 @@ import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
 @Configuration
 @EnableConfigurationProperties(IntegrationProperties.class)
 public class IntegrationConfiguration {
-
-    /**
-     * 제공자가 하나라도 켜져 있으면 토큰이 저장될 수 있다는 뜻이다. 그때 키가 없거나 길이가 맞지 않으면
-     * 여기서 기동이 멈춘다 — 평문으로 물러나 계속 뜨는 쪽이 훨씬 나쁘다.
-     */
-    @Bean
-    SecretCipher integrationSecretCipher(IntegrationProperties properties) {
-        return new AesGcmSecretCipher(properties.encryptionKey(), properties.hasEnabledProvider(), new SecureRandom());
-    }
 
     @Bean
     AuthorizationStateGenerator authorizationStateGenerator() {

@@ -106,10 +106,9 @@ class WithdrawnUserAnonymizerBoundaryTest {
                         userId))
                 .startsWith("withdrawn-");
         assertThat(jdbc.queryForObject(
-                        "SELECT length(access_token) FROM integration_connections WHERE user_id = ?",
-                        Integer.class,
-                        userId))
-                .isZero();
+                        "SELECT access_token_enc FROM integration_connections WHERE user_id = ?", byte[].class, userId))
+                .as("토큰을 폐기한다 — 칸을 비운다")
+                .isNull();
         assertThat(count(
                         "SELECT count(*) FROM integration_received_messages WHERE connection_id IN "
                                 + "(SELECT id FROM integration_connections WHERE user_id = ?)",
@@ -155,9 +154,9 @@ class WithdrawnUserAnonymizerBoundaryTest {
                 """
                 INSERT INTO integration_connections
                     (id, user_id, provider_key, external_account_id, email, status,
-                     access_token, access_token_iv, connected_at)
+                     access_token_enc, connected_at)
                 VALUES (?, ?, 'webex', 'webex-account-1', 'someone@example.com', 'CONNECTED',
-                        '\\x01'::bytea, '\\x01'::bytea, NOW())
+                        '\\x01'::bytea, NOW())
                 """,
                 connectionId,
                 userId);
