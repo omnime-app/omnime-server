@@ -37,3 +37,10 @@ ai:
 # 테스트 전용 키다. 운영 값은 환경변수로 받는다.
 integration:
   encryption-key: b21uaW1lLXRlc3QtaW50ZWdyYXRpb24ta2V5LTMyYiE=
+
+# 시험용 열쇠다. 운영 열쇠는 Secret Manager에서 온다.
+data:
+  encryption:
+    current-version: 1
+    keys:
+      1: b21uaW1lLXRlc3QtZGF0YS1rZXktdjEtMzJieXRlcyE=
