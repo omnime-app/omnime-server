@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublishe
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.user.auth.port.RefreshTokenStore;
+import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 @Configuration
 public class RedisConfiguration {
@@ -54,8 +55,9 @@ public class RedisConfiguration {
     InterpretationResponseCache interpretationResponseCache(
             StringRedisTemplate redisTemplate,
             ObjectMapper objectMapper,
+            DataCipher cipher,
             @Value("${interpretation.response-cache.ttl}") Duration ttl) {
-        return new RedisInterpretationResponseCache(redisTemplate, objectMapper, ttl);
+        return new RedisInterpretationResponseCache(redisTemplate, objectMapper, cipher, ttl);
     }
 
     /**
