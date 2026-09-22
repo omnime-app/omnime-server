@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.app.api.config.ProposalCategoryRecommender;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestLookup;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
@@ -32,6 +33,8 @@ import com.jaeychoi.omnime.domain.asset.AssetStatus;
 import com.jaeychoi.omnime.domain.asset.AssetType;
 import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
+import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
+import com.jaeychoi.omnime.domain.category.RecommendCategory;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
@@ -125,7 +128,11 @@ class ScheduleProposalControllerTest {
             new GetSchedule(schedules),
             new InterpretationProvenanceLookup(proposals, assets),
             new ProposalTargetCandidateLookup(schedules),
-            REQUESTS);
+            REQUESTS,
+            // 이 시험이 보는 것은 수락·거절의 HTTP 경계다. 추천은 목록을 그릴 때만 도는 값이라
+            // 여기서는 빈 목록으로 둔다 — 추천 규칙 자체는 RecommendCategoryTest가 본다.
+            new ProposalCategoryRecommender(
+                    new RecommendCategory(new InMemoryScheduleCategoryRepository(), userId -> Map.of())));
 
     /**
      * 이 시험이 보는 것은 수락·거절의 HTTP 경계라 요청 상태는 고정값이면 충분하다. 다시 보낼 수

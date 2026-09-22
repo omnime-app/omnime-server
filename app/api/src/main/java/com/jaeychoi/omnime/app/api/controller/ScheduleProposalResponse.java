@@ -84,6 +84,18 @@ public record ScheduleProposalResponse(
         String hint,
         List<SourceAssetResponse> sourceAssets,
         UUID scheduleId,
+        /**
+         * 이 제안에 <b>추천하는 종류</b>. AI가 읽어낸 성격에 맞는 사용자 종류를 서버가 고른 것이고,
+         * 고를 근거가 모자라면 비어 있다 — 빗나간 추천은 없는 추천보다 나쁘다.
+         *
+         * <p>{@code proposedSchedule.categoryId}와 다른 칸인 이유는 뜻이 다르기 때문이다. 저쪽은
+         * <b>AI가 말한 것</b>이라 언제나 비어 있고(모델은 사용자 종류를 보지 못한다), 이쪽은
+         * <b>서버가 권하는 것</b>이다. 수락할 때 실제로 쓰이는 값은 사용자가 고른 것이다.
+         *
+         * <p><b>저장된 값이 아니라 지금 계산한 값이다.</b> 해석한 뒤에 종류를 지우거나 이름을 바꿀 수
+         * 있어서, 박아 두면 없는 종류를 가리키는 추천이 인박스에 남는다.
+         */
+        UUID recommendedCategoryId,
         ProposedScheduleResponse proposedSchedule) {
 
     static ScheduleProposalResponse from(
@@ -91,7 +103,7 @@ public record ScheduleProposalResponse(
             List<Asset> sourceAssets,
             List<Schedule> targetCandidates,
             ProposalRequestState request) {
-        return from(proposal, sourceAssets, targetCandidates, request, null);
+        return from(proposal, sourceAssets, targetCandidates, request, null, null);
     }
 
     /**
@@ -104,7 +116,8 @@ public record ScheduleProposalResponse(
             List<Asset> sourceAssets,
             List<Schedule> targetCandidates,
             ProposalRequestState request,
-            UUID scheduleId) {
+            UUID scheduleId,
+            UUID recommendedCategoryId) {
         return new ScheduleProposalResponse(
                 proposal.id(),
                 request == null ? null : request.requestId(),
@@ -122,6 +135,7 @@ public record ScheduleProposalResponse(
                 UserCorrection.split(proposal.originalMessage()).hint(),
                 SourceAssetResponse.from(sourceAssets),
                 scheduleId,
+                recommendedCategoryId,
                 ProposedScheduleResponse.from(proposal.proposedSchedule()));
     }
 

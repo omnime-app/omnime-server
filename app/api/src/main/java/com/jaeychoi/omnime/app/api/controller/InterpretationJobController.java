@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.app.api.config.ProposalCategoryRecommender;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestLookup;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
@@ -52,6 +53,7 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
     private final ProposalTargetCandidateLookup targetCandidates;
     private final ScheduleRepository schedules;
     private final ProposalRequestLookup requests;
+    private final ProposalCategoryRecommender categoryRecommender;
 
     /**
      * "내가 AI에게 무엇을 시켰나"의 기록. 사용자가 직접 넣은 요청은 결과와 무관하게 전부, 연동
@@ -89,6 +91,7 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
         // 있는지** 하나뿐이고, 그 판정을 인박스와 같은 자리에서 하는 것이 요점이다 — 갈라 두면 같은
         // 요청이 화면에 따라 다시 보내지고 안 되는 상태로 돌아간다.
         Map<UUID, ProposalRequestState> requestStates = requests.requestStatesByProposal(userId, found);
+        Map<UUID, UUID> recommended = categoryRecommender.byProposal(userId, found);
         return found.stream()
                 .map(proposal -> ScheduleProposalResponse.from(
                         proposal,
@@ -98,7 +101,8 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
                                 id,
                                 requestStates.containsKey(proposal.id())
                                         && requestStates.get(proposal.id()).retryable()),
-                        scheduleIds.get(proposal.id())))
+                        scheduleIds.get(proposal.id()),
+                        recommended.get(proposal.id())))
                 .toList();
     }
 
