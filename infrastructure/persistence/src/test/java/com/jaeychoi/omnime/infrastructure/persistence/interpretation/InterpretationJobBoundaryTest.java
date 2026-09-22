@@ -388,8 +388,8 @@ class InterpretationJobBoundaryTest {
         entityManager
                 .createNativeQuery(
                         """
-                        INSERT INTO interpretation_jobs (id, user_id, input_source, input_text, status, created_at)
-                        VALUES (:id, :userId, 'text', '내일 3시에 회의', 'PENDING', :createdAt)
+                        INSERT INTO interpretation_jobs (id, user_id, input_source, input_text_enc, status, created_at)
+                        VALUES (:id, :userId, 'text', '\\x01'::bytea, 'PENDING', :createdAt)
                         """)
                 .setParameter("id", id)
                 .setParameter("userId", ownerId)

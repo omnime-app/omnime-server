@@ -180,6 +180,11 @@ class InterpretationResultPushNotifierTest {
     }
 
     private static InterpretationJob job(String inputSource, InterpretationJobStatus status, UUID interpretationId) {
+        return job(inputSource, status, interpretationId, InterpretationPurpose.INTERPRET);
+    }
+
+    private static InterpretationJob job(
+            String inputSource, InterpretationJobStatus status, UUID interpretationId, InterpretationPurpose purpose) {
         return new InterpretationJob(
                 JOB_ID,
                 USER_ID,
@@ -199,8 +204,31 @@ class InterpretationResultPushNotifierTest {
                 NOW,
                 NOW,
                 NOW,
-                InterpretationPurpose.INTERPRET,
+                purpose,
                 null);
+    }
+
+    /**
+     * 사용자가 부탁한 것은 "메모를 나눠 달라"이지 "일정을 찾아 달라"가 아니다. 해석 잡의 문구를 그대로
+     * 쓰면 하위 작업을 부탁하고 "일정을 찾았어요"를 받는다.
+     */
+    @Test
+    void saysItSplitTheNoteWhenThatIsWhatTheJobDid() {
+        completed(job("text", InterpretationJobStatus.DONE, PROPOSAL_ID, InterpretationPurpose.SPLIT_STEPS));
+
+        assertThat(sent).singleElement().satisfies(push -> {
+            assertThat(push.title()).isEqualTo("하위 작업으로 나눴어요");
+            assertThat(push.body()).doesNotContain("일정을 찾");
+        });
+    }
+
+    /** 빈손으로 끝난 것도 알린다 — 사용자가 버튼을 누르고 기다리고 있다. */
+    @Test
+    void tellsTheUserWhenThereWasNothingToSplit() {
+        completed(job("text", InterpretationJobStatus.NO_SCHEDULE, null, InterpretationPurpose.SPLIT_STEPS));
+
+        assertThat(sent).singleElement().satisfies(push -> assertThat(push.title())
+                .isEqualTo("나눌 것을 찾지 못했어요"));
     }
 
     /** 구독한 리스너를 붙잡아 두고 시험이 직접 사건을 흘려 넣는다. 구독 배선까지 함께 지나간다. */

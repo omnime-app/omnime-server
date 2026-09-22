@@ -317,9 +317,9 @@ class ScheduleProposalBoundaryTest {
                         """
                         INSERT INTO interpretations (
                             id, user_id, group_id, type, status, confidence, truncated,
-                            proposed_title, proposed_start_at, proposed_recurrence)
+                            proposed_title_enc, proposed_start_at, proposed_recurrence)
                         VALUES (:id, :userId, :groupId, 'CREATE', 'PENDING', 0.9, FALSE,
-                            '남의 스터디', :startAt, 'NONE')""")
+                            '\\x01'::bytea, :startAt, 'NONE')""")
                 .setParameter("id", id)
                 .setParameter("userId", ownerId)
                 .setParameter("groupId", groupId)
@@ -334,11 +334,10 @@ class ScheduleProposalBoundaryTest {
                 .createNativeQuery(
                         """
                         INSERT INTO schedules (
-                            id, user_id, title, start_at, end_at, all_day, timezone, status, source)
-                        VALUES (:id, :userId, :title, :startAt, :endAt, FALSE, 'Asia/Seoul', 'ACTIVE', 'AI')""")
+                            id, user_id, title_enc, start_at, end_at, all_day, timezone, status, source)
+                        VALUES (:id, :userId, '\\x01'::bytea, :startAt, :endAt, FALSE, 'Asia/Seoul', 'ACTIVE', 'AI')""")
                 .setParameter("id", id)
                 .setParameter("userId", userId)
-                .setParameter("title", title)
                 .setParameter("startAt", START_AT)
                 .setParameter("endAt", START_AT.plusHours(1))
                 .executeUpdate());

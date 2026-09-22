@@ -245,9 +245,9 @@ class InterpretationJobPersistenceTest {
                     .createNativeQuery(
                             """
                             INSERT INTO integration_received_messages
-                                (id, connection_id, external_room_id, external_message_id, body,
+                                (id, connection_id, external_room_id, external_message_id, body_enc,
                                  occurred_at, received_at)
-                            VALUES (:id, :connectionId, 'room-1', :externalId, '내일 3시에 회의', NOW(), NOW())
+                            VALUES (:id, :connectionId, 'room-1', :externalId, '\\x01'::bytea, NOW(), NOW())
                             """)
                     .setParameter("id", messageId)
                     .setParameter("connectionId", connectionId)

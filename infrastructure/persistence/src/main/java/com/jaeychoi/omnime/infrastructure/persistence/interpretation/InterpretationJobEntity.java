@@ -44,9 +44,6 @@ class InterpretationJobEntity {
     @Column(name = "input_source", nullable = false)
     private String inputSource;
 
-    @Column(name = "input_text")
-    private String inputText;
-
     /** 무엇을 하는 잡인지. 비어 있으면 해석이다 — 지금까지 쌓인 행이 전부 그렇다. */
     @Column(name = "purpose")
     private String purpose;
@@ -112,7 +109,6 @@ class InterpretationJobEntity {
         this.id = job.id();
         this.userId = job.userId();
         this.inputSource = job.inputSource();
-        this.inputText = job.inputText();
         this.purpose = job.purpose().name();
         this.targetScheduleId = job.targetScheduleId();
         this.inputTextEnc = SealedText.of(job.inputText());
@@ -142,7 +138,7 @@ class InterpretationJobEntity {
                 id,
                 userId,
                 inputSource,
-                inputTextEnc != null ? inputTextEnc.text() : inputText,
+                SealedText.textOf(inputTextEnc),
                 readObjectKeys(inputObjectKeys),
                 sourceMessageId,
                 retriedFromJobId,
@@ -189,10 +185,5 @@ class InterpretationJobEntity {
 
     private static Instant toInstant(OffsetDateTime value) {
         return value == null ? null : value.toInstant();
-    }
-
-    /** 백필이 쓴다. 평문을 읽어 잠근 칸만 채운다 — 평문은 건드리지 않는다. */
-    void sealText() {
-        this.inputTextEnc = SealedText.of(inputText);
     }
 }

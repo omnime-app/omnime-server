@@ -28,6 +28,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /**
  * 범위 조건이 든 쿼리의 <b>양 끝 한 점</b>을 고정한다. 겹침도 기간도 결국 부등호 하나로 갈리는데, 그
@@ -71,6 +72,9 @@ class ScheduleRangeQueryBoundaryTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private DataCipher cipher;
 
     private ScheduleRepository schedules;
     private UUID userId;
@@ -333,18 +337,23 @@ class ScheduleRangeQueryBoundaryTest {
         return id;
     }
 
-    /** 도메인이 막는 모양의 행을 넣으려면 어댑터를 지나칠 수밖에 없다. 이미 쌓여 있는 데이터를 흉내내는 자리다. */
+    /**
+     * 도메인이 막는 모양의 행을 넣으려면 어댑터를 지나칠 수밖에 없다. 이미 쌓여 있는 데이터를 흉내내는 자리다.
+     *
+     * <p><b>제목은 진짜 봉투로 넣는다.</b> 아무 바이트나 넣으면 읽을 때 컨버터가 걸러 낸다 — 그것이
+     * 맞는 동작이고, 여기서 확인하려는 것은 그 앞의 날짜 계산이다.
+     */
     private UUID insertRawSchedule(String title, OffsetDateTime startAt, OffsetDateTime endAt) {
         UUID id = UUID.randomUUID();
         entityManager
                 .createNativeQuery(
                         """
-                        INSERT INTO schedules (id, user_id, title, start_at, end_at, timezone, status)
+                        INSERT INTO schedules (id, user_id, title_enc, start_at, end_at, timezone, status)
                         VALUES (:id, :userId, :title, :startAt, :endAt, :timezone, 'ACTIVE')
                         """)
                 .setParameter("id", id)
+                .setParameter("title", cipher.seal(title))
                 .setParameter("userId", userId)
-                .setParameter("title", title)
                 .setParameter("startAt", startAt)
                 .setParameter("endAt", endAt)
                 .setParameter("timezone", "UTC")

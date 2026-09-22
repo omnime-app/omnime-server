@@ -37,9 +37,6 @@ class ReceivedMessageEntity {
     @Column(name = "external_message_id", nullable = false)
     private String externalMessageId;
 
-    @Column
-    private String body;
-
     @Convert(converter = SealedTextConverter.class)
     @Column(name = "body_enc")
     private SealedText bodyEnc;
@@ -65,7 +62,6 @@ class ReceivedMessageEntity {
         this.connectionId = message.connectionId();
         this.externalRoomId = message.externalRoomId();
         this.externalMessageId = message.externalMessageId();
-        this.body = message.body();
         this.bodyEnc = SealedText.of(message.body());
         this.screeningStatus = ACCEPTED;
         this.relevanceScore = message.relevanceScore();
@@ -83,14 +79,9 @@ class ReceivedMessageEntity {
                 connectionId,
                 externalRoomId,
                 externalMessageId,
-                bodyEnc != null ? bodyEnc.text() : body,
+                SealedText.textOf(bodyEnc),
                 relevanceScore,
                 occurredAt.toInstant(),
                 receivedAt.toInstant());
-    }
-
-    /** 백필이 쓴다. 평문을 읽어 잠근 칸만 채운다 — 평문은 건드리지 않는다. */
-    void sealText() {
-        this.bodyEnc = SealedText.of(body);
     }
 }

@@ -14,6 +14,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscrib
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventType;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
@@ -103,6 +104,9 @@ public class InterpretationResultPushNotifier {
      * 할 일을 만들어 내는 것보다 낫다.
      */
     private static Optional<Copy> copyFor(InterpretationJob job, NotificationCategory category) {
+        if (job.purpose() == InterpretationPurpose.SPLIT_STEPS) {
+            return splitStepsCopyFor(job);
+        }
         boolean connected = category == NotificationCategory.CONNECTED_SOURCE;
         return switch (job.status()) {
             case DONE -> Optional.of(
@@ -113,6 +117,24 @@ public class InterpretationResultPushNotifier {
                     ? Optional.empty()
                     : Optional.of(new Copy("분석이 끝났어요", "보내신 내용에서 일정을 찾지 못했어요."));
             case FAILED -> connected ? Optional.empty() : Optional.of(new Copy("분석을 마치지 못했어요", "잠시 후 다시 시도해 주세요."));
+            case PENDING, RUNNING, HELD -> Optional.empty();
+        };
+    }
+
+    /**
+     * 하위 작업으로 나눈 잡의 알림.
+     *
+     * <p><b>한 일을 그대로 말한다.</b> 사용자가 부탁한 것은 "메모를 나눠 달라"이지 "일정을 찾아
+     * 달라"가 아닌데, 해석 잡의 문구를 그대로 쓰면 "보내신 내용에서 일정을 찾았어요"가 뜬다. 무엇을
+     * 부탁했는지와 무엇을 받았는지가 어긋나면 사용자는 엉뚱한 것이 만들어진 줄 안다.
+     *
+     * <p>연동에서 흘러들어오는 일이 없다 — 이 잡은 사용자가 일정을 열어 눌러야만 생긴다.
+     */
+    private static Optional<Copy> splitStepsCopyFor(InterpretationJob job) {
+        return switch (job.status()) {
+            case DONE -> Optional.of(new Copy("하위 작업으로 나눴어요", "확인하고 추가할 것을 골라 주세요."));
+            case NO_SCHEDULE -> Optional.of(new Copy("나눌 것을 찾지 못했어요", "메모에서 나눌 만한 것을 찾지 못했어요."));
+            case FAILED -> Optional.of(new Copy("나누지 못했어요", "잠시 후 다시 시도해 주세요."));
             case PENDING, RUNNING, HELD -> Optional.empty();
         };
     }

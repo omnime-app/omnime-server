@@ -163,8 +163,8 @@ class WithdrawnUserAnonymizerBoundaryTest {
         jdbc.update(
                 """
                 INSERT INTO integration_received_messages
-                    (id, connection_id, external_room_id, external_message_id, body, occurred_at, received_at)
-                VALUES (?, ?, 'room-1', 'message-1', '내일 3시 회의', NOW(), NOW())
+                    (id, connection_id, external_room_id, external_message_id, body_enc, occurred_at, received_at)
+                VALUES (?, ?, 'room-1', 'message-1', '\\x01'::bytea, NOW(), NOW())
                 """,
                 UUID.randomUUID(),
                 connectionId);

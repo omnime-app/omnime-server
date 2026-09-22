@@ -192,12 +192,11 @@ class CalendarSyncLinkPersistenceTest {
         entityManager
                 .createNativeQuery(
                         """
-                        INSERT INTO schedules (id, user_id, title, start_at, timezone, status)
-                        VALUES (:id, :userId, :title, :startAt, :timezone, :status)
+                        INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status)
+                        VALUES (:id, :userId, '\\x01'::bytea, :startAt, :timezone, :status)
                         """)
                 .setParameter("id", id)
                 .setParameter("userId", ownerId)
-                .setParameter("title", "회의")
                 .setParameter("startAt", NOW)
                 .setParameter("timezone", "Asia/Seoul")
                 .setParameter("status", "CONFIRMED")

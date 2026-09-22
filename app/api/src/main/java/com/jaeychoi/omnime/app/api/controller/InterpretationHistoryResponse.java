@@ -11,6 +11,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationHistoryEntry;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 
 /**
  * 기록 한 줄 — AI에 보낸 요청 하나와 그 결과 요약.
@@ -30,6 +31,16 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 public record InterpretationHistoryResponse(
         UUID requestId,
         String inputSource,
+        /**
+         * 무엇을 부탁한 요청인지.
+         *
+         * <p><b>이 값이 없으면 기록이 한 가지 일만 말한다.</b> 메모를 하위 작업으로 나눠 달라고
+         * 부탁한 줄에도 "일정을 찾았어요"가 뜨고, 무엇이 만들어졌는지 여는 화면도 "찾은 일정"이라고
+         * 적는다. 부탁한 것과 받은 것이 어긋나면 사용자는 엉뚱한 것이 만들어진 줄 안다.
+         *
+         * <p>옛 행에는 이 칸이 비어 있고 그것들은 전부 {@code INTERPRET}이다.
+         */
+        InterpretationPurpose purpose,
         InterpretationJobStatus status,
         /** 빈손으로 끝난 이유. 안내 문구는 이 값을 보고 클라이언트가 만든다. 성공한 요청에는 없다. */
         InterpretationFailureReason failureReason,
@@ -48,6 +59,7 @@ public record InterpretationHistoryResponse(
         return new InterpretationHistoryResponse(
                 request.id(),
                 request.inputSource(),
+                request.purpose(),
                 request.status(),
                 request.failureReason(),
                 UserCorrection.split(request.inputText()).input(),

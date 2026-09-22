@@ -47,6 +47,8 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
  * 없이 반영된 제안이다. 둘을 한 값으로 합치면 취소 제안이 "확인 필요"로만 내려가 클라이언트가 무엇을
  * 하자는 것인지 알 수 없게 된다.
  *
+ * <p>{@code proposedSteps}는 {@code ADD_STEPS} 제안이 채울 하위 작업이다. 다른 조치에서는 빈 배열이다.
+ *
  * <p>{@code originalMessage}와 {@code sourceAssets}가 함께 "무엇을 보고 만든 제안인지"를 이룬다 — 앞은
  * 텍스트 근거, 뒤는 이미지 근거다. 텍스트만으로 만든 제안에서는 {@code sourceAssets}가 <b>빈 배열</b>이다
  * (null이 아니다). {@code sourceAssets}에 읽기 주소가 없는 이유는 {@link SourceAssetResponse}에 적어 뒀다.
@@ -96,6 +98,17 @@ public record ScheduleProposalResponse(
          * 있어서, 박아 두면 없는 종류를 가리키는 추천이 인박스에 남는다.
          */
         UUID recommendedCategoryId,
+        /**
+         * 채울 하위 작업. {@link ProposalType#ADD_STEPS}에만 차 있고 나머지에는 <b>빈 배열</b>이다.
+         *
+         * <p><b>초안이 아니라 여기 있는 이유</b>는 초안이 "일정 하나가 어떤 모양인가"를 말하는 자리이기
+         * 때문이다. 하위 작업은 일정의 모양이 아니라 <b>이미 있는 일정에 얹을 것</b>이라
+         * {@code targetScheduleIds}와 같은 층에 있어야 뜻이 맞는다.
+         *
+         * <p>이 칸이 없으면 앱은 "하위 작업을 추가할까요"라고만 묻고 <b>무엇을 추가하는지 보여주지
+         * 못한다.</b> 내용을 모른 채 누르는 수락은 수락이 아니다.
+         */
+        @NotNull List<String> proposedSteps,
         ProposedScheduleResponse proposedSchedule) {
 
     static ScheduleProposalResponse from(
@@ -136,6 +149,7 @@ public record ScheduleProposalResponse(
                 SourceAssetResponse.from(sourceAssets),
                 scheduleId,
                 recommendedCategoryId,
+                proposal.proposedSteps(),
                 ProposedScheduleResponse.from(proposal.proposedSchedule()));
     }
 

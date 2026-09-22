@@ -437,11 +437,10 @@ class ScheduleProposalPersistenceTest {
                 .createNativeQuery(
                         """
                         INSERT INTO schedules (
-                            id, user_id, title, start_at, end_at, all_day, timezone, status, source)
-                        VALUES (:id, :userId, :title, :startAt, :endAt, FALSE, 'Asia/Seoul', 'ACTIVE', 'AI')""")
+                            id, user_id, title_enc, start_at, end_at, all_day, timezone, status, source)
+                        VALUES (:id, :userId, '\\x01'::bytea, :startAt, :endAt, FALSE, 'Asia/Seoul', 'ACTIVE', 'AI')""")
                 .setParameter("id", id)
                 .setParameter("userId", userId)
-                .setParameter("title", title)
                 .setParameter("startAt", START_AT)
                 .setParameter("endAt", START_AT.plusHours(1))
                 .executeUpdate());

@@ -77,7 +77,6 @@ class ScheduleTextEncryptionTest {
     @Test
     void theSealedColumnsDoNotHoldThePlainText() {
         UUID id = insertPlain("산부인과 진료", "3층 접수처", "보험증 챙기기");
-        seal();
 
         assertThat(sealedTextOf(id, "title_enc")).doesNotContain("산부인과");
         assertThat(sealedTextOf(id, "location_enc")).doesNotContain("접수처");
@@ -91,7 +90,6 @@ class ScheduleTextEncryptionTest {
     @Test
     void theKeyVersionIsCountableFromSqlAlone() {
         insertPlain("무엇", null, null);
-        seal();
 
         Integer version = jdbc.queryForObject(
                 "SELECT get_byte(title_enc, 1) FROM schedules WHERE user_id = ?", Integer.class, userId);
@@ -104,7 +102,6 @@ class ScheduleTextEncryptionTest {
     void theSameTitleLooksDifferentInTwoRows() {
         UUID first = insertPlain("회의", null, null);
         UUID second = insertPlain("회의", null, null);
-        seal();
 
         assertThat(sealedOf(first, "title_enc")).isNotEqualTo(sealedOf(second, "title_enc"));
     }
@@ -116,7 +113,6 @@ class ScheduleTextEncryptionTest {
         insertPlain("점심", "Gangnam Station", null);
         insertPlain("정리", null, "Send the REPORT");
         insertPlain("걸리지 않는 것", null, null);
-        seal();
 
         assertThat(titlesMatching("team")).containsExactly("Team Meeting");
         assertThat(titlesMatching("gangnam")).containsExactly("점심");
@@ -133,7 +129,6 @@ class ScheduleTextEncryptionTest {
             insertPlain("걸리지 않는 일정 " + i, null, null);
         }
         insertPlain("아주 뒤에 있는 치과", null, null);
-        seal();
 
         assertThat(titlesMatching("치과")).containsExactly("아주 뒤에 있는 치과");
     }
@@ -144,31 +139,10 @@ class ScheduleTextEncryptionTest {
         for (int i = 0; i < 40; i++) {
             insertPlain(i % 2 == 0 ? "치과 " + i : "다른 일정 " + i, null, null);
         }
-        seal();
 
         List<String> walked = walkAllPages("치과", 3);
 
         assertThat(walked).hasSize(20).doesNotHaveDuplicates();
-    }
-
-    /** 백필이 닿기 전의 옛 행이다. 평문으로 읽혀야 이 배포를 되돌릴 수 있다. */
-    @Test
-    void anOldRowWithoutSealedColumnsStillReadsAndMatches() {
-        insertPlain("옛 행의 치과 예약", null, null);
-
-        assertThat(titlesMatching("치과")).containsExactly("옛 행의 치과 예약");
-    }
-
-    /** 평문 칸을 지워도 되는지 판단하는 값이다. 0이 되기 전에 지우면 그 일정의 제목이 사라진다. */
-    @Test
-    void countsWhatIsStillInPlainText() {
-        insertPlain("아직 안 잠긴 것", null, null);
-
-        assertThat(schedules.countByTitleEncIsNull()).isPositive();
-
-        seal();
-
-        assertThat(schedules.countByTitleEncIsNull()).isZero();
     }
 
     /** <b>어댑터를 탄다.</b> 덩어리 훑기와 커서가 맞물리는 곳이 거기라, 우회하면 아무것도 증명되지 않는다. */
@@ -195,30 +169,29 @@ class ScheduleTextEncryptionTest {
         }
     }
 
-    /** 백필이 하는 일을 그대로 한다 — 평문을 읽어 잠근 칸만 채운다. */
-    private void seal() {
-        schedules
-                .findAllByTitleEncIsNull(org.springframework.data.domain.Limit.of(1000))
-                .forEach(entity -> {
-                    entity.sealText();
-                    schedules.save(entity);
-                });
-        schedules.flush();
-    }
-
+    /**
+     * <b>어댑터로 저장한다.</b> 평문 칸이 없어진 뒤로는 그것이 유일한 길이고, 확인하려는 것도
+     * "저장 경로가 잠그는가"다.
+     */
     private UUID insertPlain(String title, String location, String description) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                """
-                INSERT INTO schedules (id, user_id, title, description, location, start_at, timezone, status)
-                VALUES (?, ?, ?, ?, ?, NOW(), 'Asia/Seoul', 'ACTIVE')
-                """,
-                id,
+        Schedule saved = adapter.save(Schedule.create(
                 userId,
-                title,
-                description,
-                location);
-        return id;
+                new com.jaeychoi.omnime.domain.schedule.model.NewSchedule(
+                        title,
+                        description,
+                        OffsetDateTime.parse("2026-02-09T09:00:00+09:00"),
+                        OffsetDateTime.parse("2026-02-09T10:00:00+09:00"),
+                        false,
+                        "Asia/Seoul",
+                        location,
+                        null,
+                        null,
+                        java.util.List.of(),
+                        com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence.NONE,
+                        null,
+                        null,
+                        java.util.List.of())));
+        return saved.id();
     }
 
     private byte[] sealedOf(UUID id, String column) {

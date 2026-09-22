@@ -47,14 +47,8 @@ class ScheduleEntity {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
-    /** 평문. <b>곧 지운다</b> — {@link #titleEnc}로 옮기는 중이고, 지금은 되돌릴 자리로 남아 있다. */
-    @Column(nullable = false)
-    private String title;
-
-    private String description;
-
     /**
-     * 잠근 제목·설명·장소. 백필이 닿지 않은 옛 행은 비어 있고, 그때는 평문 칸을 읽는다.
+     * 잠근 제목·설명·장소. <b>평문 칸은 없다</b> — 옮기기가 끝나 지웠다.
      *
      * <p>타입이 {@link SealedText}인 것은 <b>여기에 질의를 걸 수 없게</b> 하려는 것이다. 같은 글도
      * 잠글 때마다 암호문이 달라 {@code LIKE}는 물론 {@code =}도 맞지 않는데, {@code String}으로 두면
@@ -80,8 +74,6 @@ class ScheduleEntity {
 
     @Column(nullable = false)
     private String timezone;
-
-    private String location;
 
     @Convert(converter = SealedTextConverter.class)
     @Column(name = "location_enc")
@@ -170,15 +162,12 @@ class ScheduleEntity {
             OffsetDateTime recurrenceEndAt) {
         this.id = id;
         this.userId = userId;
-        this.title = title;
         this.titleEnc = SealedText.of(title);
-        this.description = description;
         this.descriptionEnc = SealedText.of(description);
         this.startAt = startAt;
         this.endAt = endAt;
         this.allDay = allDay;
         this.timezone = timezone;
-        this.location = location;
         this.locationEnc = SealedText.of(location);
         this.color = color;
         this.categoryId = categoryId;
@@ -230,16 +219,12 @@ class ScheduleEntity {
      * 버전은 Hibernate가 올린다.
      */
     void apply(Schedule schedule) {
-        // 둘 다 쓴다. 평문을 멈추는 것은 잠근 칸이 전부 찬 것을 확인한 다음이다.
-        this.title = schedule.title();
         this.titleEnc = SealedText.of(schedule.title());
-        this.description = schedule.description();
         this.descriptionEnc = SealedText.of(schedule.description());
         this.startAt = schedule.startAt();
         this.endAt = schedule.endAt();
         this.allDay = schedule.allDay();
         this.timezone = schedule.timezone().getId();
-        this.location = schedule.location();
         this.locationEnc = SealedText.of(schedule.location());
         this.color = schedule.color();
         this.categoryId = schedule.categoryId();
@@ -259,7 +244,6 @@ class ScheduleEntity {
         this.recurrenceEndAt = schedule.recurrenceEndAt();
     }
 
-    /** 잠근 것이 있으면 그것을 읽는다. 아직 백필이 닿지 않은 행만 평문으로 떨어진다. */
     Schedule toDomain(List<Integer> reminderMinutesBeforeList) {
         return new Schedule(
                 id,
@@ -292,15 +276,15 @@ class ScheduleEntity {
      * <p>요일과 기념일 회차가 같은 함수를 쓴다 — 둘 다 작은 정수 목록이고 조건으로 삼지 않는 값이다.
      */
     String readTitle() {
-        return titleEnc != null ? titleEnc.text() : title;
+        return SealedText.textOf(titleEnc);
     }
 
     String readDescription() {
-        return descriptionEnc != null ? descriptionEnc.text() : description;
+        return SealedText.textOf(descriptionEnc);
     }
 
     String readLocation() {
-        return locationEnc != null ? locationEnc.text() : location;
+        return SealedText.textOf(locationEnc);
     }
 
     /**
@@ -322,13 +306,6 @@ class ScheduleEntity {
 
     private static boolean contains(String haystack, String loweredNeedle) {
         return haystack != null && haystack.toLowerCase(Locale.ROOT).contains(loweredNeedle);
-    }
-
-    /** 백필이 쓴다. 평문을 읽어 잠근 칸만 채운다 — 평문은 건드리지 않는다. */
-    void sealText() {
-        this.titleEnc = SealedText.of(title);
-        this.descriptionEnc = SealedText.of(description);
-        this.locationEnc = SealedText.of(location);
     }
 
     private static String joinWeekdays(List<Integer> weekdays) {

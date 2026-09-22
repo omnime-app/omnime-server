@@ -66,6 +66,17 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/v1/schedules")
 public class ScheduleController implements ScheduleApiSpec {
 
+    /**
+     * 메모에 적을 수 있는 글자 수.
+     *
+     * <p><b>상한이 없으면 프롬프트에도 상한이 없다.</b> 이 글은 하위 작업으로 나눠 달라는 요청에서
+     * 그대로 모델에게 간다({@code SuggestScheduleSteps}). 얼마가 들어갈지 말할 수 없으면 비용도,
+     * 모델이 뒷부분을 흘리는지도 가늠할 수 없다.
+     *
+     * <p>제목(255)과 달리 넉넉하게 둔 것은 메모가 본문이기 때문이다. 나눌 일을 적기에는 충분하다.
+     */
+    static final int MAX_DESCRIPTION = 1000;
+
     private final CreateSchedule createSchedule;
     private final GetSchedule getSchedule;
     private final ListSchedules listSchedules;
@@ -308,7 +319,7 @@ public class ScheduleController implements ScheduleApiSpec {
 
     public record CreateScheduleRequest(
             @NotBlank @Size(max = 255) String title,
-            String description,
+            @Size(max = MAX_DESCRIPTION) String description,
             @NotNull OffsetDateTime startAt,
             OffsetDateTime endAt,
             boolean allDay,
@@ -359,7 +370,7 @@ public class ScheduleController implements ScheduleApiSpec {
      */
     public record UpdateScheduleRequest(
             @Size(max = 255) String title,
-            String description,
+            @Size(max = MAX_DESCRIPTION) String description,
             OffsetDateTime startAt,
             OffsetDateTime endAt,
             Boolean allDay,
