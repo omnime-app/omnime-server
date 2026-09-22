@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.interpretation.ai;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
@@ -83,8 +84,11 @@ record InterpretedSchedule(
                     body.location(),
                     body.description(),
                     null,
+                    DraftCategoryKind.of(body.kind()),
                     DraftRecurrence.of(body.recurrence()),
-                    body.recurrenceEndAt());
+                    body.recurrenceWeekdays(),
+                    body.recurrenceEndAt(),
+                    body.anniversarySinceYear());
         }
         InterpretedChanges edit = changes == null ? EMPTY_CHANGES : changes;
         return new ScheduleDraft(
@@ -98,12 +102,17 @@ record InterpretedSchedule(
                 edit.location(),
                 null,
                 null,
+                // 성격은 만들 때만 읽는다. 변경·취소의 대상은 이미 카테고리를 갖고 있고, 그 카테고리가
+                // 성격을 든다 — 여기서 말하면 사용자가 정한 것을 모델이 덮게 된다.
+                DraftCategoryKind.PLAIN,
                 DraftRecurrence.NONE,
+                null,
+                null,
                 null);
     }
 
     private static final InterpretedNewSchedule EMPTY_SCHEDULE =
-            new InterpretedNewSchedule(null, null, null, null, null, null, null, null);
+            new InterpretedNewSchedule(null, null, null, null, null, null, null, null, null, null, null);
 
     private static final InterpretedChanges EMPTY_CHANGES =
             new InterpretedChanges(null, null, null, null, null, null, null);

@@ -123,8 +123,11 @@ class ProposalScheduleCreatorTest {
                 "강남",
                 null,
                 null,
+                null,
                 recurrence,
-                recurrenceEndAt);
+                null,
+                recurrenceEndAt,
+                null);
         return ScheduleProposal.pending(
                         USER_ID,
                         null,

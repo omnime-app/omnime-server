@@ -12,6 +12,7 @@ import jakarta.validation.constraints.NotNull;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -146,6 +147,10 @@ public record ScheduleProposalResponse(
      *
      * <p>{@code recurrence}는 사용자가 수락을 판단하는 근거라 응답에 싣는다. {@code startAt}은 반복
      * 일정에서 첫 회차를 가리킨다.
+     *
+     * <p><b>{@code kind}는 카테고리가 아니라 성격이다.</b> 모델은 사용자의 카테고리 목록을 보지 못하므로
+     * {@code categoryId}는 여기서 언제나 비어 있고, 이 성격에 맞는 카테고리를 고르는 일은 목록을 들고
+     * 있는 쪽이 한다. {@code PLAIN}은 "특별할 것 없음"이자 "추천하지 않음"이다.
      */
     public record ProposedScheduleResponse(
             String title,
@@ -161,8 +166,13 @@ public record ScheduleProposalResponse(
             String location,
             String description,
             UUID categoryId,
+            @NotNull DraftCategoryKind kind,
             @NotNull DraftRecurrence recurrence,
-            OffsetDateTime recurrenceEndAt) {
+            /** 매주 반복이 도는 요일, 1=월..7=일. 매주가 아니면 빈 배열이다. */
+            @NotNull List<Integer> recurrenceWeekdays,
+            OffsetDateTime recurrenceEndAt,
+            /** 기념일이 처음 있었던 해. 입력이 말하지 않았으면 비어 있고, 그때는 D-수만 보인다. */
+            Integer anniversarySinceYear) {
 
         static ProposedScheduleResponse from(ScheduleDraft draft) {
             return new ProposedScheduleResponse(
@@ -176,8 +186,11 @@ public record ScheduleProposalResponse(
                     draft.location(),
                     draft.description(),
                     draft.categoryId(),
+                    draft.kind(),
                     draft.recurrence(),
-                    draft.recurrenceEndAt());
+                    draft.recurrenceWeekdays(),
+                    draft.recurrenceEndAt(),
+                    draft.anniversarySinceYear());
         }
     }
 

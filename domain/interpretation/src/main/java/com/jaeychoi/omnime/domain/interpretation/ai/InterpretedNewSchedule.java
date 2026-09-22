@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.ai;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /**
  * 생성이 만들려는 <b>새 일정</b>. 변경·취소에는 없다.
@@ -10,8 +11,12 @@ import java.time.OffsetDateTime;
  * {@link ScheduleReference#query()}에 있다. 한 칸에 두면 "주간 팀 회의"가 모델이 줄여 부른 "회의"로
  * 덮인다.
  *
- * <p>{@code recurrence}를 열거형이 아니라 문자열로 받는 이유는 {@link InterpretedSchedule}의
- * {@code action}과 같다.
+ * <p>{@code recurrence}와 {@code kind}를 열거형이 아니라 문자열로 받는 이유는
+ * {@link InterpretedSchedule}의 {@code action}과 같다 — 열거된 값 밖의 무언가가 오면 Jackson이
+ * 역직렬화에서 죽고, 낱말 하나 때문에 나머지가 멀쩡한 해석을 통째로 버리게 된다.
+ *
+ * <p>{@code recurrenceWeekdays}는 1=월..7=일이다. 값을 믿지 않고 {@code ScheduleDraft}가 다듬는다 —
+ * 범위 밖의 수와 WEEKLY가 아닌 주기에 붙은 목록은 거기서 버려진다.
  */
 public record InterpretedNewSchedule(
         String title,
@@ -20,5 +25,8 @@ public record InterpretedNewSchedule(
         Boolean allDay,
         String location,
         String description,
+        String kind,
         String recurrence,
-        OffsetDateTime recurrenceEndAt) {}
+        List<Integer> recurrenceWeekdays,
+        OffsetDateTime recurrenceEndAt,
+        Integer anniversarySinceYear) {}

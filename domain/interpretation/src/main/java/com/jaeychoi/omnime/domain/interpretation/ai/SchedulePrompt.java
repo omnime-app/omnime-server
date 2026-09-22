@@ -65,7 +65,7 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
      * <p>이름 쪽도 함께 옮긴다. 같은 날에 두 번 고치면 날짜만으로는 갈리지 않고, 저장된 제안이 어느
      * 본문에서 나왔는지가 갈리지 않으면 이 값이 있을 이유가 없다.
      */
-    static final String VERSION = "schedule-reference-changes-2026-09-02";
+    static final String VERSION = "schedule-kind-weekdays-2026-09-22";
 
     /** {@code 2026-08-31T06:45+09:00 Mon}. 요일까지 주면 "다음 주 화요일"을 세는 기준이 분명해진다. */
     private static final DateTimeFormatter REFERENCE_INSTANT =
@@ -109,7 +109,9 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                 JSON only:
                 {"events":[{"action":"CREATE|UPDATE|CANCEL","confidence":0..1,
                 "schedule":{"title":str,"startAt":iso,"endAt":iso,"allDay":bool,"location":str,
-                "description":str,"recurrence":"NONE|DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceEndAt":iso},
+                "description":str,"kind":"PLAIN|TODO|TASK|CHALLENGE|ANNIVERSARY",
+                "recurrence":"NONE|DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceWeekdays":[1..7],
+                "recurrenceEndAt":iso,"anniversarySinceYear":int},
                 "reference":{"scope":"ONE|ALL","query":str,"from":iso,"to":iso,"location":str,"allDay":bool},
                 "changes":{"startAt":iso,"date":"YYYY-MM-DD","dateShiftDays":int,"timeOfDay":"HH:mm",
                 "endAt":iso,"location":str,"allDay":bool}}],"truncated":bool}
@@ -134,10 +136,21 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                 Rate confidence per event, not for the input as a whole.
                 Repeating ("every Tuesday") -> ONE event: set recurrence, and startAt is the FIRST
                 occurrence. Never expand a repeat into one entry per occurrence.
-                recurrence has no weekday list: "every Mon and Wed" is TWO WEEKLY events.
+                WEEKLY carries recurrenceWeekdays, 1=Mon..7=Sun: "every Mon and Wed" is ONE WEEKLY
+                event with [1,3], and startAt is the first of those days at or after Now.
                 Spanning ("Sep 5-6 workshop") -> ONE event whose startAt and endAt cross days.
                 An event never both repeats and spans days; pick the one the input means.
                 Separate entries are for genuinely different events.
+
+                kind is what the event IS, for CREATE only. Default PLAIN; pick another only when the
+                input says so plainly.
+                TODO: something to finish by a deadline ("제출", "마감", "~까지").
+                TASK: a TODO the input already breaks into several pieces.
+                CHALLENGE: something repeated to build a habit ("매일", "3일차", "꾸준히"). It repeats
+                with no end, so omit recurrenceEndAt unless the input names one.
+                ANNIVERSARY: a yearly date that comes around ("생일", "기념일"). Always YEARLY and
+                allDay. If the input says the year it started ("2019년부터"), put it in
+                anniversarySinceYear.
                 At most %d events; set "truncated":true if the input has more.
                 For CREATE only, a date with no clock time -> allDay true and startAt at 00:00 that
                 day. Never fold an UPDATE that way; use date.

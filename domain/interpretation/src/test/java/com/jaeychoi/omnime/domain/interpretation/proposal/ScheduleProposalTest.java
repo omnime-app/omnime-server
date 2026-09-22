@@ -68,11 +68,13 @@ class ScheduleProposalTest {
     private static ScheduleProposal pendingWith(String title, OffsetDateTime startAt) {
         return pendingOf(
                 ProposalType.CREATE,
-                new ScheduleDraft(title, startAt, null, null, null, null, null, null, null, null, null, null));
+                new ScheduleDraft(
+                        title, startAt, null, null, null, null, null, null, null, null, null, null, null, null, null));
     }
 
     private static ScheduleDraft draft(OffsetDateTime startAt, LocalDate newDate) {
-        return new ScheduleDraft("회의", startAt, newDate, null, null, null, null, null, null, null, null, null);
+        return new ScheduleDraft(
+                "회의", startAt, newDate, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     private static ScheduleProposal pendingOf(ProposalType type, ScheduleDraft draft) {

@@ -393,8 +393,8 @@ class ProposalScheduleMutatorTimezoneTest {
     @Test
     void anUpdateWithNeitherTimeNorDateLeavesTheInstantAlone() {
         Schedule target = given(SEOUL, "2026-09-05T05:00Z", "2026-09-05T06:00Z");
-        ScheduleDraft draft =
-                new ScheduleDraft("회의", null, null, null, null, null, null, "3층 회의실", null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft(
+                "회의", null, null, null, null, null, null, "3층 회의실", null, null, null, null, null, null, null);
 
         mutator.update(proposal(draft), target.id());
 
@@ -441,7 +441,21 @@ class ProposalScheduleMutatorTimezoneTest {
     private static ScheduleDraft draft(
             OffsetDateTime startAt, LocalDate date, Integer dateShiftDays, LocalTime timeOfDay) {
         return new ScheduleDraft(
-                "청모", startAt, date, dateShiftDays, timeOfDay, null, null, null, null, null, null, null);
+                "청모",
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
     }
 
     private static ScheduleProposal proposal(ScheduleDraft draft) {

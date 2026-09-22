@@ -130,8 +130,8 @@ class ProposalScheduleMutatorTest {
     @Test
     void anUpdateWithNeitherTimeNorDateLeavesTheScheduleWhereItIs() {
         Schedule target = given(START_AT, END_AT);
-        ScheduleDraft draft =
-                new ScheduleDraft("회의", null, null, null, null, null, null, "3층 회의실", null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft(
+                "회의", null, null, null, null, null, null, "3층 회의실", null, null, null, null, null, null, null);
 
         mutator.update(proposal(draft), target.id());
 
@@ -141,8 +141,8 @@ class ProposalScheduleMutatorTest {
     }
 
     private static ScheduleProposal proposalMoving(OffsetDateTime startAt, LocalDate newDate) {
-        return proposal(
-                new ScheduleDraft("회의", startAt, newDate, null, null, null, null, null, null, null, null, null));
+        return proposal(new ScheduleDraft(
+                "회의", startAt, newDate, null, null, null, null, null, null, null, null, null, null, null, null));
     }
 
     private static ScheduleProposal proposal(ScheduleDraft draft) {
