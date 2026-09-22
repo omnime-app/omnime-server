@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.redis;
 
 import java.time.Duration;
+import java.util.Base64;
 import java.util.Optional;
 
 import org.springframework.dao.DataAccessException;
@@ -10,6 +11,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
+import com.jaeychoi.omnime.support.common.crypto.DataCipher;
+import com.jaeychoi.omnime.support.common.crypto.DataDecryptionException;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -28,6 +31,17 @@ import lombok.extern.slf4j.Slf4j;
  * <p>값은 {@link AiResponse}를 그대로 JSON으로 적는다. 본문만 담지 않는 이유는 <b>어느 모델이
  * 답했는지가 제안과 함께 남아야 하기 때문이다</b> — 폴백이 다른 모델로 답했을 수 있고, 캐시에서 꺼낸
  * 답이 그 사실을 잃으면 잘못 읽힌 해석을 나중에 열어 봐도 어느 모델의 답인지 알 수 없다.
+ *
+ * <p><b>그 JSON을 잠가서 넣는다.</b> 담기는 것은 <b>모델 원응답 전문</b>이라 일정 제목·설명·장소가
+ * 통째로 들어 있고, 이 Redis는 {@code --appendonly yes}로 <b>디스크에 쓴다</b> — 리프레시 토큰과 잡
+ * 큐가 재시작에 날아가면 안 되기 때문이다. DB의 같은 값({@code interpretations.result})을 잠그고 여기를
+ * 두면, redis VM의 디스크 한 장에서 같은 글이 그대로 읽힌다.
+ *
+ * <p>잠그는 데 쓰는 것은 일정 제목을 잠그는 것과 <b>같은 {@link DataCipher}</b>다. {@code StringRedisTemplate}이
+ * 문자열만 담으므로 봉투(날바이트)를 Base64로 감싼다.
+ *
+ * <p><b>여기는 옮길 것이 없다.</b> 값의 수명이 10분이라 옛 모양은 저절로 사라지고, 열쇠를 갈아도 할
+ * 일이 없다 — 옛 열쇠로 잠근 값은 그 안에 만료된다.
  */
 @Slf4j
 final class RedisInterpretationResponseCache implements InterpretationResponseCache {
@@ -36,11 +50,14 @@ final class RedisInterpretationResponseCache implements InterpretationResponseCa
 
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
+    private final DataCipher cipher;
     private final Duration ttl;
 
-    RedisInterpretationResponseCache(StringRedisTemplate redis, ObjectMapper objectMapper, Duration ttl) {
+    RedisInterpretationResponseCache(
+            StringRedisTemplate redis, ObjectMapper objectMapper, DataCipher cipher, Duration ttl) {
         this.redis = redis;
         this.objectMapper = objectMapper;
+        this.cipher = cipher;
         this.ttl = ttl;
     }
 
@@ -61,17 +78,24 @@ final class RedisInterpretationResponseCache implements InterpretationResponseCa
     @Override
     public void put(String key, AiResponse response) {
         try {
-            redis.opsForValue().setIfAbsent(PREFIX + key, objectMapper.writeValueAsString(response), ttl);
+            String sealed = Base64.getEncoder().encodeToString(cipher.seal(objectMapper.writeValueAsString(response)));
+            redis.opsForValue().setIfAbsent(PREFIX + key, sealed, ttl);
         } catch (JsonProcessingException | DataAccessException | IllegalArgumentException unavailable) {
             log.warn("interpretation response cache write skipped: {}", unavailable.toString());
         }
     }
 
-    /** 읽어 온 값이 깨져 있으면 없는 것으로 본다. 판이 바뀐 뒤 남은 값이 여기로 온다. */
+    /**
+     * 읽어 온 값이 깨져 있으면 없는 것으로 본다. 판이 바뀐 뒤 남은 값과 <b>못 푸는 값</b>이 여기로 온다.
+     *
+     * <p><b>못 푸는 것을 실패로 올리지 않는 까닭</b>은 이것이 값을 아끼는 장치일 뿐이기 때문이다.
+     * 없는 셈 치면 모델을 한 번 더 부르고, 그것이 원래 캐시가 없던 시절의 동작이다. DB에서 못 푸는
+     * 것은 데이터를 잃는 일이지만 여기서는 <b>값을 조금 더 쓰는 일</b>이라, 같은 사고라도 무게가 다르다.
+     */
     private AiResponse parse(String stored) {
         try {
-            return objectMapper.readValue(stored, AiResponse.class);
-        } catch (JsonProcessingException malformed) {
+            return objectMapper.readValue(cipher.open(Base64.getDecoder().decode(stored)), AiResponse.class);
+        } catch (JsonProcessingException | DataDecryptionException | IllegalArgumentException malformed) {
             log.warn("interpretation response cache entry ignored: {}", malformed.toString());
             return null;
         }

@@ -487,6 +487,37 @@ GCP 계정 하나가 잠기면 Secret Manager도 같이 잠긴다. 열쇠는 **�
 
 읽히면 절차가 성립한 것이다. 안 읽히면 **지금** 고친다.
 
+### 13-3-1. 백업 열쇠는 **따로다**
+
+덤프도 잠가서 올린다(12절). 그 열쇠는 `BACKUP_ENCRYPTION_PASSWORD`이고,
+**`OMNIME_DATA_KEY_V1`과 달라야 한다** — 같으면 백업 하나로 둘 다 열려 나눠 둔 뜻이 사라진다.
+
+```sh
+openssl rand -base64 32          # 데이터 열쇠와 **다른** 값
+```
+
+`secret/.env.backup`에 넣고 Secret Manager로 올린다:
+
+```sh
+gcloud secrets versions add omnime-backup-r2 --data-file=secret/.env.backup
+```
+
+**이 열쇠를 R2에 올리지 않는다.** 덤프와 같은 곳에 있으면 잠근 값이 없다.
+
+되돌릴 때는 rclone이 같은 열쇠로 풀어 준다:
+
+```sh
+docker run --rm -v "$PWD:/out" \
+  -e RCLONE_CONFIG_SEALED_TYPE=crypt \
+  -e RCLONE_CONFIG_SEALED_REMOTE="r2:omnime-backups" \
+  -e RCLONE_CONFIG_SEALED_PASSWORD="$(docker run --rm rclone/rclone:1 obscure "$BACKUP_ENCRYPTION_PASSWORD")" \
+  -e RCLONE_CONFIG_SEALED_FILENAME_ENCRYPTION=off \
+  -e RCLONE_CONFIG_SEALED_DIRECTORY_NAME_ENCRYPTION=false \
+  ... rclone/rclone:1 copyto "sealed:omnime-w03.dump" /out/omnime-w03.dump
+```
+
+**열쇠 없이 받은 파일은 `pg_restore`가 읽지 못한다.** 그게 잠근 까닭이다.
+
 ### 13-4. 열쇠 갈기 — **순서를 지킨다**
 
 | | 무엇 | 이때 DB는 |
