@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -18,18 +19,33 @@ import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
 
     /**
-     * 검색이 고르는 조건. 목록 쿼리 둘과 개수 쿼리가 이 문자열 하나를 함께 쓴다 — 조건절을 따로 적으면
-     * 어긋난 순간 "37개 찾았어요"가 실제 결과와 다른 말을 하게 된다. 커서 조건은 정렬 방향마다 다르고
-     * 개수에는 아예 없어야 하므로 여기 넣지 않는다.
+     * 아직 잠기지 않은 일정. 백필이 이것으로 훑는다.
+     *
+     * <p><b>페이지가 아니라 {@code Limit}이다.</b> 채운 행은 다음 조회의 조건에서 빠지므로 자리가
+     * 계속 앞으로 당겨진다 — offset을 쓰면 채운 만큼 건너뛰어 절반이 남는다.
+     */
+    List<ScheduleEntity> findAllByTitleEncIsNull(Limit limit);
+
+    /**
+     * 아직 잠기지 않은 일정 수. <b>평문 칸을 지워도 되는지</b>를 이 값으로 판단한다 — 0이 되기 전에
+     * 지우면 그 일정의 제목이 사라진다.
+     */
+    long countByTitleEncIsNull();
+
+    /**
+     * 검색이 고르는 조건 중 <b>SQL이 맡는 몫</b>. 목록 쿼리 둘과 개수 쿼리가 이 문자열 하나를 함께
+     * 쓴다 — 조건절을 따로 적으면 어긋난 순간 개수와 목록이 다른 말을 하게 된다. 커서 조건은 정렬
+     * 방향마다 다르고 개수에는 아예 없어야 하므로 여기 넣지 않는다.
+     *
+     * <p><b>글자 일치가 여기 없다.</b> 제목·장소·설명이 잠긴 칸으로 옮겨 가면서
+     * {@code LOCATE(LOWER(...))}를 걸 자리가 사라졌다 — 같은 글도 잠글 때마다 암호문이 달라
+     * 부분 일치는 물론 같음 비교도 맞지 않는다. 그 몫은 {@code JpaScheduleRepository}가
+     * <b>푼 다음</b> 한다. 여기서 하는 일은 후보를 사람·종류·기간으로 좁히는 것까지다.
      */
     String MATCHES_SEARCH_CRITERIA =
             """
             s.userId = :userId
               AND (:categoryId IS NULL OR s.categoryId = :categoryId)
-              AND (:text = ''
-                   OR LOCATE(:text, LOWER(s.title)) > 0
-                   OR LOCATE(:text, LOWER(s.location)) > 0
-                   OR LOCATE(:text, LOWER(s.description)) > 0)
               AND (:period = 'ALL'
                    OR (:period = 'UPCOMING'
                        AND (COALESCE(s.endAt, s.startAt) >= :anchor
@@ -148,26 +164,27 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
                        AND s.recurrenceRule <> 'NONE'
                        AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from)))
               AND (:toUnset = TRUE OR s.startAt < :to)
-              AND (:location = '' OR LOCATE(:location, LOWER(s.location)) > 0)
               AND (:allDayUnset = TRUE OR s.allDay = :allDay)
             """;
 
-    String TARGET_PROJECTION = "SELECT new com.jaeychoi.omnime.infrastructure.persistence.schedule.ScheduleTargetRow("
-            + "s.id, s.title, s.description, s.startAt, s.sourcePlatform, s.sourceRoomId, s.recurrenceRule) "
-            + "FROM ScheduleEntity s WHERE ";
+    /**
+     * <b>생성자 프로젝션을 쓰지 않는다.</b> 예전에는 {@code SELECT new ScheduleTargetRow(s.id, s.title,
+     * …)}로 필요한 칸만 꺼냈는데, 제목과 설명이 잠긴 칸으로 옮겨 가면서 <b>SQL이 꺼낼 수 있는 값이
+     * 아니게 됐다</b> — 푸는 열쇠는 DB 밖에 있다. 엔티티를 받아 부르는 쪽에서 푼다.
+     */
+    String TARGET_PROJECTION = "SELECT s FROM ScheduleEntity s WHERE ";
 
     /**
      * 앵커 이후 후보를 가까운 순으로. <b>{@code ORDER BY abs(startAt - anchor)}를 쓰지 않는 이유는
      * 인덱스를 못 타기 때문이다</b> — {@code (user_id, start_at)}를 앞뒤로 각각 읽어 합치면 그대로 쓴다.
      */
     @Query(TARGET_PROJECTION + MATCHES_TARGET_REFERENCE + " AND s.startAt >= :anchor ORDER BY s.startAt ASC, s.id ASC")
-    List<ScheduleTargetRow> findTargetsAtOrAfter(
+    List<ScheduleEntity> findTargetsAtOrAfter(
             @Param("userId") UUID userId,
             @Param("fromUnset") boolean fromUnset,
             @Param("from") OffsetDateTime from,
             @Param("toUnset") boolean toUnset,
             @Param("to") OffsetDateTime to,
-            @Param("location") String location,
             @Param("allDayUnset") boolean allDayUnset,
             @Param("allDay") boolean allDay,
             @Param("anchor") OffsetDateTime anchor,
@@ -178,13 +195,12 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
      * 채워야 하기 때문이다. 미래에 세 건뿐이면 과거에서 열일곱 건을 가져와야 한다.
      */
     @Query(TARGET_PROJECTION + MATCHES_TARGET_REFERENCE + " AND s.startAt < :anchor ORDER BY s.startAt DESC, s.id DESC")
-    List<ScheduleTargetRow> findTargetsBefore(
+    List<ScheduleEntity> findTargetsBefore(
             @Param("userId") UUID userId,
             @Param("fromUnset") boolean fromUnset,
             @Param("from") OffsetDateTime from,
             @Param("toUnset") boolean toUnset,
             @Param("to") OffsetDateTime to,
-            @Param("location") String location,
             @Param("allDayUnset") boolean allDayUnset,
             @Param("allDay") boolean allDay,
             @Param("anchor") OffsetDateTime anchor,
@@ -194,18 +210,13 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
      * 검색 조건에 맞는 일정을 {@code startAt ASC, id ASC}로 반환한다. {@link SchedulePeriod#UPCOMING}용
      * 정렬이다.
      *
-     * <p>본문 일치에 {@code LIKE}가 아니라 {@code LOCATE}를 쓴다. {@code LIKE}는 {@code %}/{@code _}가
-     * 와일드카드라 사용자 입력을 이스케이프해야 하는데, {@code LOCATE}는 부분 문자열 검색이라
-     * 메타문자가 아예 없다 — 이스케이프를 빠뜨려 생기는 오동작의 여지를 남기지 않는다. 두 방식 모두
-     * 인덱스를 타지 못하는 것은 같고, {@code user_id} 인덱스가 후보를 사용자 소유분으로 좁힌다.
-     *
-     * <p>{@code :text}는 호출자가 소문자로 낮춰서 넘긴다. {@code description}/{@code location}이
-     * {@code NULL}이면 {@code LOCATE}도 {@code NULL}이라 그 항목만 걸리지 않는다.
+     * <p><b>글자로 거르지 않는다.</b> 부르는 쪽이 이 결과를 풀어서 거르므로, 여기서 돌려주는 것은
+     * <b>훑을 후보</b>이지 답이 아니다. {@code pageable}이 뜻하는 것도 페이지 크기가 아니라
+     * <b>한 번에 풀 덩어리</b>다.
      *
      * <p>조건 없음을 {@code null}로 표현하는 자리를 파라미터 타입으로 고른다. Postgres는 컬럼과 짝을
-     * 이루지 않는 자리의 {@code null} 파라미터는 타입을 정하지 못한다 — 검색어 없음은 {@code null}이
-     * 아니라 빈 문자열로, 커서 없음은 timestamptz가 아니라 UUID 쪽으로 가린다. 비교식 안의
-     * {@code null}은 컬럼 타입으로 정해지므로 문제가 없다.
+     * 이루지 않는 자리의 {@code null} 파라미터는 타입을 정하지 못한다 — 커서 없음은 timestamptz가
+     * 아니라 UUID 쪽으로 가린다. 비교식 안의 {@code null}은 컬럼 타입으로 정해지므로 문제가 없다.
      *
      * <p>기간 조건에 반복 계열 분기가 있다. 계열 행의 {@code startAt}은 첫 회차의 시각일 뿐이라
      * 그것만으로 판정하면 아직 매주 돌고 있는 계열이 {@code PAST}로 빠진다. {@code UPCOMING}과
@@ -221,7 +232,6 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             """)
     List<ScheduleEntity> searchAscending(
             @Param("userId") UUID userId,
-            @Param("text") String text,
             @Param("categoryId") UUID categoryId,
             @Param("period") String period,
             @Param("anchor") OffsetDateTime anchor,
@@ -247,7 +257,6 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             """)
     List<ScheduleEntity> searchDescending(
             @Param("userId") UUID userId,
-            @Param("text") String text,
             @Param("categoryId") UUID categoryId,
             @Param("period") String period,
             @Param("anchor") OffsetDateTime anchor,
@@ -258,11 +267,14 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     /**
      * 조건에 맞는 전체 개수. {@code cursor}와 {@code limit}에 영향받지 않는다 — 클라이언트가 결과
      * 헤더에 쓰는 값이라 이번 페이지에 몇 개를 실어 보냈는지가 아니라 다 합쳐 몇 개인지를 세야 한다.
+     *
+     * <p><b>글자 검색에서는 이 값을 쓸 수 없다.</b> 글자 조건이 SQL에 없으므로 여기서 세는 것은
+     * "종류·기간에 맞는 수"이지 "검색에 걸리는 수"가 아니다. 부르는 쪽이 글자 검색일 때는 아예
+     * 세지 않는다 — 틀린 숫자를 보이느니 안 보이는 편이 낫다.
      */
     @Query("SELECT COUNT(s) FROM ScheduleEntity s WHERE " + MATCHES_SEARCH_CRITERIA)
     long countMatchingSearch(
             @Param("userId") UUID userId,
-            @Param("text") String text,
             @Param("categoryId") UUID categoryId,
             @Param("period") String period,
             @Param("anchor") OffsetDateTime anchor);

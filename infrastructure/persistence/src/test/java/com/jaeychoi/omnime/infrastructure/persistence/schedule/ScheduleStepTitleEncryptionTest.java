@@ -141,7 +141,7 @@ class ScheduleStepTitleEncryptionTest {
         jdbc.update(
                 """
                 INSERT INTO schedules (id, user_id, title, start_at, timezone, status)
-                VALUES (?, ?, '부모 일정', NOW(), 'Asia/Seoul', 'CONFIRMED')
+                VALUES (?, ?, '부모 일정', NOW(), 'Asia/Seoul', 'ACTIVE')
                 """,
                 scheduleId,
                 userId);

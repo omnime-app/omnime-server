@@ -246,16 +246,17 @@ class ScheduleCursorPagingBoundaryTest {
 
     /** 아무것도 걸리지 않은 검색은 0을 센다. 비어 있는 것과 세지 않은 것은 다르다. */
     @Test
-    void countsZeroAndReportsNoNextPageWhenNothingMatchesTheSearch() {
+    void reportsNoNextPageWhenNothingMatchesTheSearch() {
         save(timed("팀 회의", ANCHOR.plusDays(1), ANCHOR.plusDays(1).plusHours(1)));
 
         CursorPage<Schedule> page = schedules.search(
                 userId, new ScheduleSearchCriteria("있을 리 없는 검색어", null, SchedulePeriod.ALL), ANCHOR, 20);
 
         assertThat(page.content()).isEmpty();
-        assertThat(page.hasNext()).isFalse();
+        assertThat(page.hasNext()).as("하나도 안 걸렸으면 다음 페이지도 없다").isFalse();
         assertThat(page.nextCursor()).isNull();
-        assertThat(page.totalElements()).contains(0L);
+        // 글자 검색에는 전체 개수가 없다. 잠긴 칸에는 SQL이 조건을 걸 수 없기 때문이다.
+        assertThat(page.totalElements()).isEmpty();
     }
 
     private CursorPage<Schedule> search(int limit) {
