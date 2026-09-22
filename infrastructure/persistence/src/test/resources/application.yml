@@ -1,0 +1,19 @@
+# @DataJpaTest 슬라이스가 읽는 설정.
+#
+# **열쇠가 여기 있는 까닭**: 잠근 칸을 든 엔티티가 하나라도 있으면 Hibernate가 그 컨버터를 만들어야
+# 하고, 컨버터는 DataCipher를 받는다. 슬라이스에 그 빈이 없으면 **엔티티를 건드리지도 않는 시험까지
+# 컨텍스트를 못 띄운다** — 실제로 55개가 한꺼번에 죽었다.
+#
+# 빈은 같은 폴더의 DataJpaTest.imports가 넣는다. Boot 3의 시험 슬라이스가 그 파일을 읽어 모든
+# @DataJpaTest에 더해 주므로, 시험마다 @Import를 적지 않아도 된다.
+#
+# **시험용 열쇠다.** 운영 열쇠는 Secret Manager에서 온다.
+data:
+  encryption:
+    current-version: 1
+    keys:
+      1: b21uaW1lLXRlc3QtZGF0YS1rZXktdjEtMzJieXRlcyE=
+    # 시험에서는 기동 백필을 돌리지 않는다. 슬라이스에는 ApplicationRunner가 뜨지도 않지만,
+    # @SpringBootTest 계열까지 도는 것을 막는 스위치가 여기 있어야 값을 한 곳에서 본다.
+    backfill:
+      enabled: false
