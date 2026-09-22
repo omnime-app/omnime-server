@@ -156,22 +156,16 @@ public final class IntegrationPropertiesFixture {
 
     public static IntegrationProperties properties(String key, IntegrationProperties.Provider provider) {
         return new IntegrationProperties(
-                null,
-                URI.create(PUBLIC_BASE_URL),
-                Duration.ofMinutes(10),
-                Duration.ofMinutes(5),
-                Map.of(key, provider));
+                URI.create(PUBLIC_BASE_URL), Duration.ofMinutes(10), Duration.ofMinutes(5), Map.of(key, provider));
     }
 
     /** 공개 주소를 설정하지 않은 서버. 웹훅을 걸려는 순간 무엇이 비었는지 말해 주는지 확인할 때 쓴다. */
     public static IntegrationProperties withoutPublicBaseUrl(String key, IntegrationProperties.Provider provider) {
-        return new IntegrationProperties(
-                null, null, Duration.ofMinutes(10), Duration.ofMinutes(5), Map.of(key, provider));
+        return new IntegrationProperties(null, Duration.ofMinutes(10), Duration.ofMinutes(5), Map.of(key, provider));
     }
 
     public static IntegrationProperties allProviders() {
         return new IntegrationProperties(
-                null,
                 URI.create(PUBLIC_BASE_URL),
                 Duration.ofMinutes(10),
                 Duration.ofMinutes(5),

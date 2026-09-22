@@ -38,7 +38,7 @@ import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
  * 연동 저장소가 마이그레이션이 만든 스키마와 맞물리는지 실제 Postgres에 걸어 확인한다 — 카탈로그
  * 시드, 토큰이 평문으로 남지 않는지, 그리고 {@code state}가 한 번만 소비되는지.
  *
- * <p>암호 알고리즘 자체는 {@code AesGcmSecretCipherTest}가 본다. 여기서 확인하는 것은 저장소가
+ * <p>암호 알고리즘 자체는 {@code AesGcmDataCipherTest}가 본다. 여기서 확인하는 것은 저장소가
  * 암호화를 <b>건너뛰지 않는다</b>는 것이라, 눈으로 확인할 수 있는 대역을 끼운다.
  */
 @DataJpaTest
@@ -79,7 +79,7 @@ class IntegrationPersistenceTest {
     @BeforeEach
     void setUp() {
         providers = new JpaIntegrationProviderRepository(providerJpaRepository);
-        connections = new JpaIntegrationConnectionRepository(connectionJpaRepository, new ReversingCipher());
+        connections = new JpaIntegrationConnectionRepository(connectionJpaRepository);
         rooms = new JpaIntegrationRoomRepository(roomJpaRepository, new TransactionTemplate(transactionManager));
         userId = insertUser();
     }
@@ -188,10 +188,10 @@ class IntegrationPersistenceTest {
                 .extracting(IntegrationConnection::accessToken, IntegrationConnection::refreshToken)
                 .containsExactly("access-1", "refresh-1");
 
-        assertThat(storedColumn(saved.id(), "access_token"))
+        assertThat(storedColumn(saved.id(), "access_token_enc"))
                 .as("평문이 그대로 들어가면 DB 덤프 하나로 계정 권한이 샌다")
                 .doesNotContain("access-1");
-        assertThat(storedColumn(saved.id(), "refresh_token")).doesNotContain("refresh-1");
+        assertThat(storedColumn(saved.id(), "refresh_token_enc")).doesNotContain("refresh-1");
     }
 
     /**

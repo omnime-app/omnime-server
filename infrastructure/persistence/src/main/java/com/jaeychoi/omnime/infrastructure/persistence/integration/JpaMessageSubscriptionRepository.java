@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 
@@ -16,12 +15,11 @@ import lombok.RequiredArgsConstructor;
 final class JpaMessageSubscriptionRepository implements MessageSubscriptionRepository {
 
     private final MessageSubscriptionJpaRepository subscriptions;
-    private final SecretCipher cipher;
 
     @Override
     public List<MessageSubscription> findAllByConnectionId(UUID connectionId) {
         return subscriptions.findByConnectionIdOrderByExternalSubscriptionIdAsc(connectionId).stream()
-                .map(entity -> entity.toDomain(cipher))
+                .map(entity -> entity.toDomain())
                 .toList();
     }
 
@@ -29,17 +27,17 @@ final class JpaMessageSubscriptionRepository implements MessageSubscriptionRepos
     public Optional<MessageSubscription> findByExternalSubscriptionId(String externalSubscriptionId) {
         return subscriptions
                 .findByExternalSubscriptionId(externalSubscriptionId)
-                .map(entity -> entity.toDomain(cipher));
+                .map(entity -> entity.toDomain());
     }
 
     @Override
     public List<MessageSubscription> saveAll(List<MessageSubscription> toSave) {
         return subscriptions
                 .saveAll(toSave.stream()
-                        .map(subscription -> MessageSubscriptionEntity.from(subscription, cipher))
+                        .map(subscription -> MessageSubscriptionEntity.from(subscription))
                         .toList())
                 .stream()
-                .map(entity -> entity.toDomain(cipher))
+                .map(entity -> entity.toDomain())
                 .toList();
     }
 

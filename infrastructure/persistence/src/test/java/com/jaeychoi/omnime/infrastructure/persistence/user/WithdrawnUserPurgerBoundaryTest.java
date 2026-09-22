@@ -130,9 +130,9 @@ class WithdrawnUserPurgerBoundaryTest {
                 """
                 INSERT INTO integration_connections
                     (id, user_id, provider_key, external_account_id, email, status,
-                     access_token, access_token_iv, connected_at)
+                     access_token_enc, connected_at)
                 VALUES (?, ?, 'webex', 'webex-account-1', 'someone@example.com', 'CONNECTED',
-                        '\\x01'::bytea, '\\x01'::bytea, NOW())
+                        '\\x01'::bytea, NOW())
                 """,
                 connectionId,
                 userId);

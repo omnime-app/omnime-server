@@ -12,7 +12,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccount;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccountRepository;
-import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 
 import lombok.RequiredArgsConstructor;
 
@@ -24,18 +23,17 @@ import lombok.RequiredArgsConstructor;
 final class JpaCalendarAccountRepository implements CalendarAccountRepository {
 
     private final CalendarImportAccountJpaRepository accounts;
-    private final SecretCipher cipher;
     private final TransactionTemplate transactions;
 
     @Override
     public Optional<CalendarAccount> findByUserIdAndProviderKey(UUID userId, String providerKey) {
-        return accounts.findByUserIdAndProviderKey(userId, providerKey).map(entity -> entity.toDomain(cipher));
+        return accounts.findByUserIdAndProviderKey(userId, providerKey).map(entity -> entity.toDomain());
     }
 
     @Override
     public List<CalendarAccount> findDue(Instant syncedBefore, int limit) {
         return accounts.findDue(syncedBefore, Pageable.ofSize(limit)).stream()
-                .map(entity -> entity.toDomain(cipher))
+                .map(entity -> entity.toDomain())
                 .toList();
     }
 
@@ -52,8 +50,8 @@ final class JpaCalendarAccountRepository implements CalendarAccountRepository {
 
     @Override
     public CalendarAccount save(CalendarAccount account) {
-        return transactions.execute(status -> accounts.saveAndFlush(CalendarImportAccountEntity.from(account, cipher))
-                .toDomain(cipher));
+        return transactions.execute(status ->
+                accounts.saveAndFlush(CalendarImportAccountEntity.from(account)).toDomain());
     }
 
     @Override
@@ -81,14 +79,14 @@ final class JpaCalendarAccountRepository implements CalendarAccountRepository {
     public Optional<CalendarAccount> markSynced(UUID id, Instant syncedAt) {
         return transactions.execute(status -> accounts.markSynced(id, syncedAt) == 0
                 ? Optional.<CalendarAccount>empty()
-                : accounts.findById(id).map(entity -> entity.toDomain(cipher)));
+                : accounts.findById(id).map(entity -> entity.toDomain()));
     }
 
     @Override
     public Optional<CalendarAccount> markNeedsReconnect(UUID id) {
         return transactions.execute(status -> accounts.markNeedsReconnect(id) == 0
                 ? Optional.<CalendarAccount>empty()
-                : accounts.findById(id).map(entity -> entity.toDomain(cipher)));
+                : accounts.findById(id).map(entity -> entity.toDomain()));
     }
 
     @Override

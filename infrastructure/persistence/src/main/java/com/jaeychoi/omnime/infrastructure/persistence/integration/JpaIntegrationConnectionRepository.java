@@ -11,7 +11,6 @@ import org.springframework.data.domain.Limit;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
-import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -21,23 +20,22 @@ import lombok.RequiredArgsConstructor;
 final class JpaIntegrationConnectionRepository implements IntegrationConnectionRepository {
 
     private final IntegrationConnectionJpaRepository connections;
-    private final SecretCipher cipher;
 
     @Override
     public List<IntegrationConnection> findAllByUserId(UUID userId) {
         return connections.findByUserIdOrderByConnectedAtAsc(userId).stream()
-                .map(entity -> entity.toDomain(cipher))
+                .map(entity -> entity.toDomain())
                 .toList();
     }
 
     @Override
     public Optional<IntegrationConnection> findByIdAndUserId(UUID id, UUID userId) {
-        return connections.findByIdAndUserId(id, userId).map(entity -> entity.toDomain(cipher));
+        return connections.findByIdAndUserId(id, userId).map(entity -> entity.toDomain());
     }
 
     @Override
     public Optional<IntegrationConnection> findById(UUID id) {
-        return connections.findById(id).map(entity -> entity.toDomain(cipher));
+        return connections.findById(id).map(entity -> entity.toDomain());
     }
 
     @Override
@@ -45,7 +43,7 @@ final class JpaIntegrationConnectionRepository implements IntegrationConnectionR
             UUID userId, String providerKey, String externalAccountId) {
         return connections
                 .findByUserIdAndProviderKeyAndExternalAccountId(userId, providerKey, externalAccountId)
-                .map(entity -> entity.toDomain(cipher));
+                .map(entity -> entity.toDomain());
     }
 
     @Override
@@ -54,7 +52,7 @@ final class JpaIntegrationConnectionRepository implements IntegrationConnectionR
         return connections
                 .findByProviderKeyAndExternalAccountIdOrderByConnectedAtAsc(providerKey, externalAccountId)
                 .stream()
-                .map(entity -> entity.toDomain(cipher))
+                .map(entity -> entity.toDomain())
                 .toList();
     }
 
@@ -68,15 +66,15 @@ final class JpaIntegrationConnectionRepository implements IntegrationConnectionR
                 .findByStatusAndAccessTokenExpiresAtLessThanEqualOrderByAccessTokenExpiresAtAsc(
                         IntegrationConnectionStatus.CONNECTED, threshold.atOffset(ZoneOffset.UTC), Limit.of(limit))
                 .stream()
-                .map(entity -> entity.toDomain(cipher))
+                .map(entity -> entity.toDomain())
                 .toList();
     }
 
     @Override
     public IntegrationConnection save(IntegrationConnection connection) {
         return connections
-                .saveAndFlush(IntegrationConnectionEntity.from(connection, cipher))
-                .toDomain(cipher);
+                .saveAndFlush(IntegrationConnectionEntity.from(connection))
+                .toDomain();
     }
 
     @Override

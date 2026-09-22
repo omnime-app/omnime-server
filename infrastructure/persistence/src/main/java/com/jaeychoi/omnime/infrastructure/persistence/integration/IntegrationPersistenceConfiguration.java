@@ -8,7 +8,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentityRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
-import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
@@ -23,11 +22,13 @@ class IntegrationPersistenceConfiguration {
         return new JpaIntegrationProviderRepository(providers);
     }
 
-    /** {@link SecretCipher} 구현은 {@code infrastructure:security}가 준다. 여기서는 포트 타입만 안다. */
+    /**
+     * 토큰을 잠그는 일은 엔티티의 {@code @Convert}가 한다 — 예전에는 어댑터가 cipher를 받아 들고
+     * 다녔고, 그러면 <b>빠뜨려도 컴파일이 된다.</b> 지금은 타입이 안 맞아 컴파일이 안 된다.
+     */
     @Bean
-    IntegrationConnectionRepository integrationConnectionRepository(
-            IntegrationConnectionJpaRepository connections, SecretCipher cipher) {
-        return new JpaIntegrationConnectionRepository(connections, cipher);
+    IntegrationConnectionRepository integrationConnectionRepository(IntegrationConnectionJpaRepository connections) {
+        return new JpaIntegrationConnectionRepository(connections);
     }
 
     /** 저장이 유니크 키로 충돌을 판정하는 네이티브 upsert라 트랜잭션을 명시해야 한다. */
@@ -52,9 +53,8 @@ class IntegrationPersistenceConfiguration {
 
     /** 구독 비밀값도 연동 토큰과 같은 자산이다. 암호화는 저장소 경계에서만 일어난다. */
     @Bean
-    MessageSubscriptionRepository messageSubscriptionRepository(
-            MessageSubscriptionJpaRepository subscriptions, SecretCipher cipher) {
-        return new JpaMessageSubscriptionRepository(subscriptions, cipher);
+    MessageSubscriptionRepository messageSubscriptionRepository(MessageSubscriptionJpaRepository subscriptions) {
+        return new JpaMessageSubscriptionRepository(subscriptions);
     }
 
     @Bean

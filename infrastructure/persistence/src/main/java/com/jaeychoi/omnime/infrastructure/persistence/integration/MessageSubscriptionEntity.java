@@ -3,21 +3,22 @@ package com.jaeychoi.omnime.infrastructure.persistence.integration;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.jaeychoi.omnime.domain.integration.connection.EncryptedSecret;
-import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionStatus;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
 /**
  * 제공자에게 걸어 둔 구독. 연동 하나에 행 하나다.
  *
- * <p>비밀값은 암호문과 IV로만 이 테이블에 들어가고 평문은 도메인 record 안에서만 존재한다 — {@link
+ * <p>비밀값은 잠긴 채로만 이 테이블에 들어가고 평문은 도메인 record 안에서만 존재한다 — {@link
  * IntegrationConnectionEntity}의 토큰과 같은 취급이다.
  */
 @Entity
@@ -33,11 +34,10 @@ class MessageSubscriptionEntity {
     @Column(name = "external_subscription_id", nullable = false)
     private String externalSubscriptionId;
 
-    @Column(nullable = false)
-    private byte[] secret;
-
-    @Column(name = "secret_iv", nullable = false)
-    private byte[] secretIv;
+    /** 잠근 비밀. 열쇠 번호가 값 안에 있다 — 칸 둘이던 옛 모양에는 그것이 없었다. */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "secret_enc")
+    private SealedText secret;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -45,26 +45,19 @@ class MessageSubscriptionEntity {
 
     protected MessageSubscriptionEntity() {}
 
-    private MessageSubscriptionEntity(MessageSubscription subscription, SecretCipher cipher) {
+    private MessageSubscriptionEntity(MessageSubscription subscription) {
         this.id = subscription.id();
         this.connectionId = subscription.connectionId();
         this.externalSubscriptionId = subscription.externalSubscriptionId();
-        EncryptedSecret encrypted = cipher.encrypt(subscription.secret());
-        this.secret = encrypted.ciphertext();
-        this.secretIv = encrypted.iv();
+        this.secret = SealedText.of(subscription.secret());
         this.status = subscription.status();
     }
 
-    static MessageSubscriptionEntity from(MessageSubscription subscription, SecretCipher cipher) {
-        return new MessageSubscriptionEntity(subscription, cipher);
+    static MessageSubscriptionEntity from(MessageSubscription subscription) {
+        return new MessageSubscriptionEntity(subscription);
     }
 
-    MessageSubscription toDomain(SecretCipher cipher) {
-        return new MessageSubscription(
-                id,
-                connectionId,
-                externalSubscriptionId,
-                cipher.decrypt(new EncryptedSecret(secretIv, secret)),
-                status);
+    MessageSubscription toDomain() {
+        return new MessageSubscription(id, connectionId, externalSubscriptionId, SealedText.textOf(secret), status);
     }
 }

@@ -84,8 +84,8 @@ class MessageSubscriptionBoundaryTest {
     @BeforeEach
     void setUp() {
         transactions = new TransactionTemplate(transactionManager);
-        connections = new JpaIntegrationConnectionRepository(connectionJpaRepository, new ReversingCipher());
-        subscriptions = new JpaMessageSubscriptionRepository(subscriptionJpaRepository, new ReversingCipher());
+        connections = new JpaIntegrationConnectionRepository(connectionJpaRepository);
+        subscriptions = new JpaMessageSubscriptionRepository(subscriptionJpaRepository);
         connectionId = newConnection();
         hook = "hook-" + UUID.randomUUID();
     }
