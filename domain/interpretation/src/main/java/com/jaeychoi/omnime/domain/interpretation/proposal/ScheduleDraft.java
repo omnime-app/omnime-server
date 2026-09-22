@@ -4,13 +4,15 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 /**
  * AI가 해석한 일정 초안. 확정 일정({@code Schedule})과는 별도 타입이다.
  *
  * <p>모르는 값은 지어내지 않고 {@code null}로 둔다. {@code categoryId}는 AI가 사용자의 카테고리 목록을
- * 모르므로 항상 비어 있고, 사용자가 수락하면서 고른다.
+ * 모르므로 항상 비어 있고, 사용자가 수락하면서 고른다. AI가 말하는 것은 {@code kind} —
+ * <b>카테고리가 아니라 성격</b>이고, 그 성격을 사용자의 카테고리로 옮기는 일은 목록을 들고 있는 쪽이 한다.
  *
  * <p><b>이 타입은 조치마다 다른 것을 담는다.</b> 생성이면 만들 일정 자체이고, 변경이면 <b>바꿀 값만</b>
  * 담는다 — 그때 비어 있는 칸은 "모른다"가 아니라 "안 바뀐다"는 뜻이다. 모델은 사용자의 달력을 보지
@@ -36,11 +38,20 @@ public record ScheduleDraft(
         String location,
         String description,
         UUID categoryId,
+        DraftCategoryKind kind,
         DraftRecurrence recurrence,
-        OffsetDateTime recurrenceEndAt) {
+        List<Integer> recurrenceWeekdays,
+        OffsetDateTime recurrenceEndAt,
+        Integer anniversarySinceYear) {
 
     public ScheduleDraft {
+        kind = kind == null ? DraftCategoryKind.PLAIN : kind;
         recurrence = recurrence == null ? DraftRecurrence.NONE : recurrence;
+        // 기념일은 해마다 오는 것이라 주기가 곧 성격이다. 모델이 성격만 맞히고 주기를 빠뜨리는 일이
+        // 잦아, 말이 갈릴 때는 **성격을 믿는다** — 낱말("생일")에서 읽은 것이 주기 값보다 굳다.
+        if (kind == DraftCategoryKind.ANNIVERSARY) {
+            recurrence = DraftRecurrence.YEARLY;
+        }
         // 반복하면서 하루를 넘겨 이어지는 일정은 둘 중 하나를 잘못 읽은 것이다. 지시문이 가르는 두
         // 모양 — 반복("매주 화요일")과 기간("9/5~9/6 워크샵") — 을 한 건이 동시에 가질 수 없다.
         // WEEKLY인데 종료가 사흘 뒤면 회차가 서로 겹쳐 달력에 계속 켜져 있는 막대로 그려진다.
@@ -60,6 +71,33 @@ public record ScheduleDraft(
                 || (recurrenceEndAt != null && startAt != null && recurrenceEndAt.isBefore(startAt))) {
             recurrenceEndAt = null;
         }
+        // 주기가 요일 목록을 받는 것은 WEEKLY뿐이다. 다른 주기에 붙은 목록은 확정 일정이 어차피
+        // 버리므로(Schedule이 같은 규칙을 둔다) 초안에서도 남기지 않는다 — 두 곳이 다르게 보관하면
+        // 수락 전후로 화면이 달라진다.
+        recurrenceWeekdays = recurrence == DraftRecurrence.WEEKLY ? normalizeWeekdays(recurrenceWeekdays) : List.of();
+        // 처음 해는 해마다 오는 것에만 있다. 그리고 앞으로 올 수는 없다 — "2030년부터"는 모델이
+        // 지어낸 값이거나 사용자가 잘못 적은 것이고, 어느 쪽이든 남은 햇수를 음수로 세게 만든다.
+        anniversarySinceYear =
+                recurrence == DraftRecurrence.YEARLY ? sinceYearOrNull(anniversarySinceYear, startAt) : null;
+    }
+
+    /** 1=월..7=일. 범위를 벗어난 수는 버리고, 겹친 것은 하나로 하고, 차례를 맞춘다. */
+    private static List<Integer> normalizeWeekdays(List<Integer> weekdays) {
+        if (weekdays == null) {
+            return List.of();
+        }
+        return weekdays.stream()
+                .filter(day -> day != null && day >= 1 && day <= 7)
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
+    private static Integer sinceYearOrNull(Integer sinceYear, OffsetDateTime startAt) {
+        if (sinceYear == null || startAt == null) {
+            return null;
+        }
+        return sinceYear <= startAt.getYear() ? sinceYear : null;
     }
 
     /** 생성 경로에서만 쓴다. 확정 일정의 {@code allDay}는 값이 반드시 있어야 하기 때문이다. */

@@ -90,7 +90,10 @@ class ListRequestProposalsTest {
                 null,
                 null,
                 null,
+                null,
                 DraftRecurrence.NONE,
+                null,
+                null,
                 null);
         return ScheduleProposal.pending(
                 USER_ID,

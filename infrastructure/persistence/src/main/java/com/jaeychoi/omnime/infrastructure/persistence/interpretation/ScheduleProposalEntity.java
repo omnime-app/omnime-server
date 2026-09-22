@@ -3,14 +3,17 @@ package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
@@ -135,8 +138,25 @@ class ScheduleProposalEntity {
     @Column(name = "proposed_category_id")
     private UUID proposedCategoryId;
 
+    /**
+     * AI가 읽어낸 <b>성격</b>. 카테고리가 아니다 — 모델은 사용자의 카테고리 목록을 보지 못한다.
+     * 이 다섯 낱말 중 하나를 사용자의 카테고리로 옮기는 일은 목록을 들고 있는 쪽이 한다.
+     */
+    @Column(name = "proposed_kind")
+    private String proposedKind;
+
     @Column(name = "proposed_recurrence", nullable = false)
     private String proposedRecurrence;
+
+    /**
+     * 매주 반복이 도는 요일, 1=월..7=일. {@code schedules.recurrence_weekdays}와 같은 모양이라
+     * 수락할 때 번역 없이 옮겨 실린다.
+     */
+    @Column(name = "proposed_recurrence_weekdays")
+    private String proposedRecurrenceWeekdays;
+
+    @Column(name = "proposed_anniversary_since_year")
+    private Integer proposedAnniversarySinceYear;
 
     @Column(name = "proposed_recurrence_end_at")
     private OffsetDateTime proposedRecurrenceEndAt;
@@ -171,8 +191,11 @@ class ScheduleProposalEntity {
         this.proposedAllDay = draft.allDay();
         this.proposedLocation = draft.location();
         this.proposedCategoryId = draft.categoryId();
+        this.proposedKind = draft.kind().name();
         this.proposedRecurrence = draft.recurrence().name();
+        this.proposedRecurrenceWeekdays = joinWeekdays(draft.recurrenceWeekdays());
         this.proposedRecurrenceEndAt = draft.recurrenceEndAt();
+        this.proposedAnniversarySinceYear = draft.anniversarySinceYear();
     }
 
     static ScheduleProposalEntity from(ScheduleProposal proposal) {
@@ -186,6 +209,19 @@ class ScheduleProposalEntity {
 
     UUID id() {
         return id;
+    }
+
+    /** {@code schedules}와 같은 모양으로 보관한다 — "1,3". 빈 목록은 컬럼을 비운다. */
+    private static String joinWeekdays(List<Integer> weekdays) {
+        return weekdays == null || weekdays.isEmpty()
+                ? null
+                : weekdays.stream().map(String::valueOf).collect(Collectors.joining(","));
+    }
+
+    private static List<Integer> splitWeekdays(String stored) {
+        return stored == null || stored.isBlank()
+                ? List.of()
+                : Arrays.stream(stored.split(",")).map(Integer::valueOf).toList();
     }
 
     /**
@@ -220,9 +256,13 @@ class ScheduleProposalEntity {
                         proposedLocation,
                         proposedDescription,
                         proposedCategoryId,
-                        // 열거형 밖의 값이 저장돼 있어도 조회가 죽지 않게 여기서도 NONE으로 떨어뜨린다.
+                        // 열거형 밖의 값이 저장돼 있어도 조회가 죽지 않게 관대하게 읽는다. 컬럼에
+                        // CHECK을 걸지 않은 것과 짝이다 — 낱말 하나로 목록 조회를 500으로 만들지 않는다.
+                        DraftCategoryKind.of(proposedKind),
                         DraftRecurrence.of(proposedRecurrence),
-                        proposedRecurrenceEndAt),
+                        splitWeekdays(proposedRecurrenceWeekdays),
+                        proposedRecurrenceEndAt,
+                        proposedAnniversarySinceYear),
                 new InterpretationTrace(promptVersion, model, result));
     }
 }

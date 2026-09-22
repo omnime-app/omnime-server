@@ -12,6 +12,7 @@ import jakarta.validation.constraints.NotNull;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -83,6 +84,18 @@ public record ScheduleProposalResponse(
         String hint,
         List<SourceAssetResponse> sourceAssets,
         UUID scheduleId,
+        /**
+         * 이 제안에 <b>추천하는 종류</b>. AI가 읽어낸 성격에 맞는 사용자 종류를 서버가 고른 것이고,
+         * 고를 근거가 모자라면 비어 있다 — 빗나간 추천은 없는 추천보다 나쁘다.
+         *
+         * <p>{@code proposedSchedule.categoryId}와 다른 칸인 이유는 뜻이 다르기 때문이다. 저쪽은
+         * <b>AI가 말한 것</b>이라 언제나 비어 있고(모델은 사용자 종류를 보지 못한다), 이쪽은
+         * <b>서버가 권하는 것</b>이다. 수락할 때 실제로 쓰이는 값은 사용자가 고른 것이다.
+         *
+         * <p><b>저장된 값이 아니라 지금 계산한 값이다.</b> 해석한 뒤에 종류를 지우거나 이름을 바꿀 수
+         * 있어서, 박아 두면 없는 종류를 가리키는 추천이 인박스에 남는다.
+         */
+        UUID recommendedCategoryId,
         ProposedScheduleResponse proposedSchedule) {
 
     static ScheduleProposalResponse from(
@@ -90,7 +103,7 @@ public record ScheduleProposalResponse(
             List<Asset> sourceAssets,
             List<Schedule> targetCandidates,
             ProposalRequestState request) {
-        return from(proposal, sourceAssets, targetCandidates, request, null);
+        return from(proposal, sourceAssets, targetCandidates, request, null, null);
     }
 
     /**
@@ -103,7 +116,8 @@ public record ScheduleProposalResponse(
             List<Asset> sourceAssets,
             List<Schedule> targetCandidates,
             ProposalRequestState request,
-            UUID scheduleId) {
+            UUID scheduleId,
+            UUID recommendedCategoryId) {
         return new ScheduleProposalResponse(
                 proposal.id(),
                 request == null ? null : request.requestId(),
@@ -121,6 +135,7 @@ public record ScheduleProposalResponse(
                 UserCorrection.split(proposal.originalMessage()).hint(),
                 SourceAssetResponse.from(sourceAssets),
                 scheduleId,
+                recommendedCategoryId,
                 ProposedScheduleResponse.from(proposal.proposedSchedule()));
     }
 
@@ -146,6 +161,10 @@ public record ScheduleProposalResponse(
      *
      * <p>{@code recurrence}는 사용자가 수락을 판단하는 근거라 응답에 싣는다. {@code startAt}은 반복
      * 일정에서 첫 회차를 가리킨다.
+     *
+     * <p><b>{@code kind}는 카테고리가 아니라 성격이다.</b> 모델은 사용자의 카테고리 목록을 보지 못하므로
+     * {@code categoryId}는 여기서 언제나 비어 있고, 이 성격에 맞는 카테고리를 고르는 일은 목록을 들고
+     * 있는 쪽이 한다. {@code PLAIN}은 "특별할 것 없음"이자 "추천하지 않음"이다.
      */
     public record ProposedScheduleResponse(
             String title,
@@ -161,8 +180,13 @@ public record ScheduleProposalResponse(
             String location,
             String description,
             UUID categoryId,
+            @NotNull DraftCategoryKind kind,
             @NotNull DraftRecurrence recurrence,
-            OffsetDateTime recurrenceEndAt) {
+            /** 매주 반복이 도는 요일, 1=월..7=일. 매주가 아니면 빈 배열이다. */
+            @NotNull List<Integer> recurrenceWeekdays,
+            OffsetDateTime recurrenceEndAt,
+            /** 기념일이 처음 있었던 해. 입력이 말하지 않았으면 비어 있고, 그때는 D-수만 보인다. */
+            Integer anniversarySinceYear) {
 
         static ProposedScheduleResponse from(ScheduleDraft draft) {
             return new ProposedScheduleResponse(
@@ -176,8 +200,11 @@ public record ScheduleProposalResponse(
                     draft.location(),
                     draft.description(),
                     draft.categoryId(),
+                    draft.kind(),
                     draft.recurrence(),
-                    draft.recurrenceEndAt());
+                    draft.recurrenceWeekdays(),
+                    draft.recurrenceEndAt(),
+                    draft.anniversarySinceYear());
         }
     }
 

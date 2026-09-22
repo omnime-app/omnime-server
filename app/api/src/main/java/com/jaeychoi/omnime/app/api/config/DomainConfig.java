@@ -89,6 +89,7 @@ import com.jaeychoi.omnime.domain.category.CreateCategory;
 import com.jaeychoi.omnime.domain.category.DeleteCategory;
 import com.jaeychoi.omnime.domain.category.ListCategories;
 import com.jaeychoi.omnime.domain.category.PreviewCategoryTypeChange;
+import com.jaeychoi.omnime.domain.category.RecommendCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.SeedDefaultCategories;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
@@ -1026,6 +1027,11 @@ public class DomainConfig {
     @Bean
     ListCategories listCategories(ScheduleCategoryRepository categories, CategoryUsage categoryUsage) {
         return new ListCategories(categories, categoryUsage);
+    }
+
+    @Bean
+    RecommendCategory recommendCategory(ScheduleCategoryRepository categories, CategoryUsage categoryUsage) {
+        return new RecommendCategory(categories, categoryUsage);
     }
 
     @Bean

@@ -123,8 +123,8 @@ class ScheduleProposalPersistenceTest {
     @Test
     void roundTripsTheGroupAndTheTruncationFlag() {
         UUID groupId = UUID.randomUUID();
-        ScheduleDraft draft =
-                new ScheduleDraft("국어", START_AT, null, null, null, null, null, null, null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft(
+                "국어", START_AT, null, null, null, null, null, null, null, null, null, null, null, null, null);
         ScheduleProposal grouped = proposals.save(ScheduleProposal.pending(
                 userId,
                 groupId,
@@ -159,7 +159,21 @@ class ScheduleProposalPersistenceTest {
     @Test
     void roundTripsAnUpdateThatOnlyNamesADate() {
         ScheduleDraft draft = new ScheduleDraft(
-                "회의", null, LocalDate.of(2026, 9, 13), null, null, null, null, null, null, null, null, null);
+                "회의",
+                null,
+                LocalDate.of(2026, 9, 13),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
         ScheduleProposal saved = proposals.save(ScheduleProposal.pending(
                 userId,
                 null,
@@ -182,8 +196,8 @@ class ScheduleProposalPersistenceTest {
     }
 
     private ScheduleProposal pending(InterpretationTrace trace) {
-        ScheduleDraft draft =
-                new ScheduleDraft("스터디", START_AT, null, null, null, null, null, null, null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft(
+                "스터디", START_AT, null, null, null, null, null, null, null, null, null, null, null, null, null);
         return ScheduleProposal.pending(
                 userId,
                 null,
@@ -393,8 +407,8 @@ class ScheduleProposalPersistenceTest {
     }
 
     private ScheduleProposal mutation(ProposalType type, List<UUID> targetScheduleIds, List<UUID> candidateIds) {
-        ScheduleDraft draft =
-                new ScheduleDraft("회의", START_AT, null, null, null, null, null, null, null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft(
+                "회의", START_AT, null, null, null, null, null, null, null, null, null, null, null, null, null);
         return ScheduleProposal.pending(
                 userId,
                 null,
@@ -435,8 +449,8 @@ class ScheduleProposalPersistenceTest {
     }
 
     private ScheduleProposal fromImages(List<UUID> assetIds) {
-        ScheduleDraft draft =
-                new ScheduleDraft("국어", START_AT, null, null, null, null, null, null, null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft(
+                "국어", START_AT, null, null, null, null, null, null, null, null, null, null, null, null, null);
         return ScheduleProposal.pending(
                 userId,
                 null,
