@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -12,6 +13,14 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEntity, UUID> {
+
+    /**
+     * 아직 잠기지 않은 제안. 백필이 이것으로 훑는다. <b>제목이 있는 행만</b> 본다 — 변경·취소 제안은
+     * 제목이 비어 있을 수 있고, 그런 행까지 세면 "0건"에 영영 닿지 못한다.
+     */
+    List<ScheduleProposalEntity> findByProposedTitleEncIsNullAndProposedTitleIsNotNull(Limit limit);
+
+    long countByProposedTitleEncIsNullAndProposedTitleIsNotNull();
 
     Optional<ScheduleProposalEntity> findByIdAndUserId(UUID id, UUID userId);
 

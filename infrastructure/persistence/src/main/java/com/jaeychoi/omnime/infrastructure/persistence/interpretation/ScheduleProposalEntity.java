@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -21,6 +22,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
 /**
  * AI 제안은 V1의 {@code interpretations} 테이블에 산다. {@code schedules.interpretation_id}가 이
@@ -84,14 +87,30 @@ class ScheduleProposalEntity {
     @Column(name = "result")
     private String result;
 
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "result_enc")
+    private SealedText resultEnc;
+
     @Column(name = "original_message")
     private String originalMessage;
+
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "original_message_enc")
+    private SealedText originalMessageEnc;
 
     @Column(name = "proposed_title")
     private String proposedTitle;
 
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "proposed_title_enc")
+    private SealedText proposedTitleEnc;
+
     @Column(name = "proposed_description")
     private String proposedDescription;
+
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "proposed_description_enc")
+    private SealedText proposedDescriptionEnc;
 
     @Column(name = "proposed_start_at")
     private OffsetDateTime proposedStartAt;
@@ -134,6 +153,10 @@ class ScheduleProposalEntity {
 
     @Column(name = "proposed_location")
     private String proposedLocation;
+
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "proposed_location_enc")
+    private SealedText proposedLocationEnc;
 
     @Column(name = "proposed_category_id")
     private UUID proposedCategoryId;
@@ -180,9 +203,13 @@ class ScheduleProposalEntity {
         this.promptVersion = proposal.trace().promptVersion();
         this.model = proposal.trace().model();
         this.result = proposal.trace().rawResponse();
+        this.resultEnc = SealedText.of(proposal.trace().rawResponse());
         this.originalMessage = proposal.originalMessage();
+        this.originalMessageEnc = SealedText.of(proposal.originalMessage());
         this.proposedTitle = draft.title();
+        this.proposedTitleEnc = SealedText.of(draft.title());
         this.proposedDescription = draft.description();
+        this.proposedDescriptionEnc = SealedText.of(draft.description());
         this.proposedStartAt = draft.startAt();
         this.proposedDate = draft.date();
         this.proposedDateShiftDays = draft.dateShiftDays();
@@ -190,6 +217,7 @@ class ScheduleProposalEntity {
         this.proposedEndAt = draft.endAt();
         this.proposedAllDay = draft.allDay();
         this.proposedLocation = draft.location();
+        this.proposedLocationEnc = SealedText.of(draft.location());
         this.proposedCategoryId = draft.categoryId();
         this.proposedKind = draft.kind().name();
         this.proposedRecurrence = draft.recurrence().name();
@@ -209,6 +237,20 @@ class ScheduleProposalEntity {
 
     UUID id() {
         return id;
+    }
+
+    /** 잠근 것이 있으면 그것을, 없으면 평문을. 백필이 닿지 않은 옛 행만 뒤로 떨어진다. */
+    private static String read(SealedText sealed, String plain) {
+        return sealed != null ? sealed.text() : plain;
+    }
+
+    /** 백필이 쓴다. 평문을 읽어 잠근 칸만 채운다 — 평문은 건드리지 않는다. */
+    void sealText() {
+        this.originalMessageEnc = SealedText.of(originalMessage);
+        this.proposedTitleEnc = SealedText.of(proposedTitle);
+        this.proposedDescriptionEnc = SealedText.of(proposedDescription);
+        this.proposedLocationEnc = SealedText.of(proposedLocation);
+        this.resultEnc = SealedText.of(result);
     }
 
     /** {@code schedules}와 같은 모양으로 보관한다 — "1,3". 빈 목록은 컬럼을 비운다. */
@@ -243,18 +285,18 @@ class ScheduleProposalEntity {
                 reviewReason == null ? null : ProposalReviewReason.valueOf(reviewReason),
                 confidence,
                 truncated,
-                originalMessage,
+                read(originalMessageEnc, originalMessage),
                 sourceAssetIds,
                 new ScheduleDraft(
-                        proposedTitle,
+                        read(proposedTitleEnc, proposedTitle),
                         proposedStartAt,
                         proposedDate,
                         proposedDateShiftDays,
                         proposedTimeOfDay,
                         proposedEndAt,
                         proposedAllDay,
-                        proposedLocation,
-                        proposedDescription,
+                        read(proposedLocationEnc, proposedLocation),
+                        read(proposedDescriptionEnc, proposedDescription),
                         proposedCategoryId,
                         // 열거형 밖의 값이 저장돼 있어도 조회가 죽지 않게 관대하게 읽는다. 컬럼에
                         // CHECK을 걸지 않은 것과 짝이다 — 낱말 하나로 목록 조회를 500으로 만들지 않는다.
@@ -263,6 +305,6 @@ class ScheduleProposalEntity {
                         splitWeekdays(proposedRecurrenceWeekdays),
                         proposedRecurrenceEndAt,
                         proposedAnniversarySinceYear),
-                new InterpretationTrace(promptVersion, model, result));
+                new InterpretationTrace(promptVersion, model, read(resultEnc, result)));
     }
 }

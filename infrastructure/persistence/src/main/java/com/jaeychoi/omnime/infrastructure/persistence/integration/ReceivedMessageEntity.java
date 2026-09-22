@@ -5,11 +5,14 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
 @Entity
 @Table(name = "integration_received_messages")
@@ -37,6 +40,10 @@ class ReceivedMessageEntity {
     @Column
     private String body;
 
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "body_enc")
+    private SealedText bodyEnc;
+
     @Column(name = "screening_status", nullable = false)
     private String screeningStatus = ACCEPTED;
 
@@ -59,6 +66,7 @@ class ReceivedMessageEntity {
         this.externalRoomId = message.externalRoomId();
         this.externalMessageId = message.externalMessageId();
         this.body = message.body();
+        this.bodyEnc = SealedText.of(message.body());
         this.screeningStatus = ACCEPTED;
         this.relevanceScore = message.relevanceScore();
         this.occurredAt = message.occurredAt().atOffset(ZoneOffset.UTC);
@@ -75,9 +83,14 @@ class ReceivedMessageEntity {
                 connectionId,
                 externalRoomId,
                 externalMessageId,
-                body,
+                bodyEnc != null ? bodyEnc.text() : body,
                 relevanceScore,
                 occurredAt.toInstant(),
                 receivedAt.toInstant());
+    }
+
+    /** 백필이 쓴다. 평문을 읽어 잠근 칸만 채운다 — 평문은 건드리지 않는다. */
+    void sealText() {
+        this.bodyEnc = SealedText.of(body);
     }
 }
