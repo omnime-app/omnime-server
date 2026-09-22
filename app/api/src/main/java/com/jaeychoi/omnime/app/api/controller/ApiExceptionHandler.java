@@ -434,10 +434,15 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
+    /**
+     * 다른 기기(또는 같은 기기의 두 번째 요청)가 먼저 결정했다. <b>코드를 싣는 것은 같은 409가 여럿이라서다</b>
+     * — 대상을 아직 정하지 못한 제안도 409인데, 그쪽은 사용자가 대상을 고르면 다시 수락할 수 있고 이쪽은
+     * 다시 할 일이 없다. 앱은 이 코드를 보고 오류 대신 카드를 목록에서 뺀다.
+     */
     @ExceptionHandler(ScheduleProposalAlreadyResolvedException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalAlreadyResolved(
             ScheduleProposalAlreadyResolvedException e, HttpServletRequest request) {
-        return respond(HttpStatus.CONFLICT, e, request);
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "PROPOSAL_ALREADY_RESOLVED");
     }
 
     /** 제안은 멀쩡한데 그것이 가리키는 일정을 아직 정하지 못했다. 이미 처리된 제안과 같은 상태 충돌이다. */

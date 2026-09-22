@@ -4302,7 +4302,7 @@
                 }
               }
             },
-            "description" : "이미 수락하거나 거절한 제안이거나, 내놓지 않은 대상을 골랐거나, 대상을 정하지 못한 변경·취소"
+            "description" : "이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED — 다시 할 일이 없다)이거나, 내놓지 않은 대상을 골랐거나, 대상을 정하지 못한 변경·취소"
           }
         },
         "summary" : "제안 수락",
@@ -4330,7 +4330,7 @@
             "description" : "다른 사용자의 제안이거나 존재하지 않음"
           },
           "409" : {
-            "description" : "이미 수락하거나 거절한 제안"
+            "description" : "이미 수락하거나 거절한 제안 (code PROPOSAL_ALREADY_RESOLVED)"
           }
         },
         "summary" : "제안 거절",
