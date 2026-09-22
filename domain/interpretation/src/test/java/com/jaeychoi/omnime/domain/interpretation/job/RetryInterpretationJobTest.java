@@ -231,6 +231,9 @@ class RetryInterpretationJobTest {
                         null,
                         null,
                         null,
+                        null,
+                        null,
+                        null,
                         null),
                 InterpretationTrace.unknown());
     }

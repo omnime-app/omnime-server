@@ -62,7 +62,7 @@ class IntegrationConnectionBoundaryTest {
 
     @BeforeEach
     void setUp() {
-        connections = new JpaIntegrationConnectionRepository(connectionJpaRepository, new ReversingCipher());
+        connections = new JpaIntegrationConnectionRepository(connectionJpaRepository);
         userId = insertUser();
     }
 

@@ -224,10 +224,27 @@ class ScheduleSearchQueryTest {
         }
         save(schedule("걸리지 않는 일정", null, null, FUTURE));
 
-        assertThat(search("검색 대상", null, SchedulePeriod.UPCOMING, 2).totalElements())
-                .contains(7L);
-        assertThat(search("검색 대상", null, SchedulePeriod.UPCOMING, 100).totalElements())
-                .contains(7L);
+        assertThat(search(null, null, SchedulePeriod.UPCOMING, 2).totalElements())
+                .contains(8L);
+        assertThat(search(null, null, SchedulePeriod.UPCOMING, 100).totalElements())
+                .contains(8L);
+    }
+
+    /**
+     * <b>글자로 찾을 때는 전체 개수를 주지 않는다.</b> 제목·장소·설명이 잠긴 칸으로 옮겨 가면서
+     * 글자 조건이 SQL에서 빠졌고, DB가 셀 수 있는 것은 "종류·기간에 맞는 수"뿐이다. 그것을
+     * "찾은 수"라고 말하면 틀린 말이 된다 — <b>없는 숫자를 지어내느니 안 보이는 편이 낫다.</b>
+     */
+    @Test
+    void aTextSearchCarriesNoTotal() {
+        for (int day = 1; day <= 3; day++) {
+            save(schedule("검색 대상", null, null, FUTURE.plusDays(day)));
+        }
+
+        CursorPage<Schedule> found = search("검색 대상", null, SchedulePeriod.UPCOMING, 100);
+
+        assertThat(found.content()).hasSize(3);
+        assertThat(found.totalElements()).isEmpty();
     }
 
     /** 개수와 목록이 어긋나면 헤더가 거짓말을 한다. 조건절을 한 곳에서 공유하는 이유다. */
@@ -241,10 +258,13 @@ class ScheduleSearchQueryTest {
 
         List<UUID> walked = collectAllPages("회의", SchedulePeriod.ALL, 3);
 
-        assertThat(search("회의", null, SchedulePeriod.ALL, 3).totalElements()).contains((long) walked.size());
-        assertThat(walked).hasSize(10);
+        // 글자 검색에는 셀 값이 없으므로(aTextSearchCarriesNoTotal) 여기서 보는 것은 **페이지를
+        // 끝까지 걸었을 때 빠지거나 겹치는 것이 없는지**다. 거르는 일이 SQL에서 앱으로 내려온 뒤로
+        // 이것이 커서의 유일한 보증이다.
+        assertThat(walked).hasSize(10).doesNotHaveDuplicates();
     }
 
+    /** 이어지는 페이지는 세지 않는다. 헤더에 쓰는 값이라 첫 페이지에 한 번이면 된다. */
     @Test
     void countsOnlyOnTheFirstPage() {
         for (int day = 1; day <= 4; day++) {
@@ -258,9 +278,8 @@ class ScheduleSearchQueryTest {
                 ScheduleCursor.decode(firstPage.nextCursor()),
                 2);
 
-        assertThat(firstPage.totalElements()).contains(4L);
         assertThat(secondPage.content()).isNotEmpty();
-        assertThat(secondPage.totalElements()).isEmpty();
+        assertThat(secondPage.totalElements()).as("이어지는 페이지는 언제나 세지 않는다").isEmpty();
     }
 
     @Test
@@ -273,21 +292,27 @@ class ScheduleSearchQueryTest {
         save(schedule("팀 회의", null, null, FUTURE, healthId, ScheduleRecurrence.NONE, null));
 
         assertThat(search(null, null, SchedulePeriod.ALL).totalElements()).contains(5L);
-        assertThat(search("치과", null, SchedulePeriod.ALL).totalElements()).contains(4L);
         assertThat(search(null, healthId, SchedulePeriod.ALL).totalElements()).contains(4L);
         assertThat(search(null, null, SchedulePeriod.UPCOMING).totalElements()).contains(4L);
-        assertThat(search("치과", healthId, SchedulePeriod.UPCOMING).totalElements())
-                .contains(2L);
+        assertThat(search(null, healthId, SchedulePeriod.UPCOMING).totalElements())
+                .contains(3L);
+
+        // 글자가 끼면 세지 않는다. 대신 **목록이 맞는지**로 확인한다.
+        assertThat(search("치과", null, SchedulePeriod.ALL, 100).content()).hasSize(4);
+        assertThat(search("치과", healthId, SchedulePeriod.UPCOMING, 100).content())
+                .hasSize(2);
     }
 
+    /** 거르는 일이 앱으로 내려와도 <b>남의 일정은 애초에 읽히지 않는다</b> — user_id는 SQL에 남아 있다. */
     @Test
-    void theCountNeverIncludesAnotherUsersSchedules() {
+    void aSearchNeverReachesAnotherUsersSchedules() {
         UUID otherUserId = insertUser();
         save(schedule("치과 예약", null, null, FUTURE));
         schedules.save(Schedule.create(otherUserId, schedule("치과 예약", null, null, FUTURE)));
         schedules.save(Schedule.create(otherUserId, schedule("치과 예약", null, null, PAST)));
 
-        assertThat(search("치과", null, SchedulePeriod.ALL).totalElements()).contains(1L);
+        assertThat(search("치과", null, SchedulePeriod.ALL, 100).content()).hasSize(1);
+        assertThat(search(null, null, SchedulePeriod.ALL).totalElements()).contains(1L);
     }
 
     /** 목록 조회는 총 개수를 세지 않는다. 캘린더 페이징이 매 호출마다 COUNT(*)를 물면 안 된다. */

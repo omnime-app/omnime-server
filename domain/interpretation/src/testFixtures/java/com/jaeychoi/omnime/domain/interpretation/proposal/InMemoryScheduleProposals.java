@@ -51,6 +51,7 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
                 proposal.originalMessage(),
                 proposal.sourceAssetIds(),
                 proposal.proposedSchedule(),
+                java.util.List.of(),
                 proposal.trace());
     }
 

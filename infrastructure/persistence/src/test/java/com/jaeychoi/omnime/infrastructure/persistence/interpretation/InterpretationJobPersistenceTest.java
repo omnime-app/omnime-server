@@ -233,9 +233,9 @@ class InterpretationJobPersistenceTest {
                             """
                             INSERT INTO integration_connections
                                 (id, user_id, provider_key, external_account_id, status,
-                                 access_token, access_token_iv, connected_at)
+                                 access_token_enc, connected_at)
                             VALUES (:id, :userId, 'slack', :account, 'CONNECTED',
-                                 decode('00', 'hex'), decode('00', 'hex'), NOW())
+                                 decode('00', 'hex'), NOW())
                             """)
                     .setParameter("id", connectionId)
                     .setParameter("userId", userId)

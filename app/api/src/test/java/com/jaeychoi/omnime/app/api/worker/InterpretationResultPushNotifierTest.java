@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
@@ -197,7 +198,9 @@ class InterpretationResultPushNotifierTest {
                 NOW,
                 NOW,
                 NOW,
-                NOW);
+                NOW,
+                InterpretationPurpose.INTERPRET,
+                null);
     }
 
     /** 구독한 리스너를 붙잡아 두고 시험이 직접 사건을 흘려 넣는다. 구독 배선까지 함께 지나간다. */

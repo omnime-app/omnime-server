@@ -421,7 +421,135 @@ gcloud compute ssh omnime-prod-db --zone "$ZONE" --tunnel-through-iap \
 
 **복원해 본 적 없는 백업은 백업이 아니다.** 복원 절차는 `deploy/README.md`에 있다.
 
+### 백업이 안 돌 때 볼 곳 — 2026-09-22에 겪은 것
+
+`0 timers listed`가 나오면 타이머가 아예 서 있지 않은 것이다. 두 자리를 본다.
+
+```bash
+# ① 유닛이 설치됐나 (배포의 "Install the backup timer"가 하는 일)
+gcloud compute ssh omnime-prod-db --zone "$ZONE" --tunnel-through-iap \
+  --command 'ls -la /etc/systemd/system/omnime-backup*'
+
+# ② R2 자격을 읽었나 (db VM 서비스 계정에 omnime-backup-r2 읽기 권한이 필요하다)
+gcloud compute ssh omnime-prod-db --zone "$ZONE" --tunnel-through-iap \
+  --command 'sudo test -f /srv/backup.env && echo 있음 || echo 없음'
+
+# 기동 때 무엇이 실패했는지
+gcloud compute ssh omnime-prod-db --zone "$ZONE" --tunnel-through-iap \
+  --command 'sudo journalctl -u google-startup-scripts --no-pager | grep -i "backup\|secret"'
+```
+
+**2026-09-04 VM을 세운 뒤로 한 번도 돌지 않았다.** 둘이 동시에 비어 있었다 — terraform의
+`secret_readers`에 `omnime-backup-r2`가 없어 자격을 못 읽었고(`could not read secret … (non-fatal)`),
+유닛은 첫 부팅에 파일이 없어 건너뛴 뒤(`no backup unit yet, skipping timer`) 아무도 설치하지 않았다.
+둘 다 고쳤다. **`non-fatal`로 넘어가는 것들은 이렇게 조용히 쌓인다.**
+
 ---
+
+## 13. 데이터 암호화 열쇠 — **잃으면 일정이 사라진다**
+
+일정 제목·설명·장소 같은 글은 앱이 잠가서 넣는다. **열쇠는 DB 밖에 있다** — 그것이 이 방식의 전부다.
+디스크 암호화도 TDE도 *DB에 들어온* 공격자와 *밖으로 나간 `pg_dump`* 를 막지 못한다.
+
+뒤집어 말하면 **열쇠를 잃으면 백업이 있어도 못 푼다.** 그래서 이 절이 암호화 코드보다 먼저 있다.
+
+### 13-1. 만들기
+
+```sh
+openssl rand -base64 32          # 32바이트. 이 출력이 열쇠 하나다
+```
+
+Secret Manager의 `omnime-app-secrets`에 넣는다(5절과 같은 방법). 키 이름:
+
+```
+OMNIME_DATA_KEY_CURRENT=1        # 지금 **잠글 때** 쓸 번호
+OMNIME_DATA_KEY_V1=<위 출력>
+OMNIME_DATA_KEY_V2=              # 회전 전까지 빈칸
+```
+
+**빈 항목은 없는 것으로 읽는다.** 그래야 회전 첫 걸음("자리를 만들어 두고 값은 나중에")이 된다.
+
+### 13-2. 바깥 한 벌 — **이걸 먼저 한다**
+
+GCP 계정 하나가 잠기면 Secret Manager도 같이 잠긴다. 열쇠는 **그 바깥에도** 있어야 한다.
+
+- 오프라인에 한 벌 (암호 관리자, 종이, 어디든)
+- **백업과 같은 곳에 두지 않는다.** 같이 새면 나눈 뜻이 없다 — R2에 열쇠를 올리지 않는다
+- 넣어 둔 뒤 **한 번 꺼내 본다.** 해 보지 않은 절차는 절차가 아니다
+
+### 13-3. 복구 연습 (한 번은 한다)
+
+```sh
+# 1. 백업 한 벌을 일회용 컨테이너에 되살린다 (12절 참고, 공유 DB에 하지 않는다)
+# 2. 바깥에 둔 열쇠만 넣고 앱을 띄운다
+# 3. 일정 하나를 열어 제목이 읽히는지 본다
+```
+
+읽히면 절차가 성립한 것이다. 안 읽히면 **지금** 고친다.
+
+### 13-3-1. 백업 열쇠는 **따로다**
+
+덤프도 잠가서 올린다(12절). 그 열쇠는 `BACKUP_ENCRYPTION_PASSWORD`이고,
+**`OMNIME_DATA_KEY_V1`과 달라야 한다** — 같으면 백업 하나로 둘 다 열려 나눠 둔 뜻이 사라진다.
+
+```sh
+openssl rand -base64 32          # 데이터 열쇠와 **다른** 값
+```
+
+`secret/.env.backup`에 넣고 Secret Manager로 올린다:
+
+```sh
+gcloud secrets versions add omnime-backup-r2 --data-file=secret/.env.backup
+```
+
+**이 열쇠를 R2에 올리지 않는다.** 덤프와 같은 곳에 있으면 잠근 값이 없다.
+
+되돌릴 때는 rclone이 같은 열쇠로 풀어 준다:
+
+```sh
+docker run --rm -v "$PWD:/out" \
+  -e RCLONE_CONFIG_SEALED_TYPE=crypt \
+  -e RCLONE_CONFIG_SEALED_REMOTE="r2:omnime-backups" \
+  -e RCLONE_CONFIG_SEALED_PASSWORD="$(docker run --rm rclone/rclone:1 obscure "$BACKUP_ENCRYPTION_PASSWORD")" \
+  -e RCLONE_CONFIG_SEALED_FILENAME_ENCRYPTION=off \
+  -e RCLONE_CONFIG_SEALED_DIRECTORY_NAME_ENCRYPTION=false \
+  ... rclone/rclone:1 copyto "sealed:omnime-w03.dump" /out/omnime-w03.dump
+```
+
+**열쇠 없이 받은 파일은 `pg_restore`가 읽지 못한다.** 그게 잠근 까닭이다.
+
+### 13-4. 열쇠 갈기 — **순서를 지킨다**
+
+| | 무엇 | 이때 DB는 |
+|---|---|---|
+| ① | `OMNIME_DATA_KEY_V2`에 새 열쇠를 넣는다. `CURRENT`는 아직 `1` | 전부 v1 |
+| ② | 배포. 앱이 v1·v2를 **둘 다 들고** 뜬다 | 전부 v1 |
+| ③ | `OMNIME_DATA_KEY_CURRENT=2`로 바꾸고 배포. **새로 쓰는 것만** v2 | 섞여 있다 |
+| ④ | 다시 쓰기 배치를 돌린다. 끊어서, 재개할 수 있게 | v1이 줄어든다 |
+| ⑤ | **v1이 0건인지 세어 본다** | 전부 v2 |
+| ⑥ | 그때서야 `OMNIME_DATA_KEY_V1`을 지운다 | 전부 v2 |
+
+**⑤를 건너뛰지 않는다.** 세어 보지 않고 옛 열쇠를 지우면 그 순간 못 푸는 행이 생기는데,
+그걸 알게 되는 것은 **사용자가 일정을 열 때**다.
+
+세는 질의는 **복호화 없이** 된다 — 열쇠 번호가 암호문 두 번째 바이트에 적혀 있다:
+
+```sql
+SELECT count(*) FROM schedules WHERE get_byte(title_enc, 1) = 1;
+```
+
+### 13-5. 못 푼다고 할 때
+
+로그의 `failed to decrypt: <이유>`를 본다. 이유가 넷이고 **대응이 다르다**.
+
+| 이유 | 무엇 | 어떻게 |
+|---|---|---|
+| `UNKNOWN_KEY` | 그 번호 열쇠를 안 들고 있다 | **설정 문제다.** 열쇠를 넣으면 되돌아온다. ⑥을 너무 일찍 한 경우가 대부분 |
+| `UNKNOWN_FORMAT` | 봉투 판을 모른다 | 옛 앱이 새 형식을 만났다. 롤백했는지 본다 |
+| `NOT_AN_ENVELOPE` | 평문이 들어 있다 | 옮기는 중에 빠진 행이다. 백필을 다시 돌린다 |
+| `TAMPERED` | 열쇠는 맞는데 내용이 깨졌다 | **되돌아오지 않는다.** 백업에서 그 행을 가져온다 |
+
+앞의 셋은 **열쇠를 넣으면 돌아오고**, 마지막 하나만 데이터 사고다.
 
 ## 잘 막히는 곳
 

@@ -42,7 +42,9 @@ class ProposalScheduleMutatorTest {
     private final ProposalScheduleMutator mutator = new ProposalScheduleMutator(
             new GetSchedule(schedules),
             new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
-            new DeleteSchedule(schedules));
+            new DeleteSchedule(schedules),
+            null,
+            null);
 
     /** 날짜만 말한 변경은 대상의 시각을 지킨다. 오후 3시 회의는 옮겨진 날에도 오후 3시다. */
     @Test
@@ -130,8 +132,8 @@ class ProposalScheduleMutatorTest {
     @Test
     void anUpdateWithNeitherTimeNorDateLeavesTheScheduleWhereItIs() {
         Schedule target = given(START_AT, END_AT);
-        ScheduleDraft draft =
-                new ScheduleDraft("회의", null, null, null, null, null, null, "3층 회의실", null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft(
+                "회의", null, null, null, null, null, null, "3층 회의실", null, null, null, null, null, null, null);
 
         mutator.update(proposal(draft), target.id());
 
@@ -141,8 +143,8 @@ class ProposalScheduleMutatorTest {
     }
 
     private static ScheduleProposal proposalMoving(OffsetDateTime startAt, LocalDate newDate) {
-        return proposal(
-                new ScheduleDraft("회의", startAt, newDate, null, null, null, null, null, null, null, null, null));
+        return proposal(new ScheduleDraft(
+                "회의", startAt, newDate, null, null, null, null, null, null, null, null, null, null, null, null));
     }
 
     private static ScheduleProposal proposal(ScheduleDraft draft) {

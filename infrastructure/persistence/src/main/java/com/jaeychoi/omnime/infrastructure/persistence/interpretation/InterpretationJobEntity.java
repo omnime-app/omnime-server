@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -17,6 +18,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
 /**
  * 해석 대기열의 한 줄.
@@ -42,6 +46,18 @@ class InterpretationJobEntity {
 
     @Column(name = "input_text")
     private String inputText;
+
+    /** 무엇을 하는 잡인지. 비어 있으면 해석이다 — 지금까지 쌓인 행이 전부 그렇다. */
+    @Column(name = "purpose")
+    private String purpose;
+
+    /** 하위 작업을 나눌 대상. SPLIT_STEPS에만 있다. */
+    @Column(name = "target_schedule_id")
+    private UUID targetScheduleId;
+
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "input_text_enc")
+    private SealedText inputTextEnc;
 
     @Column(name = "input_object_keys")
     private String inputObjectKeys;
@@ -97,6 +113,9 @@ class InterpretationJobEntity {
         this.userId = job.userId();
         this.inputSource = job.inputSource();
         this.inputText = job.inputText();
+        this.purpose = job.purpose().name();
+        this.targetScheduleId = job.targetScheduleId();
+        this.inputTextEnc = SealedText.of(job.inputText());
         this.inputObjectKeys = writeObjectKeys(job.inputObjectKeys());
         this.sourceMessageId = job.sourceMessageId();
         this.retriedFromJobId = job.retriedFromJobId();
@@ -123,7 +142,7 @@ class InterpretationJobEntity {
                 id,
                 userId,
                 inputSource,
-                inputText,
+                inputTextEnc != null ? inputTextEnc.text() : inputText,
                 readObjectKeys(inputObjectKeys),
                 sourceMessageId,
                 retriedFromJobId,
@@ -137,7 +156,9 @@ class InterpretationJobEntity {
                 toInstant(chargedAt),
                 toInstant(queuedAt),
                 toInstant(startedAt),
-                toInstant(finishedAt));
+                toInstant(finishedAt),
+                InterpretationPurpose.of(purpose),
+                targetScheduleId);
     }
 
     private static String writeObjectKeys(List<String> objectKeys) {
@@ -168,5 +189,10 @@ class InterpretationJobEntity {
 
     private static Instant toInstant(OffsetDateTime value) {
         return value == null ? null : value.toInstant();
+    }
+
+    /** 백필이 쓴다. 평문을 읽어 잠근 칸만 채운다 — 평문은 건드리지 않는다. */
+    void sealText() {
+        this.inputTextEnc = SealedText.of(inputText);
     }
 }

@@ -275,8 +275,8 @@ class ScheduleProposalBoundaryTest {
     }
 
     private ScheduleProposal pending(UUID groupId) {
-        ScheduleDraft draft =
-                new ScheduleDraft("스터디", START_AT, null, null, null, null, null, null, null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft(
+                "스터디", START_AT, null, null, null, null, null, null, null, null, null, null, null, null, null);
         return ScheduleProposal.pending(
                 userId,
                 groupId,
@@ -293,8 +293,8 @@ class ScheduleProposalBoundaryTest {
     }
 
     private ScheduleProposal mutation(List<UUID> targetScheduleIds) {
-        ScheduleDraft draft =
-                new ScheduleDraft("회의", START_AT, null, null, null, null, null, null, null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft(
+                "회의", START_AT, null, null, null, null, null, null, null, null, null, null, null, null, null);
         return ScheduleProposal.pending(
                 userId,
                 null,

@@ -142,6 +142,10 @@ locals {
       "app-apns"    = { role = "app", secret = "omnime-apns-key" }
       "app-db-pass" = { role = "app", secret = "omnime-db-password" }
       "db-password" = { role = "db", secret = "omnime-db-password" }
+      # 백업이 R2에 올릴 자격. **이 줄이 없어서 백업이 한 번도 돌지 않았다** — 시크릿은 만들어져
+      # 있었지만 db VM이 읽지 못해 `/srv/backup.env`가 생기지 않았고, 기동 스크립트는 그것을
+      # `non-fatal`로 넘겼다(2026-09-04 로그).
+      "db-backup" = { role = "db", secret = "omnime-backup-r2" }
     }
   )
 }

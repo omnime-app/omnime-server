@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup.Provenance;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleApiSpec;
+import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.OverdueSchedules;
@@ -78,6 +79,7 @@ public class ScheduleController implements ScheduleApiSpec {
     private final ReplaceScheduleSteps replaceSteps;
     private final SetScheduleStepDone setStepDone;
     private final ListScheduleSteps steps;
+    private final EnqueueInterpretation enqueueInterpretation;
     private final ListOverdueSchedules overdueSchedules;
     private final InterpretationProvenanceLookup provenance;
     private final Clock clock;
@@ -182,6 +184,40 @@ public class ScheduleController implements ScheduleApiSpec {
         return replaceSteps.replace(AuthenticatedUserId.of(accessToken), id, request.titles()).stream()
                 .map(ScheduleStepResponse::from)
                 .toList();
+    }
+
+    /**
+     * 메모를 하위 작업으로 <b>나눠 달라</b>고 맡긴다. 바로 채우지 않고 <b>제안으로 돌아온다</b> —
+     * 손으로 적어 둔 것 위에 모델이 지은 줄이 조용히 얹히면 안 되기 때문이다.
+     *
+     * <p><b>동기가 아니라 잡이다.</b> 한도를 잡 행 수로 세므로 동기로 부르면 셀 방법이 없고,
+     * 잡으로 두면 재시도·시간 예산·완료 알림(SSE)이 그대로 따라온다. 돌아오는 것은 잡이고,
+     * 결과는 인박스에서 본다.
+     *
+     * <p>나눌 글은 <b>서버가 일정에서 읽는다.</b> 앱이 보낸 글을 믿으면 그 일정에 없는 내용으로
+     * 하위 작업이 생길 수 있고, 어차피 메모는 서버가 들고 있다.
+     */
+    @Override
+    @PostMapping("/{id}/steps/suggestions")
+    public ResponseEntity<InterpretationJobResponse> suggestSteps(
+            @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        Schedule schedule = getSchedule.byIdForUser(userId, id);
+        return ResponseEntity.accepted()
+                .body(InterpretationJobResponse.from(
+                        enqueueInterpretation.enqueueStepSuggestion(userId, id, noteOf(schedule))));
+    }
+
+    /**
+     * 나눌 재료. 메모가 먼저고, 없으면 제목이다 — 제목만으로도 "장보기"를 몇 갈래로 나눌 수 있다.
+     *
+     * <p>둘 다 비어 있으면 {@code InterpretationInputRequiredException}이 나가고, 그것이 맞다:
+     * 나눌 것이 없는데 한도를 깎을 이유가 없다.
+     */
+    private static String noteOf(Schedule schedule) {
+        return schedule.description() == null || schedule.description().isBlank()
+                ? schedule.title()
+                : schedule.description();
     }
 
     /**

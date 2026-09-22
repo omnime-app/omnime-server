@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
@@ -38,6 +39,7 @@ public class RunInterpretationJob {
     private final InterpretationImageResolver images;
     private final InterpretationMessageOriginLookup messageOrigins;
     private final ScheduleInterpretationService interpretation;
+    private final SuggestScheduleSteps suggestSteps;
     private final InterpretationEventPublisher events;
     private final SupersedeRetriedProposals supersedeRetried;
     private final int maxAttempts;
@@ -50,14 +52,7 @@ public class RunInterpretationJob {
         InterpretationJob job = jobs.findById(jobId).orElseThrow(() -> new InterpretationJobNotFoundException(jobId));
 
         try {
-            InterpretationMessageOrigin messageOrigin = originOf(job);
-            List<ScheduleProposal> created = interpretation.interpret(
-                    job.userId(),
-                    job.inputText(),
-                    images.resolve(job.userId(), job.inputObjectKeys()),
-                    job.source(),
-                    messageOrigin.room(),
-                    messageOrigin.connectionId());
+            List<ScheduleProposal> created = produce(job);
             // 잡은 결과 하나만 가리킬 수 있다(interpretation_id는 컬럼 하나다). 나머지는 제안마다 나가는
             // 사건과 인박스 목록으로 닿는다 — 같은 입력에서 나온 것들은 묶음 id를 공유한다.
             UUID first = created.getFirst().id();
@@ -101,6 +96,24 @@ public class RunInterpretationJob {
      * <p>조회가 죽어도 마찬가지다. 이것 하나 때문에 잡이 실패해 재시도로 넘어가면, 같은 입력을
      * 한도까지 다시 해석하면서 AI 비용만 쓴다.
      */
+    /**
+     * 이 잡이 낳을 제안. <b>여기가 목적이 갈리는 유일한 자리다</b> — 앞의 선점도, 뒤의 마무리·사건·
+     * 재시도도 둘이 같다. 다른 것은 어떤 지시문으로 부르느냐뿐이다.
+     */
+    private List<ScheduleProposal> produce(InterpretationJob job) {
+        if (job.purpose() == InterpretationPurpose.SPLIT_STEPS) {
+            return List.of(suggestSteps.suggest(job.userId(), job.targetScheduleId(), job.inputText()));
+        }
+        InterpretationMessageOrigin messageOrigin = originOf(job);
+        return interpretation.interpret(
+                job.userId(),
+                job.inputText(),
+                images.resolve(job.userId(), job.inputObjectKeys()),
+                job.source(),
+                messageOrigin.room(),
+                messageOrigin.connectionId());
+    }
+
     private InterpretationMessageOrigin originOf(InterpretationJob job) {
         InterpretationMessageOrigin unknown = new InterpretationMessageOrigin(null, null);
         if (job.sourceMessageId() == null) {

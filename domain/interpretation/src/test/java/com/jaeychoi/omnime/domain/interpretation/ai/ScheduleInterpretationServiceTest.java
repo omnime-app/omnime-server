@@ -90,6 +90,11 @@ class ScheduleInterpretationServiceTest {
             mutated.add(proposal);
             return targetId;
         }
+
+        @Override
+        public UUID addSteps(ScheduleProposal proposal, UUID targetId) {
+            throw new AssertionError("이 시험은 하위 작업 제안을 만들지 않는다");
+        }
     };
     private final List<ScheduleProposal> created = new ArrayList<>();
     private final List<UUID> createdCategoryIds = new ArrayList<>();
@@ -187,10 +192,34 @@ class ScheduleInterpretationServiceTest {
             assertThat(prompt)
                     .contains("Repeating (\"every Tuesday\") -> ONE event: set recurrence, and startAt is the FIRST");
             assertThat(prompt).contains("Never expand a repeat into one entry per occurrence.");
-            assertThat(prompt).contains("recurrence has no weekday list: \"every Mon and Wed\" is TWO WEEKLY events.");
+            assertThat(prompt)
+                    .as("한 요일만 도는 반복으로 쪼개면 사용자가 고른 요일이 사라진다")
+                    .contains("WEEKLY carries recurrenceWeekdays, 1=Mon..7=Sun: \"every Mon and Wed\" is ONE WEEKLY");
             assertThat(prompt)
                     .contains("Spanning (\"Sep 5-6 workshop\") -> ONE event whose startAt and endAt cross days.");
             assertThat(prompt).contains("Separate entries are for genuinely different events.");
+        });
+    }
+
+    /**
+     * 성격 다섯은 <b>고정 낱말</b>이라 지시문 접두어에 들어간다 — 사용자의 카테고리 목록을 실어 보내면
+     * 접두어가 사람마다 달라져 프롬프트 캐싱을 통째로 못 탄다. 목록을 보는 일은 서버가 한다.
+     */
+    @Test
+    void asksTheModelForTheKindOfEventUsingFixedWords() {
+        List<String> prompts = new ArrayList<>();
+
+        capturingPromptInto(prompts, SEOUL).interpret(USER_ID, "매일 아침 러닝", List.of());
+
+        assertThat(prompts).singleElement().satisfies(prompt -> {
+            assertThat(prompt).contains("\"kind\":\"PLAIN|TODO|TASK|CHALLENGE|ANNIVERSARY\"");
+            assertThat(prompt).contains("kind is what the event IS, for CREATE only. Default PLAIN");
+            assertThat(prompt)
+                    .as("기념일은 해마다 오는 것이라 주기가 곧 성격이다")
+                    .contains("ANNIVERSARY: a yearly date that comes around");
+            assertThat(prompt)
+                    .as("끝이 없는 것이 챌린지다. 종료일을 지어내면 어느 날 조용히 멎는다")
+                    .contains("with no end, so omit recurrenceEndAt unless the input names one.");
         });
     }
 
@@ -199,7 +228,7 @@ class ScheduleInterpretationServiceTest {
     void recordsWhichPromptProducedTheProposal() {
         ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
 
-        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-reference-changes-2026-09-02");
+        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-kind-weekdays-2026-09-22");
     }
 
     /**

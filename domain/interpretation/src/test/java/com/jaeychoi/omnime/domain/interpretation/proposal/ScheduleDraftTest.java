@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -84,8 +85,8 @@ class ScheduleDraftTest {
     /** 시각이 아니어도 실제로 얹히는 필드 하나면 변경이 성립한다. "회의 3층으로 옮겼어"가 그렇다. */
     @Test
     void anUpdateThatOnlyMovesTheRoomIsAProposal() {
-        ScheduleDraft draft =
-                new ScheduleDraft("회의", null, null, null, null, null, null, "3층 회의실", null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft(
+                "회의", null, null, null, null, null, null, "3층 회의실", null, null, null, null, null, null, null);
 
         assertThat(draft.describesSchedule(ProposalType.UPDATE)).isTrue();
     }
@@ -108,8 +109,8 @@ class ScheduleDraftTest {
     /** 생성은 만들 일정의 이름이 있어야 한다. 없으면 무엇을 만들지가 없다. */
     @Test
     void aCreateNeedsATitle() {
-        ScheduleDraft draft =
-                new ScheduleDraft("  ", START_AT, null, null, null, null, null, null, null, null, null, null);
+        ScheduleDraft draft = new ScheduleDraft(
+                "  ", START_AT, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
         assertThat(draft.describesSchedule(ProposalType.CREATE)).isFalse();
     }
@@ -121,19 +122,116 @@ class ScheduleDraftTest {
      */
     @Test
     void anUnnamedUpdateOrCancelStillCounts() {
-        ScheduleDraft moveOnly = new ScheduleDraft(null, null, null, 1, null, null, null, null, null, null, null, null);
+        ScheduleDraft moveOnly = new ScheduleDraft(
+                null, null, null, 1, null, null, null, null, null, null, null, null, null, null, null);
 
         assertThat(moveOnly.describesSchedule(ProposalType.UPDATE)).isTrue();
         assertThat(moveOnly.describesSchedule(ProposalType.CANCEL)).isTrue();
     }
 
     private static ScheduleDraft moving(OffsetDateTime startAt, LocalDate newDate) {
-        return new ScheduleDraft("회의", startAt, newDate, null, null, null, null, null, null, null, null, null);
+        return new ScheduleDraft(
+                "회의", startAt, newDate, null, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    /**
+     * 모델은 성격을 낱말("생일")에서 읽고 주기는 규칙에서 세는데, 성격만 맞히고 주기를 빠뜨리는 일이
+     * 잦다. 그때는 성격을 믿는다 — 기념일은 해마다 오는 것이라 주기가 곧 성격이다.
+     */
+    @Test
+    void anAnniversaryAlwaysRepeatsYearly() {
+        ScheduleDraft draft = kind(DraftCategoryKind.ANNIVERSARY, DraftRecurrence.NONE, null, null);
+
+        assertThat(draft.recurrence()).isEqualTo(DraftRecurrence.YEARLY);
+    }
+
+    /** 1=월..7=일. 범위 밖의 수와 겹친 값은 확정 일정까지 가면 회차를 세는 쪽에서 깨진다. */
+    @Test
+    void keepsOnlyWeekdaysThatExist() {
+        ScheduleDraft draft = kind(DraftCategoryKind.PLAIN, DraftRecurrence.WEEKLY, List.of(3, 0, 1, 8, 3, 7), null);
+
+        assertThat(draft.recurrenceWeekdays()).containsExactly(1, 3, 7);
+    }
+
+    /** 요일 목록을 받는 주기는 매주뿐이다. 확정 일정이 같은 규칙을 두므로 초안도 같게 둔다. */
+    @Test
+    void onlyAWeeklyRepeatCarriesWeekdays() {
+        ScheduleDraft draft = kind(DraftCategoryKind.PLAIN, DraftRecurrence.MONTHLY, List.of(1, 3), null);
+
+        assertThat(draft.recurrenceWeekdays()).isEmpty();
+    }
+
+    /** 처음 있었던 해는 해마다 오는 것에만 있다. */
+    @Test
+    void onlyAYearlyRepeatCarriesTheFirstYear() {
+        ScheduleDraft draft = kind(DraftCategoryKind.PLAIN, DraftRecurrence.WEEKLY, null, 2019);
+
+        assertThat(draft.anniversarySinceYear()).isNull();
+    }
+
+    /**
+     * 처음 있었던 해는 앞으로 올 수 없다. 모델이 지어냈거나 사용자가 잘못 적은 값인데, 그대로 두면
+     * 몇 번째 기념일인지가 음수가 된다.
+     */
+    @Test
+    void dropsAFirstYearThatHasNotHappenedYet() {
+        ScheduleDraft draft = kind(DraftCategoryKind.ANNIVERSARY, DraftRecurrence.YEARLY, null, 2030);
+
+        assertThat(draft.anniversarySinceYear()).isNull();
+    }
+
+    @Test
+    void keepsAFirstYearThatAlreadyHappened() {
+        ScheduleDraft draft = kind(DraftCategoryKind.ANNIVERSARY, DraftRecurrence.YEARLY, null, 2019);
+
+        assertThat(draft.anniversarySinceYear()).isEqualTo(2019);
+    }
+
+    /** 모델이 다섯 낱말 밖의 무언가를 말해도 해석 전체를 버리지 않는다. 추천이 빗나갈 뿐이다. */
+    @Test
+    void anUnknownKindReadsAsPlain() {
+        assertThat(DraftCategoryKind.of("HABIT")).isEqualTo(DraftCategoryKind.PLAIN);
+        assertThat(DraftCategoryKind.of(null)).isEqualTo(DraftCategoryKind.PLAIN);
+        assertThat(DraftCategoryKind.of(" challenge ")).isEqualTo(DraftCategoryKind.CHALLENGE);
+    }
+
+    private static ScheduleDraft kind(
+            DraftCategoryKind kind, DraftRecurrence recurrence, List<Integer> weekdays, Integer sinceYear) {
+        return new ScheduleDraft(
+                "생일",
+                START_AT,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                kind,
+                recurrence,
+                weekdays,
+                null,
+                sinceYear);
     }
 
     private static ScheduleDraft draft(
             DraftRecurrence recurrence, OffsetDateTime endAt, OffsetDateTime recurrenceEndAt) {
         return new ScheduleDraft(
-                "워크샵", START_AT, null, null, null, endAt, null, null, null, null, recurrence, recurrenceEndAt);
+                "워크샵",
+                START_AT,
+                null,
+                null,
+                null,
+                endAt,
+                null,
+                null,
+                null,
+                null,
+                null,
+                recurrence,
+                null,
+                recurrenceEndAt,
+                null);
     }
 }

@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup.Provenance;
+import com.jaeychoi.omnime.app.api.config.ProposalCategoryRecommender;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestLookup;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
@@ -48,6 +49,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     private final InterpretationProvenanceLookup provenance;
     private final ProposalTargetCandidateLookup targetCandidates;
     private final ProposalRequestLookup requests;
+    private final ProposalCategoryRecommender categoryRecommender;
 
     @Override
     @GetMapping
@@ -63,12 +65,17 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         // 요청 상태도 목록 전체분을 한 번에 읽는다. 제안마다 "이미 다시 보냈나"를 물으면 인박스 한 번이
         // N+1이 된다 — 근거 자산·후보와 같은 이유다.
         Map<UUID, ProposalRequestState> requestStates = requests.requestStatesByProposal(userId, found);
+        // 추천도 목록 전체분을 한 번에 고른다. 종류 목록과 개수를 제안마다 다시 읽으면 화면 한 번에
+        // 질의가 마흔 번 난다 — 근거 자산·후보·요청 상태와 같은 이유다.
+        Map<UUID, UUID> recommended = categoryRecommender.byProposal(userId, found);
         return found.stream()
                 .map(proposal -> ScheduleProposalResponse.from(
                         proposal,
                         sourceAssets.getOrDefault(proposal.id(), List.of()),
                         candidates.getOrDefault(proposal.id(), List.of()),
-                        requestStates.get(proposal.id())))
+                        requestStates.get(proposal.id()),
+                        null,
+                        recommended.get(proposal.id())))
                 .toList();
     }
 

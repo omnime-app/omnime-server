@@ -25,11 +25,7 @@ import org.springframework.http.HttpMethod;
  */
 @ConfigurationProperties(prefix = "integration")
 public record IntegrationProperties(
-        String encryptionKey,
-        URI publicBaseUrl,
-        Duration stateTtl,
-        Duration refreshLeeway,
-        Map<String, Provider> oauth) {
+        URI publicBaseUrl, Duration stateTtl, Duration refreshLeeway, Map<String, Provider> oauth) {
 
     /**
      * {@code scopes}는 좁게 유지한다. {@code spark:all} 같은 포괄 스코프는 동의 화면을 무섭게 만들고

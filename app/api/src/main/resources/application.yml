@@ -5,6 +5,7 @@ spring:
     import:
       - classpath:config/application-datasource.yml
       - classpath:config/application-jpa.yml
+      - classpath:config/application-encryption.yml
       - classpath:config/application-management.yml
       - classpath:config/application-ai.yml
       - classpath:config/application-storage.yml

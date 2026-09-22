@@ -28,8 +28,6 @@ import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccountRepo
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccountStatus;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarCredentials;
 import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteCalendar;
-import com.jaeychoi.omnime.domain.integration.connection.EncryptedSecret;
-import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
@@ -68,8 +66,7 @@ class CalendarImportAccountPersistenceTest {
 
     @BeforeEach
     void setUp() {
-        accounts = new JpaCalendarAccountRepository(
-                accountJpaRepository, new ReversingCipher(), new TransactionTemplate(transactionManager));
+        accounts = new JpaCalendarAccountRepository(accountJpaRepository, new TransactionTemplate(transactionManager));
     }
 
     @Test
@@ -77,11 +74,13 @@ class CalendarImportAccountPersistenceTest {
         CalendarAccount saved = accounts.save(account(insertUser()));
 
         byte[] stored = (byte[]) new TransactionTemplate(transactionManager).execute(status -> entityManager
-                .createNativeQuery("SELECT password FROM calendar_import_accounts WHERE id = :id")
+                .createNativeQuery("SELECT password_enc FROM calendar_import_accounts WHERE id = :id")
                 .setParameter("id", saved.id())
                 .getSingleResult());
 
-        assertThat(new String(stored, StandardCharsets.UTF_8)).isNotEqualTo("app-password");
+        assertThat(new String(stored, StandardCharsets.UTF_8))
+                .as("컬럼에 평문이 남으면 잠근 뜻이 없다")
+                .doesNotContain("app-password");
         assertThat(accounts.findByUserIdAndProviderKey(saved.userId(), NAVER))
                 .get()
                 .satisfies(found -> {
@@ -181,23 +180,5 @@ class CalendarImportAccountPersistenceTest {
                 .setParameter("timezone", "Asia/Seoul")
                 .executeUpdate());
         return id;
-    }
-
-    /** 뒤집기만 하는 대역. 알고리즘은 {@code AesGcmSecretCipherTest}가 보고, 여기서는 암호화를 건너뛰지 않는지만 본다. */
-    private static final class ReversingCipher implements SecretCipher {
-
-        @Override
-        public EncryptedSecret encrypt(String plaintext) {
-            return new EncryptedSecret(
-                    new byte[] {1, 2, 3},
-                    new StringBuilder(plaintext).reverse().toString().getBytes(StandardCharsets.UTF_8));
-        }
-
-        @Override
-        public String decrypt(EncryptedSecret secret) {
-            return new StringBuilder(new String(secret.ciphertext(), StandardCharsets.UTF_8))
-                    .reverse()
-                    .toString();
-        }
     }
 }

@@ -50,7 +50,13 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
                 choices.categoryId(),
                 choices.reminderMinutesBeforeList(),
                 toScheduleRecurrence(draft.recurrence()),
-                draft.recurrenceEndAt());
+                draft.recurrenceEndAt(),
+                null,
+                // 요일과 기념일의 처음 해는 카테고리와 달리 **입력에 적혀 있던 사실**이다. "매주 화목"과
+                // "2019년부터"를 수락 화면에서 다시 고르게 하면 사용자가 이미 말한 것을 또 말하게 된다.
+                draft.recurrenceWeekdays(),
+                draft.anniversarySinceYear(),
+                null);
         // 어느 메시지에서 나왔는지는 제안이 아니라 해석 잡이 안다. 여기서 되짚어 확정 일정에 남겨야
         // 사용자가 나중에 "이거 어디서 온 일정이지"에 답할 수 있다.
         ScheduleOrigin origin = origins.of(proposal);

@@ -175,7 +175,9 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         job.chargedAt(),
                         job.queuedAt(),
                         job.startedAt(),
-                        finishedAt));
+                        finishedAt,
+                        InterpretationPurpose.INTERPRET,
+                        null));
         return true;
     }
 
@@ -377,6 +379,8 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 job.chargedAt(),
                 job.queuedAt(),
                 startedAt,
-                finishedAt);
+                finishedAt,
+                InterpretationPurpose.INTERPRET,
+                null);
     }
 }

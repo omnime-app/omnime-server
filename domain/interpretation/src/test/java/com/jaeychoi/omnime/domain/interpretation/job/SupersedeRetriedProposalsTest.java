@@ -91,6 +91,9 @@ class SupersedeRetriedProposalsTest {
                         null,
                         null,
                         null,
+                        null,
+                        null,
+                        null,
                         null),
                 InterpretationTrace.unknown());
     }

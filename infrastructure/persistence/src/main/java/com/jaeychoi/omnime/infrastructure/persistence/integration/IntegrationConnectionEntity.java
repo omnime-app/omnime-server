@@ -6,16 +6,17 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.jaeychoi.omnime.domain.integration.connection.EncryptedSecret;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
-import com.jaeychoi.omnime.domain.integration.connection.SecretCipher;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
 /**
  * 토큰은 암호문과 IV로만 이 테이블에 들어간다. 평문은 도메인 record 안에서만 존재한다 — 경계에서
@@ -48,17 +49,20 @@ class IntegrationConnectionEntity {
     @Column(nullable = false)
     private IntegrationConnectionStatus status;
 
-    @Column(name = "access_token", nullable = false)
-    private byte[] accessToken;
+    /**
+     * 잠근 토큰. <b>칸 하나에 열쇠 번호까지 들어 있다</b> — 예전에는 값과 iv가 칸 둘이었고 번호가
+     * 없어, 어느 행이 옛 열쇠로 잠겼는지 알 방법이 없었다. 번호가 없으면 열쇠를 갈 수 없다.
+     *
+     * <p>타입이 {@link SealedText}인 것은 여기에 질의를 걸 수 없게 하려는 것이다. 토큰으로 행을 찾는
+     * 일은 없지만, <b>없다는 사실을 타입이 말해 주는 편</b>이 주석보다 오래 간다.
+     */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "access_token_enc")
+    private SealedText accessToken;
 
-    @Column(name = "access_token_iv", nullable = false)
-    private byte[] accessTokenIv;
-
-    @Column(name = "refresh_token")
-    private byte[] refreshToken;
-
-    @Column(name = "refresh_token_iv")
-    private byte[] refreshTokenIv;
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "refresh_token_enc")
+    private SealedText refreshToken;
 
     /** 비어 있으면 만료가 없는 토큰이다. 제공자가 수명을 주지 않는 경우이고, 오류가 아니다. */
     @Column(name = "access_token_expires_at")
@@ -72,7 +76,7 @@ class IntegrationConnectionEntity {
 
     protected IntegrationConnectionEntity() {}
 
-    private IntegrationConnectionEntity(IntegrationConnection connection, SecretCipher cipher) {
+    private IntegrationConnectionEntity(IntegrationConnection connection) {
         this.id = connection.id();
         this.userId = connection.userId();
         this.providerKey = connection.providerKey();
@@ -80,24 +84,18 @@ class IntegrationConnectionEntity {
         this.email = connection.email();
         this.accountLabel = connection.accountLabel();
         this.status = connection.status();
-        EncryptedSecret access = cipher.encrypt(connection.accessToken());
-        this.accessToken = access.ciphertext();
-        this.accessTokenIv = access.iv();
-        if (connection.refreshToken() != null) {
-            EncryptedSecret refresh = cipher.encrypt(connection.refreshToken());
-            this.refreshToken = refresh.ciphertext();
-            this.refreshTokenIv = refresh.iv();
-        }
+        this.accessToken = SealedText.of(connection.accessToken());
+        this.refreshToken = SealedText.of(connection.refreshToken());
         this.accessTokenExpiresAt = atUtc(connection.accessTokenExpiresAt());
         this.refreshTokenExpiresAt = atUtc(connection.refreshTokenExpiresAt());
         this.connectedAt = atUtc(connection.connectedAt());
     }
 
-    static IntegrationConnectionEntity from(IntegrationConnection connection, SecretCipher cipher) {
-        return new IntegrationConnectionEntity(connection, cipher);
+    static IntegrationConnectionEntity from(IntegrationConnection connection) {
+        return new IntegrationConnectionEntity(connection);
     }
 
-    IntegrationConnection toDomain(SecretCipher cipher) {
+    IntegrationConnection toDomain() {
         return new IntegrationConnection(
                 id,
                 userId,
@@ -106,8 +104,8 @@ class IntegrationConnectionEntity {
                 email,
                 accountLabel,
                 status,
-                cipher.decrypt(new EncryptedSecret(accessTokenIv, accessToken)),
-                refreshToken == null ? null : cipher.decrypt(new EncryptedSecret(refreshTokenIv, refreshToken)),
+                SealedText.textOf(accessToken),
+                SealedText.textOf(refreshToken),
                 accessTokenExpiresAt == null ? null : accessTokenExpiresAt.toInstant(),
                 refreshTokenExpiresAt == null ? null : refreshTokenExpiresAt.toInstant(),
                 connectedAt.toInstant());
