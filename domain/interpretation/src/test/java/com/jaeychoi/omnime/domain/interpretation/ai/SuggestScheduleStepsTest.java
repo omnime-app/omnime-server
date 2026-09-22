@@ -59,6 +59,31 @@ class SuggestScheduleStepsTest {
                 .isInstanceOf(NoScheduleFoundException.class);
     }
 
+    /**
+     * 앱과 API가 메모를 1000자로 막지만 <b>그 전에 쓴 메모는 그보다 길 수 있다.</b> 여기서 한 번 더
+     * 자르지 않으면 그런 행 하나가 프롬프트를 얼마든지 늘린다.
+     */
+    @Test
+    void neverSendsMoreOfTheNoteThanTheLimit() {
+        String tooLong = "가".repeat(SuggestScheduleSteps.MAX_NOTE_LENGTH + 500);
+
+        suggesting("{\"steps\":[\"하나\"]}").suggest(USER_ID, SCHEDULE_ID, tooLong);
+
+        assertThat(asked).singleElement().satisfies(request -> assertThat(request.text())
+                .hasSize(SuggestScheduleSteps.MAX_NOTE_LENGTH));
+    }
+
+    /** 상한 안쪽이면 한 글자도 건드리지 않는다. */
+    @Test
+    void sendsAShortNoteUntouched() {
+        String note = "자료 모으고 초안 쓰고 검토 받기";
+
+        suggesting("{\"steps\":[\"하나\"]}").suggest(USER_ID, SCHEDULE_ID, note);
+
+        assertThat(asked).singleElement().satisfies(request -> assertThat(request.text())
+                .isEqualTo(note));
+    }
+
     /** 모델이 코드펜스로 감싸 돌려주는 일이 있다. */
     @Test
     void readsAnAnswerWrappedInACodeFence() {

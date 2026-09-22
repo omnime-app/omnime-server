@@ -35,6 +35,17 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class SuggestScheduleSteps {
 
+    /**
+     * 모델에게 보낼 메모의 글자 상한.
+     *
+     * <p>앱과 API가 메모를 1000자로 막지만 <b>그 전에 쓴 메모는 그보다 길 수 있다.</b> 여기서 한 번 더
+     * 자르지 않으면 그런 행 하나가 프롬프트를 얼마든지 늘린다.
+     *
+     * <p>tiktoken({@code o200k_base}) 실측으로 한글 1000자는 601토큰, 영문 1000자는 210토큰이다.
+     * 지시문 155토큰을 더해 한 번에 최대 760토큰쯤에서 멈춘다.
+     */
+    static final int MAX_NOTE_LENGTH = 1000;
+
     private final AiGateway aiGateway;
     private final ScheduleProposalRepository proposals;
     private final int maxSteps;
@@ -49,7 +60,7 @@ public class SuggestScheduleSteps {
      */
     public ScheduleProposal suggest(UUID userId, UUID scheduleId, String note) {
         StepsPrompt prompt = new StepsPrompt(maxSteps);
-        AiResponse response = aiGateway.generate(new AiRequest(prompt.text(), note, List.of()));
+        AiResponse response = aiGateway.generate(new AiRequest(prompt.text(), clamped(note), List.of()));
         List<String> steps = parse(response.content());
         if (steps.isEmpty()) {
             throw new NoScheduleFoundException(
@@ -75,6 +86,15 @@ public class SuggestScheduleSteps {
                 new InterpretationTrace(StepsPrompt.VERSION, response.model(), response.content()));
         proposals.save(proposal);
         return proposal;
+    }
+
+    /** 상한을 넘는 메모는 앞에서부터 이만큼만 읽는다. 적어 둔 메모 자체는 건드리지 않는다. */
+    private static String clamped(String note) {
+        if (note == null || note.length() <= MAX_NOTE_LENGTH) {
+            return note;
+        }
+        log.info("note trimmed for the steps prompt: {} -> {}", note.length(), MAX_NOTE_LENGTH);
+        return note.substring(0, MAX_NOTE_LENGTH);
     }
 
     /**
