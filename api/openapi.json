@@ -601,7 +601,7 @@
     "/admin/v1/inquiries/{id}" : {
       "get" : {
         "description" : "**이 조회는 감사 로그(VIEW_INQUIRY)를 남긴다.** 사용자가 직접 쓴 글을 연 순간이기 때문이다.\ncontactEmail은 서버가 가려서 내려보낸다(ja****@gmail.com). 원문을 주는 경로는 없다.\nansweredByEmail은 관리자 이메일이라 가리지 않는다 — 누가 답했는지를 답해야 한다.\n",
-        "operationId" : "detail_4",
+        "operationId" : "detail_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1454,7 +1454,7 @@
     "/admin/v1/users/{id}" : {
       "get" : {
         "description" : "**이 조회는 감사 로그(VIEW_USER)를 남긴다.** 남의 개인정보를 연 순간이기 때문이다.\n목록 조회는 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 정작 열람 기록이 묻힌다.\n등급은 토큰이 아니라 요청마다 다시 읽은 계정에서 판단한다.\nusage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과 같은 셈이다.\n탈퇴 유예 중인 회원이면 셀 수 없어 비어 있다.\n",
-        "operationId" : "detail_3",
+        "operationId" : "detail_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -1747,7 +1747,7 @@
     "/v1/assets/{id}/complete" : {
       "post" : {
         "description" : "클라이언트가 presigned URL로 업로드를 마친 뒤 호출한다. 자산 상태를 완료로 바꾸고 공개 URL을 돌려준다.",
-        "operationId" : "complete",
+        "operationId" : "complete_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2466,7 +2466,7 @@
     },
     "/v1/categories" : {
       "get" : {
-        "description" : "사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 4개를 포함한다.",
+        "description" : "사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 4개를 포함하며, 그것은 builtIn=true로 표시된다.\nscheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한도에 막혔을 때 무엇을 지울지 정하는 값이라\n0이면 지워도 잃을 것이 없다는 뜻이다.\n",
         "operationId" : "list_1",
         "responses" : {
           "200" : {
@@ -2487,7 +2487,7 @@
         "tags" : [ "Category" ]
       },
       "post" : {
-        "description" : "카테고리를 만든다. 색은 #RRGGBB 헥스다. 이름 중복이거나 최대 개수(가입 시 만들어진 4개 포함 20개)를 넘으면 거부한다.",
+        "description" : "카테고리를 만든다. 색은 #RRGGBB 헥스다.\ntype은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는지를 정한다\n(PLAIN/TODO/TASK/CHALLENGE/ANNIVERSARY). **보내지 않으면 PLAIN이다.**\n개수 상한은 요금제가 정하고, 가입 시 만들어진 4개는 세지 않는다.\n",
         "operationId" : "create_1",
         "requestBody" : {
           "content" : {
@@ -2528,7 +2528,7 @@
                 }
               }
             },
-            "description" : "이름이 이미 있거나 카테고리 개수 상한을 초과함"
+            "description" : "이름이 이미 있거나 직접 만든 카테고리 수가 요금제 상한에 닿음"
           }
         },
         "summary" : "카테고리 생성",
@@ -2560,7 +2560,7 @@
         "tags" : [ "Category" ]
       },
       "patch" : {
-        "description" : "이름·색을 바꾼다. 색은 #RRGGBB 헥스다.",
+        "description" : "이름·색·성격을 바꾼다. 색은 #RRGGBB 헥스다. 보내지 않은 칸은 그대로 둔다.",
         "operationId" : "update_3",
         "parameters" : [ {
           "in" : "path",
@@ -2624,6 +2624,112 @@
           }
         },
         "summary" : "카테고리 수정",
+        "tags" : [ "Category" ]
+      }
+    },
+    "/v1/categories/{id}/type" : {
+      "patch" : {
+        "description" : "성격을 바꾸고 그 종류의 일정을 한 단위로 정리한다.\n단계는 메모 맨 아래로 옮겨 적고 표에서 지운다. **완료 기록은 지우지 않는다** — 되돌리면 되살아나야 한다.\n챌린지로 갈 때 오는 쪽에 반복이 없으면 recurrence를 함께 보내야 하고, 없으면 400이다.\n",
+        "operationId" : "changeType",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeTypeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description" : "바꾼 카테고리"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description" : "챌린지로 바꾸는데 반복을 주지 않음"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryResponse"
+                }
+              }
+            },
+            "description" : "다른 사용자의 카테고리이거나 존재하지 않음"
+          }
+        },
+        "summary" : "성격 바꾸기",
+        "tags" : [ "Category" ]
+      }
+    },
+    "/v1/categories/{id}/type-change" : {
+      "get" : {
+        "description" : "**아무것도 바꾸지 않는다.** 확인 창의 재료만 돌려준다.\naffected는 이 종류로 지정한 일정 수, movesToDescription은 메모로 옮겨 적을 단계 수다\n(지우는 것이 아니라 옮기는 것이다).\nneedsRecurrence가 참이면 앱이 반복을 먼저 받아야 한다 — 챌린지는 반복이 필수다.\nloses는 RECURRENCE/STEPS/STREAK/CHECK 중 해당하는 것들이다.\n",
+        "operationId" : "previewTypeChange",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "PLAIN", "TODO", "TASK", "CHALLENGE", "ANNIVERSARY" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TypeChangePreviewResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TypeChangePreviewResponse"
+                }
+              }
+            },
+            "description" : "다른 사용자의 카테고리이거나 존재하지 않음"
+          }
+        },
+        "summary" : "성격을 바꾸면 무슨 일이 일어나나",
         "tags" : [ "Category" ]
       }
     },
@@ -3322,6 +3428,45 @@
         "tags" : [ "Interpretation" ]
       }
     },
+    "/v1/interpretation-jobs/{id}/detail" : {
+      "get" : {
+        "description" : "기록 목록의 한 줄과 같은 것을 id 하나로 돌려준다. 목록을 거치지 않고 상세를 여는 길이다 — 제안 카드처럼 requestId만 들고 있는 자리에서 같은 화면을 세울 수 있어야 한다.\nGET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후의 폴링용이라 상태 넷만 돌려준다.\n무엇이 만들어졌는지는 여기에도 싣지 않는다. GET /v1/interpretation-jobs/{id}/proposals로 따로 가져간다.\n",
+        "operationId" : "detail_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InterpretationHistoryResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InterpretationHistoryResponse"
+                }
+              }
+            },
+            "description" : "없는 잡이거나 다른 사용자의 잡"
+          }
+        },
+        "summary" : "요청 기록 한 건 조회",
+        "tags" : [ "Interpretation" ]
+      }
+    },
     "/v1/interpretation-jobs/{id}/proposals" : {
       "get" : {
         "description" : "기록에서 요청 하나를 열었을 때 그 요청이 만든 제안 전부를 돌려준다. 한 입력에서 여러 건이 나왔으면 전부 들어 있다.\n아직 결과가 없거나 일정을 찾지 못한 요청은 빈 배열이다 — 없는 것이지 오류가 아니다.\n",
@@ -3733,6 +3878,46 @@
           }
         },
         "summary" : "내 요금제",
+        "tags" : [ "Me" ]
+      }
+    },
+    "/v1/me/timezone" : {
+      "patch" : {
+        "description" : "내 시간대를 바꾼다. **AI가 \"내일 3시\" 같은 말을 푸는 기준 달력이다.** 가입할 때 기기에서 한 번 받지만 사람은 옮겨 다니므로 앱이 앞으로 나올 때마다 기기 시간대를 보낸다. 같은 값이면 아무것도 쓰지 않는다. 값은 IANA 식별자(예: Asia/Seoul)다.",
+        "operationId" : "changeTimezone",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeTimezoneRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MeResponse"
+                }
+              }
+            },
+            "description" : "변경 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MeResponse"
+                }
+              }
+            },
+            "description" : "알 수 없는 시간대"
+          }
+        },
+        "summary" : "시간대 변경",
         "tags" : [ "Me" ]
       }
     },
@@ -4197,7 +4382,7 @@
         "tags" : [ "Schedule" ]
       },
       "post" : {
-        "description" : "확정 일정을 만든다.",
+        "description" : "확정 일정을 만든다.\nrecurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).\n**비워 두면 시작일의 요일**로 읽고, 매주가 아니면 저장하지 않는다.\n",
         "operationId" : "create",
         "requestBody" : {
           "content" : {
@@ -4222,6 +4407,35 @@
           }
         },
         "summary" : "일정 생성",
+        "tags" : [ "Schedule" ]
+      }
+    },
+    "/v1/schedules/overdue" : {
+      "get" : {
+        "description" : "마감이 asOf보다 앞인데 아직 체크하지 않은 일정. 예정 탭과 오늘 칸이 맨 위 한 묶음으로 그린다.\n**asOf는 사용자 시간대의 오늘 0시**다 — 오늘 마감은 아직 밀린 것이 아니다.\n성격이 할 일·단계인 종류만 센다. 챌린지의 놓친 회차는 오늘로 넘어오지 않는다.\n반복하는 일정은 빼고 센다. 한 번에 50건까지 주고, 잘리기 전의 전체 수를 total로 함께 준다.\n",
+        "operationId" : "overdue",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "asOf",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OverdueScheduleResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "밀린 일 조회",
         "tags" : [ "Schedule" ]
       }
     },
@@ -4467,6 +4681,230 @@
           }
         },
         "summary" : "일정 수정",
+        "tags" : [ "Schedule" ]
+      }
+    },
+    "/v1/schedules/{id}/completions/{date}" : {
+      "delete" : {
+        "description" : "체크를 지운다. **없던 것을 지워도 204다.**",
+        "operationId" : "uncomplete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "date",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "지웠거나, 없었다"
+          },
+          "404" : {
+            "description" : "다른 사용자의 일정이거나 존재하지 않음"
+          }
+        },
+        "summary" : "회차 완료 되돌리기",
+        "tags" : [ "Schedule" ]
+      },
+      "put" : {
+        "description" : "그 날짜의 회차를 해냈다고 적는다. **이미 적혀 있어도 204다** — 체크는 두 번 닿기 쉬운 자리라\n두 번째를 실패로 만들지 않는다. 날짜는 앱이 정한다(사용자 시간대의 '그날'이다).\n반복하지 않는 일정도 같은 길을 쓴다 — 회차가 하나뿐인 것으로 본다.\n",
+        "operationId" : "complete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "date",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "적었거나, 이미 적혀 있었다"
+          },
+          "404" : {
+            "description" : "다른 사용자의 일정이거나 존재하지 않음"
+          }
+        },
+        "summary" : "회차 완료 체크",
+        "tags" : [ "Schedule" ]
+      }
+    },
+    "/v1/schedules/{id}/steps" : {
+      "put" : {
+        "description" : "단계 목록을 **통째로** 바꾼다. 순서 바꾸기·지우기·더하기가 한 번에 일어나는 화면이라\n낱개 연산으로 나누지 않는다. **순서는 보낸 차례다** — sortOrder를 받지 않는다.\n빈 배열을 보내면 단계를 모두 지운다. 한 일정에 최대 50개.\n",
+        "operationId" : "putSteps",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReplaceStepsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ScheduleStepResponse"
+                  }
+                }
+              }
+            },
+            "description" : "바뀐 목록"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ScheduleStepResponse"
+                  }
+                }
+              }
+            },
+            "description" : "제목이 비었거나 50개를 넘음"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ScheduleStepResponse"
+                  }
+                }
+              }
+            },
+            "description" : "다른 사용자의 일정이거나 존재하지 않음"
+          }
+        },
+        "summary" : "단계 목록 바꾸기",
+        "tags" : [ "Schedule" ]
+      }
+    },
+    "/v1/schedules/{id}/steps/suggestions" : {
+      "post" : {
+        "description" : "일정의 메모(없으면 제목)를 읽어 하위 작업으로 나눠 달라고 AI에 맡긴다.\n\n**바로 채우지 않는다.** 결과는 인박스에 `ADD_STEPS` 제안으로 오고, 수락해야\n채워진다 — 손으로 적어 둔 것 위에 모델이 지은 줄이 조용히 얹히면 안 된다.\n수락하면 이미 있는 하위 작업 **뒤에 붙는다**(덮지 않는다).\n\n**해석 한도를 함께 쓴다.** 잡 한 건이라 세는 방식이 보내기와 같고, 다 썼으면\n거절이 아니라 보관함에 붙잡아 둔다(`status: HELD`).\n\n끝나면 SSE `interpretation.completed`가 나간다 — 해석과 같은 사건이다.\n",
+        "operationId" : "suggestSteps",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "202" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InterpretationJobResponse"
+                }
+              }
+            },
+            "description" : "맡겼다. status가 HELD면 한도를 다 써 붙잡아 둔 것"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InterpretationJobResponse"
+                }
+              }
+            },
+            "description" : "메모도 제목도 비어 나눌 것이 없음"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InterpretationJobResponse"
+                }
+              }
+            },
+            "description" : "다른 사용자의 일정이거나 존재하지 않음"
+          }
+        },
+        "summary" : "메모를 하위 작업으로 나눠 달라고 맡기기",
+        "tags" : [ "Schedule" ]
+      }
+    },
+    "/v1/schedules/{id}/steps/{stepId}" : {
+      "patch" : {
+        "description" : "단계 하나를 체크하거나 되돌린다. **단계를 다 해도 위 일정이 저절로 완료되지 않는다** —\n마지막 판단은 사람이 한다.\n",
+        "operationId" : "patchStep",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "stepId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StepDoneRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "바꿨다"
+          },
+          "404" : {
+            "description" : "그 일정에 그런 단계가 없음"
+          }
+        },
+        "summary" : "단계 체크",
         "tags" : [ "Schedule" ]
       }
     },
@@ -5160,6 +5598,9 @@
       "CategoryResponse" : {
         "type" : "object",
         "properties" : {
+          "builtIn" : {
+            "type" : "boolean"
+          },
           "color" : {
             "type" : "string"
           },
@@ -5170,9 +5611,17 @@
           "name" : {
             "type" : "string"
           },
+          "scheduleCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
           "sortOrder" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "PLAIN", "TODO", "TASK", "CHALLENGE", "ANNIVERSARY" ]
           }
         }
       },
@@ -5186,6 +5635,30 @@
           }
         },
         "required" : [ "nickname" ]
+      },
+      "ChangeTimezoneRequest" : {
+        "type" : "object",
+        "properties" : {
+          "timezone" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "timezone" ]
+      },
+      "ChangeTypeRequest" : {
+        "type" : "object",
+        "properties" : {
+          "recurrence" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "PLAIN", "TODO", "TASK", "CHALLENGE", "ANNIVERSARY" ]
+          }
+        },
+        "required" : [ "type" ]
       },
       "ColorThemeBody" : {
         "type" : "object",
@@ -5380,6 +5853,10 @@
             "type" : "string",
             "maxLength" : 10,
             "minLength" : 0
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "PLAIN", "TODO", "TASK", "CHALLENGE", "ANNIVERSARY" ]
           }
         },
         "required" : [ "color", "name" ]
@@ -5389,6 +5866,10 @@
         "properties" : {
           "allDay" : {
             "type" : "boolean"
+          },
+          "anniversarySinceYear" : {
+            "type" : "integer",
+            "format" : "int32"
           },
           "categoryId" : {
             "type" : "string",
@@ -5400,7 +5881,9 @@
             "minLength" : 0
           },
           "description" : {
-            "type" : "string"
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
           },
           "endAt" : {
             "type" : "string",
@@ -5421,6 +5904,13 @@
             "maxLength" : 255,
             "minLength" : 0
           },
+          "milestoneDays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
           "recurrence" : {
             "type" : "string",
             "enum" : [ "NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY" ]
@@ -5428,6 +5918,13 @@
           "recurrenceEndAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "recurrenceWeekdays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
           },
           "reminderMinutesBeforeList" : {
             "type" : "array",
@@ -6073,6 +6570,10 @@
           "inputText" : {
             "type" : "string"
           },
+          "purpose" : {
+            "type" : "string",
+            "enum" : [ "INTERPRET", "SPLIT_STEPS" ]
+          },
           "requestId" : {
             "type" : "string",
             "format" : "uuid"
@@ -6207,6 +6708,10 @@
       "Limits" : {
         "type" : "object",
         "properties" : {
+          "maxCategories" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "maxIntegrations" : {
             "type" : "integer",
             "format" : "int32"
@@ -6539,6 +7044,21 @@
           }
         }
       },
+      "OverdueScheduleResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ScheduleSummaryResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "OverviewMetrics" : {
         "type" : "object",
         "properties" : {
@@ -6695,6 +7215,10 @@
           "allDay" : {
             "type" : "boolean"
           },
+          "anniversarySinceYear" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "categoryId" : {
             "type" : "string",
             "format" : "uuid"
@@ -6714,6 +7238,10 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "PLAIN", "TODO", "TASK", "CHALLENGE", "ANNIVERSARY" ]
+          },
           "location" : {
             "type" : "string"
           },
@@ -6724,6 +7252,13 @@
           "recurrenceEndAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "recurrenceWeekdays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
           },
           "startAt" : {
             "type" : "string",
@@ -6736,7 +7271,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "recurrence" ]
+        "required" : [ "kind", "recurrence", "recurrenceWeekdays" ]
       },
       "PurchaseResponse" : {
         "type" : "object",
@@ -6839,6 +7374,20 @@
           }
         },
         "required" : [ "platform", "provider", "token" ]
+      },
+      "ReplaceStepsRequest" : {
+        "type" : "object",
+        "properties" : {
+          "titles" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 255,
+              "minLength" : 0
+            }
+          }
+        },
+        "required" : [ "titles" ]
       },
       "RestoreRequest" : {
         "type" : "object",
@@ -6976,6 +7525,16 @@
           "proposedSchedule" : {
             "$ref" : "#/components/schemas/ProposedScheduleResponse"
           },
+          "proposedSteps" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "recommendedCategoryId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
           "requestId" : {
             "type" : "string",
             "format" : "uuid"
@@ -7023,9 +7582,10 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "CREATE", "UPDATE", "CANCEL" ]
+            "enum" : [ "CREATE", "UPDATE", "CANCEL", "ADD_STEPS" ]
           }
-        }
+        },
+        "required" : [ "proposedSteps" ]
       },
       "ScheduleResponse" : {
         "type" : "object",
@@ -7033,12 +7593,27 @@
           "allDay" : {
             "type" : "boolean"
           },
+          "anniversarySinceYear" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "categoryId" : {
             "type" : "string",
             "format" : "uuid"
           },
           "color" : {
             "type" : "string"
+          },
+          "completedDates" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "date"
+            }
+          },
+          "completedTotal" : {
+            "type" : "integer",
+            "format" : "int64"
           },
           "description" : {
             "type" : "string"
@@ -7064,6 +7639,13 @@
           "location" : {
             "type" : "string"
           },
+          "milestoneDays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
           "readOnly" : {
             "type" : "boolean"
           },
@@ -7074,6 +7656,13 @@
           "recurrenceEndAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "recurrenceWeekdays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
           },
           "reminderMinutesBeforeList" : {
             "type" : "array",
@@ -7110,8 +7699,33 @@
           "status" : {
             "type" : "string"
           },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ScheduleStepResponse"
+            }
+          },
           "timezone" : {
             "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ScheduleStepResponse" : {
+        "type" : "object",
+        "properties" : {
+          "done" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sortOrder" : {
+            "type" : "integer",
+            "format" : "int32"
           },
           "title" : {
             "type" : "string"
@@ -7124,12 +7738,23 @@
           "allDay" : {
             "type" : "boolean"
           },
+          "anniversarySinceYear" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "categoryId" : {
             "type" : "string",
             "format" : "uuid"
           },
           "color" : {
             "type" : "string"
+          },
+          "completedDates" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "date"
+            }
           },
           "endAt" : {
             "type" : "string",
@@ -7148,6 +7773,13 @@
           "location" : {
             "type" : "string"
           },
+          "milestoneDays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
           "readOnly" : {
             "type" : "boolean"
           },
@@ -7158,6 +7790,13 @@
           "recurrenceEndAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "recurrenceWeekdays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
           },
           "reminderMinutesBeforeList" : {
             "type" : "array",
@@ -7172,6 +7811,14 @@
           },
           "status" : {
             "type" : "string"
+          },
+          "stepDone" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "stepTotal" : {
+            "type" : "integer",
+            "format" : "int32"
           },
           "title" : {
             "type" : "string"
@@ -7332,6 +7979,15 @@
             "format" : "int64"
           }
         }
+      },
+      "StepDoneRequest" : {
+        "type" : "object",
+        "properties" : {
+          "done" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "done" ]
       },
       "SubmitFailure" : {
         "type" : "object",
@@ -7581,6 +8237,28 @@
           }
         }
       },
+      "TypeChangePreviewResponse" : {
+        "type" : "object",
+        "properties" : {
+          "affected" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "loses" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "movesToDescription" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "needsRecurrence" : {
+            "type" : "boolean"
+          }
+        }
+      },
       "UnregisterDeviceTokenRequest" : {
         "type" : "object",
         "properties" : {
@@ -7605,6 +8283,10 @@
             "type" : "string",
             "maxLength" : 10,
             "minLength" : 0
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "PLAIN", "TODO", "TASK", "CHALLENGE", "ANNIVERSARY" ]
           }
         }
       },
@@ -7613,6 +8295,10 @@
         "properties" : {
           "allDay" : {
             "type" : "boolean"
+          },
+          "anniversarySinceYear" : {
+            "type" : "integer",
+            "format" : "int32"
           },
           "categoryId" : {
             "type" : "string",
@@ -7633,7 +8319,9 @@
             "minLength" : 0
           },
           "description" : {
-            "type" : "string"
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
           },
           "endAt" : {
             "type" : "string",
@@ -7654,6 +8342,13 @@
             "maxLength" : 255,
             "minLength" : 0
           },
+          "milestoneDays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
           "recurrence" : {
             "type" : "string",
             "enum" : [ "NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY" ]
@@ -7661,6 +8356,13 @@
           "recurrenceEndAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "recurrenceWeekdays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
           },
           "reminderMinutesBeforeList" : {
             "type" : "array",

@@ -30,6 +30,18 @@ public interface InterpretationJobApiSpec {
     InterpretationJobResponse get(Jwt accessToken, UUID id);
 
     @Operation(
+            summary = "요청 기록 한 건 조회",
+            description =
+                    """
+                    기록 목록의 한 줄과 같은 것을 id 하나로 돌려준다. 목록을 거치지 않고 상세를 여는 길이다 — 제안 카드처럼 requestId만 들고 있는 자리에서 같은 화면을 세울 수 있어야 한다.
+                    GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후의 폴링용이라 상태 넷만 돌려준다.
+                    무엇이 만들어졌는지는 여기에도 싣지 않는다. GET /v1/interpretation-jobs/{id}/proposals로 따로 가져간다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "404", description = "없는 잡이거나 다른 사용자의 잡")
+    InterpretationHistoryResponse detail(Jwt accessToken, UUID id);
+
+    @Operation(
             summary = "AI 요청 기록 조회",
             description =
                     """

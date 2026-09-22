@@ -198,6 +198,20 @@ class ScheduleRangeQueryBoundaryTest {
     }
 
     /**
+     * 처음 해를 적은 매년 기념일은 등록한 날이 아니라 그 해부터 돈다. 생일을 내년으로 등록하고 태어난
+     * 해를 적었는데 올해 달력에 생일이 없었다 — 첫 회차가 {@code to} 뒤라고 잘랐기 때문이다.
+     */
+    @Test
+    void keepsAYearlyAnniversaryWithAFirstYearEvenWhenItWasRegisteredAfterTheRange() {
+        Schedule birthday = save(anniversary("생일", TO.plusYears(1), 1997));
+        save(anniversary("처음 해를 모르는 기념일", TO.plusYears(1), null));
+
+        assertThat(idsOf(schedules.findOverlapping(userId, FROM, TO)))
+                .as("처음 해가 있으면 앞선 해에도 회차가 있을 수 있다")
+                .containsExactly(birthday.id());
+    }
+
+    /**
      * 같은 시각에 시작하는 일정은 흔하다. 타이브레이커가 없으면 Postgres가 돌려주는 차례가 실행 계획에
      * 따라 달라져, 같은 요청을 두 번 해도 달력의 줄 순서가 뒤바뀐다.
      */
@@ -402,6 +416,26 @@ class ScheduleRangeQueryBoundaryTest {
                 List.of(),
                 ScheduleRecurrence.NONE,
                 null);
+    }
+
+    private static NewSchedule anniversary(String title, OffsetDateTime startAt, Integer sinceYear) {
+        return new NewSchedule(
+                title,
+                null,
+                startAt,
+                null,
+                true,
+                "UTC",
+                null,
+                null,
+                null,
+                List.of(),
+                ScheduleRecurrence.YEARLY,
+                null,
+                null,
+                List.of(),
+                sinceYear,
+                List.of());
     }
 
     private static NewSchedule series(String title, OffsetDateTime startAt, OffsetDateTime recurrenceEndAt) {
