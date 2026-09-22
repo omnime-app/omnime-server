@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -32,6 +33,19 @@ import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaScheduleRepository implements ScheduleRepository {
+
+    /**
+     * 한 번에 풀어 보는 덩어리. <b>페이지 크기가 아니다</b> — 글자로 거르는 일이 SQL에서 여기로
+     * 내려오면서, 페이지 하나를 채우려면 그보다 많이 읽어야 할 수 있다.
+     */
+    private static final int DECRYPT_CHUNK = 200;
+
+    /**
+     * 한 요청이 이어 읽는 덩어리 수의 상한. 없으면 하나도 걸리지 않는 검색이 그 사람의 일정을 끝까지
+     * 훑는다. 상한에 닿으면 <b>지금까지 찾은 것과 커서를 돌려준다</b> — 다음 요청이 이어 읽으므로
+     * 결과가 사라지지 않고, 사용자에게는 "더 보기"가 한 번 더 필요한 것으로 보인다.
+     */
+    private static final int MAX_CHUNKS = 25;
 
     private final ScheduleJpaRepository schedules;
     private final ScheduleReminderJpaRepository reminders;
@@ -223,41 +237,55 @@ final class JpaScheduleRepository implements ScheduleRepository {
         OffsetDateTime from = fromUnset ? query.anchor() : query.from();
         OffsetDateTime to = toUnset ? query.anchor() : query.to();
 
-        List<ScheduleTargetRow> rows = new java.util.ArrayList<>(schedules.findTargetsAtOrAfter(
-                userId, fromUnset, from, toUnset, to, location, allDayUnset, allDay, query.anchor(), page));
+        List<ScheduleEntity> rows = new java.util.ArrayList<>(schedules.findTargetsAtOrAfter(
+                userId, fromUnset, from, toUnset, to, allDayUnset, allDay, query.anchor(), page));
         rows.addAll(schedules.findTargetsBefore(
-                userId, fromUnset, from, toUnset, to, location, allDayUnset, allDay, query.anchor(), page));
+                userId, fromUnset, from, toUnset, to, allDayUnset, allDay, query.anchor(), page));
 
+        // **장소 맞추기가 SQL에서 여기로 내려왔다.** 잠긴 칸에는 LOCATE를 걸 수 없기 때문이고,
+        // 뜻은 그대로다 — 부분 일치, 대소문자 무시. 후보는 이미 시간 범위로 좁혀 읽으므로 양이 적다.
         return rows.stream()
-                .sorted(java.util.Comparator.comparingLong(row -> distanceFrom(query.anchor(), row)))
+                .filter(entity -> matchesLocation(entity, location))
+                .sorted(java.util.Comparator.comparingLong(entity -> distanceFrom(query.anchor(), entity)))
                 .limit(query.limit())
-                .map(row -> new ScheduleTargetView(
-                        row.id(),
-                        row.title(),
-                        row.description(),
-                        row.startAt(),
-                        row.sourcePlatform(),
-                        row.sourceRoomId(),
-                        row.recurring()))
+                .map(entity -> new ScheduleTargetView(
+                        entity.id(),
+                        entity.readTitle(),
+                        entity.readDescription(),
+                        entity.startAt(),
+                        entity.sourcePlatform(),
+                        entity.sourceRoomId(),
+                        entity.recurring()))
                 .toList();
     }
 
-    private static long distanceFrom(OffsetDateTime anchor, ScheduleTargetRow row) {
-        if (row.recurring() || row.startAt() == null) {
-            return 0;
+    private static boolean matchesLocation(ScheduleEntity entity, String loweredLocation) {
+        if (loweredLocation.isEmpty()) {
+            return true;
         }
-        return Math.abs(java.time.temporal.ChronoUnit.MINUTES.between(anchor, row.startAt()));
+        String actual = entity.readLocation();
+        return actual != null && actual.toLowerCase(Locale.ROOT).contains(loweredLocation);
     }
 
+    private static long distanceFrom(OffsetDateTime anchor, ScheduleEntity entity) {
+        if (entity.recurring() || entity.startAt() == null) {
+            return 0;
+        }
+        return Math.abs(java.time.temporal.ChronoUnit.MINUTES.between(anchor, entity.startAt()));
+    }
+
+    /**
+     * <b>전체 개수는 글자 검색이 아닐 때만 준다.</b> 글자 조건이 SQL에 없으므로 DB가 셀 수 있는 것은
+     * "종류·기간에 맞는 수"이고, 그것을 "찾은 수"라고 말하면 틀린 말이 된다. 화면은 값이 없으면
+     * 그 줄을 그리지 않는다 — <b>없는 숫자를 지어내지 않는다.</b>
+     */
     @Override
     public CursorPage<Schedule> search(UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit) {
-        long totalElements = schedules.countMatchingSearch(
-                userId,
-                needle(criteria),
-                criteria.categoryId(),
-                criteria.period().name(),
-                anchor);
-        return searchPage(userId, criteria, anchor, null, limit, Optional.of(totalElements));
+        Optional<Long> totalElements = needle(criteria).isEmpty()
+                ? Optional.of(schedules.countMatchingSearch(
+                        userId, criteria.categoryId(), criteria.period().name(), anchor))
+                : Optional.empty();
+        return searchPage(userId, criteria, anchor, null, limit, totalElements);
     }
 
     @Override
@@ -283,21 +311,48 @@ final class JpaScheduleRepository implements ScheduleRepository {
             ScheduleCursor cursor,
             int limit,
             Optional<Long> totalElements) {
-        String text = needle(criteria);
+        String needle = needle(criteria);
         String period = criteria.period().name();
-        OffsetDateTime cursorStartAt = cursor == null ? null : cursor.startAt();
-        UUID cursorId = cursor == null ? null : cursor.id();
-        Pageable pageable = Pageable.ofSize(limit + 1);
+        boolean ascending = criteria.period() == SchedulePeriod.UPCOMING;
+        Pageable chunk = Pageable.ofSize(DECRYPT_CHUNK);
 
-        List<ScheduleEntity> fetched = criteria.period() == SchedulePeriod.UPCOMING
-                ? schedules.searchAscending(
-                        userId, text, criteria.categoryId(), period, anchor, cursorStartAt, cursorId, pageable)
-                : schedules.searchDescending(
-                        userId, text, criteria.categoryId(), period, anchor, cursorStartAt, cursorId, pageable);
+        List<ScheduleEntity> matched = new ArrayList<>(limit + 1);
+        OffsetDateTime scanStartAt = cursor == null ? null : cursor.startAt();
+        UUID scanId = cursor == null ? null : cursor.id();
 
-        return toCursorPage(fetched, limit, anchor, totalElements);
+        // **채워질 때까지만 읽는다.** 커서가 (startAt, id) 위에 있지 글자 조건 위에 있지 않으므로,
+        // 덩어리를 이어 읽으며 거르면 된다 — 전부 읽을 까닭이 없다. 걸리는 말이면 한두 덩어리에서
+        // 끝나고, 하나도 안 걸리는 말일 때만 그 사람의 일정을 다 훑는다.
+        for (int round = 0; round < MAX_CHUNKS && matched.size() <= limit; round++) {
+            List<ScheduleEntity> fetched = ascending
+                    ? schedules.searchAscending(
+                            userId, criteria.categoryId(), period, anchor, scanStartAt, scanId, chunk)
+                    : schedules.searchDescending(
+                            userId, criteria.categoryId(), period, anchor, scanStartAt, scanId, chunk);
+            for (ScheduleEntity entity : fetched) {
+                if (entity.matches(needle)) {
+                    matched.add(entity);
+                    if (matched.size() > limit) {
+                        break;
+                    }
+                }
+            }
+            if (fetched.size() < DECRYPT_CHUNK) {
+                break;
+            }
+            ScheduleEntity last = fetched.get(fetched.size() - 1);
+            scanStartAt = last.startAt();
+            scanId = last.id();
+        }
+
+        return toCursorPage(matched, limit, anchor, totalElements);
     }
 
+    /**
+     * 검색어는 여기서 한 번만 낮춘다. 견주는 쪽({@code ScheduleEntity.matches})도 낮춘 값을 쓰므로
+     * 기준이 하나다. {@code Locale.ROOT}로 낮추는 것은 터키어 로케일에서 {@code I}가 점 없는
+     * {@code ı}로 내려가 같은 글자가 안 맞게 되는 것을 막기 위해서다.
+     */
     private static String needle(ScheduleSearchCriteria criteria) {
         return criteria.text() == null ? "" : criteria.text().toLowerCase(Locale.ROOT);
     }

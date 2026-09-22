@@ -4,10 +4,12 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -19,6 +21,8 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
 /**
  * {@code recurrence_rule}에는 {@link ScheduleRecurrence} 이름을 그대로 담는다. 회차로 펼치는 일은
@@ -43,10 +47,27 @@ class ScheduleEntity {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
+    /** 평문. <b>곧 지운다</b> — {@link #titleEnc}로 옮기는 중이고, 지금은 되돌릴 자리로 남아 있다. */
     @Column(nullable = false)
     private String title;
 
     private String description;
+
+    /**
+     * 잠근 제목·설명·장소. 백필이 닿지 않은 옛 행은 비어 있고, 그때는 평문 칸을 읽는다.
+     *
+     * <p>타입이 {@link SealedText}인 것은 <b>여기에 질의를 걸 수 없게</b> 하려는 것이다. 같은 글도
+     * 잠글 때마다 암호문이 달라 {@code LIKE}는 물론 {@code =}도 맞지 않는데, {@code String}으로 두면
+     * 그런 질의가 에러 없이 조용히 0건을 돌려준다 — 가장 나쁜 실패 모양이다. 찾는 일은 SQL이 날짜와
+     * 종류로 좁힌 뒤 <b>푼 다음</b> 한다.
+     */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "title_enc")
+    private SealedText titleEnc;
+
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "description_enc")
+    private SealedText descriptionEnc;
 
     @Column(name = "start_at", nullable = false)
     private OffsetDateTime startAt;
@@ -61,6 +82,10 @@ class ScheduleEntity {
     private String timezone;
 
     private String location;
+
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "location_enc")
+    private SealedText locationEnc;
 
     private String color;
 
@@ -146,12 +171,15 @@ class ScheduleEntity {
         this.id = id;
         this.userId = userId;
         this.title = title;
+        this.titleEnc = SealedText.of(title);
         this.description = description;
+        this.descriptionEnc = SealedText.of(description);
         this.startAt = startAt;
         this.endAt = endAt;
         this.allDay = allDay;
         this.timezone = timezone;
         this.location = location;
+        this.locationEnc = SealedText.of(location);
         this.color = color;
         this.categoryId = categoryId;
         this.source = source;
@@ -202,13 +230,17 @@ class ScheduleEntity {
      * 버전은 Hibernate가 올린다.
      */
     void apply(Schedule schedule) {
+        // 둘 다 쓴다. 평문을 멈추는 것은 잠근 칸이 전부 찬 것을 확인한 다음이다.
         this.title = schedule.title();
+        this.titleEnc = SealedText.of(schedule.title());
         this.description = schedule.description();
+        this.descriptionEnc = SealedText.of(schedule.description());
         this.startAt = schedule.startAt();
         this.endAt = schedule.endAt();
         this.allDay = schedule.allDay();
         this.timezone = schedule.timezone().getId();
         this.location = schedule.location();
+        this.locationEnc = SealedText.of(schedule.location());
         this.color = schedule.color();
         this.categoryId = schedule.categoryId();
         this.source = schedule.source().name();
@@ -227,17 +259,18 @@ class ScheduleEntity {
         this.recurrenceEndAt = schedule.recurrenceEndAt();
     }
 
+    /** 잠근 것이 있으면 그것을 읽는다. 아직 백필이 닿지 않은 행만 평문으로 떨어진다. */
     Schedule toDomain(List<Integer> reminderMinutesBeforeList) {
         return new Schedule(
                 id,
                 userId,
-                title,
-                description,
+                readTitle(),
+                readDescription(),
                 startAt,
                 endAt,
                 allDay,
                 ZoneId.of(timezone),
-                location,
+                readLocation(),
                 color,
                 categoryId,
                 ScheduleSource.valueOf(source),
@@ -258,6 +291,46 @@ class ScheduleEntity {
      *
      * <p>요일과 기념일 회차가 같은 함수를 쓴다 — 둘 다 작은 정수 목록이고 조건으로 삼지 않는 값이다.
      */
+    String readTitle() {
+        return titleEnc != null ? titleEnc.text() : title;
+    }
+
+    String readDescription() {
+        return descriptionEnc != null ? descriptionEnc.text() : description;
+    }
+
+    String readLocation() {
+        return locationEnc != null ? locationEnc.text() : location;
+    }
+
+    /**
+     * 검색어가 이 일정에 걸리는지. <b>SQL이 하던 일을 여기서 한다</b> — 잠근 칸에는
+     * {@code LOCATE(LOWER(...))}를 걸 수 없기 때문이다.
+     *
+     * <p>뜻은 그대로다: 제목·장소·설명 어느 하나에 <b>부분 일치</b>하고 <b>대소문자를 가리지 않는다</b>.
+     * 부르는 쪽이 이미 낮춘 검색어를 넘긴다 — 낮추는 기준을 한 곳에 두려는 것이고, 그 까닭은
+     * {@code JpaScheduleRepository}에 적혀 있다.
+     */
+    boolean matches(String loweredNeedle) {
+        if (loweredNeedle == null || loweredNeedle.isEmpty()) {
+            return true;
+        }
+        return contains(readTitle(), loweredNeedle)
+                || contains(readLocation(), loweredNeedle)
+                || contains(readDescription(), loweredNeedle);
+    }
+
+    private static boolean contains(String haystack, String loweredNeedle) {
+        return haystack != null && haystack.toLowerCase(Locale.ROOT).contains(loweredNeedle);
+    }
+
+    /** 백필이 쓴다. 평문을 읽어 잠근 칸만 채운다 — 평문은 건드리지 않는다. */
+    void sealText() {
+        this.titleEnc = SealedText.of(title);
+        this.descriptionEnc = SealedText.of(description);
+        this.locationEnc = SealedText.of(location);
+    }
+
     private static String joinWeekdays(List<Integer> weekdays) {
         return weekdays == null || weekdays.isEmpty()
                 ? null
@@ -272,6 +345,19 @@ class ScheduleEntity {
 
     UUID id() {
         return id;
+    }
+
+    String sourcePlatform() {
+        return sourcePlatform;
+    }
+
+    String sourceRoomId() {
+        return sourceRoomId;
+    }
+
+    /** 반복 계열인지. 대상 후보의 거리를 0으로 치는 판정에 쓴다 — 계열의 startAt은 첫 회차일 뿐이다. */
+    boolean recurring() {
+        return recurrenceRule != null && !"NONE".equals(recurrenceRule);
     }
 
     OffsetDateTime startAt() {
