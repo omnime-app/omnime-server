@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import com.jaeychoi.omnime.app.api.controller.InterpretationJobResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.CreateScheduleRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.OverdueScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ReplaceStepsRequest;
@@ -107,6 +108,26 @@ public interface ScheduleApiSpec {
     @ApiResponse(responseCode = "400", description = "제목이 비었거나 50개를 넘음")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
     List<ScheduleStepResponse> putSteps(Jwt accessToken, UUID id, ReplaceStepsRequest request);
+
+    @Operation(
+            summary = "메모를 하위 작업으로 나눠 달라고 맡기기",
+            description =
+                    """
+                    일정의 메모(없으면 제목)를 읽어 하위 작업으로 나눠 달라고 AI에 맡긴다.
+
+                    **바로 채우지 않는다.** 결과는 인박스에 `ADD_STEPS` 제안으로 오고, 수락해야
+                    채워진다 — 손으로 적어 둔 것 위에 모델이 지은 줄이 조용히 얹히면 안 된다.
+                    수락하면 이미 있는 하위 작업 **뒤에 붙는다**(덮지 않는다).
+
+                    **해석 한도를 함께 쓴다.** 잡 한 건이라 세는 방식이 보내기와 같고, 다 썼으면
+                    거절이 아니라 보관함에 붙잡아 둔다(`status: HELD`).
+
+                    끝나면 SSE `interpretation.completed`가 나간다 — 해석과 같은 사건이다.
+                    """)
+    @ApiResponse(responseCode = "202", description = "맡겼다. status가 HELD면 한도를 다 써 붙잡아 둔 것")
+    @ApiResponse(responseCode = "400", description = "메모도 제목도 비어 나눌 것이 없음")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
+    ResponseEntity<InterpretationJobResponse> suggestSteps(Jwt accessToken, UUID id);
 
     @Operation(
             summary = "단계 체크",

@@ -115,6 +115,7 @@ public class AcceptScheduleProposal {
             case CREATE -> throw new IllegalStateException("CREATE has no target to apply to");
             case UPDATE -> mutations.update(accepted, targetId);
             case CANCEL -> mutations.cancel(accepted, targetId);
+            case ADD_STEPS -> mutations.addSteps(accepted, targetId);
         };
     }
 

@@ -3,6 +3,8 @@ package com.jaeychoi.omnime.app.api.config;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
@@ -11,9 +13,12 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.usecase.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 
 import lombok.RequiredArgsConstructor;
@@ -34,6 +39,8 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
     private final GetSchedule getSchedule;
     private final UpdateSchedule updateSchedule;
     private final DeleteSchedule deleteSchedule;
+    private final ListScheduleSteps listScheduleSteps;
+    private final ReplaceScheduleSteps replaceScheduleSteps;
 
     /**
      * <b>바뀐 값만 얹는다.</b> {@link ScheduleUpdate}에서 {@code null}은 "그대로 두기"라 초안이 모르는
@@ -58,6 +65,33 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             ScheduleUpdate update =
                     new ScheduleUpdate(null, null, startAt, endAt, draft.allDay(), null, draft.location(), null, null);
             return updateSchedule.update(proposal.userId(), targetId, update).id();
+        } catch (ScheduleNotFoundException e) {
+            throw new ScheduleTargetGoneException(targetId, e);
+        }
+    }
+
+    /**
+     * 제안이 든 하위 작업을 <b>이미 적어 둔 것 뒤에 붙인다.</b> 덮지 않는 이유는, 두 줄 적어 둔
+     * 사람이 눌렀을 때 그것이 사라지면 다시는 누르지 않기 때문이다 — 손으로 적은 것은 모델이 지은
+     * 것보다 굳다.
+     *
+     * <p>이미 있는 제목과 같은 것은 붙이지 않는다. 같은 일정을 두 번 나누면 목록이 두 배가 된다.
+     *
+     * <p>일정 자체는 건드리지 않는다. 채우는 것은 하위 작업뿐이다.
+     */
+    @Override
+    public UUID addSteps(ScheduleProposal proposal, UUID targetId) {
+        try {
+            getSchedule.byIdForUser(proposal.userId(), targetId);
+            List<String> existing = listScheduleSteps.forSchedule(targetId).stream()
+                    .map(ScheduleStep::title)
+                    .toList();
+            List<String> merged = new ArrayList<>(existing);
+            proposal.proposedSteps().stream()
+                    .filter(step -> !existing.contains(step))
+                    .forEach(merged::add);
+            replaceScheduleSteps.replace(proposal.userId(), targetId, merged);
+            return targetId;
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
         }

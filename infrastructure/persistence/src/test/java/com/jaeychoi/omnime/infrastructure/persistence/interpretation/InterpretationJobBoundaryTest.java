@@ -27,6 +27,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
@@ -326,6 +327,8 @@ class InterpretationJobBoundaryTest {
                 NOW.plusSeconds(10),
                 NOW.plusSeconds(10),
                 null,
+                null,
+                InterpretationPurpose.INTERPRET,
                 null));
     }
 
@@ -376,6 +379,8 @@ class InterpretationJobBoundaryTest {
                 createdAt,
                 createdAt,
                 null,
+                null,
+                InterpretationPurpose.INTERPRET,
                 null));
     }
 

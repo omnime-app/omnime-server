@@ -42,6 +42,8 @@ record InterpretedSchedule(
                     && changes != null
                     && changes.changesAnything();
             case CANCEL -> reference != null && reference.describesTarget();
+                // 모델은 이 값을 돌려주지 않는다. ProposalType.of가 만들어 내지 않으므로 닿을 수 없는 자리다.
+            case ADD_STEPS -> false;
         };
     }
 

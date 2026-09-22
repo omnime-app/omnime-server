@@ -42,7 +42,9 @@ class ProposalScheduleMutatorTest {
     private final ProposalScheduleMutator mutator = new ProposalScheduleMutator(
             new GetSchedule(schedules),
             new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
-            new DeleteSchedule(schedules));
+            new DeleteSchedule(schedules),
+            null,
+            null);
 
     /** 날짜만 말한 변경은 대상의 시각을 지킨다. 오후 3시 회의는 옮겨진 날에도 오후 3시다. */
     @Test

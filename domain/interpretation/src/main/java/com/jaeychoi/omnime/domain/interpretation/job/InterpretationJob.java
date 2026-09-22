@@ -58,10 +58,75 @@ public record InterpretationJob(
          */
         Instant queuedAt,
         Instant startedAt,
-        Instant finishedAt) {
+        Instant finishedAt,
+        /**
+         * 이 잡이 <b>무엇을 하는 잡인지</b>. 지금까지 쌓인 행은 전부 해석이라 비어 있고, 읽을 때
+         * {@link InterpretationPurpose#INTERPRET}이 된다.
+         */
+        InterpretationPurpose purpose,
+        /**
+         * 하위 작업을 나눌 대상 일정. {@link InterpretationPurpose#SPLIT_STEPS}에만 있다.
+         *
+         * <p>해석에는 없다 — 그쪽은 대상을 <b>모델이 읽어낸 말</b>로 찾고, 그 찾기가
+         * {@code ScheduleTargetFinder}의 일이다. 여기서는 사용자가 그 일정을 열어 놓고 눌렀으므로
+         * 찾을 것이 없다.
+         */
+        UUID targetScheduleId) {
 
     public InterpretationJob {
         inputObjectKeys = inputObjectKeys == null ? List.of() : List.copyOf(inputObjectKeys);
+        purpose = purpose == null ? InterpretationPurpose.INTERPRET : purpose;
+    }
+
+    /**
+     * 이미 있는 일정의 메모를 하위 작업으로 나눠 달라는 요청.
+     *
+     * <p><b>동기 호출이 아니라 잡인 이유</b>는 한도 때문이다. 한도는 {@code interpretation_jobs}의
+     * 행 수로 세는데, 동기로 부르면 그 행이 생기지 않아 셀 방법이 없다. 잡으로 두면 지금 있는
+     * 절차가 그대로 먹고 — 초과가 0인 자리에서 판정된다 — 재시도·시간 예산·완료 알림도 따라온다.
+     *
+     * <p>출처는 <b>직접 입력</b>이다. 메신저에서 흘러든 것이 아니라 사용자가 버튼을 눌러 부른 것이다.
+     */
+    public static InterpretationJob splitSteps(UUID userId, UUID scheduleId, String text, Instant now) {
+        if (text == null || text.isBlank()) {
+            throw new InterpretationInputRequiredException();
+        }
+        return pending(
+                        userId,
+                        InterpretationSource.userSubmitted(
+                                InterpretationEntryPoint.DIRECT, InterpretationInputKind.TEXT),
+                        text,
+                        List.of(),
+                        null,
+                        null,
+                        0,
+                        now,
+                        now)
+                .withPurpose(InterpretationPurpose.SPLIT_STEPS, scheduleId);
+    }
+
+    private InterpretationJob withPurpose(InterpretationPurpose newPurpose, UUID scheduleId) {
+        return new InterpretationJob(
+                id,
+                userId,
+                inputSource,
+                inputText,
+                inputObjectKeys,
+                sourceMessageId,
+                retriedFromJobId,
+                retryDepth,
+                status,
+                attempts,
+                lastError,
+                failureReason,
+                interpretationId,
+                createdAt,
+                chargedAt,
+                queuedAt,
+                startedAt,
+                finishedAt,
+                newPurpose,
+                scheduleId);
     }
 
     /**
@@ -146,7 +211,9 @@ public record InterpretationJob(
                 null,
                 null,
                 startedAt,
-                finishedAt);
+                finishedAt,
+                purpose,
+                targetScheduleId);
     }
 
     /**
@@ -175,6 +242,8 @@ public record InterpretationJob(
                 now,
                 now,
                 null,
+                null,
+                InterpretationPurpose.INTERPRET,
                 null);
     }
 
@@ -206,6 +275,8 @@ public record InterpretationJob(
                 chargedAt,
                 now,
                 null,
+                null,
+                InterpretationPurpose.INTERPRET,
                 null);
     }
 

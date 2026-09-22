@@ -112,6 +112,14 @@ class ScheduleProposalEntity {
     @Column(name = "proposed_description_enc")
     private SealedText proposedDescriptionEnc;
 
+    /**
+     * 채울 하위 작업. <b>줄바꿈으로 이어</b> 한 칸에 둔다 — 제목은 한 줄짜리로 다듬어져 저장되므로
+     * 구분자가 본문에 섞이지 않고, 배열 타입을 들이는 값보다 싸다.
+     */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "proposed_steps_enc")
+    private SealedText proposedSteps;
+
     @Column(name = "proposed_start_at")
     private OffsetDateTime proposedStartAt;
 
@@ -208,6 +216,7 @@ class ScheduleProposalEntity {
         this.originalMessageEnc = SealedText.of(proposal.originalMessage());
         this.proposedTitle = draft.title();
         this.proposedTitleEnc = SealedText.of(draft.title());
+        this.proposedSteps = SealedText.of(joinSteps(proposal.proposedSteps()));
         this.proposedDescription = draft.description();
         this.proposedDescriptionEnc = SealedText.of(draft.description());
         this.proposedStartAt = draft.startAt();
@@ -251,6 +260,14 @@ class ScheduleProposalEntity {
         this.proposedDescriptionEnc = SealedText.of(proposedDescription);
         this.proposedLocationEnc = SealedText.of(proposedLocation);
         this.resultEnc = SealedText.of(result);
+    }
+
+    private static String joinSteps(List<String> steps) {
+        return steps == null || steps.isEmpty() ? null : String.join("\n", steps);
+    }
+
+    private static List<String> splitSteps(String stored) {
+        return stored == null || stored.isBlank() ? List.of() : List.of(stored.split("\n"));
     }
 
     /** {@code schedules}와 같은 모양으로 보관한다 — "1,3". 빈 목록은 컬럼을 비운다. */
@@ -305,6 +322,7 @@ class ScheduleProposalEntity {
                         splitWeekdays(proposedRecurrenceWeekdays),
                         proposedRecurrenceEndAt,
                         proposedAnniversarySinceYear),
+                splitSteps(SealedText.textOf(proposedSteps)),
                 new InterpretationTrace(promptVersion, model, read(resultEnc, result)));
     }
 }

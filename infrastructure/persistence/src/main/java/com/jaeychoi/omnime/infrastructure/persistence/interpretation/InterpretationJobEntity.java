@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
@@ -45,6 +46,14 @@ class InterpretationJobEntity {
 
     @Column(name = "input_text")
     private String inputText;
+
+    /** 무엇을 하는 잡인지. 비어 있으면 해석이다 — 지금까지 쌓인 행이 전부 그렇다. */
+    @Column(name = "purpose")
+    private String purpose;
+
+    /** 하위 작업을 나눌 대상. SPLIT_STEPS에만 있다. */
+    @Column(name = "target_schedule_id")
+    private UUID targetScheduleId;
 
     @Convert(converter = SealedTextConverter.class)
     @Column(name = "input_text_enc")
@@ -104,6 +113,8 @@ class InterpretationJobEntity {
         this.userId = job.userId();
         this.inputSource = job.inputSource();
         this.inputText = job.inputText();
+        this.purpose = job.purpose().name();
+        this.targetScheduleId = job.targetScheduleId();
         this.inputTextEnc = SealedText.of(job.inputText());
         this.inputObjectKeys = writeObjectKeys(job.inputObjectKeys());
         this.sourceMessageId = job.sourceMessageId();
@@ -145,7 +156,9 @@ class InterpretationJobEntity {
                 toInstant(chargedAt),
                 toInstant(queuedAt),
                 toInstant(startedAt),
-                toInstant(finishedAt));
+                toInstant(finishedAt),
+                InterpretationPurpose.of(purpose),
+                targetScheduleId);
     }
 
     private static String writeObjectKeys(List<String> objectKeys) {

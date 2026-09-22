@@ -36,6 +36,7 @@ class AcceptScheduleProposalTest {
 
     private final List<UUID> updated = new ArrayList<>();
     private final List<UUID> cancelled = new ArrayList<>();
+    private final List<UUID> stepsAddedTo = new ArrayList<>();
 
     /** 이미 지워진 대상. 실제 어댑터는 확정 일정 조회의 "없다"를 이 예외로 바꿔 올린다. */
     private final Set<UUID> gone = new HashSet<>();
@@ -52,6 +53,13 @@ class AcceptScheduleProposalTest {
         public UUID cancel(ScheduleProposal proposal, UUID targetId) {
             requireStillThere(targetId);
             cancelled.add(targetId);
+            return targetId;
+        }
+
+        @Override
+        public UUID addSteps(ScheduleProposal proposal, UUID targetId) {
+            requireStillThere(targetId);
+            stepsAddedTo.add(targetId);
             return targetId;
         }
 

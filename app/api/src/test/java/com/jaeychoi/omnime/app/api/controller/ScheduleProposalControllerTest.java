@@ -119,6 +119,12 @@ class ScheduleProposalControllerTest {
             schedules.deleteById(targetId);
             return targetId;
         }
+
+        @Override
+        public UUID addSteps(ScheduleProposal proposal, UUID targetId) {
+            mutated.add(targetId);
+            return targetId;
+        }
     };
 
     private final ScheduleProposalController controller = new ScheduleProposalController(
