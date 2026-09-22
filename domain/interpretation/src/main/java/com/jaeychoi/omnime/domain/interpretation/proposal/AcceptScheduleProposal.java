@@ -69,9 +69,30 @@ public class AcceptScheduleProposal {
         if (accepted.type() == ProposalType.CREATE) {
             // 상태는 방금 뒤집었고 생성 제안에는 저장할 링크가 없다(대상도 후보도 비어 있고, 근거
             // 자산은 제안이 만들어질 때 이미 붙었다). 여기서 save를 또 부르면 같은 값을 다시 쓴다.
-            return ScheduleProposalAcceptResult.of(schedules.createFrom(accepted, chosen));
+            return ScheduleProposalAcceptResult.of(createOrReopen(accepted, chosen));
         }
         return applyToEachTarget(accepted);
+    }
+
+    /**
+     * 일정을 만들지 못하면 제안을 PENDING으로 되돌리고 그 실패를 그대로 올린다.
+     *
+     * <p><b>뒤집기가 반영보다 앞에 오면서 생긴 틈이다.</b> 만들기가 실패해도 제안은 ACCEPTED로 남아, 일정은
+     * 없는데 다시 수락할 길도 없었다 — 사용자에게는 보낸 말이 사라진 것으로 보인다. 변경·취소가 전부 실패했을
+     * 때 되돌리는 것과 같은 자리다.
+     *
+     * <p><b>트랜잭션으로 묶지 않는다.</b> 이 유스케이스는 변경·취소에서 대상 몇 개가 실패해도 나머지를 반영하도록
+     * 짜여 있어, 바깥을 한 트랜잭션으로 감싸면 안쪽의 부분 실패가 전체를 되돌린다. 생성은 저장 한 번이라
+     * 그것이 실패하면 남는 것이 없고, 되돌릴 것은 상태 한 칸뿐이다.
+     */
+    private UUID createOrReopen(ScheduleProposal accepted, ScheduleAcceptChoices chosen) {
+        try {
+            return schedules.createFrom(accepted, chosen);
+        } catch (RuntimeException e) {
+            proposals.compareAndSetStatus(
+                    accepted.id(), accepted.userId(), ProposalStatus.ACCEPTED, ProposalStatus.PENDING);
+            throw e;
+        }
     }
 
     /**
