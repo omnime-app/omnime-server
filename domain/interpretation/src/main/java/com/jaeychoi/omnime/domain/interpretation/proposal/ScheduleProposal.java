@@ -198,7 +198,7 @@ public record ScheduleProposal(
                 originalMessage,
                 sourceAssetIds,
                 proposedSchedule,
-                java.util.List.of(),
+                proposedSteps,
                 trace);
     }
 
@@ -224,7 +224,9 @@ public record ScheduleProposal(
                 originalMessage,
                 sourceAssetIds,
                 proposedSchedule,
-                java.util.List.of(),
+                // **채울 하위 작업을 들고 간다.** 상태만 바꾸는 사본이 이것을 비우면, ADD_STEPS 제안은
+                // 나눌 것이 없다는 뜻이 되어 생성자가 막는다 — 수락도 무시도 422로 떨어졌다.
+                proposedSteps,
                 trace);
     }
 }

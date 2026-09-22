@@ -470,6 +470,27 @@ class ScheduleProposalControllerTest {
                 .andExpect(jsonPath("$[0].proposedSteps.length()").value(0));
     }
 
+    /** 사용자가 "추가하기"를 눌렀을 때 실제로 얹히는가. */
+    @Test
+    void addsTheStepsWhenTheUserAcceptsThem() throws Exception {
+        Schedule target = schedules.save(confirmed("제안서 내기"));
+        ScheduleProposal proposal = proposals.save(addingSteps(target.id(), List.of("자료 모으기", "초안 쓰기")));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.failures.length()").value(0));
+    }
+
+    /** 무시도 되어야 한다. 버릴 길이 없으면 카드가 인박스에 영영 남는다. */
+    @Test
+    void letsTheUserThrowTheStepsAway() throws Exception {
+        Schedule target = schedules.save(confirmed("제안서 내기"));
+        ScheduleProposal proposal = proposals.save(addingSteps(target.id(), List.of("자료 모으기", "초안 쓰기")));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/reject", proposal.id()))
+                .andExpect(status().isNoContent());
+    }
+
     /** 하위 작업을 채우는 제안. 초안은 비어 있고 채울 것은 제안이 들고 있다. */
     private static ScheduleProposal addingSteps(UUID targetScheduleId, List<String> steps) {
         return new ScheduleProposal(
