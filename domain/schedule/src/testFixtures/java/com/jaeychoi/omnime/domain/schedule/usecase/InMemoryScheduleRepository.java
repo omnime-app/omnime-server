@@ -199,8 +199,21 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
     @Override
     public List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to) {
         return sortedForUser(userId).stream()
-                .filter(schedule -> overlaps(schedule, from, to) || seriesReachesInto(schedule, from, to))
+                .filter(schedule -> overlaps(schedule, from, to)
+                        || seriesReachesInto(schedule, from, to)
+                        || anniversaryReachesBack(schedule, from))
                 .toList();
+    }
+
+    /**
+     * {@code recurrence <> NONE AND anniversarySinceYear IS NOT NULL AND (recurrenceEndAt IS NULL OR
+     * recurrenceEndAt >= from)} — 처음 해를 적은 매년 기념일은 등록한 날보다 앞선 기간에도 돈다.
+     */
+    private static boolean anniversaryReachesBack(Schedule schedule, OffsetDateTime from) {
+        return schedule.recurrence() != ScheduleRecurrence.NONE
+                && schedule.anniversarySinceYear() != null
+                && (schedule.recurrenceEndAt() == null
+                        || !schedule.recurrenceEndAt().isBefore(from));
     }
 
     /** 조건은 전부 선택이고 없으면 붙지 않는다. 남길 것은 앵커와의 거리가 정한다. */
