@@ -1000,8 +1000,8 @@ public class DomainConfig {
 
     @Bean
     CompleteScheduleOccurrence completeScheduleOccurrence(
-            ScheduleRepository schedules, ScheduleCompletions completions, Clock clock) {
-        return new CompleteScheduleOccurrence(schedules, completions, clock);
+            ScheduleRepository schedules, ScheduleCompletions completions, ScheduleSteps steps, Clock clock) {
+        return new CompleteScheduleOccurrence(schedules, completions, steps, clock);
     }
 
     @Bean
