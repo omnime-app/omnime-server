@@ -87,46 +87,6 @@ class ScheduleStepTitleEncryptionTest {
         assertThat(a).isNotEqualTo(b);
     }
 
-    /**
-     * 백필이 닿기 전의 옛 행이다. <b>평문으로 떨어져 읽혀야 이 배포를 되돌릴 수 있다</b> —
-     * 잠근 칸만 읽으면 옮기는 도중에 제목이 사라진 것처럼 보인다.
-     */
-    @Test
-    void anOldRowWithoutTheSealedColumnStillReads() {
-        UUID scheduleId = aSchedule();
-        jdbc.update(
-                "INSERT INTO schedule_steps (id, schedule_id, title, sort_order) VALUES (?, ?, ?, 0)",
-                UUID.randomUUID(),
-                scheduleId,
-                "옛 행의 제목");
-
-        assertThat(titlesOf(scheduleId)).containsExactly("옛 행의 제목");
-    }
-
-    /** 평문 칸을 지워도 되는지 판단하는 값이다. 0이 되기 전에 지우면 그 행의 제목이 사라진다. */
-    @Test
-    void countsWhatIsStillInPlainText() {
-        long before = steps.countByTitleEncIsNull();
-        jdbc.update(
-                "INSERT INTO schedule_steps (id, schedule_id, title, sort_order) VALUES (?, ?, ?, 0)",
-                UUID.randomUUID(),
-                aSchedule(),
-                "아직 안 잠긴 것");
-
-        assertThat(steps.countByTitleEncIsNull()).isEqualTo(before + 1);
-    }
-
-    /** 옮기는 동안 평문도 함께 쓴다. 되돌릴 자리가 그것이다. */
-    @Test
-    void stillWritesThePlainColumnWhileMoving() {
-        UUID scheduleId = save("둘 다 쓴다");
-
-        String plain =
-                jdbc.queryForObject("SELECT title FROM schedule_steps WHERE schedule_id = ?", String.class, scheduleId);
-
-        assertThat(plain).isEqualTo("둘 다 쓴다");
-    }
-
     private UUID save(String title) {
         UUID scheduleId = aSchedule();
         steps.saveAndFlush(ScheduleStepEntity.from(scheduleId, new ScheduleStep(UUID.randomUUID(), title, 0, null)));
@@ -140,8 +100,8 @@ class ScheduleStepTitleEncryptionTest {
         jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", userId, "t" + userId);
         jdbc.update(
                 """
-                INSERT INTO schedules (id, user_id, title, start_at, timezone, status)
-                VALUES (?, ?, '부모 일정', NOW(), 'Asia/Seoul', 'ACTIVE')
+                INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status)
+                VALUES (?, ?, '\\x01'::bytea, NOW(), 'Asia/Seoul', 'ACTIVE')
                 """,
                 scheduleId,
                 userId);

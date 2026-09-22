@@ -80,33 +80,17 @@ class ScheduleProposalEntity {
     @Column(name = "model")
     private String model;
 
-    /**
-     * 모델의 응답 원문. 길이를 자른 값이 들어오므로 유효한 JSON이 아닐 수 있고, 그래서 컬럼도 JSONB가
-     * 아니라 TEXT다.
-     */
-    @Column(name = "result")
-    private String result;
-
     @Convert(converter = SealedTextConverter.class)
     @Column(name = "result_enc")
     private SealedText resultEnc;
-
-    @Column(name = "original_message")
-    private String originalMessage;
 
     @Convert(converter = SealedTextConverter.class)
     @Column(name = "original_message_enc")
     private SealedText originalMessageEnc;
 
-    @Column(name = "proposed_title")
-    private String proposedTitle;
-
     @Convert(converter = SealedTextConverter.class)
     @Column(name = "proposed_title_enc")
     private SealedText proposedTitleEnc;
-
-    @Column(name = "proposed_description")
-    private String proposedDescription;
 
     @Convert(converter = SealedTextConverter.class)
     @Column(name = "proposed_description_enc")
@@ -159,9 +143,6 @@ class ScheduleProposalEntity {
     @Column(name = "proposed_all_day")
     private Boolean proposedAllDay;
 
-    @Column(name = "proposed_location")
-    private String proposedLocation;
-
     @Convert(converter = SealedTextConverter.class)
     @Column(name = "proposed_location_enc")
     private SealedText proposedLocationEnc;
@@ -210,14 +191,10 @@ class ScheduleProposalEntity {
         this.truncated = proposal.truncated();
         this.promptVersion = proposal.trace().promptVersion();
         this.model = proposal.trace().model();
-        this.result = proposal.trace().rawResponse();
         this.resultEnc = SealedText.of(proposal.trace().rawResponse());
-        this.originalMessage = proposal.originalMessage();
         this.originalMessageEnc = SealedText.of(proposal.originalMessage());
-        this.proposedTitle = draft.title();
         this.proposedTitleEnc = SealedText.of(draft.title());
         this.proposedSteps = SealedText.of(joinSteps(proposal.proposedSteps()));
-        this.proposedDescription = draft.description();
         this.proposedDescriptionEnc = SealedText.of(draft.description());
         this.proposedStartAt = draft.startAt();
         this.proposedDate = draft.date();
@@ -225,7 +202,6 @@ class ScheduleProposalEntity {
         this.proposedTimeOfDay = draft.timeOfDay();
         this.proposedEndAt = draft.endAt();
         this.proposedAllDay = draft.allDay();
-        this.proposedLocation = draft.location();
         this.proposedLocationEnc = SealedText.of(draft.location());
         this.proposedCategoryId = draft.categoryId();
         this.proposedKind = draft.kind().name();
@@ -246,20 +222,6 @@ class ScheduleProposalEntity {
 
     UUID id() {
         return id;
-    }
-
-    /** 잠근 것이 있으면 그것을, 없으면 평문을. 백필이 닿지 않은 옛 행만 뒤로 떨어진다. */
-    private static String read(SealedText sealed, String plain) {
-        return sealed != null ? sealed.text() : plain;
-    }
-
-    /** 백필이 쓴다. 평문을 읽어 잠근 칸만 채운다 — 평문은 건드리지 않는다. */
-    void sealText() {
-        this.originalMessageEnc = SealedText.of(originalMessage);
-        this.proposedTitleEnc = SealedText.of(proposedTitle);
-        this.proposedDescriptionEnc = SealedText.of(proposedDescription);
-        this.proposedLocationEnc = SealedText.of(proposedLocation);
-        this.resultEnc = SealedText.of(result);
     }
 
     private static String joinSteps(List<String> steps) {
@@ -302,18 +264,18 @@ class ScheduleProposalEntity {
                 reviewReason == null ? null : ProposalReviewReason.valueOf(reviewReason),
                 confidence,
                 truncated,
-                read(originalMessageEnc, originalMessage),
+                SealedText.textOf(originalMessageEnc),
                 sourceAssetIds,
                 new ScheduleDraft(
-                        read(proposedTitleEnc, proposedTitle),
+                        SealedText.textOf(proposedTitleEnc),
                         proposedStartAt,
                         proposedDate,
                         proposedDateShiftDays,
                         proposedTimeOfDay,
                         proposedEndAt,
                         proposedAllDay,
-                        read(proposedLocationEnc, proposedLocation),
-                        read(proposedDescriptionEnc, proposedDescription),
+                        SealedText.textOf(proposedLocationEnc),
+                        SealedText.textOf(proposedDescriptionEnc),
                         proposedCategoryId,
                         // 열거형 밖의 값이 저장돼 있어도 조회가 죽지 않게 관대하게 읽는다. 컬럼에
                         // CHECK을 걸지 않은 것과 짝이다 — 낱말 하나로 목록 조회를 500으로 만들지 않는다.
@@ -323,6 +285,6 @@ class ScheduleProposalEntity {
                         proposedRecurrenceEndAt,
                         proposedAnniversarySinceYear),
                 splitSteps(SealedText.textOf(proposedSteps)),
-                new InterpretationTrace(promptVersion, model, read(resultEnc, result)));
+                new InterpretationTrace(promptVersion, model, SealedText.textOf(resultEnc)));
     }
 }

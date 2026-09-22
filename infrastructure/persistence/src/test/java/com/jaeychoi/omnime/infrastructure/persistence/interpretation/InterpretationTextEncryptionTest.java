@@ -3,6 +3,8 @@ package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -10,13 +12,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.data.domain.Limit;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
@@ -57,9 +65,8 @@ class InterpretationTextEncryptionTest {
 
     /** 제안에 남는 넷과 원응답 전문까지 다섯 칸을 본다. */
     @Test
-    void aProposalKeepsNoPlainTextAfterBackfill() {
+    void aProposalKeepsNoPlainTextWhenSaved() {
         UUID id = insertPlainProposal("산부인과 진료", "보험증 챙기기", "3층 접수처", "엄마 산부인과 예약 잡아줘");
-        sealProposals();
 
         assertThat(rawOf("interpretations", "proposed_title_enc", id)).doesNotContain("산부인과");
         assertThat(rawOf("interpretations", "proposed_description_enc", id)).doesNotContain("보험증");
@@ -73,7 +80,6 @@ class InterpretationTextEncryptionTest {
     @Test
     void aProposalReadsBackWhatWasSealed() {
         UUID id = insertPlainProposal("산부인과 진료", "보험증 챙기기", "3층 접수처", "엄마 산부인과 예약 잡아줘");
-        sealProposals();
 
         ScheduleProposalEntity found = proposals.findById(id).orElseThrow();
 
@@ -87,99 +93,62 @@ class InterpretationTextEncryptionTest {
     @Test
     void theKeyVersionIsCountableFromSqlAlone() {
         UUID id = insertPlainProposal("무엇", null, null, "원문");
-        sealProposals();
 
         assertThat(jdbc.queryForObject(
                         "SELECT get_byte(proposed_title_enc, 1) FROM interpretations WHERE id = ?", Integer.class, id))
                 .isEqualTo(1);
     }
 
-    /**
-     * <b>제목이 없는 제안이 백필을 영영 안 끝나게 하면 안 된다.</b> 변경·취소 제안은 제목이 비어 있을
-     * 수 있고, 그런 행까지 "아직 안 잠겼다"로 세면 0건에 닿지 못해 평문 칸을 영영 못 지운다.
-     */
     @Test
-    void aProposalWithoutATitleIsNotCountedAsUnsealed() {
-        insertPlainProposal(null, null, null, "내일 일정 전부 미뤄줘");
-
-        assertThat(proposals.countByProposedTitleEncIsNullAndProposedTitleIsNotNull())
-                .isZero();
-    }
-
-    @Test
-    void aJobKeepsNoPlainInputAfterBackfill() {
+    void aJobKeepsNoPlainInputWhenSaved() {
         UUID id = insertPlainJob("내일 3시 강남에서 미팅");
-        sealJobs();
 
         assertThat(rawOf("interpretation_jobs", "input_text_enc", id)).doesNotContain("강남");
         assertThat(jobs.findById(id).orElseThrow().toDomain().inputText()).isEqualTo("내일 3시 강남에서 미팅");
     }
 
-    /** 이미지만 보낸 잡은 입력 글이 없다. 조건에서 빠져야 0건에 닿는다. */
-    @Test
-    void aJobWithoutInputTextIsNotCountedAsUnsealed() {
-        insertPlainJob(null);
-
-        assertThat(jobs.countByInputTextEncIsNullAndInputTextIsNotNull()).isZero();
-    }
-
-    /** 백필이 닿기 전의 옛 행은 평문으로 읽혀야 이 배포를 되돌릴 수 있다. */
-    @Test
-    void anOldRowStillReads() {
-        UUID id = insertPlainJob("아직 안 잠긴 입력");
-
-        assertThat(jobs.findById(id).orElseThrow().toDomain().inputText()).isEqualTo("아직 안 잠긴 입력");
-    }
-
-    private void sealProposals() {
-        proposals
-                .findByProposedTitleEncIsNullAndProposedTitleIsNotNull(Limit.of(100))
-                .forEach(entity -> {
-                    entity.sealText();
-                    proposals.save(entity);
-                });
-        proposals.flush();
-    }
-
-    private void sealJobs() {
-        jobs.findByInputTextEncIsNullAndInputTextIsNotNull(Limit.of(100)).forEach(entity -> {
-            entity.sealText();
-            jobs.save(entity);
-        });
-        jobs.flush();
-    }
-
+    /** <b>저장 경로가 잠근다.</b> 평문 칸이 없어진 뒤로는 그것이 유일한 길이다. */
     private UUID insertPlainProposal(String title, String description, String location, String originalMessage) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                """
-                INSERT INTO interpretations
-                  (id, user_id, type, status, confidence, truncated, proposed_recurrence,
-                   proposed_title, proposed_description, proposed_location, original_message, result,
-                   proposed_start_at)
-                VALUES (?, ?, 'CREATE', 'PENDING', 0.9, false, 'NONE', ?, ?, ?, ?, ?, NOW())
-                """,
-                id,
+        ScheduleProposal proposal = new ScheduleProposal(
+                UUID.randomUUID(),
                 userId,
-                title,
-                description,
-                location,
+                null,
+                ProposalType.CREATE,
+                List.of(),
+                List.of(),
+                ProposalStatus.PENDING,
+                null,
+                0.9,
+                false,
                 originalMessage,
-                "{\"events\":[{\"schedule\":{\"title\":\"" + title + "\"}}]}");
-        return id;
+                List.of(),
+                new ScheduleDraft(
+                        title,
+                        OffsetDateTime.parse("2026-02-09T09:00:00+09:00"),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        location,
+                        description,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null),
+                List.of(),
+                new InterpretationTrace("test", "test", "{\"events\":[{\"schedule\":{\"title\":\"" + title + "\"}}]}"));
+        proposals.saveAndFlush(ScheduleProposalEntity.from(proposal));
+        return proposal.id();
     }
 
     private UUID insertPlainJob(String inputText) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                """
-                INSERT INTO interpretation_jobs (id, user_id, input_source, input_text, status, attempts)
-                VALUES (?, ?, 'TEXT', ?, 'PENDING', 0)
-                """,
-                id,
-                userId,
-                inputText);
-        return id;
+        InterpretationJob job = InterpretationJob.userSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, inputText, List.of(), java.time.Instant.now());
+        jobs.saveAndFlush(InterpretationJobEntity.from(job));
+        return job.id();
     }
 
     private String rawOf(String table, String column, UUID id) {

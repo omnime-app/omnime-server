@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -22,11 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
  * 때문이다. 워커에는 감싸는 트랜잭션이 없다.
  */
 interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJobEntity, UUID> {
-
-    /** 아직 잠기지 않은 잡. 이미지만 보낸 잡은 입력 글이 없으므로 조건에서 뺀다. */
-    List<InterpretationJobEntity> findByInputTextEncIsNullAndInputTextIsNotNull(Limit limit);
-
-    long countByInputTextEncIsNullAndInputTextIsNotNull();
 
     Optional<InterpretationJobEntity> findByIdAndUserId(UUID id, UUID userId);
 

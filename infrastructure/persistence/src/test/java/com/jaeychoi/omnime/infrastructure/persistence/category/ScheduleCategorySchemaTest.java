@@ -142,15 +142,15 @@ class ScheduleCategorySchemaTest {
         UUID scheduleId = UUID.randomUUID();
         try (PreparedStatement statement = connection.prepareStatement(
                 """
-                INSERT INTO schedules (id, user_id, title, start_at, timezone, status, category_id)
+                INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status, category_id)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """)) {
             statement.setObject(1, scheduleId);
             statement.setObject(2, userId);
-            statement.setString(3, "주간 회의");
+            statement.setBytes(3, new byte[] {1, 1, 2, 3});
             statement.setObject(4, OffsetDateTime.parse("2026-08-29T10:00:00Z"));
             statement.setString(5, "Asia/Seoul");
-            statement.setString(6, "CONFIRMED");
+            statement.setString(6, "ACTIVE");
             statement.setObject(7, categoryId);
             statement.executeUpdate();
         }
