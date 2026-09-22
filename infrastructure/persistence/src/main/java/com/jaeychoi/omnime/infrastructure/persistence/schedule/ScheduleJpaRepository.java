@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -17,20 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 
 interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
-
-    /**
-     * 아직 잠기지 않은 일정. 백필이 이것으로 훑는다.
-     *
-     * <p><b>페이지가 아니라 {@code Limit}이다.</b> 채운 행은 다음 조회의 조건에서 빠지므로 자리가
-     * 계속 앞으로 당겨진다 — offset을 쓰면 채운 만큼 건너뛰어 절반이 남는다.
-     */
-    List<ScheduleEntity> findAllByTitleEncIsNull(Limit limit);
-
-    /**
-     * 아직 잠기지 않은 일정 수. <b>평문 칸을 지워도 되는지</b>를 이 값으로 판단한다 — 0이 되기 전에
-     * 지우면 그 일정의 제목이 사라진다.
-     */
-    long countByTitleEncIsNull();
 
     /**
      * 검색이 고르는 조건 중 <b>SQL이 맡는 몫</b>. 목록 쿼리 둘과 개수 쿼리가 이 문자열 하나를 함께

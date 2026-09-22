@@ -91,7 +91,7 @@ class WithdrawnUserPurgerBoundaryTest {
                 .isZero();
         assertThat(count("SELECT count(*) FROM assets WHERE user_id = ?", userId))
                 .isZero();
-        assertThat(count("SELECT count(*) FROM integration_received_messages WHERE body = '내일 3시 회의'"))
+        assertThat(count("SELECT count(*) FROM integration_received_messages WHERE body_enc IS NOT NULL"))
                 .as("받은 메시지는 연동 행에 매달려 있다. 계정을 지우면 함께 사라져야 한다")
                 .isZero();
     }
@@ -139,8 +139,8 @@ class WithdrawnUserPurgerBoundaryTest {
         jdbc.update(
                 """
                 INSERT INTO integration_received_messages
-                    (id, connection_id, external_room_id, external_message_id, body, occurred_at, received_at)
-                VALUES (?, ?, 'room-1', 'message-1', '내일 3시 회의', NOW(), NOW())
+                    (id, connection_id, external_room_id, external_message_id, body_enc, occurred_at, received_at)
+                VALUES (?, ?, 'room-1', 'message-1', '\\x01'::bytea, NOW(), NOW())
                 """,
                 UUID.randomUUID(),
                 connectionId);

@@ -343,7 +343,7 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                 categoryId,
                 userId);
         jdbc.update(
-                "INSERT INTO schedules (id, user_id, title, start_at, timezone, status, category_id) VALUES (?, ?, '회의', NOW(), 'Asia/Seoul', 'CONFIRMED', ?)",
+                "INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status, category_id) VALUES (?, ?, '\\x01'::bytea, NOW(), 'Asia/Seoul', 'CONFIRMED', ?)",
                 scheduleId,
                 userId,
                 categoryId);
@@ -352,10 +352,12 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                 UUID.randomUUID(),
                 scheduleId);
         jdbc.update(
-                "INSERT INTO interpretations (id, user_id, confidence, status, original_message, proposed_title) VALUES (?, ?, 0.9, 'PENDING', ?, '회의')",
+                """
+                INSERT INTO interpretations (id, user_id, confidence, status, original_message_enc, proposed_title_enc)
+                VALUES (?, ?, 0.9, 'PENDING', '\\x01'::bytea, '\\x01'::bytea)
+                """,
                 interpretationId,
-                userId,
-                "내일 세 시에 회의합시다");
+                userId);
         jdbc.update(
                 "INSERT INTO interpretation_assets (interpretation_id, asset_id, position) VALUES (?, ?, 0)",
                 interpretationId,
@@ -375,15 +377,22 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                 connectionId,
                 scheduleId);
         jdbc.update(
-                "INSERT INTO integration_received_messages (id, connection_id, external_room_id, external_message_id, body, occurred_at, received_at, screening_status) VALUES (?, ?, 'room-1', 'msg-1', ?, NOW(), NOW(), 'INTERPRET')",
+                """
+                INSERT INTO integration_received_messages
+                    (id, connection_id, external_room_id, external_message_id, body_enc,
+                     occurred_at, received_at, screening_status)
+                VALUES (?, ?, 'room-1', 'msg-1', '\\x01'::bytea, NOW(), NOW(), 'INTERPRET')
+                """,
                 receivedMessageId,
-                connectionId,
-                "내일 세 시에 회의합시다");
+                connectionId);
         jdbc.update(
-                "INSERT INTO interpretation_jobs (id, user_id, input_source, input_text, source_message_id, status, attempts, created_at) VALUES (?, ?, 'slack', ?, ?, 'DONE', 1, NOW())",
+                """
+                INSERT INTO interpretation_jobs
+                    (id, user_id, input_source, input_text_enc, source_message_id, status, attempts, created_at)
+                VALUES (?, ?, 'slack', '\\x01'::bytea, ?, 'DONE', 1, NOW())
+                """,
                 UUID.randomUUID(),
                 userId,
-                "내일 세 시에 회의합시다",
                 receivedMessageId);
     }
 }
