@@ -2719,6 +2719,7 @@ App Store 거래 등록
   "adFree": "boolean",
   "expiresAt": "string(date-time)",
   "limits": {
+    "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -2736,6 +2737,7 @@ App Store 거래 등록
   "adFree": "boolean",
   "expiresAt": "string(date-time)",
   "limits": {
+    "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -2753,6 +2755,7 @@ App Store 거래 등록
   "adFree": "boolean",
   "expiresAt": "string(date-time)",
   "limits": {
+    "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -3091,16 +3094,21 @@ App Store 거래 등록
 카테고리 목록 조회
 인증: 필요 (Bearer)
 
-사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 4개를 포함한다.
+사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 4개를 포함하며, 그것은 builtIn=true로 표시된다.
+scheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한도에 막혔을 때 무엇을 지울지 정하는 값이라
+0이면 지워도 잃을 것이 없다는 뜻이다.
 
 응답 200 (조회 성공):
 ```json
 [
   {
+    "builtIn": "boolean",
     "color": "string",
     "id": "string(uuid)",
     "name": "string",
-    "sortOrder": "integer(int32)"
+    "scheduleCount": "integer(int64)",
+    "sortOrder": "integer(int32)",
+    "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
   }
 ]
 ```
@@ -3109,41 +3117,54 @@ App Store 거래 등록
 카테고리 생성
 인증: 필요 (Bearer)
 
-카테고리를 만든다. 색은 #RRGGBB 헥스다. 이름 중복이거나 최대 개수(가입 시 만들어진 4개 포함 20개)를 넘으면 거부한다.
+카테고리를 만든다. 색은 #RRGGBB 헥스다.
+type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는지를 정한다
+(PLAIN/TODO/TASK/CHALLENGE/ANNIVERSARY). **보내지 않으면 PLAIN이다.**
+개수 상한은 요금제가 정하고, 가입 시 만들어진 4개는 세지 않는다.
 
 요청 본문:
 ```json
 {
   "color": "string",
-  "name": "string"
+  "name": "string",
+  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
 }
 ```
 
 응답 201 (생성 성공):
 ```json
 {
+  "builtIn": "boolean",
   "color": "string",
   "id": "string(uuid)",
   "name": "string",
-  "sortOrder": "integer(int32)"
+  "scheduleCount": "integer(int64)",
+  "sortOrder": "integer(int32)",
+  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
 }
 ```
 응답 400 (색이 #RRGGBB 형식이 아님):
 ```json
 {
+  "builtIn": "boolean",
   "color": "string",
   "id": "string(uuid)",
   "name": "string",
-  "sortOrder": "integer(int32)"
+  "scheduleCount": "integer(int64)",
+  "sortOrder": "integer(int32)",
+  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
 }
 ```
-응답 409 (이름이 이미 있거나 카테고리 개수 상한을 초과함):
+응답 409 (이름이 이미 있거나 직접 만든 카테고리 수가 요금제 상한에 닿음):
 ```json
 {
+  "builtIn": "boolean",
   "color": "string",
   "id": "string(uuid)",
   "name": "string",
-  "sortOrder": "integer(int32)"
+  "scheduleCount": "integer(int64)",
+  "sortOrder": "integer(int32)",
+  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
 }
 ```
 
@@ -3151,7 +3172,7 @@ App Store 거래 등록
 카테고리 수정
 인증: 필요 (Bearer)
 
-이름·색을 바꾼다. 색은 #RRGGBB 헥스다.
+이름·색·성격을 바꾼다. 색은 #RRGGBB 헥스다. 보내지 않은 칸은 그대로 둔다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -3160,44 +3181,57 @@ App Store 거래 등록
 ```json
 {
   "color": "string",
-  "name": "string"
+  "name": "string",
+  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
 }
 ```
 
 응답 200 (수정 성공):
 ```json
 {
+  "builtIn": "boolean",
   "color": "string",
   "id": "string(uuid)",
   "name": "string",
-  "sortOrder": "integer(int32)"
+  "scheduleCount": "integer(int64)",
+  "sortOrder": "integer(int32)",
+  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
 }
 ```
 응답 400 (색이 #RRGGBB 형식이 아님):
 ```json
 {
+  "builtIn": "boolean",
   "color": "string",
   "id": "string(uuid)",
   "name": "string",
-  "sortOrder": "integer(int32)"
+  "scheduleCount": "integer(int64)",
+  "sortOrder": "integer(int32)",
+  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
 }
 ```
 응답 404 (다른 사용자의 카테고리이거나 존재하지 않음):
 ```json
 {
+  "builtIn": "boolean",
   "color": "string",
   "id": "string(uuid)",
   "name": "string",
-  "sortOrder": "integer(int32)"
+  "scheduleCount": "integer(int64)",
+  "sortOrder": "integer(int32)",
+  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
 }
 ```
 응답 409 (바꾸려는 이름이 이미 있음):
 ```json
 {
+  "builtIn": "boolean",
   "color": "string",
   "id": "string(uuid)",
   "name": "string",
-  "sortOrder": "integer(int32)"
+  "scheduleCount": "integer(int64)",
+  "sortOrder": "integer(int32)",
+  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
 }
 ```
 
@@ -3212,6 +3246,99 @@ App Store 거래 등록
 
 응답 204: 삭제 성공
 응답 404: 다른 사용자의 카테고리이거나 존재하지 않음
+
+## PATCH /v1/categories/{id}/type
+성격 바꾸기
+인증: 필요 (Bearer)
+
+성격을 바꾸고 그 종류의 일정을 한 단위로 정리한다.
+단계는 메모 맨 아래로 옮겨 적고 표에서 지운다. **완료 기록은 지우지 않는다** — 되돌리면 되살아나야 한다.
+챌린지로 갈 때 오는 쪽에 반복이 없으면 recurrence를 함께 보내야 하고, 없으면 400이다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "recurrence": "string",
+  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+}
+```
+
+응답 200 (바꾼 카테고리):
+```json
+{
+  "builtIn": "boolean",
+  "color": "string",
+  "id": "string(uuid)",
+  "name": "string",
+  "scheduleCount": "integer(int64)",
+  "sortOrder": "integer(int32)",
+  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+}
+```
+응답 400 (챌린지로 바꾸는데 반복을 주지 않음):
+```json
+{
+  "builtIn": "boolean",
+  "color": "string",
+  "id": "string(uuid)",
+  "name": "string",
+  "scheduleCount": "integer(int64)",
+  "sortOrder": "integer(int32)",
+  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+}
+```
+응답 404 (다른 사용자의 카테고리이거나 존재하지 않음):
+```json
+{
+  "builtIn": "boolean",
+  "color": "string",
+  "id": "string(uuid)",
+  "name": "string",
+  "scheduleCount": "integer(int64)",
+  "sortOrder": "integer(int32)",
+  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+}
+```
+
+## GET /v1/categories/{id}/type-change
+성격을 바꾸면 무슨 일이 일어나나
+인증: 필요 (Bearer)
+
+**아무것도 바꾸지 않는다.** 확인 창의 재료만 돌려준다.
+affected는 이 종류로 지정한 일정 수, movesToDescription은 메모로 옮겨 적을 단계 수다
+(지우는 것이 아니라 옮기는 것이다).
+needsRecurrence가 참이면 앱이 반복을 먼저 받아야 한다 — 챌린지는 반복이 필수다.
+loses는 RECURRENCE/STEPS/STREAK/CHECK 중 해당하는 것들이다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `to` (query, 필수): PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY
+
+응답 200 (조회 성공):
+```json
+{
+  "affected": "integer(int32)",
+  "loses": [
+    "string"
+  ],
+  "movesToDescription": "integer(int32)",
+  "needsRecurrence": "boolean"
+}
+```
+응답 404 (다른 사용자의 카테고리이거나 존재하지 않음):
+```json
+{
+  "affected": "integer(int32)",
+  "loses": [
+    "string"
+  ],
+  "movesToDescription": "integer(int32)",
+  "needsRecurrence": "boolean"
+}
+```
 
 ## GET /v1/events
 이벤트 스트림 구독
@@ -3702,6 +3829,7 @@ retryable이 true면 POST /v1/interpretation-jobs/{id}/retry로 다시 보낼 �
       "inputAssets": "...",
       "inputSource": "...",
       "inputText": "...",
+      "purpose": "...",
       "requestId": "...",
       "requestedAt": "...",
       "retriedFromRequestId": "...",
@@ -3725,6 +3853,7 @@ retryable이 true면 POST /v1/interpretation-jobs/{id}/retry로 다시 보낼 �
       "inputAssets": "...",
       "inputSource": "...",
       "inputText": "...",
+      "purpose": "...",
       "requestId": "...",
       "requestedAt": "...",
       "retriedFromRequestId": "...",
@@ -3768,6 +3897,68 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
 }
 ```
 
+## GET /v1/interpretation-jobs/{id}/detail
+요청 기록 한 건 조회
+인증: 필요 (Bearer)
+
+기록 목록의 한 줄과 같은 것을 id 하나로 돌려준다. 목록을 거치지 않고 상세를 여는 길이다 — 제안 카드처럼 requestId만 들고 있는 자리에서 같은 화면을 세울 수 있어야 한다.
+GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후의 폴링용이라 상태 넷만 돌려준다.
+무엇이 만들어졌는지는 여기에도 싣지 않는다. GET /v1/interpretation-jobs/{id}/proposals로 따로 가져간다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "hint": "string",
+  "inputAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "inputSource": "string",
+  "inputText": "string",
+  "purpose": "INTERPRET | SPLIT_STEPS",
+  "requestId": "string(uuid)",
+  "requestedAt": "string(date-time)",
+  "retriedFromRequestId": "string(uuid)",
+  "retryable": "boolean",
+  "scheduleCount": "integer(int64)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+}
+```
+응답 404 (없는 잡이거나 다른 사용자의 잡):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "hint": "string",
+  "inputAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "inputSource": "string",
+  "inputText": "string",
+  "purpose": "INTERPRET | SPLIT_STEPS",
+  "requestId": "string(uuid)",
+  "requestedAt": "string(date-time)",
+  "retriedFromRequestId": "string(uuid)",
+  "retryable": "boolean",
+  "scheduleCount": "integer(int64)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+}
+```
+
 ## GET /v1/interpretation-jobs/{id}/proposals
 요청이 낳은 제안 조회
 인증: 필요 (Bearer)
@@ -3789,18 +3980,25 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
     "originalMessage": "string",
     "proposedSchedule": {
       "allDay": "...",
+      "anniversarySinceYear": "...",
       "categoryId": "...",
       "date": "...",
       "dateShiftDays": "...",
       "description": "...",
       "endAt": "...",
+      "kind": "...",
       "location": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
       "startAt": "...",
       "timeOfDay": "...",
       "title": "..."
     },
+    "proposedSteps": [
+      "string"
+    ],
+    "recommendedCategoryId": "string(uuid)",
     "requestId": "string(uuid)",
     "retryable": "boolean",
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED",
@@ -3817,7 +4015,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL"
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS"
   }
 ]
 ```
@@ -3832,18 +4030,25 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
     "originalMessage": "string",
     "proposedSchedule": {
       "allDay": "...",
+      "anniversarySinceYear": "...",
       "categoryId": "...",
       "date": "...",
       "dateShiftDays": "...",
       "description": "...",
       "endAt": "...",
+      "kind": "...",
       "location": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
       "startAt": "...",
       "timeOfDay": "...",
       "title": "..."
     },
+    "proposedSteps": [
+      "string"
+    ],
+    "recommendedCategoryId": "string(uuid)",
     "requestId": "string(uuid)",
     "retryable": "boolean",
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED",
@@ -3860,7 +4065,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL"
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS"
   }
 ]
 ```
@@ -4181,6 +4386,7 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "adFree": "boolean",
   "expiresAt": "string(date-time)",
   "limits": {
+    "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -4190,6 +4396,40 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "plan": "string",
   "purchasable": "boolean",
   "source": "string"
+}
+```
+
+## PATCH /v1/me/timezone
+시간대 변경
+인증: 필요 (Bearer)
+
+내 시간대를 바꾼다. **AI가 "내일 3시" 같은 말을 푸는 기준 달력이다.** 가입할 때 기기에서 한 번 받지만 사람은 옮겨 다니므로 앱이 앞으로 나올 때마다 기기 시간대를 보낸다. 같은 값이면 아무것도 쓰지 않는다. 값은 IANA 식별자(예: Asia/Seoul)다.
+
+요청 본문:
+```json
+{
+  "timezone": "string"
+}
+```
+
+응답 200 (변경 성공):
+```json
+{
+  "email": "string",
+  "id": "string(uuid)",
+  "nickname": "string",
+  "provider": "GOOGLE | APPLE | KAKAO",
+  "timezone": "string"
+}
+```
+응답 400 (알 수 없는 시간대):
+```json
+{
+  "email": "string",
+  "id": "string(uuid)",
+  "nickname": "string",
+  "provider": "GOOGLE | APPLE | KAKAO",
+  "timezone": "string"
 }
 ```
 
@@ -4458,18 +4698,25 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "originalMessage": "string",
     "proposedSchedule": {
       "allDay": "...",
+      "anniversarySinceYear": "...",
       "categoryId": "...",
       "date": "...",
       "dateShiftDays": "...",
       "description": "...",
       "endAt": "...",
+      "kind": "...",
       "location": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
       "startAt": "...",
       "timeOfDay": "...",
       "title": "..."
     },
+    "proposedSteps": [
+      "string"
+    ],
+    "recommendedCategoryId": "string(uuid)",
     "requestId": "string(uuid)",
     "retryable": "boolean",
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED",
@@ -4486,7 +4733,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL"
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS"
   }
 ]
 ```
@@ -4526,8 +4773,11 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "schedules": [
     {
       "allDay": "...",
+      "anniversarySinceYear": "...",
       "categoryId": "...",
       "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
       "description": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
@@ -4535,9 +4785,11 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "id": "...",
       "interpretationId": "...",
       "location": "...",
+      "milestoneDays": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "source": "...",
       "sourceAssets": "...",
@@ -4547,6 +4799,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "sourcePlatform": "...",
       "startAt": "...",
       "status": "...",
+      "steps": "...",
       "timezone": "...",
       "title": "..."
     }
@@ -4565,8 +4818,11 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "schedules": [
     {
       "allDay": "...",
+      "anniversarySinceYear": "...",
       "categoryId": "...",
       "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
       "description": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
@@ -4574,9 +4830,11 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "id": "...",
       "interpretationId": "...",
       "location": "...",
+      "milestoneDays": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "source": "...",
       "sourceAssets": "...",
@@ -4586,6 +4844,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "sourcePlatform": "...",
       "startAt": "...",
       "status": "...",
+      "steps": "...",
       "timezone": "...",
       "title": "..."
     }
@@ -4604,8 +4863,11 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "schedules": [
     {
       "allDay": "...",
+      "anniversarySinceYear": "...",
       "categoryId": "...",
       "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
       "description": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
@@ -4613,9 +4875,11 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "id": "...",
       "interpretationId": "...",
       "location": "...",
+      "milestoneDays": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "source": "...",
       "sourceAssets": "...",
@@ -4625,6 +4889,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "sourcePlatform": "...",
       "startAt": "...",
       "status": "...",
+      "steps": "...",
       "timezone": "...",
       "title": "..."
     }
@@ -4662,19 +4927,25 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "content": [
     {
       "allDay": "...",
+      "anniversarySinceYear": "...",
       "categoryId": "...",
       "color": "...",
+      "completedDates": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
       "externalCalendarProvider": "...",
       "id": "...",
       "location": "...",
+      "milestoneDays": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "startAt": "...",
       "status": "...",
+      "stepDone": "...",
+      "stepTotal": "...",
       "title": "..."
     }
   ],
@@ -4689,11 +4960,14 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 인증: 필요 (Bearer)
 
 확정 일정을 만든다.
+recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
+**비워 두면 시작일의 요일**로 읽고, 매주가 아니면 저장하지 않는다.
 
 요청 본문:
 ```json
 {
   "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
   "categoryId": "string(uuid)",
   "color": "string",
   "description": "string",
@@ -4701,8 +4975,14 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "externalCalendarEventId": "string",
   "externalCalendarProvider": "string",
   "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
@@ -4716,8 +4996,13 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 ```json
 {
   "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
   "categoryId": "string(uuid)",
   "color": "string",
+  "completedDates": [
+    "string(date)"
+  ],
+  "completedTotal": "integer(int64)",
   "description": "string",
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
@@ -4725,9 +5010,15 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
@@ -4747,8 +5038,60 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
+  "steps": [
+    {
+      "done": "...",
+      "id": "...",
+      "sortOrder": "...",
+      "title": "..."
+    }
+  ],
   "timezone": "string",
   "title": "string"
+}
+```
+
+## GET /v1/schedules/overdue
+밀린 일 조회
+인증: 필요 (Bearer)
+
+마감이 asOf보다 앞인데 아직 체크하지 않은 일정. 예정 탭과 오늘 칸이 맨 위 한 묶음으로 그린다.
+**asOf는 사용자 시간대의 오늘 0시**다 — 오늘 마감은 아직 밀린 것이 아니다.
+성격이 할 일·단계인 종류만 센다. 챌린지의 놓친 회차는 오늘로 넘어오지 않는다.
+반복하는 일정은 빼고 센다. 한 번에 50건까지 주고, 잘리기 전의 전체 수를 total로 함께 준다.
+
+파라미터:
+- `asOf` (query, 필수): string(date-time)
+
+응답 200 (조회 성공):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "startAt": "...",
+      "status": "...",
+      "stepDone": "...",
+      "stepTotal": "...",
+      "title": "..."
+    }
+  ],
+  "total": "integer(int64)"
 }
 ```
 
@@ -4767,21 +5110,33 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 [
   {
     "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
     "categoryId": "string(uuid)",
     "color": "string",
+    "completedDates": [
+      "string(date)"
+    ],
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
     "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "location": "string",
+    "milestoneDays": [
+      "integer(int32)"
+    ],
     "readOnly": "boolean",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "integer(int32)"
+    ],
     "reminderMinutesBeforeList": [
       "integer(int32)"
     ],
     "startAt": "string(date-time)",
     "status": "string",
+    "stepDone": "integer(int32)",
+    "stepTotal": "integer(int32)",
     "title": "string"
   }
 ]
@@ -4791,21 +5146,33 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 [
   {
     "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
     "categoryId": "string(uuid)",
     "color": "string",
+    "completedDates": [
+      "string(date)"
+    ],
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
     "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "location": "string",
+    "milestoneDays": [
+      "integer(int32)"
+    ],
     "readOnly": "boolean",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "integer(int32)"
+    ],
     "reminderMinutesBeforeList": [
       "integer(int32)"
     ],
     "startAt": "string(date-time)",
     "status": "string",
+    "stepDone": "integer(int32)",
+    "stepTotal": "integer(int32)",
     "title": "string"
   }
 ]
@@ -4830,19 +5197,25 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "content": [
     {
       "allDay": "...",
+      "anniversarySinceYear": "...",
       "categoryId": "...",
       "color": "...",
+      "completedDates": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
       "externalCalendarProvider": "...",
       "id": "...",
       "location": "...",
+      "milestoneDays": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "startAt": "...",
       "status": "...",
+      "stepDone": "...",
+      "stepTotal": "...",
       "title": "..."
     }
   ],
@@ -4857,19 +5230,25 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "content": [
     {
       "allDay": "...",
+      "anniversarySinceYear": "...",
       "categoryId": "...",
       "color": "...",
+      "completedDates": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
       "externalCalendarProvider": "...",
       "id": "...",
       "location": "...",
+      "milestoneDays": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
       "startAt": "...",
       "status": "...",
+      "stepDone": "...",
+      "stepTotal": "...",
       "title": "..."
     }
   ],
@@ -4892,8 +5271,13 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 ```json
 {
   "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
   "categoryId": "string(uuid)",
   "color": "string",
+  "completedDates": [
+    "string(date)"
+  ],
+  "completedTotal": "integer(int64)",
   "description": "string",
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
@@ -4901,9 +5285,15 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
@@ -4923,6 +5313,14 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
+  "steps": [
+    {
+      "done": "...",
+      "id": "...",
+      "sortOrder": "...",
+      "title": "..."
+    }
+  ],
   "timezone": "string",
   "title": "string"
 }
@@ -4931,8 +5329,13 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 ```json
 {
   "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
   "categoryId": "string(uuid)",
   "color": "string",
+  "completedDates": [
+    "string(date)"
+  ],
+  "completedTotal": "integer(int64)",
   "description": "string",
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
@@ -4940,9 +5343,15 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
@@ -4962,6 +5371,14 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
+  "steps": [
+    {
+      "done": "...",
+      "id": "...",
+      "sortOrder": "...",
+      "title": "..."
+    }
+  ],
   "timezone": "string",
   "title": "string"
 }
@@ -4980,6 +5397,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 ```json
 {
   "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
   "categoryId": "string(uuid)",
   "clearCategory": "boolean",
   "clearExternalCalendar": "boolean",
@@ -4990,8 +5408,14 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "externalCalendarEventId": "string",
   "externalCalendarProvider": "string",
   "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
@@ -5005,8 +5429,13 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 ```json
 {
   "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
   "categoryId": "string(uuid)",
   "color": "string",
+  "completedDates": [
+    "string(date)"
+  ],
+  "completedTotal": "integer(int64)",
   "description": "string",
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
@@ -5014,9 +5443,15 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
@@ -5036,6 +5471,14 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
+  "steps": [
+    {
+      "done": "...",
+      "id": "...",
+      "sortOrder": "...",
+      "title": "..."
+    }
+  ],
   "timezone": "string",
   "title": "string"
 }
@@ -5044,8 +5487,13 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 ```json
 {
   "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
   "categoryId": "string(uuid)",
   "color": "string",
+  "completedDates": [
+    "string(date)"
+  ],
+  "completedTotal": "integer(int64)",
   "description": "string",
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
@@ -5053,9 +5501,15 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
@@ -5075,6 +5529,14 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
+  "steps": [
+    {
+      "done": "...",
+      "id": "...",
+      "sortOrder": "...",
+      "title": "..."
+    }
+  ],
   "timezone": "string",
   "title": "string"
 }
@@ -5083,8 +5545,13 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 ```json
 {
   "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
   "categoryId": "string(uuid)",
   "color": "string",
+  "completedDates": [
+    "string(date)"
+  ],
+  "completedTotal": "integer(int64)",
   "description": "string",
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
@@ -5092,9 +5559,15 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
   "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
@@ -5114,6 +5587,14 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "sourcePlatform": "string",
   "startAt": "string(date-time)",
   "status": "string",
+  "steps": [
+    {
+      "done": "...",
+      "id": "...",
+      "sortOrder": "...",
+      "title": "..."
+    }
+  ],
   "timezone": "string",
   "title": "string"
 }
@@ -5131,6 +5612,155 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 204: 삭제 성공
 응답 404: 다른 사용자의 일정이거나 존재하지 않음
 응답 409: readOnly 일정이라 지울 수 없음 (code SCHEDULE_READ_ONLY)
+
+## PUT /v1/schedules/{id}/completions/{date}
+회차 완료 체크
+인증: 필요 (Bearer)
+
+그 날짜의 회차를 해냈다고 적는다. **이미 적혀 있어도 204다** — 체크는 두 번 닿기 쉬운 자리라
+두 번째를 실패로 만들지 않는다. 날짜는 앱이 정한다(사용자 시간대의 '그날'이다).
+반복하지 않는 일정도 같은 길을 쓴다 — 회차가 하나뿐인 것으로 본다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `date` (path, 필수): string(date)
+
+응답 204: 적었거나, 이미 적혀 있었다
+응답 404: 다른 사용자의 일정이거나 존재하지 않음
+
+## DELETE /v1/schedules/{id}/completions/{date}
+회차 완료 되돌리기
+인증: 필요 (Bearer)
+
+체크를 지운다. **없던 것을 지워도 204다.**
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `date` (path, 필수): string(date)
+
+응답 204: 지웠거나, 없었다
+응답 404: 다른 사용자의 일정이거나 존재하지 않음
+
+## PUT /v1/schedules/{id}/steps
+단계 목록 바꾸기
+인증: 필요 (Bearer)
+
+단계 목록을 **통째로** 바꾼다. 순서 바꾸기·지우기·더하기가 한 번에 일어나는 화면이라
+낱개 연산으로 나누지 않는다. **순서는 보낸 차례다** — sortOrder를 받지 않는다.
+빈 배열을 보내면 단계를 모두 지운다. 한 일정에 최대 50개.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "titles": [
+    "string"
+  ]
+}
+```
+
+응답 200 (바뀐 목록):
+```json
+[
+  {
+    "done": "boolean",
+    "id": "string(uuid)",
+    "sortOrder": "integer(int32)",
+    "title": "string"
+  }
+]
+```
+응답 400 (제목이 비었거나 50개를 넘음):
+```json
+[
+  {
+    "done": "boolean",
+    "id": "string(uuid)",
+    "sortOrder": "integer(int32)",
+    "title": "string"
+  }
+]
+```
+응답 404 (다른 사용자의 일정이거나 존재하지 않음):
+```json
+[
+  {
+    "done": "boolean",
+    "id": "string(uuid)",
+    "sortOrder": "integer(int32)",
+    "title": "string"
+  }
+]
+```
+
+## POST /v1/schedules/{id}/steps/suggestions
+메모를 하위 작업으로 나눠 달라고 맡기기
+인증: 필요 (Bearer)
+
+일정의 메모(없으면 제목)를 읽어 하위 작업으로 나눠 달라고 AI에 맡긴다.
+
+**바로 채우지 않는다.** 결과는 인박스에 `ADD_STEPS` 제안으로 오고, 수락해야
+채워진다 — 손으로 적어 둔 것 위에 모델이 지은 줄이 조용히 얹히면 안 된다.
+수락하면 이미 있는 하위 작업 **뒤에 붙는다**(덮지 않는다).
+
+**해석 한도를 함께 쓴다.** 잡 한 건이라 세는 방식이 보내기와 같고, 다 썼으면
+거절이 아니라 보관함에 붙잡아 둔다(`status: HELD`).
+
+끝나면 SSE `interpretation.completed`가 나간다 — 해석과 같은 사건이다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 202 (맡겼다. status가 HELD면 한도를 다 써 붙잡아 둔 것):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+}
+```
+응답 400 (메모도 제목도 비어 나눌 것이 없음):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+}
+```
+응답 404 (다른 사용자의 일정이거나 존재하지 않음):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+}
+```
+
+## PATCH /v1/schedules/{id}/steps/{stepId}
+단계 체크
+인증: 필요 (Bearer)
+
+단계 하나를 체크하거나 되돌린다. **단계를 다 해도 위 일정이 저절로 완료되지 않는다** —
+마지막 판단은 사람이 한다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `stepId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "done": "boolean"
+}
+```
+
+응답 204: 바꿨다
+응답 404: 그 일정에 그런 단계가 없음
 
 ## GET /v1/themes
 컬러 테마 목록

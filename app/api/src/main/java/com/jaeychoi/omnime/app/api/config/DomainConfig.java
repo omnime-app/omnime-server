@@ -163,6 +163,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.CalendarMonthQuotaPeriods;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
+import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationHistoryEntry;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.HeldInterpretations;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
@@ -576,6 +577,12 @@ public class DomainConfig {
     ListInterpretationHistory listInterpretationHistory(
             InterpretationJobRepository jobs, ScheduleProposalRepository proposals) {
         return new ListInterpretationHistory(jobs, proposals);
+    }
+
+    @Bean
+    GetInterpretationHistoryEntry getInterpretationHistoryEntry(
+            InterpretationJobRepository jobs, ScheduleProposalRepository proposals) {
+        return new GetInterpretationHistoryEntry(jobs, proposals);
     }
 
     @Bean

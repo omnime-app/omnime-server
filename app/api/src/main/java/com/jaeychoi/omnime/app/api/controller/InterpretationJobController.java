@@ -24,6 +24,7 @@ import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
 import com.jaeychoi.omnime.app.api.controller.spec.InterpretationJobApiSpec;
 import com.jaeychoi.omnime.domain.asset.Asset;
+import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationHistoryEntry;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationHistoryEntry;
 import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
@@ -46,6 +47,7 @@ import lombok.RequiredArgsConstructor;
 public class InterpretationJobController implements InterpretationJobApiSpec {
 
     private final GetInterpretationJob getInterpretationJob;
+    private final GetInterpretationHistoryEntry getInterpretationHistoryEntry;
     private final ListInterpretationHistory listInterpretationHistory;
     private final RetryInterpretationJob retryInterpretationJob;
     private final ListRequestProposals listRequestProposals;
@@ -140,5 +142,21 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
     @GetMapping("/{id}")
     public InterpretationJobResponse get(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         return InterpretationJobResponse.from(getInterpretationJob.get(AuthenticatedUserId.of(accessToken), id));
+    }
+
+    /**
+     * 기록 한 줄을 id 하나로. <b>목록을 거치지 않고 상세를 여는 길이다</b> — 제안 카드처럼
+     * {@code requestId}만 들고 있는 자리에서도 같은 화면을 세울 수 있어야 한다.
+     *
+     * <p>{@code GET /{id}}에 얹지 않고 따로 낸 이유는 그쪽이 <b>업로드 직후의 폴링</b>이기 때문이다.
+     * 상태 넷만 읽는 자리에 개수 세기와 재시도 판정을 딸려 붙이면 폴링 한 번마다 질의가 는다.
+     */
+    @Override
+    @GetMapping("/{id}/detail")
+    public InterpretationHistoryResponse detail(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        InterpretationHistoryEntry entry = getInterpretationHistoryEntry.get(userId, id);
+        return InterpretationHistoryResponse.from(
+                entry, provenance.assetsOfObjectKeys(userId, entry.request().inputObjectKeys()));
     }
 }
