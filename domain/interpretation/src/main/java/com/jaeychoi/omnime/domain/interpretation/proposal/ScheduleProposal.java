@@ -70,7 +70,18 @@ public record ScheduleProposal(
         String originalMessage,
         List<UUID> sourceAssetIds,
         ScheduleDraft proposedSchedule,
+        /**
+         * 채울 하위 작업. {@link ProposalType#ADD_STEPS}에만 있고 나머지에는 <b>빈 목록</b>이다.
+         *
+         * <p><b>초안이 아니라 여기 있는 이유</b>는 초안이 "일정 하나가 어떤 모양인가"를 말하는 자리이기
+         * 때문이다. 하위 작업은 일정의 모양이 아니라 <b>이미 있는 일정에 얹을 것</b>이라,
+         * {@code targetScheduleIds}와 같은 층에 있어야 뜻이 맞는다.
+         */
+        List<String> proposedSteps,
         InterpretationTrace trace) {
+
+    /** 한 번에 채울 하위 작업 수의 상한. 넘게 오면 앞에서부터 이만큼만 남긴다. */
+    private static final int MAX_STEPS = 10;
 
     public ScheduleProposal {
         if (proposedSchedule == null || !proposedSchedule.describesSchedule(type)) {
@@ -85,6 +96,30 @@ public record ScheduleProposal(
         targetScheduleIds = targetScheduleIds == null ? List.of() : List.copyOf(targetScheduleIds);
         targetCandidateIds = targetCandidateIds == null ? List.of() : List.copyOf(targetCandidateIds);
         sourceAssetIds = sourceAssetIds == null ? List.of() : List.copyOf(sourceAssetIds);
+        proposedSteps = normalizedSteps(proposedSteps);
+        // 나눌 것이 없는데 "나눠 드릴까요"를 띄우면 눌러 보고 빈손이 된다. 모델이 아무것도 못 찾은
+        // 경우가 여기 걸리고, 그때 사용자에게 할 말은 제안이 아니라 "나눌 것이 없었어요"다.
+        if (type == ProposalType.ADD_STEPS && proposedSteps.isEmpty()) {
+            throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
+        }
+    }
+
+    /**
+     * 빈 줄을 버리고, 앞뒤 공백을 떼고, 같은 제목을 하나로 하고, <b>상한에서 자른다.</b>
+     *
+     * <p>상한이 있는 이유는 모델이 긴 메모를 문장마다 한 줄로 쪼개는 일이 있어서다 — 스무 줄짜리
+     * 목록은 나눠 준 것이 아니라 옮겨 적은 것이다.
+     */
+    private static List<String> normalizedSteps(List<String> steps) {
+        if (steps == null) {
+            return List.of();
+        }
+        return steps.stream()
+                .filter(step -> step != null && !step.isBlank())
+                .map(String::strip)
+                .distinct()
+                .limit(MAX_STEPS)
+                .toList();
     }
 
     public static ScheduleProposal pending(
@@ -114,6 +149,7 @@ public record ScheduleProposal(
                 originalMessage,
                 sourceAssetIds,
                 draft,
+                java.util.List.of(),
                 trace);
     }
 
@@ -162,6 +198,7 @@ public record ScheduleProposal(
                 originalMessage,
                 sourceAssetIds,
                 proposedSchedule,
+                java.util.List.of(),
                 trace);
     }
 
@@ -187,6 +224,7 @@ public record ScheduleProposal(
                 originalMessage,
                 sourceAssetIds,
                 proposedSchedule,
+                java.util.List.of(),
                 trace);
     }
 }

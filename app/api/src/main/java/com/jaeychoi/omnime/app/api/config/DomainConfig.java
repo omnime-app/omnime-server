@@ -159,6 +159,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
+import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.CalendarMonthQuotaPeriods;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
@@ -486,6 +487,14 @@ public class DomainConfig {
      * 제안은 자산 id만 들고 있고, 보여 줄 메타데이터는 자산 쪽에 있다.
      */
     @Bean
+    SuggestScheduleSteps suggestScheduleSteps(
+            AiGateway aiGateway,
+            ScheduleProposalRepository proposals,
+            @Value("${interpretation.max-steps}") int maxSteps) {
+        return new SuggestScheduleSteps(aiGateway, proposals, maxSteps);
+    }
+
+    @Bean
     InterpretationProvenanceLookup interpretationProvenanceLookup(
             ScheduleProposalRepository proposals, AssetRepository assets) {
         return new InterpretationProvenanceLookup(proposals, assets);
@@ -498,6 +507,7 @@ public class DomainConfig {
             InterpretationImageResolver images,
             InterpretationMessageOriginLookup messageOrigins,
             ScheduleInterpretationService scheduleInterpretationService,
+            SuggestScheduleSteps suggestScheduleSteps,
             InterpretationEventPublisher events,
             SupersedeRetriedProposals supersedeRetriedProposals,
             @Value("${omnime.worker.max-attempts}") int maxAttempts) {
@@ -507,6 +517,7 @@ public class DomainConfig {
                 images,
                 messageOrigins,
                 scheduleInterpretationService,
+                suggestScheduleSteps,
                 events,
                 supersedeRetriedProposals,
                 maxAttempts,
@@ -629,8 +640,13 @@ public class DomainConfig {
     /** {@link ConfirmedScheduleCreator}의 짝. 저쪽이 없던 일정을 만들고 이쪽이 있던 일정을 고치거나 지운다. */
     @Bean
     ConfirmedScheduleMutator confirmedScheduleMutator(
-            GetSchedule getSchedule, UpdateSchedule updateSchedule, DeleteSchedule deleteSchedule) {
-        return new ProposalScheduleMutator(getSchedule, updateSchedule, deleteSchedule);
+            GetSchedule getSchedule,
+            UpdateSchedule updateSchedule,
+            DeleteSchedule deleteSchedule,
+            ListScheduleSteps listScheduleSteps,
+            ReplaceScheduleSteps replaceScheduleSteps) {
+        return new ProposalScheduleMutator(
+                getSchedule, updateSchedule, deleteSchedule, listScheduleSteps, replaceScheduleSteps);
     }
 
     @Bean

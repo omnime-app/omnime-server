@@ -37,6 +37,15 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
     @Override
     public ProposalReview review(
             UUID userId, InterpretationSource source, ProposalType type, double confidence, UUID connectionId) {
+        // **하위 작업 채우기는 자동으로 넘기지 않는다.** 사용자가 버튼을 눌러 부른 것이라 이미 의사를
+        // 지났고, 그 뒤에 나오는 것은 "이렇게 나눴어요 — 이대로 넣을까요"다. 확인 없이 넣으면
+        // 손으로 적어 둔 것 위에 모델이 지은 줄이 조용히 얹힌다.
+        //
+        // 자동화 설정에도 이 조치가 없다. 그쪽은 생성·변경·취소 셋으로만 갈리고, 늘리면 사용자가
+        // 고를 것이 하나 더 생기는데 고를 이유가 없다 — 어차피 눌러서 부르는 것이다.
+        if (type == ProposalType.ADD_STEPS) {
+            return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
+        }
         AutomationSettings settings = getAutomationSettings.settingsFor(userId);
         ScheduleActionType actionType = actionTypeOf(type);
         if (!settings.meetsMinimumConfidence(actionType, confidence)) {
@@ -60,6 +69,8 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
             case CREATE -> ScheduleActionType.CREATE;
             case UPDATE -> ScheduleActionType.UPDATE;
             case CANCEL -> ScheduleActionType.CANCEL;
+                // 위에서 이미 걸렀다. 자동화 설정에는 이 조치가 없다.
+            case ADD_STEPS -> throw new IllegalStateException("ADD_STEPS is never automatic");
         };
     }
 }

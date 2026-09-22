@@ -90,6 +90,11 @@ class ScheduleInterpretationServiceTest {
             mutated.add(proposal);
             return targetId;
         }
+
+        @Override
+        public UUID addSteps(ScheduleProposal proposal, UUID targetId) {
+            throw new AssertionError("이 시험은 하위 작업 제안을 만들지 않는다");
+        }
     };
     private final List<ScheduleProposal> created = new ArrayList<>();
     private final List<UUID> createdCategoryIds = new ArrayList<>();

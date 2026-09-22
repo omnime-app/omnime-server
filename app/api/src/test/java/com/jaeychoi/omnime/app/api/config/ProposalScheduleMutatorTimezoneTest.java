@@ -54,7 +54,9 @@ class ProposalScheduleMutatorTimezoneTest {
     private final ProposalScheduleMutator mutator = new ProposalScheduleMutator(
             new GetSchedule(schedules),
             new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
-            new DeleteSchedule(schedules));
+            new DeleteSchedule(schedules),
+            null,
+            null);
 
     // ---------------------------------------------------------------- 운영 버그 재현
 

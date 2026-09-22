@@ -43,3 +43,6 @@ data:
     current-version: 1
     keys:
       1: b21uaW1lLXRlc3QtZGF0YS1rZXktdjEtMzJieXRlcyE=
+
+interpretation:
+  max-steps: 10

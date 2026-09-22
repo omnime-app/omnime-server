@@ -27,4 +27,12 @@ public interface ConfirmedScheduleMutator {
 
     /** {@code targetId}가 가리키는 일정을 지운다. */
     UUID cancel(ScheduleProposal proposal, UUID targetId);
+
+    /**
+     * 제안이 든 하위 작업을 {@code targetId}가 가리키는 일정에 채운다. <b>일정 자체는 바뀌지 않는다.</b>
+     *
+     * <p>이미 적어 둔 하위 작업이 있으면 <b>덮지 않고 뒤에 붙인다.</b> 두 줄 적어 둔 사람이 눌렀을 때
+     * 그것이 사라지면 다시는 누르지 않는다 — 사용자가 손으로 적은 것은 AI가 지은 것보다 굳다.
+     */
+    UUID addSteps(ScheduleProposal proposal, UUID targetId);
 }
