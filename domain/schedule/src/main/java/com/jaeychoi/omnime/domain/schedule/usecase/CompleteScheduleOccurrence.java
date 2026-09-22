@@ -1,12 +1,15 @@
 package com.jaeychoi.omnime.domain.schedule.usecase;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
 
 import lombok.RequiredArgsConstructor;
 
@@ -19,17 +22,35 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>같은 회차를 두 번 눌러도 성공이다. 두 번째가 실패로 떨어지면 앱이 "문제가 생겼어요"를 띄우는데,
  * 실제로는 원하던 상태가 되어 있다.
+ *
+ * <p><b>위를 끝냈으면 안에 있던 것도 끝난 것이다.</b> 일을 해내 놓고 하위 작업을 하나씩 더 눌러야 하면,
+ * 남은 체크는 할 일이 아니라 치워야 할 자국이 된다. 하위 작업이 없는 일정에서는 아무 일도 없다.
+ *
+ * <p><b>되돌릴 때는 따라오지 않는다</b>({@code UncompleteScheduleOccurrence}). 손으로 눌러 둔 체크를
+ * 함께 지우면 그때까지 해낸 것이 사라진다 — 잘못 누른 완료 하나로 잃기에는 크다.
  */
 @RequiredArgsConstructor
 public class CompleteScheduleOccurrence {
 
     private final ScheduleRepository schedules;
     private final ScheduleCompletions completions;
+    private final ScheduleSteps steps;
     private final Clock clock;
 
     public void complete(UUID userId, UUID scheduleId, LocalDate occurredOn) {
         requireOwned(userId, scheduleId);
-        completions.complete(scheduleId, occurredOn, clock.instant());
+        Instant now = clock.instant();
+        completions.complete(scheduleId, occurredOn, now);
+        checkOffEveryStep(scheduleId, now);
+    }
+
+    /** 이미 눌러 둔 것은 그대로 둔다 — 해낸 시각을 지금으로 덮으면 언제 했는지가 사라진다. */
+    private void checkOffEveryStep(UUID scheduleId, Instant now) {
+        for (ScheduleStep step : steps.of(scheduleId)) {
+            if (!step.isDone()) {
+                steps.setDone(scheduleId, step.id(), now);
+            }
+        }
     }
 
     private void requireOwned(UUID userId, UUID scheduleId) {

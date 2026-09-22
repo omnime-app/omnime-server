@@ -16,7 +16,9 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleSteps;
 
 class ScheduleCompletionTest {
 
@@ -26,7 +28,12 @@ class ScheduleCompletionTest {
     private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-21T09:00:00Z"), ZoneOffset.UTC);
 
-    private final CompleteScheduleOccurrence complete = new CompleteScheduleOccurrence(schedules, completions, clock);
+    private final InMemoryScheduleSteps steps = new InMemoryScheduleSteps();
+    private final ReplaceScheduleSteps replaceSteps = new ReplaceScheduleSteps(schedules, steps);
+    private final ListScheduleSteps listSteps = new ListScheduleSteps(steps);
+
+    private final CompleteScheduleOccurrence complete =
+            new CompleteScheduleOccurrence(schedules, completions, steps, clock);
     private final UncompleteScheduleOccurrence uncomplete = new UncompleteScheduleOccurrence(schedules, completions);
     private final ListScheduleCompletions list = new ListScheduleCompletions(completions);
 
@@ -117,6 +124,62 @@ class ScheduleCompletionTest {
     @Test
     void asksNothingWhenThereAreNoSchedulesToLookUp() {
         assertThat(list.inRange(List.of(), TODAY, TODAY)).isEmpty();
+    }
+
+    /**
+     * <b>위를 끝냈으면 안에 있던 것도 끝난 것이다.</b> 일을 해내 놓고 하위 작업을 하나씩 더 눌러야
+     * 하면, 남은 체크는 할 일이 아니라 치워야 할 자국이 된다.
+     */
+    @Test
+    void checkingOffTheTaskChecksOffEveryStep() {
+        UUID userId = UUID.randomUUID();
+        Schedule schedule = save(userId, "제안서 내기");
+        replaceSteps.replace(userId, schedule.id(), List.of("자료 모으기", "초안 쓰기", "검토 받기"));
+
+        complete.complete(userId, schedule.id(), TODAY);
+
+        assertThat(listSteps.forSchedule(schedule.id())).allMatch(ScheduleStep::isDone);
+    }
+
+    /**
+     * <b>되돌릴 때는 따라오지 않는다.</b> 손으로 눌러 둔 체크를 함께 지우면 그때까지 해낸 것이
+     * 사라진다 — 잘못 누른 완료 하나로 잃기에는 크다.
+     */
+    @Test
+    void undoingTheTaskLeavesTheStepsChecked() {
+        UUID userId = UUID.randomUUID();
+        Schedule schedule = save(userId, "제안서 내기");
+        replaceSteps.replace(userId, schedule.id(), List.of("자료 모으기", "초안 쓰기"));
+        complete.complete(userId, schedule.id(), TODAY);
+
+        uncomplete.uncomplete(userId, schedule.id(), TODAY);
+
+        assertThat(listSteps.forSchedule(schedule.id())).allMatch(ScheduleStep::isDone);
+    }
+
+    /** 이미 눌러 둔 것의 시각을 덮지 않는다 — 언제 했는지가 사라진다. */
+    @Test
+    void keepsWhenAnAlreadyCheckedStepWasDone() {
+        UUID userId = UUID.randomUUID();
+        Schedule schedule = save(userId, "제안서 내기");
+        List<ScheduleStep> created = replaceSteps.replace(userId, schedule.id(), List.of("자료 모으기", "초안 쓰기"));
+        steps.setDone(schedule.id(), created.getFirst().id(), Instant.parse("2026-09-20T01:00:00Z"));
+
+        complete.complete(userId, schedule.id(), TODAY);
+
+        assertThat(listSteps.forSchedule(schedule.id()).getFirst().doneAt().toInstant())
+                .isEqualTo(Instant.parse("2026-09-20T01:00:00Z"));
+    }
+
+    /** 하위 작업이 없는 일정에서는 아무 일도 없다. 챌린지와 할 일이 여기로 온다. */
+    @Test
+    void doesNothingExtraForAScheduleWithoutSteps() {
+        UUID userId = UUID.randomUUID();
+        Schedule schedule = save(userId, "운동");
+
+        complete.complete(userId, schedule.id(), TODAY);
+
+        assertThat(listSteps.forSchedule(schedule.id())).isEmpty();
     }
 
     private Schedule save(UUID userId, String title) {
