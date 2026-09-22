@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +45,10 @@ final class JpaScheduleSteps implements ScheduleSteps {
 
     @Override
     public int setDone(UUID scheduleId, UUID stepId, Instant doneAt) {
-        return steps.setDone(scheduleId, stepId, doneAt);
+        // **엔티티가 든 타입으로 맞춰 넘긴다.** 도메인은 시점을 Instant로 말하고 컬럼은
+        // OffsetDateTime으로 매핑돼 있는데, 그대로 넘기면 하이버네이트가 파라미터 타입이 다르다며
+        // 질의를 거절한다 — 체크가 늘 실패하던 자리다.
+        return steps.setDone(scheduleId, stepId, doneAt == null ? null : doneAt.atOffset(ZoneOffset.UTC));
     }
 
     @Override

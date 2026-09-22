@@ -1,6 +1,6 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
-import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -27,7 +27,8 @@ interface ScheduleStepJpaRepository extends JpaRepository<ScheduleStepEntity, UU
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE ScheduleStepEntity s SET s.doneAt = :doneAt WHERE s.id = :stepId AND s.scheduleId = :scheduleId")
-    int setDone(@Param("scheduleId") UUID scheduleId, @Param("stepId") UUID stepId, @Param("doneAt") Instant doneAt);
+    int setDone(
+            @Param("scheduleId") UUID scheduleId, @Param("stepId") UUID stepId, @Param("doneAt") OffsetDateTime doneAt);
 
     @Query(
             """
