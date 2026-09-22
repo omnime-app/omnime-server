@@ -43,6 +43,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.InMemorySchedulePropos
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleCategoryChecker;
@@ -53,6 +54,7 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+import com.jaeychoi.omnime.support.common.UuidV7;
 
 /**
  * 수락의 HTTP 계약. 카테고리를 고르는 본문은 <b>선택</b>이라, 이미 나가 있는 클라이언트가 보내는
@@ -436,6 +438,56 @@ class ScheduleProposalControllerTest {
                 .andExpect(jsonPath("$[0].targetScheduleIds").isArray())
                 .andExpect(jsonPath("$[0].targetScheduleIds.length()").value(0))
                 .andExpect(jsonPath("$[0].targetScheduleId").doesNotExist());
+    }
+
+    /**
+     * <b>무엇을 추가하는지 보여주지 못하면 수락이 수락이 아니다.</b> 이 칸이 없을 때 앱은 "하위 작업을
+     * 추가할까요"라고만 묻고 내용을 그리지 못했다.
+     */
+    @Test
+    void showsWhichStepsTheProposalWouldAdd() throws Exception {
+        Schedule target = schedules.save(confirmed("제안서 내기"));
+        proposals.save(addingSteps(target.id(), List.of("자료 모으기", "초안 쓰기", "검토 받기")));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].type").value("ADD_STEPS"))
+                .andExpect(jsonPath("$[0].proposedSteps.length()").value(3))
+                .andExpect(jsonPath("$[0].proposedSteps[0]").value("자료 모으기"))
+                .andExpect(jsonPath("$[0].proposedSteps[2]").value("검토 받기"))
+                .andExpect(
+                        jsonPath("$[0].targetScheduleIds[0]").value(target.id().toString()));
+    }
+
+    /** 하위 작업을 채우지 않는 조치에서는 빈 배열이다. null이 아니다 — 앱이 매번 가려 읽게 된다. */
+    @Test
+    void leavesTheStepsEmptyForEveryOtherProposal() throws Exception {
+        proposals.save(pending());
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].proposedSteps").isArray())
+                .andExpect(jsonPath("$[0].proposedSteps.length()").value(0));
+    }
+
+    /** 하위 작업을 채우는 제안. 초안은 비어 있고 채울 것은 제안이 들고 있다. */
+    private static ScheduleProposal addingSteps(UUID targetScheduleId, List<String> steps) {
+        return new ScheduleProposal(
+                UuidV7.generate(),
+                USER_ID,
+                null,
+                ProposalType.ADD_STEPS,
+                List.of(targetScheduleId),
+                List.of(),
+                ProposalStatus.PENDING,
+                ProposalReviewReason.AUTOMATION_MODE,
+                1.0,
+                false,
+                "자료 모으고 초안 쓰고 검토 받기",
+                List.of(),
+                ScheduleDraft.empty(),
+                steps,
+                InterpretationTrace.unknown());
     }
 
     private Schedule confirmed(String title) {
