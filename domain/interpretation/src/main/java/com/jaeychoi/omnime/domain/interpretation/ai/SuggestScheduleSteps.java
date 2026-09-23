@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.RequiredArgsConstructor;
@@ -49,6 +50,7 @@ public class SuggestScheduleSteps {
     private final AiGateway aiGateway;
     private final ScheduleProposalRepository proposals;
     private final int maxSteps;
+    private final ScheduleStepsLookup stepsLookup;
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
@@ -59,9 +61,18 @@ public class SuggestScheduleSteps {
      *     같은 답이 나온다.
      */
     public ScheduleProposal suggest(UUID userId, UUID scheduleId, String note) {
-        StepsPrompt prompt = new StepsPrompt(maxSteps);
+        // **남은 자리만큼만 나누게 한다.** 일곱 줄이 있는 무료 사용자에게 열 줄을 나눠 주면 받아들이는 순간
+        // 한도에 걸린다. 자리가 없으면 부르기 전에 끝낸다 — 요청 화면이 먼저 막지만 그사이 줄이 늘 수 있다.
+        int room = stepsLookup.maxStepsFor(userId)
+                - stepsLookup.stepsOf(userId, scheduleId).size();
+        if (room <= 0) {
+            throw new NoScheduleFoundException(
+                    com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason.STEPS_FULL);
+        }
+        int limit = Math.min(maxSteps, room);
+        StepsPrompt prompt = new StepsPrompt(limit);
         AiResponse response = aiGateway.generate(new AiRequest(prompt.text(), clamped(note), List.of()));
-        List<String> steps = parse(response.content());
+        List<String> steps = parse(response.content()).stream().limit(limit).toList();
         if (steps.isEmpty()) {
             throw new NoScheduleFoundException(
                     com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason.NOTHING_TO_CHANGE);

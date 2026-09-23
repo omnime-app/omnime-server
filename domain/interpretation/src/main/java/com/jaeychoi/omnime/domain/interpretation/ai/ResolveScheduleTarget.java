@@ -117,7 +117,11 @@ public class ResolveScheduleTarget {
         if (reference == null || !reference.describesTarget()) {
             return ScheduleTargetResolution.notFound();
         }
-        List<ScheduleTargetCandidate> found = candidates.findCandidates(userId, reference, fetchLimit);
+        // 하위 작업은 작업 성격의 일정에만 담는다. **꽉 찬 일정은 빼지 않는다** — 빼면 사용자가 말한 일정
+        // 대신 옆 일정이 하나 남은 후보로 확정돼 엉뚱한 곳에 들어간다. 꽉 찬 것은 찾은 뒤에 알린다.
+        List<ScheduleTargetCandidate> found = type != null && type.touchesSteps()
+                ? candidates.findTaskCandidates(userId, reference, fetchLimit)
+                : candidates.findCandidates(userId, reference, fetchLimit);
         if (found.isEmpty()) {
             return ScheduleTargetResolution.notFound();
         }
@@ -196,7 +200,9 @@ public class ResolveScheduleTarget {
      * {@link #resolvedUpToLimit}에 적힌 그대로 유효하다.
      */
     private ScheduleTargetResolution everythingMatching(ProposalType type, List<ScheduleTargetCandidate> targets) {
-        if (type == ProposalType.UPDATE && targets.size() > 1) {
+        // 하위 작업도 변경처럼 고르게 한다. 여러 일정에 같은 줄을 한 번에 넣는 일은 드물고, 틀리면 여러 곳을
+        // 되돌려야 한다.
+        if ((type == ProposalType.UPDATE || type.touchesSteps()) && targets.size() > 1) {
             return offer(targets);
         }
         return resolvedUpToLimit(targets);

@@ -127,7 +127,12 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
      * 거절된다. 앱이 복수 필드로 넘어가면 지운다. 둘 다 오면 복수 쪽을 쓴다.
      */
     public record AcceptScheduleProposalRequest(
-            UUID categoryId, List<Integer> reminderMinutesBefore, UUID targetScheduleId, List<UUID> targetScheduleIds) {
+            UUID categoryId,
+            List<Integer> reminderMinutesBefore,
+            UUID targetScheduleId,
+            List<UUID> targetScheduleIds,
+            /** 자리가 모자란 하위 작업 제안에서 사용자가 넣기로 고른 줄. 비었으면 내놓은 줄 전부다. */
+            List<String> stepTitles) {
 
         /** 복수 필드가 있으면 그것, 없으면 단수 필드 하나, 둘 다 없으면 고르지 않은 것이다. */
         private List<UUID> chosenTargets() {
@@ -152,6 +157,9 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         return request == null
                 ? ScheduleAcceptChoices.none()
                 : new ScheduleAcceptChoices(
-                        request.categoryId(), request.reminderMinutesBefore(), request.chosenTargets());
+                        request.categoryId(),
+                        request.reminderMinutesBefore(),
+                        request.chosenTargets(),
+                        request.stepTitles());
     }
 }

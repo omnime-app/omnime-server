@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.domain.admin.AdminRole;
 import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.billing.GrantUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.RevokeUserEntitlement;
+import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
 import com.jaeychoi.omnime.domain.billing.GetUserBillingOverview;
 import com.jaeychoi.omnime.domain.billing.UserBillingOverview;
 import com.jaeychoi.omnime.domain.billing.grant.EntitlementGrant;
@@ -53,11 +54,14 @@ public class AdminUserBillingController implements AdminUserBillingApiSpec {
     private final GetUserBillingOverview getUserBillingOverview;
     private final GrantUserEntitlement grantUserEntitlement;
     private final RevokeUserEntitlement revokeUserEntitlement;
+    private final GetAdminUser getAdminUser;
 
     @Override
     @GetMapping
     public AdminUserBillingResponse overview(@AuthenticationPrincipal Jwt admin, @PathVariable UUID id) {
         authorize.require(adminId(admin), AdminRole.VIEWER);
+        // 없는 회원도 "무료, 산 것 없음"으로 답하던 것을 404로 — 회원 상세와 같게.
+        getAdminUser.requireExists(id);
         return AdminUserBillingResponse.from(getUserBillingOverview.of(id));
     }
 
@@ -70,6 +74,7 @@ public class AdminUserBillingController implements AdminUserBillingApiSpec {
             HttpServletRequest http) {
         UUID adminId = adminId(admin);
         authorize.require(adminId, AdminRole.OPERATOR);
+        getAdminUser.requireExists(id);
 
         grantUserEntitlement.grant(
                 adminId, id, request.entitlement(), request.endsAt(), request.reason(), ClientIp.of(http));

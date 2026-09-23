@@ -16,14 +16,26 @@ import java.util.UUID;
  *
  * <p>두 값을 낱개 인자로 늘어놓지 않는 이유는 앞으로도 "수락하며 고르는 것"이 더 늘기 때문이다. 늘
  * 때마다 {@link ConfirmedScheduleCreator}까지 서명이 함께 흔들리는 것을 막는다.
+ *
+ * <p>{@code stepTitles}는 하위 작업을 더하는 제안에서 <b>자리가 모자라</b> 사용자가 넣을 줄을 고른 것이다.
+ * 비어 있으면 내놓은 줄 전부다.
  */
 public record ScheduleAcceptChoices(
-        UUID categoryId, List<Integer> reminderMinutesBeforeList, List<UUID> targetScheduleIds) {
+        UUID categoryId,
+        List<Integer> reminderMinutesBeforeList,
+        List<UUID> targetScheduleIds,
+        List<String> stepTitles) {
 
     public ScheduleAcceptChoices {
         reminderMinutesBeforeList =
                 reminderMinutesBeforeList == null ? List.of() : List.copyOf(reminderMinutesBeforeList);
         targetScheduleIds = targetScheduleIds == null ? List.of() : List.copyOf(targetScheduleIds);
+        stepTitles = stepTitles == null ? List.of() : List.copyOf(stepTitles);
+    }
+
+    public ScheduleAcceptChoices(
+            UUID categoryId, List<Integer> reminderMinutesBeforeList, List<UUID> targetScheduleIds) {
+        this(categoryId, reminderMinutesBeforeList, targetScheduleIds, List.of());
     }
 
     /** 아무것도 고르지 않은 수락. 무카테고리에 알림 없는 일정은 예외 상황이 아니라 정상 상태다. */

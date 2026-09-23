@@ -2,8 +2,11 @@ package com.jaeychoi.omnime.app.api.config;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.category.CategoryType;
+import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
@@ -13,6 +16,7 @@ import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 
 import lombok.RequiredArgsConstructor;
@@ -24,13 +28,25 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
 
+    /** 메모로 보낸 하위 작업 위에 다는 줄. 해석이 메모로 보낼 때와 같다. */
+    private static final String NOTE_HEADING = "—— 하위 작업";
+
     private final CreateSchedule createSchedule;
     private final GetUserProfile getUserProfile;
     private final ProposalOriginLookup origins;
+    private final ScheduleCategoryRepository categories;
+    private final ReplaceScheduleSteps replaceScheduleSteps;
 
     @Override
     public UUID createFrom(ScheduleProposal proposal, ScheduleAcceptChoices choices) {
-        ScheduleDraft draft = proposal.proposedSchedule();
+        // **하위 작업은 작업 성격의 종류에서만 보인다.** 사용자가 다른 종류를 골랐거나(AI는 작업이라고 봤어도)
+        // 고를 기회 없이 자동으로 반영되면, 줄을 버리지 않고 메모로 보낸다 — 성격을 작업에서 딴 데로 바꿀 때
+        // 하위 작업을 메모로 옮기는 것과 같은 모양이다.
+        List<String> steps = proposal.proposedSteps();
+        boolean keepsSteps = !steps.isEmpty() && isTaskCategory(proposal.userId(), choices.categoryId());
+        ScheduleDraft draft = keepsSteps || steps.isEmpty()
+                ? proposal.proposedSchedule()
+                : proposal.proposedSchedule().withNoteLines(NOTE_HEADING, steps);
         // 일정은 시간대를 필수로 갖는다. AI는 시간대를 모르므로 사용자 프로필의 시간대를 쓴다.
         ZoneId timezone = getUserProfile.byId(proposal.userId()).user().timezone();
         // 종료 시각을 찾지 못했으면 길이 0인 일정으로 만든다. 없는 사실을 지어내지 않는다.
@@ -60,9 +76,21 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
         // 어느 메시지에서 나왔는지는 제안이 아니라 해석 잡이 안다. 여기서 되짚어 확정 일정에 남겨야
         // 사용자가 나중에 "이거 어디서 온 일정이지"에 답할 수 있다.
         ScheduleOrigin origin = origins.of(proposal);
-        return createSchedule
+        UUID created = createSchedule
                 .createFromInterpretation(proposal.userId(), input, proposal.id(), origin)
                 .id();
+        if (keepsSteps) {
+            replaceScheduleSteps.replace(proposal.userId(), created, steps);
+        }
+        return created;
+    }
+
+    private boolean isTaskCategory(UUID userId, UUID categoryId) {
+        return categoryId != null
+                && categories
+                        .findByIdAndUserId(categoryId, userId)
+                        .map(category -> category.type() == CategoryType.TASK)
+                        .orElse(false);
     }
 
     /**

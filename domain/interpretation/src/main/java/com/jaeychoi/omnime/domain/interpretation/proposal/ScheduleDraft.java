@@ -104,6 +104,38 @@ public record ScheduleDraft(
      * 아무것도 말하지 않는 초안. {@link ProposalType#ADD_STEPS}가 쓴다 — 그 제안이 채우는 것은 하위
      * 작업이고 일정 자체는 건드리지 않으므로, 여기 담을 값이 없다.
      */
+    /**
+     * 메모 끝에 줄을 덧붙인 사본. 하위 작업을 담을 곳이 없거나 한도를 넘을 때 <b>버리지 않고</b> 메모로 보낸다 —
+     * 성격을 작업에서 딴 데로 바꿀 때 하위 작업을 메모로 옮기는 것과 같은 모양이다.
+     */
+    public ScheduleDraft withNoteLines(String heading, List<String> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return this;
+        }
+        StringBuilder note = new StringBuilder();
+        if (description != null && !description.isBlank()) {
+            note.append(description.strip()).append("\n\n");
+        }
+        note.append(heading);
+        lines.forEach(line -> note.append("\n☐ ").append(line));
+        return new ScheduleDraft(
+                title,
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                allDay,
+                location,
+                note.toString(),
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear);
+    }
+
     public static ScheduleDraft empty() {
         return new ScheduleDraft(
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
@@ -125,7 +157,7 @@ public record ScheduleDraft(
      *   <li>{@code CREATE} — 제목과 시작 시각. 만들 일정의 시작을 모르면 만들 수 없다.
      *   <li>{@code UPDATE} — <b>바꿀 것 하나.</b> 제목은 요구하지 않는다 — 대상을 가리키는 일은
      *       {@code ScheduleReference}가 하고, "내일 일정 전부 미뤄줘"에는 댈 이름이 없다.
-     *   <li>{@code ADD_STEPS} — 언제나 성립한다. 채울 하위 작업은 초안이 아니라 제안이 들고 있다.
+     *   <li>{@code ADD_STEPS}·{@code EDIT_STEPS} — 언제나 성립한다. 하위 작업은 초안이 아니라 제안이 들고 있다.
      *   <li>{@code CANCEL} — 언제나 성립한다. 지우는 조치라 바꿀 값이 있을 자리 자체가 없고,
      *       대상을 가리킬 수 있는지는 {@code ScheduleReference}가 이미 판정했다.
      * </ul>
@@ -137,7 +169,7 @@ public record ScheduleDraft(
             case CANCEL -> true;
                 // 하위 작업은 초안이 아니라 제안이 든다. 여기서 볼 것이 없고, 볼 것이 없다는 사실이
                 // 곧 성립이다 — 나눌 것이 있는지는 제안 자신이 판정한다.
-            case ADD_STEPS -> true;
+            case ADD_STEPS, EDIT_STEPS -> true;
         };
     }
 

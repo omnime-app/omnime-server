@@ -87,6 +87,29 @@ class AutomationProposalReviewPolicyTest {
                 .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
     }
 
+    /**
+     * 말로 한 하위 작업 고치기는 있는 일정을 고치는 것이라 <b>변경의 규칙</b>을 따른다 — 자동 모드에서 변경의
+     * 하한(0.9)을 넘으면 바로 반영하고, 반자동은 묻는다. 자동화 설정에 고를 것을 늘리지 않는다.
+     */
+    @Test
+    void stepEditsFollowTheUpdateRule() {
+        AutomationProposalReviewPolicy automatic = policyFor(settings(AutomationMode.AUTOMATIC, 0.85));
+        AutomationProposalReviewPolicy semi = policyFor(settings(AutomationMode.SEMI_AUTOMATIC, 0.85));
+
+        assertThat(automatic
+                        .review(USER_ID, SLACK, ProposalType.ADD_STEPS, 0.95, null)
+                        .requiresConfirmation())
+                .isFalse();
+        assertThat(automatic
+                        .review(USER_ID, SLACK, ProposalType.EDIT_STEPS, 0.87, null)
+                        .reason())
+                .as("변경의 하한 0.9 아래")
+                .isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
+        assertThat(semi.review(USER_ID, SLACK, ProposalType.EDIT_STEPS, 0.95, null)
+                        .reason())
+                .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
+    }
+
     private static AutomationProposalReviewPolicy policyFor(AutomationSettings settings) {
         InMemoryAutomationSettings stored = new InMemoryAutomationSettings();
         stored.save(settings);

@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.admin.inquiry;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -8,6 +9,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.support.common.PageRequest.InvalidPageRequestException;
 
 /**
  * 목록이 <b>구조적으로</b> 대량 열람을 막는지 본다. 화면이 보낸 값을 그대로 믿으면 페이지 상한도
@@ -36,12 +39,16 @@ class ListAdminInquiriesTest {
 
     /** 0이나 음수는 "정하지 않았다"로 본다. 그대로 내려보내면 아무것도 없는 페이지가 돌아간다. */
     @Test
-    void fallsBackToTheDefaultWhenTheSizeIsNotUsable() {
-        listAdminInquiries.list(null, null, 0);
-        assertThat(inquiries.lastLimit()).isEqualTo(30);
-
+    void fallsBackToTheDefaultWhenNoSizeIsGiven() {
         listAdminInquiries.list(null, null, null);
         assertThat(inquiries.lastLimit()).isEqualTo(30);
+    }
+
+    /** 0 이하는 틀린 요청이다. 다른 목록(공지·일정)과 같게 400으로 알린다. */
+    @Test
+    void refusesASizeBelowOne() {
+        assertThatThrownBy(() -> listAdminInquiries.list(null, null, 0))
+                .isInstanceOf(InvalidPageRequestException.class);
     }
 
     /** 공백만 있는 상태 값은 거르지 않은 것으로 본다. 그러지 않으면 아무것도 맞지 않는 조회가 돈다. */

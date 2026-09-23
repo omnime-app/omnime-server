@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
+import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -260,6 +261,11 @@ class RunInterpretationJobTest {
         public UUID addSteps(ScheduleProposal proposal, UUID targetId) {
             throw new AssertionError("이 시험은 하위 작업 제안을 만들지 않는다");
         }
+
+        @Override
+        public UUID editSteps(ScheduleProposal proposal, UUID targetId) {
+            throw new AssertionError("이 시험은 하위 작업을 고치지 않는다");
+        }
     };
 
     /** 달력이 비어 있어 중복이 잡히지 않는다. 생성 경로가 이 판정에 걸리지 않는 상태다. */
@@ -299,6 +305,7 @@ class RunInterpretationJobTest {
                 NO_TARGETS,
                 NO_DUPLICATES,
                 userId -> ZoneId.of("Asia/Seoul"),
+                new InMemoryScheduleStepsLookup(),
                 MAX_EVENTS,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         return new RunInterpretationJob(
@@ -318,7 +325,8 @@ class RunInterpretationJobTest {
                             throw new AssertionError("이 시험은 하위 작업을 나누지 않는다");
                         },
                         new InMemoryScheduleProposals(),
-                        10),
+                        10,
+                        new InMemoryScheduleStepsLookup()),
                 published::add,
                 new SupersedeRetriedProposals(jobs, new InMemoryScheduleProposals()),
                 MAX_ATTEMPTS,

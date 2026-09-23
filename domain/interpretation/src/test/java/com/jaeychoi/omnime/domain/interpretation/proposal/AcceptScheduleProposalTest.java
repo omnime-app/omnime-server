@@ -63,6 +63,13 @@ class AcceptScheduleProposalTest {
             return targetId;
         }
 
+        @Override
+        public UUID editSteps(ScheduleProposal proposal, UUID targetId) {
+            requireStillThere(targetId);
+            stepsAddedTo.add(targetId);
+            return targetId;
+        }
+
         private void requireStillThere(UUID targetId) {
             if (gone.contains(targetId)) {
                 throw new ScheduleTargetGoneException(targetId, new IllegalStateException("deleted"));
@@ -71,7 +78,7 @@ class AcceptScheduleProposalTest {
     };
 
     private final AcceptScheduleProposal acceptScheduleProposal =
-            new AcceptScheduleProposal(proposals, categories, schedules, mutations);
+            new AcceptScheduleProposal(proposals, categories, schedules, mutations, new InMemoryScheduleStepsLookup());
     private final RejectScheduleProposal rejectScheduleProposal = new RejectScheduleProposal(proposals);
 
     @Test
@@ -155,7 +162,8 @@ class AcceptScheduleProposalTest {
         ConfirmedScheduleCreator failing = (p, choices) -> {
             throw new IllegalStateException("database went away");
         };
-        AcceptScheduleProposal accepting = new AcceptScheduleProposal(proposals, categories, failing, mutations);
+        AcceptScheduleProposal accepting = new AcceptScheduleProposal(
+                proposals, categories, failing, mutations, new InMemoryScheduleStepsLookup());
 
         assertThatThrownBy(() -> accepting.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none()))
                 .isInstanceOf(IllegalStateException.class);

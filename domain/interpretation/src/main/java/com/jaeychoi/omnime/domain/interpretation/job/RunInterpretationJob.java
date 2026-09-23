@@ -111,7 +111,8 @@ public class RunInterpretationJob {
                 images.resolve(job.userId(), job.inputObjectKeys()),
                 job.source(),
                 messageOrigin.room(),
-                messageOrigin.connectionId());
+                messageOrigin.connectionId(),
+                job.acceptsStepEdits());
     }
 
     private InterpretationMessageOrigin originOf(InterpretationJob job) {

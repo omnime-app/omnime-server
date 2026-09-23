@@ -20,6 +20,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -61,12 +62,19 @@ class AdminSecurityBoundaryTest {
     @Autowired
     private JwtEncoder jwtEncoder;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private String tokenWithAudience(String audience) {
+        return tokenWithAudience(audience, UUID.randomUUID());
+    }
+
+    private String tokenWithAudience(String audience, UUID subject) {
         Instant issuedAt = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer("omnime")
                 .audience(List.of(audience))
-                .subject(UUID.randomUUID().toString())
+                .subject(subject.toString())
                 .claim("role", "OWNER")
                 .issuedAt(issuedAt)
                 .expiresAt(issuedAt.plus(10, ChronoUnit.MINUTES))
@@ -127,8 +135,27 @@ class AdminSecurityBoundaryTest {
     @Test
     @DisplayName("사용자 액세스 토큰은 사용자 API를 그대로 연다")
     void anAccessTokenStillOpensTheUserApi() throws Exception {
+        // 토큰의 주인이 살아 있는 계정이어야 한다(ActiveAccountFilter). 없는 사람의 토큰은 401이다.
+        UUID userId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO users (id, timezone, nickname) VALUES (?, 'Asia/Seoul', ?)",
+                userId,
+                "boundary-" + userId.toString().substring(0, 8));
+        try {
+            mockMvc.perform(get(USER_ENDPOINT)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWithAudience("access", userId)))
+                    .andExpect(status().isNotFound());
+        } finally {
+            jdbc.update("DELETE FROM users WHERE id = ?", userId);
+        }
+    }
+
+    /** 없는 사람(또는 탈퇴한 사람)의 토큰은 서명이 맞아도 통하지 않는다. */
+    @Test
+    @DisplayName("살아 있지 않은 계정의 액세스 토큰은 401이다")
+    void anAccessTokenOfNoLiveAccountIsRefused() throws Exception {
         mockMvc.perform(get(USER_ENDPOINT).header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWithAudience("access")))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.category;
 
+import java.util.Set;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,9 @@ public class ChangeCategoryType {
     /**
      * @param recurrence 챌린지로 갈 때만 쓴다. 그 밖에는 {@code null}이다
      */
+    /** 챌린지가 쓰는 반복. 반복하지 않는 챌린지는 없다. */
+    private static final Set<String> CHALLENGE_RECURRENCES = Set.of("DAILY", "WEEKLY", "MONTHLY", "YEARLY");
+
     public ScheduleCategory change(UUID userId, UUID categoryId, CategoryType to, String recurrence) {
         ScheduleCategory current = categories
                 .findByIdAndUserId(categoryId, userId)
@@ -27,6 +31,12 @@ public class ChangeCategoryType {
         // 같은 성격으로 바꾸는 것은 아무 일도 아니다. 정리를 돌리면 단계가 메모로 옮겨지는 일이 공짜로 일어난다.
         if (current.type() == to) {
             return current;
+        }
+
+        // 모르는 반복은 조용히 넘기지 않는다. 옮길 일정이 없으면 쓰이지 않고 지나가고, 있으면 반복으로 풀다가
+        // 500이 났다 — 같은 입력이 일정 수에 따라 성공과 서버 오류로 갈렸다.
+        if (to == CategoryType.CHALLENGE && recurrence != null && !CHALLENGE_RECURRENCES.contains(recurrence)) {
+            throw new InvalidChallengeRecurrenceException(recurrence);
         }
 
         CategoryTypeChangeEffects effects = plan.preview(userId, categoryId, current.type(), to);

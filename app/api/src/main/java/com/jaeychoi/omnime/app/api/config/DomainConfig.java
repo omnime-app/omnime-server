@@ -16,6 +16,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.app.api.controller.ActiveAccountFilter;
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
 import com.jaeychoi.omnime.domain.admin.AdminPasswordHasher;
@@ -190,6 +191,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleCategoryChecker;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
@@ -368,6 +370,7 @@ public class DomainConfig {
             ResolveScheduleTarget resolveScheduleTarget,
             DetectDuplicateSchedule detectDuplicateSchedule,
             UserTimezoneResolver interpretationTimezones,
+            ScheduleStepsLookup scheduleStepsLookup,
             @Value("${interpretation.max-events}") int maxEvents) {
         return new ScheduleInterpretationService(
                 // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
@@ -380,6 +383,7 @@ public class DomainConfig {
                 resolveScheduleTarget,
                 detectDuplicateSchedule,
                 interpretationTimezones,
+                scheduleStepsLookup,
                 maxEvents,
                 Clock.systemUTC());
     }
@@ -495,8 +499,9 @@ public class DomainConfig {
     SuggestScheduleSteps suggestScheduleSteps(
             AiGateway aiGateway,
             ScheduleProposalRepository proposals,
-            @Value("${interpretation.max-steps}") int maxSteps) {
-        return new SuggestScheduleSteps(aiGateway, proposals, maxSteps);
+            @Value("${interpretation.max-steps}") int maxSteps,
+            ScheduleStepsLookup scheduleStepsLookup) {
+        return new SuggestScheduleSteps(aiGateway, proposals, maxSteps, scheduleStepsLookup);
     }
 
     @Bean
@@ -594,9 +599,21 @@ public class DomainConfig {
             ScheduleProposalRepository proposals,
             ScheduleCategoryChecker scheduleCategories,
             ConfirmedScheduleCreator confirmedSchedules,
-            ConfirmedScheduleMutator confirmedScheduleMutations) {
+            ConfirmedScheduleMutator confirmedScheduleMutations,
+            ScheduleStepsLookup scheduleStepsLookup) {
         return new AcceptScheduleProposal(
-                proposals, scheduleCategories, confirmedSchedules, confirmedScheduleMutations);
+                proposals, scheduleCategories, confirmedSchedules, confirmedScheduleMutations, scheduleStepsLookup);
+    }
+
+    /** 하위 작업 제안이 묻는 것(담을 곳·지금 목록·한도)을 카테고리·일정·요금제에서 읽는다. */
+    @Bean
+    ScheduleStepsLookup scheduleStepsLookup(
+            ScheduleCategoryRepository categories,
+            ListScheduleSteps listScheduleSteps,
+            ResolveUserPlan plans,
+            @Value("${schedule.steps.max-title-length}") int maxTitleLength) {
+        return new ProposalScheduleStepsLookup(
+                categories, listScheduleSteps, new PlanScheduleStepLimit(plans), maxTitleLength);
     }
 
     @Bean
@@ -625,14 +642,26 @@ public class DomainConfig {
     }
 
     /**
+     * 살아 있는 계정인지 보는 필터. 인증 정보가 살아 있는 보안 체인 안쪽, 활성 기록보다 <b>앞</b>에 건다 —
+     * 탈퇴한 사람의 요청이 "최근 활동"으로 남지 않게.
+     */
+    @Bean
+    FilterRegistrationBean<ActiveAccountFilter> activeAccountFilter(UserRepository users) {
+        FilterRegistrationBean<ActiveAccountFilter> registration = new FilterRegistrationBean<>(
+                new ActiveAccountFilter(userId -> users.findById(userId).isPresent()));
+        registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER + 2);
+        return registration;
+    }
+
+    /**
      * 활성 기록 필터는 보안 체인 <b>안쪽</b>에 건다. 바깥에서는 인증 정보가 이미 비어 있다.
-     * {@code AuthenticatedUserFilter}(+1) 바로 다음이다.
+     * 살아 있는 계정인지 본 뒤(+2)다.
      */
     @Bean
     FilterRegistrationBean<UserActivityFilter> userActivityFilter(RecordUserActivity recordUserActivity) {
         FilterRegistrationBean<UserActivityFilter> registration =
                 new FilterRegistrationBean<>(new UserActivityFilter(recordUserActivity));
-        registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER + 2);
+        registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER + 3);
         return registration;
     }
 
@@ -644,8 +673,13 @@ public class DomainConfig {
     /** {@code domain:interpretation}과 {@code domain:schedule}을 엮는 유일한 지점. */
     @Bean
     ConfirmedScheduleCreator confirmedScheduleCreator(
-            CreateSchedule createSchedule, GetUserProfile getUserProfile, ProposalOriginLookup proposalOrigins) {
-        return new ProposalScheduleCreator(createSchedule, getUserProfile, proposalOrigins);
+            CreateSchedule createSchedule,
+            GetUserProfile getUserProfile,
+            ProposalOriginLookup proposalOrigins,
+            ScheduleCategoryRepository categories,
+            ReplaceScheduleSteps replaceScheduleSteps) {
+        return new ProposalScheduleCreator(
+                createSchedule, getUserProfile, proposalOrigins, categories, replaceScheduleSteps);
     }
 
     /** {@link ConfirmedScheduleCreator}의 짝. 저쪽이 없던 일정을 만들고 이쪽이 있던 일정을 고치거나 지운다. */
@@ -661,8 +695,8 @@ public class DomainConfig {
     }
 
     @Bean
-    ScheduleTargetFinder scheduleTargetFinder(ScheduleRepository schedules) {
-        return new ReferenceScheduleTargetFinder(schedules, Clock.systemUTC());
+    ScheduleTargetFinder scheduleTargetFinder(ScheduleRepository schedules, ScheduleCategoryRepository categories) {
+        return new ReferenceScheduleTargetFinder(schedules, categories, Clock.systemUTC());
     }
 
     /**
@@ -1033,8 +1067,13 @@ public class DomainConfig {
     }
 
     @Bean
-    ReplaceScheduleSteps replaceScheduleSteps(ScheduleRepository schedules, ScheduleSteps steps) {
-        return new ReplaceScheduleSteps(schedules, steps);
+    ReplaceScheduleSteps replaceScheduleSteps(
+            ScheduleRepository schedules,
+            ScheduleSteps steps,
+            ResolveUserPlan plans,
+            @Value("${schedule.steps.max-title-length}") int maxTitleLength,
+            Clock clock) {
+        return new ReplaceScheduleSteps(schedules, steps, new PlanScheduleStepLimit(plans), maxTitleLength, clock);
     }
 
     @Bean

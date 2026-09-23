@@ -21,8 +21,13 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
+import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
+import com.jaeychoi.omnime.domain.interpretation.proposal.StepRename;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.RequiredArgsConstructor;
@@ -68,6 +73,7 @@ public class ScheduleInterpretationService {
     private final ResolveScheduleTarget targets;
     private final DetectDuplicateSchedule duplicates;
     private final UserTimezoneResolver timezones;
+    private final ScheduleStepsLookup stepsLookup;
 
     /**
      * 한 입력에서 뽑을 제안 수의 상한. 상수가 아니라 설정에서 오는 이유는 이 값이 나중에 무료/유료
@@ -129,6 +135,22 @@ public class ScheduleInterpretationService {
             InterpretationSource source,
             String room,
             UUID connectionId) {
+        return interpret(userId, text, images, source, room, connectionId, false);
+    }
+
+    /**
+     * 하위 작업을 고치는 제안까지 받는 해석. {@code acceptsStepEdits}는 <b>그 제안을 그릴 줄 아는 앱이 직접
+     * 보낸 입력</b>에서만 참이다 — 옛 앱은 모르는 제안 종류를 빈 새 일정으로 읽고 목록에서 조용히 빼서,
+     * 제안이 영원히 대기로 남는다. 메신저에서 흘러든 말이 내 하위 작업을 고치는 것도 막는다.
+     */
+    public List<ScheduleProposal> interpret(
+            UUID userId,
+            String text,
+            List<InterpretationImage> images,
+            InterpretationSource source,
+            String room,
+            UUID connectionId,
+            boolean acceptsStepEdits) {
         List<InterpretationImage> inputImages = images == null ? List.of() : images;
         if ((text == null || text.isBlank()) && inputImages.isEmpty()) {
             throw new InterpretationInputRequiredException();
@@ -174,17 +196,43 @@ public class ScheduleInterpretationService {
                 inputImages.stream().map(InterpretationImage::assetId).toList();
 
         List<ScheduleProposal> created = new ArrayList<>();
+        // 건너뛴 까닭. 하나도 못 만들었을 때 사용자에게 할 말이 된다 — 먼저 걸린 것을 쓴다.
+        InterpretationFailureReason skipped = null;
         for (InterpretedSchedule event : events) {
             // 조치는 모델이 답한다. 정책에 넘기는 이유는 자동화 설정이 조치별로 판정하기 때문이다 —
             // 반자동 모드는 생성만 자동으로 넘긴다.
             ProposalType type = event.type();
-            // 변경·취소만 대상을 찾는다. 생성에는 가리킬 일정이 없다.
+            if (type.touchesSteps()) {
+                if (!acceptsStepEdits) {
+                    skipped = skipped == null ? InterpretationFailureReason.NOTHING_TO_CHANGE : skipped;
+                    continue;
+                }
+                // 담을 곳이 없으면 대상을 찾을 까닭도 없다. 찾기(임베딩)보다 먼저 끊는다.
+                if (!stepsLookup.hasTaskCategory(userId)) {
+                    skipped = skipped == null ? InterpretationFailureReason.NO_TASK_CATEGORY : skipped;
+                    continue;
+                }
+            }
+            // 변경·취소·하위 작업만 대상을 찾는다. 생성에는 가리킬 일정이 없다.
             ScheduleReference reference = event.targetReference();
             ScheduleTargetResolution target = type == ProposalType.CREATE
                     ? ScheduleTargetResolution.notFound()
                     : targets.resolve(userId, type, reference, now.toOffsetDateTime(), requestOrigin);
+            StepPlan steps;
+            try {
+                steps = stepPlanOf(userId, event, type, target);
+            } catch (NoScheduleFoundException nothing) {
+                skipped = skipped == null ? nothing.reason() : skipped;
+                continue;
+            }
+            type = steps.type();
             ProposalReview review =
                     reviewOf(userId, origin, requestOrigin, type, reference, target, event, connectionId);
+            // 하위 작업의 사정(자리가 모자람, 일부를 못 찾음)은 자동화 설정보다 앞선다 — 사용자가 골라야
+            // 하거나 봐야 할 것이 있다. 대상을 못 정한 경우는 이미 그 사유로 묻고 있다.
+            if (steps.reviewReason() != null && target.isResolved()) {
+                review = ProposalReview.requiring(steps.reviewReason());
+            }
             // **생성과 같은 뜻이다.** 한 입력에서 일정이 여섯 개 나오면 다섯 개까지만 제안이 되고
             // 잘렸다고 표시되는데, 대상을 상한까지만 잡은 변경·취소도 사용자에게는 같은 사실이다 —
             // 내민 것이 전부가 아니다.
@@ -204,17 +252,158 @@ public class ScheduleInterpretationService {
                     cutShort,
                     text,
                     sourceAssetIds,
-                    event.toDraft(),
-                    trace);
+                    steps.draft(),
+                    trace,
+                    steps.additions(),
+                    steps.edits(),
+                    steps.room(),
+                    steps.movedToNote());
             if (review.requiresConfirmation()) {
                 created.add(proposals.save(proposal));
                 continue;
             }
-            ScheduleProposal accepted = proposals.save(proposal.accepted());
+            ScheduleProposal accepted = proposal.accepted();
+            // 하위 작업을 건드리기 직전의 목록을 남긴다. 되돌리기의 재료다.
+            if (type.touchesSteps()) {
+                accepted = accepted.withStepsBefore(
+                        stepsLookup.stepsOf(userId, accepted.targetScheduleIds().getFirst()));
+            }
+            accepted = proposals.save(accepted);
             apply(accepted);
             created.add(accepted);
         }
+        if (created.isEmpty()) {
+            throw new NoScheduleFoundException(
+                    skipped == null ? InterpretationFailureReason.NOTHING_TO_CHANGE : skipped);
+        }
         return List.copyOf(created);
+    }
+
+    /**
+     * 하위 작업 칸을 채운다. <b>생성</b>이면 함께 말한 줄을 요금제 한도까지 담고 넘친 줄은 메모로 보내고,
+     * <b>하위 작업 조치</b>이면서 대상이 하나로 정해졌으면 지금 목록에 비춰 본다 — 말한 줄을 실제 줄로 찾고,
+     * 이미 있는 줄은 빼고, 남은 자리를 잰다.
+     *
+     * <p>대상을 못 정했으면 비춰 볼 목록이 없다. 말한 그대로 담고, 사용자가 대상을 고른 뒤 반영하는 순간
+     * 그 목록에서 찾는다.
+     *
+     * <p>할 것이 하나도 남지 않으면 {@link NoScheduleFoundException}으로 이 건을 건너뛰게 한다.
+     */
+    private StepPlan stepPlanOf(
+            UUID userId, InterpretedSchedule event, ProposalType type, ScheduleTargetResolution target) {
+        ScheduleDraft draft = event.toDraft();
+        if (type == ProposalType.CREATE) {
+            List<String> said = cleanedTitles(event.newScheduleSteps());
+            if (said.isEmpty()) {
+                return StepPlan.plain(type, draft);
+            }
+            // 작업 성격 카테고리가 없으면 하위 작업이 보일 자리가 없다. 버리지 않고 메모로 보낸다.
+            if (!stepsLookup.hasTaskCategory(userId)) {
+                return new StepPlan(
+                        type,
+                        draft.withNoteLines(NOTE_HEADING, said),
+                        List.of(),
+                        StepEdits.none(),
+                        null,
+                        said.size(),
+                        null);
+            }
+            int max = stepsLookup.maxStepsFor(userId);
+            if (said.size() <= max) {
+                return new StepPlan(type, draft, said, StepEdits.none(), null, 0, null);
+            }
+            List<String> overflow = said.subList(max, said.size());
+            return new StepPlan(
+                    type,
+                    draft.withNoteLines(NOTE_HEADING, overflow),
+                    said.subList(0, max),
+                    StepEdits.none(),
+                    null,
+                    overflow.size(),
+                    null);
+        }
+        if (!type.touchesSteps()) {
+            return StepPlan.plain(type, draft);
+        }
+        List<String> additions = cleanedTitles(event.stepChanges().additions());
+        StepEdits edits = cleanedEdits(event.stepChanges().edits());
+        if (target.scheduleIds().size() != 1) {
+            return new StepPlan(type, draft, additions, edits, null, 0, null);
+        }
+
+        List<StepLine> current =
+                stepsLookup.stepsOf(userId, target.scheduleIds().getFirst());
+        StepEdits.Matched matched = edits.matchAgainst(current);
+        List<String> present = current.stream().map(StepLine::title).toList();
+        List<String> fresh =
+                additions.stream().filter(step -> !present.contains(step)).toList();
+        if (matched.edits().isEmpty() && fresh.isEmpty()) {
+            throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
+        }
+        // 지우는 줄만큼 자리가 난다. "빨래 지우고 리허설 추가"는 꽉 찬 목록에서도 된다.
+        int room = stepsLookup.maxStepsFor(userId)
+                - (current.size() - matched.edits().removals().size());
+        Integer stepRoom = null;
+        ProposalReviewReason reason = null;
+        if (!fresh.isEmpty() && room < fresh.size()) {
+            if (room <= 0 && matched.edits().isEmpty()) {
+                throw new NoScheduleFoundException(InterpretationFailureReason.STEPS_FULL);
+            }
+            stepRoom = Math.max(room, 0);
+            reason = ProposalReviewReason.STEP_ROOM_SHORT;
+            if (stepRoom == 0) {
+                // 고칠 것은 있는데 더할 자리는 없다. 더하기는 빼고 고치기만 내민다 — 카드가 그 사실을 알린다.
+                fresh = List.of();
+            }
+        }
+        if (reason == null && !matched.unmatched().isEmpty()) {
+            reason = ProposalReviewReason.STEPS_UNMATCHED;
+        }
+        ProposalType resolved = matched.edits().isEmpty() ? ProposalType.ADD_STEPS : ProposalType.EDIT_STEPS;
+        return new StepPlan(resolved, draft, fresh, matched.edits(), stepRoom, 0, reason);
+    }
+
+    /** 앞뒤 공백을 떼고, 빈 줄과 같은 줄을 버리고, 한도 길이에서 자른다. */
+    private List<String> cleanedTitles(List<String> titles) {
+        int maxLength = stepsLookup.maxTitleLength();
+        return titles.stream()
+                .filter(title -> title != null && !title.isBlank())
+                .map(String::strip)
+                .map(title -> title.length() > maxLength
+                        ? title.substring(0, maxLength).strip()
+                        : title)
+                .distinct()
+                .toList();
+    }
+
+    private StepEdits cleanedEdits(StepEdits edits) {
+        List<StepRename> renames = edits.renames().stream()
+                .map(rename -> new StepRename(
+                        rename.from(),
+                        cleanedTitles(List.of(rename.to())).stream().findFirst().orElse(rename.to())))
+                .toList();
+        return new StepEdits(renames, edits.removals(), edits.checks(), edits.unchecks());
+    }
+
+    /** 메모로 보낸 하위 작업 위에 다는 줄. 성격을 바꿀 때 옮겨 적는 모양과 같다. */
+    private static final String NOTE_HEADING = "—— 하위 작업";
+
+    /**
+     * 한 건의 하위 작업 사정. 조치가 여기서 바뀔 수 있다 — 고치자고 했지만 찾은 줄이 없고 더할 줄만 남으면
+     * 옛 앱도 그리는 더하기가 된다.
+     */
+    private record StepPlan(
+            ProposalType type,
+            ScheduleDraft draft,
+            List<String> additions,
+            StepEdits edits,
+            Integer room,
+            int movedToNote,
+            ProposalReviewReason reviewReason) {
+
+        static StepPlan plain(ProposalType type, ScheduleDraft draft) {
+            return new StepPlan(type, draft, List.of(), StepEdits.none(), null, 0, null);
+        }
     }
 
     /**
@@ -319,6 +508,8 @@ public class ScheduleInterpretationService {
                 case CREATE -> throw new IllegalStateException("CREATE has no target to apply to");
                 case UPDATE -> mutations.update(accepted, targetId);
                 case CANCEL -> mutations.cancel(accepted, targetId);
+                case ADD_STEPS -> mutations.addSteps(accepted, targetId);
+                case EDIT_STEPS -> mutations.editSteps(accepted, targetId);
             }
         }
     }

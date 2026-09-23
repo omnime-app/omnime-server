@@ -110,6 +110,7 @@ public record NewSchedule(
                 : Collections.unmodifiableList(new ArrayList<>(reminderMinutesBeforeList));
         recurrence = recurrence == null ? ScheduleRecurrence.NONE : recurrence;
         externalCalendar = externalCalendar == null ? ExternalCalendarLink.none() : externalCalendar;
+        color = ScheduleColor.validated(color);
     }
 
     /** 외부 캘린더와 짝지어지지 않은 일정. 앱에서 손으로 만든 것이 전부 여기다. */
