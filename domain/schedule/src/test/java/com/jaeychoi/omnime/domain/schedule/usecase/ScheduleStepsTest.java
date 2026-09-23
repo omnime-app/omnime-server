@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleStepTitleException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleStepNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.exception.ScheduleStepTitleTooLongException;
 import com.jaeychoi.omnime.domain.schedule.exception.TooManyScheduleStepsException;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
@@ -28,7 +29,13 @@ class ScheduleStepsTest {
     private final InMemoryScheduleSteps steps = new InMemoryScheduleSteps();
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-21T09:00:00Z"), ZoneOffset.UTC);
 
-    private final ReplaceScheduleSteps replace = new ReplaceScheduleSteps(schedules, steps);
+    private static final int MAX_STEPS = 10;
+    private static final int MAX_TITLE_LENGTH = 40;
+    private final ReplaceScheduleSteps replace =
+            new ReplaceScheduleSteps(schedules, steps, userId -> MAX_STEPS, MAX_TITLE_LENGTH);
+    /** 한도가 생기기 전(또는 구독 중)에 더 많이 적어 둔 일정을 만든다. */
+    private final ReplaceScheduleSteps loose = new ReplaceScheduleSteps(schedules, steps, userId -> 50, 255);
+
     private final SetScheduleStepDone setDone = new SetScheduleStepDone(schedules, steps, clock);
     private final ListScheduleSteps list = new ListScheduleSteps(steps);
 
@@ -108,17 +115,85 @@ class ScheduleStepsTest {
                 .isInstanceOf(ScheduleNotFoundException.class);
     }
 
-    /** 쉰 개면 그것은 단계가 아니라 다른 일정이다. */
+    /** 요금제가 정한 수를 넘게 늘리지 못한다. */
     @Test
-    void refusesMoreStepsThanAHumanWouldWrite() {
+    void refusesMoreStepsThanTheLimit() {
         UUID userId = UUID.randomUUID();
         Schedule schedule = save(userId);
-        List<String> tooMany = IntStream.rangeClosed(0, ReplaceScheduleSteps.MAX_STEPS)
-                .mapToObj(index -> "단계 " + index)
-                .toList();
 
-        assertThatThrownBy(() -> replace.replace(userId, schedule.id(), tooMany))
+        assertThatThrownBy(() -> replace.replace(userId, schedule.id(), titles(MAX_STEPS + 1)))
                 .isInstanceOf(TooManyScheduleStepsException.class);
+    }
+
+    @Test
+    void acceptsExactlyTheLimit() {
+        UUID userId = UUID.randomUUID();
+        Schedule schedule = save(userId);
+
+        replace.replace(userId, schedule.id(), titles(MAX_STEPS));
+
+        assertThat(list.forSchedule(schedule.id())).hasSize(MAX_STEPS);
+    }
+
+    /**
+     * 한도가 내려가기 전에(구독이 끝나기 전에) 더 많이 적어 둔 일정. 자르지 않고, 줄이거나 그대로 다시 저장하는 것은 통과한다 —
+     * 넘친 일정에서 줄 하나 고치려다 막히면 아무것도 할 수 없다.
+     */
+    @Test
+    void anOverfullListCanStillShrinkOrBeSavedAsIs() {
+        UUID userId = UUID.randomUUID();
+        Schedule schedule = save(userId);
+        loose.replace(userId, schedule.id(), titles(30));
+
+        replace.replace(userId, schedule.id(), titles(30));
+        replace.replace(userId, schedule.id(), titles(15));
+
+        assertThat(list.forSchedule(schedule.id())).hasSize(15);
+    }
+
+    @Test
+    void anOverfullListCannotGrow() {
+        UUID userId = UUID.randomUUID();
+        Schedule schedule = save(userId);
+        loose.replace(userId, schedule.id(), titles(30));
+
+        assertThatThrownBy(() -> replace.replace(userId, schedule.id(), titles(31)))
+                .isInstanceOf(TooManyScheduleStepsException.class);
+    }
+
+    @Test
+    void refusesANewTitleLongerThanTheLimit() {
+        UUID userId = UUID.randomUUID();
+        Schedule schedule = save(userId);
+
+        assertThatThrownBy(() -> replace.replace(userId, schedule.id(), List.of("가".repeat(41))))
+                .isInstanceOf(ScheduleStepTitleTooLongException.class);
+    }
+
+    /** 앞뒤 공백은 세지 않는다. 저장되는 것은 다듬은 제목이다. */
+    @Test
+    void measuresTheTitleAfterTrimming() {
+        UUID userId = UUID.randomUUID();
+        Schedule schedule = save(userId);
+
+        replace.replace(userId, schedule.id(), List.of("  " + "가".repeat(40) + "  "));
+
+        assertThat(list.forSchedule(schedule.id()).getFirst().title()).hasSize(40);
+    }
+
+    /** 이미 있던 긴 제목은 그 줄을 고칠 때만 막는다. 옆 줄을 더하려다 막히면 안 된다. */
+    @Test
+    void keepsAnExistingLongTitleWhileOtherLinesChange() {
+        UUID userId = UUID.randomUUID();
+        Schedule schedule = save(userId);
+        String longTitle = "가".repeat(60);
+        loose.replace(userId, schedule.id(), List.of(longTitle));
+
+        replace.replace(userId, schedule.id(), List.of(longTitle, "새 줄"));
+
+        assertThat(list.forSchedule(schedule.id()))
+                .extracting(ScheduleStep::title)
+                .containsExactly(longTitle, "새 줄");
     }
 
     @Test
@@ -228,5 +303,9 @@ class ScheduleStepsTest {
                         null,
                         null,
                         null)));
+    }
+
+    private static List<String> titles(int count) {
+        return IntStream.range(0, count).mapToObj(index -> "단계 " + index).toList();
     }
 }

@@ -2953,6 +2953,7 @@ App Store 거래 등록
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
+    "maxStepsPerSchedule": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
     "voiceCharacters": "integer(int32)",
     "voiceSeconds": "integer(int32)"
@@ -2971,6 +2972,7 @@ App Store 거래 등록
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
+    "maxStepsPerSchedule": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
     "voiceCharacters": "integer(int32)",
     "voiceSeconds": "integer(int32)"
@@ -2989,6 +2991,7 @@ App Store 거래 등록
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
+    "maxStepsPerSchedule": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
     "voiceCharacters": "integer(int32)",
     "voiceSeconds": "integer(int32)"
@@ -4622,6 +4625,7 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
+    "maxStepsPerSchedule": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
     "voiceCharacters": "integer(int32)",
     "voiceSeconds": "integer(int32)"
@@ -5880,7 +5884,10 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
 
 단계 목록을 **통째로** 바꾼다. 순서 바꾸기·지우기·더하기가 한 번에 일어나는 화면이라
 낱개 연산으로 나누지 않는다. **순서는 보낸 차례다** — sortOrder를 받지 않는다.
-빈 배열을 보내면 단계를 모두 지운다. 한 일정에 최대 50개.
+빈 배열을 보내면 단계를 모두 지운다.
+
+**한도: 개수는 요금제(`/me/plan`의 `limits.maxStepsPerSchedule`), 제목은 40자.** 늘리는 쪽만 막는다 — 이미 더
+많이 가진 목록은 줄이거나 그대로 다시 보내도 통과하고, 이미 있던 긴 제목은 그대로 두면 통과한다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -5905,7 +5912,7 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
   }
 ]
 ```
-응답 400 (제목이 비었거나 50개를 넘음):
+응답 400 (제목이 비었거나, 새로 쓴 제목이 40자를 넘음):
 ```json
 [
   {
@@ -5917,6 +5924,17 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
 ]
 ```
 응답 404 (다른 사용자의 일정이거나 존재하지 않음):
+```json
+[
+  {
+    "done": "boolean",
+    "id": "string(uuid)",
+    "sortOrder": "integer(int32)",
+    "title": "string"
+  }
+]
+```
+응답 422 (요금제 한도를 넘게 늘리려 함 — `code: TOO_MANY_SCHEDULE_STEPS`):
 ```json
 [
   {

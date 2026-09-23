@@ -102,10 +102,14 @@ public interface ScheduleApiSpec {
                     """
                     단계 목록을 **통째로** 바꾼다. 순서 바꾸기·지우기·더하기가 한 번에 일어나는 화면이라
                     낱개 연산으로 나누지 않는다. **순서는 보낸 차례다** — sortOrder를 받지 않는다.
-                    빈 배열을 보내면 단계를 모두 지운다. 한 일정에 최대 50개.
+                    빈 배열을 보내면 단계를 모두 지운다.
+
+                    **한도: 개수는 요금제(`/me/plan`의 `limits.maxStepsPerSchedule`), 제목은 40자.** 늘리는 쪽만 막는다 — 이미 더
+                    많이 가진 목록은 줄이거나 그대로 다시 보내도 통과하고, 이미 있던 긴 제목은 그대로 두면 통과한다.
                     """)
     @ApiResponse(responseCode = "200", description = "바뀐 목록")
-    @ApiResponse(responseCode = "400", description = "제목이 비었거나 50개를 넘음")
+    @ApiResponse(responseCode = "400", description = "제목이 비었거나, 새로 쓴 제목이 40자를 넘음")
+    @ApiResponse(responseCode = "422", description = "요금제 한도를 넘게 늘리려 함 — `code: TOO_MANY_SCHEDULE_STEPS`")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
     List<ScheduleStepResponse> putSteps(Jwt accessToken, UUID id, ReplaceStepsRequest request);
 

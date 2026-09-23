@@ -1033,8 +1033,12 @@ public class DomainConfig {
     }
 
     @Bean
-    ReplaceScheduleSteps replaceScheduleSteps(ScheduleRepository schedules, ScheduleSteps steps) {
-        return new ReplaceScheduleSteps(schedules, steps);
+    ReplaceScheduleSteps replaceScheduleSteps(
+            ScheduleRepository schedules,
+            ScheduleSteps steps,
+            ResolveUserPlan plans,
+            @Value("${schedule.steps.max-title-length}") int maxTitleLength) {
+        return new ReplaceScheduleSteps(schedules, steps, new PlanScheduleStepLimit(plans), maxTitleLength);
     }
 
     @Bean

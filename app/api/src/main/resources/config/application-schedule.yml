@@ -1,0 +1,6 @@
+schedule:
+  steps:
+    # 하위 작업 제목의 글자 수. 일정 제목(40자)과 같다 — 하위 작업은 몇 단어짜리 할 일이다. 앱이 같은
+    # 값으로 입력을 멈춘다(`EventStepLimits`). 이미 더 긴 제목은 그 줄을 고칠 때만 막는다.
+    # 개수 한도는 요금제에 있다(`plans.*.max-steps-per-schedule`).
+    max-title-length: ${SCHEDULE_STEPS_MAX_TITLE_LENGTH:40}

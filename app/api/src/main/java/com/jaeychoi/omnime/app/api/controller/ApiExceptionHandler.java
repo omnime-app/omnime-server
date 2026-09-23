@@ -80,6 +80,7 @@ import com.jaeychoi.omnime.domain.schedule.exception.InvalidReminderOffsetExcept
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleCursorException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleLimitException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleRangeException;
+import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleStepTitleException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTimeRangeException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTitleException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidTimezoneException;
@@ -87,6 +88,9 @@ import com.jaeychoi.omnime.domain.schedule.exception.ReadOnlyScheduleException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeException;
+import com.jaeychoi.omnime.domain.schedule.exception.ScheduleStepNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.exception.ScheduleStepTitleTooLongException;
+import com.jaeychoi.omnime.domain.schedule.exception.TooManyScheduleStepsException;
 import com.jaeychoi.omnime.domain.theme.manage.ColorThemeAlreadyExistsException;
 import com.jaeychoi.omnime.domain.theme.manage.ColorThemeNotFoundException;
 import com.jaeychoi.omnime.domain.theme.manage.UnreadableColorThemeException;
@@ -525,6 +529,30 @@ public class ApiExceptionHandler {
     })
     ResponseEntity<ErrorResponse> handleInvalidSchedule(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /** 비었거나 한도보다 긴 하위 작업 제목이다. 앱이 같은 한도로 미리 막으므로 여기 오는 것은 안전망이다. */
+    @ExceptionHandler({InvalidScheduleStepTitleException.class, ScheduleStepTitleTooLongException.class})
+    ResponseEntity<ErrorResponse> handleInvalidScheduleStepTitle(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /**
+     * 하위 작업이 한도를 넘는다. <b>코드를 싣는 것은 제안 수락도 이 예외로 끝나기 때문이다</b> — AI가 나눈 줄을
+     * 받아들이다 넘치면 수락이 422로 돌아오는데, 그쪽은 "몇 줄 지운 뒤 다시"라는 할 일이 있고 다른 422(일정이
+     * 없던 입력)와 갈라야 한다.
+     */
+    @ExceptionHandler(TooManyScheduleStepsException.class)
+    ResponseEntity<ErrorResponse> handleTooManyScheduleSteps(
+            TooManyScheduleStepsException e, HttpServletRequest request) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "TOO_MANY_SCHEDULE_STEPS");
+    }
+
+    /** 체크하려던 줄이 그 일정에 없다. 다른 기기에서 목록을 바꿔 id가 새로 발급된 뒤에 누르면 난다. */
+    @ExceptionHandler(ScheduleStepNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleScheduleStepNotFound(
+            ScheduleStepNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
     /** 기간 조회({@code GET /v1/schedules/range})의 {@code from}/{@code to} 검증 실패다. */
