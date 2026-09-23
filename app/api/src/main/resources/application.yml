@@ -15,7 +15,6 @@ spring:
       - classpath:config/application-redis.yml
       - classpath:config/application-openapi.yml
       - classpath:config/application-maintenance.yml
-      - classpath:config/application-app-version.yml
       - classpath:config/application-integration.yml
       - classpath:config/application-interpretation.yml
       - classpath:config/application-plan.yml

@@ -37,5 +37,7 @@ public enum AdminAuditAction {
     /** 컬러 테마를 만들었다. 다음에 앱이 목록을 물을 때 모든 사용자에게 내려간다. */
     CREATE_COLOR_THEME,
     /** 컬러 테마를 고쳤다(색·이름·순서·유료 여부·내리기). 그 테마를 쓰던 사람의 화면이 바뀐다. */
-    EDIT_COLOR_THEME
+    EDIT_COLOR_THEME,
+    /** 앱 버전 정책(최소·최신)을 바꿨다. 최소를 올리면 그보다 낮은 앱이 모두 막힌다. */
+    EDIT_APP_VERSION_POLICY
 }

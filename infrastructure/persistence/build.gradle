@@ -18,6 +18,7 @@ dependencies {
     implementation project(':domain:notification')
     implementation project(':domain:notice')
     implementation project(':domain:theme')
+    implementation project(':domain:appversion')
     implementation project(':domain:policy')
     implementation project(':domain:holiday')
     implementation project(':domain:billing')

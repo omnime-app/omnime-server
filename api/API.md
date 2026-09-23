@@ -7,6 +7,89 @@ OpenAPI 3.1.0 · 버전 v1
 
 인증이 필요한 엔드포인트는 `Authorization: Bearer <accessToken>` 를 요구한다.
 
+## GET /admin/v1/app-versions
+버전 정책 전체
+인증: 필요 (Bearer)
+
+플랫폼마다 최소·최신 버전과 마지막으로 바꾼 때. VIEWER 이상.
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "latestVersion": "string",
+    "minimumVersion": "string",
+    "platform": "string",
+    "updatedAt": "string(date-time)"
+  }
+]
+```
+응답 403 (관리자 권한 없음):
+```json
+[
+  {
+    "latestVersion": "string",
+    "minimumVersion": "string",
+    "platform": "string",
+    "updatedAt": "string(date-time)"
+  }
+]
+```
+
+## PUT /admin/v1/app-versions/{platform}
+버전 정책 고치기
+인증: 필요 (Bearer)
+
+OPERATOR 이상. 곧바로 적용된다 — 앱은 켤 때와 앞으로 돌아올 때 묻는다. 최소를 올리면 그보다 낮은 앱이 업데이트하기 전까지 막히므로 새 버전이 스토어에 나간 뒤에 올린다. EDIT_APP_VERSION_POLICY가 감사 로그에 남는다.
+
+파라미터:
+- `platform` (path, 필수): string
+
+요청 본문:
+```json
+{
+  "latestVersion": "string",
+  "minimumVersion": "string"
+}
+```
+
+응답 200 (고침):
+```json
+{
+  "latestVersion": "string",
+  "minimumVersion": "string",
+  "platform": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+응답 400 (버전이 1.6.1 꼴이 아니거나 최소가 최신보다 높음(code INVALID_APP_VERSION_POLICY)):
+```json
+{
+  "latestVersion": "string",
+  "minimumVersion": "string",
+  "platform": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+응답 403 (OPERATOR 미만):
+```json
+{
+  "latestVersion": "string",
+  "minimumVersion": "string",
+  "platform": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+응답 404 (정책이 없는 플랫폼):
+```json
+{
+  "latestVersion": "string",
+  "minimumVersion": "string",
+  "platform": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+
 ## GET /admin/v1/auth/session
 현재 세션
 인증: 불필요 (공개)
@@ -2436,15 +2519,15 @@ minimumVersion보다 낮은 앱은 업데이트 화면으로 막고, latestVersi
 응답 200 (정책):
 ```json
 {
-  "minimumVersion": "string",
-  "latestVersion": "string"
+  "latestVersion": "string",
+  "minimumVersion": "string"
 }
 ```
 응답 404 (정책이 없는 플랫폼):
 ```json
 {
-  "minimumVersion": "string",
-  "latestVersion": "string"
+  "latestVersion": "string",
+  "minimumVersion": "string"
 }
 ```
 

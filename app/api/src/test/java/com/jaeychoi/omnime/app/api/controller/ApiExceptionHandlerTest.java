@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.domain.appversion.InvalidAppVersionPolicyException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidAccessTokenSubjectException;
 
@@ -159,6 +160,14 @@ class ApiExceptionHandlerTest {
                 .andExpect(jsonPath("$.code").value("PROPOSAL_ALREADY_RESOLVED"));
     }
 
+    /** 콘솔은 이 코드로 가려 제 문구를 쓴다. 서버의 영어 메시지를 그대로 띄우지 않는다. */
+    @Test
+    void anInvalidAppVersionPolicyIsA400WithItsOwnCode() throws Exception {
+        mockMvc.perform(get("/probe/invalid-app-version"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_APP_VERSION_POLICY"));
+    }
+
     @RestController
     static class BindingProbeController {
 
@@ -206,6 +215,11 @@ class ApiExceptionHandlerTest {
         @GetMapping("/probe/proposal-already-resolved")
         String proposalAlreadyResolved() {
             throw new ScheduleProposalAlreadyResolvedException(UUID.randomUUID());
+        }
+
+        @GetMapping("/probe/invalid-app-version")
+        String invalidAppVersion() {
+            throw new InvalidAppVersionPolicyException("ios", "minimum above latest");
         }
 
         @GetMapping("/probe/bad-subject")

@@ -25,6 +25,7 @@ include(
         'domain:policy',
         'domain:notice',
         'domain:theme',
+        'domain:appversion',
         'domain:inquiry',
         'domain:category',
         'domain:integration',
