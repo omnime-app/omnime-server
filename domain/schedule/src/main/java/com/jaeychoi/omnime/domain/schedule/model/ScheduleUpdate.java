@@ -44,6 +44,10 @@ public record ScheduleUpdate(
         ExternalCalendarLink externalCalendar,
         boolean clearExternalCalendar) {
 
+    public ScheduleUpdate {
+        color = ScheduleColor.validated(color);
+    }
+
     /** 기념일의 두 칸을 건드리지 않는 수정. 기념일이 아닌 일정은 그 칸을 쓸 일이 없다. */
     public ScheduleUpdate(
             String title,

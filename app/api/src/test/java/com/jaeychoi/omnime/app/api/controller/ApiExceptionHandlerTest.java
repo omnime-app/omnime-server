@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -20,13 +21,20 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.domain.appversion.InvalidAppVersionPolicyException;
+import com.jaeychoi.omnime.domain.category.InvalidChallengeRecurrenceException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
+import com.jaeychoi.omnime.domain.schedule.exception.InvalidAnniversarySinceYearException;
+import com.jaeychoi.omnime.domain.schedule.exception.InvalidMilestoneDaysException;
+import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceWeekdaysException;
+import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleColorException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleStepTitleTooLongException;
 import com.jaeychoi.omnime.domain.schedule.exception.TooManyScheduleStepsException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidAccessTokenSubjectException;
@@ -188,6 +196,19 @@ class ApiExceptionHandlerTest {
                 .andExpect(jsonPath("$.status").value(400));
     }
 
+    /**
+     * 도메인이 제대로 거절했는데 처리기가 없어 500으로 나가던 것들(2026-09-23 경계값 시험). 입력이 틀린 것이라 400이다.
+     */
+    @Test
+    void rejectedScheduleAndDeviceInputsAre400() throws Exception {
+        for (String probe : List.of(
+                "weekdays", "milestones", "since-year", "schedule-color", "challenge-recurrence", "device-token")) {
+            mockMvc.perform(get("/probe/invalid/" + probe))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400));
+        }
+    }
+
     @RestController
     static class BindingProbeController {
 
@@ -235,6 +256,18 @@ class ApiExceptionHandlerTest {
         @GetMapping("/probe/proposal-already-resolved")
         String proposalAlreadyResolved() {
             throw new ScheduleProposalAlreadyResolvedException(UUID.randomUUID());
+        }
+
+        @GetMapping("/probe/invalid/{kind}")
+        String invalid(@PathVariable String kind) {
+            throw switch (kind) {
+                case "weekdays" -> new InvalidRecurrenceWeekdaysException(List.of(0, 8));
+                case "milestones" -> new InvalidMilestoneDaysException(List.of(-5));
+                case "since-year" -> new InvalidAnniversarySinceYearException(3000);
+                case "schedule-color" -> new InvalidScheduleColorException("rainbow");
+                case "challenge-recurrence" -> new InvalidChallengeRecurrenceException("HOURLY");
+                default -> new InvalidDeviceTokenException("token is longer than 512 characters");
+            };
         }
 
         @GetMapping("/probe/too-many-steps")

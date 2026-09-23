@@ -6,6 +6,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.exception.InvalidAnniversarySinceYearException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidMilestoneDaysException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceEndAtException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceWeekdaysException;
@@ -81,6 +82,20 @@ public record Schedule(
         return normalized;
     }
 
+    /**
+     * 기념일을 세기 시작한 해. DB의 CHECK와 같은 범위(1900~2999)다 — 여기서 막지 않으면 저장에서 제약 위반이 나고,
+     * 그것은 입력이 틀린 것인데도 "충돌"(409)로 나간다.
+     */
+    private static Integer validatedSinceYear(Integer year) {
+        if (year != null && (year < MIN_SINCE_YEAR || year > MAX_SINCE_YEAR)) {
+            throw new InvalidAnniversarySinceYearException(year);
+        }
+        return year;
+    }
+
+    private static final int MIN_SINCE_YEAR = 1900;
+    private static final int MAX_SINCE_YEAR = 2999;
+
     /** 고를 수 있는 회차 수. 스무 개면 그것은 기념일이 아니라 달력을 채우는 일이다. */
     private static final int MAX_MILESTONES = 20;
 
@@ -123,7 +138,8 @@ public record Schedule(
                 recurrence == ScheduleRecurrence.WEEKLY ? normalizeWeekdays(recurrenceWeekdays) : List.of();
         // 기념일이 세는 방식은 둘이고, 서로의 칸을 쓰지 않는다. "해마다"는 매년 반복이고 "며칠째"는
         // 반복이 아니다 — 한 칸에 섞으면 며칠째를 넣을 자리가 없다.
-        anniversarySinceYear = recurrence == ScheduleRecurrence.YEARLY ? anniversarySinceYear : null;
+        anniversarySinceYear =
+                recurrence == ScheduleRecurrence.YEARLY ? validatedSinceYear(anniversarySinceYear) : null;
         milestoneDays = recurrence == ScheduleRecurrence.NONE ? normalizeMilestones(milestoneDays) : List.of();
         externalCalendar = externalCalendar == null ? ExternalCalendarLink.none() : externalCalendar;
     }

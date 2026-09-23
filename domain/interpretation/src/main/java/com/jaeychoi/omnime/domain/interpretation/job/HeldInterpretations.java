@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.CursorPage;
+import com.jaeychoi.omnime.support.common.PageRequest;
 
 import lombok.RequiredArgsConstructor;
 
@@ -40,7 +41,11 @@ public class HeldInterpretations {
      * 들고, 뒷 페이지에서 다시 세도 화면이 쓰는 숫자는 처음 것뿐이다.
      */
     public CursorPage<InterpretationJob> list(UUID userId, UUID afterId, Integer size) {
-        int limit = Math.clamp(size == null ? DEFAULT_PAGE_SIZE : size, 1, MAX_PAGE_SIZE);
+        // 0 이하는 틀린 요청이라 400이다(다른 목록과 같게). 상한을 넘는 것은 상한까지 준다.
+        if (size != null && size < 1) {
+            throw new PageRequest.InvalidPageRequestException("size must be at least 1: " + size);
+        }
+        int limit = Math.min(size == null ? DEFAULT_PAGE_SIZE : size, MAX_PAGE_SIZE);
         // 하나 더 읽어 다음 페이지가 있는지 본다. 개수를 또 세는 것보다 싸다.
         List<InterpretationJob> found = jobs.findHeldPage(userId, afterId, limit + 1);
         boolean hasNext = found.size() > limit;

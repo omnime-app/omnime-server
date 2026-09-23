@@ -26,5 +26,15 @@ public class GetAdminUser {
         return detail;
     }
 
+    /**
+     * 회원이 있는지만 본다(탈퇴한 회원 포함 — 관리 화면은 그들도 본다). 조회 기록을 남기지 않는다 — 결제·권한
+     * 화면이 이것을 먼저 부르는데, 그때마다 "회원 조회"가 감사 기록에 쌓이면 기록이 부풀어 읽히지 않는다.
+     */
+    public void requireExists(UUID userId) {
+        if (users.findDetail(userId).isEmpty()) {
+            throw new AdminUserNotFoundException(userId);
+        }
+    }
+
     static final String TARGET_TYPE = "user";
 }

@@ -201,12 +201,13 @@ class WithdrawnUserPushE2ETest extends WithdrawE2ESupport {
     }
 
     /**
-     * <b>액세스 토큰은 여전히 수명을 다 산다.</b> 인증 필터는 {@code deleted_at}을 보지 않고, 그것을
-     * 바꾸지도 않았다 — 막는 것은 사용자를 조회하는 유스케이스다. 기기 토큰 등록만 그 조회를 하지
-     * 않아서 탈퇴한 계정이 <b>새 배달 주소를 더할</b> 수 있었고, 이제 형제 엔드포인트들과 같은 404다.
+     * <b>탈퇴한 계정의 액세스 토큰은 그 자리에서 죽는다.</b> 예전에는 토큰이 만료(30분)까지 살아, 막는 일을
+     * 사용자를 조회하는 유스케이스마다 맡겼고 기기 토큰 등록처럼 조회하지 않는 자리가 새 배달 주소를 더했다.
+     * 경계값 시험(2026-09-23)에서 일정 목록 읽기·카테고리·일정 만들기도 통하는 것이 드러나, 요청마다 계정이
+     * 살아 있는지 보는 필터(ActiveAccountFilter)로 옮겼다 — 이제 모든 사용자 API가 401이다.
      */
     @Test
-    @DisplayName("탈퇴 뒤에는 기기 토큰 등록도 형제 엔드포인트와 같이 404다")
+    @DisplayName("탈퇴 뒤에는 기기 토큰 등록도 다른 사용자 API와 같이 401이다")
     void registeringADeviceTokenAfterWithdrawalIsRefused() {
         UUID userId = newUser();
         try {
@@ -214,9 +215,9 @@ class WithdrawnUserPushE2ETest extends WithdrawE2ESupport {
 
             delete("/v1/me", bearer(accessToken));
 
-            assertThat(get("/v1/me", bearer(accessToken)).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+            assertThat(get("/v1/me", bearer(accessToken)).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
             ResponseEntity<String> registered = registerDeviceToken(accessToken, "e2e-withdraw-post-token");
-            assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+            assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
             assertThat(deviceTokens.findAllByUserIdAndProvider(userId, PushProvider.APNS))
                     .isEmpty();
         } finally {

@@ -16,6 +16,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.app.api.controller.ActiveAccountFilter;
 import com.jaeychoi.omnime.app.api.controller.UserActivityFilter;
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
 import com.jaeychoi.omnime.domain.admin.AdminPasswordHasher;
@@ -641,14 +642,26 @@ public class DomainConfig {
     }
 
     /**
+     * 살아 있는 계정인지 보는 필터. 인증 정보가 살아 있는 보안 체인 안쪽, 활성 기록보다 <b>앞</b>에 건다 —
+     * 탈퇴한 사람의 요청이 "최근 활동"으로 남지 않게.
+     */
+    @Bean
+    FilterRegistrationBean<ActiveAccountFilter> activeAccountFilter(UserRepository users) {
+        FilterRegistrationBean<ActiveAccountFilter> registration = new FilterRegistrationBean<>(
+                new ActiveAccountFilter(userId -> users.findById(userId).isPresent()));
+        registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER + 2);
+        return registration;
+    }
+
+    /**
      * 활성 기록 필터는 보안 체인 <b>안쪽</b>에 건다. 바깥에서는 인증 정보가 이미 비어 있다.
-     * {@code AuthenticatedUserFilter}(+1) 바로 다음이다.
+     * 살아 있는 계정인지 본 뒤(+2)다.
      */
     @Bean
     FilterRegistrationBean<UserActivityFilter> userActivityFilter(RecordUserActivity recordUserActivity) {
         FilterRegistrationBean<UserActivityFilter> registration =
                 new FilterRegistrationBean<>(new UserActivityFilter(recordUserActivity));
-        registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER + 2);
+        registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER + 3);
         return registration;
     }
 

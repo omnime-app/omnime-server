@@ -52,6 +52,18 @@ class ChangeCategoryTypeTest {
         assertThat(plan.applied).isEmpty();
     }
 
+    /** 모르는 반복은 옮길 일정이 없어도 거절한다. 전에는 일정 수에 따라 성공과 500으로 갈렸다. */
+    @Test
+    void refusesARecurrenceChallengesDoNotUse() {
+        ScheduleCategory category = given(CategoryType.TODO);
+
+        assertThatThrownBy(() -> changeType.change(userId, category.id(), CategoryType.CHALLENGE, "HOURLY"))
+                .isInstanceOf(InvalidChallengeRecurrenceException.class);
+        assertThatThrownBy(() -> changeType.change(userId, category.id(), CategoryType.CHALLENGE, "NONE"))
+                .isInstanceOf(InvalidChallengeRecurrenceException.class);
+        assertThat(plan.applied).isEmpty();
+    }
+
     @Test
     void acceptsTheRecurrenceTheAppAskedFor() {
         ScheduleCategory category = given(CategoryType.TODO);
