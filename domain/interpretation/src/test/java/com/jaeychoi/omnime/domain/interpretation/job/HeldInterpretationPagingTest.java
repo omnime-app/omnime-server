@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.support.common.CursorPage;
+import com.jaeychoi.omnime.support.common.PageRequest.InvalidPageRequestException;
 import com.jaeychoi.omnime.support.common.QuotaPeriod;
 
 /**
@@ -105,13 +107,17 @@ class HeldInterpretationPagingTest {
         assertThat(heldRequests().list(USER_ID, null, 1_000).content()).hasSize(HeldInterpretations.MAX_PAGE_SIZE);
     }
 
-    /** 0이나 음수를 보내도 빈 페이지를 주지 않는다. 빈 목록은 "보류가 없다"와 구분되지 않는다. */
+    /**
+     * 0이나 음수는 틀린 요청이라 400이다(다른 목록과 같게). 빈 페이지를 주면 "보류가 없다"와 구분되지 않는다 —
+     * 예전에는 1로 고쳐 줬지만 목록마다 답이 달랐다(2026-09-23 경계값 시험).
+     */
     @Test
-    void treatsAnImpossiblePageSizeAsTheSmallestRealOne() {
+    void refusesAnImpossiblePageSize() {
         hold(3);
 
-        assertThat(heldRequests().list(USER_ID, null, 0).content()).hasSize(1);
-        assertThat(heldRequests().list(USER_ID, null, -5).content()).hasSize(1);
+        assertThatThrownBy(() -> heldRequests().list(USER_ID, null, 0)).isInstanceOf(InvalidPageRequestException.class);
+        assertThatThrownBy(() -> heldRequests().list(USER_ID, null, -5))
+                .isInstanceOf(InvalidPageRequestException.class);
     }
 
     /** 남의 보류는 내 페이지에도 내 총합에도 들어오지 않는다. */

@@ -155,7 +155,8 @@ public class AdminNoticeController implements AdminNoticeApiSpec {
      */
     public record NoticeWriteRequest(
             @NotBlank @Size(max = 200) String title,
-            @NotBlank String content,
+            // 앱 화면에 그대로 뜨는 글이다. 상한이 없으면 실수로 붙여 넣은 문서 하나가 공지 목록을 무겁게 만든다.
+            @NotBlank @Size(max = 20000) String content,
             boolean pinned,
             @NotNull Instant publishedAt) {}
 
@@ -168,7 +169,7 @@ public class AdminNoticeController implements AdminNoticeApiSpec {
      */
     public record NoticeEditRequest(
             @Size(min = 1, max = 200) String title,
-            @Size(min = 1) String content,
+            @Size(min = 1, max = 20000) String content,
             Boolean pinned,
             Instant publishedAt) {}
 

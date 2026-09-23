@@ -298,6 +298,6 @@ class ScheduleTest {
 
     private static NewSchedule newSchedule(OffsetDateTime startAt, OffsetDateTime endAt, boolean allDay) {
         return new NewSchedule(
-                "title", "description", startAt, endAt, allDay, "Asia/Seoul", "location", "#fff", List.of());
+                "title", "description", startAt, endAt, allDay, "Asia/Seoul", "location", "#FFFFFF", List.of());
     }
 }

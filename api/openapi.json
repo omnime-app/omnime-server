@@ -6808,7 +6808,8 @@
           },
           "content" : {
             "type" : "string",
-            "minLength" : 1
+            "maxLength" : 5000,
+            "minLength" : 0
           },
           "title" : {
             "type" : "string",
@@ -7255,7 +7256,7 @@
         "properties" : {
           "content" : {
             "type" : "string",
-            "maxLength" : 2147483647,
+            "maxLength" : 20000,
             "minLength" : 1
           },
           "pinned" : {
@@ -7341,7 +7342,8 @@
         "properties" : {
           "content" : {
             "type" : "string",
-            "minLength" : 1
+            "maxLength" : 20000,
+            "minLength" : 0
           },
           "pinned" : {
             "type" : "boolean"

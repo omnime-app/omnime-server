@@ -54,7 +54,8 @@ public class InquiryController implements InquiryApiSpec {
     public record InquirySubmitRequest(
             @NotNull InquiryCategory category,
             @NotBlank @Size(max = 200) String title,
-            @NotBlank String content,
+            // 상한이 없던 때는 누구나 수만 자짜리 행을 계속 쌓을 수 있었다. 문의 한 건으로 넉넉한 길이다.
+            @NotBlank @Size(max = 5000) String content,
             @Email @Size(max = 320) String contactEmail) {}
 
     public record InquiryResponse(UUID id, InquiryStatus status) {}

@@ -45,6 +45,7 @@ import com.jaeychoi.omnime.domain.category.CategoryLimitExceededException;
 import com.jaeychoi.omnime.domain.category.CategoryNameAlreadyExistsException;
 import com.jaeychoi.omnime.domain.category.CategoryNotFoundException;
 import com.jaeychoi.omnime.domain.category.InvalidCategoryColorException;
+import com.jaeychoi.omnime.domain.category.InvalidChallengeRecurrenceException;
 import com.jaeychoi.omnime.domain.category.RecurrenceRequiredException;
 import com.jaeychoi.omnime.domain.holiday.InvalidHolidayYearException;
 import com.jaeychoi.omnime.domain.integration.authorization.InvalidAuthorizationStateException;
@@ -76,9 +77,14 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTarget
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEditsNothingToApplyException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
+import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.exception.InvalidAnniversarySinceYearException;
+import com.jaeychoi.omnime.domain.schedule.exception.InvalidMilestoneDaysException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceEndAtException;
+import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceWeekdaysException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidReminderOffsetException;
+import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleColorException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleCursorException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleLimitException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleRangeException;
@@ -369,6 +375,12 @@ public class ApiExceptionHandler {
     }
 
     /** 정규화하고 나면 빈 이름이거나 컬럼 길이를 넘는다. 클라이언트가 고칠 수 있으므로 400이다. */
+    /** 기기 토큰이 비었거나 512자를 넘는다. 처리기가 없던 때는 500으로 나갔다. */
+    @ExceptionHandler(InvalidDeviceTokenException.class)
+    ResponseEntity<ErrorResponse> handleInvalidDeviceToken(InvalidDeviceTokenException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
     @ExceptionHandler(InvalidNicknameException.class)
     ResponseEntity<ErrorResponse> handleInvalidNickname(InvalidNicknameException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
@@ -544,7 +556,11 @@ public class ApiExceptionHandler {
         InvalidReminderOffsetException.class,
         InvalidRecurrenceEndAtException.class,
         InvalidTimezoneException.class,
-        InvalidScheduleCursorException.class
+        InvalidScheduleCursorException.class,
+        InvalidRecurrenceWeekdaysException.class,
+        InvalidMilestoneDaysException.class,
+        InvalidAnniversarySinceYearException.class,
+        InvalidScheduleColorException.class
     })
     ResponseEntity<ErrorResponse> handleInvalidSchedule(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
@@ -591,7 +607,11 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.CONFLICT, e, request);
     }
 
-    @ExceptionHandler({InvalidCategoryColorException.class, RecurrenceRequiredException.class})
+    @ExceptionHandler({
+        InvalidCategoryColorException.class,
+        RecurrenceRequiredException.class,
+        InvalidChallengeRecurrenceException.class
+    })
     ResponseEntity<ErrorResponse> handleInvalidCategoryColor(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
