@@ -364,6 +364,7 @@ from/to를 주지 않으면 최근 24시간이다.
 
 행동 이벤트마다 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해. tab은 그 행동이 주로
 일어나는 자리(calendar·inbox·settings)이고, 여러 탭에서 일어나는 것은 common이다.
+검색(search_used)은 모든 탭 머리줄에 있어 common이고 from_tab으로 어느 탭에서 했는지 쪼갠다.
 actions의 순서가 화면 순서다.
 
 파라미터:
@@ -429,7 +430,8 @@ actions의 순서가 화면 순서다.
 
 tab_viewed 기준 탭별 조회 수·고유 사용자, 머문 시간(다음 tab_viewed의 prev_seconds를
 prev_tab에 붙여 평균·중앙값, timedViews가 표본 수), 그리고 app_foregrounded 바로 다음
-tab_viewed의 탭(firstTabs). 이벤트 기반이라 계측된 빌드만 센다.
+tab_viewed의 탭(firstTabs), tab_viewed를 화면 모양(layout: narrow·wide)으로 쪼갠 것(layouts,
+layout을 보내기 전 빌드는 빠진다). 이벤트 기반이라 계측된 빌드만 센다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
@@ -449,6 +451,13 @@ tab_viewed의 탭(firstTabs). 이벤트 기반이라 계측된 빌드만 센다.
     "minAppVersion": "string"
   },
   "firstTabs": [
+    {
+      "events": "...",
+      "users": "...",
+      "value": "..."
+    }
+  ],
+  "layouts": [
     {
       "events": "...",
       "users": "...",
@@ -481,6 +490,13 @@ tab_viewed의 탭(firstTabs). 이벤트 기반이라 계측된 빌드만 센다.
     "minAppVersion": "string"
   },
   "firstTabs": [
+    {
+      "events": "...",
+      "users": "...",
+      "value": "..."
+    }
+  ],
+  "layouts": [
     {
       "events": "...",
       "users": "...",

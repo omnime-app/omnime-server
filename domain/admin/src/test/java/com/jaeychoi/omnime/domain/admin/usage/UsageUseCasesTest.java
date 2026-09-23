@@ -83,6 +83,34 @@ class UsageUseCasesTest {
         assertThat(outcomes.submitFailureRate()).isEqualTo(0.25);
     }
 
+    @Test
+    @DisplayName("탭 사용은 탭 조회를 화면 모양으로 쪼갠다")
+    void tabUsageSplitsViewsByLayout() {
+        List<String> breakdowns = new ArrayList<>();
+        FunnelRepository events = new FunnelRepository() {
+            @Override
+            public List<FunnelStep> countSteps(
+                    List<FunnelStepDefinition> steps, MetricWindow window, FunnelMode mode, EventFilter filter) {
+                return List.of();
+            }
+
+            @Override
+            public List<FunnelValueCount> breakDownBy(
+                    String name, String propKey, MetricWindow window, EventFilter filter) {
+                breakdowns.add(name + "." + propKey);
+                return List.of(new FunnelValueCount("wide", 1, 2));
+            }
+        };
+
+        TabUsage usage = new GetTabUsage(recordingRepository(), events)
+                .of(
+                        new MetricWindow(Instant.parse("2026-09-10T00:00:00Z"), Instant.parse("2026-09-17T00:00:00Z")),
+                        EventFilter.none());
+
+        assertThat(breakdowns).containsExactly("tab_viewed.layout");
+        assertThat(usage.layouts()).containsExactly(new FunnelValueCount("wide", 1, 2));
+    }
+
     private UsageMetricsRepository recordingRepository() {
         return new UsageMetricsRepository() {
             @Override

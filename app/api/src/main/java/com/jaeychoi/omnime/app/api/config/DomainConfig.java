@@ -1626,8 +1626,8 @@ public class DomainConfig {
     }
 
     @Bean
-    GetTabUsage getTabUsage(UsageMetricsRepository usageMetrics) {
-        return new GetTabUsage(usageMetrics);
+    GetTabUsage getTabUsage(UsageMetricsRepository usageMetrics, FunnelRepository funnel) {
+        return new GetTabUsage(usageMetrics, funnel);
     }
 
     /** 탭 행동은 퍼널 독립 모드와 같은 방법으로 센다. 같은 이벤트를 두 질의가 다르게 세지 않게 포트를 공유한다. */
