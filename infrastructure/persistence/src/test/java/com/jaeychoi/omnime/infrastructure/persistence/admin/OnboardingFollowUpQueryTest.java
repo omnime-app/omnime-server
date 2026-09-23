@@ -104,7 +104,7 @@ class OnboardingFollowUpQueryTest {
         event(tester, "onboarding_completed", COMPLETED_AT);
         event(tester, "import_submitted", COMPLETED_AT.plus(Duration.ofHours(2)));
 
-        assertThat(count(EventFilter.of(null, null, true))).isEqualTo(new FunnelStep("first_import", 0, 0));
+        assertThat(count(EventFilter.of(null, null, null, true))).isEqualTo(new FunnelStep("first_import", 0, 0));
     }
 
     private FunnelStep count(EventFilter filter) {

@@ -61,7 +61,7 @@ public record AnalyticsEvent(
                 clip(anonymousId, MAX_ANONYMOUS_ID_LENGTH),
                 sessionId,
                 props == null ? AnalyticsProps.empty() : props,
-                client == null ? new ClientContext(null, null, null, null) : client);
+                client == null ? ClientContext.unknown() : client);
     }
 
     private static String clip(String value, int max) {

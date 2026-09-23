@@ -67,7 +67,13 @@ public class AnalyticsEventController implements AnalyticsEventApiSpec {
                         event.anonymousId(),
                         event.sessionId(),
                         new AnalyticsProps(event.props()),
-                        new ClientContext(event.appVersion(), event.osVersion(), event.locale(), event.timezone())))
+                        new ClientContext(
+                                event.appVersion(),
+                                event.osVersion(),
+                                event.locale(),
+                                event.timezone(),
+                                event.appBuild(),
+                                event.deviceClass())))
                 .toList();
     }
 
@@ -82,6 +88,10 @@ public class AnalyticsEventController implements AnalyticsEventApiSpec {
      */
     public record EventBatchRequest(@NotNull @Size(max = MAX_BATCH) List<EventPayload> events) {}
 
+    /**
+     * {@code appBuild}(CFBundleVersion)와 {@code deviceClass}({@code phone}·{@code pad})는 나중에 더해진
+     * 칸이라 그 전 빌드는 보내지 않는다. 없으면 비워 둔 채 받는다.
+     */
     public record EventPayload(
             UUID clientEventId,
             String name,
@@ -92,5 +102,7 @@ public class AnalyticsEventController implements AnalyticsEventApiSpec {
             String appVersion,
             String osVersion,
             String locale,
-            String timezone) {}
+            String timezone,
+            String appBuild,
+            String deviceClass) {}
 }

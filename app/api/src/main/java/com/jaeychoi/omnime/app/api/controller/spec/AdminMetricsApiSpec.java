@@ -43,15 +43,22 @@ public interface AdminMetricsApiSpec {
                     mode=independent(기본)는 단계마다 따로 세고, mode=same_session은 같은 세션에서 앞 단계 뒤에
                     온 사람만 센다(session_id가 없는 이벤트는 빠진다).
                     appVersion은 정확히 그 버전, minAppVersion은 그 이상(자리마다 숫자 비교),
+                    deviceClass는 기기 종류(phone·pad)가 그것인 이벤트만(값을 보내기 전 빌드는 빠진다),
                     excludeTestUsers=true는 users.is_test 계정을 뺀다.
                     breakdowns는 서버가 정한 축(갈래 선택·입력 출처·직접 만들기 진입점·제안 종류)으로 쪼갠 것이다.
                     2026-09-05 이전 이벤트는 계측 도입 전이라 불완전하다.
                     from/to를 주지 않으면 최근 24시간이다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
-    @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어났거나 mode·minAppVersion 형식이 틀림")
+    @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어났거나 mode·minAppVersion·deviceClass 형식이 틀림")
     Funnel funnel(
-            Instant from, Instant to, String mode, String appVersion, String minAppVersion, boolean excludeTestUsers);
+            Instant from,
+            Instant to,
+            String mode,
+            String appVersion,
+            String minAppVersion,
+            String deviceClass,
+            boolean excludeTestUsers);
 
     @Operation(
             summary = "온보딩 퍼널",
@@ -65,13 +72,19 @@ public interface AdminMetricsApiSpec {
                     마지막 단계는 기간 안에 온보딩을 처음 끝낸 시각부터 followUpDays일 안에 import_submitted를
                     보낸 사람이며, 기간 끝을 넘은 가져오기도 센다. 필터는 완료 이벤트 쪽에만 건다.
                     breakdowns는 장면별 도달(onboarding_scene_viewed.scene)과 건너뛴 묶음(onboarding_skipped.chapter)이다.
-                    mode·appVersion·minAppVersion·excludeTestUsers는 입력 퍼널과 같다.
+                    mode·appVersion·minAppVersion·deviceClass·excludeTestUsers는 입력 퍼널과 같다.
                     from/to를 주지 않으면 최근 24시간이다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
-    @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어났거나 mode·minAppVersion 형식이 틀림")
+    @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어났거나 mode·minAppVersion·deviceClass 형식이 틀림")
     OnboardingFunnel onboardingFunnel(
-            Instant from, Instant to, String mode, String appVersion, String minAppVersion, boolean excludeTestUsers);
+            Instant from,
+            Instant to,
+            String mode,
+            String appVersion,
+            String minAppVersion,
+            String deviceClass,
+            boolean excludeTestUsers);
 
     @Operation(
             summary = "해석 품질",
@@ -135,7 +148,13 @@ public interface AdminMetricsApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
-    TabUsage tabUsage(Instant from, Instant to, String appVersion, String minAppVersion, boolean excludeTestUsers);
+    TabUsage tabUsage(
+            Instant from,
+            Instant to,
+            String appVersion,
+            String minAppVersion,
+            String deviceClass,
+            boolean excludeTestUsers);
 
     @Operation(
             summary = "탭별 행동",
@@ -147,7 +166,13 @@ public interface AdminMetricsApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
-    TabActions tabActions(Instant from, Instant to, String appVersion, String minAppVersion, boolean excludeTestUsers);
+    TabActions tabActions(
+            Instant from,
+            Instant to,
+            String appVersion,
+            String minAppVersion,
+            String deviceClass,
+            boolean excludeTestUsers);
 
     @Operation(
             summary = "가져오기 결과",
@@ -160,5 +185,10 @@ public interface AdminMetricsApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
     ImportOutcomes importOutcomes(
-            Instant from, Instant to, String appVersion, String minAppVersion, boolean excludeTestUsers);
+            Instant from,
+            Instant to,
+            String appVersion,
+            String minAppVersion,
+            String deviceClass,
+            boolean excludeTestUsers);
 }

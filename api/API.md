@@ -175,6 +175,7 @@ input_completed 단계는 import_submitted 또는 manual_event_created이고, �
 mode=independent(기본)는 단계마다 따로 세고, mode=same_session은 같은 세션에서 앞 단계 뒤에
 온 사람만 센다(session_id가 없는 이벤트는 빠진다).
 appVersion은 정확히 그 버전, minAppVersion은 그 이상(자리마다 숫자 비교),
+deviceClass는 기기 종류(phone·pad)가 그것인 이벤트만(값을 보내기 전 빌드는 빠진다),
 excludeTestUsers=true는 users.is_test 계정을 뺀다.
 breakdowns는 서버가 정한 축(갈래 선택·입력 출처·직접 만들기 진입점·제안 종류)으로 쪼갠 것이다.
 2026-09-05 이전 이벤트는 계측 도입 전이라 불완전하다.
@@ -186,6 +187,7 @@ from/to를 주지 않으면 최근 24시간이다.
 - `mode` (query, 선택): string
 - `appVersion` (query, 선택): string
 - `minAppVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
 - `excludeTestUsers` (query, 선택): boolean
 
 응답 200 (조회 성공):
@@ -200,6 +202,7 @@ from/to를 주지 않으면 최근 24시간이다.
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -218,7 +221,7 @@ from/to를 주지 않으면 최근 24시간이다.
   }
 }
 ```
-응답 400 (기간이 규칙을 벗어났거나 mode·minAppVersion 형식이 틀림):
+응답 400 (기간이 규칙을 벗어났거나 mode·minAppVersion·deviceClass 형식이 틀림):
 ```json
 {
   "breakdowns": [
@@ -230,6 +233,7 @@ from/to를 주지 않으면 최근 24시간이다.
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -261,7 +265,7 @@ completion은 onboarding_started → onboarding_completed → first_import_after
 마지막 단계는 기간 안에 온보딩을 처음 끝낸 시각부터 followUpDays일 안에 import_submitted를
 보낸 사람이며, 기간 끝을 넘은 가져오기도 센다. 필터는 완료 이벤트 쪽에만 건다.
 breakdowns는 장면별 도달(onboarding_scene_viewed.scene)과 건너뛴 묶음(onboarding_skipped.chapter)이다.
-mode·appVersion·minAppVersion·excludeTestUsers는 입력 퍼널과 같다.
+mode·appVersion·minAppVersion·deviceClass·excludeTestUsers는 입력 퍼널과 같다.
 from/to를 주지 않으면 최근 24시간이다.
 
 파라미터:
@@ -270,6 +274,7 @@ from/to를 주지 않으면 최근 24시간이다.
 - `mode` (query, 선택): string
 - `appVersion` (query, 선택): string
 - `minAppVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
 - `excludeTestUsers` (query, 선택): boolean
 
 응답 200 (조회 성공):
@@ -292,6 +297,7 @@ from/to를 주지 않으면 최근 24시간이다.
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -311,7 +317,7 @@ from/to를 주지 않으면 최근 24시간이다.
   }
 }
 ```
-응답 400 (기간이 규칙을 벗어났거나 mode·minAppVersion 형식이 틀림):
+응답 400 (기간이 규칙을 벗어났거나 mode·minAppVersion·deviceClass 형식이 틀림):
 ```json
 {
   "breakdowns": [
@@ -331,6 +337,7 @@ from/to를 주지 않으면 최근 24시간이다.
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -364,6 +371,7 @@ actions의 순서가 화면 순서다.
 - `to` (query, 선택): string(date-time)
 - `appVersion` (query, 선택): string
 - `minAppVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
 - `excludeTestUsers` (query, 선택): boolean
 
 응답 200 (조회 성공):
@@ -380,6 +388,7 @@ actions의 순서가 화면 순서다.
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -403,6 +412,7 @@ actions의 순서가 화면 순서다.
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -426,6 +436,7 @@ tab_viewed의 탭(firstTabs). 이벤트 기반이라 계측된 빌드만 센다.
 - `to` (query, 선택): string(date-time)
 - `appVersion` (query, 선택): string
 - `minAppVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
 - `excludeTestUsers` (query, 선택): boolean
 
 응답 200 (조회 성공):
@@ -433,6 +444,7 @@ tab_viewed의 탭(firstTabs). 이벤트 기반이라 계측된 빌드만 센다.
 {
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -464,6 +476,7 @@ tab_viewed의 탭(firstTabs). 이벤트 기반이라 계측된 빌드만 센다.
 {
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -504,6 +517,7 @@ submitFailureRate = 실패 이벤트 / (제출 + 실패 이벤트)다. 앱 버�
 - `to` (query, 선택): string(date-time)
 - `appVersion` (query, 선택): string
 - `minAppVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
 - `excludeTestUsers` (query, 선택): boolean
 
 응답 200 (조회 성공):
@@ -535,6 +549,7 @@ submitFailureRate = 실패 이벤트 / (제출 + 실패 이벤트)다. 앱 버�
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -582,6 +597,7 @@ submitFailureRate = 실패 이벤트 / (제출 + 실패 이벤트)다. 앱 버�
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -3472,8 +3488,10 @@ text/event-stream으로 사용자 한 명의 사건을 밀어 준다. 이벤트 
   "events": [
     {
       "anonymousId": "...",
+      "appBuild": "...",
       "appVersion": "...",
       "clientEventId": "...",
+      "deviceClass": "...",
       "locale": "...",
       "name": "...",
       "occurredAt": "...",

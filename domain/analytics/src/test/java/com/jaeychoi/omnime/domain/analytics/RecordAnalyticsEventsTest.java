@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.analytics;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -98,6 +99,40 @@ class RecordAnalyticsEventsTest {
     }
 
     @Test
+    @DisplayName("빌드 번호와 기기 종류가 없는 옛 빌드의 이벤트도 받고, 칸보다 긴 값은 자른다")
+    void acceptsEventsWithoutBuildOrDeviceAndClipsOversizedOnes() {
+        recordAnalyticsEvents.record(
+                USER,
+                List.of(
+                        new AnalyticsEventDraft(
+                                UUID.randomUUID(),
+                                "tab_viewed",
+                                NOW,
+                                "anonymous-1",
+                                UUID.randomUUID(),
+                                AnalyticsProps.empty(),
+                                new ClientContext("1.0", "26.5.0", "ko_KR", "Asia/Seoul", null, " ")),
+                        new AnalyticsEventDraft(
+                                UUID.randomUUID(),
+                                "tab_viewed",
+                                NOW,
+                                "anonymous-1",
+                                UUID.randomUUID(),
+                                AnalyticsProps.empty(),
+                                new ClientContext(
+                                        "1.0", "26.5.0", "ko_KR", "Asia/Seoul", "9".repeat(40), "p".repeat(40)))));
+
+        assertThat(events.stored())
+                .extracting(event -> event.client().appBuild(), event -> event.client()
+                        .deviceClass())
+                .containsExactly(
+                        tuple(null, null),
+                        tuple(
+                                "9".repeat(ClientContext.MAX_APP_BUILD_LENGTH),
+                                "p".repeat(ClientContext.MAX_DEVICE_CLASS_LENGTH)));
+    }
+
+    @Test
     @DisplayName("빈 배치는 아무 일도 하지 않는다")
     void doesNothingWithAnEmptyBatch() {
         assertThat(recordAnalyticsEvents.record(USER, List.of())).isZero();
@@ -112,6 +147,6 @@ class RecordAnalyticsEventsTest {
                 "anonymous-1",
                 UUID.randomUUID(),
                 AnalyticsProps.empty(),
-                new ClientContext("1.0", "26.5.0", "ko_KR", "Asia/Seoul"));
+                new ClientContext("1.0", "26.5.0", "ko_KR", "Asia/Seoul", "42", "phone"));
     }
 }
