@@ -71,11 +71,62 @@ public record InterpretationJob(
          * {@code ScheduleTargetFinder}의 일이다. 여기서는 사용자가 그 일정을 열어 놓고 눌렀으므로
          * 찾을 것이 없다.
          */
-        UUID targetScheduleId) {
+        UUID targetScheduleId,
+        /**
+         * 보낸 앱이 하위 작업을 고치는 제안을 그릴 줄 아는가. 앱이 직접 보낸 입력에서만 참이 될 수 있다 —
+         * 옛 앱은 모르는 제안을 빈 새 일정으로 읽고 목록에서 조용히 빼서, 그런 제안은 영원히 대기로 남는다.
+         */
+        boolean acceptsStepEdits) {
 
     public InterpretationJob {
         inputObjectKeys = inputObjectKeys == null ? List.of() : List.copyOf(inputObjectKeys);
         purpose = purpose == null ? InterpretationPurpose.INTERPRET : purpose;
+    }
+
+    /** 하위 작업 칸이 생기기 전의 모양. 그 제안을 받지 않는 잡이다. */
+    public InterpretationJob(
+            UUID id,
+            UUID userId,
+            String inputSource,
+            String inputText,
+            List<String> inputObjectKeys,
+            UUID sourceMessageId,
+            UUID retriedFromJobId,
+            int retryDepth,
+            InterpretationJobStatus status,
+            int attempts,
+            String lastError,
+            InterpretationFailureReason failureReason,
+            UUID interpretationId,
+            Instant createdAt,
+            Instant chargedAt,
+            Instant queuedAt,
+            Instant startedAt,
+            Instant finishedAt,
+            InterpretationPurpose purpose,
+            UUID targetScheduleId) {
+        this(
+                id,
+                userId,
+                inputSource,
+                inputText,
+                inputObjectKeys,
+                sourceMessageId,
+                retriedFromJobId,
+                retryDepth,
+                status,
+                attempts,
+                lastError,
+                failureReason,
+                interpretationId,
+                createdAt,
+                chargedAt,
+                queuedAt,
+                startedAt,
+                finishedAt,
+                purpose,
+                targetScheduleId,
+                false);
     }
 
     /**
@@ -126,7 +177,8 @@ public record InterpretationJob(
                 startedAt,
                 finishedAt,
                 newPurpose,
-                scheduleId);
+                scheduleId,
+                acceptsStepEdits);
     }
 
     /**
@@ -135,6 +187,17 @@ public record InterpretationJob(
      */
     public static InterpretationJob userSubmitted(
             UUID userId, InterpretationEntryPoint entryPoint, String text, List<String> objectKeys, Instant now) {
+        return userSubmitted(userId, entryPoint, text, objectKeys, now, false);
+    }
+
+    /** {@code acceptsStepEdits}: 보낸 앱이 하위 작업을 고치는 제안을 그릴 줄 안다고 밝혔다. */
+    public static InterpretationJob userSubmitted(
+            UUID userId,
+            InterpretationEntryPoint entryPoint,
+            String text,
+            List<String> objectKeys,
+            Instant now,
+            boolean acceptsStepEdits) {
         List<String> keys = objectKeys == null ? List.of() : List.copyOf(objectKeys);
         if ((text == null || text.isBlank()) && keys.isEmpty()) {
             throw new InterpretationInputRequiredException();
@@ -142,7 +205,41 @@ public record InterpretationJob(
         InterpretationInputKind inputKind =
                 keys.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
         return pending(
-                userId, InterpretationSource.userSubmitted(entryPoint, inputKind), text, keys, null, null, 0, now, now);
+                        userId,
+                        InterpretationSource.userSubmitted(entryPoint, inputKind),
+                        text,
+                        keys,
+                        null,
+                        null,
+                        0,
+                        now,
+                        now)
+                .acceptingStepEdits(acceptsStepEdits);
+    }
+
+    private InterpretationJob acceptingStepEdits(boolean accepts) {
+        return new InterpretationJob(
+                id,
+                userId,
+                inputSource,
+                inputText,
+                inputObjectKeys,
+                sourceMessageId,
+                retriedFromJobId,
+                retryDepth,
+                status,
+                attempts,
+                lastError,
+                failureReason,
+                interpretationId,
+                createdAt,
+                chargedAt,
+                queuedAt,
+                startedAt,
+                finishedAt,
+                purpose,
+                targetScheduleId,
+                accepts);
     }
 
     /**
@@ -161,15 +258,17 @@ public record InterpretationJob(
         InterpretationInputKind inputKind =
                 keys.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
         return pending(
-                original.userId(),
-                InterpretationSource.direct(inputKind),
-                text,
-                keys,
-                null,
-                original.id(),
-                original.retryDepth() + 1,
-                now,
-                now);
+                        original.userId(),
+                        InterpretationSource.direct(inputKind),
+                        text,
+                        keys,
+                        null,
+                        original.id(),
+                        original.retryDepth() + 1,
+                        now,
+                        now)
+                // 다시 보내는 것은 같은 앱이다. 원본이 받던 제안은 다시 해도 받는다.
+                .acceptingStepEdits(original.acceptsStepEdits());
     }
 
     /**
@@ -213,7 +312,8 @@ public record InterpretationJob(
                 startedAt,
                 finishedAt,
                 purpose,
-                targetScheduleId);
+                targetScheduleId,
+                acceptsStepEdits);
     }
 
     /**
@@ -244,7 +344,9 @@ public record InterpretationJob(
                 null,
                 null,
                 InterpretationPurpose.INTERPRET,
-                null);
+                null,
+                // 보관함에서 풀어도 보낸 앱은 같다.
+                acceptsStepEdits);
     }
 
     private static InterpretationJob pending(

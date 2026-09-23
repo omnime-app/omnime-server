@@ -22,6 +22,7 @@ public class AcceptScheduleProposal {
     private final ScheduleCategoryChecker categories;
     private final ConfirmedScheduleCreator schedules;
     private final ConfirmedScheduleMutator mutations;
+    private final ScheduleStepsLookup steps;
 
     /**
      * {@code choices}는 사용자가 이 화면에서 고른 카테고리와 미리 알림이다. 아무것도 고르지 않은
@@ -40,7 +41,8 @@ public class AcceptScheduleProposal {
         // 고를 수 있다** — 소유권만 확인하면 남의 일정 id를 실어 보내 그 일정을 지우게 만들 수 있고,
         // 후보는 이미 이 사용자의 일정만으로 추려져 있어 확인이 한 번으로 끝난다. 나중에 "직접
         // 검색해서 고르기"를 열려면 그 자리에 소유권 확인을 더해야 한다. 판정은 제안이 한다.
-        ScheduleProposal targeted = proposal.targeting(chosen.targetScheduleIds());
+        ScheduleProposal targeted =
+                proposal.targeting(chosen.targetScheduleIds()).choosingSteps(chosen.stepTitles());
 
         // 변경·취소는 가리키는 일정이 있어야 반영할 수 있다. 막지 않으면 확정 경로가 생성 하나뿐이라
         // "4시로 변경"이 4시 회의를 새로 만들고 3시 회의를 그대로 남긴다. 제안은 PENDING으로 남으므로
@@ -115,6 +117,11 @@ public class AcceptScheduleProposal {
         DomainException firstFailure = null;
         for (UUID targetId : accepted.targetScheduleIds()) {
             try {
+                // 하위 작업을 건드리기 직전의 목록을 남긴다. 되돌리기의 재료다 — 지운 줄과 풀린 체크는
+                // 반영한 뒤에는 어디에도 없다. 하위 작업 제안의 대상은 하나다.
+                if (accepted.type().touchesSteps()) {
+                    accepted = accepted.withStepsBefore(steps.stepsOf(accepted.userId(), targetId));
+                }
                 applied.add(applyTo(accepted, targetId));
             } catch (DomainException e) {
                 // 도메인이 알아본 거절만 건너뛴다. 그 밖의 오류는 우리 쪽 결함이라 삼키지 않고 올린다.
@@ -137,6 +144,7 @@ public class AcceptScheduleProposal {
             case UPDATE -> mutations.update(accepted, targetId);
             case CANCEL -> mutations.cancel(accepted, targetId);
             case ADD_STEPS -> mutations.addSteps(accepted, targetId);
+            case EDIT_STEPS -> mutations.editSteps(accepted, targetId);
         };
     }
 

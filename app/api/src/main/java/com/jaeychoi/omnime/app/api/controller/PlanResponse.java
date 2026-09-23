@@ -33,6 +33,9 @@ public record PlanResponse(
      * <p>{@code maxCategories}는 서버가 막지만 앱도 함께 안다 — 만들려다 막히기 <b>전에</b> 몇 개까지인지
      * 보여야 한다. 402를 받고서야 알게 하면 이름과 색을 다 고른 뒤에 안 된다고 말하는 것이 된다.
      * <b>심어 준 기본 넷도 이 수에 든다</b> — 목록에 보이는 줄 수가 곧 쓴 수다.
+     *
+     * <p>{@code maxStepsPerSchedule}도 같은 이유로 앱이 안다. 줄을 적다 저장에서 막히기 전에 "＋ 하위 작업
+     * 추가"를 거둔다.
      */
     public record Limits(
             int monthlyInterpretations,
@@ -40,7 +43,8 @@ public record PlanResponse(
             int maxRoomsPerIntegration,
             int voiceSeconds,
             int voiceCharacters,
-            int maxCategories) {
+            int maxCategories,
+            int maxStepsPerSchedule) {
 
         static Limits from(PlanLimits limits) {
             return new Limits(
@@ -49,7 +53,8 @@ public record PlanResponse(
                     limits.maxRoomsPerIntegration(),
                     limits.voiceSeconds(),
                     limits.voiceCharacters(),
-                    limits.maxCategories());
+                    limits.maxCategories(),
+                    limits.maxStepsPerSchedule());
         }
     }
 }

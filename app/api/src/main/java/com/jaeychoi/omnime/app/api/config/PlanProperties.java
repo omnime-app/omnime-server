@@ -24,6 +24,7 @@ public record PlanProperties(Limits free, Limits plus) {
             int voiceSeconds,
             int voiceCharacters,
             int maxCategories,
+            int maxStepsPerSchedule,
             boolean adFree,
             Duration calendarImportInterval) {
 
@@ -35,6 +36,7 @@ public record PlanProperties(Limits free, Limits plus) {
                     voiceSeconds,
                     voiceCharacters,
                     maxCategories,
+                    maxStepsPerSchedule,
                     adFree,
                     calendarImportInterval);
         }

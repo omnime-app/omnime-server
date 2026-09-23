@@ -50,7 +50,11 @@ public class InterpretationController implements InterpretationApiSpec {
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody InterpretationRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         InterpretationJob job = enqueueInterpretation.enqueueUserSubmitted(
-                userId, InterpretationEntryPoint.claimed(request.source()), request.text(), request.objectKeys());
+                userId,
+                InterpretationEntryPoint.claimed(request.source()),
+                request.text(),
+                request.objectKeys(),
+                Boolean.TRUE.equals(request.acceptsStepEdits()));
         if (job.status() == InterpretationJobStatus.HELD) {
             // **거절이 아니라 보류다.** 사용자가 들인 것(올린 사진, 쓴 문장)은 이 잡에 그대로 남아
             // 있고, 화면은 그것을 보관함에서 다시 만난다. 402를 쓰는 이유는 막힌 것이 속도가 아니라
@@ -164,5 +168,11 @@ public class InterpretationController implements InterpretationApiSpec {
      * 스펙에서 {@code POST /v1/inquiries}가 오랫동안 해석 요청의 본문으로 적혀 있었다 — 스펙만 보고
      * 부르면 400을 받는데, 생성물이라 사람이 손으로 고칠 수도 없다.
      */
-    public record InterpretationRequest(String text, List<String> objectKeys, String source) {}
+    /**
+     * {@code acceptsStepEdits}는 보낸 앱이 <b>하위 작업을 고치는 제안을 그릴 줄 안다</b>는 표시다. 옛 앱은 이 칸을
+     * 보내지 않고, 그 요청에서는 "하위 작업 추가해 줘"가 제안이 되지 않는다 — 모르는 제안은 옛 앱에서 빈 새
+     * 일정으로 읽혀 목록에서 조용히 빠지고, 제안은 영원히 대기로 남는다.
+     */
+    public record InterpretationRequest(
+            String text, List<String> objectKeys, String source, Boolean acceptsStepEdits) {}
 }

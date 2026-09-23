@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
+import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
@@ -143,6 +144,7 @@ class SuggestScheduleStepsTest {
                     return new AiResponse(answer, "openai/gpt-4.1-mini");
                 },
                 proposals,
-                10);
+                10,
+                new InMemoryScheduleStepsLookup());
     }
 }

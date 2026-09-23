@@ -52,6 +52,11 @@ import java.util.Locale;
  * <p>지시문은 영어로 쓴다. 같은 내용을 한국어로 쓰면 토큰이 대략 두 배가 되고 얻는 것이 없다 —
  * 사용자 <b>입력</b>이 한국어인 것과는 별개 문제다.
  *
+ * <p><b>하위 작업도 조치 하나로 받는다({@code STEPS}).</b> "내일 발표 준비에 리허설 추가해 줘"는 일정이 아니라
+ * 그 일정에 딸린 목록을 고치는 말이라, 대상은 변경처럼 {@code reference}로 가리키고 무엇을 할지는
+ * {@code stepChanges}에 따로 받는다. 모델은 사용자의 목록을 볼 수 없으므로 줄은 사용자가 한 말로만 가리킨다 —
+ * 실제 줄은 서버가 찾는다. 새 일정이 이미 조각을 말하면({@code TASK}) {@code schedule.steps}에 받는다.
+ *
  * <p><b>변동값은 전부 뒤에 둔다</b>({@code Now}, 날짜 표, 예시 날짜, HINT). 앞에 있으면 접두어가 매번
  * 달라져 프롬프트 캐싱을 통째로 못 탄다 — 토큰 몇십 개 아끼는 것보다 이 효과가 크다.
  */
@@ -65,7 +70,7 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
      * <p>이름 쪽도 함께 옮긴다. 같은 날에 두 번 고치면 날짜만으로는 갈리지 않고, 저장된 제안이 어느
      * 본문에서 나왔는지가 갈리지 않으면 이 값이 있을 이유가 없다.
      */
-    static final String VERSION = "schedule-kind-weekdays-2026-09-22";
+    static final String VERSION = "schedule-steps-2026-09-23";
 
     /** {@code 2026-08-31T06:45+09:00 Mon}. 요일까지 주면 "다음 주 화요일"을 세는 기준이 분명해진다. */
     private static final DateTimeFormatter REFERENCE_INSTANT =
@@ -107,17 +112,23 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
         return """
                 Extract calendar events: meetings, appointments, deadlines, due dates, submissions.
                 JSON only:
-                {"events":[{"action":"CREATE|UPDATE|CANCEL","confidence":0..1,
+                {"events":[{"action":"CREATE|UPDATE|CANCEL|STEPS","confidence":0..1,
                 "schedule":{"title":str,"startAt":iso,"endAt":iso,"allDay":bool,"location":str,
                 "description":str,"kind":"PLAIN|TODO|TASK|CHALLENGE|ANNIVERSARY",
                 "recurrence":"NONE|DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceWeekdays":[1..7],
-                "recurrenceEndAt":iso,"anniversarySinceYear":int},
+                "recurrenceEndAt":iso,"anniversarySinceYear":int,"steps":[str]},
                 "reference":{"scope":"ONE|ALL","query":str,"from":iso,"to":iso,"location":str,"allDay":bool},
                 "changes":{"startAt":iso,"date":"YYYY-MM-DD","dateShiftDays":int,"timeOfDay":"HH:mm",
-                "endAt":iso,"location":str,"allDay":bool}}],"truncated":bool}
+                "endAt":iso,"location":str,"allDay":bool},
+                "stepChanges":{"add":[str],"rename":[{"from":str,"to":str}],"remove":[str],"check":[str],
+                "uncheck":[str]}}],"truncated":bool}
                 Omit unknown fields; never emit null. confidence is always required.
                 CREATE fills schedule; title and startAt are required. UPDATE fills reference and
                 changes, with at least one change. CANCEL fills reference only. When unsure, CREATE.
+                STEPS fills reference and stepChanges: it adds, renames, removes, checks (done) or
+                unchecks the sub-tasks (하위 작업) of an existing event, never the event itself. Name a
+                sub-task in the input's own words; rename.from, remove, check and uncheck carry the words
+                that name one already on the event.
 
                 reference is the event as it stands NOW; changes is what it should become. Never put a
                 new value in reference, and never copy an existing value into changes - you cannot see
@@ -145,7 +156,8 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                 kind is what the event IS, for CREATE only. Default PLAIN; pick another only when the
                 input says so plainly.
                 TODO: something to finish by a deadline ("제출", "마감", "~까지").
-                TASK: a TODO the input already breaks into several pieces.
+                TASK: a TODO the input already breaks into several pieces; put them in schedule.steps, in
+                order, a few words each, never with a date.
                 CHALLENGE: something repeated to build a habit ("매일", "3일차", "꾸준히"). It repeats
                 with no end, so omit recurrenceEndAt unless the input names one.
                 ANNIVERSARY: a yearly date that comes around ("생일", "기념일"). Always YEARLY and
@@ -167,7 +179,9 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                 "내일 회의 전부 일주일 미뤄줘"
                 {"events":[{"action":"UPDATE","confidence":0.9,"reference":{"scope":"ALL","query":"회의","from":"%sT00:00%s","to":"%sT00:00%s"},"changes":{"dateShiftDays":7}}],"truncated":false}
                 "내일 강남 회의 취소해줘"
-                {"events":[{"action":"CANCEL","confidence":0.9,"reference":{"scope":"ONE","query":"회의","from":"%sT00:00%s","to":"%sT00:00%s","location":"강남"}}],"truncated":false}%s"""
+                {"events":[{"action":"CANCEL","confidence":0.9,"reference":{"scope":"ONE","query":"회의","from":"%sT00:00%s","to":"%sT00:00%s","location":"강남"}}],"truncated":false}
+                "내일 발표 준비에 리허설 추가하고 자료조사는 완료로 해줘"
+                {"events":[{"action":"STEPS","confidence":0.9,"reference":{"scope":"ONE","query":"발표 준비","from":"%sT00:00%s","to":"%sT00:00%s"},"stepChanges":{"add":["리허설"],"check":["자료조사"]}}],"truncated":false}%s"""
                 .formatted(
                         maxEvents,
                         REFERENCE_INSTANT.format(now),
@@ -178,6 +192,10 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                         dayAfter,
                         offset,
                         nextTuesday,
+                        tomorrow,
+                        offset,
+                        dayAfter,
+                        offset,
                         tomorrow,
                         offset,
                         dayAfter,

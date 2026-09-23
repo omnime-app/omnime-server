@@ -27,6 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.domain.appversion.InvalidAppVersionPolicyException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.schedule.exception.ScheduleStepTitleTooLongException;
+import com.jaeychoi.omnime.domain.schedule.exception.TooManyScheduleStepsException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidAccessTokenSubjectException;
 
 /**
@@ -168,6 +170,24 @@ class ApiExceptionHandlerTest {
                 .andExpect(jsonPath("$.code").value("INVALID_APP_VERSION_POLICY"));
     }
 
+    /**
+     * 하위 작업 한도. AI가 나눈 줄을 받아들이는 수락도 이것으로 끝나, 다른 422와 <b>코드로 갈라야</b> 앱이
+     * "몇 줄 지운 뒤 다시"를 띄운다. 처리기가 없던 때는 500으로 나갔다.
+     */
+    @Test
+    void tooManyStepsIsA422WithItsOwnCode() throws Exception {
+        mockMvc.perform(get("/probe/too-many-steps"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("TOO_MANY_SCHEDULE_STEPS"));
+    }
+
+    @Test
+    void aStepTitleOverTheLimitIsA400() throws Exception {
+        mockMvc.perform(get("/probe/step-title-too-long"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
     @RestController
     static class BindingProbeController {
 
@@ -215,6 +235,16 @@ class ApiExceptionHandlerTest {
         @GetMapping("/probe/proposal-already-resolved")
         String proposalAlreadyResolved() {
             throw new ScheduleProposalAlreadyResolvedException(UUID.randomUUID());
+        }
+
+        @GetMapping("/probe/too-many-steps")
+        String tooManySteps() {
+            throw new TooManyScheduleStepsException(10);
+        }
+
+        @GetMapping("/probe/step-title-too-long")
+        String stepTitleTooLong() {
+            throw new ScheduleStepTitleTooLongException(40);
         }
 
         @GetMapping("/probe/invalid-app-version")

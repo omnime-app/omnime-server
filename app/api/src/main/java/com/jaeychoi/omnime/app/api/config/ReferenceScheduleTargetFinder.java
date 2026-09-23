@@ -3,8 +3,13 @@ package com.jaeychoi.omnime.app.api.config;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
+import com.jaeychoi.omnime.domain.category.CategoryType;
+import com.jaeychoi.omnime.domain.category.ScheduleCategory;
+import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetCandidate;
@@ -31,6 +36,7 @@ import lombok.RequiredArgsConstructor;
 final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
 
     private final ScheduleRepository schedules;
+    private final ScheduleCategoryRepository categories;
     private final Clock clock;
 
     @Override
@@ -47,6 +53,28 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
      * 손으로 만든 일정에는 출처가 없다. 그때 출처 항은 "앱 안 입력끼리"라는 약한 가산점이 되고,
      * 판정은 질의와 시각이 이끈다.
      */
+    /**
+     * 작업 성격 카테고리의 일정만. 후보는 많아야 조회 상한(20)이라 일정마다 카테고리를 되짚어도 싸다 — 조회
+     * 질의에 조건을 더하면 모든 변경·취소가 지나는 질의가 흔들린다.
+     */
+    @Override
+    public List<ScheduleTargetCandidate> findTaskCandidates(UUID userId, ScheduleReference reference, int limit) {
+        Set<UUID> taskCategories = categories.findAllByUserId(userId).stream()
+                .filter(category -> category.type() == CategoryType.TASK)
+                .map(ScheduleCategory::id)
+                .collect(Collectors.toSet());
+        if (taskCategories.isEmpty()) {
+            return List.of();
+        }
+        return findCandidates(userId, reference, limit).stream()
+                .filter(candidate -> schedules
+                        .findByIdAndUserId(candidate.scheduleId(), userId)
+                        .map(schedule ->
+                                schedule.categoryId() != null && taskCategories.contains(schedule.categoryId()))
+                        .orElse(false))
+                .toList();
+    }
+
     private static ScheduleTargetCandidate toCandidate(ScheduleTargetView view) {
         return new ScheduleTargetCandidate(
                 view.id(),

@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 
 /**
@@ -47,7 +48,8 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
  * 없이 반영된 제안이다. 둘을 한 값으로 합치면 취소 제안이 "확인 필요"로만 내려가 클라이언트가 무엇을
  * 하자는 것인지 알 수 없게 된다.
  *
- * <p>{@code proposedSteps}는 {@code ADD_STEPS} 제안이 채울 하위 작업이다. 다른 조치에서는 빈 배열이다.
+ * <p>{@code proposedSteps}는 더할 하위 작업이다 — 하위 작업 제안({@code ADD_STEPS}·{@code EDIT_STEPS})과, 하위
+ * 작업을 함께 말한 생성에 있다. 다른 조치에서는 빈 배열이다.
  *
  * <p>{@code originalMessage}와 {@code sourceAssets}가 함께 "무엇을 보고 만든 제안인지"를 이룬다 — 앞은
  * 텍스트 근거, 뒤는 이미지 근거다. 텍스트만으로 만든 제안에서는 {@code sourceAssets}가 <b>빈 배열</b>이다
@@ -99,7 +101,7 @@ public record ScheduleProposalResponse(
          */
         UUID recommendedCategoryId,
         /**
-         * 채울 하위 작업. {@link ProposalType#ADD_STEPS}에만 차 있고 나머지에는 <b>빈 배열</b>이다.
+         * 더할 하위 작업. 하위 작업 제안과, 하위 작업을 함께 말한 생성에만 차 있고 나머지에는 <b>빈 배열</b>이다.
          *
          * <p><b>초안이 아니라 여기 있는 이유</b>는 초안이 "일정 하나가 어떤 모양인가"를 말하는 자리이기
          * 때문이다. 하위 작업은 일정의 모양이 아니라 <b>이미 있는 일정에 얹을 것</b>이라
@@ -109,7 +111,39 @@ public record ScheduleProposalResponse(
          * 못한다.</b> 내용을 모른 채 누르는 수락은 수락이 아니다.
          */
         @NotNull List<String> proposedSteps,
+        /**
+         * 있는 하위 작업을 어떻게 고칠지. {@link ProposalType#EDIT_STEPS}에만 차 있다. 줄은 <b>제목으로</b>
+         * 가리킨다 — 줄의 id는 저장할 때마다 바뀐다.
+         */
+        @NotNull StepEditsResponse stepEdits,
+        /**
+         * 해석할 때 남아 있던 자리. <b>더할 줄보다 적을 때만</b> 있다 — 그때 앱은 넣을 줄을 이만큼 고르게 하고,
+         * 고른 것을 수락 본문의 {@code stepTitles}로 보낸다. 0이면 더하기는 빠졌다.
+         */
+        Integer stepRoom,
+        /** 한도를 넘거나 담을 곳이 없어 메모로 보낸 줄 수. 카드가 "n개는 메모에 적어 둘게요"라고 알린다. */
+        int stepsMovedToNote,
         ProposedScheduleResponse proposedSchedule) {
+
+    /** 이름 바꾸기·지우기·체크·체크 풀기. 비었으면 네 목록 모두 빈 배열이다. */
+    public record StepEditsResponse(
+            @NotNull List<StepRenameResponse> renames,
+            @NotNull List<String> removals,
+            @NotNull List<String> checks,
+            @NotNull List<String> unchecks) {
+
+        static StepEditsResponse from(StepEdits edits) {
+            return new StepEditsResponse(
+                    edits.renames().stream()
+                            .map(rename -> new StepRenameResponse(rename.from(), rename.to()))
+                            .toList(),
+                    edits.removals(),
+                    edits.checks(),
+                    edits.unchecks());
+        }
+    }
+
+    public record StepRenameResponse(String from, String to) {}
 
     static ScheduleProposalResponse from(
             ScheduleProposal proposal,
@@ -150,6 +184,9 @@ public record ScheduleProposalResponse(
                 scheduleId,
                 recommendedCategoryId,
                 proposal.proposedSteps(),
+                StepEditsResponse.from(proposal.stepEdits()),
+                proposal.stepRoom(),
+                proposal.stepsMovedToNote(),
                 ProposedScheduleResponse.from(proposal.proposedSchedule()));
     }
 

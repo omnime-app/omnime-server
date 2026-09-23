@@ -14,6 +14,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
@@ -22,6 +25,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
+import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
@@ -103,6 +108,27 @@ class ScheduleProposalEntity {
     @Convert(converter = SealedTextConverter.class)
     @Column(name = "proposed_steps_enc")
     private SealedText proposedSteps;
+
+    /**
+     * 있는 하위 작업을 어떻게 고칠지(이름 바꾸기·지우기·체크·체크 풀기). 네 목록이라 JSON 한 칸에 둔다 — 줄
+     * 제목은 사용자가 쓴 글이라 다른 본문처럼 봉인한다.
+     */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "step_edits_enc")
+    private SealedText stepEdits;
+
+    /** 해석할 때 남아 있던 자리. 더할 줄보다 적을 때만 있다. */
+    @Column(name = "step_room")
+    private Integer stepRoom;
+
+    /** 한도를 넘거나 담을 곳이 없어 메모로 보낸 줄 수. */
+    @Column(name = "steps_moved_to_note", nullable = false)
+    private int stepsMovedToNote;
+
+    /** 반영하기 직전의 하위 작업 목록(제목·해낸 여부). 되돌리기의 재료다. */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "steps_before_enc")
+    private SealedText stepsBefore;
 
     @Column(name = "proposed_start_at")
     private OffsetDateTime proposedStartAt;
@@ -195,6 +221,10 @@ class ScheduleProposalEntity {
         this.originalMessageEnc = SealedText.of(proposal.originalMessage());
         this.proposedTitleEnc = SealedText.of(draft.title());
         this.proposedSteps = SealedText.of(joinSteps(proposal.proposedSteps()));
+        this.stepEdits = proposal.stepEdits().isEmpty() ? null : SealedText.of(toJson(proposal.stepEdits()));
+        this.stepRoom = proposal.stepRoom();
+        this.stepsMovedToNote = proposal.stepsMovedToNote();
+        this.stepsBefore = proposal.stepsBefore().isEmpty() ? null : SealedText.of(toJson(proposal.stepsBefore()));
         this.proposedDescriptionEnc = SealedText.of(draft.description());
         this.proposedStartAt = draft.startAt();
         this.proposedDate = draft.date();
@@ -285,6 +315,43 @@ class ScheduleProposalEntity {
                         proposedRecurrenceEndAt,
                         proposedAnniversarySinceYear),
                 splitSteps(SealedText.textOf(proposedSteps)),
-                new InterpretationTrace(promptVersion, model, SealedText.textOf(resultEnc)));
+                new InterpretationTrace(promptVersion, model, SealedText.textOf(resultEnc)),
+                readStepEdits(SealedText.textOf(stepEdits)),
+                stepRoom,
+                stepsMovedToNote,
+                readStepLines(SealedText.textOf(stepsBefore)));
+    }
+
+    private static final ObjectMapper STEPS_JSON = new ObjectMapper();
+
+    private static String toJson(Object value) {
+        try {
+            return STEPS_JSON.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("could not write step edits", e);
+        }
+    }
+
+    /** 못 읽는 값은 빈 것으로 읽는다. 칸 하나 때문에 제안 목록 조회를 500으로 만들지 않는다. */
+    private static StepEdits readStepEdits(String json) {
+        if (json == null || json.isBlank()) {
+            return StepEdits.none();
+        }
+        try {
+            return STEPS_JSON.readValue(json, StepEdits.class);
+        } catch (JsonProcessingException e) {
+            return StepEdits.none();
+        }
+    }
+
+    private static List<StepLine> readStepLines(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return STEPS_JSON.readValue(json, new TypeReference<List<StepLine>>() {});
+        } catch (JsonProcessingException e) {
+            return List.of();
+        }
     }
 }
