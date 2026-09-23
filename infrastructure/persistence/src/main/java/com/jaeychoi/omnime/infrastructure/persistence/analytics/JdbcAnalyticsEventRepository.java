@@ -36,8 +36,9 @@ final class JdbcAnalyticsEventRepository implements AnalyticsEventRepository {
             """
             INSERT INTO analytics_events (
                 id, client_event_id, user_id, name, occurred_at,
-                anonymous_id, session_id, props, app_version, os_version, locale, timezone)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)
+                anonymous_id, session_id, props, app_version, os_version, locale, timezone,
+                app_build, device_class)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (client_event_id) DO NOTHING
             """;
 
@@ -83,6 +84,8 @@ final class JdbcAnalyticsEventRepository implements AnalyticsEventRepository {
         statement.setString(10, event.client().osVersion());
         statement.setString(11, event.client().locale());
         statement.setString(12, event.client().timezone());
+        statement.setString(13, event.client().appBuild());
+        statement.setString(14, event.client().deviceClass());
     }
 
     private static void setNullableUuid(PreparedStatement statement, int index, AnalyticsEvent event)

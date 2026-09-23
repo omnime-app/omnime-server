@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.controller.spec;
 
 import java.time.Instant;
 
+import com.jaeychoi.omnime.domain.admin.feature.FeatureActions;
 import com.jaeychoi.omnime.domain.admin.metrics.Funnel;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetrics;
@@ -43,15 +44,22 @@ public interface AdminMetricsApiSpec {
                     mode=independent(기본)는 단계마다 따로 세고, mode=same_session은 같은 세션에서 앞 단계 뒤에
                     온 사람만 센다(session_id가 없는 이벤트는 빠진다).
                     appVersion은 정확히 그 버전, minAppVersion은 그 이상(자리마다 숫자 비교),
+                    deviceClass는 기기 종류(phone·pad)가 그것인 이벤트만(값을 보내기 전 빌드는 빠진다),
                     excludeTestUsers=true는 users.is_test 계정을 뺀다.
                     breakdowns는 서버가 정한 축(갈래 선택·입력 출처·직접 만들기 진입점·제안 종류)으로 쪼갠 것이다.
                     2026-09-05 이전 이벤트는 계측 도입 전이라 불완전하다.
                     from/to를 주지 않으면 최근 24시간이다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
-    @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어났거나 mode·minAppVersion 형식이 틀림")
+    @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어났거나 mode·minAppVersion·deviceClass 형식이 틀림")
     Funnel funnel(
-            Instant from, Instant to, String mode, String appVersion, String minAppVersion, boolean excludeTestUsers);
+            Instant from,
+            Instant to,
+            String mode,
+            String appVersion,
+            String minAppVersion,
+            String deviceClass,
+            boolean excludeTestUsers);
 
     @Operation(
             summary = "온보딩 퍼널",
@@ -65,13 +73,19 @@ public interface AdminMetricsApiSpec {
                     마지막 단계는 기간 안에 온보딩을 처음 끝낸 시각부터 followUpDays일 안에 import_submitted를
                     보낸 사람이며, 기간 끝을 넘은 가져오기도 센다. 필터는 완료 이벤트 쪽에만 건다.
                     breakdowns는 장면별 도달(onboarding_scene_viewed.scene)과 건너뛴 묶음(onboarding_skipped.chapter)이다.
-                    mode·appVersion·minAppVersion·excludeTestUsers는 입력 퍼널과 같다.
+                    mode·appVersion·minAppVersion·deviceClass·excludeTestUsers는 입력 퍼널과 같다.
                     from/to를 주지 않으면 최근 24시간이다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
-    @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어났거나 mode·minAppVersion 형식이 틀림")
+    @ApiResponse(responseCode = "400", description = "기간이 규칙을 벗어났거나 mode·minAppVersion·deviceClass 형식이 틀림")
     OnboardingFunnel onboardingFunnel(
-            Instant from, Instant to, String mode, String appVersion, String minAppVersion, boolean excludeTestUsers);
+            Instant from,
+            Instant to,
+            String mode,
+            String appVersion,
+            String minAppVersion,
+            String deviceClass,
+            boolean excludeTestUsers);
 
     @Operation(
             summary = "해석 품질",
@@ -131,11 +145,18 @@ public interface AdminMetricsApiSpec {
                     """
                     tab_viewed 기준 탭별 조회 수·고유 사용자, 머문 시간(다음 tab_viewed의 prev_seconds를
                     prev_tab에 붙여 평균·중앙값, timedViews가 표본 수), 그리고 app_foregrounded 바로 다음
-                    tab_viewed의 탭(firstTabs). 이벤트 기반이라 계측된 빌드만 센다.
+                    tab_viewed의 탭(firstTabs), tab_viewed를 화면 모양(layout: narrow·wide)으로 쪼갠 것(layouts,
+                    layout을 보내기 전 빌드는 빠진다). 이벤트 기반이라 계측된 빌드만 센다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
-    TabUsage tabUsage(Instant from, Instant to, String appVersion, String minAppVersion, boolean excludeTestUsers);
+    TabUsage tabUsage(
+            Instant from,
+            Instant to,
+            String appVersion,
+            String minAppVersion,
+            String deviceClass,
+            boolean excludeTestUsers);
 
     @Operation(
             summary = "탭별 행동",
@@ -143,22 +164,59 @@ public interface AdminMetricsApiSpec {
                     """
                     행동 이벤트마다 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해. tab은 그 행동이 주로
                     일어나는 자리(calendar·inbox·settings)이고, 여러 탭에서 일어나는 것은 common이다.
+                    검색(search_used)은 모든 탭 머리줄에 있어 common이고 from_tab으로 어느 탭에서 했는지 쪼갠다.
                     actions의 순서가 화면 순서다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
-    TabActions tabActions(Instant from, Instant to, String appVersion, String minAppVersion, boolean excludeTestUsers);
+    TabActions tabActions(
+            Instant from,
+            Instant to,
+            String appVersion,
+            String minAppVersion,
+            String deviceClass,
+            boolean excludeTestUsers);
+
+    @Operation(
+            summary = "기능별 행동",
+            description =
+                    """
+                    기능 묶음(groups)마다 행동 이벤트의 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해.
+                    묶음은 schedule_type(일정 성격)·steps(하위 작업)·proposals(제안)·upcoming(예정)·
+                    entry(들어오는 길)·settings(설정·연결)·update(업데이트) 순서이고, groups와 actions의 순서가
+                    화면 순서다. 세는 방법은 탭별 행동과 같다(퍼널 독립 모드). 속성 값은 저장된 그대로 쪼갠다 —
+                    proposal_accepted.kind에는 옛 값 addSteps와 새 값 add_steps가 함께 있을 수 있다.
+                    필터는 탭별 행동과 같다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
+    FeatureActions featureActions(
+            Instant from,
+            Instant to,
+            String appVersion,
+            String minAppVersion,
+            String deviceClass,
+            boolean excludeTestUsers);
 
     @Operation(
             summary = "가져오기 결과",
             description =
                     """
                     bySource는 interpretation_jobs의 입력 출처 × 상태(모든 빌드, 서버 이력). submitted·failed·
-                    failures는 앱 이벤트(import_submitted, import_submit_failed의 source × reason)이고
-                    submitFailureRate = 실패 이벤트 / (제출 + 실패 이벤트)다. 앱 버전 필터는 이벤트 쪽에만 걸린다.
+                    failures는 앱 이벤트(import_submitted, import_submit_failed의 source × reason)다.
+                    submitFailureRate = (실패 이벤트 − 다시 보내기 실패) / 제출 이벤트다 — 앱이 import_submitted를
+                    보내기 전에 남기므로 실패한 제출도 제출에 이미 들어 있다. failureRateBySource는 같은 비율을
+                    입력 출처(source)별로 준다(submitted·failed·failureRate, 제출이 0이면 0).
+                    다시 보내기(source=retry)의 실패는 짝이 되는 제출이 없어 비율에서 빼고 retryFailed에 따로 센다.
+                    failed는 다시 보내기까지 포함한 실패 이벤트 전체다. 앱 버전 필터는 이벤트 쪽에만 걸린다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
     ImportOutcomes importOutcomes(
-            Instant from, Instant to, String appVersion, String minAppVersion, boolean excludeTestUsers);
+            Instant from,
+            Instant to,
+            String appVersion,
+            String minAppVersion,
+            String deviceClass,
+            boolean excludeTestUsers);
 }

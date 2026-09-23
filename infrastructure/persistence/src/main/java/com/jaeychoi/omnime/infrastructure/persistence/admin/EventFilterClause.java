@@ -28,6 +28,10 @@ record EventFilterClause(String sql, Map<String, Object> parameters) {
                     .append(" >= string_to_array(regexp_replace(:minAppVersion, '(\\.0+)+$', ''), '.')::int[]");
             parameters.put("minAppVersion", version);
         });
+        filter.deviceClass().ifPresent(deviceClass -> {
+            sql.append(" AND ").append(alias).append(".device_class = :deviceClass");
+            parameters.put("deviceClass", deviceClass);
+        });
         if (filter.excludeTestUsers()) {
             sql.append(" AND NOT EXISTS (SELECT 1 FROM users tu WHERE tu.id = ")
                     .append(alias)

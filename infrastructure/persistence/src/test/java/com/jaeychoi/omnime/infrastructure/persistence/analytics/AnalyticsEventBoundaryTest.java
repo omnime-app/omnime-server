@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.analytics;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Instant;
 import java.util.List;
@@ -113,6 +114,30 @@ class AnalyticsEventBoundaryTest {
         assertThat(row.get("received_at")).isNotNull();
     }
 
+    @Test
+    @DisplayName("빌드 번호와 기기 종류를 칸으로 남기고, 보내지 않은 옛 빌드는 비워 둔다")
+    void storesTheBuildAndDeviceClassWhenSent() {
+        events.saveNew(List.of(event("tab_viewed", AnalyticsProps.empty())));
+        events.saveNew(List.of(AnalyticsEvent.received(
+                UUID.randomUUID(),
+                userId,
+                "tab_viewed",
+                Instant.parse("2026-09-05T06:00:00Z"),
+                null,
+                null,
+                AnalyticsProps.empty(),
+                new ClientContext("1.0", "26.5.0", "ko_KR", "Asia/Seoul", null, null),
+                Instant.parse("2026-09-05T07:00:00Z"))));
+
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT app_build, device_class FROM analytics_events WHERE user_id = ? ORDER BY app_build NULLS LAST",
+                userId);
+
+        assertThat(rows)
+                .extracting(row -> row.get("app_build"), row -> row.get("device_class"))
+                .containsExactly(tuple("42", "phone"), tuple(null, null));
+    }
+
     private int countFor(UUID user) {
         Integer count =
                 jdbc.queryForObject("SELECT count(*) FROM analytics_events WHERE user_id = ?", Integer.class, user);
@@ -132,7 +157,7 @@ class AnalyticsEventBoundaryTest {
                 "anonymous-1",
                 UUID.randomUUID(),
                 props,
-                new ClientContext("1.0", "26.5.0", "ko_KR", "Asia/Seoul"),
+                new ClientContext("1.0", "26.5.0", "ko_KR", "Asia/Seoul", "42", "phone"),
                 Instant.parse("2026-09-05T07:00:00Z"));
     }
 
