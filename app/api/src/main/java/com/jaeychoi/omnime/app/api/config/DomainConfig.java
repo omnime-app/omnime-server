@@ -61,6 +61,9 @@ import com.jaeychoi.omnime.domain.analytics.AnalyticsEventRepository;
 import com.jaeychoi.omnime.domain.analytics.RecordAnalyticsEvents;
 import com.jaeychoi.omnime.domain.analytics.RecordUserActivity;
 import com.jaeychoi.omnime.domain.analytics.UserActivityRepository;
+import com.jaeychoi.omnime.domain.appversion.AppVersionPolicyRepository;
+import com.jaeychoi.omnime.domain.appversion.GetAppVersionPolicy;
+import com.jaeychoi.omnime.domain.appversion.ManageAppVersionPolicies;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
@@ -890,6 +893,17 @@ public class DomainConfig {
     @Bean
     ManageColorThemes manageColorThemes(ColorThemeStore themes, RecordAdminAction recordAdminAction) {
         return new ManageColorThemes(themes, new AdminColorThemeChangeLog(recordAdminAction));
+    }
+
+    @Bean
+    GetAppVersionPolicy getAppVersionPolicy(AppVersionPolicyRepository policies) {
+        return new GetAppVersionPolicy(policies);
+    }
+
+    @Bean
+    ManageAppVersionPolicies manageAppVersionPolicies(
+            AppVersionPolicyRepository policies, RecordAdminAction recordAdminAction) {
+        return new ManageAppVersionPolicies(policies, new AdminAppVersionPolicyChangeLog(recordAdminAction));
     }
 
     @Bean

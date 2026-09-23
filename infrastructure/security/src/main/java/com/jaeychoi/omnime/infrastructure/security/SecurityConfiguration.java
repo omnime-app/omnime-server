@@ -85,6 +85,9 @@ public class SecurityConfiguration {
                         // 테마 목록은 누구에게나 같고 개인 정보가 없다. 로그인 화면도 테마를 입는다.
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/v1/themes")
                         .permitAll()
+                        // 앱 버전 정책. 로그인 화면에서도 옛 앱을 막을 수 있어야 하고, 누구에게나 같은 값이다.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/v1/app-versions/*")
+                        .permitAll()
                         // API 스펙. 운영에서 닫으려면 springdoc.api-docs.enabled=false 로 끈다.
                         .requestMatchers("/v3/api-docs/**")
                         .permitAll()
