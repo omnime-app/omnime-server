@@ -164,6 +164,68 @@ OPERATOR 이상. 곧바로 적용된다 — 앱은 켤 때와 앞으로 돌아�
 
 응답 204: 쿠키를 걷었다
 
+## GET /admin/v1/events/feature-actions
+기능별 행동
+인증: 필요 (Bearer)
+
+기능 묶음(groups)마다 행동 이벤트의 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해.
+묶음은 schedule_type(일정 성격)·steps(하위 작업)·proposals(제안)·upcoming(예정)·
+entry(들어오는 길)·settings(설정·연결)·update(업데이트) 순서이고, groups와 actions의 순서가
+화면 순서다. 세는 방법은 탭별 행동과 같다(퍼널 독립 모드). 속성 값은 저장된 그대로 쪼갠다 —
+proposal_accepted.kind에는 옛 값 addSteps와 새 값 add_steps가 함께 있을 수 있다.
+필터는 탭별 행동과 같다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `minAppVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "groups": [
+    {
+      "actions": "...",
+      "group": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간 또는 필터가 규칙을 벗어남):
+```json
+{
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "groups": [
+    {
+      "actions": "...",
+      "group": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
 ## GET /admin/v1/events/funnel
 입력 퍼널
 인증: 필요 (Bearer)

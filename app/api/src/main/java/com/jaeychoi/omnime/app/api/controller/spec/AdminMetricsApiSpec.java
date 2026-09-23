@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.controller.spec;
 
 import java.time.Instant;
 
+import com.jaeychoi.omnime.domain.admin.feature.FeatureActions;
 import com.jaeychoi.omnime.domain.admin.metrics.Funnel;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetrics;
@@ -169,6 +170,27 @@ public interface AdminMetricsApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
     TabActions tabActions(
+            Instant from,
+            Instant to,
+            String appVersion,
+            String minAppVersion,
+            String deviceClass,
+            boolean excludeTestUsers);
+
+    @Operation(
+            summary = "기능별 행동",
+            description =
+                    """
+                    기능 묶음(groups)마다 행동 이벤트의 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해.
+                    묶음은 schedule_type(일정 성격)·steps(하위 작업)·proposals(제안)·upcoming(예정)·
+                    entry(들어오는 길)·settings(설정·연결)·update(업데이트) 순서이고, groups와 actions의 순서가
+                    화면 순서다. 세는 방법은 탭별 행동과 같다(퍼널 독립 모드). 속성 값은 저장된 그대로 쪼갠다 —
+                    proposal_accepted.kind에는 옛 값 addSteps와 새 값 add_steps가 함께 있을 수 있다.
+                    필터는 탭별 행동과 같다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
+    FeatureActions featureActions(
             Instant from,
             Instant to,
             String appVersion,

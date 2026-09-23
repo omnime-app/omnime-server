@@ -31,6 +31,7 @@ import com.jaeychoi.omnime.domain.admin.billing.UserEntitlementGrants;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
 import com.jaeychoi.omnime.domain.admin.directory.ListAdminUsers;
+import com.jaeychoi.omnime.domain.admin.feature.GetFeatureActions;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AnswerInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.GetAdminInquiry;
@@ -1634,6 +1635,12 @@ public class DomainConfig {
     @Bean
     GetTabActions getTabActions(FunnelRepository funnel) {
         return new GetTabActions(funnel);
+    }
+
+    /** 기능별 행동도 탭 행동과 같은 포트로 센다. 같은 이벤트가 두 화면에서 다른 숫자로 보이지 않게 한다. */
+    @Bean
+    GetFeatureActions getFeatureActions(FunnelRepository funnel) {
+        return new GetFeatureActions(funnel);
     }
 
     @Bean
