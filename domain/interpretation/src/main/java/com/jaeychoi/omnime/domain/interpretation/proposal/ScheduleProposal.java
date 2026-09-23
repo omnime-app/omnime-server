@@ -55,6 +55,11 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * <p>제안이 성립하는 조건은 <b>조치마다 다르다</b>({@link ScheduleDraft#describesSchedule(ProposalType)}).
  * 생성은 시작 시각이 있어야 하고, 변경은 바꿀 것이 하나는 있어야 하며, 취소는 대상을 가리킬 수만
  * 있으면 된다. 못 채운 해석 결과는 생성자가 막으므로 인박스에도 응답에도 나타나지 않는다.
+ *
+ * <p>하위 작업 칸 넷은 {@link ProposalType#touchesSteps()}인 제안과, 하위 작업을 함께 말한 생성에서만
+ * 찬다. {@code stepEdits}는 있는 줄을 어떻게 고칠지, {@code stepRoom}은 해석할 때 남아 있던 자리(더할
+ * 줄보다 적을 때만 — 사용자가 골라 넣는다), {@code stepsMovedToNote}는 한도를 넘거나 담을 곳이 없어 메모로
+ * 보낸 줄 수, {@code stepsBefore}는 반영하기 직전의 목록이다. 마지막은 되돌리기의 재료로 남긴다.
  */
 public record ScheduleProposal(
         UUID id,
@@ -71,17 +76,25 @@ public record ScheduleProposal(
         List<UUID> sourceAssetIds,
         ScheduleDraft proposedSchedule,
         /**
-         * 채울 하위 작업. {@link ProposalType#ADD_STEPS}에만 있고 나머지에는 <b>빈 목록</b>이다.
+         * 더할 하위 작업. {@link ProposalType#ADD_STEPS}·{@link ProposalType#EDIT_STEPS}, 그리고 하위 작업을
+         * 함께 말한 {@link ProposalType#CREATE}에만 있고 나머지에는 <b>빈 목록</b>이다.
          *
          * <p><b>초안이 아니라 여기 있는 이유</b>는 초안이 "일정 하나가 어떤 모양인가"를 말하는 자리이기
          * 때문이다. 하위 작업은 일정의 모양이 아니라 <b>이미 있는 일정에 얹을 것</b>이라,
          * {@code targetScheduleIds}와 같은 층에 있어야 뜻이 맞는다.
          */
         List<String> proposedSteps,
-        InterpretationTrace trace) {
+        InterpretationTrace trace,
+        StepEdits stepEdits,
+        Integer stepRoom,
+        int stepsMovedToNote,
+        List<StepLine> stepsBefore) {
 
-    /** 한 번에 채울 하위 작업 수의 상한. 넘게 오면 앞에서부터 이만큼만 남긴다. */
-    private static final int MAX_STEPS = 10;
+    /**
+     * 한 번에 채울 하위 작업 수의 안전 상한. 사용자마다의 한도(요금제)는 해석이 먼저 자르고, 여기는 모델이
+     * 지시를 어겨 수백 줄을 보내는 경우만 막는다.
+     */
+    private static final int MAX_STEPS = 50;
 
     public ScheduleProposal {
         if (proposedSchedule == null || !proposedSchedule.describesSchedule(type)) {
@@ -102,6 +115,50 @@ public record ScheduleProposal(
         if (type == ProposalType.ADD_STEPS && proposedSteps.isEmpty()) {
             throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
         }
+        stepEdits = stepEdits == null ? StepEdits.none() : stepEdits;
+        if (type == ProposalType.EDIT_STEPS && stepEdits.isEmpty() && proposedSteps.isEmpty()) {
+            throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
+        }
+        stepsBefore = stepsBefore == null ? List.of() : List.copyOf(stepsBefore);
+    }
+
+    /** 하위 작업 칸이 생기기 전의 모양. 하위 작업을 건드리지 않는 제안은 모두 이것으로 만든다. */
+    public ScheduleProposal(
+            UUID id,
+            UUID userId,
+            UUID groupId,
+            ProposalType type,
+            List<UUID> targetScheduleIds,
+            List<UUID> targetCandidateIds,
+            ProposalStatus status,
+            ProposalReviewReason reviewReason,
+            double confidence,
+            boolean truncated,
+            String originalMessage,
+            List<UUID> sourceAssetIds,
+            ScheduleDraft proposedSchedule,
+            List<String> proposedSteps,
+            InterpretationTrace trace) {
+        this(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                StepEdits.none(),
+                null,
+                0,
+                List.of());
     }
 
     /**
@@ -135,6 +192,43 @@ public record ScheduleProposal(
             List<UUID> sourceAssetIds,
             ScheduleDraft draft,
             InterpretationTrace trace) {
+        return pending(
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                draft,
+                trace,
+                List.of(),
+                StepEdits.none(),
+                null,
+                0);
+    }
+
+    /** 하위 작업 칸까지 채운 새 제안. 더하기만 있는 제안은 줄이 없으면 성립하지 않아 처음부터 함께 넣는다. */
+    public static ScheduleProposal pending(
+            UUID userId,
+            UUID groupId,
+            ProposalType type,
+            List<UUID> targetScheduleIds,
+            List<UUID> targetCandidateIds,
+            ProposalReviewReason reviewReason,
+            double confidence,
+            boolean truncated,
+            String originalMessage,
+            List<UUID> sourceAssetIds,
+            ScheduleDraft draft,
+            InterpretationTrace trace,
+            List<String> additions,
+            StepEdits edits,
+            Integer room,
+            int movedToNote) {
         return new ScheduleProposal(
                 UuidV7.generate(),
                 userId,
@@ -149,8 +243,12 @@ public record ScheduleProposal(
                 originalMessage,
                 sourceAssetIds,
                 draft,
-                java.util.List.of(),
-                trace);
+                additions,
+                trace,
+                edits,
+                room,
+                movedToNote,
+                List.of());
     }
 
     public ScheduleProposal accepted() {
@@ -199,7 +297,79 @@ public record ScheduleProposal(
                 sourceAssetIds,
                 proposedSchedule,
                 proposedSteps,
-                trace);
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore);
+    }
+
+    /**
+     * 자리가 모자라 사용자가 <b>더할 줄을 골라</b> 받아들인 제안. 고른 것이 없으면 내놓은 그대로다.
+     *
+     * <p>내놓지 않은 줄은 하나라도 섞이면 통째로 거절한다 — 대상 고르기({@link #targeting})와 같은 이유다.
+     */
+    public ScheduleProposal choosingSteps(List<String> chosen) {
+        if (chosen == null || chosen.isEmpty() || !type.touchesSteps()) {
+            return this;
+        }
+        List<String> picked = chosen.stream()
+                .filter(step -> step != null && !step.isBlank())
+                .map(String::strip)
+                .distinct()
+                .toList();
+        if (!proposedSteps.containsAll(picked)) {
+            throw new ScheduleProposalStepNotOfferedException(id);
+        }
+        return withSteps(picked, stepEdits, stepRoom, stepsMovedToNote);
+    }
+
+    /** 하위 작업 칸을 채운 사본. 해석이 제안을 만든 직후에 쓴다. */
+    public ScheduleProposal withSteps(List<String> additions, StepEdits edits, Integer room, int movedToNote) {
+        return new ScheduleProposal(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                additions,
+                trace,
+                edits,
+                room,
+                movedToNote,
+                stepsBefore);
+    }
+
+    /** 반영하기 직전의 하위 작업 목록을 남긴 사본. 되돌리기의 재료다. */
+    public ScheduleProposal withStepsBefore(List<StepLine> before) {
+        return new ScheduleProposal(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                before);
     }
 
     public ScheduleProposal rejected() {
@@ -227,6 +397,10 @@ public record ScheduleProposal(
                 // **채울 하위 작업을 들고 간다.** 상태만 바꾸는 사본이 이것을 비우면, ADD_STEPS 제안은
                 // 나눌 것이 없다는 뜻이 되어 생성자가 막는다 — 수락도 무시도 422로 떨어졌다.
                 proposedSteps,
-                trace);
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore);
     }
 }

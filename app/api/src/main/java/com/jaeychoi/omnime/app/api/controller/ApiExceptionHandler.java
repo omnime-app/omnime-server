@@ -69,10 +69,12 @@ import com.jaeychoi.omnime.domain.interpretation.job.InvalidInterpretationHistor
 import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalStepNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetAlreadyChosenException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleTargetGoneException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.StepEditsNothingToApplyException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceEndAtException;
@@ -468,6 +470,23 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ScheduleProposalTargetUnknownException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalTargetUnknown(
             ScheduleProposalTargetUnknownException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, request);
+    }
+
+    /**
+     * 고치려던 하위 작업이 지금 목록에 하나도 없다. 제안이 기다리는 동안 사용자가 그 줄을 지웠거나 이름을
+     * 바꿨다. 409가 여럿이라 코드로 가른다 — 앱은 "그 하위 작업이 이미 없어요"를 띄운다.
+     */
+    @ExceptionHandler(StepEditsNothingToApplyException.class)
+    ResponseEntity<ErrorResponse> handleStepEditsNothingToApply(
+            StepEditsNothingToApplyException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "STEPS_CHANGED");
+    }
+
+    /** 제안이 내놓지 않은 하위 작업을 골라 보냈다. 대상 고르기와 같은 409다. */
+    @ExceptionHandler(ScheduleProposalStepNotOfferedException.class)
+    ResponseEntity<ErrorResponse> handleStepNotOffered(
+            ScheduleProposalStepNotOfferedException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, request);
     }
 

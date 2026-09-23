@@ -127,11 +127,22 @@ class ScheduleProposalControllerTest {
             mutated.add(targetId);
             return targetId;
         }
+
+        @Override
+        public UUID editSteps(ScheduleProposal proposal, UUID targetId) {
+            mutated.add(targetId);
+            return targetId;
+        }
     };
 
     private final ScheduleProposalController controller = new ScheduleProposalController(
             new ListScheduleProposals(proposals),
-            new AcceptScheduleProposal(proposals, categories, confirmedSchedules, confirmedScheduleMutations),
+            new AcceptScheduleProposal(
+                    proposals,
+                    categories,
+                    confirmedSchedules,
+                    confirmedScheduleMutations,
+                    new com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup()),
             new RejectScheduleProposal(proposals),
             new GetSchedule(schedules),
             new InterpretationProvenanceLookup(proposals, assets),

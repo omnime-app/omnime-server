@@ -52,6 +52,10 @@ class InterpretationJobEntity {
     @Column(name = "target_schedule_id")
     private UUID targetScheduleId;
 
+    /** 보낸 앱이 하위 작업을 고치는 제안을 그릴 줄 아는가. 이 칸이 생기기 전 행은 거짓이다. */
+    @Column(name = "accepts_step_edits", nullable = false)
+    private boolean acceptsStepEdits;
+
     @Convert(converter = SealedTextConverter.class)
     @Column(name = "input_text_enc")
     private SealedText inputTextEnc;
@@ -111,6 +115,7 @@ class InterpretationJobEntity {
         this.inputSource = job.inputSource();
         this.purpose = job.purpose().name();
         this.targetScheduleId = job.targetScheduleId();
+        this.acceptsStepEdits = job.acceptsStepEdits();
         this.inputTextEnc = SealedText.of(job.inputText());
         this.inputObjectKeys = writeObjectKeys(job.inputObjectKeys());
         this.sourceMessageId = job.sourceMessageId();
@@ -154,7 +159,8 @@ class InterpretationJobEntity {
                 toInstant(startedAt),
                 toInstant(finishedAt),
                 InterpretationPurpose.of(purpose),
-                targetScheduleId);
+                targetScheduleId,
+                acceptsStepEdits);
     }
 
     private static String writeObjectKeys(List<String> objectKeys) {

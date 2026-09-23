@@ -4117,7 +4117,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
 응답 200 (조회 성공):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4126,7 +4126,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4147,7 +4147,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 응답 200 (조회 성공):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "hint": "string",
   "inputAssets": [
     {
@@ -4172,7 +4172,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "hint": "string",
   "inputAssets": [
     {
@@ -4237,12 +4237,20 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "recommendedCategoryId": "string(uuid)",
     "requestId": "string(uuid)",
     "retryable": "boolean",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
       "..."
     ],
     "status": "PENDING | ACCEPTED | REJECTED",
+    "stepEdits": {
+      "checks": "...",
+      "removals": "...",
+      "renames": "...",
+      "unchecks": "..."
+    },
+    "stepRoom": "integer(int32)",
+    "stepsMovedToNote": "integer(int32)",
     "targetCandidates": [
       "..."
     ],
@@ -4251,7 +4259,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS"
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS"
   }
 ]
 ```
@@ -4287,12 +4295,20 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "recommendedCategoryId": "string(uuid)",
     "requestId": "string(uuid)",
     "retryable": "boolean",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
       "..."
     ],
     "status": "PENDING | ACCEPTED | REJECTED",
+    "stepEdits": {
+      "checks": "...",
+      "removals": "...",
+      "renames": "...",
+      "unchecks": "..."
+    },
+    "stepRoom": "integer(int32)",
+    "stepsMovedToNote": "integer(int32)",
     "targetCandidates": [
       "..."
     ],
@@ -4301,7 +4317,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS"
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS"
   }
 ]
 ```
@@ -4326,7 +4342,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 응답 200 (다시 접수됨):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4335,7 +4351,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4344,7 +4360,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 응답 409 (아직 끝나지 않은 요청):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4808,6 +4824,7 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 요청 본문:
 ```json
 {
+  "acceptsStepEdits": "boolean",
   "objectKeys": [
     "string"
   ],
@@ -4819,7 +4836,7 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 응답 202 (해석 접수됨):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4828,7 +4845,7 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 응답 400 (텍스트와 이미지가 모두 비어 있음):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4890,7 +4907,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 202 (다시 큐에 실렸다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4899,7 +4916,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 402 (이번 달 한도가 남아 있지 않다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4908,7 +4925,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 404 (그런 보류 요청이 없다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4956,12 +4973,20 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "recommendedCategoryId": "string(uuid)",
     "requestId": "string(uuid)",
     "retryable": "boolean",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
     "scheduleId": "string(uuid)",
     "sourceAssets": [
       "..."
     ],
     "status": "PENDING | ACCEPTED | REJECTED",
+    "stepEdits": {
+      "checks": "...",
+      "removals": "...",
+      "renames": "...",
+      "unchecks": "..."
+    },
+    "stepRoom": "integer(int32)",
+    "stepsMovedToNote": "integer(int32)",
     "targetCandidates": [
       "..."
     ],
@@ -4970,7 +4995,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS"
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS"
   }
 ]
 ```
@@ -4990,6 +5015,9 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "categoryId": "string(uuid)",
   "reminderMinutesBefore": [
     "integer(int32)"
+  ],
+  "stepTitles": [
+    "string"
   ],
   "targetScheduleId": "string(uuid)",
   "targetScheduleIds": [
@@ -5954,7 +5982,7 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
 
 **바로 채우지 않는다.** 결과는 인박스에 `ADD_STEPS` 제안으로 오고, 수락해야
 채워진다 — 손으로 적어 둔 것 위에 모델이 지은 줄이 조용히 얹히면 안 된다.
-수락하면 이미 있는 하위 작업 **뒤에 붙는다**(덮지 않는다).
+수락하면 이미 있는 하위 작업 **뒤에 붙는다**(덮지 않는다). **남은 자리만큼만 나눈다.**
 
 **해석 한도를 함께 쓴다.** 잡 한 건이라 세는 방식이 보내기와 같고, 다 썼으면
 거절이 아니라 보관함에 붙잡아 둔다(`status: HELD`).
@@ -5967,7 +5995,7 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
 응답 202 (맡겼다. status가 HELD면 한도를 다 써 붙잡아 둔 것):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -5976,7 +6004,7 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
 응답 400 (메모도 제목도 비어 나눌 것이 없음):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -5985,7 +6013,16 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
 응답 404 (다른 사용자의 일정이거나 존재하지 않음):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+}
+```
+응답 422 (하위 작업이 이미 요금제 한도만큼 차 있음 — `code: TOO_MANY_SCHEDULE_STEPS`. 한도를 쓰지 않는다):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"

@@ -29,7 +29,8 @@ class ScheduleCompletionTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-21T09:00:00Z"), ZoneOffset.UTC);
 
     private final InMemoryScheduleSteps steps = new InMemoryScheduleSteps();
-    private final ReplaceScheduleSteps replaceSteps = new ReplaceScheduleSteps(schedules, steps, userId -> 10, 40);
+    private final ReplaceScheduleSteps replaceSteps =
+            new ReplaceScheduleSteps(schedules, steps, userId -> 10, 40, clock);
     private final ListScheduleSteps listSteps = new ListScheduleSteps(steps);
 
     private final CompleteScheduleOccurrence complete =

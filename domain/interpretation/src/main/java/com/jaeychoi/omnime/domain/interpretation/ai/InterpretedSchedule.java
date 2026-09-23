@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.ai;
 
+import java.util.List;
+
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
@@ -23,10 +25,22 @@ record InterpretedSchedule(
         double confidence,
         InterpretedNewSchedule schedule,
         ScheduleReference reference,
-        InterpretedChanges changes) {
+        InterpretedChanges changes,
+        InterpretedStepChanges stepChanges) {
 
-    /** 이 해석이 무엇을 하자는 것인지. 모델이 말하지 않았거나 모르는 값이면 생성이다. */
+    /** 모델이 하위 작업을 건드리자고 할 때 쓰는 조치 이름. 제안 종류로는 둘로 갈린다. */
+    private static final String STEPS = "STEPS";
+
+    /**
+     * 이 해석이 무엇을 하자는 것인지. 모델이 말하지 않았거나 모르는 값이면 생성이다.
+     *
+     * <p>{@code STEPS}는 담긴 것에 따라 가른다 — 더하기만 있으면 {@link ProposalType#ADD_STEPS}(옛 앱도
+     * 그리는 카드), 고칠 것이 있으면 {@link ProposalType#EDIT_STEPS}.
+     */
     ProposalType type() {
+        if (action != null && STEPS.equalsIgnoreCase(action.trim())) {
+            return stepChanges != null && stepChanges.onlyAdds() ? ProposalType.ADD_STEPS : ProposalType.EDIT_STEPS;
+        }
         return ProposalType.of(action);
     }
 
@@ -42,8 +56,10 @@ record InterpretedSchedule(
                     && changes != null
                     && changes.changesAnything();
             case CANCEL -> reference != null && reference.describesTarget();
-                // 모델은 이 값을 돌려주지 않는다. ProposalType.of가 만들어 내지 않으므로 닿을 수 없는 자리다.
-            case ADD_STEPS -> false;
+            case ADD_STEPS, EDIT_STEPS -> reference != null
+                    && reference.describesTarget()
+                    && stepChanges != null
+                    && stepChanges.changesAnything();
         };
     }
 
@@ -114,7 +130,12 @@ record InterpretedSchedule(
     }
 
     private static final InterpretedNewSchedule EMPTY_SCHEDULE =
-            new InterpretedNewSchedule(null, null, null, null, null, null, null, null, null, null, null);
+            new InterpretedNewSchedule(null, null, null, null, null, null, null, null, null, null, null, null);
+
+    /** 생성이 함께 말한 하위 작업. 생성이 아니면 비어 있다. */
+    List<String> newScheduleSteps() {
+        return type() == ProposalType.CREATE && schedule != null ? schedule.stepsOrEmpty() : List.of();
+    }
 
     private static final InterpretedChanges EMPTY_CHANGES =
             new InterpretedChanges(null, null, null, null, null, null, null);

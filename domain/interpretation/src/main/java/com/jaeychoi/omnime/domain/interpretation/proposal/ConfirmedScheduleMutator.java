@@ -35,4 +35,10 @@ public interface ConfirmedScheduleMutator {
      * 그것이 사라지면 다시는 누르지 않는다 — 사용자가 손으로 적은 것은 AI가 지은 것보다 굳다.
      */
     UUID addSteps(ScheduleProposal proposal, UUID targetId);
+
+    /**
+     * 하위 작업을 고친다 — 이름 바꾸기·지우기·체크·체크 풀기, 그리고 함께 온 더하기. 줄은 <b>반영하는 순간의
+     * 목록에서</b> 제목으로 다시 찾는다. 하나도 못 찾으면 {@link StepEditsNothingToApplyException}.
+     */
+    UUID editSteps(ScheduleProposal proposal, UUID targetId);
 }

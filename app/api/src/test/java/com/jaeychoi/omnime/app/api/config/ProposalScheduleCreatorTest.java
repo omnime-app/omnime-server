@@ -9,18 +9,25 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.category.CategoryType;
+import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
+import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.usecase.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.account.Nickname;
 import com.jaeychoi.omnime.domain.user.account.User;
@@ -36,6 +43,8 @@ class ProposalScheduleCreatorTest {
     private static final OffsetDateTime START_AT = OffsetDateTime.parse("2026-09-01T09:00+09:00");
 
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
+    private final InMemoryScheduleSteps steps = new InMemoryScheduleSteps();
+    private final InMemoryScheduleCategoryRepository categories = new InMemoryScheduleCategoryRepository();
 
     /** 시간대만 있으면 되는 사용자 하나. */
     private final InMemoryUsers users =
@@ -44,7 +53,14 @@ class ProposalScheduleCreatorTest {
     private final ProposalScheduleCreator creator = new ProposalScheduleCreator(
             new CreateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
             new GetUserProfile(users),
-            noOrigin());
+            noOrigin(),
+            categories,
+            new ReplaceScheduleSteps(
+                    schedules,
+                    steps,
+                    userId -> 10,
+                    40,
+                    java.time.Clock.fixed(java.time.Instant.parse("2026-09-23T00:00:00Z"), java.time.ZoneOffset.UTC)));
 
     /** 이 테스트가 보는 것은 초안이 일정으로 옮겨지는 매핑이다. 출처 조회는 그 매핑에 관여하지 않는다. */
     private static ProposalOriginLookup noOrigin() {
@@ -109,6 +125,58 @@ class ProposalScheduleCreatorTest {
                 .singleElement()
                 .extracting(Schedule::reminderMinutesBeforeList)
                 .isEqualTo(List.of());
+    }
+
+    /** 작업 성격 종류를 고르면 함께 말한 하위 작업이 그 일정에 생긴다. */
+    @Test
+    void aTaskCategoryKeepsTheSpokenSteps() {
+        ScheduleCategory task =
+                categories.save(ScheduleCategory.createUserCategory(USER_ID, "작업", "#21B273", CategoryType.TASK, 0));
+
+        UUID created = creator.createFrom(withSteps("자료조사", "리허설"), ScheduleAcceptChoices.ofCategory(task.id()));
+
+        assertThat(steps.of(created)).extracting(ScheduleStep::title).containsExactly("자료조사", "리허설");
+    }
+
+    /**
+     * AI는 작업이라고 봤어도 사용자가 다른 종류를 고르면 하위 작업이 보일 자리가 없다. 버리지 않고 메모로 보낸다 —
+     * 성격을 작업에서 딴 데로 바꿀 때와 같은 모양이다.
+     */
+    @Test
+    void anotherCategoryNotesTheStepsInstead() {
+        ScheduleCategory plain =
+                categories.save(ScheduleCategory.createUserCategory(USER_ID, "회의", "#6366F2", CategoryType.PLAIN, 0));
+
+        UUID created = creator.createFrom(withSteps("자료조사", "리허설"), ScheduleAcceptChoices.ofCategory(plain.id()));
+
+        assertThat(steps.of(created)).isEmpty();
+        assertThat(schedules.saved())
+                .singleElement()
+                .extracting(Schedule::description)
+                .isEqualTo("—— 하위 작업\n☐ 자료조사\n☐ 리허설");
+    }
+
+    private static ScheduleProposal withSteps(String... titles) {
+        ScheduleDraft draft = new ScheduleDraft(
+                "발표 준비", START_AT, null, null, null, null, true, null, null, null, null, null, null, null, null);
+        return ScheduleProposal.pending(
+                        USER_ID,
+                        null,
+                        ProposalType.CREATE,
+                        null,
+                        null,
+                        null,
+                        0.92,
+                        false,
+                        "금요일까지 발표 준비: 자료조사, 리허설",
+                        List.of(),
+                        draft,
+                        InterpretationTrace.unknown(),
+                        List.of(titles),
+                        StepEdits.none(),
+                        null,
+                        0)
+                .accepted();
     }
 
     private static ScheduleProposal proposal(DraftRecurrence recurrence, OffsetDateTime recurrenceEndAt) {

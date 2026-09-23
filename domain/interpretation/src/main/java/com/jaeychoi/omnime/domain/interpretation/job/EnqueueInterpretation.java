@@ -40,8 +40,18 @@ public class EnqueueInterpretation {
      */
     public InterpretationJob enqueueUserSubmitted(
             UUID userId, InterpretationEntryPoint entryPoint, String text, List<String> objectKeys) {
-        InterpretationJob submitted =
-                InterpretationJob.userSubmitted(userId, entryPoint, text, objectKeys, clock.instant());
+        return enqueueUserSubmitted(userId, entryPoint, text, objectKeys, false);
+    }
+
+    /** {@code acceptsStepEdits}: 보낸 앱이 하위 작업을 고치는 제안을 그릴 줄 안다고 밝혔다. */
+    public InterpretationJob enqueueUserSubmitted(
+            UUID userId,
+            InterpretationEntryPoint entryPoint,
+            String text,
+            List<String> objectKeys,
+            boolean acceptsStepEdits) {
+        InterpretationJob submitted = InterpretationJob.userSubmitted(
+                userId, entryPoint, text, objectKeys, clock.instant(), acceptsStepEdits);
         // **자리가 있는지 보고 저장하는 것이 아니라, 자리가 있을 때만 저장한다.** 둘을 갈라 놓으면
         // 그 사이에 끼어든 요청 수만큼 상한을 넘고, 통과한 잡은 전부 모델을 부른다.
         Optional<InterpretationJob> charged = quota.saveIfRemaining(userId, submitted);

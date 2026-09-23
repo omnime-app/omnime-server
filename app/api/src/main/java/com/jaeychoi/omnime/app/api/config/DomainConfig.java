@@ -190,6 +190,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleCategoryChecker;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
@@ -368,6 +369,7 @@ public class DomainConfig {
             ResolveScheduleTarget resolveScheduleTarget,
             DetectDuplicateSchedule detectDuplicateSchedule,
             UserTimezoneResolver interpretationTimezones,
+            ScheduleStepsLookup scheduleStepsLookup,
             @Value("${interpretation.max-events}") int maxEvents) {
         return new ScheduleInterpretationService(
                 // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
@@ -380,6 +382,7 @@ public class DomainConfig {
                 resolveScheduleTarget,
                 detectDuplicateSchedule,
                 interpretationTimezones,
+                scheduleStepsLookup,
                 maxEvents,
                 Clock.systemUTC());
     }
@@ -495,8 +498,9 @@ public class DomainConfig {
     SuggestScheduleSteps suggestScheduleSteps(
             AiGateway aiGateway,
             ScheduleProposalRepository proposals,
-            @Value("${interpretation.max-steps}") int maxSteps) {
-        return new SuggestScheduleSteps(aiGateway, proposals, maxSteps);
+            @Value("${interpretation.max-steps}") int maxSteps,
+            ScheduleStepsLookup scheduleStepsLookup) {
+        return new SuggestScheduleSteps(aiGateway, proposals, maxSteps, scheduleStepsLookup);
     }
 
     @Bean
@@ -594,9 +598,21 @@ public class DomainConfig {
             ScheduleProposalRepository proposals,
             ScheduleCategoryChecker scheduleCategories,
             ConfirmedScheduleCreator confirmedSchedules,
-            ConfirmedScheduleMutator confirmedScheduleMutations) {
+            ConfirmedScheduleMutator confirmedScheduleMutations,
+            ScheduleStepsLookup scheduleStepsLookup) {
         return new AcceptScheduleProposal(
-                proposals, scheduleCategories, confirmedSchedules, confirmedScheduleMutations);
+                proposals, scheduleCategories, confirmedSchedules, confirmedScheduleMutations, scheduleStepsLookup);
+    }
+
+    /** 하위 작업 제안이 묻는 것(담을 곳·지금 목록·한도)을 카테고리·일정·요금제에서 읽는다. */
+    @Bean
+    ScheduleStepsLookup scheduleStepsLookup(
+            ScheduleCategoryRepository categories,
+            ListScheduleSteps listScheduleSteps,
+            ResolveUserPlan plans,
+            @Value("${schedule.steps.max-title-length}") int maxTitleLength) {
+        return new ProposalScheduleStepsLookup(
+                categories, listScheduleSteps, new PlanScheduleStepLimit(plans), maxTitleLength);
     }
 
     @Bean
@@ -644,8 +660,13 @@ public class DomainConfig {
     /** {@code domain:interpretation}과 {@code domain:schedule}을 엮는 유일한 지점. */
     @Bean
     ConfirmedScheduleCreator confirmedScheduleCreator(
-            CreateSchedule createSchedule, GetUserProfile getUserProfile, ProposalOriginLookup proposalOrigins) {
-        return new ProposalScheduleCreator(createSchedule, getUserProfile, proposalOrigins);
+            CreateSchedule createSchedule,
+            GetUserProfile getUserProfile,
+            ProposalOriginLookup proposalOrigins,
+            ScheduleCategoryRepository categories,
+            ReplaceScheduleSteps replaceScheduleSteps) {
+        return new ProposalScheduleCreator(
+                createSchedule, getUserProfile, proposalOrigins, categories, replaceScheduleSteps);
     }
 
     /** {@link ConfirmedScheduleCreator}의 짝. 저쪽이 없던 일정을 만들고 이쪽이 있던 일정을 고치거나 지운다. */
@@ -661,8 +682,8 @@ public class DomainConfig {
     }
 
     @Bean
-    ScheduleTargetFinder scheduleTargetFinder(ScheduleRepository schedules) {
-        return new ReferenceScheduleTargetFinder(schedules, Clock.systemUTC());
+    ScheduleTargetFinder scheduleTargetFinder(ScheduleRepository schedules, ScheduleCategoryRepository categories) {
+        return new ReferenceScheduleTargetFinder(schedules, categories, Clock.systemUTC());
     }
 
     /**
@@ -1037,8 +1058,9 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ScheduleSteps steps,
             ResolveUserPlan plans,
-            @Value("${schedule.steps.max-title-length}") int maxTitleLength) {
-        return new ReplaceScheduleSteps(schedules, steps, new PlanScheduleStepLimit(plans), maxTitleLength);
+            @Value("${schedule.steps.max-title-length}") int maxTitleLength,
+            Clock clock) {
+        return new ReplaceScheduleSteps(schedules, steps, new PlanScheduleStepLimit(plans), maxTitleLength, clock);
     }
 
     @Bean

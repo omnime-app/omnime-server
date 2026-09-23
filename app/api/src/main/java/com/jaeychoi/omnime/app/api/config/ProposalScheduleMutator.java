@@ -11,6 +11,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutat
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleTargetGoneException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
+import com.jaeychoi.omnime.domain.interpretation.proposal.StepEditsNothingToApplyException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
@@ -91,6 +94,36 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
                     .filter(step -> !existing.contains(step))
                     .forEach(merged::add);
             replaceScheduleSteps.replace(proposal.userId(), targetId, merged);
+            return targetId;
+        } catch (ScheduleNotFoundException e) {
+            throw new ScheduleTargetGoneException(targetId, e);
+        }
+    }
+
+    /**
+     * 하위 작업을 고친다. 줄은 <b>지금 목록에서</b> 제목으로 다시 찾는다 — 제안이 기다리는 동안 사용자가 목록을
+     * 고쳤을 수 있고, 줄의 id는 저장할 때마다 바뀌어 믿을 수 없다. 끝내 하나도 못 찾고 더할 줄도 없으면 반영할
+     * 것이 없다고 알린다.
+     *
+     * <p>이름을 바꾼 줄은 해낸 표시를 그대로 가진다. 체크는 말한 대로 켜고 끈다.
+     */
+    @Override
+    public UUID editSteps(ScheduleProposal proposal, UUID targetId) {
+        try {
+            getSchedule.byIdForUser(proposal.userId(), targetId);
+            List<StepLine> current = listScheduleSteps.forSchedule(targetId).stream()
+                    .map(step -> new StepLine(step.title(), step.isDone()))
+                    .toList();
+            StepEdits.Matched matched = proposal.stepEdits().matchAgainst(current);
+            List<String> present = current.stream().map(StepLine::title).toList();
+            boolean addsSomething = proposal.proposedSteps().stream().anyMatch(step -> !present.contains(step));
+            if (matched.edits().isEmpty() && !addsSomething) {
+                throw new StepEditsNothingToApplyException(targetId);
+            }
+            List<ReplaceScheduleSteps.Entry> next = matched.edits().applyTo(current, proposal.proposedSteps()).stream()
+                    .map(line -> new ReplaceScheduleSteps.Entry(line.title(), line.done()))
+                    .toList();
+            replaceScheduleSteps.replaceEntries(proposal.userId(), targetId, next);
             return targetId;
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);

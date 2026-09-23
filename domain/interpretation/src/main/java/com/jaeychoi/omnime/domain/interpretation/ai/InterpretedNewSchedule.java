@@ -29,4 +29,11 @@ public record InterpretedNewSchedule(
         String recurrence,
         List<Integer> recurrenceWeekdays,
         OffsetDateTime recurrenceEndAt,
-        Integer anniversarySinceYear) {}
+        Integer anniversarySinceYear,
+        /** 입력이 이미 나눠 둔 조각. 작업(TASK)일 때만 온다. */
+        List<String> steps) {
+
+    public List<String> stepsOrEmpty() {
+        return steps == null ? List.of() : steps;
+    }
+}

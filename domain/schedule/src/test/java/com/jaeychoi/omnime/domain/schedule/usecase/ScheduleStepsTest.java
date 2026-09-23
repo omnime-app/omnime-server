@@ -32,9 +32,9 @@ class ScheduleStepsTest {
     private static final int MAX_STEPS = 10;
     private static final int MAX_TITLE_LENGTH = 40;
     private final ReplaceScheduleSteps replace =
-            new ReplaceScheduleSteps(schedules, steps, userId -> MAX_STEPS, MAX_TITLE_LENGTH);
+            new ReplaceScheduleSteps(schedules, steps, userId -> MAX_STEPS, MAX_TITLE_LENGTH, clock);
     /** 한도가 생기기 전(또는 구독 중)에 더 많이 적어 둔 일정을 만든다. */
-    private final ReplaceScheduleSteps loose = new ReplaceScheduleSteps(schedules, steps, userId -> 50, 255);
+    private final ReplaceScheduleSteps loose = new ReplaceScheduleSteps(schedules, steps, userId -> 50, 255, clock);
 
     private final SetScheduleStepDone setDone = new SetScheduleStepDone(schedules, steps, clock);
     private final ListScheduleSteps list = new ListScheduleSteps(steps);

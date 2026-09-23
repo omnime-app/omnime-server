@@ -24,4 +24,14 @@ import java.util.UUID;
 public interface ScheduleTargetFinder {
 
     List<ScheduleTargetCandidate> findCandidates(UUID userId, ScheduleReference reference, int limit);
+
+    /**
+     * 작업(TASK) 성격 카테고리의 일정만 찾는다. 하위 작업은 그 성격에서만 보이므로, 다른 일정을 가리키면
+     * 반영돼도 사용자 눈에는 사라진 것이 된다.
+     *
+     * <p>기본 구현은 거르지 않는다 — 성격을 모르는 구현(시험의 가짜)도 그대로 돈다.
+     */
+    default List<ScheduleTargetCandidate> findTaskCandidates(UUID userId, ScheduleReference reference, int limit) {
+        return findCandidates(userId, reference, limit);
+    }
 }

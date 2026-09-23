@@ -22,6 +22,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreat
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
+import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
@@ -77,6 +78,7 @@ class ScheduleInterpretationServiceTest {
             5);
 
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
+    private final InMemoryScheduleStepsLookup stepsLookup = new InMemoryScheduleStepsLookup();
     private final List<ScheduleProposal> mutated = new ArrayList<>();
     private final ConfirmedScheduleMutator mutations = new ConfirmedScheduleMutator() {
         @Override
@@ -94,6 +96,11 @@ class ScheduleInterpretationServiceTest {
         @Override
         public UUID addSteps(ScheduleProposal proposal, UUID targetId) {
             throw new AssertionError("이 시험은 하위 작업 제안을 만들지 않는다");
+        }
+
+        @Override
+        public UUID editSteps(ScheduleProposal proposal, UUID targetId) {
+            throw new AssertionError("이 시험은 하위 작업을 고치지 않는다");
         }
     };
     private final List<ScheduleProposal> created = new ArrayList<>();
@@ -228,7 +235,7 @@ class ScheduleInterpretationServiceTest {
     void recordsWhichPromptProducedTheProposal() {
         ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
 
-        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-kind-weekdays-2026-09-22");
+        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-steps-2026-09-23");
     }
 
     /**
@@ -704,6 +711,7 @@ class ScheduleInterpretationServiceTest {
                 targets,
                 NO_DUPLICATES,
                 userId -> timezone,
+                stepsLookup,
                 maxEvents,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -713,7 +721,7 @@ class ScheduleInterpretationServiceTest {
     void asksTheModelWhichActionTheInputCallsFor() {
         String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
 
-        assertThat(prompt).contains("\"action\":\"CREATE|UPDATE|CANCEL\"");
+        assertThat(prompt).contains("\"action\":\"CREATE|UPDATE|CANCEL|STEPS\"");
         assertThat(prompt).contains("When unsure, CREATE.");
     }
 

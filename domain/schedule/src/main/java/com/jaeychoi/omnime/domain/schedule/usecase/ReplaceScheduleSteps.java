@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.schedule.usecase;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -48,6 +49,8 @@ public class ReplaceScheduleSteps {
     /** 하위 작업 제목의 글자 수. 일정 제목과 같다 — 요금제와 상관없다. */
     private final int maxTitleLength;
 
+    private final Clock clock;
+
     public List<ScheduleStep> replace(UUID userId, UUID scheduleId, List<String> titles) {
         if (schedules.findByIdAndUserId(scheduleId, userId).isEmpty()) {
             throw new ScheduleNotFoundException(scheduleId);
@@ -65,6 +68,49 @@ public class ReplaceScheduleSteps {
         steps.replace(scheduleId, replaced);
         return replaced;
     }
+
+    /**
+     * 줄마다 해낸 여부까지 정해 바꾼다. 말로 "리허설 완료로"라고 한 것처럼 체크가 제목과 함께 오는 자리가
+     * 쓴다. 해낸 줄은 이미 해낸 시각이 있으면 그것을 물려받고, 없으면 지금이 된다.
+     */
+    public List<ScheduleStep> replaceEntries(UUID userId, UUID scheduleId, List<Entry> entries) {
+        if (schedules.findByIdAndUserId(scheduleId, userId).isEmpty()) {
+            throw new ScheduleNotFoundException(scheduleId);
+        }
+        List<String> titles = entries.stream().map(Entry::title).toList();
+        List<ScheduleStep> existing = steps.of(scheduleId);
+        checkLimits(userId, existing, titles);
+
+        Map<String, Deque<OffsetDateTime>> carried = doneAtByTitle(existing);
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        List<ScheduleStep> replaced = new ArrayList<>(entries.size());
+        for (int index = 0; index < entries.size(); index++) {
+            Entry entry = entries.get(index);
+            OffsetDateTime doneAt = null;
+            if (entry.done()) {
+                OffsetDateTime inherited = takeDoneAt(carried, entry.title());
+                doneAt = inherited == null ? now : inherited;
+            }
+            replaced.add(new ScheduleStep(UUID.randomUUID(), entry.title(), index, doneAt));
+        }
+        steps.replace(scheduleId, replaced);
+        return replaced;
+    }
+
+    /**
+     * 한 줄이라도 더 넣을 자리가 있는지. 없으면 {@link TooManyScheduleStepsException}. "AI로 정리하기"처럼
+     * 나눈 뒤에야 넣는 일은 <b>부르기 전에</b> 여기서 막는다 — 나눠 놓고 받아들이는 순간 막히면 해석 한도만
+     * 쓴다.
+     */
+    public void requireRoom(UUID userId, UUID scheduleId) {
+        int maxSteps = stepLimit.maxStepsFor(userId);
+        if (steps.of(scheduleId).size() >= maxSteps) {
+            throw new TooManyScheduleStepsException(maxSteps);
+        }
+    }
+
+    /** 바꿀 줄 하나 — 제목과 해낸 여부. */
+    public record Entry(String title, boolean done) {}
 
     /**
      * 개수는 한도를 넘고 <b>전보다 늘었을 때</b>, 제목 길이는 <b>원래 없던 제목일 때</b>만 거절한다.

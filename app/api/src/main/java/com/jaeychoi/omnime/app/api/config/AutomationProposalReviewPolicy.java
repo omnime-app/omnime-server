@@ -37,15 +37,9 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
     @Override
     public ProposalReview review(
             UUID userId, InterpretationSource source, ProposalType type, double confidence, UUID connectionId) {
-        // **하위 작업 채우기는 자동으로 넘기지 않는다.** 사용자가 버튼을 눌러 부른 것이라 이미 의사를
-        // 지났고, 그 뒤에 나오는 것은 "이렇게 나눴어요 — 이대로 넣을까요"다. 확인 없이 넣으면
-        // 손으로 적어 둔 것 위에 모델이 지은 줄이 조용히 얹힌다.
-        //
-        // 자동화 설정에도 이 조치가 없다. 그쪽은 생성·변경·취소 셋으로만 갈리고, 늘리면 사용자가
-        // 고를 것이 하나 더 생기는데 고를 이유가 없다 — 어차피 눌러서 부르는 것이다.
-        if (type == ProposalType.ADD_STEPS) {
-            return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
-        }
+        // 여기 오는 하위 작업 제안은 **말·글로 사용자가 직접 한 것**뿐이다. "AI로 정리하기" 버튼이 낳는 것은
+        // 이 정책을 거치지 않고 늘 확인으로 저장된다(SuggestScheduleSteps) — 모델이 지은 줄이 손으로 적은
+        // 목록 위에 조용히 얹히면 안 되기 때문이다.
         AutomationSettings settings = getAutomationSettings.settingsFor(userId);
         ScheduleActionType actionType = actionTypeOf(type);
         if (!settings.meetsMinimumConfidence(actionType, confidence)) {
@@ -69,8 +63,9 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
             case CREATE -> ScheduleActionType.CREATE;
             case UPDATE -> ScheduleActionType.UPDATE;
             case CANCEL -> ScheduleActionType.CANCEL;
-                // 위에서 이미 걸렀다. 자동화 설정에는 이 조치가 없다.
-            case ADD_STEPS -> throw new IllegalStateException("ADD_STEPS is never automatic");
+                // 자동화 설정은 생성·변경·취소 셋으로만 갈린다. 하위 작업을 고치는 것은 있는 일정을 고치는
+                // 것이라 변경의 규칙(자동 모드 + 확신 0.9 이상)을 따른다 — 고를 것을 하나 더 늘리지 않는다.
+            case ADD_STEPS, EDIT_STEPS -> ScheduleActionType.UPDATE;
         };
     }
 }

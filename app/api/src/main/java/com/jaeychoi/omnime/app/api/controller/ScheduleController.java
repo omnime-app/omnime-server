@@ -214,6 +214,8 @@ public class ScheduleController implements ScheduleApiSpec {
             @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         Schedule schedule = getSchedule.byIdForUser(userId, id);
+        // 꽉 찬 일정은 잡을 만들기 전에 막는다. 나눈 뒤에 막히면 해석 한도만 쓴다.
+        replaceSteps.requireRoom(userId, id);
         return ResponseEntity.accepted()
                 .body(InterpretationJobResponse.from(
                         enqueueInterpretation.enqueueStepSuggestion(userId, id, noteOf(schedule))));
