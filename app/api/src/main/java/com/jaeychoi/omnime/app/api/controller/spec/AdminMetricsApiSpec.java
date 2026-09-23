@@ -203,8 +203,12 @@ public interface AdminMetricsApiSpec {
             description =
                     """
                     bySource는 interpretation_jobs의 입력 출처 × 상태(모든 빌드, 서버 이력). submitted·failed·
-                    failures는 앱 이벤트(import_submitted, import_submit_failed의 source × reason)이고
-                    submitFailureRate = 실패 이벤트 / (제출 + 실패 이벤트)다. 앱 버전 필터는 이벤트 쪽에만 걸린다.
+                    failures는 앱 이벤트(import_submitted, import_submit_failed의 source × reason)다.
+                    submitFailureRate = (실패 이벤트 − 다시 보내기 실패) / 제출 이벤트다 — 앱이 import_submitted를
+                    보내기 전에 남기므로 실패한 제출도 제출에 이미 들어 있다. failureRateBySource는 같은 비율을
+                    입력 출처(source)별로 준다(submitted·failed·failureRate, 제출이 0이면 0).
+                    다시 보내기(source=retry)의 실패는 짝이 되는 제출이 없어 비율에서 빼고 retryFailed에 따로 센다.
+                    failed는 다시 보내기까지 포함한 실패 이벤트 전체다. 앱 버전 필터는 이벤트 쪽에만 걸린다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "기간 또는 필터가 규칙을 벗어남")
