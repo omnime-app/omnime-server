@@ -33,7 +33,8 @@ class GetFeatureActionsTest {
 
         assertThat(actions.groups())
                 .extracting(FeatureActionGroup::group)
-                .containsExactly("schedule_type", "steps", "proposals", "upcoming", "entry", "settings", "update");
+                .containsExactly(
+                        "schedule_type", "steps", "proposals", "upcoming", "location", "entry", "settings", "update");
         assertThat(actions.groups().get(0).actions())
                 .extracting(FeatureAction::name)
                 .containsExactly(

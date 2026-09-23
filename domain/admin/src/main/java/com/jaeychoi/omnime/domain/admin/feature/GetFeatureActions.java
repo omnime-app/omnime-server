@@ -16,7 +16,7 @@ import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 기능별 행동 — 일정 성격, 하위 작업, 제안, 예정, 들어오는 길, 설정·연결, 업데이트.
+ * 기능별 행동 — 일정 성격, 하위 작업, 제안, 예정, 장소, 들어오는 길, 설정·연결, 업데이트.
  *
  * <p>탭별 행동과 나눈 이유는 묻는 것이 다르기 때문이다. 탭별 행동은 "이 탭에서 무엇을 하나"이고
  * 이것은 "이 기능을 쓰나, 쓰다 어디서 멈추나"다. 성격 바꾸기나 하위 작업은 여러 탭에서 열리므로
@@ -51,6 +51,9 @@ public class GetFeatureActions {
             new Action("proposals", "import_retried", List.of("from", "outcome")),
             new Action("upcoming", "overdue_section_toggled", List.of("collapsed")),
             new Action("upcoming", "event_opened", List.of("from")),
+            // 일정 상세의 장소를 눌러 밖으로 나간 길(네이버 지도 앱·웹, Apple 지도, 복사, 웹 주소). 네이버 말고 다른
+            // 지도를 얼마나 찾는지 보고 "기본 지도 고르기"를 둘지 정한다.
+            new Action("location", "location_opened", List.of("target")),
             new Action("entry", "widget_opened", List.of("target")),
             new Action("entry", "search_opened", List.of("from_tab", "layout")),
             new Action("entry", "add_action_selected", List.of("action", "surface", "via")),
