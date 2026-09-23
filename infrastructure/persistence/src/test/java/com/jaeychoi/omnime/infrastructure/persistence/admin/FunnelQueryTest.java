@@ -248,9 +248,26 @@ class FunnelQueryTest {
         event(user(), "add_button_expanded", INSIDE, "{}", null, "1.4");
         event(user(), "add_button_expanded", INSIDE, "{}", null, null);
 
-        assertThat(countExpanded(EventFilter.of(null, "1.4.0", false))).isEqualTo(3);
-        assertThat(countExpanded(EventFilter.of(null, "1.10", false))).isEqualTo(1);
-        assertThat(countExpanded(EventFilter.of("1.9.2", null, false))).isEqualTo(1);
+        assertThat(countExpanded(EventFilter.of(null, "1.4.0", null, false))).isEqualTo(3);
+        assertThat(countExpanded(EventFilter.of(null, "1.10", null, false))).isEqualTo(1);
+        assertThat(countExpanded(EventFilter.of("1.9.2", null, null, false))).isEqualTo(1);
+    }
+
+    /** 기기 종류를 보내기 전 빌드의 이벤트는 값이 없어 어느 기기로도 세지 않는다. */
+    @Test
+    @DisplayName("기기 종류로 거르면 그 기기에서 온 이벤트만 단계와 분해에 남는다")
+    void filtersByDeviceClass() {
+        UUID onPad = user();
+        deviceEvent(onPad, "add_action_selected", "{\"action\":\"camera\"}", "pad");
+        deviceEvent(user(), "add_action_selected", "{\"action\":\"form\"}", "phone");
+        deviceEvent(user(), "add_action_selected", "{\"action\":\"text\"}", null);
+        EventFilter padOnly = EventFilter.of(null, null, "pad", false);
+
+        assertThat(funnel.countSteps(steps("add_action_selected"), window(), FunnelMode.INDEPENDENT, padOnly))
+                .extracting(FunnelStep::users)
+                .containsExactly(1L);
+        assertThat(funnel.breakDownBy("add_action_selected", "action", window(), padOnly))
+                .containsExactly(new FunnelValueCount("camera", 1, 1));
     }
 
     @Test
@@ -260,7 +277,7 @@ class FunnelQueryTest {
         jdbc.update("UPDATE users SET is_test = TRUE WHERE id = ?", tester);
         event(tester, "add_action_selected", INSIDE, "{\"action\":\"camera\"}");
         event(user(), "add_action_selected", INSIDE, "{\"action\":\"form\"}");
-        EventFilter excludingTesters = EventFilter.of(null, null, true);
+        EventFilter excludingTesters = EventFilter.of(null, null, null, true);
 
         assertThat(funnel.countSteps(steps("add_action_selected"), window(), FunnelMode.INDEPENDENT, excludingTesters))
                 .extracting(FunnelStep::users)
@@ -302,6 +319,22 @@ class FunnelQueryTest {
                 props,
                 sessionId,
                 appVersion);
+    }
+
+    private void deviceEvent(UUID userId, String name, String props, String deviceClass) {
+        jdbc.update(
+                """
+                INSERT INTO analytics_events
+                    (id, client_event_id, user_id, name, occurred_at, props, device_class)
+                VALUES (?, ?, ?, ?, ?, ?::jsonb, ?)
+                """,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                userId,
+                name,
+                java.sql.Timestamp.from(INSIDE),
+                props,
+                deviceClass);
     }
 
     private UUID user() {

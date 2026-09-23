@@ -64,11 +64,20 @@ class GetFunnelTest {
     @Test
     @DisplayName("최소 앱 버전은 점으로 나뉜 숫자만 받고 빈 값은 필터가 없는 것이다")
     void acceptsOnlyNumericMinimumVersions() {
-        assertThat(EventFilter.of(" ", "", false)).isEqualTo(EventFilter.none());
-        assertThat(EventFilter.of(null, "1.4.0", false).minAppVersion()).contains("1.4.0");
-        assertThatThrownBy(() -> EventFilter.of(null, "1.4.0-beta", false))
+        assertThat(EventFilter.of(" ", "", null, false)).isEqualTo(EventFilter.none());
+        assertThat(EventFilter.of(null, "1.4.0", null, false).minAppVersion()).contains("1.4.0");
+        assertThatThrownBy(() -> EventFilter.of(null, "1.4.0-beta", null, false))
                 .isInstanceOf(EventFilter.InvalidEventFilterException.class);
-        assertThatThrownBy(() -> EventFilter.of(null, "1.4'; DROP", false))
+        assertThatThrownBy(() -> EventFilter.of(null, "1.4'; DROP", null, false))
+                .isInstanceOf(EventFilter.InvalidEventFilterException.class);
+    }
+
+    @Test
+    @DisplayName("기기 종류는 대소문자를 가리지 않고 소문자로 맞추며 낱말이 아닌 값은 거절한다")
+    void normalizesTheDeviceClass() {
+        assertThat(EventFilter.of(null, null, " Pad ", false).deviceClass()).contains("pad");
+        assertThat(EventFilter.of(null, null, "", false)).isEqualTo(EventFilter.none());
+        assertThatThrownBy(() -> EventFilter.of(null, null, "pad'; DROP", false))
                 .isInstanceOf(EventFilter.InvalidEventFilterException.class);
     }
 }

@@ -34,6 +34,8 @@ import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeNotFoundException;
 import com.jaeychoi.omnime.domain.admin.notice.NoticeEditIsEmptyException;
+import com.jaeychoi.omnime.domain.appversion.AppVersionPolicyNotFoundException;
+import com.jaeychoi.omnime.domain.appversion.InvalidAppVersionPolicyException;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetSizeLimitExceededException;
 import com.jaeychoi.omnime.domain.asset.UnsupportedAssetMimeTypeException;
@@ -434,10 +436,28 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
+    /**
+     * 다른 기기(또는 같은 기기의 두 번째 요청)가 먼저 결정했다. <b>코드를 싣는 것은 같은 409가 여럿이라서다</b>
+     * — 대상을 아직 정하지 못한 제안도 409인데, 그쪽은 사용자가 대상을 고르면 다시 수락할 수 있고 이쪽은
+     * 다시 할 일이 없다. 앱은 이 코드를 보고 오류 대신 카드를 목록에서 뺀다.
+     */
+    /** 버전 모양이 틀렸거나 최소가 최신보다 높다. 콘솔이 코드로 갈라 제 문구를 쓴다. */
+    @ExceptionHandler(InvalidAppVersionPolicyException.class)
+    ResponseEntity<ErrorResponse> handleInvalidAppVersionPolicy(
+            InvalidAppVersionPolicyException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, "INVALID_APP_VERSION_POLICY");
+    }
+
+    @ExceptionHandler(AppVersionPolicyNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleAppVersionPolicyNotFound(
+            AppVersionPolicyNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
     @ExceptionHandler(ScheduleProposalAlreadyResolvedException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalAlreadyResolved(
             ScheduleProposalAlreadyResolvedException e, HttpServletRequest request) {
-        return respond(HttpStatus.CONFLICT, e, request);
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "PROPOSAL_ALREADY_RESOLVED");
     }
 
     /** 제안은 멀쩡한데 그것이 가리키는 일정을 아직 정하지 못했다. 이미 처리된 제안과 같은 상태 충돌이다. */

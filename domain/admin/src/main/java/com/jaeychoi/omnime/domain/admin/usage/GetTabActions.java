@@ -24,7 +24,8 @@ public class GetTabActions {
 
     /**
      * 자리는 앱에서 그 이벤트를 보내는 화면이 어느 탭에 붙어 있는지로 정한다. 일정 상세(열기·수정·삭제·출처
-     * 보기)는 어느 탭에서든 열리므로 common이고, 검색은 캘린더 탭 머리의 검색 막대에서만 들어가므로 calendar다.
+     * 보기)는 어느 탭에서든 열리므로 common이다. 검색도 common이다 — 처음에는 캘린더 탭 머리에만 있었지만
+     * 지금은 모든 탭의 머리줄에 있어서, 어느 탭에서 검색했는지는 {@code from_tab} 분해가 말한다.
      */
     private static final List<Action> ACTIONS = List.of(
             new Action("common", "event_opened", List.of("from")),
@@ -33,10 +34,10 @@ public class GetTabActions {
             new Action("common", "undo_used", List.of("action")),
             new Action("common", "source_evidence_opened", List.of()),
             new Action("common", "notification_opened", List.of("type")),
+            new Action("common", "search_used", List.of("from_tab", "result_count_bucket")),
             new Action("calendar", "calendar_mode_changed", List.of("mode")),
             new Action("calendar", "calendar_day_selected", List.of("event_count_bucket")),
             new Action("calendar", "event_moved", List.of()),
-            new Action("calendar", "search_used", List.of("result_count_bucket")),
             new Action("inbox", "inbox_viewed", List.of("pending_count_bucket")),
             new Action("inbox", "request_history_opened", List.of()),
             new Action("settings", "settings_item_opened", List.of("item")));

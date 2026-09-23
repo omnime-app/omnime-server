@@ -7,6 +7,89 @@ OpenAPI 3.1.0 · 버전 v1
 
 인증이 필요한 엔드포인트는 `Authorization: Bearer <accessToken>` 를 요구한다.
 
+## GET /admin/v1/app-versions
+버전 정책 전체
+인증: 필요 (Bearer)
+
+플랫폼마다 최소·최신 버전과 마지막으로 바꾼 때. VIEWER 이상.
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "latestVersion": "string",
+    "minimumVersion": "string",
+    "platform": "string",
+    "updatedAt": "string(date-time)"
+  }
+]
+```
+응답 403 (관리자 권한 없음):
+```json
+[
+  {
+    "latestVersion": "string",
+    "minimumVersion": "string",
+    "platform": "string",
+    "updatedAt": "string(date-time)"
+  }
+]
+```
+
+## PUT /admin/v1/app-versions/{platform}
+버전 정책 고치기
+인증: 필요 (Bearer)
+
+OPERATOR 이상. 곧바로 적용된다 — 앱은 켤 때와 앞으로 돌아올 때 묻는다. 최소를 올리면 그보다 낮은 앱이 업데이트하기 전까지 막히므로 새 버전이 스토어에 나간 뒤에 올린다. EDIT_APP_VERSION_POLICY가 감사 로그에 남는다.
+
+파라미터:
+- `platform` (path, 필수): string
+
+요청 본문:
+```json
+{
+  "latestVersion": "string",
+  "minimumVersion": "string"
+}
+```
+
+응답 200 (고침):
+```json
+{
+  "latestVersion": "string",
+  "minimumVersion": "string",
+  "platform": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+응답 400 (버전이 1.6.1 꼴이 아니거나 최소가 최신보다 높음(code INVALID_APP_VERSION_POLICY)):
+```json
+{
+  "latestVersion": "string",
+  "minimumVersion": "string",
+  "platform": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+응답 403 (OPERATOR 미만):
+```json
+{
+  "latestVersion": "string",
+  "minimumVersion": "string",
+  "platform": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+응답 404 (정책이 없는 플랫폼):
+```json
+{
+  "latestVersion": "string",
+  "minimumVersion": "string",
+  "platform": "string",
+  "updatedAt": "string(date-time)"
+}
+```
+
 ## GET /admin/v1/auth/session
 현재 세션
 인증: 불필요 (공개)
@@ -81,6 +164,68 @@ OpenAPI 3.1.0 · 버전 v1
 
 응답 204: 쿠키를 걷었다
 
+## GET /admin/v1/events/feature-actions
+기능별 행동
+인증: 필요 (Bearer)
+
+기능 묶음(groups)마다 행동 이벤트의 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해.
+묶음은 schedule_type(일정 성격)·steps(하위 작업)·proposals(제안)·upcoming(예정)·
+entry(들어오는 길)·settings(설정·연결)·update(업데이트) 순서이고, groups와 actions의 순서가
+화면 순서다. 세는 방법은 탭별 행동과 같다(퍼널 독립 모드). 속성 값은 저장된 그대로 쪼갠다 —
+proposal_accepted.kind에는 옛 값 addSteps와 새 값 add_steps가 함께 있을 수 있다.
+필터는 탭별 행동과 같다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `minAppVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "groups": [
+    {
+      "actions": "...",
+      "group": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간 또는 필터가 규칙을 벗어남):
+```json
+{
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "groups": [
+    {
+      "actions": "...",
+      "group": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
 ## GET /admin/v1/events/funnel
 입력 퍼널
 인증: 필요 (Bearer)
@@ -92,6 +237,7 @@ input_completed 단계는 import_submitted 또는 manual_event_created이고, �
 mode=independent(기본)는 단계마다 따로 세고, mode=same_session은 같은 세션에서 앞 단계 뒤에
 온 사람만 센다(session_id가 없는 이벤트는 빠진다).
 appVersion은 정확히 그 버전, minAppVersion은 그 이상(자리마다 숫자 비교),
+deviceClass는 기기 종류(phone·pad)가 그것인 이벤트만(값을 보내기 전 빌드는 빠진다),
 excludeTestUsers=true는 users.is_test 계정을 뺀다.
 breakdowns는 서버가 정한 축(갈래 선택·입력 출처·직접 만들기 진입점·제안 종류)으로 쪼갠 것이다.
 2026-09-05 이전 이벤트는 계측 도입 전이라 불완전하다.
@@ -103,6 +249,7 @@ from/to를 주지 않으면 최근 24시간이다.
 - `mode` (query, 선택): string
 - `appVersion` (query, 선택): string
 - `minAppVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
 - `excludeTestUsers` (query, 선택): boolean
 
 응답 200 (조회 성공):
@@ -117,6 +264,7 @@ from/to를 주지 않으면 최근 24시간이다.
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -135,7 +283,7 @@ from/to를 주지 않으면 최근 24시간이다.
   }
 }
 ```
-응답 400 (기간이 규칙을 벗어났거나 mode·minAppVersion 형식이 틀림):
+응답 400 (기간이 규칙을 벗어났거나 mode·minAppVersion·deviceClass 형식이 틀림):
 ```json
 {
   "breakdowns": [
@@ -147,6 +295,7 @@ from/to를 주지 않으면 최근 24시간이다.
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -178,7 +327,7 @@ completion은 onboarding_started → onboarding_completed → first_import_after
 마지막 단계는 기간 안에 온보딩을 처음 끝낸 시각부터 followUpDays일 안에 import_submitted를
 보낸 사람이며, 기간 끝을 넘은 가져오기도 센다. 필터는 완료 이벤트 쪽에만 건다.
 breakdowns는 장면별 도달(onboarding_scene_viewed.scene)과 건너뛴 묶음(onboarding_skipped.chapter)이다.
-mode·appVersion·minAppVersion·excludeTestUsers는 입력 퍼널과 같다.
+mode·appVersion·minAppVersion·deviceClass·excludeTestUsers는 입력 퍼널과 같다.
 from/to를 주지 않으면 최근 24시간이다.
 
 파라미터:
@@ -187,6 +336,7 @@ from/to를 주지 않으면 최근 24시간이다.
 - `mode` (query, 선택): string
 - `appVersion` (query, 선택): string
 - `minAppVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
 - `excludeTestUsers` (query, 선택): boolean
 
 응답 200 (조회 성공):
@@ -209,6 +359,7 @@ from/to를 주지 않으면 최근 24시간이다.
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -228,7 +379,7 @@ from/to를 주지 않으면 최근 24시간이다.
   }
 }
 ```
-응답 400 (기간이 규칙을 벗어났거나 mode·minAppVersion 형식이 틀림):
+응답 400 (기간이 규칙을 벗어났거나 mode·minAppVersion·deviceClass 형식이 틀림):
 ```json
 {
   "breakdowns": [
@@ -248,6 +399,7 @@ from/to를 주지 않으면 최근 24시간이다.
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -274,6 +426,7 @@ from/to를 주지 않으면 최근 24시간이다.
 
 행동 이벤트마다 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해. tab은 그 행동이 주로
 일어나는 자리(calendar·inbox·settings)이고, 여러 탭에서 일어나는 것은 common이다.
+검색(search_used)은 모든 탭 머리줄에 있어 common이고 from_tab으로 어느 탭에서 했는지 쪼갠다.
 actions의 순서가 화면 순서다.
 
 파라미터:
@@ -281,6 +434,7 @@ actions의 순서가 화면 순서다.
 - `to` (query, 선택): string(date-time)
 - `appVersion` (query, 선택): string
 - `minAppVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
 - `excludeTestUsers` (query, 선택): boolean
 
 응답 200 (조회 성공):
@@ -297,6 +451,7 @@ actions의 순서가 화면 순서다.
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -320,6 +475,7 @@ actions의 순서가 화면 순서다.
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
@@ -336,13 +492,15 @@ actions의 순서가 화면 순서다.
 
 tab_viewed 기준 탭별 조회 수·고유 사용자, 머문 시간(다음 tab_viewed의 prev_seconds를
 prev_tab에 붙여 평균·중앙값, timedViews가 표본 수), 그리고 app_foregrounded 바로 다음
-tab_viewed의 탭(firstTabs). 이벤트 기반이라 계측된 빌드만 센다.
+tab_viewed의 탭(firstTabs), tab_viewed를 화면 모양(layout: narrow·wide)으로 쪼갠 것(layouts,
+layout을 보내기 전 빌드는 빠진다). 이벤트 기반이라 계측된 빌드만 센다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
 - `to` (query, 선택): string(date-time)
 - `appVersion` (query, 선택): string
 - `minAppVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
 - `excludeTestUsers` (query, 선택): boolean
 
 응답 200 (조회 성공):
@@ -350,10 +508,18 @@ tab_viewed의 탭(firstTabs). 이벤트 기반이라 계측된 빌드만 센다.
 {
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
   "firstTabs": [
+    {
+      "events": "...",
+      "users": "...",
+      "value": "..."
+    }
+  ],
+  "layouts": [
     {
       "events": "...",
       "users": "...",
@@ -381,10 +547,18 @@ tab_viewed의 탭(firstTabs). 이벤트 기반이라 계측된 빌드만 센다.
 {
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
   "firstTabs": [
+    {
+      "events": "...",
+      "users": "...",
+      "value": "..."
+    }
+  ],
+  "layouts": [
     {
       "events": "...",
       "users": "...",
@@ -413,14 +587,19 @@ tab_viewed의 탭(firstTabs). 이벤트 기반이라 계측된 빌드만 센다.
 인증: 필요 (Bearer)
 
 bySource는 interpretation_jobs의 입력 출처 × 상태(모든 빌드, 서버 이력). submitted·failed·
-failures는 앱 이벤트(import_submitted, import_submit_failed의 source × reason)이고
-submitFailureRate = 실패 이벤트 / (제출 + 실패 이벤트)다. 앱 버전 필터는 이벤트 쪽에만 걸린다.
+failures는 앱 이벤트(import_submitted, import_submit_failed의 source × reason)다.
+submitFailureRate = (실패 이벤트 − 다시 보내기 실패) / 제출 이벤트다 — 앱이 import_submitted를
+보내기 전에 남기므로 실패한 제출도 제출에 이미 들어 있다. failureRateBySource는 같은 비율을
+입력 출처(source)별로 준다(submitted·failed·failureRate, 제출이 0이면 0).
+다시 보내기(source=retry)의 실패는 짝이 되는 제출이 없어 비율에서 빼고 retryFailed에 따로 센다.
+failed는 다시 보내기까지 포함한 실패 이벤트 전체다. 앱 버전 필터는 이벤트 쪽에만 걸린다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
 - `to` (query, 선택): string(date-time)
 - `appVersion` (query, 선택): string
 - `minAppVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
 - `excludeTestUsers` (query, 선택): boolean
 
 응답 200 (조회 성공):
@@ -442,6 +621,14 @@ submitFailureRate = 실패 이벤트 / (제출 + 실패 이벤트)다. 앱 버�
     ],
     "users": "integer(int64)"
   },
+  "failureRateBySource": [
+    {
+      "failed": "...",
+      "failureRate": "...",
+      "source": "...",
+      "submitted": "..."
+    }
+  ],
   "failures": [
     {
       "events": "...",
@@ -452,8 +639,14 @@ submitFailureRate = 실패 이벤트 / (제출 + 실패 이벤트)다. 앱 버�
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
+  },
+  "retryFailed": {
+    "events": "integer(int64)",
+    "users": "integer(int64)",
+    "value": "string"
   },
   "submitFailureRate": "number(double)",
   "submitted": {
@@ -489,6 +682,14 @@ submitFailureRate = 실패 이벤트 / (제출 + 실패 이벤트)다. 앱 버�
     ],
     "users": "integer(int64)"
   },
+  "failureRateBySource": [
+    {
+      "failed": "...",
+      "failureRate": "...",
+      "source": "...",
+      "submitted": "..."
+    }
+  ],
   "failures": [
     {
       "events": "...",
@@ -499,8 +700,14 @@ submitFailureRate = 실패 이벤트 / (제출 + 실패 이벤트)다. 앱 버�
   ],
   "filter": {
     "appVersion": "string",
+    "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
+  },
+  "retryFailed": {
+    "events": "integer(int64)",
+    "users": "integer(int64)",
+    "value": "string"
   },
   "submitFailureRate": "number(double)",
   "submitted": {
@@ -1774,7 +1981,7 @@ rate = retained / eligible이다. 아직 그 날이 끝나지 않은 사람은 �
 
 닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.
 이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.
-lastActiveAt은 앱을 연 시각이 아니라 일정을 넣거나 고친 시각이다.
+lastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각이다. 동기화·자동 모드로 바뀐 일정은 활동이 아니다.
 한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.
 
 파라미터:
@@ -2421,6 +2628,30 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
   "periodStartsAt": "string(date-time)",
   "resetsAt": "string(date-time)",
   "used": "integer(int64)"
+}
+```
+
+## GET /v1/app-versions/{platform}
+앱 버전 정책
+인증: 불필요 (공개)
+
+minimumVersion보다 낮은 앱은 업데이트 화면으로 막고, latestVersion보다 낮은 앱은 새 버전이 있다고 한 번 알린다. 버전은 1.6 또는 1.6.1 꼴이고 빈 자리는 0으로 읽는다. 로그인 전에도 부른다.
+
+파라미터:
+- `platform` (path, 필수): string
+
+응답 200 (정책):
+```json
+{
+  "latestVersion": "string",
+  "minimumVersion": "string"
+}
+```
+응답 404 (정책이 없는 플랫폼):
+```json
+{
+  "latestVersion": "string",
+  "minimumVersion": "string"
 }
 ```
 
@@ -3365,8 +3596,10 @@ text/event-stream으로 사용자 한 명의 사건을 밀어 준다. 이벤트 
   "events": [
     {
       "anonymousId": "...",
+      "appBuild": "...",
       "appVersion": "...",
       "clientEventId": "...",
+      "deviceClass": "...",
       "locale": "...",
       "name": "...",
       "occurredAt": "...",
@@ -4851,7 +5084,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   ]
 }
 ```
-응답 409 (이미 수락하거나 거절한 제안이거나, 내놓지 않은 대상을 골랐거나, 대상을 정하지 못한 변경·취소):
+응답 409 (이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED — 다시 할 일이 없다)이거나, 내놓지 않은 대상을 골랐거나, 대상을 정하지 못한 변경·취소):
 ```json
 {
   "failures": [
@@ -4908,7 +5141,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 
 응답 204: 거절 성공
 응답 404: 다른 사용자의 제안이거나 존재하지 않음
-응답 409: 이미 수락하거나 거절한 제안
+응답 409: 이미 수락하거나 거절한 제안 (code PROPOSAL_ALREADY_RESOLVED)
 
 ## GET /v1/schedules
 일정 커서 페이지 조회

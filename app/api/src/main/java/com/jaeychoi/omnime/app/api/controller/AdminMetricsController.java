@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.controller.spec.AdminMetricsApiSpec;
+import com.jaeychoi.omnime.domain.admin.feature.FeatureActions;
+import com.jaeychoi.omnime.domain.admin.feature.GetFeatureActions;
 import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.Funnel;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelMode;
@@ -60,6 +62,7 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
     private final GetRetention getRetention;
     private final GetTabUsage getTabUsage;
     private final GetTabActions getTabActions;
+    private final GetFeatureActions getFeatureActions;
     private final GetImportOutcomes getImportOutcomes;
     private final Clock clock;
 
@@ -87,9 +90,12 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
             @RequestParam(required = false) String mode,
             @RequestParam(required = false) String appVersion,
             @RequestParam(required = false) String minAppVersion,
+            @RequestParam(required = false) String deviceClass,
             @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
         return getFunnel.of(
-                window(from, to), FunnelMode.parse(mode), EventFilter.of(appVersion, minAppVersion, excludeTestUsers));
+                window(from, to),
+                FunnelMode.parse(mode),
+                EventFilter.of(appVersion, minAppVersion, deviceClass, excludeTestUsers));
     }
 
     @Override
@@ -100,9 +106,12 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
             @RequestParam(required = false) String mode,
             @RequestParam(required = false) String appVersion,
             @RequestParam(required = false) String minAppVersion,
+            @RequestParam(required = false) String deviceClass,
             @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
         return getOnboardingFunnel.of(
-                window(from, to), FunnelMode.parse(mode), EventFilter.of(appVersion, minAppVersion, excludeTestUsers));
+                window(from, to),
+                FunnelMode.parse(mode),
+                EventFilter.of(appVersion, minAppVersion, deviceClass, excludeTestUsers));
     }
 
     @Override
@@ -138,8 +147,10 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) String appVersion,
             @RequestParam(required = false) String minAppVersion,
+            @RequestParam(required = false) String deviceClass,
             @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
-        return getTabUsage.of(window(from, to), EventFilter.of(appVersion, minAppVersion, excludeTestUsers));
+        return getTabUsage.of(
+                window(from, to), EventFilter.of(appVersion, minAppVersion, deviceClass, excludeTestUsers));
     }
 
     @Override
@@ -149,8 +160,23 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) String appVersion,
             @RequestParam(required = false) String minAppVersion,
+            @RequestParam(required = false) String deviceClass,
             @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
-        return getTabActions.of(window(from, to), EventFilter.of(appVersion, minAppVersion, excludeTestUsers));
+        return getTabActions.of(
+                window(from, to), EventFilter.of(appVersion, minAppVersion, deviceClass, excludeTestUsers));
+    }
+
+    @Override
+    @GetMapping("/events/feature-actions")
+    public FeatureActions featureActions(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false) String appVersion,
+            @RequestParam(required = false) String minAppVersion,
+            @RequestParam(required = false) String deviceClass,
+            @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
+        return getFeatureActions.of(
+                window(from, to), EventFilter.of(appVersion, minAppVersion, deviceClass, excludeTestUsers));
     }
 
     @Override
@@ -160,8 +186,10 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) String appVersion,
             @RequestParam(required = false) String minAppVersion,
+            @RequestParam(required = false) String deviceClass,
             @RequestParam(defaultValue = "false") boolean excludeTestUsers) {
-        return getImportOutcomes.of(window(from, to), EventFilter.of(appVersion, minAppVersion, excludeTestUsers));
+        return getImportOutcomes.of(
+                window(from, to), EventFilter.of(appVersion, minAppVersion, deviceClass, excludeTestUsers));
     }
 
     private MetricWindow window(Instant from, Instant to) {

@@ -31,6 +31,7 @@ import com.jaeychoi.omnime.domain.admin.billing.UserEntitlementGrants;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
 import com.jaeychoi.omnime.domain.admin.directory.ListAdminUsers;
+import com.jaeychoi.omnime.domain.admin.feature.GetFeatureActions;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AnswerInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.GetAdminInquiry;
@@ -61,6 +62,9 @@ import com.jaeychoi.omnime.domain.analytics.AnalyticsEventRepository;
 import com.jaeychoi.omnime.domain.analytics.RecordAnalyticsEvents;
 import com.jaeychoi.omnime.domain.analytics.RecordUserActivity;
 import com.jaeychoi.omnime.domain.analytics.UserActivityRepository;
+import com.jaeychoi.omnime.domain.appversion.AppVersionPolicyRepository;
+import com.jaeychoi.omnime.domain.appversion.GetAppVersionPolicy;
+import com.jaeychoi.omnime.domain.appversion.ManageAppVersionPolicies;
 import com.jaeychoi.omnime.domain.asset.AssetNotFoundException;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.AssetRepository;
@@ -893,6 +897,17 @@ public class DomainConfig {
     }
 
     @Bean
+    GetAppVersionPolicy getAppVersionPolicy(AppVersionPolicyRepository policies) {
+        return new GetAppVersionPolicy(policies);
+    }
+
+    @Bean
+    ManageAppVersionPolicies manageAppVersionPolicies(
+            AppVersionPolicyRepository policies, RecordAdminAction recordAdminAction) {
+        return new ManageAppVersionPolicies(policies, new AdminAppVersionPolicyChangeLog(recordAdminAction));
+    }
+
+    @Bean
     ListNotices listNotices(NoticeRepository notices) {
         return new ListNotices(notices, Clock.systemUTC());
     }
@@ -1612,14 +1627,20 @@ public class DomainConfig {
     }
 
     @Bean
-    GetTabUsage getTabUsage(UsageMetricsRepository usageMetrics) {
-        return new GetTabUsage(usageMetrics);
+    GetTabUsage getTabUsage(UsageMetricsRepository usageMetrics, FunnelRepository funnel) {
+        return new GetTabUsage(usageMetrics, funnel);
     }
 
     /** 탭 행동은 퍼널 독립 모드와 같은 방법으로 센다. 같은 이벤트를 두 질의가 다르게 세지 않게 포트를 공유한다. */
     @Bean
     GetTabActions getTabActions(FunnelRepository funnel) {
         return new GetTabActions(funnel);
+    }
+
+    /** 기능별 행동도 탭 행동과 같은 포트로 센다. 같은 이벤트가 두 화면에서 다른 숫자로 보이지 않게 한다. */
+    @Bean
+    GetFeatureActions getFeatureActions(FunnelRepository funnel) {
+        return new GetFeatureActions(funnel);
     }
 
     @Bean

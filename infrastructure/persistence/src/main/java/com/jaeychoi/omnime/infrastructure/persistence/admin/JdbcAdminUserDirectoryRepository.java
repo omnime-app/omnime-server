@@ -48,10 +48,13 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
      * 사람 하나에 붙는 값들. {@code LATERAL}로 묶는 이유는 <b>집계가 곱해지지 않게</b> 하기 위해서다 —
      * 신원 표와 일정 표를 함께 조인해 세면 신원 수만큼 일정이 부풀려진다.
      *
-     * <p>{@code last_active_at}을 일정의 {@code updated_at}으로 잡는 이유는 그것이 <b>사용자가 실제로
-     * 한 일</b>이기 때문이다. 앱 열기는 세지 않고(알림을 지우려고 연 것까지 활동이 된다), AI 제안을
-     * 수락한 것은 일정이 생기거나 바뀌면서 이 값에 이미 잡힌다. 해석 요청 시각을 쓰지 않는 이유는
-     * 메신저에서 흘러들어온 것이 사용자의 행동이 아니기 때문이다.
+     * <p>{@code last_active_at}은 <b>앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각</b>이다. 앱을 열고
+     * 무언가를 누르면 잡히고, 사용자가 아무것도 하지 않은 채 일어난 일(캘린더 동기화가 일정을 가져오거나
+     * 자동 모드가 제안을 일정으로 만든 것)은 잡히지 않는다. 예전에는 일정의 {@code updated_at}을 썼는데
+     * 그 둘까지 활동으로 잡혀, 조용한 사용자가 최근에 쓴 사람처럼 보였다.
+     *
+     * <p>기기 시각({@code occurred_at})이 아니라 받은 시각을 쓴다 — 시계가 틀린 기기 하나가 목록 맨 위의
+     * "방금 활동"을 차지하지 않게 한다. 계측이 없는 옛 빌드만 쓰는 사람은 비어 있다.
      */
     private static final String SUMMARY_SOURCE =
             """
@@ -69,10 +72,15 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
                 WHERE si.user_id = u.id
             ) identities ON TRUE
             LEFT JOIN LATERAL (
-                SELECT max(s.updated_at) AS last_active_at, count(*) AS schedule_count
+                SELECT count(*) AS schedule_count
                 FROM schedules s
                 WHERE s.user_id = u.id
             ) activity ON TRUE
+            LEFT JOIN LATERAL (
+                SELECT max(e.received_at) AS last_active_at
+                FROM analytics_events e
+                WHERE e.user_id = u.id
+            ) seen ON TRUE
             LEFT JOIN LATERAL (
                 SELECT count(*) AS integration_count
                 FROM integration_connections c
@@ -106,7 +114,7 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
         arguments.add(limit + 1);
 
         String sql = "SELECT u.id, u.nickname, u.created_at, first_identity.email,"
-                + " identities.providers, activity.last_active_at,"
+                + " identities.providers, seen.last_active_at,"
                 + " COALESCE(activity.schedule_count, 0) AS schedule_count,"
                 + " COALESCE(integrations.integration_count, 0) AS integration_count "
                 + SUMMARY_SOURCE
@@ -125,7 +133,7 @@ final class JdbcAdminUserDirectoryRepository implements AdminUserDirectoryReposi
     public Optional<AdminUserDetail> findDetail(UUID userId) {
         List<AdminUserSummary> found = jdbc.query(
                 "SELECT u.id, u.nickname, u.created_at, first_identity.email,"
-                        + " identities.providers, activity.last_active_at,"
+                        + " identities.providers, seen.last_active_at,"
                         + " COALESCE(activity.schedule_count, 0) AS schedule_count,"
                         + " COALESCE(integrations.integration_count, 0) AS integration_count "
                         + SUMMARY_SOURCE

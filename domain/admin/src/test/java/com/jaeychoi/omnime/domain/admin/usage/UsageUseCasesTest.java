@@ -59,28 +59,108 @@ class UsageUseCasesTest {
     }
 
     @Test
-    @DisplayName("제출 실패율은 제출과 실패 이벤트를 합친 시도 중 실패의 비율이다")
-    void submitFailureRateIsFailuresOverAttempts() {
+    @DisplayName("제출 실패율은 실패 이벤트를 제출 이벤트로 나눈다 — 제출은 보내기 전에 남아 실패도 이미 들어 있다")
+    void submitFailureRateIsFailuresOverSubmissions() {
+        ImportOutcomes outcomes = importOutcomes(
+                new FunnelStep("import_submitted", 4, 4),
+                new FunnelStep("import_submit_failed", 1, 1),
+                List.of(new FunnelValueCount("text", 4, 4)),
+                List.of(new FunnelValueCount("text", 1, 1)));
+
+        assertThat(outcomes.submitFailureRate()).isEqualTo(0.25);
+    }
+
+    @Test
+    @DisplayName("다시 보내기의 실패는 짝이 되는 제출이 없어 실패율에서 빼고 따로 센다")
+    void countsRetryFailuresSeparately() {
+        ImportOutcomes outcomes = importOutcomes(
+                new FunnelStep("import_submitted", 8, 10),
+                new FunnelStep("import_submit_failed", 3, 5),
+                List.of(new FunnelValueCount("camera", 5, 6), new FunnelValueCount("text", 3, 4)),
+                List.of(
+                        new FunnelValueCount("retry", 2, 3),
+                        new FunnelValueCount("camera", 1, 1),
+                        new FunnelValueCount("voice", 1, 1)));
+
+        assertThat(outcomes.submitFailureRate()).as("다시 보내기를 뺀 실패 2건 / 제출 10건").isEqualTo(0.2);
+        assertThat(outcomes.retryFailed()).isEqualTo(new FunnelValueCount("retry", 2, 3));
+        assertThat(outcomes.failed().events()).as("실패 이벤트 전체는 그대로 둔다").isEqualTo(5);
+        assertThat(outcomes.failureRateBySource())
+                .containsExactly(
+                        SourceFailureRate.of("camera", 6, 1),
+                        SourceFailureRate.of("text", 4, 0),
+                        SourceFailureRate.of("voice", 0, 1));
+        assertThat(outcomes.failureRateBySource().get(0).failureRate()).isEqualTo(1d / 6);
+        assertThat(outcomes.failureRateBySource().get(2).failureRate())
+                .as("제출이 없는 출처의 비율은 0이고 수는 그대로 보인다")
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("제출이 한 건도 없으면 실패율은 0이고 다시 보내기 실패도 0으로 자리를 지킨다")
+    void submitFailureRateIsZeroWithoutSubmissions() {
+        ImportOutcomes outcomes = importOutcomes(
+                new FunnelStep("import_submitted", 0, 0),
+                new FunnelStep("import_submit_failed", 0, 0),
+                List.of(),
+                List.of());
+
+        assertThat(outcomes.submitFailureRate()).isZero();
+        assertThat(outcomes.retryFailed()).isEqualTo(new FunnelValueCount("retry", 0, 0));
+        assertThat(outcomes.failureRateBySource()).isEmpty();
+    }
+
+    private ImportOutcomes importOutcomes(
+            FunnelStep submitted,
+            FunnelStep failed,
+            List<FunnelValueCount> submittedBySource,
+            List<FunnelValueCount> failedBySource) {
         FunnelRepository events = new FunnelRepository() {
             @Override
             public List<FunnelStep> countSteps(
                     List<FunnelStepDefinition> steps, MetricWindow window, FunnelMode mode, EventFilter filter) {
-                return List.of(new FunnelStep("import_submitted", 3, 3), new FunnelStep("import_submit_failed", 1, 1));
+                return List.of(submitted, failed);
             }
 
             @Override
             public List<FunnelValueCount> breakDownBy(
                     String name, String propKey, MetricWindow window, EventFilter filter) {
+                assertThat(propKey).isEqualTo("source");
+                return name.equals("import_submitted") ? submittedBySource : failedBySource;
+            }
+        };
+        return new GetImportOutcomes(recordingRepository(), events)
+                .of(
+                        new MetricWindow(Instant.parse("2026-09-10T00:00:00Z"), Instant.parse("2026-09-17T00:00:00Z")),
+                        EventFilter.none());
+    }
+
+    @Test
+    @DisplayName("탭 사용은 탭 조회를 화면 모양으로 쪼갠다")
+    void tabUsageSplitsViewsByLayout() {
+        List<String> breakdowns = new ArrayList<>();
+        FunnelRepository events = new FunnelRepository() {
+            @Override
+            public List<FunnelStep> countSteps(
+                    List<FunnelStepDefinition> steps, MetricWindow window, FunnelMode mode, EventFilter filter) {
                 return List.of();
+            }
+
+            @Override
+            public List<FunnelValueCount> breakDownBy(
+                    String name, String propKey, MetricWindow window, EventFilter filter) {
+                breakdowns.add(name + "." + propKey);
+                return List.of(new FunnelValueCount("wide", 1, 2));
             }
         };
 
-        ImportOutcomes outcomes = new GetImportOutcomes(recordingRepository(), events)
+        TabUsage usage = new GetTabUsage(recordingRepository(), events)
                 .of(
                         new MetricWindow(Instant.parse("2026-09-10T00:00:00Z"), Instant.parse("2026-09-17T00:00:00Z")),
                         EventFilter.none());
 
-        assertThat(outcomes.submitFailureRate()).isEqualTo(0.25);
+        assertThat(breakdowns).containsExactly("tab_viewed.layout");
+        assertThat(usage.layouts()).containsExactly(new FunnelValueCount("wide", 1, 2));
     }
 
     private UsageMetricsRepository recordingRepository() {

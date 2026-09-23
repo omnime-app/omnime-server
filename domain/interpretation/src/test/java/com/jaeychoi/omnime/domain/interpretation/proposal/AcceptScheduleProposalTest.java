@@ -146,6 +146,29 @@ class AcceptScheduleProposalTest {
         assertThat(created).hasSize(1);
     }
 
+    /**
+     * 뒤집기가 반영보다 앞에 오므로, 만들기가 실패하면 일정 없는 ACCEPTED가 남았다. 되돌려야 다시 수락할 수 있다.
+     */
+    @Test
+    void aFailedCreateReopensTheProposalSoItCanBeAcceptedAgain() {
+        ScheduleProposal proposal = proposals.save(pending(START_AT));
+        ConfirmedScheduleCreator failing = (p, choices) -> {
+            throw new IllegalStateException("database went away");
+        };
+        AcceptScheduleProposal accepting = new AcceptScheduleProposal(proposals, categories, failing, mutations);
+
+        assertThatThrownBy(() -> accepting.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none()))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.PENDING);
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
+        assertThat(created).hasSize(1);
+    }
+
     @Test
     void anAlreadyRejectedProposalCannotBeAccepted() {
         ScheduleProposal proposal = proposals.save(pending(START_AT));

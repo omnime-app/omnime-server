@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -24,6 +25,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.domain.appversion.InvalidAppVersionPolicyException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidAccessTokenSubjectException;
 
 /**
@@ -145,6 +148,26 @@ class ApiExceptionHandlerTest {
                 .andExpect(jsonPath("$.error").value("Unauthorized"));
     }
 
+    /**
+     * 이미 결정된 제안에 온 두 번째 결정. 대상을 정하지 못한 제안도 같은 409라 <b>코드로만 가를 수 있다</b> —
+     * 앱은 이 코드를 보면 오류를 띄우지 않고 카드를 목록에서 뺀다.
+     */
+    @Test
+    void aProposalResolvedElsewhereIsA409WithItsOwnCode() throws Exception {
+        mockMvc.perform(get("/probe/proposal-already-resolved"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.code").value("PROPOSAL_ALREADY_RESOLVED"));
+    }
+
+    /** 콘솔은 이 코드로 가려 제 문구를 쓴다. 서버의 영어 메시지를 그대로 띄우지 않는다. */
+    @Test
+    void anInvalidAppVersionPolicyIsA400WithItsOwnCode() throws Exception {
+        mockMvc.perform(get("/probe/invalid-app-version"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_APP_VERSION_POLICY"));
+    }
+
     @RestController
     static class BindingProbeController {
 
@@ -187,6 +210,16 @@ class ApiExceptionHandlerTest {
         String lostRace() {
             throw new OptimisticLockingFailureException("Row was updated or deleted by another transaction"
                     + " (com.jaeychoi.omnime.infrastructure.persistence.schedule.ScheduleEntity#1)");
+        }
+
+        @GetMapping("/probe/proposal-already-resolved")
+        String proposalAlreadyResolved() {
+            throw new ScheduleProposalAlreadyResolvedException(UUID.randomUUID());
+        }
+
+        @GetMapping("/probe/invalid-app-version")
+        String invalidAppVersion() {
+            throw new InvalidAppVersionPolicyException("ios", "minimum above latest");
         }
 
         @GetMapping("/probe/bad-subject")
