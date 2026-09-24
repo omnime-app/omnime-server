@@ -167,6 +167,11 @@ public class ScheduleController implements ScheduleApiSpec {
      *
      * <p>날은 사용자 프로필의 시간대에서 센다. 완료 기록과 하위 작업 진행은 {@code /range}와 같이 싣는다.
      *
+     * <p><b>회차 예외는 계열마다 이 응답의 첫 줄에만 싣는다</b>({@code occurrenceOverrides}). 같은 계열의 다음 줄들은 이 칸이
+     * {@code null}이다 — 앞 줄의 것을 쓰라는 뜻이고, 빈 배열({@code []}, 예외 없음)과 다르다. 예전에는 회차 줄마다 계열의 예외
+     * 전부를 되풀이해 실어 응답의 절반 이상이 그것이었다(예외 40개짜리 매주 계열이면 한 달 12줄 × 40개). 배열 모양은 그대로라
+     * 이 칸을 읽지 않는 옛 앱(1.7.x)은 영향이 없다.
+     *
      * <p><b>회차 예외를 따른다.</b> 지운 회차는 줄이 없고, 옮긴 회차는 새 시각이다({@code occurrenceStartAt}만 읽는 옛
      * 앱에도 맞게 보인다). {@code originalDate}가 완료·체크·편집의 키다.
      */
@@ -199,12 +204,15 @@ public class ScheduleController implements ScheduleApiSpec {
                         .computeIfAbsent(occurrence.schedule().id(), key -> new HashSet<>())
                         .add(occurrence.originalDate()));
         Map<UUID, Map<LocalDate, Integer>> doneOn = steps.doneOn(recurringKeys);
+        Set<UUID> carried = new HashSet<>();
         return found.stream()
                 .map(occurrence -> ScheduleOccurrenceResponse.from(
                         occurrence,
                         done.getOrDefault(occurrence.schedule().id(), List.of()),
                         progressOf(occurrence, progress, doneOn),
-                        overrides.getOrDefault(occurrence.schedule().id(), OccurrenceOverrides.none())))
+                        carried.add(occurrence.schedule().id())
+                                ? overrides.getOrDefault(occurrence.schedule().id(), OccurrenceOverrides.none())
+                                : null))
                 .toList();
     }
 
@@ -736,7 +744,11 @@ public class ScheduleController implements ScheduleApiSpec {
                     override.location());
         }
 
+        /** {@code null}은 "싣지 않음"이다 — {@code /occurrences}가 계열의 둘째 줄부터 이 칸을 비운다. */
         static List<OccurrenceOverrideResponse> listOf(OccurrenceOverrides overrides) {
+            if (overrides == null) {
+                return null;
+            }
             return overrides.all().stream()
                     .map(OccurrenceOverrideResponse::from)
                     .toList();
@@ -799,6 +811,7 @@ public class ScheduleController implements ScheduleApiSpec {
             int stepTotal,
             int stepDone,
             /// 반복 계열의 회차 예외 전부(원래 날짜 순, 기간과 상관없이). 반복이 아니거나 예외가 없으면 빈 배열이다.
+            /// {@code /occurrences}에서는 계열의 첫 줄에만 있고 같은 계열의 다음 줄은 {@code null}이다.
             List<OccurrenceOverrideResponse> occurrenceOverrides) {
 
         static ScheduleSummaryResponse from(Schedule schedule) {

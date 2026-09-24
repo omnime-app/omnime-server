@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -189,6 +190,47 @@ class ScheduleOccurrencesControllerTest {
                 .andExpect(jsonPath("$[0].occurrenceOverrides[0].cancelled").value(false))
                 .andExpect(jsonPath("$[0].occurrenceOverrides[1].date").value("2026-10-05"))
                 .andExpect(jsonPath("$[0].occurrenceOverrides[1].cancelled").value(true));
+    }
+
+    /**
+     * 회차 예외는 계열마다 응답의 첫 줄에만 싣는다. 다음 줄은 {@code null}("앞 줄을 보라")이고, 예외가 없는 계열의 첫 줄은
+     * 빈 배열("예외 없음")이다 — 둘을 가르지 못하면 앱이 예외를 지운 것으로 읽는다.
+     */
+    @Test
+    void carriesTheOverridesOnlyOnTheFirstRowOfEachSeries() throws Exception {
+        Schedule weekly = schedules.save(weeklyMeeting());
+        overrides.given(weekly.id(), OccurrenceOverride.cancelled(LocalDate.of(2027, 1, 4)));
+        schedules.save(Schedule.create(
+                USER.id(),
+                new NewSchedule(
+                        "치과",
+                        null,
+                        OffsetDateTime.parse("2026-10-01T09:00:00+09:00"),
+                        OffsetDateTime.parse("2026-10-01T10:00:00+09:00"),
+                        false,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        ScheduleRecurrence.NONE,
+                        null)));
+
+        mockMvc.perform(get("/v1/schedules/occurrences")
+                        .param("from", "2026-09-27T15:00:00Z")
+                        .param("to", "2026-10-18T15:00:00Z"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].occurrenceDate").value("2026-09-28"))
+                .andExpect(jsonPath("$[0].occurrenceOverrides.length()").value(1))
+                .andExpect(jsonPath("$[0].occurrenceOverrides[0].date").value("2027-01-04"))
+                .andExpect(jsonPath("$[1].title").value("치과"))
+                .andExpect(jsonPath("$[1].occurrenceOverrides").isArray())
+                .andExpect(jsonPath("$[1].occurrenceOverrides.length()").value(0))
+                .andExpect(jsonPath("$[2].occurrenceDate").value("2026-10-05"))
+                .andExpect(jsonPath("$[2].occurrenceOverrides").value(nullValue()))
+                .andExpect(jsonPath("$[3].occurrenceDate").value("2026-10-12"))
+                .andExpect(jsonPath("$[3].occurrenceOverrides").value(nullValue()));
     }
 
     /** 기간 조회는 계열 행을 그대로 주고, 계열의 회차 예외를 기간과 상관없이 전부 싣는다. 반복이 아니면 빈 배열이다. */
