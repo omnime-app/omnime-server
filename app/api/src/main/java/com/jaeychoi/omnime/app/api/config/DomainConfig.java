@@ -832,7 +832,7 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ScheduleCategoryRepository categories,
             ScheduleCompletions scheduleCompletions) {
-        return new ProposalTargetCandidateLookup(schedules, categories, scheduleCompletions);
+        return new ProposalTargetCandidateLookup(schedules, categories, scheduleCompletions, Clock.systemUTC());
     }
 
     @Bean

@@ -244,7 +244,8 @@ class ScheduleProposalControllerTest {
             new RejectScheduleProposal(proposals),
             new GetSchedule(schedules),
             new InterpretationProvenanceLookup(proposals, assets),
-            new ProposalTargetCandidateLookup(schedules, scheduleCategories, completions),
+            new ProposalTargetCandidateLookup(
+                    schedules, scheduleCategories, completions, java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
             REQUESTS,
             // 이 시험이 보는 것은 수락·거절의 HTTP 경계다. 추천은 목록을 그릴 때만 도는 값이라
             // 여기서는 빈 목록으로 둔다 — 추천 규칙 자체는 RecommendCategoryTest가 본다.
@@ -890,6 +891,64 @@ class ScheduleProposalControllerTest {
 
     private static ScheduleProposal accepted(ScheduleProposal pending) {
         return pending.accepted();
+    }
+
+    /**
+     * 반복 계열 후보는 계열의 첫 회차가 아니라 가리킨 회차의 시각으로 싣는다. 기간을 말했으면 그 안의 첫 회차,
+     * 아니면 지금 이후 다음 회차다. 길이는 계열과 같다.
+     */
+    @Test
+    void showsTheOccurrenceARecurringCandidateMatched() throws Exception {
+        // START_AT(2026-09-01, 화요일)에 시작한 매주 회의. NOW는 2026-08-31이라 지금 이후 첫 회차는 첫 회차 그대로다.
+        Schedule weekly = schedules.save(confirmed("주간 회의", null, ScheduleRecurrence.WEEKLY));
+        Schedule birthday = schedules.save(Schedule.createFromInterpretation(
+                USER_ID,
+                new NewSchedule(
+                        "엄마 생신",
+                        null,
+                        OffsetDateTime.parse("2026-02-09T00:00:00+09:00"),
+                        OffsetDateTime.parse("2026-02-10T00:00:00+09:00"),
+                        true,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        ScheduleRecurrence.YEARLY,
+                        null),
+                UUID.randomUUID(),
+                ScheduleOrigin.none()));
+        ScheduleProposal ranged =
+                notFound(ProposalType.UPDATE, TargetNotFoundReason.NO_CLOSE_MATCH, List.of(weekly.id()));
+        proposals.save(ranged.withTargetSearch(new TargetSearch(
+                new ScheduleReference(
+                        ReferenceScope.ONE,
+                        "회의",
+                        OffsetDateTime.parse("2026-09-14T00:00:00Z"),
+                        OffsetDateTime.parse("2026-09-21T00:00:00Z"),
+                        null,
+                        null),
+                InterpretationOrigin.direct(),
+                TargetNotFoundReason.NO_CLOSE_MATCH,
+                List.of(weekly.id()))));
+        ScheduleProposal undated =
+                notFound(ProposalType.CANCEL, TargetNotFoundReason.NO_CLOSE_MATCH, List.of(birthday.id()));
+        proposals.save(undated.withTargetSearch(new TargetSearch(
+                new ScheduleReference(ReferenceScope.ONE, "생신", null, null, null, null),
+                InterpretationOrigin.direct(),
+                TargetNotFoundReason.NO_CLOSE_MATCH,
+                List.of(birthday.id()))));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].weakCandidates[0].startAt")
+                        .value("2026-09-15T09:00:00Z"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].weakCandidates[0].endAt")
+                        .value("2026-09-15T10:00:00Z"))
+                .andExpect(jsonPath("$[?(@.type == 'CANCEL')].weakCandidates[0].startAt")
+                        .value("2027-02-09T00:00:00+09:00"))
+                .andExpect(jsonPath("$[?(@.type == 'CANCEL')].weakCandidates[0].endAt")
+                        .value("2027-02-10T00:00:00+09:00"));
     }
 
     /** 까닭은 못 찾았을 때만 싣는다. 고를 후보가 있는 제안에서는 비어 있다. */

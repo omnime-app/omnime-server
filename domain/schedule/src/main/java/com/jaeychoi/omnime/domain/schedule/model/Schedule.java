@@ -9,6 +9,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidAnniversarySinceYearException;
@@ -218,38 +219,71 @@ public record Schedule(
         if (from == null || to == null || !to.isAfter(from) || startAt == null) {
             return true;
         }
-        Duration length = endAt == null || endAt.isBefore(startAt) ? Duration.ZERO : Duration.between(startAt, endAt);
+        if (recurrence != ScheduleRecurrence.NONE
+                && scanStart(from).plusDays(MAX_SCANNED_DAYS).isBefore(dayOf(to))) {
+            return true;
+        }
+        return firstOccurrenceWithin(from, to).isPresent();
+    }
+
+    /**
+     * {@code [from, to)}와 겹치는 <b>첫 회차의 시작</b>. {@code to}가 비었으면 끝이 열린 기간이다 — "지금 이후 다음 회차"를
+     * 찾을 때 쓴다. 규칙은 {@link #occursWithin}과 같다. 반복하지 않는 일정은 겹치면 자기 시작이다.
+     *
+     * <p>회차를 날마다 짚으므로 {@code from}부터 {@value #MAX_SCANNED_DAYS}일까지만 본다 — 해마다 도는 계열도 그 안에
+     * 한 번은 온다. 그 안에 없으면(계열이 끝났거나 아직 시작하지 않았다) 비어 있다.
+     */
+    public Optional<OffsetDateTime> firstOccurrenceWithin(OffsetDateTime from, OffsetDateTime to) {
+        if (from == null || startAt == null || (to != null && !to.isAfter(from))) {
+            return Optional.empty();
+        }
+        Duration length = lengthOfOccurrence();
         if (recurrence == ScheduleRecurrence.NONE) {
-            return overlaps(startAt, length, from, to);
+            return overlaps(startAt, length, from, to) ? Optional.of(startAt) : Optional.empty();
         }
         ZonedDateTime first = startAt.atZoneSameInstant(timezone);
         LocalDate firstDay = first.toLocalDate();
-        LocalDate rangeStart = from.atZoneSameInstant(timezone).toLocalDate();
-        LocalDate rangeEnd = to.atZoneSameInstant(timezone).toLocalDate();
         // 회차가 여러 날에 걸치면 기간보다 앞서 시작한 회차도 기간에 걸친다.
-        LocalDate scanFrom = rangeStart.minusDays(length.toDays() + 1);
-        if (ChronoUnit.DAYS.between(scanFrom, rangeEnd) > MAX_SCANNED_DAYS) {
-            return true;
+        LocalDate scanFrom = scanStart(from);
+        LocalDate scanTo = scanFrom.plusDays(MAX_SCANNED_DAYS);
+        if (to != null && dayOf(to).isBefore(scanTo)) {
+            scanTo = dayOf(to);
         }
         LocalDate lastDay = recurrenceEndAt == null
                 ? null
                 : recurrenceEndAt.atZoneSameInstant(timezone).toLocalDate();
         LocalDate earliest = earliestOccurrenceDay(firstDay);
-        for (LocalDate day = scanFrom; !day.isAfter(rangeEnd); day = day.plusDays(1)) {
+        for (LocalDate day = scanFrom; !day.isAfter(scanTo); day = day.plusDays(1)) {
             if (day.isBefore(earliest) || (lastDay != null && day.isAfter(lastDay))) {
                 continue;
             }
-            if (startsOccurrenceOn(day, firstDay)
-                    && overlaps(
-                            day.atTime(first.toLocalTime()).atZone(timezone).toOffsetDateTime(), length, from, to)) {
-                return true;
+            OffsetDateTime occurrence =
+                    day.atTime(first.toLocalTime()).atZone(timezone).toOffsetDateTime();
+            if (startsOccurrenceOn(day, firstDay) && overlaps(occurrence, length, from, to)) {
+                return Optional.of(occurrence);
             }
         }
-        return false;
+        return Optional.empty();
     }
 
+    /** 회차 하나의 길이. 끝이 없거나 시작보다 앞서면 0이다. */
+    public Duration lengthOfOccurrence() {
+        return endAt == null || startAt == null || endAt.isBefore(startAt)
+                ? Duration.ZERO
+                : Duration.between(startAt, endAt);
+    }
+
+    private LocalDate scanStart(OffsetDateTime from) {
+        return dayOf(from).minusDays(lengthOfOccurrence().toDays() + 1);
+    }
+
+    private LocalDate dayOf(OffsetDateTime moment) {
+        return moment.atZoneSameInstant(timezone).toLocalDate();
+    }
+
+    /** {@code to}가 비었으면 끝이 열린 기간이다. */
     private static boolean overlaps(OffsetDateTime start, Duration length, OffsetDateTime from, OffsetDateTime to) {
-        return start.isBefore(to)
+        return (to == null || start.isBefore(to))
                 && (!start.isBefore(from) || start.plus(length).isAfter(from));
     }
 

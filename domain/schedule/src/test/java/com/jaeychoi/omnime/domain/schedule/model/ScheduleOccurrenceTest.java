@@ -167,6 +167,45 @@ class ScheduleOccurrenceTest {
                 .isFalse();
     }
 
+    /** 2월에 등록한 생일을 9월에 찾으면 보여 줄 회차는 다음 해 2월이다. 기간을 주면 그 안의 첫 회차다. */
+    @Test
+    void findsTheFirstOccurrenceInARangeOrAfterAMoment() {
+        Schedule birthday = Schedule.create(
+                UUID.randomUUID(),
+                new NewSchedule(
+                        "엄마 생신",
+                        null,
+                        OffsetDateTime.parse("2026-02-09T00:00:00+09:00"),
+                        OffsetDateTime.parse("2026-02-10T00:00:00+09:00"),
+                        true,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        ScheduleRecurrence.YEARLY,
+                        null));
+        Schedule mondays = series(ScheduleRecurrence.WEEKLY, List.of(), null, null);
+
+        assertThat(birthday.firstOccurrenceWithin(OffsetDateTime.parse("2026-09-24T12:00:00+09:00"), null))
+                .contains(OffsetDateTime.parse("2027-02-09T00:00:00+09:00"));
+        assertThat(mondays.firstOccurrenceWithin(
+                        OffsetDateTime.parse("2026-10-01T00:00:00+09:00"),
+                        OffsetDateTime.parse("2026-10-08T00:00:00+09:00")))
+                .contains(OffsetDateTime.parse("2026-10-05T10:00:00+09:00"));
+        assertThat(mondays.firstOccurrenceWithin(WEDNESDAY, THURSDAY)).isEmpty();
+        assertThat(birthday.lengthOfOccurrence()).isEqualTo(java.time.Duration.ofDays(1));
+    }
+
+    @Test
+    void findsNothingAfterTheSeriesEnded() {
+        Schedule ended =
+                series(ScheduleRecurrence.DAILY, List.of(), OffsetDateTime.parse("2026-09-22T23:00:00+09:00"), null);
+
+        assertThat(ended.firstOccurrenceWithin(OffsetDateTime.parse("2026-09-30T00:00:00+09:00"), null))
+                .isEmpty();
+    }
+
     private static Schedule series(
             ScheduleRecurrence recurrence, List<Integer> weekdays, OffsetDateTime recurrenceEndAt, Integer sinceYear) {
         return Schedule.create(

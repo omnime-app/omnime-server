@@ -362,6 +362,9 @@ public record ScheduleProposalResponse(
      * 회차가 바뀌고, 하위 작업은 {@code TASK} 종류에만 넣을 수 있다 — 앱은 작업이 아닌 일정을 흐리게 그리고
      * 고르면 "작업으로 바꿀까요?"를 묻는다. 종류가 없는 일정이면 {@code categoryKind}가 비어 있다.
      *
+     * <p>반복 계열의 {@code startAt}·{@code endAt}은 <b>계열의 첫 회차가 아니라 가리킨 회차</b>다 — 제안이 기간을
+     * 말했으면 그 안의 첫 회차, 아니면 지금 이후 다음 회차(계열이 끝났으면 첫 회차). 길이는 계열과 같다.
+     *
      * <p>{@code completed}는 해낸 할 일인지다 — 회차가 하나뿐인 할 일(TODO 종류)에 완료 기록이 있으면 참이다. 앱은
      * 줄 설명에 "완료"를 붙인다. 날짜를 말하지 않은 요청에서는 이런 일정의 점수가 낮아 뒤로 간다.
      */
@@ -381,8 +384,8 @@ public record ScheduleProposalResponse(
                             .map(candidate -> new TargetCandidateResponse(
                                     candidate.schedule().id(),
                                     candidate.schedule().title(),
-                                    candidate.schedule().startAt(),
-                                    candidate.schedule().endAt(),
+                                    candidate.startAt(),
+                                    candidate.endAt(),
                                     candidate.schedule().recurrence() != ScheduleRecurrence.NONE,
                                     candidate.categoryKind(),
                                     candidate.completed()))
