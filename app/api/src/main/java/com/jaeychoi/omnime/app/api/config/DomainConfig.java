@@ -160,6 +160,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
+import com.jaeychoi.omnime.domain.interpretation.ai.ResolveProposalTargetAgain;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
@@ -184,6 +185,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.SupersedeRetriedProposals;
 import com.jaeychoi.omnime.domain.interpretation.job.SweepInterpretationJobs;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ChosenTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
@@ -600,9 +602,31 @@ public class DomainConfig {
             ScheduleCategoryChecker scheduleCategories,
             ConfirmedScheduleCreator confirmedSchedules,
             ConfirmedScheduleMutator confirmedScheduleMutations,
-            ScheduleStepsLookup scheduleStepsLookup) {
+            ScheduleStepsLookup scheduleStepsLookup,
+            ChosenTargetLookup chosenTargetLookup) {
         return new AcceptScheduleProposal(
-                proposals, scheduleCategories, confirmedSchedules, confirmedScheduleMutations, scheduleStepsLookup);
+                proposals,
+                scheduleCategories,
+                confirmedSchedules,
+                confirmedScheduleMutations,
+                scheduleStepsLookup,
+                chosenTargetLookup);
+    }
+
+    /** 사용자가 후보 밖에서 직접 고른 일정이 대상이 될 수 있는지(본인 것인지, 쓸 수 있는지, 작업인지). */
+    @Bean
+    ChosenTargetLookup chosenTargetLookup(ScheduleRepository schedules, ScheduleCategoryRepository categories) {
+        return new ProposalChosenTargetLookup(schedules, categories);
+    }
+
+    /** 저장해 둔 조건으로 대상을 다시 찾는다. AI를 부르지 않는다. */
+    @Bean
+    ResolveProposalTargetAgain resolveProposalTargetAgain(
+            ScheduleProposalRepository proposals,
+            ResolveScheduleTarget resolveScheduleTarget,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ResolveProposalTargetAgain(
+                proposals, resolveScheduleTarget, interpretationTimezones, Clock.systemUTC());
     }
 
     /** 하위 작업 제안이 묻는 것(담을 곳·지금 목록·한도)을 카테고리·일정·요금제에서 읽는다. */
@@ -713,7 +737,9 @@ public class DomainConfig {
             @Value("${interpretation.target-matching.minimum-margin}") double minimumMargin,
             @Value("${interpretation.target-matching.fetch-limit}") int fetchLimit,
             @Value("${interpretation.target-matching.maximum-targets}") int maximumTargets,
-            @Value("${interpretation.target-matching.maximum-candidates}") int maximumCandidates) {
+            @Value("${interpretation.target-matching.maximum-candidates}") int maximumCandidates,
+            @Value("${interpretation.target-matching.weak-candidate-floor}") double weakCandidateFloor,
+            @Value("${interpretation.target-matching.weak-candidate-count}") int weakCandidateCount) {
         return new ResolveScheduleTarget(
                 scheduleTargetFinder,
                 embeddings,
@@ -723,12 +749,15 @@ public class DomainConfig {
                 minimumMargin,
                 fetchLimit,
                 maximumTargets,
-                maximumCandidates);
+                maximumCandidates,
+                weakCandidateFloor,
+                weakCandidateCount);
     }
 
     @Bean
-    ProposalTargetCandidateLookup proposalTargetCandidateLookup(ScheduleRepository schedules) {
-        return new ProposalTargetCandidateLookup(schedules);
+    ProposalTargetCandidateLookup proposalTargetCandidateLookup(
+            ScheduleRepository schedules, ScheduleCategoryRepository categories) {
+        return new ProposalTargetCandidateLookup(schedules, categories);
     }
 
     @Bean

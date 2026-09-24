@@ -1,6 +1,8 @@
 package com.jaeychoi.omnime.domain.schedule.model;
 
 import java.time.OffsetDateTime;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * AI가 가리킨 기존 일정을 찾는 조건. <b>필수는 아무것도 없다.</b>
@@ -15,9 +17,29 @@ import java.time.OffsetDateTime;
  *
  * <p>{@code limit}이 필요한 이유는 다음 단계가 임베딩이기 때문이다. 비용이 후보 수에 비례하므로
  * <b>여기서 끊는 것이 그 비용의 상한</b>이 된다.
+ *
+ * <p><b>거르는 조건은 전부 상한보다 먼저 걸린다.</b> 상한만큼 꺼낸 뒤에 거르면 맞는 일정이 상한 밖으로 밀려
+ * 있을 때 하나도 남지 않는다 — 일정이 많은 주에 장소나 종류로 가리킨 일정을 못 찾던 까닭이다.
+ *
+ * @param onlyCategoryIds 이 카테고리의 일정만. 비었으면 거르지 않는다. 하위 작업을 넣을 작업 일정을 찾을 때 쓴다
+ * @param exceptCategoryIds 이 카테고리의 일정은 빼고. 카테고리가 없는 일정은 남는다. 작업이 <b>아닌</b> 일정을
+ *     찾을 때 쓴다
  */
 public record ScheduleTargetQuery(
-        OffsetDateTime from, OffsetDateTime to, String location, Boolean allDay, OffsetDateTime anchor, int limit) {
+        OffsetDateTime from,
+        OffsetDateTime to,
+        String location,
+        Boolean allDay,
+        OffsetDateTime anchor,
+        int limit,
+        Set<UUID> onlyCategoryIds,
+        Set<UUID> exceptCategoryIds) {
+
+    /** 종류로 거르지 않는 조회. */
+    public ScheduleTargetQuery(
+            OffsetDateTime from, OffsetDateTime to, String location, Boolean allDay, OffsetDateTime anchor, int limit) {
+        this(from, to, location, allDay, anchor, limit, Set.of(), Set.of());
+    }
 
     public ScheduleTargetQuery {
         if (anchor == null) {
@@ -27,5 +49,7 @@ public record ScheduleTargetQuery(
             throw new IllegalArgumentException("limit must be positive");
         }
         location = location == null || location.isBlank() ? null : location.strip();
+        onlyCategoryIds = onlyCategoryIds == null ? Set.of() : Set.copyOf(onlyCategoryIds);
+        exceptCategoryIds = exceptCategoryIds == null ? Set.of() : Set.copyOf(exceptCategoryIds);
     }
 }

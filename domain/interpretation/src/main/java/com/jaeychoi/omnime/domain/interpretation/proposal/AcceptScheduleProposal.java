@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.interpretation.proposal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.support.common.DomainException;
@@ -23,6 +24,7 @@ public class AcceptScheduleProposal {
     private final ConfirmedScheduleCreator schedules;
     private final ConfirmedScheduleMutator mutations;
     private final ScheduleStepsLookup steps;
+    private final ChosenTargetLookup chosenTargets;
 
     /**
      * {@code choices}는 사용자가 이 화면에서 고른 카테고리와 미리 알림이다. 아무것도 고르지 않은
@@ -37,12 +39,11 @@ public class AcceptScheduleProposal {
                 .findByIdAndUserId(proposalId, userId)
                 .orElseThrow(() -> new ScheduleProposalNotFoundException(proposalId));
 
-        // 서버가 대상을 정하지 못했으면 사용자가 후보 중에서 고른 것을 쓴다. **내놓은 후보 안에서만
-        // 고를 수 있다** — 소유권만 확인하면 남의 일정 id를 실어 보내 그 일정을 지우게 만들 수 있고,
-        // 후보는 이미 이 사용자의 일정만으로 추려져 있어 확인이 한 번으로 끝난다. 나중에 "직접
-        // 검색해서 고르기"를 열려면 그 자리에 소유권 확인을 더해야 한다. 판정은 제안이 한다.
-        ScheduleProposal targeted =
-                proposal.targeting(chosen.targetScheduleIds()).choosingSteps(chosen.stepTitles());
+        // 서버가 대상을 정하지 못했으면 사용자가 고른 것을 쓴다. 판정은 제안이 한다 — 서버가 이미 정한
+        // 제안에 선택이 오면 거절하고, 내민 후보 밖의 일정은 **이 사용자의 쓰기 가능한 일정일 때만** 받는다.
+        List<UUID> picked = chosen.targetScheduleIds();
+        ScheduleProposal targeted = proposal.targeting(picked, pickableOutsideOffer(proposal, picked))
+                .choosingSteps(chosen.stepTitles());
 
         // 변경·취소는 가리키는 일정이 있어야 반영할 수 있다. 막지 않으면 확정 경로가 생성 하나뿐이라
         // "4시로 변경"이 4시 회의를 새로 만들고 3시 회의를 그대로 남긴다. 제안은 PENDING으로 남으므로
@@ -136,6 +137,46 @@ public class AcceptScheduleProposal {
         }
         proposals.save(accepted);
         return new ScheduleProposalAcceptResult(applied, failures);
+    }
+
+    /**
+     * 내민 후보 밖에서 고른 일정 중 받아도 되는 것. 서버가 대상을 이미 정한 제안이면 묻지 않는다 — 선택
+     * 자체를 제안이 거절한다.
+     *
+     * <p><b>소유와 쓰기 가능만 본다.</b> 없는 일정·남의 일정·가져온 일정은 여기 들지 못해 제안이 "내놓지 않은
+     * 일정"으로 거절한다. 셋을 가르면 남의 일정이 있는지를 알려 주게 된다.
+     *
+     * <p>하위 작업 제안이면 <b>고른 것 전부</b>가 작업이어야 한다. 비슷한 일정으로 내민 것은 작업이 아닐 수 있다
+     * — 작업 아닌 일정이 걸려 "작업으로 바꾸면 넣을 수 있어요"라고 내민 경우가 그렇다. 걸리면 제안은 대기
+     * 그대로이고, 앱은 종류를 바꾼 뒤 다시 수락한다.
+     */
+    private List<UUID> pickableOutsideOffer(ScheduleProposal proposal, List<UUID> picked) {
+        if (picked == null || picked.isEmpty() || !proposal.targetScheduleIds().isEmpty()) {
+            return List.of();
+        }
+        boolean steps = proposal.type().touchesSteps();
+        List<UUID> asked = picked.stream()
+                .filter(scheduleId -> steps || !proposal.offers(scheduleId))
+                .distinct()
+                .toList();
+        if (asked.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, ChosenTargetLookup.ChosenTarget> found = chosenTargets.findAll(proposal.userId(), asked);
+        if (steps) {
+            // 내민 후보가 그 사이 지워졌으면 여기서 걸지 않는다. 반영하는 자리가 "이미 지워진 일정"으로 알린다.
+            asked.stream()
+                    .filter(found::containsKey)
+                    .filter(scheduleId -> !found.get(scheduleId).task())
+                    .findFirst()
+                    .ifPresent(scheduleId -> {
+                        throw new ScheduleProposalTargetNotATaskException(proposal.id(), scheduleId);
+                    });
+        }
+        return asked.stream()
+                .filter(scheduleId ->
+                        found.containsKey(scheduleId) && found.get(scheduleId).writable())
+                .toList();
     }
 
     private UUID applyTo(ScheduleProposal accepted, UUID targetId) {

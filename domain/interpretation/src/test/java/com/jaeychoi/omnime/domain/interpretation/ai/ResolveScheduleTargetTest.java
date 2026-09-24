@@ -12,7 +12,9 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 
 /**
  * 변경·취소가 어느 확정 일정을 가리키는지 정하는 판정.
@@ -132,6 +134,145 @@ class ResolveScheduleTargetTest {
 
         assertThat(resolved.isResolved()).isFalse();
         assertThat(resolved.candidates()).isEmpty();
+        assertThat(resolved.notFoundReason()).as("닮은 것조차 없으면 없다고 단정한다").isEqualTo(TargetNotFoundReason.NOTHING_THERE);
+        assertThat(resolved.weakCandidates()).isEmpty();
+    }
+
+    /** 조회에 걸린 것이 하나도 없으면 없다고 단정한다. 잴 것이 없으므로 임베딩도 부르지 않는다. */
+    @Test
+    void saysNothingIsThereWhenTheLookupFindsNoSchedule() {
+        ScheduleTargetResolution resolved =
+                resolver().resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin(null));
+
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NOTHING_THERE);
+        assertThat(resolved.unresolvedReason()).isEqualTo(ProposalReviewReason.TARGET_NOT_FOUND);
+        assertThat(embeddings.roles).as("잴 후보가 없으면 질의도 뜨지 않는다").isEmpty();
+    }
+
+    /**
+     * 문턱 아래라도 <b>가장 가까운 몇 건</b>은 비슷한 일정으로 싣는다. "PT 미뤄줘"와 "필라테스"처럼 부르는 말이
+     * 다르면 문턱을 못 넘는데, 빈손으로 끝내면 사용자는 고를 곳이 없다. 대상으로 정하지는 않는다.
+     */
+    @Test
+    void offersTheClosestFewAsWeakCandidatesWhenNoneCrossTheThreshold() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID third = UUID.randomUUID();
+        embeddings.put("PT", MEETING);
+        embeddings.put("필라테스", List.of(0.75f, 0.661f));
+        embeddings.put("요가", List.of(0.7f, 0.714f));
+        embeddings.put("수영", List.of(0.65f, 0.76f));
+        embeddings.put("헬스", List.of(0.6f, 0.8f));
+        embeddings.put("점심 약속", LUNCH);
+
+        ScheduleTargetResolution resolved = resolver(
+                        candidate(UUID.randomUUID(), "헬스", START_AT, null),
+                        candidate(second, "요가", START_AT.plusHours(1), null),
+                        candidate(UUID.randomUUID(), "점심 약속", START_AT.plusHours(2), null),
+                        candidate(first, "필라테스", START_AT.plusHours(3), null),
+                        candidate(third, "수영", START_AT.plusHours(4), null))
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("PT"), NOW, origin(null));
+
+        assertThat(resolved.isResolved()).isFalse();
+        assertThat(resolved.candidates()).as("고를 후보는 문턱을 넘은 것뿐이다").isEmpty();
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NO_CLOSE_MATCH);
+        assertThat(resolved.weakCandidateIds()).as("점수 순 세 건").containsExactly(first, second, third);
+    }
+
+    /** 찾는 도중 고장 난 것은 "없다"가 아니다. 사용자가 설명을 고칠 일이 아니라 다시 찾으면 된다. */
+    @Test
+    void saysTheLookupFailedWhenEmbeddingIsUnavailable() {
+        ScheduleTargetResolution resolved = new ResolveScheduleTarget(
+                        (userId, reference, limit) -> List.of(candidate(UUID.randomUUID(), "주간 회의", START_AT, null)),
+                        new BrokenEmbeddings(),
+                        Duration.ofDays(7),
+                        0.6,
+                        0.7,
+                        0.1,
+                        20,
+                        5,
+                        3)
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin(null));
+
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.LOOKUP_FAILED);
+        assertThat(resolved.weakCandidates()).isEmpty();
+    }
+
+    /**
+     * 하위 작업을 넣을 일정이 작업 중에는 없고 <b>다른 종류로 있으면</b> 그렇다고 말한다. 모르면 사용자는 설명을
+     * 몇 번 고쳐도 같은 자리로 돌아온다 — 하위 작업 후보는 작업 종류뿐이기 때문이다.
+     */
+    @Test
+    void saysTheScheduleIsNotATaskWhenOnlyAnotherKindMatches() {
+        UUID todo = UUID.randomUUID();
+        embeddings.put("발표 준비", MEETING);
+
+        ScheduleTargetResolution resolved = resolver(
+                        kindAware(List.of(), List.of(candidate(todo, "발표 준비", START_AT, null))))
+                .resolve(USER_ID, ProposalType.ADD_STEPS, dayOf("발표 준비"), NOW, origin(null));
+
+        assertThat(resolved.isResolved()).as("작업이 아닌 일정에 조용히 넣지 않는다").isFalse();
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NOT_A_TASK);
+        assertThat(resolved.weakCandidateIds()).containsExactly(todo);
+    }
+
+    /** 검색어가 없어도 같다. 잴 말이 없으니 걸린 것이 곧 답이고, 그것이 작업이 아니면 그렇게 말한다. */
+    @Test
+    void saysTheScheduleIsNotATaskEvenWithoutAQuery() {
+        UUID todo = UUID.randomUUID();
+
+        ScheduleTargetResolution resolved = resolver(
+                        kindAware(List.of(), List.of(candidate(todo, "발표 준비", START_AT, null))))
+                .resolve(USER_ID, ProposalType.ADD_STEPS, dayOf(null), NOW, origin(null));
+
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NOT_A_TASK);
+        assertThat(resolved.weakCandidateIds()).containsExactly(todo);
+    }
+
+    /** 작업에서도 작업 아닌 것에서도 문턱을 못 넘으면, 비슷한 일정은 둘을 섞어 점수 순으로 싣는다. */
+    @Test
+    void mixesTasksAndOtherKindsInTheWeakCandidatesByScore() {
+        UUID task = UUID.randomUUID();
+        UUID todo = UUID.randomUUID();
+        embeddings.put("발표", MEETING);
+        embeddings.put("발표 리허설", List.of(0.6f, 0.8f));
+        embeddings.put("발표 자료", List.of(0.7f, 0.714f));
+
+        ScheduleTargetResolution resolved = resolver(kindAware(
+                        List.of(candidate(task, "발표 리허설", START_AT, null)),
+                        List.of(candidate(todo, "발표 자료", START_AT, null))))
+                .resolve(USER_ID, ProposalType.ADD_STEPS, dayOf("발표"), NOW, origin(null));
+
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NO_CLOSE_MATCH);
+        assertThat(resolved.weakCandidateIds()).containsExactly(todo, task);
+    }
+
+    /** 작업 중에서 찾았으면 작업 아닌 일정은 보지 않는다. 옆 종류가 끼어 답을 흐리면 안 된다. */
+    @Test
+    void doesNotLookAtOtherKindsWhenATaskMatches() {
+        UUID task = UUID.randomUUID();
+        embeddings.put("발표 준비", MEETING);
+
+        ScheduleTargetResolution resolved = resolver(kindAware(
+                        List.of(candidate(task, "발표 준비", START_AT, null)),
+                        List.of(candidate(UUID.randomUUID(), "발표 준비", START_AT, null))))
+                .resolve(USER_ID, ProposalType.ADD_STEPS, dayOf("발표 준비"), NOW, origin(null));
+
+        assertThat(resolved.scheduleIds()).containsExactly(task);
+    }
+
+    /** 반복 계열을 대상으로 정했으면 그렇다고 표시한다. 바꾸면 모든 회차가 함께 바뀐다. */
+    @Test
+    void marksAResolvedRecurringSeries() {
+        UUID weekly = UUID.randomUUID();
+        embeddings.put("주간 회의", MEETING);
+
+        ScheduleTargetResolution resolved = resolver(
+                        new ScheduleTargetCandidate(weekly, "주간 회의", null, START_AT, origin(null), true))
+                .resolve(USER_ID, ProposalType.CANCEL, dayOf("주간 회의"), NOW, origin(null));
+
+        assertThat(resolved.scheduleIds()).containsExactly(weekly);
+        assertThat(resolved.recurring()).isTrue();
     }
 
     /** 질의를 못 재는 채로 시각만으로 고르면 같은 날의 아무 일정이나 걸린다. */
@@ -577,6 +718,31 @@ class ResolveScheduleTargetTest {
     private ResolveScheduleTarget resolver(ScheduleTargetFinder finder, int maximumCandidates, int maximumTargets) {
         return new ResolveScheduleTarget(
                 finder, embeddings, Duration.ofDays(7), 0.6, 0.7, 0.1, 20, maximumTargets, maximumCandidates);
+    }
+
+    /** 성격을 아는 조회. 작업과 작업 아닌 일정을 따로 돌려준다. */
+    private static ScheduleTargetFinder kindAware(
+            List<ScheduleTargetCandidate> tasks, List<ScheduleTargetCandidate> others) {
+        return new ScheduleTargetFinder() {
+            @Override
+            public List<ScheduleTargetCandidate> findCandidates(UUID userId, ScheduleReference reference, int limit) {
+                List<ScheduleTargetCandidate> all = new ArrayList<>(tasks);
+                all.addAll(others);
+                return all;
+            }
+
+            @Override
+            public List<ScheduleTargetCandidate> findTaskCandidates(
+                    UUID userId, ScheduleReference reference, int limit) {
+                return tasks;
+            }
+
+            @Override
+            public List<ScheduleTargetCandidate> findNonTaskCandidates(
+                    UUID userId, ScheduleReference reference, int limit) {
+                return others;
+            }
+        };
     }
 
     /** 어떤 조건으로 조회했는지를 붙잡아 둔다. 목적지가 조회에 섞이지 않았음을 여기서 확인한다. */

@@ -231,6 +231,11 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
                                         .toLowerCase(java.util.Locale.ROOT)
                                         .contains(query.location().toLowerCase(java.util.Locale.ROOT))))
                 .filter(schedule -> query.allDay() == null || schedule.allDay() == query.allDay())
+                .filter(schedule -> query.onlyCategoryIds().isEmpty()
+                        || (schedule.categoryId() != null
+                                && query.onlyCategoryIds().contains(schedule.categoryId())))
+                .filter(schedule -> schedule.categoryId() == null
+                        || !query.exceptCategoryIds().contains(schedule.categoryId()))
                 .sorted(java.util.Comparator.comparingLong(schedule ->
                         Math.abs(java.time.temporal.ChronoUnit.MINUTES.between(query.anchor(), schedule.startAt()))))
                 .limit(query.limit())

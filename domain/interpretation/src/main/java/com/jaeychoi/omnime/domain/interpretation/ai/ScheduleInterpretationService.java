@@ -28,6 +28,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepRename;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.RequiredArgsConstructor;
@@ -244,9 +245,7 @@ public class ScheduleInterpretationService {
                     // "내일 일정 전부 미뤄줘"처럼 한 마디가 여러 일정을 가리킬 수 있다. 그것은 애매한
                     // 것이 아니라 정해진 것이라, 후보가 아니라 대상으로 들어온다.
                     target.scheduleIds(),
-                    target.candidates().stream()
-                            .map(ScheduleTargetCandidate::scheduleId)
-                            .toList(),
+                    target.candidateIds(),
                     review.reason(),
                     event.confidence(),
                     cutShort,
@@ -258,6 +257,12 @@ public class ScheduleInterpretationService {
                     steps.edits(),
                     steps.room(),
                     steps.movedToNote());
+            // 어떻게 찾았는지를 남긴다. 찾다가 고장 난 제안을 AI를 다시 부르지 않고 같은 조건으로 다시
+            // 찾으려면 조건과 출처가 제안에 있어야 한다. 생성에는 찾은 것이 없다.
+            if (type != ProposalType.CREATE && reference != null) {
+                proposal = proposal.withTargetSearch(
+                        new TargetSearch(reference, requestOrigin, target.notFoundReason(), target.weakCandidateIds()));
+            }
             if (review.requiresConfirmation()) {
                 created.add(proposals.save(proposal));
                 continue;
@@ -447,18 +452,19 @@ public class ScheduleInterpretationService {
             return ProposalReview.requiring(ProposalReviewReason.DUPLICATE_SUSPECTED);
         }
         if (type != ProposalType.CREATE && !target.isResolved()) {
-            if (target.tooMany()) {
-                return ProposalReview.requiring(ProposalReviewReason.TARGET_TOO_MANY);
-            }
-            return ProposalReview.requiring(
-                    target.isAmbiguous()
-                            ? ProposalReviewReason.TARGET_AMBIGUOUS
-                            : ProposalReviewReason.TARGET_NOT_FOUND);
+            return ProposalReview.requiring(target.unresolvedReason());
         }
         if (requiresHumanEyes(type, reference, target)) {
             return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
         }
-        return reviewPolicy.review(userId, origin, type, confidence, connectionId);
+        ProposalReview review = reviewPolicy.review(userId, origin, type, confidence, connectionId);
+        // **반복 계열은 자동으로 반영하지 않는다.** 회차 하나만 바꾸는 길이 아직 없어서 "이번 주 회의 취소"가
+        // 매주 회의 전부를 지운다. 사용자가 "모든 회차가 바뀌어요"를 보고 정해야 한다. 이미 물을 까닭이
+        // 있으면(신뢰도 미달 등) 그 까닭을 그대로 둔다 — 덮으면 카드가 왜 물었는지를 잃는다.
+        if (target.recurring() && !review.requiresConfirmation()) {
+            return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
+        }
+        return review;
     }
 
     /**

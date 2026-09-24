@@ -6,9 +6,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -29,14 +32,19 @@ import lombok.extern.slf4j.Slf4j;
  * 그 안에서 다시 좁힌다.
  *
  * <p><b>임베딩으로 답을 정하지 않는다.</b> 1위가 절대 점수에 못 미치거나 2위를 충분히 떼지 못하면
- * 비운다. 그 절대 점수는 조치마다 다르다 — 취소는 일정을 지우므로 변경보다 높게 잡는다. 그러면
- * 제안은 {@code TARGET_AMBIGUOUS}로 인박스에 남아 사용자가 고르게 된다 — 코사인 하나가 사용자의
- * 회의를 조용히 지우게 두지 않는다.
+ * 비운다. 그 절대 점수는 조치마다 다르다 — 취소는 일정을 지우므로 변경보다 높게 잡는다. 문턱을 넘은
+ * 것이 여럿인데 1위가 떼지 못했으면 제안은 {@code TARGET_AMBIGUOUS}로 인박스에 남아 사용자가 고르고,
+ * 문턱을 넘은 것이 하나도 없으면 {@code TARGET_NOT_FOUND}다 — 코사인 하나가 사용자의 회의를 조용히
+ * 지우게 두지 않는다.
  *
  * <p>판정할 수 없는 경우도 전부 비운다. 조건이 대상을 가리키지 못할 때, 후보가 없을 때, 임베딩이
  * 죽었을 때가 여기에 해당한다. <b>선별 관문과 기울이는 방향이 반대인 것에 주의한다</b> — 그쪽은 막는
  * 쪽으로 기울면 일정이 사라지므로 통과가 안전하고, 이쪽은 아무거나 고르면 남의 일정이 바뀌므로 비우는
  * 것이 안전하다.
+ *
+ * <p><b>비울 때는 까닭을 함께 적는다</b>({@link TargetNotFoundReason}). 정말 없는 것, 문턱 아래에만 있는 것,
+ * 하위 작업을 넣을 수 없는 종류인 것, 고장 난 것은 사용자가 할 일이 다르다. 문턱 아래에서 가장 가까웠던
+ * 몇 건은 "비슷한 일정"으로 싣는다 — 대상으로 정하지는 않고, 고르는 것은 여전히 사람이다.
  */
 @Slf4j
 public class ResolveScheduleTarget {
@@ -73,12 +81,19 @@ public class ResolveScheduleTarget {
     /** DB에서 꺼내 임베딩에 태울 후보 수의 상한. 임베딩 비용의 상한이기도 하다. */
     private final int fetchLimit;
     /**
-     * 한 제안이 한꺼번에 가리킬 수 있는 대상 수의 상한. 넘으면 확정하지 않고 사용자에게 되묻는다 —
-     * "전부"라고 말한 사용자도 그것이 몇 건인지는 모르고 말한 것이다.
+     * 한 제안이 한꺼번에 가리킬 수 있는 대상 수의 상한. "전부" 취소가 넘으면 상한까지만 대상으로 삼고
+     * 잘렸다고 표시한다({@link #resolvedUpToLimit}). "전부" 변경이 여럿에 걸리면 애초에 고르게 한다.
      */
     private final int maximumTargets;
     /** 사용자에게 내미는 후보 수의 상한. 너무 많으면 고르는 일이 다시 어려워진다. */
     private final int maximumCandidates;
+    /**
+     * 비슷한 일정으로 싣는 점수의 하한. 문턱 아래라도 이만큼은 닮아야 "이 중에 있나요"라고 물을 수 있다 —
+     * 이보다 낮은 것을 내밀면 "회의" 자리에 "치과 예약"이 뜬다.
+     */
+    private final double weakCandidateFloor;
+    /** 비슷한 일정으로 싣는 수. 고르는 시트의 맨 위에 놓이므로 몇 건이면 된다. */
+    private final int weakCandidateCount;
 
     public ResolveScheduleTarget(
             ScheduleTargetFinder candidates,
@@ -90,6 +105,32 @@ public class ResolveScheduleTarget {
             int fetchLimit,
             int maximumTargets,
             int maximumCandidates) {
+        this(
+                candidates,
+                embeddings,
+                proximityWindow,
+                minimumScore,
+                cancelMinimumScore,
+                minimumMargin,
+                fetchLimit,
+                maximumTargets,
+                maximumCandidates,
+                DEFAULT_WEAK_CANDIDATE_FLOOR,
+                DEFAULT_WEAK_CANDIDATE_COUNT);
+    }
+
+    public ResolveScheduleTarget(
+            ScheduleTargetFinder candidates,
+            EmbeddingGateway embeddings,
+            Duration proximityWindow,
+            double minimumScore,
+            double cancelMinimumScore,
+            double minimumMargin,
+            int fetchLimit,
+            int maximumTargets,
+            int maximumCandidates,
+            double weakCandidateFloor,
+            int weakCandidateCount) {
         this.candidates = candidates;
         this.embeddings = embeddings;
         this.proximityWindow = proximityWindow;
@@ -99,7 +140,14 @@ public class ResolveScheduleTarget {
         this.fetchLimit = fetchLimit;
         this.maximumTargets = maximumTargets;
         this.maximumCandidates = maximumCandidates;
+        this.weakCandidateFloor = weakCandidateFloor;
+        this.weakCandidateCount = weakCandidateCount;
     }
+
+    /** 설정을 넘기지 않는 호출(시험)의 기본값. 운영 값은 {@code target-matching}에 있다. */
+    private static final double DEFAULT_WEAK_CANDIDATE_FLOOR = 0.35;
+
+    private static final int DEFAULT_WEAK_CANDIDATE_COUNT = 3;
 
     /**
      * {@code reference}는 해석이 뽑아낸 <b>바뀌기 전</b>의 조건이다. 바뀐 뒤의 값은 이 함수에 들어오지
@@ -119,34 +167,53 @@ public class ResolveScheduleTarget {
         }
         // 하위 작업은 작업 성격의 일정에만 담는다. **꽉 찬 일정은 빼지 않는다** — 빼면 사용자가 말한 일정
         // 대신 옆 일정이 하나 남은 후보로 확정돼 엉뚱한 곳에 들어간다. 꽉 찬 것은 찾은 뒤에 알린다.
-        List<ScheduleTargetCandidate> found = type != null && type.touchesSteps()
+        boolean steps = type != null && type.touchesSteps();
+        List<ScheduleTargetCandidate> found = steps
                 ? candidates.findTaskCandidates(userId, reference, fetchLimit)
                 : candidates.findCandidates(userId, reference, fetchLimit);
-        if (found.isEmpty()) {
-            return ScheduleTargetResolution.notFound();
-        }
         if (reference.query() == null) {
-            return withoutQuery(type, reference, found);
+            return withoutQuery(userId, type, reference, found);
         }
 
-        List<Double> scores = score(reference, now, origin, found);
+        Scoring scoring = new Scoring(reference, now, origin);
+        Optional<List<Scored>> scores = scoring.score(found);
         if (scores.isEmpty()) {
-            return ScheduleTargetResolution.notFound();
+            return ScheduleTargetResolution.notFound(TargetNotFoundReason.LOOKUP_FAILED, List.of());
         }
 
         // 문턱을 넘은 것만 후보다. 못 넘은 것을 목록에 올리면 "회의 변경" 제안의 후보로 "치과 예약"이 뜬다.
         double threshold = minimumScoreFor(type);
-        List<Scored> qualified = new ArrayList<>();
-        for (int i = 0; i < found.size(); i++) {
-            if (scores.get(i) >= threshold) {
-                qualified.add(new Scored(found.get(i), scores.get(i)));
+        List<Scored> qualified = ranked(scores.get(), threshold);
+        if (!qualified.isEmpty()) {
+            return decide(type, reference, qualified);
+        }
+        log.debug("schedule target not found: {} candidates, none above {}", found.size(), threshold);
+
+        List<Scored> near = new ArrayList<>(scores.get());
+        if (steps) {
+            // 작업 중에는 없었다. 사용자가 말한 일정이 다른 종류로 있으면 "작업이 아니라서"가 답이다 — 그
+            // 사실을 모르면 사용자는 설명을 몇 번 고쳐도 같은 자리로 돌아온다.
+            List<ScheduleTargetCandidate> others = candidates.findNonTaskCandidates(userId, reference, fetchLimit);
+            Optional<List<Scored>> otherScores = scoring.score(others);
+            if (otherScores.isEmpty()) {
+                return ScheduleTargetResolution.notFound(TargetNotFoundReason.LOOKUP_FAILED, List.of());
             }
+            List<Scored> notTasks = ranked(otherScores.get(), threshold);
+            if (!notTasks.isEmpty()) {
+                return ScheduleTargetResolution.notFound(
+                        TargetNotFoundReason.NOT_A_TASK, candidatesOf(notTasks, weakCandidateCount));
+            }
+            near.addAll(otherScores.get());
         }
-        if (qualified.isEmpty()) {
-            log.debug("schedule target not found: {} candidates, none above {}", found.size(), threshold);
-            return ScheduleTargetResolution.notFound();
-        }
-        qualified.sort(Comparator.comparingDouble(Scored::score).reversed());
+        List<Scored> close = ranked(near, weakCandidateFloor);
+        return close.isEmpty()
+                ? ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of())
+                : ScheduleTargetResolution.notFound(
+                        TargetNotFoundReason.NO_CLOSE_MATCH, candidatesOf(close, weakCandidateCount));
+    }
+
+    /** 문턱을 넘은 것들 가운데서 대상을 정하거나 고를 후보를 내민다. */
+    private ScheduleTargetResolution decide(ProposalType type, ScheduleReference reference, List<Scored> qualified) {
         List<ScheduleTargetCandidate> ranked =
                 qualified.stream().map(Scored::candidate).toList();
 
@@ -154,16 +221,28 @@ public class ResolveScheduleTarget {
             return everythingMatching(type, ranked);
         }
         if (ranked.size() == 1) {
-            return ScheduleTargetResolution.resolved(List.of(ranked.getFirst().scheduleId()));
+            return ScheduleTargetResolution.resolved(List.of(ranked.getFirst()));
         }
         // 1위가 2위를 충분히 뗐으면 사용자를 부르지 않는다. 못 뗐으면 고르는 일은 사람의 몫이다 —
         // 비슷한 점수 중에 하나를 집는 것은 동전 던지기이고, 틀리면 남의 일정이 바뀐다.
         double best = qualified.getFirst().score();
         double runnerUp = qualified.get(1).score();
         if (best - runnerUp >= minimumMargin) {
-            return ScheduleTargetResolution.resolved(List.of(ranked.getFirst().scheduleId()));
+            return ScheduleTargetResolution.resolved(List.of(ranked.getFirst()));
         }
         return offer(ranked);
+    }
+
+    /** {@code floor} 이상인 것을 점수가 높은 순으로. */
+    private static List<Scored> ranked(List<Scored> scores, double floor) {
+        return scores.stream()
+                .filter(scored -> scored.score() >= floor)
+                .sorted(Comparator.comparingDouble(Scored::score).reversed())
+                .toList();
+    }
+
+    private static List<ScheduleTargetCandidate> candidatesOf(List<Scored> scored, int limit) {
+        return scored.stream().limit(limit).map(Scored::candidate).toList();
     }
 
     /**
@@ -174,13 +253,23 @@ public class ResolveScheduleTarget {
      * 전에 버리지 않는 이유가 이것이다.
      */
     private ScheduleTargetResolution withoutQuery(
-            ProposalType type, ScheduleReference reference, List<ScheduleTargetCandidate> found) {
+            UUID userId, ProposalType type, ScheduleReference reference, List<ScheduleTargetCandidate> found) {
+        if (found.isEmpty()) {
+            // 잴 말이 없으니 걸린 것이 곧 답이다. 작업 중에 없던 하위 작업이 다른 종류로 걸리면 그것이
+            // "작업이 아니라서"의 답이 된다.
+            List<ScheduleTargetCandidate> others = type != null && type.touchesSteps()
+                    ? candidates.findNonTaskCandidates(userId, reference, fetchLimit)
+                    : List.of();
+            return others.isEmpty()
+                    ? ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of())
+                    : ScheduleTargetResolution.notFound(
+                            TargetNotFoundReason.NOT_A_TASK,
+                            others.stream().limit(weakCandidateCount).toList());
+        }
         if (reference.scope() == ReferenceScope.ALL) {
             return everythingMatching(type, found);
         }
-        return found.size() == 1
-                ? ScheduleTargetResolution.resolved(List.of(found.getFirst().scheduleId()))
-                : offer(found);
+        return found.size() == 1 ? ScheduleTargetResolution.resolved(List.of(found.getFirst())) : offer(found);
     }
 
     /**
@@ -218,13 +307,9 @@ public class ResolveScheduleTarget {
      */
     private ScheduleTargetResolution resolvedUpToLimit(List<ScheduleTargetCandidate> targets) {
         return targets.size() <= maximumTargets
-                ? ScheduleTargetResolution.resolved(idsOf(targets))
+                ? ScheduleTargetResolution.resolved(targets)
                 : ScheduleTargetResolution.resolvedUpToLimit(
-                        idsOf(targets.stream().limit(maximumTargets).toList()));
-    }
-
-    private static List<UUID> idsOf(List<ScheduleTargetCandidate> targets) {
-        return targets.stream().map(ScheduleTargetCandidate::scheduleId).toList();
+                        targets.stream().limit(maximumTargets).toList());
     }
 
     /**
@@ -245,40 +330,66 @@ public class ResolveScheduleTarget {
 
     private record Scored(ScheduleTargetCandidate candidate, double score) {}
 
-    /** 벡터를 못 뜨면 빈 목록이다. 질의를 못 재는 채로 시각만으로 고르면 같은 날의 아무 일정이나 걸린다. */
-    private List<Double> score(
-            ScheduleReference reference,
-            OffsetDateTime now,
-            InterpretationOrigin origin,
-            List<ScheduleTargetCandidate> found) {
-        List<Float> queryVector;
-        List<List<Float>> candidateVectors;
-        try {
-            queryVector = embeddings
-                    .embedAll(List.of(reference.query()), EmbeddingRole.QUERY)
-                    .getFirst();
-            candidateVectors = embeddings.embedAll(
-                    found.stream().map(ScheduleTargetCandidate::matchableText).toList(), EmbeddingRole.PASSAGE);
-        } catch (RuntimeException unavailable) {
-            log.warn("schedule target matching skipped, embedding unavailable: {}", unavailable.toString());
-            return List.of();
-        }
-        if (candidateVectors.size() != found.size()) {
-            return List.of();
+    /**
+     * 한 요청의 점수 매기기. 작업 중에서 한 번, 작업 아닌 일정에서 한 번 더 잴 수 있어 <b>질의 벡터는 한 번만
+     * 뜬다.</b>
+     *
+     * <p>벡터를 못 뜨면 비어 있다({@link Optional#empty()}). 질의를 못 재는 채로 시각만으로 고르면 같은 날의
+     * 아무 일정이나 걸린다. 잴 후보가 없으면 임베딩을 부르지 않고 빈 목록이다.
+     */
+    private final class Scoring {
+
+        private final ScheduleReference reference;
+        private final OffsetDateTime now;
+        private final InterpretationOrigin origin;
+        private List<Float> queryVector;
+
+        private Scoring(ScheduleReference reference, OffsetDateTime now, InterpretationOrigin origin) {
+            this.reference = reference;
+            this.now = now;
+            this.origin = origin;
         }
 
-        boolean ranged = reference.hasRange();
-        double queryWeight = ranged ? QUERY_WEIGHT_WITH_RANGE : QUERY_WEIGHT_WITHOUT_RANGE;
-        double timeWeight = ranged ? 0 : TIME_WEIGHT_WITHOUT_RANGE;
-        double originWeight = ranged ? ORIGIN_WEIGHT_WITH_RANGE : ORIGIN_WEIGHT_WITHOUT_RANGE;
-        OffsetDateTime anchor = reference.anchor(now);
+        private Optional<List<Scored>> score(List<ScheduleTargetCandidate> found) {
+            if (found.isEmpty()) {
+                return Optional.of(List.of());
+            }
+            List<List<Float>> candidateVectors;
+            try {
+                if (queryVector == null) {
+                    queryVector = embeddings
+                            .embedAll(List.of(reference.query()), EmbeddingRole.QUERY)
+                            .getFirst();
+                }
+                candidateVectors = embeddings.embedAll(
+                        found.stream()
+                                .map(ScheduleTargetCandidate::matchableText)
+                                .toList(),
+                        EmbeddingRole.PASSAGE);
+            } catch (RuntimeException unavailable) {
+                log.warn("schedule target matching skipped, embedding unavailable: {}", unavailable.toString());
+                return Optional.empty();
+            }
+            if (candidateVectors.size() != found.size()) {
+                return Optional.empty();
+            }
 
-        return java.util.stream.IntStream.range(0, found.size())
-                .mapToObj(i -> queryWeight * similarity(queryVector, candidateVectors.get(i))
-                        + timeWeight * timeCloseness(anchor, found.get(i))
-                        + originWeight
-                                * OriginAffinity.between(origin, found.get(i).origin()))
-                .toList();
+            boolean ranged = reference.hasRange();
+            double queryWeight = ranged ? QUERY_WEIGHT_WITH_RANGE : QUERY_WEIGHT_WITHOUT_RANGE;
+            double timeWeight = ranged ? 0 : TIME_WEIGHT_WITHOUT_RANGE;
+            double originWeight = ranged ? ORIGIN_WEIGHT_WITH_RANGE : ORIGIN_WEIGHT_WITHOUT_RANGE;
+            OffsetDateTime anchor = reference.anchor(now);
+
+            return Optional.of(IntStream.range(0, found.size())
+                    .mapToObj(i -> new Scored(
+                            found.get(i),
+                            queryWeight * similarity(queryVector, candidateVectors.get(i))
+                                    + timeWeight * timeCloseness(anchor, found.get(i))
+                                    + originWeight
+                                            * OriginAffinity.between(
+                                                    origin, found.get(i).origin())))
+                    .toList());
+        }
     }
 
     /** 음수 유사도는 0으로 접는다. "반대 방향"과 "무관"을 구분해 봐야 가중합에서 뜻이 없다. */

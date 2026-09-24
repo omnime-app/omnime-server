@@ -72,7 +72,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAlread
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalStepNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetAlreadyChosenException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetNotATaskException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetNotOfferedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetNotSearchableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEditsNothingToApplyException;
@@ -502,13 +504,41 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.CONFLICT, e, request);
     }
 
-    /** 제안이 내놓지 않은 일정을 대상으로 골라 보냈다. 후보 목록이 바뀐 뒤에 눌렀을 때 난다. */
-    @ExceptionHandler({
-        ScheduleProposalTargetNotOfferedException.class,
-        ScheduleProposalTargetAlreadyChosenException.class
-    })
-    ResponseEntity<ErrorResponse> handleScheduleProposalTargetChoice(RuntimeException e, HttpServletRequest request) {
+    /**
+     * 고를 수 없는 일정을 대상으로 골라 보냈다 — 없는 일정·남의 일정·가져온 일정이다. 셋을 가르지 않는다: 가르면
+     * 남의 일정이 있는지를 알려 주게 된다.
+     */
+    @ExceptionHandler(ScheduleProposalTargetNotOfferedException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalTargetNotOffered(
+            ScheduleProposalTargetNotOfferedException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, request);
+    }
+
+    /**
+     * 서버가 이미 대상을 정한 제안에 선택을 보냈거나 다시 찾으려 했다. 인박스가 두 기기에서 열려 있으면 생긴다.
+     * 409가 여럿이라 코드로 가른다 — 앱은 목록을 다시 읽어 정해진 대상을 보여 준다.
+     */
+    @ExceptionHandler(ScheduleProposalTargetAlreadyChosenException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalTargetAlreadyChosen(
+            ScheduleProposalTargetAlreadyChosenException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "TARGET_ALREADY_CHOSEN");
+    }
+
+    /**
+     * 하위 작업을 작업 종류가 아닌 일정에 넣으려 했다. 요청 모양은 멀쩡하고 그 일정의 종류가 맞지 않는 것이라 422다.
+     * 코드를 싣는 것은 앱이 할 일이 정해져 있어서다 — 그 일정을 작업 종류로 바꾼 뒤 다시 수락한다.
+     */
+    @ExceptionHandler(ScheduleProposalTargetNotATaskException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalTargetNotATask(
+            ScheduleProposalTargetNotATaskException e, HttpServletRequest request) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "TARGET_NOT_A_TASK");
+    }
+
+    /** 다시 찾을 조건이 없는 제안이다(생성이거나 조건을 남기기 전의 제안). 앱은 다시 찾기 대신 고르기를 연다. */
+    @ExceptionHandler(ScheduleProposalTargetNotSearchableException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalTargetNotSearchable(
+            ScheduleProposalTargetNotSearchableException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "TARGET_NOT_SEARCHABLE");
     }
 
     /**

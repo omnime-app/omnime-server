@@ -1,0 +1,48 @@
+package com.jaeychoi.omnime.domain.interpretation.proposal;
+
+import java.util.List;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
+
+/**
+ * 변경·취소·하위 작업 제안이 <b>대상을 어떻게 찾았는지</b>. 생성에는 없다.
+ *
+ * <p>{@code reference}와 {@code origin}은 <b>다시 찾기의 재료</b>다. 찾다가 고장 난 제안을 AI를 다시
+ * 부르지 않고 같은 조건으로 한 번 더 찾으려면, 모델이 뽑아 준 조건과 요청이 어디서 왔는지가 제안에 남아
+ * 있어야 한다. 이 칸이 생기기 전에 쌓인 제안에는 없다.
+ *
+ * <p>{@code notFoundReason}과 {@code weakCandidateIds}는 못 찾았을 때만 찬다. 앞은 왜 못 찾았는지이고,
+ * 뒤는 문턱에는 못 미쳤지만 가장 가까웠던 일정들이다 — {@code targetCandidateIds}와 섞지 않는 이유는
+ * 그쪽이 "이 중 하나"라고 서버가 말할 수 있는 것이고 이쪽은 "이 중에 있나요"라고 물을 수밖에 없는 것이기
+ * 때문이다. 순서는 점수가 높은 것부터다.
+ */
+public record TargetSearch(
+        ScheduleReference reference,
+        InterpretationOrigin origin,
+        TargetNotFoundReason notFoundReason,
+        List<UUID> weakCandidateIds) {
+
+    private static final TargetSearch NONE = new TargetSearch(null, null, null, List.of());
+
+    public TargetSearch {
+        origin = origin == null ? InterpretationOrigin.direct() : origin;
+        weakCandidateIds = weakCandidateIds == null ? List.of() : List.copyOf(weakCandidateIds);
+    }
+
+    /** 찾은 적이 없다. 생성이거나, 이 칸이 생기기 전의 제안이다. */
+    public static TargetSearch none() {
+        return NONE;
+    }
+
+    /** 다시 찾을 조건이 남아 있는지. */
+    public boolean canSearchAgain() {
+        return reference != null;
+    }
+
+    /** 사용자가 대상을 고른 뒤. 비슷한 일정은 뜻을 잃지만 어떻게 찾았는지는 기록으로 남긴다. */
+    TargetSearch withoutWeakCandidates() {
+        return new TargetSearch(reference, origin, notFoundReason, List.of());
+    }
+}
