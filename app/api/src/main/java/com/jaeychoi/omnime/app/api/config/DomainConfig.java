@@ -216,6 +216,7 @@ import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
@@ -1205,8 +1206,10 @@ public class DomainConfig {
 
     @Bean
     ListScheduleOccurrences listScheduleOccurrences(
-            ScheduleRepository schedules, @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
-        return new ListScheduleOccurrences(schedules, maxRangeDays);
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
+        return new ListScheduleOccurrences(schedules, occurrenceOverrides, maxRangeDays);
     }
 
     @Bean
@@ -1226,14 +1229,20 @@ public class DomainConfig {
 
     @Bean
     CompleteScheduleOccurrence completeScheduleOccurrence(
-            ScheduleRepository schedules, ScheduleCompletions completions, ScheduleSteps steps, Clock clock) {
-        return new CompleteScheduleOccurrence(schedules, completions, steps, clock);
+            ScheduleRepository schedules,
+            ScheduleCompletions completions,
+            ScheduleSteps steps,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            Clock clock) {
+        return new CompleteScheduleOccurrence(schedules, completions, steps, occurrenceOverrides, clock);
     }
 
     @Bean
     UncompleteScheduleOccurrence uncompleteScheduleOccurrence(
-            ScheduleRepository schedules, ScheduleCompletions completions) {
-        return new UncompleteScheduleOccurrence(schedules, completions);
+            ScheduleRepository schedules,
+            ScheduleCompletions completions,
+            ScheduleOccurrenceOverrides occurrenceOverrides) {
+        return new UncompleteScheduleOccurrence(schedules, completions, occurrenceOverrides);
     }
 
     @Bean

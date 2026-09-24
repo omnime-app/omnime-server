@@ -5120,6 +5120,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "interpretationId": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -5165,6 +5166,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "interpretationId": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -5210,6 +5212,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "interpretationId": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -5255,6 +5258,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "interpretationId": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -5997,6 +6001,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "interpretationId": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -6036,6 +6041,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "interpretationId": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -6075,6 +6081,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "interpretationId": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -6123,6 +6130,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "id": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -6199,6 +6207,17 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
   "milestoneDays": [
     "integer(int32)"
   ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
@@ -6266,9 +6285,17 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "milestoneDays": [
       "integer(int32)"
     ],
+    "occurrenceAllDay": "boolean",
     "occurrenceDate": "string(date)",
     "occurrenceEndAt": "string(date-time)",
+    "occurrenceLocation": "string",
+    "occurrenceOverrides": [
+      "..."
+    ],
     "occurrenceStartAt": "string(date-time)",
+    "occurrenceTitle": "string",
+    "originalDate": "string(date)",
+    "overridden": "boolean",
     "readOnly": "boolean",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
@@ -6305,9 +6332,17 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "milestoneDays": [
       "integer(int32)"
     ],
+    "occurrenceAllDay": "boolean",
     "occurrenceDate": "string(date)",
     "occurrenceEndAt": "string(date-time)",
+    "occurrenceLocation": "string",
+    "occurrenceOverrides": [
+      "..."
+    ],
     "occurrenceStartAt": "string(date-time)",
+    "occurrenceTitle": "string",
+    "originalDate": "string(date)",
+    "overridden": "boolean",
     "readOnly": "boolean",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
@@ -6354,6 +6389,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "id": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -6399,6 +6435,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "milestoneDays": [
       "integer(int32)"
     ],
+    "occurrenceOverrides": [
+      "..."
+    ],
     "readOnly": "boolean",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
@@ -6434,6 +6473,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "location": "string",
     "milestoneDays": [
       "integer(int32)"
+    ],
+    "occurrenceOverrides": [
+      "..."
     ],
     "readOnly": "boolean",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
@@ -6482,6 +6524,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "id": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -6515,6 +6558,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "id": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -6562,6 +6606,17 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
+  ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
   ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
@@ -6620,6 +6675,17 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
+  ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
   ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
@@ -6721,6 +6787,17 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "milestoneDays": [
     "integer(int32)"
   ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
@@ -6779,6 +6856,17 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "milestoneDays": [
     "integer(int32)"
   ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
@@ -6836,6 +6924,17 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
+  ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
   ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",

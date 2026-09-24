@@ -17,6 +17,8 @@ import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeExcept
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 
 /** 기간 안에 실제로 있는 회차. 계열 행을 그대로 주는 기간 조회와 달리 회차마다 한 줄이다. */
@@ -26,7 +28,8 @@ class ListScheduleOccurrencesTest {
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
-    private final ListScheduleOccurrences occurrences = new ListScheduleOccurrences(schedules);
+    private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
+    private final ListScheduleOccurrences occurrences = new ListScheduleOccurrences(schedules, overrides);
 
     /** 월요일에만 도는 회의는 수요일 하루에 없다. 기간 조회(/range)는 이 계열을 준다. */
     @Test
@@ -101,7 +104,7 @@ class ListScheduleOccurrencesTest {
 
     @Test
     void takesTheLimitFromConfiguration() {
-        ListScheduleOccurrences narrow = new ListScheduleOccurrences(schedules, 7);
+        ListScheduleOccurrences narrow = new ListScheduleOccurrences(schedules, overrides, 7);
         OffsetDateTime from = at(2026, 9, 1, 0);
 
         assertThatThrownBy(() -> narrow.list(USER_ID, from, from.plusDays(8), SEOUL))
@@ -137,5 +140,29 @@ class ListScheduleOccurrencesTest {
 
     private static OffsetDateTime at(int year, int month, int day, int hour) {
         return ZonedDateTime.of(year, month, day, hour, 0, 0, 0, SEOUL).toOffsetDateTime();
+    }
+
+    /**
+     * 회차 예외를 따른다 — 지운 회차는 빠지고, 옮긴 회차는 새 시각에 원래 날짜를 달고 나온다. 끝난 계열의 회차를 끝 뒤로
+     * 옮기면(OVR-05) 계열의 칸은 기간 밖인데도 그 회차가 든다.
+     */
+    @Test
+    void followsOccurrenceOverrides() {
+        Schedule weekly = save("주간 회의", at(2026, 9, 21, 10), at(2026, 9, 21, 11), ScheduleRecurrence.WEEKLY, List.of());
+        overrides.given(weekly.id(), OccurrenceOverride.cancelled(LocalDate.of(2026, 9, 28)));
+        overrides.given(
+                weekly.id(),
+                OccurrenceOverride.of(
+                        LocalDate.of(2026, 10, 5), at(2026, 10, 7, 14), at(2026, 10, 7, 15), false, "분기 회의", null));
+
+        List<ScheduleOccurrence> found = occurrences.list(USER_ID, at(2026, 9, 28, 0), at(2026, 10, 13, 0), SEOUL);
+
+        assertThat(found)
+                .extracting(ScheduleOccurrence::originalDate, ScheduleOccurrence::date, ScheduleOccurrence::title)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(
+                                LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 7), "분기 회의"),
+                        org.assertj.core.groups.Tuple.tuple(
+                                LocalDate.of(2026, 10, 12), LocalDate.of(2026, 10, 12), "주간 회의"));
     }
 }

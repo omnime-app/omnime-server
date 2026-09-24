@@ -7654,6 +7654,35 @@
           }
         }
       },
+      "OccurrenceOverrideResponse" : {
+        "type" : "object",
+        "properties" : {
+          "allDay" : {
+            "type" : "boolean"
+          },
+          "cancelled" : {
+            "type" : "boolean"
+          },
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "endAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "location" : {
+            "type" : "string"
+          },
+          "startAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
       "OnboardingFunnel" : {
         "type" : "object",
         "properties" : {
@@ -8190,6 +8219,9 @@
               "format" : "int32"
             }
           },
+          "occurrenceAllDay" : {
+            "type" : "boolean"
+          },
           "occurrenceDate" : {
             "type" : "string",
             "format" : "date"
@@ -8198,9 +8230,28 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "occurrenceLocation" : {
+            "type" : "string"
+          },
+          "occurrenceOverrides" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OccurrenceOverrideResponse"
+            }
+          },
           "occurrenceStartAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "occurrenceTitle" : {
+            "type" : "string"
+          },
+          "originalDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "overridden" : {
+            "type" : "boolean"
           },
           "readOnly" : {
             "type" : "boolean"
@@ -8480,6 +8531,12 @@
               "format" : "int32"
             }
           },
+          "occurrenceOverrides" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OccurrenceOverrideResponse"
+            }
+          },
           "readOnly" : {
             "type" : "boolean"
           },
@@ -8612,6 +8669,12 @@
             "items" : {
               "type" : "integer",
               "format" : "int32"
+            }
+          },
+          "occurrenceOverrides" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OccurrenceOverrideResponse"
             }
           },
           "readOnly" : {

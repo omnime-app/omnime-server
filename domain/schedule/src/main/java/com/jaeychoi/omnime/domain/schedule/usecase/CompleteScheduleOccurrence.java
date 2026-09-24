@@ -3,9 +3,12 @@ package com.jaeychoi.omnime.domain.schedule.usecase;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
@@ -35,13 +38,27 @@ public class CompleteScheduleOccurrence {
     private final ScheduleRepository schedules;
     private final ScheduleCompletions completions;
     private final ScheduleSteps steps;
+    private final ScheduleOccurrenceOverrides overrides;
     private final Clock clock;
 
+    /** 회차 날짜를 일정 자신의 시간대에서 센다. 사용자 시간대를 모르는 부르는 쪽(시험)의 길이다. */
     public void complete(UUID userId, UUID scheduleId, LocalDate occurredOn) {
-        requireOwned(userId, scheduleId);
+        Schedule schedule = requireOwned(userId, scheduleId);
+        complete(schedule, occurredOn, schedule.timezone());
+    }
+
+    /**
+     * {@code zone}은 사용자 시간대다. 옮긴 회차를 옛 앱이 옮긴 날짜로 보내면 원래 날짜로 맞춰 적는다 — 완료 기록의 키는
+     * 원래 날짜다({@link ScheduleOccurrenceOverrides#completionKey}).
+     */
+    public void complete(UUID userId, UUID scheduleId, LocalDate occurredOn, ZoneId zone) {
+        complete(requireOwned(userId, scheduleId), occurredOn, zone);
+    }
+
+    private void complete(Schedule schedule, LocalDate occurredOn, ZoneId zone) {
         Instant now = clock.instant();
-        completions.complete(scheduleId, occurredOn, now);
-        checkOffEveryStep(scheduleId, now);
+        completions.complete(schedule.id(), overrides.completionKey(schedule, zone, occurredOn), now);
+        checkOffEveryStep(schedule.id(), now);
     }
 
     /** 이미 눌러 둔 것은 그대로 둔다 — 해낸 시각을 지금으로 덮으면 언제 했는지가 사라진다. */
@@ -53,9 +70,9 @@ public class CompleteScheduleOccurrence {
         }
     }
 
-    private void requireOwned(UUID userId, UUID scheduleId) {
-        if (schedules.findByIdAndUserId(scheduleId, userId).isEmpty()) {
-            throw new ScheduleNotFoundException(scheduleId);
-        }
+    private Schedule requireOwned(UUID userId, UUID scheduleId) {
+        return schedules
+                .findByIdAndUserId(scheduleId, userId)
+                .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
     }
 }

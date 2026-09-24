@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -21,12 +22,15 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.account.User;
 import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
@@ -39,12 +43,13 @@ class ScheduleOccurrencesControllerTest {
 
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
+    private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
 
     private final ScheduleController controller = new ScheduleController(
             null,
             null,
             null,
-            null,
+            new ListSchedulesInRange(schedules),
             null,
             null,
             null,
@@ -57,7 +62,7 @@ class ScheduleOccurrencesControllerTest {
             null,
             null,
             null,
-            new ListScheduleOccurrences(schedules),
+            new ListScheduleOccurrences(schedules, overrides),
             new GetUserProfile(InMemoryUsers.with(USER)),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -143,5 +148,79 @@ class ScheduleOccurrencesControllerTest {
                         .param("from", "2026-09-02T00:00:00Z")
                         .param("to", "2026-09-01T00:00:00Z"))
                 .andExpect(status().isBadRequest());
+    }
+
+    /**
+     * 회차 예외를 따른 회차 목록. 지운 회차는 줄이 없고, 옮긴 회차는 새 시각에 원래 날짜({@code originalDate})를 달고
+     * 나온다. 완료 기록은 원래 날짜로 적혀 있어 기간 밖이어도 싣는다. 모든 줄에 계열의 예외 전부가 실린다.
+     */
+    @Test
+    void followsOccurrenceOverridesAndCarriesTheNewFields() throws Exception {
+        Schedule weekly = schedules.save(weeklyMeeting());
+        overrides.given(weekly.id(), OccurrenceOverride.cancelled(LocalDate.of(2026, 10, 5)));
+        overrides.given(
+                weekly.id(),
+                OccurrenceOverride.of(
+                        LocalDate.of(2026, 9, 28),
+                        OffsetDateTime.parse("2026-10-07T14:00:00+09:00"),
+                        OffsetDateTime.parse("2026-10-07T15:00:00+09:00"),
+                        false,
+                        "주간 회의 (장소 변경)",
+                        "회의실 B"));
+        completions.complete(weekly.id(), LocalDate.of(2026, 9, 28), NOW);
+
+        mockMvc.perform(get("/v1/schedules/occurrences")
+                        .param("from", "2026-10-04T15:00:00Z")
+                        .param("to", "2026-10-11T15:00:00Z"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].occurrenceStartAt").value("2026-10-07T14:00:00+09:00"))
+                .andExpect(jsonPath("$[0].occurrenceDate").value("2026-10-07"))
+                .andExpect(jsonPath("$[0].originalDate").value("2026-09-28"))
+                .andExpect(jsonPath("$[0].occurrenceTitle").value("주간 회의 (장소 변경)"))
+                .andExpect(jsonPath("$[0].occurrenceLocation").value("회의실 B"))
+                .andExpect(jsonPath("$[0].occurrenceAllDay").value(false))
+                .andExpect(jsonPath("$[0].overridden").value(true))
+                .andExpect(jsonPath("$[0].title").value("주간 회의"))
+                .andExpect(jsonPath("$[0].completedDates[0]").value("2026-09-28"))
+                .andExpect(jsonPath("$[0].occurrenceOverrides.length()").value(2))
+                .andExpect(jsonPath("$[0].occurrenceOverrides[0].date").value("2026-09-28"))
+                .andExpect(jsonPath("$[0].occurrenceOverrides[0].cancelled").value(false))
+                .andExpect(jsonPath("$[0].occurrenceOverrides[1].date").value("2026-10-05"))
+                .andExpect(jsonPath("$[0].occurrenceOverrides[1].cancelled").value(true));
+    }
+
+    /** 기간 조회는 계열 행을 그대로 주고, 계열의 회차 예외를 기간과 상관없이 전부 싣는다. 반복이 아니면 빈 배열이다. */
+    @Test
+    void rangeCarriesEveryOverrideOfTheSeries() throws Exception {
+        Schedule weekly = schedules.save(weeklyMeeting());
+        overrides.given(weekly.id(), OccurrenceOverride.cancelled(LocalDate.of(2027, 1, 4)));
+
+        mockMvc.perform(get("/v1/schedules/range")
+                        .param("from", "2026-09-27T15:00:00Z")
+                        .param("to", "2026-10-04T15:00:00Z"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].occurrenceOverrides[0].date").value("2027-01-04"))
+                .andExpect(jsonPath("$[0].occurrenceOverrides[0].cancelled").value(true))
+                .andExpect(jsonPath("$[0].occurrenceOverrides[0].startAt").doesNotExist());
+    }
+
+    private static Schedule weeklyMeeting() {
+        return Schedule.create(
+                USER.id(),
+                new NewSchedule(
+                        "주간 회의",
+                        null,
+                        OffsetDateTime.parse("2026-09-21T10:00:00+09:00"),
+                        OffsetDateTime.parse("2026-09-21T11:00:00+09:00"),
+                        false,
+                        "Asia/Seoul",
+                        "회의실 A",
+                        null,
+                        null,
+                        List.of(),
+                        ScheduleRecurrence.WEEKLY,
+                        null));
     }
 }
