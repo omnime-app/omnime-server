@@ -23,7 +23,7 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 
 /**
- * 앱과 함께 쓰는 회차 예외 사례표(OVR-01~22, {@code api/fixtures/occurrence-overrides.json})를 그대로 돌린다. 사례를 여기
+ * 앱과 함께 쓰는 회차 예외 사례표(OVR-01~23, {@code api/fixtures/occurrence-overrides.json})를 그대로 돌린다. 사례를 여기
  * 다시 적지 않는다 — 파일 하나가 두 쪽의 기준이어야 앱과 서버가 같은 날에 같은 회차를 말한다.
  */
 class OccurrenceOverrideFixtureTest {
@@ -36,7 +36,7 @@ class OccurrenceOverrideFixtureTest {
         List<DynamicTest> tests = new ArrayList<>();
         cases.forEach(node -> tests.add(DynamicTest.dynamicTest(
                 node.get("id").asText() + " " + node.get("title").asText(), () -> run(node))));
-        assertThat(tests).hasSize(22);
+        assertThat(tests).hasSize(23);
         return tests.stream();
     }
 

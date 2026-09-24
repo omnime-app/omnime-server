@@ -26,8 +26,12 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
  * <p><b>규칙은 앱과 한 글자도 다르지 않아야 한다</b> — omnime-ios {@code CalendarEvent}의 {@code occurs(on:)},
  * {@code occurrenceStart(on:)}, {@code earliestDay}, {@code lastDay}, {@code daySpan}, {@code startsOccurrence}를 옮겼다.
  * 어긋나면 달력에 보이는 회차와 서버가 말하는 회차가 다르다. 날은 {@code zone}에서 센다 — 앱이 사용자 시간대의
- * 달력({@code Calendar.app})으로 세는 것과 같다. 회차 예외의 규칙도 앱과 같은 사례표(OVR-01~22,
+ * 달력({@code Calendar.app})으로 세는 것과 같다. 회차 예외의 규칙도 앱과 같은 사례표(OVR-01~23,
  * {@code docs/fixtures/occurrence-overrides.json})로 고정한다.
+ *
+ * <p><b>원래 회차의 벽시계 시각도 {@code zone}에서 센다</b> — 첫 회차 시작을 {@code zone}으로 옮긴 벽시계 시각을 회차마다
+ * 되풀이한다. 일정 자신의 시간대({@code Schedule.timezone})는 여기서 쓰지 않는다. 그래서 일정 시간대에만 서머타임이 있으면
+ * 서머타임 뒤 회차는 그 시간대의 벽시계로 한 시간 어긋난다(사례 OVR-23). 앱의 달력이 같은 규칙이라 서버도 따른다.
  *
  * <ul>
  *   <li>일정이 차지하는 마지막 날은 끝의 날이다. 끝이 자정 정각이면 그 전날까지다. 끝이 없거나 시작보다 앞서면 첫날뿐이다.

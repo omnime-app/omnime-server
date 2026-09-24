@@ -43,7 +43,7 @@
 
 - 계열은 `schedules` 한 행 그대로, "이번 회차만"은 `schedule_occurrence_overrides`(키: 일정 + **원래 날짜**, 사용자
   시간대)에 지움·옮김·이름/장소로 둔다. 완료 기록·하위 작업 체크도 원래 날짜가 키다. 회차를 펼치는 자리는 전부
-  `ScheduleOccurrences`에 예외를 넘기고, 앱과 같은 사례표 `api/fixtures/occurrence-overrides.json`(OVR-01~22)으로 고정한다.
+  `ScheduleOccurrences`에 예외를 넘기고, 앱과 같은 사례표 `api/fixtures/occurrence-overrides.json`(OVR-01~23)으로 고정한다.
 - **계열 저장이 예외를 정리한다** — 회차를 정하는 칸이 바뀌었을 때만, 저장과 같은 트랜잭션에서. 키가 새 규칙의 회차가
   아니면 지우고(고아), 반복을 끄면 전부 지운다. 쓰는 길이 여럿이라 유스케이스가 아니라 저장소가 한다.
 - 예외를 쓰면 부모 일정의 `version`·`updated_at`을 올린다. 계열 수정과 회차 수정이 엇갈리면 한쪽이 409로 진다.
