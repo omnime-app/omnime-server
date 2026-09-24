@@ -76,6 +76,23 @@ public class RecommendCategory {
             }
             return mostUsed(candidates, counts);
         }
+
+        /**
+         * 사용자가 <b>이름으로 말한</b> 종류("운동으로 옮겨줘"의 "운동"). 성격은 가리지 않는다 — 사용자가 이름을 댔다.
+         * 이름이 그대로 같으면(대소문자·앞뒤 공백 무시) 그것, 아니면 추천과 같은 규칙으로 말한 글에 이름이 들어 있는
+         * 종류(여럿이면 긴 이름, 한 글자 이름은 보지 않음). 못 맞추면 비운다 — 빗나간 종류는 없는 것보다 나쁘다.
+         */
+        public Optional<ScheduleCategory> named(String said) {
+            if (said == null || said.isBlank()) {
+                return Optional.empty();
+            }
+            String wanted = said.strip().toLowerCase(Locale.ROOT);
+            Optional<ScheduleCategory> exact = all.stream()
+                    .filter(category ->
+                            category.name().strip().toLowerCase(Locale.ROOT).equals(wanted))
+                    .findFirst();
+            return exact.isPresent() ? exact : namedIn(all, List.of(said));
+        }
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.config;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Collection;
@@ -82,7 +83,26 @@ public class ProposalTargetCandidateLookup {
                                 proposal.targetScheduleIds().stream()
                                         .map(byId::get)
                                         .filter(Objects::nonNull)
-                                        .anyMatch(ProposalTargetCandidateLookup::recurring))));
+                                        .anyMatch(ProposalTargetCandidateLookup::recurring),
+                                occurrenceDateOf(proposal, byId, windowOf(proposal, zone)))));
+    }
+
+    /**
+     * 정해진 대상 중 첫 반복 계열에서 <b>가리킨 회차의 날짜</b>(사용자 시간대). 후보 시각과 같은 규칙이다 — 기간을 말했으면
+     * 그 안의 첫 회차, 아니면 지금 이후 다음 회차. 반복 대상이 없으면 비어 있다.
+     */
+    private static LocalDate occurrenceDateOf(
+            ScheduleProposal proposal, Map<UUID, Schedule> byId, OccurrenceWindow window) {
+        return proposal.targetScheduleIds().stream()
+                .map(byId::get)
+                .filter(Objects::nonNull)
+                .filter(ProposalTargetCandidateLookup::recurring)
+                .findFirst()
+                .map(schedule -> Candidate.of(schedule, null, false, window)
+                        .startAt()
+                        .atZoneSameInstant(window.zone())
+                        .toLocalDate())
+                .orElse(null);
     }
 
     private static Stream<UUID> idsOf(ScheduleProposal proposal) {
@@ -148,10 +168,19 @@ public class ProposalTargetCandidateLookup {
      * @param candidates 고를 후보. 서버가 하나를 정하지 못했을 때만 차 있다
      * @param weakCandidates 문턱에 못 미친 비슷한 일정. 못 찾았을 때만 차 있다
      * @param targetRecurring 정해진 대상 중 반복 계열이 있는지. 바꾸면 모든 회차가 함께 바뀐다
+     * @param targetOccurrenceDate 그 반복 대상에서 가리킨 회차의 날짜. 반복 대상이 없으면 비어 있다
      */
-    public record Targets(List<Candidate> candidates, List<Candidate> weakCandidates, boolean targetRecurring) {
+    public record Targets(
+            List<Candidate> candidates,
+            List<Candidate> weakCandidates,
+            boolean targetRecurring,
+            LocalDate targetOccurrenceDate) {
 
-        public static final Targets NONE = new Targets(List.of(), List.of(), false);
+        public static final Targets NONE = new Targets(List.of(), List.of(), false, null);
+
+        public Targets(List<Candidate> candidates, List<Candidate> weakCandidates, boolean targetRecurring) {
+            this(candidates, weakCandidates, targetRecurring, null);
+        }
     }
 
     /**

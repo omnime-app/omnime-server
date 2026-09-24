@@ -2,6 +2,8 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 
 import java.time.OffsetDateTime;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+
 /**
  * 변경·취소가 가리키는 <b>기존 일정을 찾는 조건</b>. 바뀌기 전의 사실만 담는다.
  *
@@ -22,14 +24,53 @@ import java.time.OffsetDateTime;
  * @param to 그 기간의 끝
  * @param location 장소로 대상을 가리킬 때만. 점수가 아니라 필터다
  * @param allDay 종일 여부로 좁힐 때만. 위와 같이 필터다
+ * @param recent 이름도 날짜도 없이 "그거·방금 만든 일정"으로 가리켰다(3-6). 어느 일정인지는 서버가 최근 기록에서
+ *     고른다 — 다른 일정의 제목을 모델에게 보내지 않는다. 이름이나 날짜가 함께 오면 그쪽이 이긴다({@link
+ *     #pointsAtRecent()})
+ * @param occurrenceScope 반복 일정이면 이번 회차만인지 전부인지(3-7). 말하지 않았으면 비어 있다
  */
 public record ScheduleReference(
-        ReferenceScope scope, String query, OffsetDateTime from, OffsetDateTime to, String location, Boolean allDay) {
+        ReferenceScope scope,
+        String query,
+        OffsetDateTime from,
+        OffsetDateTime to,
+        String location,
+        Boolean allDay,
+        @JsonDeserialize(using = LenientFields.Flag.class) Boolean recent,
+        @JsonDeserialize(using = LenientFields.Scope.class) OccurrenceScope occurrenceScope) {
 
     public ScheduleReference {
         scope = scope == null ? ReferenceScope.ONE : scope;
         query = blankToNull(query);
         location = blankToNull(location);
+        // 이름을 말했으면 "그거"가 아니다. 모델이 둘을 함께 채우기도 한다("치과를 스케일링으로…" → query와 recent,
+        // 실측 2026-09-24). 찾는 쪽은 이름을 먼저 보지만, 저장된 조건에 둘이 함께 남지 않게 여기서 끊는다.
+        recent = Boolean.TRUE.equals(recent) && query == null ? Boolean.TRUE : null;
+        // **이름은 있고 기간이 없는 "전부"는 한 건으로 읽는다.** 범위 없는 전부는 "내 일정 전부"라 성립하지 않아
+        // 제안이 통째로 죽는데, 모델은 이름 속의 "주간"·"매주"를 전부로 읽기도 한다("주간 회의 30분 뒤로" →
+        // ALL, 실측 2026-09-24). 이름으로 찾아 여럿이면 고르게 하는 편이 막다른 길보다 낫다.
+        if (scope == ReferenceScope.ALL && from == null && to == null && query != null) {
+            scope = ReferenceScope.ONE;
+        }
+    }
+
+    /** "최근 일정"·회차 범위 칸이 생기기 전의 모양. */
+    public ScheduleReference(
+            ReferenceScope scope,
+            String query,
+            OffsetDateTime from,
+            OffsetDateTime to,
+            String location,
+            Boolean allDay) {
+        this(scope, query, from, to, location, allDay, null, null);
+    }
+
+    /**
+     * 최근 일정으로 찾을지. 모델이 {@code recent}를 세웠고 <b>이름도 날짜도 없을 때만</b>이다 — 이름이나 날짜가
+     * 있으면 그것이 더 굳은 단서라 평소대로 찾는다("방금 만든 회의 취소"는 "회의"로 찾는다).
+     */
+    public boolean pointsAtRecent() {
+        return Boolean.TRUE.equals(recent) && query == null && !hasRange();
     }
 
     /**
@@ -42,6 +83,9 @@ public record ScheduleReference(
      * 조회해 봐야 알 수 있으므로 여기서 버리지 않는다.
      */
     public boolean describesTarget() {
+        if (pointsAtRecent()) {
+            return true;
+        }
         if (hasRange()) {
             return true;
         }
@@ -63,7 +107,9 @@ public record ScheduleReference(
                 from == null ? null : from.minusDays(days),
                 to == null ? null : to.plusDays(days),
                 location,
-                allDay);
+                allDay,
+                recent,
+                occurrenceScope);
     }
 
     /**

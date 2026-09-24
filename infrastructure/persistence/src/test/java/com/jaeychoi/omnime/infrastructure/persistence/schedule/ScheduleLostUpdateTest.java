@@ -123,6 +123,27 @@ class ScheduleLostUpdateTest {
                 .hasSize("제목".length() + CONCURRENT_EDITS);
     }
 
+    /**
+     * 고칠 때마다 {@code updated_at}이 올라간다. "그거·방금 고친 일정"을 가리키는 요청이 이 값으로 최근 일정을 고른다 —
+     * 올라가지 않으면 만든 뒤 고친 일정은 영영 "최근"이 되지 못한다.
+     */
+    @Test
+    void stampsWhenTheScheduleWasLastEdited() {
+        UUID scheduleId = schedules.save(Schedule.create(userId, newSchedule())).id();
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery("UPDATE schedules SET updated_at = '2000-01-01T00:00:00Z' WHERE id = :id")
+                .setParameter("id", scheduleId)
+                .executeUpdate());
+
+        schedules.update(scheduleId, userId, current -> current.applying(titled("고친 제목")));
+
+        OffsetDateTime stamped = transactions.execute(status -> (OffsetDateTime) entityManager
+                .createNativeQuery("SELECT updated_at FROM schedules WHERE id = :id", OffsetDateTime.class)
+                .setParameter("id", scheduleId)
+                .getSingleResult());
+        assertThat(stamped).isAfter(OffsetDateTime.parse("2026-01-01T00:00:00Z"));
+    }
+
     /** 진 요청이 다시 읽어 다시 쓰는 것. 앱이 409를 받고 하는 일을 그대로 흉내낸다. */
     private boolean appendOneLetterWithRetries(UUID scheduleId) {
         for (int attempt = 0; attempt < MAX_RETRIES; attempt++) {

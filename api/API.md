@@ -4214,11 +4214,14 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "provider": "...",
       "title": "..."
     },
+    "categoryNotFound": "string",
     "confidence": "number(double)",
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
     "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+    "occurrenceDate": "string(date)",
+    "occurrenceScope": "THIS | ALL",
     "originalMessage": "string",
     "proposedSchedule": {
       "allDay": "...",
@@ -4230,11 +4233,14 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "endAt": "...",
       "kind": "...",
       "location": "...",
+      "newCategoryId": "...",
+      "newTitle": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "startAt": "...",
       "timeOfDay": "...",
+      "timeShiftMinutes": "...",
       "title": "..."
     },
     "proposedSteps": [
@@ -4263,6 +4269,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "targetCandidates": [
       "..."
     ],
+    "targetPickedBy": "RECENT_AI | RECENT_EDIT",
     "targetRecurring": "boolean",
     "targetScheduleId": "string(uuid)",
     "targetScheduleIds": [
@@ -4287,11 +4294,14 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "provider": "...",
       "title": "..."
     },
+    "categoryNotFound": "string",
     "confidence": "number(double)",
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
     "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+    "occurrenceDate": "string(date)",
+    "occurrenceScope": "THIS | ALL",
     "originalMessage": "string",
     "proposedSchedule": {
       "allDay": "...",
@@ -4303,11 +4313,14 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "endAt": "...",
       "kind": "...",
       "location": "...",
+      "newCategoryId": "...",
+      "newTitle": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "startAt": "...",
       "timeOfDay": "...",
+      "timeShiftMinutes": "...",
       "title": "..."
     },
     "proposedSteps": [
@@ -4336,6 +4349,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "targetCandidates": [
       "..."
     ],
+    "targetPickedBy": "RECENT_AI | RECENT_EDIT",
     "targetRecurring": "boolean",
     "targetScheduleId": "string(uuid)",
     "targetScheduleIds": [
@@ -4855,6 +4869,7 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 요청 본문:
 ```json
 {
+  "acceptsRenames": "boolean",
   "acceptsStepEdits": "boolean",
   "objectKeys": [
     "string"
@@ -4981,11 +4996,14 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "provider": "...",
       "title": "..."
     },
+    "categoryNotFound": "string",
     "confidence": "number(double)",
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
     "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+    "occurrenceDate": "string(date)",
+    "occurrenceScope": "THIS | ALL",
     "originalMessage": "string",
     "proposedSchedule": {
       "allDay": "...",
@@ -4997,11 +5015,14 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "endAt": "...",
       "kind": "...",
       "location": "...",
+      "newCategoryId": "...",
+      "newTitle": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "startAt": "...",
       "timeOfDay": "...",
+      "timeShiftMinutes": "...",
       "title": "..."
     },
     "proposedSteps": [
@@ -5030,6 +5051,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "targetCandidates": [
       "..."
     ],
+    "targetPickedBy": "RECENT_AI | RECENT_EDIT",
     "targetRecurring": "boolean",
     "targetScheduleId": "string(uuid)",
     "targetScheduleIds": [
@@ -5271,11 +5293,14 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "provider": "string",
     "title": "string"
   },
+  "categoryNotFound": "string",
   "confidence": "number(double)",
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "occurrenceDate": "string(date)",
+  "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
   "proposedSchedule": {
     "allDay": "boolean",
@@ -5287,6 +5312,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "endAt": "string(date-time)",
     "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
     "location": "string",
+    "newCategoryId": "string(uuid)",
+    "newTitle": "string",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
     "recurrenceWeekdays": [
@@ -5294,6 +5321,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     ],
     "startAt": "string(date-time)",
     "timeOfDay": "string",
+    "timeShiftMinutes": "integer(int32)",
     "title": "string"
   },
   "proposedSteps": [
@@ -5344,6 +5372,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "title": "..."
     }
   ],
+  "targetPickedBy": "RECENT_AI | RECENT_EDIT",
   "targetRecurring": "boolean",
   "targetScheduleId": "string(uuid)",
   "targetScheduleIds": [
@@ -5374,11 +5403,14 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "provider": "string",
     "title": "string"
   },
+  "categoryNotFound": "string",
   "confidence": "number(double)",
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "occurrenceDate": "string(date)",
+  "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
   "proposedSchedule": {
     "allDay": "boolean",
@@ -5390,6 +5422,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "endAt": "string(date-time)",
     "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
     "location": "string",
+    "newCategoryId": "string(uuid)",
+    "newTitle": "string",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
     "recurrenceWeekdays": [
@@ -5397,6 +5431,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     ],
     "startAt": "string(date-time)",
     "timeOfDay": "string",
+    "timeShiftMinutes": "integer(int32)",
     "title": "string"
   },
   "proposedSteps": [
@@ -5447,6 +5482,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "title": "..."
     }
   ],
+  "targetPickedBy": "RECENT_AI | RECENT_EDIT",
   "targetRecurring": "boolean",
   "targetScheduleId": "string(uuid)",
   "targetScheduleIds": [
@@ -5477,11 +5513,14 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "provider": "string",
     "title": "string"
   },
+  "categoryNotFound": "string",
   "confidence": "number(double)",
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "occurrenceDate": "string(date)",
+  "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
   "proposedSchedule": {
     "allDay": "boolean",
@@ -5493,6 +5532,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "endAt": "string(date-time)",
     "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
     "location": "string",
+    "newCategoryId": "string(uuid)",
+    "newTitle": "string",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
     "recurrenceWeekdays": [
@@ -5500,6 +5541,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     ],
     "startAt": "string(date-time)",
     "timeOfDay": "string",
+    "timeShiftMinutes": "integer(int32)",
     "title": "string"
   },
   "proposedSteps": [
@@ -5550,6 +5592,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "title": "..."
     }
   ],
+  "targetPickedBy": "RECENT_AI | RECENT_EDIT",
   "targetRecurring": "boolean",
   "targetScheduleId": "string(uuid)",
   "targetScheduleIds": [
@@ -5603,11 +5646,14 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "provider": "string",
     "title": "string"
   },
+  "categoryNotFound": "string",
   "confidence": "number(double)",
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "occurrenceDate": "string(date)",
+  "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
   "proposedSchedule": {
     "allDay": "boolean",
@@ -5619,6 +5665,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "endAt": "string(date-time)",
     "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
     "location": "string",
+    "newCategoryId": "string(uuid)",
+    "newTitle": "string",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
     "recurrenceWeekdays": [
@@ -5626,6 +5674,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     ],
     "startAt": "string(date-time)",
     "timeOfDay": "string",
+    "timeShiftMinutes": "integer(int32)",
     "title": "string"
   },
   "proposedSteps": [
@@ -5676,6 +5725,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "title": "..."
     }
   ],
+  "targetPickedBy": "RECENT_AI | RECENT_EDIT",
   "targetRecurring": "boolean",
   "targetScheduleId": "string(uuid)",
   "targetScheduleIds": [
@@ -5706,11 +5756,14 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "provider": "string",
     "title": "string"
   },
+  "categoryNotFound": "string",
   "confidence": "number(double)",
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "occurrenceDate": "string(date)",
+  "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
   "proposedSchedule": {
     "allDay": "boolean",
@@ -5722,6 +5775,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "endAt": "string(date-time)",
     "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
     "location": "string",
+    "newCategoryId": "string(uuid)",
+    "newTitle": "string",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
     "recurrenceWeekdays": [
@@ -5729,6 +5784,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     ],
     "startAt": "string(date-time)",
     "timeOfDay": "string",
+    "timeShiftMinutes": "integer(int32)",
     "title": "string"
   },
   "proposedSteps": [
@@ -5779,6 +5835,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "title": "..."
     }
   ],
+  "targetPickedBy": "RECENT_AI | RECENT_EDIT",
   "targetRecurring": "boolean",
   "targetScheduleId": "string(uuid)",
   "targetScheduleIds": [
@@ -5809,11 +5866,14 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "provider": "string",
     "title": "string"
   },
+  "categoryNotFound": "string",
   "confidence": "number(double)",
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
   "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "occurrenceDate": "string(date)",
+  "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
   "proposedSchedule": {
     "allDay": "boolean",
@@ -5825,6 +5885,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "endAt": "string(date-time)",
     "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
     "location": "string",
+    "newCategoryId": "string(uuid)",
+    "newTitle": "string",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
     "recurrenceWeekdays": [
@@ -5832,6 +5894,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     ],
     "startAt": "string(date-time)",
     "timeOfDay": "string",
+    "timeShiftMinutes": "integer(int32)",
     "title": "string"
   },
   "proposedSteps": [
@@ -5882,6 +5945,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "title": "..."
     }
   ],
+  "targetPickedBy": "RECENT_AI | RECENT_EDIT",
   "targetRecurring": "boolean",
   "targetScheduleId": "string(uuid)",
   "targetScheduleIds": [

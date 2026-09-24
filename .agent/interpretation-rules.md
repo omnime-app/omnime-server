@@ -40,8 +40,13 @@ AI 해석과 제안에 대한 규칙. 확정 일정·카테고리는 [domain-rul
   임베딩을 탈지는 `scope`가 아니라 **검색어의 유무**가 정하고, `scope`는 고르는 규칙(1위 하나 vs
   통과분 전부)에만 쓴다.
 - **`changes`는 반영하는 쪽과 같은 칸만 둔다**: `startAt` · `date` · `dateShiftDays` · `timeOfDay` ·
-  `endAt` · `location` · `allDay`. 제목과 설명은 넣지 않는다 — 초안의 `title`이 변경·취소에서
-  "대상을 가리키던 이름"이라, 새 제목을 같은 칸에 담으면 갈라 놓은 두 축이 다시 만난다.
+  `timeShiftMinutes` · `endAt` · `location` · `allDay` · `newTitle` · `category`. 초안의 `title`은 변경·취소에서
+  "대상을 가리키던 이름"(`reference.query`)이라 **새 제목은 `newTitle`에 따로** 둔다 — 같은 칸이면 찾는 말이
+  제목을 덮는다. `category`는 종류 **이름**이고 서버가 새 일정 종류 추천과 같은 규칙으로 맞춘다(못 맞추면 그
+  항목만 빼고 `categoryNotFound`). 두 칸은 요청의 `acceptsRenames`가 참일 때만 받는다(옛 앱은 뺀다).
+  분 이동은 `timeOfDay`와 함께 오면 `timeOfDay`가 이기고, 종일 일정에는 반영하지 않는다(`ALL_DAY_TIME_SHIFT`).
+- **3단계 칸(분 이동·새 제목·종류·"최근 일정")을 쓴 제안은 자동 반영하지 않는다**(2026-09-24 결정). 운영 기록으로
+  재기 전까지다. `reference.occurrenceScope`(THIS|ALL)는 칸만 있고 반영은 여전히 계열 전체다(3-7 둘째 단계).
 - **시간을 바꾸는 축이 넷인 이유는 사용자가 아는 것이 네 가지이기 때문이다.** 날짜+시각(`startAt`),
   절대 날짜(`date`), 상대 이동(`dateShiftDays`), 시각만(`timeOfDay`). 빈 칸은 "모른다"가 아니라
   **"안 바뀐다"**이고, 그 값을 아는 것은 반영 시점에 읽는 대상 일정이다. 상대 이동은 대상마다 제

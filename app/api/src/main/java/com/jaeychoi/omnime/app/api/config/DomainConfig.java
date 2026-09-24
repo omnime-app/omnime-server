@@ -161,6 +161,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.DetectDuplicateSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
+import com.jaeychoi.omnime.domain.interpretation.ai.RecentScheduleLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveProposalTargetAgain;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
@@ -383,7 +384,8 @@ public class DomainConfig {
             ScheduleStepsLookup scheduleStepsLookup,
             @Value("${interpretation.max-events}") int maxEvents,
             CancelledScheduleArchive cancelledScheduleArchive,
-            UndoWindow undoWindow) {
+            UndoWindow undoWindow,
+            RecommendCategory recommendCategory) {
         return new ScheduleInterpretationService(
                 // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
                 // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다.
@@ -399,7 +401,8 @@ public class DomainConfig {
                 maxEvents,
                 Clock.systemUTC(),
                 cancelledScheduleArchive,
-                undoWindow);
+                undoWindow,
+                new ProposalCategoryNames(recommendCategory));
     }
 
     /**
@@ -848,7 +851,10 @@ public class DomainConfig {
             @Value("${interpretation.target-matching.confirm-floor}") double confirmFloor,
             @Value("${interpretation.target-matching.meaning.scan-limit}") int meaningScanLimit,
             @Value("${interpretation.target-matching.meaning.recall-limit}") int meaningLimit,
-            BlockedTargetLookup blockedTargetLookup) {
+            @Value("${interpretation.target-matching.recent.ai-window}") Duration recentAiWindow,
+            @Value("${interpretation.target-matching.recent.edit-window}") Duration recentEditWindow,
+            BlockedTargetLookup blockedTargetLookup,
+            RecentScheduleLookup recentScheduleLookup) {
         return new ResolveScheduleTarget(
                 scheduleTargetFinder,
                 embeddings,
@@ -866,7 +872,10 @@ public class DomainConfig {
                 blockedTargetLookup,
                 confirmFloor,
                 meaningScanLimit,
-                meaningLimit);
+                meaningLimit,
+                recentScheduleLookup,
+                recentAiWindow,
+                recentEditWindow);
     }
 
     /** 대상을 못 찾았을 때 검색어가 공휴일이나 가져온 일정을 가리켰는지 볼 목록. */

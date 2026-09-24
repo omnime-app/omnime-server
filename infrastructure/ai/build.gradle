@@ -21,4 +21,6 @@ dependencies {
     // MockRestServiceServer. 제공자에 실제로 나가는 본문(detail, response_format, max_tokens)을
     // 고정하려면 payload를 열지 말고 요청을 가로채는 편이 낫다.
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    // 실제 해석 경로를 한 번씩 부르는 실측(LiveFiveProbe)이 제안 저장소 대역을 쓴다.
+    testImplementation testFixtures(project(':domain:interpretation'))
 }

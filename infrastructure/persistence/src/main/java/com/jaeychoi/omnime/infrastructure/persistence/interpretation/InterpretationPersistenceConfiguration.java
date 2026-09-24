@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.RecentScheduleLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.QuotaResetRepository;
@@ -36,6 +37,11 @@ class InterpretationPersistenceConfiguration {
     @Bean
     RelevanceAnchorRepository relevanceAnchorRepository(RelevanceAnchorJpaRepository anchors) {
         return new JpaRelevanceAnchorRepository(anchors);
+    }
+
+    @Bean
+    RecentScheduleLookup recentScheduleLookup(JdbcTemplate jdbc) {
+        return new JdbcRecentScheduleLookup(jdbc);
     }
 
     @Bean

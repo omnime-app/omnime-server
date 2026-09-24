@@ -238,7 +238,8 @@ class ScheduleInterpretationStepsTest {
                 3,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new InMemoryCancelledScheduleArchive(),
-                new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)));
+                new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
+                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
         return service.interpret(USER_ID, "입력", List.of(), null, null, null, acceptsStepEdits);
     }
 

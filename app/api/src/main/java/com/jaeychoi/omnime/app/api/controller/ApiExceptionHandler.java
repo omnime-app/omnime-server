@@ -72,6 +72,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryab
 import com.jaeychoi.omnime.domain.interpretation.job.InvalidInterpretationHistoryCursorException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChange;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyRevertedException;
@@ -543,6 +544,16 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleScheduleProposalTargetNotATask(
             ScheduleProposalTargetNotATaskException e, HttpServletRequest request) {
         return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "TARGET_NOT_A_TASK");
+    }
+
+    /**
+     * 종일 일정에 분 단위 이동("30분 뒤로")을 얹으려 했다 — 옮길 시각이 없다. 대상이 하나뿐이거나 전부 종일이면 여기로
+     * 오고, 제안은 대기 그대로다. 앱은 코드로 "종일 일정은 시각을 옮길 수 없어요."를 띄운다. 대상이 여럿이고 일부만
+     * 종일이면 수락은 성공하고 그 대상만 실패 목록에 같은 말로 실린다.
+     */
+    @ExceptionHandler(AllDayTimeShiftException.class)
+    ResponseEntity<ErrorResponse> handleAllDayTimeShift(AllDayTimeShiftException e, HttpServletRequest request) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "ALL_DAY_TIME_SHIFT");
     }
 
     /**

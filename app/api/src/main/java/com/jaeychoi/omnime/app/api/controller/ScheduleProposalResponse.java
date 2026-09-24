@@ -15,6 +15,8 @@ import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Candidat
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.category.CategoryType;
+import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
@@ -26,6 +28,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 
 /**
@@ -114,6 +117,31 @@ public record ScheduleProposalResponse(
          * 앱이 경고를 붙인다 — 그런 제안은 자동 반영되지 않고 확인을 받는다.
          */
         boolean targetRecurring,
+        /**
+         * 반복 계열을 가리킨 변경·취소가 <b>이번 회차만</b>({@code THIS})인지 <b>전부</b>({@code ALL})인지. 대상이 반복 계열일
+         * 때만 있고, 말하지 않았으면 {@code THIS}다(2026-09-24 결정 Q6). 그 밖에는 비어 있다.
+         *
+         * <p><b>지금은 표시만 한다.</b> 회차 하나만 바꾸는 길이 아직 없어 수락하면 여전히 모든 회차가 바뀐다 — 그래서 이런
+         * 제안은 언제나 확인을 받는다. {@code THIS}를 실제로 따르는 것은 3-7 둘째 단계다.
+         */
+        OccurrenceScope occurrenceScope,
+        /**
+         * {@code occurrenceScope}가 가리키는 회차의 날짜(사용자 시간대). 기간을 말했으면 그 안의 첫 회차, 아니면 지금 이후
+         * 다음 회차다 — 후보의 {@code startAt}과 같은 규칙. 대상이 반복 계열일 때만 있다.
+         */
+        LocalDate occurrenceDate,
+        /**
+         * "그거·방금 만든 일정"처럼 이름도 날짜도 없이 가리킨 요청에서 서버가 대상을 <b>무엇으로 골랐는지</b>.
+         * {@code RECENT_AI}는 AI 제안이 방금(30분 안) 만들거나 바꾼 일정, {@code RECENT_EDIT}는 최근(하루 안)에 만들거나
+         * 고친 일정이다. 카드가 "방금 만든 일정" / "최근 일정"을 붙인다. 이렇게 고른 제안은 언제나 확인을 받는다. 그 밖에는
+         * 비어 있다.
+         */
+        TargetPickedBy targetPickedBy,
+        /**
+         * 변경이 말한 종류 이름을 사용자의 종류에서 <b>찾지 못했을 때</b> 그 이름. 그 항목만 빼고 나머지를 제안한다 — 앱은
+         * "‘{이름}’ 종류를 찾지 못했어요."를 붙인다. 찾았으면 {@code proposedSchedule.newCategoryId}가 차고 이 칸은 비어 있다.
+         */
+        String categoryNotFound,
         /**
          * 처리 상태. <b>{@code REVERTED}는 싣지 않는다</b> — 이미 나가 있는 앱이 모르는 상태를 대기로 읽어 기록에 "대기
          * 중"을 그리기 때문이다. 되돌린 제안은 {@code REJECTED}로 나가고 {@link #revertedAt}이 찬다.
@@ -254,6 +282,12 @@ public record ScheduleProposalResponse(
                         ? BlockedMatchResponse.from(proposal.targetSearch().blockedMatch())
                         : null,
                 found.targetRecurring(),
+                occurrenceScopeOf(proposal, found),
+                found.targetRecurring() ? found.targetOccurrenceDate() : null,
+                proposal.targetSearch().pickedBy(),
+                proposal.type() == ProposalType.UPDATE
+                        ? proposal.proposedSchedule().unmatchedCategory()
+                        : null,
                 proposal.status() == ProposalStatus.REVERTED ? ProposalStatus.REJECTED : proposal.status(),
                 proposal.undo().revertedAt(),
                 undoableUntilOf(proposal),
@@ -274,7 +308,18 @@ public record ScheduleProposalResponse(
                 StepEditsResponse.from(proposal.stepEdits()),
                 proposal.stepRoom(),
                 proposal.stepsMovedToNote(),
-                ProposedScheduleResponse.from(proposal.proposedSchedule()));
+                ProposedScheduleResponse.from(proposal.type(), proposal.proposedSchedule()));
+    }
+
+    /** 반복 대상이면 말한 범위, 말하지 않았으면 이번 회차만. 반복 대상이 아니면 비어 있다. */
+    private static OccurrenceScope occurrenceScopeOf(ScheduleProposal proposal, Targets found) {
+        if (!found.targetRecurring()
+                || (proposal.type() != ProposalType.UPDATE && proposal.type() != ProposalType.CANCEL)) {
+            return null;
+        }
+        ScheduleReference reference = proposal.targetSearch().reference();
+        OccurrenceScope said = reference == null ? null : reference.occurrenceScope();
+        return said == null ? OccurrenceScope.THIS : said;
     }
 
     private static Instant undoableUntilOf(ScheduleProposal proposal) {
@@ -321,6 +366,18 @@ public record ScheduleProposalResponse(
             Integer dateShiftDays,
             /** 시각만 바뀌는 변경의 새 시각. 날짜는 대상 일정의 것을 지킨다. */
             LocalTime timeOfDay,
+            /**
+             * 분 단위로 말한 이동("30분 뒤로"는 30, "15분 당겨"는 −15). 반영하는 순간 대상의 시각에 더한다. {@code startAt}이나
+             * {@code timeOfDay}가 함께 있으면 그쪽이 이긴다. 종일 일정에는 반영되지 않는다({@code ALL_DAY_TIME_SHIFT}).
+             */
+            Integer timeShiftMinutes,
+            /** 변경이 바꿀 새 제목. {@code title}(가리키던 이름)과 다르다. 새 앱({@code acceptsRenames})에만 온다. */
+            String newTitle,
+            /**
+             * 변경이 옮겨 갈 종류 — 사용자가 말한 이름을 서버가 사용자 종류에서 맞춘 것. 새 앱({@code acceptsRenames})에만
+             * 온다. 생성에는 없다(생성의 종류는 {@code recommendedCategoryId}로 권한다).
+             */
+            UUID newCategoryId,
             OffsetDateTime endAt,
             Boolean allDay,
             String location,
@@ -334,18 +391,22 @@ public record ScheduleProposalResponse(
             /** 기념일이 처음 있었던 해. 입력이 말하지 않았으면 비어 있고, 그때는 D-수만 보인다. */
             Integer anniversarySinceYear) {
 
-        static ProposedScheduleResponse from(ScheduleDraft draft) {
+        static ProposedScheduleResponse from(ProposalType type, ScheduleDraft draft) {
+            boolean change = type == ProposalType.UPDATE;
             return new ProposedScheduleResponse(
                     draft.title(),
                     draft.startAt(),
                     draft.date(),
                     draft.dateShiftDays(),
                     draft.timeOfDay(),
+                    change ? draft.timeShiftMinutes() : null,
+                    change ? draft.newTitle() : null,
+                    change ? draft.categoryId() : null,
                     draft.endAt(),
                     draft.allDay(),
                     draft.location(),
                     draft.description(),
-                    draft.categoryId(),
+                    change ? null : draft.categoryId(),
                     draft.kind(),
                     draft.recurrence(),
                     draft.recurrenceWeekdays(),

@@ -241,7 +241,7 @@ class ScheduleInterpretationServiceTest {
     void recordsWhichPromptProducedTheProposal() {
         ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
 
-        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-steps-2026-09-23");
+        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-changes-2026-09-24");
     }
 
     /**
@@ -721,7 +721,8 @@ class ScheduleInterpretationServiceTest {
                 maxEvents,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 cancelledArchive,
-                new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)));
+                new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
+                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
     }
 
     /** 조치를 묻지 않으면 "회의 4시로 변경"이 4시 회의를 새로 만들고 3시 회의를 그대로 남긴다. */

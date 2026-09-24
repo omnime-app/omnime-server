@@ -58,10 +58,17 @@ class AcceptScheduleProposalTest {
     /** 이미 지워진 대상. 실제 어댑터는 확정 일정 조회의 "없다"를 이 예외로 바꿔 올린다. */
     private final Set<UUID> gone = new HashSet<>();
 
+    /** 종일 일정이라 분 단위 이동을 받지 못하는 대상. 실제 어댑터가 같은 예외를 올린다. */
+    private final Set<UUID> allDay = new HashSet<>();
+
     private final ConfirmedScheduleMutator mutations = new ConfirmedScheduleMutator() {
         @Override
         public UUID update(ScheduleProposal proposal, UUID targetId) {
             requireStillThere(targetId);
+            if (allDay.contains(targetId)) {
+                throw new com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException(
+                        targetId);
+            }
             updated.add(targetId);
             return targetId;
         }
@@ -347,6 +354,37 @@ class AcceptScheduleProposalTest {
 
         assertThat(result.appliedScheduleIds()).containsExactly(picked);
         assertThat(updated).containsExactly(picked);
+    }
+
+    /** 종일 일정에 온 분 이동은 그 대상만 건너뛰고, 사용자에게 까닭을 말한다. */
+    @Test
+    void skipsAnAllDayTargetOfAMinuteShiftAndSaysWhy() {
+        UUID allDayTarget = UUID.randomUUID();
+        UUID timed = UUID.randomUUID();
+        allDay.add(allDayTarget);
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.UPDATE, List.of(allDayTarget, timed)));
+
+        ScheduleProposalAcceptResult result = acceptScheduleProposal.accept(
+                USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(allDayTarget, timed));
+
+        assertThat(result.appliedScheduleIds()).containsExactly(timed);
+        assertThat(result.failures()).containsExactly(new FailedScheduleTarget(allDayTarget, "종일 일정은 시각을 옮길 수 없어요."));
+    }
+
+    /** 전부 종일이면 반영된 것이 없다. 예외({@code ALL_DAY_TIME_SHIFT})가 그대로 오르고 제안은 대기로 돌아간다. */
+    @Test
+    void aMinuteShiftOnlyOnAllDayTargetsLeavesTheProposalPending() {
+        UUID allDayTarget = UUID.randomUUID();
+        allDay.add(allDayTarget);
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.UPDATE, List.of(allDayTarget)));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(
+                        USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(allDayTarget)))
+                .isInstanceOf(
+                        com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException.class);
+        assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .extracting(ScheduleProposal::id)
+                .contains(proposal.id());
     }
 
     /**
