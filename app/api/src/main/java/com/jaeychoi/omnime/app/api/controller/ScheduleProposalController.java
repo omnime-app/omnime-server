@@ -215,6 +215,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
             /**
              * 서버가 회차를 고정하지 못한 대상(후보·검색에서 고른 일정)에 카드가 보여 준 회차의 원래 날짜. 키는 대상 일정 id,
              * 값은 {@code YYYY-MM-DD}다. 서버가 고정한 날짜와 다르면 409 {@code OCCURRENCE_MISMATCH}(제안은 대기 그대로).
+             * 보내지 않으면 서버가 제안 조건의 기간 안 첫 회차, 없으면 지금 이후 다음 회차로 정한다.
              */
             Map<UUID, LocalDate> occurrenceDates) {
 

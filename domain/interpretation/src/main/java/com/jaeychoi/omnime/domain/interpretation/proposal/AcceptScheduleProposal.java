@@ -120,8 +120,11 @@ public class AcceptScheduleProposal {
     /**
      * 대상마다 반영할 회차. 수락 본문이 이번 회차만({@code THIS})을 고르지 않았으면(옛 앱 포함) 모두 계열이다. 하위 작업
      * 제안에는 회차 범위가 서지 않는다.
+     *
+     * <p>날짜는 찾을 때 고정한 것 → 앱이 보낸 것 → (둘 다 없으면) 제안 조건의 기간 안 첫 회차, 없으면 지금 이후 다음
+     * 회차({@link ConfirmedScheduleMutator#occurrenceFor}) 차례다. 앱이 보낸 날짜가 언제나 이긴다(고정한 날짜와 다르면 거절).
      */
-    private static Map<UUID, ConfirmedScheduleMutator.Occurrence> occurrencesOf(
+    private Map<UUID, ConfirmedScheduleMutator.Occurrence> occurrencesOf(
             ScheduleProposal proposal, ScheduleAcceptChoices chosen) {
         Map<UUID, ConfirmedScheduleMutator.Occurrence> occurrences = new HashMap<>();
         boolean thisOnly = chosen.thisOccurrenceOnly()
@@ -137,7 +140,11 @@ public class AcceptScheduleProposal {
             if (pinned != null && sent != null && !pinned.equals(sent)) {
                 throw new ScheduleProposalOccurrenceMismatchException(proposal.id(), targetId, pinned, sent);
             }
-            occurrences.put(targetId, new ConfirmedScheduleMutator.Occurrence(true, pinned != null ? pinned : sent));
+            LocalDate date = pinned != null ? pinned : sent;
+            if (date == null) {
+                date = mutations.occurrenceFor(proposal, targetId).orElse(null);
+            }
+            occurrences.put(targetId, new ConfirmedScheduleMutator.Occurrence(true, date));
         }
         return occurrences;
     }

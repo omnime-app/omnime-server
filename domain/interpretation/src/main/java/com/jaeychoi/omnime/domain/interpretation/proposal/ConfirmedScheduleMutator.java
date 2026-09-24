@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.proposal;
 
 import java.time.LocalDate;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
@@ -51,6 +52,15 @@ public interface ConfirmedScheduleMutator {
      */
     default UUID cancel(ScheduleProposal proposal, UUID targetId, Occurrence occurrence) {
         return cancel(proposal, targetId);
+    }
+
+    /**
+     * 찾을 때 회차를 고정하지 못했고 앱도 날짜를 보내지 않은 반복 대상(사용자가 검색에서 고른 일정 등)에 "이번 회차만"이
+     * 가리킬 회차의 원래 날짜 — 제안에 남은 조건의 기간 안 첫 회차, 기간이 없거나 그 안에 없으면 지금 이후 다음 회차(회차 예외
+     * 반영). 반복이 아니거나 가리킬 회차가 없으면 빈 값이다. 기본 구현은 모른다(대역).
+     */
+    default Optional<LocalDate> occurrenceFor(ScheduleProposal proposal, UUID targetId) {
+        return Optional.empty();
     }
 
     /**

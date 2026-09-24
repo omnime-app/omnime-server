@@ -42,6 +42,9 @@ class AcceptOccurrenceScopeTest {
 
     private final Map<UUID, DomainFailure> failing = new HashMap<>();
 
+    /** 날짜를 모르는 대상에 어댑터가 제안 조건으로 정해 줄 회차. */
+    private final Map<UUID, LocalDate> resolvable = new HashMap<>();
+
     private final ConfirmedScheduleMutator mutations = new ConfirmedScheduleMutator() {
         @Override
         public UUID update(ScheduleProposal proposal, UUID targetId) {
@@ -67,6 +70,11 @@ class AcceptOccurrenceScopeTest {
             failIfAsked(targetId);
             applied.add("cancel " + occurrence.date());
             return targetId;
+        }
+
+        @Override
+        public Optional<LocalDate> occurrenceFor(ScheduleProposal proposal, UUID targetId) {
+            return Optional.ofNullable(resolvable.get(targetId));
         }
 
         @Override
@@ -184,6 +192,25 @@ class AcceptOccurrenceScopeTest {
         accept.accept(USER_ID, proposal.id(), scope(OccurrenceScope.THIS, Map.of(TARGET, LocalDate.of(2026, 10, 5))));
 
         assertThat(applied).containsExactly("update 2026-10-05");
+    }
+
+    /**
+     * 고정도 안 됐고 앱도 날짜를 보내지 않은 대상(검색에서 고른 일정)은 제안 조건으로 회차를 정한다 — "어느 회차인지 알 수
+     * 없어요"로 떨어지지 않는다. 앱이 날짜를 보내면 그것이 이긴다.
+     */
+    @Test
+    void resolvesTheOccurrenceOfAChosenTargetWhenNoDateCame() {
+        resolvable.put(TARGET, LocalDate.of(2026, 10, 12));
+        ScheduleProposal unpinned = proposals.save(
+                withSnapshot(ProposalType.CANCEL, new TargetSnapshot(SERIES_START, SERIES_START.plusHours(1), false)));
+        ScheduleProposal sent = proposals.save(
+                withSnapshot(ProposalType.CANCEL, new TargetSnapshot(SERIES_START, SERIES_START.plusHours(1), false)));
+
+        accept.accept(USER_ID, unpinned.id(), scope(OccurrenceScope.THIS, Map.of()));
+        accept.accept(USER_ID, sent.id(), scope(OccurrenceScope.THIS, Map.of(TARGET, LocalDate.of(2026, 10, 5))));
+
+        assertThat(applied).containsExactly("cancel 2026-10-12", "cancel 2026-10-05");
+        assertThat(copies).containsExactly("occurrence 2026-10-12", "occurrence 2026-10-05");
     }
 
     /** 고정한 날짜와 다른 날짜가 오면 반영하지 않는다 — 앱이 오래된 카드를 보고 있다. 제안은 대기 그대로다. */

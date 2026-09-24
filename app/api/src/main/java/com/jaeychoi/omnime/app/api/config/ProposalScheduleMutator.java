@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
@@ -202,6 +203,28 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
         } catch (OccurrenceNotFoundException e) {
             throw new OccurrenceTargetException(targetId, OccurrenceTargetException.Kind.GONE);
         }
+    }
+
+    /**
+     * 날짜를 모르는 반복 대상의 회차 — 제안에 남은 조건의 기간 안 첫 회차, 기간이 없거나 그 안에 없으면 지금 이후 다음 회차.
+     * 회차 예외를 따르고 사용자 시간대로 센다. 사용자가 검색에서 고른 일정처럼 찾을 때 고정하지 못한 대상이 여기로 온다.
+     */
+    @Override
+    public Optional<LocalDate> occurrenceFor(ScheduleProposal proposal, UUID targetId) {
+        Optional<Schedule> found = getSchedule
+                .findForUser(proposal.userId(), targetId)
+                .filter(schedule -> schedule.recurrence() != ScheduleRecurrence.NONE);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        ScheduleOccurrences occurrences = ScheduleOccurrences.of(
+                found.get(), timezones.timezoneOf(proposal.userId()), occurrenceOverrides.of(targetId));
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        ScheduleReference reference = proposal.targetSearch().reference();
+        Optional<ScheduleOccurrence> inRange = reference != null && reference.hasRange()
+                ? occurrences.firstWithin(reference.from() != null ? reference.from() : now, reference.to())
+                : Optional.empty();
+        return inRange.or(() -> occurrences.firstWithin(now, null)).map(ScheduleOccurrence::originalDate);
     }
 
     /** 이번 회차만인데 어느 회차인지 모르면 이 대상만 실패다("어느 회차인지 알 수 없어요"). */

@@ -193,6 +193,53 @@ class ProposalScheduleMutatorOccurrenceTest {
         assertThat(schedules.findByIdAndUserId(once.id(), USER_ID)).isEmpty();
     }
 
+    /**
+     * 날짜를 모르는 반복 대상의 회차 — 제안 조건의 기간 안 첫 회차, 그 안에 없거나 기간이 없으면 지금 이후 다음 회차. 지운
+     * 회차는 건너뛴다.
+     */
+    @Test
+    void resolvesAnOccurrenceFromTheStoredReference() {
+        Schedule weekly = weekly(false);
+        overrides.given(weekly.id(), OccurrenceOverride.cancelled(MONDAY.plusDays(7)));
+        ProposalScheduleMutator sundayMutator = new ProposalScheduleMutator(
+                new GetSchedule(schedules),
+                null,
+                null,
+                null,
+                null,
+                overrides,
+                null,
+                null,
+                userId -> SEOUL,
+                java.time.Clock.fixed(java.time.Instant.parse("2026-09-27T03:00:00Z"), java.time.ZoneOffset.UTC));
+
+        assertThat(sundayMutator.occurrenceFor(referring("2026-10-05", "2026-10-13"), weekly.id()))
+                .as("기간 안 첫 회차 — 10/5는 지웠으니 10/12")
+                .contains(MONDAY.plusDays(14));
+        assertThat(sundayMutator.occurrenceFor(referring("2026-10-06", "2026-10-08"), weekly.id()))
+                .as("기간 안에 없으면 지금 이후 다음 회차")
+                .contains(MONDAY);
+        assertThat(sundayMutator.occurrenceFor(referring(null, null), weekly.id()))
+                .contains(MONDAY);
+        Schedule once = schedules.given(Schedule.create(USER_ID, input(ScheduleRecurrence.NONE, false)));
+        assertThat(sundayMutator.occurrenceFor(referring(null, null), once.id()))
+                .isEmpty();
+    }
+
+    private static ScheduleProposal referring(String from, String to) {
+        com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference reference =
+                new com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference(
+                        com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope.ONE,
+                        "회의",
+                        from == null ? null : OffsetDateTime.parse(from + "T00:00:00+09:00"),
+                        to == null ? null : OffsetDateTime.parse(to + "T00:00:00+09:00"),
+                        null,
+                        null);
+        return proposal(ProposalType.CANCEL, draft(null, null, null, null, null))
+                .withTargetSearch(new com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch(
+                        reference, null, null, List.of(), false, null, java.util.Map.of()));
+    }
+
     private ScheduleOccurrences occurrences(Schedule schedule) {
         return ScheduleOccurrences.of(
                 schedules.findByIdAndUserId(schedule.id(), USER_ID).orElseThrow(), SEOUL, overrides.of(schedule.id()));
