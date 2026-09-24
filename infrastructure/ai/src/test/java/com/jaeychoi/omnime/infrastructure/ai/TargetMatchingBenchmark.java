@@ -91,10 +91,26 @@ class TargetMatchingBenchmark {
     /**
      * 점수식 하나와 그 문턱. {@code weights}는 (범위를 말했는가, 요청 출처, 후보 출처)를 받는다.
      */
-    record Variant(String name, WeightRule weights, double cancelThreshold, double confirmBar) {
+    record Variant(
+            String name,
+            WeightRule weights,
+            boolean rescale,
+            double updateThreshold,
+            double cancelThreshold,
+            double margin,
+            double confirmBar) {
 
         Variant(String name, WeightRule weights, double cancelThreshold) {
             this(name, weights, cancelThreshold, 0);
+        }
+
+        Variant(String name, WeightRule weights, double cancelThreshold, double confirmBar) {
+            this(name, weights, false, MINIMUM_SCORE, cancelThreshold, MINIMUM_MARGIN, confirmBar);
+        }
+
+        /** 유사도를 다시 편 식. 문턱과 차는 지금 값 그대로. */
+        static Variant rescaled(String name, WeightRule weights) {
+            return new Variant(name, weights, true, MINIMUM_SCORE, CANCEL_MINIMUM_SCORE, MINIMUM_MARGIN, 0);
         }
     }
 
@@ -118,6 +134,22 @@ class TargetMatchingBenchmark {
                     ? (ranged ? new Weights(1.0, 0, 0) : new Weights(0.75, 0.25, 0))
                     : CURRENT_RULE.of(ranged, request, candidate);
 
+    /**
+     * M1req에서 범위 없는 요청의 시각 몫만 {@code timeWeight}로 바꾼다. 가까운 날이 이름 맞는 일정을 이기는 문제
+     * ("이사 준비"가 가장 가까운 "마트 장보기"로 가는 것)를 누르려는 것이다.
+     */
+    private static WeightRule m1Request(double timeWeight) {
+        return (ranged, request, candidate) -> TargetMatchingBridge.silentUserPath(request)
+                ? (ranged ? new Weights(1.0, 0, 0) : new Weights(1.0 - timeWeight, timeWeight, 0))
+                : CURRENT_RULE.of(ranged, request, candidate);
+    }
+
+    private static final WeightRule M1_REQUEST_TIME_010 = m1Request(0.1);
+    private static final WeightRule M1_REQUEST_TIME_005 = m1Request(0.05);
+
+    /** 이 모델의 유사도 바닥. 관계없는 일정끼리도 이 아래로 거의 내려가지 않는다(첫 실측). */
+    private static final double SIMILARITY_FLOOR = 0.75;
+
     private static final List<Variant> VARIANTS = List.of(
             new Variant("CURRENT", CURRENT_RULE, CANCEL_MINIMUM_SCORE),
             new Variant("M1", M1_PAIR_RULE, CANCEL_MINIMUM_SCORE),
@@ -126,7 +158,18 @@ class TargetMatchingBenchmark {
             new Variant("M1req+취소0.75", M1_REQUEST_RULE, 0.75),
             // 문턱은 그대로 두고, 1위가 이 점수에 못 미치면 확정하지 않고 고르게 한다(홀로 남은 후보 포함).
             new Variant("M1req+확정0.85", M1_REQUEST_RULE, CANCEL_MINIMUM_SCORE, 0.85),
-            new Variant("M1req+확정0.88", M1_REQUEST_RULE, CANCEL_MINIMUM_SCORE, 0.88));
+            new Variant("M1req+확정0.88", M1_REQUEST_RULE, CANCEL_MINIMUM_SCORE, 0.88),
+            new Variant("M1req+시각0.1", M1_REQUEST_TIME_010, CANCEL_MINIMUM_SCORE),
+            new Variant("M1req+시각0.05", M1_REQUEST_TIME_005, CANCEL_MINIMUM_SCORE),
+            new Variant("M1req+시각0.05+확정0.88", M1_REQUEST_TIME_005, CANCEL_MINIMUM_SCORE, 0.88),
+            // 유사도를 (sim − 0.75) / 0.25로 다시 펴서 0~1을 실제로 쓰게 한다. 문턱·차는 지금 값.
+            Variant.rescaled("R-CURRENT", CURRENT_RULE),
+            Variant.rescaled("R-M1req", M1_REQUEST_RULE),
+            Variant.rescaled("R-M1req+시각0.05", M1_REQUEST_TIME_005),
+            // 아래는 훑기에서 고른 값이다 — 120건 지어낸 데이터에 맞췄으므로 과적합 위험이 크다.
+            new Variant("R-M1req+시각0.05 튜닝(변경0.35/취소0.45/차0.10)", M1_REQUEST_TIME_005, true, 0.35, 0.45, 0.10, 0),
+            new Variant("R-M1req+시각0.05 튜닝(변경0.35/취소0.45/차0.20)", M1_REQUEST_TIME_005, true, 0.35, 0.45, 0.20, 0),
+            new Variant("R-M1req+시각0.05 여유(변경0.40/취소0.50/차0.15)", M1_REQUEST_TIME_005, true, 0.40, 0.50, 0.15, 0));
 
     // ---------------------------------------------------------------- 데이터
 
@@ -232,6 +275,7 @@ class TargetMatchingBenchmark {
             }
             outcomes.put(v.name(), perCase);
         }
+        out.append(keyNumbers(outcomes));
         out.append(table("전체", cases, outcomes));
         for (String type : List.of("UPDATE", "CANCEL", "ADD_STEPS")) {
             out.append(table("유형 " + type, filter(c -> c.type().name().equals(type)), outcomes));
@@ -300,6 +344,8 @@ class TargetMatchingBenchmark {
 
         // 7) 문턱을 옮겨 보면 (M1, 유형별).
         out.append(thresholdSweep());
+        out.append(cancelSweep());
+        out.append(robustnessGrid());
 
         // 8) 사례별 상세.
         out.append("## 사례별 상세 (상위 3건, sim=질의 유사도, 점수는 CURRENT / M1)\n");
@@ -326,12 +372,17 @@ class TargetMatchingBenchmark {
      * {@code confirmBar}가 있으면 확정 자리에서 1위가 그 점수에 못 미칠 때 고르기로 내린다(운영에는 없는 규칙).
      */
     private Decision decide(Case c, Variant v) {
-        double threshold = c.type() == ProposalType.CANCEL ? v.cancelThreshold() : MINIMUM_SCORE;
-        return decide(c, v.weights(), threshold, v.confirmBar());
+        double threshold = c.type() == ProposalType.CANCEL ? v.cancelThreshold() : v.updateThreshold();
+        return decide(c, v.weights(), v.rescale(), threshold, v.margin(), v.confirmBar());
     }
 
     private Decision decide(Case c, WeightRule rule, double threshold, double confirmBar) {
-        List<ScoredEvent> all = score(c, rule).stream()
+        return decide(c, rule, false, threshold, MINIMUM_MARGIN, confirmBar);
+    }
+
+    private Decision decide(
+            Case c, WeightRule rule, boolean rescale, double threshold, double margin, double confirmBar) {
+        List<ScoredEvent> all = score(c, rule, rescale).stream()
                 .sorted(Comparator.comparingDouble(ScoredEvent::score).reversed())
                 .toList();
         List<ScoredEvent> qualified =
@@ -346,7 +397,7 @@ class TargetMatchingBenchmark {
                             .toList());
         }
         boolean clear = qualified.size() == 1
-                || qualified.get(0).score() - qualified.get(1).score() >= MINIMUM_MARGIN;
+                || qualified.get(0).score() - qualified.get(1).score() >= margin;
         if (clear && qualified.getFirst().score() >= confirmBar) {
             return new Decision("RESOLVED", List.of(qualified.getFirst().event().id()));
         }
@@ -401,6 +452,18 @@ class TargetMatchingBenchmark {
     }
 
     private List<ScoredEvent> score(Case c, WeightRule rule) {
+        return score(c, rule, false);
+    }
+
+    private final Map<String, List<ScoredEvent>> scoreCache = new HashMap<>();
+
+    /** 같은 식·같은 사례는 한 번만 잰다 — 문턱 훑기가 수천 번 부른다. */
+    private List<ScoredEvent> score(Case c, WeightRule rule, boolean rescale) {
+        String key = System.identityHashCode(rule) + "/" + rescale + "/" + c.id();
+        return scoreCache.computeIfAbsent(key, k -> computeScore(c, rule, rescale));
+    }
+
+    private List<ScoredEvent> computeScore(Case c, WeightRule rule, boolean rescale) {
         List<Event> found = candidatesOf(c);
         if (found.isEmpty()) {
             return List.of();
@@ -423,7 +486,10 @@ class TargetMatchingBenchmark {
             double affinity = TargetMatchingBridge.originAffinity(
                     c.origin(), e.candidate().origin());
             // 운영과 같은 순서로 더한다 — 부동소수 끝자리가 문턱에 걸릴 수 있다.
-            double score = w.query() * similarity + w.time() * time + w.origin() * affinity;
+            double measured = rescale
+                    ? Math.max(0, Math.min(1, (similarity - SIMILARITY_FLOOR) / (1 - SIMILARITY_FLOOR)))
+                    : similarity;
+            double score = w.query() * measured + w.time() * time + w.origin() * affinity;
             scored.add(new ScoredEvent(e, similarity, time, affinity, score));
         }
         return scored;
@@ -497,8 +563,131 @@ class TargetMatchingBenchmark {
         return sb.append('\n').toString();
     }
 
+    /** 식마다 핵심 수 한 줄. */
+    private String keyNumbers(Map<String, Map<String, Outcome>> outcomes) {
+        StringBuilder sb = new StringBuilder("## 핵심 수 (식마다 한 줄)\n");
+        sb.append("| 식 | 맞게 확정 | 엉뚱하게 확정(전체) | 엉뚱하게 확정(취소) | 고르기(정답 있음) | 고르기(정답 없음)"
+                + " | 있는데 못 찾음 | 없어서 못 찾음 |\n|---|---|---|---|---|---|---|---|\n");
+        for (Variant v : VARIANTS) {
+            Map<String, Outcome> o = outcomes.get(v.name());
+            long wrongCancel = cases.stream()
+                    .filter(c -> c.type() == ProposalType.CANCEL && o.get(c.id()) == Outcome.WRONG)
+                    .count();
+            sb.append(String.format(
+                    "| %s | %d | %d | %d | %d | %d | %d | %d |%n",
+                    v.name(),
+                    count(o, Outcome.CORRECT),
+                    count(o, Outcome.WRONG),
+                    wrongCancel,
+                    count(o, Outcome.AMBIG_WITH),
+                    count(o, Outcome.AMBIG_WITHOUT),
+                    count(o, Outcome.MISSED),
+                    count(o, Outcome.CORRECT_NONE)));
+        }
+        return sb.append('\n').toString();
+    }
+
+    private static long count(Map<String, Outcome> outcomes, Outcome kind) {
+        return outcomes.values().stream().filter(o -> o == kind).count();
+    }
+
+    /**
+     * 유형 하나에 대해 (문턱, 1·2위 차)를 훑어 <b>엉뚱한 확정 0건</b> 가운데 맞게 확정이 가장 많은 조합을 찾는다.
+     * 120건 지어낸 데이터에 맞춘 값이라 과적합 위험이 크다 — 방향을 보는 용도다.
+     */
+    private String cancelSweep() {
+        record Formula(String name, WeightRule rule, boolean rescale) {}
+        record Row(double threshold, double margin, Map<Outcome, Long> counts) {}
+        List<Formula> formulas = List.of(
+                new Formula("M1req", M1_REQUEST_RULE, false),
+                new Formula("M1req+시각0.05", M1_REQUEST_TIME_005, false),
+                new Formula("R-CURRENT", CURRENT_RULE, true),
+                new Formula("R-M1req", M1_REQUEST_RULE, true),
+                new Formula("R-M1req+시각0.05", M1_REQUEST_TIME_005, true));
+        StringBuilder sb = new StringBuilder();
+        for (ProposalType type : List.of(ProposalType.CANCEL, ProposalType.UPDATE, ProposalType.ADD_STEPS)) {
+            List<Case> subset = filter(c -> c.type() == type);
+            sb.append("## 문턱·차 훑기 — ")
+                    .append(type)
+                    .append(" ")
+                    .append(subset.size())
+                    .append("건, 엉뚱한 확정 0건 중 맞게 확정이 많은 순 (상위 5)\n");
+            sb.append("| 식 | 문턱 | 1·2위 차 | 맞게 확정 | 고르기(정답 있음) | 고르기(정답 없음) | 있는데 못 찾음 | 없어서 못 찾음 |\n");
+            sb.append("|---|---|---|---|---|---|---|---|\n");
+            for (Formula f : formulas) {
+                List<Row> rows = new ArrayList<>();
+                for (int t = 0; t <= 13; t++) {
+                    double threshold = 0.30 + 0.05 * t;
+                    for (int m = 0; m <= 5; m++) {
+                        double margin = 0.05 + 0.05 * m;
+                        Map<Outcome, Long> counts = subset.stream()
+                                .collect(Collectors.groupingBy(
+                                        c -> classify(c, decide(c, f.rule(), f.rescale(), threshold, margin, 0)),
+                                        () -> new java.util.EnumMap<>(Outcome.class),
+                                        Collectors.counting()));
+                        if (counts.getOrDefault(Outcome.WRONG, 0L) == 0) {
+                            rows.add(new Row(threshold, margin, counts));
+                        }
+                    }
+                }
+                rows.stream()
+                        .sorted(Comparator.<Row>comparingLong(r -> r.counts().getOrDefault(Outcome.CORRECT, 0L))
+                                .reversed()
+                                .thenComparingLong(r -> r.counts().getOrDefault(Outcome.MISSED, 0L))
+                                .thenComparing(Comparator.<Row>comparingLong(
+                                                r -> r.counts().getOrDefault(Outcome.AMBIG_WITH, 0L))
+                                        .reversed()))
+                        .limit(5)
+                        .forEach(r -> sb.append(String.format(
+                                "| %s | %.2f | %.2f | %d | %d | %d | %d | %d |%n",
+                                f.name(),
+                                r.threshold(),
+                                r.margin(),
+                                r.counts().getOrDefault(Outcome.CORRECT, 0L),
+                                r.counts().getOrDefault(Outcome.AMBIG_WITH, 0L),
+                                r.counts().getOrDefault(Outcome.AMBIG_WITHOUT, 0L),
+                                r.counts().getOrDefault(Outcome.MISSED, 0L),
+                                r.counts().getOrDefault(Outcome.CORRECT_NONE, 0L))));
+                if (rows.isEmpty()) {
+                    sb.append("| ").append(f.name()).append(" | 엉뚱한 확정 0건인 조합 없음 | | | | | | |\n");
+                }
+            }
+            sb.append('\n');
+        }
+        return sb.toString();
+    }
+
+    /** 고른 점 둘레에서 결과가 얼마나 흔들리는지. 한 칸 옆에서 엉뚱한 확정이 생기면 그 값은 칼날 위에 있다. */
+    private String robustnessGrid() {
+        StringBuilder sb = new StringBuilder("## 둘레 확인 — R-M1req+시각0.05, 칸마다 \"맞게 확정/엉뚱하게 확정/있는데 못 찾음\"\n");
+        for (ProposalType type : List.of(ProposalType.CANCEL, ProposalType.UPDATE, ProposalType.ADD_STEPS)) {
+            List<Case> subset = filter(c -> c.type() == type);
+            sb.append("### ").append(type).append('\n');
+            sb.append("| 문턱 \\ 차 | 0.05 | 0.10 | 0.15 | 0.20 | 0.25 |\n|---|---|---|---|---|---|\n");
+            for (int t = 0; t <= 6; t++) {
+                double threshold = 0.30 + 0.05 * t;
+                sb.append(String.format("| %.2f |", threshold));
+                for (int m = 0; m <= 4; m++) {
+                    double margin = 0.05 + 0.05 * m;
+                    Map<Outcome, Long> counts = subset.stream()
+                            .collect(Collectors.groupingBy(
+                                    c -> classify(c, decide(c, M1_REQUEST_TIME_005, true, threshold, margin, 0)),
+                                    Collectors.counting()));
+                    sb.append(String.format(
+                            " %d/%d/%d |",
+                            counts.getOrDefault(Outcome.CORRECT, 0L),
+                            counts.getOrDefault(Outcome.WRONG, 0L),
+                            counts.getOrDefault(Outcome.MISSED, 0L)));
+                }
+                sb.append('\n');
+            }
+            sb.append('\n');
+        }
+        return sb.toString();
+    }
+
     private String describe(Case c, Variant v) {
-        List<ScoredEvent> ranked = score(c, v.weights()).stream()
+        List<ScoredEvent> ranked = score(c, v.weights(), v.rescale()).stream()
                 .sorted(Comparator.comparingDouble(ScoredEvent::score).reversed())
                 .toList();
         ScoredEvent top = ranked.getFirst();
