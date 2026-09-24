@@ -756,8 +756,8 @@ public class ScheduleController implements ScheduleApiSpec {
     }
 
     /**
-     * @param content 마감이 늦은 것부터. 한 번에 50건까지다
-     * @param total 잘리기 전의 전체 수. 화면의 "밀린 일 3"이 이 값이다
+     * @param content 마감이 늦은 것부터. 최근 90일 안의 것을 한 번에 100건까지다(schedule.overdue.*)
+     * @param total 잘리기 전의 전체 수(90일 안). 화면의 "밀린 일 3"이 이 값이다
      */
     public record OverdueScheduleResponse(List<ScheduleSummaryResponse> content, long total) {}
 
