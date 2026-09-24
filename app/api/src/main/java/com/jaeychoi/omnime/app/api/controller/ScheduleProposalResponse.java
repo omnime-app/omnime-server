@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -113,7 +114,18 @@ public record ScheduleProposalResponse(
          * 앱이 경고를 붙인다 — 그런 제안은 자동 반영되지 않고 확인을 받는다.
          */
         boolean targetRecurring,
+        /**
+         * 처리 상태. <b>{@code REVERTED}는 싣지 않는다</b> — 이미 나가 있는 앱이 모르는 상태를 대기로 읽어 기록에 "대기
+         * 중"을 그리기 때문이다. 되돌린 제안은 {@code REJECTED}로 나가고 {@link #revertedAt}이 찬다.
+         */
         ProposalStatus status,
+        /** 제안으로 지운 일정을 되돌린 때. 되돌린 제안에만 있다 — 이 값이 있으면 {@code status}의 REJECTED는 "되돌림"이다. */
+        Instant revertedAt,
+        /**
+         * 이 제안이 지운 일정을 언제까지 되돌릴 수 있는지({@code POST /{id}/undo}). <b>반영된 취소</b>이고 지운 일정의
+         * 사본이 있을 때만 있다 — 기한이 지났어도 싣는다(앱이 지금과 견준다). 되돌린 뒤·반영 전·다른 조치에는 비어 있다.
+         */
+        Instant undoableUntil,
         ProposalReviewReason reviewReason,
         double confidence,
         boolean truncated,
@@ -236,7 +248,9 @@ public record ScheduleProposalResponse(
                         ? BlockedMatchResponse.from(proposal.targetSearch().blockedMatch())
                         : null,
                 found.targetRecurring(),
-                proposal.status(),
+                proposal.status() == ProposalStatus.REVERTED ? ProposalStatus.REJECTED : proposal.status(),
+                proposal.undo().revertedAt(),
+                undoableUntilOf(proposal),
                 proposal.reviewReason(),
                 proposal.confidence(),
                 proposal.truncated(),
@@ -251,6 +265,14 @@ public record ScheduleProposalResponse(
                 proposal.stepRoom(),
                 proposal.stepsMovedToNote(),
                 ProposedScheduleResponse.from(proposal.proposedSchedule()));
+    }
+
+    private static Instant undoableUntilOf(ScheduleProposal proposal) {
+        return proposal.type() == ProposalType.CANCEL
+                        && proposal.status() == ProposalStatus.ACCEPTED
+                        && proposal.undo().hasCopies()
+                ? proposal.undo().undoableUntil()
+                : null;
     }
 
     /** 옛 단수 필드를 채운다. 대상이 없으면 {@code null}이라 예전과 모양이 같다. */

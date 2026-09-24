@@ -33,6 +33,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAcceptResult;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 
 import lombok.RequiredArgsConstructor;
@@ -52,6 +53,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     private final ProposalRequestLookup requests;
     private final ProposalCategoryRecommender categoryRecommender;
     private final ResolveProposalTargetAgain resolveProposalTargetAgain;
+    private final UndoScheduleProposal undoScheduleProposal;
 
     @Override
     @GetMapping
@@ -125,6 +127,22 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
                         .toList());
     }
 
+    /**
+     * 제안으로 지운 일정을 되돌린다. 지운 일정을 사본으로 <b>새로 만들어</b> 돌려준다 — id가 바뀐다. 외부 캘린더로
+     * 내보내는 일은 앱의 동기화가 다시 한다.
+     */
+    @Override
+    @PostMapping("/{id}/undo")
+    public ScheduleProposalUndoResponse undo(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        List<UUID> restored = undoScheduleProposal.undo(userId, id);
+        Provenance origin = provenance.ofInterpretation(userId, id).orElse(null);
+        return new ScheduleProposalUndoResponse(restored.stream()
+                .flatMap(scheduleId -> getSchedule.findForUser(userId, scheduleId).stream())
+                .map(schedule -> ScheduleResponse.from(schedule, origin))
+                .toList());
+    }
+
     @Override
     @PostMapping("/{id}/reject")
     public ResponseEntity<Void> reject(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
@@ -175,6 +193,9 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
      */
     public record ScheduleProposalAcceptResponse(
             List<ScheduleResponse> schedules, List<FailedTargetResponse> failures) {}
+
+    /** 되돌리기의 결과. 되살린 일정들이고, 지운 순서 그대로다. 새 id를 갖는다. */
+    public record ScheduleProposalUndoResponse(List<ScheduleResponse> schedules) {}
 
     /** {@code reason}은 사용자에게 그대로 보여 줄 한 줄이다. 예외 이름이나 스택은 담지 않는다. */
     public record FailedTargetResponse(UUID scheduleId, String reason) {}

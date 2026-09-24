@@ -11,6 +11,10 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATaskException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 import lombok.RequiredArgsConstructor;
@@ -32,6 +36,8 @@ public class AcceptScheduleProposal {
     private final ScheduleStepsLookup steps;
     private final ChosenTargetLookup chosenTargets;
     private final TargetTimesLookup targetTimes;
+    private final CancelledScheduleArchive cancelledSchedules;
+    private final UndoWindow undoWindow;
 
     /**
      * {@code choices}는 사용자가 이 화면에서 고른 카테고리와 미리 알림이다. 아무것도 고르지 않은
@@ -127,6 +133,7 @@ public class AcceptScheduleProposal {
     private ScheduleProposalAcceptResult applyToEachTarget(ScheduleProposal accepted) {
         List<UUID> applied = new ArrayList<>();
         List<FailedScheduleTarget> failures = new ArrayList<>();
+        List<CancelledSchedule> copies = new ArrayList<>();
         DomainException firstFailure = null;
         for (UUID targetId : accepted.targetScheduleIds()) {
             try {
@@ -135,7 +142,14 @@ public class AcceptScheduleProposal {
                 if (accepted.type().touchesSteps()) {
                     accepted = accepted.withStepsBefore(steps.stepsOf(accepted.userId(), targetId));
                 }
+                // 지우기 직전의 사본을 뜬다. 지운 뒤에는 어디에도 없다. 지우기가 실패하면 버린다.
+                CancelledSchedule copy = accepted.type() == ProposalType.CANCEL
+                        ? cancelledSchedules.copyOf(accepted.userId(), targetId)
+                        : null;
                 applied.add(applyTo(accepted, targetId));
+                if (copy != null) {
+                    copies.add(copy);
+                }
             } catch (DomainException e) {
                 // 도메인이 알아본 거절만 건너뛴다. 그 밖의 오류는 우리 쪽 결함이라 삼키지 않고 올린다.
                 firstFailure = firstFailure == null ? e : firstFailure;
@@ -146,6 +160,9 @@ public class AcceptScheduleProposal {
             proposals.compareAndSetStatus(
                     accepted.id(), accepted.userId(), ProposalStatus.ACCEPTED, ProposalStatus.PENDING);
             throw firstFailure;
+        }
+        if (!copies.isEmpty()) {
+            accepted = accepted.withUndo(UndoRecord.of(copies, undoWindow.untilFromNow()));
         }
         proposals.save(accepted);
         return new ScheduleProposalAcceptResult(applied, failures);

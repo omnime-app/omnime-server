@@ -38,6 +38,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalReposi
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
@@ -338,6 +340,47 @@ class ScheduleProposalPersistenceTest {
                             .as("지워진 일정을 가리키는 링크는 남을 자리가 없다")
                             .isEmpty();
                 });
+    }
+
+    /**
+     * 지운 일정의 사본과 기한이 반영된 취소와 함께 오가고, 되돌리면 REVERTED와 되돌린 때가 남는다. 사본은 사용자가
+     * 쓴 글이라 봉인된 칸에 산다.
+     */
+    @Test
+    void roundTripsWhatTheCancelDeletedAndItsUndo() {
+        UUID target = insertSchedule("워크샵");
+        ScheduleProposal pending = proposals.save(cancelling(List.of(target)));
+        deleteSchedule(target);
+        java.time.Instant until = java.time.Instant.parse("2026-10-01T00:00:00Z");
+        UndoRecord undo = UndoRecord.of(List.of(new CancelledSchedule(target, "{\"title\":\"워크샵 비밀\"}")), until);
+
+        ScheduleProposal accepted = proposals.save(pending.accepted().withUndo(undo));
+
+        assertThat(proposals
+                        .findByIdAndUserId(accepted.id(), userId)
+                        .orElseThrow()
+                        .undo())
+                .isEqualTo(undo);
+        byte[] sealed = (byte[]) entityManager
+                .createNativeQuery("SELECT cancelled_copies_enc FROM interpretations WHERE id = :id")
+                .setParameter("id", accepted.id())
+                .getSingleResult();
+        assertThat(new String(sealed, java.nio.charset.StandardCharsets.UTF_8)).doesNotContain("워크샵 비밀");
+
+        java.time.Instant revertedAt = java.time.Instant.parse("2026-09-25T00:00:00Z");
+        assertThat(proposals.compareAndSetStatus(
+                        accepted.id(), userId, ProposalStatus.ACCEPTED, ProposalStatus.REVERTED))
+                .isTrue();
+        proposals.save(accepted.reverted(revertedAt));
+
+        assertThat(proposals.findByIdAndUserId(accepted.id(), userId).orElseThrow())
+                .satisfies(found -> {
+                    assertThat(found.status()).isEqualTo(ProposalStatus.REVERTED);
+                    assertThat(found.undo().revertedAt()).isEqualTo(revertedAt);
+                    assertThat(found.undo().undoableUntil()).isEqualTo(until);
+                });
+        assertThat(proposals.findByUserIdAndStatus(userId, ProposalStatus.REVERTED))
+                .hasSize(1);
     }
 
     /** 확인을 기다리는 취소의 대상은 아직 달력에 있다. 무엇을 지울지 보여주려면 그 링크가 필요하다. */

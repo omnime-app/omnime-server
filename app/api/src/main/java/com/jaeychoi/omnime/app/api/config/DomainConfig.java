@@ -196,6 +196,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleCategoryChecke
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetTimesLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
@@ -375,7 +378,9 @@ public class DomainConfig {
             DetectDuplicateSchedule detectDuplicateSchedule,
             UserTimezoneResolver interpretationTimezones,
             ScheduleStepsLookup scheduleStepsLookup,
-            @Value("${interpretation.max-events}") int maxEvents) {
+            @Value("${interpretation.max-events}") int maxEvents,
+            CancelledScheduleArchive cancelledScheduleArchive,
+            UndoWindow undoWindow) {
         return new ScheduleInterpretationService(
                 // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
                 // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다.
@@ -389,7 +394,9 @@ public class DomainConfig {
                 interpretationTimezones,
                 scheduleStepsLookup,
                 maxEvents,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                cancelledScheduleArchive,
+                undoWindow);
     }
 
     /**
@@ -606,7 +613,9 @@ public class DomainConfig {
             ConfirmedScheduleMutator confirmedScheduleMutations,
             ScheduleStepsLookup scheduleStepsLookup,
             ChosenTargetLookup chosenTargetLookup,
-            TargetTimesLookup targetTimesLookup) {
+            TargetTimesLookup targetTimesLookup,
+            CancelledScheduleArchive cancelledScheduleArchive,
+            UndoWindow undoWindow) {
         return new AcceptScheduleProposal(
                 proposals,
                 scheduleCategories,
@@ -614,7 +623,34 @@ public class DomainConfig {
                 confirmedScheduleMutations,
                 scheduleStepsLookup,
                 chosenTargetLookup,
-                targetTimesLookup);
+                targetTimesLookup,
+                cancelledScheduleArchive,
+                undoWindow);
+    }
+
+    /** 제안으로 지울 일정의 사본을 뜨고, 되돌릴 때 그것으로 다시 만든다. */
+    @Bean
+    CancelledScheduleArchive cancelledScheduleArchive(
+            ScheduleRepository schedules,
+            ScheduleSteps scheduleSteps,
+            ScheduleCompletions scheduleCompletions,
+            ScheduleCategoryRepository categories) {
+        return new ScheduleCopyArchive(schedules, scheduleSteps, scheduleCompletions, categories, Clock.systemUTC());
+    }
+
+    /**
+     * 제안으로 지운 일정을 되돌릴 수 있는 기한. 설정인 이유는 실제로 얼마나 늦게 되돌리는지를 보고서야 알 수 있는
+     * 값이라서다. 반영할 때 기한을 정해 저장하므로 바꿔도 이미 반영된 제안의 기한은 그대로다.
+     */
+    @Bean
+    UndoWindow undoWindow(@Value("${interpretation.undo-window}") Duration undoWindow) {
+        return new UndoWindow(undoWindow, Clock.systemUTC());
+    }
+
+    @Bean
+    UndoScheduleProposal undoScheduleProposal(
+            ScheduleProposalRepository proposals, CancelledScheduleArchive cancelledScheduleArchive) {
+        return new UndoScheduleProposal(proposals, cancelledScheduleArchive, Clock.systemUTC());
     }
 
     /** 수락 전에 대상의 지금 시각을 찾을 때 시각과 견주려고 읽는다. */

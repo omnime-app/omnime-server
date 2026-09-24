@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,6 +37,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
@@ -168,6 +171,18 @@ class ScheduleProposalEntity {
     @Column(name = "target_snapshots")
     private String targetSnapshots;
 
+    /** 제안으로 지운 일정의 전체 사본들. 되돌리기의 재료다. 사용자가 쓴 글이라 봉인한다. */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "cancelled_copies_enc")
+    private SealedText cancelledCopies;
+
+    /** 되돌릴 수 있는 마지막 시각. 반영할 때 정해 둔다. */
+    @Column(name = "undoable_until")
+    private OffsetDateTime undoableUntil;
+
+    @Column(name = "reverted_at")
+    private OffsetDateTime revertedAt;
+
     @Column(name = "proposed_start_at")
     private OffsetDateTime proposedStartAt;
 
@@ -274,6 +289,11 @@ class ScheduleProposalEntity {
                 ? null
                 : SealedText.of(toJson(StoredBlockedMatch.of(search.blockedMatch())));
         this.targetSnapshots = search.snapshots().isEmpty() ? null : toJson(StoredSnapshot.of(search.snapshots()));
+        UndoRecord undo = proposal.undo();
+        this.cancelledCopies = undo.hasCopies() ? SealedText.of(toJson(undo.cancelled())) : null;
+        this.undoableUntil =
+                undo.undoableUntil() == null ? null : undo.undoableUntil().atOffset(ZoneOffset.UTC);
+        this.revertedAt = undo.revertedAt() == null ? null : undo.revertedAt().atOffset(ZoneOffset.UTC);
         this.proposedDescriptionEnc = SealedText.of(draft.description());
         this.proposedStartAt = draft.startAt();
         this.proposedDate = draft.date();
@@ -375,7 +395,28 @@ class ScheduleProposalEntity {
                 stepRoom,
                 stepsMovedToNote,
                 readStepLines(SealedText.textOf(stepsBefore)),
-                readTargetSearch(weakCandidateIds));
+                readTargetSearch(weakCandidateIds),
+                readUndo());
+    }
+
+    /** 못 읽는 사본은 없는 것으로 읽는다. 그 제안은 되돌리지 못할 뿐 목록에는 그대로 나온다. */
+    private UndoRecord readUndo() {
+        String json = SealedText.textOf(cancelledCopies);
+        List<CancelledSchedule> copies = List.of();
+        if (json != null && !json.isBlank()) {
+            try {
+                copies = STEPS_JSON.readValue(json, new TypeReference<List<CancelledSchedule>>() {});
+            } catch (JsonProcessingException | IllegalArgumentException e) {
+                copies = List.of();
+            }
+        }
+        if (copies.isEmpty() && undoableUntil == null && revertedAt == null) {
+            return UndoRecord.none();
+        }
+        return new UndoRecord(
+                copies,
+                undoableUntil == null ? null : undoableUntil.toInstant(),
+                revertedAt == null ? null : revertedAt.toInstant());
     }
 
     private TargetSearch readTargetSearch(List<UUID> weakCandidateIds) {

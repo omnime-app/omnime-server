@@ -32,6 +32,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 
 /**
  * 해석 결과가 인박스에 남는지, 자동 확정이 자동화 설정을 따르는지, 그리고 <b>모델에 무엇을 보내고
@@ -44,6 +46,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFo
  * 그것을 온전히 옮기는지</b>를 나눠서 본다.
  */
 class ScheduleInterpretationServiceTest {
+
+    private final InMemoryCancelledScheduleArchive cancelledArchive = new InMemoryCancelledScheduleArchive();
 
     private static final UUID USER_ID = UUID.randomUUID();
     private static final double MINIMUM_CONFIDENCE = 0.85;
@@ -715,7 +719,9 @@ class ScheduleInterpretationServiceTest {
                 userId -> timezone,
                 stepsLookup,
                 maxEvents,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                cancelledArchive,
+                new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)));
     }
 
     /** 조치를 묻지 않으면 "회의 4시로 변경"이 4시 회의를 새로 만들고 3시 회의를 그대로 남긴다. */
@@ -914,6 +920,58 @@ class ScheduleInterpretationServiceTest {
 
         assertThat(proposal.type()).isEqualTo(ProposalType.CANCEL);
         assertThat(proposal.proposedSchedule().startAt()).isNull();
+    }
+
+    /**
+     * 자동으로 반영한 취소도 되돌릴 수 있어야 한다. 지우기 직전의 사본과 기한(반영 시점 + 7일)을 제안에 남긴다.
+     */
+    @Test
+    void keepsACopyOfWhatAnAutomaticCancelDeleted() {
+        UUID workshop = UUID.randomUUID();
+        ResolveScheduleTarget onlyTheWorkshop = new ResolveScheduleTarget(
+                (userId, reference, limit) -> List.of(new ScheduleTargetCandidate(
+                        workshop,
+                        "워크샵",
+                        null,
+                        OffsetDateTime.parse("2026-09-03T10:00:00+09:00"),
+                        InterpretationOrigin.direct(),
+                        false)),
+                new SameEmbeddings(),
+                Duration.ofDays(7),
+                0.6,
+                0.7,
+                0.1,
+                20,
+                5,
+                5);
+        ScheduleInterpretationService service = service(
+                gatewayReturning(cancel("워크샵", "2026-09-03", 0.9)),
+                automaticPolicy(),
+                SEOUL,
+                MAX_EVENTS,
+                onlyTheWorkshop);
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "워크샵 취소됐어요", List.of()));
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
+        assertThat(mutated).hasSize(1);
+        ScheduleProposal stored =
+                proposals.findByIdAndUserId(proposal.id(), USER_ID).orElseThrow();
+        assertThat(stored.undo().cancelled())
+                .extracting(copy -> copy.scheduleId())
+                .containsExactly(workshop);
+        assertThat(stored.undo().undoableUntil()).isEqualTo(NOW.plus(Duration.ofDays(7)));
+    }
+
+    /** 확인을 기다리는 취소는 아직 아무것도 지우지 않았다. 사본도 없다. */
+    @Test
+    void keepsNoCopyForACancelThatWaitsForTheUser() {
+        ScheduleInterpretationService service =
+                service(gatewayReturning(cancel("워크샵", "2026-09-03", 0.9)), alwaysConfirm(), SEOUL);
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "워크샵 취소됐어요", List.of()));
+
+        assertThat(proposal.undo().hasCopies()).isFalse();
     }
 
     /** 생성은 그대로다. 만들 일정의 시작을 모르면 만들 수 없어 여전히 버려진다. */
@@ -1241,6 +1299,20 @@ class ScheduleInterpretationServiceTest {
     }
 
     /** 후보가 없으면 벡터를 뜨지 않는다. 뜨려고 하면 여기서 걸린다. */
+    /** 무엇이든 같은 방향. 후보가 하나면 질의와 완전히 닮아 문턱을 넘는다. */
+    private static final class SameEmbeddings implements EmbeddingGateway {
+
+        @Override
+        public String model() {
+            return "same";
+        }
+
+        @Override
+        public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
+            return texts.stream().map(text -> List.of(1f, 0f)).toList();
+        }
+    }
+
     private static final class UnusedEmbeddings implements EmbeddingGateway {
 
         @Override

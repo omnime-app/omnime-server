@@ -6,6 +6,9 @@ interpretation:
   # 한 일정에 채울 하위 작업 수의 상한. 모델이 긴 메모를 문장마다 한 줄로 쪼개는 일이 있는데,
   # 스무 줄짜리 목록은 나눠 준 것이 아니라 옮겨 적은 것이다.
   max-steps: ${INTERPRETATION_MAX_STEPS:10}
+  # 제안으로 지운 일정을 되돌릴 수 있는 기한. 반영할 때 "반영 시각 + 이 값"을 제안에 저장하므로, 바꿔도 이미 반영된
+  # 제안의 기한은 그대로다 — 사용자에게 보여 준 약속을 조용히 줄이지 않는다.
+  undo-window: ${INTERPRETATION_UNDO_WINDOW:7d}
   held-request:
     # 보관함 요청을 다시 보낼 수 있게 됐다고 알리는 주기.
     #

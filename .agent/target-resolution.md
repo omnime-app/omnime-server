@@ -68,3 +68,9 @@
 제안은 대상·후보·비슷한 일정마다 **찾을 때 시각**(`startAt·endAt·allDay`)을 남긴다. 새 앱이 수락 본문에
 `checkStale: true`를 보내면 지금 값과 견줘 다를 때 409(`TARGET_CHANGED`, `details`에 이전·지금)로 알리고 제안은
 대기 그대로다. 옛 앱은 보내지 않으므로 지금처럼 반영된다. 시각을 남기지 않은 대상(직접 고른 일정)은 견주지 않는다.
+
+## 지운 것을 되돌릴 때
+
+취소를 반영하면(수동 수락·자동 반영 모두) 지우기 직전 일정의 **전체 사본**(봉인)과 기한(`undo-window`, 7일)을
+제안에 남긴다. `POST /v1/schedule-proposals/{id}/undo`가 사본으로 일정을 **새 id로** 만들고 제안을 `REVERTED`로
+옮긴다. 옛 앱은 `REVERTED`를 대기로 읽으므로 응답의 `status`는 `REJECTED`로 내보내고 `revertedAt`을 싣는다.

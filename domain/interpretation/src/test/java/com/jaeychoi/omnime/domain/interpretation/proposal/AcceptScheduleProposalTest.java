@@ -22,6 +22,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 class AcceptScheduleProposalTest {
@@ -30,7 +32,12 @@ class AcceptScheduleProposalTest {
     private static final UUID OWNED_CATEGORY_ID = UUID.randomUUID();
     private static final OffsetDateTime START_AT = OffsetDateTime.parse("2026-09-01T09:00:00Z");
 
+    private static final java.time.Instant NOW = java.time.Instant.parse("2026-09-01T00:00:00Z");
+    private static final UndoWindow UNDO_WINDOW =
+            new UndoWindow(java.time.Duration.ofDays(7), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
+
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
+    private final InMemoryCancelledScheduleArchive cancelledArchive = new InMemoryCancelledScheduleArchive();
     private final List<ConfirmedSchedule> created = new ArrayList<>();
     private final ConfirmedScheduleCreator schedules = (proposal, choices) -> {
         created.add(new ConfirmedSchedule(proposal, choices));
@@ -108,7 +115,15 @@ class AcceptScheduleProposalTest {
     };
 
     private final AcceptScheduleProposal acceptScheduleProposal = new AcceptScheduleProposal(
-            proposals, categories, schedules, mutations, new InMemoryScheduleStepsLookup(), chosenTargets, targetTimes);
+            proposals,
+            categories,
+            schedules,
+            mutations,
+            new InMemoryScheduleStepsLookup(),
+            chosenTargets,
+            targetTimes,
+            cancelledArchive,
+            UNDO_WINDOW);
     private final RejectScheduleProposal rejectScheduleProposal = new RejectScheduleProposal(proposals);
 
     @Test
@@ -199,7 +214,9 @@ class AcceptScheduleProposalTest {
                 mutations,
                 new InMemoryScheduleStepsLookup(),
                 chosenTargets,
-                targetTimes);
+                targetTimes,
+                cancelledArchive,
+                UNDO_WINDOW);
 
         assertThatThrownBy(() -> accepting.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none()))
                 .isInstanceOf(IllegalStateException.class);
@@ -658,6 +675,39 @@ class AcceptScheduleProposalTest {
         acceptScheduleProposal.accept(USER_ID, proposal.id(), checkingStale());
 
         assertThat(updated).containsExactly(old, deleted);
+    }
+
+    /** 수락해 지운 일정은 되돌릴 수 있게 지우기 직전의 사본과 기한을 남긴다. 못 지운 대상의 사본은 버린다. */
+    @Test
+    void keepsACopyOfEveryScheduleTheCancelDeleted() {
+        UUID first = UUID.randomUUID();
+        UUID alreadyGone = UUID.randomUUID();
+        gone.add(alreadyGone);
+        ScheduleProposal proposal = proposals.save(pendingOf(ProposalType.CANCEL, List.of(first, alreadyGone)));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
+
+        ScheduleProposal stored =
+                proposals.findByIdAndUserId(proposal.id(), USER_ID).orElseThrow();
+        assertThat(stored.undo().cancelled())
+                .extracting(copy -> copy.scheduleId())
+                .containsExactly(first);
+        assertThat(stored.undo().undoableUntil()).isEqualTo(NOW.plus(java.time.Duration.ofDays(7)));
+    }
+
+    @Test
+    void keepsNoCopyForAnUpdate() {
+        UUID meeting = UUID.randomUUID();
+        ScheduleProposal proposal = proposals.save(pendingOf(ProposalType.UPDATE, List.of(meeting)));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
+
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .undo()
+                        .hasCopies())
+                .isFalse();
     }
 
     private static ScheduleAcceptChoices checkingStale() {

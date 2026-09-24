@@ -74,7 +74,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChange;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyRevertedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotUndoableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalStepNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
@@ -82,6 +84,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotSearchableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalUndoExpiredException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNothingToApplyException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
@@ -570,6 +573,27 @@ public class ApiExceptionHandler {
         static TargetTimes from(TargetSnapshot snapshot) {
             return new TargetTimes(snapshot.startAt(), snapshot.endAt(), snapshot.allDay());
         }
+    }
+
+    /** 되돌리기 기한이 지났다. 409가 여럿이라 코드로 가른다 — 앱은 되돌리기 줄을 거둔다. */
+    @ExceptionHandler(ScheduleProposalUndoExpiredException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalUndoExpired(
+            ScheduleProposalUndoExpiredException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "UNDO_EXPIRED");
+    }
+
+    /** 되돌릴 것이 없는 제안이다 — 취소가 아니거나, 반영 전이거나, 사본을 남기기 전에 반영했다. */
+    @ExceptionHandler(ScheduleProposalNotUndoableException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalNotUndoable(
+            ScheduleProposalNotUndoableException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "NOT_UNDOABLE");
+    }
+
+    /** 이미 되돌렸다. 두 기기에서 동시에 누르면 하나만 이긴다 — 앱은 목록을 다시 읽는다. */
+    @ExceptionHandler(ScheduleProposalAlreadyRevertedException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalAlreadyReverted(
+            ScheduleProposalAlreadyRevertedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "ALREADY_REVERTED");
     }
 
     /** 다시 찾을 조건이 없는 제안이다(생성이거나 조건을 남기기 전의 제안). 앱은 다시 찾기 대신 고르기를 연다. */

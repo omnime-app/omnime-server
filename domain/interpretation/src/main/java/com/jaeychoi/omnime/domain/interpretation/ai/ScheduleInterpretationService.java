@@ -28,6 +28,10 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepRename;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.RequiredArgsConstructor;
@@ -85,6 +89,10 @@ public class ScheduleInterpretationService {
     private final int maxEvents;
 
     private final Clock clock;
+    /** 자동으로 반영한 취소도 되돌릴 수 있게 지우기 직전의 사본을 남긴다. */
+    private final CancelledScheduleArchive cancelledSchedules;
+
+    private final UndoWindow undoWindow;
     // ADJUST_DATES_TO_CONTEXT_TIME_ZONE이 기본으로 켜져 있어, 그냥 두면 모델이 +09:00으로 준 시각을
     // 매퍼의 기본 시간대(UTC)로 옮겨 Z로 만든다. 순간은 같지만 오프셋이 사라져서 서울 09:00이
     // 사용자에게 전날 자정으로 보인다. 지시문으로 오프셋을 못 박아 놓고 파서가 지우면 소용없다.
@@ -272,7 +280,17 @@ public class ScheduleInterpretationService {
                         stepsLookup.stepsOf(userId, accepted.targetScheduleIds().getFirst()));
             }
             accepted = proposals.save(accepted);
+            // 지우기 직전의 사본. 지운 뒤에는 어디에도 없다. 반영이 끝난 뒤에 붙여 저장한다 — 먼저 저장하면 반영이
+            // 실패했을 때 지우지도 않은 일정을 "되돌릴 수 있다"고 말하게 된다.
+            List<CancelledSchedule> copies = type == ProposalType.CANCEL
+                    ? accepted.targetScheduleIds().stream()
+                            .map(targetId -> cancelledSchedules.copyOf(userId, targetId))
+                            .toList()
+                    : List.of();
             apply(accepted);
+            if (!copies.isEmpty()) {
+                accepted = proposals.save(accepted.withUndo(UndoRecord.of(copies, undoWindow.untilFromNow())));
+            }
             created.add(accepted);
         }
         if (created.isEmpty()) {

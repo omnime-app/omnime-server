@@ -66,6 +66,11 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
@@ -92,6 +97,41 @@ class ScheduleProposalControllerTest {
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
+
+    /**
+     * 지운 일정의 사본. 사본은 일정 그대로 붙잡아 두고, 되살리면 새 id로 다시 저장한다. 실제 사본 뜨기·되살리기는
+     * ScheduleCopyArchiveTest가 본다. 여기서는 HTTP 경계만 본다.
+     */
+    private final Map<UUID, Schedule> copies = new java.util.HashMap<>();
+
+    private final CancelledScheduleArchive cancelledArchive = new CancelledScheduleArchive() {
+        @Override
+        public CancelledSchedule copyOf(UUID userId, UUID scheduleId) {
+            Schedule schedule = schedules.findByIdAndUserId(scheduleId, userId).orElseThrow();
+            copies.put(scheduleId, schedule);
+            return new CancelledSchedule(scheduleId, scheduleId.toString());
+        }
+
+        @Override
+        public UUID restore(UUID userId, CancelledSchedule cancelled) {
+            Schedule gone = copies.get(cancelled.scheduleId());
+            return schedules
+                    .save(Schedule.create(
+                            userId,
+                            new NewSchedule(
+                                    gone.title(),
+                                    gone.description(),
+                                    gone.startAt(),
+                                    gone.endAt(),
+                                    gone.allDay(),
+                                    gone.timezone().getId(),
+                                    gone.location(),
+                                    null,
+                                    List.of())))
+                    .id();
+        }
+    };
+
     private final InMemoryAssetRepository assets = new InMemoryAssetRepository();
 
     /**
@@ -185,7 +225,9 @@ class ScheduleProposalControllerTest {
                             .collect(Collectors.toMap(
                                     Schedule::id,
                                     schedule -> new TargetSnapshot(
-                                            schedule.startAt(), schedule.endAt(), schedule.allDay())))),
+                                            schedule.startAt(), schedule.endAt(), schedule.allDay()))),
+                    cancelledArchive,
+                    new UndoWindow(java.time.Duration.ofDays(7), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC))),
             new RejectScheduleProposal(proposals),
             new GetSchedule(schedules),
             new InterpretationProvenanceLookup(proposals, assets),
@@ -208,7 +250,9 @@ class ScheduleProposalControllerTest {
                             5,
                             5),
                     userId -> java.time.ZoneId.of("Asia/Seoul"),
-                    java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)));
+                    java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
+            new UndoScheduleProposal(
+                    proposals, cancelledArchive, java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)));
 
     /**
      * 이 시험이 보는 것은 수락·거절의 HTTP 경계라 요청 상태는 고정값이면 충분하다. 다시 보낼 수
@@ -710,6 +754,78 @@ class ScheduleProposalControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PROPOSAL_ALREADY_RESOLVED"))
                 .andExpect(jsonPath("$.details").doesNotExist());
+    }
+
+    /**
+     * 취소를 수락하면 되돌릴 기한이 실리고, 되돌리면 지운 일정이 새 id로 돌아온다. 되돌린 제안은 옛 앱이 모르는
+     * REVERTED 대신 REJECTED + revertedAt으로 나간다.
+     */
+    @Test
+    void undoesAnAcceptedCancelAndShowsItAsRevertedWithoutANewStatus() throws Exception {
+        Schedule meeting = schedules.save(confirmed("주간 회의"));
+        ScheduleProposal proposal = proposals.save(targeting(ProposalType.CANCEL, List.of(meeting.id())));
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/v1/schedule-proposals").param("status", "ACCEPTED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("ACCEPTED"))
+                .andExpect(jsonPath("$[0].undoableUntil").value("2026-09-07T00:00:00Z"))
+                .andExpect(jsonPath("$[0].revertedAt").doesNotExist());
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/undo", proposal.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedules.length()").value(1))
+                .andExpect(jsonPath("$.schedules[0].title").value("주간 회의"))
+                .andExpect(jsonPath("$.schedules[0].id")
+                        .value(org.hamcrest.Matchers.not(meeting.id().toString())));
+
+        mockMvc.perform(get("/v1/schedule-proposals").param("status", "REVERTED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("REJECTED"))
+                .andExpect(jsonPath("$[0].revertedAt").value("2026-08-31T00:00:00Z"))
+                .andExpect(jsonPath("$[0].undoableUntil").doesNotExist());
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/undo", proposal.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ALREADY_REVERTED"));
+    }
+
+    @Test
+    void refusesToUndoWhatWasNotAnAppliedCancel() throws Exception {
+        ScheduleProposal waiting = proposals.save(targeting(ProposalType.CANCEL, List.of(UUID.randomUUID())));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/undo", waiting.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NOT_UNDOABLE"));
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/undo", UUID.randomUUID()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void refusesToUndoAfterTheWindow() throws Exception {
+        ScheduleProposal expired = proposals.save(accepted(targeting(ProposalType.CANCEL, List.of(UUID.randomUUID())))
+                .withUndo(
+                        UndoRecord.of(List.of(new CancelledSchedule(UUID.randomUUID(), "copy")), NOW.minusSeconds(1))));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/undo", expired.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("UNDO_EXPIRED"));
+    }
+
+    /** 되돌리기 기한은 반영된 취소에만 싣는다. 대기 중인 취소와 다른 조치에는 없다. */
+    @Test
+    void leavesTheUndoWindowOutOfEverythingElse() throws Exception {
+        proposals.save(targeting(ProposalType.CANCEL, List.of(UUID.randomUUID())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].undoableUntil").doesNotExist())
+                .andExpect(jsonPath("$[0].revertedAt").doesNotExist());
+    }
+
+    private static ScheduleProposal accepted(ScheduleProposal pending) {
+        return pending.accepted();
     }
 
     /** 까닭은 못 찾았을 때만 싣는다. 고를 후보가 있는 제안에서는 비어 있다. */
