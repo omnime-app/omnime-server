@@ -8,12 +8,12 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
-import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAlreadyResolvedException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
-import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetAlreadyChosenException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalTargetNotSearchableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotSearchableException;
 
 import lombok.RequiredArgsConstructor;
 
@@ -66,8 +66,7 @@ public class ResolveProposalTargetAgain {
                 target.candidateIds(),
                 reason,
                 target.isTruncated(),
-                new TargetSearch(
-                        previous.reference(), previous.origin(), target.notFoundReason(), target.weakCandidateIds()));
+                target.searchOf(previous.reference(), previous.origin()));
         return proposals.saveRetargeted(retargeted);
     }
 }

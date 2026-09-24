@@ -41,6 +41,17 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
             @Param("expected") String expected,
             @Param("next") String next);
 
+    /** 묶음이 없는 제안에만 묶음을 씌운다. 조건부라 동시에 온 둘이 서로 다른 묶음을 씌우지 않는다. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            UPDATE ScheduleProposalEntity p
+               SET p.groupId = :groupId
+             WHERE p.id = :id AND p.userId = :userId AND p.groupId IS NULL
+            """)
+    int assignGroupIfAbsent(@Param("id") UUID id, @Param("userId") UUID userId, @Param("groupId") UUID groupId);
+
     /**
      * <b>{@code createdAt}만으로는 차례가 정해지지 않는다.</b> 값을 DB {@code NOW()}가 채우는데
      * 그것은 트랜잭션 시작 시각이라, 한 입력에서 나온 제안들을 한 트랜잭션에 저장하면 전부 같은 값이

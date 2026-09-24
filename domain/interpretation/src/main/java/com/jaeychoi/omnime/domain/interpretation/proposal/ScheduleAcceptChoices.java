@@ -24,7 +24,12 @@ public record ScheduleAcceptChoices(
         UUID categoryId,
         List<Integer> reminderMinutesBeforeList,
         List<UUID> targetScheduleIds,
-        List<String> stepTitles) {
+        List<String> stepTitles,
+        /**
+         * 찾을 때와 지금 대상의 시각이 다르면 반영하지 말고 알려 달라는 뜻. <b>새 앱만 참으로 보낸다</b> — 옛 앱은 그
+         * 오류를 모르므로 보내지 않고, 그러면 지금처럼 반영된다.
+         */
+        boolean checkStale) {
 
     public ScheduleAcceptChoices {
         reminderMinutesBeforeList =
@@ -36,6 +41,14 @@ public record ScheduleAcceptChoices(
     public ScheduleAcceptChoices(
             UUID categoryId, List<Integer> reminderMinutesBeforeList, List<UUID> targetScheduleIds) {
         this(categoryId, reminderMinutesBeforeList, targetScheduleIds, List.of());
+    }
+
+    public ScheduleAcceptChoices(
+            UUID categoryId,
+            List<Integer> reminderMinutesBeforeList,
+            List<UUID> targetScheduleIds,
+            List<String> stepTitles) {
+        this(categoryId, reminderMinutesBeforeList, targetScheduleIds, stepTitles, false);
     }
 
     /** 아무것도 고르지 않은 수락. 무카테고리에 알림 없는 일정은 예외 상황이 아니라 정상 상태다. */

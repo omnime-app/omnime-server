@@ -5,6 +5,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATaskException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 import lombok.RequiredArgsConstructor;
@@ -25,6 +35,9 @@ public class AcceptScheduleProposal {
     private final ConfirmedScheduleMutator mutations;
     private final ScheduleStepsLookup steps;
     private final ChosenTargetLookup chosenTargets;
+    private final TargetTimesLookup targetTimes;
+    private final CancelledScheduleArchive cancelledSchedules;
+    private final UndoWindow undoWindow;
 
     /**
      * {@code choices}는 사용자가 이 화면에서 고른 카테고리와 미리 알림이다. 아무것도 고르지 않은
@@ -58,6 +71,11 @@ public class AcceptScheduleProposal {
         // 사용자가 카테고리만 고쳐 다시 수락할 수 있다.
         if (chosen.categoryId() != null) {
             categories.requireOwned(userId, chosen.categoryId());
+        }
+        // 그사이 대상이 옮겨졌는지. 상태를 뒤집기 전에 본다 — 걸리면 제안은 PENDING 그대로라 사용자가 확인하고
+        // 다시 수락할 수 있다. 새 앱이 청할 때만 본다.
+        if (chosen.checkStale()) {
+            requireUnchanged(targeted);
         }
 
         // accepted()가 이미 처리된 제안을 여기서 걸러낸다. 다만 그 판정은 **방금 읽은 값**을 보는
@@ -115,6 +133,7 @@ public class AcceptScheduleProposal {
     private ScheduleProposalAcceptResult applyToEachTarget(ScheduleProposal accepted) {
         List<UUID> applied = new ArrayList<>();
         List<FailedScheduleTarget> failures = new ArrayList<>();
+        List<CancelledSchedule> copies = new ArrayList<>();
         DomainException firstFailure = null;
         for (UUID targetId : accepted.targetScheduleIds()) {
             try {
@@ -123,7 +142,14 @@ public class AcceptScheduleProposal {
                 if (accepted.type().touchesSteps()) {
                     accepted = accepted.withStepsBefore(steps.stepsOf(accepted.userId(), targetId));
                 }
+                // 지우기 직전의 사본을 뜬다. 지운 뒤에는 어디에도 없다. 지우기가 실패하면 버린다.
+                CancelledSchedule copy = accepted.type() == ProposalType.CANCEL
+                        ? cancelledSchedules.copyOf(accepted.userId(), targetId)
+                        : null;
                 applied.add(applyTo(accepted, targetId));
+                if (copy != null) {
+                    copies.add(copy);
+                }
             } catch (DomainException e) {
                 // 도메인이 알아본 거절만 건너뛴다. 그 밖의 오류는 우리 쪽 결함이라 삼키지 않고 올린다.
                 firstFailure = firstFailure == null ? e : firstFailure;
@@ -134,6 +160,9 @@ public class AcceptScheduleProposal {
             proposals.compareAndSetStatus(
                     accepted.id(), accepted.userId(), ProposalStatus.ACCEPTED, ProposalStatus.PENDING);
             throw firstFailure;
+        }
+        if (!copies.isEmpty()) {
+            accepted = accepted.withUndo(UndoRecord.of(copies, undoWindow.untilFromNow()));
         }
         proposals.save(accepted);
         return new ScheduleProposalAcceptResult(applied, failures);
@@ -177,6 +206,30 @@ public class AcceptScheduleProposal {
                 .filter(scheduleId ->
                         found.containsKey(scheduleId) && found.get(scheduleId).writable())
                 .toList();
+    }
+
+    /**
+     * 찾을 때 시각을 남겨 둔 대상 중 지금 시각이 다른 것이 있으면 거절한다. 시각을 남기지 않은 대상(이 칸이 생기기
+     * 전의 제안, 검색에서 직접 고른 일정)과 이미 지워진 대상은 견줄 수 없어 넘어간다 — 지워진 것은 반영하는 자리가
+     * 알린다.
+     */
+    private void requireUnchanged(ScheduleProposal proposal) {
+        Map<UUID, TargetSnapshot> before = proposal.targetSearch().snapshots();
+        List<UUID> compared = proposal.targetScheduleIds().stream()
+                .filter(before::containsKey)
+                .toList();
+        if (compared.isEmpty()) {
+            return;
+        }
+        Map<UUID, TargetSnapshot> now = targetTimes.timesOf(proposal.userId(), compared);
+        List<TargetChange> changes = compared.stream()
+                .filter(now::containsKey)
+                .filter(scheduleId -> !before.get(scheduleId).sameAs(now.get(scheduleId)))
+                .map(scheduleId -> new TargetChange(scheduleId, before.get(scheduleId), now.get(scheduleId)))
+                .toList();
+        if (!changes.isEmpty()) {
+            throw new ScheduleProposalTargetChangedException(proposal.id(), changes);
+        }
     }
 
     private UUID applyTo(ScheduleProposal accepted, UUID targetId) {

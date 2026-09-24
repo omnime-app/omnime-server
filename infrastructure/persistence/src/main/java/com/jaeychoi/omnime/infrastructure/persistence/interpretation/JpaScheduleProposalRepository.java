@@ -100,6 +100,11 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
     }
 
     @Override
+    public void assignGroup(UUID id, UUID userId, UUID groupId) {
+        proposals.assignGroupIfAbsent(id, userId, groupId);
+    }
+
+    @Override
     public Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId) {
         return proposals.findByIdAndUserId(id, userId).map(entity -> {
             List<InterpretationTargetCandidateEntity> links =

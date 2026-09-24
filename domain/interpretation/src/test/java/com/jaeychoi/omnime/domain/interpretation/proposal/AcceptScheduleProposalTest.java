@@ -14,6 +14,16 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATaskException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotOfferedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 class AcceptScheduleProposalTest {
@@ -22,7 +32,12 @@ class AcceptScheduleProposalTest {
     private static final UUID OWNED_CATEGORY_ID = UUID.randomUUID();
     private static final OffsetDateTime START_AT = OffsetDateTime.parse("2026-09-01T09:00:00Z");
 
+    private static final java.time.Instant NOW = java.time.Instant.parse("2026-09-01T00:00:00Z");
+    private static final UndoWindow UNDO_WINDOW =
+            new UndoWindow(java.time.Duration.ofDays(7), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
+
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
+    private final InMemoryCancelledScheduleArchive cancelledArchive = new InMemoryCancelledScheduleArchive();
     private final List<ConfirmedSchedule> created = new ArrayList<>();
     private final ConfirmedScheduleCreator schedules = (proposal, choices) -> {
         created.add(new ConfirmedSchedule(proposal, choices));
@@ -90,8 +105,25 @@ class AcceptScheduleProposalTest {
         return found;
     };
 
+    /** 대상 일정들의 지금 시각. 없는 id는 지워진 일정이다. */
+    private final Map<UUID, TargetSnapshot> currentTimes = new HashMap<>();
+
+    private final TargetTimesLookup targetTimes = (userId, scheduleIds) -> {
+        Map<UUID, TargetSnapshot> found = new HashMap<>();
+        scheduleIds.stream().filter(currentTimes::containsKey).forEach(id -> found.put(id, currentTimes.get(id)));
+        return found;
+    };
+
     private final AcceptScheduleProposal acceptScheduleProposal = new AcceptScheduleProposal(
-            proposals, categories, schedules, mutations, new InMemoryScheduleStepsLookup(), chosenTargets);
+            proposals,
+            categories,
+            schedules,
+            mutations,
+            new InMemoryScheduleStepsLookup(),
+            chosenTargets,
+            targetTimes,
+            cancelledArchive,
+            UNDO_WINDOW);
     private final RejectScheduleProposal rejectScheduleProposal = new RejectScheduleProposal(proposals);
 
     @Test
@@ -176,7 +208,15 @@ class AcceptScheduleProposalTest {
             throw new IllegalStateException("database went away");
         };
         AcceptScheduleProposal accepting = new AcceptScheduleProposal(
-                proposals, categories, failing, mutations, new InMemoryScheduleStepsLookup(), chosenTargets);
+                proposals,
+                categories,
+                failing,
+                mutations,
+                new InMemoryScheduleStepsLookup(),
+                chosenTargets,
+                targetTimes,
+                cancelledArchive,
+                UNDO_WINDOW);
 
         assertThatThrownBy(() -> accepting.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none()))
                 .isInstanceOf(IllegalStateException.class);
@@ -549,6 +589,133 @@ class AcceptScheduleProposalTest {
         acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(task));
 
         assertThat(stepsAddedTo).containsExactly(task);
+    }
+
+    /** 찾은 뒤에 3시 회의가 4시로 옮겨졌다. 새 앱이 청하면 반영하지 않고 무엇이 바뀌었는지 알린다. */
+    @Test
+    void refusesWhenTheTargetMovedAndTheAppAskedToCheck() {
+        UUID meeting = UUID.randomUUID();
+        TargetSnapshot found = new TargetSnapshot(START_AT, START_AT.plusHours(1), false);
+        TargetSnapshot moved = new TargetSnapshot(START_AT.plusHours(1), START_AT.plusHours(2), false);
+        currentTimes.put(meeting, moved);
+        ScheduleProposal proposal =
+                proposals.save(withSnapshots(pendingOf(ProposalType.UPDATE, List.of(meeting)), Map.of(meeting, found)));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(USER_ID, proposal.id(), checkingStale()))
+                .isInstanceOfSatisfying(
+                        ScheduleProposalTargetChangedException.class, changed -> assertThat(changed.changes())
+                                .containsExactly(new TargetChange(meeting, found, moved)));
+
+        assertThat(updated).isEmpty();
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .as("묻고 다시 수락할 수 있게 대기 그대로다")
+                .isEqualTo(ProposalStatus.PENDING);
+    }
+
+    /** 옛 앱은 이 오류를 모른다. 청하지 않으면 지금처럼 반영된다. */
+    @Test
+    void appliesAsBeforeWhenTheAppDidNotAskToCheck() {
+        UUID meeting = UUID.randomUUID();
+        currentTimes.put(meeting, new TargetSnapshot(START_AT.plusHours(1), START_AT.plusHours(2), false));
+        ScheduleProposal proposal = proposals.save(withSnapshots(
+                pendingOf(ProposalType.UPDATE, List.of(meeting)),
+                Map.of(meeting, new TargetSnapshot(START_AT, START_AT.plusHours(1), false))));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
+
+        assertThat(updated).containsExactly(meeting);
+    }
+
+    @Test
+    void appliesWhenNothingChanged() {
+        UUID meeting = UUID.randomUUID();
+        TargetSnapshot found = new TargetSnapshot(START_AT, START_AT.plusHours(1), false);
+        // 같은 순간을 다른 오프셋으로 읽어 왔다. 바뀐 것이 아니다.
+        currentTimes.put(
+                meeting,
+                new TargetSnapshot(
+                        START_AT.withOffsetSameInstant(java.time.ZoneOffset.ofHours(9)), START_AT.plusHours(1), false));
+        ScheduleProposal proposal =
+                proposals.save(withSnapshots(pendingOf(ProposalType.CANCEL, List.of(meeting)), Map.of(meeting, found)));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), checkingStale());
+
+        assertThat(cancelled).containsExactly(meeting);
+    }
+
+    /** 후보에서 고른 일정도 찾을 때 시각이 남아 있어 견준다. 종일로 바뀐 것도 바뀐 것이다. */
+    @Test
+    void checksACandidateTheUserPicked() {
+        UUID picked = UUID.randomUUID();
+        TargetSnapshot found = new TargetSnapshot(START_AT, START_AT.plusHours(1), false);
+        currentTimes.put(picked, new TargetSnapshot(START_AT, START_AT.plusHours(1), true));
+        ScheduleProposal proposal =
+                proposals.save(withSnapshots(offering(ProposalType.UPDATE, List.of(picked)), Map.of(picked, found)));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(
+                        USER_ID,
+                        proposal.id(),
+                        new ScheduleAcceptChoices(null, List.of(), List.of(picked), List.of(), true)))
+                .isInstanceOf(ScheduleProposalTargetChangedException.class);
+    }
+
+    /** 찾을 때 시각이 없는 대상(옛 제안, 직접 고른 일정)과 이미 지워진 대상은 견줄 수 없어 넘어간다. */
+    @Test
+    void skipsTargetsItCannotCompare() {
+        UUID old = UUID.randomUUID();
+        UUID deleted = UUID.randomUUID();
+        currentTimes.put(old, new TargetSnapshot(START_AT.plusDays(1), START_AT.plusDays(1), false));
+        ScheduleProposal proposal = proposals.save(withSnapshots(
+                pendingOf(ProposalType.UPDATE, List.of(old, deleted)),
+                Map.of(deleted, new TargetSnapshot(START_AT, START_AT, false))));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), checkingStale());
+
+        assertThat(updated).containsExactly(old, deleted);
+    }
+
+    /** 수락해 지운 일정은 되돌릴 수 있게 지우기 직전의 사본과 기한을 남긴다. 못 지운 대상의 사본은 버린다. */
+    @Test
+    void keepsACopyOfEveryScheduleTheCancelDeleted() {
+        UUID first = UUID.randomUUID();
+        UUID alreadyGone = UUID.randomUUID();
+        gone.add(alreadyGone);
+        ScheduleProposal proposal = proposals.save(pendingOf(ProposalType.CANCEL, List.of(first, alreadyGone)));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
+
+        ScheduleProposal stored =
+                proposals.findByIdAndUserId(proposal.id(), USER_ID).orElseThrow();
+        assertThat(stored.undo().cancelled())
+                .extracting(copy -> copy.scheduleId())
+                .containsExactly(first);
+        assertThat(stored.undo().undoableUntil()).isEqualTo(NOW.plus(java.time.Duration.ofDays(7)));
+    }
+
+    @Test
+    void keepsNoCopyForAnUpdate() {
+        UUID meeting = UUID.randomUUID();
+        ScheduleProposal proposal = proposals.save(pendingOf(ProposalType.UPDATE, List.of(meeting)));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
+
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .undo()
+                        .hasCopies())
+                .isFalse();
+    }
+
+    private static ScheduleAcceptChoices checkingStale() {
+        return new ScheduleAcceptChoices(null, List.of(), List.of(), List.of(), true);
+    }
+
+    private static ScheduleProposal withSnapshots(ScheduleProposal proposal, Map<UUID, TargetSnapshot> snapshots) {
+        return proposal.withTargetSearch(new TargetSearch(null, null, null, List.of(), false, null, snapshots));
     }
 
     private static ScheduleProposal steps(List<UUID> candidateIds) {

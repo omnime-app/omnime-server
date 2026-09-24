@@ -1,10 +1,14 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -13,9 +17,13 @@ import java.util.stream.Stream;
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
+import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -36,6 +44,9 @@ public class ProposalTargetCandidateLookup {
 
     private final ScheduleRepository schedules;
     private final ScheduleCategoryRepository categories;
+    private final ScheduleCompletions completions;
+    private final UserTimezoneResolver timezones;
+    private final Clock clock;
 
     /** 키는 제안 id다. 가리키거나 내민 일정이 하나도 없는 제안은 키가 없다 — {@link Targets#NONE}으로 읽는다. */
     public Map<UUID, Targets> targetsByProposal(UUID userId, Collection<ScheduleProposal> proposals) {
@@ -49,13 +60,25 @@ public class ProposalTargetCandidateLookup {
                 .collect(Collectors.toMap(Schedule::id, Function.identity()));
         Map<UUID, CategoryType> kinds = categories.findAllByUserId(userId).stream()
                 .collect(Collectors.toMap(ScheduleCategory::id, ScheduleCategory::type));
+        Set<UUID> completed = completedTodos(byId.values(), kinds);
+        ZoneId zone = timezones.timezoneOf(userId);
         return proposals.stream()
                 .filter(proposal -> idsOf(proposal).findAny().isPresent())
                 .collect(Collectors.toMap(
                         ScheduleProposal::id,
                         proposal -> new Targets(
-                                candidatesOf(proposal.targetCandidateIds(), byId, kinds),
-                                candidatesOf(proposal.targetSearch().weakCandidateIds(), byId, kinds),
+                                candidatesOf(
+                                        proposal.targetCandidateIds(),
+                                        byId,
+                                        kinds,
+                                        completed,
+                                        windowOf(proposal, zone)),
+                                candidatesOf(
+                                        proposal.targetSearch().weakCandidateIds(),
+                                        byId,
+                                        kinds,
+                                        completed,
+                                        windowOf(proposal, zone)),
                                 proposal.targetScheduleIds().stream()
                                         .map(byId::get)
                                         .filter(Objects::nonNull)
@@ -72,13 +95,47 @@ public class ProposalTargetCandidateLookup {
 
     /** <b>제안이 정한 순서</b>대로. 지워진 일정은 빠진다. */
     private static List<Candidate> candidatesOf(
-            List<UUID> ids, Map<UUID, Schedule> byId, Map<UUID, CategoryType> kinds) {
+            List<UUID> ids,
+            Map<UUID, Schedule> byId,
+            Map<UUID, CategoryType> kinds,
+            Set<UUID> completed,
+            OccurrenceWindow window) {
         return ids.stream()
                 .map(byId::get)
                 .filter(Objects::nonNull)
-                .map(schedule -> new Candidate(
-                        schedule, schedule.categoryId() == null ? null : kinds.get(schedule.categoryId())))
+                .map(schedule -> Candidate.of(
+                        schedule,
+                        schedule.categoryId() == null ? null : kinds.get(schedule.categoryId()),
+                        completed.contains(schedule.id()),
+                        window))
                 .toList();
+    }
+
+    /**
+     * 반복 계열의 어느 회차를 보여 줄지 정하는 기간. 제안이 기간을 말했으면 그 기간, 아니면 지금부터 끝이 열린
+     * 기간이다.
+     */
+    private OccurrenceWindow windowOf(ScheduleProposal proposal, ZoneId zone) {
+        ScheduleReference reference = proposal.targetSearch().reference();
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        if (reference == null || reference.from() == null) {
+            return new OccurrenceWindow(now, reference == null ? null : reference.to(), zone);
+        }
+        return new OccurrenceWindow(reference.from(), reference.to(), zone);
+    }
+
+    /** 반복 계열의 회차를 고를 기간과, 날을 셀 사용자 시간대. {@code to}가 비었으면 끝이 열려 있다. */
+    record OccurrenceWindow(OffsetDateTime from, OffsetDateTime to, ZoneId zone) {}
+
+    /** 해낸 할 일 — 회차가 하나뿐인 할 일(TODO 종류)에 완료 기록이 있는 것. 대상 찾기가 낮추는 기준과 같다. */
+    private Set<UUID> completedTodos(Collection<Schedule> found, Map<UUID, CategoryType> kinds) {
+        List<UUID> todos = found.stream()
+                .filter(schedule -> !recurring(schedule))
+                .filter(schedule ->
+                        schedule.categoryId() != null && kinds.get(schedule.categoryId()) == CategoryType.TODO)
+                .map(Schedule::id)
+                .toList();
+        return todos.isEmpty() ? Set.of() : completions.completedAmong(todos);
     }
 
     private static boolean recurring(Schedule schedule) {
@@ -97,6 +154,44 @@ public class ProposalTargetCandidateLookup {
         public static final Targets NONE = new Targets(List.of(), List.of(), false);
     }
 
-    /** 일정과 그 종류. 종류가 없는 일정이면 {@code categoryKind}가 비어 있다. */
-    public record Candidate(Schedule schedule, CategoryType categoryKind) {}
+    /**
+     * 일정과 그 종류, 해낸 할 일인지. 종류가 없는 일정이면 {@code categoryKind}가 비어 있다.
+     *
+     * @param completed 회차가 하나뿐인 할 일에 완료 기록이 있는지. 앱이 줄 설명에 "완료"를 붙인다
+     */
+    public record Candidate(
+            Schedule schedule,
+            CategoryType categoryKind,
+            boolean completed,
+            /**
+             * 화면에 보일 시각. 반복 계열은 <b>계열의 첫 회차가 아니라 가리킨 회차</b>다 — 2월에 등록한 생일이 9월
+             * 요청의 후보로 "2월 9일"이라고 뜨면 사용자는 다른 일정인 줄 안다. 제안이 기간을 말했으면 그 안의 첫 회차,
+             * 아니면 지금 이후 다음 회차이고, 계열이 끝났으면 첫 회차다. 반복하지 않으면 일정의 시각 그대로다.
+             */
+            OffsetDateTime startAt,
+            OffsetDateTime endAt) {
+
+        public Candidate(Schedule schedule, CategoryType categoryKind, boolean completed) {
+            this(schedule, categoryKind, completed, schedule.startAt(), schedule.endAt());
+        }
+
+        static Candidate of(Schedule schedule, CategoryType categoryKind, boolean completed, OccurrenceWindow window) {
+            if (schedule.recurrence() == ScheduleRecurrence.NONE || schedule.startAt() == null) {
+                return new Candidate(schedule, categoryKind, completed);
+            }
+            ScheduleOccurrences occurrences = ScheduleOccurrences.of(schedule, window.zone());
+            return occurrences
+                    .firstWithin(window.from(), window.to())
+                    .or(() -> window.to() == null
+                            ? java.util.Optional.empty()
+                            : occurrences.firstWithin(window.from(), null))
+                    .map(occurrence -> new Candidate(
+                            schedule,
+                            categoryKind,
+                            completed,
+                            occurrence.startAt(),
+                            schedule.endAt() == null ? null : occurrence.endAt()))
+                    .orElseGet(() -> new Candidate(schedule, categoryKind, completed));
+        }
+    }
 }

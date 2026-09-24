@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -15,6 +16,7 @@ import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
+import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
@@ -95,14 +97,44 @@ public record ScheduleProposalResponse(
          */
         TargetNotFoundReason notFoundReason,
         /**
+         * 비슷한 일정({@code weakCandidates})을 <b>말한 기간 밖</b>에서 찾았는지. 말한 기간에는 아무것도 없어 앞뒤로
+         * 며칠 넓혀 봤다는 뜻이고, 그때 {@code notFoundReason}은 {@code NO_CLOSE_MATCH}다 — 앱은 "그날은 없고 가까운
+         * 날에 비슷한 일정이 있어요"라고 말한다. 넓혀 찾은 것은 대상으로 정하지 않는다. 그 밖에는 {@code false}다.
+         */
+        boolean searchWidened,
+        /**
+         * 검색어가 <b>바꿀 수 없는 일정</b>을 가리켰으면 그것. 공휴일({@code HOLIDAY})이거나 외부 캘린더에서 가져온
+         * 일정({@code IMPORTED}, {@code provider}는 출처 이름 예: "네이버 예약")이다. 둘 다 대상 후보가 아니라 찾기는
+         * 못 찾음으로 끝나는데, 사용자는 달력에서 그 일정을 보고 있다 — 앱은 "공휴일이라 변경하거나 삭제할 수 없어요"를
+         * 덧붙인다. {@code notFoundReason}이 {@code NOTHING_THERE}·{@code NO_CLOSE_MATCH}일 때만 있고 그 밖에는 비어 있다.
+         */
+        BlockedMatchResponse blockedMatch,
+        /**
          * 정해진 대상({@code targetScheduleIds}) 중 반복 계열이 있는지. 계열을 바꾸면 모든 회차가 함께 바뀌므로
          * 앱이 경고를 붙인다 — 그런 제안은 자동 반영되지 않고 확인을 받는다.
          */
         boolean targetRecurring,
+        /**
+         * 처리 상태. <b>{@code REVERTED}는 싣지 않는다</b> — 이미 나가 있는 앱이 모르는 상태를 대기로 읽어 기록에 "대기
+         * 중"을 그리기 때문이다. 되돌린 제안은 {@code REJECTED}로 나가고 {@link #revertedAt}이 찬다.
+         */
         ProposalStatus status,
+        /** 제안으로 지운 일정을 되돌린 때. 되돌린 제안에만 있다 — 이 값이 있으면 {@code status}의 REJECTED는 "되돌림"이다. */
+        Instant revertedAt,
+        /**
+         * 이 제안이 지운 일정을 언제까지 되돌릴 수 있는지({@code POST /{id}/undo}). <b>반영된 취소</b>이고 지운 일정의
+         * 사본이 있을 때만 있다 — 기한이 지났어도 싣는다(앱이 지금과 견준다). 되돌린 뒤·반영 전·다른 조치에는 비어 있다.
+         */
+        Instant undoableUntil,
         ProposalReviewReason reviewReason,
         double confidence,
         boolean truncated,
+        /**
+         * "전부" 취소가 상한에서 잘려 <b>남겨 둔 수</b>. 잘린 취소 제안에만 있고(수락한 뒤에도) 그 밖에는 비어 있다.
+         * 앱은 "남은 {N}개 불러오기"를 보여 주고 {@code POST /{id}/continue}로 다음 묶음을 새 제안으로 받는다. 조회
+         * 상한 안에서 센 수라 실제로는 더 많을 수 있다.
+         */
+        Integer remainingCount,
         /**
          * 이 제안을 만든 입력. <b>다시 보내며 덧붙인 한 줄은 여기 없다</b> — 저장된 원문에는 표식과
          * 함께 남아 있지만, 그 표식은 모델에게 하는 말이라 화면에 그대로 뜨면
@@ -176,6 +208,14 @@ public record ScheduleProposalResponse(
 
     public record StepRenameResponse(String from, String to) {}
 
+    /** 바꿀 수 없는 일정 하나. {@code provider}는 가져온 일정에만 있다. */
+    public record BlockedMatchResponse(@NotNull BlockedMatch.Kind kind, @NotBlank String title, String provider) {
+
+        static BlockedMatchResponse from(BlockedMatch match) {
+            return match == null ? null : new BlockedMatchResponse(match.kind(), match.title(), match.provider());
+        }
+    }
+
     static ScheduleProposalResponse from(
             ScheduleProposal proposal, List<Asset> sourceAssets, Targets targets, ProposalRequestState request) {
         return from(proposal, sourceAssets, targets, request, null, null);
@@ -208,11 +248,22 @@ public record ScheduleProposalResponse(
                 proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
                         ? proposal.targetSearch().notFoundReason()
                         : null,
+                proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
+                        && proposal.targetSearch().searchWidened(),
+                proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
+                        ? BlockedMatchResponse.from(proposal.targetSearch().blockedMatch())
+                        : null,
                 found.targetRecurring(),
-                proposal.status(),
+                proposal.status() == ProposalStatus.REVERTED ? ProposalStatus.REJECTED : proposal.status(),
+                proposal.undo().revertedAt(),
+                undoableUntilOf(proposal),
                 proposal.reviewReason(),
                 proposal.confidence(),
                 proposal.truncated(),
+                proposal.type() == ProposalType.CANCEL
+                                && proposal.targetSearch().remainingCount() > 0
+                        ? proposal.targetSearch().remainingCount()
+                        : null,
                 said.input(),
                 said.hint(),
                 said.hint(),
@@ -224,6 +275,14 @@ public record ScheduleProposalResponse(
                 proposal.stepRoom(),
                 proposal.stepsMovedToNote(),
                 ProposedScheduleResponse.from(proposal.proposedSchedule()));
+    }
+
+    private static Instant undoableUntilOf(ScheduleProposal proposal) {
+        return proposal.type() == ProposalType.CANCEL
+                        && proposal.status() == ProposalStatus.ACCEPTED
+                        && proposal.undo().hasCopies()
+                ? proposal.undo().undoableUntil()
+                : null;
     }
 
     /** 옛 단수 필드를 채운다. 대상이 없으면 {@code null}이라 예전과 모양이 같다. */
@@ -302,6 +361,12 @@ public record ScheduleProposalResponse(
      * <p>{@code recurring}과 {@code categoryKind}는 고르기 전에 알아야 하는 것이다. 반복 계열을 고르면 모든
      * 회차가 바뀌고, 하위 작업은 {@code TASK} 종류에만 넣을 수 있다 — 앱은 작업이 아닌 일정을 흐리게 그리고
      * 고르면 "작업으로 바꿀까요?"를 묻는다. 종류가 없는 일정이면 {@code categoryKind}가 비어 있다.
+     *
+     * <p>반복 계열의 {@code startAt}·{@code endAt}은 <b>계열의 첫 회차가 아니라 가리킨 회차</b>다 — 제안이 기간을
+     * 말했으면 그 안의 첫 회차, 아니면 지금 이후 다음 회차(계열이 끝났으면 첫 회차). 길이는 계열과 같다.
+     *
+     * <p>{@code completed}는 해낸 할 일인지다 — 회차가 하나뿐인 할 일(TODO 종류)에 완료 기록이 있으면 참이다. 앱은
+     * 줄 설명에 "완료"를 붙인다. 날짜를 말하지 않은 요청에서는 이런 일정의 점수가 낮아 뒤로 간다.
      */
     public record TargetCandidateResponse(
             @NotNull UUID id,
@@ -309,7 +374,8 @@ public record ScheduleProposalResponse(
             @NotNull OffsetDateTime startAt,
             OffsetDateTime endAt,
             boolean recurring,
-            CategoryType categoryKind) {
+            CategoryType categoryKind,
+            boolean completed) {
 
         static List<TargetCandidateResponse> from(List<Candidate> candidates) {
             return candidates == null
@@ -318,10 +384,11 @@ public record ScheduleProposalResponse(
                             .map(candidate -> new TargetCandidateResponse(
                                     candidate.schedule().id(),
                                     candidate.schedule().title(),
-                                    candidate.schedule().startAt(),
-                                    candidate.schedule().endAt(),
+                                    candidate.startAt(),
+                                    candidate.endAt(),
                                     candidate.schedule().recurrence() != ScheduleRecurrence.NONE,
-                                    candidate.categoryKind()))
+                                    candidate.categoryKind(),
+                                    candidate.completed()))
                             .toList();
         }
     }

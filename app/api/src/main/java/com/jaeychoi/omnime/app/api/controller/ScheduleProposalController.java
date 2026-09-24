@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleProposalApiSpec;
 import com.jaeychoi.omnime.domain.asset.Asset;
+import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveProposalTargetAgain;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
@@ -33,6 +34,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAcceptResult;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 
 import lombok.RequiredArgsConstructor;
@@ -52,6 +54,8 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     private final ProposalRequestLookup requests;
     private final ProposalCategoryRecommender categoryRecommender;
     private final ResolveProposalTargetAgain resolveProposalTargetAgain;
+    private final UndoScheduleProposal undoScheduleProposal;
+    private final ContinueScheduleProposal continueScheduleProposal;
 
     @Override
     @GetMapping
@@ -89,7 +93,22 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     @PostMapping("/{id}/resolve-target")
     public ScheduleProposalResponse resolveTarget(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        ScheduleProposal proposal = resolveProposalTargetAgain.resolve(userId, id);
+        return responseOf(userId, resolveProposalTargetAgain.resolve(userId, id));
+    }
+
+    /**
+     * "전부" 취소가 상한에서 잘렸을 때 남은 것의 다음 묶음을 <b>새 대기 제안</b>으로 만든다. AI를 부르지 않는다. 돌려주는
+     * 모양은 목록 한 줄과 같다 — 앱이 인박스에 카드 하나를 더한다.
+     */
+    @Override
+    @PostMapping("/{id}/continue")
+    public ScheduleProposalResponse continueCancel(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        return responseOf(userId, continueScheduleProposal.next(userId, id));
+    }
+
+    /** 제안 하나를 목록 한 줄과 같은 모양으로. */
+    private ScheduleProposalResponse responseOf(UUID userId, ScheduleProposal proposal) {
         List<ScheduleProposal> one = List.of(proposal);
         return ScheduleProposalResponse.from(
                 proposal,
@@ -125,6 +144,22 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
                         .toList());
     }
 
+    /**
+     * 제안으로 지운 일정을 되돌린다. 지운 일정을 사본으로 <b>새로 만들어</b> 돌려준다 — id가 바뀐다. 외부 캘린더로
+     * 내보내는 일은 앱의 동기화가 다시 한다.
+     */
+    @Override
+    @PostMapping("/{id}/undo")
+    public ScheduleProposalUndoResponse undo(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        List<UUID> restored = undoScheduleProposal.undo(userId, id);
+        Provenance origin = provenance.ofInterpretation(userId, id).orElse(null);
+        return new ScheduleProposalUndoResponse(restored.stream()
+                .flatMap(scheduleId -> getSchedule.findForUser(userId, scheduleId).stream())
+                .map(schedule -> ScheduleResponse.from(schedule, origin))
+                .toList());
+    }
+
     @Override
     @PostMapping("/{id}/reject")
     public ResponseEntity<Void> reject(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
@@ -153,7 +188,12 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
             UUID targetScheduleId,
             List<UUID> targetScheduleIds,
             /** 자리가 모자란 하위 작업 제안에서 사용자가 넣기로 고른 줄. 비었으면 내놓은 줄 전부다. */
-            List<String> stepTitles) {
+            List<String> stepTitles,
+            /**
+             * 참이면 찾을 때와 지금 대상의 시각이 다를 때 반영하지 않고 409 {@code TARGET_CHANGED}로 알린다. 새 앱만
+             * 보낸다 — 보내지 않으면(옛 앱) 지금처럼 반영된다. 사용자가 확인한 뒤에는 거짓(또는 생략)으로 다시 보낸다.
+             */
+            Boolean checkStale) {
 
         /** 복수 필드가 있으면 그것, 없으면 단수 필드 하나, 둘 다 없으면 고르지 않은 것이다. */
         private List<UUID> chosenTargets() {
@@ -171,6 +211,9 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     public record ScheduleProposalAcceptResponse(
             List<ScheduleResponse> schedules, List<FailedTargetResponse> failures) {}
 
+    /** 되돌리기의 결과. 되살린 일정들이고, 지운 순서 그대로다. 새 id를 갖는다. */
+    public record ScheduleProposalUndoResponse(List<ScheduleResponse> schedules) {}
+
     /** {@code reason}은 사용자에게 그대로 보여 줄 한 줄이다. 예외 이름이나 스택은 담지 않는다. */
     public record FailedTargetResponse(UUID scheduleId, String reason) {}
 
@@ -181,6 +224,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
                         request.categoryId(),
                         request.reminderMinutesBefore(),
                         request.chosenTargets(),
-                        request.stepTitles());
+                        request.stepTitles(),
+                        Boolean.TRUE.equals(request.checkStale()));
     }
 }

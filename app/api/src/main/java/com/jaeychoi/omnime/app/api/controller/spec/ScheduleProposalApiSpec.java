@@ -8,6 +8,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalController.AcceptScheduleProposalRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalController.ScheduleProposalAcceptResponse;
+import com.jaeychoi.omnime.app.api.controller.ScheduleProposalController.ScheduleProposalUndoResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalResponse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 
@@ -18,24 +19,39 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "ScheduleProposal", description = "AI Inbox. AI가 찾아낸 일정 제안 조회·수락·거절")
 public interface ScheduleProposalApiSpec {
 
-    @Operation(summary = "제안 목록 조회", description = "해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다.")
+    @Operation(
+            summary = "제안 목록 조회",
+            description =
+                    "해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     List<ScheduleProposalResponse> list(Jwt accessToken, ProposalStatus status);
 
     @Operation(
             summary = "제안 수락",
             description =
-                    "제안을 확정 일정에 반영하고 제안을 ACCEPTED로 바꾼다. 반영된 일정과, 반영하지 못한 대상을 함께 돌려준다. 본문은 선택이다 — 보내지 않거나 categoryId가 null이면 무카테고리 일정이 되고, 보내면 그 카테고리로 만든다. reminderMinutesBefore는 시작 몇 분 전에 알릴지를 담은 목록이고 0은 시작 시각이다. 비우거나 보내지 않으면 알림 없이 만든다. 변경·취소·하위 작업은 targetScheduleIds로 대상을 여러 개 고를 수 있고 고른 전부에 같은 명령이 적용된다(단수 targetScheduleId는 예전 클라이언트용이며 곧 지운다). 서버가 대상을 정하지 못한 제안이면 targetCandidates·weakCandidates 밖이어도 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)을 고를 수 있다. 그 밖의 id(없는 일정·남의 일정·가져온 일정)가 하나라도 섞이면 409이고 아무것도 반영되지 않는다. 서버가 이미 대상을 정한 제안에 선택을 보내도 409다. 하위 작업 제안에 작업(TASK) 종류가 아닌 일정을 고르면 422(code TARGET_NOT_A_TASK)이고 제안은 PENDING으로 남는다 — 그 일정의 종류를 작업으로 바꾼 뒤 다시 수락한다. 일부 대상만 실패하면 나머지는 반영되고 실패한 것만 failures에 담겨 200으로 나간다. 대상이 전부 실패하면 그 사유가 그대로 오류로 나간다. 카테고리가 그 사용자의 것이 아니면 404이고 제안은 PENDING으로 남는다. 음수 오프셋은 400이다.")
+                    "제안을 확정 일정에 반영하고 제안을 ACCEPTED로 바꾼다. 반영된 일정과, 반영하지 못한 대상을 함께 돌려준다. 본문은 선택이다 — 보내지 않거나 categoryId가 null이면 무카테고리 일정이 되고, 보내면 그 카테고리로 만든다. reminderMinutesBefore는 시작 몇 분 전에 알릴지를 담은 목록이고 0은 시작 시각이다. 비우거나 보내지 않으면 알림 없이 만든다. 변경·취소·하위 작업은 targetScheduleIds로 대상을 여러 개 고를 수 있고 고른 전부에 같은 명령이 적용된다(단수 targetScheduleId는 예전 클라이언트용이며 곧 지운다). 서버가 대상을 정하지 못한 제안이면 targetCandidates·weakCandidates 밖이어도 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)을 고를 수 있다. 그 밖의 id(없는 일정·남의 일정·가져온 일정)가 하나라도 섞이면 409이고 아무것도 반영되지 않는다. 서버가 이미 대상을 정한 제안에 선택을 보내도 409다. 하위 작업 제안에 작업(TASK) 종류가 아닌 일정을 고르면 422(code TARGET_NOT_A_TASK)이고 제안은 PENDING으로 남는다 — 그 일정의 종류를 작업으로 바꾼 뒤 다시 수락한다. 일부 대상만 실패하면 나머지는 반영되고 실패한 것만 failures에 담겨 200으로 나간다. 대상이 전부 실패하면 그 사유가 그대로 오류로 나간다. 카테고리가 그 사용자의 것이 아니면 404이고 제안은 PENDING으로 남는다. 음수 오프셋은 400이다. checkStale을 true로 보내면(새 앱) 대상의 지금 시각이 찾을 때와 다를 때 반영하지 않고 409(code TARGET_CHANGED, details에 [{scheduleId, before{startAt,endAt,allDay}, now{…}}])로 알린다 — 제안은 PENDING으로 남고, 확인 뒤 checkStale 없이(또는 false로) 다시 보낸다. 보내지 않으면 지금처럼 반영된다.")
     @ApiResponse(responseCode = "200", description = "수락 성공. 일부 대상은 실패했을 수 있다")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 제안·카테고리이거나 존재하지 않음. 대상 일정이 전부 사라진 경우도 포함")
     @ApiResponse(
             responseCode = "409",
             description =
-                    "이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED — 다시 할 일이 없다)이거나, 고를 수 없는 대상을 골랐거나, 서버가 이미 정한 대상에 선택을 보냈거나(code TARGET_ALREADY_CHOSEN), 대상을 정하지 못한 변경·취소")
+                    "이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED — 다시 할 일이 없다)이거나, 고를 수 없는 대상을 골랐거나, 서버가 이미 정한 대상에 선택을 보냈거나(code TARGET_ALREADY_CHOSEN), 대상을 정하지 못한 변경·취소. checkStale을 보냈고 그사이 대상이 바뀌었다(code TARGET_CHANGED, details)")
     @ApiResponse(
             responseCode = "422",
             description = "하위 작업 제안에 작업 종류가 아닌 일정을 골랐다(code TARGET_NOT_A_TASK). 제안은 PENDING 그대로다")
     ScheduleProposalAcceptResponse accept(Jwt accessToken, UUID id, AcceptScheduleProposalRequest request);
+
+    @Operation(
+            summary = "제안으로 지운 일정 되돌리기",
+            description =
+                    "반영된 취소 제안(수동 수락·자동 반영 모두)이 지운 일정을 반영할 때 남긴 사본으로 새로 만들고, 제안을 되돌린 상태로 옮긴다(응답의 status는 REJECTED, revertedAt이 찬다 — 옛 앱이 모르는 상태를 싣지 않는다). 본문은 없다. 되살린 일정은 새 id를 갖고, 외부 캘린더 짝은 따라오지 않는다(앱 동기화가 다시 내보낸다). 기한은 제안의 undoableUntil(반영 시각 + undo-window, 기본 7일)이다.")
+    @ApiResponse(responseCode = "200", description = "되살린 일정들(schedules)")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 제안이거나 존재하지 않음")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "기한이 지났다(code UNDO_EXPIRED), 되돌릴 수 없는 제안이다 — 취소가 아니거나 반영하지 않았거나 사본을 남기기 전에 반영했다(code NOT_UNDOABLE), 이미 되돌렸다(code ALREADY_REVERTED)")
+    ScheduleProposalUndoResponse undo(Jwt accessToken, UUID id);
 
     @Operation(summary = "제안 거절", description = "제안을 REJECTED로 바꾼다. 일정은 만들지 않는다.")
     @ApiResponse(responseCode = "204", description = "거절 성공")
@@ -54,4 +70,17 @@ public interface ScheduleProposalApiSpec {
             description =
                     "이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED), 서버가 이미 대상을 정한 제안(code TARGET_ALREADY_CHOSEN), 생성 제안이거나 조건을 남기기 전에 만들어진 제안(code TARGET_NOT_SEARCHABLE)")
     ScheduleProposalResponse resolveTarget(Jwt accessToken, UUID id);
+
+    @Operation(
+            summary = "잘린 \"전부\" 취소의 남은 것 이어서 불러오기",
+            description =
+                    "remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조건으로 다시 찾되, 같은 묶음의 제안들이 이미 가리킨 일정은 빼고 다음 묶음(최대 5건)을 새 대기 제안으로 만든다. 새 제안은 같은 묶음(groupId)에 들고 reviewReason은 AUTOMATION_MODE다 — 자동 반영하지 않는다. AI를 부르지 않으므로 다시 보내기 횟수와 사용 한도에 세지 않는다. 본문은 없다. 돌려주는 모양은 목록 한 줄과 같다. 새 제안도 잘렸으면 그 remainingCount가 찬다.")
+    @ApiResponse(responseCode = "200", description = "새 대기 제안")
+    @ApiResponse(
+            responseCode = "404",
+            description = "다른 사용자의 제안이거나 존재하지 않음. 남은 것이 없다(code NOTHING_LEFT — 잘리지 않았거나 그 사이 모두 처리됐다)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "이어서 불러올 수 없는 제안(code NOT_CONTINUABLE) — 취소가 아니거나, 조건을 남기기 전의 제안이거나, 거절·되돌린 제안")
+    ScheduleProposalResponse continueCancel(Jwt accessToken, UUID id);
 }

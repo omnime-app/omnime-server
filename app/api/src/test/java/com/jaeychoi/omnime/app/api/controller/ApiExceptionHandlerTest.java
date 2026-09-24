@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.domain.appversion.InvalidAppVersionPolicyException;
 import com.jaeychoi.omnime.domain.category.InvalidChallengeRecurrenceException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidAnniversarySinceYearException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidMilestoneDaysException;

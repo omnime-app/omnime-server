@@ -121,6 +121,18 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     List<ScheduleEntity> findOverlapping(
             @Param("userId") UUID userId, @Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
 
+    /** 며칠째 기념일(반복 없음 + 회차 목록). 회차는 첫날에서 한참 뒤에 와서 겹침으로는 걸리지 않는다. */
+    @Query(
+            """
+            SELECT s FROM ScheduleEntity s
+            WHERE s.userId = :userId
+              AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
+              AND s.milestoneDays IS NOT NULL
+              AND s.startAt < :to
+            ORDER BY s.startAt ASC, s.id ASC
+            """)
+    List<ScheduleEntity> findCountingDaysStartedBefore(@Param("userId") UUID userId, @Param("to") OffsetDateTime to);
+
     /**
      * 대상 후보를 고르는 조건. <b>두 방향 쿼리가 이 문자열 하나를 함께 쓴다</b> —
      * {@link #MATCHES_SEARCH_CRITERIA}와 같은 이유다. 따로 적으면 어긋난 순간 한쪽만 다른 후보를 본다.

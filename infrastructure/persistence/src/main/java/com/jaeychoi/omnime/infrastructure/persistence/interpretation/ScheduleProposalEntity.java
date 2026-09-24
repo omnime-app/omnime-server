@@ -3,8 +3,11 @@ package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -20,6 +23,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
 import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
+import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
@@ -32,6 +36,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
@@ -148,6 +155,38 @@ class ScheduleProposalEntity {
     @Column(name = "target_not_found_reason")
     private String targetNotFoundReason;
 
+    /** 비슷한 일정을 말한 기간 밖(앞뒤로 넓힌 기간)에서 찾았는지. */
+    @Column(name = "target_search_widened", nullable = false)
+    private boolean targetSearchWidened;
+
+    /**
+     * 못 찾았을 때 검색어가 가리킨 바꿀 수 없는 일정(공휴일·가져온 일정). JSON이고, 가져온 일정의 제목은 사용자 달력의
+     * 글이라 봉인한다.
+     */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "target_blocked_match_enc")
+    private SealedText targetBlockedMatch;
+
+    /** 찾을 때 대상·후보·비슷한 일정 각각의 시각. 수락할 때 그 사이 바뀌었는지 견준다. 시각뿐이라 봉인하지 않는다. */
+    @Column(name = "target_snapshots")
+    private String targetSnapshots;
+
+    /** "전부" 취소가 상한에서 잘려 남겨 둔 수. 0이면 잘리지 않았다. */
+    @Column(name = "target_remaining_count", nullable = false)
+    private int targetRemainingCount;
+
+    /** 제안으로 지운 일정의 전체 사본들. 되돌리기의 재료다. 사용자가 쓴 글이라 봉인한다. */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "cancelled_copies_enc")
+    private SealedText cancelledCopies;
+
+    /** 되돌릴 수 있는 마지막 시각. 반영할 때 정해 둔다. */
+    @Column(name = "undoable_until")
+    private OffsetDateTime undoableUntil;
+
+    @Column(name = "reverted_at")
+    private OffsetDateTime revertedAt;
+
     @Column(name = "proposed_start_at")
     private OffsetDateTime proposedStartAt;
 
@@ -249,6 +288,17 @@ class ScheduleProposalEntity {
                 : SealedText.of(toJson(StoredReference.of(search.reference(), search.origin())));
         this.targetNotFoundReason =
                 search.notFoundReason() == null ? null : search.notFoundReason().name();
+        this.targetSearchWidened = search.searchWidened();
+        this.targetBlockedMatch = search.blockedMatch() == null
+                ? null
+                : SealedText.of(toJson(StoredBlockedMatch.of(search.blockedMatch())));
+        this.targetSnapshots = search.snapshots().isEmpty() ? null : toJson(StoredSnapshot.of(search.snapshots()));
+        this.targetRemainingCount = search.remainingCount();
+        UndoRecord undo = proposal.undo();
+        this.cancelledCopies = undo.hasCopies() ? SealedText.of(toJson(undo.cancelled())) : null;
+        this.undoableUntil =
+                undo.undoableUntil() == null ? null : undo.undoableUntil().atOffset(ZoneOffset.UTC);
+        this.revertedAt = undo.revertedAt() == null ? null : undo.revertedAt().atOffset(ZoneOffset.UTC);
         this.proposedDescriptionEnc = SealedText.of(draft.description());
         this.proposedStartAt = draft.startAt();
         this.proposedDate = draft.date();
@@ -350,20 +400,115 @@ class ScheduleProposalEntity {
                 stepRoom,
                 stepsMovedToNote,
                 readStepLines(SealedText.textOf(stepsBefore)),
-                readTargetSearch(weakCandidateIds));
+                readTargetSearch(weakCandidateIds),
+                readUndo());
+    }
+
+    /** 못 읽는 사본은 없는 것으로 읽는다. 그 제안은 되돌리지 못할 뿐 목록에는 그대로 나온다. */
+    private UndoRecord readUndo() {
+        String json = SealedText.textOf(cancelledCopies);
+        List<CancelledSchedule> copies = List.of();
+        if (json != null && !json.isBlank()) {
+            try {
+                copies = STEPS_JSON.readValue(json, new TypeReference<List<CancelledSchedule>>() {});
+            } catch (JsonProcessingException | IllegalArgumentException e) {
+                copies = List.of();
+            }
+        }
+        if (copies.isEmpty() && undoableUntil == null && revertedAt == null) {
+            return UndoRecord.none();
+        }
+        return new UndoRecord(
+                copies,
+                undoableUntil == null ? null : undoableUntil.toInstant(),
+                revertedAt == null ? null : revertedAt.toInstant());
     }
 
     private TargetSearch readTargetSearch(List<UUID> weakCandidateIds) {
         StoredReference stored = readStoredReference(SealedText.textOf(targetReference));
         TargetNotFoundReason reason = readNotFoundReason(targetNotFoundReason);
-        if (stored == null && reason == null && weakCandidateIds.isEmpty()) {
+        BlockedMatch blocked = readBlockedMatch(SealedText.textOf(targetBlockedMatch));
+        Map<UUID, TargetSnapshot> snapshots = StoredSnapshot.read(targetSnapshots);
+        if (stored == null
+                && reason == null
+                && weakCandidateIds.isEmpty()
+                && !targetSearchWidened
+                && blocked == null
+                && snapshots.isEmpty()
+                && targetRemainingCount == 0) {
             return TargetSearch.none();
         }
         return new TargetSearch(
                 stored == null ? null : stored.reference(),
                 stored == null ? null : stored.origin(),
                 reason,
-                weakCandidateIds);
+                weakCandidateIds,
+                targetSearchWidened,
+                blocked,
+                snapshots,
+                targetRemainingCount);
+    }
+
+    /** 저장하는 시각의 모양. 시각은 ISO-8601 문자열이다 — 오프셋이 그대로 남고 매퍼에 시간 모듈이 필요 없다. */
+    record StoredSnapshot(String startAt, String endAt, boolean allDay) {
+
+        static Map<String, StoredSnapshot> of(Map<UUID, TargetSnapshot> snapshots) {
+            Map<String, StoredSnapshot> stored = new LinkedHashMap<>();
+            snapshots.forEach((scheduleId, snapshot) -> stored.put(
+                    scheduleId.toString(),
+                    new StoredSnapshot(
+                            snapshot.startAt() == null
+                                    ? null
+                                    : snapshot.startAt().toString(),
+                            snapshot.endAt() == null ? null : snapshot.endAt().toString(),
+                            snapshot.allDay())));
+            return stored;
+        }
+
+        /** 못 읽는 값은 없는 것으로 읽는다. 그 제안은 견주지 않고 지금처럼 반영될 뿐이다. */
+        static Map<UUID, TargetSnapshot> read(String json) {
+            if (json == null || json.isBlank()) {
+                return Map.of();
+            }
+            try {
+                Map<String, StoredSnapshot> stored =
+                        STEPS_JSON.readValue(json, new TypeReference<Map<String, StoredSnapshot>>() {});
+                Map<UUID, TargetSnapshot> snapshots = new LinkedHashMap<>();
+                stored.forEach((scheduleId, snapshot) -> snapshots.put(
+                        UUID.fromString(scheduleId),
+                        new TargetSnapshot(
+                                snapshot.startAt() == null ? null : OffsetDateTime.parse(snapshot.startAt()),
+                                snapshot.endAt() == null ? null : OffsetDateTime.parse(snapshot.endAt()),
+                                snapshot.allDay())));
+                return snapshots;
+            } catch (JsonProcessingException | IllegalArgumentException | java.time.DateTimeException e) {
+                return Map.of();
+            }
+        }
+    }
+
+    /** 못 읽는 값은 없는 것으로 읽는다. 알림 한 줄 때문에 목록 조회를 500으로 만들지 않는다. */
+    private static BlockedMatch readBlockedMatch(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return STEPS_JSON.readValue(json, StoredBlockedMatch.class).toDomain();
+        } catch (JsonProcessingException | IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** 저장하는 모양. 도메인 레코드를 그대로 쓰지 않는 이유는 {@link StoredReference}와 같다. */
+    record StoredBlockedMatch(String kind, String title, String provider) {
+
+        static StoredBlockedMatch of(BlockedMatch match) {
+            return new StoredBlockedMatch(match.kind().name(), match.title(), match.provider());
+        }
+
+        BlockedMatch toDomain() {
+            return new BlockedMatch(BlockedMatch.Kind.valueOf(kind), title, provider);
+        }
     }
 
     /** 열거형 밖의 값이면 까닭을 모르는 것으로 읽는다. 낱말 하나로 목록 조회를 500으로 만들지 않는다. */

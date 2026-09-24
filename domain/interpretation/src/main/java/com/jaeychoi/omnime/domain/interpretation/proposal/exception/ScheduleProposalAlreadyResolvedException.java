@@ -1,7 +1,8 @@
-package com.jaeychoi.omnime.domain.interpretation.proposal;
+package com.jaeychoi.omnime.domain.interpretation.proposal.exception;
 
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 /** 이미 수락하거나 거절한 제안을 다시 처리하려 한 경우다. 인박스가 두 기기에서 열려 있으면 생긴다. */

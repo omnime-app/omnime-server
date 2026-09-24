@@ -2,6 +2,9 @@ package com.jaeychoi.omnime.domain.interpretation.proposal;
 
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNothingToApplyException;
+
 /**
  * 변경·취소 제안을 실제 일정에 반영한다. 돌려주는 값은 건드린 일정의 id다.
  *

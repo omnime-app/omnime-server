@@ -1,0 +1,216 @@
+package com.jaeychoi.omnime.app.api.config;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.category.ScheduleCategory;
+import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
+import com.jaeychoi.omnime.support.common.UuidV7;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 제안으로 지울 일정의 사본을 뜨고, 그 사본으로 일정을 되살린다. 두 도메인을 함께 아는 곳이 {@code app:api}뿐이라
+ * 여기에 둔다.
+ *
+ * <p><b>다시 만들 때 필요한 것을 전부 담는다</b> — 제목·설명·시각·종일·시간대·장소·색·종류·출처(어느 해석, 어느
+ * 대화)·알림·반복(주기·요일·종료·기념일 해·회차)·하위 작업(해낸 때까지)·완료 기록. 빠진 것이 있으면 되돌린 일정이
+ * 지운 일정과 달라져, 사용자는 되돌리기를 믿지 않게 된다.
+ *
+ * <p><b>담지 않는 것</b>은 새 id와 외부 캘린더 짝이다. 짝을 옮기면 기기 캘린더에서 지워진 이벤트를 가리키게 된다 —
+ * 앱의 동기화가 새 일정을 다시 내보낸다. 그 사이 종류가 지워졌으면 종류 없이 되살린다.
+ *
+ * <p>사본은 JSON이고 시각은 ISO-8601 문자열이다 — 오프셋이 그대로 남고, 저장된 사본이 코드보다 오래 살아도 읽힌다.
+ */
+@RequiredArgsConstructor
+final class ScheduleCopyArchive implements CancelledScheduleArchive {
+
+    /** 완료 기록을 모두 읽기 위한 가장 이른 날. 일정이 이보다 앞설 수 없다(기념일 해 하한과 같다). */
+    private static final LocalDate EARLIEST = LocalDate.of(1900, 1, 1);
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final ScheduleRepository schedules;
+    private final ScheduleSteps steps;
+    private final ScheduleCompletions completions;
+    private final ScheduleCategoryRepository categories;
+    private final Clock clock;
+
+    @Override
+    public CancelledSchedule copyOf(UUID userId, UUID scheduleId) {
+        Schedule schedule = schedules
+                .findByIdAndUserId(scheduleId, userId)
+                .orElseThrow(
+                        () -> new ScheduleTargetGoneException(scheduleId, new ScheduleNotFoundException(scheduleId)));
+        List<StepCopy> stepCopies = steps.of(scheduleId).stream()
+                .map(step -> new StepCopy(step.title(), textOf(step.doneAt())))
+                .toList();
+        List<String> completed = completions.datesSince(scheduleId, EARLIEST).stream()
+                .map(LocalDate::toString)
+                .toList();
+        return new CancelledSchedule(scheduleId, write(ScheduleCopy.of(schedule, stepCopies, completed)));
+    }
+
+    @Override
+    public UUID restore(UUID userId, CancelledSchedule cancelled) {
+        ScheduleCopy copy = read(cancelled.copy());
+        Set<UUID> ownedCategories = categories.findAllByUserId(userId).stream()
+                .map(ScheduleCategory::id)
+                .collect(Collectors.toSet());
+        Schedule restored = schedules.save(copy.toSchedule(userId, ownedCategories));
+        steps.replace(
+                restored.id(),
+                IntStream.range(0, copy.steps().size())
+                        .mapToObj(index -> copy.steps().get(index).toStep(index))
+                        .toList());
+        Instant completedAt = clock.instant();
+        copy.completedOn().forEach(day -> completions.complete(restored.id(), LocalDate.parse(day), completedAt));
+        return restored.id();
+    }
+
+    private static String write(ScheduleCopy copy) {
+        try {
+            return JSON.writeValueAsString(copy);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("could not write a schedule copy", e);
+        }
+    }
+
+    private static ScheduleCopy read(String json) {
+        try {
+            return JSON.readValue(json, ScheduleCopy.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("could not read a schedule copy", e);
+        }
+    }
+
+    private static String textOf(Object value) {
+        return value == null ? null : value.toString();
+    }
+
+    private static OffsetDateTime timeOf(String value) {
+        return value == null ? null : OffsetDateTime.parse(value);
+    }
+
+    /** 사본의 모양. 도메인 레코드를 그대로 쓰지 않는 이유는 저장된 사본이 코드보다 오래 살기 때문이다. */
+    record ScheduleCopy(
+            String title,
+            String description,
+            String startAt,
+            String endAt,
+            boolean allDay,
+            String timezone,
+            String location,
+            String color,
+            UUID categoryId,
+            String source,
+            UUID interpretationId,
+            String originPlatform,
+            String originRoomId,
+            String originChannelName,
+            String originMessageId,
+            List<Integer> reminderMinutesBefore,
+            String recurrence,
+            String recurrenceEndAt,
+            List<Integer> recurrenceWeekdays,
+            Integer anniversarySinceYear,
+            List<Integer> milestoneDays,
+            List<StepCopy> steps,
+            List<String> completedOn) {
+
+        ScheduleCopy {
+            reminderMinutesBefore = reminderMinutesBefore == null ? List.of() : reminderMinutesBefore;
+            recurrenceWeekdays = recurrenceWeekdays == null ? List.of() : recurrenceWeekdays;
+            milestoneDays = milestoneDays == null ? List.of() : milestoneDays;
+            steps = steps == null ? List.of() : steps;
+            completedOn = completedOn == null ? List.of() : completedOn;
+        }
+
+        static ScheduleCopy of(Schedule schedule, List<StepCopy> steps, List<String> completedOn) {
+            ScheduleOrigin origin = schedule.origin() == null ? ScheduleOrigin.none() : schedule.origin();
+            return new ScheduleCopy(
+                    schedule.title(),
+                    schedule.description(),
+                    textOf(schedule.startAt()),
+                    textOf(schedule.endAt()),
+                    schedule.allDay(),
+                    schedule.timezone().getId(),
+                    schedule.location(),
+                    schedule.color(),
+                    schedule.categoryId(),
+                    schedule.source().name(),
+                    schedule.interpretationId(),
+                    origin.platform(),
+                    origin.roomId(),
+                    origin.channelName(),
+                    origin.externalMessageId(),
+                    schedule.reminderMinutesBeforeList(),
+                    schedule.recurrence().name(),
+                    textOf(schedule.recurrenceEndAt()),
+                    schedule.recurrenceWeekdays(),
+                    schedule.anniversarySinceYear(),
+                    schedule.milestoneDays(),
+                    steps,
+                    completedOn);
+        }
+
+        /** 새 id로 다시 만든다. 지워진 종류는 비우고, 외부 캘린더 짝은 두지 않는다. */
+        Schedule toSchedule(UUID userId, Set<UUID> ownedCategories) {
+            return new Schedule(
+                    UuidV7.generate(),
+                    userId,
+                    title,
+                    description,
+                    timeOf(startAt),
+                    timeOf(endAt),
+                    allDay,
+                    ZoneId.of(timezone),
+                    location,
+                    color,
+                    categoryId != null && ownedCategories.contains(categoryId) ? categoryId : null,
+                    source == null ? ScheduleSource.MANUAL : ScheduleSource.valueOf(source),
+                    interpretationId,
+                    new ScheduleOrigin(originPlatform, originRoomId, originChannelName, originMessageId),
+                    ExternalCalendarLink.none(),
+                    ScheduleStatus.ACTIVE,
+                    reminderMinutesBefore,
+                    recurrence == null ? ScheduleRecurrence.NONE : ScheduleRecurrence.valueOf(recurrence),
+                    timeOf(recurrenceEndAt),
+                    recurrenceWeekdays,
+                    anniversarySinceYear,
+                    milestoneDays);
+        }
+    }
+
+    /** 하위 작업 한 줄. 해낸 때가 있으면 해낸 줄이다. */
+    record StepCopy(String title, String doneAt) {
+
+        ScheduleStep toStep(int sortOrder) {
+            return new ScheduleStep(UuidV7.generate(), title, sortOrder, timeOf(doneAt));
+        }
+    }
+}

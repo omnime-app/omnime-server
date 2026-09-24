@@ -37,6 +37,7 @@ import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.RecommendCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
+import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
@@ -47,6 +48,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetCandidate;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ChosenTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
@@ -64,10 +66,17 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -88,6 +97,42 @@ class ScheduleProposalControllerTest {
 
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
+    private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
+
+    /**
+     * 지운 일정의 사본. 사본은 일정 그대로 붙잡아 두고, 되살리면 새 id로 다시 저장한다. 실제 사본 뜨기·되살리기는
+     * ScheduleCopyArchiveTest가 본다. 여기서는 HTTP 경계만 본다.
+     */
+    private final Map<UUID, Schedule> copies = new java.util.HashMap<>();
+
+    private final CancelledScheduleArchive cancelledArchive = new CancelledScheduleArchive() {
+        @Override
+        public CancelledSchedule copyOf(UUID userId, UUID scheduleId) {
+            Schedule schedule = schedules.findByIdAndUserId(scheduleId, userId).orElseThrow();
+            copies.put(scheduleId, schedule);
+            return new CancelledSchedule(scheduleId, scheduleId.toString());
+        }
+
+        @Override
+        public UUID restore(UUID userId, CancelledSchedule cancelled) {
+            Schedule gone = copies.get(cancelled.scheduleId());
+            return schedules
+                    .save(Schedule.create(
+                            userId,
+                            new NewSchedule(
+                                    gone.title(),
+                                    gone.description(),
+                                    gone.startAt(),
+                                    gone.endAt(),
+                                    gone.allDay(),
+                                    gone.timezone().getId(),
+                                    gone.location(),
+                                    null,
+                                    List.of())))
+                    .id();
+        }
+    };
+
     private final InMemoryAssetRepository assets = new InMemoryAssetRepository();
 
     /**
@@ -168,6 +213,18 @@ class ScheduleProposalControllerTest {
     /** 다시 찾기가 조회할 일정. 판정 규칙은 ResolveScheduleTargetTest가 본다. 여기서는 HTTP 경계만 본다. */
     private List<ScheduleTargetCandidate> findable = List.of();
 
+    /** 다시 찾기·이어서 불러오기가 쓰는 대상 찾기. 판정 규칙은 ResolveScheduleTargetTest가 본다. */
+    private final ResolveScheduleTarget targetResolver = new ResolveScheduleTarget(
+            (userId, reference, limit) -> findable.stream().limit(limit).toList(),
+            new NoEmbeddings(),
+            java.time.Duration.ofDays(7),
+            0.6,
+            0.7,
+            0.1,
+            20,
+            5,
+            5);
+
     private final ScheduleProposalController controller = new ScheduleProposalController(
             new ListScheduleProposals(proposals),
             new AcceptScheduleProposal(
@@ -176,11 +233,23 @@ class ScheduleProposalControllerTest {
                     confirmedSchedules,
                     confirmedScheduleMutations,
                     new com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup(),
-                    chosenTargets),
+                    chosenTargets,
+                    (userId, ids) -> schedules.findAllByIdInAndUserId(ids, userId).stream()
+                            .collect(Collectors.toMap(
+                                    Schedule::id,
+                                    schedule -> new TargetSnapshot(
+                                            schedule.startAt(), schedule.endAt(), schedule.allDay()))),
+                    cancelledArchive,
+                    new UndoWindow(java.time.Duration.ofDays(7), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC))),
             new RejectScheduleProposal(proposals),
             new GetSchedule(schedules),
             new InterpretationProvenanceLookup(proposals, assets),
-            new ProposalTargetCandidateLookup(schedules, scheduleCategories),
+            new ProposalTargetCandidateLookup(
+                    schedules,
+                    scheduleCategories,
+                    completions,
+                    userId -> java.time.ZoneId.of("Asia/Seoul"),
+                    java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
             REQUESTS,
             // 이 시험이 보는 것은 수락·거절의 HTTP 경계다. 추천은 목록을 그릴 때만 도는 값이라
             // 여기서는 빈 목록으로 둔다 — 추천 규칙 자체는 RecommendCategoryTest가 본다.
@@ -188,16 +257,13 @@ class ScheduleProposalControllerTest {
                     new RecommendCategory(new InMemoryScheduleCategoryRepository(), userId -> Map.of())),
             new ResolveProposalTargetAgain(
                     proposals,
-                    new ResolveScheduleTarget(
-                            (userId, reference, limit) -> findable,
-                            new NoEmbeddings(),
-                            java.time.Duration.ofDays(7),
-                            0.6,
-                            0.7,
-                            0.1,
-                            20,
-                            5,
-                            5),
+                    targetResolver,
+                    userId -> java.time.ZoneId.of("Asia/Seoul"),
+                    java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
+            new UndoScheduleProposal(proposals, cancelledArchive, java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
+            new ContinueScheduleProposal(
+                    proposals,
+                    targetResolver,
                     userId -> java.time.ZoneId.of("Asia/Seoul"),
                     java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)));
 
@@ -575,6 +641,318 @@ class ScheduleProposalControllerTest {
                 .andExpect(jsonPath("$[0].weakCandidates[1].recurring").value(false))
                 .andExpect(jsonPath("$[0].weakCandidates[1].categoryKind").doesNotExist())
                 .andExpect(jsonPath("$[0].targetRecurring").value(false));
+    }
+
+    /** 말한 날에는 없고 가까운 날에서 찾은 비슷한 일정이면 그렇다고 싣는다. 옛 제안과 그 밖의 제안은 거짓이다. */
+    @Test
+    void saysWhenTheCloseSchedulesCameFromAWiderRange() throws Exception {
+        Schedule dayAfter = schedules.save(confirmed("발표 준비"));
+        ScheduleProposal widened =
+                notFound(ProposalType.UPDATE, TargetNotFoundReason.NO_CLOSE_MATCH, List.of(dayAfter.id()));
+        proposals.save(widened.withTargetSearch(new TargetSearch(
+                widened.targetSearch().reference(),
+                InterpretationOrigin.direct(),
+                TargetNotFoundReason.NO_CLOSE_MATCH,
+                List.of(dayAfter.id()),
+                true)));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].notFoundReason").value("NO_CLOSE_MATCH"))
+                .andExpect(jsonPath("$[0].searchWidened").value(true))
+                .andExpect(jsonPath("$[0].weakCandidates[0].id")
+                        .value(dayAfter.id().toString()));
+    }
+
+    /** 검색어가 공휴일·가져온 일정을 가리켰으면 그것을 싣는다. 그 밖에는 비어 있다. */
+    @Test
+    void showsTheBlockedScheduleTheQueryNamed() throws Exception {
+        ScheduleProposal missed = notFound(ProposalType.CANCEL, TargetNotFoundReason.NOTHING_THERE, List.of());
+        proposals.save(missed.withTargetSearch(new TargetSearch(
+                missed.targetSearch().reference(),
+                InterpretationOrigin.direct(),
+                TargetNotFoundReason.NOTHING_THERE,
+                List.of(),
+                false,
+                BlockedMatch.imported("강남 헤어살롱", "네이버 예약"))));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].blockedMatch.kind").value("IMPORTED"))
+                .andExpect(jsonPath("$[0].blockedMatch.title").value("강남 헤어살롱"))
+                .andExpect(jsonPath("$[0].blockedMatch.provider").value("네이버 예약"));
+    }
+
+    @Test
+    void leavesSearchWidenedFalseForAnOrdinaryMiss() throws Exception {
+        proposals.save(notFound(ProposalType.UPDATE, TargetNotFoundReason.NOTHING_THERE, List.of()));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].searchWidened").value(false))
+                .andExpect(jsonPath("$[0].blockedMatch").doesNotExist());
+    }
+
+    /** 해낸 할 일(회차가 하나뿐인 할 일에 완료 기록이 있음)은 후보 원소에 completed로 표시한다. */
+    @Test
+    void marksACompletedTodoAmongTheCandidates() throws Exception {
+        ScheduleCategory todo = scheduleCategories.save(
+                ScheduleCategory.createUserCategory(USER_ID, "할 일", "#22C55E", CategoryType.TODO, 1));
+        Schedule done = schedules.save(confirmed("보고서 제출", todo.id(), ScheduleRecurrence.NONE));
+        Schedule open = schedules.save(confirmed("보고서 검토", todo.id(), ScheduleRecurrence.NONE));
+        Schedule plain = schedules.save(confirmed("보고서 회의"));
+        completions.complete(done.id(), START_AT.toLocalDate(), NOW);
+        completions.complete(plain.id(), START_AT.toLocalDate(), NOW);
+        proposals.save(offering(ProposalType.UPDATE, List.of(done.id(), open.id(), plain.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].targetCandidates[0].completed").value(true))
+                .andExpect(jsonPath("$[0].targetCandidates[1].completed").value(false))
+                .andExpect(jsonPath("$[0].targetCandidates[2].completed").value(false));
+    }
+
+    /** 새 앱이 청했고 그사이 대상이 옮겨졌으면 409 TARGET_CHANGED와 무엇이 어떻게 바뀌었는지를 싣는다. */
+    @Test
+    void answersTargetChangedWithTheDetailsWhenTheAppAsksToCheck() throws Exception {
+        Schedule meeting = schedules.save(confirmed("회의"));
+        ScheduleProposal proposal = targeting(ProposalType.UPDATE, List.of(meeting.id()));
+        proposals.save(proposal.withTargetSearch(new TargetSearch(
+                null,
+                null,
+                null,
+                List.of(),
+                false,
+                null,
+                Map.of(meeting.id(), new TargetSnapshot(START_AT.minusHours(1), START_AT, false)))));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"checkStale\":true}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TARGET_CHANGED"))
+                .andExpect(jsonPath("$.details.length()").value(1))
+                .andExpect(
+                        jsonPath("$.details[0].scheduleId").value(meeting.id().toString()))
+                .andExpect(jsonPath("$.details[0].before.startAt").value("2026-09-01T08:00:00Z"))
+                .andExpect(jsonPath("$.details[0].before.allDay").value(false))
+                .andExpect(jsonPath("$.details[0].now.startAt").value("2026-09-01T09:00:00Z"))
+                .andExpect(jsonPath("$.details[0].now.endAt").value("2026-09-01T10:00:00Z"));
+        assertThat(mutated).isEmpty();
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"checkStale\":false}"))
+                .andExpect(status().isOk());
+        assertThat(mutated).containsExactly(meeting.id());
+    }
+
+    /** 옛 앱은 checkStale을 보내지 않는다. 옮겨졌어도 지금처럼 반영되고, 오류 본문에 details가 붙지도 않는다. */
+    @Test
+    void appliesAsBeforeForAnOldAppThatSendsNoCheck() throws Exception {
+        Schedule meeting = schedules.save(confirmed("회의"));
+        ScheduleProposal proposal = targeting(ProposalType.UPDATE, List.of(meeting.id()));
+        proposals.save(proposal.withTargetSearch(new TargetSearch(
+                null,
+                null,
+                null,
+                List.of(),
+                false,
+                null,
+                Map.of(meeting.id(), new TargetSnapshot(START_AT.minusHours(1), START_AT, false)))));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id()))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROPOSAL_ALREADY_RESOLVED"))
+                .andExpect(jsonPath("$.details").doesNotExist());
+    }
+
+    /**
+     * 취소를 수락하면 되돌릴 기한이 실리고, 되돌리면 지운 일정이 새 id로 돌아온다. 되돌린 제안은 옛 앱이 모르는
+     * REVERTED 대신 REJECTED + revertedAt으로 나간다.
+     */
+    @Test
+    void undoesAnAcceptedCancelAndShowsItAsRevertedWithoutANewStatus() throws Exception {
+        Schedule meeting = schedules.save(confirmed("주간 회의"));
+        ScheduleProposal proposal = proposals.save(targeting(ProposalType.CANCEL, List.of(meeting.id())));
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/v1/schedule-proposals").param("status", "ACCEPTED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("ACCEPTED"))
+                .andExpect(jsonPath("$[0].undoableUntil").value("2026-09-07T00:00:00Z"))
+                .andExpect(jsonPath("$[0].revertedAt").doesNotExist());
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/undo", proposal.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedules.length()").value(1))
+                .andExpect(jsonPath("$.schedules[0].title").value("주간 회의"))
+                .andExpect(jsonPath("$.schedules[0].id")
+                        .value(org.hamcrest.Matchers.not(meeting.id().toString())));
+
+        mockMvc.perform(get("/v1/schedule-proposals").param("status", "REVERTED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("REJECTED"))
+                .andExpect(jsonPath("$[0].revertedAt").value("2026-08-31T00:00:00Z"))
+                .andExpect(jsonPath("$[0].undoableUntil").doesNotExist());
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/undo", proposal.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ALREADY_REVERTED"));
+    }
+
+    @Test
+    void refusesToUndoWhatWasNotAnAppliedCancel() throws Exception {
+        ScheduleProposal waiting = proposals.save(targeting(ProposalType.CANCEL, List.of(UUID.randomUUID())));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/undo", waiting.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NOT_UNDOABLE"));
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/undo", UUID.randomUUID()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void refusesToUndoAfterTheWindow() throws Exception {
+        ScheduleProposal expired = proposals.save(accepted(targeting(ProposalType.CANCEL, List.of(UUID.randomUUID())))
+                .withUndo(
+                        UndoRecord.of(List.of(new CancelledSchedule(UUID.randomUUID(), "copy")), NOW.minusSeconds(1))));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/undo", expired.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("UNDO_EXPIRED"));
+    }
+
+    /** 되돌리기 기한은 반영된 취소에만 싣는다. 대기 중인 취소와 다른 조치에는 없다. */
+    @Test
+    void leavesTheUndoWindowOutOfEverythingElse() throws Exception {
+        proposals.save(targeting(ProposalType.CANCEL, List.of(UUID.randomUUID())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].undoableUntil").doesNotExist())
+                .andExpect(jsonPath("$[0].revertedAt").doesNotExist());
+    }
+
+    /** 잘린 "전부" 취소는 남은 수를 싣고, 이어서 불러오면 다음 묶음이 새 대기 제안으로 온다. */
+    @Test
+    void continuesATruncatedCancelWithTheNextBatch() throws Exception {
+        List<Schedule> week = java.util.stream.IntStream.range(0, 7)
+                .mapToObj(hour -> schedules.save(confirmed("회의 " + hour)))
+                .toList();
+        findable = week.stream()
+                .map(schedule -> new ScheduleTargetCandidate(
+                        schedule.id(),
+                        schedule.title(),
+                        null,
+                        schedule.startAt(),
+                        InterpretationOrigin.direct(),
+                        false))
+                .toList();
+        ScheduleProposal first = proposals.save(truncatedCancel(week.subList(0, 5), 2));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].remainingCount").value(2));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/continue", first.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id")
+                        .value(org.hamcrest.Matchers.not(first.id().toString())))
+                .andExpect(jsonPath("$.type").value("CANCEL"))
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.reviewReason").value("AUTOMATION_MODE"))
+                .andExpect(jsonPath("$.targetScheduleIds.length()").value(2))
+                .andExpect(jsonPath("$.targetScheduleIds[0]")
+                        .value(week.get(5).id().toString()))
+                .andExpect(jsonPath("$.groupId").isNotEmpty())
+                .andExpect(jsonPath("$.remainingCount").doesNotExist());
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/continue", first.id()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOTHING_LEFT"));
+    }
+
+    @Test
+    void refusesToContinueWhatIsNotACancel() throws Exception {
+        ScheduleProposal update = proposals.save(targeting(ProposalType.UPDATE, List.of(UUID.randomUUID())));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/continue", update.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NOT_CONTINUABLE"));
+    }
+
+    private static ScheduleProposal truncatedCancel(List<Schedule> shown, int remaining) {
+        ScheduleReference thisWeek = new ScheduleReference(
+                ReferenceScope.ALL, null, START_AT.minusDays(1), START_AT.plusDays(6), null, null);
+        return targeting(ProposalType.CANCEL, shown.stream().map(Schedule::id).toList())
+                .withTargetSearch(new TargetSearch(
+                        thisWeek, InterpretationOrigin.direct(), null, List.of(), false, null, Map.of(), remaining));
+    }
+
+    private static ScheduleProposal accepted(ScheduleProposal pending) {
+        return pending.accepted();
+    }
+
+    /**
+     * 반복 계열 후보는 계열의 첫 회차가 아니라 가리킨 회차의 시각으로 싣는다. 기간을 말했으면 그 안의 첫 회차,
+     * 아니면 지금 이후 다음 회차다. 길이는 계열과 같다.
+     */
+    @Test
+    void showsTheOccurrenceARecurringCandidateMatched() throws Exception {
+        // START_AT(2026-09-01, 화요일)에 시작한 매주 회의. NOW는 2026-08-31이라 지금 이후 첫 회차는 첫 회차 그대로다.
+        Schedule weekly = schedules.save(confirmed("주간 회의", null, ScheduleRecurrence.WEEKLY));
+        Schedule birthday = schedules.save(Schedule.createFromInterpretation(
+                USER_ID,
+                new NewSchedule(
+                        "엄마 생신",
+                        null,
+                        OffsetDateTime.parse("2026-02-09T00:00:00+09:00"),
+                        OffsetDateTime.parse("2026-02-10T00:00:00+09:00"),
+                        true,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        ScheduleRecurrence.YEARLY,
+                        null),
+                UUID.randomUUID(),
+                ScheduleOrigin.none()));
+        ScheduleProposal ranged =
+                notFound(ProposalType.UPDATE, TargetNotFoundReason.NO_CLOSE_MATCH, List.of(weekly.id()));
+        proposals.save(ranged.withTargetSearch(new TargetSearch(
+                new ScheduleReference(
+                        ReferenceScope.ONE,
+                        "회의",
+                        OffsetDateTime.parse("2026-09-14T00:00:00Z"),
+                        OffsetDateTime.parse("2026-09-21T00:00:00Z"),
+                        null,
+                        null),
+                InterpretationOrigin.direct(),
+                TargetNotFoundReason.NO_CLOSE_MATCH,
+                List.of(weekly.id()))));
+        ScheduleProposal undated =
+                notFound(ProposalType.CANCEL, TargetNotFoundReason.NO_CLOSE_MATCH, List.of(birthday.id()));
+        proposals.save(undated.withTargetSearch(new TargetSearch(
+                new ScheduleReference(ReferenceScope.ONE, "생신", null, null, null, null),
+                InterpretationOrigin.direct(),
+                TargetNotFoundReason.NO_CLOSE_MATCH,
+                List.of(birthday.id()))));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].weakCandidates[0].startAt")
+                        .value("2026-09-15T09:00:00Z"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].weakCandidates[0].endAt")
+                        .value("2026-09-15T10:00:00Z"))
+                .andExpect(jsonPath("$[?(@.type == 'CANCEL')].weakCandidates[0].startAt")
+                        .value("2027-02-09T00:00:00+09:00"))
+                .andExpect(jsonPath("$[?(@.type == 'CANCEL')].weakCandidates[0].endAt")
+                        .value("2027-02-10T00:00:00+09:00"));
     }
 
     /** 까닭은 못 찾았을 때만 싣는다. 고를 후보가 있는 제안에서는 비어 있다. */

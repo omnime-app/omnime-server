@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -38,4 +39,10 @@ public interface ScheduleCompletions {
 
     /** 한 일정을 지금까지 몇 번 해냈는지. 끝난 챌린지의 성적이 이 값을 쓴다. */
     long countFor(UUID scheduleId);
+
+    /**
+     * 주어진 일정 중 완료 기록이 <b>하나라도</b> 있는 것. 한 번에 읽는다 — 대상 후보 스무 건을 하나씩 물으면 해석
+     * 한 번이 N+1이 된다. 회차가 하나뿐인 할 일에서는 이것이 곧 "해냈다"이다.
+     */
+    Set<UUID> completedAmong(Collection<UUID> scheduleIds);
 }
