@@ -31,9 +31,30 @@ class AutomationPolicyTest {
         assertThat(AutomationPolicy.requiresConfirmation(
                         settings, ScheduleActionType.UPDATE, 0.99, InputSourceKey.of("slack")))
                 .isFalse();
+    }
+
+    /**
+     * 취소는 "모두 자동"에서도, 확신이 1.0이어도 묻는다. 잘못 지운 일정은 알아채기 어렵고, 되돌리기는
+     * 알아챈 사람만 쓸 수 있다. 연동별로 자동을 골라 두어도 같다.
+     */
+    @Test
+    void neverAppliesACancellationAutomatically_evenInAutomaticModeAtFullConfidence() {
+        UUID connectionId = UUID.randomUUID();
+        AutomationSettings settings = new AutomationSettings(
+                USER_ID,
+                AutomationMode.AUTOMATIC,
+                Map.of(InputSourceKey.of("slack"), AutomationMode.AUTOMATIC),
+                Map.of(connectionId, AutomationMode.AUTOMATIC),
+                0.5);
+
         assertThat(AutomationPolicy.requiresConfirmation(
-                        settings, ScheduleActionType.CANCEL, 0.99, InputSourceKey.of("slack")))
-                .isFalse();
+                        settings, ScheduleActionType.CANCEL, 1.0, InputSourceKey.of("slack")))
+                .isTrue();
+        assertThat(AutomationPolicy.requiresConfirmation(
+                        settings, ScheduleActionType.CANCEL, 1.0, InputSourceKey.of("slack"), connectionId))
+                .isTrue();
+        assertThat(ScheduleActionType.CANCEL.appliesAutomatically()).isFalse();
+        assertThat(ScheduleActionType.UPDATE.appliesAutomatically()).isTrue();
     }
 
     /**

@@ -110,6 +110,24 @@ class AutomationProposalReviewPolicyTest {
                 .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
     }
 
+    /**
+     * 취소는 자동 모드에서 하한(0.95)을 넘어도 묻고, 까닭은 모드({@code AUTOMATION_MODE})다 — 옛 앱이 이미 아는
+     * 값이라 새 까닭을 만들지 않는다. 하한 미달이면 신뢰도가 먼저다. 변경은 그대로 자동이다.
+     */
+    @Test
+    void asksForEveryCancellationEvenInAutomaticMode() {
+        AutomationProposalReviewPolicy policy = policyFor(settings(AutomationMode.AUTOMATIC, 0.85));
+
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.CANCEL, 0.99, null)
+                        .reason())
+                .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.CANCEL, 0.9, null).reason())
+                .isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.UPDATE, 0.99, null)
+                        .requiresConfirmation())
+                .isFalse();
+    }
+
     private static AutomationProposalReviewPolicy policyFor(AutomationSettings settings) {
         InMemoryAutomationSettings stored = new InMemoryAutomationSettings();
         stored.save(settings);

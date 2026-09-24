@@ -36,6 +36,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
 import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleMeaningVector;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetCandidate;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
@@ -47,9 +48,13 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
  * <b>변경·취소의 대상 찾기 점수식을 바꾸면 맞게 찾는 것이 늘고 엉뚱한 것을 고르는 일은 늘지 않는가.</b>
  *
  * <p>지어낸 요청과 달력({@code target-matching/cases.json})을 실제 로컬 임베딩 모델로 재고, 지금의 식과
- * 후보 식들을 같은 판정 규칙(유형별 문턱, 1·2위 차 0.1)에 태워 칸별로 센다. 지금의 식은 운영 코드
+ * 후보 식들을 같은 판정 규칙(유형별 문턱, 1·2위 차 0.1)에 태워 칸별로 센다. {@code PRODUCTION}은 운영 코드
  * {@link ResolveScheduleTarget}을 그대로 돌려 벤치마크가 다시 짠 계산과 한 건도 어긋나지 않는지 먼저
- * 확인한다 — 어긋나면 나머지 표는 믿을 수 없다.
+ * 확인한다 — 어긋나면 나머지 표는 믿을 수 없다. M1(요청 기준 저울 · 시각 0.05 · 확정 하한 0.88) 이전의 식은
+ * {@code BEFORE_M1}으로 남겨 비교한다.
+ *
+ * <p>의미 벡터로 먼 일정을 더 모으는 길(3단계 3-5)은 운영 코드에 저장 벡터를 흉내 낸 조회를 물려 따로 잰다
+ * — 켜기 전과 뒤의 운영 결과를 사례마다 견준다.
  *
  * <p>기본으로 돌지 않는다. 모델 파일이 {@code ~/.omnime/models/multilingual-e5-small}에 있어야 하고
  * 무엇이 옳은지 판정하지 않는 측정이라 CI 목록에 있을 것이 아니다.
@@ -98,7 +103,23 @@ class TargetMatchingBenchmark {
             double updateThreshold,
             double cancelThreshold,
             double margin,
-            double confirmBar) {
+            double confirmBar,
+            boolean productionRules) {
+
+        /**
+         * {@code productionRules}가 참이면 운영에만 있는 두 규칙을 더 건다 — 날짜 없는 요청에서 지난 일정 낮추기
+         * (past-penalty 0.1)와 말한 기간이 비었을 때 앞뒤 3일로 넓혀 "비슷한 일정"만 내밀기.
+         */
+        Variant(
+                String name,
+                WeightRule weights,
+                boolean rescale,
+                double updateThreshold,
+                double cancelThreshold,
+                double margin,
+                double confirmBar) {
+            this(name, weights, rescale, updateThreshold, cancelThreshold, margin, confirmBar, false);
+        }
 
         Variant(String name, WeightRule weights, double cancelThreshold) {
             this(name, weights, cancelThreshold, 0);
@@ -119,20 +140,20 @@ class TargetMatchingBenchmark {
         Weights of(boolean ranged, InterpretationOrigin request, InterpretationOrigin candidate);
     }
 
-    private static final WeightRule CURRENT_RULE =
+    private static final WeightRule BEFORE_M1_RULE =
             (ranged, request, candidate) -> ranged ? new Weights(0.75, 0, 0.25) : new Weights(0.6, 0.2, 0.2);
 
     /** M1(짝 기준): 요청과 후보가 <b>둘 다</b> 표시 없는 경로일 때만 출처 몫을 빼고 나머지를 키운다. */
     private static final WeightRule M1_PAIR_RULE = (ranged, request, candidate) ->
             TargetMatchingBridge.silentUserPath(request) && TargetMatchingBridge.silentUserPath(candidate)
                     ? (ranged ? new Weights(1.0, 0, 0) : new Weights(0.75, 0.25, 0))
-                    : CURRENT_RULE.of(ranged, request, candidate);
+                    : BEFORE_M1_RULE.of(ranged, request, candidate);
 
     /** M1(요청 기준): 요청이 표시 없는 경로면 후보가 어디서 왔든 출처 몫을 뺀다. */
     private static final WeightRule M1_REQUEST_RULE =
             (ranged, request, candidate) -> TargetMatchingBridge.silentUserPath(request)
                     ? (ranged ? new Weights(1.0, 0, 0) : new Weights(0.75, 0.25, 0))
-                    : CURRENT_RULE.of(ranged, request, candidate);
+                    : BEFORE_M1_RULE.of(ranged, request, candidate);
 
     /**
      * M1req에서 범위 없는 요청의 시각 몫만 {@code timeWeight}로 바꾼다. 가까운 날이 이름 맞는 일정을 이기는 문제
@@ -141,7 +162,7 @@ class TargetMatchingBenchmark {
     private static WeightRule m1Request(double timeWeight) {
         return (ranged, request, candidate) -> TargetMatchingBridge.silentUserPath(request)
                 ? (ranged ? new Weights(1.0, 0, 0) : new Weights(1.0 - timeWeight, timeWeight, 0))
-                : CURRENT_RULE.of(ranged, request, candidate);
+                : BEFORE_M1_RULE.of(ranged, request, candidate);
     }
 
     private static final WeightRule M1_REQUEST_TIME_010 = m1Request(0.1);
@@ -150,8 +171,19 @@ class TargetMatchingBenchmark {
     /** 이 모델의 유사도 바닥. 관계없는 일정끼리도 이 아래로 거의 내려가지 않는다(첫 실측). */
     private static final double SIMILARITY_FLOOR = 0.75;
 
+    /** 운영에서 날짜 없는 요청의 지난 일정·해낸 할 일에서 빼는 값({@code past-penalty}). */
+    private static final double PAST_PENALTY = 0.1;
+
+    /** 운영에서 말한 기간이 비었을 때 앞뒤로 넓히는 날 수({@code widen-days}). */
+    private static final int WIDEN_DAYS = 3;
+
+    /** 지금 운영(M1 이후): 요청 기준 저울 + 범위 없는 요청의 시각 0.05 + 확정 하한 0.88 + 지난 일정 낮추기 + 넓히기. */
+    private static final Variant PRODUCTION = new Variant(
+            "PRODUCTION", m1Request(0.05), false, MINIMUM_SCORE, CANCEL_MINIMUM_SCORE, MINIMUM_MARGIN, 0.88, true);
+
     private static final List<Variant> VARIANTS = List.of(
-            new Variant("CURRENT", CURRENT_RULE, CANCEL_MINIMUM_SCORE),
+            PRODUCTION,
+            new Variant("BEFORE_M1", BEFORE_M1_RULE, CANCEL_MINIMUM_SCORE),
             new Variant("M1", M1_PAIR_RULE, CANCEL_MINIMUM_SCORE),
             new Variant("M1+취소0.75", M1_PAIR_RULE, 0.75),
             new Variant("M1req", M1_REQUEST_RULE, CANCEL_MINIMUM_SCORE),
@@ -163,7 +195,7 @@ class TargetMatchingBenchmark {
             new Variant("M1req+시각0.05", M1_REQUEST_TIME_005, CANCEL_MINIMUM_SCORE),
             new Variant("M1req+시각0.05+확정0.88", M1_REQUEST_TIME_005, CANCEL_MINIMUM_SCORE, 0.88),
             // 유사도를 (sim − 0.75) / 0.25로 다시 펴서 0~1을 실제로 쓰게 한다. 문턱·차는 지금 값.
-            Variant.rescaled("R-CURRENT", CURRENT_RULE),
+            Variant.rescaled("R-CURRENT", BEFORE_M1_RULE),
             Variant.rescaled("R-M1req", M1_REQUEST_RULE),
             Variant.rescaled("R-M1req+시각0.05", M1_REQUEST_TIME_005),
             // 아래는 훑기에서 고른 값이다 — 120건 지어낸 데이터에 맞췄으므로 과적합 위험이 크다.
@@ -239,8 +271,8 @@ class TargetMatchingBenchmark {
         // 1) 운영 코드와 같은 계산인지 먼저 확인한다.
         int mismatches = 0;
         for (Case c : cases) {
-            Decision mine = decide(c, VARIANTS.getFirst());
-            Decision real = production(c);
+            Decision mine = decide(c, PRODUCTION);
+            Decision real = production(c, false);
             if (!mine.equals(real)) {
                 mismatches++;
                 out.append("운영과 어긋남 ")
@@ -252,7 +284,8 @@ class TargetMatchingBenchmark {
                         .append('\n');
             }
         }
-        out.append(String.format("운영 코드(ResolveScheduleTarget) 대조: %d건 중 어긋남 %d건%n%n", cases.size(), mismatches));
+        out.append(String.format(
+                "운영 코드(ResolveScheduleTarget) 대조 — PRODUCTION: %d건 중 어긋남 %d건%n%n", cases.size(), mismatches));
 
         // 2) 데이터 개요.
         out.append(String.format(
@@ -308,7 +341,7 @@ class TargetMatchingBenchmark {
         for (Case c : cases) {
             List<String> row = new ArrayList<>();
             boolean differs = false;
-            Outcome first = outcomes.get("CURRENT").get(c.id());
+            Outcome first = outcomes.get("BEFORE_M1").get(c.id());
             for (Variant v : VARIANTS) {
                 Outcome o = outcomes.get(v.name()).get(c.id());
                 differs |= o != first;
@@ -348,7 +381,9 @@ class TargetMatchingBenchmark {
         out.append(robustnessGrid());
 
         // 8) 사례별 상세.
-        out.append("## 사례별 상세 (상위 3건, sim=질의 유사도, 점수는 CURRENT / M1)\n");
+        out.append(meaningRecall());
+
+        out.append("## 사례별 상세 (상위 3건, sim=질의 유사도, 점수는 BEFORE_M1 / M1)\n");
         for (Case c : cases) {
             out.append(detail(c));
         }
@@ -362,7 +397,9 @@ class TargetMatchingBenchmark {
         Files.writeString(path, text, StandardCharsets.UTF_8);
         System.out.println("written to " + path.toAbsolutePath());
 
-        assertThat(mismatches).as("벤치의 CURRENT 계산이 운영 코드와 같아야 나머지 표를 믿을 수 있다").isZero();
+        assertThat(mismatches)
+                .as("벤치의 PRODUCTION 계산이 운영 코드와 같아야 나머지 표를 믿을 수 있다")
+                .isZero();
     }
 
     // ---------------------------------------------------------------- 판정
@@ -373,7 +410,34 @@ class TargetMatchingBenchmark {
      */
     private Decision decide(Case c, Variant v) {
         double threshold = c.type() == ProposalType.CANCEL ? v.cancelThreshold() : v.updateThreshold();
+        if (v.productionRules()) {
+            return decideLikeProduction(c, v, threshold);
+        }
         return decide(c, v.weights(), v.rescale(), threshold, v.margin(), v.confirmBar());
+    }
+
+    /**
+     * 운영에만 있는 두 규칙을 더한 판정. 말한 기간에 후보가 없으면 앞뒤 {@link #WIDEN_DAYS}일로 넓혀 재고, 거기서 찾은
+     * 것은 문턱을 넘었어도 "비슷한 일정"으로만 싣는다. 날짜 없는 요청은 지난 일정 점수에서 {@link #PAST_PENALTY}를 뺀다.
+     */
+    private Decision decideLikeProduction(Case c, Variant v, double threshold) {
+        ScheduleReference r = c.reference();
+        if (r.hasRange() && candidatesOf(c, r).isEmpty()) {
+            ScheduleReference wide = r.widened(WIDEN_DAYS);
+            return new Decision(
+                    "NOT_FOUND",
+                    computeScore(c, candidatesOf(c, wide), v.weights(), false, true).stream()
+                            .sorted(Comparator.comparingDouble(ScoredEvent::score)
+                                    .reversed())
+                            .filter(s -> s.score() >= WEAK_CANDIDATE_FLOOR)
+                            .limit(WEAK_CANDIDATE_COUNT)
+                            .map(s -> s.event().id())
+                            .toList());
+        }
+        List<ScoredEvent> all = score(c, v.weights(), false, true).stream()
+                .sorted(Comparator.comparingDouble(ScoredEvent::score).reversed())
+                .toList();
+        return judge(all, threshold, v.margin(), v.confirmBar());
     }
 
     private Decision decide(Case c, WeightRule rule, double threshold, double confirmBar) {
@@ -385,6 +449,10 @@ class TargetMatchingBenchmark {
         List<ScoredEvent> all = score(c, rule, rescale).stream()
                 .sorted(Comparator.comparingDouble(ScoredEvent::score).reversed())
                 .toList();
+        return judge(all, threshold, margin, confirmBar);
+    }
+
+    private static Decision judge(List<ScoredEvent> all, double threshold, double margin, double confirmBar) {
         List<ScoredEvent> qualified =
                 all.stream().filter(s -> s.score() >= threshold).toList();
         if (qualified.isEmpty()) {
@@ -409,10 +477,14 @@ class TargetMatchingBenchmark {
                         .toList());
     }
 
-    private Decision production(Case c) {
-        List<ScheduleTargetCandidate> found =
-                candidatesOf(c).stream().map(Event::candidate).toList();
-        ScheduleTargetFinder finder = (userId, reference, limit) -> found;
+    /**
+     * 운영 코드로 판정한다. 조회는 조건(기간)을 따르므로 운영의 넓혀 보기도 그대로 돈다. {@code meaning}이면 저장된
+     * 의미 벡터(달력 전체, 하위 작업이면 작업만)를 내주는 조회를 물린다 — 운영에서 벡터가 다 채워진 상태다.
+     */
+    private Decision production(Case c, boolean meaning) {
+        ScheduleTargetFinder nearest = (userId, reference, limit) ->
+                candidatesOf(c, reference).stream().map(Event::candidate).toList();
+        ScheduleTargetFinder finder = meaning ? withStoredMeanings(c, nearest) : nearest;
         ResolveScheduleTarget resolver = new ResolveScheduleTarget(
                 finder,
                 gateway,
@@ -459,12 +531,17 @@ class TargetMatchingBenchmark {
 
     /** 같은 식·같은 사례는 한 번만 잰다 — 문턱 훑기가 수천 번 부른다. */
     private List<ScoredEvent> score(Case c, WeightRule rule, boolean rescale) {
-        String key = System.identityHashCode(rule) + "/" + rescale + "/" + c.id();
-        return scoreCache.computeIfAbsent(key, k -> computeScore(c, rule, rescale));
+        return score(c, rule, rescale, false);
     }
 
-    private List<ScoredEvent> computeScore(Case c, WeightRule rule, boolean rescale) {
-        List<Event> found = candidatesOf(c);
+    private List<ScoredEvent> score(Case c, WeightRule rule, boolean rescale, boolean pastPenalty) {
+        String key = System.identityHashCode(rule) + "/" + rescale + "/" + pastPenalty + "/" + c.id();
+        return scoreCache.computeIfAbsent(
+                key, k -> computeScore(c, candidatesOf(c, c.reference()), rule, rescale, pastPenalty));
+    }
+
+    private List<ScoredEvent> computeScore(
+            Case c, List<Event> found, WeightRule rule, boolean rescale, boolean pastPenalty) {
         if (found.isEmpty()) {
             return List.of();
         }
@@ -489,7 +566,10 @@ class TargetMatchingBenchmark {
             double measured = rescale
                     ? Math.max(0, Math.min(1, (similarity - SIMILARITY_FLOOR) / (1 - SIMILARITY_FLOOR)))
                     : similarity;
-            double score = w.query() * measured + w.time() * time + w.origin() * affinity;
+            double penalty = pastPenalty && !ranged && TargetMatchingBridge.finishedBefore(e.candidate(), now)
+                    ? PAST_PENALTY
+                    : 0;
+            double score = w.query() * measured + w.time() * time + w.origin() * affinity - penalty;
             scored.add(new ScoredEvent(e, similarity, time, affinity, score));
         }
         return scored;
@@ -511,8 +591,7 @@ class TargetMatchingBenchmark {
      * 조회가 돌려줄 후보. 범위를 말했으면 그 안에 시작하는 것(반복은 그 요일이 범위에 들면), 하위 작업이면
      * 작업만. 명령이 가리킨 날에 가까운 순으로 상한까지 — 운영 조회와 같은 모양이다.
      */
-    private List<Event> candidatesOf(Case c) {
-        ScheduleReference r = c.reference();
+    private List<Event> candidatesOf(Case c, ScheduleReference r) {
         OffsetDateTime anchor = r.anchor(now);
         return calendars.get(c.calendar()).stream()
                 .filter(e -> !c.type().touchesSteps() || e.task())
@@ -538,6 +617,107 @@ class TargetMatchingBenchmark {
             }
         }
         return false;
+    }
+
+    /** 운영 조회에 저장된 의미 벡터를 더한다. 벡터는 운영과 같은 규칙(제목 + 설명, 찾히는 쪽)으로 뜬다. */
+    private ScheduleTargetFinder withStoredMeanings(Case c, ScheduleTargetFinder nearest) {
+        Map<UUID, Event> byId = calendars.get(c.calendar()).stream()
+                .collect(Collectors.toMap(e -> e.candidate().scheduleId(), e -> e));
+        return new ScheduleTargetFinder() {
+            @Override
+            public List<ScheduleTargetCandidate> findCandidates(UUID userId, ScheduleReference reference, int limit) {
+                return nearest.findCandidates(userId, reference, limit);
+            }
+
+            @Override
+            public List<ScheduleMeaningVector> findMeaningVectors(
+                    UUID userId, ScheduleReference reference, boolean tasksOnly, int limit) {
+                List<Event> pool = calendars.get(c.calendar()).stream()
+                        .filter(e -> !tasksOnly || e.task())
+                        .toList();
+                List<List<Float>> vectors = gateway.embedAll(
+                        pool.stream()
+                                .map(e -> TargetMatchingBridge.matchableText(e.candidate()))
+                                .toList(),
+                        EmbeddingRole.PASSAGE);
+                List<ScheduleMeaningVector> stored = new ArrayList<>();
+                for (int i = 0; i < pool.size(); i++) {
+                    float[] array = new float[vectors.get(i).size()];
+                    for (int d = 0; d < array.length; d++) {
+                        array[d] = vectors.get(i).get(d);
+                    }
+                    stored.add(new ScheduleMeaningVector(pool.get(i).candidate().scheduleId(), array));
+                }
+                return stored;
+            }
+
+            @Override
+            public List<ScheduleTargetCandidate> findCandidatesByIds(
+                    UUID userId, ScheduleReference reference, List<UUID> scheduleIds) {
+                return scheduleIds.stream()
+                        .map(byId::get)
+                        .filter(e -> e != null)
+                        .map(Event::candidate)
+                        .toList();
+            }
+        };
+    }
+
+    /** 의미 벡터로 더 모으기 전과 뒤의 운영 결과. 날짜 없이 말한 요청만 달라질 수 있다. */
+    private String meaningRecall() {
+        List<Case> undated = filter(c -> !c.hasRangeCase());
+        Map<String, Outcome> before = new LinkedHashMap<>();
+        Map<String, Outcome> after = new LinkedHashMap<>();
+        Map<String, Decision> afterDecision = new LinkedHashMap<>();
+        for (Case c : cases) {
+            before.put(c.id(), classify(c, production(c, false)));
+            Decision d = production(c, true);
+            afterDecision.put(c.id(), d);
+            after.put(c.id(), classify(c, d));
+        }
+        StringBuilder sb = new StringBuilder("## 의미 벡터로 먼 일정 더 모으기 (3단계 3-5, 운영 코드 그대로)\n");
+        sb.append("| 무리 | 식 |");
+        for (Outcome o : Outcome.values()) {
+            sb.append(' ').append(o.label).append(" |");
+        }
+        sb.append("\n|---|---").append("|---".repeat(Outcome.values().length)).append("|\n");
+        for (Map.Entry<String, List<Case>> group : List.of(
+                Map.entry("전체 " + cases.size(), cases),
+                Map.entry("범위 없음 " + undated.size(), undated),
+                Map.entry(
+                        "먼 일정(many) " + filter(c -> c.calendar().equals("many")).size(),
+                        filter(c -> c.calendar().equals("many"))))) {
+            for (Map.Entry<String, Map<String, Outcome>> run :
+                    List.of(Map.entry("가까운 20건만", before), Map.entry("+의미 벡터", after))) {
+                Map<Outcome, Long> counts = group.getValue().stream()
+                        .collect(Collectors.groupingBy(c -> run.getValue().get(c.id()), Collectors.counting()));
+                sb.append("| ")
+                        .append(group.getKey())
+                        .append(" | ")
+                        .append(run.getKey())
+                        .append(" |");
+                for (Outcome o : Outcome.values()) {
+                    sb.append(' ').append(counts.getOrDefault(o, 0L)).append(" |");
+                }
+                sb.append('\n');
+            }
+        }
+        sb.append("\n달라진 사례:\n");
+        for (Case c : cases) {
+            if (before.get(c.id()) != after.get(c.id())) {
+                sb.append(String.format(
+                        "%s [%s/%s] \"%s\" 정답 %s — %s → %s %s%n",
+                        c.id(),
+                        c.type(),
+                        rangeLabel(c),
+                        c.reference().query(),
+                        c.expect(),
+                        before.get(c.id()).label,
+                        after.get(c.id()).label,
+                        afterDecision.get(c.id())));
+            }
+        }
+        return sb.append('\n').toString();
     }
 
     // ---------------------------------------------------------------- 출력
@@ -601,7 +781,7 @@ class TargetMatchingBenchmark {
         List<Formula> formulas = List.of(
                 new Formula("M1req", M1_REQUEST_RULE, false),
                 new Formula("M1req+시각0.05", M1_REQUEST_TIME_005, false),
-                new Formula("R-CURRENT", CURRENT_RULE, true),
+                new Formula("R-CURRENT", BEFORE_M1_RULE, true),
                 new Formula("R-M1req", M1_REQUEST_RULE, true),
                 new Formula("R-M1req+시각0.05", M1_REQUEST_TIME_005, true));
         StringBuilder sb = new StringBuilder();
@@ -724,7 +904,7 @@ class TargetMatchingBenchmark {
         Map<String, List<Double>> correctByType = new LinkedHashMap<>();
         Map<String, List<Double>> noneByType = new LinkedHashMap<>();
         for (Case c : cases) {
-            List<ScoredEvent> scored = score(c, CURRENT_RULE);
+            List<ScoredEvent> scored = score(c, BEFORE_M1_RULE);
             if (scored.isEmpty()) {
                 continue;
             }
@@ -810,7 +990,7 @@ class TargetMatchingBenchmark {
     }
 
     private String detail(Case c) {
-        List<ScoredEvent> current = score(c, CURRENT_RULE);
+        List<ScoredEvent> current = score(c, BEFORE_M1_RULE);
         Map<String, Double> m1 = score(c, M1_PAIR_RULE).stream()
                 .collect(Collectors.toMap(s -> s.event().id(), ScoredEvent::score));
         String top = current.stream()
@@ -826,7 +1006,7 @@ class TargetMatchingBenchmark {
                         m1.get(s.event().id())))
                 .collect(Collectors.joining("; "));
         return String.format(
-                "%s [%s/%s/%s/%s] \"%s\" 정답 %s | 후보 %d | %s | CURRENT %s, M1 %s%n",
+                "%s [%s/%s/%s/%s] \"%s\" 정답 %s | 후보 %d | %s | PRODUCTION %s, BEFORE_M1 %s%n",
                 c.id(),
                 c.type(),
                 rangeLabel(c),

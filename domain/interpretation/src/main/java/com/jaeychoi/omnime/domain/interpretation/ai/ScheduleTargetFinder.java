@@ -48,4 +48,27 @@ public interface ScheduleTargetFinder {
     default List<ScheduleTargetCandidate> findNonTaskCandidates(UUID userId, ScheduleReference reference, int limit) {
         return List.of();
     }
+
+    /**
+     * 저장된 의미 벡터. <b>날짜를 말하지 않은 요청</b>에서 가까운 {@code fetch-limit}건 밖의 일정을 이름으로 찾는 데
+     * 쓴다 — 석 달 뒤의 "PT"는 가까운 20건에 들지 못한다. 기간은 보지 않고 종일·종류 조건은 건다. 그 명령이
+     * 가리킨 날에 가까운 순으로 {@code limit}건을 본다. 아직 뜨지 않은 일정은 빠질 수 있다.
+     *
+     * <p>기본 구현은 비어 있다 — 벡터를 모르는 구현(시험의 가짜)은 가까운 것만으로 찾는다.
+     *
+     * @param tasksOnly 작업(TASK) 성격의 일정만. 하위 작업을 넣을 곳을 찾을 때다
+     */
+    default List<ScheduleMeaningVector> findMeaningVectors(
+            UUID userId, ScheduleReference reference, boolean tasksOnly, int limit) {
+        return List.of();
+    }
+
+    /**
+     * 이 일정들을 후보로. 의미 벡터로 고른 것을 점수 매길 모양으로 읽는다. 장소처럼 잠긴 칸의 조건은 여기서
+     * 건다. 없는 것·남의 것·대상이 될 수 없는 것은 빠진다.
+     */
+    default List<ScheduleTargetCandidate> findCandidatesByIds(
+            UUID userId, ScheduleReference reference, List<UUID> scheduleIds) {
+        return List.of();
+    }
 }

@@ -134,10 +134,10 @@ class ScheduleOccurrencesControllerTest {
     }
 
     @Test
-    void refusesAPeriodLongerThanSixtyTwoDays() throws Exception {
+    void refusesAPeriodLongerThanNinetyTwoDays() throws Exception {
         mockMvc.perform(get("/v1/schedules/occurrences")
                         .param("from", "2026-09-01T00:00:00Z")
-                        .param("to", "2026-11-03T00:00:00Z"))
+                        .param("to", "2026-12-02T00:00:01Z"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(get("/v1/schedules/occurrences")
                         .param("from", "2026-09-02T00:00:00Z")

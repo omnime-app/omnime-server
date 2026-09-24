@@ -314,6 +314,16 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     int deleteRow(@Param("id") UUID id);
 
     /**
+     * 제목·설명이 바뀐 일정의 의미 벡터를 지운다. 옛 글의 벡터가 남으면 "PT"로 고친 일정이 여전히 "필라테스"로
+     * 찾힌다. 벡터 표는 엔티티에 매이지 않아(다시 뜨는 일이 일정 버전을 건드리지 않게) 네이티브로 지운다.
+     *
+     * <p>영속성 컨텍스트를 비우지 않는다 — 부르는 쪽이 같은 트랜잭션에서 방금 고친 엔티티를 계속 쓴다.
+     */
+    @Modifying
+    @Query(value = "DELETE FROM schedule_match_embeddings WHERE schedule_id = :id", nativeQuery = true)
+    int deleteMatchEmbedding(@Param("id") UUID id);
+
+    /**
      * 마감이 지났는데 아직 체크하지 않은 일정.
      *
      * <p><b>반복하는 일정은 뺀다.</b> 반복의 지난 회차는 오늘로 넘어오지 않는다 — 그래서 회차가 하나뿐이고,

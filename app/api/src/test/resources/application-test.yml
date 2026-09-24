@@ -46,3 +46,8 @@ data:
 
 interpretation:
   max-steps: 10
+  # 일정을 저장할 때마다 의미 벡터를 뜨지 않는다. 뜨려면 임베딩 모델이 올라와야 하고, 그러면 일정을 만드는
+  # 시험마다 모델을 받는다. 찾을 때 그 자리에서 뜨는 길은 그대로라 대상 찾기 시험은 대역 임베딩으로 돈다.
+  target-matching:
+    meaning:
+      index-on-save: false

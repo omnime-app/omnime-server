@@ -118,6 +118,28 @@ interpretation:
     # 날짜를 말하지 않은 요청에서 이미 끝난 일정과 해낸 할 일의 점수에서 빼는 값. "회의 취소"가 지난주 회의에
     # 걸리지 않게 앞으로 올 일정을 앞세운다. 날짜를 말했으면 그 날이 답이라 빼지 않는다.
     past-penalty: ${TARGET_MATCHING_PAST_PENALTY:0.1}
+    # 날짜 없이 이름만 말한 요청("PT 취소해줘")에서 가까운 fetch-limit건 밖의 일정을 찾는 길. 일정마다 제목·설명의
+    # 의미 벡터를 잠가서 두고(schedule_match_embeddings), 요청이 오면 그 사람의 것을 풀어 질의와 견줘 닮은 것을 더
+    # 모은다. 말한 기간을 넓혀도 비었을 때도 이 길로 "비슷한 일정"을 찾는다. 판정 규칙(문턱·확정 하한)은 그대로다.
+    meaning:
+      # 견줘 볼 일정 수의 상한. 가리킨 날(대개 지금)에 가까운 순이다. 벡터를 풀어 재는 일이 이 값에 비례한다
+      # (384차원 5,000건 ≈ 수십 ms). 대부분의 사용자는 전부 들어간다.
+      scan-limit: ${TARGET_MATCHING_MEANING_SCAN_LIMIT:5000}
+      # 닮은 순으로 더 모으는 후보 수. 가까운 fetch-limit건과 합쳐 점수를 매기므로 둘의 합(40)이 한 요청의 임베딩
+      # 상한이다. 0이면 이 길을 끈다.
+      recall-limit: ${TARGET_MATCHING_MEANING_RECALL_LIMIT:20}
+      # 찾다가 만난 빈 벡터를 그 자리에서 뜨는 수. 방금 만든 일정의 커밋 뒤 뜨기가 아직 안 끝났을 때를 받친다.
+      lazy-fill-limit: ${TARGET_MATCHING_MEANING_LAZY_FILL_LIMIT:50}
+      # 일정을 만들거나 제목·설명을 고친 커밋 뒤에 바로 뜬다. 한 줄로 따로 돌고 줄(index-queue-size)이 차면
+      # 버린다 — 채우기 작업이 줍는다.
+      index-on-save: ${TARGET_MATCHING_MEANING_INDEX_ON_SAVE:true}
+      index-queue-size: ${TARGET_MATCHING_MEANING_INDEX_QUEUE_SIZE:1000}
+      # 벡터가 없는 일정을 채우는 작업(워커가 켜져 있을 때). 이 기능 전의 일정 전부와 놓친 것, 모델을 바꾼 뒤의
+      # 전부가 여기서 채워진다. 한 번에 batch-size건씩 max-batches번까지. 할 일이 없으면 조회 한 번이다.
+      backfill-initial-delay: ${TARGET_MATCHING_MEANING_BACKFILL_INITIAL_DELAY:2m}
+      backfill-interval: ${TARGET_MATCHING_MEANING_BACKFILL_INTERVAL:10m}
+      backfill-batch-size: ${TARGET_MATCHING_MEANING_BACKFILL_BATCH_SIZE:100}
+      backfill-max-batches: ${TARGET_MATCHING_MEANING_BACKFILL_MAX_BATCHES:20}
 
 omnime:
   worker:

@@ -5,7 +5,8 @@
     "origin: null = 앱에서 손으로 만든 일정 / 출처를 모르는 요청. 'text'·'voice'·'image' = 앱 안 입력, 'share' = 공유하기, 'kakao/방이름'·'slack/#채널' = 연동 메신저.",
     "repeat: 반복 일정의 요일. start는 첫 회차(운영과 같다). task: 작업 카테고리(하위 작업을 넣을 수 있는 일정).",
     "query는 모델이 뽑아낸 검색어만이다(원문이 아니다). from/to가 있으면 범위를 말한 요청이다.",
-    "expect: 사람이 고를 정답 일정 id, 정말 없으면 NONE."
+    "expect: 사람이 고를 정답 일정 id, 정말 없으면 NONE.",
+    "calendar many(3단계 3-5): 일정 32개. 가까운 20건 밖(한두 달 뒤)에 정답을 두고 다른 말로 부른 사례 c121~c133 — 날짜 없이 이름만 말한 요청이 의미 벡터로 먼 일정을 찾는지 잰다."
   ],
   "now": "2026-09-24T10:00",
   "calendars": {
@@ -84,6 +85,40 @@
       {"id": "t07", "title": "마트 장보기", "memo": "주말 장보기", "start": "2026-09-26T11:00", "origin": null, "task": true},
       {"id": "t08", "title": "이사 업체 방문 견적", "start": "2026-10-01T11:00", "origin": null},
       {"id": "t09", "title": "제주 여행", "start": "2026-10-03T08:00", "origin": null}
+    ],
+    "many": [
+      {"id": "n01", "title": "주간 팀 회의", "start": "2026-08-31T10:00", "repeat": ["MON"], "origin": null},
+      {"id": "n02", "title": "팀 점심", "start": "2026-09-24T12:00", "origin": null},
+      {"id": "n03", "title": "마트 장보기", "start": "2026-09-25T19:00", "origin": null},
+      {"id": "n04", "title": "헬스장", "start": "2026-09-25T07:00", "origin": null},
+      {"id": "n05", "title": "독서 모임", "start": "2026-09-26T15:00", "origin": null},
+      {"id": "n06", "title": "카페에서 친구 만나기", "start": "2026-09-27T14:00", "origin": null},
+      {"id": "n07", "title": "보고서 마감", "start": "2026-09-29T18:00", "origin": null},
+      {"id": "n08", "title": "월세 이체", "start": "2026-09-30T09:00", "origin": null},
+      {"id": "n09", "title": "세탁소 맡기기", "start": "2026-09-28T11:00", "origin": null},
+      {"id": "n10", "title": "택배 반품", "start": "2026-09-26T10:00", "origin": null},
+      {"id": "n11", "title": "영화 보기", "start": "2026-10-02T20:00", "origin": null},
+      {"id": "n12", "title": "병원 예약 전화하기", "start": "2026-09-25T10:00", "origin": null},
+      {"id": "n13", "title": "은행 방문", "start": "2026-10-01T15:00", "origin": null},
+      {"id": "n14", "title": "미용실", "start": "2026-10-03T13:00", "origin": null},
+      {"id": "n15", "title": "친구 생일 선물 사기", "start": "2026-10-04T16:00", "origin": null},
+      {"id": "n16", "title": "분리수거", "start": "2026-09-24T21:00", "origin": null},
+      {"id": "n17", "title": "고양이 사료 주문", "start": "2026-09-27T09:00", "origin": null},
+      {"id": "n18", "title": "가족 저녁 식사", "start": "2026-10-05T18:00", "origin": null},
+      {"id": "n19", "title": "코딩 테스트 연습", "start": "2026-09-23T20:00", "origin": null},
+      {"id": "n20", "title": "회의 준비", "start": "2026-09-24T16:00", "origin": null},
+      {"id": "n21", "title": "영어 회화 수업", "start": "2026-09-22T19:00", "origin": null},
+      {"id": "n22", "title": "요가", "start": "2026-10-06T07:30", "origin": null},
+      {"id": "n30", "title": "치과 스케일링", "start": "2026-11-20T10:00", "origin": null},
+      {"id": "n31", "title": "여권 재발급 (구청)", "start": "2026-11-12T14:00", "memo": "사진 챙기기", "origin": null},
+      {"id": "n32", "title": "동창회", "start": "2027-01-03T18:00", "origin": null},
+      {"id": "n33", "title": "건강검진", "start": "2026-11-05T08:00", "origin": null},
+      {"id": "n34", "title": "엄마 생신 저녁", "start": "2026-11-08T18:00", "origin": null},
+      {"id": "n35", "title": "필라테스 개인 레슨", "start": "2026-12-08T19:00", "origin": null},
+      {"id": "n36", "title": "제주 여행 출발", "start": "2026-12-20T07:00", "memo": "김포 09:10 비행기", "origin": null},
+      {"id": "n37", "title": "사촌 결혼식", "start": "2026-12-05T12:00", "origin": null},
+      {"id": "n38", "title": "자동차 엔진오일 교체", "start": "2026-11-18T10:00", "origin": null},
+      {"id": "n39", "title": "운전면허 갱신", "start": "2026-08-01T10:00", "origin": null}
     ]
   },
   "cases": [
@@ -211,6 +246,19 @@
     {"id": "c118", "cal": "tasks", "type": "ADD_STEPS", "query": "대청소", "origin": "text", "expect": "NONE", "tag": "absent-similar"},
 
     {"id": "c119", "cal": "work", "type": "CANCEL", "query": "회식", "from": "2026-09-28T00:00", "to": "2026-10-05T00:00", "origin": "kakao/팀방", "expect": "NONE", "tag": "absent"},
-    {"id": "c120", "cal": "personal", "type": "UPDATE", "query": "스터디", "from": "2026-09-24T00:00", "to": "2026-09-25T00:00", "origin": "kakao/스터디방", "expect": "NONE", "tag": "absent"}
+    {"id": "c120", "cal": "personal", "type": "UPDATE", "query": "스터디", "from": "2026-09-24T00:00", "to": "2026-09-25T00:00", "origin": "kakao/스터디방", "expect": "NONE", "tag": "absent"},
+    {"id": "c121", "cal": "many", "type": "CANCEL", "query": "치과 진료", "origin": "text", "expect": "n30", "tag": "far-reword"},
+    {"id": "c122", "cal": "many", "type": "UPDATE", "query": "여권 신청", "origin": "text", "expect": "n31", "tag": "far-reword"},
+    {"id": "c123", "cal": "many", "type": "CANCEL", "query": "동창 모임", "origin": "text", "expect": "n32", "tag": "far-reword"},
+    {"id": "c124", "cal": "many", "type": "UPDATE", "query": "종합검진", "origin": "text", "expect": "n33", "tag": "far-reword"},
+    {"id": "c125", "cal": "many", "type": "CANCEL", "query": "어머니 생일 식사", "origin": "text", "expect": "n34", "tag": "far-reword"},
+    {"id": "c126", "cal": "many", "type": "CANCEL", "query": "필라테스", "origin": "text", "expect": "n35", "tag": "far-same"},
+    {"id": "c127", "cal": "many", "type": "UPDATE", "query": "제주도 비행기", "origin": "text", "expect": "n36", "tag": "far-reword"},
+    {"id": "c128", "cal": "many", "type": "CANCEL", "query": "결혼식", "origin": "text", "expect": "n37", "tag": "far-same"},
+    {"id": "c129", "cal": "many", "type": "UPDATE", "query": "차 정비", "origin": "text", "expect": "n38", "tag": "far-reword"},
+    {"id": "c130", "cal": "many", "type": "CANCEL", "query": "면허 갱신", "origin": "text", "expect": "n39", "tag": "far-past"},
+    {"id": "c131", "cal": "many", "type": "CANCEL", "query": "골프 레슨", "origin": "text", "expect": "NONE", "tag": "absent"},
+    {"id": "c132", "cal": "many", "type": "UPDATE", "query": "이사", "origin": "text", "expect": "NONE", "tag": "absent"},
+    {"id": "c133", "cal": "many", "type": "UPDATE", "query": "헬스", "origin": "text", "expect": "n04", "tag": "near"}
   ]
 }

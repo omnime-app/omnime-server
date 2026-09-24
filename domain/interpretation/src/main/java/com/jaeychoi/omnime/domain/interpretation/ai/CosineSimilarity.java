@@ -30,4 +30,25 @@ final class CosineSimilarity {
         }
         return (float) (dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm)));
     }
+
+    /** 저장된 벡터(배열)와 견준다. 규칙은 위와 같다. */
+    static float between(List<Float> left, float[] right) {
+        if (left == null || right == null || left.size() != right.length || left.isEmpty()) {
+            return -1f;
+        }
+        double dot = 0;
+        double leftNorm = 0;
+        double rightNorm = 0;
+        for (int i = 0; i < right.length; i++) {
+            double l = left.get(i);
+            double r = right[i];
+            dot += l * r;
+            leftNorm += l * l;
+            rightNorm += r * r;
+        }
+        if (leftNorm == 0 || rightNorm == 0) {
+            return -1f;
+        }
+        return (float) (dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm)));
+    }
 }

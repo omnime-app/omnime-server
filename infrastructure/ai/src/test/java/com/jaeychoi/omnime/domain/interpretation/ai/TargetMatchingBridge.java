@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.interpretation.ai;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 /**
@@ -31,5 +32,10 @@ public final class TargetMatchingBridge {
     /** 운영과 같은 유사도 — 음수는 0으로 접는다. */
     public static double similarity(List<Float> left, List<Float> right) {
         return Math.max(0, CosineSimilarity.between(left, right));
+    }
+
+    /** 운영과 같은 "이미 끝난 일정" 판정 — 날짜 없는 요청에서 지난 일정을 낮출 때 쓴다. */
+    public static boolean finishedBefore(ScheduleTargetCandidate candidate, OffsetDateTime now) {
+        return candidate.finishedBefore(now);
     }
 }
