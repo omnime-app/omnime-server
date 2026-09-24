@@ -222,10 +222,13 @@ final class JpaScheduleRepository implements ScheduleRepository {
      * <p><b>반복 계열은 거리를 0으로 친다.</b> 그 {@code startAt}은 첫 회차라 오래된 계열일수록 앵커에서
      * 멀어지는데, 계열이 살아 있다면 앵커 날짜에도 회차가 있다. 거리로 줄 세우면 정작 맞는 후보가
      * 상한에 밀려 잘린다.
+     *
+     * <p><b>모든 조건은 상한보다 먼저 걸린다.</b> 카테고리는 SQL이 걸고, 장소는 잠긴 칸이라 SQL이 걸 수 없어
+     * 여기서 걸되 <b>맞는 것이 상한만큼 모일 때까지 페이지를 넘겨 읽는다</b>({@link #nearestMatching}). 예전에는
+     * 상한만큼 읽은 뒤에 걸러서, 가까운 일정이 많은 주에는 장소로 가리킨 일정이 하나도 남지 않았다.
      */
     @Override
     public List<ScheduleTargetView> findTargetCandidates(UUID userId, ScheduleTargetQuery query) {
-        Pageable page = Pageable.ofSize(query.limit());
         String location = query.location() == null ? "" : query.location().toLowerCase(Locale.ROOT);
         boolean allDayUnset = query.allDay() == null;
         boolean allDay = Boolean.TRUE.equals(query.allDay());
@@ -236,16 +239,47 @@ final class JpaScheduleRepository implements ScheduleRepository {
         boolean toUnset = query.to() == null;
         OffsetDateTime from = fromUnset ? query.anchor() : query.from();
         OffsetDateTime to = toUnset ? query.anchor() : query.to();
+        boolean onlyUnset = query.onlyCategoryIds().isEmpty();
+        boolean exceptUnset = query.exceptCategoryIds().isEmpty();
+        Collection<UUID> only = onlyUnset ? NO_CATEGORIES : query.onlyCategoryIds();
+        Collection<UUID> except = exceptUnset ? NO_CATEGORIES : query.exceptCategoryIds();
 
-        List<ScheduleEntity> rows = new java.util.ArrayList<>(schedules.findTargetsAtOrAfter(
-                userId, fromUnset, from, toUnset, to, allDayUnset, allDay, query.anchor(), page));
-        rows.addAll(schedules.findTargetsBefore(
-                userId, fromUnset, from, toUnset, to, allDayUnset, allDay, query.anchor(), page));
+        List<ScheduleEntity> rows = new ArrayList<>(nearestMatching(
+                page -> schedules.findTargetsAtOrAfter(
+                        userId,
+                        fromUnset,
+                        from,
+                        toUnset,
+                        to,
+                        allDayUnset,
+                        allDay,
+                        onlyUnset,
+                        only,
+                        exceptUnset,
+                        except,
+                        query.anchor(),
+                        page),
+                location,
+                query.limit()));
+        rows.addAll(nearestMatching(
+                page -> schedules.findTargetsBefore(
+                        userId,
+                        fromUnset,
+                        from,
+                        toUnset,
+                        to,
+                        allDayUnset,
+                        allDay,
+                        onlyUnset,
+                        only,
+                        exceptUnset,
+                        except,
+                        query.anchor(),
+                        page),
+                location,
+                query.limit()));
 
-        // **장소 맞추기가 SQL에서 여기로 내려왔다.** 잠긴 칸에는 LOCATE를 걸 수 없기 때문이고,
-        // 뜻은 그대로다 — 부분 일치, 대소문자 무시. 후보는 이미 시간 범위로 좁혀 읽으므로 양이 적다.
         return rows.stream()
-                .filter(entity -> matchesLocation(entity, location))
                 .sorted(java.util.Comparator.comparingLong(entity -> distanceFrom(query.anchor(), entity)))
                 .limit(query.limit())
                 .map(entity -> new ScheduleTargetView(
@@ -257,6 +291,42 @@ final class JpaScheduleRepository implements ScheduleRepository {
                         entity.sourceRoomId(),
                         entity.recurring()))
                 .toList();
+    }
+
+    /** 끈 카테고리 조건의 자리를 채우는 값. 어떤 카테고리의 id도 아니다. */
+    private static final Set<UUID> NO_CATEGORIES = Set.of(new UUID(0, 0));
+
+    /** 장소로 거를 때 한 번에 읽는 수. 장소가 맞는 일정이 드문 달력에서도 몇 번이면 끝나게 크게 잡는다. */
+    private static final int LOCATION_SCAN_PAGE_SIZE = 50;
+
+    /**
+     * 장소로 거를 때 한 방향에서 읽는 페이지 수의 상한. 잠긴 칸을 푸는 일은 행마다 복호화라, 맞는 것이 끝내
+     * 안 나오는 조회가 사용자의 달력 전체를 풀지 않게 끊는다 — 한 방향에 500건이면 앵커 앞뒤로 몇 달치다.
+     */
+    private static final int LOCATION_SCAN_PAGES = 10;
+
+    /**
+     * 한 방향에서 앵커에 가까운 순으로 장소가 맞는 것을 {@code limit}만큼. 장소 조건이 없으면 한 번 읽고 끝난다.
+     *
+     * <p>페이지를 넘겨도 순서는 SQL의 정렬({@code startAt}, {@code id})이 정하므로 앞 페이지의 것이 언제나 더
+     * 가깝다. 모인 만큼에서 멈춘다.
+     */
+    private static List<ScheduleEntity> nearestMatching(
+            java.util.function.Function<Pageable, List<ScheduleEntity>> direction, String loweredLocation, int limit) {
+        if (loweredLocation.isEmpty()) {
+            return direction.apply(Pageable.ofSize(limit));
+        }
+        List<ScheduleEntity> matched = new ArrayList<>();
+        for (int page = 0; page < LOCATION_SCAN_PAGES && matched.size() < limit; page++) {
+            List<ScheduleEntity> rows = direction.apply(PageRequest.of(page, LOCATION_SCAN_PAGE_SIZE));
+            rows.stream()
+                    .filter(entity -> matchesLocation(entity, loweredLocation))
+                    .forEach(matched::add);
+            if (rows.size() < LOCATION_SCAN_PAGE_SIZE) {
+                break;
+            }
+        }
+        return matched.stream().limit(limit).toList();
     }
 
     private static boolean matchesLocation(ScheduleEntity entity, String loweredLocation) {

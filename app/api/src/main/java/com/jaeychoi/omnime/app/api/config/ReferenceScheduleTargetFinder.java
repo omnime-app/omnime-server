@@ -41,40 +41,50 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
 
     @Override
     public List<ScheduleTargetCandidate> findCandidates(UUID userId, ScheduleReference reference, int limit) {
+        return find(userId, reference, limit, Set.of(), Set.of());
+    }
+
+    /**
+     * 작업 성격 카테고리의 일정만. <b>종류는 조회 조건으로 건다</b> — 상한만큼 꺼낸 뒤에 거르면 작업 일정이
+     * 상한 밖으로 밀려 있을 때 하나도 남지 않고, 일정마다 카테고리를 되짚는 조회가 후보 수만큼 더 난다.
+     */
+    @Override
+    public List<ScheduleTargetCandidate> findTaskCandidates(UUID userId, ScheduleReference reference, int limit) {
+        Set<UUID> taskCategories = taskCategoriesOf(userId);
+        if (taskCategories.isEmpty()) {
+            return List.of();
+        }
+        return find(userId, reference, limit, taskCategories, Set.of());
+    }
+
+    private List<ScheduleTargetCandidate> find(
+            UUID userId, ScheduleReference reference, int limit, Set<UUID> onlyCategories, Set<UUID> exceptCategories) {
         OffsetDateTime anchor = reference.anchor(OffsetDateTime.now(clock));
         ScheduleTargetQuery query = new ScheduleTargetQuery(
-                reference.from(), reference.to(), reference.location(), reference.allDay(), anchor, limit);
+                reference.from(),
+                reference.to(),
+                reference.location(),
+                reference.allDay(),
+                anchor,
+                limit,
+                onlyCategories,
+                exceptCategories);
         return schedules.findTargetCandidates(userId, query).stream()
                 .map(ReferenceScheduleTargetFinder::toCandidate)
                 .toList();
     }
 
-    /**
-     * 손으로 만든 일정에는 출처가 없다. 그때 출처 항은 "앱 안 입력끼리"라는 약한 가산점이 되고,
-     * 판정은 질의와 시각이 이끈다.
-     */
-    /**
-     * 작업 성격 카테고리의 일정만. 후보는 많아야 조회 상한(20)이라 일정마다 카테고리를 되짚어도 싸다 — 조회
-     * 질의에 조건을 더하면 모든 변경·취소가 지나는 질의가 흔들린다.
-     */
-    @Override
-    public List<ScheduleTargetCandidate> findTaskCandidates(UUID userId, ScheduleReference reference, int limit) {
-        Set<UUID> taskCategories = categories.findAllByUserId(userId).stream()
+    private Set<UUID> taskCategoriesOf(UUID userId) {
+        return categories.findAllByUserId(userId).stream()
                 .filter(category -> category.type() == CategoryType.TASK)
                 .map(ScheduleCategory::id)
                 .collect(Collectors.toSet());
-        if (taskCategories.isEmpty()) {
-            return List.of();
-        }
-        return findCandidates(userId, reference, limit).stream()
-                .filter(candidate -> schedules
-                        .findByIdAndUserId(candidate.scheduleId(), userId)
-                        .map(schedule ->
-                                schedule.categoryId() != null && taskCategories.contains(schedule.categoryId()))
-                        .orElse(false))
-                .toList();
     }
 
+    /**
+     * 손으로 만든 일정에는 출처가 없다. 그때 출처 항은 0이다 — 앱 안 입력끼리 맞는 것은 양쪽 다 아무 표시가
+     * 없다는 뜻뿐이라 점수를 주지 않는다({@code OriginAffinity}). 판정은 질의와 시각이 이끈다.
+     */
     private static ScheduleTargetCandidate toCandidate(ScheduleTargetView view) {
         return new ScheduleTargetCandidate(
                 view.id(),
