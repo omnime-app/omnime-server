@@ -10,7 +10,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
+import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Candidate;
+import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
 import com.jaeychoi.omnime.domain.asset.Asset;
+import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
@@ -20,7 +23,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
-import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 
 /**
  * AI 제안 한 건. 해석 직후({@code InterpretationController})와 인박스 목록이 같은 모양을 쓴다.
@@ -33,7 +37,8 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
  *
  * <p>{@code targetCandidates}는 <b>사용자가 고를 후보</b>다. 그럴듯한 일정이 둘 이상이라 서버가 하나를
  * 정하지 못했을 때만 차 있고({@code reviewReason}이 {@code TARGET_AMBIGUOUS}), 순서는 그럴듯한 것부터다.
- * 나머지 경우에는 <b>빈 배열</b>이다.
+ * 나머지 경우에는 <b>빈 배열</b>이다. 서버가 대상을 정하지 못한 제안은 후보 밖이어도 사용자 본인의 쓰기 가능한
+ * 일정이면 수락할 때 고를 수 있다.
  *
  * <p>{@code targetScheduleIds}는 변경·취소가 가리키는 확정 일정들이다. 클라이언트는 이 id들로 지금 값을
  * 가져와 무엇이 어떻게 바뀌는지 그린다. 생성에는 <b>빈 배열</b>이고, 변경·취소인데 비어 있으면 서버가
@@ -74,6 +79,26 @@ public record ScheduleProposalResponse(
         /** 첫 대상만 담는 옛 필드. 앱이 targetScheduleIds로 넘어가면 지운다. */
         UUID targetScheduleId,
         List<TargetCandidateResponse> targetCandidates,
+        /**
+         * 문턱에 못 미쳤지만 가장 가까웠던 일정, 점수 순 최대 몇 건. {@code notFoundReason}이
+         * {@code NO_CLOSE_MATCH}·{@code NOT_A_TASK}일 때만 차 있고 나머지에는 <b>빈 배열</b>이다. 원소 모양은
+         * {@code targetCandidates}와 같다.
+         *
+         * <p>{@code targetCandidates}와 섞지 않는 이유는 할 말이 다르기 때문이다 — 그쪽은 "이 중 하나"이고 이쪽은
+         * "이 중에 있나요"다. 수락할 때 여기서 고른 일정은 후보에서 고른 것과 똑같이 받는다.
+         */
+        List<TargetCandidateResponse> weakCandidates,
+        /**
+         * 대상을 왜 못 찾았는지. {@code reviewReason}이 {@code TARGET_NOT_FOUND}일 때만 있다. 옛 앱은
+         * {@code reviewReason}만 읽고, 새 앱이 이것으로 "새로 만들기 · 일정 고르기 · 작업으로 바꾸기 · 다시 찾기"를
+         * 가른다. 없으면(옛 제안이거나, 조건이 아무것도 가리키지 못한 경우) 고르기로 보낸다.
+         */
+        TargetNotFoundReason notFoundReason,
+        /**
+         * 정해진 대상({@code targetScheduleIds}) 중 반복 계열이 있는지. 계열을 바꾸면 모든 회차가 함께 바뀌므로
+         * 앱이 경고를 붙인다 — 그런 제안은 자동 반영되지 않고 확인을 받는다.
+         */
+        boolean targetRecurring,
         ProposalStatus status,
         ProposalReviewReason reviewReason,
         double confidence,
@@ -86,6 +111,12 @@ public record ScheduleProposalResponse(
         String originalMessage,
         /** 다시 보내며 덧붙인 한 줄. 처음 보낸 요청에는 없다. */
         String hint,
+        /**
+         * {@code hint}와 같은 값이다 — 이 제안이 "다시 보내기"로 생긴 요청에서 나왔으면 사용자가 보탠 설명이고,
+         * 아니면 비어 있다. 앱이 "다시 찾아본 결과" 카드에 보탠 설명을 칩으로 붙일 때 읽는 이름이다.
+         * {@code hint}는 이미 나가 있는 앱을 위해 남긴다.
+         */
+        String userCorrection,
         List<SourceAssetResponse> sourceAssets,
         UUID scheduleId,
         /**
@@ -146,11 +177,8 @@ public record ScheduleProposalResponse(
     public record StepRenameResponse(String from, String to) {}
 
     static ScheduleProposalResponse from(
-            ScheduleProposal proposal,
-            List<Asset> sourceAssets,
-            List<Schedule> targetCandidates,
-            ProposalRequestState request) {
-        return from(proposal, sourceAssets, targetCandidates, request, null, null);
+            ScheduleProposal proposal, List<Asset> sourceAssets, Targets targets, ProposalRequestState request) {
+        return from(proposal, sourceAssets, targets, request, null, null);
     }
 
     /**
@@ -161,10 +189,12 @@ public record ScheduleProposalResponse(
     static ScheduleProposalResponse from(
             ScheduleProposal proposal,
             List<Asset> sourceAssets,
-            List<Schedule> targetCandidates,
+            Targets targets,
             ProposalRequestState request,
             UUID scheduleId,
             UUID recommendedCategoryId) {
+        Targets found = targets == null ? Targets.NONE : targets;
+        UserCorrection.Split said = UserCorrection.split(proposal.originalMessage());
         return new ScheduleProposalResponse(
                 proposal.id(),
                 request == null ? null : request.requestId(),
@@ -173,13 +203,19 @@ public record ScheduleProposalResponse(
                 proposal.type(),
                 proposal.targetScheduleIds(),
                 firstTargetOf(proposal),
-                TargetCandidateResponse.from(targetCandidates),
+                TargetCandidateResponse.from(found.candidates()),
+                TargetCandidateResponse.from(found.weakCandidates()),
+                proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
+                        ? proposal.targetSearch().notFoundReason()
+                        : null,
+                found.targetRecurring(),
                 proposal.status(),
                 proposal.reviewReason(),
                 proposal.confidence(),
                 proposal.truncated(),
-                UserCorrection.split(proposal.originalMessage()).input(),
-                UserCorrection.split(proposal.originalMessage()).hint(),
+                said.input(),
+                said.hint(),
+                said.hint(),
                 SourceAssetResponse.from(sourceAssets),
                 scheduleId,
                 recommendedCategoryId,
@@ -262,16 +298,30 @@ public record ScheduleProposalResponse(
     /**
      * 고를 후보 하나. 사용자가 어느 일정인지 가리려면 제목과 시각이면 충분하다 — 목록에 일정의 모든
      * 필드를 실어 보낼 이유가 없다.
+     *
+     * <p>{@code recurring}과 {@code categoryKind}는 고르기 전에 알아야 하는 것이다. 반복 계열을 고르면 모든
+     * 회차가 바뀌고, 하위 작업은 {@code TASK} 종류에만 넣을 수 있다 — 앱은 작업이 아닌 일정을 흐리게 그리고
+     * 고르면 "작업으로 바꿀까요?"를 묻는다. 종류가 없는 일정이면 {@code categoryKind}가 비어 있다.
      */
     public record TargetCandidateResponse(
-            @NotNull UUID id, @NotBlank String title, @NotNull OffsetDateTime startAt, OffsetDateTime endAt) {
+            @NotNull UUID id,
+            @NotBlank String title,
+            @NotNull OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean recurring,
+            CategoryType categoryKind) {
 
-        static List<TargetCandidateResponse> from(List<Schedule> schedules) {
-            return schedules == null
+        static List<TargetCandidateResponse> from(List<Candidate> candidates) {
+            return candidates == null
                     ? List.of()
-                    : schedules.stream()
-                            .map(schedule -> new TargetCandidateResponse(
-                                    schedule.id(), schedule.title(), schedule.startAt(), schedule.endAt()))
+                    : candidates.stream()
+                            .map(candidate -> new TargetCandidateResponse(
+                                    candidate.schedule().id(),
+                                    candidate.schedule().title(),
+                                    candidate.schedule().startAt(),
+                                    candidate.schedule().endAt(),
+                                    candidate.schedule().recurrence() != ScheduleRecurrence.NONE,
+                                    candidate.categoryKind()))
                             .toList();
         }
     }

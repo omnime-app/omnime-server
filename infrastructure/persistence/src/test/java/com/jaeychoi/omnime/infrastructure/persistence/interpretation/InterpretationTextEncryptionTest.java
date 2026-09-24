@@ -83,7 +83,7 @@ class InterpretationTextEncryptionTest {
 
         ScheduleProposalEntity found = proposals.findById(id).orElseThrow();
 
-        assertThat(found.toDomain(java.util.List.of(), java.util.List.of(), java.util.List.of())
+        assertThat(found.toDomain(java.util.List.of(), java.util.List.of(), java.util.List.of(), java.util.List.of())
                         .proposedSchedule()
                         .title())
                 .isEqualTo("산부인과 진료");

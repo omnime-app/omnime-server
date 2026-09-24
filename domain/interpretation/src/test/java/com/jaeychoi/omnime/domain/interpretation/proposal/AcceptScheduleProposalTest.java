@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -77,8 +79,19 @@ class AcceptScheduleProposalTest {
         }
     };
 
-    private final AcceptScheduleProposal acceptScheduleProposal =
-            new AcceptScheduleProposal(proposals, categories, schedules, mutations, new InMemoryScheduleStepsLookup());
+    /** 이 사용자의 일정 중 후보 밖에서 고를 수 있는 것. 없는 id는 없는 일정이거나 남의 일정이다. */
+    private final Map<UUID, ChosenTargetLookup.ChosenTarget> owned = new HashMap<>();
+
+    private final ChosenTargetLookup chosenTargets = (userId, scheduleIds) -> {
+        Map<UUID, ChosenTargetLookup.ChosenTarget> found = new HashMap<>();
+        if (USER_ID.equals(userId)) {
+            scheduleIds.stream().filter(owned::containsKey).forEach(id -> found.put(id, owned.get(id)));
+        }
+        return found;
+    };
+
+    private final AcceptScheduleProposal acceptScheduleProposal = new AcceptScheduleProposal(
+            proposals, categories, schedules, mutations, new InMemoryScheduleStepsLookup(), chosenTargets);
     private final RejectScheduleProposal rejectScheduleProposal = new RejectScheduleProposal(proposals);
 
     @Test
@@ -163,7 +176,7 @@ class AcceptScheduleProposalTest {
             throw new IllegalStateException("database went away");
         };
         AcceptScheduleProposal accepting = new AcceptScheduleProposal(
-                proposals, categories, failing, mutations, new InMemoryScheduleStepsLookup());
+                proposals, categories, failing, mutations, new InMemoryScheduleStepsLookup(), chosenTargets);
 
         assertThatThrownBy(() -> accepting.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none()))
                 .isInstanceOf(IllegalStateException.class);
@@ -458,6 +471,105 @@ class AcceptScheduleProposalTest {
                 .isInstanceOf(ScheduleProposalTargetAlreadyChosenException.class);
 
         assertThat(updated).isEmpty();
+    }
+
+    /**
+     * 서버가 대상을 정하지 못했으면 <b>내민 후보 밖이어도</b> 사용자 본인의 쓰기 가능한 일정은 받는다. 후보가
+     * 비었거나 빗나갔을 때 갈 곳이 없으면 카드는 막다른 길이 된다.
+     */
+    @Test
+    void acceptsAnOwnWritableScheduleThatWasNeverOffered() {
+        UUID searched = UUID.randomUUID();
+        owned.put(searched, new ChosenTargetLookup.ChosenTarget(true, false));
+        ScheduleProposal proposal = proposals.save(proposalOf(ProposalType.UPDATE, List.of(), List.of()));
+
+        ScheduleProposalAcceptResult result =
+                acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(searched));
+
+        assertThat(result.appliedScheduleIds()).containsExactly(searched);
+        assertThat(updated).containsExactly(searched);
+    }
+
+    /** 가져온 일정은 원본이 이긴다. 후보 밖에서 골라도 받지 않는다. */
+    @Test
+    void refusesAnImportedScheduleOutsideTheOffer() {
+        UUID imported = UUID.randomUUID();
+        owned.put(imported, new ChosenTargetLookup.ChosenTarget(false, false));
+        ScheduleProposal proposal = proposals.save(proposalOf(ProposalType.CANCEL, List.of(), List.of()));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(
+                        USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(imported)))
+                .isInstanceOf(ScheduleProposalTargetNotOfferedException.class);
+
+        assertThat(cancelled).isEmpty();
+    }
+
+    /** 비슷한 일정으로 내민 것은 이미 이 사용자의 일정으로 추려져 있다. 따로 묻지 않고 받는다. */
+    @Test
+    void acceptsAWeakCandidateItOffered() {
+        UUID weak = UUID.randomUUID();
+        ScheduleProposal proposal = proposals.save(proposalOf(ProposalType.UPDATE, List.of(), List.of())
+                .withTargetSearch(new TargetSearch(null, null, TargetNotFoundReason.NO_CLOSE_MATCH, List.of(weak))));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(weak));
+
+        assertThat(updated).containsExactly(weak);
+    }
+
+    /**
+     * 하위 작업은 작업 성격에서만 보인다. 작업이 아닌 일정을 고르면 <b>분명한 까닭으로</b> 거절하고 제안은 대기
+     * 그대로다 — 앱은 종류를 작업으로 바꾼 뒤 다시 수락한다. 비슷한 일정으로 내민 것이어도 같다.
+     */
+    @Test
+    void refusesToPutStepsIntoAScheduleThatIsNotATask() {
+        UUID todo = UUID.randomUUID();
+        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, false));
+        ScheduleProposal proposal = proposals.save(steps(List.of())
+                .withTargetSearch(new TargetSearch(null, null, TargetNotFoundReason.NOT_A_TASK, List.of(todo))));
+
+        assertThatThrownBy(() ->
+                        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(todo)))
+                .isInstanceOf(ScheduleProposalTargetNotATaskException.class);
+
+        assertThat(stepsAddedTo).isEmpty();
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.PENDING);
+    }
+
+    /** 종류를 작업으로 바꾼 뒤 다시 수락하면 넣는다. */
+    @Test
+    void putsStepsIntoAChosenTaskOutsideTheOffer() {
+        UUID task = UUID.randomUUID();
+        owned.put(task, new ChosenTargetLookup.ChosenTarget(true, true));
+        ScheduleProposal proposal = proposals.save(steps(List.of()));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(task));
+
+        assertThat(stepsAddedTo).containsExactly(task);
+    }
+
+    private static ScheduleProposal steps(List<UUID> candidateIds) {
+        return ScheduleProposal.pending(
+                USER_ID,
+                null,
+                ProposalType.ADD_STEPS,
+                List.of(),
+                candidateIds,
+                ProposalReviewReason.TARGET_NOT_FOUND,
+                0.92,
+                false,
+                "발표 준비에 팀원 미팅 추가해줘",
+                List.of(),
+                new ScheduleDraft(
+                        "발표 준비", null, null, null, null, null, null, null, null, null, null, null, null, null, null),
+                InterpretationTrace.unknown(),
+                List.of("팀원 미팅"),
+                StepEdits.none(),
+                null,
+                0);
     }
 
     /** 서버가 대상을 정한 제안. 후보는 남지 않는다. */

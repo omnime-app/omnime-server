@@ -57,6 +57,15 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
         return find(userId, reference, limit, taskCategories, Set.of());
     }
 
+    /**
+     * 작업이 <b>아닌</b> 일정. 카테고리가 없는 일정도 여기 든다. 작업 카테고리가 하나도 없으면 전부가 작업 아닌
+     * 일정이다.
+     */
+    @Override
+    public List<ScheduleTargetCandidate> findNonTaskCandidates(UUID userId, ScheduleReference reference, int limit) {
+        return find(userId, reference, limit, Set.of(), taskCategoriesOf(userId));
+    }
+
     private List<ScheduleTargetCandidate> find(
             UUID userId, ScheduleReference reference, int limit, Set<UUID> onlyCategories, Set<UUID> exceptCategories) {
         OffsetDateTime anchor = reference.anchor(OffsetDateTime.now(clock));

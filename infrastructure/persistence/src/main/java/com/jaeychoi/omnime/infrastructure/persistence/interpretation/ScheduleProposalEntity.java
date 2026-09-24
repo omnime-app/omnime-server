@@ -17,6 +17,9 @@ import jakarta.persistence.Table;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
+import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
@@ -27,6 +30,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
@@ -130,6 +135,19 @@ class ScheduleProposalEntity {
     @Column(name = "steps_before_enc")
     private SealedText stepsBefore;
 
+    /**
+     * 대상을 찾은 조건과 요청의 출처. <b>다시 찾기의 재료</b>다 — 찾다가 고장 난 제안을 AI를 다시 부르지 않고
+     * 같은 조건으로 다시 찾는다. 검색어와 장소는 사용자가 쓴 글이라 봉인한다. 생성과, 이 칸이 생기기 전의
+     * 제안에는 없다.
+     */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "target_reference_enc")
+    private SealedText targetReference;
+
+    /** 대상을 왜 못 찾았는지. {@code review_reason}이 {@code TARGET_NOT_FOUND}일 때만 있다. */
+    @Column(name = "target_not_found_reason")
+    private String targetNotFoundReason;
+
     @Column(name = "proposed_start_at")
     private OffsetDateTime proposedStartAt;
 
@@ -225,6 +243,12 @@ class ScheduleProposalEntity {
         this.stepRoom = proposal.stepRoom();
         this.stepsMovedToNote = proposal.stepsMovedToNote();
         this.stepsBefore = proposal.stepsBefore().isEmpty() ? null : SealedText.of(toJson(proposal.stepsBefore()));
+        TargetSearch search = proposal.targetSearch();
+        this.targetReference = search.reference() == null
+                ? null
+                : SealedText.of(toJson(StoredReference.of(search.reference(), search.origin())));
+        this.targetNotFoundReason =
+                search.notFoundReason() == null ? null : search.notFoundReason().name();
         this.proposedDescriptionEnc = SealedText.of(draft.description());
         this.proposedStartAt = draft.startAt();
         this.proposedDate = draft.date();
@@ -281,8 +305,14 @@ class ScheduleProposalEntity {
      *
      * <p>대상이 컬럼이 아니라 링크인 이유는 <b>하나가 아니기 때문이다</b>. 한 제안이 여러 일정을 가리킬
      * 수 있고, 고른 순서를 지켜야 실패한 대상을 화면에 보이던 차례로 되짚어 줄 수 있다.
+     *
+     * <p>비슷한 일정({@code weakCandidateIds})도 후보와 같은 링크 테이블에서 깃발로 갈라 읽는다.
      */
-    ScheduleProposal toDomain(List<UUID> sourceAssetIds, List<UUID> targetScheduleIds, List<UUID> targetCandidateIds) {
+    ScheduleProposal toDomain(
+            List<UUID> sourceAssetIds,
+            List<UUID> targetScheduleIds,
+            List<UUID> targetCandidateIds,
+            List<UUID> weakCandidateIds) {
         return new ScheduleProposal(
                 id,
                 userId,
@@ -319,7 +349,90 @@ class ScheduleProposalEntity {
                 readStepEdits(SealedText.textOf(stepEdits)),
                 stepRoom,
                 stepsMovedToNote,
-                readStepLines(SealedText.textOf(stepsBefore)));
+                readStepLines(SealedText.textOf(stepsBefore)),
+                readTargetSearch(weakCandidateIds));
+    }
+
+    private TargetSearch readTargetSearch(List<UUID> weakCandidateIds) {
+        StoredReference stored = readStoredReference(SealedText.textOf(targetReference));
+        TargetNotFoundReason reason = readNotFoundReason(targetNotFoundReason);
+        if (stored == null && reason == null && weakCandidateIds.isEmpty()) {
+            return TargetSearch.none();
+        }
+        return new TargetSearch(
+                stored == null ? null : stored.reference(),
+                stored == null ? null : stored.origin(),
+                reason,
+                weakCandidateIds);
+    }
+
+    /** 열거형 밖의 값이면 까닭을 모르는 것으로 읽는다. 낱말 하나로 목록 조회를 500으로 만들지 않는다. */
+    private static TargetNotFoundReason readNotFoundReason(String stored) {
+        if (stored == null) {
+            return null;
+        }
+        try {
+            return TargetNotFoundReason.valueOf(stored);
+        } catch (IllegalArgumentException unknown) {
+            return null;
+        }
+    }
+
+    /** 못 읽는 조건은 없는 것으로 읽는다. 그 제안은 다시 찾지 못할 뿐 목록에는 그대로 나온다. */
+    private static StoredReference readStoredReference(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            StoredReference stored = STEPS_JSON.readValue(json, StoredReference.class);
+            // 여기서 한 번 풀어 본다. 못 푸는 값이 섞여 있으면 조회할 때마다 터지는 대신 없는 것으로 읽는다.
+            stored.reference();
+            return stored;
+        } catch (JsonProcessingException | IllegalArgumentException | java.time.DateTimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 저장하는 조건의 모양. 도메인 레코드를 그대로 쓰지 않는 이유는 <b>저장된 JSON이 코드보다 오래 살기 때문이다</b>
+     * — 레코드에 칸이 더해지거나 이름이 바뀌어도 이미 쌓인 행을 읽을 수 있어야 한다. 시각은 ISO-8601 문자열로
+     * 둔다: 매퍼에 시간 모듈을 붙이지 않아도 되고, 오프셋이 그대로 남는다.
+     */
+    record StoredReference(
+            String scope,
+            String query,
+            String from,
+            String to,
+            String location,
+            Boolean allDay,
+            String originPlatform,
+            String originRoom) {
+
+        static StoredReference of(ScheduleReference reference, InterpretationOrigin origin) {
+            return new StoredReference(
+                    reference.scope().name(),
+                    reference.query(),
+                    reference.from() == null ? null : reference.from().toString(),
+                    reference.to() == null ? null : reference.to().toString(),
+                    reference.location(),
+                    reference.allDay(),
+                    origin == null ? null : origin.platform(),
+                    origin == null ? null : origin.room());
+        }
+
+        ScheduleReference reference() {
+            return new ScheduleReference(
+                    scope == null ? null : ReferenceScope.valueOf(scope),
+                    query,
+                    from == null ? null : OffsetDateTime.parse(from),
+                    to == null ? null : OffsetDateTime.parse(to),
+                    location,
+                    allDay);
+        }
+
+        InterpretationOrigin origin() {
+            return InterpretationOrigin.of(originPlatform, originRoom);
+        }
     }
 
     private static final ObjectMapper STEPS_JSON = new ObjectMapper();

@@ -30,6 +30,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 
 /**
  * 해석 결과가 인박스에 남는지, 자동 확정이 자동화 설정을 따르는지, 그리고 <b>모델에 무엇을 보내고
@@ -958,6 +960,111 @@ class ScheduleInterpretationServiceTest {
         assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_AMBIGUOUS);
         assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
         assertThat(mutated).as("고르기 전에는 아무 일정도 건드리지 않는다").isEmpty();
+    }
+
+    /**
+     * 반복 계열을 대상으로 정했으면 자동 모드여도 반영하지 않는다. 회차 하나만 바꾸는 길이 없어 "이번 주 회의
+     * 4시로"가 매주 회의 전부를 옮긴다 — 사용자가 "모든 회차가 바뀌어요"를 보고 정해야 한다.
+     */
+    @Test
+    void holdsAChangeToARecurringSeriesEvenInAutomaticMode() {
+        ScheduleInterpretationService service = service(
+                gatewayReturning(updateTheOnlyOneTomorrow(0.99)),
+                automaticPolicy(),
+                SEOUL,
+                MAX_EVENTS,
+                onlyTomorrow(true));
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "내일 회의 4시로 옮겨줘", List.of()));
+
+        assertThat(proposal.targetScheduleIds()).hasSize(1);
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
+        assertThat(mutated).isEmpty();
+    }
+
+    /** 반복이 아니면 그대로 자동 반영된다. 위 규칙이 모든 변경을 붙잡지 않는다는 것을 고정한다. */
+    @Test
+    void stillAppliesAChangeToAOneOffScheduleInAutomaticMode() {
+        ScheduleInterpretationService service = service(
+                gatewayReturning(updateTheOnlyOneTomorrow(0.99)),
+                automaticPolicy(),
+                SEOUL,
+                MAX_EVENTS,
+                onlyTomorrow(false));
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "내일 회의 4시로 옮겨줘", List.of()));
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
+        assertThat(mutated).hasSize(1);
+    }
+
+    /**
+     * 반복 계열이어도 <b>이미 물을 까닭이 있으면 그 까닭을 그대로 둔다.</b> 덮으면 카드가 신뢰도가 낮아서
+     * 묻는다는 사실을 잃는다.
+     */
+    @Test
+    void keepsAnEarlierReasonForARecurringSeries() {
+        ScheduleInterpretationService service = service(
+                gatewayReturning(updateTheOnlyOneTomorrow(0.5)),
+                automaticPolicy(),
+                SEOUL,
+                MAX_EVENTS,
+                onlyTomorrow(true));
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "내일 회의 4시로 옮겨줘", List.of()));
+
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
+    }
+
+    /**
+     * 못 찾은 제안은 <b>다시 찾을 재료와 까닭</b>을 든다. 조건이 남아 있어야 AI를 다시 부르지 않고 같은 조건으로
+     * 다시 찾을 수 있고, 까닭이 있어야 앱이 "없어요"와 "비슷한 것 중에 고르세요"를 가른다.
+     */
+    @Test
+    void keepsTheConditionAndTheReasonOnAProposalWhoseTargetWasNotFound() {
+        ScheduleInterpretationService service =
+                service(gatewayReturning(cancel("워크샵", "2026-09-03", 0.9)), alwaysConfirm(), SEOUL);
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "워크샵 취소됐어요", List.of()));
+
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_NOT_FOUND);
+        assertThat(proposal.targetSearch().reference().query()).isEqualTo("워크샵");
+        assertThat(proposal.targetSearch().notFoundReason()).isEqualTo(TargetNotFoundReason.NOTHING_THERE);
+        assertThat(proposal.targetSearch().canSearchAgain()).isTrue();
+    }
+
+    /** 생성에는 찾은 것이 없다. */
+    @Test
+    void aCreateCarriesNoTargetSearch() {
+        ScheduleProposal proposal =
+                only(service(gatewayReturning(0.9), alwaysConfirm(), SEOUL).interpret(USER_ID, "미팅", List.of()));
+
+        assertThat(proposal.targetSearch()).isEqualTo(TargetSearch.none());
+    }
+
+    /** 검색어 없이 내일의 일정 하나를 가리키는 변경. 조건을 통과한 것이 하나뿐이라 곧 대상이다. */
+    private static String updateTheOnlyOneTomorrow(double confidence) {
+        return ("{\"action\":\"UPDATE\",\"confidence\":%s,"
+                        + "\"reference\":{\"scope\":\"ONE\","
+                        + "\"from\":\"2026-09-01T00:00:00+09:00\",\"to\":\"2026-09-02T00:00:00+09:00\"},"
+                        + "\"changes\":{\"timeOfDay\":\"16:00\"}}")
+                .formatted(confidence);
+    }
+
+    private static ResolveScheduleTarget onlyTomorrow(boolean recurring) {
+        ScheduleTargetCandidate only = new ScheduleTargetCandidate(
+                UUID.randomUUID(), "주간 회의", null, OffsetDateTime.parse("2026-09-01T10:00:00+09:00"), null, recurring);
+        return new ResolveScheduleTarget(
+                (userId, reference, limit) -> List.of(only),
+                new UnusedEmbeddings(),
+                Duration.ofDays(7),
+                0.6,
+                0.7,
+                0.1,
+                20,
+                5,
+                5);
     }
 
     /** 검색어 없는 "전부" 변경. 모델이 범위를 ALL로 읽은 상태를 그대로 흉내 낸다. */

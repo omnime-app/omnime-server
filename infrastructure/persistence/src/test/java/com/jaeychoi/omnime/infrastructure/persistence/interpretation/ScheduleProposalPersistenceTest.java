@@ -23,6 +23,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
+import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -30,6 +33,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
@@ -388,6 +393,64 @@ class ScheduleProposalPersistenceTest {
 
         assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().targetScheduleIds())
                 .containsExactly(second);
+    }
+
+    /**
+     * 못 찾은 까닭·다시 찾을 조건·비슷한 일정이 그대로 돌아온다. 조건은 봉인된 JSON 한 칸이고, 비슷한 일정은
+     * 고를 후보와 같은 링크 행에 깃발로 산다 — 둘이 섞여 돌아오면 앱이 "이 중 하나"와 "이 중에 있나요"를 가르지
+     * 못한다.
+     */
+    @Test
+    void roundTripsHowTheTargetWasSearched() {
+        UUID weak = insertSchedule("필라테스");
+        ScheduleReference reference =
+                new ScheduleReference(ReferenceScope.ONE, "PT", START_AT, START_AT.plusDays(1), "강남", false);
+        TargetSearch search = new TargetSearch(
+                reference,
+                InterpretationOrigin.of("slack", "C-TEAM"),
+                TargetNotFoundReason.NO_CLOSE_MATCH,
+                List.of(weak));
+
+        ScheduleProposal saved = proposals.save(mutation(List.of(), List.of()).withTargetSearch(search));
+
+        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow())
+                .satisfies(found -> {
+                    assertThat(found.targetSearch()).isEqualTo(search);
+                    assertThat(found.targetCandidateIds())
+                            .as("비슷한 일정은 고를 후보가 아니다")
+                            .isEmpty();
+                });
+        assertThat(proposals.findByUserIdAndStatus(userId, ProposalStatus.PENDING))
+                .singleElement()
+                .extracting(ScheduleProposal::targetSearch)
+                .isEqualTo(search);
+    }
+
+    /** 다시 찾은 결과는 링크를 통째로 갈아 끼운다. 어제의 비슷한 일정이 오늘의 후보 옆에 남으면 안 된다. */
+    @Test
+    void replacesTheLinksWhenTheTargetIsSearchedAgain() {
+        UUID weak = insertSchedule("필라테스");
+        UUID first = insertSchedule("PT 1회차");
+        UUID second = insertSchedule("PT 2회차");
+        ScheduleReference reference = new ScheduleReference(ReferenceScope.ONE, "PT", null, null, null, null);
+        ScheduleProposal saved = proposals.save(mutation(List.of(), List.of())
+                .withTargetSearch(
+                        new TargetSearch(reference, null, TargetNotFoundReason.NO_CLOSE_MATCH, List.of(weak))));
+
+        proposals.saveRetargeted(saved.retargeted(
+                List.of(),
+                List.of(first, second),
+                ProposalReviewReason.TARGET_AMBIGUOUS,
+                false,
+                new TargetSearch(reference, null, null, List.of())));
+
+        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow())
+                .satisfies(found -> {
+                    assertThat(found.targetCandidateIds()).containsExactly(first, second);
+                    assertThat(found.targetSearch().weakCandidateIds()).isEmpty();
+                    assertThat(found.targetSearch().notFoundReason()).isNull();
+                    assertThat(found.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_AMBIGUOUS);
+                });
     }
 
     private ScheduleProposal targeting(List<UUID> targetScheduleIds) {
