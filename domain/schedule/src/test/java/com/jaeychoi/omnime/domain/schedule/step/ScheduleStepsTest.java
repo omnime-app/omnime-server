@@ -16,23 +16,27 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 
 class ScheduleStepsTest {
 
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleSteps steps = new InMemoryScheduleSteps();
+    private final InMemoryScheduleStepChecks checks = new InMemoryScheduleStepChecks();
+    private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-21T09:00:00Z"), ZoneOffset.UTC);
 
     private static final int MAX_STEPS = 10;
     private static final int MAX_TITLE_LENGTH = 40;
     private final ReplaceScheduleSteps replace =
-            new ReplaceScheduleSteps(schedules, steps, userId -> MAX_STEPS, MAX_TITLE_LENGTH, clock);
+            new ReplaceScheduleSteps(schedules, steps, checks, userId -> MAX_STEPS, MAX_TITLE_LENGTH, clock);
     /** 한도가 생기기 전(또는 구독 중)에 더 많이 적어 둔 일정을 만든다. */
-    private final ReplaceScheduleSteps loose = new ReplaceScheduleSteps(schedules, steps, userId -> 50, 255, clock);
+    private final ReplaceScheduleSteps loose =
+            new ReplaceScheduleSteps(schedules, steps, checks, userId -> 50, 255, clock);
 
-    private final SetScheduleStepDone setDone = new SetScheduleStepDone(schedules, steps, clock);
-    private final ListScheduleSteps list = new ListScheduleSteps(steps);
+    private final SetScheduleStepDone setDone = new SetScheduleStepDone(schedules, steps, checks, overrides, clock);
+    private final ListScheduleSteps list = new ListScheduleSteps(steps, checks);
 
     /** 화면이 보여준 차례가 사용자가 정한 것이다. 보낸 번호를 믿으면 빠진 번호와 겹친 번호가 들어온다. */
     @Test

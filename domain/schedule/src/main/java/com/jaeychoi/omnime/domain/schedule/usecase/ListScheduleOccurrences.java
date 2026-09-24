@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.schedule.usecase;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Collection;
@@ -92,6 +93,14 @@ public class ListScheduleOccurrences {
      */
     public Map<UUID, OccurrenceOverrides> overridesOf(Collection<Schedule> found) {
         return overridesOf(recurringIds(found));
+    }
+
+    /**
+     * 날짜를 말하지 않은 화면이 보는 "지금 회차"의 원래 날짜 — 오늘(사용자 시간대)을 포함해 그 뒤로 시작하는 첫 회차.
+     * 반복 일정의 하위 작업 체크를 그릴 회차다({@link ScheduleOccurrenceOverrides#currentKey}).
+     */
+    public LocalDate currentKey(Schedule schedule, ZoneId zone, LocalDate today) {
+        return overrides.currentKey(schedule, zone, today);
     }
 
     private Map<UUID, OccurrenceOverrides> overridesOf(List<UUID> recurringIds) {

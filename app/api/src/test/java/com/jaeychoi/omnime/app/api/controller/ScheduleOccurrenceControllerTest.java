@@ -38,6 +38,7 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.RestoreOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitScheduleSeries;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
@@ -72,7 +73,7 @@ class ScheduleOccurrenceControllerTest {
             new PreviewSeriesEdit(schedules, overrides),
             new GetUserProfile(InMemoryUsers.with(USER)),
             new InterpretationProvenanceLookup(null, null),
-            new ListScheduleSteps(new InMemoryScheduleSteps()),
+            new ListScheduleSteps(new InMemoryScheduleSteps(), new InMemoryScheduleStepChecks()),
             new ListScheduleCompletions(completions),
             new ListScheduleOccurrences(schedules, overrides),
             Clock.fixed(NOW, ZoneOffset.UTC));

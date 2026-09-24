@@ -22,6 +22,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
@@ -58,6 +59,7 @@ class ProposalScheduleCreatorTest {
             new ReplaceScheduleSteps(
                     schedules,
                     steps,
+                    new InMemoryScheduleStepChecks(),
                     userId -> 10,
                     40,
                     java.time.Clock.fixed(java.time.Instant.parse("2026-09-23T00:00:00Z"), java.time.ZoneOffset.UTC)));

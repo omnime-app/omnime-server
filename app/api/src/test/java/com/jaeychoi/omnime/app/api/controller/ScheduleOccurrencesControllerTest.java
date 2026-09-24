@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
@@ -58,7 +59,7 @@ class ScheduleOccurrencesControllerTest {
             new ListScheduleCompletions(completions),
             null,
             null,
-            new ListScheduleSteps(new InMemoryScheduleSteps()),
+            new ListScheduleSteps(new InMemoryScheduleSteps(), new InMemoryScheduleStepChecks()),
             null,
             null,
             null,

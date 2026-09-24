@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
@@ -56,7 +57,10 @@ class ProposalScheduleMutatorTimezoneTest {
             new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
             new DeleteSchedule(schedules),
             null,
-            null);
+            null,
+            new InMemoryScheduleOccurrenceOverrides(schedules),
+            userId -> java.time.ZoneId.of("Asia/Seoul"),
+            java.time.Clock.systemUTC());
 
     // ---------------------------------------------------------------- 운영 버그 재현
 

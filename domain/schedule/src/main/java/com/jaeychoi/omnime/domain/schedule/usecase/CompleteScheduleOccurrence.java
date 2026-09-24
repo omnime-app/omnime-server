@@ -8,10 +8,12 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 
 import lombok.RequiredArgsConstructor;
@@ -27,7 +29,8 @@ import lombok.RequiredArgsConstructor;
  * 실제로는 원하던 상태가 되어 있다.
  *
  * <p><b>위를 끝냈으면 안에 있던 것도 끝난 것이다.</b> 일을 해내 놓고 하위 작업을 하나씩 더 눌러야 하면,
- * 남은 체크는 할 일이 아니라 치워야 할 자국이 된다. 하위 작업이 없는 일정에서는 아무 일도 없다.
+ * 남은 체크는 할 일이 아니라 치워야 할 자국이 된다. 하위 작업이 없는 일정에서는 아무 일도 없다. 반복 일정은 그
+ * 회차의 체크만 채운다.
  *
  * <p><b>되돌릴 때는 따라오지 않는다</b>({@code UncompleteScheduleOccurrence}). 손으로 눌러 둔 체크를
  * 함께 지우면 그때까지 해낸 것이 사라진다 — 잘못 누른 완료 하나로 잃기에는 크다.
@@ -38,6 +41,7 @@ public class CompleteScheduleOccurrence {
     private final ScheduleRepository schedules;
     private final ScheduleCompletions completions;
     private final ScheduleSteps steps;
+    private final ScheduleStepChecks checks;
     private final ScheduleOccurrenceOverrides overrides;
     private final Clock clock;
 
@@ -57,15 +61,24 @@ public class CompleteScheduleOccurrence {
 
     private void complete(Schedule schedule, LocalDate occurredOn, ZoneId zone) {
         Instant now = clock.instant();
-        completions.complete(schedule.id(), overrides.completionKey(schedule, zone, occurredOn), now);
-        checkOffEveryStep(schedule.id(), now);
+        LocalDate key = overrides.completionKey(schedule, zone, occurredOn);
+        completions.complete(schedule.id(), key, now);
+        checkOffEveryStep(schedule, key, now);
     }
 
-    /** 이미 눌러 둔 것은 그대로 둔다 — 해낸 시각을 지금으로 덮으면 언제 했는지가 사라진다. */
-    private void checkOffEveryStep(UUID scheduleId, Instant now) {
-        for (ScheduleStep step : steps.of(scheduleId)) {
-            if (!step.isDone()) {
-                steps.setDone(scheduleId, step.id(), now);
+    /**
+     * 이미 눌러 둔 것은 그대로 둔다 — 해낸 시각을 지금으로 덮으면 언제 했는지가 사라진다.
+     *
+     * <p><b>반복 일정은 그 회차의 단계만 체크한다.</b> 목록은 계열이 함께 쓰지만 체크는 회차마다다 — 예전에는 한 회차를
+     * 완료하면 모든 회차의 단계가 체크됐다.
+     */
+    private void checkOffEveryStep(Schedule schedule, LocalDate key, Instant now) {
+        boolean recurring = schedule.recurrence() != ScheduleRecurrence.NONE;
+        for (ScheduleStep step : steps.of(schedule.id())) {
+            if (recurring) {
+                checks.check(schedule.id(), step.id(), key, now);
+            } else if (!step.isDone()) {
+                steps.setDone(schedule.id(), step.id(), now);
             }
         }
     }

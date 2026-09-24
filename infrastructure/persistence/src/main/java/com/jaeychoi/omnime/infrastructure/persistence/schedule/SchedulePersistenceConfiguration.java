@@ -1,5 +1,9 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
+import java.util.Collection;
+import java.util.Map;
+import java.util.UUID;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -7,12 +11,15 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleTextChanges;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
@@ -28,7 +35,9 @@ class SchedulePersistenceConfiguration {
             PlatformTransactionManager transactionManager,
             AfterCommit afterCommit,
             ObjectProvider<ScheduleTextChanges> textChanges,
-            ScheduleOccurrenceOverrideJpaRepository overrides) {
+            ScheduleOccurrenceOverrideJpaRepository overrides,
+            ScheduleStepCheckJpaRepository stepChecks,
+            ScheduleStepJpaRepository steps) {
         // 듣는 쪽은 부를 때 찾는다. 듣는 쪽(app:api)이 이 저장소보다 늦게 만들어져도, 아예 없어도 된다.
         return new JpaScheduleRepository(
                 schedules,
@@ -38,7 +47,29 @@ class SchedulePersistenceConfiguration {
                 (userId, scheduleId) -> textChanges
                         .getIfAvailable(() -> ScheduleTextChanges.NONE)
                         .changed(userId, scheduleId),
-                occurrenceOverrides(overrides, schedules, reminders, transactionManager));
+                seriesFollowers(
+                        occurrenceOverrides(overrides, schedules, reminders, transactionManager),
+                        new JpaScheduleStepChecks(stepChecks, steps, schedules)));
+    }
+
+    /**
+     * 계열 저장을 따라가는 둘 — 회차 예외 정리와, 반복을 켜고 끌 때 하위 작업 체크 옮겨 담기. 둘 다 계열을 저장하는
+     * 트랜잭션 안에서 돈다.
+     */
+    static JpaScheduleRepository.SeriesOverrides seriesFollowers(
+            JpaScheduleOccurrenceOverrides overrides, JpaScheduleStepChecks stepChecks) {
+        return new JpaScheduleRepository.SeriesOverrides() {
+            @Override
+            public Map<UUID, OccurrenceOverrides> of(Collection<UUID> scheduleIds) {
+                return overrides.of(scheduleIds);
+            }
+
+            @Override
+            public void follow(UUID userId, Schedule before, Schedule after) {
+                overrides.follow(userId, before, after);
+                stepChecks.follow(userId, before, after);
+            }
+        };
     }
 
     @Bean
@@ -51,11 +82,20 @@ class SchedulePersistenceConfiguration {
     }
 
     @Bean
+    ScheduleStepChecks scheduleStepChecks(
+            ScheduleStepCheckJpaRepository stepChecks,
+            ScheduleStepJpaRepository steps,
+            ScheduleJpaRepository schedules) {
+        return new JpaScheduleStepChecks(stepChecks, steps, schedules);
+    }
+
+    @Bean
     ScheduleSeriesSplits scheduleSeriesSplits(
             ScheduleRepository scheduleRepository,
             ScheduleOccurrenceOverrideJpaRepository overrides,
             ScheduleCompletionJpaRepository completions,
             ScheduleStepJpaRepository steps,
+            ScheduleStepCheckJpaRepository stepChecks,
             ScheduleJpaRepository schedules,
             ScheduleReminderJpaRepository reminders,
             PlatformTransactionManager transactionManager) {
@@ -64,6 +104,7 @@ class SchedulePersistenceConfiguration {
                 overrides,
                 completions,
                 steps,
+                stepChecks,
                 occurrenceOverrides(overrides, schedules, reminders, transactionManager),
                 new TransactionTemplate(transactionManager));
     }
@@ -84,8 +125,11 @@ class SchedulePersistenceConfiguration {
     }
 
     @Bean
-    ScheduleSteps scheduleSteps(ScheduleStepJpaRepository steps, PlatformTransactionManager transactionManager) {
-        return new JpaScheduleSteps(steps, new TransactionTemplate(transactionManager));
+    ScheduleSteps scheduleSteps(
+            ScheduleStepJpaRepository steps,
+            ScheduleStepCheckJpaRepository stepChecks,
+            PlatformTransactionManager transactionManager) {
+        return new JpaScheduleSteps(steps, stepChecks, new TransactionTemplate(transactionManager));
     }
 
     @Bean

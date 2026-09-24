@@ -42,6 +42,18 @@ public interface ScheduleOccurrenceOverrides {
     }
 
     /**
+     * 날짜를 말하지 않은 요청이 가리키는 "지금 회차"의 원래 날짜 — {@code today}를 포함해 그 뒤로 시작하는 첫 회차(지운 회차는
+     * 건너뛴다), 계열이 끝났으면 가장 최근 회차, 그것도 없으면 첫날이다({@link ScheduleOccurrences#current}). 옛 앱이 날짜
+     * 없이 보내는 하위 작업 체크가 이 회차에 적힌다(2026-09-25 결정 Q-C).
+     */
+    default LocalDate currentKey(Schedule schedule, ZoneId zone, LocalDate today) {
+        return ScheduleOccurrences.of(schedule, zone, of(schedule.id()))
+                .current(today)
+                .map(ScheduleOccurrence::originalDate)
+                .orElseGet(() -> schedule.startAt().atZoneSameInstant(zone).toLocalDate());
+    }
+
+    /**
      * 이 사용자의 일정 하나에서 한 날짜의 예외를 <b>읽고 정하고 쓴다</b> — 한 트랜잭션이다. 일정이 없거나 남의 것이면 빈
      * 값이다.
      *

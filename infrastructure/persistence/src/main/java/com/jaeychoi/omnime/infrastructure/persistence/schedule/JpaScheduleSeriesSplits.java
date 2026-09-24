@@ -1,6 +1,5 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
-import java.util.List;
 import java.util.Optional;
 
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -27,6 +26,7 @@ final class JpaScheduleSeriesSplits implements ScheduleSeriesSplits {
     private final ScheduleOccurrenceOverrideJpaRepository overrides;
     private final ScheduleCompletionJpaRepository completions;
     private final ScheduleStepJpaRepository steps;
+    private final ScheduleStepCheckJpaRepository stepChecks;
     private final JpaScheduleOccurrenceOverrides occurrenceOverrides;
     private final TransactionTemplate transactionTemplate;
 
@@ -37,7 +37,7 @@ final class JpaScheduleSeriesSplits implements ScheduleSeriesSplits {
             Schedule next = schedules.save(plan.next());
             overrides.moveFrom(before.id(), plan.from(), next.id());
             completions.moveFrom(before.id(), plan.from(), next.id());
-            copySteps(before, next);
+            copySteps(before, next, plan.from());
             // 계획을 세운 뒤 옛 계열의 규칙이 바뀌었으면 그 계획은 틀렸다. 진 쪽이 다시 읽고 다시 시도한다.
             Schedule ended = schedules
                     .update(before.id(), before.userId(), current -> {
@@ -53,14 +53,18 @@ final class JpaScheduleSeriesSplits implements ScheduleSeriesSplits {
         });
     }
 
-    /** 하위 작업 목록(제목·순서)은 새 계열에도 같게 둔다. 줄 id는 새로 만든다. */
-    private void copySteps(Schedule before, Schedule next) {
-        List<ScheduleStepEntity> copies = steps.findAllByScheduleIdOrderBySortOrderAsc(before.id()).stream()
+    /**
+     * 하위 작업 목록(제목·순서)은 새 계열에도 같게 둔다. 줄 id는 새로 만들고, 그날이거나 뒤인 회차의 체크를 새 줄로
+     * 옮긴다 — 사용자에게는 보이는 차이가 없다.
+     */
+    private void copySteps(Schedule before, Schedule next, java.time.LocalDate from) {
+        for (ScheduleStep step : steps.findAllByScheduleIdOrderBySortOrderAsc(before.id()).stream()
                 .map(ScheduleStepEntity::toDomain)
-                .map(step -> ScheduleStepEntity.from(
-                        next.id(), new ScheduleStep(UuidV7.generate(), step.title(), step.sortOrder(), step.doneAt())))
-                .toList();
-        steps.saveAll(copies);
+                .toList()) {
+            ScheduleStep copy = new ScheduleStep(UuidV7.generate(), step.title(), step.sortOrder(), step.doneAt());
+            steps.saveAndFlush(ScheduleStepEntity.from(next.id(), copy));
+            stepChecks.moveFrom(before.id(), step.id(), from, next.id(), copy.id());
+        }
     }
 
     private static ScheduleUpdate endingAt(Schedule ended) {

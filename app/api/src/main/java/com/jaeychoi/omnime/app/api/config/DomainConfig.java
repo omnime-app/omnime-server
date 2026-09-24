@@ -231,6 +231,7 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
@@ -705,9 +706,19 @@ public class DomainConfig {
             ScheduleCategoryRepository categories,
             ListScheduleSteps listScheduleSteps,
             ResolveUserPlan plans,
-            @Value("${schedule.steps.max-title-length}") int maxTitleLength) {
+            @Value("${schedule.steps.max-title-length}") int maxTitleLength,
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            UserTimezoneResolver interpretationTimezones) {
         return new ProposalScheduleStepsLookup(
-                categories, listScheduleSteps, new PlanScheduleStepLimit(plans), maxTitleLength);
+                categories,
+                listScheduleSteps,
+                new PlanScheduleStepLimit(plans),
+                maxTitleLength,
+                schedules,
+                occurrenceOverrides,
+                interpretationTimezones,
+                Clock.systemUTC());
     }
 
     @Bean
@@ -783,9 +794,18 @@ public class DomainConfig {
             UpdateSchedule updateSchedule,
             DeleteSchedule deleteSchedule,
             ListScheduleSteps listScheduleSteps,
-            ReplaceScheduleSteps replaceScheduleSteps) {
+            ReplaceScheduleSteps replaceScheduleSteps,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            UserTimezoneResolver interpretationTimezones) {
         return new ProposalScheduleMutator(
-                getSchedule, updateSchedule, deleteSchedule, listScheduleSteps, replaceScheduleSteps);
+                getSchedule,
+                updateSchedule,
+                deleteSchedule,
+                listScheduleSteps,
+                replaceScheduleSteps,
+                occurrenceOverrides,
+                interpretationTimezones,
+                Clock.systemUTC());
     }
 
     @Bean
@@ -1281,9 +1301,10 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ScheduleCompletions completions,
             ScheduleSteps steps,
+            ScheduleStepChecks stepChecks,
             ScheduleOccurrenceOverrides occurrenceOverrides,
             Clock clock) {
-        return new CompleteScheduleOccurrence(schedules, completions, steps, occurrenceOverrides, clock);
+        return new CompleteScheduleOccurrence(schedules, completions, steps, stepChecks, occurrenceOverrides, clock);
     }
 
     @Bean
@@ -1298,15 +1319,22 @@ public class DomainConfig {
     ReplaceScheduleSteps replaceScheduleSteps(
             ScheduleRepository schedules,
             ScheduleSteps steps,
+            ScheduleStepChecks stepChecks,
             ResolveUserPlan plans,
             @Value("${schedule.steps.max-title-length}") int maxTitleLength,
             Clock clock) {
-        return new ReplaceScheduleSteps(schedules, steps, new PlanScheduleStepLimit(plans), maxTitleLength, clock);
+        return new ReplaceScheduleSteps(
+                schedules, steps, stepChecks, new PlanScheduleStepLimit(plans), maxTitleLength, clock);
     }
 
     @Bean
-    SetScheduleStepDone setScheduleStepDone(ScheduleRepository schedules, ScheduleSteps steps, Clock clock) {
-        return new SetScheduleStepDone(schedules, steps, clock);
+    SetScheduleStepDone setScheduleStepDone(
+            ScheduleRepository schedules,
+            ScheduleSteps steps,
+            ScheduleStepChecks stepChecks,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            Clock clock) {
+        return new SetScheduleStepDone(schedules, steps, stepChecks, occurrenceOverrides, clock);
     }
 
     @Bean
@@ -1320,8 +1348,8 @@ public class DomainConfig {
     }
 
     @Bean
-    ListScheduleSteps listScheduleSteps(ScheduleSteps steps) {
-        return new ListScheduleSteps(steps);
+    ListScheduleSteps listScheduleSteps(ScheduleSteps steps, ScheduleStepChecks stepChecks) {
+        return new ListScheduleSteps(steps, stepChecks);
     }
 
     @Bean

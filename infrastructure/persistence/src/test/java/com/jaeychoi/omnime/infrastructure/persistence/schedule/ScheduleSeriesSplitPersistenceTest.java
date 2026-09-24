@@ -74,6 +74,9 @@ class ScheduleSeriesSplitPersistenceTest {
     private ScheduleStepJpaRepository stepJpaRepository;
 
     @Autowired
+    private ScheduleStepCheckJpaRepository stepCheckJpaRepository;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -83,6 +86,7 @@ class ScheduleSeriesSplitPersistenceTest {
     private JpaScheduleRepository schedules;
     private JpaScheduleCompletions completions;
     private JpaScheduleSteps steps;
+    private JpaScheduleStepChecks stepChecks;
     private JpaScheduleSeriesSplits splits;
     private SplitScheduleSeries split;
     private UUID userId;
@@ -92,12 +96,24 @@ class ScheduleSeriesSplitPersistenceTest {
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
         overrides = new JpaScheduleOccurrenceOverrides(
                 overrideJpaRepository, scheduleJpaRepository, reminderJpaRepository, transactions);
+        stepChecks = new JpaScheduleStepChecks(stepCheckJpaRepository, stepJpaRepository, scheduleJpaRepository);
         schedules = new JpaScheduleRepository(
-                scheduleJpaRepository, reminderJpaRepository, transactions, Runnable::run, (user, id) -> {}, overrides);
+                scheduleJpaRepository,
+                reminderJpaRepository,
+                transactions,
+                Runnable::run,
+                (user, id) -> {},
+                SchedulePersistenceConfiguration.seriesFollowers(overrides, stepChecks));
         completions = new JpaScheduleCompletions(completionJpaRepository);
-        steps = new JpaScheduleSteps(stepJpaRepository, transactions);
+        steps = new JpaScheduleSteps(stepJpaRepository, stepCheckJpaRepository, transactions);
         splits = new JpaScheduleSeriesSplits(
-                schedules, overrideJpaRepository, completionJpaRepository, stepJpaRepository, overrides, transactions);
+                schedules,
+                overrideJpaRepository,
+                completionJpaRepository,
+                stepJpaRepository,
+                stepCheckJpaRepository,
+                overrides,
+                transactions);
         split = new SplitScheduleSeries(
                 schedules, overrides, splits, (user, category) -> {}, (user, category) -> false);
         userId = UUID.randomUUID();
@@ -111,7 +127,10 @@ class ScheduleSeriesSplitPersistenceTest {
         cancel(weekly, LocalDate.of(2026, 10, 12));
         completions.complete(weekly.id(), LocalDate.of(2026, 9, 21), Instant.now());
         completions.complete(weekly.id(), OCT_5, Instant.now());
-        steps.replace(weekly.id(), List.of(new ScheduleStep(UUID.randomUUID(), "안건 모으기", 0, null)));
+        UUID stepId = UUID.randomUUID();
+        steps.replace(weekly.id(), List.of(new ScheduleStep(stepId, "안건 모으기", 0, null)));
+        stepChecks.check(weekly.id(), stepId, LocalDate.of(2026, 9, 28), Instant.now());
+        stepChecks.check(weekly.id(), stepId, OCT_5, Instant.now());
 
         ScheduleSeriesSplits.Split result = split.split(
                 userId,
@@ -139,6 +158,10 @@ class ScheduleSeriesSplitPersistenceTest {
         assertThat(completions.datesSince(nextId, LocalDate.of(2026, 1, 1))).containsExactly(OCT_5);
         assertThat(steps.of(nextId)).extracting(ScheduleStep::title).containsExactly("안건 모으기");
         assertThat(steps.of(weekly.id())).extracting(ScheduleStep::title).containsExactly("안건 모으기");
+        UUID nextStepId = steps.of(nextId).getFirst().id();
+        assertThat(stepChecks.on(weekly.id(), LocalDate.of(2026, 9, 28))).containsOnlyKeys(stepId);
+        assertThat(stepChecks.on(weekly.id(), OCT_5)).isEmpty();
+        assertThat(stepChecks.on(nextId, OCT_5)).as("그날의 체크는 새 계열의 짝 줄로").containsOnlyKeys(nextStepId);
     }
 
     /** 계획을 세운 뒤 옛 계열의 규칙이 바뀌었으면 진다 — 새 계열도, 옮긴 예외도 남지 않는다. */

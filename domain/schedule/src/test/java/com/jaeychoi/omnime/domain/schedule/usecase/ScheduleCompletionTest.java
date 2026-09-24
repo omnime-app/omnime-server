@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
@@ -33,13 +34,14 @@ class ScheduleCompletionTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-21T09:00:00Z"), ZoneOffset.UTC);
 
     private final InMemoryScheduleSteps steps = new InMemoryScheduleSteps();
+    private final InMemoryScheduleStepChecks checks = new InMemoryScheduleStepChecks();
     private final ReplaceScheduleSteps replaceSteps =
-            new ReplaceScheduleSteps(schedules, steps, userId -> 10, 40, clock);
-    private final ListScheduleSteps listSteps = new ListScheduleSteps(steps);
+            new ReplaceScheduleSteps(schedules, steps, checks, userId -> 10, 40, clock);
+    private final ListScheduleSteps listSteps = new ListScheduleSteps(steps, checks);
 
     private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
     private final CompleteScheduleOccurrence complete =
-            new CompleteScheduleOccurrence(schedules, completions, steps, overrides, clock);
+            new CompleteScheduleOccurrence(schedules, completions, steps, checks, overrides, clock);
     private final UncompleteScheduleOccurrence uncomplete =
             new UncompleteScheduleOccurrence(schedules, completions, overrides);
     private final ListScheduleCompletions list = new ListScheduleCompletions(completions);

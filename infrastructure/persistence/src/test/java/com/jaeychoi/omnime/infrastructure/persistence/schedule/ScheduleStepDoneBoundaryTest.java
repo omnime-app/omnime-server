@@ -43,6 +43,9 @@ class ScheduleStepDoneBoundaryTest {
     private ScheduleStepJpaRepository repository;
 
     @Autowired
+    private ScheduleStepCheckJpaRepository checks;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -53,7 +56,7 @@ class ScheduleStepDoneBoundaryTest {
      * 건너뛰어, 정작 운영에서 나던 실패를 시험이 보지 못한다.
      */
     private ScheduleSteps steps() {
-        return new JpaScheduleSteps(repository, new TransactionTemplate(transactions));
+        return new JpaScheduleSteps(repository, checks, new TransactionTemplate(transactions));
     }
 
     @Test

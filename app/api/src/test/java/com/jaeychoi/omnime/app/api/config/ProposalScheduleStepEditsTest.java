@@ -22,6 +22,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNot
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
@@ -43,19 +45,25 @@ class ProposalScheduleStepEditsTest {
 
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleSteps steps = new InMemoryScheduleSteps();
-    private final ReplaceScheduleSteps replace = new ReplaceScheduleSteps(schedules, steps, userId -> 10, 40, CLOCK);
+    private final InMemoryScheduleStepChecks checks = new InMemoryScheduleStepChecks();
+    private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
+    private final ReplaceScheduleSteps replace =
+            new ReplaceScheduleSteps(schedules, steps, checks, userId -> 10, 40, CLOCK);
     private final ProposalScheduleMutator mutator = new ProposalScheduleMutator(
             new GetSchedule(schedules),
             new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
             new DeleteSchedule(schedules),
-            new ListScheduleSteps(steps),
-            replace);
+            new ListScheduleSteps(steps, checks),
+            replace,
+            overrides,
+            userId -> java.time.ZoneId.of("Asia/Seoul"),
+            CLOCK);
 
     @Test
     void renamesRemovesChecksAndAddsInOneSave() {
         Schedule target = given();
         List<ScheduleStep> start = replace.replace(USER_ID, target.id(), List.of("자료조사", "슬라이드", "빨래"));
-        new SetScheduleStepDone(schedules, steps, CLOCK)
+        new SetScheduleStepDone(schedules, steps, checks, overrides, CLOCK)
                 .set(USER_ID, target.id(), start.get(1).id(), true);
 
         mutator.editSteps(
@@ -71,6 +79,43 @@ class ProposalScheduleStepEditsTest {
                         org.assertj.core.groups.Tuple.tuple("자료조사", true),
                         org.assertj.core.groups.Tuple.tuple("슬라이드 초안", true),
                         org.assertj.core.groups.Tuple.tuple("리허설", false));
+    }
+
+    /**
+     * 반복 일정의 "리허설 완료로"는 지금 회차의 체크로 적힌다. 목록은 계열이 함께 쓰고, 다른 회차의 체크는 그대로다 — 예전에는
+     * 계열 칸 하나라 모든 회차가 체크됐다. CLOCK은 9/23(수) 서울 오전이라 매일 반복의 지금 회차는 그날이다.
+     */
+    @Test
+    void checksTheCurrentOccurrenceOfARecurringSchedule() {
+        OffsetDateTime at = OffsetDateTime.parse("2026-09-20T10:00+09:00");
+        Schedule daily = schedules.given(Schedule.create(
+                USER_ID,
+                new NewSchedule(
+                        "발표 연습",
+                        null,
+                        at,
+                        at,
+                        false,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence.DAILY,
+                        null)));
+        replace.replace(USER_ID, daily.id(), List.of("리허설", "피드백"));
+
+        mutator.editSteps(edit(new StepEdits(List.of(), List.of(), List.of("리허설"), List.of()), List.of()), daily.id());
+
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 9, 23);
+        assertThat(new ListScheduleSteps(steps, checks).forOccurrence(daily, today))
+                .extracting(ScheduleStep::title, ScheduleStep::isDone)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("리허설", true),
+                        org.assertj.core.groups.Tuple.tuple("피드백", false));
+        assertThat(new ListScheduleSteps(steps, checks).forOccurrence(daily, today.plusDays(1)))
+                .noneMatch(ScheduleStep::isDone);
+        assertThat(steps.of(daily.id())).noneMatch(ScheduleStep::isDone);
     }
 
     /** 제안이 기다리는 동안 그 줄을 지웠다. 반영할 것이 없다고 알린다 — 조용히 성공하지 않는다. */

@@ -1,12 +1,16 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
@@ -17,7 +21,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTarg
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNothingToApplyException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
@@ -45,6 +51,9 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
     private final DeleteSchedule deleteSchedule;
     private final ListScheduleSteps listScheduleSteps;
     private final ReplaceScheduleSteps replaceScheduleSteps;
+    private final ScheduleOccurrenceOverrides occurrenceOverrides;
+    private final UserTimezoneResolver timezones;
+    private final Clock clock;
 
     /**
      * <b>바뀐 값만 얹는다.</b> {@link ScheduleUpdate}에서 {@code null}은 "그대로 두기"라 초안이 모르는
@@ -131,10 +140,14 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
     @Override
     public UUID editSteps(ScheduleProposal proposal, UUID targetId) {
         try {
-            getSchedule.byIdForUser(proposal.userId(), targetId);
-            List<StepLine> current = listScheduleSteps.forSchedule(targetId).stream()
-                    .map(step -> new StepLine(step.title(), step.isDone()))
-                    .toList();
+            Schedule schedule = getSchedule.byIdForUser(proposal.userId(), targetId);
+            LocalDate occurrence = stepOccurrenceOf(proposal, schedule);
+            List<StepLine> current = (occurrence == null
+                            ? listScheduleSteps.forSchedule(targetId)
+                            : listScheduleSteps.forOccurrence(schedule, occurrence))
+                    .stream()
+                            .map(step -> new StepLine(step.title(), step.isDone()))
+                            .toList();
             StepEdits.Matched matched = proposal.stepEdits().matchAgainst(current);
             List<String> present = current.stream().map(StepLine::title).toList();
             boolean addsSomething = proposal.proposedSteps().stream().anyMatch(step -> !present.contains(step));
@@ -144,11 +157,23 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             List<ReplaceScheduleSteps.Entry> next = matched.edits().applyTo(current, proposal.proposedSteps()).stream()
                     .map(line -> new ReplaceScheduleSteps.Entry(line.title(), line.done()))
                     .toList();
-            replaceScheduleSteps.replaceEntries(proposal.userId(), targetId, next);
+            replaceScheduleSteps.replaceEntries(proposal.userId(), targetId, next, occurrence);
             return targetId;
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
         }
+    }
+
+    /**
+     * 하위 작업 체크를 적을 회차. 반복 일정만 회차가 있고(목록은 계열이 함께 쓰고 체크는 회차마다), 날짜를 말하지 않은
+     * 제안이라 "지금 회차" — 사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차 — 다. 반복이 아니면 비어 있다.
+     */
+    private LocalDate stepOccurrenceOf(ScheduleProposal proposal, Schedule schedule) {
+        if (schedule.recurrence() == ScheduleRecurrence.NONE) {
+            return null;
+        }
+        ZoneId zone = timezones.timezoneOf(proposal.userId());
+        return occurrenceOverrides.currentKey(schedule, zone, LocalDate.now(clock.withZone(zone)));
     }
 
     @Override

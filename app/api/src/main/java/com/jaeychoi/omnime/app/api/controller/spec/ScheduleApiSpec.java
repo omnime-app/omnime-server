@@ -70,10 +70,12 @@ public interface ScheduleApiSpec {
 
     @Operation(
             summary = "일정 상세 조회",
-            description = "일정 하나를 id로 조회한다. 반복 계열이면 occurrenceOverrides(회차 예외 전부)가 목록(/range)과 같은 모양으로 실린다.")
+            description = "일정 하나를 id로 조회한다. 반복 계열이면 occurrenceOverrides(회차 예외 전부)가 목록(/range)과 같은 모양으로 실린다."
+                    + " 반복 계열의 steps[].done은 회차마다다 — occurrenceDate(회차의 원래 날짜)를 주면 그 회차, 없으면 '지금 회차'"
+                    + "(사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차, 지운 회차는 건너뜀)의 체크다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
-    ScheduleResponse detail(Jwt accessToken, UUID id);
+    ScheduleResponse detail(Jwt accessToken, UUID id, LocalDate occurrenceDate);
 
     @Operation(
             summary = "일정 수정",
@@ -96,7 +98,7 @@ public interface ScheduleApiSpec {
             summary = "회차 완료 체크",
             description =
                     """
-                    그 날짜의 회차를 해냈다고 적는다. **이미 적혀 있어도 204다** — 체크는 두 번 닿기 쉬운 자리라
+                    그 날짜의 회차를 해냈다고 적는다. 하위 작업이 있으면 함께 체크한다 — 반복 일정은 그 회차의 체크만. **이미 적혀 있어도 204다** — 체크는 두 번 닿기 쉬운 자리라
                     두 번째를 실패로 만들지 않는다. 날짜는 앱이 정한다(사용자 시간대의 '그날'이다).
                     반복하지 않는 일정도 같은 길을 쓴다 — 회차가 하나뿐인 것으로 본다.
                     키는 회차의 **원래 날짜**다. 옮긴 회차를 옮긴 날짜로 보내면(옛 앱) 그 날짜가 규칙의 회차가 아니고 그날로
@@ -157,9 +159,14 @@ public interface ScheduleApiSpec {
                     """
                     단계 하나를 체크하거나 되돌린다. **단계를 다 해도 위 일정이 저절로 완료되지 않는다** —
                     마지막 판단은 사람이 한다.
+                    반복 일정은 목록(제목·순서)을 계열이 함께 쓰고 체크는 **회차마다** 따로다. 본문의 occurrenceDate(회차의
+                    원래 날짜)로 회차를 가리키고, 없으면(옛 앱) "지금 회차" — 사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫
+                    회차(지운 회차는 건너뜀) — 에 적는다. 반복이 아니면 occurrenceDate를 보지 않는다.
                     """)
     @ApiResponse(responseCode = "204", description = "바꿨다")
-    @ApiResponse(responseCode = "404", description = "그 일정에 그런 단계가 없음")
+    @ApiResponse(
+            responseCode = "404",
+            description = "그 일정에 그런 단계가 없음, 또는 occurrenceDate가 회차가 아님 (code OCCURRENCE_NOT_FOUND)")
     ResponseEntity<Void> patchStep(Jwt accessToken, UUID id, UUID stepId, StepDoneRequest request);
 
     @Operation(
