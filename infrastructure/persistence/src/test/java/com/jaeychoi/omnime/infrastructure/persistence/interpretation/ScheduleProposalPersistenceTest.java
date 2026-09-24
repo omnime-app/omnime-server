@@ -410,6 +410,30 @@ class ScheduleProposalPersistenceTest {
                 .isEqualTo(group);
     }
 
+    /**
+     * 최근 기록에서 짚은 대상을 사용자가 다른 일정으로 바꿔 지웠다. 짚었던 일정은 달력에 그대로 있으니 링크가 남으면
+     * 기록이 지우지 않은 일정을 가리킨다.
+     */
+    @Test
+    void dropsTheLinkOfTheRecentPickTheUserReplacedInAFinishedCancel() {
+        UUID recent = insertSchedule("방금 만든 회의");
+        UUID chosen = insertSchedule("실제로 지울 회의");
+        ScheduleProposal pending = proposals.save(cancelling(List.of(recent))
+                .withTargetSearch(new TargetSearch(
+                        null, null, null, List.of(), false, null, Map.of(), 0, TargetPickedBy.RECENT_AI)));
+        ScheduleProposal retargeted = pending.targeting(List.of(chosen), List.of(chosen));
+        deleteSchedule(chosen);
+
+        proposals.save(retargeted.accepted());
+
+        assertThat(proposals
+                        .findByIdAndUserId(pending.id(), userId)
+                        .orElseThrow()
+                        .targetScheduleIds())
+                .as("지운 일정은 링크가 함께 사라졌고, 짚었던 일정은 대상이 아니다")
+                .isEmpty();
+    }
+
     /** 확인을 기다리는 취소의 대상은 아직 달력에 있다. 무엇을 지울지 보여주려면 그 링크가 필요하다. */
     @Test
     void keepsTheTargetOfACancelThatIsStillWaiting() {

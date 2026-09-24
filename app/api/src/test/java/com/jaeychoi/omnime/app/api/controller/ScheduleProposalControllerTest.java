@@ -1139,6 +1139,48 @@ class ScheduleProposalControllerTest {
         assertThat(mutated).containsExactly(searched.id());
     }
 
+    /** "그거"로 가리켜 서버가 최근 기록에서 짚은 대상은 사용자가 다른 일정으로 바꿔 수락할 수 있다. */
+    @Test
+    void replacesARecentPickWithTheScheduleTheUserChose() throws Exception {
+        Schedule recent = schedules.save(confirmed("방금 만든 회의"));
+        Schedule chosen = schedules.save(confirmed("실제 회의"));
+        ScheduleProposal proposal = proposals.save(targeting(ProposalType.UPDATE, List.of(recent.id()))
+                .withTargetSearch(new TargetSearch(
+                        null,
+                        InterpretationOrigin.direct(),
+                        null,
+                        List.of(),
+                        false,
+                        null,
+                        Map.of(),
+                        0,
+                        com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy.RECENT_EDIT)));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetScheduleIds\":[\"%s\"]}".formatted(chosen.id())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedules[0].id").value(chosen.id().toString()));
+
+        assertThat(mutated).containsExactly(chosen.id());
+    }
+
+    /** 조건으로 찾아 서버가 정한 대상은 지금처럼 바꿀 수 없다. */
+    @Test
+    void refusesToReplaceATargetTheServerFoundByItsConditions() throws Exception {
+        Schedule found = schedules.save(confirmed("회의"));
+        Schedule other = schedules.save(confirmed("다른 회의"));
+        ScheduleProposal proposal = proposals.save(targeting(ProposalType.UPDATE, List.of(found.id())));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetScheduleIds\":[\"%s\"]}".formatted(other.id())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TARGET_ALREADY_CHOSEN"));
+
+        assertThat(mutated).isEmpty();
+    }
+
     /** 남의 일정이나 없는 일정은 그대로 409다. */
     @Test
     void refusesAScheduleThatIsNotTheUsers() throws Exception {

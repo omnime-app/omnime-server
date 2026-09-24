@@ -64,6 +64,9 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
         if (!targetIds.isEmpty() && !isFinishedCancel(proposal)) {
             targets.deleteByInterpretationId(proposal.id());
             targets.saveAll(targetLinks(proposal.id(), targetIds));
+        } else if (!targetIds.isEmpty()) {
+            // 끝난 취소는 다시 넣지 못하지만, 사용자가 바꿔 고른 탓에 대상이 아니게 된 링크는 치운다.
+            targets.deleteByInterpretationIdAndScheduleIdNotIn(proposal.id(), targetIds);
         }
         // 후보는 자산과 달리 <b>사라질 수 있다</b> — 사용자가 대상을 고르는 순간 남은 후보는 뜻이 없다.
         // 고르지 않은 제안까지 매번 삭제를 내지 않도록, 대상이 정해진 저장에서만 지운다. 비슷한 일정도 같은
