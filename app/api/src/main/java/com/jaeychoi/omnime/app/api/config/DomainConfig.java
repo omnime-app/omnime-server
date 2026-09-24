@@ -218,6 +218,7 @@ import com.jaeychoi.omnime.domain.policy.PolicyType;
 import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
@@ -781,9 +782,48 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ScheduleCategoryRepository categories,
             ScheduleCompletions scheduleCompletions,
-            UserTimezoneResolver interpretationTimezones) {
+            UserTimezoneResolver interpretationTimezones,
+            ScheduleMatchVectors scheduleMatchVectors,
+            ScheduleMatchIndexer scheduleMatchIndexer,
+            EmbeddingGateway embeddings,
+            @Value("${interpretation.target-matching.meaning.lazy-fill-limit}") int lazyFillLimit) {
         return new ReferenceScheduleTargetFinder(
-                schedules, categories, scheduleCompletions, interpretationTimezones, Clock.systemUTC());
+                schedules,
+                categories,
+                scheduleCompletions,
+                interpretationTimezones,
+                Clock.systemUTC(),
+                scheduleMatchVectors,
+                scheduleMatchIndexer,
+                embeddings,
+                lazyFillLimit);
+    }
+
+    /**
+     * 일정의 의미 벡터를 뜨는 자리. 저장소가 일정의 글이 바뀐 커밋 뒤에 부른다({@code ScheduleTextChanges}). 요청
+     * 스레드를 붙잡지 않게 한 줄로 따로 돌고, 줄이 차면 버린다 — 채우기 작업이 줍는다. 끄면(시험) 커밋 뒤에는 뜨지 않고
+     * 찾을 때와 채우기 작업만 뜬다.
+     */
+    @Bean(destroyMethod = "close")
+    ScheduleMatchIndexer scheduleMatchIndexer(
+            ScheduleMatchVectors scheduleMatchVectors,
+            EmbeddingGateway embeddings,
+            @Value("${interpretation.target-matching.meaning.index-on-save}") boolean indexOnSave,
+            @Value("${interpretation.target-matching.meaning.index-queue-size}") int queueSize) {
+        java.util.concurrent.Executor afterSave = indexOnSave
+                ? new java.util.concurrent.ThreadPoolExecutor(
+                        1,
+                        1,
+                        0L,
+                        java.util.concurrent.TimeUnit.MILLISECONDS,
+                        new java.util.concurrent.ArrayBlockingQueue<>(queueSize),
+                        Thread.ofPlatform()
+                                .name("schedule-match-index")
+                                .daemon(true)
+                                .factory(),
+                        new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy())
+                : command -> {};
+        return new ScheduleMatchIndexer(scheduleMatchVectors, embeddings, afterSave);
     }
 
     /**
@@ -806,6 +846,8 @@ public class DomainConfig {
             @Value("${interpretation.target-matching.widen-days}") int widenDays,
             @Value("${interpretation.target-matching.past-penalty}") double pastPenalty,
             @Value("${interpretation.target-matching.confirm-floor}") double confirmFloor,
+            @Value("${interpretation.target-matching.meaning.scan-limit}") int meaningScanLimit,
+            @Value("${interpretation.target-matching.meaning.recall-limit}") int meaningLimit,
             BlockedTargetLookup blockedTargetLookup) {
         return new ResolveScheduleTarget(
                 scheduleTargetFinder,
@@ -822,7 +864,9 @@ public class DomainConfig {
                 widenDays,
                 pastPenalty,
                 blockedTargetLookup,
-                confirmFloor);
+                confirmFloor,
+                meaningScanLimit,
+                meaningLimit);
     }
 
     /** 대상을 못 찾았을 때 검색어가 공휴일이나 가져온 일정을 가리켰는지 볼 목록. */

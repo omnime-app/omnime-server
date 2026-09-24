@@ -72,6 +72,14 @@ public record ScheduleTargetCandidate(
 
     /** 임베딩으로 잴 텍스트. 설명이 없으면 제목뿐이다. */
     String matchableText() {
+        return matchableText(title, description);
+    }
+
+    /**
+     * 임베딩으로 잴 텍스트를 짓는 규칙. 일정마다 저장해 두는 의미 벡터({@link ScheduleMeaningVector})도 이 규칙으로
+     * 뜬다 — 규칙이 둘이면 저장한 벡터와 점수 매길 때의 벡터가 다른 글을 재게 된다.
+     */
+    public static String matchableText(String title, String description) {
         if (description == null || description.isBlank()) {
             return title == null ? "" : title;
         }

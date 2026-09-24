@@ -1211,6 +1211,166 @@ class ResolveScheduleTargetTest {
         assertThat(asked.getFirst()).containsExactly(NOW.minusDays(30), NOW.plusDays(90));
     }
 
+    /**
+     * <b>날짜 없이 이름만 말하면 가까운 20건 밖의 일정도 찾는다.</b> 석 달 뒤의 "PT"는 가까운 순 조회에 들지 못한다 —
+     * 저장된 의미 벡터가 그것을 더 모으고, 합친 것 전부가 평소처럼 점수를 받는다.
+     */
+    @Test
+    void findsAFarScheduleByItsStoredMeaningWhenNoDateWasSaid() {
+        UUID far = UUID.randomUUID();
+        embeddings.put("PT", MEETING);
+        embeddings.put("점심 약속", LUNCH);
+        embeddings.put("PT 수업", MEETING);
+        MeaningFinder finder = new MeaningFinder(
+                List.of(candidate(UUID.randomUUID(), "점심 약속", START_AT, null)),
+                List.of(
+                        new ScheduleMeaningVector(UUID.randomUUID(), new float[] {0f, 1f}),
+                        new ScheduleMeaningVector(far, new float[] {1f, 0f})),
+                List.of(candidate(far, "PT 수업", NOW.plusDays(90), null)));
+
+        ScheduleTargetResolution resolved =
+                meaningResolver(finder, 20).resolve(USER_ID, ProposalType.CANCEL, undated("PT"), NOW, origin(null));
+
+        assertThat(resolved.scheduleIds()).containsExactly(far);
+        assertThat(finder.askedIds.getFirst()).as("닮은 순으로 읽는다").first().isEqualTo(far);
+    }
+
+    /** 가까운 순으로 이미 들어온 일정은 다시 읽지 않고, 더 모으는 수는 설정을 넘지 않는다. */
+    @Test
+    void recallsOnlyNewSchedulesUpToTheLimit() {
+        UUID near = UUID.randomUUID();
+        UUID best = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        embeddings.put("PT", MEETING);
+        MeaningFinder finder = new MeaningFinder(
+                List.of(candidate(near, "PT 상담", START_AT, null)),
+                List.of(
+                        new ScheduleMeaningVector(near, new float[] {1f, 0f}),
+                        new ScheduleMeaningVector(second, new float[] {0.6f, 0.8f}),
+                        new ScheduleMeaningVector(best, new float[] {0.9f, 0.436f})),
+                List.of());
+
+        meaningResolver(finder, 1).resolve(USER_ID, ProposalType.UPDATE, undated("PT"), NOW, origin(null));
+
+        assertThat(finder.askedIds).containsExactly(List.of(best));
+    }
+
+    /** 날짜를 말했으면 그 날이 답이다. 이름으로 더 모으지 않는다 — 그 밖의 일정은 사용자가 말한 날이 아니다. */
+    @Test
+    void doesNotRecallByMeaningWhenADateWasSaid() {
+        embeddings.put("회의", MEETING);
+        embeddings.put("주간 회의", MEETING);
+        MeaningFinder finder = new MeaningFinder(
+                List.of(candidate(UUID.randomUUID(), "주간 회의", START_AT, null)),
+                List.of(new ScheduleMeaningVector(UUID.randomUUID(), new float[] {1f, 0f})),
+                List.of());
+
+        meaningResolver(finder, 20).resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin(null));
+
+        assertThat(finder.vectorCalls).isZero();
+    }
+
+    /**
+     * 말한 기간을 넓혀도 비었으면 이름이 닮은 일정을 날짜와 무관하게 찾되 <b>대상으로 정하지 않는다</b> — 사용자가 말한
+     * 날이 아니다. 넓혀서 찾은 것과 같이 "비슷한 일정"으로만 내민다.
+     */
+    @Test
+    void offersAMeaningMatchOnlyAsNearbyWhenTheSaidPeriodIsEmpty() {
+        UUID elsewhere = UUID.randomUUID();
+        embeddings.put("회의", MEETING);
+        embeddings.put("주간 회의", MEETING);
+        MeaningFinder finder = new MeaningFinder(
+                List.of(),
+                List.of(new ScheduleMeaningVector(elsewhere, new float[] {1f, 0f})),
+                List.of(candidate(elsewhere, "주간 회의", START_AT.plusDays(20), null)));
+
+        ScheduleTargetResolution resolved =
+                meaningResolver(finder, 20).resolve(USER_ID, ProposalType.CANCEL, dayOf("회의"), NOW, origin(null));
+
+        assertThat(resolved.isResolved()).isFalse();
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NO_CLOSE_MATCH);
+        assertThat(resolved.weakCandidateIds()).containsExactly(elsewhere);
+    }
+
+    /** 벡터를 못 읽어도 찾기를 막지 않는다. 가까운 것만으로 계속한다. */
+    @Test
+    void carriesOnWithTheNearestWhenStoredMeaningsAreUnavailable() {
+        UUID near = UUID.randomUUID();
+        embeddings.put("PT", MEETING);
+        embeddings.put("PT 상담", MEETING);
+        ScheduleTargetFinder broken =
+                new MeaningFinder(List.of(candidate(near, "PT 상담", START_AT, null)), null, List.of());
+
+        ScheduleTargetResolution resolved =
+                meaningResolver(broken, 20).resolve(USER_ID, ProposalType.UPDATE, undated("PT"), NOW, origin(null));
+
+        assertThat(resolved.scheduleIds()).containsExactly(near);
+    }
+
+    private ResolveScheduleTarget meaningResolver(ScheduleTargetFinder finder, int meaningLimit) {
+        return new ResolveScheduleTarget(
+                finder,
+                embeddings,
+                Duration.ofDays(7),
+                0.6,
+                0.7,
+                0.1,
+                20,
+                5,
+                3,
+                0.35,
+                3,
+                3,
+                0.1,
+                BlockedTargetLookup.NONE,
+                0.88,
+                5000,
+                meaningLimit);
+    }
+
+    /** 가까운 순 조회와 저장된 의미 벡터를 따로 돌려주는 조회. 벡터가 {@code null}이면 읽기가 실패한다. */
+    private static final class MeaningFinder implements ScheduleTargetFinder {
+
+        private final List<ScheduleTargetCandidate> nearest;
+        private final List<ScheduleMeaningVector> vectors;
+        private final List<ScheduleTargetCandidate> stored;
+        private final List<List<UUID>> askedIds = new ArrayList<>();
+        private int vectorCalls;
+
+        private MeaningFinder(
+                List<ScheduleTargetCandidate> nearest,
+                List<ScheduleMeaningVector> vectors,
+                List<ScheduleTargetCandidate> stored) {
+            this.nearest = nearest;
+            this.vectors = vectors;
+            this.stored = stored;
+        }
+
+        @Override
+        public List<ScheduleTargetCandidate> findCandidates(UUID userId, ScheduleReference reference, int limit) {
+            return nearest;
+        }
+
+        @Override
+        public List<ScheduleMeaningVector> findMeaningVectors(
+                UUID userId, ScheduleReference reference, boolean tasksOnly, int limit) {
+            vectorCalls++;
+            if (vectors == null) {
+                throw new IllegalStateException("벡터를 못 읽었다");
+            }
+            return vectors;
+        }
+
+        @Override
+        public List<ScheduleTargetCandidate> findCandidatesByIds(
+                UUID userId, ScheduleReference reference, List<UUID> scheduleIds) {
+            askedIds.add(scheduleIds);
+            return stored.stream()
+                    .filter(candidate -> scheduleIds.contains(candidate.scheduleId()))
+                    .toList();
+        }
+    }
+
     private ResolveScheduleTarget resolver(ScheduleTargetCandidate... candidates) {
         return resolver(3, 5, candidates);
     }

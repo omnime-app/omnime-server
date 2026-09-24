@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -25,13 +26,11 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleTextChanges;
+import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.CursorPage;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
-import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
-
-@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaScheduleRepository implements ScheduleRepository {
 
     /**
@@ -50,6 +49,30 @@ final class JpaScheduleRepository implements ScheduleRepository {
     private final ScheduleJpaRepository schedules;
     private final ScheduleReminderJpaRepository reminders;
     private final TransactionTemplate transactionTemplate;
+    private final AfterCommit afterCommit;
+    /** 제목·설명이 새로 생기거나 바뀐 일정을 커밋 뒤에 알린다. 의미 벡터를 새로 뜨는 쪽이 듣는다. */
+    private final ScheduleTextChanges textChanges;
+
+    /** 글 바뀜을 듣는 쪽이 없는 저장소(시험). */
+    JpaScheduleRepository(
+            ScheduleJpaRepository schedules,
+            ScheduleReminderJpaRepository reminders,
+            TransactionTemplate transactionTemplate) {
+        this(schedules, reminders, transactionTemplate, Runnable::run, ScheduleTextChanges.NONE);
+    }
+
+    JpaScheduleRepository(
+            ScheduleJpaRepository schedules,
+            ScheduleReminderJpaRepository reminders,
+            TransactionTemplate transactionTemplate,
+            AfterCommit afterCommit,
+            ScheduleTextChanges textChanges) {
+        this.schedules = schedules;
+        this.reminders = reminders;
+        this.transactionTemplate = transactionTemplate;
+        this.afterCommit = afterCommit;
+        this.textChanges = textChanges;
+    }
 
     @Override
     public List<Schedule> findOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf, int limit) {
@@ -87,9 +110,14 @@ final class JpaScheduleRepository implements ScheduleRepository {
             ScheduleEntity target = schedules.findById(schedule.id()).orElse(null);
             if (target == null) {
                 target = schedules.saveAndFlush(ScheduleEntity.from(schedule));
+                textChanged(schedule.userId(), target.id());
             } else {
+                boolean textChanged = textDiffers(target, schedule);
                 target.apply(schedule);
                 schedules.flush();
+                if (textChanged) {
+                    forgetMatchEmbedding(schedule.userId(), target.id());
+                }
             }
             syncReminders(target.id(), schedule.reminderMinutesBeforeList());
             return target.toDomain(schedule.reminderMinutesBeforeList());
@@ -113,13 +141,36 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 return null;
             }
             Schedule updated = mutation.apply(toDomainWithReminders(entity));
+            boolean textChanged = textDiffers(entity, updated);
             entity.apply(updated);
             // 버전 충돌을 알림 반영보다 **먼저** 드러낸다. 뒤로 미루면 진 요청이 알림을 건드린 뒤에야
             // 되돌려지고, 롤백이 되기는 하지만 유니크 충돌이 먼저 터져 원인이 뒤바뀐다.
             schedules.flush();
+            if (textChanged) {
+                forgetMatchEmbedding(userId, id);
+            }
             syncReminders(id, updated.reminderMinutesBeforeList());
             return updated;
         }));
+    }
+
+    /** 의미 벡터가 재는 글(제목·설명)이 달라지는가. 시각·장소만 바뀐 저장은 벡터를 그대로 둔다. */
+    private static boolean textDiffers(ScheduleEntity current, Schedule next) {
+        return !Objects.equals(current.readTitle(), next.title())
+                || !Objects.equals(current.readDescription(), next.description());
+    }
+
+    /**
+     * 옛 글의 벡터를 같은 트랜잭션에서 지우고, 커밋 뒤에 새 글로 다시 뜨게 알린다. 지우는 것을 커밋 뒤로 미루지
+     * 않는 이유는 그 사이 옛 제목으로 찾히는 틈을 남기지 않기 위해서다.
+     */
+    private void forgetMatchEmbedding(UUID userId, UUID scheduleId) {
+        schedules.deleteMatchEmbedding(scheduleId);
+        textChanged(userId, scheduleId);
+    }
+
+    private void textChanged(UUID userId, UUID scheduleId) {
+        afterCommit.run(() -> textChanges.changed(userId, scheduleId));
     }
 
     /**

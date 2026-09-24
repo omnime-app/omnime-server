@@ -2,25 +2,35 @@ package com.jaeychoi.omnime.app.api.config;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
+import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleMeaningVector;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetCandidate;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleMatchVector;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
-
-import lombok.RequiredArgsConstructor;
 
 /**
  * 해석이 뽑아낸 조건을 일정 조회로 옮긴다. {@code domain:interpretation}과 {@code domain:schedule}을
@@ -34,7 +44,6 @@ import lombok.RequiredArgsConstructor;
  * 끼우지 않는 이유는 <b>범위를 만들어 내면 그 밖의 정답을 아예 못 찾기 때문이다</b> — 조건 없이
  * 앵커에 가까운 순으로 상한만큼 가져오면, 후보가 적을 때 먼 일정도 자연스럽게 들어온다.
  */
-@RequiredArgsConstructor
 final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
 
     private final ScheduleRepository schedules;
@@ -42,6 +51,42 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
     private final ScheduleCompletions completions;
     private final UserTimezoneResolver timezones;
     private final Clock clock;
+    private final ScheduleMatchVectors matchVectors;
+    private final ScheduleMatchIndexer indexer;
+    private final EmbeddingGateway embeddings;
+    /** 찾다가 만난 빈 벡터를 그 자리에서 채우는 수의 상한. 넘는 것은 이번에는 빠지고 채우기 작업이 줍는다. */
+    private final int lazyFillLimit;
+
+    /** 의미 벡터 없이 가까운 것만 찾는 조회(시험). */
+    ReferenceScheduleTargetFinder(
+            ScheduleRepository schedules,
+            ScheduleCategoryRepository categories,
+            ScheduleCompletions completions,
+            UserTimezoneResolver timezones,
+            Clock clock) {
+        this(schedules, categories, completions, timezones, clock, null, null, null, 0);
+    }
+
+    ReferenceScheduleTargetFinder(
+            ScheduleRepository schedules,
+            ScheduleCategoryRepository categories,
+            ScheduleCompletions completions,
+            UserTimezoneResolver timezones,
+            Clock clock,
+            ScheduleMatchVectors matchVectors,
+            ScheduleMatchIndexer indexer,
+            EmbeddingGateway embeddings,
+            int lazyFillLimit) {
+        this.schedules = schedules;
+        this.categories = categories;
+        this.completions = completions;
+        this.timezones = timezones;
+        this.clock = clock;
+        this.matchVectors = matchVectors;
+        this.indexer = indexer;
+        this.embeddings = embeddings;
+        this.lazyFillLimit = lazyFillLimit;
+    }
 
     @Override
     public List<ScheduleTargetCandidate> findCandidates(UUID userId, ScheduleReference reference, int limit) {
@@ -68,6 +113,95 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
     @Override
     public List<ScheduleTargetCandidate> findNonTaskCandidates(UUID userId, ScheduleReference reference, int limit) {
         return find(userId, reference, limit, Set.of(), taskCategoriesOf(userId));
+    }
+
+    /**
+     * 기간은 보지 않고(날짜를 말하지 않은 요청의 조회다) 종일·종류 조건은 건다. 빈 벡터는 앞에서부터
+     * {@code lazyFillLimit}건까지 그 자리에서 뜬다 — 방금 만든 일정이 커밋 뒤 뜨기를 아직 못 마쳤을 수 있다.
+     */
+    @Override
+    public List<ScheduleMeaningVector> findMeaningVectors(
+            UUID userId, ScheduleReference reference, boolean tasksOnly, int limit) {
+        if (matchVectors == null) {
+            return List.of();
+        }
+        Set<UUID> only = Set.of();
+        if (tasksOnly) {
+            only = taskCategoriesOf(userId);
+            if (only.isEmpty()) {
+                return List.of();
+            }
+        }
+        ScheduleTargetQuery query = new ScheduleTargetQuery(
+                null,
+                null,
+                null,
+                reference.allDay(),
+                reference.anchor(OffsetDateTime.now(clock)),
+                limit,
+                only,
+                Set.of(),
+                timezones.timezoneOf(userId));
+        List<ScheduleMatchVector> stored = matchVectors.findForTargets(userId, query, embeddings.model());
+        List<UUID> missing = stored.stream()
+                .filter(ScheduleMatchVector::missing)
+                .limit(lazyFillLimit)
+                .map(ScheduleMatchVector::scheduleId)
+                .toList();
+        Map<UUID, float[]> filled = missing.isEmpty() ? Map.of() : indexer.index(userId, missing);
+        List<ScheduleMeaningVector> vectors = new ArrayList<>(stored.size());
+        for (ScheduleMatchVector row : stored) {
+            float[] vector = row.missing() ? filled.get(row.scheduleId()) : row.vector();
+            if (vector != null) {
+                vectors.add(new ScheduleMeaningVector(row.scheduleId(), vector));
+            }
+        }
+        return vectors;
+    }
+
+    /**
+     * 고른 순서를 지킨다. 가까운 순 조회와 같은 조건(살아 있고 가져온 것이 아닌, 장소)을 여기서 다시 건다 — 장소는
+     * 잠긴 칸이라 벡터 조회가 걸지 못했다.
+     */
+    @Override
+    public List<ScheduleTargetCandidate> findCandidatesByIds(
+            UUID userId, ScheduleReference reference, List<UUID> scheduleIds) {
+        if (scheduleIds.isEmpty()) {
+            return List.of();
+        }
+        String location = reference.location() == null || reference.location().isBlank()
+                ? null
+                : reference.location().strip().toLowerCase(Locale.ROOT);
+        Map<UUID, Schedule> byId = schedules.findAllByIdInAndUserId(scheduleIds, userId).stream()
+                .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
+                .filter(schedule -> schedule.source() != ScheduleSource.IMPORTED)
+                .filter(schedule -> location == null
+                        || (schedule.location() != null
+                                && schedule.location().toLowerCase(Locale.ROOT).contains(location)))
+                .collect(Collectors.toMap(Schedule::id, Function.identity()));
+        List<ScheduleTargetView> views = scheduleIds.stream()
+                .map(byId::get)
+                .filter(schedule -> schedule != null)
+                .map(ReferenceScheduleTargetFinder::viewOf)
+                .toList();
+        Set<UUID> completed = completedTodos(userId, views);
+        return views.stream()
+                .map(view -> toCandidate(view, completed.contains(view.id())))
+                .toList();
+    }
+
+    private static ScheduleTargetView viewOf(Schedule schedule) {
+        return new ScheduleTargetView(
+                schedule.id(),
+                schedule.title(),
+                schedule.description(),
+                schedule.startAt(),
+                schedule.endAt(),
+                schedule.allDay(),
+                schedule.categoryId(),
+                schedule.origin().platform(),
+                schedule.origin().roomId(),
+                schedule.recurrence() != ScheduleRecurrence.NONE);
     }
 
     private List<ScheduleTargetCandidate> find(

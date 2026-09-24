@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -130,6 +131,16 @@ public class ResolveScheduleTarget {
      * 정말 없는 일정을 말했는데 기간 안의 유일한 일정이 지워졌다(벤치마크의 "엉뚱하게 확정" 네 건 전부).
      */
     private final double confirmFloor;
+    /**
+     * 날짜 없이 이름만 말한 요청에서 저장된 의미 벡터를 견줘 볼 일정 수. 가리킨 날(대개 지금)에 가까운 순이다. 벡터는
+     * 잠겨 있어 DB가 견주지 못하고 서버가 풀어서 잰다 — 이 값이 그 일의 상한이다.
+     */
+    private final int meaningScanLimit;
+    /**
+     * 의미 벡터로 더 모으는 후보 수. 가까운 {@code fetchLimit}건과 합쳐 점수를 매기므로 둘의 합이 한 요청의 임베딩
+     * 비용 상한이다. 0이면 더 모으지 않는다.
+     */
+    private final int meaningLimit;
 
     public ResolveScheduleTarget(
             ScheduleTargetFinder candidates,
@@ -201,6 +212,44 @@ public class ResolveScheduleTarget {
             double pastPenalty,
             BlockedTargetLookup blockedTargets,
             double confirmFloor) {
+        this(
+                candidates,
+                embeddings,
+                proximityWindow,
+                minimumScore,
+                cancelMinimumScore,
+                minimumMargin,
+                fetchLimit,
+                maximumTargets,
+                maximumCandidates,
+                weakCandidateFloor,
+                weakCandidateCount,
+                widenDays,
+                pastPenalty,
+                blockedTargets,
+                confirmFloor,
+                DEFAULT_MEANING_SCAN_LIMIT,
+                DEFAULT_MEANING_LIMIT);
+    }
+
+    public ResolveScheduleTarget(
+            ScheduleTargetFinder candidates,
+            EmbeddingGateway embeddings,
+            Duration proximityWindow,
+            double minimumScore,
+            double cancelMinimumScore,
+            double minimumMargin,
+            int fetchLimit,
+            int maximumTargets,
+            int maximumCandidates,
+            double weakCandidateFloor,
+            int weakCandidateCount,
+            int widenDays,
+            double pastPenalty,
+            BlockedTargetLookup blockedTargets,
+            double confirmFloor,
+            int meaningScanLimit,
+            int meaningLimit) {
         this.candidates = candidates;
         this.embeddings = embeddings;
         this.proximityWindow = proximityWindow;
@@ -216,6 +265,8 @@ public class ResolveScheduleTarget {
         this.pastPenalty = pastPenalty;
         this.blockedTargets = blockedTargets == null ? BlockedTargetLookup.NONE : blockedTargets;
         this.confirmFloor = confirmFloor;
+        this.meaningScanLimit = meaningScanLimit;
+        this.meaningLimit = meaningLimit;
     }
 
     /** 설정을 넘기지 않는 호출(시험)의 기본값. 운영 값은 {@code target-matching}에 있다. */
@@ -228,6 +279,10 @@ public class ResolveScheduleTarget {
     private static final double DEFAULT_PAST_PENALTY = 0.1;
 
     private static final double DEFAULT_CONFIRM_FLOOR = 0.88;
+
+    private static final int DEFAULT_MEANING_SCAN_LIMIT = 5000;
+
+    private static final int DEFAULT_MEANING_LIMIT = 20;
 
     /** 기간을 말하지 않은 요청에서 공휴일·가져온 일정을 맞대 볼 폭. 지난 것보다 올 것을 넓게 본다. */
     private static final int BLOCKED_LOOKBACK_DAYS = 30;
@@ -283,6 +338,25 @@ public class ResolveScheduleTarget {
             public List<ScheduleTargetCandidate> findNonTaskCandidates(
                     UUID userId, ScheduleReference reference, int limit) {
                 return without(finder.findNonTaskCandidates(userId, reference, limit + excluded.size()), limit);
+            }
+
+            @Override
+            public List<ScheduleMeaningVector> findMeaningVectors(
+                    UUID userId, ScheduleReference reference, boolean tasksOnly, int limit) {
+                return finder.findMeaningVectors(userId, reference, tasksOnly, limit).stream()
+                        .filter(vector -> !excluded.contains(vector.scheduleId()))
+                        .toList();
+            }
+
+            @Override
+            public List<ScheduleTargetCandidate> findCandidatesByIds(
+                    UUID userId, ScheduleReference reference, List<UUID> scheduleIds) {
+                return finder.findCandidatesByIds(
+                        userId,
+                        reference,
+                        scheduleIds.stream()
+                                .filter(id -> !excluded.contains(id))
+                                .toList());
             }
 
             private List<ScheduleTargetCandidate> without(List<ScheduleTargetCandidate> found, int limit) {
@@ -356,6 +430,10 @@ public class ResolveScheduleTarget {
         }
 
         Scoring scoring = new Scoring(reference, now, origin);
+        if (!reference.hasRange()) {
+            // 날짜를 말하지 않았으면 가까운 것만으로는 먼 일정을 못 찾는다. 이름이 닮은 것을 더 모아 함께 잰다.
+            found = withMeaningRecall(finder, userId, reference, steps, found, scoring);
+        }
         Optional<List<Scored>> scores = scoring.score(found);
         if (scores.isEmpty()) {
             return ScheduleTargetResolution.notFound(TargetNotFoundReason.LOOKUP_FAILED, List.of());
@@ -415,6 +493,12 @@ public class ResolveScheduleTarget {
         if (steps) {
             near.addAll(finder.findNonTaskCandidates(userId, wide, fetchLimit));
         }
+        Scoring scoring = new Scoring(reference, now, origin);
+        if (near.isEmpty() && reference.query() != null) {
+            // 넓혀도 비었다. 말한 날이 틀렸을 수 있으니 이름이 닮은 일정을 날짜와 무관하게 찾아 "비슷한 일정"으로만
+            // 내민다. 하위 작업도 종류를 가리지 않는다 — 넓혀서 찾은 것과 같은 고르기 흐름을 탄다.
+            near.addAll(withMeaningRecall(finder, userId, reference, false, List.of(), scoring));
+        }
         if (near.isEmpty()) {
             return ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of());
         }
@@ -429,7 +513,7 @@ public class ResolveScheduleTarget {
                     .limit(weakCandidateCount)
                     .toList();
         } else {
-            Optional<List<Scored>> scores = new Scoring(reference, now, origin).score(near);
+            Optional<List<Scored>> scores = scoring.score(near);
             if (scores.isEmpty()) {
                 return ScheduleTargetResolution.notFound(TargetNotFoundReason.LOOKUP_FAILED, List.of());
             }
@@ -439,6 +523,57 @@ public class ResolveScheduleTarget {
                 ? ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of())
                 : ScheduleTargetResolution.foundNearby(close);
     }
+
+    /**
+     * 가까운 후보에 <b>이름이 닮은 일정</b>을 더한다. 저장된 의미 벡터를 질의와 견줘 {@code meaningLimit}건을 고르고,
+     * 이미 있는 것은 빼고 합친다. 합친 것 전부가 평소처럼 점수를 받는다 — 문턱·확정 하한·고르기는 그대로다.
+     *
+     * <p>더 모으지 못해도(벡터가 없거나 읽기가 실패해도) 가까운 후보만으로 계속한다. 덧붙이는 길이라 찾기를 막지 않는다.
+     */
+    private List<ScheduleTargetCandidate> withMeaningRecall(
+            ScheduleTargetFinder finder,
+            UUID userId,
+            ScheduleReference reference,
+            boolean tasksOnly,
+            List<ScheduleTargetCandidate> found,
+            Scoring scoring) {
+        if (meaningLimit <= 0 || reference.query() == null) {
+            return found;
+        }
+        Set<UUID> seen = new HashSet<>();
+        found.forEach(candidate -> seen.add(candidate.scheduleId()));
+        List<ScheduleTargetCandidate> recalled;
+        try {
+            List<ScheduleMeaningVector> stored =
+                    finder.findMeaningVectors(userId, reference, tasksOnly, meaningScanLimit).stream()
+                            .filter(vector -> vector.vector() != null && !seen.contains(vector.scheduleId()))
+                            .toList();
+            // 견줄 것이 없으면 질의도 뜨지 않는다.
+            Optional<List<Float>> query = stored.isEmpty() ? Optional.empty() : scoring.queryVector();
+            if (query.isEmpty()) {
+                return found;
+            }
+            List<UUID> closest = stored.stream()
+                    .map(vector ->
+                            new Recalled(vector.scheduleId(), CosineSimilarity.between(query.get(), vector.vector())))
+                    .sorted(Comparator.comparingDouble(Recalled::similarity).reversed())
+                    .limit(meaningLimit)
+                    .map(Recalled::scheduleId)
+                    .toList();
+            recalled = closest.isEmpty() ? List.of() : finder.findCandidatesByIds(userId, reference, closest);
+        } catch (RuntimeException unavailable) {
+            log.warn("schedule meaning recall skipped: {}", unavailable.toString());
+            return found;
+        }
+        if (recalled.isEmpty()) {
+            return found;
+        }
+        List<ScheduleTargetCandidate> merged = new ArrayList<>(found);
+        recalled.stream().filter(candidate -> seen.add(candidate.scheduleId())).forEach(merged::add);
+        return merged;
+    }
+
+    private record Recalled(UUID scheduleId, double similarity) {}
 
     /** 문턱을 넘은 것들 가운데서 대상을 정하거나 고를 후보를 내민다. */
     private ScheduleTargetResolution decide(ProposalType type, ScheduleReference reference, List<Scored> qualified) {
@@ -589,17 +724,30 @@ public class ResolveScheduleTarget {
             this.origin = origin;
         }
 
+        /** 질의 벡터. 한 요청에서 한 번만 뜬다. 못 뜨면 비어 있다. */
+        private Optional<List<Float>> queryVector() {
+            if (queryVector == null) {
+                try {
+                    queryVector = embeddings
+                            .embedAll(List.of(reference.query()), EmbeddingRole.QUERY)
+                            .getFirst();
+                } catch (RuntimeException unavailable) {
+                    log.warn("schedule target query embedding unavailable: {}", unavailable.toString());
+                    return Optional.empty();
+                }
+            }
+            return Optional.of(queryVector);
+        }
+
         private Optional<List<Scored>> score(List<ScheduleTargetCandidate> found) {
             if (found.isEmpty()) {
                 return Optional.of(List.of());
             }
+            if (queryVector().isEmpty()) {
+                return Optional.empty();
+            }
             List<List<Float>> candidateVectors;
             try {
-                if (queryVector == null) {
-                    queryVector = embeddings
-                            .embedAll(List.of(reference.query()), EmbeddingRole.QUERY)
-                            .getFirst();
-                }
                 candidateVectors = embeddings.embedAll(
                         found.stream()
                                 .map(ScheduleTargetCandidate::matchableText)
