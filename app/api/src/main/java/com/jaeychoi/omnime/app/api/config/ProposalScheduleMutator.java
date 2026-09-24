@@ -8,6 +8,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
@@ -16,14 +17,23 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNothingToApplyException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
@@ -52,6 +62,8 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
     private final ListScheduleSteps listScheduleSteps;
     private final ReplaceScheduleSteps replaceScheduleSteps;
     private final ScheduleOccurrenceOverrides occurrenceOverrides;
+    private final ReviseOccurrence reviseOccurrence;
+    private final CancelOccurrence cancelOccurrence;
     private final UserTimezoneResolver timezones;
     private final Clock clock;
 
@@ -79,8 +91,10 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             if (current.allDay() && draft.shiftsByMinutes() && !Boolean.FALSE.equals(draft.allDay())) {
                 throw new AllDayTimeShiftException(targetId);
             }
-            OffsetDateTime startAt = newStartAt(current, draft);
-            OffsetDateTime endAt = draft.endAt() != null ? draft.endAt() : keepingLength(current, startAt);
+            OffsetDateTime startAt = newStartAt(current.startAt(), current.timezone(), draft);
+            OffsetDateTime endAt = draft.endAt() != null
+                    ? draft.endAt()
+                    : keepingLength(current.startAt(), current.endAt(), current.timezone(), startAt);
 
             ScheduleUpdate update = new ScheduleUpdate(
                     draft.newTitle(),
@@ -101,6 +115,114 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
         }
+    }
+
+    /**
+     * <b>이번 회차만</b> 바꾼다 — 반복 대상이 아니거나 이번 회차만이 아니면 계열(그 일정)에 반영한다.
+     *
+     * <p>기준은 <b>그 회차의 지금 모습</b>이다(옮긴 회차면 옮긴 시각). 날짜·시각·분 이동·끝은 계열 변경과 같은 규칙으로
+     * 계산하되, 계열의 첫 회차 대신 그 회차의 시작, 계열 길이 대신 그 회차의 길이, 시간대는 일정 자신의 것이다. 종일 회차에
+     * 분 이동이 오면 거절한다. 새 이름·장소는 이 회차만의 이름·장소가 된다. <b>종류는 회차마다 둘 수 없어</b> 다른 칸과 함께
+     * 오면 종류만 빼고 반영하고, 종류만 온 변경이면 이 대상만 실패다. 결과가 원래 회차와 같으면 옮김이 없어진다.
+     */
+    @Override
+    public UUID update(ScheduleProposal proposal, UUID targetId, Occurrence occurrence) {
+        if (!occurrence.thisOnly()) {
+            return update(proposal, targetId);
+        }
+        try {
+            Schedule current = getSchedule.byIdForUser(proposal.userId(), targetId);
+            if (current.recurrence() == ScheduleRecurrence.NONE) {
+                return update(proposal, targetId);
+            }
+            LocalDate date = requireDate(targetId, occurrence);
+            ScheduleDraft draft = proposal.proposedSchedule();
+            if (!changesTimeOrText(draft)) {
+                if (draft.categoryId() != null) {
+                    throw new OccurrenceTargetException(targetId, OccurrenceTargetException.Kind.CATEGORY_ONLY);
+                }
+                return targetId;
+            }
+            ZoneId zone = timezones.timezoneOf(proposal.userId());
+            OccurrenceOverrides overrides = occurrenceOverrides.of(targetId);
+            ScheduleOccurrence now = ScheduleOccurrences.of(current, zone, overrides)
+                    .occurrenceOn(date)
+                    .orElseThrow(() -> new OccurrenceTargetException(targetId, OccurrenceTargetException.Kind.GONE));
+            if (now.allDay() && draft.shiftsByMinutes() && !Boolean.FALSE.equals(draft.allDay())) {
+                throw new AllDayTimeShiftException(targetId);
+            }
+            OffsetDateTime movedStart = newStartAt(now.startAt(), current.timezone(), draft);
+            OffsetDateTime startAt = movedStart != null ? movedStart : now.startAt();
+            OffsetDateTime endAt = draft.endAt() != null
+                    ? draft.endAt()
+                    : movedStart == null
+                            ? now.endAt()
+                            : keepingLength(now.startAt(), now.endAt(), current.timezone(), startAt);
+            Optional<OccurrenceOverride> existing = overrides.on(date);
+            String title = draft.newTitle() != null
+                    ? draft.newTitle()
+                    : existing.map(OccurrenceOverride::title).orElse(null);
+            String location = draft.location() != null
+                    ? draft.location()
+                    : existing.map(OccurrenceOverride::location).orElse(null);
+            reviseOccurrence.revise(
+                    proposal.userId(),
+                    targetId,
+                    date,
+                    new ReviseOccurrence.Change(
+                            startAt, endAt, draft.allDay() != null ? draft.allDay() : now.allDay(), title, location),
+                    zone);
+            return targetId;
+        } catch (ScheduleNotFoundException e) {
+            throw new ScheduleTargetGoneException(targetId, e);
+        } catch (OccurrenceNotFoundException e) {
+            throw new OccurrenceTargetException(targetId, OccurrenceTargetException.Kind.GONE);
+        }
+    }
+
+    /**
+     * <b>이번 회차만</b> 지운다 — 반복 대상이 아니거나 이번 회차만이 아니면 그 일정을 지운다. 이미 지운 회차면 성공으로 친다
+     * (바라던 상태다). 완료 기록·하위 작업 체크는 남는다.
+     */
+    @Override
+    public UUID cancel(ScheduleProposal proposal, UUID targetId, Occurrence occurrence) {
+        if (!occurrence.thisOnly()) {
+            return cancel(proposal, targetId);
+        }
+        try {
+            Schedule current = getSchedule.byIdForUser(proposal.userId(), targetId);
+            if (current.recurrence() == ScheduleRecurrence.NONE) {
+                return cancel(proposal, targetId);
+            }
+            LocalDate date = requireDate(targetId, occurrence);
+            cancelOccurrence.cancel(proposal.userId(), targetId, date, timezones.timezoneOf(proposal.userId()));
+            return targetId;
+        } catch (ScheduleNotFoundException e) {
+            throw new ScheduleTargetGoneException(targetId, e);
+        } catch (OccurrenceNotFoundException e) {
+            throw new OccurrenceTargetException(targetId, OccurrenceTargetException.Kind.GONE);
+        }
+    }
+
+    /** 이번 회차만인데 어느 회차인지 모르면 이 대상만 실패다("어느 회차인지 알 수 없어요"). */
+    private static LocalDate requireDate(UUID targetId, Occurrence occurrence) {
+        if (occurrence.date() == null) {
+            throw new OccurrenceTargetException(targetId, OccurrenceTargetException.Kind.UNKNOWN);
+        }
+        return occurrence.date();
+    }
+
+    /** 회차에 둘 수 있는 변경(시각·이름·장소)이 있는가. 종류는 회차마다 둘 수 없다. */
+    private static boolean changesTimeOrText(ScheduleDraft draft) {
+        return draft.startAt() != null
+                || draft.date() != null
+                || draft.dateShiftDays() != null
+                || draft.timeOfDay() != null
+                || draft.timeShiftMinutes() != null
+                || draft.endAt() != null
+                || draft.allDay() != null
+                || draft.newTitle() != null
+                || draft.location() != null;
     }
 
     /**
@@ -165,12 +287,16 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
     }
 
     /**
-     * 하위 작업 체크를 적을 회차. 반복 일정만 회차가 있고(목록은 계열이 함께 쓰고 체크는 회차마다), 날짜를 말하지 않은
-     * 제안이라 "지금 회차" — 사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차 — 다. 반복이 아니면 비어 있다.
+     * 하위 작업 체크를 적을 회차. 반복 일정만 회차가 있다(목록은 계열이 함께 쓰고 체크는 회차마다). 찾을 때 고정한 회차가
+     * 있으면 그것, 없으면 "지금 회차" — 사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차 — 다. 반복이 아니면 비어 있다.
      */
     private LocalDate stepOccurrenceOf(ScheduleProposal proposal, Schedule schedule) {
         if (schedule.recurrence() == ScheduleRecurrence.NONE) {
             return null;
+        }
+        TargetSnapshot snapshot = proposal.targetSearch().snapshots().get(schedule.id());
+        if (snapshot != null && snapshot.occurrenceDate() != null) {
+            return snapshot.occurrenceDate();
         }
         ZoneId zone = timezones.timezoneOf(proposal.userId());
         return occurrenceOverrides.currentKey(schedule, zone, LocalDate.now(clock.withZone(zone)));
@@ -205,14 +331,14 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      * 이유는 여행 중에 잡은 일정이 있기 때문이다 — 프로필로 다시 매기면 그 일정의 시각이 조용히
      * 옮겨진다. 대상마다 따로 계산하므로 여러 일정을 함께 옮겨도 각자 제 시간대를 쓴다.
      */
-    private static OffsetDateTime newStartAt(Schedule current, ScheduleDraft draft) {
+    private static OffsetDateTime newStartAt(OffsetDateTime baseStart, ZoneId zone, ScheduleDraft draft) {
         if (draft.startAt() != null) {
             return draft.startAt();
         }
-        if (current.startAt() == null) {
+        if (baseStart == null) {
             return null;
         }
-        ZonedDateTime base = current.startAt().atZoneSameInstant(current.timezone());
+        ZonedDateTime base = baseStart.atZoneSameInstant(zone);
         ZonedDateTime moved = movedDate(base, draft);
         if (draft.timeOfDay() != null) {
             moved = (moved == null ? base : moved).with(draft.timeOfDay());
@@ -255,11 +381,12 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      * 날로 옮겨져도 한 시간이다. 결과를 일정의 시간대로 다시 맞추는 것은 표시용이다 — 순간은 같지만
      * 오프셋이 시작 쪽과 어긋난 채로 남으면 읽는 사람이 헷갈린다.
      */
-    private static OffsetDateTime keepingLength(Schedule current, OffsetDateTime newStartAt) {
-        if (newStartAt == null || current.startAt() == null || current.endAt() == null) {
+    private static OffsetDateTime keepingLength(
+            OffsetDateTime baseStart, OffsetDateTime baseEnd, ZoneId zone, OffsetDateTime newStartAt) {
+        if (newStartAt == null || baseStart == null || baseEnd == null) {
             return null;
         }
-        Duration length = Duration.between(current.startAt(), current.endAt());
-        return newStartAt.plus(length).atZoneSameInstant(current.timezone()).toOffsetDateTime();
+        Duration length = Duration.between(baseStart, baseEnd);
+        return newStartAt.plus(length).atZoneSameInstant(zone).toOffsetDateTime();
     }
 }

@@ -65,6 +65,13 @@ final class JpaScheduleStepChecks implements ScheduleStepChecks {
         checks.deleteRow(scheduleId, stepId, occurrenceDate);
     }
 
+    @Override
+    public java.util.List<Check> allOf(UUID scheduleId) {
+        return checks.findAllByScheduleId(scheduleId).stream()
+                .map(check -> new Check(check.stepId(), check.occurrenceDate(), check.doneAt()))
+                .toList();
+    }
+
     /**
      * 반복을 켜고 끌 때 체크를 옮겨 담는다(설계 3-7). 날은 사용자 프로필 시간대로 센다.
      *

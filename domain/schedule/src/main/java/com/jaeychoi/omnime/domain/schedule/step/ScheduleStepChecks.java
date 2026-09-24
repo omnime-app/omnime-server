@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.schedule.step;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -26,4 +27,10 @@ public interface ScheduleStepChecks {
 
     /** 없어도 실패가 아니다. */
     void uncheck(UUID scheduleId, UUID stepId, LocalDate occurrenceDate);
+
+    /** 한 계열의 체크 전부. 계열을 지우기 전에 되돌리기 사본을 뜰 때 쓴다. */
+    List<Check> allOf(UUID scheduleId);
+
+    /** 체크 하나 — 어느 단계를 어느 회차(원래 날짜)에 언제 체크했나. */
+    record Check(UUID stepId, LocalDate occurrenceDate, OffsetDateTime doneAt) {}
 }

@@ -22,7 +22,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNot
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
@@ -56,6 +58,8 @@ class ProposalScheduleStepEditsTest {
             new ListScheduleSteps(steps, checks),
             replace,
             overrides,
+            new ReviseOccurrence(overrides),
+            new CancelOccurrence(overrides),
             userId -> java.time.ZoneId.of("Asia/Seoul"),
             CLOCK);
 

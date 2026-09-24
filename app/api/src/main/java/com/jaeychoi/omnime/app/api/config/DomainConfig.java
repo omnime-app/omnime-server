@@ -649,8 +649,21 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ScheduleSteps scheduleSteps,
             ScheduleCompletions scheduleCompletions,
-            ScheduleCategoryRepository categories) {
-        return new ScheduleCopyArchive(schedules, scheduleSteps, scheduleCompletions, categories, Clock.systemUTC());
+            ScheduleCategoryRepository categories,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ScheduleStepChecks stepChecks,
+            RestoreOccurrence restoreOccurrence,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ScheduleCopyArchive(
+                schedules,
+                scheduleSteps,
+                scheduleCompletions,
+                categories,
+                Clock.systemUTC(),
+                occurrenceOverrides,
+                stepChecks,
+                restoreOccurrence,
+                interpretationTimezones);
     }
 
     /**
@@ -670,8 +683,11 @@ public class DomainConfig {
 
     /** 수락 전에 대상의 지금 시각을 찾을 때 시각과 견주려고 읽는다. */
     @Bean
-    TargetTimesLookup targetTimesLookup(ScheduleRepository schedules) {
-        return new ScheduleTargetTimesLookup(schedules);
+    TargetTimesLookup targetTimesLookup(
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ScheduleTargetTimesLookup(schedules, occurrenceOverrides, interpretationTimezones);
     }
 
     /** 사용자가 후보 밖에서 직접 고른 일정이 대상이 될 수 있는지(본인 것인지, 쓸 수 있는지, 작업인지). */
@@ -796,6 +812,8 @@ public class DomainConfig {
             ListScheduleSteps listScheduleSteps,
             ReplaceScheduleSteps replaceScheduleSteps,
             ScheduleOccurrenceOverrides occurrenceOverrides,
+            ReviseOccurrence reviseOccurrence,
+            CancelOccurrence cancelOccurrence,
             UserTimezoneResolver interpretationTimezones) {
         return new ProposalScheduleMutator(
                 getSchedule,
@@ -804,6 +822,8 @@ public class DomainConfig {
                 listScheduleSteps,
                 replaceScheduleSteps,
                 occurrenceOverrides,
+                reviseOccurrence,
+                cancelOccurrence,
                 interpretationTimezones,
                 Clock.systemUTC());
     }
@@ -817,7 +837,8 @@ public class DomainConfig {
             ScheduleMatchVectors scheduleMatchVectors,
             ScheduleMatchIndexer scheduleMatchIndexer,
             EmbeddingGateway embeddings,
-            @Value("${interpretation.target-matching.meaning.lazy-fill-limit}") int lazyFillLimit) {
+            @Value("${interpretation.target-matching.meaning.lazy-fill-limit}") int lazyFillLimit,
+            ScheduleOccurrenceOverrides occurrenceOverrides) {
         return new ReferenceScheduleTargetFinder(
                 schedules,
                 categories,
@@ -827,7 +848,8 @@ public class DomainConfig {
                 scheduleMatchVectors,
                 scheduleMatchIndexer,
                 embeddings,
-                lazyFillLimit);
+                lazyFillLimit,
+                occurrenceOverrides);
     }
 
     /**
@@ -918,9 +940,15 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ScheduleCategoryRepository categories,
             ScheduleCompletions scheduleCompletions,
-            UserTimezoneResolver interpretationTimezones) {
+            UserTimezoneResolver interpretationTimezones,
+            ScheduleOccurrenceOverrides occurrenceOverrides) {
         return new ProposalTargetCandidateLookup(
-                schedules, categories, scheduleCompletions, interpretationTimezones, Clock.systemUTC());
+                schedules,
+                categories,
+                scheduleCompletions,
+                interpretationTimezones,
+                Clock.systemUTC(),
+                occurrenceOverrides);
     }
 
     @Bean

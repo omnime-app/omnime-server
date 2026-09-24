@@ -28,6 +28,9 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
@@ -56,6 +59,8 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
     private final EmbeddingGateway embeddings;
     /** 찾다가 만난 빈 벡터를 그 자리에서 채우는 수의 상한. 넘는 것은 이번에는 빠지고 채우기 작업이 줍는다. */
     private final int lazyFillLimit;
+    /** 반복 후보가 가리킨 회차를 셀 때 따르는 회차 예외. 비었으면(시험) 예외 없이 센다. */
+    private final ScheduleOccurrenceOverrides occurrenceOverrides;
 
     /** 의미 벡터 없이 가까운 것만 찾는 조회(시험). */
     ReferenceScheduleTargetFinder(
@@ -64,7 +69,7 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
             ScheduleCompletions completions,
             UserTimezoneResolver timezones,
             Clock clock) {
-        this(schedules, categories, completions, timezones, clock, null, null, null, 0);
+        this(schedules, categories, completions, timezones, clock, null, null, null, 0, null);
     }
 
     ReferenceScheduleTargetFinder(
@@ -76,7 +81,8 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
             ScheduleMatchVectors matchVectors,
             ScheduleMatchIndexer indexer,
             EmbeddingGateway embeddings,
-            int lazyFillLimit) {
+            int lazyFillLimit,
+            ScheduleOccurrenceOverrides occurrenceOverrides) {
         this.schedules = schedules;
         this.categories = categories;
         this.completions = completions;
@@ -86,6 +92,7 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
         this.indexer = indexer;
         this.embeddings = embeddings;
         this.lazyFillLimit = lazyFillLimit;
+        this.occurrenceOverrides = occurrenceOverrides;
     }
 
     @Override
@@ -185,8 +192,14 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
                 .map(ReferenceScheduleTargetFinder::viewOf)
                 .toList();
         Set<UUID> completed = completedTodos(userId, views);
+        Map<UUID, ScheduleTargetCandidate.PointedOccurrence> pointed = pointedOccurrences(
+                userId,
+                byId.values().stream()
+                        .filter(schedule -> schedule.recurrence() != ScheduleRecurrence.NONE)
+                        .toList(),
+                reference);
         return views.stream()
-                .map(view -> toCandidate(view, completed.contains(view.id())))
+                .map(view -> toCandidate(view, completed.contains(view.id()), pointed.get(view.id())))
                 .toList();
     }
 
@@ -219,9 +232,65 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
                 timezones.timezoneOf(userId));
         List<ScheduleTargetView> views = schedules.findTargetCandidates(userId, query);
         Set<UUID> completed = completedTodos(userId, views);
-        return views.stream()
-                .map(view -> toCandidate(view, completed.contains(view.id())))
+        List<UUID> recurringIds = views.stream()
+                .filter(ScheduleTargetView::recurring)
+                .map(ScheduleTargetView::id)
                 .toList();
+        Map<UUID, ScheduleTargetCandidate.PointedOccurrence> pointed = recurringIds.isEmpty()
+                ? Map.of()
+                : pointedOccurrences(userId, schedules.findAllByIdInAndUserId(recurringIds, userId), reference);
+        return views.stream()
+                .map(view -> toCandidate(view, completed.contains(view.id()), pointed.get(view.id())))
+                .toList();
+    }
+
+    /** 원래 날짜가 {@code date}인 회차의 지금 모습(회차 예외 반영). "그거"가 방금 바꾼 회차를 가리킬 때 쓴다. */
+    @Override
+    public java.util.Optional<ScheduleTargetCandidate.PointedOccurrence> occurrenceOf(
+            UUID userId, UUID scheduleId, java.time.LocalDate date) {
+        return schedules
+                .findByIdAndUserId(scheduleId, userId)
+                .filter(schedule -> schedule.recurrence() != ScheduleRecurrence.NONE)
+                .flatMap(schedule -> ScheduleOccurrences.of(
+                                schedule,
+                                timezones.timezoneOf(userId),
+                                occurrenceOverrides == null
+                                        ? OccurrenceOverrides.none()
+                                        : occurrenceOverrides.of(scheduleId))
+                        .occurrenceOn(date))
+                .map(occurrence -> new ScheduleTargetCandidate.PointedOccurrence(
+                        occurrence.originalDate(), occurrence.startAt(), occurrence.endAt(), occurrence.allDay()));
+    }
+
+    /**
+     * 반복 후보마다 <b>이 요청이 가리킨 회차</b> — 말한 기간 안의 첫 회차, 없으면(끝만 말했으면) 그 뒤 첫 회차, 기간을 말하지
+     * 않았으면 지금 이후 다음 회차다. 회차 예외를 따르고(지운 회차는 건너뛰고 옮긴 회차는 새 시각), 날은 사용자 시간대로
+     * 센다. 제안이 이 날짜를 고정해 두고 "이번 회차만" 반영이 쓴다 — 읽을 때마다 다시 계산하면 수락하는 날에 따라 가리키는
+     * 회차가 바뀐다. 가리킬 회차가 없으면(계열이 끝남) 키가 없다.
+     */
+    private Map<UUID, ScheduleTargetCandidate.PointedOccurrence> pointedOccurrences(
+            UUID userId, List<Schedule> recurring, ScheduleReference reference) {
+        if (recurring.isEmpty()) {
+            return Map.of();
+        }
+        java.time.ZoneId zone = timezones.timezoneOf(userId);
+        Map<UUID, OccurrenceOverrides> overrides = occurrenceOverrides == null
+                ? Map.of()
+                : occurrenceOverrides.of(recurring.stream().map(Schedule::id).toList());
+        OffsetDateTime from = reference.from() != null ? reference.from() : OffsetDateTime.now(clock);
+        Map<UUID, ScheduleTargetCandidate.PointedOccurrence> pointed = new java.util.HashMap<>();
+        for (Schedule schedule : recurring) {
+            ScheduleOccurrences.of(schedule, zone, overrides.getOrDefault(schedule.id(), OccurrenceOverrides.none()))
+                    .pointedBy(from, reference.to())
+                    .ifPresent(occurrence -> pointed.put(
+                            schedule.id(),
+                            new ScheduleTargetCandidate.PointedOccurrence(
+                                    occurrence.originalDate(),
+                                    occurrence.startAt(),
+                                    occurrence.endAt(),
+                                    occurrence.allDay())));
+        }
+        return pointed;
     }
 
     /**
@@ -256,7 +325,8 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
      * 손으로 만든 일정에는 출처가 없다. 그때 출처 항은 0이다 — 앱 안 입력끼리 맞는 것은 양쪽 다 아무 표시가
      * 없다는 뜻뿐이라 점수를 주지 않는다({@code OriginAffinity}). 판정은 질의와 시각이 이끈다.
      */
-    private static ScheduleTargetCandidate toCandidate(ScheduleTargetView view, boolean completed) {
+    private static ScheduleTargetCandidate toCandidate(
+            ScheduleTargetView view, boolean completed, ScheduleTargetCandidate.PointedOccurrence occurrence) {
         return new ScheduleTargetCandidate(
                 view.id(),
                 view.title(),
@@ -266,6 +336,7 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
                 view.allDay(),
                 InterpretationOrigin.of(view.sourcePlatform(), view.sourceRoomId()),
                 view.recurring(),
-                completed);
+                completed,
+                occurrence);
     }
 }

@@ -660,7 +660,12 @@ public class ScheduleController implements ScheduleApiSpec {
          */
         /** 막 만든 일정에는 단계도 완료 기록도 없다. 제안을 수락해 만든 일정이 이 길로 온다. */
         static ScheduleResponse from(Schedule schedule, Provenance provenance) {
-            return from(schedule, provenance, List.of(), ScheduleCompletionLog.empty(), OccurrenceOverrides.none());
+            return from(schedule, provenance, OccurrenceOverrides.none());
+        }
+
+        /** 제안 수락·되돌리기의 응답. 하위 작업·완료 기록은 싣지 않지만 회차 예외는 싣는다 — 이번 회차만 반영했을 수 있다. */
+        static ScheduleResponse from(Schedule schedule, Provenance provenance, OccurrenceOverrides overrides) {
+            return from(schedule, provenance, List.of(), ScheduleCompletionLog.empty(), overrides);
         }
 
         static ScheduleResponse from(

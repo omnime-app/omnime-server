@@ -1,13 +1,22 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetTimesLookup;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -17,6 +26,8 @@ import lombok.RequiredArgsConstructor;
 final class ScheduleTargetTimesLookup implements TargetTimesLookup {
 
     private final ScheduleRepository schedules;
+    private final ScheduleOccurrenceOverrides occurrenceOverrides;
+    private final UserTimezoneResolver timezones;
 
     @Override
     public Map<UUID, TargetSnapshot> timesOf(UUID userId, Collection<UUID> scheduleIds) {
@@ -27,5 +38,31 @@ final class ScheduleTargetTimesLookup implements TargetTimesLookup {
                 .collect(Collectors.toMap(
                         Schedule::id,
                         schedule -> new TargetSnapshot(schedule.startAt(), schedule.endAt(), schedule.allDay())));
+    }
+
+    /**
+     * 그 회차의 지금 모습 — 회차 예외를 따른다. 지운 회차·더는 회차가 아닌 날짜는 빈 값이다. 날은 사용자 시간대로 센다(찾을 때
+     * 고정한 날짜와 같은 자).
+     */
+    @Override
+    public Map<UUID, Optional<TargetSnapshot>> occurrenceTimesOf(UUID userId, Map<UUID, LocalDate> occurrences) {
+        if (occurrences.isEmpty()) {
+            return Map.of();
+        }
+        List<Schedule> found = schedules.findAllByIdInAndUserId(occurrences.keySet(), userId);
+        Map<UUID, OccurrenceOverrides> overrides =
+                occurrenceOverrides.of(found.stream().map(Schedule::id).toList());
+        ZoneId zone = timezones.timezoneOf(userId);
+        Map<UUID, Optional<TargetSnapshot>> now = new HashMap<>();
+        for (Schedule schedule : found) {
+            now.put(
+                    schedule.id(),
+                    ScheduleOccurrences.of(
+                                    schedule, zone, overrides.getOrDefault(schedule.id(), OccurrenceOverrides.none()))
+                            .occurrenceOn(occurrences.get(schedule.id()))
+                            .map(occurrence ->
+                                    new TargetSnapshot(occurrence.startAt(), occurrence.endAt(), occurrence.allDay())));
+        }
+        return now;
     }
 }

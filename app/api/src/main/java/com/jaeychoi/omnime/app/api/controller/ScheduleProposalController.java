@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,6 +27,7 @@ import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleRespons
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleProposalApiSpec;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveProposalTargetAgain;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
@@ -35,7 +37,10 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAcceptResult;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 
 import lombok.RequiredArgsConstructor;
 
@@ -56,6 +61,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     private final ResolveProposalTargetAgain resolveProposalTargetAgain;
     private final UndoScheduleProposal undoScheduleProposal;
     private final ContinueScheduleProposal continueScheduleProposal;
+    private final ListScheduleOccurrences listScheduleOccurrences;
 
     @Override
     @GetMapping
@@ -133,10 +139,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         // **취소가 반영된 일정은 여기 없다.** 방금 지운 것을 다시 읽어 404를 내면 성공한 요청이
         // 실패로 보인다 — 일정은 사라졌는데 화면에는 오류가 떴다. 없는 것은 건너뛴다.
         Provenance origin = provenance.ofInterpretation(userId, id).orElse(null);
-        List<ScheduleResponse> schedules = result.appliedScheduleIds().stream()
-                .flatMap(scheduleId -> getSchedule.findForUser(userId, scheduleId).stream())
-                .map(schedule -> ScheduleResponse.from(schedule, origin))
-                .toList();
+        List<ScheduleResponse> schedules = responsesOf(userId, result.appliedScheduleIds(), origin);
         return new ScheduleProposalAcceptResponse(
                 schedules,
                 result.failures().stream()
@@ -154,10 +157,19 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
         UUID userId = AuthenticatedUserId.of(accessToken);
         List<UUID> restored = undoScheduleProposal.undo(userId, id);
         Provenance origin = provenance.ofInterpretation(userId, id).orElse(null);
-        return new ScheduleProposalUndoResponse(restored.stream()
+        return new ScheduleProposalUndoResponse(responsesOf(userId, restored, origin));
+    }
+
+    /** 반영·되살린 일정들. 이번 회차만 바꿨을 수 있어 계열의 회차 예외를 함께 싣는다. 사라진 일정은 건너뛴다. */
+    private List<ScheduleResponse> responsesOf(UUID userId, List<UUID> scheduleIds, Provenance origin) {
+        List<Schedule> found = scheduleIds.stream()
                 .flatMap(scheduleId -> getSchedule.findForUser(userId, scheduleId).stream())
-                .map(schedule -> ScheduleResponse.from(schedule, origin))
-                .toList());
+                .toList();
+        Map<UUID, OccurrenceOverrides> overrides = listScheduleOccurrences.overridesOf(found);
+        return found.stream()
+                .map(schedule -> ScheduleResponse.from(
+                        schedule, origin, overrides.getOrDefault(schedule.id(), OccurrenceOverrides.none())))
+                .toList();
     }
 
     @Override
@@ -193,7 +205,18 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
              * 참이면 찾을 때와 지금 대상의 시각이 다를 때 반영하지 않고 409 {@code TARGET_CHANGED}로 알린다. 새 앱만
              * 보낸다 — 보내지 않으면(옛 앱) 지금처럼 반영된다. 사용자가 확인한 뒤에는 거짓(또는 생략)으로 다시 보낸다.
              */
-            Boolean checkStale) {
+            Boolean checkStale,
+            /**
+             * 반복 대상에 <b>이번 회차만</b>({@code THIS}) 반영할지 <b>모든 회차</b>({@code ALL})에 반영할지 — 카드에서 고른 것. 새
+             * 앱(1.8.0~)만 보낸다. <b>없으면 ALL</b>이다(옛 앱의 카드는 "모든 회차가 함께 바뀌어요"를 보여 준다). 반복이 아닌 대상에는
+             * 상관없고, 하위 작업 제안에는 쓰지 않는다.
+             */
+            OccurrenceScope occurrenceScope,
+            /**
+             * 서버가 회차를 고정하지 못한 대상(후보·검색에서 고른 일정)에 카드가 보여 준 회차의 원래 날짜. 키는 대상 일정 id,
+             * 값은 {@code YYYY-MM-DD}다. 서버가 고정한 날짜와 다르면 409 {@code OCCURRENCE_MISMATCH}(제안은 대기 그대로).
+             */
+            Map<UUID, LocalDate> occurrenceDates) {
 
         /** 복수 필드가 있으면 그것, 없으면 단수 필드 하나, 둘 다 없으면 고르지 않은 것이다. */
         private List<UUID> chosenTargets() {
@@ -225,6 +248,8 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
                         request.reminderMinutesBefore(),
                         request.chosenTargets(),
                         request.stepTitles(),
-                        Boolean.TRUE.equals(request.checkStale()));
+                        Boolean.TRUE.equals(request.checkStale()),
+                        request.occurrenceScope(),
+                        request.occurrenceDates());
     }
 }

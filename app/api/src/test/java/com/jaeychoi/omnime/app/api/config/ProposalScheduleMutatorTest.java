@@ -16,7 +16,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
@@ -40,13 +42,17 @@ class ProposalScheduleMutatorTest {
     private static final OffsetDateTime END_AT = OffsetDateTime.parse("2026-09-01T16:00+09:00");
 
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
+    private final InMemoryScheduleOccurrenceOverrides occurrenceOverrides =
+            new InMemoryScheduleOccurrenceOverrides(schedules);
     private final ProposalScheduleMutator mutator = new ProposalScheduleMutator(
             new GetSchedule(schedules),
             new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
             new DeleteSchedule(schedules),
             null,
             null,
-            new InMemoryScheduleOccurrenceOverrides(schedules),
+            occurrenceOverrides,
+            new ReviseOccurrence(occurrenceOverrides),
+            new CancelOccurrence(occurrenceOverrides),
             userId -> java.time.ZoneId.of("Asia/Seoul"),
             java.time.Clock.systemUTC());
 

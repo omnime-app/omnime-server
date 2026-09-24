@@ -133,6 +133,40 @@ class RecentScheduleLookupBoundaryTest {
         assertThat(recent.changedSince(userId, EDIT_SINCE)).containsExactly(kept);
     }
 
+    /**
+     * 그 계열에서 창 안에 이 회차만 바꾼 가장 최근 회차. 지운 회차는 변경 제안에는 빼고(옮길 수 없다) 취소 제안에는 넣는다.
+     * 창 밖의 것은 보지 않는다.
+     */
+    @Test
+    void findsTheOccurrenceChangedMostRecentlyWithinTheWindow() {
+        UUID weekly = schedule(NOW.minusDays(30), NOW.minusMinutes(2), "MANUAL", null, null);
+        override(weekly, java.time.LocalDate.of(2026, 9, 21), false, NOW.minusDays(3));
+        override(weekly, java.time.LocalDate.of(2026, 9, 28), false, NOW.minusHours(2));
+        override(weekly, java.time.LocalDate.of(2026, 10, 5), true, NOW.minusMinutes(2));
+
+        assertThat(recent.occurrenceChangedSince(userId, weekly, EDIT_SINCE, false))
+                .contains(java.time.LocalDate.of(2026, 9, 28));
+        assertThat(recent.occurrenceChangedSince(userId, weekly, EDIT_SINCE, true))
+                .contains(java.time.LocalDate.of(2026, 10, 5));
+        assertThat(recent.occurrenceChangedSince(userId, weekly, NOW.minusMinutes(1), true))
+                .isEmpty();
+    }
+
+    private void override(UUID scheduleId, java.time.LocalDate date, boolean cancelled, OffsetDateTime updatedAt) {
+        jdbc.update(
+                """
+                INSERT INTO schedule_occurrence_overrides
+                    (schedule_id, occurrence_date, user_id, cancelled, title_enc, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                scheduleId,
+                date,
+                userId,
+                cancelled,
+                cancelled ? null : new byte[] {1, 1, 2, 3},
+                updatedAt);
+    }
+
     private UUID schedule(
             OffsetDateTime createdAt, OffsetDateTime updatedAt, String source, String platform, String room) {
         UUID id = UUID.randomUUID();

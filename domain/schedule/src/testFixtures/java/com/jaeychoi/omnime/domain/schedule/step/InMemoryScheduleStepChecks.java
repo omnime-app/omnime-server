@@ -49,6 +49,14 @@ public final class InMemoryScheduleStepChecks implements ScheduleStepChecks {
         stored.remove(new Key(scheduleId, stepId, occurrenceDate));
     }
 
+    @Override
+    public java.util.List<Check> allOf(UUID scheduleId) {
+        return stored.entrySet().stream()
+                .filter(entry -> entry.getKey().scheduleId().equals(scheduleId))
+                .map(entry -> new Check(entry.getKey().stepId(), entry.getKey().date(), entry.getValue()))
+                .toList();
+    }
+
     /** 그 계열의 체크 전부 수. */
     public int countFor(UUID scheduleId) {
         return (int) stored.keySet().stream()

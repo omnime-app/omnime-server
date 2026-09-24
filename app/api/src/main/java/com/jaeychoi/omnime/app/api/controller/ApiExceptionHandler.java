@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.EnumSet;
 import java.util.List;
@@ -74,12 +75,14 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChange;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyRevertedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotContinuableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotUndoableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNothingLeftException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalOccurrenceMismatchException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalStepNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
@@ -577,12 +580,27 @@ public class ApiExceptionHandler {
                                 .toList()));
     }
 
-    /** 바뀐 대상 하나. {@code before}는 찾을 때, {@code now}는 지금 시각이다. */
-    public record TargetChangeDetail(UUID scheduleId, TargetTimes before, TargetTimes now) {
+    /**
+     * 바뀐 대상 하나. {@code before}는 찾을 때, {@code now}는 지금 시각이다.
+     *
+     * <p>"이번 회차만" 수락이면 회차 단위다 — {@code occurrenceDate}가 그 회차의 원래 날짜이고, 시각은 그 회차의 것이다. 그
+     * 회차가 그사이 지워졌으면 {@code now}가 비고 {@code occurrenceCancelled}가 참이다. 계열 단위면 두 칸이 빠진다.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record TargetChangeDetail(
+            UUID scheduleId,
+            TargetTimes before,
+            TargetTimes now,
+            LocalDate occurrenceDate,
+            Boolean occurrenceCancelled) {
 
         static TargetChangeDetail from(TargetChange change) {
             return new TargetChangeDetail(
-                    change.scheduleId(), TargetTimes.from(change.before()), TargetTimes.from(change.now()));
+                    change.scheduleId(),
+                    TargetTimes.from(change.before()),
+                    change.now() == null ? null : TargetTimes.from(change.now()),
+                    change.occurrenceDate(),
+                    change.occurrenceDate() == null ? null : change.occurrenceCancelled());
         }
     }
 
@@ -591,6 +609,32 @@ public class ApiExceptionHandler {
         static TargetTimes from(TargetSnapshot snapshot) {
             return new TargetTimes(snapshot.startAt(), snapshot.endAt(), snapshot.allDay());
         }
+    }
+
+    /**
+     * 서버가 찾을 때 고정한 회차와 다른 날짜가 수락 본문에 왔다 — 앱이 오래된 카드를 보고 있다. 제안은 대기 그대로이고, 앱은
+     * 제안을 다시 읽는다.
+     */
+    @ExceptionHandler(ScheduleProposalOccurrenceMismatchException.class)
+    ResponseEntity<ErrorResponse> handleOccurrenceMismatch(
+            ScheduleProposalOccurrenceMismatchException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "OCCURRENCE_MISMATCH");
+    }
+
+    /**
+     * "이번 회차만" 수락의 대상이 전부 그 회차에 반영되지 못했다(하나라도 되면 200이고 실패한 대상만 {@code failures}에
+     * 실린다). 제안은 대기 그대로다. 코드로 까닭을 가른다 — 어느 회차인지 모름(OCCURRENCE_UNKNOWN: 앱이 날짜를 실어 다시),
+     * 이미 지워진 회차(OCCURRENCE_GONE), 종류만 바꾸는 변경(OCCURRENCE_CATEGORY_ONLY: 모든 회차로 다시).
+     */
+    @ExceptionHandler(OccurrenceTargetException.class)
+    ResponseEntity<ErrorResponse> handleOccurrenceTarget(OccurrenceTargetException e, HttpServletRequest request) {
+        String code =
+                switch (e.kind()) {
+                    case UNKNOWN -> "OCCURRENCE_UNKNOWN";
+                    case GONE -> "OCCURRENCE_GONE";
+                    case CATEGORY_ONLY -> "OCCURRENCE_CATEGORY_ONLY";
+                };
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, code);
     }
 
     /** 이어서 불러올 남은 것이 없다. 404가 여럿이라 코드로 가른다 — 앱은 이어서 불러오기 버튼을 거둔다. */

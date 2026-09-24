@@ -25,6 +25,10 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
  * <p>{@code endAt}·{@code allDay}는 이 일정이 <b>이미 끝났는지</b>와, 찾을 때의 시각을 제안에 남기는 데 쓴다.
  * {@code completed}는 해낸 할 일인지다(완료 기록이 있는, 회차가 하나뿐인 할 일). 날짜를 말하지 않은 요청에서
  * 끝난 일정과 해낸 할 일은 점수를 낮춘다 — "회의 취소"가 지난주 회의에 걸리지 않게.
+ *
+ * <p>{@code occurrence}는 반복 계열에서 <b>이 요청이 가리킨 회차</b>다 — 말한 기간 안의 첫 회차, 없으면 지금 이후 다음
+ * 회차(회차 예외 반영, 사용자 시간대). 찾을 때 제안에 고정해 두고 "이번 회차만" 반영이 그 날짜를 쓴다. 반복이 아니거나
+ * 모르면 비어 있다.
  */
 public record ScheduleTargetCandidate(
         UUID scheduleId,
@@ -35,7 +39,33 @@ public record ScheduleTargetCandidate(
         boolean allDay,
         InterpretationOrigin origin,
         boolean recurring,
-        boolean completed) {
+        boolean completed,
+        PointedOccurrence occurrence) {
+
+    /** 회차를 모르는 후보. 반복이 아니거나 이 칸을 채우지 않는 대역이다. */
+    public ScheduleTargetCandidate(
+            UUID scheduleId,
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            InterpretationOrigin origin,
+            boolean recurring,
+            boolean completed) {
+        this(scheduleId, title, description, startAt, endAt, allDay, origin, recurring, completed, null);
+    }
+
+    /**
+     * 반복 계열에서 가리킨 회차.
+     *
+     * @param date 원래 날짜(사용자 시간대) — 회차 예외의 키
+     * @param startAt 그 회차의 시작(회차 예외 반영)
+     * @param endAt 그 회차의 끝
+     * @param allDay 그 회차가 종일인가
+     */
+    public record PointedOccurrence(
+            java.time.LocalDate date, OffsetDateTime startAt, OffsetDateTime endAt, boolean allDay) {}
 
     /** 시각·완료를 모르는 후보(시험의 대역). 끝은 시작과 같고, 종일도 해낸 것도 아니다. */
     public ScheduleTargetCandidate(
@@ -65,9 +95,25 @@ public record ScheduleTargetCandidate(
         return end.isBefore(now);
     }
 
-    /** 찾을 때의 시각. 수락할 때 그 사이 바뀌었는지 견주는 기준이다. */
+    /** 가리킨 회차를 바꾼 후보. "그거"가 방금 바꾼 회차를 가리킬 때 쓴다. */
+    public ScheduleTargetCandidate withOccurrence(PointedOccurrence pointed) {
+        return new ScheduleTargetCandidate(
+                scheduleId, title, description, startAt, endAt, allDay, origin, recurring, completed, pointed);
+    }
+
+    /** 찾을 때의 시각(반복 계열이면 가리킨 회차까지). 수락할 때 그 사이 바뀌었는지 견주는 기준이고, 회차를 고정한다. */
     public TargetSnapshot snapshot() {
-        return new TargetSnapshot(startAt, endAt, allDay);
+        if (occurrence == null) {
+            return new TargetSnapshot(startAt, endAt, allDay);
+        }
+        return new TargetSnapshot(
+                startAt,
+                endAt,
+                allDay,
+                occurrence.date(),
+                occurrence.startAt(),
+                occurrence.endAt(),
+                occurrence.allDay());
     }
 
     /** 임베딩으로 잴 텍스트. 설명이 없으면 제목뿐이다. */

@@ -17,6 +17,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -484,20 +485,45 @@ class ScheduleProposalEntity {
                 pickedBy);
     }
 
-    /** 저장하는 시각의 모양. 시각은 ISO-8601 문자열이다 — 오프셋이 그대로 남고 매퍼에 시간 모듈이 필요 없다. */
-    record StoredSnapshot(String startAt, String endAt, boolean allDay) {
+    /**
+     * 저장하는 시각의 모양. 시각은 ISO-8601 문자열이다 — 오프셋이 그대로 남고 매퍼에 시간 모듈이 필요 없다.
+     *
+     * <p>{@code occurrence*}는 반복 대상에서 가리킨 회차다(고정한 원래 날짜와 그 회차의 시각). 선택 칸이라 이 칸이 생기기
+     * 전에 저장한 제안은 비어 있게 읽힌다 — 마이그레이션이 필요 없다.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record StoredSnapshot(
+            String startAt,
+            String endAt,
+            boolean allDay,
+            String occurrenceDate,
+            String occurrenceStartAt,
+            String occurrenceEndAt,
+            Boolean occurrenceAllDay) {
 
         static Map<String, StoredSnapshot> of(Map<UUID, TargetSnapshot> snapshots) {
             Map<String, StoredSnapshot> stored = new LinkedHashMap<>();
             snapshots.forEach((scheduleId, snapshot) -> stored.put(
                     scheduleId.toString(),
                     new StoredSnapshot(
-                            snapshot.startAt() == null
+                            textOf(snapshot.startAt()),
+                            textOf(snapshot.endAt()),
+                            snapshot.allDay(),
+                            snapshot.occurrenceDate() == null
                                     ? null
-                                    : snapshot.startAt().toString(),
-                            snapshot.endAt() == null ? null : snapshot.endAt().toString(),
-                            snapshot.allDay())));
+                                    : snapshot.occurrenceDate().toString(),
+                            textOf(snapshot.occurrenceStartAt()),
+                            textOf(snapshot.occurrenceEndAt()),
+                            snapshot.occurrenceAllDay())));
             return stored;
+        }
+
+        private static String textOf(OffsetDateTime time) {
+            return time == null ? null : time.toString();
+        }
+
+        private static OffsetDateTime timeOf(String text) {
+            return text == null ? null : OffsetDateTime.parse(text);
         }
 
         /** 못 읽는 값은 없는 것으로 읽는다. 그 제안은 견주지 않고 지금처럼 반영될 뿐이다. */
@@ -512,9 +538,15 @@ class ScheduleProposalEntity {
                 stored.forEach((scheduleId, snapshot) -> snapshots.put(
                         UUID.fromString(scheduleId),
                         new TargetSnapshot(
-                                snapshot.startAt() == null ? null : OffsetDateTime.parse(snapshot.startAt()),
-                                snapshot.endAt() == null ? null : OffsetDateTime.parse(snapshot.endAt()),
-                                snapshot.allDay())));
+                                timeOf(snapshot.startAt()),
+                                timeOf(snapshot.endAt()),
+                                snapshot.allDay(),
+                                snapshot.occurrenceDate() == null
+                                        ? null
+                                        : java.time.LocalDate.parse(snapshot.occurrenceDate()),
+                                timeOf(snapshot.occurrenceStartAt()),
+                                timeOf(snapshot.occurrenceEndAt()),
+                                snapshot.occurrenceAllDay())));
                 return snapshots;
             } catch (JsonProcessingException | IllegalArgumentException | java.time.DateTimeException e) {
                 return Map.of();

@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.interpretation.proposal.undo;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
@@ -17,6 +18,17 @@ public interface CancelledScheduleArchive {
      */
     CancelledSchedule copyOf(UUID userId, UUID scheduleId);
 
-    /** 사본으로 일정을 새로 만들고 그 id를 돌려준다. */
+    /**
+     * "이번 회차만" 지울 때의 사본 — 그 회차의 예외가 지우기 전에 어땠는지(없음·옮김·이름·이미 지움). 되돌리면 그 모습으로
+     * 돌려놓는다. 반복이 아닌 일정이면 계열 사본({@link #copyOf})과 같다. 기본 구현은 계열 사본이다(대역).
+     */
+    default CancelledSchedule copyOfOccurrence(UUID userId, UUID scheduleId, LocalDate occurrenceDate) {
+        return copyOf(userId, scheduleId);
+    }
+
+    /**
+     * 사본으로 되살리고 그 일정 id를 돌려준다. 계열 사본은 일정을 <b>새 id로</b> 만들고, 회차 사본은 그 계열(원래 id)의 회차
+     * 예외를 사본대로 돌려놓는다.
+     */
     UUID restore(UUID userId, CancelledSchedule cancelled);
 }

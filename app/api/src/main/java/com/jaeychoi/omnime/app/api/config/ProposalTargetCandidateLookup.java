@@ -21,8 +21,11 @@ import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
@@ -48,6 +51,7 @@ public class ProposalTargetCandidateLookup {
     private final ScheduleCompletions completions;
     private final UserTimezoneResolver timezones;
     private final Clock clock;
+    private final ScheduleOccurrenceOverrides occurrenceOverrides;
 
     /** 키는 제안 id다. 가리키거나 내민 일정이 하나도 없는 제안은 키가 없다 — {@link Targets#NONE}으로 읽는다. */
     public Map<UUID, Targets> targetsByProposal(UUID userId, Collection<ScheduleProposal> proposals) {
@@ -63,6 +67,10 @@ public class ProposalTargetCandidateLookup {
                 .collect(Collectors.toMap(ScheduleCategory::id, ScheduleCategory::type));
         Set<UUID> completed = completedTodos(byId.values(), kinds);
         ZoneId zone = timezones.timezoneOf(userId);
+        Map<UUID, OccurrenceOverrides> overrides = occurrenceOverrides.of(byId.values().stream()
+                .filter(ProposalTargetCandidateLookup::recurring)
+                .map(Schedule::id)
+                .toList());
         return proposals.stream()
                 .filter(proposal -> idsOf(proposal).findAny().isPresent())
                 .collect(Collectors.toMap(
@@ -73,35 +81,45 @@ public class ProposalTargetCandidateLookup {
                                         byId,
                                         kinds,
                                         completed,
-                                        windowOf(proposal, zone)),
+                                        windowOf(proposal, zone),
+                                        overrides),
                                 candidatesOf(
                                         proposal.targetSearch().weakCandidateIds(),
                                         byId,
                                         kinds,
                                         completed,
-                                        windowOf(proposal, zone)),
+                                        windowOf(proposal, zone),
+                                        overrides),
                                 proposal.targetScheduleIds().stream()
                                         .map(byId::get)
                                         .filter(Objects::nonNull)
                                         .anyMatch(ProposalTargetCandidateLookup::recurring),
-                                occurrenceDateOf(proposal, byId, windowOf(proposal, zone)))));
+                                occurrenceDateOf(proposal, byId, windowOf(proposal, zone), overrides))));
     }
 
     /**
-     * 정해진 대상 중 첫 반복 계열에서 <b>가리킨 회차의 날짜</b>(사용자 시간대). 후보 시각과 같은 규칙이다 — 기간을 말했으면
-     * 그 안의 첫 회차, 아니면 지금 이후 다음 회차. 반복 대상이 없으면 비어 있다.
+     * 정해진 대상 중 첫 반복 계열에서 <b>가리킨 회차의 원래 날짜</b>(사용자 시간대). 찾을 때 고정해 둔 날짜가 있으면 그것 —
+     * "이번 회차만" 반영이 쓰는 날짜와 같아야 한다. 고정하지 않은 옛 제안이면 후보 시각과 같은 규칙으로 지금 센다(기간을
+     * 말했으면 그 안의 첫 회차, 아니면 지금 이후 다음 회차, 회차 예외 반영). 반복 대상이 없으면 비어 있다.
      */
     private static LocalDate occurrenceDateOf(
-            ScheduleProposal proposal, Map<UUID, Schedule> byId, OccurrenceWindow window) {
+            ScheduleProposal proposal,
+            Map<UUID, Schedule> byId,
+            OccurrenceWindow window,
+            Map<UUID, OccurrenceOverrides> overrides) {
         return proposal.targetScheduleIds().stream()
                 .map(byId::get)
                 .filter(Objects::nonNull)
                 .filter(ProposalTargetCandidateLookup::recurring)
                 .findFirst()
-                .map(schedule -> Candidate.of(schedule, null, false, window)
-                        .startAt()
-                        .atZoneSameInstant(window.zone())
-                        .toLocalDate())
+                .map(schedule -> {
+                    TargetSnapshot pinned = proposal.targetSearch().snapshots().get(schedule.id());
+                    if (pinned != null && pinned.occurrenceDate() != null) {
+                        return pinned.occurrenceDate();
+                    }
+                    return Candidate.of(schedule, null, false, window, overrides.get(schedule.id()))
+                            .occurrenceDate();
+                })
                 .orElse(null);
     }
 
@@ -119,7 +137,8 @@ public class ProposalTargetCandidateLookup {
             Map<UUID, Schedule> byId,
             Map<UUID, CategoryType> kinds,
             Set<UUID> completed,
-            OccurrenceWindow window) {
+            OccurrenceWindow window,
+            Map<UUID, OccurrenceOverrides> overrides) {
         return ids.stream()
                 .map(byId::get)
                 .filter(Objects::nonNull)
@@ -127,7 +146,8 @@ public class ProposalTargetCandidateLookup {
                         schedule,
                         schedule.categoryId() == null ? null : kinds.get(schedule.categoryId()),
                         completed.contains(schedule.id()),
-                        window))
+                        window,
+                        overrides.get(schedule.id())))
                 .toList();
     }
 
@@ -195,31 +215,49 @@ public class ProposalTargetCandidateLookup {
             /**
              * 화면에 보일 시각. 반복 계열은 <b>계열의 첫 회차가 아니라 가리킨 회차</b>다 — 2월에 등록한 생일이 9월
              * 요청의 후보로 "2월 9일"이라고 뜨면 사용자는 다른 일정인 줄 안다. 제안이 기간을 말했으면 그 안의 첫 회차,
-             * 아니면 지금 이후 다음 회차이고, 계열이 끝났으면 첫 회차다. 반복하지 않으면 일정의 시각 그대로다.
+             * 아니면 지금 이후 다음 회차이고, 계열이 끝났으면 첫 회차다. 회차 예외를 따른다(지운 회차는 건너뛰고 옮긴
+             * 회차는 옮긴 시각). 반복하지 않으면 일정의 시각 그대로다.
              */
             OffsetDateTime startAt,
-            OffsetDateTime endAt) {
+            OffsetDateTime endAt,
+            /** 반복 계열이면 가리킨 회차의 원래 날짜 — "이번 회차만" 수락에서 앱이 돌려보내는 키. 반복이 아니면 비어 있다. */
+            LocalDate occurrenceDate) {
 
         public Candidate(Schedule schedule, CategoryType categoryKind, boolean completed) {
-            this(schedule, categoryKind, completed, schedule.startAt(), schedule.endAt());
+            this(schedule, categoryKind, completed, schedule.startAt(), schedule.endAt(), null);
+        }
+
+        public Candidate(
+                Schedule schedule,
+                CategoryType categoryKind,
+                boolean completed,
+                OffsetDateTime startAt,
+                OffsetDateTime endAt) {
+            this(schedule, categoryKind, completed, startAt, endAt, null);
         }
 
         static Candidate of(Schedule schedule, CategoryType categoryKind, boolean completed, OccurrenceWindow window) {
+            return of(schedule, categoryKind, completed, window, null);
+        }
+
+        static Candidate of(
+                Schedule schedule,
+                CategoryType categoryKind,
+                boolean completed,
+                OccurrenceWindow window,
+                OccurrenceOverrides overrides) {
             if (schedule.recurrence() == ScheduleRecurrence.NONE || schedule.startAt() == null) {
                 return new Candidate(schedule, categoryKind, completed);
             }
-            ScheduleOccurrences occurrences = ScheduleOccurrences.of(schedule, window.zone());
-            return occurrences
-                    .firstWithin(window.from(), window.to())
-                    .or(() -> window.to() == null
-                            ? java.util.Optional.empty()
-                            : occurrences.firstWithin(window.from(), null))
+            return ScheduleOccurrences.of(schedule, window.zone(), overrides)
+                    .pointedBy(window.from(), window.to())
                     .map(occurrence -> new Candidate(
                             schedule,
                             categoryKind,
                             completed,
                             occurrence.startAt(),
-                            schedule.endAt() == null ? null : occurrence.endAt()))
+                            schedule.endAt() == null && !occurrence.moved() ? null : occurrence.endAt(),
+                            occurrence.originalDate()))
                     .orElseGet(() -> new Candidate(schedule, categoryKind, completed));
         }
     }
