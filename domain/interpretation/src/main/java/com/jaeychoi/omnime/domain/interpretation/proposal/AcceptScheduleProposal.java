@@ -5,6 +5,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATaskException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 import lombok.RequiredArgsConstructor;

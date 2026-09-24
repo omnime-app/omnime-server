@@ -14,6 +14,13 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATaskException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotOfferedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 class AcceptScheduleProposalTest {

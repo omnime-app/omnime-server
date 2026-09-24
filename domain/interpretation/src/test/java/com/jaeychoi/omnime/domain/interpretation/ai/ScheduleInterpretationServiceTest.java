@@ -23,7 +23,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutat
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
-import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
@@ -32,6 +31,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 
 /**
  * 해석 결과가 인박스에 남는지, 자동 확정이 자동화 설정을 따르는지, 그리고 <b>모델에 무엇을 보내고

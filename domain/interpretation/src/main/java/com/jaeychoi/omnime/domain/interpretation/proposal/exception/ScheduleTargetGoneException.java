@@ -1,7 +1,8 @@
-package com.jaeychoi.omnime.domain.interpretation.proposal;
+package com.jaeychoi.omnime.domain.interpretation.proposal.exception;
 
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 /**

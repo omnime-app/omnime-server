@@ -11,9 +11,9 @@ import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
-import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 
 /**
  * 적어 둔 글을 하위 작업으로 나누는 길. <b>해석과 같은 제안 파이프라인을 쓴다</b> — 다른 것은 어떤

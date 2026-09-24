@@ -2,6 +2,9 @@ package com.jaeychoi.omnime.domain.interpretation.proposal;
 
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
+
 import lombok.RequiredArgsConstructor;
 
 /**

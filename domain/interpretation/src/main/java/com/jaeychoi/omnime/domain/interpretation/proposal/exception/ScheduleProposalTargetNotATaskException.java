@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.interpretation.proposal;
+package com.jaeychoi.omnime.domain.interpretation.proposal.exception;
 
 import java.util.UUID;
 

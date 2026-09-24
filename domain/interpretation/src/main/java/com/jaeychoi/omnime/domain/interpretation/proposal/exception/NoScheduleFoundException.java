@@ -1,6 +1,8 @@
-package com.jaeychoi.omnime.domain.interpretation.proposal;
+package com.jaeychoi.omnime.domain.interpretation.proposal.exception;
 
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 /**
