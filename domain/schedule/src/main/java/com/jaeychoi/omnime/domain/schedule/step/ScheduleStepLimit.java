@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.schedule.port;
+package com.jaeychoi.omnime.domain.schedule.step;
 
 import java.util.UUID;
 

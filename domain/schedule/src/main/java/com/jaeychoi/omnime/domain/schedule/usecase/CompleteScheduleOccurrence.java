@@ -6,10 +6,10 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 
 import lombok.RequiredArgsConstructor;
 

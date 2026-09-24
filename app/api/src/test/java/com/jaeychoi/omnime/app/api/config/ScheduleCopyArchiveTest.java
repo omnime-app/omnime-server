@@ -24,9 +24,9 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
-import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 
 /** 지운 일정을 되살렸을 때 지운 일정과 같아야 한다. 다른 것은 id와 외부 캘린더 짝뿐이다. */

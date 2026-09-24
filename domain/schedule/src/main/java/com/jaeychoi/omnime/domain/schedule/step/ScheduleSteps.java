@@ -1,13 +1,10 @@
-package com.jaeychoi.omnime.domain.schedule.port;
+package com.jaeychoi.omnime.domain.schedule.step;
 
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStepProgress;
 
 /** 일정에 달린 단계. 날짜가 없어 {@code schedules}가 아닌 자기 표에 산다({@link ScheduleStep}). */
 public interface ScheduleSteps {

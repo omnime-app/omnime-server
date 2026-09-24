@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.schedule.port;
+package com.jaeychoi.omnime.domain.schedule.step;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -11,9 +11,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
-
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStepProgress;
 
 /** 테스트 전용 인메모리 구현. */
 public final class InMemoryScheduleSteps implements ScheduleSteps {

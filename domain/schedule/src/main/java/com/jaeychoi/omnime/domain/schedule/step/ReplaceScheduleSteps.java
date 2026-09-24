@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.schedule.usecase;
+package com.jaeychoi.omnime.domain.schedule.step;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -13,12 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
-import com.jaeychoi.omnime.domain.schedule.exception.ScheduleStepTitleTooLongException;
-import com.jaeychoi.omnime.domain.schedule.exception.TooManyScheduleStepsException;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleStepLimit;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
 
 import lombok.RequiredArgsConstructor;
 

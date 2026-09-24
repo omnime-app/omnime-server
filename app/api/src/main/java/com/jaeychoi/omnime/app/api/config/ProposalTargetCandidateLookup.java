@@ -22,8 +22,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 

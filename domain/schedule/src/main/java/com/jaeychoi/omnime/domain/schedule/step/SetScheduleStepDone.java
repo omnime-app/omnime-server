@@ -1,12 +1,10 @@
-package com.jaeychoi.omnime.domain.schedule.usecase;
+package com.jaeychoi.omnime.domain.schedule.step;
 
 import java.time.Clock;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
-import com.jaeychoi.omnime.domain.schedule.exception.ScheduleStepNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
 
 import lombok.RequiredArgsConstructor;
 

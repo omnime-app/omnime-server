@@ -1,13 +1,9 @@
-package com.jaeychoi.omnime.domain.schedule.usecase;
+package com.jaeychoi.omnime.domain.schedule.step;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStepProgress;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
 
 import lombok.RequiredArgsConstructor;
 

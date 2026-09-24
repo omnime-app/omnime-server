@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.schedule.usecase;
+package com.jaeychoi.omnime.domain.schedule.step;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -13,15 +13,10 @@ import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
-import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleStepTitleException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
-import com.jaeychoi.omnime.domain.schedule.exception.ScheduleStepNotFoundException;
-import com.jaeychoi.omnime.domain.schedule.exception.ScheduleStepTitleTooLongException;
-import com.jaeychoi.omnime.domain.schedule.exception.TooManyScheduleStepsException;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
-import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 
 class ScheduleStepsTest {
 

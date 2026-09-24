@@ -11,8 +11,8 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleRangeException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrence;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrences;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 
 /**

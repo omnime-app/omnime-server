@@ -10,8 +10,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleTextChanges;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 

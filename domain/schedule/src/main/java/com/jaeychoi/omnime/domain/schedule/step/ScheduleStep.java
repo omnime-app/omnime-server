@@ -1,9 +1,7 @@
-package com.jaeychoi.omnime.domain.schedule.model;
+package com.jaeychoi.omnime.domain.schedule.step;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
-
-import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleStepTitleException;
 
 /**
  * 할 일 하나를 이루는 단계.

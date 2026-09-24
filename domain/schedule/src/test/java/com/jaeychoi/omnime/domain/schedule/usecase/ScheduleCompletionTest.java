@@ -16,9 +16,11 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
-import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
 
 class ScheduleCompletionTest {
 

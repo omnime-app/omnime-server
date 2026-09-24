@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.schedule.model;
+package com.jaeychoi.omnime.domain.schedule.occurrence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -11,6 +11,10 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 
 /**
  * 회차 규칙. <b>omnime-ios의 같은 시험을 옮겨 왔다</b> — {@code EventRecurrenceTests}, {@code RecurrenceWeekdayTests},

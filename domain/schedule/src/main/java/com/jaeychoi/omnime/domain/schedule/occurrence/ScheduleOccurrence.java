@@ -1,7 +1,9 @@
-package com.jaeychoi.omnime.domain.schedule.model;
+package com.jaeychoi.omnime.domain.schedule.occurrence;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 
 /**
  * 일정의 회차 하나. 반복하지 않는 일정은 자기 자신이 유일한 회차다(며칠째 기념일은 회차마다 하나씩).

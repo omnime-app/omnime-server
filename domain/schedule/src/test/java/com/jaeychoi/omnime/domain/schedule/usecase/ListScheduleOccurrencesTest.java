@@ -16,8 +16,8 @@ import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleRangeExcepti
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeException;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 
 /** 기간 안에 실제로 있는 회차. 계열 행을 그대로 주는 기간 조회와 달리 회차마다 한 줄이다. */
 class ListScheduleOccurrencesTest {

@@ -10,9 +10,9 @@ import java.util.stream.Collectors;
 
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStepProgress;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepProgress;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 
 import lombok.RequiredArgsConstructor;
 

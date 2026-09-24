@@ -250,7 +250,7 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
                 .filter(schedule -> query.from() == null
                         || query.to() == null
                         || schedule.recurrence() == com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence.NONE
-                        || com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrences.of(
+                        || com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences.of(
                                         schedule, query.zone() == null ? schedule.timezone() : query.zone())
                                 .anyWithin(query.from(), query.to()))
                 .sorted(java.util.Comparator.comparingLong(schedule ->

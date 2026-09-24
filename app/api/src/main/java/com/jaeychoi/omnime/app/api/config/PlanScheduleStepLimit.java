@@ -3,7 +3,7 @@ package com.jaeychoi.omnime.app.api.config;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleStepLimit;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepLimit;
 
 import lombok.RequiredArgsConstructor;
 

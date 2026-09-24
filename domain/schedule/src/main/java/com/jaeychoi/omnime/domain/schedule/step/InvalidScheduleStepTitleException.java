@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.schedule.exception;
+package com.jaeychoi.omnime.domain.schedule.step;
 
 import com.jaeychoi.omnime.support.common.DomainException;
 

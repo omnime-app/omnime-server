@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.schedule.model;
+package com.jaeychoi.omnime.domain.schedule.occurrence;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -10,6 +10,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 
 /**
  * 한 일정이 <b>보는 사람의 시간대에서</b> 어느 날 어느 회차로 도는지. 서버는 계열을 한 행으로 두고 회차로 펼치지

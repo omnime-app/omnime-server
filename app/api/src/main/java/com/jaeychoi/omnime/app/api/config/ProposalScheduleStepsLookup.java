@@ -7,8 +7,8 @@ import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleStepLimit;
-import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepLimit;
 
 import lombok.RequiredArgsConstructor;
 
