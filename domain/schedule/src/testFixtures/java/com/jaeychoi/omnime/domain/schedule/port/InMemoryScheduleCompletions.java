@@ -57,6 +57,17 @@ public final class InMemoryScheduleCompletions implements ScheduleCompletions {
                 .collect(Collectors.toSet());
     }
 
+    /** 날짜가 {@code fromDate}이거나 뒤인 기록을 다른 일정으로 옮긴다. 계열 쪼개기의 대역이 쓴다. */
+    public void moveFrom(UUID from, LocalDate fromDate, UUID to) {
+        Set<LocalDate> dates = stored.getOrDefault(from, Set.of());
+        List<LocalDate> moving =
+                dates.stream().filter(date -> !date.isBefore(fromDate)).toList();
+        moving.forEach(date -> {
+            dates.remove(date);
+            stored.computeIfAbsent(to, id -> ConcurrentHashMap.newKeySet()).add(date);
+        });
+    }
+
     private List<LocalDate> between(UUID scheduleId, LocalDate from, LocalDate to) {
         return stored.getOrDefault(scheduleId, Set.of()).stream()
                 .filter(date -> !date.isBefore(from) && !date.isAfter(to))

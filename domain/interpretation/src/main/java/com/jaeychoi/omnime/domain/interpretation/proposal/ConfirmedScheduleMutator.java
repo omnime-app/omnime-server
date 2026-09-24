@@ -1,7 +1,10 @@
 package com.jaeychoi.omnime.domain.interpretation.proposal;
 
+import java.time.LocalDate;
+import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNothingToApplyException;
 
@@ -31,6 +34,49 @@ public interface ConfirmedScheduleMutator {
 
     /** {@code targetId}가 가리키는 일정을 지운다. */
     UUID cancel(ScheduleProposal proposal, UUID targetId);
+
+    /**
+     * {@link #update(ScheduleProposal, UUID)}와 같되 반복 대상이면 {@code occurrence}가 이번 회차만인지 정한다. 이번 회차만이면
+     * 그 회차만 옮기거나 이름·장소를 바꾼다(기준은 그 회차의 지금 시각). 회차를 모르면·그 회차가 없으면·종류만 바꾸는
+     * 변경이면 {@link OccurrenceTargetException}이다. 반복이 아닌 대상은 그 일정 자체에 반영한다.
+     *
+     * <p>기본 구현은 회차를 보지 않고 계열에 반영한다(대역).
+     */
+    default UUID update(ScheduleProposal proposal, UUID targetId, Occurrence occurrence) {
+        return update(proposal, targetId);
+    }
+
+    /**
+     * {@link #cancel(ScheduleProposal, UUID)}와 같되 이번 회차만이면 그 회차만 지운다. 이미 지운 회차면 성공으로 친다 —
+     * 바라던 상태다. 기본 구현은 계열을 지운다(대역).
+     */
+    default UUID cancel(ScheduleProposal proposal, UUID targetId, Occurrence occurrence) {
+        return cancel(proposal, targetId);
+    }
+
+    /**
+     * 찾을 때 회차를 고정하지 못했고 앱도 날짜를 보내지 않은 반복 대상(사용자가 검색에서 고른 일정 등)에 "이번 회차만"이
+     * 가리킬 회차의 원래 날짜 — 제안에 남은 조건의 기간 안 첫 회차, 기간이 없거나 그 안에 없으면 지금 이후 다음 회차(회차 예외
+     * 반영). 반복이 아니거나 가리킬 회차가 없으면 빈 값이다. 기본 구현은 모른다(대역).
+     */
+    default Optional<LocalDate> occurrenceFor(ScheduleProposal proposal, UUID targetId) {
+        return Optional.empty();
+    }
+
+    /**
+     * 반복 대상의 어느 회차에 반영할지.
+     *
+     * @param thisOnly 이번 회차만인가. 거짓이면 계열 전체다
+     * @param date 그 회차의 원래 날짜. 찾을 때 고정했거나 앱이 보낸 것이다. 모르면 비어 있다
+     */
+    record Occurrence(boolean thisOnly, LocalDate date) {
+
+        private static final Occurrence SERIES = new Occurrence(false, null);
+
+        public static Occurrence series() {
+            return SERIES;
+        }
+    }
 
     /**
      * 제안이 든 하위 작업을 {@code targetId}가 가리키는 일정에 채운다. <b>일정 자체는 바뀌지 않는다.</b>

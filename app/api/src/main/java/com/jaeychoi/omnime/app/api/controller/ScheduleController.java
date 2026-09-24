@@ -3,8 +3,13 @@ package com.jaeychoi.omnime.app.api.controller;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -38,13 +43,18 @@ import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.OverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCompletionLog;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStepProgress;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
+import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepProgress;
+import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
@@ -52,12 +62,9 @@ import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
-import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
-import com.jaeychoi.omnime.domain.schedule.usecase.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
-import com.jaeychoi.omnime.domain.schedule.usecase.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
@@ -118,14 +125,19 @@ public class ScheduleController implements ScheduleApiSpec {
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20") int limit) {
         CursorPage<Schedule> page = listSchedules.list(AuthenticatedUserId.of(accessToken), from, cursor, limit);
-        return ScheduleCursorPageResponse.from(page);
+        return ScheduleCursorPageResponse.from(page, listScheduleOccurrences.overridesOf(page.content()));
     }
 
     /**
      * 완료 기록을 <b>이 응답에 함께 싣는다.</b> 달력 한 화면이 서른 건인데 체크를 따로 물으면 요청이
      * 서른 번 는다. 구간 조회에 얹으면 0번이다.
      *
-     * <p>구간에 걸친 회차만 준다. 이 화면이 그리는 것이 그 구간이다.
+     * <p>구간에 걸친 회차만 준다. 이 화면이 그리는 것이 그 구간이다. 기간 안으로 옮겨 온 회차는 완료 기록의 키가 원래
+     * 날짜라 그 날짜의 기록도 함께 싣는다.
+     *
+     * <p>반복 계열에는 <b>회차 예외 전부</b>({@code occurrenceOverrides})를 기간과 상관없이 싣는다. 새 앱은 이것으로 펼치고,
+     * 동기화 해시의 재료가 상세와 같아야 해서 기간으로 자르지 않는다(계열 하나에 500개가 상한이다). 옛 앱은 모르는 칸을
+     * 무시한다. 옮긴 회차가 기간과 겹치는 계열은 계열의 칸이 기간 밖이어도 여기 든다.
      */
     @Override
     @GetMapping("/range")
@@ -135,13 +147,16 @@ public class ScheduleController implements ScheduleApiSpec {
             @RequestParam OffsetDateTime to) {
         List<Schedule> schedules = listSchedulesInRange.list(AuthenticatedUserId.of(accessToken), from, to);
         List<UUID> ids = schedules.stream().map(Schedule::id).toList();
-        Map<UUID, List<LocalDate>> done = completions.inRange(ids, from.toLocalDate(), to.toLocalDate());
-        Map<UUID, ScheduleStepProgress> progress = steps.progress(ids);
+        Map<UUID, OccurrenceOverrides> overrides = listScheduleOccurrences.overridesOf(schedules);
+        Map<UUID, Set<LocalDate>> movedIn = movedInto(overrides, from, to);
+        Map<UUID, List<LocalDate>> done = completedIn(ids, from.toLocalDate(), to.toLocalDate(), movedIn);
+        Map<UUID, ScheduleStepProgress> progress = currentProgress(AuthenticatedUserId.of(accessToken), schedules);
         return schedules.stream()
                 .map(schedule -> ScheduleSummaryResponse.from(
                         schedule,
                         done.getOrDefault(schedule.id(), List.of()),
-                        progress.getOrDefault(schedule.id(), ScheduleStepProgress.none())))
+                        progress.getOrDefault(schedule.id(), ScheduleStepProgress.none()),
+                        overrides.getOrDefault(schedule.id(), OccurrenceOverrides.none())))
                 .toList();
     }
 
@@ -151,6 +166,9 @@ public class ScheduleController implements ScheduleApiSpec {
      * 걸린다. 이쪽은 그 기간에 회차가 있는 것만 준다.
      *
      * <p>날은 사용자 프로필의 시간대에서 센다. 완료 기록과 하위 작업 진행은 {@code /range}와 같이 싣는다.
+     *
+     * <p><b>회차 예외를 따른다.</b> 지운 회차는 줄이 없고, 옮긴 회차는 새 시각이다({@code occurrenceStartAt}만 읽는 옛
+     * 앱에도 맞게 보인다). {@code originalDate}가 완료·체크·편집의 키다.
      */
     @Override
     @GetMapping("/occurrences")
@@ -159,20 +177,131 @@ public class ScheduleController implements ScheduleApiSpec {
             @RequestParam OffsetDateTime from,
             @RequestParam OffsetDateTime to) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        List<ScheduleOccurrence> found = listScheduleOccurrences.list(
-                userId, from, to, getUserProfile.byId(userId).user().timezone());
-        List<UUID> ids = found.stream()
-                .map(occurrence -> occurrence.schedule().id())
-                .distinct()
-                .toList();
-        Map<UUID, List<LocalDate>> done = completions.inRange(ids, from.toLocalDate(), to.toLocalDate());
+        List<ScheduleOccurrence> found = listScheduleOccurrences.list(userId, from, to, zoneOf(userId));
+        Map<UUID, Schedule> series = new LinkedHashMap<>();
+        found.forEach(occurrence -> series.putIfAbsent(occurrence.schedule().id(), occurrence.schedule()));
+        List<UUID> ids = List.copyOf(series.keySet());
+        Map<UUID, OccurrenceOverrides> overrides = listScheduleOccurrences.overridesOf(series.values());
+        Map<UUID, Set<LocalDate>> movedIn = new HashMap<>();
+        found.stream().filter(ScheduleOccurrence::moved).forEach(occurrence -> movedIn.computeIfAbsent(
+                        occurrence.schedule().id(), key -> new HashSet<>())
+                .add(occurrence.originalDate()));
+        Map<UUID, List<LocalDate>> done = completedIn(ids, from.toLocalDate(), to.toLocalDate(), movedIn);
         Map<UUID, ScheduleStepProgress> progress = steps.progress(ids);
+        Map<UUID, Set<LocalDate>> recurringKeys = new HashMap<>();
+        found.stream()
+                .filter(occurrence -> occurrence.schedule().recurrence() != ScheduleRecurrence.NONE)
+                .filter(occurrence ->
+                        progress.getOrDefault(occurrence.schedule().id(), ScheduleStepProgress.none())
+                                        .total()
+                                > 0)
+                .forEach(occurrence -> recurringKeys
+                        .computeIfAbsent(occurrence.schedule().id(), key -> new HashSet<>())
+                        .add(occurrence.originalDate()));
+        Map<UUID, Map<LocalDate, Integer>> doneOn = steps.doneOn(recurringKeys);
         return found.stream()
                 .map(occurrence -> ScheduleOccurrenceResponse.from(
                         occurrence,
                         done.getOrDefault(occurrence.schedule().id(), List.of()),
-                        progress.getOrDefault(occurrence.schedule().id(), ScheduleStepProgress.none())))
+                        progressOf(occurrence, progress, doneOn),
+                        overrides.getOrDefault(occurrence.schedule().id(), OccurrenceOverrides.none())))
                 .toList();
+    }
+
+    /**
+     * 회차 한 줄의 하위 작업 진행. 반복 계열은 그 회차(원래 날짜)의 체크를 센다 — 목록은 계열이 함께 쓰고 체크는 회차마다다.
+     */
+    private static ScheduleStepProgress progressOf(
+            ScheduleOccurrence occurrence,
+            Map<UUID, ScheduleStepProgress> progress,
+            Map<UUID, Map<LocalDate, Integer>> doneOn) {
+        ScheduleStepProgress series =
+                progress.getOrDefault(occurrence.schedule().id(), ScheduleStepProgress.none());
+        if (occurrence.schedule().recurrence() == ScheduleRecurrence.NONE || series.total() == 0) {
+            return series;
+        }
+        return new ScheduleStepProgress(
+                series.total(),
+                doneOn.getOrDefault(occurrence.schedule().id(), Map.of()).getOrDefault(occurrence.originalDate(), 0));
+    }
+
+    /**
+     * 계열 행마다의 하위 작업 진행. 반복 계열은 "지금 회차"(오늘을 포함해 그 뒤로 시작하는 첫 회차)의 체크를 센다 — 날짜를
+     * 모르는 목록이 그릴 회차는 그것이다. 하위 작업이 있는 반복 계열이 있을 때만 사용자 시간대를 읽는다.
+     */
+    private Map<UUID, ScheduleStepProgress> currentProgress(UUID userId, List<Schedule> schedules) {
+        Map<UUID, ScheduleStepProgress> progress =
+                steps.progress(schedules.stream().map(Schedule::id).toList());
+        List<Schedule> recurringWithSteps = schedules.stream()
+                .filter(schedule -> schedule.recurrence() != ScheduleRecurrence.NONE)
+                .filter(schedule -> progress.getOrDefault(schedule.id(), ScheduleStepProgress.none())
+                                .total()
+                        > 0)
+                .toList();
+        if (recurringWithSteps.isEmpty()) {
+            return progress;
+        }
+        ZoneId zone = zoneOf(userId);
+        LocalDate today = LocalDate.now(clock.withZone(zone));
+        Map<UUID, LocalDate> keys = new HashMap<>();
+        recurringWithSteps.forEach(
+                schedule -> keys.put(schedule.id(), listScheduleOccurrences.currentKey(schedule, zone, today)));
+        Map<UUID, Set<LocalDate>> asked = new HashMap<>();
+        keys.forEach((scheduleId, key) -> asked.put(scheduleId, Set.of(key)));
+        Map<UUID, Map<LocalDate, Integer>> doneOn = steps.doneOn(asked);
+        Map<UUID, ScheduleStepProgress> adjusted = new HashMap<>(progress);
+        keys.forEach((scheduleId, key) -> adjusted.put(
+                scheduleId,
+                new ScheduleStepProgress(
+                        progress.get(scheduleId).total(),
+                        doneOn.getOrDefault(scheduleId, Map.of()).getOrDefault(key, 0))));
+        return adjusted;
+    }
+
+    /** 기간과 겹치는 옮긴 회차들의 원래 날짜, 계열별. */
+    private static Map<UUID, Set<LocalDate>> movedInto(
+            Map<UUID, OccurrenceOverrides> overrides, OffsetDateTime from, OffsetDateTime to) {
+        Map<UUID, Set<LocalDate>> movedIn = new HashMap<>();
+        overrides.forEach((scheduleId, list) -> list.moved().stream()
+                .filter(moved -> moved.startAt().isBefore(to)
+                        && (!moved.startAt().isBefore(from)
+                                || (moved.endAt() != null && moved.endAt().isAfter(from))))
+                .forEach(moved -> movedIn.computeIfAbsent(scheduleId, key -> new HashSet<>())
+                        .add(moved.date())));
+        return movedIn;
+    }
+
+    /**
+     * 기간의 완료 날짜에 기간 안으로 옮겨 온 회차의 원래 날짜를 더한다. 원래 날짜가 기간 밖일 수 있어 읽는 창을 넓히되,
+     * 돌려주는 것은 기간의 날짜와 그 원래 날짜들뿐이다 — 넓힌 창의 다른 날까지 실으면 옛 앱의 연속 기록 계산이 흔들린다.
+     */
+    private Map<UUID, List<LocalDate>> completedIn(
+            List<UUID> ids, LocalDate from, LocalDate to, Map<UUID, Set<LocalDate>> movedIn) {
+        LocalDate readFrom = from;
+        LocalDate readTo = to;
+        for (Set<LocalDate> dates : movedIn.values()) {
+            for (LocalDate date : dates) {
+                readFrom = date.isBefore(readFrom) ? date : readFrom;
+                readTo = date.isAfter(readTo) ? date : readTo;
+            }
+        }
+        Map<UUID, List<LocalDate>> read = completions.inRange(ids, readFrom, readTo);
+        if (movedIn.isEmpty()) {
+            return read;
+        }
+        Map<UUID, List<LocalDate>> kept = new HashMap<>();
+        read.forEach((scheduleId, dates) -> kept.put(
+                scheduleId,
+                dates.stream()
+                        .filter(date -> (!date.isBefore(from) && !date.isAfter(to))
+                                || movedIn.getOrDefault(scheduleId, Set.of()).contains(date))
+                        .toList()));
+        return kept;
+    }
+
+    /** 사용자 프로필의 시간대. 회차의 날과 회차 예외의 키가 이 자로 센다. */
+    private ZoneId zoneOf(UUID userId) {
+        return getUserProfile.byId(userId).user().timezone();
     }
 
     /**
@@ -194,7 +323,10 @@ public class ScheduleController implements ScheduleApiSpec {
         return new OverdueScheduleResponse(
                 overdue.schedules().stream()
                         .map(schedule -> ScheduleSummaryResponse.from(
-                                schedule, List.of(), progress.getOrDefault(schedule.id(), ScheduleStepProgress.none())))
+                                schedule,
+                                List.of(),
+                                progress.getOrDefault(schedule.id(), ScheduleStepProgress.none()),
+                                OccurrenceOverrides.none()))
                         .toList(),
                 overdue.total());
     }
@@ -203,7 +335,8 @@ public class ScheduleController implements ScheduleApiSpec {
      * 그 회차를 해냈다고 적는다. <b>이미 적혀 있어도 성공이다</b> — 체크는 손가락이 두 번 닿기 쉬운
      * 자리이고, 두 번째가 실패로 떨어지면 앱이 "문제가 생겼어요"를 띄우는데 실제로는 원하던 상태다.
      *
-     * <p>날짜는 <b>앱이 정한다.</b> 어느 날인지는 사용자 시간대의 것이라 서버 시계로 자르면 하루 어긋난다.
+     * <p>날짜는 <b>앱이 정한다.</b> 어느 날인지는 사용자 시간대의 것이라 서버 시계로 자르면 하루 어긋난다. 키는 회차의
+     * <b>원래 날짜</b>다 — 옮긴 회차를 옮긴 날짜로 보내는 옛 앱의 체크는 원래 날짜로 맞춰 적는다.
      */
     @Override
     @PutMapping("/{id}/completions/{date}")
@@ -211,7 +344,8 @@ public class ScheduleController implements ScheduleApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @PathVariable UUID id,
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        completeOccurrence.complete(AuthenticatedUserId.of(accessToken), id, date);
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        completeOccurrence.complete(userId, id, date, zoneOf(userId));
         return ResponseEntity.noContent().build();
     }
 
@@ -274,6 +408,8 @@ public class ScheduleController implements ScheduleApiSpec {
      *
      * <p><b>단계를 다 해도 위를 저절로 완료하지 않는다.</b> 다섯 단계를 다 했어도 "보냈다"는 사람이
      * 판단한다. 저절로 닫으면 되돌리는 길을 또 만들어야 한다.
+     *
+     * <p>반복 일정은 회차마다 체크가 따로다. {@code occurrenceDate}(회차의 원래 날짜)가 없으면(옛 앱) "지금 회차"다.
      */
     @Override
     @PatchMapping("/{id}/steps/{stepId}")
@@ -282,7 +418,8 @@ public class ScheduleController implements ScheduleApiSpec {
             @PathVariable UUID id,
             @PathVariable UUID stepId,
             @Valid @RequestBody StepDoneRequest request) {
-        setStepDone.set(AuthenticatedUserId.of(accessToken), id, stepId, request.done());
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        setStepDone.set(userId, id, stepId, request.done(), request.occurrenceDate(), zoneOf(userId));
         return ResponseEntity.noContent().build();
     }
 
@@ -293,7 +430,8 @@ public class ScheduleController implements ScheduleApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @PathVariable UUID id,
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        uncompleteOccurrence.uncomplete(AuthenticatedUserId.of(accessToken), id, date);
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        uncompleteOccurrence.uncomplete(userId, id, date, zoneOf(userId));
         return ResponseEntity.noContent().build();
     }
 
@@ -309,14 +447,17 @@ public class ScheduleController implements ScheduleApiSpec {
         ScheduleSearchCriteria criteria = new ScheduleSearchCriteria(q, categoryId, period);
         CursorPage<Schedule> page =
                 searchSchedules.search(AuthenticatedUserId.of(accessToken), criteria, cursor, limit);
-        return ScheduleCursorPageResponse.from(page);
+        return ScheduleCursorPageResponse.from(page, listScheduleOccurrences.overridesOf(page.content()));
     }
 
     @Override
     @GetMapping("/{id}")
-    public ScheduleResponse detail(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+    public ScheduleResponse detail(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate occurrenceDate) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        return responseFor(userId, getSchedule.byIdForUser(userId, id));
+        return responseFor(userId, getSchedule.byIdForUser(userId, id), occurrenceDate);
     }
 
     @Override
@@ -344,7 +485,23 @@ public class ScheduleController implements ScheduleApiSpec {
      * 건이고, 그 전부에 대해 해석과 자산을 읽는 것은 아무도 열어 보지 않을 값을 위한 비용이다.
      */
     private ScheduleResponse responseFor(UUID userId, Schedule schedule) {
-        return responseFor(userId, schedule, steps.forSchedule(schedule.id()));
+        return responseFor(userId, schedule, (LocalDate) null);
+    }
+
+    /**
+     * 반복 일정의 {@code steps[].done}은 회차마다다 — {@code occurrenceDate}(원래 날짜)의 것, 없으면 "지금 회차"(오늘을
+     * 포함해 그 뒤로 시작하는 첫 회차)의 것이다. 반복이 아니면 단계 그대로다.
+     */
+    private ScheduleResponse responseFor(UUID userId, Schedule schedule, LocalDate occurrenceDate) {
+        if (schedule.recurrence() == ScheduleRecurrence.NONE) {
+            return responseFor(userId, schedule, steps.forSchedule(schedule.id()));
+        }
+        LocalDate key = occurrenceDate;
+        if (key == null) {
+            ZoneId zone = zoneOf(userId);
+            key = listScheduleOccurrences.currentKey(schedule, zone, LocalDate.now(clock.withZone(zone)));
+        }
+        return responseFor(userId, schedule, steps.forOccurrence(schedule, key));
     }
 
     private ScheduleResponse responseFor(UUID userId, Schedule schedule, List<ScheduleStep> stepList) {
@@ -352,7 +509,10 @@ public class ScheduleController implements ScheduleApiSpec {
                 schedule,
                 provenance.ofInterpretation(userId, schedule.interpretationId()).orElse(null),
                 stepList,
-                completions.forSchedule(schedule.id(), LocalDate.now(clock)));
+                completions.forSchedule(schedule.id(), LocalDate.now(clock)),
+                listScheduleOccurrences
+                        .overridesOf(List.of(schedule))
+                        .getOrDefault(schedule.id(), OccurrenceOverrides.none()));
     }
 
     public record CreateScheduleRequest(
@@ -483,7 +643,9 @@ public class ScheduleController implements ScheduleApiSpec {
             boolean readOnly,
             List<ScheduleStepResponse> steps,
             List<LocalDate> completedDates,
-            long completedTotal) {
+            long completedTotal,
+            /// 반복 계열의 회차 예외 전부(원래 날짜 순). 반복이 아니거나 예외가 없으면 빈 배열이다. 목록(/range)과 같은 재료다.
+            List<OccurrenceOverrideResponse> occurrenceOverrides) {
 
         /**
          * {@code sourceMessage}와 {@code sourceAssets}는 이 일정을 만들어 낸 입력이다 — 앱의 "원본 보기"가
@@ -498,11 +660,20 @@ public class ScheduleController implements ScheduleApiSpec {
          */
         /** 막 만든 일정에는 단계도 완료 기록도 없다. 제안을 수락해 만든 일정이 이 길로 온다. */
         static ScheduleResponse from(Schedule schedule, Provenance provenance) {
-            return from(schedule, provenance, List.of(), ScheduleCompletionLog.empty());
+            return from(schedule, provenance, OccurrenceOverrides.none());
+        }
+
+        /** 제안 수락·되돌리기의 응답. 하위 작업·완료 기록은 싣지 않지만 회차 예외는 싣는다 — 이번 회차만 반영했을 수 있다. */
+        static ScheduleResponse from(Schedule schedule, Provenance provenance, OccurrenceOverrides overrides) {
+            return from(schedule, provenance, List.of(), ScheduleCompletionLog.empty(), overrides);
         }
 
         static ScheduleResponse from(
-                Schedule schedule, Provenance provenance, List<ScheduleStep> steps, ScheduleCompletionLog completions) {
+                Schedule schedule,
+                Provenance provenance,
+                List<ScheduleStep> steps,
+                ScheduleCompletionLog completions,
+                OccurrenceOverrides overrides) {
             return new ScheduleResponse(
                     schedule.id(),
                     schedule.title(),
@@ -533,7 +704,42 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.isReadOnly(),
                     steps.stream().map(ScheduleStepResponse::from).toList(),
                     completions.recentDates(),
-                    completions.total());
+                    completions.total(),
+                    OccurrenceOverrideResponse.listOf(overrides));
+        }
+    }
+
+    /**
+     * 회차 예외 하나. {@code date}는 원래 날짜(사용자 시간대)이고 완료 기록·편집의 키다.
+     *
+     * <p>지운 회차({@code cancelled})는 다른 칸이 모두 비어 있다. 옮긴 회차는 {@code startAt}·{@code endAt}·{@code allDay}가
+     * 있고, 이 회차만의 이름·장소는 {@code title}·{@code location}이다(비면 계열의 것). {@code location}이 빈 글이면 "이
+     * 회차는 장소 없음"이다.
+     */
+    public record OccurrenceOverrideResponse(
+            LocalDate date,
+            boolean cancelled,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            String title,
+            String location) {
+
+        static OccurrenceOverrideResponse from(OccurrenceOverride override) {
+            return new OccurrenceOverrideResponse(
+                    override.date(),
+                    override.cancelled(),
+                    override.startAt(),
+                    override.endAt(),
+                    override.allDay(),
+                    override.title(),
+                    override.location());
+        }
+
+        static List<OccurrenceOverrideResponse> listOf(OccurrenceOverrides overrides) {
+            return overrides.all().stream()
+                    .map(OccurrenceOverrideResponse::from)
+                    .toList();
         }
     }
 
@@ -554,7 +760,10 @@ public class ScheduleController implements ScheduleApiSpec {
     /** 순서는 받은 차례다. 그래서 제목만 받는다 — 번호를 받으면 빠진 번호와 겹친 번호가 들어온다. */
     public record ReplaceStepsRequest(@NotNull List<@NotBlank @Size(max = 255) String> titles) {}
 
-    public record StepDoneRequest(@NotNull Boolean done) {}
+    /**
+     * @param occurrenceDate 반복 일정에서 체크할 회차의 원래 날짜. 비었으면(옛 앱) "지금 회차"다. 반복이 아니면 보지 않는다
+     */
+    public record StepDoneRequest(@NotNull Boolean done, LocalDate occurrenceDate) {}
 
     /**
      * 목록 항목은 상세보다 가볍다. 본문 성격의 필드({@code description}, 근거)는 담지 않는다.
@@ -588,14 +797,19 @@ public class ScheduleController implements ScheduleApiSpec {
             boolean readOnly,
             List<LocalDate> completedDates,
             int stepTotal,
-            int stepDone) {
+            int stepDone,
+            /// 반복 계열의 회차 예외 전부(원래 날짜 순, 기간과 상관없이). 반복이 아니거나 예외가 없으면 빈 배열이다.
+            List<OccurrenceOverrideResponse> occurrenceOverrides) {
 
         static ScheduleSummaryResponse from(Schedule schedule) {
-            return from(schedule, List.of(), ScheduleStepProgress.none());
+            return from(schedule, List.of(), ScheduleStepProgress.none(), OccurrenceOverrides.none());
         }
 
         static ScheduleSummaryResponse from(
-                Schedule schedule, List<LocalDate> completedDates, ScheduleStepProgress progress) {
+                Schedule schedule,
+                List<LocalDate> completedDates,
+                ScheduleStepProgress progress,
+                OccurrenceOverrides overrides) {
             return new ScheduleSummaryResponse(
                     schedule.id(),
                     schedule.title(),
@@ -617,31 +831,51 @@ public class ScheduleController implements ScheduleApiSpec {
                     schedule.isReadOnly(),
                     completedDates,
                     progress.total(),
-                    progress.done());
+                    progress.done(),
+                    OccurrenceOverrideResponse.listOf(overrides));
         }
     }
 
     /**
-     * 기간 안의 회차 하나. 칸은 {@link ScheduleSummaryResponse}와 같고(계열의 {@code startAt}·{@code endAt}은 계열
-     * 첫 회차 그대로다) 이 회차의 시작·끝·날이 더 붙는다.
+     * 기간 안의 회차 하나. 칸은 {@link ScheduleSummaryResponse}와 같고(계열의 {@code startAt}·{@code endAt}·{@code title}은
+     * 계열 첫 회차 그대로다) 이 회차의 모습이 더 붙는다.
      *
-     * @param occurrenceStartAt 이 회차의 시작. 계열과 같은 벽시계 시각이다
-     * @param occurrenceEndAt 이 회차의 끝. 계열과 같은 길이다
+     * @param occurrenceStartAt 이 회차의 시작. 계열과 같은 벽시계 시각이고, 옮긴 회차는 옮긴 시각이다
+     * @param occurrenceEndAt 이 회차의 끝. 계열과 같은 길이다(옮긴 회차는 자기 끝)
      * @param occurrenceDate 이 회차가 시작하는 날(사용자 시간대)
+     * @param originalDate 이 회차의 원래 날짜 — 완료 기록·하위 작업 체크·"이 회차만" 편집의 키. 옮기지 않았으면
+     *     {@code occurrenceDate}와 같다
+     * @param occurrenceTitle 이 회차의 이름(이 회차만 바꾼 이름이 없으면 계열의 이름)
+     * @param occurrenceLocation 이 회차의 장소(이 회차만 바꾼 장소가 없으면 계열의 장소)
+     * @param occurrenceAllDay 이 회차가 종일인가. 옮긴 회차는 계열과 다를 수 있다
+     * @param overridden 이 회차에 예외가 있는가(옮김·이름·장소)
      */
     public record ScheduleOccurrenceResponse(
             @JsonUnwrapped ScheduleSummaryResponse schedule,
             OffsetDateTime occurrenceStartAt,
             OffsetDateTime occurrenceEndAt,
-            LocalDate occurrenceDate) {
+            LocalDate occurrenceDate,
+            LocalDate originalDate,
+            String occurrenceTitle,
+            String occurrenceLocation,
+            boolean occurrenceAllDay,
+            boolean overridden) {
 
         static ScheduleOccurrenceResponse from(
-                ScheduleOccurrence occurrence, List<LocalDate> completedDates, ScheduleStepProgress progress) {
+                ScheduleOccurrence occurrence,
+                List<LocalDate> completedDates,
+                ScheduleStepProgress progress,
+                OccurrenceOverrides overrides) {
             return new ScheduleOccurrenceResponse(
-                    ScheduleSummaryResponse.from(occurrence.schedule(), completedDates, progress),
+                    ScheduleSummaryResponse.from(occurrence.schedule(), completedDates, progress, overrides),
                     occurrence.startAt(),
                     occurrence.endAt(),
-                    occurrence.date());
+                    occurrence.date(),
+                    occurrence.originalDate(),
+                    occurrence.title(),
+                    occurrence.location(),
+                    occurrence.allDay(),
+                    occurrence.overridden());
         }
     }
 
@@ -662,8 +896,18 @@ public class ScheduleController implements ScheduleApiSpec {
             List<ScheduleSummaryResponse> content, String nextCursor, boolean hasNext, Long totalElements) {
 
         static ScheduleCursorPageResponse from(CursorPage<Schedule> page) {
+            return from(page, Map.of());
+        }
+
+        static ScheduleCursorPageResponse from(CursorPage<Schedule> page, Map<UUID, OccurrenceOverrides> overrides) {
             return new ScheduleCursorPageResponse(
-                    page.content().stream().map(ScheduleSummaryResponse::from).toList(),
+                    page.content().stream()
+                            .map(schedule -> ScheduleSummaryResponse.from(
+                                    schedule,
+                                    List.of(),
+                                    ScheduleStepProgress.none(),
+                                    overrides.getOrDefault(schedule.id(), OccurrenceOverrides.none())))
+                            .toList(),
                     page.nextCursor(),
                     page.hasNext(),
                     page.totalElements().orElse(null));

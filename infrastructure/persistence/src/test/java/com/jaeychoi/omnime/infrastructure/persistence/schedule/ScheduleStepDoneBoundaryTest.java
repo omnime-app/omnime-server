@@ -17,8 +17,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
@@ -43,6 +43,9 @@ class ScheduleStepDoneBoundaryTest {
     private ScheduleStepJpaRepository repository;
 
     @Autowired
+    private ScheduleStepCheckJpaRepository checks;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -53,7 +56,7 @@ class ScheduleStepDoneBoundaryTest {
      * 건너뛰어, 정작 운영에서 나던 실패를 시험이 보지 못한다.
      */
     private ScheduleSteps steps() {
-        return new JpaScheduleSteps(repository, new TransactionTemplate(transactions));
+        return new JpaScheduleSteps(repository, checks, new TransactionTemplate(transactions));
     }
 
     @Test

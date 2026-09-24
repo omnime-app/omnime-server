@@ -18,11 +18,12 @@ import jakarta.persistence.Version;
 
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
@@ -375,13 +376,18 @@ class ScheduleEntity {
         return categoryId;
     }
 
+    /** 읽은 때의 버전. 회차 예외를 쓰는 요청이 "읽은 그 버전"일 때만 올린다. */
+    long version() {
+        return version;
+    }
+
     /**
      * {@code [from, to)} 안에 회차가 있는지, {@code zone}에서 센다. 규칙은 {@link ScheduleOccurrences}가 들고 있고,
      * 여기서는 그 판정에 필요한 칸만 채워 부른다 — 알림 목록은 판정과 무관해 읽지 않는다.
      */
-    boolean occursWithin(OffsetDateTime from, OffsetDateTime to, java.time.ZoneId zone) {
+    boolean occursWithin(OffsetDateTime from, OffsetDateTime to, java.time.ZoneId zone, OccurrenceOverrides overrides) {
         Schedule schedule = toDomain(List.of());
-        return ScheduleOccurrences.of(schedule, zone == null ? schedule.timezone() : zone)
+        return ScheduleOccurrences.of(schedule, zone == null ? schedule.timezone() : zone, overrides)
                 .anyWithin(from, to);
     }
 }

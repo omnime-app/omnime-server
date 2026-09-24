@@ -553,16 +553,43 @@ public class ResolveScheduleTarget {
             OffsetDateTime now,
             InterpretationOrigin origin) {
         boolean steps = type != null && type.touchesSteps();
-        Optional<ScheduleTargetCandidate> byAi = firstUsable(
-                finder, userId, reference, recentSchedules.appliedByAiSince(userId, origin, now.minus(recentAiWindow)));
+        OffsetDateTime aiSince = now.minus(recentAiWindow);
+        Optional<ScheduleTargetCandidate> byAi =
+                firstUsable(finder, userId, reference, recentSchedules.appliedByAiSince(userId, origin, aiSince));
         if (byAi.isPresent()) {
-            return ScheduleTargetResolution.pickedRecently(byAi.get(), TargetPickedBy.RECENT_AI, steps);
+            return ScheduleTargetResolution.pickedRecently(
+                    pointingAtTheChangedOccurrence(finder, userId, type, byAi.get(), aiSince),
+                    TargetPickedBy.RECENT_AI,
+                    steps);
         }
-        Optional<ScheduleTargetCandidate> edited = firstUsable(
-                finder, userId, reference, recentSchedules.changedSince(userId, now.minus(recentEditWindow)));
-        return edited.map(candidate ->
-                        ScheduleTargetResolution.pickedRecently(candidate, TargetPickedBy.RECENT_EDIT, steps))
+        OffsetDateTime editSince = now.minus(recentEditWindow);
+        Optional<ScheduleTargetCandidate> edited =
+                firstUsable(finder, userId, reference, recentSchedules.changedSince(userId, editSince));
+        return edited.map(candidate -> ScheduleTargetResolution.pickedRecently(
+                        pointingAtTheChangedOccurrence(finder, userId, type, candidate, editSince),
+                        TargetPickedBy.RECENT_EDIT,
+                        steps))
                 .orElseGet(() -> ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of()));
+    }
+
+    /**
+     * 짚은 대상이 반복 계열이고 그 창 안에 <b>이 회차만</b> 바꾼 회차가 있으면 그 회차를 가리킨다 — "방금 옮긴 그 회의 취소해"는
+     * 다음 회차가 아니라 방금 옮긴 회차다. 변경 제안은 지운 회차를 가리키지 않는다(옮길 수 없다). 없으면 평소의 다음 회차다.
+     */
+    private ScheduleTargetCandidate pointingAtTheChangedOccurrence(
+            ScheduleTargetFinder finder,
+            UUID userId,
+            ProposalType type,
+            ScheduleTargetCandidate candidate,
+            OffsetDateTime since) {
+        if (!candidate.recurring() || type == null || type.touchesSteps()) {
+            return candidate;
+        }
+        return recentSchedules
+                .occurrenceChangedSince(userId, candidate.scheduleId(), since, type != ProposalType.UPDATE)
+                .flatMap(date -> finder.occurrenceOf(userId, candidate.scheduleId(), date))
+                .map(candidate::withOccurrence)
+                .orElse(candidate);
     }
 
     /** 가장 최근 것부터 보며, 지금도 대상이 될 수 있는(살아 있고 가져온 것이 아닌) 첫 일정. */

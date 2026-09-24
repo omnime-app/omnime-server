@@ -71,4 +71,13 @@ public interface ScheduleTargetFinder {
             UUID userId, ScheduleReference reference, List<UUID> scheduleIds) {
         return List.of();
     }
+
+    /**
+     * 반복 계열에서 원래 날짜가 {@code date}인 회차의 지금 모습(회차 예외 반영). 그 날짜가 회차가 아니거나 지운 회차면 빈
+     * 값이다. 기본 구현은 아무것도 모른다(시험의 가짜).
+     */
+    default java.util.Optional<ScheduleTargetCandidate.PointedOccurrence> occurrenceOf(
+            UUID userId, UUID scheduleId, java.time.LocalDate date) {
+        return java.util.Optional.empty();
+    }
 }

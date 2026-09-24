@@ -1,7 +1,11 @@
 package com.jaeychoi.omnime.domain.interpretation.proposal;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
 
 /**
  * 사용자가 제안을 수락하며 고른 것들.
@@ -29,13 +33,25 @@ public record ScheduleAcceptChoices(
          * 찾을 때와 지금 대상의 시각이 다르면 반영하지 말고 알려 달라는 뜻. <b>새 앱만 참으로 보낸다</b> — 옛 앱은 그
          * 오류를 모르므로 보내지 않고, 그러면 지금처럼 반영된다.
          */
-        boolean checkStale) {
+        boolean checkStale,
+        /**
+         * 반복 대상에 <b>이번 회차만</b>({@code THIS}) 반영할지 <b>모든 회차</b>({@code ALL})에 반영할지 — 앱의 카드에서 고른 것.
+         * <b>비었으면 ALL</b>이다: 옛 앱(1.7.x)은 이 칸을 모르고, 그 카드는 "모든 회차가 함께 바뀌어요"를 보여 준다. 반복이
+         * 아닌 대상에는 THIS가 와도 그 일정 자체에 반영한다. 하위 작업 제안에는 쓰지 않는다.
+         */
+        OccurrenceScope occurrenceScope,
+        /**
+         * 서버가 찾을 때 회차를 고정하지 못한 대상(사용자가 후보·검색에서 고른 일정)에 앱이 카드에 보여 준 회차의 원래
+         * 날짜. 키는 대상 일정 id다. 고정한 날짜가 있는 대상에 다른 날짜가 오면 거절한다.
+         */
+        Map<UUID, LocalDate> occurrenceDates) {
 
     public ScheduleAcceptChoices {
         reminderMinutesBeforeList =
                 reminderMinutesBeforeList == null ? List.of() : List.copyOf(reminderMinutesBeforeList);
         targetScheduleIds = targetScheduleIds == null ? List.of() : List.copyOf(targetScheduleIds);
         stepTitles = stepTitles == null ? List.of() : List.copyOf(stepTitles);
+        occurrenceDates = occurrenceDates == null ? Map.of() : Map.copyOf(occurrenceDates);
     }
 
     public ScheduleAcceptChoices(
@@ -51,6 +67,15 @@ public record ScheduleAcceptChoices(
         this(categoryId, reminderMinutesBeforeList, targetScheduleIds, stepTitles, false);
     }
 
+    public ScheduleAcceptChoices(
+            UUID categoryId,
+            List<Integer> reminderMinutesBeforeList,
+            List<UUID> targetScheduleIds,
+            List<String> stepTitles,
+            boolean checkStale) {
+        this(categoryId, reminderMinutesBeforeList, targetScheduleIds, stepTitles, checkStale, null, Map.of());
+    }
+
     /** 아무것도 고르지 않은 수락. 무카테고리에 알림 없는 일정은 예외 상황이 아니라 정상 상태다. */
     public static ScheduleAcceptChoices none() {
         return new ScheduleAcceptChoices(null, List.of(), List.of());
@@ -63,5 +88,10 @@ public record ScheduleAcceptChoices(
     /** 후보 중에서 고른 대상들. 서버가 정하지 못했을 때만 실려 온다. */
     public static ScheduleAcceptChoices ofTargets(UUID... targetScheduleIds) {
         return new ScheduleAcceptChoices(null, List.of(), List.of(targetScheduleIds));
+    }
+
+    /** 이번 회차만 반영하라는가. 비었으면 모든 회차다(옛 앱). */
+    public boolean thisOccurrenceOnly() {
+        return occurrenceScope == OccurrenceScope.THIS;
     }
 }

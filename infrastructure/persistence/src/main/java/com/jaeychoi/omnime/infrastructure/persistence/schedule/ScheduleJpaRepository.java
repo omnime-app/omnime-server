@@ -105,6 +105,10 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
      * 아니라 처음 해부터 돈다 — 생일을 내년으로 등록하고 태어난 해를 적으면 지난 생일도 달력에 있어야
      * 한다. {@code startAt < :to}로 자르면 앱이 그 해의 회차를 셀 기회조차 없다. 그 해에 실제로 회차가
      * 있는지는 앱이 처음 해를 보고 가른다.
+     *
+     * <p><b>옮긴 회차가 기간과 겹치는 계열도 데려온다.</b> 끝난 계열의 마지막 회차를 끝 뒤로 옮겼거나 첫 회차를 계열
+     * 시작보다 앞으로 옮기면, 계열의 칸만으로는 그 기간에 걸리지 않는다. 보조 색인
+     * {@code idx_occurrence_overrides_user_moved}가 이 조건을 받는다.
      */
     @Query(
             """
@@ -115,7 +119,13 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
                    OR (s.recurrenceRule IS NOT NULL
                        AND s.recurrenceRule <> 'NONE'
                        AND (s.startAt < :to OR s.anniversarySinceYear IS NOT NULL)
-                       AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from)))
+                       AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from))
+                   OR EXISTS (SELECT 1 FROM ScheduleOccurrenceOverrideEntity o
+                              WHERE o.scheduleId = s.id
+                                AND o.userId = :userId
+                                AND o.startAt IS NOT NULL
+                                AND o.startAt < :to
+                                AND (o.startAt >= :from OR COALESCE(o.endAt, o.startAt) > :from)))
             ORDER BY s.startAt ASC, s.id ASC
             """)
     List<ScheduleEntity> findOverlapping(
@@ -168,8 +178,19 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
                    OR COALESCE(s.endAt, s.startAt) > :from
                    OR (s.recurrenceRule IS NOT NULL
                        AND s.recurrenceRule <> 'NONE'
-                       AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from)))
-              AND (:toUnset = TRUE OR s.startAt < :to)
+                       AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from))
+                   OR EXISTS (SELECT 1 FROM ScheduleOccurrenceOverrideEntity o
+                              WHERE o.scheduleId = s.id
+                                AND o.userId = :userId
+                                AND o.startAt IS NOT NULL
+                                AND (o.startAt >= :from OR COALESCE(o.endAt, o.startAt) > :from)))
+              AND (:toUnset = TRUE
+                   OR s.startAt < :to
+                   OR EXISTS (SELECT 1 FROM ScheduleOccurrenceOverrideEntity o
+                              WHERE o.scheduleId = s.id
+                                AND o.userId = :userId
+                                AND o.startAt IS NOT NULL
+                                AND o.startAt < :to))
               AND (:allDayUnset = TRUE OR s.allDay = :allDay)
               AND (:onlyCategoriesUnset = TRUE OR s.categoryId IN :onlyCategoryIds)
               AND (:exceptCategoriesUnset = TRUE
@@ -379,4 +400,24 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             GROUP BY s.categoryId
             """)
     List<Object[]> countActiveByCategoryId(@Param("userId") UUID userId);
+
+    /**
+     * 회차 예외를 쓴 요청이 부모 일정의 버전을 올린다 — <b>읽은 그 버전일 때만</b>. 0을 돌려주면 그 사이 다른 요청이 이
+     * 일정을 먼저 고쳤다. {@code updated_at}도 바꿔 "그거·방금 고친 일정"과 앱 동기화가 바뀐 것을 알게 한다.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            UPDATE ScheduleEntity s SET s.version = s.version + 1, s.updatedAt = CURRENT_TIMESTAMP
+            WHERE s.id = :id AND s.userId = :userId AND s.version = :version
+            """)
+    int bumpVersion(@Param("id") UUID id, @Param("userId") UUID userId, @Param("version") long version);
+
+    /**
+     * 사용자 프로필의 시간대. 회차 예외의 키 날짜를 세는 자다 — 계열을 저장하며 예외를 정리할 때 쓴다. 사용자 표는 이
+     * 어댑터의 관심사가 아니라 칸 하나만 읽는다.
+     */
+    @Query(value = "SELECT timezone FROM users WHERE id = :userId", nativeQuery = true)
+    Optional<String> findUserTimezone(@Param("userId") UUID userId);
 }

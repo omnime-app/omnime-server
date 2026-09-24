@@ -249,7 +249,8 @@ class ScheduleProposalControllerTest {
                     scheduleCategories,
                     completions,
                     userId -> java.time.ZoneId.of("Asia/Seoul"),
-                    java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
+                    java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC),
+                    new com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides(schedules)),
             REQUESTS,
             // 이 시험이 보는 것은 수락·거절의 HTTP 경계다. 추천은 목록을 그릴 때만 도는 값이라
             // 여기서는 빈 목록으로 둔다 — 추천 규칙 자체는 RecommendCategoryTest가 본다.
@@ -265,7 +266,10 @@ class ScheduleProposalControllerTest {
                     proposals,
                     targetResolver,
                     userId -> java.time.ZoneId.of("Asia/Seoul"),
-                    java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)));
+                    java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
+            new com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences(
+                    schedules,
+                    new com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides(schedules)));
 
     /**
      * 이 시험이 보는 것은 수락·거절의 HTTP 경계라 요청 상태는 고정값이면 충분하다. 다시 보낼 수
@@ -745,6 +749,47 @@ class ScheduleProposalControllerTest {
                         .content("{\"checkStale\":false}"))
                 .andExpect(status().isOk());
         assertThat(mutated).containsExactly(meeting.id());
+    }
+
+    /**
+     * 반복 대상의 회차는 찾을 때 고정한다. 목록은 그 날짜를 싣고(읽을 때마다 다시 세지 않는다), 수락 본문이 다른 날짜를 보내면
+     * 409 OCCURRENCE_MISMATCH이고 아무것도 반영되지 않는다.
+     */
+    @Test
+    void pinsTheOccurrenceAndRefusesADifferentDate() throws Exception {
+        Schedule weekly = schedules.save(confirmed("주간 회의", null, ScheduleRecurrence.WEEKLY));
+        java.time.LocalDate pinned = java.time.LocalDate.of(2026, 9, 29);
+        ScheduleProposal proposal = targeting(ProposalType.CANCEL, List.of(weekly.id()));
+        proposals.save(proposal.withTargetSearch(new TargetSearch(
+                null,
+                null,
+                null,
+                List.of(),
+                false,
+                null,
+                Map.of(
+                        weekly.id(),
+                        new TargetSnapshot(
+                                START_AT,
+                                START_AT.plusHours(1),
+                                false,
+                                pinned,
+                                START_AT.plusWeeks(4),
+                                START_AT.plusWeeks(4).plusHours(1),
+                                false)))));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].targetRecurring").value(true))
+                .andExpect(jsonPath("$[0].occurrenceScope").value("THIS"))
+                .andExpect(jsonPath("$[0].occurrenceDate").value("2026-09-29"));
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"occurrenceScope\":\"THIS\",\"occurrenceDates\":{\"" + weekly.id()
+                                + "\":\"2026-10-06\"}}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OCCURRENCE_MISMATCH"));
+        assertThat(mutated).isEmpty();
     }
 
     /** 옛 앱은 checkStale을 보내지 않는다. 옮겨졌어도 지금처럼 반영되고, 오류 본문에 details가 붙지도 않는다. */

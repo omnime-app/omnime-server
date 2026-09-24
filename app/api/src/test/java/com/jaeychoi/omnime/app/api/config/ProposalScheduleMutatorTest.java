@@ -16,6 +16,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
@@ -39,12 +42,19 @@ class ProposalScheduleMutatorTest {
     private static final OffsetDateTime END_AT = OffsetDateTime.parse("2026-09-01T16:00+09:00");
 
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
+    private final InMemoryScheduleOccurrenceOverrides occurrenceOverrides =
+            new InMemoryScheduleOccurrenceOverrides(schedules);
     private final ProposalScheduleMutator mutator = new ProposalScheduleMutator(
             new GetSchedule(schedules),
             new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
             new DeleteSchedule(schedules),
             null,
-            null);
+            null,
+            occurrenceOverrides,
+            new ReviseOccurrence(occurrenceOverrides),
+            new CancelOccurrence(occurrenceOverrides),
+            userId -> java.time.ZoneId.of("Asia/Seoul"),
+            java.time.Clock.systemUTC());
 
     /** 날짜만 말한 변경은 대상의 시각을 지킨다. 오후 3시 회의는 옮겨진 날에도 오후 3시다. */
     @Test

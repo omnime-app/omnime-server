@@ -558,6 +558,44 @@ class ScheduleProposalPersistenceTest {
     }
 
     /**
+     * 반복 대상에서 찾을 때 고정한 회차(원래 날짜와 그 회차의 시각)가 저장된 시각과 함께 오간다. 선택 칸이라 마이그레이션이
+     * 없다 — 이 칸이 없는 옛 행은 고정하지 않은 대상으로 읽힌다.
+     */
+    @Test
+    void roundTripsThePinnedOccurrence() {
+        UUID target = insertSchedule("주간 회의");
+        TargetSearch search = new TargetSearch(
+                null,
+                null,
+                null,
+                List.of(),
+                false,
+                null,
+                Map.of(
+                        target,
+                        new TargetSnapshot(
+                                START_AT,
+                                START_AT.plusHours(1),
+                                false,
+                                java.time.LocalDate.of(2026, 9, 29),
+                                START_AT.plusWeeks(4),
+                                START_AT.plusWeeks(4).plusHours(1),
+                                false)));
+
+        ScheduleProposal saved =
+                proposals.save(mutation(List.of(target), List.of()).withTargetSearch(search));
+
+        TargetSnapshot read = proposals
+                .findByIdAndUserId(saved.id(), userId)
+                .orElseThrow()
+                .targetSearch()
+                .snapshots()
+                .get(target);
+        assertThat(read).isEqualTo(search.snapshots().get(target));
+        assertThat(read.occurrence()).isPresent();
+    }
+
+    /**
      * 3단계의 변경 칸 — 분 이동·새 제목·맞춘 종류·못 맞춘 종류 이름 — 과 "최근 일정" 표시·회차 범위가 한 행으로 오간다.
      * 새 제목과 못 맞춘 이름은 사용자가 쓴 글이라 봉인된 칸에 산다.
      */
