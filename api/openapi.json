@@ -6,7 +6,7 @@
     "version" : "v1"
   },
   "servers" : [ {
-    "url" : "http://localhost:8080",
+    "url" : "http://localhost:18080",
     "description" : "Generated server url"
   } ],
   "security" : [ {
@@ -7302,6 +7302,9 @@
       "InterpretationRequest" : {
         "type" : "object",
         "properties" : {
+          "acceptsRenames" : {
+            "type" : "boolean"
+          },
           "acceptsStepEdits" : {
             "type" : "boolean"
           },
@@ -7889,6 +7892,13 @@
           "location" : {
             "type" : "string"
           },
+          "newCategoryId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "newTitle" : {
+            "type" : "string"
+          },
           "recurrence" : {
             "type" : "string",
             "enum" : [ "NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY" ]
@@ -7910,6 +7920,10 @@
           },
           "timeOfDay" : {
             "type" : "string"
+          },
+          "timeShiftMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
           },
           "title" : {
             "type" : "string"
@@ -8256,6 +8270,9 @@
           "blockedMatch" : {
             "$ref" : "#/components/schemas/BlockedMatchResponse"
           },
+          "categoryNotFound" : {
+            "type" : "string"
+          },
           "confidence" : {
             "type" : "number",
             "format" : "double"
@@ -8274,6 +8291,14 @@
           "notFoundReason" : {
             "type" : "string",
             "enum" : [ "NOTHING_THERE", "NO_CLOSE_MATCH", "NOT_A_TASK", "LOOKUP_FAILED" ]
+          },
+          "occurrenceDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "occurrenceScope" : {
+            "type" : "string",
+            "enum" : [ "THIS", "ALL" ]
           },
           "originalMessage" : {
             "type" : "string"
@@ -8343,6 +8368,10 @@
             "items" : {
               "$ref" : "#/components/schemas/TargetCandidateResponse"
             }
+          },
+          "targetPickedBy" : {
+            "type" : "string",
+            "enum" : [ "RECENT_AI", "RECENT_EDIT" ]
           },
           "targetRecurring" : {
             "type" : "boolean"
