@@ -14,6 +14,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetCandidate;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
+import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
@@ -39,6 +40,7 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
     private final ScheduleRepository schedules;
     private final ScheduleCategoryRepository categories;
     private final ScheduleCompletions completions;
+    private final UserTimezoneResolver timezones;
     private final Clock clock;
 
     @Override
@@ -79,7 +81,8 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
                 anchor,
                 limit,
                 onlyCategories,
-                exceptCategories);
+                exceptCategories,
+                timezones.timezoneOf(userId));
         List<ScheduleTargetView> views = schedules.findTargetCandidates(userId, query);
         Set<UUID> completed = completedTodos(userId, views);
         return views.stream()

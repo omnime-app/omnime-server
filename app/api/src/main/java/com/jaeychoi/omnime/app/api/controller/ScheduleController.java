@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup.Provenance;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleApiSpec;
@@ -37,6 +38,7 @@ import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.OverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCompletionLog;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
@@ -49,6 +51,7 @@ import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
@@ -57,6 +60,7 @@ import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
+import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 import lombok.RequiredArgsConstructor;
@@ -93,6 +97,8 @@ public class ScheduleController implements ScheduleApiSpec {
     private final EnqueueInterpretation enqueueInterpretation;
     private final ListOverdueSchedules overdueSchedules;
     private final InterpretationProvenanceLookup provenance;
+    private final ListScheduleOccurrences listScheduleOccurrences;
+    private final GetUserProfile getUserProfile;
     private final Clock clock;
 
     @Override
@@ -136,6 +142,36 @@ public class ScheduleController implements ScheduleApiSpec {
                         schedule,
                         done.getOrDefault(schedule.id(), List.of()),
                         progress.getOrDefault(schedule.id(), ScheduleStepProgress.none())))
+                .toList();
+    }
+
+    /**
+     * 기간 안에 <b>실제로 있는 회차</b>를 회차마다 한 줄씩. "이번 주에 무슨 일정이 있어?"에 답하는 조회다 —
+     * {@code /range}는 달력이 스스로 펼치도록 계열 행을 한 번씩 주므로, 월요일에만 도는 회의가 수요일 하루짜리 기간에도
+     * 걸린다. 이쪽은 그 기간에 회차가 있는 것만 준다.
+     *
+     * <p>날은 사용자 프로필의 시간대에서 센다. 완료 기록과 하위 작업 진행은 {@code /range}와 같이 싣는다.
+     */
+    @Override
+    @GetMapping("/occurrences")
+    public List<ScheduleOccurrenceResponse> occurrences(
+            @AuthenticationPrincipal Jwt accessToken,
+            @RequestParam OffsetDateTime from,
+            @RequestParam OffsetDateTime to) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        List<ScheduleOccurrence> found = listScheduleOccurrences.list(
+                userId, from, to, getUserProfile.byId(userId).user().timezone());
+        List<UUID> ids = found.stream()
+                .map(occurrence -> occurrence.schedule().id())
+                .distinct()
+                .toList();
+        Map<UUID, List<LocalDate>> done = completions.inRange(ids, from.toLocalDate(), to.toLocalDate());
+        Map<UUID, ScheduleStepProgress> progress = steps.progress(ids);
+        return found.stream()
+                .map(occurrence -> ScheduleOccurrenceResponse.from(
+                        occurrence,
+                        done.getOrDefault(occurrence.schedule().id(), List.of()),
+                        progress.getOrDefault(occurrence.schedule().id(), ScheduleStepProgress.none())))
                 .toList();
     }
 
@@ -582,6 +618,30 @@ public class ScheduleController implements ScheduleApiSpec {
                     completedDates,
                     progress.total(),
                     progress.done());
+        }
+    }
+
+    /**
+     * 기간 안의 회차 하나. 칸은 {@link ScheduleSummaryResponse}와 같고(계열의 {@code startAt}·{@code endAt}은 계열
+     * 첫 회차 그대로다) 이 회차의 시작·끝·날이 더 붙는다.
+     *
+     * @param occurrenceStartAt 이 회차의 시작. 계열과 같은 벽시계 시각이다
+     * @param occurrenceEndAt 이 회차의 끝. 계열과 같은 길이다
+     * @param occurrenceDate 이 회차가 시작하는 날(사용자 시간대)
+     */
+    public record ScheduleOccurrenceResponse(
+            @JsonUnwrapped ScheduleSummaryResponse schedule,
+            OffsetDateTime occurrenceStartAt,
+            OffsetDateTime occurrenceEndAt,
+            LocalDate occurrenceDate) {
+
+        static ScheduleOccurrenceResponse from(
+                ScheduleOccurrence occurrence, List<LocalDate> completedDates, ScheduleStepProgress progress) {
+            return new ScheduleOccurrenceResponse(
+                    ScheduleSummaryResponse.from(occurrence.schedule(), completedDates, progress),
+                    occurrence.startAt(),
+                    occurrence.endAt(),
+                    occurrence.date());
         }
     }
 

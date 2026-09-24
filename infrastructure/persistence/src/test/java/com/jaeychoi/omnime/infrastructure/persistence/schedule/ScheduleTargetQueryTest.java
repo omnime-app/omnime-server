@@ -151,6 +151,50 @@ class ScheduleTargetQueryTest {
                 .containsExactlyInAnyOrder(sameWeekday.id(), otherWeekday.id());
     }
 
+    /** 며칠째 기념일은 회차가 첫날에서 한참 뒤라 겹침으로 안 걸린다. 기간 끝보다 먼저 시작한 것을 따로 읽는다. */
+    @Test
+    void findsCountingDaysThatStartedBeforeTheEnd() {
+        Schedule counted = save(new NewSchedule(
+                "우리 만난 날",
+                null,
+                ANCHOR.minusDays(90),
+                null,
+                true,
+                "UTC",
+                null,
+                null,
+                null,
+                List.of(),
+                ScheduleRecurrence.NONE,
+                null,
+                null,
+                List.of(),
+                null,
+                List.of(100)));
+        save(schedule("회의", null, ANCHOR.minusDays(90)));
+        save(new NewSchedule(
+                "나중에 셀 날",
+                null,
+                NEXT_DAY.plusDays(1),
+                null,
+                true,
+                "UTC",
+                null,
+                null,
+                null,
+                List.of(),
+                ScheduleRecurrence.NONE,
+                null,
+                null,
+                List.of(),
+                null,
+                List.of(100)));
+
+        assertThat(schedules.findCountingDaysStartedBefore(userId, NEXT_DAY))
+                .extracting(Schedule::id)
+                .containsExactly(counted.id());
+    }
+
     /** 찾을 때의 시각(끝·종일)을 제안에 남기려면 조회가 그것까지 싣는다. */
     @Test
     void carriesTheEndAndAllDayOfEachCandidate() {

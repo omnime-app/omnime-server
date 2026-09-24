@@ -135,6 +135,12 @@ public interface ScheduleRepository {
     List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to);
 
     /**
+     * {@code to}보다 먼저 시작한 <b>며칠째 기념일</b>(반복 없이 회차 목록을 든 일정). 100일·1000일 회차는 첫날에서 한참
+     * 뒤에 오므로 기간 겹침으로는 걸리지 않는다 — 기간 안의 회차를 펼칠 때 따로 읽는다.
+     */
+    List<Schedule> findCountingDaysStartedBefore(UUID userId, OffsetDateTime to);
+
+    /**
      * {@code criteria}에 맞는 일정을 최대 {@code limit}개 반환한다. 검색의 첫 페이지(커서 없음)에 쓴다.
      *
      * <p>세 조건은 AND로 묶인다.

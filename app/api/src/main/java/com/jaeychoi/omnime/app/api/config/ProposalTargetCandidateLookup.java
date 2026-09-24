@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.config;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,8 +18,10 @@ import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
+import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
@@ -42,6 +45,7 @@ public class ProposalTargetCandidateLookup {
     private final ScheduleRepository schedules;
     private final ScheduleCategoryRepository categories;
     private final ScheduleCompletions completions;
+    private final UserTimezoneResolver timezones;
     private final Clock clock;
 
     /** 키는 제안 id다. 가리키거나 내민 일정이 하나도 없는 제안은 키가 없다 — {@link Targets#NONE}으로 읽는다. */
@@ -57,18 +61,24 @@ public class ProposalTargetCandidateLookup {
         Map<UUID, CategoryType> kinds = categories.findAllByUserId(userId).stream()
                 .collect(Collectors.toMap(ScheduleCategory::id, ScheduleCategory::type));
         Set<UUID> completed = completedTodos(byId.values(), kinds);
+        ZoneId zone = timezones.timezoneOf(userId);
         return proposals.stream()
                 .filter(proposal -> idsOf(proposal).findAny().isPresent())
                 .collect(Collectors.toMap(
                         ScheduleProposal::id,
                         proposal -> new Targets(
-                                candidatesOf(proposal.targetCandidateIds(), byId, kinds, completed, windowOf(proposal)),
+                                candidatesOf(
+                                        proposal.targetCandidateIds(),
+                                        byId,
+                                        kinds,
+                                        completed,
+                                        windowOf(proposal, zone)),
                                 candidatesOf(
                                         proposal.targetSearch().weakCandidateIds(),
                                         byId,
                                         kinds,
                                         completed,
-                                        windowOf(proposal)),
+                                        windowOf(proposal, zone)),
                                 proposal.targetScheduleIds().stream()
                                         .map(byId::get)
                                         .filter(Objects::nonNull)
@@ -105,17 +115,17 @@ public class ProposalTargetCandidateLookup {
      * 반복 계열의 어느 회차를 보여 줄지 정하는 기간. 제안이 기간을 말했으면 그 기간, 아니면 지금부터 끝이 열린
      * 기간이다.
      */
-    private OccurrenceWindow windowOf(ScheduleProposal proposal) {
+    private OccurrenceWindow windowOf(ScheduleProposal proposal, ZoneId zone) {
         ScheduleReference reference = proposal.targetSearch().reference();
         OffsetDateTime now = OffsetDateTime.now(clock);
         if (reference == null || reference.from() == null) {
-            return new OccurrenceWindow(now, reference == null ? null : reference.to());
+            return new OccurrenceWindow(now, reference == null ? null : reference.to(), zone);
         }
-        return new OccurrenceWindow(reference.from(), reference.to());
+        return new OccurrenceWindow(reference.from(), reference.to(), zone);
     }
 
-    /** 반복 계열의 회차를 고를 기간. {@code to}가 비었으면 끝이 열려 있다. */
-    record OccurrenceWindow(OffsetDateTime from, OffsetDateTime to) {}
+    /** 반복 계열의 회차를 고를 기간과, 날을 셀 사용자 시간대. {@code to}가 비었으면 끝이 열려 있다. */
+    record OccurrenceWindow(OffsetDateTime from, OffsetDateTime to, ZoneId zone) {}
 
     /** 해낸 할 일 — 회차가 하나뿐인 할 일(TODO 종류)에 완료 기록이 있는 것. 대상 찾기가 낮추는 기준과 같다. */
     private Set<UUID> completedTodos(Collection<Schedule> found, Map<UUID, CategoryType> kinds) {
@@ -169,15 +179,19 @@ public class ProposalTargetCandidateLookup {
             if (schedule.recurrence() == ScheduleRecurrence.NONE || schedule.startAt() == null) {
                 return new Candidate(schedule, categoryKind, completed);
             }
-            OffsetDateTime occurrence = schedule.firstOccurrenceWithin(window.from(), window.to())
+            ScheduleOccurrences occurrences = ScheduleOccurrences.of(schedule, window.zone());
+            return occurrences
+                    .firstWithin(window.from(), window.to())
                     .or(() -> window.to() == null
                             ? java.util.Optional.empty()
-                            : schedule.firstOccurrenceWithin(window.from(), null))
-                    // 오프셋은 일정의 시작과 맞춘다. 순간은 같고, 다른 칸과 같은 모양으로 나간다.
-                    .map(start -> start.withOffsetSameInstant(schedule.startAt().getOffset()))
-                    .orElse(schedule.startAt());
-            OffsetDateTime end = schedule.endAt() == null ? null : occurrence.plus(schedule.lengthOfOccurrence());
-            return new Candidate(schedule, categoryKind, completed, occurrence, end);
+                            : occurrences.firstWithin(window.from(), null))
+                    .map(occurrence -> new Candidate(
+                            schedule,
+                            categoryKind,
+                            completed,
+                            occurrence.startAt(),
+                            schedule.endAt() == null ? null : occurrence.endAt()))
+                    .orElseGet(() -> new Candidate(schedule, categoryKind, completed));
         }
     }
 }

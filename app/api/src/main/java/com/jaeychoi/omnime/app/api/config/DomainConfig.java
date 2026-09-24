@@ -226,6 +226,7 @@ import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
@@ -779,8 +780,10 @@ public class DomainConfig {
     ScheduleTargetFinder scheduleTargetFinder(
             ScheduleRepository schedules,
             ScheduleCategoryRepository categories,
-            ScheduleCompletions scheduleCompletions) {
-        return new ReferenceScheduleTargetFinder(schedules, categories, scheduleCompletions, Clock.systemUTC());
+            ScheduleCompletions scheduleCompletions,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ReferenceScheduleTargetFinder(
+                schedules, categories, scheduleCompletions, interpretationTimezones, Clock.systemUTC());
     }
 
     /**
@@ -831,8 +834,10 @@ public class DomainConfig {
     ProposalTargetCandidateLookup proposalTargetCandidateLookup(
             ScheduleRepository schedules,
             ScheduleCategoryRepository categories,
-            ScheduleCompletions scheduleCompletions) {
-        return new ProposalTargetCandidateLookup(schedules, categories, scheduleCompletions, Clock.systemUTC());
+            ScheduleCompletions scheduleCompletions,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ProposalTargetCandidateLookup(
+                schedules, categories, scheduleCompletions, interpretationTimezones, Clock.systemUTC());
     }
 
     @Bean
@@ -1141,6 +1146,11 @@ public class DomainConfig {
     @Bean
     ListSchedulesInRange listSchedulesInRange(ScheduleRepository schedules) {
         return new ListSchedulesInRange(schedules);
+    }
+
+    @Bean
+    ListScheduleOccurrences listScheduleOccurrences(ScheduleRepository schedules) {
+        return new ListScheduleOccurrences(schedules);
     }
 
     @Bean

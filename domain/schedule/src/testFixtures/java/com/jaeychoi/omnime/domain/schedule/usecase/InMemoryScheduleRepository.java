@@ -197,6 +197,16 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
     }
 
     @Override
+    public List<Schedule> findCountingDaysStartedBefore(UUID userId, OffsetDateTime to) {
+        return sortedForUser(userId).stream()
+                .filter(schedule ->
+                        schedule.recurrence() == com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence.NONE)
+                .filter(schedule -> !schedule.milestoneDays().isEmpty())
+                .filter(schedule -> schedule.startAt().isBefore(to))
+                .toList();
+    }
+
+    @Override
     public List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to) {
         return sortedForUser(userId).stream()
                 .filter(schedule -> overlaps(schedule, from, to)
@@ -237,8 +247,12 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
                 .filter(schedule -> schedule.categoryId() == null
                         || !query.exceptCategoryIds().contains(schedule.categoryId()))
                 // 기간을 말했으면 반복 계열은 그 안에 회차가 있을 때만 남는다.
-                .filter(schedule ->
-                        query.from() == null || query.to() == null || schedule.occursWithin(query.from(), query.to()))
+                .filter(schedule -> query.from() == null
+                        || query.to() == null
+                        || schedule.recurrence() == com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence.NONE
+                        || com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrences.of(
+                                        schedule, query.zone() == null ? schedule.timezone() : query.zone())
+                                .anyWithin(query.from(), query.to()))
                 .sorted(java.util.Comparator.comparingLong(schedule ->
                         Math.abs(java.time.temporal.ChronoUnit.MINUTES.between(query.anchor(), schedule.startAt()))))
                 .limit(query.limit())

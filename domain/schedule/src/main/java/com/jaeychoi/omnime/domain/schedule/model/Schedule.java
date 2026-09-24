@@ -1,15 +1,9 @@
 package com.jaeychoi.omnime.domain.schedule.model;
 
 import java.time.DateTimeException;
-import java.time.Duration;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.YearMonth;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidAnniversarySinceYearException;
@@ -194,123 +188,6 @@ public record Schedule(
     /** 사용자 경로로 고칠 수 없는 일정인가. 원본을 외부 캘린더가 가진 일정이 그렇다. */
     public boolean isReadOnly() {
         return source == ScheduleSource.IMPORTED;
-    }
-
-    /** 회차를 날마다 짚어 볼 폭의 상한. 이보다 긴 기간이면 계열이 살아 있는 한 회차가 있다고 본다. */
-    private static final int MAX_SCANNED_DAYS = 400;
-
-    /**
-     * {@code [from, to)}와 겹치는 회차가 하나라도 있는가. 반복하지 않는 일정은 자기 자신이 유일한 회차다.
-     *
-     * <p><b>규칙은 앱이 달력을 그리는 것과 같다</b>(omnime-ios {@code CalendarEvent.occurs}). 서버는 회차를 펼치지
-     * 않고 계열 행을 그대로 내려보내므로, 여기서 다르게 세면 달력에 보이는 회차와 대상 찾기가 보는 회차가
-     * 어긋난다. 날은 <b>일정 자신의 시간대</b>에서 센다 — 매주 월요일 회의는 그 일정이 잡힌 곳의 월요일이다.
-     *
-     * <ul>
-     *   <li>매일 — 날마다. 매주 — 고른 요일마다, 고르지 않았으면 시작일의 요일마다.
-     *   <li>매월 — 시작일의 날짜. 그 달에 없는 날(31일)은 그 달의 마지막 날이다. 매년 — 시작일의 월·일.
-     *   <li>반복 종료일이 지난 날에는 회차가 없다. 처음 있었던 해를 적은 기념일은 그 해부터 돈다.
-     * </ul>
-     *
-     * <p>겹침은 기간 조회와 같은 규칙이다 — 회차가 {@code to}보다 먼저 시작하고, {@code from} 이후에 시작하거나
-     * {@code from}보다 늦게 끝나면 겹친다.
-     */
-    public boolean occursWithin(OffsetDateTime from, OffsetDateTime to) {
-        if (from == null || to == null || !to.isAfter(from) || startAt == null) {
-            return true;
-        }
-        if (recurrence != ScheduleRecurrence.NONE
-                && scanStart(from).plusDays(MAX_SCANNED_DAYS).isBefore(dayOf(to))) {
-            return true;
-        }
-        return firstOccurrenceWithin(from, to).isPresent();
-    }
-
-    /**
-     * {@code [from, to)}와 겹치는 <b>첫 회차의 시작</b>. {@code to}가 비었으면 끝이 열린 기간이다 — "지금 이후 다음 회차"를
-     * 찾을 때 쓴다. 규칙은 {@link #occursWithin}과 같다. 반복하지 않는 일정은 겹치면 자기 시작이다.
-     *
-     * <p>회차를 날마다 짚으므로 {@code from}부터 {@value #MAX_SCANNED_DAYS}일까지만 본다 — 해마다 도는 계열도 그 안에
-     * 한 번은 온다. 그 안에 없으면(계열이 끝났거나 아직 시작하지 않았다) 비어 있다.
-     */
-    public Optional<OffsetDateTime> firstOccurrenceWithin(OffsetDateTime from, OffsetDateTime to) {
-        if (from == null || startAt == null || (to != null && !to.isAfter(from))) {
-            return Optional.empty();
-        }
-        Duration length = lengthOfOccurrence();
-        if (recurrence == ScheduleRecurrence.NONE) {
-            return overlaps(startAt, length, from, to) ? Optional.of(startAt) : Optional.empty();
-        }
-        ZonedDateTime first = startAt.atZoneSameInstant(timezone);
-        LocalDate firstDay = first.toLocalDate();
-        // 회차가 여러 날에 걸치면 기간보다 앞서 시작한 회차도 기간에 걸친다.
-        LocalDate scanFrom = scanStart(from);
-        LocalDate scanTo = scanFrom.plusDays(MAX_SCANNED_DAYS);
-        if (to != null && dayOf(to).isBefore(scanTo)) {
-            scanTo = dayOf(to);
-        }
-        LocalDate lastDay = recurrenceEndAt == null
-                ? null
-                : recurrenceEndAt.atZoneSameInstant(timezone).toLocalDate();
-        LocalDate earliest = earliestOccurrenceDay(firstDay);
-        for (LocalDate day = scanFrom; !day.isAfter(scanTo); day = day.plusDays(1)) {
-            if (day.isBefore(earliest) || (lastDay != null && day.isAfter(lastDay))) {
-                continue;
-            }
-            OffsetDateTime occurrence =
-                    day.atTime(first.toLocalTime()).atZone(timezone).toOffsetDateTime();
-            if (startsOccurrenceOn(day, firstDay) && overlaps(occurrence, length, from, to)) {
-                return Optional.of(occurrence);
-            }
-        }
-        return Optional.empty();
-    }
-
-    /** 회차 하나의 길이. 끝이 없거나 시작보다 앞서면 0이다. */
-    public Duration lengthOfOccurrence() {
-        return endAt == null || startAt == null || endAt.isBefore(startAt)
-                ? Duration.ZERO
-                : Duration.between(startAt, endAt);
-    }
-
-    private LocalDate scanStart(OffsetDateTime from) {
-        return dayOf(from).minusDays(lengthOfOccurrence().toDays() + 1);
-    }
-
-    private LocalDate dayOf(OffsetDateTime moment) {
-        return moment.atZoneSameInstant(timezone).toLocalDate();
-    }
-
-    /** {@code to}가 비었으면 끝이 열린 기간이다. */
-    private static boolean overlaps(OffsetDateTime start, Duration length, OffsetDateTime from, OffsetDateTime to) {
-        return (to == null || start.isBefore(to))
-                && (!start.isBefore(from) || start.plus(length).isAfter(from));
-    }
-
-    /** 처음 있었던 해를 적은 기념일은 그 해부터, 나머지는 시작일부터. */
-    private LocalDate earliestOccurrenceDay(LocalDate firstDay) {
-        if (recurrence != ScheduleRecurrence.YEARLY
-                || anniversarySinceYear == null
-                || anniversarySinceYear >= firstDay.getYear()) {
-            return firstDay;
-        }
-        return YearMonth.of(anniversarySinceYear, firstDay.getMonth())
-                .atDay(Math.min(
-                        firstDay.getDayOfMonth(),
-                        YearMonth.of(anniversarySinceYear, firstDay.getMonth()).lengthOfMonth()));
-    }
-
-    private boolean startsOccurrenceOn(LocalDate day, LocalDate firstDay) {
-        int clampedDay = Math.min(firstDay.getDayOfMonth(), day.lengthOfMonth());
-        return switch (recurrence) {
-            case NONE -> day.equals(firstDay);
-            case DAILY -> true;
-            case WEEKLY -> recurrenceWeekdays.isEmpty()
-                    ? ChronoUnit.DAYS.between(firstDay, day) % 7 == 0
-                    : recurrenceWeekdays.contains(day.getDayOfWeek().getValue());
-            case MONTHLY -> day.getDayOfMonth() == clampedDay;
-            case YEARLY -> day.getMonth() == firstDay.getMonth() && day.getDayOfMonth() == clampedDay;
-        };
     }
 
     /**

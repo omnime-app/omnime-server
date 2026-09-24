@@ -212,6 +212,15 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 .toList();
     }
 
+    @Override
+    public List<Schedule> findCountingDaysStartedBefore(UUID userId, OffsetDateTime to) {
+        List<ScheduleEntity> fetched = schedules.findCountingDaysStartedBefore(userId, to);
+        Map<UUID, List<Integer>> remindersByScheduleId = remindersByScheduleId(fetched);
+        return fetched.stream()
+                .map(entity -> entity.toDomain(remindersByScheduleId.getOrDefault(entity.id(), List.of())))
+                .toList();
+    }
+
     /**
      * 앵커 앞뒤에서 각각 상한만큼 읽어 거리순으로 자른다.
      *
@@ -284,7 +293,8 @@ final class JpaScheduleRepository implements ScheduleRepository {
         // 상한보다 먼저 건다.
         boolean ranged = !fromUnset && !toUnset;
         return rows.stream()
-                .filter(entity -> !ranged || !entity.recurring() || entity.occursWithin(query.from(), query.to()))
+                .filter(entity ->
+                        !ranged || !entity.recurring() || entity.occursWithin(query.from(), query.to(), query.zone()))
                 .sorted(java.util.Comparator.comparingLong(entity -> distanceFrom(query.anchor(), entity)))
                 .limit(query.limit())
                 .map(entity -> new ScheduleTargetView(

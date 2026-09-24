@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.schedule.model;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.Set;
 import java.util.UUID;
 
@@ -33,12 +34,30 @@ public record ScheduleTargetQuery(
         OffsetDateTime anchor,
         int limit,
         Set<UUID> onlyCategoryIds,
-        Set<UUID> exceptCategoryIds) {
+        Set<UUID> exceptCategoryIds,
+        /**
+         * 회차를 셀 시간대 — 사용자의 것. 기간을 말했으면 반복 계열은 그 안에 실제 회차가 있을 때만 남는데, 어느 날인지는
+         * 보는 사람의 시간대가 정한다. 비었으면 일정 자신의 시간대로 센다.
+         */
+        ZoneId zone) {
+
+    /** 회차를 셀 시간대를 따로 정하지 않은 조회. */
+    public ScheduleTargetQuery(
+            OffsetDateTime from,
+            OffsetDateTime to,
+            String location,
+            Boolean allDay,
+            OffsetDateTime anchor,
+            int limit,
+            Set<UUID> onlyCategoryIds,
+            Set<UUID> exceptCategoryIds) {
+        this(from, to, location, allDay, anchor, limit, onlyCategoryIds, exceptCategoryIds, null);
+    }
 
     /** 종류로 거르지 않는 조회. */
     public ScheduleTargetQuery(
             OffsetDateTime from, OffsetDateTime to, String location, Boolean allDay, OffsetDateTime anchor, int limit) {
-        this(from, to, location, allDay, anchor, limit, Set.of(), Set.of());
+        this(from, to, location, allDay, anchor, limit, Set.of(), Set.of(), null);
     }
 
     public ScheduleTargetQuery {

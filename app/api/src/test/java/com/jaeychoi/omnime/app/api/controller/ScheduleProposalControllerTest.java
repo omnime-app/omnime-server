@@ -245,7 +245,11 @@ class ScheduleProposalControllerTest {
             new GetSchedule(schedules),
             new InterpretationProvenanceLookup(proposals, assets),
             new ProposalTargetCandidateLookup(
-                    schedules, scheduleCategories, completions, java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
+                    schedules,
+                    scheduleCategories,
+                    completions,
+                    userId -> java.time.ZoneId.of("Asia/Seoul"),
+                    java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
             REQUESTS,
             // 이 시험이 보는 것은 수락·거절의 HTTP 경계다. 추천은 목록을 그릴 때만 도는 값이라
             // 여기서는 빈 목록으로 둔다 — 추천 규칙 자체는 RecommendCategoryTest가 본다.
