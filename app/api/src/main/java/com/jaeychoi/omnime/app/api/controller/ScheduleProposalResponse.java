@@ -263,6 +263,9 @@ public record ScheduleProposalResponse(
             UUID recommendedCategoryId) {
         Targets found = targets == null ? Targets.NONE : targets;
         UserCorrection.Split said = UserCorrection.split(proposal.originalMessage());
+        // 해석이 옛 앱 요청에서 새 칸을 이미 뺀다. 여기서 한 번 더 가리는 것은 그 약속이 어디서 새더라도 옛 앱에
+        // "바뀌는 것 없음" 카드가 가지 않게 하려는 것이다. 요청을 찾지 못한 제안도 옛 앱 것으로 본다.
+        boolean newFields = request != null && request.acceptsRenames();
         return new ScheduleProposalResponse(
                 proposal.id(),
                 request == null ? null : request.requestId(),
@@ -285,7 +288,7 @@ public record ScheduleProposalResponse(
                 occurrenceScopeOf(proposal, found),
                 found.targetRecurring() ? found.targetOccurrenceDate() : null,
                 proposal.targetSearch().pickedBy(),
-                proposal.type() == ProposalType.UPDATE
+                proposal.type() == ProposalType.UPDATE && newFields
                         ? proposal.proposedSchedule().unmatchedCategory()
                         : null,
                 proposal.status() == ProposalStatus.REVERTED ? ProposalStatus.REJECTED : proposal.status(),
@@ -308,7 +311,7 @@ public record ScheduleProposalResponse(
                 StepEditsResponse.from(proposal.stepEdits()),
                 proposal.stepRoom(),
                 proposal.stepsMovedToNote(),
-                ProposedScheduleResponse.from(proposal.type(), proposal.proposedSchedule()));
+                ProposedScheduleResponse.from(proposal.type(), proposal.proposedSchedule(), newFields));
     }
 
     /** 반복 대상이면 말한 범위, 말하지 않았으면 이번 회차만. 반복 대상이 아니면 비어 있다. */
@@ -392,17 +395,19 @@ public record ScheduleProposalResponse(
             /** 기념일이 처음 있었던 해. 입력이 말하지 않았으면 비어 있고, 그때는 D-수만 보인다. */
             Integer anniversarySinceYear) {
 
-        static ProposedScheduleResponse from(ProposalType type, ScheduleDraft draft) {
+        /** {@code newFields}가 거짓이면(옛 앱이 보낸 요청) 변경 제안의 새 칸(분 이동·새 제목·종류)을 싣지 않는다. */
+        static ProposedScheduleResponse from(ProposalType type, ScheduleDraft draft, boolean newFields) {
             boolean change = type == ProposalType.UPDATE;
+            boolean newChange = change && newFields;
             return new ProposedScheduleResponse(
                     draft.title(),
                     draft.startAt(),
                     draft.date(),
                     draft.dateShiftDays(),
                     draft.timeOfDay(),
-                    change ? draft.timeShiftMinutes() : null,
-                    change ? draft.newTitle() : null,
-                    change ? draft.categoryId() : null,
+                    newChange ? draft.timeShiftMinutes() : null,
+                    newChange ? draft.newTitle() : null,
+                    newChange ? draft.categoryId() : null,
                     draft.endAt(),
                     draft.allDay(),
                     draft.location(),

@@ -283,7 +283,7 @@ class ScheduleProposalControllerTest {
         public Map<UUID, ProposalRequestState> requestStatesByProposal(UUID userId, List<ScheduleProposal> proposals) {
             return proposals.stream()
                     .collect(Collectors.toMap(
-                            ScheduleProposal::id, proposal -> new ProposalRequestState(REQUEST_ID, true)));
+                            ScheduleProposal::id, proposal -> new ProposalRequestState(REQUEST_ID, true, true)));
         }
     };
 

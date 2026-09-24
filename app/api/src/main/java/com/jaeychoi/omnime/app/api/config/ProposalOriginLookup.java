@@ -96,9 +96,8 @@ public class ProposalOriginLookup implements ProposalRequestLookup, Interpretati
                 proposalId,
                 new ProposalRequestState(
                         job.id(),
-                        job.status().terminal()
-                                && job.retriedFromJobId() == null
-                                && !alreadyRetried.contains(job.id()))));
+                        job.status().terminal() && job.retriedFromJobId() == null && !alreadyRetried.contains(job.id()),
+                        job.acceptsRenames())));
         return states;
     }
 
