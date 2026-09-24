@@ -21,7 +21,12 @@ class SchedulePromptChangeFieldsTest {
         assertThat(prompt).contains("\"recent\":true", "\"occurrenceScope\":\"THIS|ALL\"");
         assertThat(prompt).contains("a NEW name the user wants goes in");
         assertThat(prompt).contains("changes.newTitle, never in query");
-        assertThat(prompt).contains("Never set it when a name or a date picks the event out.");
+        assertThat(prompt)
+                .contains("Never set it when a name or a date picks the event out - if query is set, recent is not.");
+        // 이름 속의 반복 말("주간 회의")을 전부로 읽지 않게, "이번 주 ○○만"을 한 회차로 읽게(실측 2026-09-24).
+        assertThat(prompt)
+                .contains(
+                        "A repeat word inside the event's name", "\"이번 주 회의만\"", "One occurrence is still scope ONE.");
         assertThat(SchedulePrompt.VERSION).isEqualTo("schedule-changes-2026-09-24");
     }
 

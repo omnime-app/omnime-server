@@ -141,7 +141,8 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                 new value in reference, and never copy an existing value into changes - you cannot see
                 the event, and it keeps every field you leave out.
                 scope ONE points at one event, scope ALL at every event that matches - use ALL only
-                when the input says all/every. query carries the words that name the event, never the
+                when the input says all/every ("전부", "모든", "다"). A repeat word inside the event's name
+                ("주간 회의", "매주 스터디") names one event: scope ONE. query carries the words that name the event, never the
                 change asked for; omit query only when the input names no event at all ("move
                 everything tomorrow"). from/to is a half-open range [from,to) around the event's
                 CURRENT time: one day is 00:00 to the next 00:00. Omit both only when the input never
@@ -156,9 +157,10 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                 in the input's words.
                 reference.recent: true only when the input points at an event without naming it or saying
                 when it is ("그거", "그 일정", "방금 만든 거", "아까 말한 거"); then omit query, from and to.
-                Never set it when a name or a date picks the event out.
+                Never set it when a name or a date picks the event out - if query is set, recent is not.
                 reference.occurrenceScope, for a repeating event only: THIS when the input means one
-                occurrence ("이번 주 것만", "이번만"), ALL when it means every one ("매번", "앞으로 전부").
+                occurrence ("이번 주 것만", "이번 주 회의만", "이번만"), ALL when it means every one ("매번",
+                "앞으로 전부"). One occurrence is still scope ONE.
                 Omit it when the input does not say.
 
                 Rate confidence per event, not for the input as a whole.

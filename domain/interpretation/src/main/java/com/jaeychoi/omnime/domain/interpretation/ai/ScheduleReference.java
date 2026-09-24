@@ -44,6 +44,12 @@ public record ScheduleReference(
         query = blankToNull(query);
         location = blankToNull(location);
         recent = Boolean.TRUE.equals(recent) ? Boolean.TRUE : null;
+        // **이름은 있고 기간이 없는 "전부"는 한 건으로 읽는다.** 범위 없는 전부는 "내 일정 전부"라 성립하지 않아
+        // 제안이 통째로 죽는데, 모델은 이름 속의 "주간"·"매주"를 전부로 읽기도 한다("주간 회의 30분 뒤로" →
+        // ALL, 실측 2026-09-24). 이름으로 찾아 여럿이면 고르게 하는 편이 막다른 길보다 낫다.
+        if (scope == ReferenceScope.ALL && from == null && to == null && query != null) {
+            scope = ReferenceScope.ONE;
+        }
     }
 
     /** "최근 일정"·회차 범위 칸이 생기기 전의 모양. */
