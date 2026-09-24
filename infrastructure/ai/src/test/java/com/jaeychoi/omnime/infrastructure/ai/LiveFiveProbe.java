@@ -70,6 +70,34 @@ class LiveFiveProbe {
 
     private static final int MAX_CALLS = 5;
 
+    /**
+     * 보낼 입력 번호(1부터). {@code -Domnime.live5.only=2,3,4}(또는 {@code all})처럼 준다. 없으면 한 번도 부르지 않는다. <b>하루 호출 수가 정해져 있어</b>
+     * 앞서 실패한 입력만 다시 보낼 때 이미 확인한 입력에 호출을 쓰지 않게 한다. 상한도 고른 수로 줄어든다.
+     */
+    private static final List<Integer> SELECTED = selected();
+
+    private static List<Integer> selected() {
+        // **고르지 않으면 부르지 않는다.** 하루 호출 수가 정해져 있는데, 번호가 테스트 JVM까지 오지 못하면(Gradle이
+        // 속성을 넘기지 않으면) 다섯 모두가 불린다 — 실제로 그렇게 허락보다 두 번을 더 불렀다(2026-09-24).
+        // 다섯 모두는 "all"로 적는다.
+        String only = System.getProperty("omnime.live5.only", "").trim();
+        if (only.isEmpty()) {
+            return List.of();
+        }
+        if (only.equalsIgnoreCase("all")) {
+            return java.util.stream.IntStream.rangeClosed(1, INPUTS.size())
+                    .boxed()
+                    .toList();
+        }
+        return java.util.Arrays.stream(only.split(","))
+                .map(String::trim)
+                .filter(part -> !part.isEmpty())
+                .map(Integer::parseInt)
+                .filter(number -> number >= 1 && number <= INPUTS.size())
+                .distinct()
+                .toList();
+    }
+
     /** 고정한 "지금": 2026-09-24(목) 12:00, 서울. */
     private static final Instant NOW = Instant.parse("2026-09-24T03:00:00Z");
 
@@ -115,6 +143,9 @@ class LiveFiveProbe {
 
     @Test
     void sendsExactlyFiveInputsOnceEach() throws Exception {
+        assertThat(SELECTED)
+                .as("보낼 입력을 -Domnime.live5.only=2,3 또는 all로 고른다. 고르지 않으면 한 번도 부르지 않는다")
+                .isNotEmpty();
         String apiKey = System.getenv("OPENROUTER_API_KEY");
         assertThat(apiKey).as("OPENROUTER_API_KEY가 비어 있다. 부르지 않고 멈춘다").isNotBlank();
         String model = envOr("OPENROUTER_MODEL", "openai/gpt-4.1-mini");
@@ -124,8 +155,8 @@ class LiveFiveProbe {
                 new AiProperties.Provider("https://openrouter.ai/api/v1", apiKey, model, true, maxOutputTokens, "low"),
                 "OpenRouter");
         Path out = Path.of(System.getProperty("omnime.live5.out", "build/live5.txt"));
-        int calls = run(openRouter, model, out);
-        assertThat(calls).isLessThanOrEqualTo(MAX_CALLS);
+        int calls = run(openRouter, model, out, SELECTED);
+        assertThat(calls).isLessThanOrEqualTo(SELECTED.size());
     }
 
     /**
@@ -133,7 +164,16 @@ class LiveFiveProbe {
      * {@link #sendsExactlyFiveInputsOnceEach()}뿐이고, 가짜로 도는 확인은 {@code LiveFiveProbeDryRunTest}가 한다.
      */
     static int run(AiGateway provider, String model, Path out) throws java.io.IOException {
-        CountingGateway gateway = new CountingGateway(provider);
+        return run(
+                provider,
+                model,
+                out,
+                java.util.stream.IntStream.rangeClosed(1, INPUTS.size()).boxed().toList());
+    }
+
+    /** {@code selection}(1부터)에 든 입력만 보낸다. 부를 수 있는 수도 그만큼이다 — 넘으면 부르기 전에 거절한다. */
+    static int run(AiGateway provider, String model, Path out, List<Integer> selection) throws java.io.IOException {
+        CountingGateway gateway = new CountingGateway(provider, Math.min(MAX_CALLS, selection.size()));
         ScheduleInterpretationService service = service(gateway);
 
         StringBuilder report = new StringBuilder();
@@ -143,6 +183,9 @@ class LiveFiveProbe {
                 .append(model)
                 .append(", now 2026-09-24T12:00+09:00 Asia/Seoul\n");
         for (int index = 0; index < INPUTS.size(); index++) {
+            if (!selection.contains(index + 1)) {
+                continue;
+            }
             String input = INPUTS.get(index);
             report.append("\n### ").append(index + 1).append(") ").append(input).append('\n');
             int before = gateway.calls.get();
@@ -406,14 +449,17 @@ class LiveFiveProbe {
         private final AtomicInteger calls = new AtomicInteger();
         private String lastRaw = "(no response)";
 
-        private CountingGateway(AiGateway delegate) {
+        private final int limit;
+
+        private CountingGateway(AiGateway delegate, int limit) {
             this.delegate = delegate;
+            this.limit = limit;
         }
 
         @Override
         public AiResponse generate(AiRequest request) {
-            if (calls.incrementAndGet() > MAX_CALLS) {
-                throw new IllegalStateException("live5 would exceed " + MAX_CALLS + " calls; refusing to call");
+            if (calls.incrementAndGet() > limit) {
+                throw new IllegalStateException("live5 would exceed " + limit + " calls; refusing to call");
             }
             lastRaw = "(no response)";
             AiResponse response = delegate.generate(request);
