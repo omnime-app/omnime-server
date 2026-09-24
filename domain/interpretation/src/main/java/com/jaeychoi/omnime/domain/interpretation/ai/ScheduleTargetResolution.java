@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
@@ -33,6 +34,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
  *
  * <p>{@code searchWidened}는 비슷한 일정을 <b>말한 기간 밖에서</b> 찾았다는 뜻이다. 말한 기간에는 아무것도 없어
  * 앞뒤로 넓혀 봤고, 그래서 대상으로 정하지 않았다 — 앱은 "가까운 날에 비슷한 일정이 있어요"라고 말한다.
+ *
+ * <p>{@code blockedMatch}는 못 찾았을 때 검색어가 가리킨 <b>바꿀 수 없는 일정</b>(공휴일·가져온 일정)이다.
  */
 public record ScheduleTargetResolution(
         List<UUID> scheduleIds,
@@ -41,7 +44,8 @@ public record ScheduleTargetResolution(
         TargetNotFoundReason notFoundReason,
         List<ScheduleTargetCandidate> weakCandidates,
         boolean recurring,
-        boolean searchWidened) {
+        boolean searchWidened,
+        BlockedMatch blockedMatch) {
 
     public ScheduleTargetResolution {
         scheduleIds = scheduleIds == null ? List.of() : List.copyOf(scheduleIds);
@@ -51,7 +55,7 @@ public record ScheduleTargetResolution(
 
     static ScheduleTargetResolution resolved(List<ScheduleTargetCandidate> targets) {
         return new ScheduleTargetResolution(
-                idsOf(targets), List.of(), false, null, List.of(), anyRecurring(targets), false);
+                idsOf(targets), List.of(), false, null, List.of(), anyRecurring(targets), false, null);
     }
 
     /**
@@ -61,11 +65,11 @@ public record ScheduleTargetResolution(
      */
     static ScheduleTargetResolution resolvedUpToLimit(List<ScheduleTargetCandidate> targets) {
         return new ScheduleTargetResolution(
-                idsOf(targets), List.of(), true, null, List.of(), anyRecurring(targets), false);
+                idsOf(targets), List.of(), true, null, List.of(), anyRecurring(targets), false, null);
     }
 
     static ScheduleTargetResolution ambiguous(List<ScheduleTargetCandidate> candidates) {
-        return new ScheduleTargetResolution(List.of(), candidates, false, null, List.of(), false, false);
+        return new ScheduleTargetResolution(List.of(), candidates, false, null, List.of(), false, false, null);
     }
 
     /**
@@ -77,7 +81,7 @@ public record ScheduleTargetResolution(
     }
 
     static ScheduleTargetResolution notFound(TargetNotFoundReason reason, List<ScheduleTargetCandidate> weak) {
-        return new ScheduleTargetResolution(List.of(), List.of(), false, reason, weak, false, false);
+        return new ScheduleTargetResolution(List.of(), List.of(), false, reason, weak, false, false, null);
     }
 
     /**
@@ -86,7 +90,7 @@ public record ScheduleTargetResolution(
      */
     static ScheduleTargetResolution foundNearby(List<ScheduleTargetCandidate> weak) {
         return new ScheduleTargetResolution(
-                List.of(), List.of(), false, TargetNotFoundReason.NO_CLOSE_MATCH, weak, false, true);
+                List.of(), List.of(), false, TargetNotFoundReason.NO_CLOSE_MATCH, weak, false, true, null);
     }
 
     /**
@@ -98,7 +102,7 @@ public record ScheduleTargetResolution(
      * 사용자는 다섯을 고르고 열두 건이 전부 처리된 줄 알고 떠난다.
      */
     static ScheduleTargetResolution tooManyTargets(List<ScheduleTargetCandidate> candidates) {
-        return new ScheduleTargetResolution(List.of(), candidates, true, null, List.of(), false, false);
+        return new ScheduleTargetResolution(List.of(), candidates, true, null, List.of(), false, false, null);
     }
 
     public boolean isResolved() {
@@ -141,7 +145,13 @@ public record ScheduleTargetResolution(
      * 더하면 같은 결과가 경로에 따라 다른 카드로 그려진다.
      */
     public TargetSearch searchOf(ScheduleReference reference, InterpretationOrigin origin) {
-        return new TargetSearch(reference, origin, notFoundReason, weakCandidateIds(), searchWidened);
+        return new TargetSearch(reference, origin, notFoundReason, weakCandidateIds(), searchWidened, blockedMatch);
+    }
+
+    /** 검색어가 가리킨 바꿀 수 없는 일정을 붙인 사본. 못 찾았을 때만 쓴다. */
+    ScheduleTargetResolution withBlockedMatch(BlockedMatch match) {
+        return new ScheduleTargetResolution(
+                scheduleIds, candidates, tooMany, notFoundReason, weakCandidates, recurring, searchWidened, match);
     }
 
     public List<UUID> candidateIds() {

@@ -47,6 +47,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetCandidate;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ChosenTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
@@ -600,13 +601,33 @@ class ScheduleProposalControllerTest {
                         .value(dayAfter.id().toString()));
     }
 
+    /** 검색어가 공휴일·가져온 일정을 가리켰으면 그것을 싣는다. 그 밖에는 비어 있다. */
+    @Test
+    void showsTheBlockedScheduleTheQueryNamed() throws Exception {
+        ScheduleProposal missed = notFound(ProposalType.CANCEL, TargetNotFoundReason.NOTHING_THERE, List.of());
+        proposals.save(missed.withTargetSearch(new TargetSearch(
+                missed.targetSearch().reference(),
+                InterpretationOrigin.direct(),
+                TargetNotFoundReason.NOTHING_THERE,
+                List.of(),
+                false,
+                BlockedMatch.imported("강남 헤어살롱", "네이버 예약"))));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].blockedMatch.kind").value("IMPORTED"))
+                .andExpect(jsonPath("$[0].blockedMatch.title").value("강남 헤어살롱"))
+                .andExpect(jsonPath("$[0].blockedMatch.provider").value("네이버 예약"));
+    }
+
     @Test
     void leavesSearchWidenedFalseForAnOrdinaryMiss() throws Exception {
         proposals.save(notFound(ProposalType.UPDATE, TargetNotFoundReason.NOTHING_THERE, List.of()));
 
         mockMvc.perform(get("/v1/schedule-proposals"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].searchWidened").value(false));
+                .andExpect(jsonPath("$[0].searchWidened").value(false))
+                .andExpect(jsonPath("$[0].blockedMatch").doesNotExist());
     }
 
     /** 해낸 할 일(회차가 하나뿐인 할 일에 완료 기록이 있음)은 후보 원소에 completed로 표시한다. */

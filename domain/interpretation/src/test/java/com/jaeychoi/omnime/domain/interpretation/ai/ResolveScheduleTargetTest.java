@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
@@ -930,7 +931,105 @@ class ResolveScheduleTargetTest {
                 0.35,
                 3,
                 3,
-                pastPenalty);
+                pastPenalty,
+                BlockedTargetLookup.NONE);
+    }
+
+    private ResolveScheduleTarget blocking(BlockedTargetLookup blocked, ScheduleTargetFinder finder) {
+        return new ResolveScheduleTarget(
+                finder, embeddings, Duration.ofDays(7), 0.6, 0.7, 0.1, 20, 5, 3, 0.35, 3, 3, 0.1, blocked);
+    }
+
+    /** 공휴일은 후보가 아니라 찾기는 "없다"로 끝난다. 검색어가 공휴일 이름이면 그렇다고 싣는다. */
+    @Test
+    void saysTheQueryNamedAHolidayWhenNothingWasFound() {
+        List<OffsetDateTime[]> asked = new ArrayList<>();
+        BlockedTargetLookup blocked = (userId, from, to) -> {
+            asked.add(new OffsetDateTime[] {from, to});
+            return List.of(BlockedMatch.holiday("추석"), BlockedMatch.imported("추석 선물 예약", "네이버 예약"));
+        };
+
+        ScheduleTargetResolution resolved = blocking(blocked, new RecordingFinder())
+                .resolve(USER_ID, ProposalType.CANCEL, dayOf("추석 연휴"), NOW, origin(null));
+
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NOTHING_THERE);
+        assertThat(resolved.blockedMatch()).isEqualTo(BlockedMatch.holiday("추석"));
+        assertThat(asked.getFirst()).as("말한 기간 그대로 본다").containsExactly(DAY_START, NEXT_DAY);
+        assertThat(resolved.searchOf(dayOf("추석 연휴"), origin(null)).blockedMatch())
+                .isEqualTo(BlockedMatch.holiday("추석"));
+    }
+
+    @Test
+    void saysTheQueryNamedAnImportedSchedule() {
+        BlockedTargetLookup blocked = (userId, from, to) -> List.of(BlockedMatch.imported("강남 헤어살롱 예약", "네이버 예약"));
+        embeddings.put("헤어살롱 예약", MEETING);
+        embeddings.put("점심 약속", LUNCH);
+
+        ScheduleTargetResolution resolved = blocking(
+                        blocked, new RecordingFinder(candidate(UUID.randomUUID(), "점심 약속", START_AT, null)))
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("헤어살롱 예약"), NOW, origin(null));
+
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NOTHING_THERE);
+        assertThat(resolved.blockedMatch().kind()).isEqualTo(BlockedMatch.Kind.IMPORTED);
+        assertThat(resolved.blockedMatch().provider()).isEqualTo("네이버 예약");
+    }
+
+    /** 대상을 찾았거나 고를 후보가 있으면 보지 않는다. 이름이 겹쳐도 사용자가 가리킨 것은 찾은 쪽이다. */
+    @Test
+    void doesNotLookForBlockedSchedulesWhenSomethingWasFound() {
+        UUID meeting = UUID.randomUUID();
+        BlockedTargetLookup blocked = (userId, from, to) -> {
+            throw new AssertionError("찾았으면 묻지 않는다");
+        };
+        embeddings.put("회의", MEETING);
+        embeddings.put("주간 회의", MEETING);
+
+        ScheduleTargetResolution resolved = blocking(
+                        blocked, new RecordingFinder(candidate(meeting, "주간 회의", START_AT, null)))
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin(null));
+
+        assertThat(resolved.scheduleIds()).containsExactly(meeting);
+        assertThat(resolved.blockedMatch()).isNull();
+    }
+
+    @Test
+    void leavesItOutWhenNoNameMatches() {
+        BlockedTargetLookup blocked = (userId, from, to) -> List.of(BlockedMatch.holiday("개천절"));
+
+        ScheduleTargetResolution resolved = blocking(blocked, new RecordingFinder())
+                .resolve(USER_ID, ProposalType.CANCEL, dayOf("팀 워크숍"), NOW, origin(null));
+
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NOTHING_THERE);
+        assertThat(resolved.blockedMatch()).isNull();
+    }
+
+    /** 덧붙이는 한 줄이다. 못 읽어도 찾기 결과는 그대로 나간다. */
+    @Test
+    void keepsTheResultWhenTheBlockedLookupFails() {
+        BlockedTargetLookup broken = (userId, from, to) -> {
+            throw new IllegalStateException("공휴일 표를 못 읽었다");
+        };
+
+        ScheduleTargetResolution resolved = blocking(broken, new RecordingFinder())
+                .resolve(USER_ID, ProposalType.CANCEL, dayOf("추석"), NOW, origin(null));
+
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NOTHING_THERE);
+        assertThat(resolved.blockedMatch()).isNull();
+    }
+
+    /** 날짜를 말하지 않았으면 지금부터 앞뒤 몇 달을 본다. */
+    @Test
+    void looksAroundNowWhenNoDateWasSaid() {
+        List<OffsetDateTime[]> asked = new ArrayList<>();
+        BlockedTargetLookup blocked = (userId, from, to) -> {
+            asked.add(new OffsetDateTime[] {from, to});
+            return List.of();
+        };
+
+        blocking(blocked, new RecordingFinder())
+                .resolve(USER_ID, ProposalType.CANCEL, undated("추석"), NOW, origin(null));
+
+        assertThat(asked.getFirst()).containsExactly(NOW.minusDays(30), NOW.plusDays(90));
     }
 
     private ResolveScheduleTarget resolver(ScheduleTargetCandidate... candidates) {

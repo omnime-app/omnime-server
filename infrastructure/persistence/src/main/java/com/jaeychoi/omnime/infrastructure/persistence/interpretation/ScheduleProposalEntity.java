@@ -20,6 +20,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
 import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
+import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
@@ -152,6 +153,14 @@ class ScheduleProposalEntity {
     @Column(name = "target_search_widened", nullable = false)
     private boolean targetSearchWidened;
 
+    /**
+     * 못 찾았을 때 검색어가 가리킨 바꿀 수 없는 일정(공휴일·가져온 일정). JSON이고, 가져온 일정의 제목은 사용자 달력의
+     * 글이라 봉인한다.
+     */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "target_blocked_match_enc")
+    private SealedText targetBlockedMatch;
+
     @Column(name = "proposed_start_at")
     private OffsetDateTime proposedStartAt;
 
@@ -254,6 +263,9 @@ class ScheduleProposalEntity {
         this.targetNotFoundReason =
                 search.notFoundReason() == null ? null : search.notFoundReason().name();
         this.targetSearchWidened = search.searchWidened();
+        this.targetBlockedMatch = search.blockedMatch() == null
+                ? null
+                : SealedText.of(toJson(StoredBlockedMatch.of(search.blockedMatch())));
         this.proposedDescriptionEnc = SealedText.of(draft.description());
         this.proposedStartAt = draft.startAt();
         this.proposedDate = draft.date();
@@ -361,7 +373,8 @@ class ScheduleProposalEntity {
     private TargetSearch readTargetSearch(List<UUID> weakCandidateIds) {
         StoredReference stored = readStoredReference(SealedText.textOf(targetReference));
         TargetNotFoundReason reason = readNotFoundReason(targetNotFoundReason);
-        if (stored == null && reason == null && weakCandidateIds.isEmpty() && !targetSearchWidened) {
+        BlockedMatch blocked = readBlockedMatch(SealedText.textOf(targetBlockedMatch));
+        if (stored == null && reason == null && weakCandidateIds.isEmpty() && !targetSearchWidened && blocked == null) {
             return TargetSearch.none();
         }
         return new TargetSearch(
@@ -369,7 +382,32 @@ class ScheduleProposalEntity {
                 stored == null ? null : stored.origin(),
                 reason,
                 weakCandidateIds,
-                targetSearchWidened);
+                targetSearchWidened,
+                blocked);
+    }
+
+    /** 못 읽는 값은 없는 것으로 읽는다. 알림 한 줄 때문에 목록 조회를 500으로 만들지 않는다. */
+    private static BlockedMatch readBlockedMatch(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return STEPS_JSON.readValue(json, StoredBlockedMatch.class).toDomain();
+        } catch (JsonProcessingException | IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** 저장하는 모양. 도메인 레코드를 그대로 쓰지 않는 이유는 {@link StoredReference}와 같다. */
+    record StoredBlockedMatch(String kind, String title, String provider) {
+
+        static StoredBlockedMatch of(BlockedMatch match) {
+            return new StoredBlockedMatch(match.kind().name(), match.title(), match.provider());
+        }
+
+        BlockedMatch toDomain() {
+            return new BlockedMatch(BlockedMatch.Kind.valueOf(kind), title, provider);
+        }
     }
 
     /** 열거형 밖의 값이면 까닭을 모르는 것으로 읽는다. 낱말 하나로 목록 조회를 500으로 만들지 않는다. */

@@ -15,6 +15,7 @@ import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
+import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
@@ -101,6 +102,13 @@ public record ScheduleProposalResponse(
          */
         boolean searchWidened,
         /**
+         * 검색어가 <b>바꿀 수 없는 일정</b>을 가리켰으면 그것. 공휴일({@code HOLIDAY})이거나 외부 캘린더에서 가져온
+         * 일정({@code IMPORTED}, {@code provider}는 출처 이름 예: "네이버 예약")이다. 둘 다 대상 후보가 아니라 찾기는
+         * 못 찾음으로 끝나는데, 사용자는 달력에서 그 일정을 보고 있다 — 앱은 "공휴일이라 변경하거나 삭제할 수 없어요"를
+         * 덧붙인다. {@code notFoundReason}이 {@code NOTHING_THERE}·{@code NO_CLOSE_MATCH}일 때만 있고 그 밖에는 비어 있다.
+         */
+        BlockedMatchResponse blockedMatch,
+        /**
          * 정해진 대상({@code targetScheduleIds}) 중 반복 계열이 있는지. 계열을 바꾸면 모든 회차가 함께 바뀌므로
          * 앱이 경고를 붙인다 — 그런 제안은 자동 반영되지 않고 확인을 받는다.
          */
@@ -182,6 +190,14 @@ public record ScheduleProposalResponse(
 
     public record StepRenameResponse(String from, String to) {}
 
+    /** 바꿀 수 없는 일정 하나. {@code provider}는 가져온 일정에만 있다. */
+    public record BlockedMatchResponse(@NotNull BlockedMatch.Kind kind, @NotBlank String title, String provider) {
+
+        static BlockedMatchResponse from(BlockedMatch match) {
+            return match == null ? null : new BlockedMatchResponse(match.kind(), match.title(), match.provider());
+        }
+    }
+
     static ScheduleProposalResponse from(
             ScheduleProposal proposal, List<Asset> sourceAssets, Targets targets, ProposalRequestState request) {
         return from(proposal, sourceAssets, targets, request, null, null);
@@ -216,6 +232,9 @@ public record ScheduleProposalResponse(
                         : null,
                 proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
                         && proposal.targetSearch().searchWidened(),
+                proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
+                        ? BlockedMatchResponse.from(proposal.targetSearch().blockedMatch())
+                        : null,
                 found.targetRecurring(),
                 proposal.status(),
                 proposal.reviewReason(),

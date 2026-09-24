@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 
@@ -104,6 +105,8 @@ public class ResolveScheduleTarget {
      * 앞으로 올 일정을 앞세운다. 날짜를 말했으면 그 날이 답이라 빼지 않는다.
      */
     private final double pastPenalty;
+    /** 못 찾았을 때 공휴일·가져온 일정 이름과 맞대 볼 목록. */
+    private final BlockedTargetLookup blockedTargets;
 
     public ResolveScheduleTarget(
             ScheduleTargetFinder candidates,
@@ -154,7 +157,8 @@ public class ResolveScheduleTarget {
                 weakCandidateFloor,
                 weakCandidateCount,
                 DEFAULT_WIDEN_DAYS,
-                DEFAULT_PAST_PENALTY);
+                DEFAULT_PAST_PENALTY,
+                BlockedTargetLookup.NONE);
     }
 
     public ResolveScheduleTarget(
@@ -170,7 +174,8 @@ public class ResolveScheduleTarget {
             double weakCandidateFloor,
             int weakCandidateCount,
             int widenDays,
-            double pastPenalty) {
+            double pastPenalty,
+            BlockedTargetLookup blockedTargets) {
         this.candidates = candidates;
         this.embeddings = embeddings;
         this.proximityWindow = proximityWindow;
@@ -184,6 +189,7 @@ public class ResolveScheduleTarget {
         this.weakCandidateCount = weakCandidateCount;
         this.widenDays = widenDays;
         this.pastPenalty = pastPenalty;
+        this.blockedTargets = blockedTargets == null ? BlockedTargetLookup.NONE : blockedTargets;
     }
 
     /** 설정을 넘기지 않는 호출(시험)의 기본값. 운영 값은 {@code target-matching}에 있다. */
@@ -195,6 +201,11 @@ public class ResolveScheduleTarget {
 
     private static final double DEFAULT_PAST_PENALTY = 0.1;
 
+    /** 기간을 말하지 않은 요청에서 공휴일·가져온 일정을 맞대 볼 폭. 지난 것보다 올 것을 넓게 본다. */
+    private static final int BLOCKED_LOOKBACK_DAYS = 30;
+
+    private static final int BLOCKED_LOOKAHEAD_DAYS = 90;
+
     /**
      * {@code reference}는 해석이 뽑아낸 <b>바뀌기 전</b>의 조건이다. 바뀐 뒤의 값은 이 함수에 들어오지
      * 않는다.
@@ -203,6 +214,51 @@ public class ResolveScheduleTarget {
      * 다들 참고~"를 일정 제목과 재면 문장의 나머지 낱말이 점수를 다 먹는다. 레지스터가 다르다.
      */
     public ScheduleTargetResolution resolve(
+            UUID userId,
+            ProposalType type,
+            ScheduleReference reference,
+            OffsetDateTime now,
+            InterpretationOrigin origin) {
+        ScheduleTargetResolution found = find(userId, type, reference, now, origin);
+        return blockedAmong(userId, reference, now, found);
+    }
+
+    /**
+     * "없다"로 끝났는데 검색어가 공휴일이나 가져온 일정의 이름이면 그것을 싣는다. 사용자는 달력에서 그 일정을 보고
+     * 있어 "없어요"는 거짓말처럼 들린다 — 바꿀 수 없는 일정이라서 후보가 아니었다고 말한다.
+     *
+     * <p>비슷한 일정이 있어도(NO_CLOSE_MATCH) 싣는다. 고를 것은 그대로 두고 한 줄을 더할 뿐이다. 대상을 정했거나
+     * 고를 후보가 있으면 보지 않는다.
+     */
+    private ScheduleTargetResolution blockedAmong(
+            UUID userId, ScheduleReference reference, OffsetDateTime now, ScheduleTargetResolution found) {
+        TargetNotFoundReason reason = found.notFoundReason();
+        if ((reason != TargetNotFoundReason.NOTHING_THERE && reason != TargetNotFoundReason.NO_CLOSE_MATCH)
+                || reference.query() == null) {
+            return found;
+        }
+        OffsetDateTime from = reference.from() != null
+                ? reference.from()
+                : (reference.to() != null ? reference.to() : now).minusDays(BLOCKED_LOOKBACK_DAYS);
+        OffsetDateTime to = reference.to() != null
+                ? reference.to()
+                : (reference.from() != null ? reference.from() : now).plusDays(BLOCKED_LOOKAHEAD_DAYS);
+        List<BlockedMatch> nearby;
+        try {
+            nearby = blockedTargets.within(userId, from, to);
+        } catch (RuntimeException unavailable) {
+            // 덧붙이는 한 줄이다. 못 읽었다고 찾기 결과까지 버리지 않는다.
+            log.warn("blocked target lookup skipped: {}", unavailable.toString());
+            return found;
+        }
+        return nearby.stream()
+                .filter(match -> match.isNamedBy(reference.query()))
+                .findFirst()
+                .map(found::withBlockedMatch)
+                .orElse(found);
+    }
+
+    private ScheduleTargetResolution find(
             UUID userId,
             ProposalType type,
             ScheduleReference reference,

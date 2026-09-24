@@ -19,15 +19,17 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
  * 때문이다. 순서는 점수가 높은 것부터다.
  *
  * <p>{@code searchWidened}는 비슷한 일정을 말한 기간 밖(앞뒤로 넓힌 기간)에서 찾았다는 표시다.
+ * {@code blockedMatch}는 못 찾았을 때 검색어가 가리킨 바꿀 수 없는 일정(공휴일·가져온 일정)이다.
  */
 public record TargetSearch(
         ScheduleReference reference,
         InterpretationOrigin origin,
         TargetNotFoundReason notFoundReason,
         List<UUID> weakCandidateIds,
-        boolean searchWidened) {
+        boolean searchWidened,
+        BlockedMatch blockedMatch) {
 
-    private static final TargetSearch NONE = new TargetSearch(null, null, null, List.of(), false);
+    private static final TargetSearch NONE = new TargetSearch(null, null, null, List.of(), false, null);
 
     public TargetSearch {
         origin = origin == null ? InterpretationOrigin.direct() : origin;
@@ -40,7 +42,17 @@ public record TargetSearch(
             InterpretationOrigin origin,
             TargetNotFoundReason notFoundReason,
             List<UUID> weakCandidateIds) {
-        this(reference, origin, notFoundReason, weakCandidateIds, false);
+        this(reference, origin, notFoundReason, weakCandidateIds, false, null);
+    }
+
+    /** 바꿀 수 없는 일정 알림이 생기기 전의 모양. */
+    public TargetSearch(
+            ScheduleReference reference,
+            InterpretationOrigin origin,
+            TargetNotFoundReason notFoundReason,
+            List<UUID> weakCandidateIds,
+            boolean searchWidened) {
+        this(reference, origin, notFoundReason, weakCandidateIds, searchWidened, null);
     }
 
     /** 찾은 적이 없다. 생성이거나, 이 칸이 생기기 전의 제안이다. */
@@ -55,6 +67,6 @@ public record TargetSearch(
 
     /** 사용자가 대상을 고른 뒤. 비슷한 일정은 뜻을 잃지만 어떻게 찾았는지는 기록으로 남긴다. */
     TargetSearch withoutWeakCandidates() {
-        return new TargetSearch(reference, origin, notFoundReason, List.of(), searchWidened);
+        return new TargetSearch(reference, origin, notFoundReason, List.of(), searchWidened, blockedMatch);
     }
 }

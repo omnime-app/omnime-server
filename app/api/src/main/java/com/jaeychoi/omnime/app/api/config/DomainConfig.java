@@ -154,6 +154,7 @@ import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.BlockedTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.CachingAiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.DetectDuplicateSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
@@ -744,7 +745,8 @@ public class DomainConfig {
             @Value("${interpretation.target-matching.weak-candidate-floor}") double weakCandidateFloor,
             @Value("${interpretation.target-matching.weak-candidate-count}") int weakCandidateCount,
             @Value("${interpretation.target-matching.widen-days}") int widenDays,
-            @Value("${interpretation.target-matching.past-penalty}") double pastPenalty) {
+            @Value("${interpretation.target-matching.past-penalty}") double pastPenalty,
+            BlockedTargetLookup blockedTargetLookup) {
         return new ResolveScheduleTarget(
                 scheduleTargetFinder,
                 embeddings,
@@ -758,7 +760,15 @@ public class DomainConfig {
                 weakCandidateFloor,
                 weakCandidateCount,
                 widenDays,
-                pastPenalty);
+                pastPenalty,
+                blockedTargetLookup);
+    }
+
+    /** 대상을 못 찾았을 때 검색어가 공휴일이나 가져온 일정을 가리켰는지 볼 목록. */
+    @Bean
+    BlockedTargetLookup blockedTargetLookup(
+            ListHolidays listHolidays, ScheduleRepository schedules, IntegrationProviderRepository providers) {
+        return new CalendarBlockedTargetLookup(listHolidays, schedules, providers);
     }
 
     @Bean
