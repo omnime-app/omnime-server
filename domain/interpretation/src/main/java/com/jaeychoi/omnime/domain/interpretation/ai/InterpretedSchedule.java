@@ -84,7 +84,7 @@ record InterpretedSchedule(
                 reference.occurrenceScope());
     }
 
-    /** 제목·종류 바꾸기를 뺀 사본. 그 제안을 그릴 줄 모르는 옛 앱에서 온 요청에 쓴다. */
+    /** 새 칸(분 이동·새 제목·종류)을 뺀 사본. 그 칸을 그릴 줄 모르는 옛 앱에서 온 요청에 쓴다. */
     InterpretedSchedule withoutRenames() {
         if (changes == null) {
             return this;

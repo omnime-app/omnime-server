@@ -245,6 +245,34 @@ class ScheduleInterpretationChangeFieldsTest {
         assertThat(draft.timeOfDay()).hasToString("15:00");
     }
 
+    @Test
+    void oldAppsNeverReceiveAMinuteShiftOnlyProposal() {
+        assertThatThrownBy(() -> interpret(update(TOMORROW_RANGE, "{\"timeShiftMinutes\":30}"), false))
+                .as("옛 앱은 분 이동 칸을 몰라 \"바뀌는 것 없음\" 카드를 그린다")
+                .isInstanceOfSatisfying(NoScheduleFoundException.class, e -> assertThat(e.reason())
+                        .isEqualTo(InterpretationFailureReason.NOTHING_TO_CHANGE));
+    }
+
+    @Test
+    void oldAppsKeepTheOtherChangesWithoutTheMinuteShift() {
+        ScheduleDraft draft = only(interpret(
+                        update(TOMORROW_RANGE, "{\"timeShiftMinutes\":30,\"location\":\"강남\",\"newTitle\":\"스케일링\"}"),
+                        false))
+                .proposedSchedule();
+
+        assertThat(draft.timeShiftMinutes()).isNull();
+        assertThat(draft.newTitle()).isNull();
+        assertThat(draft.location()).isEqualTo("강남");
+    }
+
+    @Test
+    void newAppsReceiveTheMinuteShift() {
+        ScheduleDraft draft = only(interpret(update(TOMORROW_RANGE, "{\"timeShiftMinutes\":30}"), true))
+                .proposedSchedule();
+
+        assertThat(draft.timeShiftMinutes()).isEqualTo(30);
+    }
+
     // ── "그거 · 방금 만든 일정" ─────────────────────────────────────────────────
 
     @Test

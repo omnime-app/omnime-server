@@ -369,6 +369,7 @@ public record ScheduleProposalResponse(
             /**
              * 분 단위로 말한 이동("30분 뒤로"는 30, "15분 당겨"는 −15). 반영하는 순간 대상의 시각에 더한다. {@code startAt}이나
              * {@code timeOfDay}가 함께 있으면 그쪽이 이긴다. 종일 일정에는 반영되지 않는다({@code ALL_DAY_TIME_SHIFT}).
+             * 새 앱({@code acceptsRenames})에만 온다.
              */
             Integer timeShiftMinutes,
             /** 변경이 바꿀 새 제목. {@code title}(가리키던 이름)과 다르다. 새 앱({@code acceptsRenames})에만 온다. */
