@@ -57,7 +57,8 @@ public class AcceptScheduleProposal {
                 .orElseThrow(() -> new ScheduleProposalNotFoundException(proposalId));
 
         // 서버가 대상을 정하지 못했으면 사용자가 고른 것을 쓴다. 판정은 제안이 한다 — 서버가 이미 정한
-        // 제안에 선택이 오면 거절하고, 내민 후보 밖의 일정은 **이 사용자의 쓰기 가능한 일정일 때만** 받는다.
+        // 제안에 선택이 오면 거절하고(최근 기록에서 짚은 대상은 바꿀 수 있다), 내민 후보 밖의 일정은 **이 사용자의
+        // 쓰기 가능한 일정일 때만** 받는다.
         List<UUID> picked = chosen.targetScheduleIds();
         ScheduleProposal targeted = proposal.targeting(picked, pickableOutsideOffer(proposal, picked))
                 .choosingSteps(chosen.stepTitles());
@@ -174,7 +175,8 @@ public class AcceptScheduleProposal {
 
     /**
      * 내민 후보 밖에서 고른 일정 중 받아도 되는 것. 서버가 대상을 이미 정한 제안이면 묻지 않는다 — 선택
-     * 자체를 제안이 거절한다.
+     * 자체를 제안이 거절한다. 다만 최근 기록에서 짚은 대상은 사용자가 바꿀 수 있어서
+     * ({@link ScheduleProposal#replacesChosenTarget()}) 같은 확인을 거친다.
      *
      * <p><b>소유와 쓰기 가능만 본다.</b> 없는 일정·남의 일정·가져온 일정은 여기 들지 못해 제안이 "내놓지 않은
      * 일정"으로 거절한다. 셋을 가르면 남의 일정이 있는지를 알려 주게 된다.
@@ -184,7 +186,9 @@ public class AcceptScheduleProposal {
      * 그대로이고, 앱은 종류를 바꾼 뒤 다시 수락한다.
      */
     private List<UUID> pickableOutsideOffer(ScheduleProposal proposal, List<UUID> picked) {
-        if (picked == null || picked.isEmpty() || !proposal.targetScheduleIds().isEmpty()) {
+        if (picked == null
+                || picked.isEmpty()
+                || (!proposal.targetScheduleIds().isEmpty() && !proposal.replacesChosenTarget())) {
             return List.of();
         }
         boolean steps = proposal.type().touchesSteps();
@@ -214,7 +218,7 @@ public class AcceptScheduleProposal {
 
     /**
      * 찾을 때 시각을 남겨 둔 대상 중 지금 시각이 다른 것이 있으면 거절한다. 시각을 남기지 않은 대상(이 칸이 생기기
-     * 전의 제안, 검색에서 직접 고른 일정)과 이미 지워진 대상은 견줄 수 없어 넘어간다 — 지워진 것은 반영하는 자리가
+     * 전의 제안, 검색에서 직접 고른 일정, 최근 기록에서 짚은 대상 대신 고른 일정)과 이미 지워진 대상은 견줄 수 없어 넘어간다 — 지워진 것은 반영하는 자리가
      * 알린다.
      */
     private void requireUnchanged(ScheduleProposal proposal) {

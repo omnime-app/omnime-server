@@ -327,7 +327,9 @@ public record ScheduleProposal(
      * <p><b>여러 개를 고를 수 있다.</b> 고른 대상 전부에 같은 명령이 적용된다.
      *
      * <p>이미 대상이 정해진 제안에는 쓰지 않는다 — 고를 이유가 없었던 것을 뒤늦게 바꾸는 길이 되면,
-     * 사용자가 본 화면과 실제로 반영되는 일정이 어긋날 수 있다.
+     * 사용자가 본 화면과 실제로 반영되는 일정이 어긋날 수 있다. <b>예외는 "그거·방금 만든 일정"으로 서버가 짚은
+     * 대상</b>이다({@link #replacesChosenTarget()}) — 사용자가 이름을 대지 않아 서버가 짐작한 것이라, 틀렸으면
+     * 사용자가 다른 일정으로 바꿀 수 있어야 한다. 그때 고른 것이 짚은 대상을 <b>대신한다</b>.
      *
      * <p>내놓지 않은 일정은 하나라도 섞여 있으면 통째로 거절한다. 걸러 내고 나머지만 반영하면 사용자가
      * 무엇이 반영됐는지 모른 채 화면을 떠나게 되고, 남의 일정 id를 실어 보내는 시도가 조용히 지나간다.
@@ -351,7 +353,7 @@ public record ScheduleProposal(
         if (chosen == null || chosen.isEmpty()) {
             return this;
         }
-        if (!targetScheduleIds.isEmpty()) {
+        if (!targetScheduleIds.isEmpty() && !replacesChosenTarget()) {
             throw new ScheduleProposalTargetAlreadyChosenException(id);
         }
         chosen.stream()
@@ -382,6 +384,17 @@ public record ScheduleProposal(
                 stepsBefore,
                 targetSearch.withoutWeakCandidates(),
                 undo);
+    }
+
+    /**
+     * 서버가 정한 대상을 사용자가 <b>다른 일정으로 바꿀 수 있는지</b>. 최근 기록에서 짚은 대상({@code pickedBy})만
+     * 그렇다 — 언제나 확인을 받는 대상이고, 확인하는 사람이 "이게 아니에요"라고 할 길이 있어야 한다. 조건으로 찾아
+     * 정한 대상은 지금처럼 바꿀 수 없다.
+     *
+     * <p>바꿀 때 받는 일정은 <b>내민 것이 없으므로</b> 전부 {@code alsoPickable}이어야 한다(본인의 쓰기 가능한 일정).
+     */
+    public boolean replacesChosenTarget() {
+        return !targetScheduleIds.isEmpty() && targetSearch.pickedBy() != null;
     }
 
     /** 서버가 내민 일정인지 — 고를 후보이거나, 문턱에 못 미친 비슷한 일정이거나. */
