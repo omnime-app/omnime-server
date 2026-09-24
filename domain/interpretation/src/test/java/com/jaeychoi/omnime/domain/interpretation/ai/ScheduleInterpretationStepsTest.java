@@ -21,7 +21,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreat
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
-import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
@@ -30,6 +29,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepRename;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 
 /**
  * 말·글로 하위 작업을 더하고 고치는 해석. 대상 찾기와 모델은 가짜이고, 보는 것은 <b>모델의 답이 어떤 제안이
@@ -234,7 +236,10 @@ class ScheduleInterpretationStepsTest {
                 userId -> SEOUL,
                 steps,
                 3,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                new InMemoryCancelledScheduleArchive(),
+                new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
+                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
         return service.interpret(USER_ID, "입력", List.of(), null, null, null, acceptsStepEdits);
     }
 

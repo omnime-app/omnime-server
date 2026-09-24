@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -10,8 +11,14 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
+import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Candidate;
+import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
 import com.jaeychoi.omnime.domain.asset.Asset;
+import com.jaeychoi.omnime.domain.category.CategoryType;
+import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
+import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
@@ -20,7 +27,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
-import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 
 /**
  * AI 제안 한 건. 해석 직후({@code InterpretationController})와 인박스 목록이 같은 모양을 쓴다.
@@ -33,7 +42,8 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
  *
  * <p>{@code targetCandidates}는 <b>사용자가 고를 후보</b>다. 그럴듯한 일정이 둘 이상이라 서버가 하나를
  * 정하지 못했을 때만 차 있고({@code reviewReason}이 {@code TARGET_AMBIGUOUS}), 순서는 그럴듯한 것부터다.
- * 나머지 경우에는 <b>빈 배열</b>이다.
+ * 나머지 경우에는 <b>빈 배열</b>이다. 서버가 대상을 정하지 못한 제안은 후보 밖이어도 사용자 본인의 쓰기 가능한
+ * 일정이면 수락할 때 고를 수 있다.
  *
  * <p>{@code targetScheduleIds}는 변경·취소가 가리키는 확정 일정들이다. 클라이언트는 이 id들로 지금 값을
  * 가져와 무엇이 어떻게 바뀌는지 그린다. 생성에는 <b>빈 배열</b>이고, 변경·취소인데 비어 있으면 서버가
@@ -74,10 +84,85 @@ public record ScheduleProposalResponse(
         /** 첫 대상만 담는 옛 필드. 앱이 targetScheduleIds로 넘어가면 지운다. */
         UUID targetScheduleId,
         List<TargetCandidateResponse> targetCandidates,
+        /**
+         * 문턱에 못 미쳤지만 가장 가까웠던 일정, 점수 순 최대 몇 건. {@code notFoundReason}이
+         * {@code NO_CLOSE_MATCH}·{@code NOT_A_TASK}일 때만 차 있고 나머지에는 <b>빈 배열</b>이다. 원소 모양은
+         * {@code targetCandidates}와 같다.
+         *
+         * <p>{@code targetCandidates}와 섞지 않는 이유는 할 말이 다르기 때문이다 — 그쪽은 "이 중 하나"이고 이쪽은
+         * "이 중에 있나요"다. 수락할 때 여기서 고른 일정은 후보에서 고른 것과 똑같이 받는다.
+         */
+        List<TargetCandidateResponse> weakCandidates,
+        /**
+         * 대상을 왜 못 찾았는지. {@code reviewReason}이 {@code TARGET_NOT_FOUND}일 때만 있다. 옛 앱은
+         * {@code reviewReason}만 읽고, 새 앱이 이것으로 "새로 만들기 · 일정 고르기 · 작업으로 바꾸기 · 다시 찾기"를
+         * 가른다. 없으면(옛 제안이거나, 조건이 아무것도 가리키지 못한 경우) 고르기로 보낸다.
+         */
+        TargetNotFoundReason notFoundReason,
+        /**
+         * 비슷한 일정({@code weakCandidates})을 <b>말한 기간 밖</b>에서 찾았는지. 말한 기간에는 아무것도 없어 앞뒤로
+         * 며칠 넓혀 봤다는 뜻이고, 그때 {@code notFoundReason}은 {@code NO_CLOSE_MATCH}다 — 앱은 "그날은 없고 가까운
+         * 날에 비슷한 일정이 있어요"라고 말한다. 넓혀 찾은 것은 대상으로 정하지 않는다. 그 밖에는 {@code false}다.
+         */
+        boolean searchWidened,
+        /**
+         * 검색어가 <b>바꿀 수 없는 일정</b>을 가리켰으면 그것. 공휴일({@code HOLIDAY})이거나 외부 캘린더에서 가져온
+         * 일정({@code IMPORTED}, {@code provider}는 출처 이름 예: "네이버 예약")이다. 둘 다 대상 후보가 아니라 찾기는
+         * 못 찾음으로 끝나는데, 사용자는 달력에서 그 일정을 보고 있다 — 앱은 "공휴일이라 변경하거나 삭제할 수 없어요"를
+         * 덧붙인다. {@code notFoundReason}이 {@code NOTHING_THERE}·{@code NO_CLOSE_MATCH}일 때만 있고 그 밖에는 비어 있다.
+         */
+        BlockedMatchResponse blockedMatch,
+        /**
+         * 정해진 대상({@code targetScheduleIds}) 중 반복 계열이 있는지. 계열을 바꾸면 모든 회차가 함께 바뀌므로
+         * 앱이 경고를 붙인다 — 그런 제안은 자동 반영되지 않고 확인을 받는다.
+         */
+        boolean targetRecurring,
+        /**
+         * 반복 계열을 가리킨 변경·취소가 <b>이번 회차만</b>({@code THIS})인지 <b>전부</b>({@code ALL})인지. 대상이 반복 계열일
+         * 때만 있고, 말하지 않았으면 {@code THIS}다(2026-09-24 결정 Q6). 그 밖에는 비어 있다.
+         *
+         * <p><b>지금은 표시만 한다.</b> 회차 하나만 바꾸는 길이 아직 없어 수락하면 여전히 모든 회차가 바뀐다 — 그래서 이런
+         * 제안은 언제나 확인을 받는다. {@code THIS}를 실제로 따르는 것은 3-7 둘째 단계다.
+         */
+        OccurrenceScope occurrenceScope,
+        /**
+         * {@code occurrenceScope}가 가리키는 회차의 날짜(사용자 시간대). 기간을 말했으면 그 안의 첫 회차, 아니면 지금 이후
+         * 다음 회차다 — 후보의 {@code startAt}과 같은 규칙. 대상이 반복 계열일 때만 있다.
+         */
+        LocalDate occurrenceDate,
+        /**
+         * "그거·방금 만든 일정"처럼 이름도 날짜도 없이 가리킨 요청에서 서버가 대상을 <b>무엇으로 골랐는지</b>.
+         * {@code RECENT_AI}는 AI 제안이 방금(30분 안) 만들거나 바꾼 일정, {@code RECENT_EDIT}는 최근(하루 안)에 만들거나
+         * 고친 일정이다. 카드가 "방금 만든 일정" / "최근 일정"을 붙인다. 이렇게 고른 제안은 언제나 확인을 받는다. 그 밖에는
+         * 비어 있다.
+         */
+        TargetPickedBy targetPickedBy,
+        /**
+         * 변경이 말한 종류 이름을 사용자의 종류에서 <b>찾지 못했을 때</b> 그 이름. 그 항목만 빼고 나머지를 제안한다 — 앱은
+         * "‘{이름}’ 종류를 찾지 못했어요."를 붙인다. 찾았으면 {@code proposedSchedule.newCategoryId}가 차고 이 칸은 비어 있다.
+         */
+        String categoryNotFound,
+        /**
+         * 처리 상태. <b>{@code REVERTED}는 싣지 않는다</b> — 이미 나가 있는 앱이 모르는 상태를 대기로 읽어 기록에 "대기
+         * 중"을 그리기 때문이다. 되돌린 제안은 {@code REJECTED}로 나가고 {@link #revertedAt}이 찬다.
+         */
         ProposalStatus status,
+        /** 제안으로 지운 일정을 되돌린 때. 되돌린 제안에만 있다 — 이 값이 있으면 {@code status}의 REJECTED는 "되돌림"이다. */
+        Instant revertedAt,
+        /**
+         * 이 제안이 지운 일정을 언제까지 되돌릴 수 있는지({@code POST /{id}/undo}). <b>반영된 취소</b>이고 지운 일정의
+         * 사본이 있을 때만 있다 — 기한이 지났어도 싣는다(앱이 지금과 견준다). 되돌린 뒤·반영 전·다른 조치에는 비어 있다.
+         */
+        Instant undoableUntil,
         ProposalReviewReason reviewReason,
         double confidence,
         boolean truncated,
+        /**
+         * "전부" 취소가 상한에서 잘려 <b>남겨 둔 수</b>. 잘린 취소 제안에만 있고(수락한 뒤에도) 그 밖에는 비어 있다.
+         * 앱은 "남은 {N}개 불러오기"를 보여 주고 {@code POST /{id}/continue}로 다음 묶음을 새 제안으로 받는다. 조회
+         * 상한 안에서 센 수라 실제로는 더 많을 수 있다.
+         */
+        Integer remainingCount,
         /**
          * 이 제안을 만든 입력. <b>다시 보내며 덧붙인 한 줄은 여기 없다</b> — 저장된 원문에는 표식과
          * 함께 남아 있지만, 그 표식은 모델에게 하는 말이라 화면에 그대로 뜨면
@@ -86,6 +171,12 @@ public record ScheduleProposalResponse(
         String originalMessage,
         /** 다시 보내며 덧붙인 한 줄. 처음 보낸 요청에는 없다. */
         String hint,
+        /**
+         * {@code hint}와 같은 값이다 — 이 제안이 "다시 보내기"로 생긴 요청에서 나왔으면 사용자가 보탠 설명이고,
+         * 아니면 비어 있다. 앱이 "다시 찾아본 결과" 카드에 보탠 설명을 칩으로 붙일 때 읽는 이름이다.
+         * {@code hint}는 이미 나가 있는 앱을 위해 남긴다.
+         */
+        String userCorrection,
         List<SourceAssetResponse> sourceAssets,
         UUID scheduleId,
         /**
@@ -145,12 +236,17 @@ public record ScheduleProposalResponse(
 
     public record StepRenameResponse(String from, String to) {}
 
+    /** 바꿀 수 없는 일정 하나. {@code provider}는 가져온 일정에만 있다. */
+    public record BlockedMatchResponse(@NotNull BlockedMatch.Kind kind, @NotBlank String title, String provider) {
+
+        static BlockedMatchResponse from(BlockedMatch match) {
+            return match == null ? null : new BlockedMatchResponse(match.kind(), match.title(), match.provider());
+        }
+    }
+
     static ScheduleProposalResponse from(
-            ScheduleProposal proposal,
-            List<Asset> sourceAssets,
-            List<Schedule> targetCandidates,
-            ProposalRequestState request) {
-        return from(proposal, sourceAssets, targetCandidates, request, null, null);
+            ScheduleProposal proposal, List<Asset> sourceAssets, Targets targets, ProposalRequestState request) {
+        return from(proposal, sourceAssets, targets, request, null, null);
     }
 
     /**
@@ -161,10 +257,15 @@ public record ScheduleProposalResponse(
     static ScheduleProposalResponse from(
             ScheduleProposal proposal,
             List<Asset> sourceAssets,
-            List<Schedule> targetCandidates,
+            Targets targets,
             ProposalRequestState request,
             UUID scheduleId,
             UUID recommendedCategoryId) {
+        Targets found = targets == null ? Targets.NONE : targets;
+        UserCorrection.Split said = UserCorrection.split(proposal.originalMessage());
+        // 해석이 옛 앱 요청에서 새 칸을 이미 뺀다. 여기서 한 번 더 가리는 것은 그 약속이 어디서 새더라도 옛 앱에
+        // "바뀌는 것 없음" 카드가 가지 않게 하려는 것이다. 요청을 찾지 못한 제안도 옛 앱 것으로 본다.
+        boolean newFields = request != null && request.acceptsRenames();
         return new ScheduleProposalResponse(
                 proposal.id(),
                 request == null ? null : request.requestId(),
@@ -173,13 +274,36 @@ public record ScheduleProposalResponse(
                 proposal.type(),
                 proposal.targetScheduleIds(),
                 firstTargetOf(proposal),
-                TargetCandidateResponse.from(targetCandidates),
-                proposal.status(),
+                TargetCandidateResponse.from(found.candidates()),
+                TargetCandidateResponse.from(found.weakCandidates()),
+                proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
+                        ? proposal.targetSearch().notFoundReason()
+                        : null,
+                proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
+                        && proposal.targetSearch().searchWidened(),
+                proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
+                        ? BlockedMatchResponse.from(proposal.targetSearch().blockedMatch())
+                        : null,
+                found.targetRecurring(),
+                occurrenceScopeOf(proposal, found),
+                found.targetRecurring() ? found.targetOccurrenceDate() : null,
+                proposal.targetSearch().pickedBy(),
+                proposal.type() == ProposalType.UPDATE && newFields
+                        ? proposal.proposedSchedule().unmatchedCategory()
+                        : null,
+                proposal.status() == ProposalStatus.REVERTED ? ProposalStatus.REJECTED : proposal.status(),
+                proposal.undo().revertedAt(),
+                undoableUntilOf(proposal),
                 proposal.reviewReason(),
                 proposal.confidence(),
                 proposal.truncated(),
-                UserCorrection.split(proposal.originalMessage()).input(),
-                UserCorrection.split(proposal.originalMessage()).hint(),
+                proposal.type() == ProposalType.CANCEL
+                                && proposal.targetSearch().remainingCount() > 0
+                        ? proposal.targetSearch().remainingCount()
+                        : null,
+                said.input(),
+                said.hint(),
+                said.hint(),
                 SourceAssetResponse.from(sourceAssets),
                 scheduleId,
                 recommendedCategoryId,
@@ -187,7 +311,26 @@ public record ScheduleProposalResponse(
                 StepEditsResponse.from(proposal.stepEdits()),
                 proposal.stepRoom(),
                 proposal.stepsMovedToNote(),
-                ProposedScheduleResponse.from(proposal.proposedSchedule()));
+                ProposedScheduleResponse.from(proposal.type(), proposal.proposedSchedule(), newFields));
+    }
+
+    /** 반복 대상이면 말한 범위, 말하지 않았으면 이번 회차만. 반복 대상이 아니면 비어 있다. */
+    private static OccurrenceScope occurrenceScopeOf(ScheduleProposal proposal, Targets found) {
+        if (!found.targetRecurring()
+                || (proposal.type() != ProposalType.UPDATE && proposal.type() != ProposalType.CANCEL)) {
+            return null;
+        }
+        ScheduleReference reference = proposal.targetSearch().reference();
+        OccurrenceScope said = reference == null ? null : reference.occurrenceScope();
+        return said == null ? OccurrenceScope.THIS : said;
+    }
+
+    private static Instant undoableUntilOf(ScheduleProposal proposal) {
+        return proposal.type() == ProposalType.CANCEL
+                        && proposal.status() == ProposalStatus.ACCEPTED
+                        && proposal.undo().hasCopies()
+                ? proposal.undo().undoableUntil()
+                : null;
     }
 
     /** 옛 단수 필드를 채운다. 대상이 없으면 {@code null}이라 예전과 모양이 같다. */
@@ -226,6 +369,19 @@ public record ScheduleProposalResponse(
             Integer dateShiftDays,
             /** 시각만 바뀌는 변경의 새 시각. 날짜는 대상 일정의 것을 지킨다. */
             LocalTime timeOfDay,
+            /**
+             * 분 단위로 말한 이동("30분 뒤로"는 30, "15분 당겨"는 −15). 반영하는 순간 대상의 시각에 더한다. {@code startAt}이나
+             * {@code timeOfDay}가 함께 있으면 그쪽이 이긴다. 종일 일정에는 반영되지 않는다({@code ALL_DAY_TIME_SHIFT}).
+             * 새 앱({@code acceptsRenames})에만 온다.
+             */
+            Integer timeShiftMinutes,
+            /** 변경이 바꿀 새 제목. {@code title}(가리키던 이름)과 다르다. 새 앱({@code acceptsRenames})에만 온다. */
+            String newTitle,
+            /**
+             * 변경이 옮겨 갈 종류 — 사용자가 말한 이름을 서버가 사용자 종류에서 맞춘 것. 새 앱({@code acceptsRenames})에만
+             * 온다. 생성에는 없다(생성의 종류는 {@code recommendedCategoryId}로 권한다).
+             */
+            UUID newCategoryId,
             OffsetDateTime endAt,
             Boolean allDay,
             String location,
@@ -239,18 +395,24 @@ public record ScheduleProposalResponse(
             /** 기념일이 처음 있었던 해. 입력이 말하지 않았으면 비어 있고, 그때는 D-수만 보인다. */
             Integer anniversarySinceYear) {
 
-        static ProposedScheduleResponse from(ScheduleDraft draft) {
+        /** {@code newFields}가 거짓이면(옛 앱이 보낸 요청) 변경 제안의 새 칸(분 이동·새 제목·종류)을 싣지 않는다. */
+        static ProposedScheduleResponse from(ProposalType type, ScheduleDraft draft, boolean newFields) {
+            boolean change = type == ProposalType.UPDATE;
+            boolean newChange = change && newFields;
             return new ProposedScheduleResponse(
                     draft.title(),
                     draft.startAt(),
                     draft.date(),
                     draft.dateShiftDays(),
                     draft.timeOfDay(),
+                    newChange ? draft.timeShiftMinutes() : null,
+                    newChange ? draft.newTitle() : null,
+                    newChange ? draft.categoryId() : null,
                     draft.endAt(),
                     draft.allDay(),
                     draft.location(),
                     draft.description(),
-                    draft.categoryId(),
+                    change ? null : draft.categoryId(),
                     draft.kind(),
                     draft.recurrence(),
                     draft.recurrenceWeekdays(),
@@ -262,16 +424,38 @@ public record ScheduleProposalResponse(
     /**
      * 고를 후보 하나. 사용자가 어느 일정인지 가리려면 제목과 시각이면 충분하다 — 목록에 일정의 모든
      * 필드를 실어 보낼 이유가 없다.
+     *
+     * <p>{@code recurring}과 {@code categoryKind}는 고르기 전에 알아야 하는 것이다. 반복 계열을 고르면 모든
+     * 회차가 바뀌고, 하위 작업은 {@code TASK} 종류에만 넣을 수 있다 — 앱은 작업이 아닌 일정을 흐리게 그리고
+     * 고르면 "작업으로 바꿀까요?"를 묻는다. 종류가 없는 일정이면 {@code categoryKind}가 비어 있다.
+     *
+     * <p>반복 계열의 {@code startAt}·{@code endAt}은 <b>계열의 첫 회차가 아니라 가리킨 회차</b>다 — 제안이 기간을
+     * 말했으면 그 안의 첫 회차, 아니면 지금 이후 다음 회차(계열이 끝났으면 첫 회차). 길이는 계열과 같다.
+     *
+     * <p>{@code completed}는 해낸 할 일인지다 — 회차가 하나뿐인 할 일(TODO 종류)에 완료 기록이 있으면 참이다. 앱은
+     * 줄 설명에 "완료"를 붙인다. 날짜를 말하지 않은 요청에서는 이런 일정의 점수가 낮아 뒤로 간다.
      */
     public record TargetCandidateResponse(
-            @NotNull UUID id, @NotBlank String title, @NotNull OffsetDateTime startAt, OffsetDateTime endAt) {
+            @NotNull UUID id,
+            @NotBlank String title,
+            @NotNull OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean recurring,
+            CategoryType categoryKind,
+            boolean completed) {
 
-        static List<TargetCandidateResponse> from(List<Schedule> schedules) {
-            return schedules == null
+        static List<TargetCandidateResponse> from(List<Candidate> candidates) {
+            return candidates == null
                     ? List.of()
-                    : schedules.stream()
-                            .map(schedule -> new TargetCandidateResponse(
-                                    schedule.id(), schedule.title(), schedule.startAt(), schedule.endAt()))
+                    : candidates.stream()
+                            .map(candidate -> new TargetCandidateResponse(
+                                    candidate.schedule().id(),
+                                    candidate.schedule().title(),
+                                    candidate.startAt(),
+                                    candidate.endAt(),
+                                    candidate.schedule().recurrence() != ScheduleRecurrence.NONE,
+                                    candidate.categoryKind(),
+                                    candidate.completed()))
                             .toList();
         }
     }

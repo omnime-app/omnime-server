@@ -5,7 +5,6 @@ import java.util.UUID;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
-import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
@@ -13,6 +12,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.RequiredArgsConstructor;

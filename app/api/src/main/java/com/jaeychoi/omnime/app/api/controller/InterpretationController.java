@@ -54,7 +54,8 @@ public class InterpretationController implements InterpretationApiSpec {
                 InterpretationEntryPoint.claimed(request.source()),
                 request.text(),
                 request.objectKeys(),
-                Boolean.TRUE.equals(request.acceptsStepEdits()));
+                Boolean.TRUE.equals(request.acceptsStepEdits()),
+                Boolean.TRUE.equals(request.acceptsRenames()));
         if (job.status() == InterpretationJobStatus.HELD) {
             // **거절이 아니라 보류다.** 사용자가 들인 것(올린 사진, 쓴 문장)은 이 잡에 그대로 남아
             // 있고, 화면은 그것을 보관함에서 다시 만난다. 402를 쓰는 이유는 막힌 것이 속도가 아니라
@@ -172,7 +173,12 @@ public class InterpretationController implements InterpretationApiSpec {
      * {@code acceptsStepEdits}는 보낸 앱이 <b>하위 작업을 고치는 제안을 그릴 줄 안다</b>는 표시다. 옛 앱은 이 칸을
      * 보내지 않고, 그 요청에서는 "하위 작업 추가해 줘"가 제안이 되지 않는다 — 모르는 제안은 옛 앱에서 빈 새
      * 일정으로 읽혀 목록에서 조용히 빠지고, 제안은 영원히 대기로 남는다.
+     *
+     * <p>{@code acceptsRenames}는 보낸 앱이 <b>변경 제안의 새 칸</b>(응답의 {@code timeShiftMinutes}·{@code newTitle}·
+     * {@code newCategoryId}·{@code categoryNotFound})을 그릴 줄 안다는 표시다. 이름은 제목·종류만 가리던 때의 것이다.
+     * 보내지 않으면 "30분 뒤로"의 분 이동과 "치과를 스케일링으로 바꿔줘"의 제목·종류가 빠지고, 그것만 말한 요청은 제안이
+     * 되지 않는다({@code NOTHING_TO_CHANGE}) — 옛 앱은 이 칸들을 몰라 "바뀌는 것 없음" 카드를 그린다.
      */
     public record InterpretationRequest(
-            String text, List<String> objectKeys, String source, Boolean acceptsStepEdits) {}
+            String text, List<String> objectKeys, String source, Boolean acceptsStepEdits, Boolean acceptsRenames) {}
 }

@@ -137,6 +137,45 @@ class RecommendCategoryTest {
         assertThat(picked).contains(exercise);
     }
 
+    /** 변경이 말한 종류 이름(3-3). 성격은 가리지 않고 이름이 같은 것을 고른다. */
+    @Test
+    void findsTheCategoryTheUserNamedWhateverItsKind() {
+        ScheduleCategory exercise = save("운동", CategoryType.CHALLENGE);
+        save("회의", CategoryType.PLAIN);
+
+        assertThat(recommend.forUser(USER_ID).named("운동")).contains(exercise);
+        assertThat(recommend.forUser(USER_ID).named("  운동 ")).contains(exercise);
+    }
+
+    @Test
+    void readsANamedCategoryIgnoringCase() {
+        ScheduleCategory study = save("Study", CategoryType.PLAIN);
+
+        assertThat(recommend.forUser(USER_ID).named("study")).contains(study);
+    }
+
+    /** 추천과 같은 규칙 — 말한 글에 이름이 들어 있으면 그것, 여럿이면 긴 이름. "운동 종류"의 "운동". */
+    @Test
+    void findsANameInsideWhatWasSaidAndPrefersTheLongerOne() {
+        save("운동", CategoryType.CHALLENGE);
+        ScheduleCategory morning = save("아침 운동", CategoryType.CHALLENGE);
+
+        assertThat(recommend.forUser(USER_ID).named("아침 운동 카테고리")).contains(morning);
+    }
+
+    @Test
+    void namesNothingWhenNoCategoryMatches() {
+        save("운동", CategoryType.CHALLENGE);
+        save("밥", CategoryType.PLAIN);
+
+        assertThat(recommend.forUser(USER_ID).named("수영")).isEmpty();
+        assertThat(recommend.forUser(USER_ID).named("밥 먹기"))
+                .as("한 글자 이름은 스친 것일 수 있다")
+                .isEmpty();
+        assertThat(recommend.forUser(USER_ID).named(" ")).isEmpty();
+        assertThat(recommend.forUser(USER_ID).named(null)).isEmpty();
+    }
+
     private ScheduleCategory save(String name, CategoryType type) {
         return categories.save(ScheduleCategory.createUserCategory(USER_ID, name, "#6366F2", type, 0));
     }

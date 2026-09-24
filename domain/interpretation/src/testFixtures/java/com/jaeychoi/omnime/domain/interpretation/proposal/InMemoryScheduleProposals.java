@@ -36,6 +36,15 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
         return true;
     }
 
+    @Override
+    public synchronized void assignGroup(UUID id, UUID userId, UUID groupId) {
+        ScheduleProposal proposal = stored.get(id);
+        if (proposal == null || !proposal.userId().equals(userId) || proposal.groupId() != null) {
+            return;
+        }
+        stored.put(id, proposal.inGroup(groupId));
+    }
+
     private static ScheduleProposal withStatus(ScheduleProposal proposal, ProposalStatus status) {
         return new ScheduleProposal(
                 proposal.id(),
@@ -54,7 +63,15 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
                 // 실제 어댑터는 저장된 칸에서 그대로 읽어 온다. 여기서 비우면 대역이 진짜보다
                 // 너그러워져, 상태를 바꾸면 하위 작업이 사라지는 것을 시험이 못 본다.
                 proposal.proposedSteps(),
-                proposal.trace());
+                proposal.trace(),
+                // 실제 어댑터는 상태 한 칸만 옮기고 나머지는 그대로 둔다. 되돌리기 재료가 여기서 사라지면 되돌리기를
+                // 다시 시도하는 흐름을 시험이 못 본다.
+                proposal.stepEdits(),
+                proposal.stepRoom(),
+                proposal.stepsMovedToNote(),
+                proposal.stepsBefore(),
+                proposal.targetSearch(),
+                proposal.undo());
     }
 
     @Override

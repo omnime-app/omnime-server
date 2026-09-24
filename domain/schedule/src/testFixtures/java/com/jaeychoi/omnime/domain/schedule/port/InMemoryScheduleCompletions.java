@@ -50,6 +50,13 @@ public final class InMemoryScheduleCompletions implements ScheduleCompletions {
         return stored.getOrDefault(scheduleId, Set.of()).size();
     }
 
+    @Override
+    public Set<UUID> completedAmong(Collection<UUID> scheduleIds) {
+        return scheduleIds.stream()
+                .filter(scheduleId -> !stored.getOrDefault(scheduleId, Set.of()).isEmpty())
+                .collect(Collectors.toSet());
+    }
+
     private List<LocalDate> between(UUID scheduleId, LocalDate from, LocalDate to) {
         return stored.getOrDefault(scheduleId, Set.of()).stream()
                 .filter(date -> !date.isBefore(from) && !date.isAfter(to))

@@ -5,13 +5,25 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATaskException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotOfferedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 class AcceptScheduleProposalTest {
@@ -20,7 +32,12 @@ class AcceptScheduleProposalTest {
     private static final UUID OWNED_CATEGORY_ID = UUID.randomUUID();
     private static final OffsetDateTime START_AT = OffsetDateTime.parse("2026-09-01T09:00:00Z");
 
+    private static final java.time.Instant NOW = java.time.Instant.parse("2026-09-01T00:00:00Z");
+    private static final UndoWindow UNDO_WINDOW =
+            new UndoWindow(java.time.Duration.ofDays(7), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
+
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
+    private final InMemoryCancelledScheduleArchive cancelledArchive = new InMemoryCancelledScheduleArchive();
     private final List<ConfirmedSchedule> created = new ArrayList<>();
     private final ConfirmedScheduleCreator schedules = (proposal, choices) -> {
         created.add(new ConfirmedSchedule(proposal, choices));
@@ -41,10 +58,17 @@ class AcceptScheduleProposalTest {
     /** 이미 지워진 대상. 실제 어댑터는 확정 일정 조회의 "없다"를 이 예외로 바꿔 올린다. */
     private final Set<UUID> gone = new HashSet<>();
 
+    /** 종일 일정이라 분 단위 이동을 받지 못하는 대상. 실제 어댑터가 같은 예외를 올린다. */
+    private final Set<UUID> allDay = new HashSet<>();
+
     private final ConfirmedScheduleMutator mutations = new ConfirmedScheduleMutator() {
         @Override
         public UUID update(ScheduleProposal proposal, UUID targetId) {
             requireStillThere(targetId);
+            if (allDay.contains(targetId)) {
+                throw new com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException(
+                        targetId);
+            }
             updated.add(targetId);
             return targetId;
         }
@@ -77,8 +101,36 @@ class AcceptScheduleProposalTest {
         }
     };
 
-    private final AcceptScheduleProposal acceptScheduleProposal =
-            new AcceptScheduleProposal(proposals, categories, schedules, mutations, new InMemoryScheduleStepsLookup());
+    /** 이 사용자의 일정 중 후보 밖에서 고를 수 있는 것. 없는 id는 없는 일정이거나 남의 일정이다. */
+    private final Map<UUID, ChosenTargetLookup.ChosenTarget> owned = new HashMap<>();
+
+    private final ChosenTargetLookup chosenTargets = (userId, scheduleIds) -> {
+        Map<UUID, ChosenTargetLookup.ChosenTarget> found = new HashMap<>();
+        if (USER_ID.equals(userId)) {
+            scheduleIds.stream().filter(owned::containsKey).forEach(id -> found.put(id, owned.get(id)));
+        }
+        return found;
+    };
+
+    /** 대상 일정들의 지금 시각. 없는 id는 지워진 일정이다. */
+    private final Map<UUID, TargetSnapshot> currentTimes = new HashMap<>();
+
+    private final TargetTimesLookup targetTimes = (userId, scheduleIds) -> {
+        Map<UUID, TargetSnapshot> found = new HashMap<>();
+        scheduleIds.stream().filter(currentTimes::containsKey).forEach(id -> found.put(id, currentTimes.get(id)));
+        return found;
+    };
+
+    private final AcceptScheduleProposal acceptScheduleProposal = new AcceptScheduleProposal(
+            proposals,
+            categories,
+            schedules,
+            mutations,
+            new InMemoryScheduleStepsLookup(),
+            chosenTargets,
+            targetTimes,
+            cancelledArchive,
+            UNDO_WINDOW);
     private final RejectScheduleProposal rejectScheduleProposal = new RejectScheduleProposal(proposals);
 
     @Test
@@ -163,7 +215,15 @@ class AcceptScheduleProposalTest {
             throw new IllegalStateException("database went away");
         };
         AcceptScheduleProposal accepting = new AcceptScheduleProposal(
-                proposals, categories, failing, mutations, new InMemoryScheduleStepsLookup());
+                proposals,
+                categories,
+                failing,
+                mutations,
+                new InMemoryScheduleStepsLookup(),
+                chosenTargets,
+                targetTimes,
+                cancelledArchive,
+                UNDO_WINDOW);
 
         assertThatThrownBy(() -> accepting.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none()))
                 .isInstanceOf(IllegalStateException.class);
@@ -294,6 +354,37 @@ class AcceptScheduleProposalTest {
 
         assertThat(result.appliedScheduleIds()).containsExactly(picked);
         assertThat(updated).containsExactly(picked);
+    }
+
+    /** 종일 일정에 온 분 이동은 그 대상만 건너뛰고, 사용자에게 까닭을 말한다. */
+    @Test
+    void skipsAnAllDayTargetOfAMinuteShiftAndSaysWhy() {
+        UUID allDayTarget = UUID.randomUUID();
+        UUID timed = UUID.randomUUID();
+        allDay.add(allDayTarget);
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.UPDATE, List.of(allDayTarget, timed)));
+
+        ScheduleProposalAcceptResult result = acceptScheduleProposal.accept(
+                USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(allDayTarget, timed));
+
+        assertThat(result.appliedScheduleIds()).containsExactly(timed);
+        assertThat(result.failures()).containsExactly(new FailedScheduleTarget(allDayTarget, "종일 일정은 시각을 옮길 수 없어요."));
+    }
+
+    /** 전부 종일이면 반영된 것이 없다. 예외({@code ALL_DAY_TIME_SHIFT})가 그대로 오르고 제안은 대기로 돌아간다. */
+    @Test
+    void aMinuteShiftOnlyOnAllDayTargetsLeavesTheProposalPending() {
+        UUID allDayTarget = UUID.randomUUID();
+        allDay.add(allDayTarget);
+        ScheduleProposal proposal = proposals.save(offering(ProposalType.UPDATE, List.of(allDayTarget)));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(
+                        USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(allDayTarget)))
+                .isInstanceOf(
+                        com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException.class);
+        assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
+                .extracting(ScheduleProposal::id)
+                .contains(proposal.id());
     }
 
     /**
@@ -458,6 +549,232 @@ class AcceptScheduleProposalTest {
                 .isInstanceOf(ScheduleProposalTargetAlreadyChosenException.class);
 
         assertThat(updated).isEmpty();
+    }
+
+    /**
+     * 서버가 대상을 정하지 못했으면 <b>내민 후보 밖이어도</b> 사용자 본인의 쓰기 가능한 일정은 받는다. 후보가
+     * 비었거나 빗나갔을 때 갈 곳이 없으면 카드는 막다른 길이 된다.
+     */
+    @Test
+    void acceptsAnOwnWritableScheduleThatWasNeverOffered() {
+        UUID searched = UUID.randomUUID();
+        owned.put(searched, new ChosenTargetLookup.ChosenTarget(true, false));
+        ScheduleProposal proposal = proposals.save(proposalOf(ProposalType.UPDATE, List.of(), List.of()));
+
+        ScheduleProposalAcceptResult result =
+                acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(searched));
+
+        assertThat(result.appliedScheduleIds()).containsExactly(searched);
+        assertThat(updated).containsExactly(searched);
+    }
+
+    /** 가져온 일정은 원본이 이긴다. 후보 밖에서 골라도 받지 않는다. */
+    @Test
+    void refusesAnImportedScheduleOutsideTheOffer() {
+        UUID imported = UUID.randomUUID();
+        owned.put(imported, new ChosenTargetLookup.ChosenTarget(false, false));
+        ScheduleProposal proposal = proposals.save(proposalOf(ProposalType.CANCEL, List.of(), List.of()));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(
+                        USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(imported)))
+                .isInstanceOf(ScheduleProposalTargetNotOfferedException.class);
+
+        assertThat(cancelled).isEmpty();
+    }
+
+    /** 비슷한 일정으로 내민 것은 이미 이 사용자의 일정으로 추려져 있다. 따로 묻지 않고 받는다. */
+    @Test
+    void acceptsAWeakCandidateItOffered() {
+        UUID weak = UUID.randomUUID();
+        ScheduleProposal proposal = proposals.save(proposalOf(ProposalType.UPDATE, List.of(), List.of())
+                .withTargetSearch(new TargetSearch(null, null, TargetNotFoundReason.NO_CLOSE_MATCH, List.of(weak))));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(weak));
+
+        assertThat(updated).containsExactly(weak);
+    }
+
+    /**
+     * 하위 작업은 작업 성격에서만 보인다. 작업이 아닌 일정을 고르면 <b>분명한 까닭으로</b> 거절하고 제안은 대기
+     * 그대로다 — 앱은 종류를 작업으로 바꾼 뒤 다시 수락한다. 비슷한 일정으로 내민 것이어도 같다.
+     */
+    @Test
+    void refusesToPutStepsIntoAScheduleThatIsNotATask() {
+        UUID todo = UUID.randomUUID();
+        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, false));
+        ScheduleProposal proposal = proposals.save(steps(List.of())
+                .withTargetSearch(new TargetSearch(null, null, TargetNotFoundReason.NOT_A_TASK, List.of(todo))));
+
+        assertThatThrownBy(() ->
+                        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(todo)))
+                .isInstanceOf(ScheduleProposalTargetNotATaskException.class);
+
+        assertThat(stepsAddedTo).isEmpty();
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.PENDING);
+    }
+
+    /** 종류를 작업으로 바꾼 뒤 다시 수락하면 넣는다. */
+    @Test
+    void putsStepsIntoAChosenTaskOutsideTheOffer() {
+        UUID task = UUID.randomUUID();
+        owned.put(task, new ChosenTargetLookup.ChosenTarget(true, true));
+        ScheduleProposal proposal = proposals.save(steps(List.of()));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(task));
+
+        assertThat(stepsAddedTo).containsExactly(task);
+    }
+
+    /** 찾은 뒤에 3시 회의가 4시로 옮겨졌다. 새 앱이 청하면 반영하지 않고 무엇이 바뀌었는지 알린다. */
+    @Test
+    void refusesWhenTheTargetMovedAndTheAppAskedToCheck() {
+        UUID meeting = UUID.randomUUID();
+        TargetSnapshot found = new TargetSnapshot(START_AT, START_AT.plusHours(1), false);
+        TargetSnapshot moved = new TargetSnapshot(START_AT.plusHours(1), START_AT.plusHours(2), false);
+        currentTimes.put(meeting, moved);
+        ScheduleProposal proposal =
+                proposals.save(withSnapshots(pendingOf(ProposalType.UPDATE, List.of(meeting)), Map.of(meeting, found)));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(USER_ID, proposal.id(), checkingStale()))
+                .isInstanceOfSatisfying(
+                        ScheduleProposalTargetChangedException.class, changed -> assertThat(changed.changes())
+                                .containsExactly(new TargetChange(meeting, found, moved)));
+
+        assertThat(updated).isEmpty();
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .as("묻고 다시 수락할 수 있게 대기 그대로다")
+                .isEqualTo(ProposalStatus.PENDING);
+    }
+
+    /** 옛 앱은 이 오류를 모른다. 청하지 않으면 지금처럼 반영된다. */
+    @Test
+    void appliesAsBeforeWhenTheAppDidNotAskToCheck() {
+        UUID meeting = UUID.randomUUID();
+        currentTimes.put(meeting, new TargetSnapshot(START_AT.plusHours(1), START_AT.plusHours(2), false));
+        ScheduleProposal proposal = proposals.save(withSnapshots(
+                pendingOf(ProposalType.UPDATE, List.of(meeting)),
+                Map.of(meeting, new TargetSnapshot(START_AT, START_AT.plusHours(1), false))));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
+
+        assertThat(updated).containsExactly(meeting);
+    }
+
+    @Test
+    void appliesWhenNothingChanged() {
+        UUID meeting = UUID.randomUUID();
+        TargetSnapshot found = new TargetSnapshot(START_AT, START_AT.plusHours(1), false);
+        // 같은 순간을 다른 오프셋으로 읽어 왔다. 바뀐 것이 아니다.
+        currentTimes.put(
+                meeting,
+                new TargetSnapshot(
+                        START_AT.withOffsetSameInstant(java.time.ZoneOffset.ofHours(9)), START_AT.plusHours(1), false));
+        ScheduleProposal proposal =
+                proposals.save(withSnapshots(pendingOf(ProposalType.CANCEL, List.of(meeting)), Map.of(meeting, found)));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), checkingStale());
+
+        assertThat(cancelled).containsExactly(meeting);
+    }
+
+    /** 후보에서 고른 일정도 찾을 때 시각이 남아 있어 견준다. 종일로 바뀐 것도 바뀐 것이다. */
+    @Test
+    void checksACandidateTheUserPicked() {
+        UUID picked = UUID.randomUUID();
+        TargetSnapshot found = new TargetSnapshot(START_AT, START_AT.plusHours(1), false);
+        currentTimes.put(picked, new TargetSnapshot(START_AT, START_AT.plusHours(1), true));
+        ScheduleProposal proposal =
+                proposals.save(withSnapshots(offering(ProposalType.UPDATE, List.of(picked)), Map.of(picked, found)));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.accept(
+                        USER_ID,
+                        proposal.id(),
+                        new ScheduleAcceptChoices(null, List.of(), List.of(picked), List.of(), true)))
+                .isInstanceOf(ScheduleProposalTargetChangedException.class);
+    }
+
+    /** 찾을 때 시각이 없는 대상(옛 제안, 직접 고른 일정)과 이미 지워진 대상은 견줄 수 없어 넘어간다. */
+    @Test
+    void skipsTargetsItCannotCompare() {
+        UUID old = UUID.randomUUID();
+        UUID deleted = UUID.randomUUID();
+        currentTimes.put(old, new TargetSnapshot(START_AT.plusDays(1), START_AT.plusDays(1), false));
+        ScheduleProposal proposal = proposals.save(withSnapshots(
+                pendingOf(ProposalType.UPDATE, List.of(old, deleted)),
+                Map.of(deleted, new TargetSnapshot(START_AT, START_AT, false))));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), checkingStale());
+
+        assertThat(updated).containsExactly(old, deleted);
+    }
+
+    /** 수락해 지운 일정은 되돌릴 수 있게 지우기 직전의 사본과 기한을 남긴다. 못 지운 대상의 사본은 버린다. */
+    @Test
+    void keepsACopyOfEveryScheduleTheCancelDeleted() {
+        UUID first = UUID.randomUUID();
+        UUID alreadyGone = UUID.randomUUID();
+        gone.add(alreadyGone);
+        ScheduleProposal proposal = proposals.save(pendingOf(ProposalType.CANCEL, List.of(first, alreadyGone)));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
+
+        ScheduleProposal stored =
+                proposals.findByIdAndUserId(proposal.id(), USER_ID).orElseThrow();
+        assertThat(stored.undo().cancelled())
+                .extracting(copy -> copy.scheduleId())
+                .containsExactly(first);
+        assertThat(stored.undo().undoableUntil()).isEqualTo(NOW.plus(java.time.Duration.ofDays(7)));
+    }
+
+    @Test
+    void keepsNoCopyForAnUpdate() {
+        UUID meeting = UUID.randomUUID();
+        ScheduleProposal proposal = proposals.save(pendingOf(ProposalType.UPDATE, List.of(meeting)));
+
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
+
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .undo()
+                        .hasCopies())
+                .isFalse();
+    }
+
+    private static ScheduleAcceptChoices checkingStale() {
+        return new ScheduleAcceptChoices(null, List.of(), List.of(), List.of(), true);
+    }
+
+    private static ScheduleProposal withSnapshots(ScheduleProposal proposal, Map<UUID, TargetSnapshot> snapshots) {
+        return proposal.withTargetSearch(new TargetSearch(null, null, null, List.of(), false, null, snapshots));
+    }
+
+    private static ScheduleProposal steps(List<UUID> candidateIds) {
+        return ScheduleProposal.pending(
+                USER_ID,
+                null,
+                ProposalType.ADD_STEPS,
+                List.of(),
+                candidateIds,
+                ProposalReviewReason.TARGET_NOT_FOUND,
+                0.92,
+                false,
+                "발표 준비에 팀원 미팅 추가해줘",
+                List.of(),
+                new ScheduleDraft(
+                        "발표 준비", null, null, null, null, null, null, null, null, null, null, null, null, null, null),
+                InterpretationTrace.unknown(),
+                List.of("팀원 미팅"),
+                StepEdits.none(),
+                null,
+                0);
     }
 
     /** 서버가 대상을 정한 제안. 후보는 남지 않는다. */

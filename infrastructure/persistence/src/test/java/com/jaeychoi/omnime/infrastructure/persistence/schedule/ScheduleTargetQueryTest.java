@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -138,6 +139,74 @@ class ScheduleTargetQueryTest {
         assertThat(idsOf(find(query(ANCHOR, NEXT_DAY, null, null)))).containsExactly(weekly.id());
     }
 
+    /** 월요일에만 도는 계열은 수요일을 말한 요청의 후보가 아니다. 기간을 말하지 않았으면 그대로 남는다. */
+    @Test
+    void dropsASeriesWithNoOccurrenceInTheStatedRange() {
+        Schedule sameWeekday = save(schedule("스터디", null, ANCHOR.minusWeeks(3), ScheduleRecurrence.WEEKLY));
+        Schedule otherWeekday =
+                save(schedule("주간 회의", null, ANCHOR.minusWeeks(3).plusDays(2), ScheduleRecurrence.WEEKLY));
+
+        assertThat(idsOf(find(query(ANCHOR, NEXT_DAY, null, null)))).containsExactly(sameWeekday.id());
+        assertThat(idsOf(find(query(null, null, null, null))))
+                .containsExactlyInAnyOrder(sameWeekday.id(), otherWeekday.id());
+    }
+
+    /** 며칠째 기념일은 회차가 첫날에서 한참 뒤라 겹침으로 안 걸린다. 기간 끝보다 먼저 시작한 것을 따로 읽는다. */
+    @Test
+    void findsCountingDaysThatStartedBeforeTheEnd() {
+        Schedule counted = save(new NewSchedule(
+                "우리 만난 날",
+                null,
+                ANCHOR.minusDays(90),
+                null,
+                true,
+                "UTC",
+                null,
+                null,
+                null,
+                List.of(),
+                ScheduleRecurrence.NONE,
+                null,
+                null,
+                List.of(),
+                null,
+                List.of(100)));
+        save(schedule("회의", null, ANCHOR.minusDays(90)));
+        save(new NewSchedule(
+                "나중에 셀 날",
+                null,
+                NEXT_DAY.plusDays(1),
+                null,
+                true,
+                "UTC",
+                null,
+                null,
+                null,
+                List.of(),
+                ScheduleRecurrence.NONE,
+                null,
+                null,
+                List.of(),
+                null,
+                List.of(100)));
+
+        assertThat(schedules.findCountingDaysStartedBefore(userId, NEXT_DAY))
+                .extracting(Schedule::id)
+                .containsExactly(counted.id());
+    }
+
+    /** 찾을 때의 시각(끝·종일)을 제안에 남기려면 조회가 그것까지 싣는다. */
+    @Test
+    void carriesTheEndAndAllDayOfEachCandidate() {
+        Schedule meeting = save(schedule("주간 회의", null, ON_THE_DAY));
+
+        ScheduleTargetView view = find(query(ANCHOR, NEXT_DAY, null, null)).getFirst();
+
+        assertThat(view.id()).isEqualTo(meeting.id());
+        assertThat(view.endAt().toInstant()).isEqualTo(meeting.endAt().toInstant());
+        assertThat(view.allDay()).isFalse();
+    }
+
     @Test
     void filtersByLocationWithoutCaringAboutCase() {
         Schedule gangnam = save(schedule("회의", "강남역 스타벅스", ON_THE_DAY));
@@ -221,6 +290,85 @@ class ScheduleTargetQueryTest {
                 schedules.findTargetCandidates(userId, new ScheduleTargetQuery(null, null, null, null, ANCHOR, 1));
 
         assertThat(idsOf(found)).containsExactly(nearest.id());
+    }
+
+    /**
+     * 카테고리는 <b>상한보다 먼저</b> 걸린다. 가까운 일정이 상한만큼 있어도 그 밖의 작업 일정을 찾는다 — 예전에는
+     * 상한만큼 꺼낸 뒤에 걸러서 하나도 남지 않았다.
+     */
+    @Test
+    void findsOnlyTheGivenCategoriesEvenBeyondTheLimit() {
+        UUID task = insertCategory("작업");
+        save(schedule("가까운 할 일", null, ANCHOR.plusHours(1)));
+        Schedule far = save(inCategory("발표 준비", ANCHOR.plusDays(20), task));
+
+        List<ScheduleTargetView> found =
+                find(new ScheduleTargetQuery(null, null, null, null, ANCHOR, 1, Set.of(task), Set.of()));
+
+        assertThat(idsOf(found)).containsExactly(far.id());
+    }
+
+    /** 작업이 아닌 일정은 카테고리가 없는 일정까지 포함한다. 종류를 고르지 않은 일정도 "작업 아님"이다. */
+    @Test
+    void leavesOutTheGivenCategoriesButKeepsUncategorized() {
+        UUID task = insertCategory("작업");
+        save(inCategory("발표 준비", ON_THE_DAY, task));
+        Schedule plain = save(schedule("치과", null, ON_THE_DAY.plusHours(1)));
+
+        List<ScheduleTargetView> found =
+                find(new ScheduleTargetQuery(null, null, null, null, ANCHOR, 20, Set.of(), Set.of(task)));
+
+        assertThat(idsOf(found)).containsExactly(plain.id());
+    }
+
+    /**
+     * 장소도 상한보다 먼저 걸린다. 잠긴 칸이라 SQL로는 못 거르지만, 맞는 것이 모일 때까지 페이지를 넘겨 읽는다.
+     */
+    @Test
+    void findsAScheduleByLocationEvenWhenCloserOnesFillTheLimit() {
+        for (int i = 0; i < 3; i++) {
+            save(schedule("회의 " + i, "본사", ANCHOR.plusHours(i + 1)));
+        }
+        Schedule gangnam = save(schedule("회의", "강남 지점", ANCHOR.plusDays(10)));
+
+        List<ScheduleTargetView> found = find(new ScheduleTargetQuery(null, null, "강남", null, ANCHOR, 2));
+
+        assertThat(idsOf(found)).containsExactly(gangnam.id());
+    }
+
+    private int nextCategorySlot = 0;
+
+    private UUID insertCategory(String name) {
+        UUID id = UUID.randomUUID();
+        entityManager
+                .createNativeQuery(
+                        """
+                        INSERT INTO schedule_categories (id, user_id, name, color, sort_order)
+                        VALUES (:id, :userId, :name, :color, :slot)
+                        """)
+                .setParameter("id", id)
+                .setParameter("userId", userId)
+                .setParameter("name", name)
+                .setParameter("color", "#6366F2")
+                .setParameter("slot", nextCategorySlot++)
+                .executeUpdate();
+        return id;
+    }
+
+    private static NewSchedule inCategory(String title, OffsetDateTime startAt, UUID categoryId) {
+        return new NewSchedule(
+                title,
+                null,
+                startAt,
+                startAt.plusHours(1),
+                false,
+                "UTC",
+                null,
+                null,
+                categoryId,
+                List.of(),
+                ScheduleRecurrence.NONE,
+                null);
     }
 
     private List<ScheduleTargetView> find(ScheduleTargetQuery query) {

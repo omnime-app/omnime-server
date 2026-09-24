@@ -13,6 +13,7 @@ import com.jaeychoi.omnime.app.api.controller.ScheduleController.CreateScheduleR
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.OverdueScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ReplaceStepsRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleCursorPageResponse;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleOccurrenceResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleStepResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleSummaryResponse;
@@ -45,10 +46,18 @@ public interface ScheduleApiSpec {
     @Operation(
             summary = "기간 내 일정 조회",
             description =
-                    "월간 캘린더 그리드용. from~to 기간과 겹치는 일정을 페이지 메타 없이 전부 반환한다. 둘 다 필수다. 반복 일정은 계열이 아직 끝나지 않았으면 첫 회차가 기간보다 앞서도 포함하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다.")
+                    "월간 캘린더 그리드용. from~to 기간과 겹치는 일정을 페이지 메타 없이 전부 반환한다. 둘 다 필수다. 반복 일정은 계열이 아직 끝나지 않았으면 첫 회차가 기간보다 앞서도 포함하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다 — 그 기간에 실제 회차가 없는 계열(월요일에만 도는 회의를 수요일 하루로 물은 경우)도 들어 있다. \"이 기간에 실제로 무엇이 있나\"에 답하려면 GET /v1/schedules/occurrences를 쓴다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "to가 from보다 앞서거나 기간이 허용 범위를 초과함")
     List<ScheduleSummaryResponse> range(Jwt accessToken, OffsetDateTime from, OffsetDateTime to);
+
+    @Operation(
+            summary = "기간 안의 회차 조회",
+            description =
+                    "from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩, 회차 시작 순으로 돌려준다. 둘 다 필수이고 기간은 92일까지다. 반복 계열은 그 기간에 회차가 있을 때만 들고, 회차가 여럿이면 여러 줄이다. 여러 날에 걸친 회차는 기간과 겹치면 든다(기간보다 먼저 시작했어도). 며칠째 기념일은 그 회차의 날마다 든다. 날은 사용자 프로필의 시간대에서 세며 규칙은 앱 달력과 같다. 각 줄은 /range의 항목과 같은 칸(계열의 startAt·endAt 그대로)에 occurrenceStartAt·occurrenceEndAt(이 회차의 시작·끝, 계열과 같은 길이)과 occurrenceDate(회차가 시작하는 날, 사용자 시간대)를 더한다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "to가 from보다 앞서거나 같음, 또는 기간이 92일을 넘음")
+    List<ScheduleOccurrenceResponse> occurrences(Jwt accessToken, OffsetDateTime from, OffsetDateTime to);
 
     @Operation(
             summary = "일정 검색",

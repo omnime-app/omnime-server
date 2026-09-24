@@ -29,9 +29,46 @@ public interface ScheduleTargetFinder {
      * 작업(TASK) 성격 카테고리의 일정만 찾는다. 하위 작업은 그 성격에서만 보이므로, 다른 일정을 가리키면
      * 반영돼도 사용자 눈에는 사라진 것이 된다.
      *
+     * <p><b>성격은 조회 조건이다.</b> 상한만큼 꺼낸 뒤에 거르면 작업 일정이 상한 밖으로 밀려 있을 때 하나도
+     * 남지 않는다 — 일정이 많은 주에 "발표 준비에 하위 작업 넣어줘"가 설명을 몇 번 보태도 풀리지 않던 까닭이다.
+     *
      * <p>기본 구현은 거르지 않는다 — 성격을 모르는 구현(시험의 가짜)도 그대로 돈다.
      */
     default List<ScheduleTargetCandidate> findTaskCandidates(UUID userId, ScheduleReference reference, int limit) {
         return findCandidates(userId, reference, limit);
+    }
+
+    /**
+     * 작업(TASK)이 <b>아닌</b> 일정만 찾는다. 하위 작업을 넣을 일정을 작업 중에서 못 찾았을 때, 사용자가 말한
+     * 일정이 다른 종류로 있는지 보려고 쓴다 — 있으면 "작업으로 바꾸면 넣을 수 있어요"라고 말할 수 있다.
+     *
+     * <p>기본 구현은 비어 있다. 성격을 모르는 구현은 작업 조회가 이미 전부를 돌려주므로, 여기서 또 돌려주면
+     * 같은 일정이 "작업 아님"으로 한 번 더 걸린다.
+     */
+    default List<ScheduleTargetCandidate> findNonTaskCandidates(UUID userId, ScheduleReference reference, int limit) {
+        return List.of();
+    }
+
+    /**
+     * 저장된 의미 벡터. <b>날짜를 말하지 않은 요청</b>에서 가까운 {@code fetch-limit}건 밖의 일정을 이름으로 찾는 데
+     * 쓴다 — 석 달 뒤의 "PT"는 가까운 20건에 들지 못한다. 기간은 보지 않고 종일·종류 조건은 건다. 그 명령이
+     * 가리킨 날에 가까운 순으로 {@code limit}건을 본다. 아직 뜨지 않은 일정은 빠질 수 있다.
+     *
+     * <p>기본 구현은 비어 있다 — 벡터를 모르는 구현(시험의 가짜)은 가까운 것만으로 찾는다.
+     *
+     * @param tasksOnly 작업(TASK) 성격의 일정만. 하위 작업을 넣을 곳을 찾을 때다
+     */
+    default List<ScheduleMeaningVector> findMeaningVectors(
+            UUID userId, ScheduleReference reference, boolean tasksOnly, int limit) {
+        return List.of();
+    }
+
+    /**
+     * 이 일정들을 후보로. 의미 벡터로 고른 것을 점수 매길 모양으로 읽는다. 장소처럼 잠긴 칸의 조건은 여기서
+     * 건다. 없는 것·남의 것·대상이 될 수 없는 것은 빠진다.
+     */
+    default List<ScheduleTargetCandidate> findCandidatesByIds(
+            UUID userId, ScheduleReference reference, List<UUID> scheduleIds) {
+        return List.of();
     }
 }

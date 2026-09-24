@@ -21,9 +21,11 @@ else
     echo "서버를 띄운다..."
     # 스펙만 뽑으려고 띄우는 서버라 비밀은 버릴 값으로 채운다. .env를 export하지 않은 셸에서도 떠야 한다 —
     # 기동에 필요한 값이 하나라도 비면 서버가 뜨지 않고, 그러면 사람이 API.md를 손으로 고치게 된다.
-    # INTEGRATION_ENCRYPTION_KEY는 32바이트를 Base64로 적은 것이어야 한다("omnime-openapi-export-key-32byte").
+    # INTEGRATION_ENCRYPTION_KEY·OMNIME_DATA_KEY_V1은 32바이트를 Base64로 적은 것이어야 한다("omnime-openapi-export-key-32byte").
+    # 데이터 키가 빠지면 DataCipher가 기동을 막는다(열 암호화 도입 뒤).
     JWT_SECRET=${JWT_SECRET:-omnime-openapi-export-secret-32b} \
         INTEGRATION_ENCRYPTION_KEY=${INTEGRATION_ENCRYPTION_KEY:-b21uaW1lLW9wZW5hcGktZXhwb3J0LWtleS0zMmJ5dGU=} \
+        OMNIME_DATA_KEY_V1=${OMNIME_DATA_KEY_V1:-b21uaW1lLW9wZW5hcGktZXhwb3J0LWtleS0zMmJ5dGU=} \
         ./gradlew :app:api:bootRun > /tmp/omnime-openapi.log 2>&1 &
     started=$!
     for _ in $(seq 1 60); do

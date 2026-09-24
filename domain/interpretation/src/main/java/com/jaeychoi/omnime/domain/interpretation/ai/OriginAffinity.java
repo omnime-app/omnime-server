@@ -64,6 +64,15 @@ final class OriginAffinity {
 
     private OriginAffinity() {}
 
+    /**
+     * 앱 안에서 넣은 요청인지 — 사용자 경로이면서 공유하기가 아닌 것(글·사진·음성, 출처 모름). 이런 요청은 어떤 후보와도
+     * 출처 항이 0이라 잴 것이 없다. 메신저와 공유하기는 출처가 말해 주는 것이 있다.
+     */
+    static boolean isInsideTheApp(InterpretationOrigin request) {
+        return request == null
+                || (OriginBand.of(request.platform()) == OriginBand.USER_SUBMITTED && !isShare(request.platform()));
+    }
+
     static double between(InterpretationOrigin request, InterpretationOrigin candidate) {
         OriginBand requested = OriginBand.of(request.platform());
         if (requested != OriginBand.of(candidate.platform())) {

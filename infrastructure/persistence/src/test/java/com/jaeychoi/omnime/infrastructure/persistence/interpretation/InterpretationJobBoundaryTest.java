@@ -23,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
@@ -90,6 +91,18 @@ class InterpretationJobBoundaryTest {
      * {@code :afterId IS NULL}을 쓰고 있어서, Postgres가 그 파라미터의 타입을 알아내지 못하면 기록
      * 화면이 통째로 열리지 않는다. 값이 null인 첫 페이지에서만 나는 것도 아니라 더 나쁘다.
      */
+    /** 보낸 앱이 제목·종류 바꾸기를 그릴 줄 안다는 표시가 잡과 함께 오간다. 옛 행은 거짓이다. */
+    @Test
+    void remembersWhetherTheAppDrawsRenames() {
+        InterpretationJob newApp = jobs.save(InterpretationJob.userSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, "치과를 스케일링으로", List.of(), NOW, true, true));
+        InterpretationJob oldApp = jobs.save(InterpretationJob.userSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, "치과를 스케일링으로", List.of(), NOW, true));
+
+        assertThat(jobs.findById(newApp.id()).orElseThrow().acceptsRenames()).isTrue();
+        assertThat(jobs.findById(oldApp.id()).orElseThrow().acceptsRenames()).isFalse();
+    }
+
     @Test
     void readsTheFirstPageWhenNoCursorIsGiven() {
         InterpretationJob oldest = saveDirect(NOW);

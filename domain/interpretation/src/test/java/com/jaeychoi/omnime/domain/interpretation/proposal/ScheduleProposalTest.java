@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 
 /**
  * 제안이 성립하는 조건. 생성자가 막으므로 반쪽짜리 제안은 존재할 수 없다.

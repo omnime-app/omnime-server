@@ -12,11 +12,13 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
@@ -134,6 +136,18 @@ class ScheduleEntity {
     @Version
     @Column(nullable = false)
     private long version;
+
+    /**
+     * 마지막으로 고친 때. 만들 때는 DB 기본값(지금)이 채우고, 고칠 때마다 {@link #touch()}가 올린다. "그거·방금 고친 일정"을
+     * 가리키는 요청이 이 값으로 최근 일정을 고른다(3-6). 이 칸을 올리기 전에 고친 행은 만든 때에 머물러 있다.
+     */
+    @Column(name = "updated_at", insertable = false)
+    private OffsetDateTime updatedAt;
+
+    @PreUpdate
+    void touch() {
+        this.updatedAt = OffsetDateTime.now();
+    }
 
     protected ScheduleEntity() {}
 
@@ -347,5 +361,27 @@ class ScheduleEntity {
 
     OffsetDateTime startAt() {
         return startAt;
+    }
+
+    OffsetDateTime endAt() {
+        return endAt;
+    }
+
+    boolean allDay() {
+        return allDay;
+    }
+
+    UUID categoryId() {
+        return categoryId;
+    }
+
+    /**
+     * {@code [from, to)} 안에 회차가 있는지, {@code zone}에서 센다. 규칙은 {@link ScheduleOccurrences}가 들고 있고,
+     * 여기서는 그 판정에 필요한 칸만 채워 부른다 — 알림 목록은 판정과 무관해 읽지 않는다.
+     */
+    boolean occursWithin(OffsetDateTime from, OffsetDateTime to, java.time.ZoneId zone) {
+        Schedule schedule = toDomain(List.of());
+        return ScheduleOccurrences.of(schedule, zone == null ? schedule.timezone() : zone)
+                .anyWithin(from, to);
     }
 }

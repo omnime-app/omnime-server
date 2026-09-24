@@ -121,6 +121,18 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     List<ScheduleEntity> findOverlapping(
             @Param("userId") UUID userId, @Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
 
+    /** 며칠째 기념일(반복 없음 + 회차 목록). 회차는 첫날에서 한참 뒤에 와서 겹침으로는 걸리지 않는다. */
+    @Query(
+            """
+            SELECT s FROM ScheduleEntity s
+            WHERE s.userId = :userId
+              AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
+              AND s.milestoneDays IS NOT NULL
+              AND s.startAt < :to
+            ORDER BY s.startAt ASC, s.id ASC
+            """)
+    List<ScheduleEntity> findCountingDaysStartedBefore(@Param("userId") UUID userId, @Param("to") OffsetDateTime to);
+
     /**
      * 대상 후보를 고르는 조건. <b>두 방향 쿼리가 이 문자열 하나를 함께 쓴다</b> —
      * {@link #MATCHES_SEARCH_CRITERIA}와 같은 이유다. 따로 적으면 어긋난 순간 한쪽만 다른 후보를 본다.
@@ -141,6 +153,10 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
      * 둔다.</b> 끝을 말해 주지 않은 일정은 {@code endAt = startAt}으로 저장돼 길이가 0이고, 종일
      * 일정은 그 날 00:00에서 시작한다. 겹침을 {@code endAt > from}으로만 보면 "오늘 일정"의 {@code from}이
      * 정확히 00:00이라 그 날의 종일 일정이 전부 빠졌다.
+     *
+     * <p><b>카테고리 조건도 여기서 건다.</b> 하위 작업은 작업 종류의 일정만 가리킬 수 있는데, 상한만큼 꺼낸 뒤에
+     * 거르면 작업 일정이 상한 밖으로 밀려 있을 때 하나도 남지 않는다. 목록 파라미터도 깃발로 끄고, 끈 자리에는
+     * 아무도 갖지 않는 id 하나를 넣는다 — 빈 목록의 {@code IN ()}은 방언마다 다르게 풀린다.
      */
     String MATCHES_TARGET_REFERENCE =
             """
@@ -155,6 +171,10 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
                        AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from)))
               AND (:toUnset = TRUE OR s.startAt < :to)
               AND (:allDayUnset = TRUE OR s.allDay = :allDay)
+              AND (:onlyCategoriesUnset = TRUE OR s.categoryId IN :onlyCategoryIds)
+              AND (:exceptCategoriesUnset = TRUE
+                   OR s.categoryId IS NULL
+                   OR s.categoryId NOT IN :exceptCategoryIds)
             """;
 
     /**
@@ -177,6 +197,10 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             @Param("to") OffsetDateTime to,
             @Param("allDayUnset") boolean allDayUnset,
             @Param("allDay") boolean allDay,
+            @Param("onlyCategoriesUnset") boolean onlyCategoriesUnset,
+            @Param("onlyCategoryIds") Collection<UUID> onlyCategoryIds,
+            @Param("exceptCategoriesUnset") boolean exceptCategoriesUnset,
+            @Param("exceptCategoryIds") Collection<UUID> exceptCategoryIds,
             @Param("anchor") OffsetDateTime anchor,
             Pageable pageable);
 
@@ -193,6 +217,10 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             @Param("to") OffsetDateTime to,
             @Param("allDayUnset") boolean allDayUnset,
             @Param("allDay") boolean allDay,
+            @Param("onlyCategoriesUnset") boolean onlyCategoriesUnset,
+            @Param("onlyCategoryIds") Collection<UUID> onlyCategoryIds,
+            @Param("exceptCategoriesUnset") boolean exceptCategoriesUnset,
+            @Param("exceptCategoryIds") Collection<UUID> exceptCategoryIds,
             @Param("anchor") OffsetDateTime anchor,
             Pageable pageable);
 
@@ -284,6 +312,16 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM ScheduleEntity s WHERE s.id = :id")
     int deleteRow(@Param("id") UUID id);
+
+    /**
+     * 제목·설명이 바뀐 일정의 의미 벡터를 지운다. 옛 글의 벡터가 남으면 "PT"로 고친 일정이 여전히 "필라테스"로
+     * 찾힌다. 벡터 표는 엔티티에 매이지 않아(다시 뜨는 일이 일정 버전을 건드리지 않게) 네이티브로 지운다.
+     *
+     * <p>영속성 컨텍스트를 비우지 않는다 — 부르는 쪽이 같은 트랜잭션에서 방금 고친 엔티티를 계속 쓴다.
+     */
+    @Modifying
+    @Query(value = "DELETE FROM schedule_match_embeddings WHERE schedule_id = :id", nativeQuery = true)
+    int deleteMatchEmbedding(@Param("id") UUID id);
 
     /**
      * 마감이 지났는데 아직 체크하지 않은 일정.

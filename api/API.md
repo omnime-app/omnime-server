@@ -4209,10 +4209,19 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 ```json
 [
   {
+    "blockedMatch": {
+      "kind": "...",
+      "provider": "...",
+      "title": "..."
+    },
+    "categoryNotFound": "string",
     "confidence": "number(double)",
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+    "occurrenceDate": "string(date)",
+    "occurrenceScope": "THIS | ALL",
     "originalMessage": "string",
     "proposedSchedule": {
       "allDay": "...",
@@ -4224,25 +4233,31 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "endAt": "...",
       "kind": "...",
       "location": "...",
+      "newCategoryId": "...",
+      "newTitle": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "startAt": "...",
       "timeOfDay": "...",
+      "timeShiftMinutes": "...",
       "title": "..."
     },
     "proposedSteps": [
       "string"
     ],
     "recommendedCategoryId": "string(uuid)",
+    "remainingCount": "integer(int32)",
     "requestId": "string(uuid)",
     "retryable": "boolean",
+    "revertedAt": "string(date-time)",
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
     "scheduleId": "string(uuid)",
+    "searchWidened": "boolean",
     "sourceAssets": [
       "..."
     ],
-    "status": "PENDING | ACCEPTED | REJECTED",
+    "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
     "stepEdits": {
       "checks": "...",
       "removals": "...",
@@ -4254,12 +4269,19 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "targetCandidates": [
       "..."
     ],
+    "targetPickedBy": "RECENT_AI | RECENT_EDIT",
+    "targetRecurring": "boolean",
     "targetScheduleId": "string(uuid)",
     "targetScheduleIds": [
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS"
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+    "undoableUntil": "string(date-time)",
+    "userCorrection": "string",
+    "weakCandidates": [
+      "..."
+    ]
   }
 ]
 ```
@@ -4267,10 +4289,19 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 ```json
 [
   {
+    "blockedMatch": {
+      "kind": "...",
+      "provider": "...",
+      "title": "..."
+    },
+    "categoryNotFound": "string",
     "confidence": "number(double)",
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+    "occurrenceDate": "string(date)",
+    "occurrenceScope": "THIS | ALL",
     "originalMessage": "string",
     "proposedSchedule": {
       "allDay": "...",
@@ -4282,25 +4313,31 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "endAt": "...",
       "kind": "...",
       "location": "...",
+      "newCategoryId": "...",
+      "newTitle": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "startAt": "...",
       "timeOfDay": "...",
+      "timeShiftMinutes": "...",
       "title": "..."
     },
     "proposedSteps": [
       "string"
     ],
     "recommendedCategoryId": "string(uuid)",
+    "remainingCount": "integer(int32)",
     "requestId": "string(uuid)",
     "retryable": "boolean",
+    "revertedAt": "string(date-time)",
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
     "scheduleId": "string(uuid)",
+    "searchWidened": "boolean",
     "sourceAssets": [
       "..."
     ],
-    "status": "PENDING | ACCEPTED | REJECTED",
+    "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
     "stepEdits": {
       "checks": "...",
       "removals": "...",
@@ -4312,12 +4349,19 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "targetCandidates": [
       "..."
     ],
+    "targetPickedBy": "RECENT_AI | RECENT_EDIT",
+    "targetRecurring": "boolean",
     "targetScheduleId": "string(uuid)",
     "targetScheduleIds": [
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS"
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+    "undoableUntil": "string(date-time)",
+    "userCorrection": "string",
+    "weakCandidates": [
+      "..."
+    ]
   }
 ]
 ```
@@ -4401,6 +4445,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 
 입력 소스별·연동별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값으로 만들어 돌려준다.
 connectionOverrides의 키는 연동 id다 — 앱은 연동 목록과 이 값을 맞대어 줄마다 지금 설정을 그린다.
+AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어느 모드에서도 묻는다(reviewReason AUTOMATION_MODE). SEMI_AUTOMATIC은 생성만 자동이다.
 
 응답 200 (조회 성공):
 ```json
@@ -4824,6 +4869,7 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 요청 본문:
 ```json
 {
+  "acceptsRenames": "boolean",
   "acceptsStepEdits": "boolean",
   "objectKeys": [
     "string"
@@ -4936,19 +4982,28 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 제안 목록 조회
 인증: 필요 (Bearer)
 
-해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다.
+해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다.
 
 파라미터:
-- `status` (query, 선택): PENDING | ACCEPTED | REJECTED
+- `status` (query, 선택): PENDING | ACCEPTED | REJECTED | REVERTED
 
 응답 200 (조회 성공):
 ```json
 [
   {
+    "blockedMatch": {
+      "kind": "...",
+      "provider": "...",
+      "title": "..."
+    },
+    "categoryNotFound": "string",
     "confidence": "number(double)",
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+    "occurrenceDate": "string(date)",
+    "occurrenceScope": "THIS | ALL",
     "originalMessage": "string",
     "proposedSchedule": {
       "allDay": "...",
@@ -4960,25 +5015,31 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "endAt": "...",
       "kind": "...",
       "location": "...",
+      "newCategoryId": "...",
+      "newTitle": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "startAt": "...",
       "timeOfDay": "...",
+      "timeShiftMinutes": "...",
       "title": "..."
     },
     "proposedSteps": [
       "string"
     ],
     "recommendedCategoryId": "string(uuid)",
+    "remainingCount": "integer(int32)",
     "requestId": "string(uuid)",
     "retryable": "boolean",
+    "revertedAt": "string(date-time)",
     "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
     "scheduleId": "string(uuid)",
+    "searchWidened": "boolean",
     "sourceAssets": [
       "..."
     ],
-    "status": "PENDING | ACCEPTED | REJECTED",
+    "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
     "stepEdits": {
       "checks": "...",
       "removals": "...",
@@ -4990,12 +5051,19 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "targetCandidates": [
       "..."
     ],
+    "targetPickedBy": "RECENT_AI | RECENT_EDIT",
+    "targetRecurring": "boolean",
     "targetScheduleId": "string(uuid)",
     "targetScheduleIds": [
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS"
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+    "undoableUntil": "string(date-time)",
+    "userCorrection": "string",
+    "weakCandidates": [
+      "..."
+    ]
   }
 ]
 ```
@@ -5004,7 +5072,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 제안 수락
 인증: 필요 (Bearer)
 
-제안을 확정 일정에 반영하고 제안을 ACCEPTED로 바꾼다. 반영된 일정과, 반영하지 못한 대상을 함께 돌려준다. 본문은 선택이다 — 보내지 않거나 categoryId가 null이면 무카테고리 일정이 되고, 보내면 그 카테고리로 만든다. reminderMinutesBefore는 시작 몇 분 전에 알릴지를 담은 목록이고 0은 시작 시각이다. 비우거나 보내지 않으면 알림 없이 만든다. 변경·취소는 targetScheduleIds로 대상을 여러 개 고를 수 있고 고른 전부에 같은 명령이 적용된다(단수 targetScheduleId는 예전 클라이언트용이며 곧 지운다). 후보에 없는 id가 하나라도 섞이면 409이고 아무것도 반영되지 않는다. 일부 대상만 실패하면 나머지는 반영되고 실패한 것만 failures에 담겨 200으로 나간다. 대상이 전부 실패하면 그 사유가 그대로 오류로 나간다. 카테고리가 그 사용자의 것이 아니면 404이고 제안은 PENDING으로 남는다. 음수 오프셋은 400이다.
+제안을 확정 일정에 반영하고 제안을 ACCEPTED로 바꾼다. 반영된 일정과, 반영하지 못한 대상을 함께 돌려준다. 본문은 선택이다 — 보내지 않거나 categoryId가 null이면 무카테고리 일정이 되고, 보내면 그 카테고리로 만든다. reminderMinutesBefore는 시작 몇 분 전에 알릴지를 담은 목록이고 0은 시작 시각이다. 비우거나 보내지 않으면 알림 없이 만든다. 변경·취소·하위 작업은 targetScheduleIds로 대상을 여러 개 고를 수 있고 고른 전부에 같은 명령이 적용된다(단수 targetScheduleId는 예전 클라이언트용이며 곧 지운다). 서버가 대상을 정하지 못한 제안이면 targetCandidates·weakCandidates 밖이어도 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)을 고를 수 있다. 그 밖의 id(없는 일정·남의 일정·가져온 일정)가 하나라도 섞이면 409이고 아무것도 반영되지 않는다. 서버가 이미 대상을 정한 제안에 선택을 보내도 409다. 하위 작업 제안에 작업(TASK) 종류가 아닌 일정을 고르면 422(code TARGET_NOT_A_TASK)이고 제안은 PENDING으로 남는다 — 그 일정의 종류를 작업으로 바꾼 뒤 다시 수락한다. 일부 대상만 실패하면 나머지는 반영되고 실패한 것만 failures에 담겨 200으로 나간다. 대상이 전부 실패하면 그 사유가 그대로 오류로 나간다. 카테고리가 그 사용자의 것이 아니면 404이고 제안은 PENDING으로 남는다. 음수 오프셋은 400이다. checkStale을 true로 보내면(새 앱) 대상의 지금 시각이 찾을 때와 다를 때 반영하지 않고 409(code TARGET_CHANGED, details에 [{scheduleId, before{startAt,endAt,allDay}, now{…}}])로 알린다 — 제안은 PENDING으로 남고, 확인 뒤 checkStale 없이(또는 false로) 다시 보낸다. 보내지 않으면 지금처럼 반영된다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -5013,6 +5081,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 ```json
 {
   "categoryId": "string(uuid)",
+  "checkStale": "boolean",
   "reminderMinutesBefore": [
     "integer(int32)"
   ],
@@ -5116,7 +5185,52 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   ]
 }
 ```
-응답 409 (이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED — 다시 할 일이 없다)이거나, 내놓지 않은 대상을 골랐거나, 대상을 정하지 못한 변경·취소):
+응답 409 (이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED — 다시 할 일이 없다)이거나, 고를 수 없는 대상을 골랐거나, 서버가 이미 정한 대상에 선택을 보냈거나(code TARGET_ALREADY_CHOSEN), 대상을 정하지 못한 변경·취소. checkStale을 보냈고 그사이 대상이 바뀌었다(code TARGET_CHANGED, details)):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ]
+}
+```
+응답 422 (하위 작업 제안에 작업 종류가 아닌 일정을 골랐다(code TARGET_NOT_A_TASK). 제안은 PENDING 그대로다):
 ```json
 {
   "failures": [
@@ -5162,6 +5276,346 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 }
 ```
 
+## POST /v1/schedule-proposals/{id}/continue
+잘린 "전부" 취소의 남은 것 이어서 불러오기
+인증: 필요 (Bearer)
+
+remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조건으로 다시 찾되, 같은 묶음의 제안들이 이미 가리킨 일정은 빼고 다음 묶음(최대 5건)을 새 대기 제안으로 만든다. 새 제안은 같은 묶음(groupId)에 들고 reviewReason은 AUTOMATION_MODE다 — 자동 반영하지 않는다. AI를 부르지 않으므로 다시 보내기 횟수와 사용 한도에 세지 않는다. 본문은 없다. 돌려주는 모양은 목록 한 줄과 같다. 새 제안도 잘렸으면 그 remainingCount가 찬다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (새 대기 제안):
+```json
+{
+  "blockedMatch": {
+    "kind": "HOLIDAY | IMPORTED",
+    "provider": "string",
+    "title": "string"
+  },
+  "categoryNotFound": "string",
+  "confidence": "number(double)",
+  "groupId": "string(uuid)",
+  "hint": "string",
+  "id": "string(uuid)",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "occurrenceDate": "string(date)",
+  "occurrenceScope": "THIS | ALL",
+  "originalMessage": "string",
+  "proposedSchedule": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "date": "string(date)",
+    "dateShiftDays": "integer(int32)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
+    "location": "string",
+    "newCategoryId": "string(uuid)",
+    "newTitle": "string",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "startAt": "string(date-time)",
+    "timeOfDay": "string",
+    "timeShiftMinutes": "integer(int32)",
+    "title": "string"
+  },
+  "proposedSteps": [
+    "string"
+  ],
+  "recommendedCategoryId": "string(uuid)",
+  "remainingCount": "integer(int32)",
+  "requestId": "string(uuid)",
+  "retryable": "boolean",
+  "revertedAt": "string(date-time)",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "scheduleId": "string(uuid)",
+  "searchWidened": "boolean",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "stepEdits": {
+    "checks": [
+      "..."
+    ],
+    "removals": [
+      "..."
+    ],
+    "renames": [
+      "..."
+    ],
+    "unchecks": [
+      "..."
+    ]
+  },
+  "stepRoom": "integer(int32)",
+  "stepsMovedToNote": "integer(int32)",
+  "targetCandidates": [
+    {
+      "categoryKind": "...",
+      "completed": "...",
+      "endAt": "...",
+      "id": "...",
+      "recurring": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "targetPickedBy": "RECENT_AI | RECENT_EDIT",
+  "targetRecurring": "boolean",
+  "targetScheduleId": "string(uuid)",
+  "targetScheduleIds": [
+    "string(uuid)"
+  ],
+  "truncated": "boolean",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "undoableUntil": "string(date-time)",
+  "userCorrection": "string",
+  "weakCandidates": [
+    {
+      "categoryKind": "...",
+      "completed": "...",
+      "endAt": "...",
+      "id": "...",
+      "recurring": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ]
+}
+```
+응답 404 (다른 사용자의 제안이거나 존재하지 않음. 남은 것이 없다(code NOTHING_LEFT — 잘리지 않았거나 그 사이 모두 처리됐다)):
+```json
+{
+  "blockedMatch": {
+    "kind": "HOLIDAY | IMPORTED",
+    "provider": "string",
+    "title": "string"
+  },
+  "categoryNotFound": "string",
+  "confidence": "number(double)",
+  "groupId": "string(uuid)",
+  "hint": "string",
+  "id": "string(uuid)",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "occurrenceDate": "string(date)",
+  "occurrenceScope": "THIS | ALL",
+  "originalMessage": "string",
+  "proposedSchedule": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "date": "string(date)",
+    "dateShiftDays": "integer(int32)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
+    "location": "string",
+    "newCategoryId": "string(uuid)",
+    "newTitle": "string",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "startAt": "string(date-time)",
+    "timeOfDay": "string",
+    "timeShiftMinutes": "integer(int32)",
+    "title": "string"
+  },
+  "proposedSteps": [
+    "string"
+  ],
+  "recommendedCategoryId": "string(uuid)",
+  "remainingCount": "integer(int32)",
+  "requestId": "string(uuid)",
+  "retryable": "boolean",
+  "revertedAt": "string(date-time)",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "scheduleId": "string(uuid)",
+  "searchWidened": "boolean",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "stepEdits": {
+    "checks": [
+      "..."
+    ],
+    "removals": [
+      "..."
+    ],
+    "renames": [
+      "..."
+    ],
+    "unchecks": [
+      "..."
+    ]
+  },
+  "stepRoom": "integer(int32)",
+  "stepsMovedToNote": "integer(int32)",
+  "targetCandidates": [
+    {
+      "categoryKind": "...",
+      "completed": "...",
+      "endAt": "...",
+      "id": "...",
+      "recurring": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "targetPickedBy": "RECENT_AI | RECENT_EDIT",
+  "targetRecurring": "boolean",
+  "targetScheduleId": "string(uuid)",
+  "targetScheduleIds": [
+    "string(uuid)"
+  ],
+  "truncated": "boolean",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "undoableUntil": "string(date-time)",
+  "userCorrection": "string",
+  "weakCandidates": [
+    {
+      "categoryKind": "...",
+      "completed": "...",
+      "endAt": "...",
+      "id": "...",
+      "recurring": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ]
+}
+```
+응답 409 (이어서 불러올 수 없는 제안(code NOT_CONTINUABLE) — 취소가 아니거나, 조건을 남기기 전의 제안이거나, 거절·되돌린 제안):
+```json
+{
+  "blockedMatch": {
+    "kind": "HOLIDAY | IMPORTED",
+    "provider": "string",
+    "title": "string"
+  },
+  "categoryNotFound": "string",
+  "confidence": "number(double)",
+  "groupId": "string(uuid)",
+  "hint": "string",
+  "id": "string(uuid)",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "occurrenceDate": "string(date)",
+  "occurrenceScope": "THIS | ALL",
+  "originalMessage": "string",
+  "proposedSchedule": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "date": "string(date)",
+    "dateShiftDays": "integer(int32)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
+    "location": "string",
+    "newCategoryId": "string(uuid)",
+    "newTitle": "string",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "startAt": "string(date-time)",
+    "timeOfDay": "string",
+    "timeShiftMinutes": "integer(int32)",
+    "title": "string"
+  },
+  "proposedSteps": [
+    "string"
+  ],
+  "recommendedCategoryId": "string(uuid)",
+  "remainingCount": "integer(int32)",
+  "requestId": "string(uuid)",
+  "retryable": "boolean",
+  "revertedAt": "string(date-time)",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "scheduleId": "string(uuid)",
+  "searchWidened": "boolean",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "stepEdits": {
+    "checks": [
+      "..."
+    ],
+    "removals": [
+      "..."
+    ],
+    "renames": [
+      "..."
+    ],
+    "unchecks": [
+      "..."
+    ]
+  },
+  "stepRoom": "integer(int32)",
+  "stepsMovedToNote": "integer(int32)",
+  "targetCandidates": [
+    {
+      "categoryKind": "...",
+      "completed": "...",
+      "endAt": "...",
+      "id": "...",
+      "recurring": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "targetPickedBy": "RECENT_AI | RECENT_EDIT",
+  "targetRecurring": "boolean",
+  "targetScheduleId": "string(uuid)",
+  "targetScheduleIds": [
+    "string(uuid)"
+  ],
+  "truncated": "boolean",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "undoableUntil": "string(date-time)",
+  "userCorrection": "string",
+  "weakCandidates": [
+    {
+      "categoryKind": "...",
+      "completed": "...",
+      "endAt": "...",
+      "id": "...",
+      "recurring": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ]
+}
+```
+
 ## POST /v1/schedule-proposals/{id}/reject
 제안 거절
 인증: 필요 (Bearer)
@@ -5174,6 +5628,473 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 204: 거절 성공
 응답 404: 다른 사용자의 제안이거나 존재하지 않음
 응답 409: 이미 수락하거나 거절한 제안 (code PROPOSAL_ALREADY_RESOLVED)
+
+## POST /v1/schedule-proposals/{id}/resolve-target
+대상 다시 찾기
+인증: 필요 (Bearer)
+
+대기 중인 변경·취소·하위 작업 제안의 대상을 해석할 때 저장해 둔 조건으로 다시 찾는다. AI를 다시 부르지 않으므로 다시 보내기 횟수와 사용 한도에 세지 않는다. 본문은 없다. 결과로 제안의 targetScheduleIds·targetCandidates·weakCandidates·reviewReason·notFoundReason이 갈리고, 갱신된 제안을 목록과 같은 모양으로 돌려준다. 대상을 정했더라도 반영하지 않는다 — reviewReason은 AUTOMATION_MODE이고 사용자가 수락한다. 주로 notFoundReason이 LOOKUP_FAILED(찾는 도중 고장)일 때 쓴다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (다시 찾았다. 찾지 못했어도 200이고 그 까닭이 notFoundReason에 있다):
+```json
+{
+  "blockedMatch": {
+    "kind": "HOLIDAY | IMPORTED",
+    "provider": "string",
+    "title": "string"
+  },
+  "categoryNotFound": "string",
+  "confidence": "number(double)",
+  "groupId": "string(uuid)",
+  "hint": "string",
+  "id": "string(uuid)",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "occurrenceDate": "string(date)",
+  "occurrenceScope": "THIS | ALL",
+  "originalMessage": "string",
+  "proposedSchedule": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "date": "string(date)",
+    "dateShiftDays": "integer(int32)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
+    "location": "string",
+    "newCategoryId": "string(uuid)",
+    "newTitle": "string",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "startAt": "string(date-time)",
+    "timeOfDay": "string",
+    "timeShiftMinutes": "integer(int32)",
+    "title": "string"
+  },
+  "proposedSteps": [
+    "string"
+  ],
+  "recommendedCategoryId": "string(uuid)",
+  "remainingCount": "integer(int32)",
+  "requestId": "string(uuid)",
+  "retryable": "boolean",
+  "revertedAt": "string(date-time)",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "scheduleId": "string(uuid)",
+  "searchWidened": "boolean",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "stepEdits": {
+    "checks": [
+      "..."
+    ],
+    "removals": [
+      "..."
+    ],
+    "renames": [
+      "..."
+    ],
+    "unchecks": [
+      "..."
+    ]
+  },
+  "stepRoom": "integer(int32)",
+  "stepsMovedToNote": "integer(int32)",
+  "targetCandidates": [
+    {
+      "categoryKind": "...",
+      "completed": "...",
+      "endAt": "...",
+      "id": "...",
+      "recurring": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "targetPickedBy": "RECENT_AI | RECENT_EDIT",
+  "targetRecurring": "boolean",
+  "targetScheduleId": "string(uuid)",
+  "targetScheduleIds": [
+    "string(uuid)"
+  ],
+  "truncated": "boolean",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "undoableUntil": "string(date-time)",
+  "userCorrection": "string",
+  "weakCandidates": [
+    {
+      "categoryKind": "...",
+      "completed": "...",
+      "endAt": "...",
+      "id": "...",
+      "recurring": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ]
+}
+```
+응답 404 (다른 사용자의 제안이거나 존재하지 않음):
+```json
+{
+  "blockedMatch": {
+    "kind": "HOLIDAY | IMPORTED",
+    "provider": "string",
+    "title": "string"
+  },
+  "categoryNotFound": "string",
+  "confidence": "number(double)",
+  "groupId": "string(uuid)",
+  "hint": "string",
+  "id": "string(uuid)",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "occurrenceDate": "string(date)",
+  "occurrenceScope": "THIS | ALL",
+  "originalMessage": "string",
+  "proposedSchedule": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "date": "string(date)",
+    "dateShiftDays": "integer(int32)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
+    "location": "string",
+    "newCategoryId": "string(uuid)",
+    "newTitle": "string",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "startAt": "string(date-time)",
+    "timeOfDay": "string",
+    "timeShiftMinutes": "integer(int32)",
+    "title": "string"
+  },
+  "proposedSteps": [
+    "string"
+  ],
+  "recommendedCategoryId": "string(uuid)",
+  "remainingCount": "integer(int32)",
+  "requestId": "string(uuid)",
+  "retryable": "boolean",
+  "revertedAt": "string(date-time)",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "scheduleId": "string(uuid)",
+  "searchWidened": "boolean",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "stepEdits": {
+    "checks": [
+      "..."
+    ],
+    "removals": [
+      "..."
+    ],
+    "renames": [
+      "..."
+    ],
+    "unchecks": [
+      "..."
+    ]
+  },
+  "stepRoom": "integer(int32)",
+  "stepsMovedToNote": "integer(int32)",
+  "targetCandidates": [
+    {
+      "categoryKind": "...",
+      "completed": "...",
+      "endAt": "...",
+      "id": "...",
+      "recurring": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "targetPickedBy": "RECENT_AI | RECENT_EDIT",
+  "targetRecurring": "boolean",
+  "targetScheduleId": "string(uuid)",
+  "targetScheduleIds": [
+    "string(uuid)"
+  ],
+  "truncated": "boolean",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "undoableUntil": "string(date-time)",
+  "userCorrection": "string",
+  "weakCandidates": [
+    {
+      "categoryKind": "...",
+      "completed": "...",
+      "endAt": "...",
+      "id": "...",
+      "recurring": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ]
+}
+```
+응답 409 (이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED), 서버가 이미 대상을 정한 제안(code TARGET_ALREADY_CHOSEN), 생성 제안이거나 조건을 남기기 전에 만들어진 제안(code TARGET_NOT_SEARCHABLE)):
+```json
+{
+  "blockedMatch": {
+    "kind": "HOLIDAY | IMPORTED",
+    "provider": "string",
+    "title": "string"
+  },
+  "categoryNotFound": "string",
+  "confidence": "number(double)",
+  "groupId": "string(uuid)",
+  "hint": "string",
+  "id": "string(uuid)",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "occurrenceDate": "string(date)",
+  "occurrenceScope": "THIS | ALL",
+  "originalMessage": "string",
+  "proposedSchedule": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "date": "string(date)",
+    "dateShiftDays": "integer(int32)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
+    "location": "string",
+    "newCategoryId": "string(uuid)",
+    "newTitle": "string",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "startAt": "string(date-time)",
+    "timeOfDay": "string",
+    "timeShiftMinutes": "integer(int32)",
+    "title": "string"
+  },
+  "proposedSteps": [
+    "string"
+  ],
+  "recommendedCategoryId": "string(uuid)",
+  "remainingCount": "integer(int32)",
+  "requestId": "string(uuid)",
+  "retryable": "boolean",
+  "revertedAt": "string(date-time)",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "scheduleId": "string(uuid)",
+  "searchWidened": "boolean",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "stepEdits": {
+    "checks": [
+      "..."
+    ],
+    "removals": [
+      "..."
+    ],
+    "renames": [
+      "..."
+    ],
+    "unchecks": [
+      "..."
+    ]
+  },
+  "stepRoom": "integer(int32)",
+  "stepsMovedToNote": "integer(int32)",
+  "targetCandidates": [
+    {
+      "categoryKind": "...",
+      "completed": "...",
+      "endAt": "...",
+      "id": "...",
+      "recurring": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "targetPickedBy": "RECENT_AI | RECENT_EDIT",
+  "targetRecurring": "boolean",
+  "targetScheduleId": "string(uuid)",
+  "targetScheduleIds": [
+    "string(uuid)"
+  ],
+  "truncated": "boolean",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "undoableUntil": "string(date-time)",
+  "userCorrection": "string",
+  "weakCandidates": [
+    {
+      "categoryKind": "...",
+      "completed": "...",
+      "endAt": "...",
+      "id": "...",
+      "recurring": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ]
+}
+```
+
+## POST /v1/schedule-proposals/{id}/undo
+제안으로 지운 일정 되돌리기
+인증: 필요 (Bearer)
+
+반영된 취소 제안(수동 수락·자동 반영 모두)이 지운 일정을 반영할 때 남긴 사본으로 새로 만들고, 제안을 되돌린 상태로 옮긴다(응답의 status는 REJECTED, revertedAt이 찬다 — 옛 앱이 모르는 상태를 싣지 않는다). 본문은 없다. 되살린 일정은 새 id를 갖고, 외부 캘린더 짝은 따라오지 않는다(앱 동기화가 다시 내보낸다). 기한은 제안의 undoableUntil(반영 시각 + undo-window, 기본 7일)이다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (되살린 일정들(schedules)):
+```json
+{
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ]
+}
+```
+응답 404 (다른 사용자의 제안이거나 존재하지 않음):
+```json
+{
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ]
+}
+```
+응답 409 (기한이 지났다(code UNDO_EXPIRED), 되돌릴 수 없는 제안이다 — 취소가 아니거나 반영하지 않았거나 사본을 남기기 전에 반영했다(code NOT_UNDOABLE), 이미 되돌렸다(code ALREADY_REVERTED)):
+```json
+{
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "timezone": "...",
+      "title": "..."
+    }
+  ]
+}
+```
 
 ## GET /v1/schedules
 일정 커서 페이지 조회
@@ -5316,6 +6237,95 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
 }
 ```
 
+## GET /v1/schedules/occurrences
+기간 안의 회차 조회
+인증: 필요 (Bearer)
+
+from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩, 회차 시작 순으로 돌려준다. 둘 다 필수이고 기간은 92일까지다. 반복 계열은 그 기간에 회차가 있을 때만 들고, 회차가 여럿이면 여러 줄이다. 여러 날에 걸친 회차는 기간과 겹치면 든다(기간보다 먼저 시작했어도). 며칠째 기념일은 그 회차의 날마다 든다. 날은 사용자 프로필의 시간대에서 세며 규칙은 앱 달력과 같다. 각 줄은 /range의 항목과 같은 칸(계열의 startAt·endAt 그대로)에 occurrenceStartAt·occurrenceEndAt(이 회차의 시작·끝, 계열과 같은 길이)과 occurrenceDate(회차가 시작하는 날, 사용자 시간대)를 더한다.
+
+파라미터:
+- `from` (query, 필수): string(date-time)
+- `to` (query, 필수): string(date-time)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "color": "string",
+    "completedDates": [
+      "string(date)"
+    ],
+    "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
+    "id": "string(uuid)",
+    "location": "string",
+    "milestoneDays": [
+      "integer(int32)"
+    ],
+    "occurrenceDate": "string(date)",
+    "occurrenceEndAt": "string(date-time)",
+    "occurrenceStartAt": "string(date-time)",
+    "readOnly": "boolean",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "integer(int32)"
+    ],
+    "reminderMinutesBeforeList": [
+      "integer(int32)"
+    ],
+    "startAt": "string(date-time)",
+    "status": "string",
+    "stepDone": "integer(int32)",
+    "stepTotal": "integer(int32)",
+    "title": "string"
+  }
+]
+```
+응답 400 (to가 from보다 앞서거나 같음, 또는 기간이 92일을 넘음):
+```json
+[
+  {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "color": "string",
+    "completedDates": [
+      "string(date)"
+    ],
+    "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
+    "id": "string(uuid)",
+    "location": "string",
+    "milestoneDays": [
+      "integer(int32)"
+    ],
+    "occurrenceDate": "string(date)",
+    "occurrenceEndAt": "string(date-time)",
+    "occurrenceStartAt": "string(date-time)",
+    "readOnly": "boolean",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "integer(int32)"
+    ],
+    "reminderMinutesBeforeList": [
+      "integer(int32)"
+    ],
+    "startAt": "string(date-time)",
+    "status": "string",
+    "stepDone": "integer(int32)",
+    "stepTotal": "integer(int32)",
+    "title": "string"
+  }
+]
+```
+
 ## GET /v1/schedules/overdue
 밀린 일 조회
 인증: 필요 (Bearer)
@@ -5364,7 +6374,7 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
 기간 내 일정 조회
 인증: 필요 (Bearer)
 
-월간 캘린더 그리드용. from~to 기간과 겹치는 일정을 페이지 메타 없이 전부 반환한다. 둘 다 필수다. 반복 일정은 계열이 아직 끝나지 않았으면 첫 회차가 기간보다 앞서도 포함하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다.
+월간 캘린더 그리드용. from~to 기간과 겹치는 일정을 페이지 메타 없이 전부 반환한다. 둘 다 필수다. 반복 일정은 계열이 아직 끝나지 않았으면 첫 회차가 기간보다 앞서도 포함하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다 — 그 기간에 실제 회차가 없는 계열(월요일에만 도는 회의를 수요일 하루로 물은 경우)도 들어 있다. "이 기간에 실제로 무엇이 있나"에 답하려면 GET /v1/schedules/occurrences를 쓴다.
 
 파라미터:
 - `from` (query, 필수): string(date-time)

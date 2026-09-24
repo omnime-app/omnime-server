@@ -13,5 +13,9 @@ import java.util.UUID;
  * <p>{@code requestId}가 있는데 {@code retryable}이 거짓인 것은 <b>이미 한 번 다시 보냈다</b>는 뜻이
  * 대부분이다. 그때 앱은 버튼을 지우고 그 사실을 한 줄로 적는다 — 버튼을 남겨 두면 누를 때마다 409가
  * 돌아오고, 사용자에게는 빠져나갈 길이 없는 카드가 된다.
+ *
+ * <p>{@code acceptsRenames}는 그 요청을 보낸 앱이 변경 제안의 새 칸(분 이동·새 제목·종류)을 그릴 줄 안다고 밝혔는지다.
+ * 해석이 이미 그 칸을 빼지만, 응답에서 한 번 더 가린다 — 옛 앱이 보낸 요청의 제안에 새 칸이 실려 나가면 옛 앱은 "바뀌는
+ * 것 없음" 카드를 그린다.
  */
-public record ProposalRequestState(UUID requestId, boolean retryable) {}
+public record ProposalRequestState(UUID requestId, boolean retryable, boolean acceptsRenames) {}

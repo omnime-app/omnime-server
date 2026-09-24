@@ -4,6 +4,12 @@ import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalStepNotOfferedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotOfferedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 /**
@@ -88,7 +94,16 @@ public record ScheduleProposal(
         StepEdits stepEdits,
         Integer stepRoom,
         int stepsMovedToNote,
-        List<StepLine> stepsBefore) {
+        List<StepLine> stepsBefore,
+        /**
+         * 대상을 어떻게 찾았는지 — 다시 찾을 조건, 못 찾은 까닭, 비슷했던 일정. 생성에는 비어 있다
+         * ({@link TargetSearch#none()}).
+         */
+        TargetSearch targetSearch,
+        /**
+         * 제안으로 지운 일정을 되돌릴 재료(사본)와 기한. 반영된 취소에만 있고 나머지는 {@link UndoRecord#none()}이다.
+         */
+        UndoRecord undo) {
 
     /**
      * 한 번에 채울 하위 작업 수의 안전 상한. 사용자마다의 한도(요금제)는 해석이 먼저 자르고, 여기는 모델이
@@ -120,6 +135,54 @@ public record ScheduleProposal(
             throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
         }
         stepsBefore = stepsBefore == null ? List.of() : List.copyOf(stepsBefore);
+        targetSearch = targetSearch == null ? TargetSearch.none() : targetSearch;
+        undo = undo == null ? UndoRecord.none() : undo;
+    }
+
+    /** 되돌리기 재료가 생기기 전의 모양. */
+    public ScheduleProposal(
+            UUID id,
+            UUID userId,
+            UUID groupId,
+            ProposalType type,
+            List<UUID> targetScheduleIds,
+            List<UUID> targetCandidateIds,
+            ProposalStatus status,
+            ProposalReviewReason reviewReason,
+            double confidence,
+            boolean truncated,
+            String originalMessage,
+            List<UUID> sourceAssetIds,
+            ScheduleDraft proposedSchedule,
+            List<String> proposedSteps,
+            InterpretationTrace trace,
+            StepEdits stepEdits,
+            Integer stepRoom,
+            int stepsMovedToNote,
+            List<StepLine> stepsBefore,
+            TargetSearch targetSearch) {
+        this(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                targetSearch,
+                UndoRecord.none());
     }
 
     /** 하위 작업 칸이 생기기 전의 모양. 하위 작업을 건드리지 않는 제안은 모두 이것으로 만든다. */
@@ -158,7 +221,8 @@ public record ScheduleProposal(
                 StepEdits.none(),
                 null,
                 0,
-                List.of());
+                List.of(),
+                TargetSearch.none());
     }
 
     /**
@@ -248,7 +312,8 @@ public record ScheduleProposal(
                 edits,
                 room,
                 movedToNote,
-                List.of());
+                List.of(),
+                TargetSearch.none());
     }
 
     public ScheduleProposal accepted() {
@@ -268,6 +333,19 @@ public record ScheduleProposal(
      * 무엇이 반영됐는지 모른 채 화면을 떠나게 되고, 남의 일정 id를 실어 보내는 시도가 조용히 지나간다.
      */
     public ScheduleProposal targeting(List<UUID> chosen) {
+        return targeting(chosen, List.of());
+    }
+
+    /**
+     * {@link #targeting(List)}에 <b>내놓지 않았어도 고를 수 있는 일정</b>을 더한다. 서버가 대상을 정하지
+     * 못한 제안에서는 사용자가 검색이나 그날 일정에서 직접 고를 수 있어야 한다 — 후보가 비었거나 빗나갔을 때
+     * 갈 곳이 없으면 카드는 막다른 길이 된다.
+     *
+     * <p>{@code alsoPickable}은 <b>이 사용자의 쓰기 가능한 일정인지 이미 확인한 id</b>여야 한다. 그 확인은
+     * 이 레코드가 할 수 없어 부르는 쪽({@link AcceptScheduleProposal})이 한다. 내놓은 후보와 비슷한 일정은
+     * 처음부터 이 사용자의 일정으로만 추려졌으므로 따로 확인하지 않는다.
+     */
+    public ScheduleProposal targeting(List<UUID> chosen, java.util.Collection<UUID> alsoPickable) {
         // 고른 것이 없으면 고를 것이 없었던 제안이다. 서버가 이미 대상을 정한 제안도 여기로 오므로
         // 아래 검사보다 먼저 빠져나간다 — 고르지 않은 수락이 "이미 골랐다"로 거절되면 안 된다.
         if (chosen == null || chosen.isEmpty()) {
@@ -277,7 +355,7 @@ public record ScheduleProposal(
             throw new ScheduleProposalTargetAlreadyChosenException(id);
         }
         chosen.stream()
-                .filter(scheduleId -> !targetCandidateIds.contains(scheduleId))
+                .filter(scheduleId -> !offers(scheduleId) && !alsoPickable.contains(scheduleId))
                 .findFirst()
                 .ifPresent(scheduleId -> {
                     throw new ScheduleProposalTargetNotOfferedException(id, scheduleId);
@@ -301,7 +379,76 @@ public record ScheduleProposal(
                 stepEdits,
                 stepRoom,
                 stepsMovedToNote,
-                stepsBefore);
+                stepsBefore,
+                targetSearch.withoutWeakCandidates(),
+                undo);
+    }
+
+    /** 서버가 내민 일정인지 — 고를 후보이거나, 문턱에 못 미친 비슷한 일정이거나. */
+    public boolean offers(UUID scheduleId) {
+        return targetCandidateIds.contains(scheduleId)
+                || targetSearch.weakCandidateIds().contains(scheduleId);
+    }
+
+    /** 대상을 어떻게 찾았는지를 붙인 사본. 해석이 제안을 만든 직후에 쓴다. */
+    public ScheduleProposal withTargetSearch(TargetSearch search) {
+        return new ScheduleProposal(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                search,
+                undo);
+    }
+
+    /**
+     * 같은 조건으로 <b>다시 찾은</b> 결과를 얹은 사본. 대상·후보·묻는 이유·찾은 사정이 통째로 갈린다.
+     *
+     * <p>잘렸는지는 합친다. 입력에 일정이 상한보다 많았다는 사실은 다시 찾는다고 사라지지 않는다.
+     */
+    public ScheduleProposal retargeted(
+            List<UUID> targets,
+            List<UUID> candidates,
+            ProposalReviewReason reason,
+            boolean targetTruncated,
+            TargetSearch search) {
+        return new ScheduleProposal(
+                id,
+                userId,
+                groupId,
+                type,
+                targets,
+                candidates,
+                status,
+                reason,
+                confidence,
+                truncated || targetTruncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                search,
+                undo);
     }
 
     /**
@@ -345,7 +492,9 @@ public record ScheduleProposal(
                 edits,
                 room,
                 movedToNote,
-                stepsBefore);
+                stepsBefore,
+                targetSearch,
+                undo);
     }
 
     /** 반영하기 직전의 하위 작업 목록을 남긴 사본. 되돌리기의 재료다. */
@@ -369,7 +518,92 @@ public record ScheduleProposal(
                 stepEdits,
                 stepRoom,
                 stepsMovedToNote,
-                before);
+                before,
+                targetSearch,
+                undo);
+    }
+
+    /**
+     * 지운 일정의 사본과 되돌리기 기한을 붙인 사본. 취소를 반영한 직후에 쓴다. 지운 것이 없으면 그대로다.
+     */
+    public ScheduleProposal withUndo(UndoRecord record) {
+        return new ScheduleProposal(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                targetSearch,
+                record);
+    }
+
+    /**
+     * 되돌린 제안. 반영된 취소만 되돌릴 수 있다 — 판정과 기한은 {@code UndoScheduleProposal}이 하고, 여기서는 상태와
+     * 되돌린 때만 옮긴다.
+     */
+    public ScheduleProposal reverted(java.time.Instant at) {
+        return new ScheduleProposal(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                ProposalStatus.REVERTED,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                targetSearch,
+                undo.reverted(at));
+    }
+
+    /** 묶음에 넣은 사본. 혼자였던 제안에 이어서 불러온 제안이 붙을 때 쓴다. */
+    public ScheduleProposal inGroup(UUID group) {
+        return new ScheduleProposal(
+                id,
+                userId,
+                group,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                targetSearch,
+                undo);
     }
 
     public ScheduleProposal rejected() {
@@ -401,6 +635,8 @@ public record ScheduleProposal(
                 stepEdits,
                 stepRoom,
                 stepsMovedToNote,
-                stepsBefore);
+                stepsBefore,
+                targetSearch,
+                undo);
     }
 }

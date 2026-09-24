@@ -22,6 +22,7 @@ import com.jaeychoi.omnime.app.api.config.ProposalCategoryRecommender;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestLookup;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
+import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
 import com.jaeychoi.omnime.app.api.controller.spec.InterpretationJobApiSpec;
 import com.jaeychoi.omnime.domain.asset.Asset;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationHistoryEntry;
@@ -31,7 +32,6 @@ import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
 import com.jaeychoi.omnime.domain.interpretation.job.RetryInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
-import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
@@ -86,7 +86,7 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
         UUID userId = AuthenticatedUserId.of(accessToken);
         List<ScheduleProposal> found = listRequestProposals.list(userId, id);
         Map<UUID, List<Asset>> sourceAssets = provenance.assetsByProposal(userId, found);
-        Map<UUID, List<Schedule>> candidates = targetCandidates.candidatesByProposal(userId, found);
+        Map<UUID, Targets> targets = targetCandidates.targetsByProposal(userId, found);
         Map<UUID, UUID> scheduleIds = schedules.findIdsByInterpretationIds(
                 userId, found.stream().map(ScheduleProposal::id).toList());
         // 여기서는 요청 id를 이미 안다(경로가 그것이다). 배치 조회에서 가져오는 것은 **다시 보낼 수
@@ -98,11 +98,13 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
                 .map(proposal -> ScheduleProposalResponse.from(
                         proposal,
                         sourceAssets.getOrDefault(proposal.id(), List.of()),
-                        candidates.getOrDefault(proposal.id(), List.of()),
+                        targets.getOrDefault(proposal.id(), Targets.NONE),
                         new ProposalRequestState(
                                 id,
                                 requestStates.containsKey(proposal.id())
-                                        && requestStates.get(proposal.id()).retryable()),
+                                        && requestStates.get(proposal.id()).retryable(),
+                                requestStates.containsKey(proposal.id())
+                                        && requestStates.get(proposal.id()).acceptsRenames()),
                         scheduleIds.get(proposal.id()),
                         recommended.get(proposal.id())))
                 .toList();

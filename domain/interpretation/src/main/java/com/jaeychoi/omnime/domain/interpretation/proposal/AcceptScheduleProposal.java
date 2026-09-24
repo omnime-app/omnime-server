@@ -2,8 +2,20 @@ package com.jaeychoi.omnime.domain.interpretation.proposal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATaskException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.support.common.DomainException;
 
 import lombok.RequiredArgsConstructor;
@@ -15,6 +27,9 @@ public class AcceptScheduleProposal {
     /** 대상이 이미 사라졌다. 없는 일정과 남의 일정을 가르지 않는 이유는 예외 쪽에 적어 뒀다. */
     private static final String TARGET_GONE = "이미 지워졌거나 찾을 수 없는 일정이에요.";
 
+    /** 종일 일정에 분 단위 이동이 왔다. 옮길 시각이 없다. */
+    private static final String ALL_DAY_TIME_SHIFT = "종일 일정은 시각을 옮길 수 없어요.";
+
     /** 그 밖의 이유. 무엇이 어긋났는지는 로그에 남고, 사용자에게는 무엇이 안 됐는지만 알린다. */
     private static final String NOT_APPLIED = "이 일정에는 반영하지 못했어요.";
 
@@ -23,6 +38,10 @@ public class AcceptScheduleProposal {
     private final ConfirmedScheduleCreator schedules;
     private final ConfirmedScheduleMutator mutations;
     private final ScheduleStepsLookup steps;
+    private final ChosenTargetLookup chosenTargets;
+    private final TargetTimesLookup targetTimes;
+    private final CancelledScheduleArchive cancelledSchedules;
+    private final UndoWindow undoWindow;
 
     /**
      * {@code choices}는 사용자가 이 화면에서 고른 카테고리와 미리 알림이다. 아무것도 고르지 않은
@@ -37,12 +56,11 @@ public class AcceptScheduleProposal {
                 .findByIdAndUserId(proposalId, userId)
                 .orElseThrow(() -> new ScheduleProposalNotFoundException(proposalId));
 
-        // 서버가 대상을 정하지 못했으면 사용자가 후보 중에서 고른 것을 쓴다. **내놓은 후보 안에서만
-        // 고를 수 있다** — 소유권만 확인하면 남의 일정 id를 실어 보내 그 일정을 지우게 만들 수 있고,
-        // 후보는 이미 이 사용자의 일정만으로 추려져 있어 확인이 한 번으로 끝난다. 나중에 "직접
-        // 검색해서 고르기"를 열려면 그 자리에 소유권 확인을 더해야 한다. 판정은 제안이 한다.
-        ScheduleProposal targeted =
-                proposal.targeting(chosen.targetScheduleIds()).choosingSteps(chosen.stepTitles());
+        // 서버가 대상을 정하지 못했으면 사용자가 고른 것을 쓴다. 판정은 제안이 한다 — 서버가 이미 정한
+        // 제안에 선택이 오면 거절하고, 내민 후보 밖의 일정은 **이 사용자의 쓰기 가능한 일정일 때만** 받는다.
+        List<UUID> picked = chosen.targetScheduleIds();
+        ScheduleProposal targeted = proposal.targeting(picked, pickableOutsideOffer(proposal, picked))
+                .choosingSteps(chosen.stepTitles());
 
         // 변경·취소는 가리키는 일정이 있어야 반영할 수 있다. 막지 않으면 확정 경로가 생성 하나뿐이라
         // "4시로 변경"이 4시 회의를 새로 만들고 3시 회의를 그대로 남긴다. 제안은 PENDING으로 남으므로
@@ -57,6 +75,11 @@ public class AcceptScheduleProposal {
         // 사용자가 카테고리만 고쳐 다시 수락할 수 있다.
         if (chosen.categoryId() != null) {
             categories.requireOwned(userId, chosen.categoryId());
+        }
+        // 그사이 대상이 옮겨졌는지. 상태를 뒤집기 전에 본다 — 걸리면 제안은 PENDING 그대로라 사용자가 확인하고
+        // 다시 수락할 수 있다. 새 앱이 청할 때만 본다.
+        if (chosen.checkStale()) {
+            requireUnchanged(targeted);
         }
 
         // accepted()가 이미 처리된 제안을 여기서 걸러낸다. 다만 그 판정은 **방금 읽은 값**을 보는
@@ -114,6 +137,7 @@ public class AcceptScheduleProposal {
     private ScheduleProposalAcceptResult applyToEachTarget(ScheduleProposal accepted) {
         List<UUID> applied = new ArrayList<>();
         List<FailedScheduleTarget> failures = new ArrayList<>();
+        List<CancelledSchedule> copies = new ArrayList<>();
         DomainException firstFailure = null;
         for (UUID targetId : accepted.targetScheduleIds()) {
             try {
@@ -122,7 +146,14 @@ public class AcceptScheduleProposal {
                 if (accepted.type().touchesSteps()) {
                     accepted = accepted.withStepsBefore(steps.stepsOf(accepted.userId(), targetId));
                 }
+                // 지우기 직전의 사본을 뜬다. 지운 뒤에는 어디에도 없다. 지우기가 실패하면 버린다.
+                CancelledSchedule copy = accepted.type() == ProposalType.CANCEL
+                        ? cancelledSchedules.copyOf(accepted.userId(), targetId)
+                        : null;
                 applied.add(applyTo(accepted, targetId));
+                if (copy != null) {
+                    copies.add(copy);
+                }
             } catch (DomainException e) {
                 // 도메인이 알아본 거절만 건너뛴다. 그 밖의 오류는 우리 쪽 결함이라 삼키지 않고 올린다.
                 firstFailure = firstFailure == null ? e : firstFailure;
@@ -134,8 +165,75 @@ public class AcceptScheduleProposal {
                     accepted.id(), accepted.userId(), ProposalStatus.ACCEPTED, ProposalStatus.PENDING);
             throw firstFailure;
         }
+        if (!copies.isEmpty()) {
+            accepted = accepted.withUndo(UndoRecord.of(copies, undoWindow.untilFromNow()));
+        }
         proposals.save(accepted);
         return new ScheduleProposalAcceptResult(applied, failures);
+    }
+
+    /**
+     * 내민 후보 밖에서 고른 일정 중 받아도 되는 것. 서버가 대상을 이미 정한 제안이면 묻지 않는다 — 선택
+     * 자체를 제안이 거절한다.
+     *
+     * <p><b>소유와 쓰기 가능만 본다.</b> 없는 일정·남의 일정·가져온 일정은 여기 들지 못해 제안이 "내놓지 않은
+     * 일정"으로 거절한다. 셋을 가르면 남의 일정이 있는지를 알려 주게 된다.
+     *
+     * <p>하위 작업 제안이면 <b>고른 것 전부</b>가 작업이어야 한다. 비슷한 일정으로 내민 것은 작업이 아닐 수 있다
+     * — 작업 아닌 일정이 걸려 "작업으로 바꾸면 넣을 수 있어요"라고 내민 경우가 그렇다. 걸리면 제안은 대기
+     * 그대로이고, 앱은 종류를 바꾼 뒤 다시 수락한다.
+     */
+    private List<UUID> pickableOutsideOffer(ScheduleProposal proposal, List<UUID> picked) {
+        if (picked == null || picked.isEmpty() || !proposal.targetScheduleIds().isEmpty()) {
+            return List.of();
+        }
+        boolean steps = proposal.type().touchesSteps();
+        List<UUID> asked = picked.stream()
+                .filter(scheduleId -> steps || !proposal.offers(scheduleId))
+                .distinct()
+                .toList();
+        if (asked.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, ChosenTargetLookup.ChosenTarget> found = chosenTargets.findAll(proposal.userId(), asked);
+        if (steps) {
+            // 내민 후보가 그 사이 지워졌으면 여기서 걸지 않는다. 반영하는 자리가 "이미 지워진 일정"으로 알린다.
+            asked.stream()
+                    .filter(found::containsKey)
+                    .filter(scheduleId -> !found.get(scheduleId).task())
+                    .findFirst()
+                    .ifPresent(scheduleId -> {
+                        throw new ScheduleProposalTargetNotATaskException(proposal.id(), scheduleId);
+                    });
+        }
+        return asked.stream()
+                .filter(scheduleId ->
+                        found.containsKey(scheduleId) && found.get(scheduleId).writable())
+                .toList();
+    }
+
+    /**
+     * 찾을 때 시각을 남겨 둔 대상 중 지금 시각이 다른 것이 있으면 거절한다. 시각을 남기지 않은 대상(이 칸이 생기기
+     * 전의 제안, 검색에서 직접 고른 일정)과 이미 지워진 대상은 견줄 수 없어 넘어간다 — 지워진 것은 반영하는 자리가
+     * 알린다.
+     */
+    private void requireUnchanged(ScheduleProposal proposal) {
+        Map<UUID, TargetSnapshot> before = proposal.targetSearch().snapshots();
+        List<UUID> compared = proposal.targetScheduleIds().stream()
+                .filter(before::containsKey)
+                .toList();
+        if (compared.isEmpty()) {
+            return;
+        }
+        Map<UUID, TargetSnapshot> now = targetTimes.timesOf(proposal.userId(), compared);
+        List<TargetChange> changes = compared.stream()
+                .filter(now::containsKey)
+                .filter(scheduleId -> !before.get(scheduleId).sameAs(now.get(scheduleId)))
+                .map(scheduleId -> new TargetChange(scheduleId, before.get(scheduleId), now.get(scheduleId)))
+                .toList();
+        if (!changes.isEmpty()) {
+            throw new ScheduleProposalTargetChangedException(proposal.id(), changes);
+        }
     }
 
     private UUID applyTo(ScheduleProposal accepted, UUID targetId) {
@@ -149,6 +247,9 @@ public class AcceptScheduleProposal {
     }
 
     private static String reasonOf(DomainException e) {
-        return e instanceof ScheduleTargetGoneException ? TARGET_GONE : NOT_APPLIED;
+        if (e instanceof ScheduleTargetGoneException) {
+            return TARGET_GONE;
+        }
+        return e instanceof AllDayTimeShiftException ? ALL_DAY_TIME_SHIFT : NOT_APPLIED;
     }
 }

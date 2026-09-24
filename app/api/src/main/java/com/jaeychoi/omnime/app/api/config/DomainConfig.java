@@ -154,12 +154,16 @@ import com.jaeychoi.omnime.domain.integration.room.ListIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ListSelectedIntegrationRooms;
 import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.BlockedTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.CachingAiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.ai.DetectDuplicateSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
+import com.jaeychoi.omnime.domain.interpretation.ai.RecentScheduleLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
+import com.jaeychoi.omnime.domain.interpretation.ai.ResolveProposalTargetAgain;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
@@ -184,6 +188,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.SupersedeRetriedProposals;
 import com.jaeychoi.omnime.domain.interpretation.job.SweepInterpretationJobs;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ChosenTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
@@ -192,6 +197,10 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleCategoryChecker;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetTimesLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
@@ -210,6 +219,7 @@ import com.jaeychoi.omnime.domain.policy.PolicyType;
 import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
@@ -218,6 +228,7 @@ import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
@@ -371,7 +382,10 @@ public class DomainConfig {
             DetectDuplicateSchedule detectDuplicateSchedule,
             UserTimezoneResolver interpretationTimezones,
             ScheduleStepsLookup scheduleStepsLookup,
-            @Value("${interpretation.max-events}") int maxEvents) {
+            @Value("${interpretation.max-events}") int maxEvents,
+            CancelledScheduleArchive cancelledScheduleArchive,
+            UndoWindow undoWindow,
+            RecommendCategory recommendCategory) {
         return new ScheduleInterpretationService(
                 // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
                 // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다.
@@ -385,7 +399,10 @@ public class DomainConfig {
                 interpretationTimezones,
                 scheduleStepsLookup,
                 maxEvents,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                cancelledScheduleArchive,
+                undoWindow,
+                new ProposalCategoryNames(recommendCategory));
     }
 
     /**
@@ -600,9 +617,78 @@ public class DomainConfig {
             ScheduleCategoryChecker scheduleCategories,
             ConfirmedScheduleCreator confirmedSchedules,
             ConfirmedScheduleMutator confirmedScheduleMutations,
-            ScheduleStepsLookup scheduleStepsLookup) {
+            ScheduleStepsLookup scheduleStepsLookup,
+            ChosenTargetLookup chosenTargetLookup,
+            TargetTimesLookup targetTimesLookup,
+            CancelledScheduleArchive cancelledScheduleArchive,
+            UndoWindow undoWindow) {
         return new AcceptScheduleProposal(
-                proposals, scheduleCategories, confirmedSchedules, confirmedScheduleMutations, scheduleStepsLookup);
+                proposals,
+                scheduleCategories,
+                confirmedSchedules,
+                confirmedScheduleMutations,
+                scheduleStepsLookup,
+                chosenTargetLookup,
+                targetTimesLookup,
+                cancelledScheduleArchive,
+                undoWindow);
+    }
+
+    /** 제안으로 지울 일정의 사본을 뜨고, 되돌릴 때 그것으로 다시 만든다. */
+    @Bean
+    CancelledScheduleArchive cancelledScheduleArchive(
+            ScheduleRepository schedules,
+            ScheduleSteps scheduleSteps,
+            ScheduleCompletions scheduleCompletions,
+            ScheduleCategoryRepository categories) {
+        return new ScheduleCopyArchive(schedules, scheduleSteps, scheduleCompletions, categories, Clock.systemUTC());
+    }
+
+    /**
+     * 제안으로 지운 일정을 되돌릴 수 있는 기한. 설정인 이유는 실제로 얼마나 늦게 되돌리는지를 보고서야 알 수 있는
+     * 값이라서다. 반영할 때 기한을 정해 저장하므로 바꿔도 이미 반영된 제안의 기한은 그대로다.
+     */
+    @Bean
+    UndoWindow undoWindow(@Value("${interpretation.undo-window}") Duration undoWindow) {
+        return new UndoWindow(undoWindow, Clock.systemUTC());
+    }
+
+    @Bean
+    UndoScheduleProposal undoScheduleProposal(
+            ScheduleProposalRepository proposals, CancelledScheduleArchive cancelledScheduleArchive) {
+        return new UndoScheduleProposal(proposals, cancelledScheduleArchive, Clock.systemUTC());
+    }
+
+    /** 수락 전에 대상의 지금 시각을 찾을 때 시각과 견주려고 읽는다. */
+    @Bean
+    TargetTimesLookup targetTimesLookup(ScheduleRepository schedules) {
+        return new ScheduleTargetTimesLookup(schedules);
+    }
+
+    /** 사용자가 후보 밖에서 직접 고른 일정이 대상이 될 수 있는지(본인 것인지, 쓸 수 있는지, 작업인지). */
+    @Bean
+    ChosenTargetLookup chosenTargetLookup(ScheduleRepository schedules, ScheduleCategoryRepository categories) {
+        return new ProposalChosenTargetLookup(schedules, categories);
+    }
+
+    /** 저장해 둔 조건으로 대상을 다시 찾는다. AI를 부르지 않는다. */
+    @Bean
+    ResolveProposalTargetAgain resolveProposalTargetAgain(
+            ScheduleProposalRepository proposals,
+            ResolveScheduleTarget resolveScheduleTarget,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ResolveProposalTargetAgain(
+                proposals, resolveScheduleTarget, interpretationTimezones, Clock.systemUTC());
+    }
+
+    /** 잘린 "전부" 취소의 남은 것을 저장해 둔 조건으로 이어서 꺼낸다. AI를 부르지 않는다. */
+    @Bean
+    ContinueScheduleProposal continueScheduleProposal(
+            ScheduleProposalRepository proposals,
+            ResolveScheduleTarget resolveScheduleTarget,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ContinueScheduleProposal(
+                proposals, resolveScheduleTarget, interpretationTimezones, Clock.systemUTC());
     }
 
     /** 하위 작업 제안이 묻는 것(담을 곳·지금 목록·한도)을 카테고리·일정·요금제에서 읽는다. */
@@ -695,8 +781,52 @@ public class DomainConfig {
     }
 
     @Bean
-    ScheduleTargetFinder scheduleTargetFinder(ScheduleRepository schedules, ScheduleCategoryRepository categories) {
-        return new ReferenceScheduleTargetFinder(schedules, categories, Clock.systemUTC());
+    ScheduleTargetFinder scheduleTargetFinder(
+            ScheduleRepository schedules,
+            ScheduleCategoryRepository categories,
+            ScheduleCompletions scheduleCompletions,
+            UserTimezoneResolver interpretationTimezones,
+            ScheduleMatchVectors scheduleMatchVectors,
+            ScheduleMatchIndexer scheduleMatchIndexer,
+            EmbeddingGateway embeddings,
+            @Value("${interpretation.target-matching.meaning.lazy-fill-limit}") int lazyFillLimit) {
+        return new ReferenceScheduleTargetFinder(
+                schedules,
+                categories,
+                scheduleCompletions,
+                interpretationTimezones,
+                Clock.systemUTC(),
+                scheduleMatchVectors,
+                scheduleMatchIndexer,
+                embeddings,
+                lazyFillLimit);
+    }
+
+    /**
+     * 일정의 의미 벡터를 뜨는 자리. 저장소가 일정의 글이 바뀐 커밋 뒤에 부른다({@code ScheduleTextChanges}). 요청
+     * 스레드를 붙잡지 않게 한 줄로 따로 돌고, 줄이 차면 버린다 — 채우기 작업이 줍는다. 끄면(시험) 커밋 뒤에는 뜨지 않고
+     * 찾을 때와 채우기 작업만 뜬다.
+     */
+    @Bean(destroyMethod = "close")
+    ScheduleMatchIndexer scheduleMatchIndexer(
+            ScheduleMatchVectors scheduleMatchVectors,
+            EmbeddingGateway embeddings,
+            @Value("${interpretation.target-matching.meaning.index-on-save}") boolean indexOnSave,
+            @Value("${interpretation.target-matching.meaning.index-queue-size}") int queueSize) {
+        java.util.concurrent.Executor afterSave = indexOnSave
+                ? new java.util.concurrent.ThreadPoolExecutor(
+                        1,
+                        1,
+                        0L,
+                        java.util.concurrent.TimeUnit.MILLISECONDS,
+                        new java.util.concurrent.ArrayBlockingQueue<>(queueSize),
+                        Thread.ofPlatform()
+                                .name("schedule-match-index")
+                                .daemon(true)
+                                .factory(),
+                        new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy())
+                : command -> {};
+        return new ScheduleMatchIndexer(scheduleMatchVectors, embeddings, afterSave);
     }
 
     /**
@@ -713,7 +843,18 @@ public class DomainConfig {
             @Value("${interpretation.target-matching.minimum-margin}") double minimumMargin,
             @Value("${interpretation.target-matching.fetch-limit}") int fetchLimit,
             @Value("${interpretation.target-matching.maximum-targets}") int maximumTargets,
-            @Value("${interpretation.target-matching.maximum-candidates}") int maximumCandidates) {
+            @Value("${interpretation.target-matching.maximum-candidates}") int maximumCandidates,
+            @Value("${interpretation.target-matching.weak-candidate-floor}") double weakCandidateFloor,
+            @Value("${interpretation.target-matching.weak-candidate-count}") int weakCandidateCount,
+            @Value("${interpretation.target-matching.widen-days}") int widenDays,
+            @Value("${interpretation.target-matching.past-penalty}") double pastPenalty,
+            @Value("${interpretation.target-matching.confirm-floor}") double confirmFloor,
+            @Value("${interpretation.target-matching.meaning.scan-limit}") int meaningScanLimit,
+            @Value("${interpretation.target-matching.meaning.recall-limit}") int meaningLimit,
+            @Value("${interpretation.target-matching.recent.ai-window}") Duration recentAiWindow,
+            @Value("${interpretation.target-matching.recent.edit-window}") Duration recentEditWindow,
+            BlockedTargetLookup blockedTargetLookup,
+            RecentScheduleLookup recentScheduleLookup) {
         return new ResolveScheduleTarget(
                 scheduleTargetFinder,
                 embeddings,
@@ -723,12 +864,35 @@ public class DomainConfig {
                 minimumMargin,
                 fetchLimit,
                 maximumTargets,
-                maximumCandidates);
+                maximumCandidates,
+                weakCandidateFloor,
+                weakCandidateCount,
+                widenDays,
+                pastPenalty,
+                blockedTargetLookup,
+                confirmFloor,
+                meaningScanLimit,
+                meaningLimit,
+                recentScheduleLookup,
+                recentAiWindow,
+                recentEditWindow);
+    }
+
+    /** 대상을 못 찾았을 때 검색어가 공휴일이나 가져온 일정을 가리켰는지 볼 목록. */
+    @Bean
+    BlockedTargetLookup blockedTargetLookup(
+            ListHolidays listHolidays, ScheduleRepository schedules, IntegrationProviderRepository providers) {
+        return new CalendarBlockedTargetLookup(listHolidays, schedules, providers);
     }
 
     @Bean
-    ProposalTargetCandidateLookup proposalTargetCandidateLookup(ScheduleRepository schedules) {
-        return new ProposalTargetCandidateLookup(schedules);
+    ProposalTargetCandidateLookup proposalTargetCandidateLookup(
+            ScheduleRepository schedules,
+            ScheduleCategoryRepository categories,
+            ScheduleCompletions scheduleCompletions,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ProposalTargetCandidateLookup(
+                schedules, categories, scheduleCompletions, interpretationTimezones, Clock.systemUTC());
     }
 
     @Bean
@@ -1037,6 +1201,12 @@ public class DomainConfig {
     @Bean
     ListSchedulesInRange listSchedulesInRange(ScheduleRepository schedules) {
         return new ListSchedulesInRange(schedules);
+    }
+
+    @Bean
+    ListScheduleOccurrences listScheduleOccurrences(
+            ScheduleRepository schedules, @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
+        return new ListScheduleOccurrences(schedules, maxRangeDays);
     }
 
     @Bean

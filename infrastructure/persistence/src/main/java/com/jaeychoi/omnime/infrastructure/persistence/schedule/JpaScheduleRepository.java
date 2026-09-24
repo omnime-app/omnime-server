@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -25,13 +26,11 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleTextChanges;
+import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.CursorPage;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
-import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
-
-@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JpaScheduleRepository implements ScheduleRepository {
 
     /**
@@ -50,6 +49,30 @@ final class JpaScheduleRepository implements ScheduleRepository {
     private final ScheduleJpaRepository schedules;
     private final ScheduleReminderJpaRepository reminders;
     private final TransactionTemplate transactionTemplate;
+    private final AfterCommit afterCommit;
+    /** 제목·설명이 새로 생기거나 바뀐 일정을 커밋 뒤에 알린다. 의미 벡터를 새로 뜨는 쪽이 듣는다. */
+    private final ScheduleTextChanges textChanges;
+
+    /** 글 바뀜을 듣는 쪽이 없는 저장소(시험). */
+    JpaScheduleRepository(
+            ScheduleJpaRepository schedules,
+            ScheduleReminderJpaRepository reminders,
+            TransactionTemplate transactionTemplate) {
+        this(schedules, reminders, transactionTemplate, Runnable::run, ScheduleTextChanges.NONE);
+    }
+
+    JpaScheduleRepository(
+            ScheduleJpaRepository schedules,
+            ScheduleReminderJpaRepository reminders,
+            TransactionTemplate transactionTemplate,
+            AfterCommit afterCommit,
+            ScheduleTextChanges textChanges) {
+        this.schedules = schedules;
+        this.reminders = reminders;
+        this.transactionTemplate = transactionTemplate;
+        this.afterCommit = afterCommit;
+        this.textChanges = textChanges;
+    }
 
     @Override
     public List<Schedule> findOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf, int limit) {
@@ -87,9 +110,14 @@ final class JpaScheduleRepository implements ScheduleRepository {
             ScheduleEntity target = schedules.findById(schedule.id()).orElse(null);
             if (target == null) {
                 target = schedules.saveAndFlush(ScheduleEntity.from(schedule));
+                textChanged(schedule.userId(), target.id());
             } else {
+                boolean textChanged = textDiffers(target, schedule);
                 target.apply(schedule);
                 schedules.flush();
+                if (textChanged) {
+                    forgetMatchEmbedding(schedule.userId(), target.id());
+                }
             }
             syncReminders(target.id(), schedule.reminderMinutesBeforeList());
             return target.toDomain(schedule.reminderMinutesBeforeList());
@@ -113,13 +141,36 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 return null;
             }
             Schedule updated = mutation.apply(toDomainWithReminders(entity));
+            boolean textChanged = textDiffers(entity, updated);
             entity.apply(updated);
             // 버전 충돌을 알림 반영보다 **먼저** 드러낸다. 뒤로 미루면 진 요청이 알림을 건드린 뒤에야
             // 되돌려지고, 롤백이 되기는 하지만 유니크 충돌이 먼저 터져 원인이 뒤바뀐다.
             schedules.flush();
+            if (textChanged) {
+                forgetMatchEmbedding(userId, id);
+            }
             syncReminders(id, updated.reminderMinutesBeforeList());
             return updated;
         }));
+    }
+
+    /** 의미 벡터가 재는 글(제목·설명)이 달라지는가. 시각·장소만 바뀐 저장은 벡터를 그대로 둔다. */
+    private static boolean textDiffers(ScheduleEntity current, Schedule next) {
+        return !Objects.equals(current.readTitle(), next.title())
+                || !Objects.equals(current.readDescription(), next.description());
+    }
+
+    /**
+     * 옛 글의 벡터를 같은 트랜잭션에서 지우고, 커밋 뒤에 새 글로 다시 뜨게 알린다. 지우는 것을 커밋 뒤로 미루지
+     * 않는 이유는 그 사이 옛 제목으로 찾히는 틈을 남기지 않기 위해서다.
+     */
+    private void forgetMatchEmbedding(UUID userId, UUID scheduleId) {
+        schedules.deleteMatchEmbedding(scheduleId);
+        textChanged(userId, scheduleId);
+    }
+
+    private void textChanged(UUID userId, UUID scheduleId) {
+        afterCommit.run(() -> textChanges.changed(userId, scheduleId));
     }
 
     /**
@@ -212,6 +263,15 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 .toList();
     }
 
+    @Override
+    public List<Schedule> findCountingDaysStartedBefore(UUID userId, OffsetDateTime to) {
+        List<ScheduleEntity> fetched = schedules.findCountingDaysStartedBefore(userId, to);
+        Map<UUID, List<Integer>> remindersByScheduleId = remindersByScheduleId(fetched);
+        return fetched.stream()
+                .map(entity -> entity.toDomain(remindersByScheduleId.getOrDefault(entity.id(), List.of())))
+                .toList();
+    }
+
     /**
      * 앵커 앞뒤에서 각각 상한만큼 읽어 거리순으로 자른다.
      *
@@ -222,10 +282,13 @@ final class JpaScheduleRepository implements ScheduleRepository {
      * <p><b>반복 계열은 거리를 0으로 친다.</b> 그 {@code startAt}은 첫 회차라 오래된 계열일수록 앵커에서
      * 멀어지는데, 계열이 살아 있다면 앵커 날짜에도 회차가 있다. 거리로 줄 세우면 정작 맞는 후보가
      * 상한에 밀려 잘린다.
+     *
+     * <p><b>모든 조건은 상한보다 먼저 걸린다.</b> 카테고리는 SQL이 걸고, 장소는 잠긴 칸이라 SQL이 걸 수 없어
+     * 여기서 걸되 <b>맞는 것이 상한만큼 모일 때까지 페이지를 넘겨 읽는다</b>({@link #nearestMatching}). 예전에는
+     * 상한만큼 읽은 뒤에 걸러서, 가까운 일정이 많은 주에는 장소로 가리킨 일정이 하나도 남지 않았다.
      */
     @Override
     public List<ScheduleTargetView> findTargetCandidates(UUID userId, ScheduleTargetQuery query) {
-        Pageable page = Pageable.ofSize(query.limit());
         String location = query.location() == null ? "" : query.location().toLowerCase(Locale.ROOT);
         boolean allDayUnset = query.allDay() == null;
         boolean allDay = Boolean.TRUE.equals(query.allDay());
@@ -236,16 +299,53 @@ final class JpaScheduleRepository implements ScheduleRepository {
         boolean toUnset = query.to() == null;
         OffsetDateTime from = fromUnset ? query.anchor() : query.from();
         OffsetDateTime to = toUnset ? query.anchor() : query.to();
+        boolean onlyUnset = query.onlyCategoryIds().isEmpty();
+        boolean exceptUnset = query.exceptCategoryIds().isEmpty();
+        Collection<UUID> only = onlyUnset ? NO_CATEGORIES : query.onlyCategoryIds();
+        Collection<UUID> except = exceptUnset ? NO_CATEGORIES : query.exceptCategoryIds();
 
-        List<ScheduleEntity> rows = new java.util.ArrayList<>(schedules.findTargetsAtOrAfter(
-                userId, fromUnset, from, toUnset, to, allDayUnset, allDay, query.anchor(), page));
-        rows.addAll(schedules.findTargetsBefore(
-                userId, fromUnset, from, toUnset, to, allDayUnset, allDay, query.anchor(), page));
+        List<ScheduleEntity> rows = new ArrayList<>(nearestMatching(
+                page -> schedules.findTargetsAtOrAfter(
+                        userId,
+                        fromUnset,
+                        from,
+                        toUnset,
+                        to,
+                        allDayUnset,
+                        allDay,
+                        onlyUnset,
+                        only,
+                        exceptUnset,
+                        except,
+                        query.anchor(),
+                        page),
+                location,
+                query.limit()));
+        rows.addAll(nearestMatching(
+                page -> schedules.findTargetsBefore(
+                        userId,
+                        fromUnset,
+                        from,
+                        toUnset,
+                        to,
+                        allDayUnset,
+                        allDay,
+                        onlyUnset,
+                        only,
+                        exceptUnset,
+                        except,
+                        query.anchor(),
+                        page),
+                location,
+                query.limit()));
 
-        // **장소 맞추기가 SQL에서 여기로 내려왔다.** 잠긴 칸에는 LOCATE를 걸 수 없기 때문이고,
-        // 뜻은 그대로다 — 부분 일치, 대소문자 무시. 후보는 이미 시간 범위로 좁혀 읽으므로 양이 적다.
+        // **기간을 말했으면 반복 계열은 그 안에 회차가 있을 때만 남긴다.** SQL은 끝나지 않은 계열을 기간과 무관하게
+        // 살리므로, 월요일에만 도는 "주간 회의"가 "수요일 회의 취소"에 걸린다. 규칙이 자바에 있어 여기서 걸되
+        // 상한보다 먼저 건다.
+        boolean ranged = !fromUnset && !toUnset;
         return rows.stream()
-                .filter(entity -> matchesLocation(entity, location))
+                .filter(entity ->
+                        !ranged || !entity.recurring() || entity.occursWithin(query.from(), query.to(), query.zone()))
                 .sorted(java.util.Comparator.comparingLong(entity -> distanceFrom(query.anchor(), entity)))
                 .limit(query.limit())
                 .map(entity -> new ScheduleTargetView(
@@ -253,10 +353,49 @@ final class JpaScheduleRepository implements ScheduleRepository {
                         entity.readTitle(),
                         entity.readDescription(),
                         entity.startAt(),
+                        entity.endAt(),
+                        entity.allDay(),
+                        entity.categoryId(),
                         entity.sourcePlatform(),
                         entity.sourceRoomId(),
                         entity.recurring()))
                 .toList();
+    }
+
+    /** 끈 카테고리 조건의 자리를 채우는 값. 어떤 카테고리의 id도 아니다. */
+    private static final Set<UUID> NO_CATEGORIES = Set.of(new UUID(0, 0));
+
+    /** 장소로 거를 때 한 번에 읽는 수. 장소가 맞는 일정이 드문 달력에서도 몇 번이면 끝나게 크게 잡는다. */
+    private static final int LOCATION_SCAN_PAGE_SIZE = 50;
+
+    /**
+     * 장소로 거를 때 한 방향에서 읽는 페이지 수의 상한. 잠긴 칸을 푸는 일은 행마다 복호화라, 맞는 것이 끝내
+     * 안 나오는 조회가 사용자의 달력 전체를 풀지 않게 끊는다 — 한 방향에 500건이면 앵커 앞뒤로 몇 달치다.
+     */
+    private static final int LOCATION_SCAN_PAGES = 10;
+
+    /**
+     * 한 방향에서 앵커에 가까운 순으로 장소가 맞는 것을 {@code limit}만큼. 장소 조건이 없으면 한 번 읽고 끝난다.
+     *
+     * <p>페이지를 넘겨도 순서는 SQL의 정렬({@code startAt}, {@code id})이 정하므로 앞 페이지의 것이 언제나 더
+     * 가깝다. 모인 만큼에서 멈춘다.
+     */
+    private static List<ScheduleEntity> nearestMatching(
+            java.util.function.Function<Pageable, List<ScheduleEntity>> direction, String loweredLocation, int limit) {
+        if (loweredLocation.isEmpty()) {
+            return direction.apply(Pageable.ofSize(limit));
+        }
+        List<ScheduleEntity> matched = new ArrayList<>();
+        for (int page = 0; page < LOCATION_SCAN_PAGES && matched.size() < limit; page++) {
+            List<ScheduleEntity> rows = direction.apply(PageRequest.of(page, LOCATION_SCAN_PAGE_SIZE));
+            rows.stream()
+                    .filter(entity -> matchesLocation(entity, loweredLocation))
+                    .forEach(matched::add);
+            if (rows.size() < LOCATION_SCAN_PAGE_SIZE) {
+                break;
+            }
+        }
+        return matched.stream().limit(limit).toList();
     }
 
     private static boolean matchesLocation(ScheduleEntity entity, String loweredLocation) {

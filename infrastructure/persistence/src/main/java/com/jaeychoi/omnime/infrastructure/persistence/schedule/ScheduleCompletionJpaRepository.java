@@ -62,4 +62,8 @@ interface ScheduleCompletionJpaRepository
     List<LocalDate> findSince(@Param("scheduleId") UUID scheduleId, @Param("from") LocalDate from);
 
     long countByScheduleId(UUID scheduleId);
+
+    /** 완료 기록이 하나라도 있는 일정. {@code (schedule_id, occurred_on)} 기본 키의 앞 칸을 그대로 탄다. */
+    @Query("SELECT DISTINCT c.scheduleId FROM ScheduleCompletionEntity c WHERE c.scheduleId IN :scheduleIds")
+    List<UUID> findCompletedAmong(@Param("scheduleIds") Collection<UUID> scheduleIds);
 }

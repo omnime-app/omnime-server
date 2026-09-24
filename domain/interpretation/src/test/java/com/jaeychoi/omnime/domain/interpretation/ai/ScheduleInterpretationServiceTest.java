@@ -23,13 +23,17 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutat
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
-import com.jaeychoi.omnime.domain.interpretation.proposal.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 
 /**
  * 해석 결과가 인박스에 남는지, 자동 확정이 자동화 설정을 따르는지, 그리고 <b>모델에 무엇을 보내고
@@ -42,6 +46,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
  * 그것을 온전히 옮기는지</b>를 나눠서 본다.
  */
 class ScheduleInterpretationServiceTest {
+
+    private final InMemoryCancelledScheduleArchive cancelledArchive = new InMemoryCancelledScheduleArchive();
 
     private static final UUID USER_ID = UUID.randomUUID();
     private static final double MINIMUM_CONFIDENCE = 0.85;
@@ -235,7 +241,7 @@ class ScheduleInterpretationServiceTest {
     void recordsWhichPromptProducedTheProposal() {
         ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
 
-        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-steps-2026-09-23");
+        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-changes-2026-09-24");
     }
 
     /**
@@ -713,7 +719,10 @@ class ScheduleInterpretationServiceTest {
                 userId -> timezone,
                 stepsLookup,
                 maxEvents,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                cancelledArchive,
+                new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
+                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
     }
 
     /** 조치를 묻지 않으면 "회의 4시로 변경"이 4시 회의를 새로 만들고 3시 회의를 그대로 남긴다. */
@@ -914,6 +923,58 @@ class ScheduleInterpretationServiceTest {
         assertThat(proposal.proposedSchedule().startAt()).isNull();
     }
 
+    /**
+     * 자동으로 반영한 취소도 되돌릴 수 있어야 한다. 지우기 직전의 사본과 기한(반영 시점 + 7일)을 제안에 남긴다.
+     */
+    @Test
+    void keepsACopyOfWhatAnAutomaticCancelDeleted() {
+        UUID workshop = UUID.randomUUID();
+        ResolveScheduleTarget onlyTheWorkshop = new ResolveScheduleTarget(
+                (userId, reference, limit) -> List.of(new ScheduleTargetCandidate(
+                        workshop,
+                        "워크샵",
+                        null,
+                        OffsetDateTime.parse("2026-09-03T10:00:00+09:00"),
+                        InterpretationOrigin.direct(),
+                        false)),
+                new SameEmbeddings(),
+                Duration.ofDays(7),
+                0.6,
+                0.7,
+                0.1,
+                20,
+                5,
+                5);
+        ScheduleInterpretationService service = service(
+                gatewayReturning(cancel("워크샵", "2026-09-03", 0.9)),
+                automaticPolicy(),
+                SEOUL,
+                MAX_EVENTS,
+                onlyTheWorkshop);
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "워크샵 취소됐어요", List.of()));
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
+        assertThat(mutated).hasSize(1);
+        ScheduleProposal stored =
+                proposals.findByIdAndUserId(proposal.id(), USER_ID).orElseThrow();
+        assertThat(stored.undo().cancelled())
+                .extracting(copy -> copy.scheduleId())
+                .containsExactly(workshop);
+        assertThat(stored.undo().undoableUntil()).isEqualTo(NOW.plus(Duration.ofDays(7)));
+    }
+
+    /** 확인을 기다리는 취소는 아직 아무것도 지우지 않았다. 사본도 없다. */
+    @Test
+    void keepsNoCopyForACancelThatWaitsForTheUser() {
+        ScheduleInterpretationService service =
+                service(gatewayReturning(cancel("워크샵", "2026-09-03", 0.9)), alwaysConfirm(), SEOUL);
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "워크샵 취소됐어요", List.of()));
+
+        assertThat(proposal.undo().hasCopies()).isFalse();
+    }
+
     /** 생성은 그대로다. 만들 일정의 시작을 모르면 만들 수 없어 여전히 버려진다. */
     @Test
     void aCreateWithoutAStartAtIsStillDropped() {
@@ -958,6 +1019,111 @@ class ScheduleInterpretationServiceTest {
         assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_AMBIGUOUS);
         assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
         assertThat(mutated).as("고르기 전에는 아무 일정도 건드리지 않는다").isEmpty();
+    }
+
+    /**
+     * 반복 계열을 대상으로 정했으면 자동 모드여도 반영하지 않는다. 회차 하나만 바꾸는 길이 없어 "이번 주 회의
+     * 4시로"가 매주 회의 전부를 옮긴다 — 사용자가 "모든 회차가 바뀌어요"를 보고 정해야 한다.
+     */
+    @Test
+    void holdsAChangeToARecurringSeriesEvenInAutomaticMode() {
+        ScheduleInterpretationService service = service(
+                gatewayReturning(updateTheOnlyOneTomorrow(0.99)),
+                automaticPolicy(),
+                SEOUL,
+                MAX_EVENTS,
+                onlyTomorrow(true));
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "내일 회의 4시로 옮겨줘", List.of()));
+
+        assertThat(proposal.targetScheduleIds()).hasSize(1);
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
+        assertThat(mutated).isEmpty();
+    }
+
+    /** 반복이 아니면 그대로 자동 반영된다. 위 규칙이 모든 변경을 붙잡지 않는다는 것을 고정한다. */
+    @Test
+    void stillAppliesAChangeToAOneOffScheduleInAutomaticMode() {
+        ScheduleInterpretationService service = service(
+                gatewayReturning(updateTheOnlyOneTomorrow(0.99)),
+                automaticPolicy(),
+                SEOUL,
+                MAX_EVENTS,
+                onlyTomorrow(false));
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "내일 회의 4시로 옮겨줘", List.of()));
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
+        assertThat(mutated).hasSize(1);
+    }
+
+    /**
+     * 반복 계열이어도 <b>이미 물을 까닭이 있으면 그 까닭을 그대로 둔다.</b> 덮으면 카드가 신뢰도가 낮아서
+     * 묻는다는 사실을 잃는다.
+     */
+    @Test
+    void keepsAnEarlierReasonForARecurringSeries() {
+        ScheduleInterpretationService service = service(
+                gatewayReturning(updateTheOnlyOneTomorrow(0.5)),
+                automaticPolicy(),
+                SEOUL,
+                MAX_EVENTS,
+                onlyTomorrow(true));
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "내일 회의 4시로 옮겨줘", List.of()));
+
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
+    }
+
+    /**
+     * 못 찾은 제안은 <b>다시 찾을 재료와 까닭</b>을 든다. 조건이 남아 있어야 AI를 다시 부르지 않고 같은 조건으로
+     * 다시 찾을 수 있고, 까닭이 있어야 앱이 "없어요"와 "비슷한 것 중에 고르세요"를 가른다.
+     */
+    @Test
+    void keepsTheConditionAndTheReasonOnAProposalWhoseTargetWasNotFound() {
+        ScheduleInterpretationService service =
+                service(gatewayReturning(cancel("워크샵", "2026-09-03", 0.9)), alwaysConfirm(), SEOUL);
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "워크샵 취소됐어요", List.of()));
+
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_NOT_FOUND);
+        assertThat(proposal.targetSearch().reference().query()).isEqualTo("워크샵");
+        assertThat(proposal.targetSearch().notFoundReason()).isEqualTo(TargetNotFoundReason.NOTHING_THERE);
+        assertThat(proposal.targetSearch().canSearchAgain()).isTrue();
+    }
+
+    /** 생성에는 찾은 것이 없다. */
+    @Test
+    void aCreateCarriesNoTargetSearch() {
+        ScheduleProposal proposal =
+                only(service(gatewayReturning(0.9), alwaysConfirm(), SEOUL).interpret(USER_ID, "미팅", List.of()));
+
+        assertThat(proposal.targetSearch()).isEqualTo(TargetSearch.none());
+    }
+
+    /** 검색어 없이 내일의 일정 하나를 가리키는 변경. 조건을 통과한 것이 하나뿐이라 곧 대상이다. */
+    private static String updateTheOnlyOneTomorrow(double confidence) {
+        return ("{\"action\":\"UPDATE\",\"confidence\":%s,"
+                        + "\"reference\":{\"scope\":\"ONE\","
+                        + "\"from\":\"2026-09-01T00:00:00+09:00\",\"to\":\"2026-09-02T00:00:00+09:00\"},"
+                        + "\"changes\":{\"timeOfDay\":\"16:00\"}}")
+                .formatted(confidence);
+    }
+
+    private static ResolveScheduleTarget onlyTomorrow(boolean recurring) {
+        ScheduleTargetCandidate only = new ScheduleTargetCandidate(
+                UUID.randomUUID(), "주간 회의", null, OffsetDateTime.parse("2026-09-01T10:00:00+09:00"), null, recurring);
+        return new ResolveScheduleTarget(
+                (userId, reference, limit) -> List.of(only),
+                new UnusedEmbeddings(),
+                Duration.ofDays(7),
+                0.6,
+                0.7,
+                0.1,
+                20,
+                5,
+                5);
     }
 
     /** 검색어 없는 "전부" 변경. 모델이 범위를 ALL로 읽은 상태를 그대로 흉내 낸다. */
@@ -1134,6 +1300,20 @@ class ScheduleInterpretationServiceTest {
     }
 
     /** 후보가 없으면 벡터를 뜨지 않는다. 뜨려고 하면 여기서 걸린다. */
+    /** 무엇이든 같은 방향. 후보가 하나면 질의와 완전히 닮아 문턱을 넘는다. */
+    private static final class SameEmbeddings implements EmbeddingGateway {
+
+        @Override
+        public String model() {
+            return "same";
+        }
+
+        @Override
+        public List<List<Float>> embedAll(List<String> texts, EmbeddingRole role) {
+            return texts.stream().map(text -> List.of(1f, 0f)).toList();
+        }
+    }
+
     private static final class UnusedEmbeddings implements EmbeddingGateway {
 
         @Override

@@ -73,9 +73,9 @@ class AutomationConnectionOverrideTest {
         AutomationSettings settings = new AutomationSettings(
                 USER_ID, AutomationMode.MANUAL, Map.of(), Map.of(WORK, AutomationMode.AUTOMATIC), 0.5);
 
-        assertThat(AutomationPolicy.requiresConfirmation(settings, ScheduleActionType.CANCEL, 0.94, SLACK, WORK))
+        assertThat(AutomationPolicy.requiresConfirmation(settings, ScheduleActionType.UPDATE, 0.89, SLACK, WORK))
                 .isTrue();
-        assertThat(AutomationPolicy.requiresConfirmation(settings, ScheduleActionType.CANCEL, 0.95, SLACK, WORK))
+        assertThat(AutomationPolicy.requiresConfirmation(settings, ScheduleActionType.UPDATE, 0.90, SLACK, WORK))
                 .isFalse();
     }
 

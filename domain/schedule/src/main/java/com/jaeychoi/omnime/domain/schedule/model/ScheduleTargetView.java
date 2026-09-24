@@ -17,12 +17,31 @@ import java.util.UUID;
  *
  * <p>{@code sourceRoomId}는 <b>이름이 아니라 제공자 안에서 변하지 않는 식별자</b>다. 방 이름은 바뀌고
  * 겹쳐서 맞대 볼 수 없다 — 화면에 쓰는 이름은 이 조회에 실리지 않는다.
+ *
+ * <p>{@code endAt}·{@code allDay}는 찾을 때의 시각을 제안에 남기는 재료다 — 수락할 때 그 사이 바뀌었는지를
+ * 본다. {@code categoryId}는 완료한 할 일을 가려 점수를 낮추는 데 쓴다.
  */
 public record ScheduleTargetView(
         UUID id,
         String title,
         String description,
         OffsetDateTime startAt,
+        OffsetDateTime endAt,
+        boolean allDay,
+        UUID categoryId,
         String sourcePlatform,
         String sourceRoomId,
-        boolean recurring) {}
+        boolean recurring) {
+
+    /** 시각·종류를 모르는 조회(시험의 대역). 끝은 시작과 같고 종일이 아니다. */
+    public ScheduleTargetView(
+            UUID id,
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            String sourcePlatform,
+            String sourceRoomId,
+            boolean recurring) {
+        this(id, title, description, startAt, startAt, false, null, sourcePlatform, sourceRoomId, recurring);
+    }
+}

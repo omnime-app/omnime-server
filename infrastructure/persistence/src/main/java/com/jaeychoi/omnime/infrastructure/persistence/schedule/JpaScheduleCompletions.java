@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -42,5 +43,10 @@ final class JpaScheduleCompletions implements ScheduleCompletions {
     @Override
     public long countFor(UUID scheduleId) {
         return completions.countByScheduleId(scheduleId);
+    }
+
+    @Override
+    public Set<UUID> completedAmong(Collection<UUID> scheduleIds) {
+        return scheduleIds.isEmpty() ? Set.of() : Set.copyOf(completions.findCompletedAmong(scheduleIds));
     }
 }

@@ -76,11 +76,65 @@ public record InterpretationJob(
          * 보낸 앱이 하위 작업을 고치는 제안을 그릴 줄 아는가. 앱이 직접 보낸 입력에서만 참이 될 수 있다 —
          * 옛 앱은 모르는 제안을 빈 새 일정으로 읽고 목록에서 조용히 빼서, 그런 제안은 영원히 대기로 남는다.
          */
-        boolean acceptsStepEdits) {
+        boolean acceptsStepEdits,
+        /**
+         * 보낸 앱이 변경 제안의 새 칸(분 이동·새 제목·종류, 3-3)을 그릴 줄 아는가. 옛 앱은 이 칸들을 몰라 "바뀌는 것 없음"
+         * 카드를 그리므로, 거짓이면 해석이 그 칸을 뺀다. 앱이 직접 보낸 입력에서만 참이 될 수 있다. 이름은 제목·종류만
+         * 가리던 때의 것이다.
+         */
+        boolean acceptsRenames) {
 
     public InterpretationJob {
         inputObjectKeys = inputObjectKeys == null ? List.of() : List.copyOf(inputObjectKeys);
         purpose = purpose == null ? InterpretationPurpose.INTERPRET : purpose;
+    }
+
+    /** 제목·종류 바꾸기 칸이 생기기 전의 모양. 그 제안을 받지 않는 잡이다. */
+    public InterpretationJob(
+            UUID id,
+            UUID userId,
+            String inputSource,
+            String inputText,
+            List<String> inputObjectKeys,
+            UUID sourceMessageId,
+            UUID retriedFromJobId,
+            int retryDepth,
+            InterpretationJobStatus status,
+            int attempts,
+            String lastError,
+            InterpretationFailureReason failureReason,
+            UUID interpretationId,
+            Instant createdAt,
+            Instant chargedAt,
+            Instant queuedAt,
+            Instant startedAt,
+            Instant finishedAt,
+            InterpretationPurpose purpose,
+            UUID targetScheduleId,
+            boolean acceptsStepEdits) {
+        this(
+                id,
+                userId,
+                inputSource,
+                inputText,
+                inputObjectKeys,
+                sourceMessageId,
+                retriedFromJobId,
+                retryDepth,
+                status,
+                attempts,
+                lastError,
+                failureReason,
+                interpretationId,
+                createdAt,
+                chargedAt,
+                queuedAt,
+                startedAt,
+                finishedAt,
+                purpose,
+                targetScheduleId,
+                acceptsStepEdits,
+                false);
     }
 
     /** 하위 작업 칸이 생기기 전의 모양. 그 제안을 받지 않는 잡이다. */
@@ -178,7 +232,8 @@ public record InterpretationJob(
                 finishedAt,
                 newPurpose,
                 scheduleId,
-                acceptsStepEdits);
+                acceptsStepEdits,
+                acceptsRenames);
     }
 
     /**
@@ -198,6 +253,18 @@ public record InterpretationJob(
             List<String> objectKeys,
             Instant now,
             boolean acceptsStepEdits) {
+        return userSubmitted(userId, entryPoint, text, objectKeys, now, acceptsStepEdits, false);
+    }
+
+    /** {@code acceptsRenames}: 보낸 앱이 변경 제안의 새 칸(분 이동·새 제목·종류)을 그릴 줄 안다고 밝혔다. 이름은 제목·종류만 가리던 때의 것이다. */
+    public static InterpretationJob userSubmitted(
+            UUID userId,
+            InterpretationEntryPoint entryPoint,
+            String text,
+            List<String> objectKeys,
+            Instant now,
+            boolean acceptsStepEdits,
+            boolean acceptsRenames) {
         List<String> keys = objectKeys == null ? List.of() : List.copyOf(objectKeys);
         if ((text == null || text.isBlank()) && keys.isEmpty()) {
             throw new InterpretationInputRequiredException();
@@ -214,10 +281,11 @@ public record InterpretationJob(
                         0,
                         now,
                         now)
-                .acceptingStepEdits(acceptsStepEdits);
+                .accepting(acceptsStepEdits, acceptsRenames);
     }
 
-    private InterpretationJob acceptingStepEdits(boolean accepts) {
+    /** 보낸 앱이 그릴 줄 아는 제안. 하위 작업 고치기와 변경 제안의 새 칸을 따로 밝힌다. */
+    private InterpretationJob accepting(boolean stepEdits, boolean renames) {
         return new InterpretationJob(
                 id,
                 userId,
@@ -239,7 +307,8 @@ public record InterpretationJob(
                 finishedAt,
                 purpose,
                 targetScheduleId,
-                accepts);
+                stepEdits,
+                renames);
     }
 
     /**
@@ -268,7 +337,7 @@ public record InterpretationJob(
                         now,
                         now)
                 // 다시 보내는 것은 같은 앱이다. 원본이 받던 제안은 다시 해도 받는다.
-                .acceptingStepEdits(original.acceptsStepEdits());
+                .accepting(original.acceptsStepEdits(), original.acceptsRenames());
     }
 
     /**
@@ -313,7 +382,8 @@ public record InterpretationJob(
                 finishedAt,
                 purpose,
                 targetScheduleId,
-                acceptsStepEdits);
+                acceptsStepEdits,
+                acceptsRenames);
     }
 
     /**
@@ -346,7 +416,8 @@ public record InterpretationJob(
                 InterpretationPurpose.INTERPRET,
                 null,
                 // 보관함에서 풀어도 보낸 앱은 같다.
-                acceptsStepEdits);
+                acceptsStepEdits,
+                acceptsRenames);
     }
 
     private static InterpretationJob pending(

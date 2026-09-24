@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+
 /**
  * 변경이 <b>바꾸려는 값</b>. 바뀐 뒤의 사실만 담는다.
  *
@@ -29,9 +31,17 @@ import java.time.OffsetDateTime;
  * {@code date}와 {@code dateShiftDays}는 서로를 밀어낸다. {@code timeOfDay}는 날짜 칸과 <b>함께 올 수
  * 있다</b> — "내일로 옮기고 3시로"가 한 마디다.
  *
- * <p><b>제목과 설명은 여기 없다.</b> 열 수는 있지만 지금은 열지 않는다 — {@code ScheduleDraft}의
- * {@code title}이 변경·취소에서 "대상을 가리키는 이름"이라, 새 제목을 같은 칸에 담으면 방금 갈라 놓은
- * 두 축이 한 칸에서 다시 만난다.
+ * <p><b>분 단위 이동({@code timeShiftMinutes})은 다섯째 축이다</b>(3단계 3-3). "30분 뒤로"는 날짜도 시각도 말하지 않고
+ * 대상의 지금 시각에 더하라는 말이라, 넷 중 어느 칸에도 담기지 않았다 — 모델이 기존 시각을 지어내거나 그 건을
+ * 버렸다. 음수는 앞당김이고 날짜 이동과 함께 올 수 있다. <b>{@code timeOfDay}와 함께 오면 {@code timeOfDay}가
+ * 이긴다</b> — 시각을 못 박은 쪽이 더 구체적이다.
+ *
+ * <p><b>새 제목은 {@code newTitle}에 따로 받는다.</b> {@code ScheduleDraft}의 {@code title}은 변경·취소에서 "대상을
+ * 가리키는 이름"({@code reference.query})이라, 새 제목을 같은 칸에 담으면 갈라 놓은 두 축이 한 칸에서 다시 만나
+ * 찾는 말이 제목을 덮는다. 지시문이 "이름으로 가리키는 말은 query, 바꿀 새 이름은 newTitle"로 가른다.
+ *
+ * <p>{@code category}는 종류의 <b>이름</b>이다. 모델은 사용자의 종류 목록을 보지 못하므로 id가 아니라 사용자가 말한
+ * 이름을 받고, 서버가 목록에서 맞춘다. 셋 다 새 칸이라 모양이 어긋나면 그 칸만 버린다({@link LenientFields}).
  */
 public record InterpretedChanges(
         OffsetDateTime startAt,
@@ -40,7 +50,22 @@ public record InterpretedChanges(
         LocalTime timeOfDay,
         OffsetDateTime endAt,
         String location,
-        Boolean allDay) {
+        Boolean allDay,
+        @JsonDeserialize(using = LenientFields.Minutes.class) Integer timeShiftMinutes,
+        @JsonDeserialize(using = LenientFields.Text.class) String newTitle,
+        @JsonDeserialize(using = LenientFields.Text.class) String category) {
+
+    /** 분 이동·새 제목·종류 칸이 생기기 전의 모양. */
+    public InterpretedChanges(
+            OffsetDateTime startAt,
+            LocalDate date,
+            Integer dateShiftDays,
+            LocalTime timeOfDay,
+            OffsetDateTime endAt,
+            String location,
+            Boolean allDay) {
+        this(startAt, date, dateShiftDays, timeOfDay, endAt, location, allDay, null, null, null);
+    }
 
     /** 바꿀 것이 하나라도 있는지. 아무것도 안 바뀌는 변경은 제안이 될 수 없다. */
     public boolean changesAnything() {
@@ -50,6 +75,19 @@ public record InterpretedChanges(
                 || timeOfDay != null
                 || endAt != null
                 || (location != null && !location.isBlank())
-                || allDay != null;
+                || allDay != null
+                || timeShiftMinutes != null
+                || (newTitle != null && !newTitle.isBlank())
+                || (category != null && !category.isBlank());
+    }
+
+    /**
+     * 새 칸(분 이동·새 제목·종류)을 모두 뺀 사본. 그 칸을 그릴 줄 모르는 옛 앱에서 온 요청에 쓴다 — 옛 앱은 이 셋을 모르고
+     * "바뀌는 것 없음" 카드를 그린다. 남는 것이 없으면 {@link #changesAnything()}이 거짓이 되어 그 건은 제안이 되지 않는다.
+     * 이름은 처음 제목·종류만 가릴 때 붙인 것이다(요청 표시 {@code acceptsRenames}와 짝이라 그대로 둔다).
+     */
+    InterpretedChanges withoutRenames() {
+        return new InterpretedChanges(
+                startAt, date, dateShiftDays, timeOfDay, endAt, location, allDay, null, null, null);
     }
 }
