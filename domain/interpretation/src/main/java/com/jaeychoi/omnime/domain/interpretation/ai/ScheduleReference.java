@@ -43,7 +43,9 @@ public record ScheduleReference(
         scope = scope == null ? ReferenceScope.ONE : scope;
         query = blankToNull(query);
         location = blankToNull(location);
-        recent = Boolean.TRUE.equals(recent) ? Boolean.TRUE : null;
+        // 이름을 말했으면 "그거"가 아니다. 모델이 둘을 함께 채우기도 한다("치과를 스케일링으로…" → query와 recent,
+        // 실측 2026-09-24). 찾는 쪽은 이름을 먼저 보지만, 저장된 조건에 둘이 함께 남지 않게 여기서 끊는다.
+        recent = Boolean.TRUE.equals(recent) && query == null ? Boolean.TRUE : null;
         // **이름은 있고 기간이 없는 "전부"는 한 건으로 읽는다.** 범위 없는 전부는 "내 일정 전부"라 성립하지 않아
         // 제안이 통째로 죽는데, 모델은 이름 속의 "주간"·"매주"를 전부로 읽기도 한다("주간 회의 30분 뒤로" →
         // ALL, 실측 2026-09-24). 이름으로 찾아 여럿이면 고르게 하는 편이 막다른 길보다 낫다.
