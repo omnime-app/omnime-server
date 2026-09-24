@@ -195,6 +195,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleCategoryChecker;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetTimesLookup;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
@@ -604,14 +605,22 @@ public class DomainConfig {
             ConfirmedScheduleCreator confirmedSchedules,
             ConfirmedScheduleMutator confirmedScheduleMutations,
             ScheduleStepsLookup scheduleStepsLookup,
-            ChosenTargetLookup chosenTargetLookup) {
+            ChosenTargetLookup chosenTargetLookup,
+            TargetTimesLookup targetTimesLookup) {
         return new AcceptScheduleProposal(
                 proposals,
                 scheduleCategories,
                 confirmedSchedules,
                 confirmedScheduleMutations,
                 scheduleStepsLookup,
-                chosenTargetLookup);
+                chosenTargetLookup,
+                targetTimesLookup);
+    }
+
+    /** 수락 전에 대상의 지금 시각을 찾을 때 시각과 견주려고 읽는다. */
+    @Bean
+    TargetTimesLookup targetTimesLookup(ScheduleRepository schedules) {
+        return new ScheduleTargetTimesLookup(schedules);
     }
 
     /** 사용자가 후보 밖에서 직접 고른 일정이 대상이 될 수 있는지(본인 것인지, 쓸 수 있는지, 작업인지). */

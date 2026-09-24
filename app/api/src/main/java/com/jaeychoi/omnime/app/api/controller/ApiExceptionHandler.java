@@ -2,8 +2,11 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -67,11 +70,14 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredE
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
 import com.jaeychoi.omnime.domain.interpretation.job.InvalidInterpretationHistoryCursorException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChange;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalStepNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATaskException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotSearchableException;
@@ -534,6 +540,38 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "TARGET_NOT_A_TASK");
     }
 
+    /**
+     * 제안이 기다리는 동안 대상의 시각이 바뀌었다. 새 앱이 {@code checkStale}로 청할 때만 나간다. 무엇이 어떻게
+     * 바뀌었는지를 {@code details}에 싣는다 — 앱은 "{이전} → {지금}으로 바뀌었어요. 그래도 반영할까요?"를 묻는다.
+     */
+    @ExceptionHandler(ScheduleProposalTargetChangedException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalTargetChanged(
+            ScheduleProposalTargetChangedException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "TARGET_CHANGED");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(e.changes().stream()
+                                .map(TargetChangeDetail::from)
+                                .toList()));
+    }
+
+    /** 바뀐 대상 하나. {@code before}는 찾을 때, {@code now}는 지금 시각이다. */
+    public record TargetChangeDetail(UUID scheduleId, TargetTimes before, TargetTimes now) {
+
+        static TargetChangeDetail from(TargetChange change) {
+            return new TargetChangeDetail(
+                    change.scheduleId(), TargetTimes.from(change.before()), TargetTimes.from(change.now()));
+        }
+    }
+
+    public record TargetTimes(OffsetDateTime startAt, OffsetDateTime endAt, boolean allDay) {
+
+        static TargetTimes from(TargetSnapshot snapshot) {
+            return new TargetTimes(snapshot.startAt(), snapshot.endAt(), snapshot.allDay());
+        }
+    }
+
     /** 다시 찾을 조건이 없는 제안이다(생성이거나 조건을 남기기 전의 제안). 앱은 다시 찾기 대신 고르기를 연다. */
     @ExceptionHandler(ScheduleProposalTargetNotSearchableException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalTargetNotSearchable(
@@ -853,14 +891,28 @@ public class ApiExceptionHandler {
      * 있으면 클라이언트가 그것을 채워질 값으로 오해한다.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record ErrorResponse(Instant timestamp, int status, String error, String message, String code) {
+    public record ErrorResponse(
+            Instant timestamp,
+            int status,
+            String error,
+            String message,
+            String code,
+            /**
+             * 코드가 무엇을 가리키는지의 세부. 지금은 {@code TARGET_CHANGED}만 채운다({@link TargetChangeDetail} 목록).
+             * 비면 응답에서 빠진다 — 이미 나가 있는 앱이 받던 오류 모양은 그대로다.
+             */
+            List<?> details) {
 
         static ErrorResponse of(HttpStatus status, String message) {
             return of(status, message, null);
         }
 
         static ErrorResponse of(HttpStatus status, String message, String code) {
-            return new ErrorResponse(Instant.now(), status.value(), status.getReasonPhrase(), message, code);
+            return new ErrorResponse(Instant.now(), status.value(), status.getReasonPhrase(), message, code, null);
+        }
+
+        ErrorResponse withDetails(List<?> given) {
+            return new ErrorResponse(timestamp, status, error, message, code, given);
         }
     }
 }

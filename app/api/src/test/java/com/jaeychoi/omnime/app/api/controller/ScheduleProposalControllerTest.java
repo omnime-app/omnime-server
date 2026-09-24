@@ -65,6 +65,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
@@ -179,7 +180,12 @@ class ScheduleProposalControllerTest {
                     confirmedSchedules,
                     confirmedScheduleMutations,
                     new com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup(),
-                    chosenTargets),
+                    chosenTargets,
+                    (userId, ids) -> schedules.findAllByIdInAndUserId(ids, userId).stream()
+                            .collect(Collectors.toMap(
+                                    Schedule::id,
+                                    schedule -> new TargetSnapshot(
+                                            schedule.startAt(), schedule.endAt(), schedule.allDay())))),
             new RejectScheduleProposal(proposals),
             new GetSchedule(schedules),
             new InterpretationProvenanceLookup(proposals, assets),
@@ -647,6 +653,63 @@ class ScheduleProposalControllerTest {
                 .andExpect(jsonPath("$[0].targetCandidates[0].completed").value(true))
                 .andExpect(jsonPath("$[0].targetCandidates[1].completed").value(false))
                 .andExpect(jsonPath("$[0].targetCandidates[2].completed").value(false));
+    }
+
+    /** 새 앱이 청했고 그사이 대상이 옮겨졌으면 409 TARGET_CHANGED와 무엇이 어떻게 바뀌었는지를 싣는다. */
+    @Test
+    void answersTargetChangedWithTheDetailsWhenTheAppAsksToCheck() throws Exception {
+        Schedule meeting = schedules.save(confirmed("회의"));
+        ScheduleProposal proposal = targeting(ProposalType.UPDATE, List.of(meeting.id()));
+        proposals.save(proposal.withTargetSearch(new TargetSearch(
+                null,
+                null,
+                null,
+                List.of(),
+                false,
+                null,
+                Map.of(meeting.id(), new TargetSnapshot(START_AT.minusHours(1), START_AT, false)))));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"checkStale\":true}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TARGET_CHANGED"))
+                .andExpect(jsonPath("$.details.length()").value(1))
+                .andExpect(
+                        jsonPath("$.details[0].scheduleId").value(meeting.id().toString()))
+                .andExpect(jsonPath("$.details[0].before.startAt").value("2026-09-01T08:00:00Z"))
+                .andExpect(jsonPath("$.details[0].before.allDay").value(false))
+                .andExpect(jsonPath("$.details[0].now.startAt").value("2026-09-01T09:00:00Z"))
+                .andExpect(jsonPath("$.details[0].now.endAt").value("2026-09-01T10:00:00Z"));
+        assertThat(mutated).isEmpty();
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"checkStale\":false}"))
+                .andExpect(status().isOk());
+        assertThat(mutated).containsExactly(meeting.id());
+    }
+
+    /** 옛 앱은 checkStale을 보내지 않는다. 옮겨졌어도 지금처럼 반영되고, 오류 본문에 details가 붙지도 않는다. */
+    @Test
+    void appliesAsBeforeForAnOldAppThatSendsNoCheck() throws Exception {
+        Schedule meeting = schedules.save(confirmed("회의"));
+        ScheduleProposal proposal = targeting(ProposalType.UPDATE, List.of(meeting.id()));
+        proposals.save(proposal.withTargetSearch(new TargetSearch(
+                null,
+                null,
+                null,
+                List.of(),
+                false,
+                null,
+                Map.of(meeting.id(), new TargetSnapshot(START_AT.minusHours(1), START_AT, false)))));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id()))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROPOSAL_ALREADY_RESOLVED"))
+                .andExpect(jsonPath("$.details").doesNotExist());
     }
 
     /** 까닭은 못 찾았을 때만 싣는다. 고를 후보가 있는 제안에서는 비어 있다. */

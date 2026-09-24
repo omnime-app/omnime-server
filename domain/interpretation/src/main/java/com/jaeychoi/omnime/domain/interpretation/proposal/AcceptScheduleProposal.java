@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATaskException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
@@ -30,6 +31,7 @@ public class AcceptScheduleProposal {
     private final ConfirmedScheduleMutator mutations;
     private final ScheduleStepsLookup steps;
     private final ChosenTargetLookup chosenTargets;
+    private final TargetTimesLookup targetTimes;
 
     /**
      * {@code choices}는 사용자가 이 화면에서 고른 카테고리와 미리 알림이다. 아무것도 고르지 않은
@@ -63,6 +65,11 @@ public class AcceptScheduleProposal {
         // 사용자가 카테고리만 고쳐 다시 수락할 수 있다.
         if (chosen.categoryId() != null) {
             categories.requireOwned(userId, chosen.categoryId());
+        }
+        // 그사이 대상이 옮겨졌는지. 상태를 뒤집기 전에 본다 — 걸리면 제안은 PENDING 그대로라 사용자가 확인하고
+        // 다시 수락할 수 있다. 새 앱이 청할 때만 본다.
+        if (chosen.checkStale()) {
+            requireUnchanged(targeted);
         }
 
         // accepted()가 이미 처리된 제안을 여기서 걸러낸다. 다만 그 판정은 **방금 읽은 값**을 보는
@@ -182,6 +189,30 @@ public class AcceptScheduleProposal {
                 .filter(scheduleId ->
                         found.containsKey(scheduleId) && found.get(scheduleId).writable())
                 .toList();
+    }
+
+    /**
+     * 찾을 때 시각을 남겨 둔 대상 중 지금 시각이 다른 것이 있으면 거절한다. 시각을 남기지 않은 대상(이 칸이 생기기
+     * 전의 제안, 검색에서 직접 고른 일정)과 이미 지워진 대상은 견줄 수 없어 넘어간다 — 지워진 것은 반영하는 자리가
+     * 알린다.
+     */
+    private void requireUnchanged(ScheduleProposal proposal) {
+        Map<UUID, TargetSnapshot> before = proposal.targetSearch().snapshots();
+        List<UUID> compared = proposal.targetScheduleIds().stream()
+                .filter(before::containsKey)
+                .toList();
+        if (compared.isEmpty()) {
+            return;
+        }
+        Map<UUID, TargetSnapshot> now = targetTimes.timesOf(proposal.userId(), compared);
+        List<TargetChange> changes = compared.stream()
+                .filter(now::containsKey)
+                .filter(scheduleId -> !before.get(scheduleId).sameAs(now.get(scheduleId)))
+                .map(scheduleId -> new TargetChange(scheduleId, before.get(scheduleId), now.get(scheduleId)))
+                .toList();
+        if (!changes.isEmpty()) {
+            throw new ScheduleProposalTargetChangedException(proposal.id(), changes);
+        }
     }
 
     private UUID applyTo(ScheduleProposal accepted, UUID targetId) {

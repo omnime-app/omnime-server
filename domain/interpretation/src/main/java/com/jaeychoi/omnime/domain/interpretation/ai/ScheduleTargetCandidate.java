@@ -3,6 +3,8 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
+
 /**
  * 변경·취소가 가리킬 수 있는 확정 일정 하나. {@code domain:schedule}의 타입을 그대로 쓰지 않는 이유는
  * 이 모듈이 그 모듈을 알지 못하기 때문이고, 판정에 필요한 것도 이만큼뿐이다 — <b>애그리거트를 통째로
@@ -61,6 +63,11 @@ public record ScheduleTargetCandidate(
             end = startAt.plusDays(1);
         }
         return end.isBefore(now);
+    }
+
+    /** 찾을 때의 시각. 수락할 때 그 사이 바뀌었는지 견주는 기준이다. */
+    public TargetSnapshot snapshot() {
+        return new TargetSnapshot(startAt, endAt, allDay);
     }
 
     /** 임베딩으로 잴 텍스트. 설명이 없으면 제목뿐이다. */

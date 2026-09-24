@@ -16,6 +16,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 
 /**
  * 변경·취소가 어느 확정 일정을 가리키는지 정하는 판정.
@@ -911,6 +912,30 @@ class ResolveScheduleTargetTest {
         assertThat(allDayToday.finishedBefore(NOW)).isFalse();
         assertThat(series.finishedBefore(NOW)).isFalse();
         assertThat(yesterday.finishedBefore(NOW)).isTrue();
+    }
+
+    /** 정한 대상과 내민 후보마다 찾을 때의 시각을 남긴다. 수락할 때 그사이 바뀌었는지 견주는 기준이다. */
+    @Test
+    void remembersWhenEachTargetAndCandidateWasWhenFound() {
+        UUID wanted = UUID.randomUUID();
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        embeddings.put("회의", MEETING);
+        embeddings.put("주간 회의", MEETING);
+        embeddings.put("팀 회의", MEETING);
+        ScheduleTargetCandidate allDay = new ScheduleTargetCandidate(
+                wanted, "주간 회의", null, DAY_START, NEXT_DAY, true, origin(null), false, false);
+
+        ScheduleTargetResolution resolved =
+                resolver(allDay).resolve(USER_ID, ProposalType.CANCEL, dayOf("회의"), NOW, origin(null));
+        ScheduleTargetResolution offered = resolver(
+                        candidate(first, "주간 회의", START_AT, null), candidate(second, "팀 회의", START_AT, null))
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin(null));
+
+        assertThat(resolved.snapshots())
+                .containsExactly(Map.entry(wanted, new TargetSnapshot(DAY_START, NEXT_DAY, true)));
+        assertThat(offered.snapshots()).containsOnlyKeys(first, second);
+        assertThat(offered.searchOf(dayOf("회의"), origin(null)).snapshots()).isEqualTo(offered.snapshots());
     }
 
     private static ScheduleReference undated(String query) {

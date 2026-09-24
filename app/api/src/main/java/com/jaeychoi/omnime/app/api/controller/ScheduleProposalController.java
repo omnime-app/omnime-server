@@ -153,7 +153,12 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
             UUID targetScheduleId,
             List<UUID> targetScheduleIds,
             /** 자리가 모자란 하위 작업 제안에서 사용자가 넣기로 고른 줄. 비었으면 내놓은 줄 전부다. */
-            List<String> stepTitles) {
+            List<String> stepTitles,
+            /**
+             * 참이면 찾을 때와 지금 대상의 시각이 다를 때 반영하지 않고 409 {@code TARGET_CHANGED}로 알린다. 새 앱만
+             * 보낸다 — 보내지 않으면(옛 앱) 지금처럼 반영된다. 사용자가 확인한 뒤에는 거짓(또는 생략)으로 다시 보낸다.
+             */
+            Boolean checkStale) {
 
         /** 복수 필드가 있으면 그것, 없으면 단수 필드 하나, 둘 다 없으면 고르지 않은 것이다. */
         private List<UUID> chosenTargets() {
@@ -181,6 +186,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
                         request.categoryId(),
                         request.reminderMinutesBefore(),
                         request.chosenTargets(),
-                        request.stepTitles());
+                        request.stepTitles(),
+                        Boolean.TRUE.equals(request.checkStale()));
     }
 }

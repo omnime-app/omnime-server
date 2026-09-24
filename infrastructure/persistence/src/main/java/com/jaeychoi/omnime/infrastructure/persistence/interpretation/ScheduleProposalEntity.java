@@ -4,7 +4,9 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -33,6 +35,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
@@ -161,6 +164,10 @@ class ScheduleProposalEntity {
     @Column(name = "target_blocked_match_enc")
     private SealedText targetBlockedMatch;
 
+    /** 찾을 때 대상·후보·비슷한 일정 각각의 시각. 수락할 때 그 사이 바뀌었는지 견준다. 시각뿐이라 봉인하지 않는다. */
+    @Column(name = "target_snapshots")
+    private String targetSnapshots;
+
     @Column(name = "proposed_start_at")
     private OffsetDateTime proposedStartAt;
 
@@ -266,6 +273,7 @@ class ScheduleProposalEntity {
         this.targetBlockedMatch = search.blockedMatch() == null
                 ? null
                 : SealedText.of(toJson(StoredBlockedMatch.of(search.blockedMatch())));
+        this.targetSnapshots = search.snapshots().isEmpty() ? null : toJson(StoredSnapshot.of(search.snapshots()));
         this.proposedDescriptionEnc = SealedText.of(draft.description());
         this.proposedStartAt = draft.startAt();
         this.proposedDate = draft.date();
@@ -374,7 +382,13 @@ class ScheduleProposalEntity {
         StoredReference stored = readStoredReference(SealedText.textOf(targetReference));
         TargetNotFoundReason reason = readNotFoundReason(targetNotFoundReason);
         BlockedMatch blocked = readBlockedMatch(SealedText.textOf(targetBlockedMatch));
-        if (stored == null && reason == null && weakCandidateIds.isEmpty() && !targetSearchWidened && blocked == null) {
+        Map<UUID, TargetSnapshot> snapshots = StoredSnapshot.read(targetSnapshots);
+        if (stored == null
+                && reason == null
+                && weakCandidateIds.isEmpty()
+                && !targetSearchWidened
+                && blocked == null
+                && snapshots.isEmpty()) {
             return TargetSearch.none();
         }
         return new TargetSearch(
@@ -383,7 +397,46 @@ class ScheduleProposalEntity {
                 reason,
                 weakCandidateIds,
                 targetSearchWidened,
-                blocked);
+                blocked,
+                snapshots);
+    }
+
+    /** 저장하는 시각의 모양. 시각은 ISO-8601 문자열이다 — 오프셋이 그대로 남고 매퍼에 시간 모듈이 필요 없다. */
+    record StoredSnapshot(String startAt, String endAt, boolean allDay) {
+
+        static Map<String, StoredSnapshot> of(Map<UUID, TargetSnapshot> snapshots) {
+            Map<String, StoredSnapshot> stored = new LinkedHashMap<>();
+            snapshots.forEach((scheduleId, snapshot) -> stored.put(
+                    scheduleId.toString(),
+                    new StoredSnapshot(
+                            snapshot.startAt() == null
+                                    ? null
+                                    : snapshot.startAt().toString(),
+                            snapshot.endAt() == null ? null : snapshot.endAt().toString(),
+                            snapshot.allDay())));
+            return stored;
+        }
+
+        /** 못 읽는 값은 없는 것으로 읽는다. 그 제안은 견주지 않고 지금처럼 반영될 뿐이다. */
+        static Map<UUID, TargetSnapshot> read(String json) {
+            if (json == null || json.isBlank()) {
+                return Map.of();
+            }
+            try {
+                Map<String, StoredSnapshot> stored =
+                        STEPS_JSON.readValue(json, new TypeReference<Map<String, StoredSnapshot>>() {});
+                Map<UUID, TargetSnapshot> snapshots = new LinkedHashMap<>();
+                stored.forEach((scheduleId, snapshot) -> snapshots.put(
+                        UUID.fromString(scheduleId),
+                        new TargetSnapshot(
+                                snapshot.startAt() == null ? null : OffsetDateTime.parse(snapshot.startAt()),
+                                snapshot.endAt() == null ? null : OffsetDateTime.parse(snapshot.endAt()),
+                                snapshot.allDay())));
+                return snapshots;
+            } catch (JsonProcessingException | IllegalArgumentException | java.time.DateTimeException e) {
+                return Map.of();
+            }
+        }
     }
 
     /** 못 읽는 값은 없는 것으로 읽는다. 알림 한 줄 때문에 목록 조회를 500으로 만들지 않는다. */

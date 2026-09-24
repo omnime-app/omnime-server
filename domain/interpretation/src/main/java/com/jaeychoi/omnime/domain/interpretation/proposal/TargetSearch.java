@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.proposal;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
@@ -20,6 +21,9 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
  *
  * <p>{@code searchWidened}는 비슷한 일정을 말한 기간 밖(앞뒤로 넓힌 기간)에서 찾았다는 표시다.
  * {@code blockedMatch}는 못 찾았을 때 검색어가 가리킨 바꿀 수 없는 일정(공휴일·가져온 일정)이다.
+ *
+ * <p>{@code snapshots}는 찾을 때 대상·후보·비슷한 일정 각각의 시각이다. 사용자가 고른 뒤에도 남긴다 — 수락할 때 그
+ * 사이 바뀌었는지 견주는 기준이다. 이 칸이 생기기 전의 제안과, 검색·그날 일정에서 직접 고른 일정에는 없다.
  */
 public record TargetSearch(
         ScheduleReference reference,
@@ -27,13 +31,26 @@ public record TargetSearch(
         TargetNotFoundReason notFoundReason,
         List<UUID> weakCandidateIds,
         boolean searchWidened,
-        BlockedMatch blockedMatch) {
+        BlockedMatch blockedMatch,
+        Map<UUID, TargetSnapshot> snapshots) {
 
-    private static final TargetSearch NONE = new TargetSearch(null, null, null, List.of(), false, null);
+    private static final TargetSearch NONE = new TargetSearch(null, null, null, List.of(), false, null, Map.of());
 
     public TargetSearch {
         origin = origin == null ? InterpretationOrigin.direct() : origin;
         weakCandidateIds = weakCandidateIds == null ? List.of() : List.copyOf(weakCandidateIds);
+        snapshots = snapshots == null ? Map.of() : Map.copyOf(snapshots);
+    }
+
+    /** 찾을 때 시각을 남기기 전의 모양. */
+    public TargetSearch(
+            ScheduleReference reference,
+            InterpretationOrigin origin,
+            TargetNotFoundReason notFoundReason,
+            List<UUID> weakCandidateIds,
+            boolean searchWidened,
+            BlockedMatch blockedMatch) {
+        this(reference, origin, notFoundReason, weakCandidateIds, searchWidened, blockedMatch, Map.of());
     }
 
     /** 넓혀 찾기가 생기기 전의 모양. */
@@ -67,6 +84,6 @@ public record TargetSearch(
 
     /** 사용자가 대상을 고른 뒤. 비슷한 일정은 뜻을 잃지만 어떻게 찾았는지는 기록으로 남긴다. */
     TargetSearch withoutWeakCandidates() {
-        return new TargetSearch(reference, origin, notFoundReason, List.of(), searchWidened, blockedMatch);
+        return new TargetSearch(reference, origin, notFoundReason, List.of(), searchWidened, blockedMatch, snapshots);
     }
 }

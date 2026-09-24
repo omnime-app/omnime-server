@@ -1,12 +1,14 @@
 package com.jaeychoi.omnime.domain.interpretation.ai;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 
 /**
  * 변경·취소가 어느 일정을 가리키는지 물었을 때의 답. 셋 중 하나다.
@@ -36,6 +38,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
  * 앞뒤로 넓혀 봤고, 그래서 대상으로 정하지 않았다 — 앱은 "가까운 날에 비슷한 일정이 있어요"라고 말한다.
  *
  * <p>{@code blockedMatch}는 못 찾았을 때 검색어가 가리킨 <b>바꿀 수 없는 일정</b>(공휴일·가져온 일정)이다.
+ *
+ * <p>{@code snapshots}는 대상·후보·비슷한 일정 각각의 <b>찾을 때 시각</b>이다. 수락할 때 그 사이 바뀌었는지 본다.
  */
 public record ScheduleTargetResolution(
         List<UUID> scheduleIds,
@@ -45,17 +49,27 @@ public record ScheduleTargetResolution(
         List<ScheduleTargetCandidate> weakCandidates,
         boolean recurring,
         boolean searchWidened,
-        BlockedMatch blockedMatch) {
+        BlockedMatch blockedMatch,
+        Map<UUID, TargetSnapshot> snapshots) {
 
     public ScheduleTargetResolution {
         scheduleIds = scheduleIds == null ? List.of() : List.copyOf(scheduleIds);
         candidates = candidates == null ? List.of() : List.copyOf(candidates);
         weakCandidates = weakCandidates == null ? List.of() : List.copyOf(weakCandidates);
+        snapshots = snapshots == null ? Map.of() : Map.copyOf(snapshots);
     }
 
     static ScheduleTargetResolution resolved(List<ScheduleTargetCandidate> targets) {
         return new ScheduleTargetResolution(
-                idsOf(targets), List.of(), false, null, List.of(), anyRecurring(targets), false, null);
+                idsOf(targets),
+                List.of(),
+                false,
+                null,
+                List.of(),
+                anyRecurring(targets),
+                false,
+                null,
+                snapshotsOf(targets));
     }
 
     /**
@@ -65,11 +79,20 @@ public record ScheduleTargetResolution(
      */
     static ScheduleTargetResolution resolvedUpToLimit(List<ScheduleTargetCandidate> targets) {
         return new ScheduleTargetResolution(
-                idsOf(targets), List.of(), true, null, List.of(), anyRecurring(targets), false, null);
+                idsOf(targets),
+                List.of(),
+                true,
+                null,
+                List.of(),
+                anyRecurring(targets),
+                false,
+                null,
+                snapshotsOf(targets));
     }
 
     static ScheduleTargetResolution ambiguous(List<ScheduleTargetCandidate> candidates) {
-        return new ScheduleTargetResolution(List.of(), candidates, false, null, List.of(), false, false, null);
+        return new ScheduleTargetResolution(
+                List.of(), candidates, false, null, List.of(), false, false, null, snapshotsOf(candidates));
     }
 
     /**
@@ -81,7 +104,8 @@ public record ScheduleTargetResolution(
     }
 
     static ScheduleTargetResolution notFound(TargetNotFoundReason reason, List<ScheduleTargetCandidate> weak) {
-        return new ScheduleTargetResolution(List.of(), List.of(), false, reason, weak, false, false, null);
+        return new ScheduleTargetResolution(
+                List.of(), List.of(), false, reason, weak, false, false, null, snapshotsOf(weak));
     }
 
     /**
@@ -90,7 +114,15 @@ public record ScheduleTargetResolution(
      */
     static ScheduleTargetResolution foundNearby(List<ScheduleTargetCandidate> weak) {
         return new ScheduleTargetResolution(
-                List.of(), List.of(), false, TargetNotFoundReason.NO_CLOSE_MATCH, weak, false, true, null);
+                List.of(),
+                List.of(),
+                false,
+                TargetNotFoundReason.NO_CLOSE_MATCH,
+                weak,
+                false,
+                true,
+                null,
+                snapshotsOf(weak));
     }
 
     /**
@@ -102,7 +134,8 @@ public record ScheduleTargetResolution(
      * 사용자는 다섯을 고르고 열두 건이 전부 처리된 줄 알고 떠난다.
      */
     static ScheduleTargetResolution tooManyTargets(List<ScheduleTargetCandidate> candidates) {
-        return new ScheduleTargetResolution(List.of(), candidates, true, null, List.of(), false, false, null);
+        return new ScheduleTargetResolution(
+                List.of(), candidates, true, null, List.of(), false, false, null, snapshotsOf(candidates));
     }
 
     public boolean isResolved() {
@@ -145,13 +178,22 @@ public record ScheduleTargetResolution(
      * 더하면 같은 결과가 경로에 따라 다른 카드로 그려진다.
      */
     public TargetSearch searchOf(ScheduleReference reference, InterpretationOrigin origin) {
-        return new TargetSearch(reference, origin, notFoundReason, weakCandidateIds(), searchWidened, blockedMatch);
+        return new TargetSearch(
+                reference, origin, notFoundReason, weakCandidateIds(), searchWidened, blockedMatch, snapshots);
     }
 
     /** 검색어가 가리킨 바꿀 수 없는 일정을 붙인 사본. 못 찾았을 때만 쓴다. */
     ScheduleTargetResolution withBlockedMatch(BlockedMatch match) {
         return new ScheduleTargetResolution(
-                scheduleIds, candidates, tooMany, notFoundReason, weakCandidates, recurring, searchWidened, match);
+                scheduleIds,
+                candidates,
+                tooMany,
+                notFoundReason,
+                weakCandidates,
+                recurring,
+                searchWidened,
+                match,
+                snapshots);
     }
 
     public List<UUID> candidateIds() {
@@ -164,6 +206,12 @@ public record ScheduleTargetResolution(
 
     private static List<UUID> idsOf(List<ScheduleTargetCandidate> targets) {
         return targets.stream().map(ScheduleTargetCandidate::scheduleId).toList();
+    }
+
+    private static Map<UUID, TargetSnapshot> snapshotsOf(List<ScheduleTargetCandidate> found) {
+        Map<UUID, TargetSnapshot> taken = new java.util.LinkedHashMap<>();
+        found.forEach(candidate -> taken.putIfAbsent(candidate.scheduleId(), candidate.snapshot()));
+        return taken;
     }
 
     private static boolean anyRecurring(List<ScheduleTargetCandidate> targets) {
