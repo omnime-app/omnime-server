@@ -15,8 +15,6 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 
-import lombok.RequiredArgsConstructor;
-
 /**
  * 기간 {@code [from, to)}에 <b>실제로 있는 회차</b>들. "이번 주에 무슨 일정이 있어?"에 답하는 조회다.
  *
@@ -26,23 +24,36 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>날은 <b>사용자 시간대</b>에서 센다. 규칙은 {@link ScheduleOccurrences}에 있고 앱의 달력과 같다.
  *
- * <p>기간은 {@value #MAX_RANGE_DAYS}일까지다. 회차를 펼치는 일은 날마다 짚는 것이라 기간이 곧 비용이다 — 달력 한
- * 달치를 넉넉히 덮으면 된다.
+ * <p>기간은 설정({@code schedule.occurrences.max-range-days}, 기본 {@value #DEFAULT_MAX_RANGE_DAYS}일)까지다.
+ * 회차를 펼치는 일은 날마다 짚는 것이라 기간이 곧 비용이다. 처음엔 달력 한 달치(62일)였는데 위젯이 77일을,
+ * 아이폰 캘린더 동기화 창이 92일을 한 번에 본다 — 가장 넓은 쓰임에 맞춘다.
  */
-@RequiredArgsConstructor
 public class ListScheduleOccurrences {
 
-    static final int MAX_RANGE_DAYS = 62;
+    static final int DEFAULT_MAX_RANGE_DAYS = 92;
 
     private final ScheduleRepository schedules;
+    private final int maxRangeDays;
+
+    public ListScheduleOccurrences(ScheduleRepository schedules) {
+        this(schedules, DEFAULT_MAX_RANGE_DAYS);
+    }
+
+    public ListScheduleOccurrences(ScheduleRepository schedules, int maxRangeDays) {
+        if (maxRangeDays < 1) {
+            throw new IllegalArgumentException("maxRangeDays must be positive");
+        }
+        this.schedules = schedules;
+        this.maxRangeDays = maxRangeDays;
+    }
 
     /** 회차 시작 순. 같은 시각이면 일정 id 순이다. */
     public List<ScheduleOccurrence> list(UUID userId, OffsetDateTime from, OffsetDateTime to, ZoneId zone) {
         if (!to.isAfter(from)) {
             throw new InvalidScheduleRangeException();
         }
-        if (to.isAfter(from.plusDays(MAX_RANGE_DAYS))) {
-            throw new ScheduleRangeTooLargeException(MAX_RANGE_DAYS);
+        if (to.isAfter(from.plusDays(maxRangeDays))) {
+            throw new ScheduleRangeTooLargeException(maxRangeDays);
         }
         Map<UUID, Schedule> candidates = new LinkedHashMap<>();
         schedules.findOverlapping(userId, from, to).forEach(schedule -> candidates.put(schedule.id(), schedule));

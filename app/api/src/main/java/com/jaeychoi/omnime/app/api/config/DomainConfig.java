@@ -1151,8 +1151,9 @@ public class DomainConfig {
     }
 
     @Bean
-    ListScheduleOccurrences listScheduleOccurrences(ScheduleRepository schedules) {
-        return new ListScheduleOccurrences(schedules);
+    ListScheduleOccurrences listScheduleOccurrences(
+            ScheduleRepository schedules, @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
+        return new ListScheduleOccurrences(schedules, maxRangeDays);
     }
 
     @Bean

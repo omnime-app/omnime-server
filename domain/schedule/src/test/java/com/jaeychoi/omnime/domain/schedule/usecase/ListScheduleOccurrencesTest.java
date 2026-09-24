@@ -84,7 +84,27 @@ class ListScheduleOccurrencesTest {
     void refusesAnEmptyOrTooLongPeriod() {
         assertThatThrownBy(() -> occurrences.list(USER_ID, at(2026, 9, 1, 0), at(2026, 9, 1, 0), SEOUL))
                 .isInstanceOf(InvalidScheduleRangeException.class);
-        assertThatThrownBy(() -> occurrences.list(USER_ID, at(2026, 9, 1, 0), at(2026, 11, 3, 0), SEOUL))
+        assertThatThrownBy(() -> occurrences.list(USER_ID, at(2026, 9, 1, 0), at(2026, 12, 3, 0), SEOUL))
+                .isInstanceOf(ScheduleRangeTooLargeException.class);
+    }
+
+    /** 위젯(77일)과 아이폰 캘린더 동기화 창(92일)이 한 번에 본다. 92일째 끝까지는 받고 그 뒤는 막는다. */
+    @Test
+    void acceptsNinetyTwoDaysSoTheWidgetAndTheSyncWindowFitInOneCall() {
+        OffsetDateTime from = at(2026, 9, 1, 0);
+
+        assertThat(occurrences.list(USER_ID, from, from.plusDays(92), SEOUL)).isEmpty();
+        assertThatThrownBy(
+                        () -> occurrences.list(USER_ID, from, from.plusDays(92).plusMinutes(1), SEOUL))
+                .isInstanceOf(ScheduleRangeTooLargeException.class);
+    }
+
+    @Test
+    void takesTheLimitFromConfiguration() {
+        ListScheduleOccurrences narrow = new ListScheduleOccurrences(schedules, 7);
+        OffsetDateTime from = at(2026, 9, 1, 0);
+
+        assertThatThrownBy(() -> narrow.list(USER_ID, from, from.plusDays(8), SEOUL))
                 .isInstanceOf(ScheduleRangeTooLargeException.class);
     }
 
