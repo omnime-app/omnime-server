@@ -4,6 +4,12 @@ schedule:
     # 값으로 입력을 멈춘다(`EventStepLimits`). 이미 더 긴 제목은 그 줄을 고칠 때만 막는다.
     # 개수 한도는 요금제에 있다(`plans.*.max-steps-per-schedule`).
     max-title-length: ${SCHEDULE_STEPS_MAX_TITLE_LENGTH:40}
+  overdue:
+    # 예정 탭 맨 위 "밀린 일" 묶음. 마감이 오늘 0시 전 이 날수 안인 것만 민다 — 기간이 없으면 몇 년 전 할 일까지
+    # 영원히 밀린 일로 남는다. 그보다 오래된 것은 묶음에서만 빠지고 달력·검색에는 그대로 있다.
+    window-days: ${SCHEDULE_OVERDUE_WINDOW_DAYS:90}
+    # 한 번에 돌려주는 수. 넘는 만큼은 앱이 "N건 더 보기"로 센다(total은 기간 안 전체 수).
+    max-items: ${SCHEDULE_OVERDUE_MAX_ITEMS:100}
   occurrences:
     # GET /v1/schedules/occurrences 한 번에 볼 수 있는 기간. 달력 날이 아니라 이 값×24시간의 고정 길이다.
     # 회차를 날마다 펼치므로 기간이 곧 비용이다.

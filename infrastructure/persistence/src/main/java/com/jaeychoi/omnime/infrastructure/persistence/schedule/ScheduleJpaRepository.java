@@ -359,6 +359,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
               AND s.categoryId IN :categoryIds
               AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
               AND COALESCE(s.endAt, s.startAt) < :asOf
+              AND COALESCE(s.endAt, s.startAt) >= :since
               AND NOT EXISTS (
                   SELECT 1 FROM ScheduleCompletionEntity c WHERE c.scheduleId = s.id)
             """;
@@ -367,6 +368,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     List<ScheduleEntity> findOverdue(
             @Param("userId") UUID userId,
             @Param("categoryIds") Collection<UUID> categoryIds,
+            @Param("since") OffsetDateTime since,
             @Param("asOf") OffsetDateTime asOf,
             Pageable pageable);
 
@@ -374,6 +376,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     long countOverdue(
             @Param("userId") UUID userId,
             @Param("categoryIds") Collection<UUID> categoryIds,
+            @Param("since") OffsetDateTime since,
             @Param("asOf") OffsetDateTime asOf);
 
     @Query(

@@ -78,16 +78,46 @@ class ListOverdueSchedulesTest {
                 .containsExactly(newer.id(), older.id());
     }
 
-    /** 반년치가 밀린 사람에게 이백 건을 주면 예정 탭이 밀린 일로만 찬다. 전체 수는 따로 센다. */
+    /** 묶음이 예정 탭을 다 차지하지 않게 자른다. 전체 수는 따로 센다. */
     @Test
     void capsTheListButStillCountsEverything() {
-        IntStream.rangeClosed(1, ListOverdueSchedules.MAX_ITEMS + 7)
-                .forEach(day -> save("밀린 " + day, TODAY.minusDays(day), todoCategory, ScheduleRecurrence.NONE));
+        IntStream.rangeClosed(1, ListOverdueSchedules.DEFAULT_MAX_ITEMS + 7)
+                .forEach(hour -> save("밀린 " + hour, TODAY.minusHours(hour), todoCategory, ScheduleRecurrence.NONE));
 
         OverdueSchedules overdue = list.list(userId, TODAY);
 
-        assertThat(overdue.schedules()).hasSize(ListOverdueSchedules.MAX_ITEMS);
-        assertThat(overdue.total()).isEqualTo(ListOverdueSchedules.MAX_ITEMS + 7L);
+        assertThat(overdue.schedules()).hasSize(ListOverdueSchedules.DEFAULT_MAX_ITEMS);
+        assertThat(overdue.total()).isEqualTo(ListOverdueSchedules.DEFAULT_MAX_ITEMS + 7L);
+    }
+
+    /** 기간보다 오래 밀린 것은 묶음에도 수에도 없다. 경계 날(오늘 0시에서 정확히 90일 전)까지는 든다. */
+    @Test
+    void leavesWhatIsOlderThanTheWindow() {
+        Schedule edge = save(
+                "경계", TODAY.minusDays(ListOverdueSchedules.DEFAULT_WINDOW_DAYS), todoCategory, ScheduleRecurrence.NONE);
+        save(
+                "너무 오래됨",
+                TODAY.minusDays(ListOverdueSchedules.DEFAULT_WINDOW_DAYS).minusSeconds(1),
+                todoCategory,
+                ScheduleRecurrence.NONE);
+
+        OverdueSchedules overdue = list.list(userId, TODAY);
+
+        assertThat(overdue.schedules()).extracting(Schedule::id).containsExactly(edge.id());
+        assertThat(overdue.total()).isEqualTo(1);
+    }
+
+    /** 기간과 상한은 설정으로 바꾼다. */
+    @Test
+    void followsTheConfiguredWindowAndCap() {
+        ListOverdueSchedules narrow = new ListOverdueSchedules(schedules, user -> Set.of(todoCategory), 7, 2);
+        IntStream.rangeClosed(1, 10)
+                .forEach(day -> save("밀린 " + day, TODAY.minusDays(day), todoCategory, ScheduleRecurrence.NONE));
+
+        OverdueSchedules overdue = narrow.list(userId, TODAY);
+
+        assertThat(overdue.schedules()).hasSize(2);
+        assertThat(overdue.total()).isEqualTo(7);
     }
 
     /** 마감을 쓰는 종류가 하나도 없으면 물어볼 것도 없다. */
