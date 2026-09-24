@@ -102,6 +102,47 @@ class ScheduleMatchIndexerTest {
                 .isEqualTo(2);
     }
 
+    /** 끝내 뜨지 못하는 행 하나가 덩어리째 실패시켜도 나머지는 채워지고, 다음 실행도 그 행에 막히지 않는다. */
+    @Test
+    void aRowThatNeverEmbedsDoesNotBlockTheRest() {
+        stored.text("일정 0", null);
+        UUID poisoned = stored.text("망가진 일정", null);
+        for (int i = 1; i < 5; i++) {
+            stored.text("일정 " + i, null);
+        }
+        embeddings.poison = "망가진 일정";
+        ScheduleMatchIndexer indexer = new ScheduleMatchIndexer(stored, embeddings, Runnable::run);
+
+        assertThat(indexer.fillMissing(2, 10)).isEqualTo(5);
+        assertThat(stored.vectors).hasSize(5).doesNotContainKey(poisoned);
+        for (int run = 0; run < 3; run++) {
+            assertThat(indexer.fillMissing(2, 10)).isZero();
+        }
+
+        stored.text("새 일정", null);
+        assertThat(indexer.fillMissing(2, 10)).as("못 뜨는 행 뒤에 새로 생긴 것도 채운다").isEqualTo(1);
+    }
+
+    /** 임베딩이 통째로 안 되면 몇 건만 시도하고 멈춘다. 다음 실행은 멈춘 뒤부터 읽고, 끝에 닿으면 처음으로 돈다. */
+    @Test
+    void givesUpARunWhenNothingEmbedsAndResumesPastItNextTime() {
+        for (int i = 0; i < 6; i++) {
+            stored.text("일정 " + i, null);
+        }
+        ScheduleMatchIndexer indexer = new ScheduleMatchIndexer(stored, embeddings, Runnable::run);
+        embeddings.broken = true;
+
+        assertThat(indexer.fillMissing(10, 10)).isZero();
+        assertThat(embeddings.calls)
+                .as("덩어리 한 번 + 한 건씩 " + ScheduleMatchIndexer.GIVE_UP_AFTER + "번")
+                .isEqualTo(1 + ScheduleMatchIndexer.GIVE_UP_AFTER);
+
+        embeddings.broken = false;
+        assertThat(indexer.fillMissing(10, 10)).as("멈춘 뒤부터 끝까지").isEqualTo(3);
+        assertThat(indexer.fillMissing(10, 10)).as("처음으로 돌아가 건너뛴 것을 줍는다").isEqualTo(3);
+        assertThat(stored.vectors).hasSize(6);
+    }
+
     /** 찾다가 빈 벡터를 만나면 상한까지 그 자리에서 뜬다. 넘는 것은 이번에는 빠진다. */
     @Test
     void theFinderFillsMissingVectorsUpToTheLimit() {
@@ -234,6 +275,10 @@ class ScheduleMatchIndexerTest {
         private final List<String> texts = new ArrayList<>();
         private final List<EmbeddingRole> roles = new ArrayList<>();
         private boolean broken;
+        /** 이 글이 끼면 덩어리째 실패한다. 끝내 뜨지 못하는 행이다. */
+        private String poison;
+
+        private int calls;
 
         @Override
         public String model() {
@@ -242,7 +287,8 @@ class ScheduleMatchIndexerTest {
 
         @Override
         public List<List<Float>> embedAll(List<String> batch, EmbeddingRole role) {
-            if (broken) {
+            calls++;
+            if (broken || (poison != null && batch.contains(poison))) {
                 throw new IllegalStateException("임베딩이 죽었다");
             }
             texts.addAll(batch);

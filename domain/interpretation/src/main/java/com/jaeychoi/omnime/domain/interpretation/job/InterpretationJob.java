@@ -78,8 +78,9 @@ public record InterpretationJob(
          */
         boolean acceptsStepEdits,
         /**
-         * 보낸 앱이 제목·종류를 바꾸는 제안을 그릴 줄 아는가(3-3). 옛 앱은 두 칸을 몰라 "바뀌는 것 없음" 카드를 그리므로,
-         * 거짓이면 해석이 그 칸을 뺀다. 앱이 직접 보낸 입력에서만 참이 될 수 있다.
+         * 보낸 앱이 변경 제안의 새 칸(분 이동·새 제목·종류, 3-3)을 그릴 줄 아는가. 옛 앱은 이 칸들을 몰라 "바뀌는 것 없음"
+         * 카드를 그리므로, 거짓이면 해석이 그 칸을 뺀다. 앱이 직접 보낸 입력에서만 참이 될 수 있다. 이름은 제목·종류만
+         * 가리던 때의 것이다.
          */
         boolean acceptsRenames) {
 
@@ -255,7 +256,7 @@ public record InterpretationJob(
         return userSubmitted(userId, entryPoint, text, objectKeys, now, acceptsStepEdits, false);
     }
 
-    /** {@code acceptsRenames}: 보낸 앱이 제목·종류를 바꾸는 제안을 그릴 줄 안다고 밝혔다. */
+    /** {@code acceptsRenames}: 보낸 앱이 변경 제안의 새 칸(분 이동·새 제목·종류)을 그릴 줄 안다고 밝혔다. 이름은 제목·종류만 가리던 때의 것이다. */
     public static InterpretationJob userSubmitted(
             UUID userId,
             InterpretationEntryPoint entryPoint,
@@ -283,7 +284,7 @@ public record InterpretationJob(
                 .accepting(acceptsStepEdits, acceptsRenames);
     }
 
-    /** 보낸 앱이 그릴 줄 아는 제안. 하위 작업 고치기와 제목·종류 바꾸기를 따로 밝힌다. */
+    /** 보낸 앱이 그릴 줄 아는 제안. 하위 작업 고치기와 변경 제안의 새 칸을 따로 밝힌다. */
     private InterpretationJob accepting(boolean stepEdits, boolean renames) {
         return new InterpretationJob(
                 id,

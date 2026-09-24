@@ -53,7 +53,7 @@ public class EnqueueInterpretation {
         return enqueueUserSubmitted(userId, entryPoint, text, objectKeys, acceptsStepEdits, false);
     }
 
-    /** {@code acceptsRenames}: 보낸 앱이 제목·종류를 바꾸는 제안을 그릴 줄 안다고 밝혔다. */
+    /** {@code acceptsRenames}: 보낸 앱이 변경 제안의 새 칸(분 이동·새 제목·종류)을 그릴 줄 안다고 밝혔다. 이름은 제목·종류만 가리던 때의 것이다. */
     public InterpretationJob enqueueUserSubmitted(
             UUID userId,
             InterpretationEntryPoint entryPoint,

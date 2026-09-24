@@ -102,7 +102,9 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
                         new ProposalRequestState(
                                 id,
                                 requestStates.containsKey(proposal.id())
-                                        && requestStates.get(proposal.id()).retryable()),
+                                        && requestStates.get(proposal.id()).retryable(),
+                                requestStates.containsKey(proposal.id())
+                                        && requestStates.get(proposal.id()).acceptsRenames()),
                         scheduleIds.get(proposal.id()),
                         recommended.get(proposal.id())))
                 .toList();

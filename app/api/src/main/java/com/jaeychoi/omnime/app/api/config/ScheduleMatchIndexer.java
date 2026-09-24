@@ -40,6 +40,12 @@ final class ScheduleMatchIndexer implements ScheduleTextChanges, ScheduleMatchBa
     /** 커밋 뒤 알림을 처리할 자리. 꽉 차면 버린다 — 채우기 작업이 줍는다. */
     private final Executor afterSave;
 
+    /** 한 건씩 뜨기가 이만큼 내리 실패하고 하나도 못 떴으면 임베딩이 안 되는 것으로 본다. */
+    static final int GIVE_UP_AFTER = 3;
+
+    /** 채우기가 다음에 이어 읽을 자리. 비어 있으면 처음부터다. 실행 사이에도 남는다(프로세스 안에서만). */
+    private UUID resumeAfter;
+
     ScheduleMatchIndexer(ScheduleMatchVectors vectors, EmbeddingGateway embeddings, Executor afterSave) {
         this.vectors = vectors;
         this.embeddings = embeddings;
@@ -75,25 +81,69 @@ final class ScheduleMatchIndexer implements ScheduleTextChanges, ScheduleMatchBa
     /**
      * 벡터가 없는 일정을 {@code batchSize}건씩 최대 {@code maxBatches}번 채운다. 여러 번 돌려도 같다 — 채운 것은 다시
      * 걸리지 않는다. 채운 수를 돌려준다.
+     *
+     * <p><b>못 뜨는 행이 앞을 영영 막지 않게 한다.</b> 덩어리 하나가 실패하면 한 건씩 다시 떠서 되는 것만 채우고 안 되는
+     * 행은 건너뛴다. 이어 읽을 자리({@link #resumeAfter})는 실행과 실행 사이에도 남아, 다음 실행은 지난번이 멈춘 뒤부터
+     * 읽고 끝에 닿으면 처음으로 돌아간다 — 건너뛴 행은 한 바퀴 뒤에 다시 시도된다.
+     *
+     * <p>한 건씩 뜨기가 {@link #GIVE_UP_AFTER}번 내리 실패하고 그 덩어리에서 하나도 못 떴으면 임베딩 자체가 안 되는
+     * 것으로 보고 이번 실행을 멈춘다(모델을 못 받는 동안 행마다 받기를 되풀이하지 않게). 그때도 자리는 실패한 행
+     * 뒤로 옮겨 둔다.
      */
     @Override
-    public int fillMissing(int batchSize, int maxBatches) {
+    public synchronized int fillMissing(int batchSize, int maxBatches) {
         String model = embeddings.model();
-        UUID after = null;
+        UUID after = resumeAfter;
         int filled = 0;
         for (int batch = 0; batch < maxBatches; batch++) {
             List<ScheduleMatchText> texts = vectors.findMissing(model, after, batchSize);
             if (texts.isEmpty()) {
+                after = null;
                 break;
             }
-            filled += embedAndStore(texts).size();
-            after = texts.getLast().scheduleId();
+            Batch done = fillBatch(texts);
+            filled += done.filled();
+            after = done.lastTried();
+            if (done.gaveUp()) {
+                break;
+            }
             if (texts.size() < batchSize) {
+                after = null;
                 break;
             }
         }
+        resumeAfter = after;
         return filled;
     }
+
+    /** 덩어리째 뜨고, 실패하면 한 건씩. */
+    private Batch fillBatch(List<ScheduleMatchText> texts) {
+        try {
+            return new Batch(embedAndStore(texts).size(), texts.getLast().scheduleId(), false);
+        } catch (RuntimeException failed) {
+            log.warn("schedule match vector batch failed, retrying one by one: {}", failed.toString());
+        }
+        int filled = 0;
+        int failuresInARow = 0;
+        UUID lastTried = null;
+        for (ScheduleMatchText text : texts) {
+            lastTried = text.scheduleId();
+            try {
+                filled += embedAndStore(List.of(text)).size();
+                failuresInARow = 0;
+            } catch (RuntimeException failed) {
+                failuresInARow++;
+                log.warn("schedule {} match vector skipped this round: {}", text.scheduleId(), failed.toString());
+                if (filled == 0 && failuresInARow >= GIVE_UP_AFTER) {
+                    return new Batch(0, lastTried, true);
+                }
+            }
+        }
+        return new Batch(filled, lastTried, false);
+    }
+
+    /** 덩어리 하나의 결과. {@code lastTried}가 다음에 이어 읽을 자리다. */
+    private record Batch(int filled, UUID lastTried, boolean gaveUp) {}
 
     private Map<UUID, float[]> embedAndStore(List<ScheduleMatchText> texts) {
         if (texts.isEmpty()) {

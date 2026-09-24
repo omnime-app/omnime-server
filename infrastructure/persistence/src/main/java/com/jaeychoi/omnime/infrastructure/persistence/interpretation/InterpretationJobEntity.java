@@ -56,7 +56,7 @@ class InterpretationJobEntity {
     @Column(name = "accepts_step_edits", nullable = false)
     private boolean acceptsStepEdits;
 
-    /** 보낸 앱이 제목·종류를 바꾸는 제안을 그릴 줄 아는가. 이 칸이 생기기 전 행은 거짓이다. */
+    /** 보낸 앱이 변경 제안의 새 칸(분 이동·새 제목·종류)을 그릴 줄 아는가. 이 칸이 생기기 전 행은 거짓이다. */
     @Column(name = "accepts_renames", nullable = false)
     private boolean acceptsRenames;
 

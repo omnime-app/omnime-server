@@ -81,6 +81,7 @@ class JdbcScheduleMatchVectors implements ScheduleMatchVectors {
         return jdbc.query(sql.toString(), params, (rs, row) -> vectorRow(rs));
     }
 
+    /** 채우기({@link #findMissing})와 같은 거름을 건다 — 가져온 일정·지운 일정은 대상이 아니라 뜨지 않는다. */
     @Override
     public List<ScheduleMatchText> textsOf(UUID userId, Collection<UUID> scheduleIds) {
         if (scheduleIds.isEmpty()) {
@@ -88,7 +89,8 @@ class JdbcScheduleMatchVectors implements ScheduleMatchVectors {
         }
         return texts(
                 "SELECT s.id, s.version, s.title_enc, s.description_enc FROM schedules s"
-                        + " WHERE s.user_id = :userId AND s.id IN (:ids)",
+                        + " WHERE s.user_id = :userId AND s.id IN (:ids) AND "
+                        + TARGETABLE,
                 new MapSqlParameterSource().addValue("userId", userId).addValue("ids", scheduleIds));
     }
 

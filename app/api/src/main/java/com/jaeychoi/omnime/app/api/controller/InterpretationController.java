@@ -174,9 +174,10 @@ public class InterpretationController implements InterpretationApiSpec {
      * 보내지 않고, 그 요청에서는 "하위 작업 추가해 줘"가 제안이 되지 않는다 — 모르는 제안은 옛 앱에서 빈 새
      * 일정으로 읽혀 목록에서 조용히 빠지고, 제안은 영원히 대기로 남는다.
      *
-     * <p>{@code acceptsRenames}는 보낸 앱이 <b>제목·종류를 바꾸는 제안</b>(응답의 {@code newTitle}·{@code newCategoryId}·
-     * {@code categoryNotFound})을 그릴 줄 안다는 표시다. 보내지 않으면 "치과를 스케일링으로 바꿔줘"에서 제목·종류가 빠지고,
-     * 그것만 말한 요청은 제안이 되지 않는다({@code NOTHING_TO_CHANGE}) — 옛 앱은 두 칸을 몰라 "바뀌는 것 없음" 카드를 그린다.
+     * <p>{@code acceptsRenames}는 보낸 앱이 <b>변경 제안의 새 칸</b>(응답의 {@code timeShiftMinutes}·{@code newTitle}·
+     * {@code newCategoryId}·{@code categoryNotFound})을 그릴 줄 안다는 표시다. 이름은 제목·종류만 가리던 때의 것이다.
+     * 보내지 않으면 "30분 뒤로"의 분 이동과 "치과를 스케일링으로 바꿔줘"의 제목·종류가 빠지고, 그것만 말한 요청은 제안이
+     * 되지 않는다({@code NOTHING_TO_CHANGE}) — 옛 앱은 이 칸들을 몰라 "바뀌는 것 없음" 카드를 그린다.
      */
     public record InterpretationRequest(
             String text, List<String> objectKeys, String source, Boolean acceptsStepEdits, Boolean acceptsRenames) {}
