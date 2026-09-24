@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -60,6 +61,15 @@ public record OccurrenceOverrides(List<OccurrenceOverride> all) {
     /** 다른 시각으로 옮긴 회차들. */
     public List<OccurrenceOverride> moved() {
         return all.stream().filter(OccurrenceOverride::moved).toList();
+    }
+
+    /**
+     * 그 날짜에 예외를 새로 둘 자리가 있는지 본다. 이미 예외가 있는 날짜를 고치는 것은 수가 늘지 않아 언제나 된다.
+     */
+    public void requireRoomFor(UUID scheduleId, LocalDate date) {
+        if (on(date).isEmpty() && all.size() >= MAX_PER_SERIES) {
+            throw new TooManyOccurrenceOverridesException(scheduleId);
+        }
     }
 
     /** 그 날짜의 예외를 {@code next}로 바꾼 모양. 빈 값이면 그 날짜의 예외를 없앤다. */

@@ -266,6 +266,38 @@ class ScheduleOccurrenceOverridesPersistenceTest {
                 .containsExactly(wednesday.date());
     }
 
+    /**
+     * OVR-17, 저장 길. 종류 성격을 바꾸며 반복을 끄는 길(ScheduleCategoryTypeChangePlan)은 수정이 아니라 저장을 부른다 — 그
+     * 길도 예외를 정리한다.
+     */
+    @Test
+    void savingASeriesWithoutRecurrenceDropsEveryOverride() {
+        Schedule weekly = schedules.save(weeklyMeeting(List.of()));
+        OccurrenceOverride cancelled = OccurrenceOverride.cancelled(LocalDate.of(2026, 9, 28));
+        overrides.write(weekly.id(), userId, cancelled.date(), (schedule, current) -> Optional.of(cancelled));
+
+        schedules.save(schedules
+                .findByIdAndUserId(weekly.id(), userId)
+                .orElseThrow()
+                .applying(new ScheduleUpdate(
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false,
+                        null,
+                        ScheduleRecurrence.NONE,
+                        null,
+                        false)));
+
+        assertThat(overrides.of(weekly.id()).isEmpty()).isTrue();
+    }
+
     /** 옛 앱이 같은 값을 다시 실어 보내는 계열 저장은 예외를 건드리지 않는다. */
     @Test
     void aSeriesSaveWithTheSameRuleKeepsEveryOverride() {

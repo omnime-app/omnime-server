@@ -87,6 +87,7 @@ import com.jaeychoi.omnime.domain.billing.purchase.RecordStorePurchase;
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRepository;
 import com.jaeychoi.omnime.domain.billing.purchase.StoreTransactionVerifier;
 import com.jaeychoi.omnime.domain.category.CategoryLimit;
+import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.CategoryTypeChangePlan;
 import com.jaeychoi.omnime.domain.category.CategoryUsage;
 import com.jaeychoi.omnime.domain.category.ChangeCategoryType;
@@ -216,7 +217,13 @@ import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
+import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.PreviewSeriesEdit;
+import com.jaeychoi.omnime.domain.schedule.occurrence.RestoreOccurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
+import com.jaeychoi.omnime.domain.schedule.occurrence.SplitScheduleSeries;
 import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
@@ -1210,6 +1217,48 @@ public class DomainConfig {
             ScheduleOccurrenceOverrides occurrenceOverrides,
             @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
         return new ListScheduleOccurrences(schedules, occurrenceOverrides, maxRangeDays);
+    }
+
+    @Bean
+    ReviseOccurrence reviseOccurrence(ScheduleOccurrenceOverrides occurrenceOverrides) {
+        return new ReviseOccurrence(occurrenceOverrides);
+    }
+
+    @Bean
+    CancelOccurrence cancelOccurrence(ScheduleOccurrenceOverrides occurrenceOverrides) {
+        return new CancelOccurrence(occurrenceOverrides);
+    }
+
+    @Bean
+    RestoreOccurrence restoreOccurrence(ScheduleOccurrenceOverrides occurrenceOverrides) {
+        return new RestoreOccurrence(occurrenceOverrides);
+    }
+
+    @Bean
+    PreviewSeriesEdit previewSeriesEdit(ScheduleRepository schedules, ScheduleOccurrenceOverrides occurrenceOverrides) {
+        return new PreviewSeriesEdit(schedules, occurrenceOverrides);
+    }
+
+    /**
+     * 챌린지·기념일 종류는 "이 일정부터 앞으로 전부"로 쪼개지 않는다(2026-09-25 결정 Q-B). 종류의 성격은 카테고리 도메인이
+     * 들고 있어 여기서 엮는다.
+     */
+    @Bean
+    SplitScheduleSeries splitScheduleSeries(
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ScheduleSeriesSplits seriesSplits,
+            ScheduleCategoryOwnership scheduleCategoryOwnership,
+            ScheduleCategoryRepository categories) {
+        return new SplitScheduleSeries(
+                schedules,
+                occurrenceOverrides,
+                seriesSplits,
+                scheduleCategoryOwnership,
+                (userId, categoryId) -> categories.findAllByUserId(userId).stream()
+                        .anyMatch(category -> category.id().equals(categoryId)
+                                && (category.type() == CategoryType.CHALLENGE
+                                        || category.type() == CategoryType.ANNIVERSARY)));
     }
 
     @Bean

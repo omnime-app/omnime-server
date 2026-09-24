@@ -68,6 +68,22 @@ public final class InMemoryScheduleOccurrenceOverrides implements ScheduleOccurr
         bySchedule.computeIfPresent(before.id(), (id, overrides) -> overrides.reconciled(before, after, zone));
     }
 
+    /** 원래 날짜가 {@code date}이거나 뒤인 예외를 다른 계열로 옮긴다. 계열 쪼개기의 대역이 쓴다. */
+    public void moveFrom(UUID from, LocalDate date, UUID to) {
+        OccurrenceOverrides current = of(from);
+        OccurrenceOverrides moving = current.onOrAfter(date);
+        bySchedule.put(
+                from,
+                OccurrenceOverrides.of(current.all().stream()
+                        .filter(override -> override.date().isBefore(date))
+                        .toList()));
+        OccurrenceOverrides target = of(to);
+        for (OccurrenceOverride override : moving.all()) {
+            target = target.replacing(override.date(), Optional.of(override));
+        }
+        bySchedule.put(to, target);
+    }
+
     /** 계열을 지우면 함께 지워진다(ON DELETE CASCADE). */
     public void forget(UUID scheduleId) {
         bySchedule.remove(scheduleId);

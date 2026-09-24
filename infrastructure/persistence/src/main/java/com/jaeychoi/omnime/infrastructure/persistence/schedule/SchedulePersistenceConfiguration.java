@@ -8,6 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
@@ -47,6 +48,24 @@ class SchedulePersistenceConfiguration {
             ScheduleReminderJpaRepository reminders,
             PlatformTransactionManager transactionManager) {
         return occurrenceOverrides(overrides, schedules, reminders, transactionManager);
+    }
+
+    @Bean
+    ScheduleSeriesSplits scheduleSeriesSplits(
+            ScheduleRepository scheduleRepository,
+            ScheduleOccurrenceOverrideJpaRepository overrides,
+            ScheduleCompletionJpaRepository completions,
+            ScheduleStepJpaRepository steps,
+            ScheduleJpaRepository schedules,
+            ScheduleReminderJpaRepository reminders,
+            PlatformTransactionManager transactionManager) {
+        return new JpaScheduleSeriesSplits(
+                scheduleRepository,
+                overrides,
+                completions,
+                steps,
+                occurrenceOverrides(overrides, schedules, reminders, transactionManager),
+                new TransactionTemplate(transactionManager));
     }
 
     /** 계열 저장소와 회차 예외 포트가 같은 어댑터를 쓴다. 상태가 없어 둘이 따로 만들어도 같다. */

@@ -66,4 +66,19 @@ interface ScheduleCompletionJpaRepository
     /** 완료 기록이 하나라도 있는 일정. {@code (schedule_id, occurred_on)} 기본 키의 앞 칸을 그대로 탄다. */
     @Query("SELECT DISTINCT c.scheduleId FROM ScheduleCompletionEntity c WHERE c.scheduleId IN :scheduleIds")
     List<UUID> findCompletedAmong(@Param("scheduleIds") Collection<UUID> scheduleIds);
+
+    /**
+     * 날짜가 {@code fromDate}이거나 그 뒤인 완료 기록을 다른 일정으로 옮긴다("이 일정부터 앞으로 전부" — 그 회차들은 새
+     * 계열의 것이 된다). 키 칸을 바꾸는 일이라 SQL로 한다.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            value =
+                    """
+                    UPDATE schedule_completions SET schedule_id = :to
+                    WHERE schedule_id = :from AND occurred_on >= :fromDate
+                    """,
+            nativeQuery = true)
+    int moveFrom(@Param("from") UUID from, @Param("fromDate") LocalDate fromDate, @Param("to") UUID to);
 }

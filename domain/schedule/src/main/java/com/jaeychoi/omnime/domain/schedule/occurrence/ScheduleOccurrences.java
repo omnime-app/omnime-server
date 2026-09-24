@@ -14,6 +14,7 @@ import java.util.Optional;
 
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTimeRangeException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTitleException;
+import com.jaeychoi.omnime.domain.schedule.exception.ReadOnlyScheduleException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -190,6 +191,20 @@ public record ScheduleOccurrences(Schedule schedule, ZoneId zone, OccurrenceOver
         return Optional.of(inPlace(date));
     }
 
+    /** 규칙의 첫 회차 날짜(예외를 보지 않는다). 첫날부터 {@value #MAX_SCANNED_DAYS}일 안에 없으면 빈 값이다. */
+    public Optional<LocalDate> firstKey() {
+        if (schedule.startAt() == null) {
+            return Optional.empty();
+        }
+        LocalDate day = earliestDay();
+        for (int offset = 0; offset <= MAX_SCANNED_DAYS; offset++, day = day.plusDays(1)) {
+            if (startsCountedOccurrence(day)) {
+                return Optional.of(day);
+            }
+        }
+        return Optional.empty();
+    }
+
     /** 규칙만으로 본 원래 회차(예외를 보지 않는다). 그 날짜가 회차가 아니면 빈 값이다. */
     public Optional<ScheduleOccurrence> original(LocalDate date) {
         return startsOn(date) ? Optional.of(occurrenceStartingOn(date)) : Optional.empty();
@@ -221,6 +236,35 @@ public record ScheduleOccurrences(Schedule schedule, ZoneId zone, OccurrenceOver
     public boolean sameAsOriginal(OccurrenceOverride override) {
         return override.moved()
                 && sameAsOriginal(override.date(), override.startAt(), override.endAt(), override.allDay());
+    }
+
+    /**
+     * "이 회차만" 고칠 수 있는 회차인지 본다. 가져온 일정(읽기 전용)이면 {@link ReadOnlyScheduleException}, 반복 계열이
+     * 아니면 {@link ScheduleNotRecurringException}, 그 날짜가 지금 규칙의 회차 시작일이 아니면
+     * {@link OccurrenceNotFoundException}이다 — 설계의 검사 순서(409 → 422 → 404)와 같다.
+     */
+    public ScheduleOccurrences requireEditable(LocalDate date) {
+        if (schedule.isReadOnly()) {
+            throw new ReadOnlyScheduleException(schedule.id());
+        }
+        if (schedule.recurrence() == ScheduleRecurrence.NONE) {
+            throw new ScheduleNotRecurringException(schedule.id());
+        }
+        if (!startsOn(date)) {
+            throw new OccurrenceNotFoundException(schedule.id(), date);
+        }
+        return this;
+    }
+
+    /** 옮긴 회차가 원래 날짜에서 {@value OccurrenceMoveTooFarException#MAX_DAYS}일 안에 있는지 본다. */
+    public void requireWithinReach(OccurrenceOverride override) {
+        if (!override.moved()) {
+            return;
+        }
+        LocalDate movedTo = dayOf(override.startAt());
+        if (Math.abs(ChronoUnit.DAYS.between(override.date(), movedTo)) > OccurrenceMoveTooFarException.MAX_DAYS) {
+            throw new OccurrenceMoveTooFarException(override.date(), movedTo);
+        }
     }
 
     /**

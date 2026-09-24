@@ -109,6 +109,11 @@ import com.jaeychoi.omnime.domain.schedule.exception.ReadOnlyScheduleException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleEndAtRequiredException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeException;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceMoveTooFarException;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleNotRecurringException;
+import com.jaeychoi.omnime.domain.schedule.occurrence.SplitNotSupportedException;
+import com.jaeychoi.omnime.domain.schedule.occurrence.TooManyOccurrenceOverridesException;
 import com.jaeychoi.omnime.domain.schedule.step.InvalidScheduleStepTitleException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepTitleTooLongException;
@@ -657,6 +662,42 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ScheduleNotFoundException.class)
     ResponseEntity<ErrorResponse> handleScheduleNotFound(ScheduleNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /**
+     * 그 날짜가 지금 규칙의 회차 시작일이 아니다. 없는 일정(404)과 가르려고 코드를 싣는다 — 앱은 일정을 다시 읽어 회차를
+     * 다시 고른다(계열이 그 사이 바뀌었을 수 있다).
+     */
+    @ExceptionHandler(OccurrenceNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleOccurrenceNotFound(OccurrenceNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "OCCURRENCE_NOT_FOUND");
+    }
+
+    /** 회차 예외는 반복 계열에만 둔다. 요청 모양은 멀쩡하고 그 일정의 성격이 맞지 않는 것이라 422다. */
+    @ExceptionHandler(ScheduleNotRecurringException.class)
+    ResponseEntity<ErrorResponse> handleScheduleNotRecurring(
+            ScheduleNotRecurringException e, HttpServletRequest request) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "SCHEDULE_NOT_RECURRING");
+    }
+
+    /** 회차를 원래 날짜에서 366일 넘게 옮기려 했다. */
+    @ExceptionHandler(OccurrenceMoveTooFarException.class)
+    ResponseEntity<ErrorResponse> handleOccurrenceMoveTooFar(
+            OccurrenceMoveTooFarException e, HttpServletRequest request) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "OCCURRENCE_MOVE_TOO_FAR");
+    }
+
+    /** 계열 하나에 둘 수 있는 회차 예외(500개)를 넘는다. */
+    @ExceptionHandler(TooManyOccurrenceOverridesException.class)
+    ResponseEntity<ErrorResponse> handleTooManyOccurrenceOverrides(
+            TooManyOccurrenceOverridesException e, HttpServletRequest request) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "TOO_MANY_OCCURRENCE_OVERRIDES");
+    }
+
+    /** "이 일정부터 앞으로 전부"를 허용하지 않는 계열(챌린지·기념일)이다. 앱은 이 선택지를 숨긴다. */
+    @ExceptionHandler(SplitNotSupportedException.class)
+    ResponseEntity<ErrorResponse> handleSplitNotSupported(SplitNotSupportedException e, HttpServletRequest request) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "SPLIT_NOT_SUPPORTED");
     }
 
     /**
