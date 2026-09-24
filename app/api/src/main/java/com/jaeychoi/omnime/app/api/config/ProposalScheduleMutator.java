@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNothingToApplyException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
@@ -50,8 +51,12 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      * 필드는 저절로 보존된다 — 초안의 {@code null}이 "모른다"이고 변경에서는 "안 바뀐다"인데, 둘이 같은
      * 결론이라 옮기는 일이 그대로 성립한다.
      *
-     * <p>제목과 설명은 넘기지 않는다. 변경·취소의 {@code title}은 "기존 일정을 가리키던 이름"이라,
-     * 그것을 새 제목으로 적으면 "주간 팀 회의"가 모델이 줄여 부른 "회의"로 덮인다.
+     * <p>{@code title}은 넘기지 않는다. 변경·취소의 {@code title}은 "기존 일정을 가리키던 이름"이라, 그것을 새 제목으로
+     * 적으면 "주간 팀 회의"가 모델이 줄여 부른 "회의"로 덮인다. 새 제목은 따로 온 {@code newTitle}이고, 옮겨 갈 종류는
+     * {@code categoryId}다(모델이 말한 이름을 해석이 사용자 목록에서 맞춘 것). 설명은 넘기지 않는다.
+     *
+     * <p><b>종일 일정에 분 단위 이동이 오면 거절한다</b>({@link AllDayTimeShiftException}) — 옮길 시각이 없다. 종일을
+     * 푸는 변경({@code allDay: false})이 함께 오면 거절하지 않는다.
      *
      * <p><b>날짜만 말한 변경은 대상의 시각을 지키고, 시각만 말한 변경은 대상의 날짜를 지킨다.</b>
      * 말하지 않은 쪽이 "모른다"가 아니라 "안 바뀐다"이기 때문이고, 그 값을 아는 것은 여기서 읽는 대상
@@ -62,11 +67,27 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
         try {
             Schedule current = getSchedule.byIdForUser(proposal.userId(), targetId);
             ScheduleDraft draft = proposal.proposedSchedule();
+            if (current.allDay() && draft.shiftsByMinutes() && !Boolean.FALSE.equals(draft.allDay())) {
+                throw new AllDayTimeShiftException(targetId);
+            }
             OffsetDateTime startAt = newStartAt(current, draft);
             OffsetDateTime endAt = draft.endAt() != null ? draft.endAt() : keepingLength(current, startAt);
 
-            ScheduleUpdate update =
-                    new ScheduleUpdate(null, null, startAt, endAt, draft.allDay(), null, draft.location(), null, null);
+            ScheduleUpdate update = new ScheduleUpdate(
+                    draft.newTitle(),
+                    null,
+                    startAt,
+                    endAt,
+                    draft.allDay(),
+                    null,
+                    draft.location(),
+                    null,
+                    draft.categoryId(),
+                    false,
+                    null,
+                    null,
+                    null,
+                    false);
             return updateSchedule.update(proposal.userId(), targetId, update).id();
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
@@ -170,6 +191,10 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
         ZonedDateTime moved = movedDate(base, draft);
         if (draft.timeOfDay() != null) {
             moved = (moved == null ? base : moved).with(draft.timeOfDay());
+        } else if (draft.timeShiftMinutes() != null) {
+            // 시각을 못 박은 쪽({@code timeOfDay})이 이긴다. 분 이동은 벽시계가 아니라 <b>실제로 흐른 분</b>이다 — 서머타임이
+            // 바뀌는 밤에 "30분 뒤로"는 30분 뒤다. ZonedDateTime의 분 더하기가 순간 위에서 센다.
+            moved = (moved == null ? base : moved).plusMinutes(draft.timeShiftMinutes());
         }
         return moved == null ? null : moved.toOffsetDateTime();
     }

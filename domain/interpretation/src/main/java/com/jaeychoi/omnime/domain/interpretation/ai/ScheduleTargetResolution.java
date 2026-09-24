@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 
@@ -43,6 +44,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
  *
  * <p>{@code remainingCount}는 "전부" 취소가 상한에서 잘렸을 때 <b>남겨 둔 수</b>다. 조회 상한 안에서 센 것이라 그보다
  * 많을 수 있다 — 이어서 불러오면 다시 센다.
+ *
+ * <p>{@code pickedBy}는 이름·날짜 없이 "그거·방금 만든 일정"으로 가리킨 요청에서 <b>무엇을 보고 골랐는지</b>다(3-6).
+ * 그렇게 고른 대상은 언제나 확인을 받는다.
  */
 public record ScheduleTargetResolution(
         List<UUID> scheduleIds,
@@ -54,7 +58,8 @@ public record ScheduleTargetResolution(
         boolean searchWidened,
         BlockedMatch blockedMatch,
         Map<UUID, TargetSnapshot> snapshots,
-        int remainingCount) {
+        int remainingCount,
+        TargetPickedBy pickedBy) {
 
     public ScheduleTargetResolution {
         scheduleIds = scheduleIds == null ? List.of() : List.copyOf(scheduleIds);
@@ -74,7 +79,8 @@ public record ScheduleTargetResolution(
                 false,
                 null,
                 snapshotsOf(targets),
-                0);
+                0,
+                null);
     }
 
     /**
@@ -93,12 +99,13 @@ public record ScheduleTargetResolution(
                 false,
                 null,
                 snapshotsOf(targets),
-                remaining);
+                remaining,
+                null);
     }
 
     static ScheduleTargetResolution ambiguous(List<ScheduleTargetCandidate> candidates) {
         return new ScheduleTargetResolution(
-                List.of(), candidates, false, null, List.of(), false, false, null, snapshotsOf(candidates), 0);
+                List.of(), candidates, false, null, List.of(), false, false, null, snapshotsOf(candidates), 0, null);
     }
 
     /**
@@ -111,7 +118,7 @@ public record ScheduleTargetResolution(
 
     static ScheduleTargetResolution notFound(TargetNotFoundReason reason, List<ScheduleTargetCandidate> weak) {
         return new ScheduleTargetResolution(
-                List.of(), List.of(), false, reason, weak, false, false, null, snapshotsOf(weak), 0);
+                List.of(), List.of(), false, reason, weak, false, false, null, snapshotsOf(weak), 0, null);
     }
 
     /**
@@ -129,7 +136,8 @@ public record ScheduleTargetResolution(
                 true,
                 null,
                 snapshotsOf(weak),
-                0);
+                0,
+                null);
     }
 
     /**
@@ -142,7 +150,7 @@ public record ScheduleTargetResolution(
      */
     static ScheduleTargetResolution tooManyTargets(List<ScheduleTargetCandidate> candidates) {
         return new ScheduleTargetResolution(
-                List.of(), candidates, true, null, List.of(), false, false, null, snapshotsOf(candidates), 0);
+                List.of(), candidates, true, null, List.of(), false, false, null, snapshotsOf(candidates), 0, null);
     }
 
     public boolean isResolved() {
@@ -193,7 +201,8 @@ public record ScheduleTargetResolution(
                 searchWidened,
                 blockedMatch,
                 snapshots,
-                remainingCount);
+                remainingCount,
+                pickedBy);
     }
 
     /** 검색어가 가리킨 바꿀 수 없는 일정을 붙인 사본. 못 찾았을 때만 쓴다. */
@@ -208,7 +217,30 @@ public record ScheduleTargetResolution(
                 searchWidened,
                 match,
                 snapshots,
-                remainingCount);
+                remainingCount,
+                pickedBy);
+    }
+
+    /**
+     * 최근 기록에서 고른 대상. <b>정했더라도 확인을 받는다</b> — 사용자는 이름을 대지 않았고, 서버가 짚은 것이 맞는지는
+     * 사용자만 안다. 하위 작업 제안이면 대상으로 정하지 않고 고를 후보 하나로 내민다: 고른 일정이 작업 종류인지를
+     * 수락하는 자리가 본다.
+     */
+    static ScheduleTargetResolution pickedRecently(
+            ScheduleTargetCandidate picked, TargetPickedBy by, boolean asCandidate) {
+        List<ScheduleTargetCandidate> one = List.of(picked);
+        return new ScheduleTargetResolution(
+                asCandidate ? List.of() : idsOf(one),
+                asCandidate ? one : List.of(),
+                false,
+                null,
+                List.of(),
+                !asCandidate && picked.recurring(),
+                false,
+                null,
+                snapshotsOf(one),
+                0,
+                by);
     }
 
     public List<UUID> candidateIds() {

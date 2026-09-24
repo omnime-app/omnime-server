@@ -79,7 +79,17 @@ record InterpretedSchedule(
                 reference.from(),
                 reference.to(),
                 reference.location(),
-                reference.allDayFilter(changes));
+                reference.allDayFilter(changes),
+                reference.recent(),
+                reference.occurrenceScope());
+    }
+
+    /** 제목·종류 바꾸기를 뺀 사본. 그 제안을 그릴 줄 모르는 옛 앱에서 온 요청에 쓴다. */
+    InterpretedSchedule withoutRenames() {
+        if (changes == null) {
+            return this;
+        }
+        return new InterpretedSchedule(action, confidence, schedule, reference, changes.withoutRenames(), stepChanges);
     }
 
     /**
@@ -126,7 +136,12 @@ record InterpretedSchedule(
                 DraftRecurrence.NONE,
                 null,
                 null,
-                null);
+                null,
+                edit.timeShiftMinutes(),
+                edit.newTitle(),
+                // 종류는 이름으로 온다. 사용자 목록에서 맞추는 일은 해석이 한다 — 맞추기 전에는 "못 찾은 이름"으로
+                // 들고 있다가, 맞추면 id로 옮긴다(ScheduleDraft#withCategory).
+                edit.category());
     }
 
     private static final InterpretedNewSchedule EMPTY_SCHEDULE =

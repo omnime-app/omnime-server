@@ -27,6 +27,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
  *
  * <p>{@code remainingCount}는 "전부" 취소가 상한(5)에서 잘려 남겨 둔 수다. 0이면 잘리지 않았다. 이어서 불러오기의
  * 근거다.
+ *
+ * <p>{@code pickedBy}는 "그거·방금 만든 일정"으로 가리킨 요청에서 서버가 무엇을 보고 대상을 골랐는지다(3-6). 그 밖에는 없다.
  */
 public record TargetSearch(
         ScheduleReference reference,
@@ -36,15 +38,39 @@ public record TargetSearch(
         boolean searchWidened,
         BlockedMatch blockedMatch,
         Map<UUID, TargetSnapshot> snapshots,
-        int remainingCount) {
+        int remainingCount,
+        TargetPickedBy pickedBy) {
 
-    private static final TargetSearch NONE = new TargetSearch(null, null, null, List.of(), false, null, Map.of(), 0);
+    private static final TargetSearch NONE =
+            new TargetSearch(null, null, null, List.of(), false, null, Map.of(), 0, null);
 
     public TargetSearch {
         origin = origin == null ? InterpretationOrigin.direct() : origin;
         weakCandidateIds = weakCandidateIds == null ? List.of() : List.copyOf(weakCandidateIds);
         snapshots = snapshots == null ? Map.of() : Map.copyOf(snapshots);
         remainingCount = Math.max(0, remainingCount);
+    }
+
+    /** 최근 일정으로 고르기가 생기기 전의 모양. */
+    public TargetSearch(
+            ScheduleReference reference,
+            InterpretationOrigin origin,
+            TargetNotFoundReason notFoundReason,
+            List<UUID> weakCandidateIds,
+            boolean searchWidened,
+            BlockedMatch blockedMatch,
+            Map<UUID, TargetSnapshot> snapshots,
+            int remainingCount) {
+        this(
+                reference,
+                origin,
+                notFoundReason,
+                weakCandidateIds,
+                searchWidened,
+                blockedMatch,
+                snapshots,
+                remainingCount,
+                null);
     }
 
     /** 이어서 불러오기가 생기기 전의 모양. */
@@ -102,6 +128,14 @@ public record TargetSearch(
     /** 사용자가 대상을 고른 뒤. 비슷한 일정은 뜻을 잃지만 어떻게 찾았는지는 기록으로 남긴다. */
     TargetSearch withoutWeakCandidates() {
         return new TargetSearch(
-                reference, origin, notFoundReason, List.of(), searchWidened, blockedMatch, snapshots, remainingCount);
+                reference,
+                origin,
+                notFoundReason,
+                List.of(),
+                searchWidened,
+                blockedMatch,
+                snapshots,
+                remainingCount,
+                pickedBy);
     }
 }

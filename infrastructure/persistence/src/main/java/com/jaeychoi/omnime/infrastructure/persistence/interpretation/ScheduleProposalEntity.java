@@ -21,6 +21,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
+import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
@@ -35,6 +36,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
@@ -175,6 +177,10 @@ class ScheduleProposalEntity {
     @Column(name = "target_remaining_count", nullable = false)
     private int targetRemainingCount;
 
+    /** "그거·방금 만든 일정"으로 가리킨 제안에서 서버가 무엇을 보고 대상을 골랐는지. 그 밖에는 비어 있다. */
+    @Column(name = "target_picked_by")
+    private String targetPickedBy;
+
     /** 제안으로 지운 일정의 전체 사본들. 되돌리기의 재료다. 사용자가 쓴 글이라 봉인한다. */
     @Convert(converter = SealedTextConverter.class)
     @Column(name = "cancelled_copies_enc")
@@ -216,6 +222,23 @@ class ScheduleProposalEntity {
     @Column(name = "proposed_time_of_day")
     private LocalTime proposedTimeOfDay;
 
+    /**
+     * 분 단위로 말한 이동, 음수는 앞당김. 날짜 이동처럼 반영하는 순간 대상의 시각에 더한다. 시작 시각이나 시각만 말한
+     * 칸이 함께 있으면 그쪽이 이긴다.
+     */
+    @Column(name = "proposed_time_shift_minutes")
+    private Integer proposedTimeShiftMinutes;
+
+    /** 변경이 바꿀 새 제목. 가리키던 이름({@code proposed_title_enc})과 다른 칸이다. 사용자가 쓴 글이라 봉인한다. */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "proposed_new_title_enc")
+    private SealedText proposedNewTitleEnc;
+
+    /** 변경이 말한 종류 이름을 사용자 목록에서 못 맞췄을 때 그 이름. 사용자가 쓴 글이라 봉인한다. */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "proposed_category_miss_enc")
+    private SealedText proposedCategoryMissEnc;
+
     @Column(name = "proposed_end_at")
     private OffsetDateTime proposedEndAt;
 
@@ -230,6 +253,7 @@ class ScheduleProposalEntity {
     @Column(name = "proposed_location_enc")
     private SealedText proposedLocationEnc;
 
+    /** 생성에서는 언제나 비어 있고(수락하며 고른다), 변경에서는 옮겨 갈 종류다 — 모델이 말한 이름을 맞춘 결과. */
     @Column(name = "proposed_category_id")
     private UUID proposedCategoryId;
 
@@ -294,6 +318,8 @@ class ScheduleProposalEntity {
                 : SealedText.of(toJson(StoredBlockedMatch.of(search.blockedMatch())));
         this.targetSnapshots = search.snapshots().isEmpty() ? null : toJson(StoredSnapshot.of(search.snapshots()));
         this.targetRemainingCount = search.remainingCount();
+        this.targetPickedBy =
+                search.pickedBy() == null ? null : search.pickedBy().name();
         UndoRecord undo = proposal.undo();
         this.cancelledCopies = undo.hasCopies() ? SealedText.of(toJson(undo.cancelled())) : null;
         this.undoableUntil =
@@ -304,6 +330,9 @@ class ScheduleProposalEntity {
         this.proposedDate = draft.date();
         this.proposedDateShiftDays = draft.dateShiftDays();
         this.proposedTimeOfDay = draft.timeOfDay();
+        this.proposedTimeShiftMinutes = draft.timeShiftMinutes();
+        this.proposedNewTitleEnc = SealedText.of(draft.newTitle());
+        this.proposedCategoryMissEnc = SealedText.of(draft.unmatchedCategory());
         this.proposedEndAt = draft.endAt();
         this.proposedAllDay = draft.allDay();
         this.proposedLocationEnc = SealedText.of(draft.location());
@@ -393,7 +422,10 @@ class ScheduleProposalEntity {
                         DraftRecurrence.of(proposedRecurrence),
                         splitWeekdays(proposedRecurrenceWeekdays),
                         proposedRecurrenceEndAt,
-                        proposedAnniversarySinceYear),
+                        proposedAnniversarySinceYear,
+                        proposedTimeShiftMinutes,
+                        SealedText.textOf(proposedNewTitleEnc),
+                        SealedText.textOf(proposedCategoryMissEnc)),
                 splitSteps(SealedText.textOf(proposedSteps)),
                 new InterpretationTrace(promptVersion, model, SealedText.textOf(resultEnc)),
                 readStepEdits(SealedText.textOf(stepEdits)),
@@ -429,13 +461,15 @@ class ScheduleProposalEntity {
         TargetNotFoundReason reason = readNotFoundReason(targetNotFoundReason);
         BlockedMatch blocked = readBlockedMatch(SealedText.textOf(targetBlockedMatch));
         Map<UUID, TargetSnapshot> snapshots = StoredSnapshot.read(targetSnapshots);
+        TargetPickedBy pickedBy = TargetPickedBy.of(targetPickedBy);
         if (stored == null
                 && reason == null
                 && weakCandidateIds.isEmpty()
                 && !targetSearchWidened
                 && blocked == null
                 && snapshots.isEmpty()
-                && targetRemainingCount == 0) {
+                && targetRemainingCount == 0
+                && pickedBy == null) {
             return TargetSearch.none();
         }
         return new TargetSearch(
@@ -446,7 +480,8 @@ class ScheduleProposalEntity {
                 targetSearchWidened,
                 blocked,
                 snapshots,
-                targetRemainingCount);
+                targetRemainingCount,
+                pickedBy);
     }
 
     /** 저장하는 시각의 모양. 시각은 ISO-8601 문자열이다 — 오프셋이 그대로 남고 매퍼에 시간 모듈이 필요 없다. */
@@ -551,7 +586,11 @@ class ScheduleProposalEntity {
             String location,
             Boolean allDay,
             String originPlatform,
-            String originRoom) {
+            String originRoom,
+            /** "그거·방금 만든 일정"으로 가리켰는지. 다시 찾기도 같은 길(최근 기록)로 가야 한다. 옛 행에는 없다. */
+            Boolean recent,
+            /** 반복 일정이면 이번 회차만인지 전부인지. 옛 행과 말하지 않은 제안에는 없다. */
+            String occurrenceScope) {
 
         static StoredReference of(ScheduleReference reference, InterpretationOrigin origin) {
             return new StoredReference(
@@ -562,7 +601,11 @@ class ScheduleProposalEntity {
                     reference.location(),
                     reference.allDay(),
                     origin == null ? null : origin.platform(),
-                    origin == null ? null : origin.room());
+                    origin == null ? null : origin.room(),
+                    reference.recent(),
+                    reference.occurrenceScope() == null
+                            ? null
+                            : reference.occurrenceScope().name());
         }
 
         ScheduleReference reference() {
@@ -572,7 +615,9 @@ class ScheduleProposalEntity {
                     from == null ? null : OffsetDateTime.parse(from),
                     to == null ? null : OffsetDateTime.parse(to),
                     location,
-                    allDay);
+                    allDay,
+                    recent,
+                    OccurrenceScope.of(occurrenceScope));
         }
 
         InterpretationOrigin origin() {

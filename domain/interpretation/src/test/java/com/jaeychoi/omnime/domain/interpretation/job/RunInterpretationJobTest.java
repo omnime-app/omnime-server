@@ -311,7 +311,8 @@ class RunInterpretationJobTest {
                 MAX_EVENTS,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new InMemoryCancelledScheduleArchive(),
-                new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)));
+                new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
+                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
         return new RunInterpretationJob(
                 jobs,
                 queue,

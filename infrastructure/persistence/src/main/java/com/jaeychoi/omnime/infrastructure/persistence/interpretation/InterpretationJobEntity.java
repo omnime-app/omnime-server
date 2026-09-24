@@ -56,6 +56,10 @@ class InterpretationJobEntity {
     @Column(name = "accepts_step_edits", nullable = false)
     private boolean acceptsStepEdits;
 
+    /** 보낸 앱이 제목·종류를 바꾸는 제안을 그릴 줄 아는가. 이 칸이 생기기 전 행은 거짓이다. */
+    @Column(name = "accepts_renames", nullable = false)
+    private boolean acceptsRenames;
+
     @Convert(converter = SealedTextConverter.class)
     @Column(name = "input_text_enc")
     private SealedText inputTextEnc;
@@ -116,6 +120,7 @@ class InterpretationJobEntity {
         this.purpose = job.purpose().name();
         this.targetScheduleId = job.targetScheduleId();
         this.acceptsStepEdits = job.acceptsStepEdits();
+        this.acceptsRenames = job.acceptsRenames();
         this.inputTextEnc = SealedText.of(job.inputText());
         this.inputObjectKeys = writeObjectKeys(job.inputObjectKeys());
         this.sourceMessageId = job.sourceMessageId();
@@ -160,7 +165,8 @@ class InterpretationJobEntity {
                 toInstant(finishedAt),
                 InterpretationPurpose.of(purpose),
                 targetScheduleId,
-                acceptsStepEdits);
+                acceptsStepEdits,
+                acceptsRenames);
     }
 
     private static String writeObjectKeys(List<String> objectKeys) {

@@ -118,6 +118,12 @@ interpretation:
     # 날짜를 말하지 않은 요청에서 이미 끝난 일정과 해낸 할 일의 점수에서 빼는 값. "회의 취소"가 지난주 회의에
     # 걸리지 않게 앞으로 올 일정을 앞세운다. 날짜를 말했으면 그 날이 답이라 빼지 않는다.
     past-penalty: ${TARGET_MATCHING_PAST_PENALTY:0.1}
+    # "그거·방금 만든 일정"처럼 이름도 날짜도 없이 가리킨 요청(3-6). AI 제안이 만들거나 바꾼 일정은 ai-window 안에서
+    # (메신저면 같은 방), 없으면 만들거나 고친 일정을 edit-window 안에서 가장 최근 것 하나를 짚는다(2026-09-24 결정 Q5).
+    # 짚은 대상은 언제나 확인을 받는다.
+    recent:
+      ai-window: ${TARGET_MATCHING_RECENT_AI_WINDOW:30m}
+      edit-window: ${TARGET_MATCHING_RECENT_EDIT_WINDOW:1d}
     # 날짜 없이 이름만 말한 요청("PT 취소해줘")에서 가까운 fetch-limit건 밖의 일정을 찾는 길. 일정마다 제목·설명의
     # 의미 벡터를 잠가서 두고(schedule_match_embeddings), 요청이 오면 그 사람의 것을 풀어 질의와 견줘 닮은 것을 더
     # 모은다. 말한 기간을 넓혀도 비었을 때도 이 길로 "비슷한 일정"을 찾는다. 판정 규칙(문턱·확정 하한)은 그대로다.

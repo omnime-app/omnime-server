@@ -25,6 +25,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
+import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
@@ -36,6 +37,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
@@ -531,6 +533,70 @@ class ScheduleProposalPersistenceTest {
                 .doesNotContain("헤어살롱");
     }
 
+    /**
+     * 3단계의 변경 칸 — 분 이동·새 제목·맞춘 종류·못 맞춘 종류 이름 — 과 "최근 일정" 표시·회차 범위가 한 행으로 오간다.
+     * 새 제목과 못 맞춘 이름은 사용자가 쓴 글이라 봉인된 칸에 산다.
+     */
+    @Test
+    void roundTripsTheStageThreeChangeFields() {
+        UUID target = insertSchedule("치과");
+        UUID category = insertCategory("운동");
+        ScheduleDraft draft = new ScheduleDraft(
+                "치과", null, null, null, null, null, null, null, null, category, null, null, null, null, null, -15,
+                "스케일링", "수영");
+        ScheduleReference reference =
+                new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, true, OccurrenceScope.THIS);
+        TargetSearch search = new TargetSearch(
+                reference,
+                InterpretationOrigin.direct(),
+                null,
+                List.of(),
+                false,
+                null,
+                Map.of(),
+                0,
+                TargetPickedBy.RECENT_AI);
+        ScheduleProposal proposal = ScheduleProposal.pending(
+                        userId,
+                        null,
+                        ProposalType.UPDATE,
+                        List.of(target),
+                        List.of(),
+                        ProposalReviewReason.AUTOMATION_MODE,
+                        0.9,
+                        false,
+                        "방금 만든 거 스케일링으로 바꾸고 15분 당겨줘",
+                        List.of(),
+                        draft,
+                        InterpretationTrace.unknown())
+                .withTargetSearch(search);
+
+        ScheduleProposal saved = proposals.save(proposal);
+
+        ScheduleProposal found = proposals.findByIdAndUserId(saved.id(), userId).orElseThrow();
+        assertThat(found.proposedSchedule()).isEqualTo(draft);
+        assertThat(found.targetSearch()).isEqualTo(search);
+        byte[] sealed = (byte[]) entityManager
+                .createNativeQuery("SELECT proposed_new_title_enc FROM interpretations WHERE id = :id")
+                .setParameter("id", saved.id())
+                .getSingleResult();
+        assertThat(new String(sealed, java.nio.charset.StandardCharsets.UTF_8))
+                .as("새 제목은 평문으로 남지 않는다")
+                .doesNotContain("스케일링");
+    }
+
+    /** 이 칸들이 생기기 전의 행은 전부 비어 있는 것으로 읽힌다. */
+    @Test
+    void readsARowWrittenBeforeTheStageThreeFieldsAsEmpty() {
+        ScheduleProposal saved = proposals.save(mutation(List.of(), List.of()));
+
+        ScheduleProposal found = proposals.findByIdAndUserId(saved.id(), userId).orElseThrow();
+        assertThat(found.proposedSchedule().timeShiftMinutes()).isNull();
+        assertThat(found.proposedSchedule().newTitle()).isNull();
+        assertThat(found.proposedSchedule().unmatchedCategory()).isNull();
+        assertThat(found.targetSearch().pickedBy()).isNull();
+    }
+
     /** 다시 찾은 결과는 링크를 통째로 갈아 끼운다. 어제의 비슷한 일정이 오늘의 후보 옆에 남으면 안 된다. */
     @Test
     void replacesTheLinksWhenTheTargetIsSearchedAgain() {
@@ -611,6 +677,20 @@ class ScheduleProposalPersistenceTest {
                 .setParameter("userId", userId)
                 .setParameter("startAt", START_AT)
                 .setParameter("endAt", START_AT.plusHours(1))
+                .executeUpdate());
+        return id;
+    }
+
+    private UUID insertCategory(String name) {
+        UUID id = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery(
+                        """
+                        INSERT INTO schedule_categories (id, user_id, name, color, sort_order)
+                        VALUES (:id, :userId, :name, '#6366F2', 0)""")
+                .setParameter("id", id)
+                .setParameter("userId", userId)
+                .setParameter("name", name)
                 .executeUpdate());
         return id;
     }

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
@@ -93,6 +94,8 @@ public class ScheduleInterpretationService {
     private final CancelledScheduleArchive cancelledSchedules;
 
     private final UndoWindow undoWindow;
+    /** 변경이 말한 종류 이름을 사용자의 종류로 맞춘다(3-3). */
+    private final CategoryNameLookup categoryNames;
     // ADJUST_DATES_TO_CONTEXT_TIME_ZONE이 기본으로 켜져 있어, 그냥 두면 모델이 +09:00으로 준 시각을
     // 매퍼의 기본 시간대(UTC)로 옮겨 Z로 만든다. 순간은 같지만 오프셋이 사라져서 서울 09:00이
     // 사용자에게 전날 자정으로 보인다. 지시문으로 오프셋을 못 박아 놓고 파서가 지우면 소용없다.
@@ -159,6 +162,23 @@ public class ScheduleInterpretationService {
             String room,
             UUID connectionId,
             boolean acceptsStepEdits) {
+        return interpret(userId, text, images, source, room, connectionId, acceptsStepEdits, false);
+    }
+
+    /**
+     * 제목·종류를 바꾸는 제안까지 받는 해석. {@code acceptsRenames}는 <b>그 제안을 그릴 줄 아는 앱이 직접 보낸 입력</b>에서만
+     * 참이다 — 옛 앱은 새 제목·종류 칸을 몰라 "바뀌는 것 없음" 카드를 그린다. 거짓이면 두 칸을 빼고, 남는 것이 없으면 그
+     * 건은 제안이 되지 않는다(하위 작업 제안을 옛 앱에 보내지 않는 것과 같은 방식이다).
+     */
+    public List<ScheduleProposal> interpret(
+            UUID userId,
+            String text,
+            List<InterpretationImage> images,
+            InterpretationSource source,
+            String room,
+            UUID connectionId,
+            boolean acceptsStepEdits,
+            boolean acceptsRenames) {
         List<InterpretationImage> inputImages = images == null ? List.of() : images;
         if ((text == null || text.isBlank()) && inputImages.isEmpty()) {
             throw new InterpretationInputRequiredException();
@@ -179,8 +199,11 @@ public class ScheduleInterpretationService {
         // 칸은 왔지만 쓸 값이 없는 초안을 걸러 낸다. 앞은 DB에 닿기 전이라 공짜다.
         List<InterpretedSchedule> events = interpreted.events().stream()
                 .limit(maxEvents)
+                .map(event -> acceptsRenames ? event : event.withoutRenames())
                 .filter(InterpretedSchedule::isComplete)
-                .filter(event -> event.toDraft().describesSchedule(event.type()))
+                // 종류 이름은 아직 맞추기 전이라 초안에서는 "바뀌는 것"으로 세지 않는다. 맞춘 뒤에 다시 본다.
+                .filter(event -> event.toDraft().describesSchedule(event.type())
+                        || event.toDraft().unmatchedCategory() != null)
                 .toList();
         if (events.isEmpty()) {
             throw new NoScheduleFoundException(emptyHandedReason(interpreted.events()));
@@ -234,8 +257,19 @@ public class ScheduleInterpretationService {
                 continue;
             }
             type = steps.type();
+            ScheduleDraft draft = changeDraftOf(userId, type, steps.draft(), target);
+            if (!draft.describesSchedule(type)) {
+                // 맞추지 못한 종류나 종일 일정에 온 분 이동을 빼고 나니 바꿀 것이 남지 않았다.
+                skipped = skipped == null ? InterpretationFailureReason.NOTHING_TO_CHANGE : skipped;
+                continue;
+            }
             ProposalReview review =
                     reviewOf(userId, origin, requestOrigin, type, reference, target, event, connectionId);
+            // **새 칸을 쓰는 제안은 자동으로 반영하지 않는다**(2026-09-24 결정). 분 이동·새 제목·종류·"최근 일정"·회차 범위는
+            // 운영에서 아직 재 보지 않은 칸이라 사용자가 한 번 보고 정한다. 이미 물을 까닭이 있으면 그대로 둔다.
+            if (!review.requiresConfirmation() && usesNewFields(type, draft, target)) {
+                review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
+            }
             // 하위 작업의 사정(자리가 모자람, 일부를 못 찾음)은 자동화 설정보다 앞선다 — 사용자가 골라야
             // 하거나 봐야 할 것이 있다. 대상을 못 정한 경우는 이미 그 사유로 묻고 있다.
             if (steps.reviewReason() != null && target.isResolved()) {
@@ -258,7 +292,7 @@ public class ScheduleInterpretationService {
                     cutShort,
                     text,
                     sourceAssetIds,
-                    steps.draft(),
+                    draft,
                     trace,
                     steps.additions(),
                     steps.edits(),
@@ -382,6 +416,52 @@ public class ScheduleInterpretationService {
         }
         ProposalType resolved = matched.edits().isEmpty() ? ProposalType.ADD_STEPS : ProposalType.EDIT_STEPS;
         return new StepPlan(resolved, draft, fresh, matched.edits(), stepRoom, 0, reason);
+    }
+
+    /**
+     * 변경의 새 칸을 대상과 사용자 목록에 비춰 다듬는다.
+     *
+     * <ul>
+     *   <li><b>종류 이름</b>을 사용자 종류로 맞춘다. 못 맞추면 그 항목만 빼고 이름을 남긴다 — 카드가 "‘{이름}’ 종류를
+     *       찾지 못했어요"라고 알린다.
+     *   <li>정해진 대상이 <b>전부 종일</b>이면 분 이동을 뺀다. 옮길 시각이 없다 — 반영하는 쪽도 같은 경우를
+     *       {@code ALL_DAY_TIME_SHIFT}로 거절하지만, 알 수 있을 때 미리 빼 두면 되지 않을 제안을 내밀지 않는다.
+     * </ul>
+     */
+    private ScheduleDraft changeDraftOf(
+            UUID userId, ProposalType type, ScheduleDraft draft, ScheduleTargetResolution target) {
+        if (type != ProposalType.UPDATE) {
+            return draft;
+        }
+        ScheduleDraft changed = draft;
+        if (changed.unmatchedCategory() != null) {
+            String name = changed.unmatchedCategory();
+            changed = changed.withCategory(
+                    categoryNames.categoryNamed(userId, name).orElse(null), name);
+        }
+        if (changed.shiftsByMinutes()
+                && !Boolean.FALSE.equals(changed.allDay())
+                && target.isResolved()
+                && target.scheduleIds().stream()
+                        .map(target.snapshots()::get)
+                        .allMatch(snapshot -> snapshot != null && snapshot.allDay())) {
+            changed = changed.withoutTimeShift();
+        }
+        return changed;
+    }
+
+    /**
+     * 3단계에 더한 칸을 쓰는 제안인지. 그런 제안은 자동으로 반영하지 않는다.
+     *
+     * <p>회차 범위({@code occurrenceScope})는 여기서 세지 않는다 — 그 칸이 뜻을 갖는 것은 대상이 반복 계열일 때뿐이고, 반복
+     * 계열을 가리킨 제안은 이미 언제나 묻는다({@link #reviewOf}). 반복하지 않는 일정에 "이번 주 것만"이 붙었다고 자동 반영을
+     * 막으면 지금 되는 변경이 괜히 묻게 된다.
+     */
+    private static boolean usesNewFields(ProposalType type, ScheduleDraft draft, ScheduleTargetResolution target) {
+        if (type == ProposalType.CREATE) {
+            return false;
+        }
+        return (type == ProposalType.UPDATE && draft.usesNewChangeFields()) || target.pickedBy() != null;
     }
 
     /** 앞뒤 공백을 떼고, 빈 줄과 같은 줄을 버리고, 한도 길이에서 자른다. */

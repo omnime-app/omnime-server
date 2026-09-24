@@ -15,6 +15,7 @@ import java.util.stream.IntStream;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -141,6 +142,12 @@ public class ResolveScheduleTarget {
      * 비용 상한이다. 0이면 더 모으지 않는다.
      */
     private final int meaningLimit;
+    /** "그거·방금 만든 일정"이 가리킬 최근 기록. */
+    private final RecentScheduleLookup recentSchedules;
+    /** AI 제안이 만들거나 바꾼 일정을 "방금"으로 보는 폭(Q5: 30분). */
+    private final Duration recentAiWindow;
+    /** 손으로 만들거나 고친 일정을 "최근"으로 보는 폭(Q5: 하루). */
+    private final Duration recentEditWindow;
 
     public ResolveScheduleTarget(
             ScheduleTargetFinder candidates,
@@ -250,6 +257,50 @@ public class ResolveScheduleTarget {
             double confirmFloor,
             int meaningScanLimit,
             int meaningLimit) {
+        this(
+                candidates,
+                embeddings,
+                proximityWindow,
+                minimumScore,
+                cancelMinimumScore,
+                minimumMargin,
+                fetchLimit,
+                maximumTargets,
+                maximumCandidates,
+                weakCandidateFloor,
+                weakCandidateCount,
+                widenDays,
+                pastPenalty,
+                blockedTargets,
+                confirmFloor,
+                meaningScanLimit,
+                meaningLimit,
+                RecentScheduleLookup.NONE,
+                DEFAULT_RECENT_AI_WINDOW,
+                DEFAULT_RECENT_EDIT_WINDOW);
+    }
+
+    public ResolveScheduleTarget(
+            ScheduleTargetFinder candidates,
+            EmbeddingGateway embeddings,
+            Duration proximityWindow,
+            double minimumScore,
+            double cancelMinimumScore,
+            double minimumMargin,
+            int fetchLimit,
+            int maximumTargets,
+            int maximumCandidates,
+            double weakCandidateFloor,
+            int weakCandidateCount,
+            int widenDays,
+            double pastPenalty,
+            BlockedTargetLookup blockedTargets,
+            double confirmFloor,
+            int meaningScanLimit,
+            int meaningLimit,
+            RecentScheduleLookup recentSchedules,
+            Duration recentAiWindow,
+            Duration recentEditWindow) {
         this.candidates = candidates;
         this.embeddings = embeddings;
         this.proximityWindow = proximityWindow;
@@ -267,6 +318,9 @@ public class ResolveScheduleTarget {
         this.confirmFloor = confirmFloor;
         this.meaningScanLimit = meaningScanLimit;
         this.meaningLimit = meaningLimit;
+        this.recentSchedules = recentSchedules == null ? RecentScheduleLookup.NONE : recentSchedules;
+        this.recentAiWindow = recentAiWindow;
+        this.recentEditWindow = recentEditWindow;
     }
 
     /** 설정을 넘기지 않는 호출(시험)의 기본값. 운영 값은 {@code target-matching}에 있다. */
@@ -283,6 +337,10 @@ public class ResolveScheduleTarget {
     private static final int DEFAULT_MEANING_SCAN_LIMIT = 5000;
 
     private static final int DEFAULT_MEANING_LIMIT = 20;
+
+    private static final Duration DEFAULT_RECENT_AI_WINDOW = Duration.ofMinutes(30);
+
+    private static final Duration DEFAULT_RECENT_EDIT_WINDOW = Duration.ofDays(1);
 
     /** 기간을 말하지 않은 요청에서 공휴일·가져온 일정을 맞대 볼 폭. 지난 것보다 올 것을 넓게 본다. */
     private static final int BLOCKED_LOOKBACK_DAYS = 30;
@@ -413,6 +471,9 @@ public class ResolveScheduleTarget {
         if (reference == null || !reference.describesTarget()) {
             return ScheduleTargetResolution.notFound();
         }
+        if (reference.pointsAtRecent()) {
+            return recent(finder, userId, type, reference, now, origin);
+        }
         // 하위 작업은 작업 성격의 일정에만 담는다. **꽉 찬 일정은 빼지 않는다** — 빼면 사용자가 말한 일정
         // 대신 옆 일정이 하나 남은 후보로 확정돼 엉뚱한 곳에 들어간다. 꽉 찬 것은 찾은 뒤에 알린다.
         boolean steps = type != null && type.touchesSteps();
@@ -469,6 +530,49 @@ public class ResolveScheduleTarget {
                 ? ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of())
                 : ScheduleTargetResolution.notFound(
                         TargetNotFoundReason.NO_CLOSE_MATCH, candidatesOf(close, weakCandidateCount));
+    }
+
+    /**
+     * "그거·방금 만든 일정" — 이름도 날짜도 없이 가리켰다(3-6). 조건으로 찾을 것이 없어 <b>최근 기록</b>에서 고른다.
+     *
+     * <ol>
+     *   <li>AI 제안이 {@code recentAiWindow}(30분) 안에 만들거나 바꾼 일정 중 가장 최근 것. 메신저의 한 방에서 온
+     *       요청이면 그 방의 것만이다.
+     *   <li>없으면 {@code recentEditWindow}(하루) 안에 만들거나 고친 일정 중 가장 최근 것.
+     *   <li>그것도 없으면 {@code NOTHING_THERE} — 가리킬 만한 것이 없다.
+     * </ol>
+     *
+     * <p>고른 대상은 <b>언제나 확인을 받는다</b>(해석이 {@code pickedBy}를 보고 건다). 틀렸으면 사용자가 다른 일정을 고른다.
+     * 후보가 여럿이어도 가장 최근 하나만 짚는다 — "그거"는 하나를 가리키는 말이다.
+     */
+    private ScheduleTargetResolution recent(
+            ScheduleTargetFinder finder,
+            UUID userId,
+            ProposalType type,
+            ScheduleReference reference,
+            OffsetDateTime now,
+            InterpretationOrigin origin) {
+        boolean steps = type != null && type.touchesSteps();
+        Optional<ScheduleTargetCandidate> byAi = firstUsable(
+                finder, userId, reference, recentSchedules.appliedByAiSince(userId, origin, now.minus(recentAiWindow)));
+        if (byAi.isPresent()) {
+            return ScheduleTargetResolution.pickedRecently(byAi.get(), TargetPickedBy.RECENT_AI, steps);
+        }
+        Optional<ScheduleTargetCandidate> edited = firstUsable(
+                finder, userId, reference, recentSchedules.changedSince(userId, now.minus(recentEditWindow)));
+        return edited.map(candidate ->
+                        ScheduleTargetResolution.pickedRecently(candidate, TargetPickedBy.RECENT_EDIT, steps))
+                .orElseGet(() -> ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of()));
+    }
+
+    /** 가장 최근 것부터 보며, 지금도 대상이 될 수 있는(살아 있고 가져온 것이 아닌) 첫 일정. */
+    private static Optional<ScheduleTargetCandidate> firstUsable(
+            ScheduleTargetFinder finder, UUID userId, ScheduleReference reference, List<UUID> newestFirst) {
+        if (newestFirst.isEmpty()) {
+            return Optional.empty();
+        }
+        return finder.findCandidatesByIds(userId, reference, newestFirst).stream()
+                .findFirst();
     }
 
     /**

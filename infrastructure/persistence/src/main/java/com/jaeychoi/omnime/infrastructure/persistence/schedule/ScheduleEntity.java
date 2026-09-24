@@ -12,6 +12,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
@@ -135,6 +136,18 @@ class ScheduleEntity {
     @Version
     @Column(nullable = false)
     private long version;
+
+    /**
+     * 마지막으로 고친 때. 만들 때는 DB 기본값(지금)이 채우고, 고칠 때마다 {@link #touch()}가 올린다. "그거·방금 고친 일정"을
+     * 가리키는 요청이 이 값으로 최근 일정을 고른다(3-6). 이 칸을 올리기 전에 고친 행은 만든 때에 머물러 있다.
+     */
+    @Column(name = "updated_at", insertable = false)
+    private OffsetDateTime updatedAt;
+
+    @PreUpdate
+    void touch() {
+        this.updatedAt = OffsetDateTime.now();
+    }
 
     protected ScheduleEntity() {}
 

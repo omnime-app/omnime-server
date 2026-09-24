@@ -23,8 +23,9 @@ public interface ConfirmedScheduleMutator {
     /**
      * 초안이 말한 <b>바뀐 값</b>을 {@code targetId}가 가리키는 일정에 얹는다.
      *
-     * <p>제목은 바꾸지 않는다. 지시문이 변경·취소의 {@code title}을 "기존 일정을 가리키는 이름"으로
-     * 쓰게 하므로, 그것을 새 제목으로 적으면 "주간 팀 회의"가 모델이 줄여 부른 "회의"로 덮인다.
+     * <p>초안의 {@code title}은 새 제목으로 쓰지 않는다. 지시문이 변경·취소의 {@code title}을 "기존 일정을 가리키는
+     * 이름"으로 쓰게 하므로, 그것을 새 제목으로 적으면 "주간 팀 회의"가 모델이 줄여 부른 "회의"로 덮인다. 새 제목은 따로
+     * 온 {@code newTitle}이다. 종일 일정에 분 단위 이동이 오면 {@code AllDayTimeShiftException}으로 거절한다.
      */
     UUID update(ScheduleProposal proposal, UUID targetId);
 

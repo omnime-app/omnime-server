@@ -979,6 +979,115 @@ class ScheduleProposalControllerTest {
                 .andExpect(jsonPath("$[0].targetRecurring").value(true));
     }
 
+    /**
+     * 반복 계열을 가리킨 제안은 이번 회차만인지 전부인지와 그 회차의 날짜를 싣는다(3-7). 말하지 않았으면 이번 회차만이다.
+     * NOW(8/31) 이후 첫 회차는 9/1이다.
+     */
+    @Test
+    void saysWhichOccurrenceOfARecurringTargetIsMeant() throws Exception {
+        Schedule weekly = schedules.save(confirmed("주간 회의", null, ScheduleRecurrence.WEEKLY));
+        proposals.save(targeting(ProposalType.CANCEL, List.of(weekly.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].occurrenceScope").value("THIS"))
+                .andExpect(jsonPath("$[0].occurrenceDate").value("2026-09-01"));
+    }
+
+    @Test
+    void carriesAnAllOccurrencesScopeTheModelSaid() throws Exception {
+        Schedule weekly = schedules.save(confirmed("주간 회의", null, ScheduleRecurrence.WEEKLY));
+        proposals.save(targeting(ProposalType.CANCEL, List.of(weekly.id()))
+                .withTargetSearch(new TargetSearch(
+                        new ScheduleReference(
+                                ReferenceScope.ONE,
+                                "주간 회의",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope.ALL),
+                        InterpretationOrigin.direct(),
+                        null,
+                        List.of())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].occurrenceScope").value("ALL"));
+    }
+
+    @Test
+    void leavesTheOccurrenceOutForAOneOffTarget() throws Exception {
+        Schedule once = schedules.save(confirmed("회의"));
+        proposals.save(targeting(ProposalType.CANCEL, List.of(once.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].occurrenceScope").doesNotExist())
+                .andExpect(jsonPath("$[0].occurrenceDate").doesNotExist());
+    }
+
+    /** 변경의 새 칸(3-3·3-6)이 응답에 실린다. 변경의 종류는 categoryId가 아니라 newCategoryId다. */
+    @Test
+    void showsTheMinuteShiftTheNewTitleTheCategoryAndHowTheTargetWasPicked() throws Exception {
+        Schedule target = schedules.save(confirmed("치과"));
+        UUID exercise = UUID.randomUUID();
+        ScheduleDraft draft = new ScheduleDraft(
+                "치과", null, null, null, null, null, null, null, null, exercise, null, null, null, null, null, -15,
+                "스케일링", null);
+        ScheduleDraft missed = draft.withCategory(null, "수영");
+        proposals.save(ScheduleProposal.pending(
+                        USER_ID,
+                        null,
+                        ProposalType.UPDATE,
+                        List.of(target.id()),
+                        List.of(),
+                        ProposalReviewReason.AUTOMATION_MODE,
+                        0.9,
+                        false,
+                        "방금 만든 거 스케일링으로 바꾸고 15분 당겨줘",
+                        List.of(),
+                        draft,
+                        InterpretationTrace.unknown())
+                .withTargetSearch(new TargetSearch(
+                        new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, true, null),
+                        InterpretationOrigin.direct(),
+                        null,
+                        List.of(),
+                        false,
+                        null,
+                        Map.of(),
+                        0,
+                        com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy.RECENT_AI)));
+        proposals.save(ScheduleProposal.pending(
+                USER_ID,
+                null,
+                ProposalType.UPDATE,
+                List.of(target.id()),
+                List.of(),
+                ProposalReviewReason.AUTOMATION_MODE,
+                0.9,
+                false,
+                "치과 수영으로 옮겨줘",
+                List.of(),
+                missed,
+                InterpretationTrace.unknown()));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.targetPickedBy == 'RECENT_AI')].proposedSchedule.timeShiftMinutes")
+                        .value(-15))
+                .andExpect(jsonPath("$[?(@.targetPickedBy == 'RECENT_AI')].proposedSchedule.newTitle")
+                        .value("스케일링"))
+                .andExpect(jsonPath("$[?(@.targetPickedBy == 'RECENT_AI')].proposedSchedule.newCategoryId")
+                        .value(exercise.toString()))
+                .andExpect(jsonPath("$[?(@.targetPickedBy == 'RECENT_AI')].proposedSchedule.title")
+                        .value("치과"))
+                .andExpect(jsonPath("$[?(@.categoryNotFound == '수영')].proposedSchedule.newCategoryId")
+                        .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())));
+    }
+
     /** 다시 보낸 요청에서 나온 제안은 보탠 설명을 원문과 갈라 싣는다. */
     @Test
     void separatesTheUsersCorrectionFromTheOriginalMessage() throws Exception {

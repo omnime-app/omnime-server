@@ -112,7 +112,8 @@ public class RunInterpretationJob {
                 job.source(),
                 messageOrigin.room(),
                 messageOrigin.connectionId(),
-                job.acceptsStepEdits());
+                job.acceptsStepEdits(),
+                job.acceptsRenames());
     }
 
     private InterpretationMessageOrigin originOf(InterpretationJob job) {

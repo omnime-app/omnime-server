@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
@@ -25,6 +26,9 @@ public class AcceptScheduleProposal {
 
     /** 대상이 이미 사라졌다. 없는 일정과 남의 일정을 가르지 않는 이유는 예외 쪽에 적어 뒀다. */
     private static final String TARGET_GONE = "이미 지워졌거나 찾을 수 없는 일정이에요.";
+
+    /** 종일 일정에 분 단위 이동이 왔다. 옮길 시각이 없다. */
+    private static final String ALL_DAY_TIME_SHIFT = "종일 일정은 시각을 옮길 수 없어요.";
 
     /** 그 밖의 이유. 무엇이 어긋났는지는 로그에 남고, 사용자에게는 무엇이 안 됐는지만 알린다. */
     private static final String NOT_APPLIED = "이 일정에는 반영하지 못했어요.";
@@ -243,6 +247,9 @@ public class AcceptScheduleProposal {
     }
 
     private static String reasonOf(DomainException e) {
-        return e instanceof ScheduleTargetGoneException ? TARGET_GONE : NOT_APPLIED;
+        if (e instanceof ScheduleTargetGoneException) {
+            return TARGET_GONE;
+        }
+        return e instanceof AllDayTimeShiftException ? ALL_DAY_TIME_SHIFT : NOT_APPLIED;
     }
 }

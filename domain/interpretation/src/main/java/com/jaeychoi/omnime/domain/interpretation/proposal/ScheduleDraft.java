@@ -25,7 +25,14 @@ import java.util.UUID;
  * <p><b>날짜·시각을 바꾸는 칸이 넷인 이유</b>는 사용자가 아는 것이 네 가지이기 때문이다.
  * {@code startAt}(날짜+시각) · {@code date}(절대 날짜) · {@code dateShiftDays}(상대 이동) ·
  * {@code timeOfDay}(시각만). 하나로 뭉치면 나머지 셋이 죽는다 — 예전에 칸이 {@code startAt} 하나였을
- * 때 "9월 13일로 옮겨"와 "3시로 옮겨"가 통째로 버려졌다.
+ * 때 "9월 13일로 옮겨"와 "3시로 옮겨"가 통째로 버려졌다. 다섯째는 {@code timeShiftMinutes}(분 단위 이동, 음수는
+ * 앞당김)다 — "30분 뒤로"는 대상의 지금 시각에 더하라는 말이라 넷 중 어디에도 담기지 않는다. {@code timeOfDay}와
+ * 함께 오면 {@code timeOfDay}가 이긴다.
+ *
+ * <p><b>변경에서 {@code newTitle}은 새 이름, {@code categoryId}는 옮겨 갈 종류다</b>(3-3). {@code title}이 가리키던
+ * 이름이라 새 이름은 따로 둔다. {@code categoryId}는 생성에서는 언제나 비어 있고(수락하며 사용자가 고른다), 변경에서는
+ * 모델이 말한 종류 이름을 서버가 사용자 목록에서 맞춘 결과다. 못 맞췄으면 비어 있고 그 이름이
+ * {@code unmatchedCategory}에 남는다 — 카드가 "‘{이름}’ 종류를 찾지 못했어요"라고 알린다.
  */
 public record ScheduleDraft(
         String title,
@@ -42,9 +49,53 @@ public record ScheduleDraft(
         DraftRecurrence recurrence,
         List<Integer> recurrenceWeekdays,
         OffsetDateTime recurrenceEndAt,
-        Integer anniversarySinceYear) {
+        Integer anniversarySinceYear,
+        Integer timeShiftMinutes,
+        String newTitle,
+        String unmatchedCategory) {
+
+    /** 분 이동·새 제목·종류 바꾸기 칸이 생기기 전의 모양. 생성은 모두 이것으로 만든다. */
+    public ScheduleDraft(
+            String title,
+            OffsetDateTime startAt,
+            LocalDate date,
+            Integer dateShiftDays,
+            LocalTime timeOfDay,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            String location,
+            String description,
+            UUID categoryId,
+            DraftCategoryKind kind,
+            DraftRecurrence recurrence,
+            List<Integer> recurrenceWeekdays,
+            OffsetDateTime recurrenceEndAt,
+            Integer anniversarySinceYear) {
+        this(
+                title,
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                null,
+                null,
+                null);
+    }
 
     public ScheduleDraft {
+        timeShiftMinutes = timeShiftMinutes != null && timeShiftMinutes == 0 ? null : timeShiftMinutes;
+        newTitle = newTitle == null || newTitle.isBlank() ? null : newTitle.strip();
+        unmatchedCategory = unmatchedCategory == null || unmatchedCategory.isBlank() ? null : unmatchedCategory.strip();
         kind = kind == null ? DraftCategoryKind.PLAIN : kind;
         recurrence = recurrence == null ? DraftRecurrence.NONE : recurrence;
         // 기념일은 해마다 오는 것이라 주기가 곧 성격이다. 모델이 성격만 맞히고 주기를 빠뜨리는 일이
@@ -133,7 +184,75 @@ public record ScheduleDraft(
                 recurrence,
                 recurrenceWeekdays,
                 recurrenceEndAt,
-                anniversarySinceYear);
+                anniversarySinceYear,
+                timeShiftMinutes,
+                newTitle,
+                unmatchedCategory);
+    }
+
+    /**
+     * 종류 이름을 맞춘 사본. 맞췄으면 {@code categoryId}가 차고, 못 맞췄으면 비운 채 그 이름을
+     * {@code unmatchedCategory}에 남긴다 — 그 항목만 빼고 나머지를 제안한다.
+     */
+    public ScheduleDraft withCategory(UUID matched, String unmatchedName) {
+        return new ScheduleDraft(
+                title,
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                allDay,
+                location,
+                description,
+                matched,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                timeShiftMinutes,
+                newTitle,
+                matched == null ? unmatchedName : null);
+    }
+
+    /**
+     * 분 이동을 뺀 사본. 가리킨 일정이 전부 종일이면 옮길 시각이 없어 그 칸만 버린다 — 반영하는 쪽은 종일 일정에 온 분
+     * 이동을 거절한다({@code ALL_DAY_TIME_SHIFT}).
+     */
+    public ScheduleDraft withoutTimeShift() {
+        return new ScheduleDraft(
+                title,
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                null,
+                newTitle,
+                unmatchedCategory);
+    }
+
+    /**
+     * 분 이동이 <b>실제로 쓰이는지</b>. 시작 시각이나 시각을 함께 말했으면 그쪽이 이겨 분 이동은 버려진다 — 그럴 때 종일
+     * 일정이라고 거절할 까닭이 없다.
+     */
+    public boolean shiftsByMinutes() {
+        return timeShiftMinutes != null && startAt == null && timeOfDay == null;
+    }
+
+    /** 3단계에 더한 칸(분 이동·새 제목·종류)을 쓰는 변경인지. 그런 제안은 자동으로 반영하지 않는다. */
+    public boolean usesNewChangeFields() {
+        return timeShiftMinutes != null || newTitle != null || categoryId != null;
     }
 
     public static ScheduleDraft empty() {
@@ -184,7 +303,10 @@ public record ScheduleDraft(
                 || timeOfDay != null
                 || endAt != null
                 || allDay != null
-                || (location != null && !location.isBlank());
+                || (location != null && !location.isBlank())
+                || timeShiftMinutes != null
+                || newTitle != null
+                || categoryId != null;
     }
 
     private static boolean spansMoreThanADay(OffsetDateTime startAt, OffsetDateTime endAt) {
