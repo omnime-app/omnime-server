@@ -241,7 +241,7 @@ class ScheduleInterpretationServiceTest {
     void recordsWhichPromptProducedTheProposal() {
         ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
 
-        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-steps-2026-09-23");
+        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-changes-2026-09-24");
     }
 
     /**

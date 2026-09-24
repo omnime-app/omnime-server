@@ -57,6 +57,12 @@ import java.util.Locale;
  * {@code stepChanges}에 따로 받는다. 모델은 사용자의 목록을 볼 수 없으므로 줄은 사용자가 한 말로만 가리킨다 —
  * 실제 줄은 서버가 찾는다. 새 일정이 이미 조각을 말하면({@code TASK}) {@code schedule.steps}에 받는다.
  *
+ * <p><b>3단계(2026-09-24)에 칸 다섯을 더했다.</b> 분 단위 이동({@code timeShiftMinutes}), 새 제목({@code newTitle}),
+ * 종류 이름({@code category}), 이름·날짜 없이 가리키기({@code reference.recent}), 반복 회차 범위
+ * ({@code reference.occurrenceScope}). 새 제목은 <b>찾는 말과 섞이지 않게</b> 규칙 한 줄로 가른다 — 섞이면 찾는 말이 제목을
+ * 덮는다. "최근 일정"은 표시만 받고 어느 일정인지는 서버가 고른다: 다른 일정의 제목을 지시문에 싣지 않는다(개인정보, 그리고
+ * 사람마다 다른 글은 캐싱을 깬다). 날짜가 없는 예시 둘은 고정부에 둔다.
+ *
  * <p><b>변동값은 전부 뒤에 둔다</b>({@code Now}, 날짜 표, 예시 날짜, HINT). 앞에 있으면 접두어가 매번
  * 달라져 프롬프트 캐싱을 통째로 못 탄다 — 토큰 몇십 개 아끼는 것보다 이 효과가 크다.
  */
@@ -70,7 +76,7 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
      * <p>이름 쪽도 함께 옮긴다. 같은 날에 두 번 고치면 날짜만으로는 갈리지 않고, 저장된 제안이 어느
      * 본문에서 나왔는지가 갈리지 않으면 이 값이 있을 이유가 없다.
      */
-    static final String VERSION = "schedule-steps-2026-09-23";
+    static final String VERSION = "schedule-changes-2026-09-24";
 
     /** {@code 2026-08-31T06:45+09:00 Mon}. 요일까지 주면 "다음 주 화요일"을 세는 기준이 분명해진다. */
     private static final DateTimeFormatter REFERENCE_INSTANT =
@@ -117,9 +123,10 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                 "description":str,"kind":"PLAIN|TODO|TASK|CHALLENGE|ANNIVERSARY",
                 "recurrence":"NONE|DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceWeekdays":[1..7],
                 "recurrenceEndAt":iso,"anniversarySinceYear":int,"steps":[str]},
-                "reference":{"scope":"ONE|ALL","query":str,"from":iso,"to":iso,"location":str,"allDay":bool},
+                "reference":{"scope":"ONE|ALL","query":str,"from":iso,"to":iso,"location":str,"allDay":bool,
+                "recent":true,"occurrenceScope":"THIS|ALL"},
                 "changes":{"startAt":iso,"date":"YYYY-MM-DD","dateShiftDays":int,"timeOfDay":"HH:mm",
-                "endAt":iso,"location":str,"allDay":bool},
+                "timeShiftMinutes":int,"endAt":iso,"location":str,"allDay":bool,"newTitle":str,"category":str},
                 "stepChanges":{"add":[str],"rename":[{"from":str,"to":str}],"remove":[str],"check":[str],
                 "uncheck":[str]}}],"truncated":bool}
                 Omit unknown fields; never emit null. confidence is always required.
@@ -142,7 +149,17 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                 Set reference.location or reference.allDay only when the input uses them to pick the
                 event out.
                 In changes: full date and clock time -> startAt. Date alone, stated -> date. Date alone,
-                relative -> dateShiftDays (negative moves it earlier). Clock time alone -> timeOfDay.
+                relative -> dateShiftDays (negative moves it earlier). Clock time alone -> timeOfDay. Clock
+                time relative ("30분 뒤로", "1시간 당겨") -> timeShiftMinutes (negative moves it earlier).
+                The words that name the event go in reference.query; a NEW name the user wants goes in
+                changes.newTitle, never in query. Moving it to a category ("공부로 옮겨") -> changes.category,
+                in the input's words.
+                reference.recent: true only when the input points at an event without naming it or saying
+                when it is ("그거", "그 일정", "방금 만든 거", "아까 말한 거"); then omit query, from and to.
+                Never set it when a name or a date picks the event out.
+                reference.occurrenceScope, for a repeating event only: THIS when the input means one
+                occurrence ("이번 주 것만", "이번만"), ALL when it means every one ("매번", "앞으로 전부").
+                Omit it when the input does not say.
 
                 Rate confidence per event, not for the input as a whole.
                 Repeating ("every Tuesday") -> ONE event: set recurrence, and startAt is the FIRST
@@ -168,6 +185,11 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                 day. Never fold an UPDATE that way; use date.
                 Never guess a date you cannot resolve at all.
                 No event at all -> {"events":[]}.
+                Examples:
+                "PT 1시간 당기고 이름은 필라테스로 바꿔줘"
+                {"events":[{"action":"UPDATE","confidence":0.9,"reference":{"scope":"ONE","query":"PT"},"changes":{"timeShiftMinutes":-60,"newTitle":"필라테스"}}],"truncated":false}
+                "그거 공부로 옮겨줘"
+                {"events":[{"action":"UPDATE","confidence":0.9,"reference":{"scope":"ONE","recent":true},"changes":{"category":"공부"}}],"truncated":false}
 
                 Now: %s. Zone: %s.
                 %s
