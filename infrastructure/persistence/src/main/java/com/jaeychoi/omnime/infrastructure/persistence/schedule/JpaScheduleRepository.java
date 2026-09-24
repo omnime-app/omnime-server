@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleTextChanges;
 import com.jaeychoi.omnime.support.common.AfterCommit;
@@ -53,6 +54,31 @@ final class JpaScheduleRepository implements ScheduleRepository {
     /** 제목·설명이 새로 생기거나 바뀐 일정을 커밋 뒤에 알린다. 의미 벡터를 새로 뜨는 쪽이 듣는다. */
     private final ScheduleTextChanges textChanges;
 
+    /**
+     * 계열이 회차 예외와 얽히는 자리. 계열을 저장하며 예외를 새 규칙에 맞추고({@link #follow}), 대상 찾기에서 계열의 예외를
+     * 읽는다. 예외를 모르는 시험 저장소는 {@link #NONE}이다.
+     */
+    interface SeriesOverrides {
+
+        SeriesOverrides NONE = new SeriesOverrides() {
+            @Override
+            public Map<UUID, OccurrenceOverrides> of(Collection<UUID> scheduleIds) {
+                return Map.of();
+            }
+
+            @Override
+            public void follow(UUID userId, Schedule before, Schedule after) {}
+        };
+
+        Map<UUID, OccurrenceOverrides> of(Collection<UUID> scheduleIds);
+
+        /** 계열이 {@code before}에서 {@code after}로 저장되는 트랜잭션 안에서 부른다. */
+        void follow(UUID userId, Schedule before, Schedule after);
+    }
+
+    /** 계열 저장을 따라가는 것들(회차 예외 정리). */
+    private final SeriesOverrides seriesOverrides;
+
     /** 글 바뀜을 듣는 쪽이 없는 저장소(시험). */
     JpaScheduleRepository(
             ScheduleJpaRepository schedules,
@@ -67,11 +93,22 @@ final class JpaScheduleRepository implements ScheduleRepository {
             TransactionTemplate transactionTemplate,
             AfterCommit afterCommit,
             ScheduleTextChanges textChanges) {
+        this(schedules, reminders, transactionTemplate, afterCommit, textChanges, SeriesOverrides.NONE);
+    }
+
+    JpaScheduleRepository(
+            ScheduleJpaRepository schedules,
+            ScheduleReminderJpaRepository reminders,
+            TransactionTemplate transactionTemplate,
+            AfterCommit afterCommit,
+            ScheduleTextChanges textChanges,
+            SeriesOverrides seriesOverrides) {
         this.schedules = schedules;
         this.reminders = reminders;
         this.transactionTemplate = transactionTemplate;
         this.afterCommit = afterCommit;
         this.textChanges = textChanges;
+        this.seriesOverrides = seriesOverrides;
     }
 
     @Override
@@ -113,11 +150,14 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 textChanged(schedule.userId(), target.id());
             } else {
                 boolean textChanged = textDiffers(target, schedule);
+                Schedule before = target.toDomain(List.of());
                 target.apply(schedule);
                 schedules.flush();
                 if (textChanged) {
                     forgetMatchEmbedding(schedule.userId(), target.id());
                 }
+                // 종류 성격을 바꾸며 반복을 켜고 끄는 길(ScheduleCategoryTypeChangePlan)이 여기로 온다.
+                seriesOverrides.follow(schedule.userId(), before, schedule);
             }
             syncReminders(target.id(), schedule.reminderMinutesBeforeList());
             return target.toDomain(schedule.reminderMinutesBeforeList());
@@ -140,7 +180,8 @@ final class JpaScheduleRepository implements ScheduleRepository {
             if (entity == null) {
                 return null;
             }
-            Schedule updated = mutation.apply(toDomainWithReminders(entity));
+            Schedule current = toDomainWithReminders(entity);
+            Schedule updated = mutation.apply(current);
             boolean textChanged = textDiffers(entity, updated);
             entity.apply(updated);
             // 버전 충돌을 알림 반영보다 **먼저** 드러낸다. 뒤로 미루면 진 요청이 알림을 건드린 뒤에야
@@ -149,6 +190,9 @@ final class JpaScheduleRepository implements ScheduleRepository {
             if (textChanged) {
                 forgetMatchEmbedding(userId, id);
             }
+            // 회차를 정하는 칸이 바뀌었으면 회차 예외를 새 규칙에 맞춘다 — 같은 트랜잭션이다. 버전이 방금 올랐으므로
+            // 그 사이 회차 하나를 고친 요청과는 한쪽이 진다.
+            seriesOverrides.follow(userId, current, updated);
             syncReminders(id, updated.reminderMinutesBeforeList());
             return updated;
         }));
@@ -343,9 +387,23 @@ final class JpaScheduleRepository implements ScheduleRepository {
         // 살리므로, 월요일에만 도는 "주간 회의"가 "수요일 회의 취소"에 걸린다. 규칙이 자바에 있어 여기서 걸되
         // 상한보다 먼저 건다.
         boolean ranged = !fromUnset && !toUnset;
+        // 지운 회차만 있는 날은 걸리지 않고("수요일 회의 취소"가 이미 지운 수요일 회차에 걸리지 않게), 옮긴 회차는 새 시각으로
+        // 걸린다. 예외는 남은 반복 계열들의 것을 조회 하나로 읽는다.
+        Map<UUID, OccurrenceOverrides> overrides = ranged
+                ? seriesOverrides.of(rows.stream()
+                        .filter(ScheduleEntity::recurring)
+                        .map(ScheduleEntity::id)
+                        .distinct()
+                        .toList())
+                : Map.of();
         return rows.stream()
-                .filter(entity ->
-                        !ranged || !entity.recurring() || entity.occursWithin(query.from(), query.to(), query.zone()))
+                .filter(entity -> !ranged
+                        || !entity.recurring()
+                        || entity.occursWithin(
+                                query.from(),
+                                query.to(),
+                                query.zone(),
+                                overrides.getOrDefault(entity.id(), OccurrenceOverrides.none())))
                 .sorted(java.util.Comparator.comparingLong(entity -> distanceFrom(query.anchor(), entity)))
                 .limit(query.limit())
                 .map(entity -> new ScheduleTargetView(

@@ -1,8 +1,10 @@
 package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -81,5 +83,32 @@ final class JdbcRecentScheduleLookup implements RecentScheduleLookup {
                 (rs, rowNumber) -> rs.getObject(1, UUID.class),
                 userId,
                 since);
+    }
+
+    /**
+     * 그 계열에서 {@code since} 뒤에 바꾼 회차 예외 중 가장 최근 것의 원래 날짜. 회차 예외를 쓰면 계열의 {@code updated_at}도
+     * 오르므로 계열은 {@link #changedSince}에 이미 걸려 있다 — 여기서는 그중 어느 회차였는지를 본다.
+     */
+    @Override
+    public Optional<LocalDate> occurrenceChangedSince(
+            UUID userId, UUID scheduleId, OffsetDateTime since, boolean includeCancelled) {
+        return jdbc
+                .query(
+                        """
+                        SELECT o.occurrence_date FROM schedule_occurrence_overrides o
+                        WHERE o.schedule_id = ?
+                          AND o.user_id = ?
+                          AND o.updated_at >= ?
+                          AND (? OR NOT o.cancelled)
+                        ORDER BY o.updated_at DESC, o.occurrence_date DESC
+                        LIMIT 1
+                        """,
+                        (rs, rowNumber) -> rs.getObject(1, LocalDate.class),
+                        scheduleId,
+                        userId,
+                        since,
+                        includeCancelled)
+                .stream()
+                .findFirst();
     }
 }

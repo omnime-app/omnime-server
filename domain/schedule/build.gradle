@@ -9,4 +9,16 @@ dependencies {
     compileOnly 'org.springframework:spring-context'
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'org.assertj:assertj-core'
+    // 앱과 함께 쓰는 회차 예외 사례표(api/fixtures/*.json)를 읽는다. 시험에서만 쓴다.
+    testImplementation 'com.fasterxml.jackson.core:jackson-databind'
+}
+
+// 앱과 서버가 같은 답을 내야 하는 사례표는 저장소 한 자리(api/fixtures)에 두고, 이 모듈의 시험이 클래스패스로 읽는다.
+// 복사본을 두면 둘이 어긋난다.
+sourceSets {
+    test {
+        resources {
+            srcDir rootProject.file('api/fixtures')
+        }
+    }
 }

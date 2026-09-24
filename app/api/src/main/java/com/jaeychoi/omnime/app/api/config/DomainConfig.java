@@ -87,6 +87,7 @@ import com.jaeychoi.omnime.domain.billing.purchase.RecordStorePurchase;
 import com.jaeychoi.omnime.domain.billing.purchase.StorePurchaseRepository;
 import com.jaeychoi.omnime.domain.billing.purchase.StoreTransactionVerifier;
 import com.jaeychoi.omnime.domain.category.CategoryLimit;
+import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.CategoryTypeChangePlan;
 import com.jaeychoi.omnime.domain.category.CategoryUsage;
 import com.jaeychoi.omnime.domain.category.ChangeCategoryType;
@@ -216,12 +217,23 @@ import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
+import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.PreviewSeriesEdit;
+import com.jaeychoi.omnime.domain.schedule.occurrence.RestoreOccurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
+import com.jaeychoi.omnime.domain.schedule.occurrence.SplitScheduleSeries;
 import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
@@ -229,12 +241,9 @@ import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
-import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
-import com.jaeychoi.omnime.domain.schedule.usecase.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
-import com.jaeychoi.omnime.domain.schedule.usecase.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.usecase.SyncImportedSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
@@ -640,8 +649,21 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ScheduleSteps scheduleSteps,
             ScheduleCompletions scheduleCompletions,
-            ScheduleCategoryRepository categories) {
-        return new ScheduleCopyArchive(schedules, scheduleSteps, scheduleCompletions, categories, Clock.systemUTC());
+            ScheduleCategoryRepository categories,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ScheduleStepChecks stepChecks,
+            RestoreOccurrence restoreOccurrence,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ScheduleCopyArchive(
+                schedules,
+                scheduleSteps,
+                scheduleCompletions,
+                categories,
+                Clock.systemUTC(),
+                occurrenceOverrides,
+                stepChecks,
+                restoreOccurrence,
+                interpretationTimezones);
     }
 
     /**
@@ -661,8 +683,11 @@ public class DomainConfig {
 
     /** 수락 전에 대상의 지금 시각을 찾을 때 시각과 견주려고 읽는다. */
     @Bean
-    TargetTimesLookup targetTimesLookup(ScheduleRepository schedules) {
-        return new ScheduleTargetTimesLookup(schedules);
+    TargetTimesLookup targetTimesLookup(
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ScheduleTargetTimesLookup(schedules, occurrenceOverrides, interpretationTimezones);
     }
 
     /** 사용자가 후보 밖에서 직접 고른 일정이 대상이 될 수 있는지(본인 것인지, 쓸 수 있는지, 작업인지). */
@@ -697,9 +722,19 @@ public class DomainConfig {
             ScheduleCategoryRepository categories,
             ListScheduleSteps listScheduleSteps,
             ResolveUserPlan plans,
-            @Value("${schedule.steps.max-title-length}") int maxTitleLength) {
+            @Value("${schedule.steps.max-title-length}") int maxTitleLength,
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            UserTimezoneResolver interpretationTimezones) {
         return new ProposalScheduleStepsLookup(
-                categories, listScheduleSteps, new PlanScheduleStepLimit(plans), maxTitleLength);
+                categories,
+                listScheduleSteps,
+                new PlanScheduleStepLimit(plans),
+                maxTitleLength,
+                schedules,
+                occurrenceOverrides,
+                interpretationTimezones,
+                Clock.systemUTC());
     }
 
     @Bean
@@ -775,9 +810,22 @@ public class DomainConfig {
             UpdateSchedule updateSchedule,
             DeleteSchedule deleteSchedule,
             ListScheduleSteps listScheduleSteps,
-            ReplaceScheduleSteps replaceScheduleSteps) {
+            ReplaceScheduleSteps replaceScheduleSteps,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ReviseOccurrence reviseOccurrence,
+            CancelOccurrence cancelOccurrence,
+            UserTimezoneResolver interpretationTimezones) {
         return new ProposalScheduleMutator(
-                getSchedule, updateSchedule, deleteSchedule, listScheduleSteps, replaceScheduleSteps);
+                getSchedule,
+                updateSchedule,
+                deleteSchedule,
+                listScheduleSteps,
+                replaceScheduleSteps,
+                occurrenceOverrides,
+                reviseOccurrence,
+                cancelOccurrence,
+                interpretationTimezones,
+                Clock.systemUTC());
     }
 
     @Bean
@@ -789,7 +837,8 @@ public class DomainConfig {
             ScheduleMatchVectors scheduleMatchVectors,
             ScheduleMatchIndexer scheduleMatchIndexer,
             EmbeddingGateway embeddings,
-            @Value("${interpretation.target-matching.meaning.lazy-fill-limit}") int lazyFillLimit) {
+            @Value("${interpretation.target-matching.meaning.lazy-fill-limit}") int lazyFillLimit,
+            ScheduleOccurrenceOverrides occurrenceOverrides) {
         return new ReferenceScheduleTargetFinder(
                 schedules,
                 categories,
@@ -799,7 +848,8 @@ public class DomainConfig {
                 scheduleMatchVectors,
                 scheduleMatchIndexer,
                 embeddings,
-                lazyFillLimit);
+                lazyFillLimit,
+                occurrenceOverrides);
     }
 
     /**
@@ -890,9 +940,15 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ScheduleCategoryRepository categories,
             ScheduleCompletions scheduleCompletions,
-            UserTimezoneResolver interpretationTimezones) {
+            UserTimezoneResolver interpretationTimezones,
+            ScheduleOccurrenceOverrides occurrenceOverrides) {
         return new ProposalTargetCandidateLookup(
-                schedules, categories, scheduleCompletions, interpretationTimezones, Clock.systemUTC());
+                schedules,
+                categories,
+                scheduleCompletions,
+                interpretationTimezones,
+                Clock.systemUTC(),
+                occurrenceOverrides);
     }
 
     @Bean
@@ -1205,8 +1261,52 @@ public class DomainConfig {
 
     @Bean
     ListScheduleOccurrences listScheduleOccurrences(
-            ScheduleRepository schedules, @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
-        return new ListScheduleOccurrences(schedules, maxRangeDays);
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
+        return new ListScheduleOccurrences(schedules, occurrenceOverrides, maxRangeDays);
+    }
+
+    @Bean
+    ReviseOccurrence reviseOccurrence(ScheduleOccurrenceOverrides occurrenceOverrides) {
+        return new ReviseOccurrence(occurrenceOverrides);
+    }
+
+    @Bean
+    CancelOccurrence cancelOccurrence(ScheduleOccurrenceOverrides occurrenceOverrides) {
+        return new CancelOccurrence(occurrenceOverrides);
+    }
+
+    @Bean
+    RestoreOccurrence restoreOccurrence(ScheduleOccurrenceOverrides occurrenceOverrides) {
+        return new RestoreOccurrence(occurrenceOverrides);
+    }
+
+    @Bean
+    PreviewSeriesEdit previewSeriesEdit(ScheduleRepository schedules, ScheduleOccurrenceOverrides occurrenceOverrides) {
+        return new PreviewSeriesEdit(schedules, occurrenceOverrides);
+    }
+
+    /**
+     * 챌린지·기념일 종류는 "이 일정부터 앞으로 전부"로 쪼개지 않는다(2026-09-25 결정 Q-B). 종류의 성격은 카테고리 도메인이
+     * 들고 있어 여기서 엮는다.
+     */
+    @Bean
+    SplitScheduleSeries splitScheduleSeries(
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ScheduleSeriesSplits seriesSplits,
+            ScheduleCategoryOwnership scheduleCategoryOwnership,
+            ScheduleCategoryRepository categories) {
+        return new SplitScheduleSeries(
+                schedules,
+                occurrenceOverrides,
+                seriesSplits,
+                scheduleCategoryOwnership,
+                (userId, categoryId) -> categories.findAllByUserId(userId).stream()
+                        .anyMatch(category -> category.id().equals(categoryId)
+                                && (category.type() == CategoryType.CHALLENGE
+                                        || category.type() == CategoryType.ANNIVERSARY)));
     }
 
     @Bean
@@ -1226,29 +1326,43 @@ public class DomainConfig {
 
     @Bean
     CompleteScheduleOccurrence completeScheduleOccurrence(
-            ScheduleRepository schedules, ScheduleCompletions completions, ScheduleSteps steps, Clock clock) {
-        return new CompleteScheduleOccurrence(schedules, completions, steps, clock);
+            ScheduleRepository schedules,
+            ScheduleCompletions completions,
+            ScheduleSteps steps,
+            ScheduleStepChecks stepChecks,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            Clock clock) {
+        return new CompleteScheduleOccurrence(schedules, completions, steps, stepChecks, occurrenceOverrides, clock);
     }
 
     @Bean
     UncompleteScheduleOccurrence uncompleteScheduleOccurrence(
-            ScheduleRepository schedules, ScheduleCompletions completions) {
-        return new UncompleteScheduleOccurrence(schedules, completions);
+            ScheduleRepository schedules,
+            ScheduleCompletions completions,
+            ScheduleOccurrenceOverrides occurrenceOverrides) {
+        return new UncompleteScheduleOccurrence(schedules, completions, occurrenceOverrides);
     }
 
     @Bean
     ReplaceScheduleSteps replaceScheduleSteps(
             ScheduleRepository schedules,
             ScheduleSteps steps,
+            ScheduleStepChecks stepChecks,
             ResolveUserPlan plans,
             @Value("${schedule.steps.max-title-length}") int maxTitleLength,
             Clock clock) {
-        return new ReplaceScheduleSteps(schedules, steps, new PlanScheduleStepLimit(plans), maxTitleLength, clock);
+        return new ReplaceScheduleSteps(
+                schedules, steps, stepChecks, new PlanScheduleStepLimit(plans), maxTitleLength, clock);
     }
 
     @Bean
-    SetScheduleStepDone setScheduleStepDone(ScheduleRepository schedules, ScheduleSteps steps, Clock clock) {
-        return new SetScheduleStepDone(schedules, steps, clock);
+    SetScheduleStepDone setScheduleStepDone(
+            ScheduleRepository schedules,
+            ScheduleSteps steps,
+            ScheduleStepChecks stepChecks,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            Clock clock) {
+        return new SetScheduleStepDone(schedules, steps, stepChecks, occurrenceOverrides, clock);
     }
 
     @Bean
@@ -1262,8 +1376,8 @@ public class DomainConfig {
     }
 
     @Bean
-    ListScheduleSteps listScheduleSteps(ScheduleSteps steps) {
-        return new ListScheduleSteps(steps);
+    ListScheduleSteps listScheduleSteps(ScheduleSteps steps, ScheduleStepChecks stepChecks) {
+        return new ListScheduleSteps(steps, stepChecks);
     }
 
     @Bean

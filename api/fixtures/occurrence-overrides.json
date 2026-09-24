@@ -1,0 +1,1373 @@
+{
+  "name": "occurrence-overrides",
+  "version": 2,
+  "about": "반복 일정 회차 예외(이번 회차만)의 공유 사례표 OVR-01~23. 서버(domain:schedule OccurrenceOverrideFixtureTest)와 앱(CalendarEvent 회차 계산)이 같은 파일로 같은 답을 내야 한다. 서버 설계 recurring-this-occurrence-server-design-2026-09-25 11-1.",
+  "conventions": {
+    "date": "YYYY-MM-DD. 사용자(보는 사람) 시간대의 날. 회차 예외의 키는 원래 회차가 시작하는 날이다.",
+    "instant": "ISO-8601 오프셋 포함. 견줄 때는 순간(instant)으로 견준다 — 오프셋 모양은 달라도 된다.",
+    "weekday": "recurrenceWeekdays는 1=월 … 7=일. 비어 있으면 첫날의 요일(7일 간격).",
+    "range": "within은 [from, to) 겹침: 회차 시작 < to 이고 (시작 >= from 또는 끝 > from).",
+    "occurrence": "within의 회차는 시작 순, 같은 순간이면 originalDate 순. date는 이 회차가 시작하는 날, originalDate는 키. location이 빈 글인 예외는 '이 회차는 장소 없음'이라 회차의 location은 null이다.",
+    "kinds": "expand(기본): series+overrides로 펼친다. reconcile: series(전)→seriesAfter(후)로 계열을 저장했을 때 남는 예외 — expect.within 등은 seriesAfter와 남은 예외로 본다. revise: 'PUT 이 회차 바꾸기' 본문으로 남을 예외(없으면 null).",
+    "zones": "시간대는 둘이다. viewerZone(보는 사람 = 사용자 프로필 시간대)이 날짜 키(원래 날짜·date·occursOn·isKey)를 정하고, 원래 회차의 벽시계 시각도 viewerZone에서 센다 — 첫 회차 시작을 viewerZone으로 옮긴 벽시계 시각을 회차마다 되풀이한다(앱 CalendarEvent가 Calendar.app, 즉 사용자 시간대로 세는 것과 같다). series.timezone(일정 자신의 시간대)은 펼치기에 쓰지 않는다 — 계열 저장과 AI 변경의 날짜·시각 계산에만 쓴다. 그래서 일정 시간대에만 서머타임이 있으면 서머타임 뒤 회차는 일정 시간대의 벽시계로 한 시간 어긋난다(OVR-23). 옮긴 회차는 저장된 순간 그대로다."
+  },
+  "cases": [
+    {
+      "id": "OVR-01",
+      "title": "지운 회차는 없다",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-28",
+          "cancelled": true
+        }
+      ],
+      "expect": {
+        "within": [
+          {
+            "from": "2026-09-21T00:00:00+09:00",
+            "to": "2026-10-13T00:00:00+09:00",
+            "occurrences": [
+              {
+                "originalDate": "2026-09-21",
+                "date": "2026-09-21",
+                "startAt": "2026-09-21T10:00:00+09:00",
+                "endAt": "2026-09-21T11:00:00+09:00",
+                "allDay": false,
+                "title": "주간 회의",
+                "location": "회의실 A",
+                "moved": false,
+                "overridden": false
+              },
+              {
+                "originalDate": "2026-10-05",
+                "date": "2026-10-05",
+                "startAt": "2026-10-05T10:00:00+09:00",
+                "endAt": "2026-10-05T11:00:00+09:00",
+                "allDay": false,
+                "title": "주간 회의",
+                "location": "회의실 A",
+                "moved": false,
+                "overridden": false
+              },
+              {
+                "originalDate": "2026-10-12",
+                "date": "2026-10-12",
+                "startAt": "2026-10-12T10:00:00+09:00",
+                "endAt": "2026-10-12T11:00:00+09:00",
+                "allDay": false,
+                "title": "주간 회의",
+                "location": "회의실 A",
+                "moved": false,
+                "overridden": false
+              }
+            ]
+          }
+        ],
+        "occursOn": {
+          "2026-09-21": true,
+          "2026-09-28": false,
+          "2026-10-05": true
+        },
+        "isKey": {
+          "2026-09-28": true
+        }
+      }
+    },
+    {
+      "id": "OVR-02",
+      "title": "옮긴 회차는 새 시각에 있고 원래 자리에 없다",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-28",
+          "cancelled": false,
+          "startAt": "2026-09-30T14:00:00+09:00",
+          "endAt": "2026-09-30T15:00:00+09:00",
+          "allDay": false,
+          "title": null,
+          "location": null
+        }
+      ],
+      "expect": {
+        "within": [
+          {
+            "from": "2026-09-30T00:00:00+09:00",
+            "to": "2026-10-01T00:00:00+09:00",
+            "occurrences": [
+              {
+                "originalDate": "2026-09-28",
+                "date": "2026-09-30",
+                "startAt": "2026-09-30T14:00:00+09:00",
+                "endAt": "2026-09-30T15:00:00+09:00",
+                "allDay": false,
+                "title": "주간 회의",
+                "location": "회의실 A",
+                "moved": true,
+                "overridden": true
+              }
+            ]
+          },
+          {
+            "from": "2026-09-28T00:00:00+09:00",
+            "to": "2026-09-29T00:00:00+09:00",
+            "occurrences": []
+          }
+        ],
+        "occursOn": {
+          "2026-09-28": false,
+          "2026-09-30": true
+        }
+      }
+    },
+    {
+      "id": "OVR-03",
+      "title": "기간 밖에서 기간 안으로 옮긴 회차도 든다",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-10-05",
+          "cancelled": false,
+          "startAt": "2026-09-30T10:00:00+09:00",
+          "endAt": "2026-09-30T11:00:00+09:00",
+          "allDay": false,
+          "title": null,
+          "location": null
+        }
+      ],
+      "expect": {
+        "within": [
+          {
+            "from": "2026-09-29T00:00:00+09:00",
+            "to": "2026-10-01T00:00:00+09:00",
+            "occurrences": [
+              {
+                "originalDate": "2026-10-05",
+                "date": "2026-09-30",
+                "startAt": "2026-09-30T10:00:00+09:00",
+                "endAt": "2026-09-30T11:00:00+09:00",
+                "allDay": false,
+                "title": "주간 회의",
+                "location": "회의실 A",
+                "moved": true,
+                "overridden": true
+              }
+            ]
+          }
+        ],
+        "occursOn": {
+          "2026-09-30": true,
+          "2026-10-05": false
+        }
+      }
+    },
+    {
+      "id": "OVR-04",
+      "title": "기간 안에서 기간 밖으로 옮긴 회차는 빠진다",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "수요 스터디",
+        "location": null,
+        "startAt": "2026-09-23T10:00:00+09:00",
+        "endAt": "2026-09-23T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-30",
+          "cancelled": false,
+          "startAt": "2026-10-05T10:00:00+09:00",
+          "endAt": "2026-10-05T11:00:00+09:00",
+          "allDay": false,
+          "title": null,
+          "location": null
+        }
+      ],
+      "expect": {
+        "within": [
+          {
+            "from": "2026-09-29T00:00:00+09:00",
+            "to": "2026-10-01T00:00:00+09:00",
+            "occurrences": []
+          }
+        ],
+        "occursOn": {
+          "2026-09-30": false,
+          "2026-10-05": true
+        }
+      }
+    },
+    {
+      "id": "OVR-05",
+      "title": "끝난 계열의 마지막 회차를 끝 뒤로 옮기면 그날에 있다(/range가 계열을 데려온다)",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "아침 운동",
+        "location": null,
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "DAILY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": "2026-09-30T10:00:00+09:00",
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-30",
+          "cancelled": false,
+          "startAt": "2026-10-02T10:00:00+09:00",
+          "endAt": "2026-10-02T11:00:00+09:00",
+          "allDay": false,
+          "title": null,
+          "location": null
+        }
+      ],
+      "expect": {
+        "within": [
+          {
+            "from": "2026-10-01T00:00:00+09:00",
+            "to": "2026-10-08T00:00:00+09:00",
+            "occurrences": [
+              {
+                "originalDate": "2026-09-30",
+                "date": "2026-10-02",
+                "startAt": "2026-10-02T10:00:00+09:00",
+                "endAt": "2026-10-02T11:00:00+09:00",
+                "allDay": false,
+                "title": "아침 운동",
+                "location": null,
+                "moved": true,
+                "overridden": true
+              }
+            ]
+          }
+        ],
+        "occursOn": {
+          "2026-09-30": false,
+          "2026-10-01": false,
+          "2026-10-02": true
+        }
+      }
+    },
+    {
+      "id": "OVR-06",
+      "title": "첫 회차를 계열 시작보다 이틀 앞으로",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-21",
+          "cancelled": false,
+          "startAt": "2026-09-19T10:00:00+09:00",
+          "endAt": "2026-09-19T11:00:00+09:00",
+          "allDay": false,
+          "title": null,
+          "location": null
+        }
+      ],
+      "expect": {
+        "within": [
+          {
+            "from": "2026-09-19T00:00:00+09:00",
+            "to": "2026-09-22T00:00:00+09:00",
+            "occurrences": [
+              {
+                "originalDate": "2026-09-21",
+                "date": "2026-09-19",
+                "startAt": "2026-09-19T10:00:00+09:00",
+                "endAt": "2026-09-19T11:00:00+09:00",
+                "allDay": false,
+                "title": "주간 회의",
+                "location": "회의실 A",
+                "moved": true,
+                "overridden": true
+              }
+            ]
+          }
+        ],
+        "occursOn": {
+          "2026-09-19": true,
+          "2026-09-21": false,
+          "2026-09-28": true
+        }
+      }
+    },
+    {
+      "id": "OVR-07",
+      "title": "2일짜리 계열의 한 회차를 3일짜리로",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "출장",
+        "location": null,
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-22T10:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-28",
+          "cancelled": false,
+          "startAt": "2026-09-30T10:00:00+09:00",
+          "endAt": "2026-10-02T10:00:00+09:00",
+          "allDay": false,
+          "title": null,
+          "location": null
+        }
+      ],
+      "expect": {
+        "occursOn": {
+          "2026-09-28": false,
+          "2026-09-29": false,
+          "2026-09-30": true,
+          "2026-10-01": true,
+          "2026-10-02": true,
+          "2026-10-05": true,
+          "2026-10-06": true
+        },
+        "occurrenceStartOn": {
+          "2026-10-01": "2026-09-28",
+          "2026-10-06": "2026-10-05"
+        }
+      }
+    },
+    {
+      "id": "OVR-08",
+      "title": "종일 계열의 회차를 다른 날로 — 자정 정각 끝은 전날까지",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "재택",
+        "location": null,
+        "startAt": "2026-09-21T00:00:00+09:00",
+        "endAt": "2026-09-22T00:00:00+09:00",
+        "allDay": true,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-28",
+          "cancelled": false,
+          "startAt": "2026-10-01T00:00:00+09:00",
+          "endAt": "2026-10-02T00:00:00+09:00",
+          "allDay": true,
+          "title": null,
+          "location": null
+        }
+      ],
+      "expect": {
+        "occursOn": {
+          "2026-09-28": false,
+          "2026-10-01": true,
+          "2026-10-02": false
+        },
+        "within": [
+          {
+            "from": "2026-10-01T00:00:00+09:00",
+            "to": "2026-10-03T00:00:00+09:00",
+            "occurrences": [
+              {
+                "originalDate": "2026-09-28",
+                "date": "2026-10-01",
+                "startAt": "2026-10-01T00:00:00+09:00",
+                "endAt": "2026-10-02T00:00:00+09:00",
+                "allDay": true,
+                "title": "재택",
+                "location": null,
+                "moved": true,
+                "overridden": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "OVR-09",
+      "title": "종일 여부가 회차마다 — 시각 있는 계열의 한 회차를 종일로",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-28",
+          "cancelled": false,
+          "startAt": "2026-09-28T00:00:00+09:00",
+          "endAt": "2026-09-29T00:00:00+09:00",
+          "allDay": true,
+          "title": null,
+          "location": null
+        }
+      ],
+      "expect": {
+        "within": [
+          {
+            "from": "2026-09-28T00:00:00+09:00",
+            "to": "2026-10-06T00:00:00+09:00",
+            "occurrences": [
+              {
+                "originalDate": "2026-09-28",
+                "date": "2026-09-28",
+                "startAt": "2026-09-28T00:00:00+09:00",
+                "endAt": "2026-09-29T00:00:00+09:00",
+                "allDay": true,
+                "title": "주간 회의",
+                "location": "회의실 A",
+                "moved": true,
+                "overridden": true
+              },
+              {
+                "originalDate": "2026-10-05",
+                "date": "2026-10-05",
+                "startAt": "2026-10-05T10:00:00+09:00",
+                "endAt": "2026-10-05T11:00:00+09:00",
+                "allDay": false,
+                "title": "주간 회의",
+                "location": "회의실 A",
+                "moved": false,
+                "overridden": false
+              }
+            ]
+          }
+        ],
+        "occursOn": {
+          "2026-09-28": true,
+          "2026-09-29": false
+        }
+      }
+    },
+    {
+      "id": "OVR-10",
+      "title": "서머타임이 끝나는 주 — 원래 회차는 벽시계 10시, 옮긴 회차는 정한 순간",
+      "kind": "expand",
+      "viewerZone": "Europe/Berlin",
+      "series": {
+        "title": "Jour fixe",
+        "location": null,
+        "startAt": "2026-10-18T10:00:00+02:00",
+        "endAt": "2026-10-18T11:00:00+02:00",
+        "allDay": false,
+        "timezone": "Europe/Berlin",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-10-25",
+          "cancelled": false,
+          "startAt": "2026-10-26T08:00:00Z",
+          "endAt": "2026-10-26T09:00:00Z",
+          "allDay": false,
+          "title": null,
+          "location": null
+        }
+      ],
+      "expect": {
+        "within": [
+          {
+            "from": "2026-10-18T00:00:00+02:00",
+            "to": "2026-11-02T00:00:00+01:00",
+            "occurrences": [
+              {
+                "originalDate": "2026-10-18",
+                "date": "2026-10-18",
+                "startAt": "2026-10-18T08:00:00Z",
+                "endAt": "2026-10-18T09:00:00Z",
+                "allDay": false,
+                "title": "Jour fixe",
+                "location": null,
+                "moved": false,
+                "overridden": false
+              },
+              {
+                "originalDate": "2026-10-25",
+                "date": "2026-10-26",
+                "startAt": "2026-10-26T08:00:00Z",
+                "endAt": "2026-10-26T09:00:00Z",
+                "allDay": false,
+                "title": "Jour fixe",
+                "location": null,
+                "moved": true,
+                "overridden": true
+              },
+              {
+                "originalDate": "2026-11-01",
+                "date": "2026-11-01",
+                "startAt": "2026-11-01T09:00:00Z",
+                "endAt": "2026-11-01T10:00:00Z",
+                "allDay": false,
+                "title": "Jour fixe",
+                "location": null,
+                "moved": false,
+                "overridden": false
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "OVR-11",
+      "title": "이름·장소만 바꾼 회차 — 시각 그대로",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-28",
+          "cancelled": false,
+          "startAt": null,
+          "endAt": null,
+          "allDay": null,
+          "title": "주간 회의 (장소 변경)",
+          "location": "회의실 B"
+        },
+        {
+          "date": "2026-10-05",
+          "cancelled": false,
+          "startAt": null,
+          "endAt": null,
+          "allDay": null,
+          "title": null,
+          "location": ""
+        }
+      ],
+      "expect": {
+        "within": [
+          {
+            "from": "2026-09-28T00:00:00+09:00",
+            "to": "2026-10-06T00:00:00+09:00",
+            "occurrences": [
+              {
+                "originalDate": "2026-09-28",
+                "date": "2026-09-28",
+                "startAt": "2026-09-28T10:00:00+09:00",
+                "endAt": "2026-09-28T11:00:00+09:00",
+                "allDay": false,
+                "title": "주간 회의 (장소 변경)",
+                "location": "회의실 B",
+                "moved": false,
+                "overridden": true
+              },
+              {
+                "originalDate": "2026-10-05",
+                "date": "2026-10-05",
+                "startAt": "2026-10-05T10:00:00+09:00",
+                "endAt": "2026-10-05T11:00:00+09:00",
+                "allDay": false,
+                "title": "주간 회의",
+                "location": null,
+                "moved": false,
+                "overridden": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "OVR-12",
+      "title": "지운 회차에 완료 기록이 있어도 — 회차는 없고 기록은 그대로",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "매일 30분 걷기",
+        "location": null,
+        "startAt": "2026-09-21T07:00:00+09:00",
+        "endAt": "2026-09-21T07:30:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "DAILY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "completedDates": [
+        "2026-09-27",
+        "2026-09-28"
+      ],
+      "overrides": [
+        {
+          "date": "2026-09-28",
+          "cancelled": true
+        }
+      ],
+      "expect": {
+        "occursOn": {
+          "2026-09-27": true,
+          "2026-09-28": false,
+          "2026-09-29": true
+        },
+        "completedDates": [
+          "2026-09-27",
+          "2026-09-28"
+        ]
+      }
+    },
+    {
+      "id": "OVR-13",
+      "title": "매월 31일 — 9월의 키는 당겨 맞춘 9/30",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "월말 정산",
+        "location": null,
+        "startAt": "2026-01-31T10:00:00+09:00",
+        "endAt": "2026-01-31T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "MONTHLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-30",
+          "cancelled": true
+        }
+      ],
+      "expect": {
+        "isKey": {
+          "2026-09-30": true,
+          "2026-09-29": false,
+          "2026-10-31": true,
+          "2026-10-30": false
+        },
+        "occursOn": {
+          "2026-09-30": false,
+          "2026-10-31": true
+        }
+      }
+    },
+    {
+      "id": "OVR-14",
+      "title": "매년 기념일, 처음 해 1990 — 등록 전 해의 키도 유효",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "엄마 생신",
+        "location": null,
+        "startAt": "2026-03-15T00:00:00+09:00",
+        "endAt": "2026-03-16T00:00:00+09:00",
+        "allDay": true,
+        "timezone": "Asia/Seoul",
+        "recurrence": "YEARLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": 1990
+      },
+      "overrides": [
+        {
+          "date": "2000-03-15",
+          "cancelled": true
+        }
+      ],
+      "expect": {
+        "isKey": {
+          "2000-03-15": true,
+          "1989-03-15": false,
+          "2000-03-16": false
+        },
+        "occursOn": {
+          "2000-03-15": false,
+          "2001-03-15": true
+        }
+      }
+    },
+    {
+      "id": "OVR-15",
+      "title": "월·수 → 수로 규칙 변경 — 월요일 예외는 지워지고 수요일 예외는 남는다",
+      "kind": "reconcile",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [
+          1,
+          3
+        ],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "seriesAfter": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [
+          3
+        ],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-28",
+          "cancelled": true
+        },
+        {
+          "date": "2026-10-05",
+          "cancelled": false,
+          "startAt": "2026-10-06T10:00:00+09:00",
+          "endAt": "2026-10-06T11:00:00+09:00",
+          "allDay": false,
+          "title": null,
+          "location": null
+        },
+        {
+          "date": "2026-09-30",
+          "cancelled": false,
+          "startAt": "2026-09-30T14:00:00+09:00",
+          "endAt": "2026-09-30T15:00:00+09:00",
+          "allDay": false,
+          "title": null,
+          "location": null
+        }
+      ],
+      "expect": {
+        "droppedCount": 2,
+        "remainingOverrides": [
+          {
+            "date": "2026-09-30",
+            "cancelled": false,
+            "startAt": "2026-09-30T14:00:00+09:00",
+            "endAt": "2026-09-30T15:00:00+09:00",
+            "allDay": false,
+            "title": null,
+            "location": null
+          }
+        ],
+        "occursOn": {
+          "2026-09-28": false,
+          "2026-10-06": false,
+          "2026-09-30": true
+        }
+      }
+    },
+    {
+      "id": "OVR-16",
+      "title": "10시 → 11시 — 지움·옮김은 그대로, 이름만 바꾼 회차는 11시",
+      "kind": "reconcile",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "seriesAfter": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T11:00:00+09:00",
+        "endAt": "2026-09-21T12:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-28",
+          "cancelled": true
+        },
+        {
+          "date": "2026-10-05",
+          "cancelled": false,
+          "startAt": "2026-10-07T14:00:00+09:00",
+          "endAt": "2026-10-07T15:00:00+09:00",
+          "allDay": false,
+          "title": null,
+          "location": null
+        },
+        {
+          "date": "2026-10-12",
+          "cancelled": false,
+          "startAt": null,
+          "endAt": null,
+          "allDay": null,
+          "title": "분기 회의",
+          "location": null
+        }
+      ],
+      "expect": {
+        "droppedCount": 0,
+        "remainingOverrides": [
+          {
+            "date": "2026-09-28",
+            "cancelled": true
+          },
+          {
+            "date": "2026-10-05",
+            "cancelled": false,
+            "startAt": "2026-10-07T14:00:00+09:00",
+            "endAt": "2026-10-07T15:00:00+09:00",
+            "allDay": false,
+            "title": null,
+            "location": null
+          },
+          {
+            "date": "2026-10-12",
+            "cancelled": false,
+            "startAt": null,
+            "endAt": null,
+            "allDay": null,
+            "title": "분기 회의",
+            "location": null
+          }
+        ],
+        "within": [
+          {
+            "from": "2026-10-12T00:00:00+09:00",
+            "to": "2026-10-13T00:00:00+09:00",
+            "occurrences": [
+              {
+                "originalDate": "2026-10-12",
+                "date": "2026-10-12",
+                "startAt": "2026-10-12T11:00:00+09:00",
+                "endAt": "2026-10-12T12:00:00+09:00",
+                "allDay": false,
+                "title": "분기 회의",
+                "location": "회의실 A",
+                "moved": false,
+                "overridden": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "OVR-17",
+      "title": "반복을 끄면 예외는 하나도 남지 않는다",
+      "kind": "reconcile",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "seriesAfter": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "NONE",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-28",
+          "cancelled": true
+        },
+        {
+          "date": "2026-10-05",
+          "cancelled": false,
+          "startAt": null,
+          "endAt": null,
+          "allDay": null,
+          "title": "분기 회의",
+          "location": null
+        }
+      ],
+      "expect": {
+        "droppedCount": 2,
+        "remainingOverrides": []
+      }
+    },
+    {
+      "id": "OVR-18",
+      "title": "끝을 당기면 끝 뒤 키는 지워지고, 끝 전 키를 끝 뒤로 옮긴 것은 남는다",
+      "kind": "reconcile",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "seriesAfter": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": "2026-10-05T23:59:59+09:00",
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-10-05",
+          "cancelled": false,
+          "startAt": "2026-10-14T14:00:00+09:00",
+          "endAt": "2026-10-14T15:00:00+09:00",
+          "allDay": false,
+          "title": null,
+          "location": null
+        },
+        {
+          "date": "2026-10-12",
+          "cancelled": true
+        },
+        {
+          "date": "2026-10-19",
+          "cancelled": false,
+          "startAt": null,
+          "endAt": null,
+          "allDay": null,
+          "title": "분기 회의",
+          "location": null
+        }
+      ],
+      "expect": {
+        "droppedCount": 2,
+        "remainingOverrides": [
+          {
+            "date": "2026-10-05",
+            "cancelled": false,
+            "startAt": "2026-10-14T14:00:00+09:00",
+            "endAt": "2026-10-14T15:00:00+09:00",
+            "allDay": false,
+            "title": null,
+            "location": null
+          }
+        ],
+        "within": [
+          {
+            "from": "2026-10-06T00:00:00+09:00",
+            "to": "2026-10-20T00:00:00+09:00",
+            "occurrences": [
+              {
+                "originalDate": "2026-10-05",
+                "date": "2026-10-14",
+                "startAt": "2026-10-14T14:00:00+09:00",
+                "endAt": "2026-10-14T15:00:00+09:00",
+                "allDay": false,
+                "title": "주간 회의",
+                "location": "회의실 A",
+                "moved": true,
+                "overridden": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "OVR-19",
+      "title": "사용자 서울, 일정 로스앤젤레스 월 23:30 — 키는 사용자 시간대의 날(화)",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "본사 통화",
+        "location": null,
+        "startAt": "2026-09-21T23:30:00-07:00",
+        "endAt": "2026-09-22T00:00:00-07:00",
+        "allDay": false,
+        "timezone": "America/Los_Angeles",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-29",
+          "cancelled": true
+        }
+      ],
+      "expect": {
+        "isKey": {
+          "2026-09-29": true,
+          "2026-09-28": false
+        },
+        "occursOn": {
+          "2026-09-29": false,
+          "2026-10-06": true
+        },
+        "within": [
+          {
+            "from": "2026-10-06T00:00:00+09:00",
+            "to": "2026-10-07T00:00:00+09:00",
+            "occurrences": [
+              {
+                "originalDate": "2026-10-06",
+                "date": "2026-10-06",
+                "startAt": "2026-10-06T15:30:00+09:00",
+                "endAt": "2026-10-06T16:00:00+09:00",
+                "allDay": false,
+                "title": "본사 통화",
+                "location": null,
+                "moved": false,
+                "overridden": false
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "OVR-20",
+      "title": "옮긴 회차가 덮는 날의 회차 키는 원래 날짜 — 옛 앱이 옮긴 날짜로 보낸 완료는 원래 날짜로",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-09-28",
+          "cancelled": false,
+          "startAt": "2026-09-30T14:00:00+09:00",
+          "endAt": "2026-09-30T15:00:00+09:00",
+          "allDay": false,
+          "title": null,
+          "location": null
+        }
+      ],
+      "expect": {
+        "occurrenceStartOn": {
+          "2026-09-30": "2026-09-28",
+          "2026-10-05": "2026-10-05",
+          "2026-09-28": null
+        },
+        "completionKey": {
+          "2026-09-30": "2026-09-28",
+          "2026-10-05": "2026-10-05",
+          "2026-10-01": "2026-10-01"
+        }
+      }
+    },
+    {
+      "id": "OVR-21",
+      "title": "두 회차를 같은 순간으로 옮기면 둘 다 나온다(원래 날짜 순)",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-10-05",
+          "cancelled": false,
+          "startAt": "2026-10-01T14:00:00+09:00",
+          "endAt": "2026-10-01T15:00:00+09:00",
+          "allDay": false,
+          "title": null,
+          "location": null
+        },
+        {
+          "date": "2026-09-28",
+          "cancelled": false,
+          "startAt": "2026-10-01T14:00:00+09:00",
+          "endAt": "2026-10-01T15:00:00+09:00",
+          "allDay": false,
+          "title": null,
+          "location": null
+        }
+      ],
+      "expect": {
+        "within": [
+          {
+            "from": "2026-10-01T00:00:00+09:00",
+            "to": "2026-10-02T00:00:00+09:00",
+            "occurrences": [
+              {
+                "originalDate": "2026-09-28",
+                "date": "2026-10-01",
+                "startAt": "2026-10-01T14:00:00+09:00",
+                "endAt": "2026-10-01T15:00:00+09:00",
+                "allDay": false,
+                "title": "주간 회의",
+                "location": "회의실 A",
+                "moved": true,
+                "overridden": true
+              },
+              {
+                "originalDate": "2026-10-05",
+                "date": "2026-10-01",
+                "startAt": "2026-10-01T14:00:00+09:00",
+                "endAt": "2026-10-01T15:00:00+09:00",
+                "allDay": false,
+                "title": "주간 회의",
+                "location": "회의실 A",
+                "moved": true,
+                "overridden": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "OVR-22",
+      "title": "PUT 값이 원래 회차와 같으면 예외 행이 없다(오프셋이 달라도 같은 순간이면 같다)",
+      "kind": "revise",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "주간 회의",
+        "location": "회의실 A",
+        "startAt": "2026-09-21T10:00:00+09:00",
+        "endAt": "2026-09-21T11:00:00+09:00",
+        "allDay": false,
+        "timezone": "Asia/Seoul",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [],
+      "revise": {
+        "date": "2026-09-28",
+        "startAt": "2026-09-28T01:00:00Z",
+        "endAt": "2026-09-28T02:00:00Z",
+        "allDay": false,
+        "title": "주간 회의",
+        "location": "회의실 A"
+      },
+      "expect": {
+        "override": null
+      }
+    },
+    {
+      "id": "OVR-23",
+      "title": "일정 뉴욕·사용자 서울, 뉴욕 서머타임 끝(11/1)을 걸친 매주 월 09:00 EDT — 원래 회차는 서울 벽시계(22:00)를 따르고, 옮긴 회차는 저장한 순간",
+      "kind": "expand",
+      "viewerZone": "Asia/Seoul",
+      "series": {
+        "title": "본사 주간 회의",
+        "location": null,
+        "startAt": "2026-10-19T09:00:00-04:00",
+        "endAt": "2026-10-19T10:00:00-04:00",
+        "allDay": false,
+        "timezone": "America/New_York",
+        "recurrence": "WEEKLY",
+        "recurrenceWeekdays": [],
+        "recurrenceEndAt": null,
+        "anniversarySinceYear": null
+      },
+      "overrides": [
+        {
+          "date": "2026-10-26",
+          "cancelled": false,
+          "startAt": "2026-10-28T09:00:00-04:00",
+          "endAt": "2026-10-28T10:00:00-04:00",
+          "allDay": false,
+          "title": null,
+          "location": null
+        }
+      ],
+      "expect": {
+        "within": [
+          {
+            "from": "2026-10-19T00:00:00+09:00",
+            "to": "2026-11-10T00:00:00+09:00",
+            "occurrences": [
+              {
+                "originalDate": "2026-10-19",
+                "date": "2026-10-19",
+                "startAt": "2026-10-19T13:00:00Z",
+                "endAt": "2026-10-19T14:00:00Z",
+                "allDay": false,
+                "title": "본사 주간 회의",
+                "location": null,
+                "moved": false,
+                "overridden": false
+              },
+              {
+                "originalDate": "2026-10-26",
+                "date": "2026-10-28",
+                "startAt": "2026-10-28T13:00:00Z",
+                "endAt": "2026-10-28T14:00:00Z",
+                "allDay": false,
+                "title": "본사 주간 회의",
+                "location": null,
+                "moved": true,
+                "overridden": true
+              },
+              {
+                "originalDate": "2026-11-02",
+                "date": "2026-11-02",
+                "startAt": "2026-11-02T13:00:00Z",
+                "endAt": "2026-11-02T14:00:00Z",
+                "allDay": false,
+                "title": "본사 주간 회의",
+                "location": null,
+                "moved": false,
+                "overridden": false
+              },
+              {
+                "originalDate": "2026-11-09",
+                "date": "2026-11-09",
+                "startAt": "2026-11-09T13:00:00Z",
+                "endAt": "2026-11-09T14:00:00Z",
+                "allDay": false,
+                "title": "본사 주간 회의",
+                "location": null,
+                "moved": false,
+                "overridden": false
+              }
+            ]
+          }
+        ],
+        "occursOn": {
+          "2026-10-26": false,
+          "2026-10-28": true,
+          "2026-11-02": true
+        },
+        "isKey": {
+          "2026-10-26": true,
+          "2026-10-28": false,
+          "2026-11-02": true
+        }
+      }
+    }
+  ]
+}

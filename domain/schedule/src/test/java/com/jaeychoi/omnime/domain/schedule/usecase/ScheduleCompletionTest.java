@@ -16,9 +16,14 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
-import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
 
 class ScheduleCompletionTest {
 
@@ -29,13 +34,16 @@ class ScheduleCompletionTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-21T09:00:00Z"), ZoneOffset.UTC);
 
     private final InMemoryScheduleSteps steps = new InMemoryScheduleSteps();
+    private final InMemoryScheduleStepChecks checks = new InMemoryScheduleStepChecks();
     private final ReplaceScheduleSteps replaceSteps =
-            new ReplaceScheduleSteps(schedules, steps, userId -> 10, 40, clock);
-    private final ListScheduleSteps listSteps = new ListScheduleSteps(steps);
+            new ReplaceScheduleSteps(schedules, steps, checks, userId -> 10, 40, clock);
+    private final ListScheduleSteps listSteps = new ListScheduleSteps(steps, checks);
 
+    private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
     private final CompleteScheduleOccurrence complete =
-            new CompleteScheduleOccurrence(schedules, completions, steps, clock);
-    private final UncompleteScheduleOccurrence uncomplete = new UncompleteScheduleOccurrence(schedules, completions);
+            new CompleteScheduleOccurrence(schedules, completions, steps, checks, overrides, clock);
+    private final UncompleteScheduleOccurrence uncomplete =
+            new UncompleteScheduleOccurrence(schedules, completions, overrides);
     private final ListScheduleCompletions list = new ListScheduleCompletions(completions);
 
     @Test
@@ -201,5 +209,50 @@ class ScheduleCompletionTest {
                         null,
                         null,
                         null)));
+    }
+
+    /**
+     * OVR-20. 옛 앱은 옮긴 회차를 옮긴 날짜로 체크한다. 완료 기록의 키는 원래 날짜라 그리로 맞춰 적고, 되돌리기도 같은 키를
+     * 지운다. 규칙의 회차인 날은 받은 그대로다.
+     */
+    @Test
+    void writesAMovedOccurrenceUnderItsOriginalDate() {
+        UUID userId = UUID.randomUUID();
+        java.time.ZoneId seoul = java.time.ZoneId.of("Asia/Seoul");
+        Schedule weekly = schedules.given(Schedule.create(
+                userId,
+                new NewSchedule(
+                        "주간 회의",
+                        null,
+                        OffsetDateTime.parse("2026-09-21T10:00:00+09:00"),
+                        OffsetDateTime.parse("2026-09-21T11:00:00+09:00"),
+                        false,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence.WEEKLY,
+                        null)));
+        overrides.given(
+                weekly.id(),
+                OccurrenceOverride.of(
+                        LocalDate.of(2026, 9, 28),
+                        OffsetDateTime.parse("2026-09-30T14:00:00+09:00"),
+                        OffsetDateTime.parse("2026-09-30T15:00:00+09:00"),
+                        false,
+                        null,
+                        null));
+
+        complete.complete(userId, weekly.id(), LocalDate.of(2026, 9, 30), seoul);
+        complete.complete(userId, weekly.id(), LocalDate.of(2026, 10, 5), seoul);
+
+        assertThat(completions.datesSince(weekly.id(), LocalDate.of(2026, 9, 1)))
+                .containsExactly(LocalDate.of(2026, 9, 28), LocalDate.of(2026, 10, 5));
+
+        uncomplete.uncomplete(userId, weekly.id(), LocalDate.of(2026, 9, 30), seoul);
+
+        assertThat(completions.datesSince(weekly.id(), LocalDate.of(2026, 9, 1)))
+                .containsExactly(LocalDate.of(2026, 10, 5));
     }
 }

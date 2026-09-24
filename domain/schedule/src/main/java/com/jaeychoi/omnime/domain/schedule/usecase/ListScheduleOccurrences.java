@@ -1,7 +1,9 @@
 package com.jaeychoi.omnime.domain.schedule.usecase;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,8 +13,11 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleRangeException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrence;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleOccurrences;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 
 /**
@@ -27,27 +32,40 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
  * <p>기간은 설정({@code schedule.occurrences.max-range-days}, 기본 {@value #DEFAULT_MAX_RANGE_DAYS}일)까지다.
  * 회차를 펼치는 일은 날마다 짚는 것이라 기간이 곧 비용이다. 처음엔 달력 한 달치(62일)였는데 위젯이 77일을,
  * 아이폰 캘린더 동기화 창이 92일을 한 번에 본다 — 가장 넓은 쓰임에 맞춘다.
+ *
+ * <p><b>상한은 달력 날이 아니라 고정 길이다 — 92×24시간.</b> {@code to}가 {@code from.plusDays(92)}보다 뒤면 거절하는데,
+ * {@code from}은 오프셋이 박힌 {@code OffsetDateTime}이라 서머타임을 모르고 정확히 92×24시간을 더한다. 그래서
+ * 서머타임이 끝나는(하루가 25시간인) 날을 낀 "92일치 자정~자정"은 1시간 넘쳐 거절될 수 있다 — 앱은 그 창을 92×24시간
+ * 이하로 나눠 부른다. 끝은 포함한다({@code to == from + 92×24h}는 받는다).
  */
 public class ListScheduleOccurrences {
 
     static final int DEFAULT_MAX_RANGE_DAYS = 92;
 
     private final ScheduleRepository schedules;
+    private final ScheduleOccurrenceOverrides overrides;
     private final int maxRangeDays;
 
-    public ListScheduleOccurrences(ScheduleRepository schedules) {
-        this(schedules, DEFAULT_MAX_RANGE_DAYS);
+    public ListScheduleOccurrences(ScheduleRepository schedules, ScheduleOccurrenceOverrides overrides) {
+        this(schedules, overrides, DEFAULT_MAX_RANGE_DAYS);
     }
 
-    public ListScheduleOccurrences(ScheduleRepository schedules, int maxRangeDays) {
+    public ListScheduleOccurrences(
+            ScheduleRepository schedules, ScheduleOccurrenceOverrides overrides, int maxRangeDays) {
         if (maxRangeDays < 1) {
             throw new IllegalArgumentException("maxRangeDays must be positive");
         }
         this.schedules = schedules;
+        this.overrides = overrides;
         this.maxRangeDays = maxRangeDays;
     }
 
-    /** 회차 시작 순. 같은 시각이면 일정 id 순이다. */
+    /**
+     * 회차 시작 순. 같은 시각이면 일정 id 순, 그다음 원래 날짜 순이다.
+     *
+     * <p><b>회차 예외를 따른다.</b> 지운 회차는 없고, 옮긴 회차는 새 시각에 있다 — 기간 밖 계열에서 기간 안으로 옮겨 온
+     * 회차도 든다(계열을 고르는 조회가 그 계열을 데려온다). 예외는 고른 계열들의 것을 조회 하나로 읽는다.
+     */
     public List<ScheduleOccurrence> list(UUID userId, OffsetDateTime from, OffsetDateTime to, ZoneId zone) {
         if (!to.isAfter(from)) {
             throw new InvalidScheduleRangeException();
@@ -61,11 +79,43 @@ public class ListScheduleOccurrences {
         schedules
                 .findCountingDaysStartedBefore(userId, to)
                 .forEach(schedule -> candidates.putIfAbsent(schedule.id(), schedule));
+        Map<UUID, OccurrenceOverrides> exceptions = overridesOf(recurringIds(candidates.values()));
         return candidates.values().stream()
-                .flatMap(schedule -> ScheduleOccurrences.of(schedule, zone).within(from, to).stream())
+                .flatMap(schedule -> ScheduleOccurrences.of(
+                        schedule, zone, exceptions.getOrDefault(schedule.id(), OccurrenceOverrides.none()))
+                        .within(from, to)
+                        .stream())
                 .sorted(Comparator.comparing((ScheduleOccurrence occurrence) ->
                                 occurrence.startAt().toInstant())
-                        .thenComparing(occurrence -> occurrence.schedule().id()))
+                        .thenComparing(occurrence -> occurrence.schedule().id())
+                        .thenComparing(ScheduleOccurrence::originalDate))
+                .toList();
+    }
+
+    /**
+     * 계열들의 회차 예외 전부(기간과 상관없이). 목록({@code /range})과 상세가 같은 재료를 실어야 앱 동기화의 해시가 흔들리지
+     * 않는다. 반복하지 않는 일정은 예외가 없으니 묻지 않는다.
+     */
+    public Map<UUID, OccurrenceOverrides> overridesOf(Collection<Schedule> found) {
+        return overridesOf(recurringIds(found));
+    }
+
+    /**
+     * 날짜를 말하지 않은 화면이 보는 "지금 회차"의 원래 날짜 — 오늘(사용자 시간대)을 포함해 그 뒤로 시작하는 첫 회차.
+     * 반복 일정의 하위 작업 체크를 그릴 회차다({@link ScheduleOccurrenceOverrides#currentKey}).
+     */
+    public LocalDate currentKey(Schedule schedule, ZoneId zone, LocalDate today) {
+        return overrides.currentKey(schedule, zone, today);
+    }
+
+    private Map<UUID, OccurrenceOverrides> overridesOf(List<UUID> recurringIds) {
+        return recurringIds.isEmpty() ? Map.of() : overrides.of(recurringIds);
+    }
+
+    private static List<UUID> recurringIds(Collection<Schedule> found) {
+        return found.stream()
+                .filter(schedule -> schedule.recurrence() != ScheduleRecurrence.NONE)
+                .map(Schedule::id)
                 .toList();
     }
 }

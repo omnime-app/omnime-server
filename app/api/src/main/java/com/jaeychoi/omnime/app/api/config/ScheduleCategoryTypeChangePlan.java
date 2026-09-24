@@ -14,10 +14,10 @@ import com.jaeychoi.omnime.domain.category.CategoryTypeChangePlan;
 import com.jaeychoi.omnime.domain.category.CategoryTypeLoss;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
-import com.jaeychoi.omnime.domain.schedule.port.ScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 
 import lombok.RequiredArgsConstructor;
 

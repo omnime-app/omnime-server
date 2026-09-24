@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
@@ -18,15 +19,20 @@ import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
+import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
-import com.jaeychoi.omnime.domain.schedule.model.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
+import com.jaeychoi.omnime.domain.schedule.occurrence.RestoreOccurrence;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
-import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 
 /** 지운 일정을 되살렸을 때 지운 일정과 같아야 한다. 다른 것은 id와 외부 캘린더 짝뿐이다. */
@@ -41,8 +47,19 @@ class ScheduleCopyArchiveTest {
     private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
     private final InMemoryScheduleCategoryRepository categories = new InMemoryScheduleCategoryRepository();
 
-    private final ScheduleCopyArchive archive =
-            new ScheduleCopyArchive(schedules, steps, completions, categories, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
+    private final InMemoryScheduleStepChecks stepChecks = new InMemoryScheduleStepChecks();
+
+    private final ScheduleCopyArchive archive = new ScheduleCopyArchive(
+            schedules,
+            steps,
+            completions,
+            categories,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            overrides,
+            stepChecks,
+            new RestoreOccurrence(overrides),
+            userId -> ZoneId.of("Asia/Seoul"));
 
     @Test
     void restoresEverythingTheScheduleHadUnderANewId() {
@@ -139,5 +156,91 @@ class ScheduleCopyArchiveTest {
                 .isInstanceOf(ScheduleTargetGoneException.class);
         assertThatThrownBy(() -> archive.copyOf(USER_ID, UUID.randomUUID()))
                 .isInstanceOf(ScheduleTargetGoneException.class);
+    }
+
+    /** 계열을 지웠다 되살리면 회차 예외와 하위 작업 회차 체크도 새 id의 계열에 돌아온다. 줄은 차례로 잇는다. */
+    @Test
+    void restoresTheOccurrenceOverridesAndStepChecksOfASeries() {
+        Schedule weekly = schedules.save(Schedule.create(USER_ID, weeklyMeeting()));
+        UUID second = UUID.randomUUID();
+        steps.replace(
+                weekly.id(),
+                List.of(
+                        new ScheduleStep(UUID.randomUUID(), "안건 모으기", 0, null),
+                        new ScheduleStep(second, "회의록", 1, null)));
+        stepChecks.check(weekly.id(), second, LocalDate.of(2026, 10, 2), NOW);
+        overrides.given(weekly.id(), OccurrenceOverride.cancelled(LocalDate.of(2026, 10, 9)));
+        overrides.given(
+                weekly.id(),
+                OccurrenceOverride.of(
+                        LocalDate.of(2026, 10, 16),
+                        OffsetDateTime.parse("2026-10-17T14:00:00+09:00"),
+                        OffsetDateTime.parse("2026-10-17T15:00:00+09:00"),
+                        false,
+                        "분기 회의",
+                        null));
+
+        CancelledSchedule copy = archive.copyOf(USER_ID, weekly.id());
+        schedules.deleteById(weekly.id());
+        overrides.forget(weekly.id());
+        UUID restoredId = archive.restore(USER_ID, copy);
+
+        assertThat(overrides.of(restoredId).all())
+                .extracting(OccurrenceOverride::date, OccurrenceOverride::cancelled, OccurrenceOverride::title)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(LocalDate.of(2026, 10, 9), true, null),
+                        org.assertj.core.groups.Tuple.tuple(LocalDate.of(2026, 10, 16), false, "분기 회의"));
+        UUID restoredSecond = steps.of(restoredId).get(1).id();
+        assertThat(stepChecks.on(restoredId, LocalDate.of(2026, 10, 2))).containsOnlyKeys(restoredSecond);
+    }
+
+    /**
+     * "이번 회차만" 지운 것을 되돌리면 그 회차의 예외가 지우기 전 모습으로 돌아온다 — 없었으면 예외가 없어지고, 이름만 바꿔
+     * 뒀으면 그 이름으로. 계열은 원래 id 그대로다.
+     */
+    @Test
+    void restoresOneOccurrenceToWhatItWasBeforeTheCancel() {
+        Schedule weekly = schedules.save(Schedule.create(USER_ID, weeklyMeeting()));
+        LocalDate plain = LocalDate.of(2026, 10, 2);
+        LocalDate renamed = LocalDate.of(2026, 10, 9);
+        OccurrenceOverride name = OccurrenceOverride.of(renamed, null, null, null, "분기 회의", null);
+        overrides.given(weekly.id(), name);
+
+        CancelledSchedule plainCopy = archive.copyOfOccurrence(USER_ID, weekly.id(), plain);
+        CancelledSchedule renamedCopy = archive.copyOfOccurrence(USER_ID, weekly.id(), renamed);
+        overrides.given(weekly.id(), OccurrenceOverride.cancelled(plain));
+        overrides.given(weekly.id(), OccurrenceOverride.cancelled(renamed));
+
+        assertThat(archive.restore(USER_ID, plainCopy)).isEqualTo(weekly.id());
+        assertThat(archive.restore(USER_ID, renamedCopy)).isEqualTo(weekly.id());
+
+        assertThat(overrides.of(weekly.id()).on(plain)).isEmpty();
+        assertThat(overrides.of(weekly.id()).on(renamed)).contains(name);
+    }
+
+    /** 그사이 계열이 지워졌으면 그 회차는 되살리지 못한다. */
+    @Test
+    void cannotRestoreAnOccurrenceOfAGoneSeries() {
+        Schedule weekly = schedules.save(Schedule.create(USER_ID, weeklyMeeting()));
+        CancelledSchedule copy = archive.copyOfOccurrence(USER_ID, weekly.id(), LocalDate.of(2026, 10, 2));
+        schedules.deleteById(weekly.id());
+
+        assertThatThrownBy(() -> archive.restore(USER_ID, copy)).isInstanceOf(ScheduleNotFoundException.class);
+    }
+
+    private static NewSchedule weeklyMeeting() {
+        return new NewSchedule(
+                "주간 회의",
+                null,
+                OffsetDateTime.parse("2026-09-25T10:00:00+09:00"),
+                OffsetDateTime.parse("2026-09-25T11:00:00+09:00"),
+                false,
+                "Asia/Seoul",
+                null,
+                null,
+                null,
+                List.of(),
+                ScheduleRecurrence.WEEKLY,
+                null);
     }
 }

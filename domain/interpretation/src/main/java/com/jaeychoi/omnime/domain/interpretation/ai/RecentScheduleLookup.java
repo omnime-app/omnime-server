@@ -35,4 +35,14 @@ public interface RecentScheduleLookup {
 
     /** {@code since} 뒤에 만들거나 고친 이 사용자의 일정. 누가 고쳤는지는 가리지 않는다. */
     List<UUID> changedSince(UUID userId, OffsetDateTime since);
+
+    /**
+     * 반복 계열에서 {@code since} 뒤에 <b>이 회차만</b> 바꾼 가장 최근 회차의 원래 날짜 — "방금 옮긴 그 회의 취소해"의 "그거"가
+     * 가리키는 회차다. {@code includeCancelled}가 거짓이면 지운 회차는 빼고 본다(변경 제안은 지운 회차를 옮길 수 없다). 없으면
+     * 빈 값이고, 그때는 평소처럼 지금 이후 다음 회차를 가리킨다. 기본 구현은 아무것도 모른다(시험).
+     */
+    default java.util.Optional<java.time.LocalDate> occurrenceChangedSince(
+            UUID userId, UUID scheduleId, OffsetDateTime since, boolean includeCancelled) {
+        return java.util.Optional.empty();
+    }
 }

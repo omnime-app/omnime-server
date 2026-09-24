@@ -35,8 +35,8 @@ import com.jaeychoi.omnime.domain.schedule.exception.InvalidAnniversarySinceYear
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidMilestoneDaysException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceWeekdaysException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleColorException;
-import com.jaeychoi.omnime.domain.schedule.exception.ScheduleStepTitleTooLongException;
-import com.jaeychoi.omnime.domain.schedule.exception.TooManyScheduleStepsException;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepTitleTooLongException;
+import com.jaeychoi.omnime.domain.schedule.step.TooManyScheduleStepsException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidAccessTokenSubjectException;
 
 /**

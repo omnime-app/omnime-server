@@ -1,13 +1,18 @@
 package com.jaeychoi.omnime.domain.interpretation.proposal;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalOccurrenceMismatchException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATaskException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
@@ -29,6 +34,15 @@ public class AcceptScheduleProposal {
 
     /** 종일 일정에 분 단위 이동이 왔다. 옮길 시각이 없다. */
     private static final String ALL_DAY_TIME_SHIFT = "종일 일정은 시각을 옮길 수 없어요.";
+
+    /** 이번 회차만 반영하려는데 어느 회차인지 모른다. */
+    private static final String OCCURRENCE_UNKNOWN = "어느 회차인지 알 수 없어요.";
+
+    /** 이번 회차만 반영하려는데 그 회차가 이미 지워졌다. */
+    private static final String OCCURRENCE_GONE = "이미 지워진 회차예요.";
+
+    /** 이번 회차만 바꾸는데 종류만 바꾸는 변경이다. */
+    private static final String OCCURRENCE_CATEGORY = "종류는 회차마다 바꿀 수 없어요.";
 
     /** 그 밖의 이유. 무엇이 어긋났는지는 로그에 남고, 사용자에게는 무엇이 안 됐는지만 알린다. */
     private static final String NOT_APPLIED = "이 일정에는 반영하지 못했어요.";
@@ -57,7 +71,8 @@ public class AcceptScheduleProposal {
                 .orElseThrow(() -> new ScheduleProposalNotFoundException(proposalId));
 
         // 서버가 대상을 정하지 못했으면 사용자가 고른 것을 쓴다. 판정은 제안이 한다 — 서버가 이미 정한
-        // 제안에 선택이 오면 거절하고, 내민 후보 밖의 일정은 **이 사용자의 쓰기 가능한 일정일 때만** 받는다.
+        // 제안에 선택이 오면 거절하고(최근 기록에서 짚은 대상은 바꿀 수 있다), 내민 후보 밖의 일정은 **이 사용자의
+        // 쓰기 가능한 일정일 때만** 받는다.
         List<UUID> picked = chosen.targetScheduleIds();
         ScheduleProposal targeted = proposal.targeting(picked, pickableOutsideOffer(proposal, picked))
                 .choosingSteps(chosen.stepTitles());
@@ -76,10 +91,13 @@ public class AcceptScheduleProposal {
         if (chosen.categoryId() != null) {
             categories.requireOwned(userId, chosen.categoryId());
         }
+        // 이번 회차만이면 대상마다 어느 회차인지 정한다 — 찾을 때 고정한 날짜, 없으면 앱이 보낸 날짜. 고정한 날짜와 다른
+        // 날짜가 오면 앱이 오래된 카드를 보고 있는 것이라 반영하지 않는다(대기 그대로).
+        Map<UUID, ConfirmedScheduleMutator.Occurrence> occurrences = occurrencesOf(targeted, chosen);
         // 그사이 대상이 옮겨졌는지. 상태를 뒤집기 전에 본다 — 걸리면 제안은 PENDING 그대로라 사용자가 확인하고
         // 다시 수락할 수 있다. 새 앱이 청할 때만 본다.
         if (chosen.checkStale()) {
-            requireUnchanged(targeted);
+            requireUnchanged(targeted, occurrences);
         }
 
         // accepted()가 이미 처리된 제안을 여기서 걸러낸다. 다만 그 판정은 **방금 읽은 값**을 보는
@@ -96,7 +114,39 @@ public class AcceptScheduleProposal {
             // 자산은 제안이 만들어질 때 이미 붙었다). 여기서 save를 또 부르면 같은 값을 다시 쓴다.
             return ScheduleProposalAcceptResult.of(createOrReopen(accepted, chosen));
         }
-        return applyToEachTarget(accepted);
+        return applyToEachTarget(accepted, occurrences);
+    }
+
+    /**
+     * 대상마다 반영할 회차. 수락 본문이 이번 회차만({@code THIS})을 고르지 않았으면(옛 앱 포함) 모두 계열이다. 하위 작업
+     * 제안에는 회차 범위가 서지 않는다.
+     *
+     * <p>날짜는 찾을 때 고정한 것 → 앱이 보낸 것 → (둘 다 없으면) 제안 조건의 기간 안 첫 회차, 없으면 지금 이후 다음
+     * 회차({@link ConfirmedScheduleMutator#occurrenceFor}) 차례다. 앱이 보낸 날짜가 언제나 이긴다(고정한 날짜와 다르면 거절).
+     */
+    private Map<UUID, ConfirmedScheduleMutator.Occurrence> occurrencesOf(
+            ScheduleProposal proposal, ScheduleAcceptChoices chosen) {
+        Map<UUID, ConfirmedScheduleMutator.Occurrence> occurrences = new HashMap<>();
+        boolean thisOnly = chosen.thisOccurrenceOnly()
+                && (proposal.type() == ProposalType.UPDATE || proposal.type() == ProposalType.CANCEL);
+        for (UUID targetId : proposal.targetScheduleIds()) {
+            if (!thisOnly) {
+                occurrences.put(targetId, ConfirmedScheduleMutator.Occurrence.series());
+                continue;
+            }
+            TargetSnapshot snapshot = proposal.targetSearch().snapshots().get(targetId);
+            LocalDate pinned = snapshot == null ? null : snapshot.occurrenceDate();
+            LocalDate sent = chosen.occurrenceDates().get(targetId);
+            if (pinned != null && sent != null && !pinned.equals(sent)) {
+                throw new ScheduleProposalOccurrenceMismatchException(proposal.id(), targetId, pinned, sent);
+            }
+            LocalDate date = pinned != null ? pinned : sent;
+            if (date == null) {
+                date = mutations.occurrenceFor(proposal, targetId).orElse(null);
+            }
+            occurrences.put(targetId, new ConfirmedScheduleMutator.Occurrence(true, date));
+        }
+        return occurrences;
     }
 
     /**
@@ -134,7 +184,8 @@ public class AcceptScheduleProposal {
      * 저장했다 — 실패하면 저장을 건너뛰는 것만으로 PENDING이 유지됐지만, 그 창에서 동시에 온 수락이
      * 전부 통과했다. 지금은 이기는 요청이 하나뿐인 대신 진 자리를 스스로 치운다.
      */
-    private ScheduleProposalAcceptResult applyToEachTarget(ScheduleProposal accepted) {
+    private ScheduleProposalAcceptResult applyToEachTarget(
+            ScheduleProposal accepted, Map<UUID, ConfirmedScheduleMutator.Occurrence> occurrences) {
         List<UUID> applied = new ArrayList<>();
         List<FailedScheduleTarget> failures = new ArrayList<>();
         List<CancelledSchedule> copies = new ArrayList<>();
@@ -146,11 +197,14 @@ public class AcceptScheduleProposal {
                 if (accepted.type().touchesSteps()) {
                     accepted = accepted.withStepsBefore(steps.stepsOf(accepted.userId(), targetId));
                 }
-                // 지우기 직전의 사본을 뜬다. 지운 뒤에는 어디에도 없다. 지우기가 실패하면 버린다.
+                // 지우기 직전의 사본을 뜬다. 지운 뒤에는 어디에도 없다. 지우기가 실패하면 버린다. 이번 회차만 지우면 그
+                // 회차의 예외가 어땠는지만 남긴다.
+                ConfirmedScheduleMutator.Occurrence occurrence =
+                        occurrences.getOrDefault(targetId, ConfirmedScheduleMutator.Occurrence.series());
                 CancelledSchedule copy = accepted.type() == ProposalType.CANCEL
-                        ? cancelledSchedules.copyOf(accepted.userId(), targetId)
+                        ? copyBeforeCancel(accepted.userId(), targetId, occurrence)
                         : null;
-                applied.add(applyTo(accepted, targetId));
+                applied.add(applyTo(accepted, targetId, occurrence));
                 if (copy != null) {
                     copies.add(copy);
                 }
@@ -174,7 +228,8 @@ public class AcceptScheduleProposal {
 
     /**
      * 내민 후보 밖에서 고른 일정 중 받아도 되는 것. 서버가 대상을 이미 정한 제안이면 묻지 않는다 — 선택
-     * 자체를 제안이 거절한다.
+     * 자체를 제안이 거절한다. 다만 최근 기록에서 짚은 대상은 사용자가 바꿀 수 있어서
+     * ({@link ScheduleProposal#replacesChosenTarget()}) 같은 확인을 거친다.
      *
      * <p><b>소유와 쓰기 가능만 본다.</b> 없는 일정·남의 일정·가져온 일정은 여기 들지 못해 제안이 "내놓지 않은
      * 일정"으로 거절한다. 셋을 가르면 남의 일정이 있는지를 알려 주게 된다.
@@ -184,7 +239,9 @@ public class AcceptScheduleProposal {
      * 그대로이고, 앱은 종류를 바꾼 뒤 다시 수락한다.
      */
     private List<UUID> pickableOutsideOffer(ScheduleProposal proposal, List<UUID> picked) {
-        if (picked == null || picked.isEmpty() || !proposal.targetScheduleIds().isEmpty()) {
+        if (picked == null
+                || picked.isEmpty()
+                || (!proposal.targetScheduleIds().isEmpty() && !proposal.replacesChosenTarget())) {
             return List.of();
         }
         boolean steps = proposal.type().touchesSteps();
@@ -212,12 +269,20 @@ public class AcceptScheduleProposal {
                 .toList();
     }
 
+    private CancelledSchedule copyBeforeCancel(
+            UUID userId, UUID targetId, ConfirmedScheduleMutator.Occurrence occurrence) {
+        return occurrence.thisOnly() && occurrence.date() != null
+                ? cancelledSchedules.copyOfOccurrence(userId, targetId, occurrence.date())
+                : cancelledSchedules.copyOf(userId, targetId);
+    }
+
     /**
      * 찾을 때 시각을 남겨 둔 대상 중 지금 시각이 다른 것이 있으면 거절한다. 시각을 남기지 않은 대상(이 칸이 생기기
-     * 전의 제안, 검색에서 직접 고른 일정)과 이미 지워진 대상은 견줄 수 없어 넘어간다 — 지워진 것은 반영하는 자리가
+     * 전의 제안, 검색에서 직접 고른 일정, 최근 기록에서 짚은 대상 대신 고른 일정)과 이미 지워진 대상은 견줄 수 없어 넘어간다 — 지워진 것은 반영하는 자리가
      * 알린다.
      */
-    private void requireUnchanged(ScheduleProposal proposal) {
+    private void requireUnchanged(
+            ScheduleProposal proposal, Map<UUID, ConfirmedScheduleMutator.Occurrence> occurrences) {
         Map<UUID, TargetSnapshot> before = proposal.targetSearch().snapshots();
         List<UUID> compared = proposal.targetScheduleIds().stream()
                 .filter(before::containsKey)
@@ -225,22 +290,61 @@ public class AcceptScheduleProposal {
         if (compared.isEmpty()) {
             return;
         }
-        Map<UUID, TargetSnapshot> now = targetTimes.timesOf(proposal.userId(), compared);
-        List<TargetChange> changes = compared.stream()
-                .filter(now::containsKey)
-                .filter(scheduleId -> !before.get(scheduleId).sameAs(now.get(scheduleId)))
-                .map(scheduleId -> new TargetChange(scheduleId, before.get(scheduleId), now.get(scheduleId)))
+        // 이번 회차만이고 찾을 때 회차를 고정한 대상은 회차 단위로 견준다. 계열의 다른 회차가 바뀐 것은 이 제안과 상관없다.
+        Map<UUID, LocalDate> pinned = new HashMap<>();
+        for (UUID scheduleId : compared) {
+            ConfirmedScheduleMutator.Occurrence occurrence = occurrences.get(scheduleId);
+            if (occurrence != null
+                    && occurrence.thisOnly()
+                    && before.get(scheduleId).occurrence().isPresent()) {
+                pinned.put(scheduleId, before.get(scheduleId).occurrenceDate());
+            }
+        }
+        List<UUID> series = compared.stream()
+                .filter(scheduleId -> !pinned.containsKey(scheduleId))
                 .toList();
+        List<TargetChange> changes = new ArrayList<>();
+        if (!series.isEmpty()) {
+            Map<UUID, TargetSnapshot> now = targetTimes.timesOf(proposal.userId(), series);
+            series.stream()
+                    .filter(now::containsKey)
+                    .filter(scheduleId -> !before.get(scheduleId).sameAs(now.get(scheduleId)))
+                    .map(scheduleId -> new TargetChange(scheduleId, before.get(scheduleId), now.get(scheduleId)))
+                    .forEach(changes::add);
+        }
+        if (!pinned.isEmpty()) {
+            Map<UUID, Optional<TargetSnapshot>> now = targetTimes.occurrenceTimesOf(proposal.userId(), pinned);
+            pinned.forEach((scheduleId, date) -> {
+                if (!now.containsKey(scheduleId)) {
+                    return;
+                }
+                TargetSnapshot was = before.get(scheduleId).occurrence().orElseThrow();
+                Optional<TargetSnapshot> is = now.get(scheduleId);
+                if (is.isEmpty()) {
+                    // 그 회차가 그사이 지워졌다. 취소 제안이면 바라던 상태라 묻지 않는다 — 반영이 성공으로 친다.
+                    if (proposal.type() != ProposalType.CANCEL) {
+                        changes.add(new TargetChange(scheduleId, was, null, date, true));
+                    }
+                } else if (!was.sameAs(is.get())) {
+                    changes.add(new TargetChange(scheduleId, was, is.get(), date, false));
+                }
+            });
+        }
         if (!changes.isEmpty()) {
             throw new ScheduleProposalTargetChangedException(proposal.id(), changes);
         }
     }
 
-    private UUID applyTo(ScheduleProposal accepted, UUID targetId) {
+    private UUID applyTo(ScheduleProposal accepted, UUID targetId, ConfirmedScheduleMutator.Occurrence occurrence) {
+        boolean thisOnly = occurrence.thisOnly();
         return switch (accepted.type()) {
             case CREATE -> throw new IllegalStateException("CREATE has no target to apply to");
-            case UPDATE -> mutations.update(accepted, targetId);
-            case CANCEL -> mutations.cancel(accepted, targetId);
+            case UPDATE -> thisOnly
+                    ? mutations.update(accepted, targetId, occurrence)
+                    : mutations.update(accepted, targetId);
+            case CANCEL -> thisOnly
+                    ? mutations.cancel(accepted, targetId, occurrence)
+                    : mutations.cancel(accepted, targetId);
             case ADD_STEPS -> mutations.addSteps(accepted, targetId);
             case EDIT_STEPS -> mutations.editSteps(accepted, targetId);
         };
@@ -249,6 +353,13 @@ public class AcceptScheduleProposal {
     private static String reasonOf(DomainException e) {
         if (e instanceof ScheduleTargetGoneException) {
             return TARGET_GONE;
+        }
+        if (e instanceof OccurrenceTargetException occurrence) {
+            return switch (occurrence.kind()) {
+                case UNKNOWN -> OCCURRENCE_UNKNOWN;
+                case GONE -> OCCURRENCE_GONE;
+                case CATEGORY_ONLY -> OCCURRENCE_CATEGORY;
+            };
         }
         return e instanceof AllDayTimeShiftException ? ALL_DAY_TIME_SHIFT : NOT_APPLIED;
     }

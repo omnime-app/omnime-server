@@ -113,21 +113,23 @@ public record ScheduleProposalResponse(
          */
         BlockedMatchResponse blockedMatch,
         /**
-         * 정해진 대상({@code targetScheduleIds}) 중 반복 계열이 있는지. 계열을 바꾸면 모든 회차가 함께 바뀌므로
-         * 앱이 경고를 붙인다 — 그런 제안은 자동 반영되지 않고 확인을 받는다.
+         * 정해진 대상({@code targetScheduleIds}) 중 반복 계열이 있는지. 새 앱은 "이번 회차만 / 모든 회차" 선택을 붙이고, 옛
+         * 앱은 "모든 회차가 함께 바뀌어요" 경고를 붙인다 — 그런 제안은 자동 반영되지 않고 확인을 받는다.
          */
         boolean targetRecurring,
         /**
-         * 반복 계열을 가리킨 변경·취소가 <b>이번 회차만</b>({@code THIS})인지 <b>전부</b>({@code ALL})인지. 대상이 반복 계열일
-         * 때만 있고, 말하지 않았으면 {@code THIS}다(2026-09-24 결정 Q6). 그 밖에는 비어 있다.
+         * 반복 계열을 가리킨 변경·취소가 <b>이번 회차만</b>({@code THIS})인지 <b>전부</b>({@code ALL})인지 — 모델이 읽은 값.
+         * 대상이 반복 계열일 때만 있고, 말하지 않았으면 {@code THIS}다(2026-09-24 결정 Q6). 그 밖에는 비어 있다.
          *
-         * <p><b>지금은 표시만 한다.</b> 회차 하나만 바꾸는 길이 아직 없어 수락하면 여전히 모든 회차가 바뀐다 — 그래서 이런
-         * 제안은 언제나 확인을 받는다. {@code THIS}를 실제로 따르는 것은 3-7 둘째 단계다.
+         * <p><b>반영은 수락 본문의 {@code occurrenceScope}가 정한다.</b> 새 앱(1.8.0~)은 이 값을 카드의 기본 선택으로 보여 주고
+         * 사용자가 고른 값을 수락 본문에 실어 보낸다 — {@code THIS}면 {@code occurrenceDate}의 회차 하나에만 반영한다. 본문에 그
+         * 칸이 없으면(옛 앱) 모든 회차에 반영한다. 이런 제안은 자동 반영되지 않고 언제나 확인을 받는다.
          */
         OccurrenceScope occurrenceScope,
         /**
-         * {@code occurrenceScope}가 가리키는 회차의 날짜(사용자 시간대). 기간을 말했으면 그 안의 첫 회차, 아니면 지금 이후
-         * 다음 회차다 — 후보의 {@code startAt}과 같은 규칙. 대상이 반복 계열일 때만 있다.
+         * {@code occurrenceScope}가 가리키는 회차의 <b>원래 날짜</b>(사용자 시간대) — 회차 예외의 키. 서버가 대상을 찾을 때
+         * 고정해 둔 날짜이고(읽을 때마다 다시 세지 않는다), "이번 회차만" 수락이 이 회차에 반영한다. 고정하기 전의 옛 제안은
+         * 기간을 말했으면 그 안의 첫 회차, 아니면 지금 이후 다음 회차로 센다(회차 예외 반영). 대상이 반복 계열일 때만 있다.
          */
         LocalDate occurrenceDate,
         /**
@@ -442,7 +444,12 @@ public record ScheduleProposalResponse(
             OffsetDateTime endAt,
             boolean recurring,
             CategoryType categoryKind,
-            boolean completed) {
+            boolean completed,
+            /**
+             * 반복 계열이면 이 후보가 가리킨 회차의 원래 날짜({@code startAt}이 그 회차의 시각이다 — 옮긴 회차면 옮긴 시각).
+             * 이 후보를 골라 "이번 회차만" 수락하면 수락 본문의 {@code occurrenceDates}에 이 값을 싣는다. 반복이 아니면 비어 있다.
+             */
+            LocalDate occurrenceDate) {
 
         static List<TargetCandidateResponse> from(List<Candidate> candidates) {
             return candidates == null
@@ -455,7 +462,8 @@ public record ScheduleProposalResponse(
                                     candidate.endAt(),
                                     candidate.schedule().recurrence() != ScheduleRecurrence.NONE,
                                     candidate.categoryKind(),
-                                    candidate.completed()))
+                                    candidate.completed(),
+                                    candidate.occurrenceDate()))
                             .toList();
         }
     }

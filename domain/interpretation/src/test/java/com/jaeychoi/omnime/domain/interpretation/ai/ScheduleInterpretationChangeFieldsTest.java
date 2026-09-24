@@ -92,6 +92,11 @@ class ScheduleInterpretationChangeFieldsTest {
     private final ConfirmedScheduleCreator creator = (proposal, choices) -> UUID.randomUUID();
 
     private List<ScheduleTargetCandidate> candidates = List.of(MEETING);
+
+    /** 반복 후보의 회차 — 원래 날짜로 찾는다. */
+    private final java.util.Map<java.time.LocalDate, ScheduleTargetCandidate.PointedOccurrence> occurrences =
+            new java.util.HashMap<>();
+
     private final RecordingRecent recent = new RecordingRecent();
     private CategoryNameLookup categoryNames =
             (userId, name) -> "운동".equals(name) ? Optional.of(EXERCISE) : Optional.empty();
@@ -304,6 +309,39 @@ class ScheduleInterpretationChangeFieldsTest {
         assertThat(recent.editSince).isEqualTo(NOW_IN_SEOUL.minusDays(1));
     }
 
+    /**
+     * 짚은 대상이 반복 계열이고 그 창 안에 이 회차만 바꾼 회차가 있으면 그 회차를 고정한다 — "방금 옮긴 그 회의 3시로"는 다음
+     * 회차가 아니라 방금 옮긴 회차다. 변경 제안이라 지운 회차는 빼고 묻는다.
+     */
+    @Test
+    void pinsTheOccurrenceThatWasJustChanged() {
+        OffsetDateTime movedStart = OffsetDateTime.parse("2026-10-06T14:00:00+09:00");
+        candidates = List.of(new ScheduleTargetCandidate(
+                TARGET,
+                "주간 회의",
+                null,
+                OffsetDateTime.parse("2026-09-21T10:00:00+09:00"),
+                OffsetDateTime.parse("2026-09-21T11:00:00+09:00"),
+                false,
+                InterpretationOrigin.direct(),
+                true,
+                false));
+        recent.edited = List.of(TARGET);
+        recent.changedOccurrence = java.util.Optional.of(java.time.LocalDate.of(2026, 10, 5));
+        occurrences.put(
+                java.time.LocalDate.of(2026, 10, 5),
+                new ScheduleTargetCandidate.PointedOccurrence(
+                        java.time.LocalDate.of(2026, 10, 5), movedStart, movedStart.plusHours(1), false));
+
+        ScheduleProposal proposal = only(interpret(updateRecent("{\"timeOfDay\":\"15:00\"}"), true));
+
+        assertThat(proposal.targetSearch().snapshots().get(TARGET).occurrenceDate())
+                .isEqualTo(java.time.LocalDate.of(2026, 10, 5));
+        assertThat(proposal.targetSearch().snapshots().get(TARGET).occurrenceStartAt())
+                .isEqualTo(movedStart);
+        assertThat(recent.includeCancelled).as("변경 제안은 지운 회차를 가리키지 않는다").isFalse();
+    }
+
     @Test
     void saysNothingIsThereWhenNothingWasTouchedRecently() {
         ScheduleProposal proposal = only(interpret(updateRecent("{\"timeOfDay\":\"15:00\"}"), true));
@@ -446,6 +484,12 @@ class ScheduleInterpretationChangeFieldsTest {
                                 .filter(candidate -> candidate.scheduleId().equals(id)))
                         .toList();
             }
+
+            @Override
+            public java.util.Optional<ScheduleTargetCandidate.PointedOccurrence> occurrenceOf(
+                    UUID userId, UUID scheduleId, java.time.LocalDate date) {
+                return java.util.Optional.ofNullable(occurrences.get(date));
+            }
         };
         return new ResolveScheduleTarget(
                 finder,
@@ -502,6 +546,8 @@ class ScheduleInterpretationChangeFieldsTest {
 
         private List<UUID> aiApplied = List.of();
         private List<UUID> edited = List.of();
+        private java.util.Optional<java.time.LocalDate> changedOccurrence = java.util.Optional.empty();
+        private Boolean includeCancelled;
         private OffsetDateTime aiSince;
         private OffsetDateTime editSince;
 
@@ -515,6 +561,13 @@ class ScheduleInterpretationChangeFieldsTest {
         public List<UUID> changedSince(UUID userId, OffsetDateTime since) {
             editSince = since;
             return edited;
+        }
+
+        @Override
+        public java.util.Optional<java.time.LocalDate> occurrenceChangedSince(
+                UUID userId, UUID scheduleId, OffsetDateTime since, boolean includeCancelled) {
+            this.includeCancelled = includeCancelled;
+            return changedOccurrence;
         }
     }
 

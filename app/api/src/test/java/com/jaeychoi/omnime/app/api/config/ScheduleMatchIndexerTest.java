@@ -189,7 +189,8 @@ class ScheduleMatchIndexerTest {
                 stored,
                 new ScheduleMatchIndexer(stored, embeddings, Runnable::run),
                 embeddings,
-                lazyFillLimit);
+                lazyFillLimit,
+                null);
     }
 
     private static ScheduleReference undated(String query) {

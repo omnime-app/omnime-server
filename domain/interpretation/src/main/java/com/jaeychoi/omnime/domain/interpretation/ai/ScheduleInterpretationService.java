@@ -554,9 +554,10 @@ public class ScheduleInterpretationService {
             return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
         }
         ProposalReview review = reviewPolicy.review(userId, origin, type, confidence, connectionId);
-        // **반복 계열은 자동으로 반영하지 않는다.** 회차 하나만 바꾸는 길이 아직 없어서 "이번 주 회의 취소"가
-        // 매주 회의 전부를 지운다. 사용자가 "모든 회차가 바뀌어요"를 보고 정해야 한다. 이미 물을 까닭이
-        // 있으면(신뢰도 미달 등) 그 까닭을 그대로 둔다 — 덮으면 카드가 왜 물었는지를 잃는다.
+        // **반복 계열은 자동으로 반영하지 않는다.** "이번 회차만"인지 "모든 회차"인지는 수락하는 앱이 카드에서 골라
+        // 보낸다(수락 본문의 occurrenceScope) — 자동 반영에는 고를 앱이 없고, 메신저로 들어온 "이번 주 회의 취소"를 옛 앱
+        // 사용자에게 계열 전체로 적용하면 안 된다. 이미 물을 까닭이 있으면(신뢰도 미달 등) 그 까닭을 그대로 둔다 — 덮으면
+        // 카드가 왜 물었는지를 잃는다.
         if (target.recurring() && !review.requiresConfirmation()) {
             return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
         }

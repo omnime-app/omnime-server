@@ -5072,7 +5072,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 제안 수락
 인증: 필요 (Bearer)
 
-제안을 확정 일정에 반영하고 제안을 ACCEPTED로 바꾼다. 반영된 일정과, 반영하지 못한 대상을 함께 돌려준다. 본문은 선택이다 — 보내지 않거나 categoryId가 null이면 무카테고리 일정이 되고, 보내면 그 카테고리로 만든다. reminderMinutesBefore는 시작 몇 분 전에 알릴지를 담은 목록이고 0은 시작 시각이다. 비우거나 보내지 않으면 알림 없이 만든다. 변경·취소·하위 작업은 targetScheduleIds로 대상을 여러 개 고를 수 있고 고른 전부에 같은 명령이 적용된다(단수 targetScheduleId는 예전 클라이언트용이며 곧 지운다). 서버가 대상을 정하지 못한 제안이면 targetCandidates·weakCandidates 밖이어도 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)을 고를 수 있다. 그 밖의 id(없는 일정·남의 일정·가져온 일정)가 하나라도 섞이면 409이고 아무것도 반영되지 않는다. 서버가 이미 대상을 정한 제안에 선택을 보내도 409다. 하위 작업 제안에 작업(TASK) 종류가 아닌 일정을 고르면 422(code TARGET_NOT_A_TASK)이고 제안은 PENDING으로 남는다 — 그 일정의 종류를 작업으로 바꾼 뒤 다시 수락한다. 일부 대상만 실패하면 나머지는 반영되고 실패한 것만 failures에 담겨 200으로 나간다. 대상이 전부 실패하면 그 사유가 그대로 오류로 나간다. 카테고리가 그 사용자의 것이 아니면 404이고 제안은 PENDING으로 남는다. 음수 오프셋은 400이다. checkStale을 true로 보내면(새 앱) 대상의 지금 시각이 찾을 때와 다를 때 반영하지 않고 409(code TARGET_CHANGED, details에 [{scheduleId, before{startAt,endAt,allDay}, now{…}}])로 알린다 — 제안은 PENDING으로 남고, 확인 뒤 checkStale 없이(또는 false로) 다시 보낸다. 보내지 않으면 지금처럼 반영된다.
+제안을 확정 일정에 반영하고 제안을 ACCEPTED로 바꾼다. 반영된 일정과, 반영하지 못한 대상을 함께 돌려준다. 본문은 선택이다 — 보내지 않거나 categoryId가 null이면 무카테고리 일정이 되고, 보내면 그 카테고리로 만든다. reminderMinutesBefore는 시작 몇 분 전에 알릴지를 담은 목록이고 0은 시작 시각이다. 비우거나 보내지 않으면 알림 없이 만든다. 변경·취소·하위 작업은 targetScheduleIds로 대상을 여러 개 고를 수 있고 고른 전부에 같은 명령이 적용된다(단수 targetScheduleId는 예전 클라이언트용이며 곧 지운다). 서버가 대상을 정하지 못한 제안이면 targetCandidates·weakCandidates 밖이어도 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)을 고를 수 있다. 그 밖의 id(없는 일정·남의 일정·가져온 일정)가 하나라도 섞이면 409이고 아무것도 반영되지 않는다. 서버가 이미 대상을 정한 제안에 선택을 보내도 409(code TARGET_ALREADY_CHOSEN)다. 단 targetPickedBy가 있는 제안("그거·방금 만든 일정"으로 가리켜 서버가 최근 기록에서 짚은 대상)은 예외로, 보낸 선택이 짚은 대상을 대신한다 — 고를 수 있는 일정은 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)이고 그 밖의 id는 409, 하위 작업 제안이면 작업 종류여야 한다(422 TARGET_NOT_A_TASK). 하위 작업 제안에 작업(TASK) 종류가 아닌 일정을 고르면 422(code TARGET_NOT_A_TASK)이고 제안은 PENDING으로 남는다 — 그 일정의 종류를 작업으로 바꾼 뒤 다시 수락한다. 일부 대상만 실패하면 나머지는 반영되고 실패한 것만 failures에 담겨 200으로 나간다. 대상이 전부 실패하면 그 사유가 그대로 오류로 나간다. 카테고리가 그 사용자의 것이 아니면 404이고 제안은 PENDING으로 남는다. 음수 오프셋은 400이다. checkStale을 true로 보내면(새 앱) 대상의 지금 시각이 찾을 때와 다를 때 반영하지 않고 409(code TARGET_CHANGED, details에 [{scheduleId, before{startAt,endAt,allDay}, now{…}}])로 알린다 — 제안은 PENDING으로 남고, 확인 뒤 checkStale 없이(또는 false로) 다시 보낸다. 보내지 않으면 지금처럼 반영된다. 반복 대상의 변경·취소는 occurrenceScope로 범위를 고른다(새 앱 1.8.0~): THIS면 그 회차 하나에만 반영한다 — 취소는 그 회차만 지우고(이미 지운 회차면 성공), 변경은 그 회차만 옮기거나(기준은 그 회차의 지금 시각) 이 회차만의 이름·장소를 둔다. 종류는 회차마다 둘 수 없어 다른 칸과 함께 오면 빼고 반영하고 종류만 온 변경이면 그 대상은 실패다. 회차는 서버가 찾을 때 고정한 날짜(응답의 occurrenceDate)이고, 고정하지 못한 대상(후보·검색에서 고른 일정)은 occurrenceDates{대상 id: 원래 날짜}로 보낸다 — 고정한 날짜와 다르면 409 OCCURRENCE_MISMATCH. 날짜를 보내지 않으면 서버가 제안 조건의 기간 안 첫 회차, 없으면 지금 이후 다음 회차(회차 예외 반영)로 정한다. 보낸 날짜가 언제나 이긴다. occurrenceScope가 없으면(옛 앱) ALL, 즉 계열 전체다. 반복이 아닌 대상에는 THIS가 와도 그 일정에 반영한다. THIS에 checkStale을 보내면 회차 단위로 견준다(details에 occurrenceDate, 그 회차가 지워졌으면 now 없이 occurrenceCancelled=true, 취소 제안이면 묻지 않고 성공). THIS로 지운 회차는 7일 되돌리기로 지우기 전 모습(없음·옮김·이름)으로 돌아간다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -5082,6 +5082,8 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 {
   "categoryId": "string(uuid)",
   "checkStale": "boolean",
+  "occurrenceDates": {},
+  "occurrenceScope": "THIS | ALL",
   "reminderMinutesBefore": [
     "integer(int32)"
   ],
@@ -5095,7 +5097,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 }
 ```
 
-응답 200 (수락 성공. 일부 대상은 실패했을 수 있다):
+응답 200 (수락 성공. 일부 대상은 실패했을 수 있다(회차 실패 사유: 어느 회차인지 알 수 없어요 / 이미 지워진 회차예요 / 종류는 회차마다 바꿀 수 없어요)):
 ```json
 {
   "failures": [
@@ -5120,6 +5122,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "interpretationId": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -5165,6 +5168,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "interpretationId": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -5185,7 +5189,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   ]
 }
 ```
-응답 409 (이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED — 다시 할 일이 없다)이거나, 고를 수 없는 대상을 골랐거나, 서버가 이미 정한 대상에 선택을 보냈거나(code TARGET_ALREADY_CHOSEN), 대상을 정하지 못한 변경·취소. checkStale을 보냈고 그사이 대상이 바뀌었다(code TARGET_CHANGED, details)):
+응답 409 (이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED — 다시 할 일이 없다)이거나, 고를 수 없는 대상을 골랐거나, 서버가 이미 정한 대상에 선택을 보냈거나(code TARGET_ALREADY_CHOSEN — targetPickedBy가 있는 제안은 제외), 대상을 정하지 못한 변경·취소. checkStale을 보냈고 그사이 대상이 바뀌었다(code TARGET_CHANGED, details). occurrenceDates가 서버가 고정한 회차와 다르다(code OCCURRENCE_MISMATCH)):
 ```json
 {
   "failures": [
@@ -5210,6 +5214,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "interpretationId": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -5230,7 +5235,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   ]
 }
 ```
-응답 422 (하위 작업 제안에 작업 종류가 아닌 일정을 골랐다(code TARGET_NOT_A_TASK). 제안은 PENDING 그대로다):
+응답 422 (하위 작업 제안에 작업 종류가 아닌 일정을 골랐다(code TARGET_NOT_A_TASK). 이번 회차만(THIS) 수락에서 대상 전부가 회차에 반영되지 못했다(code OCCURRENCE_UNKNOWN·OCCURRENCE_GONE·OCCURRENCE_CATEGORY_ONLY). 제안은 PENDING 그대로다):
 ```json
 {
   "failures": [
@@ -5255,6 +5260,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "interpretationId": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -5367,6 +5373,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "completed": "...",
       "endAt": "...",
       "id": "...",
+      "occurrenceDate": "...",
       "recurring": "...",
       "startAt": "...",
       "title": "..."
@@ -5388,6 +5395,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "completed": "...",
       "endAt": "...",
       "id": "...",
+      "occurrenceDate": "...",
       "recurring": "...",
       "startAt": "...",
       "title": "..."
@@ -5477,6 +5485,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "completed": "...",
       "endAt": "...",
       "id": "...",
+      "occurrenceDate": "...",
       "recurring": "...",
       "startAt": "...",
       "title": "..."
@@ -5498,6 +5507,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "completed": "...",
       "endAt": "...",
       "id": "...",
+      "occurrenceDate": "...",
       "recurring": "...",
       "startAt": "...",
       "title": "..."
@@ -5587,6 +5597,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "completed": "...",
       "endAt": "...",
       "id": "...",
+      "occurrenceDate": "...",
       "recurring": "...",
       "startAt": "...",
       "title": "..."
@@ -5608,6 +5619,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "completed": "...",
       "endAt": "...",
       "id": "...",
+      "occurrenceDate": "...",
       "recurring": "...",
       "startAt": "...",
       "title": "..."
@@ -5720,6 +5732,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "completed": "...",
       "endAt": "...",
       "id": "...",
+      "occurrenceDate": "...",
       "recurring": "...",
       "startAt": "...",
       "title": "..."
@@ -5741,6 +5754,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "completed": "...",
       "endAt": "...",
       "id": "...",
+      "occurrenceDate": "...",
       "recurring": "...",
       "startAt": "...",
       "title": "..."
@@ -5830,6 +5844,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "completed": "...",
       "endAt": "...",
       "id": "...",
+      "occurrenceDate": "...",
       "recurring": "...",
       "startAt": "...",
       "title": "..."
@@ -5851,6 +5866,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "completed": "...",
       "endAt": "...",
       "id": "...",
+      "occurrenceDate": "...",
       "recurring": "...",
       "startAt": "...",
       "title": "..."
@@ -5940,6 +5956,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "completed": "...",
       "endAt": "...",
       "id": "...",
+      "occurrenceDate": "...",
       "recurring": "...",
       "startAt": "...",
       "title": "..."
@@ -5961,6 +5978,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "completed": "...",
       "endAt": "...",
       "id": "...",
+      "occurrenceDate": "...",
       "recurring": "...",
       "startAt": "...",
       "title": "..."
@@ -5973,7 +5991,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
 제안으로 지운 일정 되돌리기
 인증: 필요 (Bearer)
 
-반영된 취소 제안(수동 수락·자동 반영 모두)이 지운 일정을 반영할 때 남긴 사본으로 새로 만들고, 제안을 되돌린 상태로 옮긴다(응답의 status는 REJECTED, revertedAt이 찬다 — 옛 앱이 모르는 상태를 싣지 않는다). 본문은 없다. 되살린 일정은 새 id를 갖고, 외부 캘린더 짝은 따라오지 않는다(앱 동기화가 다시 내보낸다). 기한은 제안의 undoableUntil(반영 시각 + undo-window, 기본 7일)이다.
+반영된 취소 제안(수동 수락·자동 반영 모두)이 지운 일정을 반영할 때 남긴 사본으로 새로 만들고(이번 회차만 지운 것이면 그 계열의 그 회차를 지우기 전 모습으로 돌려놓고 원래 id를 돌려준다), 제안을 되돌린 상태로 옮긴다(응답의 status는 REJECTED, revertedAt이 찬다 — 옛 앱이 모르는 상태를 싣지 않는다). 본문은 없다. 되살린 일정은 새 id를 갖고, 외부 캘린더 짝은 따라오지 않는다(앱 동기화가 다시 내보낸다). 기한은 제안의 undoableUntil(반영 시각 + undo-window, 기본 7일)이다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -5997,6 +6015,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "interpretationId": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -6036,6 +6055,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "interpretationId": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -6075,6 +6095,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "interpretationId": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -6123,6 +6144,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "id": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -6199,6 +6221,17 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
   "milestoneDays": [
     "integer(int32)"
   ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
@@ -6241,7 +6274,7 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
 기간 안의 회차 조회
 인증: 필요 (Bearer)
 
-from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩, 회차 시작 순으로 돌려준다. 둘 다 필수이고 기간은 92일까지다. 반복 계열은 그 기간에 회차가 있을 때만 들고, 회차가 여럿이면 여러 줄이다. 여러 날에 걸친 회차는 기간과 겹치면 든다(기간보다 먼저 시작했어도). 며칠째 기념일은 그 회차의 날마다 든다. 날은 사용자 프로필의 시간대에서 세며 규칙은 앱 달력과 같다. 각 줄은 /range의 항목과 같은 칸(계열의 startAt·endAt 그대로)에 occurrenceStartAt·occurrenceEndAt(이 회차의 시작·끝, 계열과 같은 길이)과 occurrenceDate(회차가 시작하는 날, 사용자 시간대)를 더한다.
+from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩, 회차 시작 순으로 돌려준다. 둘 다 필수이고 기간(to − from)은 고정 길이 92×24시간(2,208시간)까지다 — 달력 날이 아니라 순간의 차이로 재므로, 서머타임이 끝나는 날을 낀 92일치 자정~자정은 1시간 넘쳐 400이 될 수 있다(to = from + 2,208시간은 받는다). 반복 계열은 그 기간에 회차가 있을 때만 들고, 회차가 여럿이면 여러 줄이다. 여러 날에 걸친 회차는 기간과 겹치면 든다(기간보다 먼저 시작했어도). 며칠째 기념일은 그 회차의 날마다 든다. 날은 사용자 프로필의 시간대에서 세며 규칙은 앱 달력과 같다. 각 줄은 /range의 항목과 같은 칸(계열의 startAt·endAt 그대로)에 occurrenceStartAt·occurrenceEndAt(이 회차의 시작·끝, 계열과 같은 길이)과 occurrenceDate(회차가 시작하는 날, 사용자 시간대)를 더한다. 회차 예외를 따른다 — 지운 회차는 줄이 없고, 옮긴 회차는 새 시각이다(원래 날짜가 기간 밖이어도 든다). originalDate는 이 회차의 원래 날짜로 완료 기록·하위 작업 체크·'이 회차만' 편집의 키다. occurrenceTitle·occurrenceLocation·occurrenceAllDay는 이 회차의 이름·장소·종일(이 회차만 바꾼 값이 없으면 계열의 것), overridden은 이 회차에 예외가 있는지다. 각 줄에는 계열의 occurrenceOverrides도 실린다.
 
 파라미터:
 - `from` (query, 필수): string(date-time)
@@ -6266,9 +6299,17 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "milestoneDays": [
       "integer(int32)"
     ],
+    "occurrenceAllDay": "boolean",
     "occurrenceDate": "string(date)",
     "occurrenceEndAt": "string(date-time)",
+    "occurrenceLocation": "string",
+    "occurrenceOverrides": [
+      "..."
+    ],
     "occurrenceStartAt": "string(date-time)",
+    "occurrenceTitle": "string",
+    "originalDate": "string(date)",
+    "overridden": "boolean",
     "readOnly": "boolean",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
@@ -6286,7 +6327,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   }
 ]
 ```
-응답 400 (to가 from보다 앞서거나 같음, 또는 기간이 92일을 넘음):
+응답 400 (to가 from보다 앞서거나 같음, 또는 to − from이 92×24시간을 넘음):
 ```json
 [
   {
@@ -6305,9 +6346,17 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "milestoneDays": [
       "integer(int32)"
     ],
+    "occurrenceAllDay": "boolean",
     "occurrenceDate": "string(date)",
     "occurrenceEndAt": "string(date-time)",
+    "occurrenceLocation": "string",
+    "occurrenceOverrides": [
+      "..."
+    ],
     "occurrenceStartAt": "string(date-time)",
+    "occurrenceTitle": "string",
+    "originalDate": "string(date)",
+    "overridden": "boolean",
     "readOnly": "boolean",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
     "recurrenceEndAt": "string(date-time)",
@@ -6354,6 +6403,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "id": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -6374,7 +6424,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 기간 내 일정 조회
 인증: 필요 (Bearer)
 
-월간 캘린더 그리드용. from~to 기간과 겹치는 일정을 페이지 메타 없이 전부 반환한다. 둘 다 필수다. 반복 일정은 계열이 아직 끝나지 않았으면 첫 회차가 기간보다 앞서도 포함하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다 — 그 기간에 실제 회차가 없는 계열(월요일에만 도는 회의를 수요일 하루로 물은 경우)도 들어 있다. "이 기간에 실제로 무엇이 있나"에 답하려면 GET /v1/schedules/occurrences를 쓴다.
+월간 캘린더 그리드용. from~to 기간과 겹치는 일정을 페이지 메타 없이 전부 반환한다. 둘 다 필수다. 반복 일정은 계열이 아직 끝나지 않았으면 첫 회차가 기간보다 앞서도 포함하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다 — 그 기간에 실제 회차가 없는 계열(월요일에만 도는 회의를 수요일 하루로 물은 경우)도 들어 있다. "이 기간에 실제로 무엇이 있나"에 답하려면 GET /v1/schedules/occurrences를 쓴다. 반복 계열 항목에는 occurrenceOverrides(회차 예외 전부 — 지움·옮김·이 회차만 이름/장소, 원래 날짜 순)가 기간과 상관없이 실린다. 반복이 아니거나 예외가 없으면 빈 배열이다. 옮긴 회차가 기간과 겹치는 계열은 계열 자체가 기간 밖이어도 든다. completedDates에는 기간 안으로 옮겨 온 회차의 원래 날짜 기록도 든다.
 
 파라미터:
 - `from` (query, 필수): string(date-time)
@@ -6398,6 +6448,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "location": "string",
     "milestoneDays": [
       "integer(int32)"
+    ],
+    "occurrenceOverrides": [
+      "..."
     ],
     "readOnly": "boolean",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
@@ -6434,6 +6487,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "location": "string",
     "milestoneDays": [
       "integer(int32)"
+    ],
+    "occurrenceOverrides": [
+      "..."
     ],
     "readOnly": "boolean",
     "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
@@ -6482,6 +6538,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "id": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -6515,6 +6572,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "id": "...",
       "location": "...",
       "milestoneDays": "...",
+      "occurrenceOverrides": "...",
       "readOnly": "...",
       "recurrence": "...",
       "recurrenceEndAt": "...",
@@ -6537,10 +6595,11 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 일정 상세 조회
 인증: 필요 (Bearer)
 
-일정 하나를 id로 조회한다.
+일정 하나를 id로 조회한다. 반복 계열이면 occurrenceOverrides(회차 예외 전부)가 목록(/range)과 같은 모양으로 실린다. 반복 계열의 steps[].done은 회차마다다 — occurrenceDate(회차의 원래 날짜)를 주면 그 회차, 없으면 '지금 회차'(사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차, 지운 회차는 건너뜀)의 체크다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
+- `occurrenceDate` (query, 선택): string(date)
 
 응답 200 (조회 성공):
 ```json
@@ -6562,6 +6621,17 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
+  ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
   ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
@@ -6621,6 +6691,17 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "milestoneDays": [
     "integer(int32)"
   ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
@@ -6663,7 +6744,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 일정 수정
 인증: 필요 (Bearer)
 
-준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만 바꿀 수 있고, 그 밖의 칸을 주면 409다.
+준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만 바꿀 수 있고, 그 밖의 칸을 주면 409다. 회차를 정하는 칸(시각·길이·종일·시간대·주기·요일·끝·처음 해)이 바뀌면 회차 예외를 정리한다 — 키 날짜가 새 규칙의 회차가 아닌 예외는 지우고, 반복을 끄면 전부 지운다. 같은 값을 다시 보내면(옛 앱) 예외는 그대로다. 응답의 occurrenceOverrides는 정리한 뒤의 것이다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -6721,6 +6802,17 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "milestoneDays": [
     "integer(int32)"
   ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
@@ -6778,6 +6870,17 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
+  ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
   ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
@@ -6837,6 +6940,17 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "milestoneDays": [
     "integer(int32)"
   ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
   "readOnly": "boolean",
   "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
   "recurrenceEndAt": "string(date-time)",
@@ -6892,9 +7006,11 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 회차 완료 체크
 인증: 필요 (Bearer)
 
-그 날짜의 회차를 해냈다고 적는다. **이미 적혀 있어도 204다** — 체크는 두 번 닿기 쉬운 자리라
+그 날짜의 회차를 해냈다고 적는다. 하위 작업이 있으면 함께 체크한다 — 반복 일정은 그 회차의 체크만. **이미 적혀 있어도 204다** — 체크는 두 번 닿기 쉬운 자리라
 두 번째를 실패로 만들지 않는다. 날짜는 앱이 정한다(사용자 시간대의 '그날'이다).
 반복하지 않는 일정도 같은 길을 쓴다 — 회차가 하나뿐인 것으로 본다.
+키는 회차의 **원래 날짜**다. 옮긴 회차를 옮긴 날짜로 보내면(옛 앱) 그 날짜가 규칙의 회차가 아니고 그날로
+옮겨 온 회차가 하나뿐일 때 원래 날짜로 맞춰 적는다. 되돌리기도 같은 규칙이다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -6915,6 +7031,831 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 
 응답 204: 지웠거나, 없었다
 응답 404: 다른 사용자의 일정이거나 존재하지 않음
+
+## PUT /v1/schedules/{id}/occurrences/{date}
+이 회차만 바꾸기
+인증: 필요 (Bearer)
+
+반복 계열의 회차 하나를 바꾼다(편집 화면의 "이 일정만"). {date}는 회차의 원래 날짜(사용자 프로필 시간대)다.
+본문은 그 회차의 모습 전체이고, 계열에서 나오는 원래 회차와 **다른 칸만** 예외로 남는다 — 전부 같으면 예외가
+없어진다(원래대로). 시각은 순간으로 견준다. 이미 지운 회차면 되살리며 고친다. 같은 요청을 두 번 보내도 같다.
+종일로 옮기며 endAt을 비우면 계열 한 회차의 길이(없으면 하루)로 채운다. location이 빈 글이면 "이 회차는 장소 없음".
+쓰면 계열의 version·updated_at이 오른다 — 그 사이 계열이 고쳐졌으면 409(다시 읽고 다시 시도).
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `date` (path, 필수): string(date)
+
+요청 본문:
+```json
+{
+  "allDay": "boolean",
+  "endAt": "string(date-time)",
+  "location": "string",
+  "startAt": "string(date-time)",
+  "title": "string"
+}
+```
+
+응답 200 (바꿨다(예외가 없어졌으면 override가 null)):
+```json
+{
+  "allDay": "boolean",
+  "cancelled": "boolean",
+  "location": "string",
+  "occurrenceEndAt": "string(date-time)",
+  "occurrenceStartAt": "string(date-time)",
+  "originalDate": "string(date)",
+  "overridden": "boolean",
+  "override": {
+    "allDay": "boolean",
+    "cancelled": "boolean",
+    "date": "string(date)",
+    "endAt": "string(date-time)",
+    "location": "string",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "scheduleId": "string(uuid)",
+  "title": "string"
+}
+```
+응답 400 (끝이 시작보다 앞섬·종일이 아닌데 끝이 없음·제목이 비었거나 255자 초과):
+```json
+{
+  "allDay": "boolean",
+  "cancelled": "boolean",
+  "location": "string",
+  "occurrenceEndAt": "string(date-time)",
+  "occurrenceStartAt": "string(date-time)",
+  "originalDate": "string(date)",
+  "overridden": "boolean",
+  "override": {
+    "allDay": "boolean",
+    "cancelled": "boolean",
+    "date": "string(date)",
+    "endAt": "string(date-time)",
+    "location": "string",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "scheduleId": "string(uuid)",
+  "title": "string"
+}
+```
+응답 404 (일정이 없거나 남의 것, 또는 그 날짜가 지금 규칙의 회차가 아님 (code OCCURRENCE_NOT_FOUND)):
+```json
+{
+  "allDay": "boolean",
+  "cancelled": "boolean",
+  "location": "string",
+  "occurrenceEndAt": "string(date-time)",
+  "occurrenceStartAt": "string(date-time)",
+  "originalDate": "string(date)",
+  "overridden": "boolean",
+  "override": {
+    "allDay": "boolean",
+    "cancelled": "boolean",
+    "date": "string(date)",
+    "endAt": "string(date-time)",
+    "location": "string",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "scheduleId": "string(uuid)",
+  "title": "string"
+}
+```
+응답 409 (가져온 일정 (code SCHEDULE_READ_ONLY), 또는 같은 계열을 다른 요청이 먼저 고침):
+```json
+{
+  "allDay": "boolean",
+  "cancelled": "boolean",
+  "location": "string",
+  "occurrenceEndAt": "string(date-time)",
+  "occurrenceStartAt": "string(date-time)",
+  "originalDate": "string(date)",
+  "overridden": "boolean",
+  "override": {
+    "allDay": "boolean",
+    "cancelled": "boolean",
+    "date": "string(date)",
+    "endAt": "string(date-time)",
+    "location": "string",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "scheduleId": "string(uuid)",
+  "title": "string"
+}
+```
+응답 422 (반복이 아님 (SCHEDULE_NOT_RECURRING) · 원래 날짜에서 366일 넘게 옮김 (OCCURRENCE_MOVE_TOO_FAR) · 계열 하나에 예외 500개 초과 (TOO_MANY_OCCURRENCE_OVERRIDES)):
+```json
+{
+  "allDay": "boolean",
+  "cancelled": "boolean",
+  "location": "string",
+  "occurrenceEndAt": "string(date-time)",
+  "occurrenceStartAt": "string(date-time)",
+  "originalDate": "string(date)",
+  "overridden": "boolean",
+  "override": {
+    "allDay": "boolean",
+    "cancelled": "boolean",
+    "date": "string(date)",
+    "endAt": "string(date-time)",
+    "location": "string",
+    "startAt": "string(date-time)",
+    "title": "string"
+  },
+  "scheduleId": "string(uuid)",
+  "title": "string"
+}
+```
+
+## DELETE /v1/schedules/{id}/occurrences/{date}
+이 회차만 지우기
+인증: 필요 (Bearer)
+
+반복 계열의 회차 하나를 지운다. 옮김·이름은 버리고 지운 표시만 남는다. 두 번 불러도 204다.
+완료 기록·하위 작업 체크는 지우지 않는다(원래대로 되돌리면 그대로 보인다). 남은 회차가 없어져도 막지 않는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `date` (path, 필수): string(date)
+
+응답 204: 지웠거나 이미 지워져 있었다
+응답 404: 일정이 없거나 남의 것, 또는 그 날짜가 회차가 아님 (code OCCURRENCE_NOT_FOUND)
+응답 409: 가져온 일정 (code SCHEDULE_READ_ONLY), 또는 동시 수정
+응답 422: 반복이 아님 (SCHEDULE_NOT_RECURRING) · 예외 500개 초과
+
+## DELETE /v1/schedules/{id}/occurrences/{date}/override
+회차를 원래대로
+인증: 필요 (Bearer)
+
+그 회차의 예외(지움·옮김·이름·장소)를 없앤다. 없으면 그대로 204다. 날짜가 지금 규칙의 회차가 아니어도 204다 — 지울 것이 없다. 기한이 없다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `date` (path, 필수): string(date)
+
+응답 204: 원래대로다
+응답 404: 일정이 없거나 남의 것
+
+## POST /v1/schedules/{id}/occurrences/{date}/split
+이 일정부터 앞으로 전부
+인증: 필요 (Bearer)
+
+그 회차부터 새 계열로 쪼갠다. 옛 계열은 전날에 끝나고(recurrenceEndAt = 그날 0시 − 1초, 사용자 시간대),
+새 계열은 옛 계열의 칸을 복사한 위에 본문(PATCH /v1/schedules/{id}와 같은 모양)을 얹는다. 새 계열의 첫 회차는
+그날의 원래 회차 시각이다(본문이 startAt을 주면 그것). interpretationId와 외부 캘린더 짝은 복사하지 않는다.
+원래 날짜가 그날이거나 뒤인 회차 예외·완료 기록은 새 계열로 옮겨 가고, 하위 작업 목록은 같은 제목·순서로 새로 만든다.
+그날이 계열의 첫 회차면 쪼개지 않고 계열을 고친다(previous는 null). 같은 요청을 두 번 보내면 두 번째는 404다.
+챌린지·기념일 종류(또는 처음 해를 적은 매년 계열)는 쪼갤 수 없다 — 앱은 이 선택지를 숨긴다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `date` (path, 필수): string(date)
+
+요청 본문:
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryId": "string(uuid)",
+  "clearCategory": "boolean",
+  "clearExternalCalendar": "boolean",
+  "clearRecurrenceEndAt": "boolean",
+  "color": "string",
+  "description": "string",
+  "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+응답 200 (쪼갰다(또는 첫 회차라 계열을 고쳤다)):
+```json
+{
+  "next": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "color": "string",
+    "completedDates": [
+      "..."
+    ],
+    "completedTotal": "integer(int64)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
+    "id": "string(uuid)",
+    "interpretationId": "string(uuid)",
+    "location": "string",
+    "milestoneDays": [
+      "..."
+    ],
+    "occurrenceOverrides": [
+      "..."
+    ],
+    "readOnly": "boolean",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "reminderMinutesBeforeList": [
+      "..."
+    ],
+    "source": "string",
+    "sourceAssets": [
+      "..."
+    ],
+    "sourceChannelName": "string",
+    "sourceExternalMessageId": "string",
+    "sourceMessage": "string",
+    "sourcePlatform": "string",
+    "startAt": "string(date-time)",
+    "status": "string",
+    "steps": [
+      "..."
+    ],
+    "timezone": "string",
+    "title": "string"
+  },
+  "previous": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "color": "string",
+    "completedDates": [
+      "..."
+    ],
+    "completedTotal": "integer(int64)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
+    "id": "string(uuid)",
+    "interpretationId": "string(uuid)",
+    "location": "string",
+    "milestoneDays": [
+      "..."
+    ],
+    "occurrenceOverrides": [
+      "..."
+    ],
+    "readOnly": "boolean",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "reminderMinutesBeforeList": [
+      "..."
+    ],
+    "source": "string",
+    "sourceAssets": [
+      "..."
+    ],
+    "sourceChannelName": "string",
+    "sourceExternalMessageId": "string",
+    "sourceMessage": "string",
+    "sourcePlatform": "string",
+    "startAt": "string(date-time)",
+    "status": "string",
+    "steps": [
+      "..."
+    ],
+    "timezone": "string",
+    "title": "string"
+  }
+}
+```
+응답 400 (본문의 일정 칸이 잘못됨):
+```json
+{
+  "next": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "color": "string",
+    "completedDates": [
+      "..."
+    ],
+    "completedTotal": "integer(int64)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
+    "id": "string(uuid)",
+    "interpretationId": "string(uuid)",
+    "location": "string",
+    "milestoneDays": [
+      "..."
+    ],
+    "occurrenceOverrides": [
+      "..."
+    ],
+    "readOnly": "boolean",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "reminderMinutesBeforeList": [
+      "..."
+    ],
+    "source": "string",
+    "sourceAssets": [
+      "..."
+    ],
+    "sourceChannelName": "string",
+    "sourceExternalMessageId": "string",
+    "sourceMessage": "string",
+    "sourcePlatform": "string",
+    "startAt": "string(date-time)",
+    "status": "string",
+    "steps": [
+      "..."
+    ],
+    "timezone": "string",
+    "title": "string"
+  },
+  "previous": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "color": "string",
+    "completedDates": [
+      "..."
+    ],
+    "completedTotal": "integer(int64)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
+    "id": "string(uuid)",
+    "interpretationId": "string(uuid)",
+    "location": "string",
+    "milestoneDays": [
+      "..."
+    ],
+    "occurrenceOverrides": [
+      "..."
+    ],
+    "readOnly": "boolean",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "reminderMinutesBeforeList": [
+      "..."
+    ],
+    "source": "string",
+    "sourceAssets": [
+      "..."
+    ],
+    "sourceChannelName": "string",
+    "sourceExternalMessageId": "string",
+    "sourceMessage": "string",
+    "sourcePlatform": "string",
+    "startAt": "string(date-time)",
+    "status": "string",
+    "steps": [
+      "..."
+    ],
+    "timezone": "string",
+    "title": "string"
+  }
+}
+```
+응답 404 (일정이 없거나 남의 것, 또는 그 날짜가 회차가 아님 (code OCCURRENCE_NOT_FOUND)):
+```json
+{
+  "next": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "color": "string",
+    "completedDates": [
+      "..."
+    ],
+    "completedTotal": "integer(int64)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
+    "id": "string(uuid)",
+    "interpretationId": "string(uuid)",
+    "location": "string",
+    "milestoneDays": [
+      "..."
+    ],
+    "occurrenceOverrides": [
+      "..."
+    ],
+    "readOnly": "boolean",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "reminderMinutesBeforeList": [
+      "..."
+    ],
+    "source": "string",
+    "sourceAssets": [
+      "..."
+    ],
+    "sourceChannelName": "string",
+    "sourceExternalMessageId": "string",
+    "sourceMessage": "string",
+    "sourcePlatform": "string",
+    "startAt": "string(date-time)",
+    "status": "string",
+    "steps": [
+      "..."
+    ],
+    "timezone": "string",
+    "title": "string"
+  },
+  "previous": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "color": "string",
+    "completedDates": [
+      "..."
+    ],
+    "completedTotal": "integer(int64)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
+    "id": "string(uuid)",
+    "interpretationId": "string(uuid)",
+    "location": "string",
+    "milestoneDays": [
+      "..."
+    ],
+    "occurrenceOverrides": [
+      "..."
+    ],
+    "readOnly": "boolean",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "reminderMinutesBeforeList": [
+      "..."
+    ],
+    "source": "string",
+    "sourceAssets": [
+      "..."
+    ],
+    "sourceChannelName": "string",
+    "sourceExternalMessageId": "string",
+    "sourceMessage": "string",
+    "sourcePlatform": "string",
+    "startAt": "string(date-time)",
+    "status": "string",
+    "steps": [
+      "..."
+    ],
+    "timezone": "string",
+    "title": "string"
+  }
+}
+```
+응답 409 (가져온 일정 (code SCHEDULE_READ_ONLY), 또는 동시 수정):
+```json
+{
+  "next": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "color": "string",
+    "completedDates": [
+      "..."
+    ],
+    "completedTotal": "integer(int64)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
+    "id": "string(uuid)",
+    "interpretationId": "string(uuid)",
+    "location": "string",
+    "milestoneDays": [
+      "..."
+    ],
+    "occurrenceOverrides": [
+      "..."
+    ],
+    "readOnly": "boolean",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "reminderMinutesBeforeList": [
+      "..."
+    ],
+    "source": "string",
+    "sourceAssets": [
+      "..."
+    ],
+    "sourceChannelName": "string",
+    "sourceExternalMessageId": "string",
+    "sourceMessage": "string",
+    "sourcePlatform": "string",
+    "startAt": "string(date-time)",
+    "status": "string",
+    "steps": [
+      "..."
+    ],
+    "timezone": "string",
+    "title": "string"
+  },
+  "previous": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "color": "string",
+    "completedDates": [
+      "..."
+    ],
+    "completedTotal": "integer(int64)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
+    "id": "string(uuid)",
+    "interpretationId": "string(uuid)",
+    "location": "string",
+    "milestoneDays": [
+      "..."
+    ],
+    "occurrenceOverrides": [
+      "..."
+    ],
+    "readOnly": "boolean",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "reminderMinutesBeforeList": [
+      "..."
+    ],
+    "source": "string",
+    "sourceAssets": [
+      "..."
+    ],
+    "sourceChannelName": "string",
+    "sourceExternalMessageId": "string",
+    "sourceMessage": "string",
+    "sourcePlatform": "string",
+    "startAt": "string(date-time)",
+    "status": "string",
+    "steps": [
+      "..."
+    ],
+    "timezone": "string",
+    "title": "string"
+  }
+}
+```
+응답 422 (반복이 아님 (SCHEDULE_NOT_RECURRING) · 쪼갤 수 없는 계열 (SPLIT_NOT_SUPPORTED)):
+```json
+{
+  "next": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "color": "string",
+    "completedDates": [
+      "..."
+    ],
+    "completedTotal": "integer(int64)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
+    "id": "string(uuid)",
+    "interpretationId": "string(uuid)",
+    "location": "string",
+    "milestoneDays": [
+      "..."
+    ],
+    "occurrenceOverrides": [
+      "..."
+    ],
+    "readOnly": "boolean",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "reminderMinutesBeforeList": [
+      "..."
+    ],
+    "source": "string",
+    "sourceAssets": [
+      "..."
+    ],
+    "sourceChannelName": "string",
+    "sourceExternalMessageId": "string",
+    "sourceMessage": "string",
+    "sourcePlatform": "string",
+    "startAt": "string(date-time)",
+    "status": "string",
+    "steps": [
+      "..."
+    ],
+    "timezone": "string",
+    "title": "string"
+  },
+  "previous": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "color": "string",
+    "completedDates": [
+      "..."
+    ],
+    "completedTotal": "integer(int64)",
+    "description": "string",
+    "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
+    "id": "string(uuid)",
+    "interpretationId": "string(uuid)",
+    "location": "string",
+    "milestoneDays": [
+      "..."
+    ],
+    "occurrenceOverrides": [
+      "..."
+    ],
+    "readOnly": "boolean",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "reminderMinutesBeforeList": [
+      "..."
+    ],
+    "source": "string",
+    "sourceAssets": [
+      "..."
+    ],
+    "sourceChannelName": "string",
+    "sourceExternalMessageId": "string",
+    "sourceMessage": "string",
+    "sourcePlatform": "string",
+    "startAt": "string(date-time)",
+    "status": "string",
+    "steps": [
+      "..."
+    ],
+    "timezone": "string",
+    "title": "string"
+  }
+}
+```
+
+## POST /v1/schedules/{id}/series-edit-preview
+모든 회차 수정 미리 보기
+인증: 필요 (Bearer)
+
+PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **원래대로 돌아가는(사라지는) 회차 예외**를 돌려준다.
+저장하지 않는다. 새 앱이 저장 전에 "따로 바꾼 회차 N개가 원래대로 돌아가요"를 보여 줄 때 쓴다.
+규칙은 실제 저장과 같다 — 요일·주기·첫날·끝·처음 해가 바뀌어 새 규칙에 없는 날짜의 예외, 반복을 끄면 전부.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryId": "string(uuid)",
+  "clearCategory": "boolean",
+  "clearExternalCalendar": "boolean",
+  "clearRecurrenceEndAt": "boolean",
+  "color": "string",
+  "description": "string",
+  "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+응답 200 (사라질 예외 목록(없으면 droppedCount 0)):
+```json
+{
+  "dropped": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "droppedCount": "integer(int32)"
+}
+```
+응답 400 (본문의 일정 칸이 잘못됨):
+```json
+{
+  "dropped": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "droppedCount": "integer(int32)"
+}
+```
+응답 404 (일정이 없거나 남의 것):
+```json
+{
+  "dropped": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "droppedCount": "integer(int32)"
+}
+```
+응답 409 (가져온 일정 (code SCHEDULE_READ_ONLY)):
+```json
+{
+  "dropped": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "droppedCount": "integer(int32)"
+}
+```
 
 ## PUT /v1/schedules/{id}/steps
 단계 목록 바꾸기
@@ -7045,6 +7986,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 
 단계 하나를 체크하거나 되돌린다. **단계를 다 해도 위 일정이 저절로 완료되지 않는다** —
 마지막 판단은 사람이 한다.
+반복 일정은 목록(제목·순서)을 계열이 함께 쓰고 체크는 **회차마다** 따로다. 본문의 occurrenceDate(회차의
+원래 날짜)로 회차를 가리키고, 없으면(옛 앱) "지금 회차" — 사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫
+회차(지운 회차는 건너뜀) — 에 적는다. 반복이 아니면 occurrenceDate를 보지 않는다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -7053,12 +7997,13 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 요청 본문:
 ```json
 {
-  "done": "boolean"
+  "done": "boolean",
+  "occurrenceDate": "string(date)"
 }
 ```
 
 응답 204: 바꿨다
-응답 404: 그 일정에 그런 단계가 없음
+응답 404: 그 일정에 그런 단계가 없음, 또는 occurrenceDate가 회차가 아님 (code OCCURRENCE_NOT_FOUND)
 
 ## GET /v1/themes
 컬러 테마 목록

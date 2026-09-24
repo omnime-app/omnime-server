@@ -410,6 +410,30 @@ class ScheduleProposalPersistenceTest {
                 .isEqualTo(group);
     }
 
+    /**
+     * 최근 기록에서 짚은 대상을 사용자가 다른 일정으로 바꿔 지웠다. 짚었던 일정은 달력에 그대로 있으니 링크가 남으면
+     * 기록이 지우지 않은 일정을 가리킨다.
+     */
+    @Test
+    void dropsTheLinkOfTheRecentPickTheUserReplacedInAFinishedCancel() {
+        UUID recent = insertSchedule("방금 만든 회의");
+        UUID chosen = insertSchedule("실제로 지울 회의");
+        ScheduleProposal pending = proposals.save(cancelling(List.of(recent))
+                .withTargetSearch(new TargetSearch(
+                        null, null, null, List.of(), false, null, Map.of(), 0, TargetPickedBy.RECENT_AI)));
+        ScheduleProposal retargeted = pending.targeting(List.of(chosen), List.of(chosen));
+        deleteSchedule(chosen);
+
+        proposals.save(retargeted.accepted());
+
+        assertThat(proposals
+                        .findByIdAndUserId(pending.id(), userId)
+                        .orElseThrow()
+                        .targetScheduleIds())
+                .as("지운 일정은 링크가 함께 사라졌고, 짚었던 일정은 대상이 아니다")
+                .isEmpty();
+    }
+
     /** 확인을 기다리는 취소의 대상은 아직 달력에 있다. 무엇을 지울지 보여주려면 그 링크가 필요하다. */
     @Test
     void keepsTheTargetOfACancelThatIsStillWaiting() {
@@ -531,6 +555,44 @@ class ScheduleProposalPersistenceTest {
         assertThat(new String(sealed, java.nio.charset.StandardCharsets.UTF_8))
                 .as("가져온 일정의 제목은 평문으로 남지 않는다")
                 .doesNotContain("헤어살롱");
+    }
+
+    /**
+     * 반복 대상에서 찾을 때 고정한 회차(원래 날짜와 그 회차의 시각)가 저장된 시각과 함께 오간다. 선택 칸이라 마이그레이션이
+     * 없다 — 이 칸이 없는 옛 행은 고정하지 않은 대상으로 읽힌다.
+     */
+    @Test
+    void roundTripsThePinnedOccurrence() {
+        UUID target = insertSchedule("주간 회의");
+        TargetSearch search = new TargetSearch(
+                null,
+                null,
+                null,
+                List.of(),
+                false,
+                null,
+                Map.of(
+                        target,
+                        new TargetSnapshot(
+                                START_AT,
+                                START_AT.plusHours(1),
+                                false,
+                                java.time.LocalDate.of(2026, 9, 29),
+                                START_AT.plusWeeks(4),
+                                START_AT.plusWeeks(4).plusHours(1),
+                                false)));
+
+        ScheduleProposal saved =
+                proposals.save(mutation(List.of(target), List.of()).withTargetSearch(search));
+
+        TargetSnapshot read = proposals
+                .findByIdAndUserId(saved.id(), userId)
+                .orElseThrow()
+                .targetSearch()
+                .snapshots()
+                .get(target);
+        assertThat(read).isEqualTo(search.snapshots().get(target));
+        assertThat(read.occurrence()).isPresent();
     }
 
     /**

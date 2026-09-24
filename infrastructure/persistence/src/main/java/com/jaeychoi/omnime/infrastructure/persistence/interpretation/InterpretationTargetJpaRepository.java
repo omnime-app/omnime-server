@@ -24,4 +24,11 @@ interface InterpretationTargetJpaRepository extends JpaRepository<Interpretation
      */
     @Transactional
     void deleteByInterpretationId(UUID interpretationId);
+
+    /**
+     * 끝난 취소에서 <b>대상이 아니게 된</b> 링크를 지운다. 최근 기록에서 짚은 대상을 사용자가 다른 일정으로 바꿔
+     * 지우면, 짚었던 일정은 달력에 그대로 있어 링크가 남는다 — 남기면 기록이 지우지 않은 일정을 가리킨다.
+     */
+    @Transactional
+    void deleteByInterpretationIdAndScheduleIdNotIn(UUID interpretationId, Collection<UUID> scheduleIds);
 }
