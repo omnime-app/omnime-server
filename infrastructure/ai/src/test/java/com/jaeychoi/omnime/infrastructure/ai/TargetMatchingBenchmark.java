@@ -103,8 +103,8 @@ class TargetMatchingBenchmark {
         Weights of(boolean ranged, InterpretationOrigin request, InterpretationOrigin candidate);
     }
 
-    private static final WeightRule CURRENT_RULE = (ranged, request, candidate) ->
-            ranged ? new Weights(0.75, 0, 0.25) : new Weights(0.6, 0.2, 0.2);
+    private static final WeightRule CURRENT_RULE =
+            (ranged, request, candidate) -> ranged ? new Weights(0.75, 0, 0.25) : new Weights(0.6, 0.2, 0.2);
 
     /** M1(짝 기준): 요청과 후보가 <b>둘 다</b> 표시 없는 경로일 때만 출처 몫을 빼고 나머지를 키운다. */
     private static final WeightRule M1_PAIR_RULE = (ranged, request, candidate) ->
@@ -113,8 +113,8 @@ class TargetMatchingBenchmark {
                     : CURRENT_RULE.of(ranged, request, candidate);
 
     /** M1(요청 기준): 요청이 표시 없는 경로면 후보가 어디서 왔든 출처 몫을 뺀다. */
-    private static final WeightRule M1_REQUEST_RULE = (ranged, request, candidate) ->
-            TargetMatchingBridge.silentUserPath(request)
+    private static final WeightRule M1_REQUEST_RULE =
+            (ranged, request, candidate) -> TargetMatchingBridge.silentUserPath(request)
                     ? (ranged ? new Weights(1.0, 0, 0) : new Weights(0.75, 0.25, 0))
                     : CURRENT_RULE.of(ranged, request, candidate);
 
@@ -200,19 +200,27 @@ class TargetMatchingBenchmark {
             Decision real = production(c);
             if (!mine.equals(real)) {
                 mismatches++;
-                out.append("운영과 어긋남 ").append(c.id()).append(": 벤치 ").append(mine)
-                        .append(" / 운영 ").append(real).append('\n');
+                out.append("운영과 어긋남 ")
+                        .append(c.id())
+                        .append(": 벤치 ")
+                        .append(mine)
+                        .append(" / 운영 ")
+                        .append(real)
+                        .append('\n');
             }
         }
         out.append(String.format("운영 코드(ResolveScheduleTarget) 대조: %d건 중 어긋남 %d건%n%n", cases.size(), mismatches));
 
         // 2) 데이터 개요.
-        out.append(String.format("사례 %d건 — 정답 있음 %d / 정말 없음 %d%n",
+        out.append(String.format(
+                "사례 %d건 — 정답 있음 %d / 정말 없음 %d%n",
                 cases.size(),
                 cases.stream().filter(c -> !c.expectsNone()).count(),
                 cases.stream().filter(Case::expectsNone).count()));
         out.append("유형: ").append(countBy(cases, c -> c.type().name())).append('\n');
-        out.append("범위: ").append(countBy(cases, TargetMatchingBenchmark::rangeLabel)).append('\n');
+        out.append("범위: ")
+                .append(countBy(cases, TargetMatchingBenchmark::rangeLabel))
+                .append('\n');
         out.append("출처: ").append(countBy(cases, Case::originGroup)).append("\n\n");
 
         // 3) 식별 칸 집계.
@@ -263,9 +271,15 @@ class TargetMatchingBenchmark {
                 row.add(v.name() + "=" + o.label);
             }
             if (differs) {
-                out.append(String.format("%s [%s/%s/%s] \"%s\" 정답 %s — %s%n",
-                        c.id(), c.type(), rangeLabel(c), c.originGroup(), c.reference().query(),
-                        c.expect(), String.join(", ", row)));
+                out.append(String.format(
+                        "%s [%s/%s/%s] \"%s\" 정답 %s — %s%n",
+                        c.id(),
+                        c.type(),
+                        rangeLabel(c),
+                        c.originGroup(),
+                        c.reference().query(),
+                        c.expect(),
+                        String.join(", ", row)));
             }
         }
         out.append('\n');
@@ -323,21 +337,25 @@ class TargetMatchingBenchmark {
         List<ScoredEvent> qualified =
                 all.stream().filter(s -> s.score() >= threshold).toList();
         if (qualified.isEmpty()) {
-            return new Decision("NOT_FOUND", all.stream()
-                    .filter(s -> s.score() >= WEAK_CANDIDATE_FLOOR)
-                    .limit(WEAK_CANDIDATE_COUNT)
-                    .map(s -> s.event().id())
-                    .toList());
+            return new Decision(
+                    "NOT_FOUND",
+                    all.stream()
+                            .filter(s -> s.score() >= WEAK_CANDIDATE_FLOOR)
+                            .limit(WEAK_CANDIDATE_COUNT)
+                            .map(s -> s.event().id())
+                            .toList());
         }
         boolean clear = qualified.size() == 1
                 || qualified.get(0).score() - qualified.get(1).score() >= MINIMUM_MARGIN;
         if (clear && qualified.getFirst().score() >= confirmBar) {
             return new Decision("RESOLVED", List.of(qualified.getFirst().event().id()));
         }
-        return new Decision("AMBIGUOUS", qualified.stream()
-                .limit(MAXIMUM_CANDIDATES)
-                .map(s -> s.event().id())
-                .toList());
+        return new Decision(
+                "AMBIGUOUS",
+                qualified.stream()
+                        .limit(MAXIMUM_CANDIDATES)
+                        .map(s -> s.event().id())
+                        .toList());
     }
 
     private Decision production(Case c) {
@@ -354,18 +372,24 @@ class TargetMatchingBenchmark {
                 FETCH_LIMIT,
                 MAXIMUM_TARGETS,
                 MAXIMUM_CANDIDATES);
-        ScheduleTargetResolution resolution = resolver.resolve(UUID.randomUUID(), c.type(), c.reference(), now, c.origin());
+        ScheduleTargetResolution resolution =
+                resolver.resolve(UUID.randomUUID(), c.type(), c.reference(), now, c.origin());
         if (resolution.isResolved()) {
-            return new Decision("RESOLVED", resolution.scheduleIds().stream().map(idOf::get).toList());
+            return new Decision(
+                    "RESOLVED", resolution.scheduleIds().stream().map(idOf::get).toList());
         }
         if (resolution.isAmbiguous()) {
-            return new Decision("AMBIGUOUS", resolution.candidates().stream()
-                    .map(candidate -> idOf.get(candidate.scheduleId()))
-                    .toList());
+            return new Decision(
+                    "AMBIGUOUS",
+                    resolution.candidates().stream()
+                            .map(candidate -> idOf.get(candidate.scheduleId()))
+                            .toList());
         }
-        return new Decision("NOT_FOUND", resolution.weakCandidates().stream()
-                .map(candidate -> idOf.get(candidate.scheduleId()))
-                .toList());
+        return new Decision(
+                "NOT_FOUND",
+                resolution.weakCandidates().stream()
+                        .map(candidate -> idOf.get(candidate.scheduleId()))
+                        .toList());
     }
 
     private static Outcome classify(Case c, Decision d) {
@@ -381,9 +405,12 @@ class TargetMatchingBenchmark {
         if (found.isEmpty()) {
             return List.of();
         }
-        List<Float> query = gateway.embedAll(List.of(c.reference().query()), EmbeddingRole.QUERY).getFirst();
+        List<Float> query = gateway.embedAll(List.of(c.reference().query()), EmbeddingRole.QUERY)
+                .getFirst();
         List<List<Float>> passages = gateway.embedAll(
-                found.stream().map(e -> TargetMatchingBridge.matchableText(e.candidate())).toList(),
+                found.stream()
+                        .map(e -> TargetMatchingBridge.matchableText(e.candidate()))
+                        .toList(),
                 EmbeddingRole.PASSAGE);
         boolean ranged = c.reference().hasRange();
         OffsetDateTime anchor = c.reference().anchor(now);
@@ -393,7 +420,8 @@ class TargetMatchingBenchmark {
             Weights w = rule.of(ranged, c.origin(), e.candidate().origin());
             double similarity = TargetMatchingBridge.similarity(query, passages.get(i));
             double time = timeCloseness(anchor, e.candidate());
-            double affinity = TargetMatchingBridge.originAffinity(c.origin(), e.candidate().origin());
+            double affinity = TargetMatchingBridge.originAffinity(
+                    c.origin(), e.candidate().origin());
             // 운영과 같은 순서로 더한다 — 부동소수 끝자리가 문턱에 걸릴 수 있다.
             double score = w.query() * similarity + w.time() * time + w.origin() * affinity;
             scored.add(new ScoredEvent(e, similarity, time, affinity, score));
@@ -425,7 +453,8 @@ class TargetMatchingBenchmark {
                 .filter(e -> !r.hasRange() || inRange(e, r.from(), r.to()))
                 .sorted(Comparator.comparingLong(e -> e.candidate().recurring()
                         ? 0
-                        : Math.abs(ChronoUnit.MINUTES.between(anchor, e.candidate().startAt()))))
+                        : Math.abs(
+                                ChronoUnit.MINUTES.between(anchor, e.candidate().startAt()))))
                 .limit(FETCH_LIMIT)
                 .toList();
     }
@@ -478,15 +507,24 @@ class TargetMatchingBenchmark {
                 : ranked.stream()
                         .filter(s -> s.event().id().equals(c.expect()))
                         .findFirst()
-                        .map(s -> String.format("%s \"%s\" sim %.3f 점수 %.3f",
+                        .map(s -> String.format(
+                                "%s \"%s\" sim %.3f 점수 %.3f",
                                 s.event().id(), s.event().candidate().title(), s.similarity(), s.score()))
                         .orElse(c.expect() + " (후보에 없음)");
-        String second = ranked.size() > 1
-                ? String.format("%.3f", ranked.get(1).score())
-                : "-";
-        return String.format("%s [%s/%s/%s] \"%s\" → %s \"%s\" sim %.3f 점수 %.3f (2위 %s) | 정답: %s",
-                c.id(), c.type(), rangeLabel(c), c.originGroup(), c.reference().query(),
-                top.event().id(), top.event().candidate().title(), top.similarity(), top.score(), second, expected);
+        String second = ranked.size() > 1 ? String.format("%.3f", ranked.get(1).score()) : "-";
+        return String.format(
+                "%s [%s/%s/%s] \"%s\" → %s \"%s\" sim %.3f 점수 %.3f (2위 %s) | 정답: %s",
+                c.id(),
+                c.type(),
+                rangeLabel(c),
+                c.originGroup(),
+                c.reference().query(),
+                top.event().id(),
+                top.event().candidate().title(),
+                top.similarity(),
+                top.score(),
+                second,
+                expected);
     }
 
     private String similarityDistribution() {
@@ -502,9 +540,14 @@ class TargetMatchingBenchmark {
                 continue;
             }
             if (c.expectsNone()) {
-                double top = scored.stream().mapToDouble(ScoredEvent::similarity).max().orElse(0);
+                double top = scored.stream()
+                        .mapToDouble(ScoredEvent::similarity)
+                        .max()
+                        .orElse(0);
                 noneTop.add(top);
-                noneByType.computeIfAbsent(c.type().name(), k -> new ArrayList<>()).add(top);
+                noneByType
+                        .computeIfAbsent(c.type().name(), k -> new ArrayList<>())
+                        .add(top);
                 continue;
             }
             double right = scored.stream()
@@ -516,7 +559,9 @@ class TargetMatchingBenchmark {
                 continue;
             }
             correct.add(right);
-            correctByType.computeIfAbsent(c.type().name(), k -> new ArrayList<>()).add(right);
+            correctByType
+                    .computeIfAbsent(c.type().name(), k -> new ArrayList<>())
+                    .add(right);
             scored.stream()
                     .filter(s -> !s.event().id().equals(c.expect()))
                     .mapToDouble(ScoredEvent::similarity)
@@ -539,7 +584,8 @@ class TargetMatchingBenchmark {
         for (double t : List.of(0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 0.933)) {
             long below = correct.stream().filter(v -> v < t).count();
             long noneAbove = noneTop.stream().filter(v -> v >= t).count();
-            sb.append(String.format("%n  sim %.3f: 정답이 아래 %d/%d, 없는 사례의 최근접이 위 %d/%d",
+            sb.append(String.format(
+                    "%n  sim %.3f: 정답이 아래 %d/%d, 없는 사례의 최근접이 위 %d/%d",
                     t, below, correct.size(), noneAbove, noneTop.size()));
         }
         return sb.append("\n\n").toString();
@@ -547,18 +593,21 @@ class TargetMatchingBenchmark {
 
     private String thresholdSweep() {
         StringBuilder sb = new StringBuilder();
-        for (Map.Entry<String, WeightRule> rule : Map.of("M1", M1_PAIR_RULE, "M1req", M1_REQUEST_RULE).entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .toList()) {
+        for (Map.Entry<String, WeightRule> rule :
+                Map.of("M1", M1_PAIR_RULE, "M1req", M1_REQUEST_RULE).entrySet().stream()
+                        .sorted(Map.Entry.comparingByKey())
+                        .toList()) {
             sb.append("## 문턱을 옮겨 보면 (").append(rule.getKey()).append(", 앱 입력 사례만, 유형별)\n");
             sb.append("| 유형 | 문턱 | 맞게 확정 | 엉뚱하게 확정 | 고르기(정답 있음) | 고르기(정답 없음) | 있는데 못 찾음 | 없어서 못 찾음 |\n");
             sb.append("|---|---|---|---|---|---|---|---|\n");
             for (ProposalType type : List.of(ProposalType.UPDATE, ProposalType.CANCEL, ProposalType.ADD_STEPS)) {
-                List<Case> subset = filter(c -> c.type() == type && c.originGroup().equals("앱 입력"));
+                List<Case> subset =
+                        filter(c -> c.type() == type && c.originGroup().equals("앱 입력"));
                 for (int step = 0; step <= 6; step++) {
                     double threshold = 0.60 + 0.05 * step;
-                    Map<Outcome, Long> counts = subset.stream().collect(Collectors.groupingBy(
-                            c -> classify(c, decide(c, rule.getValue(), threshold, 0)), Collectors.counting()));
+                    Map<Outcome, Long> counts = subset.stream()
+                            .collect(Collectors.groupingBy(
+                                    c -> classify(c, decide(c, rule.getValue(), threshold, 0)), Collectors.counting()));
                     sb.append(String.format("| %s | %.2f |", type, threshold));
                     for (Outcome o : Outcome.values()) {
                         sb.append(' ').append(counts.getOrDefault(o, 0L)).append(" |");
@@ -578,15 +627,28 @@ class TargetMatchingBenchmark {
         String top = current.stream()
                 .sorted(Comparator.comparingDouble(ScoredEvent::similarity).reversed())
                 .limit(3)
-                .map(s -> String.format("%s%s \"%s\" sim %.3f 점수 %.3f/%.3f",
+                .map(s -> String.format(
+                        "%s%s \"%s\" sim %.3f 점수 %.3f/%.3f",
                         s.event().id().equals(c.expect()) ? "*" : "",
-                        s.event().id(), s.event().candidate().title(), s.similarity(), s.score(),
+                        s.event().id(),
+                        s.event().candidate().title(),
+                        s.similarity(),
+                        s.score(),
                         m1.get(s.event().id())))
                 .collect(Collectors.joining("; "));
-        return String.format("%s [%s/%s/%s/%s] \"%s\" 정답 %s | 후보 %d | %s | CURRENT %s, M1 %s%n",
-                c.id(), c.type(), rangeLabel(c), c.originGroup(), c.tag(), c.reference().query(), c.expect(),
-                current.size(), top.isEmpty() ? "(후보 없음)" : top,
-                decide(c, VARIANTS.get(0)), decide(c, VARIANTS.get(1)));
+        return String.format(
+                "%s [%s/%s/%s/%s] \"%s\" 정답 %s | 후보 %d | %s | CURRENT %s, M1 %s%n",
+                c.id(),
+                c.type(),
+                rangeLabel(c),
+                c.originGroup(),
+                c.tag(),
+                c.reference().query(),
+                c.expect(),
+                current.size(),
+                top.isEmpty() ? "(후보 없음)" : top,
+                decide(c, VARIANTS.get(0)),
+                decide(c, VARIANTS.get(1)));
     }
 
     private static String stats(String label, List<Double> values) {
@@ -594,9 +656,15 @@ class TargetMatchingBenchmark {
             return String.format("| %s | 0 | - | - | - | - | - |%n", label);
         }
         List<Double> sorted = values.stream().sorted().toList();
-        return String.format("| %s | %d | %.3f | %.3f | %.3f | %.3f | %.3f |%n",
-                label, sorted.size(), sorted.getFirst(), quantile(sorted, 0.25), quantile(sorted, 0.5),
-                quantile(sorted, 0.75), sorted.getLast());
+        return String.format(
+                "| %s | %d | %.3f | %.3f | %.3f | %.3f | %.3f |%n",
+                label,
+                sorted.size(),
+                sorted.getFirst(),
+                quantile(sorted, 0.25),
+                quantile(sorted, 0.5),
+                quantile(sorted, 0.75),
+                sorted.getLast());
     }
 
     private static double quantile(List<Double> sorted, double q) {
