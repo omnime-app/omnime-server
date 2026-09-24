@@ -111,15 +111,16 @@ final class JpaScheduleRepository implements ScheduleRepository {
     }
 
     @Override
-    public List<Schedule> findOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf, int limit) {
-        return schedules.findOverdue(userId, categoryIds, asOf, PageRequest.of(0, limit)).stream()
+    public List<Schedule> findOverdue(
+            UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf, int limit) {
+        return schedules.findOverdue(userId, categoryIds, since, asOf, PageRequest.of(0, limit)).stream()
                 .map(entity -> entity.toDomain(List.of()))
                 .toList();
     }
 
     @Override
-    public long countOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf) {
-        return schedules.countOverdue(userId, categoryIds, asOf);
+    public long countOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf) {
+        return schedules.countOverdue(userId, categoryIds, since, asOf);
     }
 
     @Override

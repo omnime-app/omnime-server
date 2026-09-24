@@ -73,13 +73,14 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
      * 본다 — 실제 어댑터의 {@code NOT EXISTS}와 같은 뜻이다.
      */
     @Override
-    public List<Schedule> findOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf, int limit) {
-        return overdue(userId, categoryIds, asOf).limit(limit).toList();
+    public List<Schedule> findOverdue(
+            UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf, int limit) {
+        return overdue(userId, categoryIds, since, asOf).limit(limit).toList();
     }
 
     @Override
-    public long countOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf) {
-        return overdue(userId, categoryIds, asOf).count();
+    public long countOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf) {
+        return overdue(userId, categoryIds, since, asOf).count();
     }
 
     /** 테스트에서 "이 일정은 체크됐다"고 알린다. */
@@ -87,13 +88,14 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
         completed.add(scheduleId);
     }
 
-    private Stream<Schedule> overdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf) {
+    private Stream<Schedule> overdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf) {
         return stored.values().stream()
                 .filter(schedule -> schedule.userId().equals(userId))
                 .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
                 .filter(schedule -> schedule.categoryId() != null && categoryIds.contains(schedule.categoryId()))
                 .filter(schedule -> schedule.recurrence() == ScheduleRecurrence.NONE)
                 .filter(schedule -> deadlineOf(schedule).isBefore(asOf))
+                .filter(schedule -> !deadlineOf(schedule).isBefore(since))
                 .filter(schedule -> !completed.contains(schedule.id()))
                 .sorted(Comparator.comparing(InMemoryScheduleRepository::deadlineOf)
                         .reversed());
