@@ -207,6 +207,20 @@ class ScheduleMatchVectorsTest {
                 .doesNotContain(lower, filled);
     }
 
+    /** 커밋 뒤·찾다가 뜨는 길도 채우기와 같은 거름을 건다. 가져온 일정과 지운 일정은 뜨지 않는다. */
+    @Test
+    void readsTextsOnlyOfSchedulesThatCanBeTargets() {
+        UUID kept = save("PT 수업", NOW);
+        UUID imported = save("가져온 일정", NOW);
+        UUID cancelled = save("지운 일정", NOW);
+        jdbc.update("UPDATE schedules SET source = 'IMPORTED' WHERE id = ?", imported);
+        jdbc.update("UPDATE schedules SET status = 'CANCELLED' WHERE id = ?", cancelled);
+
+        assertThat(vectors.textsOf(userId, List.of(kept, imported, cancelled)))
+                .extracting(ScheduleMatchText::scheduleId)
+                .containsExactly(kept);
+    }
+
     private void storeCurrent(UUID id) {
         ScheduleMatchText text = vectors.textsOf(userId, List.of(id)).getFirst();
         assertThat(vectors.store(id, text.version(), MODEL, new float[] {1f, 0f}))

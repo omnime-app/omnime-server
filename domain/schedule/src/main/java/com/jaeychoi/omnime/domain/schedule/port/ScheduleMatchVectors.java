@@ -30,7 +30,7 @@ public interface ScheduleMatchVectors {
      */
     List<ScheduleMatchVector> findForTargets(UUID userId, ScheduleTargetQuery query, String model);
 
-    /** 이 사용자의 이 일정들의 글. 없는 것·남의 것은 빠진다. */
+    /** 이 사용자의 이 일정들의 글. 없는 것·남의 것은 빠지고, {@link #findMissing}처럼 가져온 일정·지운 일정도 빠진다. */
     List<ScheduleMatchText> textsOf(UUID userId, Collection<UUID> scheduleIds);
 
     /**
