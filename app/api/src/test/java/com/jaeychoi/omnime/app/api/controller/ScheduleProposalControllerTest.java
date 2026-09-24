@@ -37,6 +37,7 @@ import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.RecommendCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
+import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationOrigin;
@@ -212,6 +213,18 @@ class ScheduleProposalControllerTest {
     /** 다시 찾기가 조회할 일정. 판정 규칙은 ResolveScheduleTargetTest가 본다. 여기서는 HTTP 경계만 본다. */
     private List<ScheduleTargetCandidate> findable = List.of();
 
+    /** 다시 찾기·이어서 불러오기가 쓰는 대상 찾기. 판정 규칙은 ResolveScheduleTargetTest가 본다. */
+    private final ResolveScheduleTarget targetResolver = new ResolveScheduleTarget(
+            (userId, reference, limit) -> findable.stream().limit(limit).toList(),
+            new NoEmbeddings(),
+            java.time.Duration.ofDays(7),
+            0.6,
+            0.7,
+            0.1,
+            20,
+            5,
+            5);
+
     private final ScheduleProposalController controller = new ScheduleProposalController(
             new ListScheduleProposals(proposals),
             new AcceptScheduleProposal(
@@ -239,20 +252,15 @@ class ScheduleProposalControllerTest {
                     new RecommendCategory(new InMemoryScheduleCategoryRepository(), userId -> Map.of())),
             new ResolveProposalTargetAgain(
                     proposals,
-                    new ResolveScheduleTarget(
-                            (userId, reference, limit) -> findable,
-                            new NoEmbeddings(),
-                            java.time.Duration.ofDays(7),
-                            0.6,
-                            0.7,
-                            0.1,
-                            20,
-                            5,
-                            5),
+                    targetResolver,
                     userId -> java.time.ZoneId.of("Asia/Seoul"),
                     java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
-            new UndoScheduleProposal(
-                    proposals, cancelledArchive, java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)));
+            new UndoScheduleProposal(proposals, cancelledArchive, java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
+            new ContinueScheduleProposal(
+                    proposals,
+                    targetResolver,
+                    userId -> java.time.ZoneId.of("Asia/Seoul"),
+                    java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)));
 
     /**
      * 이 시험이 보는 것은 수락·거절의 HTTP 경계라 요청 상태는 고정값이면 충분하다. 다시 보낼 수
@@ -822,6 +830,62 @@ class ScheduleProposalControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].undoableUntil").doesNotExist())
                 .andExpect(jsonPath("$[0].revertedAt").doesNotExist());
+    }
+
+    /** 잘린 "전부" 취소는 남은 수를 싣고, 이어서 불러오면 다음 묶음이 새 대기 제안으로 온다. */
+    @Test
+    void continuesATruncatedCancelWithTheNextBatch() throws Exception {
+        List<Schedule> week = java.util.stream.IntStream.range(0, 7)
+                .mapToObj(hour -> schedules.save(confirmed("회의 " + hour)))
+                .toList();
+        findable = week.stream()
+                .map(schedule -> new ScheduleTargetCandidate(
+                        schedule.id(),
+                        schedule.title(),
+                        null,
+                        schedule.startAt(),
+                        InterpretationOrigin.direct(),
+                        false))
+                .toList();
+        ScheduleProposal first = proposals.save(truncatedCancel(week.subList(0, 5), 2));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].remainingCount").value(2));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/continue", first.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id")
+                        .value(org.hamcrest.Matchers.not(first.id().toString())))
+                .andExpect(jsonPath("$.type").value("CANCEL"))
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.reviewReason").value("AUTOMATION_MODE"))
+                .andExpect(jsonPath("$.targetScheduleIds.length()").value(2))
+                .andExpect(jsonPath("$.targetScheduleIds[0]")
+                        .value(week.get(5).id().toString()))
+                .andExpect(jsonPath("$.groupId").isNotEmpty())
+                .andExpect(jsonPath("$.remainingCount").doesNotExist());
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/continue", first.id()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOTHING_LEFT"));
+    }
+
+    @Test
+    void refusesToContinueWhatIsNotACancel() throws Exception {
+        ScheduleProposal update = proposals.save(targeting(ProposalType.UPDATE, List.of(UUID.randomUUID())));
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/continue", update.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NOT_CONTINUABLE"));
+    }
+
+    private static ScheduleProposal truncatedCancel(List<Schedule> shown, int remaining) {
+        ScheduleReference thisWeek = new ScheduleReference(
+                ReferenceScope.ALL, null, START_AT.minusDays(1), START_AT.plusDays(6), null, null);
+        return targeting(ProposalType.CANCEL, shown.stream().map(Schedule::id).toList())
+                .withTargetSearch(new TargetSearch(
+                        thisWeek, InterpretationOrigin.direct(), null, List.of(), false, null, Map.of(), remaining));
     }
 
     private static ScheduleProposal accepted(ScheduleProposal pending) {

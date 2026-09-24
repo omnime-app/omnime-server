@@ -70,4 +70,17 @@ public interface ScheduleProposalApiSpec {
             description =
                     "이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED), 서버가 이미 대상을 정한 제안(code TARGET_ALREADY_CHOSEN), 생성 제안이거나 조건을 남기기 전에 만들어진 제안(code TARGET_NOT_SEARCHABLE)")
     ScheduleProposalResponse resolveTarget(Jwt accessToken, UUID id);
+
+    @Operation(
+            summary = "잘린 \"전부\" 취소의 남은 것 이어서 불러오기",
+            description =
+                    "remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조건으로 다시 찾되, 같은 묶음의 제안들이 이미 가리킨 일정은 빼고 다음 묶음(최대 5건)을 새 대기 제안으로 만든다. 새 제안은 같은 묶음(groupId)에 들고 reviewReason은 AUTOMATION_MODE다 — 자동 반영하지 않는다. AI를 부르지 않으므로 다시 보내기 횟수와 사용 한도에 세지 않는다. 본문은 없다. 돌려주는 모양은 목록 한 줄과 같다. 새 제안도 잘렸으면 그 remainingCount가 찬다.")
+    @ApiResponse(responseCode = "200", description = "새 대기 제안")
+    @ApiResponse(
+            responseCode = "404",
+            description = "다른 사용자의 제안이거나 존재하지 않음. 남은 것이 없다(code NOTHING_LEFT — 잘리지 않았거나 그 사이 모두 처리됐다)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "이어서 불러올 수 없는 제안(code NOT_CONTINUABLE) — 취소가 아니거나, 조건을 남기기 전의 제안이거나, 거절·되돌린 제안")
+    ScheduleProposalResponse continueCancel(Jwt accessToken, UUID id);
 }

@@ -58,4 +58,11 @@ public interface ScheduleProposalRepository {
     default ScheduleProposal saveRetargeted(ScheduleProposal proposal) {
         return save(proposal);
     }
+
+    /**
+     * 묶음이 없던 제안을 {@code groupId} 묶음에 넣는다. <b>이미 묶음이 있으면 건드리지 않는다</b> — 조건부 UPDATE라
+     * 동시에 온 둘이 서로 다른 묶음을 씌우지 않는다. "전부" 취소의 남은 것을 이어서 불러올 때, 혼자였던 원래 제안과
+     * 새 제안을 한 요청의 결과로 묶는 데 쓴다.
+     */
+    void assignGroup(UUID id, UUID userId, UUID groupId);
 }

@@ -24,6 +24,9 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
  *
  * <p>{@code snapshots}는 찾을 때 대상·후보·비슷한 일정 각각의 시각이다. 사용자가 고른 뒤에도 남긴다 — 수락할 때 그
  * 사이 바뀌었는지 견주는 기준이다. 이 칸이 생기기 전의 제안과, 검색·그날 일정에서 직접 고른 일정에는 없다.
+ *
+ * <p>{@code remainingCount}는 "전부" 취소가 상한(5)에서 잘려 남겨 둔 수다. 0이면 잘리지 않았다. 이어서 불러오기의
+ * 근거다.
  */
 public record TargetSearch(
         ScheduleReference reference,
@@ -32,14 +35,28 @@ public record TargetSearch(
         List<UUID> weakCandidateIds,
         boolean searchWidened,
         BlockedMatch blockedMatch,
-        Map<UUID, TargetSnapshot> snapshots) {
+        Map<UUID, TargetSnapshot> snapshots,
+        int remainingCount) {
 
-    private static final TargetSearch NONE = new TargetSearch(null, null, null, List.of(), false, null, Map.of());
+    private static final TargetSearch NONE = new TargetSearch(null, null, null, List.of(), false, null, Map.of(), 0);
 
     public TargetSearch {
         origin = origin == null ? InterpretationOrigin.direct() : origin;
         weakCandidateIds = weakCandidateIds == null ? List.of() : List.copyOf(weakCandidateIds);
         snapshots = snapshots == null ? Map.of() : Map.copyOf(snapshots);
+        remainingCount = Math.max(0, remainingCount);
+    }
+
+    /** 이어서 불러오기가 생기기 전의 모양. */
+    public TargetSearch(
+            ScheduleReference reference,
+            InterpretationOrigin origin,
+            TargetNotFoundReason notFoundReason,
+            List<UUID> weakCandidateIds,
+            boolean searchWidened,
+            BlockedMatch blockedMatch,
+            Map<UUID, TargetSnapshot> snapshots) {
+        this(reference, origin, notFoundReason, weakCandidateIds, searchWidened, blockedMatch, snapshots, 0);
     }
 
     /** 찾을 때 시각을 남기기 전의 모양. */
@@ -50,7 +67,7 @@ public record TargetSearch(
             List<UUID> weakCandidateIds,
             boolean searchWidened,
             BlockedMatch blockedMatch) {
-        this(reference, origin, notFoundReason, weakCandidateIds, searchWidened, blockedMatch, Map.of());
+        this(reference, origin, notFoundReason, weakCandidateIds, searchWidened, blockedMatch, Map.of(), 0);
     }
 
     /** 넓혀 찾기가 생기기 전의 모양. */
@@ -84,6 +101,7 @@ public record TargetSearch(
 
     /** 사용자가 대상을 고른 뒤. 비슷한 일정은 뜻을 잃지만 어떻게 찾았는지는 기록으로 남긴다. */
     TargetSearch withoutWeakCandidates() {
-        return new TargetSearch(reference, origin, notFoundReason, List.of(), searchWidened, blockedMatch, snapshots);
+        return new TargetSearch(
+                reference, origin, notFoundReason, List.of(), searchWidened, blockedMatch, snapshots, remainingCount);
     }
 }

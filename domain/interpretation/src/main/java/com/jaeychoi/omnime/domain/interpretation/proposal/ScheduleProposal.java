@@ -580,6 +580,32 @@ public record ScheduleProposal(
                 undo.reverted(at));
     }
 
+    /** 묶음에 넣은 사본. 혼자였던 제안에 이어서 불러온 제안이 붙을 때 쓴다. */
+    public ScheduleProposal inGroup(UUID group) {
+        return new ScheduleProposal(
+                id,
+                userId,
+                group,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                targetSearch,
+                undo);
+    }
+
     public ScheduleProposal rejected() {
         return resolvedAs(ProposalStatus.REJECTED);
     }

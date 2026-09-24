@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -219,8 +220,51 @@ public class ResolveScheduleTarget {
             ScheduleReference reference,
             OffsetDateTime now,
             InterpretationOrigin origin) {
-        ScheduleTargetResolution found = find(userId, type, reference, now, origin);
+        return resolve(userId, type, reference, now, origin, Set.of());
+    }
+
+    /**
+     * {@code excluded}를 <b>없는 것으로 치고</b> 찾는다. "전부" 취소의 남은 묶음을 이어서 꺼낼 때 쓴다 — 이미 처리했거나
+     * 다른 제안이 가리키고 있는 일정을 빼야 다음 묶음이 된다. 뺄 것만큼 더 읽어 상한이 빠진 자리로 줄지 않게 한다.
+     */
+    public ScheduleTargetResolution resolve(
+            UUID userId,
+            ProposalType type,
+            ScheduleReference reference,
+            OffsetDateTime now,
+            InterpretationOrigin origin,
+            Set<UUID> excluded) {
+        ScheduleTargetFinder finder = excluded.isEmpty() ? candidates : excluding(candidates, excluded);
+        ScheduleTargetResolution found = find(finder, userId, type, reference, now, origin);
         return blockedAmong(userId, reference, now, found);
+    }
+
+    private static ScheduleTargetFinder excluding(ScheduleTargetFinder finder, Set<UUID> excluded) {
+        return new ScheduleTargetFinder() {
+            @Override
+            public List<ScheduleTargetCandidate> findCandidates(UUID userId, ScheduleReference reference, int limit) {
+                return without(finder.findCandidates(userId, reference, limit + excluded.size()), limit);
+            }
+
+            @Override
+            public List<ScheduleTargetCandidate> findTaskCandidates(
+                    UUID userId, ScheduleReference reference, int limit) {
+                return without(finder.findTaskCandidates(userId, reference, limit + excluded.size()), limit);
+            }
+
+            @Override
+            public List<ScheduleTargetCandidate> findNonTaskCandidates(
+                    UUID userId, ScheduleReference reference, int limit) {
+                return without(finder.findNonTaskCandidates(userId, reference, limit + excluded.size()), limit);
+            }
+
+            private List<ScheduleTargetCandidate> without(List<ScheduleTargetCandidate> found, int limit) {
+                return found.stream()
+                        .filter(candidate -> !excluded.contains(candidate.scheduleId()))
+                        .limit(limit)
+                        .toList();
+            }
+        };
     }
 
     /**
@@ -259,6 +303,7 @@ public class ResolveScheduleTarget {
     }
 
     private ScheduleTargetResolution find(
+            ScheduleTargetFinder finder,
             UUID userId,
             ProposalType type,
             ScheduleReference reference,
@@ -271,16 +316,16 @@ public class ResolveScheduleTarget {
         // 대신 옆 일정이 하나 남은 후보로 확정돼 엉뚱한 곳에 들어간다. 꽉 찬 것은 찾은 뒤에 알린다.
         boolean steps = type != null && type.touchesSteps();
         List<ScheduleTargetCandidate> found = steps
-                ? candidates.findTaskCandidates(userId, reference, fetchLimit)
-                : candidates.findCandidates(userId, reference, fetchLimit);
+                ? finder.findTaskCandidates(userId, reference, fetchLimit)
+                : finder.findCandidates(userId, reference, fetchLimit);
         // 하위 작업은 작업이 아닌 일정까지 봐야 "그 기간에 아무것도 없다"고 말할 수 있다. 한 번만 읽는다.
         List<ScheduleTargetCandidate> others =
-                steps && found.isEmpty() ? candidates.findNonTaskCandidates(userId, reference, fetchLimit) : null;
+                steps && found.isEmpty() ? finder.findNonTaskCandidates(userId, reference, fetchLimit) : null;
         if (found.isEmpty() && reference.hasRange() && (others == null || others.isEmpty())) {
-            return widened(userId, steps, reference, now, origin);
+            return widened(finder, userId, steps, reference, now, origin);
         }
         if (reference.query() == null) {
-            return withoutQuery(userId, type, reference, found, others);
+            return withoutQuery(finder, userId, type, reference, found, others);
         }
 
         Scoring scoring = new Scoring(reference, now, origin);
@@ -302,7 +347,7 @@ public class ResolveScheduleTarget {
             // 작업 중에는 없었다. 사용자가 말한 일정이 다른 종류로 있으면 "작업이 아니라서"가 답이다 — 그
             // 사실을 모르면 사용자는 설명을 몇 번 고쳐도 같은 자리로 돌아온다.
             List<ScheduleTargetCandidate> notTaskFound =
-                    others != null ? others : candidates.findNonTaskCandidates(userId, reference, fetchLimit);
+                    others != null ? others : finder.findNonTaskCandidates(userId, reference, fetchLimit);
             Optional<List<Scored>> otherScores = scoring.score(notTaskFound);
             if (otherScores.isEmpty()) {
                 return ScheduleTargetResolution.notFound(TargetNotFoundReason.LOOKUP_FAILED, List.of());
@@ -329,14 +374,19 @@ public class ResolveScheduleTarget {
      * 바꾸게 한다 — 이미 있는 고르기 흐름과 같다.
      */
     private ScheduleTargetResolution widened(
-            UUID userId, boolean steps, ScheduleReference reference, OffsetDateTime now, InterpretationOrigin origin) {
+            ScheduleTargetFinder finder,
+            UUID userId,
+            boolean steps,
+            ScheduleReference reference,
+            OffsetDateTime now,
+            InterpretationOrigin origin) {
         ScheduleReference wide = reference.widened(widenDays);
         List<ScheduleTargetCandidate> near = new ArrayList<>(
                 steps
-                        ? candidates.findTaskCandidates(userId, wide, fetchLimit)
-                        : candidates.findCandidates(userId, wide, fetchLimit));
+                        ? finder.findTaskCandidates(userId, wide, fetchLimit)
+                        : finder.findCandidates(userId, wide, fetchLimit));
         if (steps) {
-            near.addAll(candidates.findNonTaskCandidates(userId, wide, fetchLimit));
+            near.addAll(finder.findNonTaskCandidates(userId, wide, fetchLimit));
         }
         if (near.isEmpty()) {
             return ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of());
@@ -404,6 +454,7 @@ public class ResolveScheduleTarget {
      * 전에 버리지 않는 이유가 이것이다.
      */
     private ScheduleTargetResolution withoutQuery(
+            ScheduleTargetFinder finder,
             UUID userId,
             ProposalType type,
             ScheduleReference reference,
@@ -415,7 +466,7 @@ public class ResolveScheduleTarget {
             List<ScheduleTargetCandidate> others = notTasks != null
                     ? notTasks
                     : type != null && type.touchesSteps()
-                            ? candidates.findNonTaskCandidates(userId, reference, fetchLimit)
+                            ? finder.findNonTaskCandidates(userId, reference, fetchLimit)
                             : List.of();
             return others.isEmpty()
                     ? ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of())
@@ -466,7 +517,7 @@ public class ResolveScheduleTarget {
         return targets.size() <= maximumTargets
                 ? ScheduleTargetResolution.resolved(targets)
                 : ScheduleTargetResolution.resolvedUpToLimit(
-                        targets.stream().limit(maximumTargets).toList());
+                        targets.stream().limit(maximumTargets).toList(), targets.size() - maximumTargets);
     }
 
     /**

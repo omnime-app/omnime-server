@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
@@ -936,6 +937,57 @@ class ResolveScheduleTargetTest {
                 .containsExactly(Map.entry(wanted, new TargetSnapshot(DAY_START, NEXT_DAY, true)));
         assertThat(offered.snapshots()).containsOnlyKeys(first, second);
         assertThat(offered.searchOf(dayOf("회의"), origin(null)).snapshots()).isEqualTo(offered.snapshots());
+    }
+
+    /** "전부" 취소가 상한에서 잘리면 남겨 둔 수를 싣는다. 이어서 불러오기의 근거다. */
+    @Test
+    void countsWhatAnEverythingCancelLeftBehind() {
+        List<ScheduleTargetCandidate> eight = IntStream.range(0, 8)
+                .mapToObj(hour -> candidate(UUID.randomUUID(), "회의 " + hour, START_AT.plusMinutes(hour), null))
+                .toList();
+
+        ScheduleTargetResolution resolved = resolver(eight.toArray(ScheduleTargetCandidate[]::new))
+                .resolve(
+                        USER_ID,
+                        ProposalType.CANCEL,
+                        new ScheduleReference(ReferenceScope.ALL, null, DAY_START, NEXT_DAY, null, null),
+                        NOW,
+                        origin(null));
+
+        assertThat(resolved.scheduleIds()).hasSize(5);
+        assertThat(resolved.isTruncated()).isTrue();
+        assertThat(resolved.remainingCount()).isEqualTo(3);
+        assertThat(resolved.searchOf(dayOf("회의"), origin(null)).remainingCount())
+                .isEqualTo(3);
+    }
+
+    /** 뺄 일정은 없는 것으로 친다. 뺄 만큼 더 읽어 상한이 빠진 자리만큼 줄지 않게 한다. */
+    @Test
+    void leavesOutTheExcludedSchedulesAndReadsThatManyMore() {
+        List<ScheduleTargetCandidate> seven = IntStream.range(0, 7)
+                .mapToObj(hour -> candidate(UUID.randomUUID(), "회의 " + hour, START_AT.plusMinutes(hour), null))
+                .toList();
+        List<Integer> limits = new ArrayList<>();
+        ScheduleTargetFinder finder = (userId, reference, limit) -> {
+            limits.add(limit);
+            return seven.stream().limit(limit).toList();
+        };
+        java.util.Set<UUID> shown = seven.subList(0, 5).stream()
+                .map(ScheduleTargetCandidate::scheduleId)
+                .collect(java.util.stream.Collectors.toSet());
+
+        ScheduleTargetResolution resolved = resolver(finder)
+                .resolve(
+                        USER_ID,
+                        ProposalType.CANCEL,
+                        new ScheduleReference(ReferenceScope.ALL, null, DAY_START, NEXT_DAY, null, null),
+                        NOW,
+                        origin(null),
+                        shown);
+
+        assertThat(resolved.scheduleIds())
+                .containsExactly(seven.get(5).scheduleId(), seven.get(6).scheduleId());
+        assertThat(limits).containsExactly(25);
     }
 
     private static ScheduleReference undated(String query) {

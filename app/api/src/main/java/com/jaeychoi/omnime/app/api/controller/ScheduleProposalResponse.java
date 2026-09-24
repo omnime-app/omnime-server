@@ -130,6 +130,12 @@ public record ScheduleProposalResponse(
         double confidence,
         boolean truncated,
         /**
+         * "전부" 취소가 상한에서 잘려 <b>남겨 둔 수</b>. 잘린 취소 제안에만 있고(수락한 뒤에도) 그 밖에는 비어 있다.
+         * 앱은 "남은 {N}개 불러오기"를 보여 주고 {@code POST /{id}/continue}로 다음 묶음을 새 제안으로 받는다. 조회
+         * 상한 안에서 센 수라 실제로는 더 많을 수 있다.
+         */
+        Integer remainingCount,
+        /**
          * 이 제안을 만든 입력. <b>다시 보내며 덧붙인 한 줄은 여기 없다</b> — 저장된 원문에는 표식과
          * 함께 남아 있지만, 그 표식은 모델에게 하는 말이라 화면에 그대로 뜨면
          * {@code USER CORRECTION:}이 사용자에게 보인다.
@@ -254,6 +260,10 @@ public record ScheduleProposalResponse(
                 proposal.reviewReason(),
                 proposal.confidence(),
                 proposal.truncated(),
+                proposal.type() == ProposalType.CANCEL
+                                && proposal.targetSearch().remainingCount() > 0
+                        ? proposal.targetSearch().remainingCount()
+                        : null,
                 said.input(),
                 said.hint(),
                 said.hint(),

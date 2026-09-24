@@ -36,6 +36,15 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
         return true;
     }
 
+    @Override
+    public synchronized void assignGroup(UUID id, UUID userId, UUID groupId) {
+        ScheduleProposal proposal = stored.get(id);
+        if (proposal == null || !proposal.userId().equals(userId) || proposal.groupId() != null) {
+            return;
+        }
+        stored.put(id, proposal.inGroup(groupId));
+    }
+
     private static ScheduleProposal withStatus(ScheduleProposal proposal, ProposalStatus status) {
         return new ScheduleProposal(
                 proposal.id(),

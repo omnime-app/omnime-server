@@ -171,6 +171,10 @@ class ScheduleProposalEntity {
     @Column(name = "target_snapshots")
     private String targetSnapshots;
 
+    /** "전부" 취소가 상한에서 잘려 남겨 둔 수. 0이면 잘리지 않았다. */
+    @Column(name = "target_remaining_count", nullable = false)
+    private int targetRemainingCount;
+
     /** 제안으로 지운 일정의 전체 사본들. 되돌리기의 재료다. 사용자가 쓴 글이라 봉인한다. */
     @Convert(converter = SealedTextConverter.class)
     @Column(name = "cancelled_copies_enc")
@@ -289,6 +293,7 @@ class ScheduleProposalEntity {
                 ? null
                 : SealedText.of(toJson(StoredBlockedMatch.of(search.blockedMatch())));
         this.targetSnapshots = search.snapshots().isEmpty() ? null : toJson(StoredSnapshot.of(search.snapshots()));
+        this.targetRemainingCount = search.remainingCount();
         UndoRecord undo = proposal.undo();
         this.cancelledCopies = undo.hasCopies() ? SealedText.of(toJson(undo.cancelled())) : null;
         this.undoableUntil =
@@ -429,7 +434,8 @@ class ScheduleProposalEntity {
                 && weakCandidateIds.isEmpty()
                 && !targetSearchWidened
                 && blocked == null
-                && snapshots.isEmpty()) {
+                && snapshots.isEmpty()
+                && targetRemainingCount == 0) {
             return TargetSearch.none();
         }
         return new TargetSearch(
@@ -439,7 +445,8 @@ class ScheduleProposalEntity {
                 weakCandidateIds,
                 targetSearchWidened,
                 blocked,
-                snapshots);
+                snapshots,
+                targetRemainingCount);
     }
 
     /** 저장하는 시각의 모양. 시각은 ISO-8601 문자열이다 — 오프셋이 그대로 남고 매퍼에 시간 모듈이 필요 없다. */

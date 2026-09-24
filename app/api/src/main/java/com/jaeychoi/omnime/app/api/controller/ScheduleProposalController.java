@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleProposalApiSpec;
 import com.jaeychoi.omnime.domain.asset.Asset;
+import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveProposalTargetAgain;
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
@@ -54,6 +55,7 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     private final ProposalCategoryRecommender categoryRecommender;
     private final ResolveProposalTargetAgain resolveProposalTargetAgain;
     private final UndoScheduleProposal undoScheduleProposal;
+    private final ContinueScheduleProposal continueScheduleProposal;
 
     @Override
     @GetMapping
@@ -91,7 +93,22 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     @PostMapping("/{id}/resolve-target")
     public ScheduleProposalResponse resolveTarget(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        ScheduleProposal proposal = resolveProposalTargetAgain.resolve(userId, id);
+        return responseOf(userId, resolveProposalTargetAgain.resolve(userId, id));
+    }
+
+    /**
+     * "전부" 취소가 상한에서 잘렸을 때 남은 것의 다음 묶음을 <b>새 대기 제안</b>으로 만든다. AI를 부르지 않는다. 돌려주는
+     * 모양은 목록 한 줄과 같다 — 앱이 인박스에 카드 하나를 더한다.
+     */
+    @Override
+    @PostMapping("/{id}/continue")
+    public ScheduleProposalResponse continueCancel(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        return responseOf(userId, continueScheduleProposal.next(userId, id));
+    }
+
+    /** 제안 하나를 목록 한 줄과 같은 모양으로. */
+    private ScheduleProposalResponse responseOf(UUID userId, ScheduleProposal proposal) {
         List<ScheduleProposal> one = List.of(proposal);
         return ScheduleProposalResponse.from(
                 proposal,

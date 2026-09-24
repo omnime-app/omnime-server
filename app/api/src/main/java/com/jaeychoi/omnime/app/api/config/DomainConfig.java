@@ -156,6 +156,7 @@ import com.jaeychoi.omnime.domain.integration.room.ReplaceIntegrationRooms;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.BlockedTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.CachingAiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.ContinueScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.ai.DetectDuplicateSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
@@ -672,6 +673,16 @@ public class DomainConfig {
             ResolveScheduleTarget resolveScheduleTarget,
             UserTimezoneResolver interpretationTimezones) {
         return new ResolveProposalTargetAgain(
+                proposals, resolveScheduleTarget, interpretationTimezones, Clock.systemUTC());
+    }
+
+    /** 잘린 "전부" 취소의 남은 것을 저장해 둔 조건으로 이어서 꺼낸다. AI를 부르지 않는다. */
+    @Bean
+    ContinueScheduleProposal continueScheduleProposal(
+            ScheduleProposalRepository proposals,
+            ResolveScheduleTarget resolveScheduleTarget,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ContinueScheduleProposal(
                 proposals, resolveScheduleTarget, interpretationTimezones, Clock.systemUTC());
     }
 

@@ -40,6 +40,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
  * <p>{@code blockedMatch}는 못 찾았을 때 검색어가 가리킨 <b>바꿀 수 없는 일정</b>(공휴일·가져온 일정)이다.
  *
  * <p>{@code snapshots}는 대상·후보·비슷한 일정 각각의 <b>찾을 때 시각</b>이다. 수락할 때 그 사이 바뀌었는지 본다.
+ *
+ * <p>{@code remainingCount}는 "전부" 취소가 상한에서 잘렸을 때 <b>남겨 둔 수</b>다. 조회 상한 안에서 센 것이라 그보다
+ * 많을 수 있다 — 이어서 불러오면 다시 센다.
  */
 public record ScheduleTargetResolution(
         List<UUID> scheduleIds,
@@ -50,7 +53,8 @@ public record ScheduleTargetResolution(
         boolean recurring,
         boolean searchWidened,
         BlockedMatch blockedMatch,
-        Map<UUID, TargetSnapshot> snapshots) {
+        Map<UUID, TargetSnapshot> snapshots,
+        int remainingCount) {
 
     public ScheduleTargetResolution {
         scheduleIds = scheduleIds == null ? List.of() : List.copyOf(scheduleIds);
@@ -69,7 +73,8 @@ public record ScheduleTargetResolution(
                 anyRecurring(targets),
                 false,
                 null,
-                snapshotsOf(targets));
+                snapshotsOf(targets),
+                0);
     }
 
     /**
@@ -77,7 +82,7 @@ public record ScheduleTargetResolution(
      * 다섯 개까지만 제안이 되고, 잘렸다는 사실을 함께 싣는다. 여기서도 다섯 건을 처리하고
      * 더 있었다고 말한다.
      */
-    static ScheduleTargetResolution resolvedUpToLimit(List<ScheduleTargetCandidate> targets) {
+    static ScheduleTargetResolution resolvedUpToLimit(List<ScheduleTargetCandidate> targets, int remaining) {
         return new ScheduleTargetResolution(
                 idsOf(targets),
                 List.of(),
@@ -87,12 +92,13 @@ public record ScheduleTargetResolution(
                 anyRecurring(targets),
                 false,
                 null,
-                snapshotsOf(targets));
+                snapshotsOf(targets),
+                remaining);
     }
 
     static ScheduleTargetResolution ambiguous(List<ScheduleTargetCandidate> candidates) {
         return new ScheduleTargetResolution(
-                List.of(), candidates, false, null, List.of(), false, false, null, snapshotsOf(candidates));
+                List.of(), candidates, false, null, List.of(), false, false, null, snapshotsOf(candidates), 0);
     }
 
     /**
@@ -105,7 +111,7 @@ public record ScheduleTargetResolution(
 
     static ScheduleTargetResolution notFound(TargetNotFoundReason reason, List<ScheduleTargetCandidate> weak) {
         return new ScheduleTargetResolution(
-                List.of(), List.of(), false, reason, weak, false, false, null, snapshotsOf(weak));
+                List.of(), List.of(), false, reason, weak, false, false, null, snapshotsOf(weak), 0);
     }
 
     /**
@@ -122,7 +128,8 @@ public record ScheduleTargetResolution(
                 false,
                 true,
                 null,
-                snapshotsOf(weak));
+                snapshotsOf(weak),
+                0);
     }
 
     /**
@@ -135,7 +142,7 @@ public record ScheduleTargetResolution(
      */
     static ScheduleTargetResolution tooManyTargets(List<ScheduleTargetCandidate> candidates) {
         return new ScheduleTargetResolution(
-                List.of(), candidates, true, null, List.of(), false, false, null, snapshotsOf(candidates));
+                List.of(), candidates, true, null, List.of(), false, false, null, snapshotsOf(candidates), 0);
     }
 
     public boolean isResolved() {
@@ -179,7 +186,14 @@ public record ScheduleTargetResolution(
      */
     public TargetSearch searchOf(ScheduleReference reference, InterpretationOrigin origin) {
         return new TargetSearch(
-                reference, origin, notFoundReason, weakCandidateIds(), searchWidened, blockedMatch, snapshots);
+                reference,
+                origin,
+                notFoundReason,
+                weakCandidateIds(),
+                searchWidened,
+                blockedMatch,
+                snapshots,
+                remainingCount);
     }
 
     /** 검색어가 가리킨 바꿀 수 없는 일정을 붙인 사본. 못 찾았을 때만 쓴다. */
@@ -193,7 +207,8 @@ public record ScheduleTargetResolution(
                 recurring,
                 searchWidened,
                 match,
-                snapshots);
+                snapshots,
+                remainingCount);
     }
 
     public List<UUID> candidateIds() {

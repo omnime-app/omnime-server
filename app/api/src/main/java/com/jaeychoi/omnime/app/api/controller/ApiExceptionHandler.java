@@ -75,8 +75,10 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyRevertedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotContinuableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotUndoableException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNothingLeftException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalStepNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
@@ -573,6 +575,20 @@ public class ApiExceptionHandler {
         static TargetTimes from(TargetSnapshot snapshot) {
             return new TargetTimes(snapshot.startAt(), snapshot.endAt(), snapshot.allDay());
         }
+    }
+
+    /** 이어서 불러올 남은 것이 없다. 404가 여럿이라 코드로 가른다 — 앱은 이어서 불러오기 버튼을 거둔다. */
+    @ExceptionHandler(ScheduleProposalNothingLeftException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalNothingLeft(
+            ScheduleProposalNothingLeftException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, e.getMessage(), request, "NOTHING_LEFT");
+    }
+
+    /** 이어서 불러올 수 없는 제안이다(취소가 아니거나, 조건이 없거나, 거절·되돌린 제안). */
+    @ExceptionHandler(ScheduleProposalNotContinuableException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalNotContinuable(
+            ScheduleProposalNotContinuableException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "NOT_CONTINUABLE");
     }
 
     /** 되돌리기 기한이 지났다. 409가 여럿이라 코드로 가른다 — 앱은 되돌리기 줄을 거둔다. */

@@ -383,6 +383,31 @@ class ScheduleProposalPersistenceTest {
                 .hasSize(1);
     }
 
+    /** 잘린 "전부" 취소가 남겨 둔 수가 오가고, 혼자였던 제안에 묶음을 씌우되 이미 있는 묶음은 건드리지 않는다. */
+    @Test
+    void roundTripsWhatAnEverythingCancelLeftAndGroupsItOnce() {
+        UUID target = insertSchedule("회의");
+        ScheduleReference thisWeek =
+                new ScheduleReference(ReferenceScope.ALL, null, START_AT, START_AT.plusDays(7), null, null);
+        ScheduleProposal saved = proposals.save(cancelling(List.of(target))
+                .withTargetSearch(new TargetSearch(thisWeek, null, null, List.of(), false, null, Map.of(), 3)));
+
+        assertThat(proposals
+                        .findByIdAndUserId(saved.id(), userId)
+                        .orElseThrow()
+                        .targetSearch()
+                        .remainingCount())
+                .isEqualTo(3);
+
+        UUID group = UUID.randomUUID();
+        proposals.assignGroup(saved.id(), userId, group);
+        proposals.assignGroup(saved.id(), userId, UUID.randomUUID());
+
+        assertThat(proposals.findByIdAndUserId(saved.id(), userId).orElseThrow().groupId())
+                .as("먼저 씌운 묶음이 남는다")
+                .isEqualTo(group);
+    }
+
     /** 확인을 기다리는 취소의 대상은 아직 달력에 있다. 무엇을 지울지 보여주려면 그 링크가 필요하다. */
     @Test
     void keepsTheTargetOfACancelThatIsStillWaiting() {
