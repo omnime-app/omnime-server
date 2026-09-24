@@ -174,7 +174,8 @@ class ResolveScheduleTargetTest {
                         candidate(UUID.randomUUID(), "점심 약속", START_AT.plusHours(2), null),
                         candidate(first, "필라테스", START_AT.plusHours(3), null),
                         candidate(third, "수영", START_AT.plusHours(4), null))
-                .resolve(USER_ID, ProposalType.UPDATE, dayOf("PT"), NOW, origin(null));
+                // 메신저 요청이라 질의 몫이 0.75다 — 닮은 정도 0.75 이하는 문턱(0.6)에 못 미친다.
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("PT"), NOW, origin("slack"));
 
         assertThat(resolved.isResolved()).isFalse();
         assertThat(resolved.candidates()).as("고를 후보는 문턱을 넘은 것뿐이다").isEmpty();
@@ -244,7 +245,7 @@ class ResolveScheduleTargetTest {
         ScheduleTargetResolution resolved = resolver(kindAware(
                         List.of(candidate(task, "발표 리허설", START_AT, null)),
                         List.of(candidate(todo, "발표 자료", START_AT, null))))
-                .resolve(USER_ID, ProposalType.ADD_STEPS, dayOf("발표"), NOW, origin(null));
+                .resolve(USER_ID, ProposalType.ADD_STEPS, dayOf("발표"), NOW, origin("slack"));
 
         assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NO_CLOSE_MATCH);
         assertThat(resolved.weakCandidateIds()).containsExactly(todo, task);
@@ -453,16 +454,17 @@ class ResolveScheduleTargetTest {
         ScheduleTargetFinder finder =
                 (userId, reference, limit) -> List.of(candidate(UUID.randomUUID(), "주간 팀 미팅", START_AT, null));
 
+        // 메신저 요청 — 질의 몫 0.75. 0.75 * 0.9 = 0.675.
         assertThat(resolver(finder)
-                        .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin(null))
-                        .isResolved())
-                .as("0.75 * 0.9 = 0.675 는 변경 문턱(0.6)을 넘는다")
-                .isTrue();
+                        .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin("slack"))
+                        .candidates())
+                .as("변경 문턱(0.6)은 넘어 후보가 된다(정할 하한 0.88에는 못 미쳐 고르게 한다)")
+                .hasSize(1);
         assertThat(resolver(finder)
-                        .resolve(USER_ID, ProposalType.CANCEL, dayOf("회의"), NOW, origin(null))
-                        .isResolved())
+                        .resolve(USER_ID, ProposalType.CANCEL, dayOf("회의"), NOW, origin("slack"))
+                        .notFoundReason())
                 .as("같은 점수가 취소 문턱(0.7)은 넘지 못한다")
-                .isFalse();
+                .isEqualTo(TargetNotFoundReason.NO_CLOSE_MATCH);
     }
 
     @Test
@@ -540,7 +542,10 @@ class ResolveScheduleTargetTest {
 
         assertThat(finder.calls.getFirst().from()).isNull();
         assertThat(finder.calls.getFirst().to()).isNull();
-        assertThat(resolved.scheduleIds()).containsExactly(soon);
+        assertThat(resolved.candidateIds())
+                .as("시각 몫은 작아졌지만(0.05) 똑같이 닮았으면 지금에 가까운 쪽이 앞선다")
+                .first()
+                .isEqualTo(soon);
     }
 
     /** 하루짜리 범위와 검색어를 든 조건. 대부분의 변경·취소가 이 모양이다. */
@@ -596,15 +601,12 @@ class ResolveScheduleTargetTest {
     }
 
     /**
-     * <b>사용자는 경로를 바꿔 가며 말한다.</b> 공유하기로 넣어 둔 일정을 나중에 복사해 앱에서 고치는
-     * 일이 실제로 있어, 앱 안 입력으로 들어온 요청도 공유로 만들어진 일정을 알아본다.
-     *
-     * <p>여기서도 답을 정하지는 못한다. 아무 표시도 없는 일정과 벌어지는 폭이
-     * {@code 0.2 * 0.25 = 0.05}라 최소 격차에 못 미치기 때문이다 — 그래서 이 연결은 후보의 차례에만
-     * 나타나고, 잘못 이었더라도 남의 일정을 조용히 바꾸지 못한다.
+     * <b>앱 안에서 넣은 요청은 출처를 재지 않는다</b>(M1). 예전에는 공유로 만든 일정에 0.2 * 0.25 = 0.05를 얹어 차례를
+     * 바꿨지만, 앱 안 요청에서는 출처 몫을 통째로 빼고 유사도만 잰다 — 같은 저울로 재야 메신저에서 온 정답 일정이
+     * 깎이지 않는다. 똑같이 닮은 둘은 사용자가 고른다.
      */
     @Test
-    void recognisesASharedScheduleFromARequestTypedIntoTheApp() {
+    void ignoresWhereTheCandidateCameFromForARequestTypedIntoTheApp() {
         UUID shared = UUID.randomUUID();
         UUID handMade = UUID.randomUUID();
         embeddings.put("회의", MEETING);
@@ -619,7 +621,7 @@ class ResolveScheduleTargetTest {
 
         assertThat(resolved.candidates())
                 .extracting(ScheduleTargetCandidate::scheduleId)
-                .containsExactly(shared, handMade);
+                .containsExactlyInAnyOrder(shared, handMade);
         assertThat(resolved.scheduleIds()).isEmpty();
     }
 
@@ -990,6 +992,105 @@ class ResolveScheduleTargetTest {
         assertThat(limits).containsExactly(25);
     }
 
+    /** 앱 안 요청이 날짜를 말했으면 점수는 유사도 그대로다(1.0 · 유사도). 0.9면 하한 0.88도 넘어 정해진다. */
+    @Test
+    void scoresAnInAppRequestWithARangeBySimilarityAlone() {
+        UUID meeting = UUID.randomUUID();
+        embeddings.put("회의", MEETING);
+        embeddings.put("주간 팀 미팅", SIMILAR_MEETING);
+
+        ScheduleTargetResolution resolved = resolver(candidate(meeting, "주간 팀 미팅", START_AT, null))
+                .resolve(USER_ID, ProposalType.CANCEL, dayOf("회의"), NOW, origin("text"));
+
+        assertThat(resolved.scheduleIds())
+                .as("예전 식(0.75 · 0.9 = 0.675)이면 취소 문턱에 못 닿았다")
+                .containsExactly(meeting);
+    }
+
+    /** 메신저 요청은 그대로다 — 같은 후보가 0.75 · 0.9 = 0.675로 재진다. */
+    @Test
+    void leavesAMessengerRequestOnTheOldWeights() {
+        embeddings.put("회의", MEETING);
+        embeddings.put("주간 팀 미팅", SIMILAR_MEETING);
+
+        ScheduleTargetResolution resolved = resolver(candidate(UUID.randomUUID(), "주간 팀 미팅", START_AT, null))
+                .resolve(USER_ID, ProposalType.CANCEL, dayOf("회의"), NOW, origin("slack", "C-TEAM"));
+
+        assertThat(resolved.isResolved()).isFalse();
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NO_CLOSE_MATCH);
+    }
+
+    /**
+     * 앱 안 요청이 날짜를 말하지 않았으면 0.95 · 유사도 + 0.05 · 시각이다. 이름이 맞는 먼 일정이 이름이 덜 맞는 가까운
+     * 일정을 앞선다 — 예전 식(0.6 + 0.2 시각)에서는 가까운 쪽이 이겼다.
+     */
+    @Test
+    void letsTheNameOutweighTheDayForAnUndatedInAppRequest() {
+        UUID namedFar = UUID.randomUUID();
+        UUID nearish = UUID.randomUUID();
+        embeddings.put("회의", MEETING);
+        embeddings.put("주간 회의", MEETING);
+        embeddings.put("주간 팀 미팅", SIMILAR_MEETING);
+
+        ScheduleTargetResolution resolved = resolver(
+                        candidate(nearish, "주간 팀 미팅", NOW.plusHours(1), null),
+                        candidate(namedFar, "주간 회의", NOW.plusDays(6), null))
+                .resolve(USER_ID, ProposalType.UPDATE, undated("회의"), NOW, origin(null));
+
+        assertThat(resolved.candidateIds()).containsExactly(namedFar, nearish);
+        assertThat(resolved.isResolved()).as("둘의 차(약 0.05)가 격차 0.1에 못 미친다").isFalse();
+    }
+
+    /** 후보가 하나뿐이어도 1위 점수가 하한(0.88)에 못 미치면 정하지 않고 고르게 한다. 뗄 2위가 없던 구멍이다. */
+    @Test
+    void offersASingleCandidateBelowTheConfirmFloor() {
+        UUID only = UUID.randomUUID();
+        embeddings.put("필라테스", MEETING);
+        embeddings.put("헬스장 등록 상담", List.of(0.85f, 0.5268f));
+
+        ScheduleTargetResolution resolved = resolver(candidate(only, "헬스장 등록 상담", START_AT, null))
+                .resolve(USER_ID, ProposalType.CANCEL, dayOf("필라테스"), NOW, origin(null));
+
+        assertThat(resolved.isResolved()).isFalse();
+        assertThat(resolved.candidateIds()).containsExactly(only);
+        assertThat(resolved.unresolvedReason()).isEqualTo(ProposalReviewReason.TARGET_AMBIGUOUS);
+    }
+
+    /** 2위를 격차 이상 떼었어도 1위가 하한에 못 미치면 정하지 않는다. */
+    @Test
+    void offersInsteadOfConfirmingAMarginWinBelowTheFloor() {
+        UUID best = UUID.randomUUID();
+        UUID runnerUp = UUID.randomUUID();
+        embeddings.put("회의", MEETING);
+        embeddings.put("팀 회의 준비", List.of(0.87f, 0.4931f));
+        embeddings.put("회의실 예약", List.of(0.7f, 0.7141f));
+
+        ScheduleTargetResolution resolved = resolver(
+                        candidate(best, "팀 회의 준비", START_AT, null),
+                        candidate(runnerUp, "회의실 예약", START_AT.plusHours(1), null))
+                .resolve(USER_ID, ProposalType.UPDATE, dayOf("회의"), NOW, origin(null));
+
+        assertThat(resolved.isResolved())
+                .as("0.87 − 0.70 = 0.17은 격차를 넘지만 0.87 < 0.88")
+                .isFalse();
+        assertThat(resolved.candidateIds()).containsExactly(best, runnerUp);
+    }
+
+    /** "전부"에 걸린 것이 하나뿐이면 하나를 정하는 것과 같아서 같은 하한을 건다. 여럿이면 그대로다. */
+    @Test
+    void appliesTheFloorToAnEverythingRequestThatCaughtOnlyOne() {
+        UUID only = UUID.randomUUID();
+        embeddings.put("회의", MEETING);
+        embeddings.put("회의실 정리", List.of(0.8f, 0.6f));
+        ScheduleReference everything = new ScheduleReference(ReferenceScope.ALL, "회의", DAY_START, NEXT_DAY, null, null);
+
+        ScheduleTargetResolution resolved = resolver(candidate(only, "회의실 정리", START_AT, null))
+                .resolve(USER_ID, ProposalType.CANCEL, everything, NOW, origin(null));
+
+        assertThat(resolved.isResolved()).isFalse();
+        assertThat(resolved.candidateIds()).containsExactly(only);
+    }
+
     private static ScheduleReference undated(String query) {
         return new ScheduleReference(ReferenceScope.ONE, query, null, null, null, null);
     }
@@ -1009,12 +1110,13 @@ class ResolveScheduleTargetTest {
                 3,
                 3,
                 pastPenalty,
-                BlockedTargetLookup.NONE);
+                BlockedTargetLookup.NONE,
+                0.88);
     }
 
     private ResolveScheduleTarget blocking(BlockedTargetLookup blocked, ScheduleTargetFinder finder) {
         return new ResolveScheduleTarget(
-                finder, embeddings, Duration.ofDays(7), 0.6, 0.7, 0.1, 20, 5, 3, 0.35, 3, 3, 0.1, blocked);
+                finder, embeddings, Duration.ofDays(7), 0.6, 0.7, 0.1, 20, 5, 3, 0.35, 3, 3, 0.1, blocked, 0.88);
     }
 
     /** 공휴일은 후보가 아니라 찾기는 "없다"로 끝난다. 검색어가 공휴일 이름이면 그렇다고 싣는다. */

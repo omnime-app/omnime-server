@@ -66,6 +66,22 @@ public class ResolveScheduleTarget {
     private static final double TIME_WEIGHT_WITHOUT_RANGE = 0.2;
     private static final double ORIGIN_WEIGHT_WITHOUT_RANGE = 0.2;
 
+    /**
+     * <b>앱 안에서 넣은 요청</b>의 몫. 출처 항이 늘 0이라(앱 안 입력끼리는 맞대 볼 표시가 없다) 위 몫을 그대로 쓰면
+     * 점수 상한이 0.75에 묶여, 날짜를 말한 취소는 유사도 0.93을 넘어야 문턱(0.7)에 닿았다 — 앱으로 친 취소 대부분이
+     * "못 찾음"이었다. 출처 몫을 빼고 나머지를 1로 다시 나눈다. 저울은 <b>요청 기준</b>이라 한 요청 안의 모든 후보가
+     * 같은 몫으로 재진다(후보마다 빼면 메신저에서 온 정답 일정만 깎인다 — 벤치마크 2026-09-24의 M1 대 M1req).
+     *
+     * <p>범위를 말하지 않았으면 시각을 0.05만 남긴다. 유사도는 후보끼리 0.05 안팎으로만 벌어지는데 시각은 0~1로
+     * 벌어져, 시각 몫이 크면 가까운 날의 엉뚱한 일정이 이름 맞는 일정을 이겼다.
+     *
+     * <p>메신저·공유하기로 들어온 요청은 그대로다 — 출처가 실제로 말해 주는 것이 있다.
+     */
+    private static final double QUERY_WEIGHT_IN_APP_WITH_RANGE = 1.0;
+
+    private static final double QUERY_WEIGHT_IN_APP_WITHOUT_RANGE = 0.95;
+    private static final double TIME_WEIGHT_IN_APP_WITHOUT_RANGE = 0.05;
+
     private final ScheduleTargetFinder candidates;
     private final EmbeddingGateway embeddings;
     /** 시각 근접이 0으로 떨어지는 폭. 범위를 말하지 않은 요청에서만 쓴다. */
@@ -108,6 +124,12 @@ public class ResolveScheduleTarget {
     private final double pastPenalty;
     /** 못 찾았을 때 공휴일·가져온 일정 이름과 맞대 볼 목록. */
     private final BlockedTargetLookup blockedTargets;
+    /**
+     * <b>서버가 대상을 정해도 되는 점수의 하한.</b> 문턱(변경 0.6·취소 0.7)을 넘고 2위를 떼었어도 1위가 이보다 낮으면
+     * 정하지 않고 고르게 한다. 후보가 하나뿐일 때도 같다 — 그때는 뗄 2위가 없어 문턱만 넘으면 곧장 정해졌고,
+     * 정말 없는 일정을 말했는데 기간 안의 유일한 일정이 지워졌다(벤치마크의 "엉뚱하게 확정" 네 건 전부).
+     */
+    private final double confirmFloor;
 
     public ResolveScheduleTarget(
             ScheduleTargetFinder candidates,
@@ -159,7 +181,8 @@ public class ResolveScheduleTarget {
                 weakCandidateCount,
                 DEFAULT_WIDEN_DAYS,
                 DEFAULT_PAST_PENALTY,
-                BlockedTargetLookup.NONE);
+                BlockedTargetLookup.NONE,
+                DEFAULT_CONFIRM_FLOOR);
     }
 
     public ResolveScheduleTarget(
@@ -176,7 +199,8 @@ public class ResolveScheduleTarget {
             int weakCandidateCount,
             int widenDays,
             double pastPenalty,
-            BlockedTargetLookup blockedTargets) {
+            BlockedTargetLookup blockedTargets,
+            double confirmFloor) {
         this.candidates = candidates;
         this.embeddings = embeddings;
         this.proximityWindow = proximityWindow;
@@ -191,6 +215,7 @@ public class ResolveScheduleTarget {
         this.widenDays = widenDays;
         this.pastPenalty = pastPenalty;
         this.blockedTargets = blockedTargets == null ? BlockedTargetLookup.NONE : blockedTargets;
+        this.confirmFloor = confirmFloor;
     }
 
     /** 설정을 넘기지 않는 호출(시험)의 기본값. 운영 값은 {@code target-matching}에 있다. */
@@ -201,6 +226,8 @@ public class ResolveScheduleTarget {
     private static final int DEFAULT_WIDEN_DAYS = 3;
 
     private static final double DEFAULT_PAST_PENALTY = 0.1;
+
+    private static final double DEFAULT_CONFIRM_FLOOR = 0.88;
 
     /** 기간을 말하지 않은 요청에서 공휴일·가져온 일정을 맞대 볼 폭. 지난 것보다 올 것을 넓게 본다. */
     private static final int BLOCKED_LOOKBACK_DAYS = 30;
@@ -418,17 +445,21 @@ public class ResolveScheduleTarget {
         List<ScheduleTargetCandidate> ranked =
                 qualified.stream().map(Scored::candidate).toList();
 
+        double best = qualified.getFirst().score();
+        // 정하기에는 점수가 모자라다. 문턱은 넘었으니 고를 후보로는 내민다 — 후보가 하나여도 같다.
+        boolean sureEnough = best >= confirmFloor;
         if (reference.scope() == ReferenceScope.ALL) {
-            return everythingMatching(type, ranked);
+            // "전부"는 걸린 것 전부가 답이라 하한을 보지 않는다(여러 건 취소는 어차피 묻는다). 걸린 것이 하나뿐이면
+            // 하나를 정하는 것과 같아서 같은 하한을 건다.
+            return ranked.size() == 1 && !sureEnough ? offer(ranked) : everythingMatching(type, ranked);
         }
         if (ranked.size() == 1) {
-            return ScheduleTargetResolution.resolved(List.of(ranked.getFirst()));
+            return sureEnough ? ScheduleTargetResolution.resolved(List.of(ranked.getFirst())) : offer(ranked);
         }
         // 1위가 2위를 충분히 뗐으면 사용자를 부르지 않는다. 못 뗐으면 고르는 일은 사람의 몫이다 —
         // 비슷한 점수 중에 하나를 집는 것은 동전 던지기이고, 틀리면 남의 일정이 바뀐다.
-        double best = qualified.getFirst().score();
         double runnerUp = qualified.get(1).score();
-        if (best - runnerUp >= minimumMargin) {
+        if (best - runnerUp >= minimumMargin && sureEnough) {
             return ScheduleTargetResolution.resolved(List.of(ranked.getFirst()));
         }
         return offer(ranked);
@@ -583,9 +614,19 @@ public class ResolveScheduleTarget {
             }
 
             boolean ranged = reference.hasRange();
-            double queryWeight = ranged ? QUERY_WEIGHT_WITH_RANGE : QUERY_WEIGHT_WITHOUT_RANGE;
-            double timeWeight = ranged ? 0 : TIME_WEIGHT_WITHOUT_RANGE;
-            double originWeight = ranged ? ORIGIN_WEIGHT_WITH_RANGE : ORIGIN_WEIGHT_WITHOUT_RANGE;
+            boolean inApp = OriginAffinity.isInsideTheApp(origin);
+            double queryWeight;
+            double timeWeight;
+            double originWeight;
+            if (inApp) {
+                queryWeight = ranged ? QUERY_WEIGHT_IN_APP_WITH_RANGE : QUERY_WEIGHT_IN_APP_WITHOUT_RANGE;
+                timeWeight = ranged ? 0 : TIME_WEIGHT_IN_APP_WITHOUT_RANGE;
+                originWeight = 0;
+            } else {
+                queryWeight = ranged ? QUERY_WEIGHT_WITH_RANGE : QUERY_WEIGHT_WITHOUT_RANGE;
+                timeWeight = ranged ? 0 : TIME_WEIGHT_WITHOUT_RANGE;
+                originWeight = ranged ? ORIGIN_WEIGHT_WITH_RANGE : ORIGIN_WEIGHT_WITHOUT_RANGE;
+            }
             OffsetDateTime anchor = reference.anchor(now);
 
             return Optional.of(IntStream.range(0, found.size())

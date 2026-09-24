@@ -805,6 +805,7 @@ public class DomainConfig {
             @Value("${interpretation.target-matching.weak-candidate-count}") int weakCandidateCount,
             @Value("${interpretation.target-matching.widen-days}") int widenDays,
             @Value("${interpretation.target-matching.past-penalty}") double pastPenalty,
+            @Value("${interpretation.target-matching.confirm-floor}") double confirmFloor,
             BlockedTargetLookup blockedTargetLookup) {
         return new ResolveScheduleTarget(
                 scheduleTargetFinder,
@@ -820,7 +821,8 @@ public class DomainConfig {
                 weakCandidateCount,
                 widenDays,
                 pastPenalty,
-                blockedTargetLookup);
+                blockedTargetLookup,
+                confirmFloor);
     }
 
     /** 대상을 못 찾았을 때 검색어가 공휴일이나 가져온 일정을 가리켰는지 볼 목록. */
