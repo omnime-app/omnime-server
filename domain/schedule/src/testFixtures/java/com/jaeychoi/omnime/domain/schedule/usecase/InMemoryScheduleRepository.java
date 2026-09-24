@@ -236,6 +236,9 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
                                 && query.onlyCategoryIds().contains(schedule.categoryId())))
                 .filter(schedule -> schedule.categoryId() == null
                         || !query.exceptCategoryIds().contains(schedule.categoryId()))
+                // 기간을 말했으면 반복 계열은 그 안에 회차가 있을 때만 남는다.
+                .filter(schedule ->
+                        query.from() == null || query.to() == null || schedule.occursWithin(query.from(), query.to()))
                 .sorted(java.util.Comparator.comparingLong(schedule ->
                         Math.abs(java.time.temporal.ChronoUnit.MINUTES.between(query.anchor(), schedule.startAt()))))
                 .limit(query.limit())
@@ -244,6 +247,9 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
                         schedule.title(),
                         schedule.description(),
                         schedule.startAt(),
+                        schedule.endAt(),
+                        schedule.allDay(),
+                        schedule.categoryId(),
                         null,
                         null,
                         schedule.recurrence() != com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence.NONE))

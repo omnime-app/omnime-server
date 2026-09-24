@@ -53,6 +53,20 @@ public record ScheduleReference(
     }
 
     /**
+     * 기간을 앞뒤로 {@code days}일씩 넓힌 조건. 말한 기간 안에 아무것도 없을 때 한 번 더 보는 데 쓴다 — "내일 발표
+     * 준비"라고 했는데 실제로는 모레인 경우다. 말하지 않은 쪽 끝은 그대로 비워 둔다.
+     */
+    public ScheduleReference widened(int days) {
+        return new ScheduleReference(
+                scope,
+                query,
+                from == null ? null : from.minusDays(days),
+                to == null ? null : to.plusDays(days),
+                location,
+                allDay);
+    }
+
+    /**
      * 후보가 상한을 넘을 때 무엇을 남길지 정하는 기준점 — <b>그 명령이 가리킨 날</b>이다. 범위를 말했으면
      * 그 범위가, 말하지 않았으면 명령을 내린 시각이 그 날이다.
      */

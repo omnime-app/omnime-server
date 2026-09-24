@@ -719,8 +719,11 @@ public class DomainConfig {
     }
 
     @Bean
-    ScheduleTargetFinder scheduleTargetFinder(ScheduleRepository schedules, ScheduleCategoryRepository categories) {
-        return new ReferenceScheduleTargetFinder(schedules, categories, Clock.systemUTC());
+    ScheduleTargetFinder scheduleTargetFinder(
+            ScheduleRepository schedules,
+            ScheduleCategoryRepository categories,
+            ScheduleCompletions scheduleCompletions) {
+        return new ReferenceScheduleTargetFinder(schedules, categories, scheduleCompletions, Clock.systemUTC());
     }
 
     /**
@@ -739,7 +742,9 @@ public class DomainConfig {
             @Value("${interpretation.target-matching.maximum-targets}") int maximumTargets,
             @Value("${interpretation.target-matching.maximum-candidates}") int maximumCandidates,
             @Value("${interpretation.target-matching.weak-candidate-floor}") double weakCandidateFloor,
-            @Value("${interpretation.target-matching.weak-candidate-count}") int weakCandidateCount) {
+            @Value("${interpretation.target-matching.weak-candidate-count}") int weakCandidateCount,
+            @Value("${interpretation.target-matching.widen-days}") int widenDays,
+            @Value("${interpretation.target-matching.past-penalty}") double pastPenalty) {
         return new ResolveScheduleTarget(
                 scheduleTargetFinder,
                 embeddings,
@@ -751,13 +756,17 @@ public class DomainConfig {
                 maximumTargets,
                 maximumCandidates,
                 weakCandidateFloor,
-                weakCandidateCount);
+                weakCandidateCount,
+                widenDays,
+                pastPenalty);
     }
 
     @Bean
     ProposalTargetCandidateLookup proposalTargetCandidateLookup(
-            ScheduleRepository schedules, ScheduleCategoryRepository categories) {
-        return new ProposalTargetCandidateLookup(schedules, categories);
+            ScheduleRepository schedules,
+            ScheduleCategoryRepository categories,
+            ScheduleCompletions scheduleCompletions) {
+        return new ProposalTargetCandidateLookup(schedules, categories, scheduleCompletions);
     }
 
     @Bean

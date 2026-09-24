@@ -27,7 +27,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepRename;
-import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
@@ -260,8 +259,7 @@ public class ScheduleInterpretationService {
             // 어떻게 찾았는지를 남긴다. 찾다가 고장 난 제안을 AI를 다시 부르지 않고 같은 조건으로 다시
             // 찾으려면 조건과 출처가 제안에 있어야 한다. 생성에는 찾은 것이 없다.
             if (type != ProposalType.CREATE && reference != null) {
-                proposal = proposal.withTargetSearch(
-                        new TargetSearch(reference, requestOrigin, target.notFoundReason(), target.weakCandidateIds()));
+                proposal = proposal.withTargetSearch(target.searchOf(reference, requestOrigin));
             }
             if (review.requiresConfirmation()) {
                 created.add(proposals.save(proposal));

@@ -19,14 +19,49 @@ import java.util.UUID;
  * <p>{@code recurring}은 <b>거리로 줄 세울 수 없는 후보</b>라는 표시다. 반복 계열의 {@code startAt}은
  * 첫 회차라, 3주 전에 시작한 매주 스터디를 "다음주" 요청에서 거리 21일로 재면 상한에 밀려 잘린다.
  * 계열이 살아 있으면 그 날에도 회차가 있으므로 거리를 매길 근거가 없다.
+ *
+ * <p>{@code endAt}·{@code allDay}는 이 일정이 <b>이미 끝났는지</b>와, 찾을 때의 시각을 제안에 남기는 데 쓴다.
+ * {@code completed}는 해낸 할 일인지다(완료 기록이 있는, 회차가 하나뿐인 할 일). 날짜를 말하지 않은 요청에서
+ * 끝난 일정과 해낸 할 일은 점수를 낮춘다 — "회의 취소"가 지난주 회의에 걸리지 않게.
  */
 public record ScheduleTargetCandidate(
         UUID scheduleId,
         String title,
         String description,
         OffsetDateTime startAt,
+        OffsetDateTime endAt,
+        boolean allDay,
         InterpretationOrigin origin,
-        boolean recurring) {
+        boolean recurring,
+        boolean completed) {
+
+    /** 시각·완료를 모르는 후보(시험의 대역). 끝은 시작과 같고, 종일도 해낸 것도 아니다. */
+    public ScheduleTargetCandidate(
+            UUID scheduleId,
+            String title,
+            String description,
+            OffsetDateTime startAt,
+            InterpretationOrigin origin,
+            boolean recurring) {
+        this(scheduleId, title, description, startAt, startAt, false, origin, recurring, false);
+    }
+
+    /**
+     * {@code now}보다 앞서 <b>끝난</b> 일정인가. 반복 계열은 끝나지 않는다 — 다음 회차가 있다.
+     *
+     * <p>시작이 아니라 끝을 보는 이유는 오늘의 종일 일정 때문이다. 0시에 시작해 지금 진행 중인 일정을 "지난
+     * 일정"으로 낮추면 "오늘 휴가 취소"가 바로 그 휴가를 놓친다. 끝이 없는 종일 일정은 그날 하루로 본다.
+     */
+    boolean finishedBefore(OffsetDateTime now) {
+        if (recurring || startAt == null || now == null) {
+            return false;
+        }
+        OffsetDateTime end = endAt != null && !endAt.isBefore(startAt) ? endAt : startAt;
+        if (allDay && !end.isAfter(startAt)) {
+            end = startAt.plusDays(1);
+        }
+        return end.isBefore(now);
+    }
 
     /** 임베딩으로 잴 텍스트. 설명이 없으면 제목뿐이다. */
     String matchableText() {

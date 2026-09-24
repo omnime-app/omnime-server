@@ -348,4 +348,24 @@ class ScheduleEntity {
     OffsetDateTime startAt() {
         return startAt;
     }
+
+    OffsetDateTime endAt() {
+        return endAt;
+    }
+
+    boolean allDay() {
+        return allDay;
+    }
+
+    UUID categoryId() {
+        return categoryId;
+    }
+
+    /**
+     * {@code [from, to)} 안에 회차가 있는지. 규칙은 {@link Schedule#occursWithin}이 들고 있고, 여기서는 그 판정에
+     * 필요한 칸만 채워 부른다 — 알림 목록은 판정과 무관해 읽지 않는다.
+     */
+    boolean occursWithin(OffsetDateTime from, OffsetDateTime to) {
+        return toDomain(List.of()).occursWithin(from, to);
+    }
 }

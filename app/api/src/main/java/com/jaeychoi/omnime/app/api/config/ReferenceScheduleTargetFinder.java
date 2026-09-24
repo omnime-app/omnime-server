@@ -16,6 +16,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetCandidate;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -37,6 +38,7 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
 
     private final ScheduleRepository schedules;
     private final ScheduleCategoryRepository categories;
+    private final ScheduleCompletions completions;
     private final Clock clock;
 
     @Override
@@ -78,14 +80,37 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
                 limit,
                 onlyCategories,
                 exceptCategories);
-        return schedules.findTargetCandidates(userId, query).stream()
-                .map(ReferenceScheduleTargetFinder::toCandidate)
+        List<ScheduleTargetView> views = schedules.findTargetCandidates(userId, query);
+        Set<UUID> completed = completedTodos(userId, views);
+        return views.stream()
+                .map(view -> toCandidate(view, completed.contains(view.id())))
                 .toList();
     }
 
+    /**
+     * 해낸 할 일. <b>회차가 하나뿐인 할 일(TODO 종류)</b>에 완료 기록이 있으면 해낸 것이다 — 반복하는 할 일은 다음
+     * 회차가 남아 있어 해냈다고 할 수 없다. 할 일 종류가 없거나 후보에 할 일이 없으면 기록을 읽지 않는다.
+     */
+    private Set<UUID> completedTodos(UUID userId, List<ScheduleTargetView> views) {
+        if (views.isEmpty()) {
+            return Set.of();
+        }
+        Set<UUID> todoCategories = categoriesOf(userId, CategoryType.TODO);
+        List<UUID> todos = views.stream()
+                .filter(view -> !view.recurring())
+                .filter(view -> view.categoryId() != null && todoCategories.contains(view.categoryId()))
+                .map(ScheduleTargetView::id)
+                .toList();
+        return todos.isEmpty() ? Set.of() : completions.completedAmong(todos);
+    }
+
     private Set<UUID> taskCategoriesOf(UUID userId) {
+        return categoriesOf(userId, CategoryType.TASK);
+    }
+
+    private Set<UUID> categoriesOf(UUID userId, CategoryType type) {
         return categories.findAllByUserId(userId).stream()
-                .filter(category -> category.type() == CategoryType.TASK)
+                .filter(category -> category.type() == type)
                 .map(ScheduleCategory::id)
                 .collect(Collectors.toSet());
     }
@@ -94,13 +119,16 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
      * 손으로 만든 일정에는 출처가 없다. 그때 출처 항은 0이다 — 앱 안 입력끼리 맞는 것은 양쪽 다 아무 표시가
      * 없다는 뜻뿐이라 점수를 주지 않는다({@code OriginAffinity}). 판정은 질의와 시각이 이끈다.
      */
-    private static ScheduleTargetCandidate toCandidate(ScheduleTargetView view) {
+    private static ScheduleTargetCandidate toCandidate(ScheduleTargetView view, boolean completed) {
         return new ScheduleTargetCandidate(
                 view.id(),
                 view.title(),
                 view.description(),
                 view.startAt(),
+                view.endAt(),
+                view.allDay(),
                 InterpretationOrigin.of(view.sourcePlatform(), view.sourceRoomId()),
-                view.recurring());
+                view.recurring(),
+                completed);
     }
 }

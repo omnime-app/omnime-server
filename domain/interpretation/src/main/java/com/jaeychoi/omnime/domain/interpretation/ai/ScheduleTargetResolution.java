@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 
 /**
  * 변경·취소가 어느 일정을 가리키는지 물었을 때의 답. 셋 중 하나다.
@@ -29,6 +30,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
  *
  * <p>{@code recurring}은 확정된 대상 중 <b>반복 계열이 있는지</b>다. 계열을 바꾸면 모든 회차가 함께 바뀌므로
  * 그런 제안은 자동으로 반영하지 않는다.
+ *
+ * <p>{@code searchWidened}는 비슷한 일정을 <b>말한 기간 밖에서</b> 찾았다는 뜻이다. 말한 기간에는 아무것도 없어
+ * 앞뒤로 넓혀 봤고, 그래서 대상으로 정하지 않았다 — 앱은 "가까운 날에 비슷한 일정이 있어요"라고 말한다.
  */
 public record ScheduleTargetResolution(
         List<UUID> scheduleIds,
@@ -36,7 +40,8 @@ public record ScheduleTargetResolution(
         boolean tooMany,
         TargetNotFoundReason notFoundReason,
         List<ScheduleTargetCandidate> weakCandidates,
-        boolean recurring) {
+        boolean recurring,
+        boolean searchWidened) {
 
     public ScheduleTargetResolution {
         scheduleIds = scheduleIds == null ? List.of() : List.copyOf(scheduleIds);
@@ -45,7 +50,8 @@ public record ScheduleTargetResolution(
     }
 
     static ScheduleTargetResolution resolved(List<ScheduleTargetCandidate> targets) {
-        return new ScheduleTargetResolution(idsOf(targets), List.of(), false, null, List.of(), anyRecurring(targets));
+        return new ScheduleTargetResolution(
+                idsOf(targets), List.of(), false, null, List.of(), anyRecurring(targets), false);
     }
 
     /**
@@ -54,11 +60,12 @@ public record ScheduleTargetResolution(
      * 더 있었다고 말한다.
      */
     static ScheduleTargetResolution resolvedUpToLimit(List<ScheduleTargetCandidate> targets) {
-        return new ScheduleTargetResolution(idsOf(targets), List.of(), true, null, List.of(), anyRecurring(targets));
+        return new ScheduleTargetResolution(
+                idsOf(targets), List.of(), true, null, List.of(), anyRecurring(targets), false);
     }
 
     static ScheduleTargetResolution ambiguous(List<ScheduleTargetCandidate> candidates) {
-        return new ScheduleTargetResolution(List.of(), candidates, false, null, List.of(), false);
+        return new ScheduleTargetResolution(List.of(), candidates, false, null, List.of(), false, false);
     }
 
     /**
@@ -70,7 +77,16 @@ public record ScheduleTargetResolution(
     }
 
     static ScheduleTargetResolution notFound(TargetNotFoundReason reason, List<ScheduleTargetCandidate> weak) {
-        return new ScheduleTargetResolution(List.of(), List.of(), false, reason, weak, false);
+        return new ScheduleTargetResolution(List.of(), List.of(), false, reason, weak, false, false);
+    }
+
+    /**
+     * 말한 기간 밖에서만 비슷한 일정을 찾았다. 까닭은 {@code NO_CLOSE_MATCH}이고 — 사용자가 할 일은 "이 중에
+     * 있나요"로 같다 — 넓혀 찾았다는 사실을 따로 싣는다. 문턱을 넘었더라도 대상으로 정하지 않는다.
+     */
+    static ScheduleTargetResolution foundNearby(List<ScheduleTargetCandidate> weak) {
+        return new ScheduleTargetResolution(
+                List.of(), List.of(), false, TargetNotFoundReason.NO_CLOSE_MATCH, weak, false, true);
     }
 
     /**
@@ -82,7 +98,7 @@ public record ScheduleTargetResolution(
      * 사용자는 다섯을 고르고 열두 건이 전부 처리된 줄 알고 떠난다.
      */
     static ScheduleTargetResolution tooManyTargets(List<ScheduleTargetCandidate> candidates) {
-        return new ScheduleTargetResolution(List.of(), candidates, true, null, List.of(), false);
+        return new ScheduleTargetResolution(List.of(), candidates, true, null, List.of(), false, false);
     }
 
     public boolean isResolved() {
@@ -118,6 +134,14 @@ public record ScheduleTargetResolution(
             return ProposalReviewReason.TARGET_TOO_MANY;
         }
         return isAmbiguous() ? ProposalReviewReason.TARGET_AMBIGUOUS : ProposalReviewReason.TARGET_NOT_FOUND;
+    }
+
+    /**
+     * 이 결과를 제안에 남길 모양. 해석 직후와 다시 찾기가 같은 것을 남겨야 해서 한 곳에서 만든다 — 한쪽만 칸을
+     * 더하면 같은 결과가 경로에 따라 다른 카드로 그려진다.
+     */
+    public TargetSearch searchOf(ScheduleReference reference, InterpretationOrigin origin) {
+        return new TargetSearch(reference, origin, notFoundReason, weakCandidateIds(), searchWidened);
     }
 
     public List<UUID> candidateIds() {

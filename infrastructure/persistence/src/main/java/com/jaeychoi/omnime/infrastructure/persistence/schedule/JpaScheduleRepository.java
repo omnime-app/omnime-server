@@ -279,7 +279,12 @@ final class JpaScheduleRepository implements ScheduleRepository {
                 location,
                 query.limit()));
 
+        // **기간을 말했으면 반복 계열은 그 안에 회차가 있을 때만 남긴다.** SQL은 끝나지 않은 계열을 기간과 무관하게
+        // 살리므로, 월요일에만 도는 "주간 회의"가 "수요일 회의 취소"에 걸린다. 규칙이 자바에 있어 여기서 걸되
+        // 상한보다 먼저 건다.
+        boolean ranged = !fromUnset && !toUnset;
         return rows.stream()
+                .filter(entity -> !ranged || !entity.recurring() || entity.occursWithin(query.from(), query.to()))
                 .sorted(java.util.Comparator.comparingLong(entity -> distanceFrom(query.anchor(), entity)))
                 .limit(query.limit())
                 .map(entity -> new ScheduleTargetView(
@@ -287,6 +292,9 @@ final class JpaScheduleRepository implements ScheduleRepository {
                         entity.readTitle(),
                         entity.readDescription(),
                         entity.startAt(),
+                        entity.endAt(),
+                        entity.allDay(),
+                        entity.categoryId(),
                         entity.sourcePlatform(),
                         entity.sourceRoomId(),
                         entity.recurring()))

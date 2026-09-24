@@ -95,6 +95,12 @@ public record ScheduleProposalResponse(
          */
         TargetNotFoundReason notFoundReason,
         /**
+         * 비슷한 일정({@code weakCandidates})을 <b>말한 기간 밖</b>에서 찾았는지. 말한 기간에는 아무것도 없어 앞뒤로
+         * 며칠 넓혀 봤다는 뜻이고, 그때 {@code notFoundReason}은 {@code NO_CLOSE_MATCH}다 — 앱은 "그날은 없고 가까운
+         * 날에 비슷한 일정이 있어요"라고 말한다. 넓혀 찾은 것은 대상으로 정하지 않는다. 그 밖에는 {@code false}다.
+         */
+        boolean searchWidened,
+        /**
          * 정해진 대상({@code targetScheduleIds}) 중 반복 계열이 있는지. 계열을 바꾸면 모든 회차가 함께 바뀌므로
          * 앱이 경고를 붙인다 — 그런 제안은 자동 반영되지 않고 확인을 받는다.
          */
@@ -208,6 +214,8 @@ public record ScheduleProposalResponse(
                 proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
                         ? proposal.targetSearch().notFoundReason()
                         : null,
+                proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
+                        && proposal.targetSearch().searchWidened(),
                 found.targetRecurring(),
                 proposal.status(),
                 proposal.reviewReason(),
@@ -302,6 +310,9 @@ public record ScheduleProposalResponse(
      * <p>{@code recurring}과 {@code categoryKind}는 고르기 전에 알아야 하는 것이다. 반복 계열을 고르면 모든
      * 회차가 바뀌고, 하위 작업은 {@code TASK} 종류에만 넣을 수 있다 — 앱은 작업이 아닌 일정을 흐리게 그리고
      * 고르면 "작업으로 바꿀까요?"를 묻는다. 종류가 없는 일정이면 {@code categoryKind}가 비어 있다.
+     *
+     * <p>{@code completed}는 해낸 할 일인지다 — 회차가 하나뿐인 할 일(TODO 종류)에 완료 기록이 있으면 참이다. 앱은
+     * 줄 설명에 "완료"를 붙인다. 날짜를 말하지 않은 요청에서는 이런 일정의 점수가 낮아 뒤로 간다.
      */
     public record TargetCandidateResponse(
             @NotNull UUID id,
@@ -309,7 +320,8 @@ public record ScheduleProposalResponse(
             @NotNull OffsetDateTime startAt,
             OffsetDateTime endAt,
             boolean recurring,
-            CategoryType categoryKind) {
+            CategoryType categoryKind,
+            boolean completed) {
 
         static List<TargetCandidateResponse> from(List<Candidate> candidates) {
             return candidates == null
@@ -321,7 +333,8 @@ public record ScheduleProposalResponse(
                                     candidate.schedule().startAt(),
                                     candidate.schedule().endAt(),
                                     candidate.schedule().recurrence() != ScheduleRecurrence.NONE,
-                                    candidate.categoryKind()))
+                                    candidate.categoryKind(),
+                                    candidate.completed()))
                             .toList();
         }
     }

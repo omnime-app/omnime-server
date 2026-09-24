@@ -94,6 +94,16 @@ public class ResolveScheduleTarget {
     private final double weakCandidateFloor;
     /** 비슷한 일정으로 싣는 수. 고르는 시트의 맨 위에 놓이므로 몇 건이면 된다. */
     private final int weakCandidateCount;
+    /**
+     * 말한 기간 안에 아무것도 없을 때 앞뒤로 넓혀 한 번 더 보는 날 수. "내일 발표 준비"인데 실제로는 모레인 경우를
+     * 건진다. 넓혀서 찾은 것은 대상으로 정하지 않는다 — 사용자가 말한 날이 아니다.
+     */
+    private final int widenDays;
+    /**
+     * 날짜를 말하지 않은 요청에서 끝난 일정과 해낸 할 일에서 빼는 점수. "회의 취소"가 지난주 회의에 걸리지 않게
+     * 앞으로 올 일정을 앞세운다. 날짜를 말했으면 그 날이 답이라 빼지 않는다.
+     */
+    private final double pastPenalty;
 
     public ResolveScheduleTarget(
             ScheduleTargetFinder candidates,
@@ -131,6 +141,36 @@ public class ResolveScheduleTarget {
             int maximumCandidates,
             double weakCandidateFloor,
             int weakCandidateCount) {
+        this(
+                candidates,
+                embeddings,
+                proximityWindow,
+                minimumScore,
+                cancelMinimumScore,
+                minimumMargin,
+                fetchLimit,
+                maximumTargets,
+                maximumCandidates,
+                weakCandidateFloor,
+                weakCandidateCount,
+                DEFAULT_WIDEN_DAYS,
+                DEFAULT_PAST_PENALTY);
+    }
+
+    public ResolveScheduleTarget(
+            ScheduleTargetFinder candidates,
+            EmbeddingGateway embeddings,
+            Duration proximityWindow,
+            double minimumScore,
+            double cancelMinimumScore,
+            double minimumMargin,
+            int fetchLimit,
+            int maximumTargets,
+            int maximumCandidates,
+            double weakCandidateFloor,
+            int weakCandidateCount,
+            int widenDays,
+            double pastPenalty) {
         this.candidates = candidates;
         this.embeddings = embeddings;
         this.proximityWindow = proximityWindow;
@@ -142,12 +182,18 @@ public class ResolveScheduleTarget {
         this.maximumCandidates = maximumCandidates;
         this.weakCandidateFloor = weakCandidateFloor;
         this.weakCandidateCount = weakCandidateCount;
+        this.widenDays = widenDays;
+        this.pastPenalty = pastPenalty;
     }
 
     /** 설정을 넘기지 않는 호출(시험)의 기본값. 운영 값은 {@code target-matching}에 있다. */
     private static final double DEFAULT_WEAK_CANDIDATE_FLOOR = 0.35;
 
     private static final int DEFAULT_WEAK_CANDIDATE_COUNT = 3;
+
+    private static final int DEFAULT_WIDEN_DAYS = 3;
+
+    private static final double DEFAULT_PAST_PENALTY = 0.1;
 
     /**
      * {@code reference}는 해석이 뽑아낸 <b>바뀌기 전</b>의 조건이다. 바뀐 뒤의 값은 이 함수에 들어오지
@@ -171,8 +217,14 @@ public class ResolveScheduleTarget {
         List<ScheduleTargetCandidate> found = steps
                 ? candidates.findTaskCandidates(userId, reference, fetchLimit)
                 : candidates.findCandidates(userId, reference, fetchLimit);
+        // 하위 작업은 작업이 아닌 일정까지 봐야 "그 기간에 아무것도 없다"고 말할 수 있다. 한 번만 읽는다.
+        List<ScheduleTargetCandidate> others =
+                steps && found.isEmpty() ? candidates.findNonTaskCandidates(userId, reference, fetchLimit) : null;
+        if (found.isEmpty() && reference.hasRange() && (others == null || others.isEmpty())) {
+            return widened(userId, steps, reference, now, origin);
+        }
         if (reference.query() == null) {
-            return withoutQuery(userId, type, reference, found);
+            return withoutQuery(userId, type, reference, found, others);
         }
 
         Scoring scoring = new Scoring(reference, now, origin);
@@ -193,8 +245,9 @@ public class ResolveScheduleTarget {
         if (steps) {
             // 작업 중에는 없었다. 사용자가 말한 일정이 다른 종류로 있으면 "작업이 아니라서"가 답이다 — 그
             // 사실을 모르면 사용자는 설명을 몇 번 고쳐도 같은 자리로 돌아온다.
-            List<ScheduleTargetCandidate> others = candidates.findNonTaskCandidates(userId, reference, fetchLimit);
-            Optional<List<Scored>> otherScores = scoring.score(others);
+            List<ScheduleTargetCandidate> notTaskFound =
+                    others != null ? others : candidates.findNonTaskCandidates(userId, reference, fetchLimit);
+            Optional<List<Scored>> otherScores = scoring.score(notTaskFound);
             if (otherScores.isEmpty()) {
                 return ScheduleTargetResolution.notFound(TargetNotFoundReason.LOOKUP_FAILED, List.of());
             }
@@ -210,6 +263,48 @@ public class ResolveScheduleTarget {
                 ? ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of())
                 : ScheduleTargetResolution.notFound(
                         TargetNotFoundReason.NO_CLOSE_MATCH, candidatesOf(close, weakCandidateCount));
+    }
+
+    /**
+     * 말한 기간 안에 아무것도 없었다. <b>앞뒤로 넓혀 한 번 더 보되 대상으로 정하지 않는다</b> — 사용자가 말한 날이
+     * 아니므로, 문턱을 넘었더라도 "비슷한 일정"으로만 내밀고 고르게 한다. 넓혀도 없으면 정말 없는 것이다.
+     *
+     * <p>하위 작업은 작업과 작업 아닌 일정을 함께 본다. 넓혀서 찾은 것 중 작업이 아닌 것은 고를 때 앱이 종류를
+     * 바꾸게 한다 — 이미 있는 고르기 흐름과 같다.
+     */
+    private ScheduleTargetResolution widened(
+            UUID userId, boolean steps, ScheduleReference reference, OffsetDateTime now, InterpretationOrigin origin) {
+        ScheduleReference wide = reference.widened(widenDays);
+        List<ScheduleTargetCandidate> near = new ArrayList<>(
+                steps
+                        ? candidates.findTaskCandidates(userId, wide, fetchLimit)
+                        : candidates.findCandidates(userId, wide, fetchLimit));
+        if (steps) {
+            near.addAll(candidates.findNonTaskCandidates(userId, wide, fetchLimit));
+        }
+        if (near.isEmpty()) {
+            return ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of());
+        }
+        List<ScheduleTargetCandidate> close;
+        if (reference.query() == null) {
+            // 잴 말이 없으니 말한 날에 가까운 것부터다.
+            OffsetDateTime anchor = reference.anchor(now);
+            close = near.stream()
+                    .sorted(Comparator.comparingLong(candidate -> candidate.startAt() == null
+                            ? Long.MAX_VALUE
+                            : Math.abs(ChronoUnit.MINUTES.between(anchor, candidate.startAt()))))
+                    .limit(weakCandidateCount)
+                    .toList();
+        } else {
+            Optional<List<Scored>> scores = new Scoring(reference, now, origin).score(near);
+            if (scores.isEmpty()) {
+                return ScheduleTargetResolution.notFound(TargetNotFoundReason.LOOKUP_FAILED, List.of());
+            }
+            close = candidatesOf(ranked(scores.get(), weakCandidateFloor), weakCandidateCount);
+        }
+        return close.isEmpty()
+                ? ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of())
+                : ScheduleTargetResolution.foundNearby(close);
     }
 
     /** 문턱을 넘은 것들 가운데서 대상을 정하거나 고를 후보를 내민다. */
@@ -253,13 +348,19 @@ public class ResolveScheduleTarget {
      * 전에 버리지 않는 이유가 이것이다.
      */
     private ScheduleTargetResolution withoutQuery(
-            UUID userId, ProposalType type, ScheduleReference reference, List<ScheduleTargetCandidate> found) {
+            UUID userId,
+            ProposalType type,
+            ScheduleReference reference,
+            List<ScheduleTargetCandidate> found,
+            List<ScheduleTargetCandidate> notTasks) {
         if (found.isEmpty()) {
             // 잴 말이 없으니 걸린 것이 곧 답이다. 작업 중에 없던 하위 작업이 다른 종류로 걸리면 그것이
             // "작업이 아니라서"의 답이 된다.
-            List<ScheduleTargetCandidate> others = type != null && type.touchesSteps()
-                    ? candidates.findNonTaskCandidates(userId, reference, fetchLimit)
-                    : List.of();
+            List<ScheduleTargetCandidate> others = notTasks != null
+                    ? notTasks
+                    : type != null && type.touchesSteps()
+                            ? candidates.findNonTaskCandidates(userId, reference, fetchLimit)
+                            : List.of();
             return others.isEmpty()
                     ? ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of())
                     : ScheduleTargetResolution.notFound(
@@ -387,8 +488,17 @@ public class ResolveScheduleTarget {
                                     + timeWeight * timeCloseness(anchor, found.get(i))
                                     + originWeight
                                             * OriginAffinity.between(
-                                                    origin, found.get(i).origin())))
+                                                    origin, found.get(i).origin())
+                                    - (ranged ? 0 : pastPenaltyOf(found.get(i)))))
                     .toList());
+        }
+
+        /**
+         * 날짜를 말하지 않은 요청에서 <b>끝난 일정·해낸 할 일</b>이 빼는 몫. 둘 다여도 한 번만 뺀다 — 까닭이 둘이라도
+         * "지금 가리킬 일정이 아닐 가능성"은 하나다.
+         */
+        private double pastPenaltyOf(ScheduleTargetCandidate candidate) {
+            return candidate.finishedBefore(now) || candidate.completed() ? pastPenalty : 0;
         }
     }
 

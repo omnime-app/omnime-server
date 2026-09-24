@@ -100,6 +100,13 @@ interpretation:
     # 매긴 것을 다시 쓰므로 비용이 늘지 않는다.
     weak-candidate-floor: ${TARGET_MATCHING_WEAK_CANDIDATE_FLOOR:0.35}
     weak-candidate-count: ${TARGET_MATCHING_WEAK_CANDIDATE_COUNT:3}
+    # 말한 기간 안에 아무것도 없으면 앞뒤로 이만큼(일) 넓혀 한 번 더 본다. "내일 발표 준비"인데 실제로는 모레인
+    # 경우를 건진다. 넓혀서 찾은 것은 문턱을 넘었어도 대상으로 정하지 않고 비슷한 일정으로만 내민다 — 사용자가
+    # 말한 날이 아니다. 넓혀도 없으면 정말 없는 것(NOTHING_THERE)이다.
+    widen-days: ${TARGET_MATCHING_WIDEN_DAYS:3}
+    # 날짜를 말하지 않은 요청에서 이미 끝난 일정과 해낸 할 일의 점수에서 빼는 값. "회의 취소"가 지난주 회의에
+    # 걸리지 않게 앞으로 올 일정을 앞세운다. 날짜를 말했으면 그 날이 답이라 빼지 않는다.
+    past-penalty: ${TARGET_MATCHING_PAST_PENALTY:0.1}
 
 omnime:
   worker:

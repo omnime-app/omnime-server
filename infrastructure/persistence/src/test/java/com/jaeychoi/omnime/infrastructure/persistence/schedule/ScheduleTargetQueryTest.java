@@ -139,6 +139,30 @@ class ScheduleTargetQueryTest {
         assertThat(idsOf(find(query(ANCHOR, NEXT_DAY, null, null)))).containsExactly(weekly.id());
     }
 
+    /** 월요일에만 도는 계열은 수요일을 말한 요청의 후보가 아니다. 기간을 말하지 않았으면 그대로 남는다. */
+    @Test
+    void dropsASeriesWithNoOccurrenceInTheStatedRange() {
+        Schedule sameWeekday = save(schedule("스터디", null, ANCHOR.minusWeeks(3), ScheduleRecurrence.WEEKLY));
+        Schedule otherWeekday =
+                save(schedule("주간 회의", null, ANCHOR.minusWeeks(3).plusDays(2), ScheduleRecurrence.WEEKLY));
+
+        assertThat(idsOf(find(query(ANCHOR, NEXT_DAY, null, null)))).containsExactly(sameWeekday.id());
+        assertThat(idsOf(find(query(null, null, null, null))))
+                .containsExactlyInAnyOrder(sameWeekday.id(), otherWeekday.id());
+    }
+
+    /** 찾을 때의 시각(끝·종일)을 제안에 남기려면 조회가 그것까지 싣는다. */
+    @Test
+    void carriesTheEndAndAllDayOfEachCandidate() {
+        Schedule meeting = save(schedule("주간 회의", null, ON_THE_DAY));
+
+        ScheduleTargetView view = find(query(ANCHOR, NEXT_DAY, null, null)).getFirst();
+
+        assertThat(view.id()).isEqualTo(meeting.id());
+        assertThat(view.endAt().toInstant()).isEqualTo(meeting.endAt().toInstant());
+        assertThat(view.allDay()).isFalse();
+    }
+
     @Test
     void filtersByLocationWithoutCaringAboutCase() {
         Schedule gangnam = save(schedule("회의", "강남역 스타벅스", ON_THE_DAY));

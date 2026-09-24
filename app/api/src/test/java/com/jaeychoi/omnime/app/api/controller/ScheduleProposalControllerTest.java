@@ -68,6 +68,7 @@ import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -88,6 +89,7 @@ class ScheduleProposalControllerTest {
 
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
+    private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
     private final InMemoryAssetRepository assets = new InMemoryAssetRepository();
 
     /**
@@ -180,7 +182,7 @@ class ScheduleProposalControllerTest {
             new RejectScheduleProposal(proposals),
             new GetSchedule(schedules),
             new InterpretationProvenanceLookup(proposals, assets),
-            new ProposalTargetCandidateLookup(schedules, scheduleCategories),
+            new ProposalTargetCandidateLookup(schedules, scheduleCategories, completions),
             REQUESTS,
             // 이 시험이 보는 것은 수락·거절의 HTTP 경계다. 추천은 목록을 그릴 때만 도는 값이라
             // 여기서는 빈 목록으로 둔다 — 추천 규칙 자체는 RecommendCategoryTest가 본다.
@@ -575,6 +577,55 @@ class ScheduleProposalControllerTest {
                 .andExpect(jsonPath("$[0].weakCandidates[1].recurring").value(false))
                 .andExpect(jsonPath("$[0].weakCandidates[1].categoryKind").doesNotExist())
                 .andExpect(jsonPath("$[0].targetRecurring").value(false));
+    }
+
+    /** 말한 날에는 없고 가까운 날에서 찾은 비슷한 일정이면 그렇다고 싣는다. 옛 제안과 그 밖의 제안은 거짓이다. */
+    @Test
+    void saysWhenTheCloseSchedulesCameFromAWiderRange() throws Exception {
+        Schedule dayAfter = schedules.save(confirmed("발표 준비"));
+        ScheduleProposal widened =
+                notFound(ProposalType.UPDATE, TargetNotFoundReason.NO_CLOSE_MATCH, List.of(dayAfter.id()));
+        proposals.save(widened.withTargetSearch(new TargetSearch(
+                widened.targetSearch().reference(),
+                InterpretationOrigin.direct(),
+                TargetNotFoundReason.NO_CLOSE_MATCH,
+                List.of(dayAfter.id()),
+                true)));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].notFoundReason").value("NO_CLOSE_MATCH"))
+                .andExpect(jsonPath("$[0].searchWidened").value(true))
+                .andExpect(jsonPath("$[0].weakCandidates[0].id")
+                        .value(dayAfter.id().toString()));
+    }
+
+    @Test
+    void leavesSearchWidenedFalseForAnOrdinaryMiss() throws Exception {
+        proposals.save(notFound(ProposalType.UPDATE, TargetNotFoundReason.NOTHING_THERE, List.of()));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].searchWidened").value(false));
+    }
+
+    /** 해낸 할 일(회차가 하나뿐인 할 일에 완료 기록이 있음)은 후보 원소에 completed로 표시한다. */
+    @Test
+    void marksACompletedTodoAmongTheCandidates() throws Exception {
+        ScheduleCategory todo = scheduleCategories.save(
+                ScheduleCategory.createUserCategory(USER_ID, "할 일", "#22C55E", CategoryType.TODO, 1));
+        Schedule done = schedules.save(confirmed("보고서 제출", todo.id(), ScheduleRecurrence.NONE));
+        Schedule open = schedules.save(confirmed("보고서 검토", todo.id(), ScheduleRecurrence.NONE));
+        Schedule plain = schedules.save(confirmed("보고서 회의"));
+        completions.complete(done.id(), START_AT.toLocalDate(), NOW);
+        completions.complete(plain.id(), START_AT.toLocalDate(), NOW);
+        proposals.save(offering(ProposalType.UPDATE, List.of(done.id(), open.id(), plain.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].targetCandidates[0].completed").value(true))
+                .andExpect(jsonPath("$[0].targetCandidates[1].completed").value(false))
+                .andExpect(jsonPath("$[0].targetCandidates[2].completed").value(false));
     }
 
     /** 까닭은 못 찾았을 때만 싣는다. 고를 후보가 있는 제안에서는 비어 있다. */

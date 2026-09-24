@@ -66,8 +66,7 @@ public class ResolveProposalTargetAgain {
                 target.candidateIds(),
                 reason,
                 target.isTruncated(),
-                new TargetSearch(
-                        previous.reference(), previous.origin(), target.notFoundReason(), target.weakCandidateIds()));
+                target.searchOf(previous.reference(), previous.origin()));
         return proposals.saveRetargeted(retargeted);
     }
 }

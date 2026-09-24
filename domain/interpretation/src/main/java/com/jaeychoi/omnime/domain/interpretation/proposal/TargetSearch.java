@@ -17,18 +17,30 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
  * 뒤는 문턱에는 못 미쳤지만 가장 가까웠던 일정들이다 — {@code targetCandidateIds}와 섞지 않는 이유는
  * 그쪽이 "이 중 하나"라고 서버가 말할 수 있는 것이고 이쪽은 "이 중에 있나요"라고 물을 수밖에 없는 것이기
  * 때문이다. 순서는 점수가 높은 것부터다.
+ *
+ * <p>{@code searchWidened}는 비슷한 일정을 말한 기간 밖(앞뒤로 넓힌 기간)에서 찾았다는 표시다.
  */
 public record TargetSearch(
         ScheduleReference reference,
         InterpretationOrigin origin,
         TargetNotFoundReason notFoundReason,
-        List<UUID> weakCandidateIds) {
+        List<UUID> weakCandidateIds,
+        boolean searchWidened) {
 
-    private static final TargetSearch NONE = new TargetSearch(null, null, null, List.of());
+    private static final TargetSearch NONE = new TargetSearch(null, null, null, List.of(), false);
 
     public TargetSearch {
         origin = origin == null ? InterpretationOrigin.direct() : origin;
         weakCandidateIds = weakCandidateIds == null ? List.of() : List.copyOf(weakCandidateIds);
+    }
+
+    /** 넓혀 찾기가 생기기 전의 모양. */
+    public TargetSearch(
+            ScheduleReference reference,
+            InterpretationOrigin origin,
+            TargetNotFoundReason notFoundReason,
+            List<UUID> weakCandidateIds) {
+        this(reference, origin, notFoundReason, weakCandidateIds, false);
     }
 
     /** 찾은 적이 없다. 생성이거나, 이 칸이 생기기 전의 제안이다. */
@@ -43,6 +55,6 @@ public record TargetSearch(
 
     /** 사용자가 대상을 고른 뒤. 비슷한 일정은 뜻을 잃지만 어떻게 찾았는지는 기록으로 남긴다. */
     TargetSearch withoutWeakCandidates() {
-        return new TargetSearch(reference, origin, notFoundReason, List.of());
+        return new TargetSearch(reference, origin, notFoundReason, List.of(), searchWidened);
     }
 }

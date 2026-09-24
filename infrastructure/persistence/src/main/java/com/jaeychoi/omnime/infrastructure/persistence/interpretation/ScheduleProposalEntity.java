@@ -148,6 +148,10 @@ class ScheduleProposalEntity {
     @Column(name = "target_not_found_reason")
     private String targetNotFoundReason;
 
+    /** 비슷한 일정을 말한 기간 밖(앞뒤로 넓힌 기간)에서 찾았는지. */
+    @Column(name = "target_search_widened", nullable = false)
+    private boolean targetSearchWidened;
+
     @Column(name = "proposed_start_at")
     private OffsetDateTime proposedStartAt;
 
@@ -249,6 +253,7 @@ class ScheduleProposalEntity {
                 : SealedText.of(toJson(StoredReference.of(search.reference(), search.origin())));
         this.targetNotFoundReason =
                 search.notFoundReason() == null ? null : search.notFoundReason().name();
+        this.targetSearchWidened = search.searchWidened();
         this.proposedDescriptionEnc = SealedText.of(draft.description());
         this.proposedStartAt = draft.startAt();
         this.proposedDate = draft.date();
@@ -356,14 +361,15 @@ class ScheduleProposalEntity {
     private TargetSearch readTargetSearch(List<UUID> weakCandidateIds) {
         StoredReference stored = readStoredReference(SealedText.textOf(targetReference));
         TargetNotFoundReason reason = readNotFoundReason(targetNotFoundReason);
-        if (stored == null && reason == null && weakCandidateIds.isEmpty()) {
+        if (stored == null && reason == null && weakCandidateIds.isEmpty() && !targetSearchWidened) {
             return TargetSearch.none();
         }
         return new TargetSearch(
                 stored == null ? null : stored.reference(),
                 stored == null ? null : stored.origin(),
                 reason,
-                weakCandidateIds);
+                weakCandidateIds,
+                targetSearchWidened);
     }
 
     /** 열거형 밖의 값이면 까닭을 모르는 것으로 읽는다. 낱말 하나로 목록 조회를 500으로 만들지 않는다. */
