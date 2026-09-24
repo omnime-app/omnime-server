@@ -5,6 +5,7 @@ schedule:
     # 개수 한도는 요금제에 있다(`plans.*.max-steps-per-schedule`).
     max-title-length: ${SCHEDULE_STEPS_MAX_TITLE_LENGTH:40}
   occurrences:
-    # GET /v1/schedules/occurrences 한 번에 볼 수 있는 기간(일). 회차를 날마다 펼치므로 기간이 곧 비용이다.
+    # GET /v1/schedules/occurrences 한 번에 볼 수 있는 기간. 달력 날이 아니라 이 값×24시간의 고정 길이다.
+    # 회차를 날마다 펼치므로 기간이 곧 비용이다.
     # 가장 넓은 쓰임에 맞춘다 — 위젯 77일, 아이폰 캘린더 동기화 창 92일.
     max-range-days: ${SCHEDULE_OCCURRENCES_MAX_RANGE_DAYS:92}

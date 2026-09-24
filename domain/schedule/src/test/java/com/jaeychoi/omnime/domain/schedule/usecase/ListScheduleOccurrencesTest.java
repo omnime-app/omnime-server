@@ -165,4 +165,22 @@ class ListScheduleOccurrencesTest {
                         org.assertj.core.groups.Tuple.tuple(
                                 LocalDate.of(2026, 10, 12), LocalDate.of(2026, 10, 12), "주간 회의"));
     }
+
+    /**
+     * 상한은 달력 날이 아니라 고정 길이 92×24시간이다. 뉴욕 서머타임이 끝나는 날(11/1)을 낀 자정~자정 92일치는 2,209시간이라
+     * 거절되고, 정확히 2,208시간은 받는다.
+     */
+    @Test
+    void theLimitIsAFixedNinetyTwoTimesTwentyFourHours() {
+        OffsetDateTime from = OffsetDateTime.parse("2026-09-15T00:00:00-04:00");
+        OffsetDateTime calendarDays = from.atZoneSameInstant(ZoneId.of("America/New_York"))
+                .plusDays(92)
+                .toOffsetDateTime();
+
+        assertThat(java.time.Duration.between(from, calendarDays).toHours()).isEqualTo(92 * 24 + 1);
+        assertThatThrownBy(() -> occurrences.list(USER_ID, from, calendarDays, SEOUL))
+                .isInstanceOf(ScheduleRangeTooLargeException.class);
+        assertThat(occurrences.list(USER_ID, from, from.plusHours(92 * 24), SEOUL))
+                .isEmpty();
+    }
 }
