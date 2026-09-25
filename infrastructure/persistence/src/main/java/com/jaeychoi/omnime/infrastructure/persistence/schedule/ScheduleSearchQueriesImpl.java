@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,6 +34,9 @@ import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 class ScheduleSearchQueriesImpl implements ScheduleSearchQueries {
 
     private static final String OWNER = " WHERE s.userId = :userId";
+    /** 함께하는 일정. 카테고리는 사람마다 달라 여기서 걸지 않는다 — 부르는 쪽이 멤버 행으로 id를 미리 고른다. */
+    private static final String JOINED = " WHERE s.id IN :ids";
+
     private static final String CATEGORY = " AND s.categoryId = :categoryId";
     private static final String UPCOMING =
             """
@@ -65,45 +69,85 @@ class ScheduleSearchQueriesImpl implements ScheduleSearchQueries {
             OffsetDateTime cursorStartAt,
             UUID cursorId,
             int limit) {
-        // 과거를 포함하는 검색을 오름차순으로 주면 계정에서 가장 오래된 일정이 첫 화면을 차지한다. 정렬을 뒤집으면 커서
-        // 비교도 함께 뒤집는다 — 어긋나면 덩어리 경계에서 항목이 중복되거나 누락된다.
+        TypedQuery<ScheduleEntity> query =
+                chunkQuery(OWNER + (categoryId == null ? "" : CATEGORY), period, cursorId != null);
+        query.setParameter("userId", userId);
+        if (categoryId != null) {
+            query.setParameter("categoryId", categoryId);
+        }
+        return chunk(query, period, anchor, cursorStartAt, cursorId, limit);
+    }
+
+    @Override
+    public List<ScheduleEntity> searchJoinedChunk(
+            Collection<UUID> ids,
+            SchedulePeriod period,
+            OffsetDateTime anchor,
+            OffsetDateTime cursorStartAt,
+            UUID cursorId,
+            int limit) {
+        TypedQuery<ScheduleEntity> query = chunkQuery(JOINED, period, cursorId != null);
+        query.setParameter("ids", ids);
+        return chunk(query, period, anchor, cursorStartAt, cursorId, limit);
+    }
+
+    @Override
+    public long countSearch(UUID userId, UUID categoryId, SchedulePeriod period, OffsetDateTime anchor) {
+        TypedQuery<Long> query = countQuery(OWNER + (categoryId == null ? "" : CATEGORY), period, anchor);
+        query.setParameter("userId", userId);
+        if (categoryId != null) {
+            query.setParameter("categoryId", categoryId);
+        }
+        return query.getSingleResult();
+    }
+
+    @Override
+    public long countJoinedSearch(Collection<UUID> ids, SchedulePeriod period, OffsetDateTime anchor) {
+        TypedQuery<Long> query = countQuery(JOINED, period, anchor);
+        query.setParameter("ids", ids);
+        return query.getSingleResult();
+    }
+
+    // 과거를 포함하는 검색을 오름차순으로 주면 계정에서 가장 오래된 일정이 첫 화면을 차지한다. 정렬을 뒤집으면 커서
+    // 비교도 함께 뒤집는다 — 어긋나면 덩어리 경계에서 항목이 중복되거나 누락된다.
+    private TypedQuery<ScheduleEntity> chunkQuery(String scope, SchedulePeriod period, boolean continues) {
         boolean ascending = period == SchedulePeriod.UPCOMING;
-        boolean continues = cursorId != null;
-        String jpql = "SELECT s FROM ScheduleEntity s" + conditions(categoryId, period)
+        String jpql = "SELECT s FROM ScheduleEntity s" + scope + periodCondition(period)
                 + (continues ? (ascending ? AFTER_CURSOR : BEFORE_CURSOR) : "")
                 + (ascending ? ASCENDING : DESCENDING);
-        TypedQuery<ScheduleEntity> query = entityManager.createQuery(jpql, ScheduleEntity.class);
-        bind(query, userId, categoryId, period, anchor);
-        if (continues) {
+        return entityManager.createQuery(jpql, ScheduleEntity.class);
+    }
+
+    private static List<ScheduleEntity> chunk(
+            TypedQuery<ScheduleEntity> query,
+            SchedulePeriod period,
+            OffsetDateTime anchor,
+            OffsetDateTime cursorStartAt,
+            UUID cursorId,
+            int limit) {
+        bindPeriod(query, period, anchor);
+        if (cursorId != null) {
             query.setParameter("cursorStartAt", cursorStartAt).setParameter("cursorId", cursorId);
         }
         return query.setMaxResults(limit).getResultList();
     }
 
-    @Override
-    public long countSearch(UUID userId, UUID categoryId, SchedulePeriod period, OffsetDateTime anchor) {
+    private TypedQuery<Long> countQuery(String scope, SchedulePeriod period, OffsetDateTime anchor) {
         TypedQuery<Long> query = entityManager.createQuery(
-                "SELECT COUNT(s) FROM ScheduleEntity s" + conditions(categoryId, period), Long.class);
-        bind(query, userId, categoryId, period, anchor);
-        return query.getSingleResult();
+                "SELECT COUNT(s) FROM ScheduleEntity s" + scope + periodCondition(period), Long.class);
+        bindPeriod(query, period, anchor);
+        return query;
     }
 
-    private static String conditions(UUID categoryId, SchedulePeriod period) {
-        return OWNER
-                + (categoryId == null ? "" : CATEGORY)
-                + switch (period) {
-                    case ALL -> "";
-                    case UPCOMING -> UPCOMING;
-                    case PAST -> PAST;
-                };
+    private static String periodCondition(SchedulePeriod period) {
+        return switch (period) {
+            case ALL -> "";
+            case UPCOMING -> UPCOMING;
+            case PAST -> PAST;
+        };
     }
 
-    private static void bind(
-            TypedQuery<?> query, UUID userId, UUID categoryId, SchedulePeriod period, OffsetDateTime anchor) {
-        query.setParameter("userId", userId);
-        if (categoryId != null) {
-            query.setParameter("categoryId", categoryId);
-        }
+    private static void bindPeriod(TypedQuery<?> query, SchedulePeriod period, OffsetDateTime anchor) {
         if (period != SchedulePeriod.ALL) {
             query.setParameter("anchor", anchor);
         }

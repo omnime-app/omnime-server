@@ -238,8 +238,10 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.JoinedScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.SchedulesWithJoined;
 import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
@@ -992,10 +994,10 @@ public class DomainConfig {
         return new OwnedConnectionChecker(connections);
     }
 
-    /** {@code domain:integration}이 링크가 가리키는 일정의 주인을 확인하는 자리. */
+    /** {@code domain:integration}이 링크가 가리키는 일정을 그 사람이 볼 수 있는지(소유·함께) 확인하는 자리. */
     @Bean
-    SyncedScheduleChecker syncedScheduleChecker(ScheduleRepository schedules) {
-        return new OwnedSyncedScheduleChecker(schedules);
+    SyncedScheduleChecker syncedScheduleChecker(ScheduleRepository schedules, ScheduleMembers scheduleMembers) {
+        return new ReadableSyncedScheduleChecker(schedules, scheduleMembers);
     }
 
     @Bean
@@ -1265,21 +1267,26 @@ public class DomainConfig {
     }
 
     @Bean
-    ListSchedules listSchedules(ScheduleRepository schedules) {
-        return new ListSchedules(schedules, Clock.systemUTC());
+    ListSchedules listSchedules(
+            ScheduleRepository schedules, JoinedScheduleQueries joined, ScheduleMembers scheduleMembers) {
+        return new ListSchedules(withJoined(schedules, joined, scheduleMembers), Clock.systemUTC());
     }
 
     @Bean
-    ListSchedulesInRange listSchedulesInRange(ScheduleRepository schedules) {
-        return new ListSchedulesInRange(schedules);
+    ListSchedulesInRange listSchedulesInRange(
+            ScheduleRepository schedules, JoinedScheduleQueries joined, ScheduleMembers scheduleMembers) {
+        return new ListSchedulesInRange(withJoined(schedules, joined, scheduleMembers));
     }
 
     @Bean
     ListScheduleOccurrences listScheduleOccurrences(
             ScheduleRepository schedules,
+            JoinedScheduleQueries joined,
+            ScheduleMembers scheduleMembers,
             ScheduleOccurrenceOverrides occurrenceOverrides,
             @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
-        return new ListScheduleOccurrences(schedules, occurrenceOverrides, maxRangeDays);
+        return new ListScheduleOccurrences(
+                withJoined(schedules, joined, scheduleMembers), occurrenceOverrides, maxRangeDays);
     }
 
     @Bean
@@ -1325,8 +1332,9 @@ public class DomainConfig {
     }
 
     @Bean
-    SearchSchedules searchSchedules(ScheduleRepository schedules) {
-        return new SearchSchedules(schedules, Clock.systemUTC());
+    SearchSchedules searchSchedules(
+            ScheduleRepository schedules, JoinedScheduleQueries joined, ScheduleMembers scheduleMembers) {
+        return new SearchSchedules(withJoined(schedules, joined, scheduleMembers), Clock.systemUTC());
     }
 
     @Bean
@@ -1425,10 +1433,22 @@ public class DomainConfig {
     @Bean
     ListOverdueSchedules listOverdueSchedules(
             ScheduleRepository schedules,
+            JoinedScheduleQueries joined,
+            ScheduleMembers scheduleMembers,
             DeadlineCategories deadlineCategories,
             @Value("${schedule.overdue.window-days}") int windowDays,
             @Value("${schedule.overdue.max-items}") int maxItems) {
-        return new ListOverdueSchedules(schedules, deadlineCategories, windowDays, maxItems);
+        return new ListOverdueSchedules(
+                withJoined(schedules, joined, scheduleMembers), deadlineCategories, windowDays, maxItems);
+    }
+
+    /**
+     * 목록 유스케이스에만 주는 저장소 — 소유한 일정에 함께하는 일정을 더해 읽는다. 쓰기와 AI 대상 찾기는 원래 저장소를 받아
+     * 함께하는 일정에 닿지 않는다.
+     */
+    private static ScheduleRepository withJoined(
+            ScheduleRepository schedules, JoinedScheduleQueries joined, ScheduleMembers scheduleMembers) {
+        return new SchedulesWithJoined(schedules, joined, scheduleMembers);
     }
 
     @Bean

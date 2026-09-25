@@ -89,6 +89,34 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                 (rs, rowNum) -> row(rs, reminders.getOrDefault(rs.getObject("user_id", UUID.class), List.of())));
     }
 
+    /**
+     * 알림은 멤버 행에서 들어가 읽는다. 알림 표는 {@code (schedule_id, user_id, …)} 순이라 사람으로 바로 찾으면 표를 다
+     * 훑는다 — 멤버 표의 {@code (user_id, schedule_id)} 인덱스를 거친다.
+     */
+    @Override
+    public List<ScheduleMember> joinedBy(UUID userId) {
+        MapSqlParameterSource params = new MapSqlParameterSource("userId", userId);
+        Map<UUID, List<Integer>> reminders = new HashMap<>();
+        jdbc.query(
+                """
+                SELECT r.schedule_id, r.minutes_before
+                  FROM schedule_members m
+                  JOIN schedule_member_reminders r ON r.schedule_id = m.schedule_id AND r.user_id = m.user_id
+                 WHERE m.user_id = :userId
+                 ORDER BY r.minutes_before
+                """,
+                params,
+                rs -> {
+                    reminders
+                            .computeIfAbsent(rs.getObject("schedule_id", UUID.class), ignored -> new ArrayList<>())
+                            .add(rs.getInt("minutes_before"));
+                });
+        return jdbc.query(
+                "SELECT * FROM schedule_members WHERE user_id = :userId ORDER BY schedule_id",
+                params,
+                (rs, rowNum) -> row(rs, reminders.getOrDefault(rs.getObject("schedule_id", UUID.class), List.of())));
+    }
+
     @Override
     public Map<UUID, Integer> countsOf(Collection<UUID> scheduleIds) {
         Map<UUID, Integer> counts = new HashMap<>();

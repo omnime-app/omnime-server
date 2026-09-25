@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -32,4 +33,16 @@ interface ScheduleSearchQueries {
      * 부르는 쪽이 글자 검색일 때는 세지 않는다.
      */
     long countSearch(UUID userId, UUID categoryId, SchedulePeriod period, OffsetDateTime anchor);
+
+    /** {@link #searchChunk}를 함께하는 일정에. 카테고리는 부르는 쪽이 멤버 행으로 미리 고른다. */
+    List<ScheduleEntity> searchJoinedChunk(
+            Collection<UUID> ids,
+            SchedulePeriod period,
+            OffsetDateTime anchor,
+            OffsetDateTime cursorStartAt,
+            UUID cursorId,
+            int limit);
+
+    /** {@link #countSearch}를 함께하는 일정에. */
+    long countJoinedSearch(Collection<UUID> ids, SchedulePeriod period, OffsetDateTime anchor);
 }
