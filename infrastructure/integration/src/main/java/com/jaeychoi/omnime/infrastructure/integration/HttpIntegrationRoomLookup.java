@@ -69,21 +69,28 @@ final class HttpIntegrationRoomLookup implements IntegrationRoomLookup {
 
         IntegrationRoomsResponse response;
         try {
-            response = restClient
-                    .get()
-                    .uri(provider.roomsUrl())
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + connection.accessToken())
+            response = authorized(provider, connection.accessToken())
                     .accept(MediaType.APPLICATION_JSON)
                     .retrieve()
                     .body(IntegrationRoomsResponse.class);
         } catch (RestClientResponseException e) {
             throw failure(providerKey, e);
         } catch (RestClientException e) {
+            if (provider.dialect().sendsAccessTokenInQuery()) {
+                // 주소에 토큰이 있다. 원래 예외를 달면 그 메시지로 토큰이 로그에 찍힌다.
+                throw new IntegrationRoomsUnavailableException(providerKey + " room endpoint could not be reached: "
+                        + IntegrationTokenInQuery.redact(e.getMessage()));
+            }
             throw new IntegrationRoomsUnavailableException(providerKey + " room endpoint could not be reached", e);
         }
 
         if (response == null) {
             throw new IntegrationRoomsUnavailableException(providerKey + " room endpoint answered with no body");
+        }
+        if (response.rejectsToken()) {
+            // 밴드 문서가 10401을 "인증 실패; 토큰이 없거나 만료됨"으로 적었다. 확인한 코드만 재동의로 읽는다.
+            throw new IntegrationAccessTokenRejectedException(
+                    providerKey + " rejected the access token with " + response.error());
         }
         if (response.isFailure()) {
             // 상태 코드 대신 ok=false로 실패를 말하는 제공자. 어떤 오류 코드가 "토큰이 거절됐다"는
@@ -143,6 +150,18 @@ final class HttpIntegrationRoomLookup implements IntegrationRoomLookup {
     }
 
     /** 401·403만 재동의로 읽는다. 나머지는 제공자 사정이고 연동 상태를 건드릴 근거가 아니다. */
+    /** 토큰을 헤더로 받는 제공자는 Bearer로, 쿼리로 받는 제공자(밴드)는 주소 뒤에 붙인다. */
+    private RestClient.RequestHeadersSpec<?> authorized(IntegrationProperties.Provider provider, String accessToken) {
+        IntegrationProperties.Dialect dialect = provider.dialect();
+        if (dialect.sendsAccessTokenInQuery()) {
+            return restClient
+                    .get()
+                    .uri(IntegrationTokenInQuery.withToken(
+                            provider.roomsUrl(), dialect.accessTokenParameter(), accessToken));
+        }
+        return restClient.get().uri(provider.roomsUrl()).header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken);
+    }
+
     private static RuntimeException failure(String providerKey, RestClientResponseException e) {
         HttpStatusCode status = e.getStatusCode();
         log.warn("{} room endpoint answered {}", providerKey, status.value());

@@ -129,6 +129,25 @@ integration:
         account-method: POST
         revoke-method: GET
 
+    # 네이버 밴드. 채팅은 API에 없고 게시글만 읽는다. 웹훅이 없어 수신은 주기 작업이 한다.
+    # 문서(developers.band.us)대로: authorize는 response_type·client_id·redirect_uri(스코프는 콘솔에서 정한다),
+    # 토큰은 GET + Authorization: Basic, API는 access_token을 쿼리로 받는다. 폐기 엔드포인트는 문서에 없다.
+    # state는 문서에 없지만 보낸다 — HttpIntegrationOAuthGateway.authorizeUrl 참고.
+    "[naver-band]":
+      enabled: ${NAVER_BAND_ENABLED:false}
+      client-id: ${NAVER_BAND_CLIENT_ID:}
+      client-secret: ${NAVER_BAND_CLIENT_SECRET:}
+      redirect-uri: ${NAVER_BAND_REDIRECT_URI:${integration.public-base-url}/v1/integrations/naver-band/callback}
+      authorize-url: https://auth.band.us/oauth2/authorize
+      token-url: https://auth.band.us/oauth2/token
+      account-url: https://openapi.band.us/v2/profile
+      rooms-url: https://openapi.band.us/v2.1/bands
+      dialect:
+        response-type: code
+        token-method: GET
+        token-client-auth: basic
+        access-token-parameter: access_token
+
     discord:
       enabled: ${DISCORD_ENABLED:false}
       client-id: ${DISCORD_CLIENT_ID:}

@@ -1,17 +1,21 @@
 package com.jaeychoi.omnime.infrastructure.integration;
 
+import static com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture.BAND_ROOMS_URL;
 import static com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture.DISCORD_BOT_TOKEN;
 import static com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture.SLACK_ROOMS_URL;
 import static com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture.WEBEX_ROOMS_URL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.io.IOException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -270,6 +274,80 @@ class HttpIntegrationRoomLookupTest {
 
         assertThat(lookup.lookup(connection("webex", "webex-user-1", "access-1")))
                 .containsExactly(new IntegrationRoom("room-2", "둘 다"));
+    }
+
+    /**
+     * 밴드는 방이 곧 사용자가 가입한 밴드다. {@code GET /v2.1/bands}는 토큰을 쿼리로 받고 목록을
+     * {@code result_data.bands[]}에 {@code band_key}/{@code name}으로 싣는다.
+     */
+    @Test
+    void readsTheBandListWithTheTokenInTheQuery() {
+        server.expect(requestTo(BAND_ROOMS_URL + "?access_token=band-access-1"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION))
+                .andRespond(withSuccess(
+                        """
+                        {
+                          "result_code": 1,
+                          "result_data": {
+                            "bands": [
+                              {
+                                "name": "우리 가족",
+                                "band_key": "AAAbBbMeQkvW5o6G7uFm9kVh",
+                                "cover": "http://coresos.phinf.naver.net/a.jpg",
+                                "member_count": 4
+                              },
+                              { "name": "", "band_key": "AADgiaZXKf4wF1W0qLzQHJTg" },
+                              { "name": "등산 모임", "band_key": "AABFfA3Pjo7dM8ttr7Y1WS0v" }
+                            ]
+                          }
+                        }
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        List<IntegrationRoom> rooms = lookup.lookup(connection("naver-band", "band-user-1", "band-access-1"));
+
+        server.verify();
+        assertThat(rooms)
+                .as("이름이 없는 밴드는 고를 수 없으니 뺀다")
+                .containsExactly(
+                        new IntegrationRoom("AAAbBbMeQkvW5o6G7uFm9kVh", "우리 가족"),
+                        new IntegrationRoom("AABFfA3Pjo7dM8ttr7Y1WS0v", "등산 모임"));
+    }
+
+    /**
+     * 밴드는 토큰 거절을 HTTP 200에 {@code result_code=10401}로 말한다(문서: "no access token exists or it has
+     * expired"). 이것만 재동의로 읽는다 — 호출 한도(1001~1003) 같은 다른 코드까지 그렇게 읽으면 잠깐의
+     * 제한에 멀쩡한 연동이 끊긴다.
+     */
+    @Test
+    void readsTheBandUnauthorizedCodeAsARejectedAccessToken() {
+        server.expect(requestTo(BAND_ROOMS_URL + "?access_token=band-access-1"))
+                .andRespond(withSuccess("{\"result_code\":10401,\"result_data\":{}}", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> lookup.lookup(connection("naver-band", "band-user-1", "band-access-1")))
+                .isInstanceOf(IntegrationAccessTokenRejectedException.class);
+    }
+
+    @Test
+    void readsABandQuotaCodeAsATransientFailure() {
+        server.expect(requestTo(BAND_ROOMS_URL + "?access_token=band-access-1"))
+                .andRespond(withSuccess("{\"result_code\":1001,\"result_data\":{}}", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> lookup.lookup(connection("naver-band", "band-user-1", "band-access-1")))
+                .isInstanceOf(IntegrationRoomsUnavailableException.class)
+                .hasMessageContaining("result_code 1001");
+    }
+
+    @Test
+    void hidesTheBandTokenWhenTheBandListCannotBeReached() {
+        server.expect(requestTo(BAND_ROOMS_URL + "?access_token=band-access-1"))
+                .andRespond(withException(new IOException("connection reset")));
+
+        assertThatThrownBy(() -> lookup.lookup(connection("naver-band", "band-user-1", "band-access-1")))
+                .isInstanceOf(IntegrationRoomsUnavailableException.class)
+                .hasNoCause()
+                .hasMessageNotContaining("band-access-1");
     }
 
     /** 401은 이 토큰으로는 안 된다는 뜻이다. 다시 시도해도 같은 답이므로 재동의로 읽는다. */

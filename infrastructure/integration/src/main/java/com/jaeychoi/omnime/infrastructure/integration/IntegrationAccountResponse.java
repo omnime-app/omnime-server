@@ -23,6 +23,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * 아니라 토큰 응답이 알려 준다({@code guild}). 그래서 그 조합은 여기가 아니라
  * {@code IntegrationIdentity.installedInto}가 만들고, 이 클래스가 주는 계정 신원은 설치 대상을 말해
  * 주지 않는 제공자와 Discord가 그것을 주지 않은 경우의 바탕이 된다.
+ *
+ * <p>밴드는 응답을 {@code {"result_code": 1, "result_data": {"user_key": …, "name": …}}}로 감싸 보낸다. 토큰이 그 사람이
+ * 가입한 밴드 전부에 통하므로 연동은 사람 단위이고, {@code user_key}가 그 신원이다. {@code result_code}가 1이 아니면
+ * HTTP 200이어도 실패다.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 record IntegrationAccountResponse(
@@ -36,7 +40,13 @@ record IntegrationAccountResponse(
         @JsonProperty("global_name") String globalName,
         @JsonProperty("user_id") String userId,
         @JsonProperty("team_id") String teamId,
-        @JsonProperty("emails") List<String> emails) {
+        @JsonProperty("emails") List<String> emails,
+        @JsonProperty("result_code") Integer resultCode,
+        @JsonProperty("result_data") BandProfile resultData) {
+
+    /** 밴드 {@code GET /v2/profile}의 {@code result_data}. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record BandProfile(@JsonProperty("user_key") String userKey, String name) {}
 
     String subject() {
         if (notBlank(id)) {
@@ -44,6 +54,9 @@ record IntegrationAccountResponse(
         }
         if (notBlank(sub)) {
             return sub;
+        }
+        if (resultData != null && notBlank(resultData.userKey())) {
+            return resultData.userKey();
         }
         // 워크스페이스와 그 안의 사용자가 함께 있어야 이 설치를 특정할 수 있다.
         return notBlank(teamId) && notBlank(userId) ? teamId + ":" + userId : userId;
@@ -65,16 +78,31 @@ record IntegrationAccountResponse(
         if (notBlank(globalName)) {
             return globalName;
         }
-        return notBlank(username) ? username : null;
+        if (notBlank(username)) {
+            return username;
+        }
+        return resultData != null && notBlank(resultData.name()) ? resultData.name() : null;
     }
 
     private static boolean notBlank(String value) {
         return value != null && !value.isBlank();
     }
 
-    /** Slack은 실패도 HTTP 200으로 답하고 {@code ok=false}에만 싣는다. 주지 않는 제공자는 실패가 아니다. */
+    /**
+     * Slack은 실패도 HTTP 200으로 답하고 {@code ok=false}에만 싣는다. 밴드는 {@code result_code}가 1이 아니면 실패다. 둘 다
+     * 주지 않는 제공자는 실패가 아니다.
+     */
     boolean isFailure() {
-        return Boolean.FALSE.equals(ok);
+        return Boolean.FALSE.equals(ok) || (resultCode != null && resultCode != 1);
+    }
+
+    /** 실패 이유. Slack은 {@code error}, 밴드는 {@code result_code}로 말한다. */
+    @Override
+    public String error() {
+        if (notBlank(error)) {
+            return error;
+        }
+        return resultCode != null && resultCode != 1 ? "result_code " + resultCode : null;
     }
 
     String primaryEmail() {
