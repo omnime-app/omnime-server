@@ -52,8 +52,20 @@ class BillingControllerTest {
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final ResolveUserPlan plans = new ResolveUserPlan(
             new PlanCatalog(Map.of(
-                    PlanId.FREE, new PlanLimits(30, 1, 3, 30, 1000, 5, 10, false, Duration.ofHours(1)),
-                    PlanId.PLUS, new PlanLimits(300, 3, 20, 180, 5000, 5, 20, true, Duration.ofMinutes(10)))),
+                    PlanId.FREE,
+                            new PlanLimits(30, 1, 3, 30, 1000, 5, 10, false, Duration.ofHours(1), Duration.ofHours(2)),
+                    PlanId.PLUS,
+                            new PlanLimits(
+                                    300,
+                                    3,
+                                    20,
+                                    180,
+                                    5000,
+                                    5,
+                                    20,
+                                    true,
+                                    Duration.ofMinutes(10),
+                                    Duration.ofMinutes(30)))),
             purchases,
             subscriptions,
             new InMemoryEntitlementGrants(),

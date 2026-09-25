@@ -146,6 +146,13 @@ import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionReposit
 import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
 import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
+import com.jaeychoi.omnime.domain.integration.poll.DispatchPolledMessages;
+import com.jaeychoi.omnime.domain.integration.poll.IntegrationPollCadence;
+import com.jaeychoi.omnime.domain.integration.poll.PollDueRooms;
+import com.jaeychoi.omnime.domain.integration.poll.PolledMessageOutbox;
+import com.jaeychoi.omnime.domain.integration.poll.PolledRoomRepository;
+import com.jaeychoi.omnime.domain.integration.poll.PrunePolledRooms;
+import com.jaeychoi.omnime.domain.integration.poll.RoomPostReader;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.provider.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
@@ -1126,7 +1133,8 @@ public class DomainConfig {
             CalendarSyncIdentityRepository calendarSyncIdentities,
             CalendarSyncLinkRepository calendarSyncLinks,
             CalendarAccountRepository calendarAccounts,
-            List<MessageSubscriptionGateway> subscriptionGateways) {
+            List<MessageSubscriptionGateway> subscriptionGateways,
+            PolledRoomRepository polledRooms) {
         return new IntegrationWithdrawalTeardown(
                 connections,
                 rooms,
@@ -1137,7 +1145,8 @@ public class DomainConfig {
                 calendarAccounts,
                 subscriptionGateways.stream()
                         .collect(java.util.stream.Collectors.toMap(
-                                MessageSubscriptionGateway::providerKey, gateway -> gateway)));
+                                MessageSubscriptionGateway::providerKey, gateway -> gateway)),
+                polledRooms);
     }
 
     @Bean
@@ -1719,7 +1728,8 @@ public class DomainConfig {
             IntegrationConnectionRepository connections,
             RefreshIntegrationConnection refreshIntegrationConnection,
             MessageSubscriptionRepository subscriptions,
-            ObjectProvider<MessageSubscriptionGateway> subscriptionGateways) {
+            ObjectProvider<MessageSubscriptionGateway> subscriptionGateways,
+            PolledRoomRepository polledRooms) {
         return new ReplaceIntegrationRooms(
                 listIntegrationRooms,
                 integrationRoomQuota,
@@ -1727,7 +1737,54 @@ public class DomainConfig {
                 connections,
                 refreshIntegrationConnection,
                 subscriptions,
-                subscriptionGateways.stream().toList());
+                subscriptionGateways.stream().toList(),
+                polledRooms);
+    }
+
+    /** 방을 다시 읽는 간격은 요금제가 정한다. 무료 2시간, 구독 30분. */
+    @Bean
+    IntegrationPollCadence integrationPollCadence(ResolveUserPlan resolveUserPlan) {
+        return new PlanIntegrationPollCadence(resolveUserPlan);
+    }
+
+    /**
+     * 글을 읽는 어댑터({@link RoomPostReader})가 올라와 있는 제공자만 주기적으로 읽는다. 지금은 네이버 밴드 하나다 —
+     * 어댑터를 빈으로 더하는 것만으로 이 유스케이스가 그 제공자를 집어 든다.
+     */
+    @Bean
+    PollDueRooms pollDueRooms(
+            ObjectProvider<RoomPostReader> readers,
+            PolledRoomRepository polledRooms,
+            IntegrationConnectionRepository connections,
+            RefreshIntegrationConnection refreshIntegrationConnection,
+            IntegrationPollCadence integrationPollCadence,
+            @Value("${integration.poll.batch-size}") int batchSize,
+            @Value("${integration.poll.claim-ttl}") Duration claimTtl,
+            @Value("${integration.poll.max-pages}") int maxPages,
+            @Value("${integration.poll.stop-after-unchanged}") int stopAfterUnchanged,
+            @Value("${integration.poll.max-backoff}") Duration maxBackoff) {
+        return new PollDueRooms(
+                readers.stream().toList(),
+                polledRooms,
+                connections,
+                refreshIntegrationConnection,
+                integrationPollCadence,
+                new PollDueRooms.Settings(batchSize, claimTtl, maxPages, stopAfterUnchanged, maxBackoff),
+                Clock.systemUTC());
+    }
+
+    @Bean
+    DispatchPolledMessages dispatchPolledMessages(
+            PolledMessageOutbox outbox,
+            MessageScreeningGateway screening,
+            @Value("${integration.poll.dispatch-batch-size}") int batchSize) {
+        return new DispatchPolledMessages(outbox, screening, batchSize);
+    }
+
+    @Bean
+    PrunePolledRooms prunePolledRooms(
+            PolledRoomRepository polledRooms, @Value("${integration.poll.seen-retention}") Duration seenRetention) {
+        return new PrunePolledRooms(polledRooms, seenRetention, Clock.systemUTC());
     }
 
     /**

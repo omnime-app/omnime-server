@@ -35,6 +35,8 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionSt
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.poll.InMemoryPolledRooms;
+import com.jaeychoi.omnime.domain.integration.poll.PolledMessage;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 
@@ -50,6 +52,7 @@ class IntegrationWithdrawalTeardownTest {
 
     private InMemoryConnections connections;
     private InMemoryRooms rooms;
+    private InMemoryPolledRooms polledRooms;
     private InMemoryMessageSubscriptions subscriptions;
     private StubOAuth oauth;
     private RecordingSubscriptionGateway webexGateway;
@@ -61,6 +64,7 @@ class IntegrationWithdrawalTeardownTest {
     void setUp() {
         connections = new InMemoryConnections();
         rooms = new InMemoryRooms();
+        polledRooms = new InMemoryPolledRooms();
         subscriptions = new InMemoryMessageSubscriptions();
         oauth = new StubOAuth();
         webexGateway = new RecordingSubscriptionGateway();
@@ -79,7 +83,8 @@ class IntegrationWithdrawalTeardownTest {
                 new NoCalendarSyncIdentities(),
                 new NoCalendarSyncLinks(),
                 calendarAccounts(),
-                Map.of(webexGateway.providerKey(), webexGateway));
+                Map.of(webexGateway.providerKey(), webexGateway),
+                polledRooms);
     }
 
     /** 지우라는 요청만 기록한다. 나머지는 탈퇴 정리가 부르지 않는다. */
@@ -171,6 +176,20 @@ class IntegrationWithdrawalTeardownTest {
         assertThat(rooms.byConnection.get(connection.id())).isEmpty();
         assertThat(subscriptions.saved).isEmpty();
         assertThat(oauth.revoked).containsExactly("access-1");
+    }
+
+    @Test
+    @DisplayName("주기적으로 읽던 방의 읽기 상태를 지운다 —— 읽어 두고 아직 싣지 않은 글이 탈퇴 뒤에 선별로 넘어가지 않는다")
+    void forgetsThePollingStateSoFetchedPostsAreNotScreenedAfterLeaving() {
+        polledRooms.track(connection.id(), USER_ID, "naver-band", "room-1");
+        polledRooms.outbox.put(
+                UUID.randomUUID(),
+                new PolledMessage(UUID.randomUUID(), connection.id(), "room-1", "p1#0", "내일 3시 상담", NOW, NOW));
+
+        teardown(rooms).tearDown(USER_ID);
+
+        assertThat(polledRooms.states).isEmpty();
+        assertThat(polledRooms.outbox).isEmpty();
     }
 
     @Test

@@ -36,6 +36,9 @@ plans:
     # 몇 분 안에 달라지는 일은 드물어, 무료는 한 시간에 한 번이면 놓치는 것이 없다. 여러 사람의 CalDAV를
     # 서버 한 곳에서 부르므로 이 값이 곧 네이버에 가는 부하다.
     calendar-import-interval: ${PLAN_FREE_CALENDAR_IMPORT_INTERVAL:1h}
+    # 푸시가 없는 연동(네이버 밴드)의 고른 방을 다시 읽기까지의 간격. 밴드는 새 글을 알려 주지 않아 서버가
+    # 물으러 가야 하고, 이 값이 곧 밴드 API에 가는 부하다(사람 수 × 고른 밴드 수 × 하루 12번).
+    integration-poll-interval: ${PLAN_FREE_INTEGRATION_POLL_INTERVAL:2h}
   # 구독자. **숫자는 가안이다** — Plus가 사람들에게 정말 끌리는 항목인지 다시 보고 정한다.
   plus:
     monthly-interpretations: ${PLAN_PLUS_MONTHLY_INTERPRETATIONS:300}
@@ -47,3 +50,4 @@ plans:
     max-steps-per-schedule: ${PLAN_PLUS_MAX_STEPS_PER_SCHEDULE:20}
     ad-free: true
     calendar-import-interval: ${PLAN_PLUS_CALENDAR_IMPORT_INTERVAL:10m}
+    integration-poll-interval: ${PLAN_PLUS_INTEGRATION_POLL_INTERVAL:30m}

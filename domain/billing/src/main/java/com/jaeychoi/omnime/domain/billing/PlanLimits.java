@@ -18,6 +18,7 @@ import java.time.Duration;
  * @param maxStepsPerSchedule 한 일정이 담을 수 있는 하위 작업 수
  * @param adFree 광고를 보이지 않는가
  * @param calendarImportInterval 붙여 둔 외부 캘린더(네이버 예약)를 다시 가져오기까지의 간격
+ * @param integrationPollInterval 푸시가 없는 연동(네이버 밴드)의 고른 방을 다시 읽기까지의 간격
  */
 public record PlanLimits(
         int monthlyInterpretations,
@@ -28,7 +29,8 @@ public record PlanLimits(
         int maxCategories,
         int maxStepsPerSchedule,
         boolean adFree,
-        Duration calendarImportInterval) {
+        Duration calendarImportInterval,
+        Duration integrationPollInterval) {
 
     public PlanLimits {
         requirePositive(monthlyInterpretations, "monthlyInterpretations");
@@ -38,13 +40,14 @@ public record PlanLimits(
         requirePositive(voiceCharacters, "voiceCharacters");
         requirePositive(maxCategories, "maxCategories");
         requirePositive(maxStepsPerSchedule, "maxStepsPerSchedule");
-        requirePositive(calendarImportInterval);
+        requirePositive(calendarImportInterval, "calendarImportInterval");
+        requirePositive(integrationPollInterval, "integrationPollInterval");
     }
 
     /** 0이면 워커가 같은 계정을 쉬지 않고 두들긴다. 제공자 쪽에서 막히는 것은 그다음이다. */
-    private static void requirePositive(Duration interval) {
+    private static void requirePositive(Duration interval, String name) {
         if (interval == null || interval.isZero() || interval.isNegative()) {
-            throw new IllegalArgumentException("calendarImportInterval must be positive: " + interval);
+            throw new IllegalArgumentException(name + " must be positive: " + interval);
         }
     }
 
