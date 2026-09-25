@@ -13,36 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
-
-interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
-
-    /**
-     * 검색이 고르는 조건 중 <b>SQL이 맡는 몫</b>. 목록 쿼리 둘과 개수 쿼리가 이 문자열 하나를 함께
-     * 쓴다 — 조건절을 따로 적으면 어긋난 순간 개수와 목록이 다른 말을 하게 된다. 커서 조건은 정렬
-     * 방향마다 다르고 개수에는 아예 없어야 하므로 여기 넣지 않는다.
-     *
-     * <p><b>글자 일치가 여기 없다.</b> 제목·장소·설명이 잠긴 칸으로 옮겨 가면서
-     * {@code LOCATE(LOWER(...))}를 걸 자리가 사라졌다 — 같은 글도 잠글 때마다 암호문이 달라
-     * 부분 일치는 물론 같음 비교도 맞지 않는다. 그 몫은 {@code JpaScheduleRepository}가
-     * <b>푼 다음</b> 한다. 여기서 하는 일은 후보를 사람·종류·기간으로 좁히는 것까지다.
-     */
-    String MATCHES_SEARCH_CRITERIA =
-            """
-            s.userId = :userId
-              AND (:categoryId IS NULL OR s.categoryId = :categoryId)
-              AND (:period = 'ALL'
-                   OR (:period = 'UPCOMING'
-                       AND (COALESCE(s.endAt, s.startAt) >= :anchor
-                            OR (s.recurrenceRule IS NOT NULL
-                                AND s.recurrenceRule <> 'NONE'
-                                AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :anchor))))
-                   OR (:period = 'PAST'
-                       AND COALESCE(s.endAt, s.startAt) < :anchor
-                       AND (s.recurrenceRule IS NULL
-                            OR s.recurrenceRule = 'NONE'
-                            OR (s.recurrenceEndAt IS NOT NULL AND s.recurrenceEndAt < :anchor))))
-            """;
+interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, ScheduleSearchQueries {
 
     Optional<ScheduleEntity> findByIdAndUserId(UUID id, UUID userId);
 
@@ -145,7 +116,8 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
 
     /**
      * 대상 후보를 고르는 조건. <b>두 방향 쿼리가 이 문자열 하나를 함께 쓴다</b> —
-     * {@link #MATCHES_SEARCH_CRITERIA}와 같은 이유다. 따로 적으면 어긋난 순간 한쪽만 다른 후보를 본다.
+     * 검색 조건을 {@link ScheduleSearchQueriesImpl} 한 곳에서 조립하는 것과 같은 이유다. 따로 적으면 어긋난 순간 한쪽만
+     * 다른 후보를 본다.
      *
      * <p><b>파라미터가 비면 그 조건이 스스로 빠진다.</b> AI가 무엇을 채워 줄지 알 수 없어서, 조건을
      * 필수로 두면 말해 주지 않은 요청이 통째로 죽는다.
@@ -246,79 +218,6 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
             Pageable pageable);
 
     /**
-     * 검색 조건에 맞는 일정을 {@code startAt ASC, id ASC}로 반환한다. {@link SchedulePeriod#UPCOMING}용
-     * 정렬이다.
-     *
-     * <p><b>글자로 거르지 않는다.</b> 부르는 쪽이 이 결과를 풀어서 거르므로, 여기서 돌려주는 것은
-     * <b>훑을 후보</b>이지 답이 아니다. {@code pageable}이 뜻하는 것도 페이지 크기가 아니라
-     * <b>한 번에 풀 덩어리</b>다.
-     *
-     * <p>조건 없음을 {@code null}로 표현하는 자리를 파라미터 타입으로 고른다. Postgres는 컬럼과 짝을
-     * 이루지 않는 자리의 {@code null} 파라미터는 타입을 정하지 못한다 — 커서 없음은 timestamptz가
-     * 아니라 UUID 쪽으로 가린다. 비교식 안의 {@code null}은 컬럼 타입으로 정해지므로 문제가 없다.
-     *
-     * <p>기간 조건에 반복 계열 분기가 있다. 계열 행의 {@code startAt}은 첫 회차의 시각일 뿐이라
-     * 그것만으로 판정하면 아직 매주 돌고 있는 계열이 {@code PAST}로 빠진다. {@code UPCOMING}과
-     * {@code PAST}는 서로의 여집합이라 {@code ALL}이 정확히 그 합집합이 된다.
-     */
-    @Query(
-            "SELECT s FROM ScheduleEntity s WHERE " + MATCHES_SEARCH_CRITERIA
-                    + """
-              AND (:cursorId IS NULL
-                   OR s.startAt > :cursorStartAt
-                   OR (s.startAt = :cursorStartAt AND s.id > :cursorId))
-            ORDER BY s.startAt ASC, s.id ASC
-            """)
-    List<ScheduleEntity> searchAscending(
-            @Param("userId") UUID userId,
-            @Param("categoryId") UUID categoryId,
-            @Param("period") String period,
-            @Param("anchor") OffsetDateTime anchor,
-            @Param("cursorStartAt") OffsetDateTime cursorStartAt,
-            @Param("cursorId") UUID cursorId,
-            Pageable pageable);
-
-    /**
-     * {@link #searchAscending}과 같은 조건을 {@code startAt DESC, id DESC}로 반환한다.
-     * {@link SchedulePeriod#PAST}와 {@link SchedulePeriod#ALL}용 정렬이다 — 과거를 포함하는 검색을
-     * 오름차순으로 주면 계정에서 가장 오래된 일정이 첫 화면을 차지한다.
-     *
-     * <p>정렬을 뒤집었으므로 커서 비교도 함께 뒤집는다. 정렬과 커서 튜플 비교 방향이 어긋나면 페이지
-     * 경계에서 항목이 중복되거나 누락된다.
-     */
-    @Query(
-            "SELECT s FROM ScheduleEntity s WHERE " + MATCHES_SEARCH_CRITERIA
-                    + """
-              AND (:cursorId IS NULL
-                   OR s.startAt < :cursorStartAt
-                   OR (s.startAt = :cursorStartAt AND s.id < :cursorId))
-            ORDER BY s.startAt DESC, s.id DESC
-            """)
-    List<ScheduleEntity> searchDescending(
-            @Param("userId") UUID userId,
-            @Param("categoryId") UUID categoryId,
-            @Param("period") String period,
-            @Param("anchor") OffsetDateTime anchor,
-            @Param("cursorStartAt") OffsetDateTime cursorStartAt,
-            @Param("cursorId") UUID cursorId,
-            Pageable pageable);
-
-    /**
-     * 조건에 맞는 전체 개수. {@code cursor}와 {@code limit}에 영향받지 않는다 — 클라이언트가 결과
-     * 헤더에 쓰는 값이라 이번 페이지에 몇 개를 실어 보냈는지가 아니라 다 합쳐 몇 개인지를 세야 한다.
-     *
-     * <p><b>글자 검색에서는 이 값을 쓸 수 없다.</b> 글자 조건이 SQL에 없으므로 여기서 세는 것은
-     * "종류·기간에 맞는 수"이지 "검색에 걸리는 수"가 아니다. 부르는 쪽이 글자 검색일 때는 아예
-     * 세지 않는다 — 틀린 숫자를 보이느니 안 보이는 편이 낫다.
-     */
-    @Query("SELECT COUNT(s) FROM ScheduleEntity s WHERE " + MATCHES_SEARCH_CRITERIA)
-    long countMatchingSearch(
-            @Param("userId") UUID userId,
-            @Param("categoryId") UUID categoryId,
-            @Param("period") String period,
-            @Param("anchor") OffsetDateTime anchor);
-
-    /**
      * 행 하나를 지운다. <b>없으면 아무 일도 일어나지 않고, 그것이 실패가 아니다.</b>
      *
      * <p>{@code CrudRepository.delete}는 엔티티를 읽어 지우므로 그 사이에 남이 먼저 지우면
@@ -359,6 +258,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
               AND s.categoryId IN :categoryIds
               AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
               AND COALESCE(s.endAt, s.startAt) < :asOf
+              AND COALESCE(s.endAt, s.startAt) >= :since
               AND NOT EXISTS (
                   SELECT 1 FROM ScheduleCompletionEntity c WHERE c.scheduleId = s.id)
             """;
@@ -367,6 +267,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     List<ScheduleEntity> findOverdue(
             @Param("userId") UUID userId,
             @Param("categoryIds") Collection<UUID> categoryIds,
+            @Param("since") OffsetDateTime since,
             @Param("asOf") OffsetDateTime asOf,
             Pageable pageable);
 
@@ -374,6 +275,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID> {
     long countOverdue(
             @Param("userId") UUID userId,
             @Param("categoryIds") Collection<UUID> categoryIds,
+            @Param("since") OffsetDateTime since,
             @Param("asOf") OffsetDateTime asOf);
 
     @Query(

@@ -20,7 +20,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
-import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
@@ -112,15 +111,16 @@ final class JpaScheduleRepository implements ScheduleRepository {
     }
 
     @Override
-    public List<Schedule> findOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf, int limit) {
-        return schedules.findOverdue(userId, categoryIds, asOf, PageRequest.of(0, limit)).stream()
+    public List<Schedule> findOverdue(
+            UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf, int limit) {
+        return schedules.findOverdue(userId, categoryIds, since, asOf, PageRequest.of(0, limit)).stream()
                 .map(entity -> entity.toDomain(List.of()))
                 .toList();
     }
 
     @Override
-    public long countOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime asOf) {
-        return schedules.countOverdue(userId, categoryIds, asOf);
+    public long countOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf) {
+        return schedules.countOverdue(userId, categoryIds, since, asOf);
     }
 
     @Override
@@ -479,8 +479,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
     @Override
     public CursorPage<Schedule> search(UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit) {
         Optional<Long> totalElements = needle(criteria).isEmpty()
-                ? Optional.of(schedules.countMatchingSearch(
-                        userId, criteria.categoryId(), criteria.period().name(), anchor))
+                ? Optional.of(schedules.countSearch(userId, criteria.categoryId(), criteria.period(), anchor))
                 : Optional.empty();
         return searchPage(userId, criteria, anchor, null, limit, totalElements);
     }
@@ -492,14 +491,13 @@ final class JpaScheduleRepository implements ScheduleRepository {
     }
 
     /**
-     * {@code UPCOMING}은 가까운 일정부터, 나머지는 최근 일정부터 읽는다. 정렬 방향이 다르면 커서 비교
-     * 방향도 달라야 해서 쿼리를 둘로 나눠 둔다.
+     * {@code UPCOMING}은 가까운 일정부터, 나머지는 최근 일정부터 읽는다. 쿼리는 기간과 커서마다 따로다 — 이유는
+     * {@link ScheduleSearchQueriesImpl}에 적혀 있다.
      *
      * <p>검색어는 여기서 소문자로 낮춘다. {@code LOWER()}가 걸린 컬럼과 같은 기준으로 비교해야 대소문자
      * 구분 없는 일치가 된다. {@code Locale.ROOT}로 낮추는 것은 터키어 로케일에서 {@code I}가 점 없는
      * {@code ı}로 내려가 Postgres의 {@code LOWER()}와 어긋나는 것을 막기 위해서다. 검색어 없음은
-     * {@code null}이 아니라 빈 문자열로 넘긴다 — 이유는 {@link ScheduleJpaRepository#searchAscending}에
-     * 적혀 있다.
+     * {@code null}이 아니라 빈 문자열로 넘긴다.
      */
     private CursorPage<Schedule> searchPage(
             UUID userId,
@@ -509,9 +507,6 @@ final class JpaScheduleRepository implements ScheduleRepository {
             int limit,
             Optional<Long> totalElements) {
         String needle = needle(criteria);
-        String period = criteria.period().name();
-        boolean ascending = criteria.period() == SchedulePeriod.UPCOMING;
-        Pageable chunk = Pageable.ofSize(DECRYPT_CHUNK);
 
         List<ScheduleEntity> matched = new ArrayList<>(limit + 1);
         OffsetDateTime scanStartAt = cursor == null ? null : cursor.startAt();
@@ -521,11 +516,8 @@ final class JpaScheduleRepository implements ScheduleRepository {
         // 덩어리를 이어 읽으며 거르면 된다 — 전부 읽을 까닭이 없다. 걸리는 말이면 한두 덩어리에서
         // 끝나고, 하나도 안 걸리는 말일 때만 그 사람의 일정을 다 훑는다.
         for (int round = 0; round < MAX_CHUNKS && matched.size() <= limit; round++) {
-            List<ScheduleEntity> fetched = ascending
-                    ? schedules.searchAscending(
-                            userId, criteria.categoryId(), period, anchor, scanStartAt, scanId, chunk)
-                    : schedules.searchDescending(
-                            userId, criteria.categoryId(), period, anchor, scanStartAt, scanId, chunk);
+            List<ScheduleEntity> fetched = schedules.searchChunk(
+                    userId, criteria.categoryId(), criteria.period(), anchor, scanStartAt, scanId, DECRYPT_CHUNK);
             for (ScheduleEntity entity : fetched) {
                 if (entity.matches(needle)) {
                     matched.add(entity);

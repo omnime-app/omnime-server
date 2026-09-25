@@ -1371,8 +1371,12 @@ public class DomainConfig {
     }
 
     @Bean
-    ListOverdueSchedules listOverdueSchedules(ScheduleRepository schedules, DeadlineCategories deadlineCategories) {
-        return new ListOverdueSchedules(schedules, deadlineCategories);
+    ListOverdueSchedules listOverdueSchedules(
+            ScheduleRepository schedules,
+            DeadlineCategories deadlineCategories,
+            @Value("${schedule.overdue.window-days}") int windowDays,
+            @Value("${schedule.overdue.max-items}") int maxItems) {
+        return new ListOverdueSchedules(schedules, deadlineCategories, windowDays, maxItems);
     }
 
     @Bean
