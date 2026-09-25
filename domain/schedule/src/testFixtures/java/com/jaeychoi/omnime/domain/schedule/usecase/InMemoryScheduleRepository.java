@@ -131,6 +131,11 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
         return schedule;
     }
 
+    /** 소유자를 가리지 않는 조회. 공유 대역이 "이 일정의 소유자가 누구인가"를 물을 때 쓴다. */
+    public Optional<Schedule> findById(UUID id) {
+        return Optional.ofNullable(stored.get(id));
+    }
+
     @Override
     public Optional<Schedule> findByIdAndUserId(UUID id, UUID userId) {
         return Optional.ofNullable(stored.get(id))

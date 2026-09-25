@@ -236,6 +236,12 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
@@ -1331,6 +1337,43 @@ public class DomainConfig {
     @Bean
     DeleteSchedule deleteSchedule(ScheduleRepository schedules) {
         return new DeleteSchedule(schedules);
+    }
+
+    /**
+     * 일정 공유의 앞문들. 앱의 상세·수정·삭제·체크·회차 편집이 이것을 지나 "누가 어떤 자리로 닿는가"를 본다. AI가 일정을
+     * 고치는 길은 여기를 지나지 않는다 — 소유자의 일정만 고친다(결정 2026-09-25).
+     */
+    @Bean
+    ResolveScheduleAccess resolveScheduleAccess(ScheduleMembers members) {
+        return new ResolveScheduleAccess(members);
+    }
+
+    @Bean
+    ViewSchedule viewSchedule(
+            ResolveScheduleAccess resolveScheduleAccess, ScheduleRepository schedules, ScheduleMembers members) {
+        return new ViewSchedule(resolveScheduleAccess, schedules, members);
+    }
+
+    @Bean
+    EditSharedSchedule editSharedSchedule(ResolveScheduleAccess resolveScheduleAccess, ScheduleMembers members) {
+        return new EditSharedSchedule(resolveScheduleAccess, members, Clock.systemUTC());
+    }
+
+    @Bean
+    UpdateSharedSchedule updateSharedSchedule(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ScheduleRepository schedules,
+            UpdateSchedule updateSchedule,
+            ScheduleMembers members,
+            ScheduleCategoryOwnership categories) {
+        return new UpdateSharedSchedule(
+                resolveScheduleAccess, schedules, updateSchedule, members, categories, Clock.systemUTC());
+    }
+
+    @Bean
+    DeleteOrLeaveSchedule deleteOrLeaveSchedule(
+            ResolveScheduleAccess resolveScheduleAccess, DeleteSchedule deleteSchedule, ScheduleMembers members) {
+        return new DeleteOrLeaveSchedule(resolveScheduleAccess, deleteSchedule, members);
     }
 
     @Bean

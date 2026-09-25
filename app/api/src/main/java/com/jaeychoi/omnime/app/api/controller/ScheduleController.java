@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -50,6 +51,12 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
+import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.ViewedSchedule;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
@@ -57,7 +64,6 @@ import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepProgress;
 import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
-import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
@@ -66,7 +72,6 @@ import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
-import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
@@ -93,8 +98,13 @@ public class ScheduleController implements ScheduleApiSpec {
     private final ListSchedules listSchedules;
     private final ListSchedulesInRange listSchedulesInRange;
     private final SearchSchedules searchSchedules;
-    private final UpdateSchedule updateSchedule;
-    private final DeleteSchedule deleteSchedule;
+    /** 앱의 상세·수정·삭제는 공유를 아는 앞문을 지난다. AI가 고치는 길은 기존 유스케이스를 소유자로 그대로 부른다. */
+    private final ResolveScheduleAccess scheduleAccess;
+
+    private final ViewSchedule viewSchedule;
+    private final UpdateSharedSchedule updateSharedSchedule;
+    private final DeleteOrLeaveSchedule deleteOrLeaveSchedule;
+    private final EditSharedSchedule editSharedSchedule;
     private final CompleteScheduleOccurrence completeOccurrence;
     private final UncompleteScheduleOccurrence uncompleteOccurrence;
     private final ListScheduleCompletions completions;
@@ -353,7 +363,8 @@ public class ScheduleController implements ScheduleApiSpec {
             @PathVariable UUID id,
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        completeOccurrence.complete(userId, id, date, zoneOf(userId));
+        ZoneId zone = zoneOf(userId);
+        editSharedSchedule.run(userId, id, ownerId -> completeOccurrence.complete(ownerId, id, date, zone));
         return ResponseEntity.noContent().build();
     }
 
@@ -370,7 +381,10 @@ public class ScheduleController implements ScheduleApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @PathVariable UUID id,
             @Valid @RequestBody ReplaceStepsRequest request) {
-        return replaceSteps.replace(AuthenticatedUserId.of(accessToken), id, request.titles()).stream()
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        return editSharedSchedule
+                .edit(userId, id, ownerId -> replaceSteps.replace(ownerId, id, request.titles()))
+                .stream()
                 .map(ScheduleStepResponse::from)
                 .toList();
     }
@@ -391,6 +405,8 @@ public class ScheduleController implements ScheduleApiSpec {
     public ResponseEntity<InterpretationJobResponse> suggestSteps(
             @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        // AI로 나누면 결과를 제안으로 받아 적용하는데, AI가 일정을 고치는 길은 소유자만이다(결정 2026-09-25).
+        scheduleAccess.of(userId, id).requireOwner();
         Schedule schedule = getSchedule.byIdForUser(userId, id);
         // 꽉 찬 일정은 잡을 만들기 전에 막는다. 나눈 뒤에 막히면 해석 한도만 쓴다.
         replaceSteps.requireRoom(userId, id);
@@ -427,7 +443,11 @@ public class ScheduleController implements ScheduleApiSpec {
             @PathVariable UUID stepId,
             @Valid @RequestBody StepDoneRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        setStepDone.set(userId, id, stepId, request.done(), request.occurrenceDate(), zoneOf(userId));
+        ZoneId zone = zoneOf(userId);
+        editSharedSchedule.run(
+                userId,
+                id,
+                ownerId -> setStepDone.set(ownerId, id, stepId, request.done(), request.occurrenceDate(), zone));
         return ResponseEntity.noContent().build();
     }
 
@@ -439,7 +459,8 @@ public class ScheduleController implements ScheduleApiSpec {
             @PathVariable UUID id,
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        uncompleteOccurrence.uncomplete(userId, id, date, zoneOf(userId));
+        ZoneId zone = zoneOf(userId);
+        editSharedSchedule.run(userId, id, ownerId -> uncompleteOccurrence.uncomplete(ownerId, id, date, zone));
         return ResponseEntity.noContent().build();
     }
 
@@ -465,7 +486,7 @@ public class ScheduleController implements ScheduleApiSpec {
             @PathVariable UUID id,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate occurrenceDate) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        return responseFor(userId, getSchedule.byIdForUser(userId, id), occurrenceDate);
+        return responseFor(userId, viewSchedule.view(userId, id), occurrenceDate);
     }
 
     @Override
@@ -475,14 +496,25 @@ public class ScheduleController implements ScheduleApiSpec {
             @PathVariable UUID id,
             @Valid @RequestBody UpdateScheduleRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        Schedule schedule = updateSchedule.update(userId, id, request.toScheduleUpdate());
-        return responseFor(userId, schedule);
+        Schedule schedule = updateSharedSchedule.update(userId, id, request.toScheduleUpdate());
+        return responseFor(userId, viewSchedule.viewedBy(userId, schedule), null);
     }
 
     @Override
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        deleteSchedule.delete(AuthenticatedUserId.of(accessToken), id);
+        deleteOrLeaveSchedule.delete(AuthenticatedUserId.of(accessToken), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 함께하는 일정에서 나간다. 내 달력에서만 사라지고 다른 사람에게는 그대로 남는다. 소유자는 나갈 수 없다(409) — 소유자에게
+     * 그것은 삭제다.
+     */
+    @Override
+    @DeleteMapping("/{id}/members/me")
+    public ResponseEntity<Void> leave(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        deleteOrLeaveSchedule.leave(AuthenticatedUserId.of(accessToken), id);
         return ResponseEntity.noContent().build();
     }
 
@@ -494,6 +526,29 @@ public class ScheduleController implements ScheduleApiSpec {
      */
     private ScheduleResponse responseFor(UUID userId, Schedule schedule) {
         return responseFor(userId, schedule, (LocalDate) null);
+    }
+
+    /**
+     * 한 사람이 보는 일정. 카테고리·알림은 이미 그 사람의 것으로 갈아 끼워져 있고, 함께 보는 일정이면 누구와 함께인지와 마지막
+     * 수정을 싣는다. 근거(원본 메시지·사진)는 소유자의 해석이라 함께하는 사람에게는 비어 간다 — 조회가 사용자 기준이다.
+     */
+    private ScheduleResponse responseFor(UUID userId, ViewedSchedule viewed, LocalDate occurrenceDate) {
+        ScheduleResponse response = responseFor(userId, viewed.schedule(), occurrenceDate);
+        if (!viewed.isShared()) {
+            return response;
+        }
+        Map<UUID, String> names = viewSchedule.nicknamesOf(viewed);
+        return response.withSharing(
+                new SharingResponse(
+                        viewed.access().role().name(),
+                        viewed.memberCount(),
+                        names.get(viewed.access().ownerId())),
+                viewed.lastEdit() == null
+                        ? null
+                        : new LastEditResponse(
+                                names.get(viewed.lastEdit().userId()),
+                                viewed.lastEdit().userId().equals(userId),
+                                viewed.lastEdit().at().atOffset(ZoneOffset.UTC)));
     }
 
     /**
@@ -653,7 +708,11 @@ public class ScheduleController implements ScheduleApiSpec {
             List<LocalDate> completedDates,
             long completedTotal,
             /// 반복 계열의 회차 예외 전부(원래 날짜 순). 반복이 아니거나 예외가 없으면 빈 배열이다. 목록(/range)과 같은 재료다.
-            List<OccurrenceOverrideResponse> occurrenceOverrides) {
+            List<OccurrenceOverrideResponse> occurrenceOverrides,
+            /// 함께 보는 일정이면 내 자리와 함께하는 사람 수. 공유하지 않는 일정이면 없다.
+            SharingResponse sharing,
+            /// 함께 보는 값을 마지막으로 바꾼 사람. 공유하지 않거나 만든 뒤 바뀐 적 없으면 없다.
+            LastEditResponse lastEdit) {
 
         /**
          * {@code sourceMessage}와 {@code sourceAssets}는 이 일정을 만들어 낸 입력이다 — 앱의 "원본 보기"가
@@ -713,9 +772,65 @@ public class ScheduleController implements ScheduleApiSpec {
                     steps.stream().map(ScheduleStepResponse::from).toList(),
                     completions.recentDates(),
                     completions.total(),
-                    OccurrenceOverrideResponse.listOf(overrides));
+                    OccurrenceOverrideResponse.listOf(overrides),
+                    null,
+                    null);
+        }
+
+        ScheduleResponse withSharing(SharingResponse sharing, LastEditResponse lastEdit) {
+            return new ScheduleResponse(
+                    id,
+                    title,
+                    description,
+                    startAt,
+                    endAt,
+                    allDay,
+                    timezone,
+                    location,
+                    color,
+                    categoryId,
+                    source,
+                    interpretationId,
+                    sourcePlatform,
+                    sourceChannelName,
+                    sourceExternalMessageId,
+                    status,
+                    reminderMinutesBeforeList,
+                    recurrence,
+                    recurrenceEndAt,
+                    recurrenceWeekdays,
+                    anniversarySinceYear,
+                    milestoneDays,
+                    externalCalendarProvider,
+                    externalCalendarEventId,
+                    sourceMessage,
+                    sourceAssets,
+                    readOnly,
+                    steps,
+                    completedDates,
+                    completedTotal,
+                    occurrenceOverrides,
+                    sharing,
+                    lastEdit);
         }
     }
+
+    /**
+     * 함께 보는 일정에서 내 자리.
+     *
+     * @param role {@code OWNER}·{@code EDITOR}·{@code VIEWER}
+     * @param memberCount 함께하는 사람 수(소유자 제외)
+     * @param ownerName 소유자의 닉네임. 익명화된 사람이면 비어 있다
+     */
+    public record SharingResponse(String role, int memberCount, String ownerName) {}
+
+    /**
+     * 함께 보는 값을 마지막으로 바꾼 사람. 카테고리·알림(각자의 것)과 사람·링크 관리는 수정이 아니다.
+     *
+     * @param name 닉네임. 익명화된 사람이면 비어 있다
+     * @param byMe 내가 바꿨는가 — 앱이 "나"로 그린다
+     */
+    public record LastEditResponse(String name, boolean byMe, OffsetDateTime at) {}
 
     /**
      * 회차 예외 하나. {@code date}는 원래 날짜(사용자 시간대)이고 완료 기록·편집의 키다.

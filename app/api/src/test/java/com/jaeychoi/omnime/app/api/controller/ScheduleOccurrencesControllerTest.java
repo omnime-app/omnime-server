@@ -26,6 +26,10 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
@@ -47,14 +51,20 @@ class ScheduleOccurrencesControllerTest {
     private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
     private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
 
+    private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
+    private final ResolveScheduleAccess access = new ResolveScheduleAccess(members);
+
     private final ScheduleController controller = new ScheduleController(
             null,
             null,
             null,
             new ListSchedulesInRange(schedules),
             null,
+            access,
+            new ViewSchedule(access, schedules, members),
             null,
             null,
+            new EditSharedSchedule(access, members, Clock.fixed(NOW, ZoneOffset.UTC)),
             null,
             null,
             new ListScheduleCompletions(completions),

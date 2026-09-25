@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleTextChanges;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.support.common.AfterCommit;
@@ -117,6 +118,12 @@ class SchedulePersistenceConfiguration {
             PlatformTransactionManager transactionManager) {
         return new JpaScheduleOccurrenceOverrides(
                 overrides, schedules, reminders, new TransactionTemplate(transactionManager));
+    }
+
+    /** 함께하는 사람과 마지막 수정. 일정 엔티티의 {@code @Version}을 건드리지 않도록 SQL로 쓴다. */
+    @Bean
+    ScheduleMembers scheduleMembers(NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+        return new JdbcScheduleMembers(jdbc, new TransactionTemplate(transactionManager));
     }
 
     @Bean

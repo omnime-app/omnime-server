@@ -1,0 +1,97 @@
+package com.jaeychoi.omnime.domain.schedule.sharing;
+
+import java.time.Clock;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 앱의 일정 수정(PATCH). 소유자는 지금 그대로이고, 함께하는 사람은 한 요청을 둘로 가른다.
+ *
+ * <ul>
+ *   <li>카테고리·알림 — <b>그 사람의 것</b>이라 멤버 행에 적는다. 보기만 가능해도 바꿀 수 있다
+ *   <li>나머지(제목·시각·장소·메모·반복·색) — 함께 보는 값이라 소유자의 일정에 적는다. 편집 가능이어야 한다
+ * </ul>
+ *
+ * <p>함께 보는 값이 실제로 바뀌었을 때만 마지막 수정을 적는다. 앱은 PATCH에 모든 칸을 실어 보내므로 "보낸 칸이 있다"는
+ * 바뀌었다는 뜻이 아니다 — 카테고리만 바꾼 사람이 "마지막 수정"이 되면 안 된다.
+ */
+@RequiredArgsConstructor
+public class UpdateSharedSchedule {
+
+    private final ResolveScheduleAccess access;
+    private final ScheduleRepository schedules;
+    private final UpdateSchedule updateSchedule;
+    private final ScheduleMembers members;
+    private final ScheduleCategoryOwnership categories;
+    private final Clock clock;
+
+    /**
+     * 수정 뒤의 일정 그대로를 돌려준다 — 이 사람이 보는 모습(카테고리·알림)은 {@link ViewSchedule}이 입힌다.
+     *
+     * <p>보기만 가능한 사람이 함께 보는 값까지 바꾸려 하면 <b>아무것도 적지 않고</b> 403이다. 카테고리만 먼저 저장해 두면
+     * 실패한 요청이 반쯤 반영된다.
+     */
+    public Schedule update(UUID userId, UUID scheduleId, ScheduleUpdate update) {
+        ScheduleAccess granted = access.of(userId, scheduleId);
+        if (granted.isOwner()) {
+            return updateAsOwner(userId, scheduleId, update);
+        }
+        Schedule before = schedules
+                .findByIdAndUserId(scheduleId, granted.ownerId())
+                .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
+        ScheduleUpdate shared = SharedContent.sharedPartOf(update);
+        boolean changesSharedContent = !SharedContent.same(before, before.applying(shared));
+        if (changesSharedContent) {
+            granted.requireEdit();
+        }
+        ScheduleMember member =
+                members.find(scheduleId, userId).orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
+        UUID categoryId = categoryAfter(userId, member, update);
+
+        Schedule after = changesSharedContent ? updateSchedule.update(granted.ownerId(), scheduleId, shared) : before;
+        List<Integer> reminders = update.reminderMinutesBeforeList() != null
+                ? update.reminderMinutesBeforeList()
+                : member.reminderMinutesBeforeList();
+        if (!Objects.equals(categoryId, member.categoryId()) || !reminders.equals(member.reminderMinutesBeforeList())) {
+            members.savePreferences(scheduleId, userId, categoryId, reminders);
+        }
+        if (!SharedContent.same(before, after)) {
+            members.markEdited(scheduleId, userId, clock.instant());
+        }
+        return after;
+    }
+
+    /** 소유자는 지금 그대로다. 함께 보는 값이 바뀌었으면 마지막 수정을 적는다. */
+    private Schedule updateAsOwner(UUID userId, UUID scheduleId, ScheduleUpdate update) {
+        Schedule before = schedules
+                .findByIdAndUserId(scheduleId, userId)
+                .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
+        Schedule after = updateSchedule.update(userId, scheduleId, update);
+        if (!SharedContent.same(before, after)) {
+            members.markEdited(scheduleId, userId, clock.instant());
+        }
+        return after;
+    }
+
+    /** 멤버의 카테고리는 그 사람의 것이어야 한다. 비우라고 했으면 비우고, 주지 않았으면 그대로 둔다. */
+    private UUID categoryAfter(UUID userId, ScheduleMember member, ScheduleUpdate update) {
+        if (update.clearCategory()) {
+            return null;
+        }
+        if (update.categoryId() != null) {
+            categories.requireOwned(userId, update.categoryId());
+            return update.categoryId();
+        }
+        return member.categoryId();
+    }
+}

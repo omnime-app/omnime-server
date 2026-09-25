@@ -117,6 +117,8 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceNotFoundExceptio
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleNotRecurringException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitNotSupportedException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.TooManyOccurrenceOverridesException;
+import com.jaeychoi.omnime.domain.schedule.sharing.OwnerCannotLeaveScheduleException;
+import com.jaeychoi.omnime.domain.schedule.sharing.SchedulePermissionDeniedException;
 import com.jaeychoi.omnime.domain.schedule.step.InvalidScheduleStepTitleException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepTitleTooLongException;
@@ -748,6 +750,26 @@ public class ApiExceptionHandler {
      * 외부 캘린더가 원본을 가진 일정을 고치거나 지우려 했다. 409는 다른 충돌에도 쓰이므로 앱이 "원본에서
      * 바꿔 주세요"를 띄울 수 있게 코드를 붙인다.
      */
+    /**
+     * 함께하는 일정에서 자리가 허락하지 않는 일. 보기만 가능한 사람의 수정({@code SCHEDULE_VIEW_ONLY})과 소유자만 하는
+     * 일({@code SCHEDULE_OWNER_ONLY})을 코드로 가른다. 남의 일정은 여기 오지 않는다 — 지금처럼 404로 존재를 감춘다.
+     */
+    @ExceptionHandler(SchedulePermissionDeniedException.class)
+    ResponseEntity<ErrorResponse> handleSchedulePermissionDenied(
+            SchedulePermissionDeniedException e, HttpServletRequest request) {
+        String code = e.reason() == SchedulePermissionDeniedException.Reason.VIEW_ONLY
+                ? "SCHEDULE_VIEW_ONLY"
+                : "SCHEDULE_OWNER_ONLY";
+        return respond(HttpStatus.FORBIDDEN, e, e.getMessage(), request, code);
+    }
+
+    /** 소유자는 자기 일정에서 나갈 수 없다. 소유자에게 그것은 삭제다. */
+    @ExceptionHandler(OwnerCannotLeaveScheduleException.class)
+    ResponseEntity<ErrorResponse> handleOwnerCannotLeave(
+            OwnerCannotLeaveScheduleException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "SCHEDULE_OWNER_CANNOT_LEAVE");
+    }
+
     @ExceptionHandler(ReadOnlyScheduleException.class)
     ResponseEntity<ErrorResponse> handleReadOnlySchedule(ReadOnlyScheduleException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "SCHEDULE_READ_ONLY");

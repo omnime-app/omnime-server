@@ -1,0 +1,204 @@
+package com.jaeychoi.omnime.app.api.controller;
+
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
+import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
+import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
+import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
+import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
+import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
+import com.jaeychoi.omnime.domain.user.account.User;
+import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
+
+/**
+ * 함께 보는 일정의 HTTP 계약 — 상세에 실리는 자리·마지막 수정, 보기만 가능한 사람의 403 코드, 멤버의 삭제가 나가기인 것, 소유자의
+ * 나가기가 409인 것. 규칙 자체는 {@code SharedScheduleTest}가 본다.
+ */
+class ScheduleSharingControllerTest {
+
+    private static final Instant NOW = Instant.parse("2026-09-26T04:42:00Z");
+    private static final User OWNER = User.create("재용", ZoneId.of("Asia/Seoul"));
+    private static final User EDITOR = User.create("민수", ZoneId.of("Asia/Seoul"));
+    private static final User VIEWER = User.create("수진", ZoneId.of("Asia/Seoul"));
+    private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+
+    private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
+    private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
+    private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
+    private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
+    private final ResolveScheduleAccess access = new ResolveScheduleAccess(members);
+
+    private final ScheduleController controller = new ScheduleController(
+            null,
+            new GetSchedule(schedules),
+            null,
+            null,
+            null,
+            access,
+            new ViewSchedule(access, schedules, members),
+            new UpdateSharedSchedule(
+                    access,
+                    schedules,
+                    new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
+                    members,
+                    InMemoryScheduleCategoryOwnership.allowingAll(),
+                    CLOCK),
+            new DeleteOrLeaveSchedule(access, new DeleteSchedule(schedules), members),
+            new EditSharedSchedule(access, members, CLOCK),
+            new CompleteScheduleOccurrence(
+                    schedules,
+                    completions,
+                    new InMemoryScheduleSteps(),
+                    new InMemoryScheduleStepChecks(),
+                    overrides,
+                    CLOCK),
+            null,
+            new ListScheduleCompletions(completions),
+            null,
+            null,
+            new ListScheduleSteps(new InMemoryScheduleSteps(), new InMemoryScheduleStepChecks()),
+            null,
+            null,
+            new InterpretationProvenanceLookup(null, null),
+            new ListScheduleOccurrences(schedules, overrides),
+            new GetUserProfile(InMemoryUsers.with(OWNER, EDITOR, VIEWER)),
+            CLOCK);
+
+    private final Schedule meeting = schedules.save(Schedule.create(OWNER.id(), meeting()));
+
+    {
+        members.join(meeting.id(), EDITOR.id(), ScheduleRole.EDITOR);
+        members.join(meeting.id(), VIEWER.id(), ScheduleRole.VIEWER);
+        members.nicknames.put(OWNER.id(), "재용");
+        members.nicknames.put(EDITOR.id(), "민수");
+    }
+
+    @Test
+    void describesTheViewersPlaceAndTheLastEditInTheDetail() throws Exception {
+        as(EDITOR)
+                .perform(patch("/v1/schedules/{id}", meeting.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"회의 4시로\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lastEdit.byMe").value(true));
+
+        as(VIEWER)
+                .perform(get("/v1/schedules/{id}", meeting.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("회의 4시로"))
+                .andExpect(jsonPath("$.sharing.role").value("VIEWER"))
+                .andExpect(jsonPath("$.sharing.memberCount").value(2))
+                .andExpect(jsonPath("$.sharing.ownerName").value("재용"))
+                .andExpect(jsonPath("$.lastEdit.name").value("민수"))
+                .andExpect(jsonPath("$.lastEdit.byMe").value(false))
+                .andExpect(jsonPath("$.lastEdit.at").value("2026-09-26T04:42:00Z"));
+    }
+
+    /** 공유하지 않는 일정의 응답은 지금 그대로다. */
+    @Test
+    void leavesAnUnsharedScheduleAsItWas() throws Exception {
+        Schedule mine = schedules.save(Schedule.create(OWNER.id(), meeting()));
+
+        as(OWNER)
+                .perform(get("/v1/schedules/{id}", mine.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sharing").value(nullValue()))
+                .andExpect(jsonPath("$.lastEdit").value(nullValue()));
+    }
+
+    @Test
+    void refusesAViewersEditWithTheViewOnlyCode() throws Exception {
+        as(VIEWER)
+                .perform(patch("/v1/schedules/{id}", meeting.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"몰래\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_VIEW_ONLY"));
+        as(VIEWER)
+                .perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                        "/v1/schedules/{id}/completions/{date}", meeting.id(), "2026-09-28"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_VIEW_ONLY"));
+    }
+
+    @Test
+    void hidesTheScheduleFromSomeoneOutsideIt() throws Exception {
+        User stranger = User.create("남", ZoneId.of("Asia/Seoul"));
+        as(stranger).perform(get("/v1/schedules/{id}", meeting.id())).andExpect(status().isNotFound());
+    }
+
+    /** 옛 앱의 삭제는 나가기다. 다른 사람에게는 그대로 남는다. */
+    @Test
+    void treatsAMembersDeleteAsLeaving() throws Exception {
+        as(EDITOR).perform(delete("/v1/schedules/{id}", meeting.id())).andExpect(status().isNoContent());
+
+        as(EDITOR).perform(get("/v1/schedules/{id}", meeting.id())).andExpect(status().isNotFound());
+        as(OWNER).perform(get("/v1/schedules/{id}", meeting.id())).andExpect(status().isOk());
+    }
+
+    @Test
+    void refusesTheOwnerLeavingWithAConflictCode() throws Exception {
+        as(OWNER)
+                .perform(delete("/v1/schedules/{id}/members/me", meeting.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_OWNER_CANNOT_LEAVE"));
+        as(VIEWER)
+                .perform(delete("/v1/schedules/{id}/members/me", meeting.id()))
+                .andExpect(status().isNoContent());
+    }
+
+    private MockMvc as(User user) {
+        return MockMvcBuilders.standaloneSetup(controller)
+                .setCustomArgumentResolvers(new FixedAccessToken(user.id(), NOW))
+                .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
+                        .findAndRegisterModules()
+                        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
+                .setControllerAdvice(new ApiExceptionHandler())
+                .build();
+    }
+
+    private static NewSchedule meeting() {
+        OffsetDateTime startAt = OffsetDateTime.parse("2026-09-28T15:00:00+09:00");
+        return new NewSchedule(
+                "주간 회의", null, startAt, startAt.plusHours(1), false, "Asia/Seoul", null, null, List.of());
+    }
+}

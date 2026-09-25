@@ -1,0 +1,117 @@
+package com.jaeychoi.omnime.domain.schedule.sharing;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+
+/** 함께하는 사람 대역. 소유자는 일정 대역에서 읽는다 — 실제 저장소도 {@code schedules.user_id}를 본다. */
+public final class InMemoryScheduleMembers implements ScheduleMembers {
+
+    private final InMemoryScheduleRepository schedules;
+    private final Map<Key, ScheduleMember> members = new LinkedHashMap<>();
+    private final Map<UUID, LastEdit> lastEdits = new HashMap<>();
+    public final Map<UUID, String> nicknames = new HashMap<>();
+
+    private record Key(UUID scheduleId, UUID userId) {}
+
+    public InMemoryScheduleMembers(InMemoryScheduleRepository schedules) {
+        this.schedules = schedules;
+    }
+
+    /** 링크로 들어온 것처럼 멤버를 넣는다. */
+    public ScheduleMember join(UUID scheduleId, UUID userId, ScheduleRole role) {
+        ScheduleMember member = new ScheduleMember(scheduleId, userId, role, null, List.of(), Instant.EPOCH);
+        members.put(new Key(scheduleId, userId), member);
+        return member;
+    }
+
+    @Override
+    public Optional<ScheduleAccess> accessOf(UUID scheduleId, UUID userId) {
+        return schedules.findById(scheduleId).flatMap(schedule -> {
+            if (schedule.userId().equals(userId)) {
+                return Optional.of(new ScheduleAccess(scheduleId, userId, ScheduleRole.OWNER));
+            }
+            return Optional.ofNullable(members.get(new Key(scheduleId, userId)))
+                    .map(member -> new ScheduleAccess(scheduleId, schedule.userId(), member.role()));
+        });
+    }
+
+    @Override
+    public Optional<ScheduleMember> find(UUID scheduleId, UUID userId) {
+        return Optional.ofNullable(members.get(new Key(scheduleId, userId)));
+    }
+
+    @Override
+    public List<ScheduleMember> membersOf(UUID scheduleId) {
+        return members.values().stream()
+                .filter(member -> member.scheduleId().equals(scheduleId))
+                .toList();
+    }
+
+    @Override
+    public Map<UUID, Integer> countsOf(Collection<UUID> scheduleIds) {
+        Map<UUID, Integer> counts = new HashMap<>();
+        members.values().stream()
+                .filter(member -> scheduleIds.contains(member.scheduleId()))
+                .forEach(member -> counts.merge(member.scheduleId(), 1, Integer::sum));
+        return counts;
+    }
+
+    @Override
+    public void savePreferences(
+            UUID scheduleId, UUID userId, UUID categoryId, List<Integer> reminderMinutesBeforeList) {
+        members.computeIfPresent(
+                new Key(scheduleId, userId),
+                (key, member) -> new ScheduleMember(
+                        scheduleId, userId, member.role(), categoryId, reminderMinutesBeforeList, member.joinedAt()));
+    }
+
+    @Override
+    public boolean remove(UUID scheduleId, UUID userId) {
+        return members.remove(new Key(scheduleId, userId)) != null;
+    }
+
+    @Override
+    public void copyMembers(UUID fromScheduleId, UUID toScheduleId) {
+        for (ScheduleMember member : new ArrayList<>(membersOf(fromScheduleId))) {
+            members.putIfAbsent(
+                    new Key(toScheduleId, member.userId()),
+                    new ScheduleMember(
+                            toScheduleId,
+                            member.userId(),
+                            member.role(),
+                            member.categoryId(),
+                            member.reminderMinutesBeforeList(),
+                            member.joinedAt()));
+        }
+    }
+
+    @Override
+    public void markEdited(UUID scheduleId, UUID userId, Instant at) {
+        lastEdits.put(scheduleId, new LastEdit(userId, at));
+    }
+
+    @Override
+    public Optional<LastEdit> lastEditOf(UUID scheduleId) {
+        return Optional.ofNullable(lastEdits.get(scheduleId));
+    }
+
+    @Override
+    public Map<UUID, String> nicknamesOf(Collection<UUID> userIds) {
+        Map<UUID, String> found = new HashMap<>();
+        userIds.forEach(id -> {
+            if (nicknames.containsKey(id)) {
+                found.put(id, nicknames.get(id));
+            }
+        });
+        return found;
+    }
+}
