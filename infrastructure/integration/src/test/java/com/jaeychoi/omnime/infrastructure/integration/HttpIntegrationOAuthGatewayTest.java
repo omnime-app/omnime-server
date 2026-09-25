@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.integration;
 
+import static com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture.BAND_AUTHORIZE_URL;
+import static com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture.BAND_TOKEN_URL;
 import static com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture.DISCORD_AUTHORIZE_URL;
 import static com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture.DISCORD_REVOKE_URL;
 import static com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture.DISCORD_TOKEN_URL;
@@ -16,12 +18,16 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Base64;
 
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
@@ -121,6 +127,99 @@ class HttpIntegrationOAuthGatewayTest {
         assertThat(url.toString()).as("bot에 기본 포함되는 스코프를 따로 적지 않는다").doesNotContain("applications.commands");
         // 어느 서버에 넣을지 우리는 모른다. 둘 다 그것을 안다는 전제의 파라미터다.
         assertThat(url.toString()).doesNotContain("guild_id").doesNotContain("disable_guild_select");
+    }
+
+    /**
+     * 밴드 authorize 문서의 파라미터는 {@code response_type=code}, {@code client_id}, {@code redirect_uri} 셋이다.
+     * 스코프는 개발자 센터에서 정하므로 보내지 않는다. {@code state}는 문서에 없지만 보낸다 — 콜백이 어느
+     * 사용자의 연결인지 가를 다른 수단이 없다({@code HttpIntegrationOAuthGateway.authorizeUrl} 참고).
+     */
+    @Test
+    void buildsTheBandAuthorizeUrlWithoutScopes() {
+        URI url = gateway.authorizeUrl("naver-band", "state-6");
+
+        assertThat(url.toString())
+                .startsWith(BAND_AUTHORIZE_URL + "?")
+                .contains("response_type=code")
+                .contains("client_id=band-client-1")
+                .contains("redirect_uri=https%3A%2F%2Fapi.example.com%2Fv1%2Fintegrations%2Fnaver-band%2Fcallback")
+                .contains("state=state-6");
+        assertThat(url.toString()).as("스코프는 콘솔에서 정한다").doesNotContain("scope");
+    }
+
+    /**
+     * 밴드 토큰 발급은 {@code GET}이고 client id·secret은 {@code Authorization: Basic}으로 간다. 쿼리에는
+     * 문서의 두 값({@code grant_type}, {@code code})만 싣는다 — 비밀값이 주소에 실리면 접근 로그에 남는다.
+     */
+    @Test
+    void exchangesABandCodeWithGetAndBasicCredentials() {
+        String basic =
+                Base64.getEncoder().encodeToString("band-client-1:band-secret-1".getBytes(StandardCharsets.UTF_8));
+        server.expect(requestTo(BAND_TOKEN_URL + "?grant_type=authorization_code&code=code-1"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Basic " + basic))
+                .andRespond(withSuccess(
+                        """
+                        {
+                          "access_token": "band-access-1",
+                          "token_type": "bearer",
+                          "refresh_token": "band-refresh-1",
+                          "expires_in": 315359999,
+                          "scope": "READ_PHOTO READ_ALBUM READ_POST READ_BAND_AND_USERS_LIST",
+                          "user_key": "band-user-1"
+                        }
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        IntegrationTokens tokens = gateway.exchangeCode("naver-band", "code-1");
+
+        server.verify();
+        assertThat(tokens.accessToken()).isEqualTo("band-access-1");
+        assertThat(tokens.refreshToken()).isEqualTo("band-refresh-1");
+        assertThat(tokens.expiresIn()).isEqualTo(Duration.ofSeconds(315359999));
+    }
+
+    /** 리프레시도 같은 모양이다. 쿼리에는 grant_type과 refresh_token만 간다. */
+    @Test
+    void refreshesABandTokenWithGetAndBasicCredentials() {
+        server.expect(requestTo(BAND_TOKEN_URL + "?grant_type=refresh_token&refresh_token=band-refresh-1"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, Matchers.startsWith("Basic ")))
+                .andRespond(withSuccess(
+                        "{\"access_token\":\"band-access-2\",\"expires_in\":315359999}", MediaType.APPLICATION_JSON));
+
+        assertThat(gateway.refresh("naver-band", "band-refresh-1").accessToken())
+                .isEqualTo("band-access-2");
+        server.verify();
+    }
+
+    /** GET 토큰 요청이 연결에서 실패하면 원래 예외를 달지 않는다 — 그 메시지에는 요청 주소 전체가 실린다. */
+    @Test
+    void dropsTheRequestAddressWhenTheBandTokenEndpointCannotBeReached() {
+        server.expect(requestTo(BAND_TOKEN_URL + "?grant_type=authorization_code&code=code-1"))
+                .andRespond(withException(new IOException("connection reset")));
+
+        assertThatThrownBy(() -> gateway.exchangeCode("naver-band", "code-1"))
+                .isInstanceOf(IntegrationTokenExchangeFailedException.class)
+                .hasNoCause()
+                .hasMessageNotContaining("code=code-1");
+    }
+
+    /** 밴드를 위해 더한 GET·Basic 경로는 기존 제공자에게 닿지 않는다. 여전히 POST form에 자격 증명을 싣는다. */
+    @Test
+    void keepsPostFormCredentialsForProvidersThatDeclareNoTokenDialect() {
+        server.expect(requestTo(WEBEX_TOKEN_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION))
+                .andExpect(content().string(Matchers.containsString("client_id=client-1")))
+                .andExpect(content().string(Matchers.containsString("client_secret=secret-1")))
+                .andExpect(content().string(Matchers.containsString("redirect_uri=")))
+                .andRespond(withSuccess(
+                        "{\"access_token\":\"access-1\",\"expires_in\":1209600}", MediaType.APPLICATION_JSON));
+
+        gateway.exchangeCode("webex", "code-1");
+
+        server.verify();
     }
 
     /** 추가 파라미터를 적지 않은 제공자에게는 아무것도 더 붙지 않는다. 기존 두 제공자가 그렇다. */

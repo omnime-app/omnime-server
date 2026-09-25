@@ -156,10 +156,48 @@ class IntegrationPropertiesBindingTest {
      */
     @Test
     void buildsEveryRedirectUriFromTheOnePublicAddress() {
-        for (String key : List.of("webex", "slack", "discord")) {
+        for (String key : List.of("webex", "slack", "discord", "naver-band")) {
             assertThat(properties.oauth().get(key).redirectUri())
                     .as(key)
                     .hasToString(properties.publicBaseUrl() + "/v1/integrations/" + key + "/callback");
+        }
+    }
+
+    /**
+     * 밴드는 자격 증명이 채워지기 전까지 꺼져 있다. yml은 키를 {@code "[naver-band]"}로 적어 Spring이 map 키를 손대지
+     * 않게 한다 — 키가 제공자 키와 어긋나면 이 블록을 아무도 찾지 못한다.
+     */
+    @Test
+    void bindsTheNaverBandBlockUnderItsProviderKeyAndKeepsItOff() {
+        assertThat(properties.oauth()).containsKey("naver-band");
+        assertThat(properties.oauth().get("naver-band").enabled()).isFalse();
+    }
+
+    /**
+     * 밴드 문서의 모양: authorize는 스코프 없이(콘솔에서 정한다) response_type=code, 토큰은 GET + Basic, API는 access_token을
+     * 쿼리로. yml의 오타는 기본값(POST·form·헤더)으로 되돌아가 조용히 지나가므로 여기서 고정한다.
+     */
+    @Test
+    void bindsTheNaverBandDialectFromTheConfigurationFile() {
+        IntegrationProperties.Provider band = properties.oauth().get("naver-band");
+        IntegrationProperties.Dialect dialect = band.dialect();
+
+        assertThat(band.scopes()).as("스코프는 콘솔에서 정한다").isNullOrEmpty();
+        assertThat(dialect.responseType()).isEqualTo("code");
+        assertThat(dialect.requestsTokensWithGet()).isTrue();
+        assertThat(dialect.authenticatesClientWithBasic()).isTrue();
+        assertThat(dialect.accessTokenParameter()).isEqualTo("access_token");
+        assertThat(band.revokeUrl()).as("폐기 엔드포인트는 문서에 없다").isNull();
+    }
+
+    /** 밴드를 위해 더한 세 손잡이는 적지 않은 제공자에게 지금 동작 그대로여야 한다 — POST, form 인증, Bearer 헤더. */
+    @Test
+    void keepsTheExistingProvidersOnPostFormCredentialsAndBearerHeaders() {
+        for (String key : List.of("webex", "slack", "discord")) {
+            IntegrationProperties.Dialect dialect = properties.oauth().get(key).dialect();
+            assertThat(dialect.requestsTokensWithGet()).as(key).isFalse();
+            assertThat(dialect.authenticatesClientWithBasic()).as(key).isFalse();
+            assertThat(dialect.sendsAccessTokenInQuery()).as(key).isFalse();
         }
     }
 

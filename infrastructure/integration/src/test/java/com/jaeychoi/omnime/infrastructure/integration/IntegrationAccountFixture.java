@@ -16,7 +16,8 @@ public final class IntegrationAccountFixture {
 
     /** Slack {@code auth.test} 응답이 만드는 계정 식별자. 워크스페이스와 그 안의 사용자가 함께 붙는다. */
     public static String slackSubject(String teamId, String userId) {
-        return new IntegrationAccountResponse(true, null, null, null, null, null, null, null, userId, teamId, null)
+        return new IntegrationAccountResponse(
+                        true, null, null, null, null, null, null, null, userId, teamId, null, null, null)
                 .subject();
     }
 }

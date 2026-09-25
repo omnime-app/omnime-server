@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Set;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 
 /**
@@ -21,7 +22,27 @@ import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
  * 실패를 말하므로 없음을 실패로 읽지 않는다.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-record IntegrationRoomsResponse(Boolean ok, String error, List<Room> items, List<Room> channels) {
+record IntegrationRoomsResponse(
+        Boolean ok,
+        String error,
+        List<Room> items,
+        List<Room> channels,
+        @JsonProperty("result_code") Integer resultCode,
+        @JsonProperty("result_data") BandList resultData) {
+
+    /** 밴드가 토큰을 거절했다는 코드(문서: "Authentication failure; no access token exists or it has expired"). */
+    private static final int BAND_UNAUTHORIZED = 10401;
+
+    /** 밴드 {@code GET /v2.1/bands}의 {@code result_data}. 방은 사용자가 가입한 밴드다. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record BandList(List<Band> bands) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Band(@JsonProperty("band_key") String bandKey, String name) {
+        boolean isUsable() {
+            return bandKey != null && !bandKey.isBlank() && name != null && !name.isBlank();
+        }
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Room(String id, String title, String name) {
@@ -62,14 +83,34 @@ record IntegrationRoomsResponse(Boolean ok, String error, List<Room> items, List
         }
     }
 
+    /** Slack은 {@code ok=false}, 밴드는 {@code result_code}가 1이 아닐 때 실패다. HTTP는 둘 다 200일 수 있다. */
     boolean isFailure() {
-        return Boolean.FALSE.equals(ok);
+        return Boolean.FALSE.equals(ok) || (resultCode != null && resultCode != 1);
+    }
+
+    boolean rejectsToken() {
+        return resultCode != null && resultCode == BAND_UNAUTHORIZED;
+    }
+
+    /** 실패 이유. Slack은 {@code error}, 밴드는 {@code result_code}로 말한다. */
+    @Override
+    public String error() {
+        if (error != null && !error.isBlank()) {
+            return error;
+        }
+        return resultCode != null && resultCode != 1 ? "result_code " + resultCode : null;
     }
 
     /**
      * 이름이 없는 방은 버린다. 사용자가 무엇을 고르는지 화면에서 알 수 없는 항목을 보여줄 이유가 없다.
      */
     List<IntegrationRoom> toRooms() {
+        if (resultData != null && resultData.bands() != null) {
+            return resultData.bands().stream()
+                    .filter(Band::isUsable)
+                    .map(band -> new IntegrationRoom(band.bandKey(), band.name()))
+                    .toList();
+        }
         List<Room> rooms = items != null ? items : channels;
         if (rooms == null) {
             return List.of();

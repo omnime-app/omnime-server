@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.util.LinkedMultiValueMap;
@@ -60,6 +61,11 @@ final class HttpIntegrationOAuthGateway implements IntegrationOAuthGateway {
      * 화면에서 봇까지 넣는 흐름이라 {@code permissions}를 함께 보내야 하는데, 그 값이 무엇을 뜻하는지는
      * 제공자마다 다르므로 코드가 아니라 설정이 정한다. 적지 않은 제공자에게는 아무것도 더 붙지 않으니
      * Webex·Slack의 URL은 그대로다.
+     *
+     * <p><b>스코프가 비면 스코프 파라미터를 보내지 않는다.</b> 밴드는 권한을 콘솔에서 정하고 authorize 문서에 스코프
+     * 파라미터가 없다. {@code state}는 밴드 문서에도 없지만 보낸다 — 요청과 콜백을 짝짓는 유일한 값이라 이 흐름이
+     * 성립하지 않는다. RFC 6749 표준 값이고 밴드도 표준 인가 코드 흐름이다. 되돌려 주지 않는 것이 실제 로그인에서
+     * 드러나면 콜백이 {@code InvalidAuthorizationStateException}으로 떨어지므로 그때 다른 자리로 옮긴다.
      */
     @Override
     public URI authorizeUrl(String providerKey, String state) {
@@ -71,9 +77,12 @@ final class HttpIntegrationOAuthGateway implements IntegrationOAuthGateway {
             builder.queryParam("response_type", encoded(dialect.responseType()));
         }
         builder.queryParam("client_id", encoded(provider.clientId()))
-                .queryParam("redirect_uri", encoded(provider.redirectUri().toString()))
-                .queryParam(dialect.scopeParameter(), encoded(String.join(dialect.scopeSeparator(), provider.scopes())))
-                .queryParam("state", encoded(state));
+                .queryParam("redirect_uri", encoded(provider.redirectUri().toString()));
+        if (provider.scopes() != null && !provider.scopes().isEmpty()) {
+            builder.queryParam(
+                    dialect.scopeParameter(), encoded(String.join(dialect.scopeSeparator(), provider.scopes())));
+        }
+        builder.queryParam("state", encoded(state));
         provider.authorizeParameters().forEach((name, value) -> builder.queryParam(name, encoded(value)));
         return builder.build(true).toUri();
     }
@@ -91,23 +100,26 @@ final class HttpIntegrationOAuthGateway implements IntegrationOAuthGateway {
     public IntegrationTokens exchangeCode(String providerKey, String code) {
         IntegrationProperties.Provider provider = properties.provider(providerKey);
 
-        MultiValueMap<String, String> form = credentials(provider);
-        form.add("grant_type", "authorization_code");
-        form.add("code", code);
-        form.add("redirect_uri", provider.redirectUri().toString());
+        MultiValueMap<String, String> grant = new LinkedMultiValueMap<>();
+        grant.add("grant_type", "authorization_code");
+        grant.add("code", code);
+        // 밴드의 GET 토큰 요청 문서는 grant_type·code 두 개뿐이다. 나머지 제공자는 form에 redirect_uri를 싣는다.
+        if (!provider.dialect().requestsTokensWithGet()) {
+            grant.add("redirect_uri", provider.redirectUri().toString());
+        }
 
-        return post(providerKey, provider.tokenUrl(), form, false);
+        return requestTokens(providerKey, provider, grant, false);
     }
 
     @Override
     public IntegrationTokens refresh(String providerKey, String refreshToken) {
         IntegrationProperties.Provider provider = properties.provider(providerKey);
 
-        MultiValueMap<String, String> form = credentials(provider);
-        form.add("grant_type", "refresh_token");
-        form.add("refresh_token", refreshToken);
+        MultiValueMap<String, String> grant = new LinkedMultiValueMap<>();
+        grant.add("grant_type", "refresh_token");
+        grant.add("refresh_token", refreshToken);
 
-        return post(providerKey, provider.tokenUrl(), form, true);
+        return requestTokens(providerKey, provider, grant, true);
     }
 
     /**
@@ -177,22 +189,52 @@ final class HttpIntegrationOAuthGateway implements IntegrationOAuthGateway {
         return form;
     }
 
-    private IntegrationTokens post(
-            String providerKey, URI tokenUrl, MultiValueMap<String, String> form, boolean refreshing) {
+    /**
+     * 토큰 요청. 대부분은 form 본문을 실은 POST이고 client id·secret도 같은 본문에 싣는다. 밴드는 GET에 파라미터를
+     * 쿼리로, client는 {@code Authorization: Basic}으로 받는다({@link IntegrationProperties.Dialect}).
+     *
+     * <p>GET이면 코드·리프레시 토큰이 주소에 실린다. 연결 실패 예외는 주소를 메시지에 담으므로 원래 예외를 달지 않는다.
+     */
+    private IntegrationTokens requestTokens(
+            String providerKey,
+            IntegrationProperties.Provider provider,
+            MultiValueMap<String, String> grant,
+            boolean refreshing) {
+        IntegrationProperties.Dialect dialect = provider.dialect();
+        boolean basic = dialect.authenticatesClientWithBasic();
+        MultiValueMap<String, String> parameters = new LinkedMultiValueMap<>();
+        if (!basic) {
+            parameters.addAll(credentials(provider));
+        }
+        parameters.addAll(grant);
+
         OAuthTokenResponse response;
         try {
-            response = restClient
-                    .post()
-                    .uri(tokenUrl)
-                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                    .accept(MediaType.APPLICATION_JSON)
-                    .body(form)
-                    .retrieve()
-                    .body(OAuthTokenResponse.class);
+            RestClient.RequestBodySpec request;
+            if (dialect.requestsTokensWithGet()) {
+                UriComponentsBuilder uri = UriComponentsBuilder.fromUri(provider.tokenUrl());
+                parameters.forEach((name, values) -> values.forEach(value -> uri.queryParam(name, encoded(value))));
+                request = restClient.method(HttpMethod.GET).uri(uri.build(true).toUri());
+            } else {
+                request = restClient
+                        .post()
+                        .uri(provider.tokenUrl())
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .body(parameters);
+            }
+            if (basic) {
+                request = request.headers(headers ->
+                        headers.setBasicAuth(provider.clientId(), provider.clientSecret(), StandardCharsets.UTF_8));
+            }
+            response = request.accept(MediaType.APPLICATION_JSON).retrieve().body(OAuthTokenResponse.class);
         } catch (RestClientResponseException e) {
             throw failure(providerKey, refreshing, e);
         } catch (RestClientException e) {
             // 타임아웃·커넥션 실패. 리프레시 토큰이 죽었다는 근거가 아니므로 재동의로 내리지 않는다.
+            if (dialect.requestsTokensWithGet()) {
+                throw new IntegrationTokenExchangeFailedException(providerKey + " token endpoint could not be reached: "
+                        + e.getClass().getSimpleName());
+            }
             throw new IntegrationTokenExchangeFailedException(providerKey + " token endpoint could not be reached", e);
         }
 
