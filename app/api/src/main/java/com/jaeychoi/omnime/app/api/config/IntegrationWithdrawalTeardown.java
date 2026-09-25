@@ -13,6 +13,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
+import com.jaeychoi.omnime.domain.integration.poll.PolledRoomRepository;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 import com.jaeychoi.omnime.domain.user.account.WithdrawalTeardown;
 
@@ -40,6 +41,8 @@ import lombok.extern.slf4j.Slf4j;
  *   <li>고른 방과 구독을 지운다 —— 웹훅이 몇 달 뒤에 들어와도
  *       {@code ReceiveIntegrationMessage}가 "고른 방이 아니다"로 버린다. 잡도, 해석도, 푸시도
  *       시작되지 않는다
+ *   <li>주기적으로 읽던 방(네이버 밴드)의 읽기 상태를 지운다 —— 이미 읽어 와 아직 싣지 않은 글이 탈퇴 뒤에
+ *       선별로 넘어가지 않는다. 연동 행을 남기므로 외래 키가 대신 지워 주지 않는다
  * </ul>
  *
  * <p>암호화된 채로 남는 토큰 값은 폐기된 뒤라 열쇠로서는 죽어 있지만 그래도 남는다. 그것을 비우려면
@@ -59,6 +62,8 @@ final class IntegrationWithdrawalTeardown implements WithdrawalTeardown {
     private final CalendarAccountRepository calendarAccounts;
     /** 제공자 키로 찾는다. 웹훅으로 받지 않는 제공자는 여기 없다. */
     private final Map<String, MessageSubscriptionGateway> subscriptionGateways;
+    /** 주기적으로 읽는 방의 차례·지문·보내지 않은 글. */
+    private final PolledRoomRepository polledRooms;
 
     @Override
     public void tearDown(UUID userId) {
@@ -96,6 +101,7 @@ final class IntegrationWithdrawalTeardown implements WithdrawalTeardown {
         unsubscribeAtProvider(connection, registered);
         subscriptions.deleteAll(registered);
         rooms.replaceAll(connection.id(), List.of());
+        polledRooms.retainOnly(connection.id(), List.of());
 
         oauth.revoke(connection.providerKey(), connection.accessToken());
     }

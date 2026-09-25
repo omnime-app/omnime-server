@@ -22,6 +22,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionSt
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationNeedsReconsentException;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.poll.InMemoryPolledRooms;
 
 /**
  * 방 목록은 제공자가 소유하고 우리는 선택만 들고 있다. 그 경계에서 무엇을 저장하고 무엇을 저장하지
@@ -49,7 +50,8 @@ class ListIntegrationRoomsTest {
             connections,
             refresh,
             new IntegrationFixture.InMemoryMessageSubscriptions(),
-            List.of(new IntegrationFixture.RecordingSubscriptionGateway()));
+            List.of(new IntegrationFixture.RecordingSubscriptionGateway()),
+            new InMemoryPolledRooms());
 
     @Test
     void marksTheRoomsTheUserHasChosen() {

@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.integration;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -12,6 +13,7 @@ import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionReposit
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
+import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
 /** {@code domain:integration}이 선언한 포트의 JPA 어댑터를 배선한다. */
 @Configuration
@@ -55,6 +57,16 @@ class IntegrationPersistenceConfiguration {
     @Bean
     MessageSubscriptionRepository messageSubscriptionRepository(MessageSubscriptionJpaRepository subscriptions) {
         return new JpaMessageSubscriptionRepository(subscriptions);
+    }
+
+    /**
+     * 주기적으로 읽는 방의 차례·지문과 보낼 상자는 한 어댑터다({@code PolledRoomRepository}·{@code
+     * PolledMessageOutbox}). 읽은 결과를 셋에 한 트랜잭션으로 적어야 한다.
+     */
+    @Bean
+    JdbcPolledRooms polledRooms(
+            NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager, DataCipher cipher) {
+        return new JdbcPolledRooms(jdbc, new TransactionTemplate(transactionManager), cipher);
     }
 
     @Bean

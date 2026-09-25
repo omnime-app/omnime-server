@@ -26,7 +26,8 @@ public record PlanProperties(Limits free, Limits plus) {
             int maxCategories,
             int maxStepsPerSchedule,
             boolean adFree,
-            Duration calendarImportInterval) {
+            Duration calendarImportInterval,
+            Duration integrationPollInterval) {
 
         PlanLimits toDomain() {
             return new PlanLimits(
@@ -38,7 +39,8 @@ public record PlanProperties(Limits free, Limits plus) {
                     maxCategories,
                     maxStepsPerSchedule,
                     adFree,
-                    calendarImportInterval);
+                    calendarImportInterval,
+                    integrationPollInterval);
         }
     }
 
