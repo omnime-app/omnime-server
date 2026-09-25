@@ -66,6 +66,33 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
             @Param("cursorId") UUID cursorId,
             Pageable pageable);
 
+    /** {@link #findFromAnchor}를 함께하는 일정에. */
+    @Query(
+            """
+            SELECT s FROM ScheduleEntity s
+            WHERE s.id IN :ids
+              AND (s.startAt >= :anchor OR COALESCE(s.endAt, s.startAt) > :anchor)
+            ORDER BY s.startAt ASC, s.id ASC
+            """)
+    List<ScheduleEntity> findJoinedFromAnchor(
+            @Param("ids") Collection<UUID> ids, @Param("anchor") OffsetDateTime anchor, Pageable pageable);
+
+    /** {@link #findAfterCursor}를 함께하는 일정에. */
+    @Query(
+            """
+            SELECT s FROM ScheduleEntity s
+            WHERE s.id IN :ids
+              AND (s.startAt >= :anchor OR COALESCE(s.endAt, s.startAt) > :anchor)
+              AND (s.startAt > :cursorStartAt OR (s.startAt = :cursorStartAt AND s.id > :cursorId))
+            ORDER BY s.startAt ASC, s.id ASC
+            """)
+    List<ScheduleEntity> findJoinedAfterCursor(
+            @Param("ids") Collection<UUID> ids,
+            @Param("anchor") OffsetDateTime anchor,
+            @Param("cursorStartAt") OffsetDateTime cursorStartAt,
+            @Param("cursorId") UUID cursorId,
+            Pageable pageable);
+
     /**
      * 겹치는 단일 일정과, 기간 안에 회차가 남아 있는 반복 계열을 함께 반환한다. 반복 계열은 첫 회차가
      * 기간보다 앞서도 포함해야 해서 겹침 조건만으로는 걸러진다.
@@ -102,6 +129,32 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
     List<ScheduleEntity> findOverlapping(
             @Param("userId") UUID userId, @Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
 
+    /**
+     * {@link #findOverlapping}과 같은 조건을 <b>함께하는 일정</b>에. 거르는 자리만 소유자 대신 일정 id다. 회차 예외는 소유자의
+     * 것이라 {@code o.userId = s.userId}로 잇는다. 조건을 바꾸면 둘을 함께 바꾼다 — 시험
+     * {@code JpaJoinedScheduleQueriesTest}가 같은 일정을 두 길로 읽어 맞춰 본다.
+     */
+    @Query(
+            """
+            SELECT s FROM ScheduleEntity s
+            WHERE s.id IN :ids
+              AND ((s.startAt < :to
+                    AND (s.startAt >= :from OR COALESCE(s.endAt, s.startAt) > :from))
+                   OR (s.recurrenceRule IS NOT NULL
+                       AND s.recurrenceRule <> 'NONE'
+                       AND (s.startAt < :to OR s.anniversarySinceYear IS NOT NULL)
+                       AND (s.recurrenceEndAt IS NULL OR s.recurrenceEndAt >= :from))
+                   OR EXISTS (SELECT 1 FROM ScheduleOccurrenceOverrideEntity o
+                              WHERE o.scheduleId = s.id
+                                AND o.userId = s.userId
+                                AND o.startAt IS NOT NULL
+                                AND o.startAt < :to
+                                AND (o.startAt >= :from OR COALESCE(o.endAt, o.startAt) > :from)))
+            ORDER BY s.startAt ASC, s.id ASC
+            """)
+    List<ScheduleEntity> findJoinedOverlapping(
+            @Param("ids") Collection<UUID> ids, @Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
+
     /** 며칠째 기념일(반복 없음 + 회차 목록). 회차는 첫날에서 한참 뒤에 와서 겹침으로는 걸리지 않는다. */
     @Query(
             """
@@ -113,6 +166,19 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
             ORDER BY s.startAt ASC, s.id ASC
             """)
     List<ScheduleEntity> findCountingDaysStartedBefore(@Param("userId") UUID userId, @Param("to") OffsetDateTime to);
+
+    /** {@link #findCountingDaysStartedBefore}를 함께하는 일정에. */
+    @Query(
+            """
+            SELECT s FROM ScheduleEntity s
+            WHERE s.id IN :ids
+              AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
+              AND s.milestoneDays IS NOT NULL
+              AND s.startAt < :to
+            ORDER BY s.startAt ASC, s.id ASC
+            """)
+    List<ScheduleEntity> findJoinedCountingDaysStartedBefore(
+            @Param("ids") Collection<UUID> ids, @Param("to") OffsetDateTime to);
 
     /**
      * 대상 후보를 고르는 조건. <b>두 방향 쿼리가 이 문자열 하나를 함께 쓴다</b> —
@@ -251,11 +317,18 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
      *
      * <p>마감은 {@code COALESCE(endAt, startAt)}이다. 끝을 적지 않은 일정은 시작이 곧 마감이다.
      */
-    String IS_OVERDUE =
+    String IS_OVERDUE = "s.userId = :userId AND s.categoryId IN :categoryIds AND ";
+
+    /**
+     * 함께하는 일정의 밀린 일. 카테고리는 사람마다 달라 이 쿼리가 거르지 않는다 — 부르는 쪽이 멤버 행의 카테고리로 id를 미리
+     * 고른다. 체크는 함께 보는 값이라 완료 기록은 누구의 것이든 같다.
+     */
+    String IS_JOINED_OVERDUE = "s.id IN :ids AND ";
+
+    /** 두 쪽이 함께 쓰는 나머지 조건. */
+    String OVERDUE =
             """
-            s.userId = :userId
-              AND s.status = 'ACTIVE'
-              AND s.categoryId IN :categoryIds
+            s.status = 'ACTIVE'
               AND (s.recurrenceRule IS NULL OR s.recurrenceRule = 'NONE')
               AND COALESCE(s.endAt, s.startAt) < :asOf
               AND COALESCE(s.endAt, s.startAt) >= :since
@@ -263,7 +336,8 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
                   SELECT 1 FROM ScheduleCompletionEntity c WHERE c.scheduleId = s.id)
             """;
 
-    @Query("SELECT s FROM ScheduleEntity s WHERE " + IS_OVERDUE + " ORDER BY COALESCE(s.endAt, s.startAt) DESC")
+    @Query("SELECT s FROM ScheduleEntity s WHERE " + IS_OVERDUE + OVERDUE
+            + " ORDER BY COALESCE(s.endAt, s.startAt) DESC")
     List<ScheduleEntity> findOverdue(
             @Param("userId") UUID userId,
             @Param("categoryIds") Collection<UUID> categoryIds,
@@ -271,10 +345,24 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
             @Param("asOf") OffsetDateTime asOf,
             Pageable pageable);
 
-    @Query("SELECT COUNT(s) FROM ScheduleEntity s WHERE " + IS_OVERDUE)
+    @Query("SELECT COUNT(s) FROM ScheduleEntity s WHERE " + IS_OVERDUE + OVERDUE)
     long countOverdue(
             @Param("userId") UUID userId,
             @Param("categoryIds") Collection<UUID> categoryIds,
+            @Param("since") OffsetDateTime since,
+            @Param("asOf") OffsetDateTime asOf);
+
+    @Query("SELECT s FROM ScheduleEntity s WHERE " + IS_JOINED_OVERDUE + OVERDUE
+            + " ORDER BY COALESCE(s.endAt, s.startAt) DESC")
+    List<ScheduleEntity> findJoinedOverdue(
+            @Param("ids") Collection<UUID> ids,
+            @Param("since") OffsetDateTime since,
+            @Param("asOf") OffsetDateTime asOf,
+            Pageable pageable);
+
+    @Query("SELECT COUNT(s) FROM ScheduleEntity s WHERE " + IS_JOINED_OVERDUE + OVERDUE)
+    long countJoinedOverdue(
+            @Param("ids") Collection<UUID> ids,
             @Param("since") OffsetDateTime since,
             @Param("asOf") OffsetDateTime asOf);
 

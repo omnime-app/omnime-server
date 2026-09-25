@@ -6164,6 +6164,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
+      "sharing": "...",
       "startAt": "...",
       "status": "...",
       "stepDone": "...",
@@ -6343,6 +6344,10 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "reminderMinutesBeforeList": [
       "integer(int32)"
     ],
+    "sharing": {
+      "memberCount": "...",
+      "role": "..."
+    },
     "startAt": "string(date-time)",
     "status": "string",
     "stepDone": "integer(int32)",
@@ -6390,6 +6395,10 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "reminderMinutesBeforeList": [
       "integer(int32)"
     ],
+    "sharing": {
+      "memberCount": "...",
+      "role": "..."
+    },
     "startAt": "string(date-time)",
     "status": "string",
     "stepDone": "integer(int32)",
@@ -6434,6 +6443,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
+      "sharing": "...",
       "startAt": "...",
       "status": "...",
       "stepDone": "...",
@@ -6486,6 +6496,10 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "reminderMinutesBeforeList": [
       "integer(int32)"
     ],
+    "sharing": {
+      "memberCount": "...",
+      "role": "..."
+    },
     "startAt": "string(date-time)",
     "status": "string",
     "stepDone": "integer(int32)",
@@ -6525,6 +6539,10 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "reminderMinutesBeforeList": [
       "integer(int32)"
     ],
+    "sharing": {
+      "memberCount": "...",
+      "role": "..."
+    },
     "startAt": "string(date-time)",
     "status": "string",
     "stepDone": "integer(int32)",
@@ -6569,6 +6587,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
+      "sharing": "...",
       "startAt": "...",
       "status": "...",
       "stepDone": "...",
@@ -6603,6 +6622,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
+      "sharing": "...",
       "startAt": "...",
       "status": "...",
       "stepDone": "...",

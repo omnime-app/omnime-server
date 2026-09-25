@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.controller;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,6 +14,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -32,6 +34,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
+import com.jaeychoi.omnime.domain.schedule.sharing.SchedulesWithJoined;
 import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
@@ -42,8 +45,12 @@ import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
+import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.account.User;
@@ -66,13 +73,15 @@ class ScheduleSharingControllerTest {
     private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
     private final ResolveScheduleAccess access = new ResolveScheduleAccess(members);
+    /** 목록 유스케이스가 받는 저장소 — 소유한 일정에 함께하는 일정을 더한다. */
+    private final SchedulesWithJoined visible = new SchedulesWithJoined(schedules, schedules, members);
 
     private final ScheduleController controller = new ScheduleController(
             null,
             new GetSchedule(schedules),
-            null,
-            null,
-            null,
+            new ListSchedules(visible, CLOCK),
+            new ListSchedulesInRange(visible),
+            new SearchSchedules(visible, CLOCK),
             access,
             new ViewSchedule(access, schedules, members),
             new UpdateSharedSchedule(
@@ -97,9 +106,9 @@ class ScheduleSharingControllerTest {
             null,
             new ListScheduleSteps(new InMemoryScheduleSteps(), new InMemoryScheduleStepChecks()),
             null,
-            null,
+            new ListOverdueSchedules(visible, userId -> Set.of()),
             new InterpretationProvenanceLookup(null, null),
-            new ListScheduleOccurrences(schedules, overrides),
+            new ListScheduleOccurrences(visible, overrides),
             new GetUserProfile(InMemoryUsers.with(OWNER, EDITOR, VIEWER)),
             CLOCK);
 
@@ -184,6 +193,46 @@ class ScheduleSharingControllerTest {
         as(VIEWER)
                 .perform(delete("/v1/schedules/{id}/members/me", meeting.id()))
                 .andExpect(status().isNoContent());
+    }
+
+    /** 함께하는 일정은 달력에 내 일정과 나란히 오고, 한 줄마다 내 자리와 사람 수가 붙는다. 혼자 쓰는 일정에는 없다. */
+    @Test
+    void listsTheSharedScheduleInEveryonesCalendarWithTheSharedMark() throws Exception {
+        Schedule alone = schedules.save(Schedule.create(OWNER.id(), meeting()));
+        String from = "2026-09-28T00:00:00+09:00";
+        String to = "2026-09-29T00:00:00+09:00";
+
+        as(VIEWER)
+                .perform(get("/v1/schedules/range").param("from", from).param("to", to))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(meeting.id().toString()))
+                .andExpect(jsonPath("$[0].sharing.role").value("VIEWER"))
+                .andExpect(jsonPath("$[0].sharing.memberCount").value(2));
+        as(OWNER)
+                .perform(get("/v1/schedules/range").param("from", from).param("to", to))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '%s')].sharing.role", meeting.id())
+                        .value("OWNER"))
+                .andExpect(jsonPath("$[?(@.id == '%s')].sharing", alone.id()).value(contains(nullValue())));
+        as(EDITOR)
+                .perform(get("/v1/schedules/occurrences").param("from", from).param("to", to))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(meeting.id().toString()))
+                .andExpect(jsonPath("$[0].sharing.role").value("EDITOR"));
+    }
+
+    @Test
+    void findsTheSharedScheduleInSearchAndTheUpcomingList() throws Exception {
+        as(VIEWER)
+                .perform(get("/v1/schedules/search").param("q", "회의"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(meeting.id().toString()))
+                .andExpect(jsonPath("$.content[0].sharing.role").value("VIEWER"));
+        as(VIEWER)
+                .perform(get("/v1/schedules"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(meeting.id().toString()));
     }
 
     private MockMvc as(User user) {

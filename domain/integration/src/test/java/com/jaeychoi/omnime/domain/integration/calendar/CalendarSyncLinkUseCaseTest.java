@@ -227,7 +227,7 @@ class CalendarSyncLinkUseCaseTest {
         }
 
         @Override
-        public void requireOwned(UUID userId, Collection<UUID> scheduleIds) {
+        public void requireReadable(UUID userId, Collection<UUID> scheduleIds) {
             if (refusing) {
                 throw new IllegalStateException("schedule is not owned by " + userId);
             }

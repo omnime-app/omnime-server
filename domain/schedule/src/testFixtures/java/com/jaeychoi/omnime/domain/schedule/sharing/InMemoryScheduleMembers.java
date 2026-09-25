@@ -57,6 +57,13 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
     }
 
     @Override
+    public List<ScheduleMember> joinedBy(UUID userId) {
+        return members.values().stream()
+                .filter(member -> member.userId().equals(userId))
+                .toList();
+    }
+
+    @Override
     public Map<UUID, Integer> countsOf(Collection<UUID> scheduleIds) {
         Map<UUID, Integer> counts = new HashMap<>();
         members.values().stream()

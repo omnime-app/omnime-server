@@ -61,7 +61,7 @@ class CalendarSyncControllerTest {
     private final CalendarSyncController controller = new CalendarSyncController(
             new GetCalendarSyncIdentity(identities, new CountingSecrets()),
             new ListCalendarSyncLinks(providers, links),
-            // 소유권 확인 자체는 OwnedSyncedScheduleChecker의 몫이다. 여기서 보는 것은 컨트롤러의 배선이다.
+            // 볼 수 있는지 확인은 ReadableSyncedScheduleChecker의 몫이다. 여기서 보는 것은 컨트롤러의 배선이다.
             new UpsertCalendarSyncLinks(
                     providers, links, (userId, scheduleIds) -> {}, Clock.fixed(NOW, ZoneOffset.UTC)),
             new DeleteCalendarSyncLinks(links));

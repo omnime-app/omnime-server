@@ -8731,6 +8731,9 @@
               "format" : "int32"
             }
           },
+          "sharing" : {
+            "$ref" : "#/components/schemas/SharingSummaryResponse"
+          },
           "startAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -9161,6 +9164,9 @@
               "format" : "int32"
             }
           },
+          "sharing" : {
+            "$ref" : "#/components/schemas/SharingSummaryResponse"
+          },
           "startAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -9252,6 +9258,18 @@
           },
           "ownerName" : {
             "type" : "string"
+          },
+          "role" : {
+            "type" : "string"
+          }
+        }
+      },
+      "SharingSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "memberCount" : {
+            "type" : "integer",
+            "format" : "int32"
           },
           "role" : {
             "type" : "string"

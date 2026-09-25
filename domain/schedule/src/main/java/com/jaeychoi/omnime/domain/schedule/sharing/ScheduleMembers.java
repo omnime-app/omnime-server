@@ -18,6 +18,11 @@ public interface ScheduleMembers {
     /** 들어온 순. */
     List<ScheduleMember> membersOf(UUID scheduleId);
 
+    /**
+     * 이 사람이 함께하는 일정 전부(소유한 것 제외), 각자의 카테고리·알림과 함께. 목록 조회가 소유한 일정에 이것을 더한다.
+     */
+    List<ScheduleMember> joinedBy(UUID userId);
+
     /** 일정마다 함께하는 사람 수(소유자 제외). 없는 일정은 결과에 없다. */
     Map<UUID, Integer> countsOf(Collection<UUID> scheduleIds);
 

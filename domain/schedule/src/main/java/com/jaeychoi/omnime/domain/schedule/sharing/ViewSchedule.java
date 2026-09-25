@@ -1,11 +1,14 @@
 package com.jaeychoi.omnime.domain.schedule.sharing;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
-import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 
@@ -43,11 +46,42 @@ public class ViewSchedule {
         if (!granted.isOwner()) {
             ScheduleMember member =
                     members.find(schedule.id(), userId).orElseThrow(() -> new ScheduleNotFoundException(schedule.id()));
-            seen = asMemberSees(schedule, member);
+            seen = member.sees(schedule);
         }
         boolean shared = memberCount > 0 || !granted.isOwner();
         LastEdit lastEdit = shared ? members.lastEditOf(schedule.id()).orElse(null) : null;
         return new ViewedSchedule(seen, granted, memberCount, lastEdit);
+    }
+
+    /**
+     * 목록의 공유 표시. 공유 중인 일정만 결과에 있다 — 내가 공유한 것(함께하는 사람이 있는 것)과 공유받은 것. 목록 하나에
+     * 조회 둘이다(사람 수, 그리고 남의 일정이 섞였을 때만 내 자리).
+     */
+    public Map<UUID, SharingBadge> badgesOf(UUID userId, Collection<Schedule> listed) {
+        if (listed.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> ids = listed.stream().map(Schedule::id).collect(Collectors.toSet());
+        Map<UUID, Integer> counts = members.countsOf(ids);
+        boolean anyJoined =
+                listed.stream().anyMatch(schedule -> !schedule.userId().equals(userId));
+        Map<UUID, ScheduleRole> joinedRoles = anyJoined
+                ? members.joinedBy(userId).stream()
+                        .filter(member -> ids.contains(member.scheduleId()))
+                        .collect(Collectors.toMap(ScheduleMember::scheduleId, ScheduleMember::role))
+                : Map.of();
+        Map<UUID, SharingBadge> badges = new HashMap<>();
+        for (Schedule schedule : listed) {
+            int memberCount = counts.getOrDefault(schedule.id(), 0);
+            if (schedule.userId().equals(userId)) {
+                if (memberCount > 0) {
+                    badges.put(schedule.id(), new SharingBadge(ScheduleRole.OWNER, memberCount));
+                }
+            } else if (joinedRoles.containsKey(schedule.id())) {
+                badges.put(schedule.id(), new SharingBadge(joinedRoles.get(schedule.id()), memberCount));
+            }
+        }
+        return badges;
     }
 
     /** 닉네임. 응답이 "‘민수’님이 공유한 일정이에요"·"마지막 수정 · 민수"를 그린다. */
@@ -56,31 +90,5 @@ public class ViewSchedule {
                 ? List.of(viewed.access().ownerId())
                 : List.of(viewed.access().ownerId(), viewed.lastEdit().userId());
         return members.nicknamesOf(ids);
-    }
-
-    private static Schedule asMemberSees(Schedule schedule, ScheduleMember member) {
-        return new Schedule(
-                schedule.id(),
-                schedule.userId(),
-                schedule.title(),
-                schedule.description(),
-                schedule.startAt(),
-                schedule.endAt(),
-                schedule.allDay(),
-                schedule.timezone(),
-                schedule.location(),
-                schedule.color(),
-                member.categoryId(),
-                schedule.source(),
-                schedule.interpretationId(),
-                schedule.origin(),
-                ExternalCalendarLink.none(),
-                schedule.status(),
-                member.reminderMinutesBeforeList(),
-                schedule.recurrence(),
-                schedule.recurrenceEndAt(),
-                schedule.recurrenceWeekdays(),
-                schedule.anniversarySinceYear(),
-                schedule.milestoneDays());
     }
 }
