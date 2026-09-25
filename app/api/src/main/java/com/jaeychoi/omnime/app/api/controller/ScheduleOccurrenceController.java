@@ -36,6 +36,7 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.RestoreOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitScheduleSeries;
+import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
@@ -58,6 +59,9 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
     private final CancelOccurrence cancelOccurrence;
     private final RestoreOccurrence restoreOccurrence;
     private final SplitScheduleSeries splitScheduleSeries;
+    /** 함께하는 사람의 회차 바꾸기·나누기는 소유자의 일정을 고치는 일이다. 자리를 보고 소유자 id로 부른다. */
+    private final EditSharedSchedule editSharedSchedule;
+
     private final PreviewSeriesEdit previewSeriesEdit;
     private final GetUserProfile getUserProfile;
     private final InterpretationProvenanceLookup provenance;
@@ -74,7 +78,9 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @Valid @RequestBody ReviseOccurrenceRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        OccurrenceState state = reviseOccurrence.revise(userId, id, date, request.toChange(), zoneOf(userId));
+        ZoneId zone = zoneOf(userId);
+        OccurrenceState state = editSharedSchedule.edit(
+                userId, id, ownerId -> reviseOccurrence.revise(ownerId, id, date, request.toChange(), zone));
         return OccurrenceResponse.from(state);
     }
 
@@ -85,7 +91,8 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
             @PathVariable UUID id,
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        cancelOccurrence.cancel(userId, id, date, zoneOf(userId));
+        ZoneId zone = zoneOf(userId);
+        editSharedSchedule.run(userId, id, ownerId -> cancelOccurrence.cancel(ownerId, id, date, zone));
         return ResponseEntity.noContent().build();
     }
 
@@ -95,7 +102,8 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @PathVariable UUID id,
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        restoreOccurrence.restore(AuthenticatedUserId.of(accessToken), id, date);
+        editSharedSchedule.run(
+                AuthenticatedUserId.of(accessToken), id, ownerId -> restoreOccurrence.restore(ownerId, id, date));
         return ResponseEntity.noContent().build();
     }
 
@@ -107,8 +115,12 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @Valid @RequestBody UpdateScheduleRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        ScheduleSeriesSplits.Split split =
-                splitScheduleSeries.split(userId, id, date, request.toScheduleUpdate(), zoneOf(userId));
+        ZoneId zone = zoneOf(userId);
+        ScheduleSeriesSplits.Split split = editSharedSchedule.splitSeries(
+                userId,
+                id,
+                request.toScheduleUpdate(),
+                (ownerId, update) -> splitScheduleSeries.split(ownerId, id, date, update, zone));
         return new SplitResponse(
                 split.previous().map(previous -> responseFor(userId, previous)).orElse(null),
                 responseFor(userId, split.next()));
@@ -121,8 +133,12 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
             @PathVariable UUID id,
             @Valid @RequestBody UpdateScheduleRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        PreviewSeriesEdit.Impact impact =
-                previewSeriesEdit.preview(userId, id, request.toScheduleUpdate(), zoneOf(userId));
+        ZoneId zone = zoneOf(userId);
+        PreviewSeriesEdit.Impact impact = editSharedSchedule.asEditor(
+                userId,
+                id,
+                request.toScheduleUpdate(),
+                (ownerId, update) -> previewSeriesEdit.preview(ownerId, id, update, zone));
         List<OccurrenceOverrideResponse> dropped =
                 impact.dropped().stream().map(OccurrenceOverrideResponse::from).toList();
         return new SeriesEditPreviewResponse(dropped.size(), dropped);

@@ -5120,6 +5120,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "externalCalendarProvider": "...",
       "id": "...",
       "interpretationId": "...",
+      "lastEdit": "...",
       "location": "...",
       "milestoneDays": "...",
       "occurrenceOverrides": "...",
@@ -5128,6 +5129,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
+      "sharing": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -5166,6 +5168,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "externalCalendarProvider": "...",
       "id": "...",
       "interpretationId": "...",
+      "lastEdit": "...",
       "location": "...",
       "milestoneDays": "...",
       "occurrenceOverrides": "...",
@@ -5174,6 +5177,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
+      "sharing": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -5212,6 +5216,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "externalCalendarProvider": "...",
       "id": "...",
       "interpretationId": "...",
+      "lastEdit": "...",
       "location": "...",
       "milestoneDays": "...",
       "occurrenceOverrides": "...",
@@ -5220,6 +5225,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
+      "sharing": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -5258,6 +5264,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "externalCalendarProvider": "...",
       "id": "...",
       "interpretationId": "...",
+      "lastEdit": "...",
       "location": "...",
       "milestoneDays": "...",
       "occurrenceOverrides": "...",
@@ -5266,6 +5273,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
+      "sharing": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -6013,6 +6021,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "externalCalendarProvider": "...",
       "id": "...",
       "interpretationId": "...",
+      "lastEdit": "...",
       "location": "...",
       "milestoneDays": "...",
       "occurrenceOverrides": "...",
@@ -6021,6 +6030,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
+      "sharing": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -6053,6 +6063,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "externalCalendarProvider": "...",
       "id": "...",
       "interpretationId": "...",
+      "lastEdit": "...",
       "location": "...",
       "milestoneDays": "...",
       "occurrenceOverrides": "...",
@@ -6061,6 +6072,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
+      "sharing": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -6093,6 +6105,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "externalCalendarProvider": "...",
       "id": "...",
       "interpretationId": "...",
+      "lastEdit": "...",
       "location": "...",
       "milestoneDays": "...",
       "occurrenceOverrides": "...",
@@ -6101,6 +6114,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "recurrenceEndAt": "...",
       "recurrenceWeekdays": "...",
       "reminderMinutesBeforeList": "...",
+      "sharing": "...",
       "source": "...",
       "sourceAssets": "...",
       "sourceChannelName": "...",
@@ -6217,6 +6231,11 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
   "externalCalendarProvider": "string",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
+  "lastEdit": {
+    "at": "string(date-time)",
+    "byMe": "boolean",
+    "name": "string"
+  },
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
@@ -6241,6 +6260,11 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
+  "sharing": {
+    "memberCount": "integer(int32)",
+    "ownerName": "string",
+    "role": "string"
+  },
   "source": "string",
   "sourceAssets": [
     {
@@ -6596,7 +6620,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 일정 상세 조회
 인증: 필요 (Bearer)
 
-일정 하나를 id로 조회한다. 반복 계열이면 occurrenceOverrides(회차 예외 전부)가 목록(/range)과 같은 모양으로 실린다. 반복 계열의 steps[].done은 회차마다다 — occurrenceDate(회차의 원래 날짜)를 주면 그 회차, 없으면 '지금 회차'(사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차, 지운 회차는 건너뜀)의 체크다.
+일정 하나를 id로 조회한다. 반복 계열이면 occurrenceOverrides(회차 예외 전부)가 목록(/range)과 같은 모양으로 실린다. 반복 계열의 steps[].done은 회차마다다 — occurrenceDate(회차의 원래 날짜)를 주면 그 회차, 없으면 '지금 회차'(사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차, 지운 회차는 건너뜀)의 체크다. 함께 보는 일정이면 sharing(내 자리·함께하는 사람 수·소유자 닉네임)과 lastEdit(함께 보는 값의 마지막 수정)이 실린다. 함께하는 사람에게 categoryId·reminderMinutesBeforeList는 그 사람의 것이고, 외부 캘린더 짝과 근거는 비어 있다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -6619,6 +6643,11 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "externalCalendarProvider": "string",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
+  "lastEdit": {
+    "at": "string(date-time)",
+    "byMe": "boolean",
+    "name": "string"
+  },
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
@@ -6643,6 +6672,11 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
+  "sharing": {
+    "memberCount": "integer(int32)",
+    "ownerName": "string",
+    "role": "string"
+  },
   "source": "string",
   "sourceAssets": [
     {
@@ -6688,6 +6722,11 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "externalCalendarProvider": "string",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
+  "lastEdit": {
+    "at": "string(date-time)",
+    "byMe": "boolean",
+    "name": "string"
+  },
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
@@ -6712,6 +6751,11 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
+  "sharing": {
+    "memberCount": "integer(int32)",
+    "ownerName": "string",
+    "role": "string"
+  },
   "source": "string",
   "sourceAssets": [
     {
@@ -6745,7 +6789,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 일정 수정
 인증: 필요 (Bearer)
 
-준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만 바꿀 수 있고, 그 밖의 칸을 주면 409다. 회차를 정하는 칸(시각·길이·종일·시간대·주기·요일·끝·처음 해)이 바뀌면 회차 예외를 정리한다 — 키 날짜가 새 규칙의 회차가 아닌 예외는 지우고, 반복을 끄면 전부 지운다. 같은 값을 다시 보내면(옛 앱) 예외는 그대로다. 응답의 occurrenceOverrides는 정리한 뒤의 것이다.
+준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만 바꿀 수 있고, 그 밖의 칸을 주면 409다. 회차를 정하는 칸(시각·길이·종일·시간대·주기·요일·끝·처음 해)이 바뀌면 회차 예외를 정리한다 — 키 날짜가 새 규칙의 회차가 아닌 예외는 지우고, 반복을 끄면 전부 지운다. 같은 값을 다시 보내면(옛 앱) 예외는 그대로다. 응답의 occurrenceOverrides는 정리한 뒤의 것이다. 함께하는 사람의 categoryId·reminderMinutesBeforeList는 그 사람의 것으로 적고(보기만 가능해도 된다), 나머지 칸은 소유자의 일정에 적는다(편집 가능이어야 한다).
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -6799,6 +6843,11 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "externalCalendarProvider": "string",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
+  "lastEdit": {
+    "at": "string(date-time)",
+    "byMe": "boolean",
+    "name": "string"
+  },
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
@@ -6823,6 +6872,90 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
+  "sharing": {
+    "memberCount": "integer(int32)",
+    "ownerName": "string",
+    "role": "string"
+  },
+  "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
+  "sourcePlatform": "string",
+  "startAt": "string(date-time)",
+  "status": "string",
+  "steps": [
+    {
+      "done": "...",
+      "id": "...",
+      "sortOrder": "...",
+      "title": "..."
+    }
+  ],
+  "timezone": "string",
+  "title": "string"
+}
+```
+응답 403 (보기만 가능한데 함께 보는 값을 바꾸려 함 (code SCHEDULE_VIEW_ONLY)):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryId": "string(uuid)",
+  "color": "string",
+  "completedDates": [
+    "string(date)"
+  ],
+  "completedTotal": "integer(int64)",
+  "description": "string",
+  "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
+  "id": "string(uuid)",
+  "interpretationId": "string(uuid)",
+  "lastEdit": {
+    "at": "string(date-time)",
+    "byMe": "boolean",
+    "name": "string"
+  },
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "readOnly": "boolean",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "sharing": {
+    "memberCount": "integer(int32)",
+    "ownerName": "string",
+    "role": "string"
+  },
   "source": "string",
   "sourceAssets": [
     {
@@ -6868,6 +7001,11 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "externalCalendarProvider": "string",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
+  "lastEdit": {
+    "at": "string(date-time)",
+    "byMe": "boolean",
+    "name": "string"
+  },
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
@@ -6892,6 +7030,11 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
+  "sharing": {
+    "memberCount": "integer(int32)",
+    "ownerName": "string",
+    "role": "string"
+  },
   "source": "string",
   "sourceAssets": [
     {
@@ -6937,6 +7080,11 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "externalCalendarProvider": "string",
   "id": "string(uuid)",
   "interpretationId": "string(uuid)",
+  "lastEdit": {
+    "at": "string(date-time)",
+    "byMe": "boolean",
+    "name": "string"
+  },
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
@@ -6961,6 +7109,11 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "reminderMinutesBeforeList": [
     "integer(int32)"
   ],
+  "sharing": {
+    "memberCount": "integer(int32)",
+    "ownerName": "string",
+    "role": "string"
+  },
   "source": "string",
   "sourceAssets": [
     {
@@ -6994,7 +7147,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 일정 삭제
 인증: 필요 (Bearer)
 
-일정을 지운다. readOnly 일정은 지울 수 없다 — 원본에서 지우면 다음 동기화가 따라온다.
+일정을 지운다. readOnly 일정은 지울 수 없다 — 원본에서 지우면 다음 동기화가 따라온다. 함께 보는 일정은 소유자가 지우면 모두에게서 사라지고, 함께하는 사람이 부르면 나가기다(그 사람 달력에서만 사라진다).
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -7032,6 +7185,19 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 
 응답 204: 지웠거나, 없었다
 응답 404: 다른 사용자의 일정이거나 존재하지 않음
+
+## DELETE /v1/schedules/{id}/members/me
+함께 보는 일정에서 나가기
+인증: 필요 (Bearer)
+
+내 달력에서만 사라지고 다른 사람에게는 그대로 남는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 204: 나갔다
+응답 404: 다른 사용자의 일정이거나 존재하지 않음
+응답 409: 소유자는 나갈 수 없음 (code SCHEDULE_OWNER_CANNOT_LEAVE)
 
 ## PUT /v1/schedules/{id}/occurrences/{date}
 이 회차만 바꾸기
@@ -7268,6 +7434,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "interpretationId": "string(uuid)",
+    "lastEdit": "...",
     "location": "string",
     "milestoneDays": [
       "..."
@@ -7284,6 +7451,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "reminderMinutesBeforeList": [
       "..."
     ],
+    "sharing": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -7315,6 +7483,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "interpretationId": "string(uuid)",
+    "lastEdit": "...",
     "location": "string",
     "milestoneDays": [
       "..."
@@ -7331,6 +7500,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "reminderMinutesBeforeList": [
       "..."
     ],
+    "sharing": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -7367,6 +7537,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "interpretationId": "string(uuid)",
+    "lastEdit": "...",
     "location": "string",
     "milestoneDays": [
       "..."
@@ -7383,6 +7554,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "reminderMinutesBeforeList": [
       "..."
     ],
+    "sharing": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -7414,6 +7586,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "interpretationId": "string(uuid)",
+    "lastEdit": "...",
     "location": "string",
     "milestoneDays": [
       "..."
@@ -7430,6 +7603,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "reminderMinutesBeforeList": [
       "..."
     ],
+    "sharing": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -7466,6 +7640,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "interpretationId": "string(uuid)",
+    "lastEdit": "...",
     "location": "string",
     "milestoneDays": [
       "..."
@@ -7482,6 +7657,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "reminderMinutesBeforeList": [
       "..."
     ],
+    "sharing": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -7513,6 +7689,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "interpretationId": "string(uuid)",
+    "lastEdit": "...",
     "location": "string",
     "milestoneDays": [
       "..."
@@ -7529,6 +7706,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "reminderMinutesBeforeList": [
       "..."
     ],
+    "sharing": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -7565,6 +7743,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "interpretationId": "string(uuid)",
+    "lastEdit": "...",
     "location": "string",
     "milestoneDays": [
       "..."
@@ -7581,6 +7760,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "reminderMinutesBeforeList": [
       "..."
     ],
+    "sharing": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -7612,6 +7792,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "interpretationId": "string(uuid)",
+    "lastEdit": "...",
     "location": "string",
     "milestoneDays": [
       "..."
@@ -7628,6 +7809,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "reminderMinutesBeforeList": [
       "..."
     ],
+    "sharing": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -7664,6 +7846,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "interpretationId": "string(uuid)",
+    "lastEdit": "...",
     "location": "string",
     "milestoneDays": [
       "..."
@@ -7680,6 +7863,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "reminderMinutesBeforeList": [
       "..."
     ],
+    "sharing": "...",
     "source": "string",
     "sourceAssets": [
       "..."
@@ -7711,6 +7895,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "externalCalendarProvider": "string",
     "id": "string(uuid)",
     "interpretationId": "string(uuid)",
+    "lastEdit": "...",
     "location": "string",
     "milestoneDays": [
       "..."
@@ -7727,6 +7912,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "reminderMinutesBeforeList": [
       "..."
     ],
+    "sharing": "...",
     "source": "string",
     "sourceAssets": [
       "..."

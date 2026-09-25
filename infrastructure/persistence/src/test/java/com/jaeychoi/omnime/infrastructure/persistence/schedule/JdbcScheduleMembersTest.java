@@ -1,0 +1,245 @@
+package com.jaeychoi.omnime.infrastructure.persistence.schedule;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.sharing.LastEdit;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMember;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+
+/**
+ * 함께하는 사람 저장소를 실제 Postgres에 건다 — 자리 판정, 각자의 알림, 계열을 나눌 때 옮기기, 그리고 마지막 수정을 적어도
+ * 일정 행의 {@code version}이 오르지 않는지(편집 중인 사람이 충돌하지 않게).
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Testcontainers
+class JdbcScheduleMembersTest {
+
+    @Container
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        POSTGRES.describeTo(registry);
+    }
+
+    @Autowired
+    private ScheduleJpaRepository scheduleJpaRepository;
+
+    @Autowired
+    private ScheduleReminderJpaRepository reminderJpaRepository;
+
+    @Autowired
+    private ScheduleOccurrenceOverrideJpaRepository overrideJpaRepository;
+
+    @Autowired
+    private ScheduleStepJpaRepository stepJpaRepository;
+
+    @Autowired
+    private ScheduleStepCheckJpaRepository stepCheckJpaRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private JpaScheduleRepository schedules;
+    private JdbcScheduleMembers members;
+    private UUID owner;
+    private UUID editor;
+    private UUID viewer;
+
+    @BeforeEach
+    void setUp() {
+        TransactionTemplate transactions = new TransactionTemplate(transactionManager);
+        JpaScheduleStepChecks checks =
+                new JpaScheduleStepChecks(stepCheckJpaRepository, stepJpaRepository, scheduleJpaRepository);
+        schedules = new JpaScheduleRepository(
+                scheduleJpaRepository,
+                reminderJpaRepository,
+                transactions,
+                Runnable::run,
+                (user, id) -> {},
+                SchedulePersistenceConfiguration.seriesFollowers(
+                        new JpaScheduleOccurrenceOverrides(
+                                overrideJpaRepository, scheduleJpaRepository, reminderJpaRepository, transactions),
+                        checks));
+        members = new JdbcScheduleMembers(new NamedParameterJdbcTemplate(jdbc), transactions);
+        owner = user("소유자");
+        editor = user("민수");
+        viewer = user("수진");
+    }
+
+    @AfterEach
+    void cleanUp() {
+        jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?)", owner, editor, viewer);
+    }
+
+    @Test
+    void tellsWhoReachesTheScheduleAndHow() {
+        Schedule meeting = meeting();
+        join(meeting.id(), editor, "EDITOR");
+
+        assertThat(members.accessOf(meeting.id(), owner))
+                .contains(new ScheduleAccess(meeting.id(), owner, ScheduleRole.OWNER));
+        assertThat(members.accessOf(meeting.id(), editor))
+                .contains(new ScheduleAccess(meeting.id(), owner, ScheduleRole.EDITOR));
+        assertThat(members.accessOf(meeting.id(), viewer)).as("not a member").isEmpty();
+        assertThat(members.accessOf(UUID.randomUUID(), owner))
+                .as("no such schedule")
+                .isEmpty();
+    }
+
+    @Test
+    void keepsEachMembersOwnRemindersAndCountsMembers() {
+        Schedule meeting = meeting();
+        join(meeting.id(), editor, "EDITOR");
+        join(meeting.id(), viewer, "VIEWER");
+
+        members.savePreferences(meeting.id(), viewer, null, List.of(30, 10, 30));
+
+        ScheduleMember saved = members.find(meeting.id(), viewer).orElseThrow();
+        assertThat(saved.reminderMinutesBeforeList()).containsExactly(10, 30);
+        assertThat(saved.role()).isEqualTo(ScheduleRole.VIEWER);
+        assertThat(members.find(meeting.id(), editor).orElseThrow().reminderMinutesBeforeList())
+                .isEmpty();
+        assertThat(members.countsOf(List.of(meeting.id()))).containsEntry(meeting.id(), 2);
+        assertThat(members.membersOf(meeting.id()))
+                .extracting(ScheduleMember::userId)
+                .containsExactly(editor, viewer);
+    }
+
+    /** 마지막 수정은 일정 엔티티가 모르는 두 칸에 적는다. 버전이 오르면 편집 중인 사람의 저장이 충돌로 떨어진다. */
+    @Test
+    void recordsTheLastEditWithoutBumpingTheOptimisticLockVersion() {
+        Schedule meeting = meeting();
+        long before = version(meeting.id());
+        Instant at = Instant.parse("2026-09-26T04:42:00Z");
+
+        members.markEdited(meeting.id(), editor, at);
+
+        assertThat(members.lastEditOf(meeting.id())).contains(new LastEdit(editor, at));
+        assertThat(version(meeting.id())).isEqualTo(before);
+        Schedule reloaded = schedules
+                .update(
+                        meeting.id(),
+                        owner,
+                        current -> current.applying(
+                                new ScheduleUpdate("고친 제목", null, null, null, null, null, null, null, null)))
+                .orElseThrow();
+        assertThat(reloaded.title())
+                .as("the owner's next save still goes through")
+                .isEqualTo("고친 제목");
+        assertThat(members.lastEditOf(meeting.id()))
+                .as("a JPA save of the schedule must not wipe the last edit")
+                .contains(new LastEdit(editor, at));
+    }
+
+    @Test
+    void hasNoLastEditUntilSharedContentChanges() {
+        assertThat(members.lastEditOf(meeting().id())).isEmpty();
+    }
+
+    @Test
+    void carriesMembersAndTheirRemindersOverToASplitTail() {
+        Schedule meeting = meeting();
+        Schedule tail = meeting();
+        join(meeting.id(), viewer, "VIEWER");
+        members.savePreferences(meeting.id(), viewer, null, List.of(15));
+
+        members.copyMembers(meeting.id(), tail.id());
+        members.copyMembers(meeting.id(), tail.id());
+
+        assertThat(members.find(tail.id(), viewer).orElseThrow().reminderMinutesBeforeList())
+                .containsExactly(15);
+    }
+
+    @Test
+    void leavingDropsTheMembersReminders() {
+        Schedule meeting = meeting();
+        join(meeting.id(), viewer, "VIEWER");
+        members.savePreferences(meeting.id(), viewer, null, List.of(15));
+
+        assertThat(members.remove(meeting.id(), viewer)).isTrue();
+        assertThat(members.remove(meeting.id(), viewer)).isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM schedule_member_reminders WHERE schedule_id = ?",
+                        Integer.class,
+                        meeting.id()))
+                .isZero();
+    }
+
+    /** 소유자가 일정을 지우면 함께하는 사람도 사라진다. */
+    @Test
+    void forgetsTheMembersWhenTheScheduleIsDeleted() {
+        Schedule meeting = meeting();
+        join(meeting.id(), viewer, "VIEWER");
+
+        schedules.deleteById(meeting.id());
+
+        assertThat(members.find(meeting.id(), viewer)).isEmpty();
+    }
+
+    /** 익명화된 사람의 이름은 싣지 않는다 — "withdrawn-…"을 그리지 않게. */
+    @Test
+    void namesOnlyPeopleWhoAreNotAnonymized() {
+        jdbc.update("UPDATE users SET anonymized_at = NOW() WHERE id = ?", viewer);
+
+        assertThat(members.nicknamesOf(List.of(owner, viewer))).containsOnlyKeys(owner);
+    }
+
+    private Schedule meeting() {
+        OffsetDateTime startAt = OffsetDateTime.parse("2026-09-28T15:00:00+09:00");
+        return schedules.save(Schedule.create(
+                owner,
+                new NewSchedule(
+                        "주간 회의", null, startAt, startAt.plusHours(1), false, "Asia/Seoul", null, null, List.of())));
+    }
+
+    private void join(UUID scheduleId, UUID userId, String role) {
+        jdbc.update(
+                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, ?, NOW())",
+                scheduleId,
+                userId,
+                role);
+    }
+
+    private long version(UUID scheduleId) {
+        return jdbc.queryForObject("SELECT version FROM schedules WHERE id = ?", Long.class, scheduleId);
+    }
+
+    private UUID user(String name) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", id, name + "-" + id);
+        return id;
+    }
+}

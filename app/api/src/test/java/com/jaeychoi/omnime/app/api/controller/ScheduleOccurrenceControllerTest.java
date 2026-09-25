@@ -38,6 +38,9 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.RestoreOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitScheduleSeries;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
@@ -60,6 +63,9 @@ class ScheduleOccurrenceControllerTest {
     private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
     private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
 
+    private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
+    private final ResolveScheduleAccess access = new ResolveScheduleAccess(members);
+
     private final ScheduleOccurrenceController controller = new ScheduleOccurrenceController(
             new ReviseOccurrence(overrides),
             new CancelOccurrence(overrides),
@@ -70,6 +76,7 @@ class ScheduleOccurrenceControllerTest {
                     new InMemoryScheduleSeriesSplits(schedules, overrides, completions, USER.timezone()),
                     InMemoryScheduleCategoryOwnership.allowingAll(),
                     (userId, categoryId) -> CHALLENGE.equals(categoryId)),
+            new EditSharedSchedule(access, members, Clock.fixed(NOW, ZoneOffset.UTC)),
             new PreviewSeriesEdit(schedules, overrides),
             new GetUserProfile(InMemoryUsers.with(USER)),
             new InterpretationProvenanceLookup(null, null),
