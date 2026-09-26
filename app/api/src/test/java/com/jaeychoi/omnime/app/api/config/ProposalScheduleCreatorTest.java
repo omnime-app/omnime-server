@@ -132,17 +132,17 @@ class ProposalScheduleCreatorTest {
     /** 할 일 성격 종류를 고르면 함께 말한 하위 작업이 그 일정에 생긴다(작업은 할 일에 합쳤다). */
     @Test
     void aTodoCategoryKeepsTheSpokenSteps() {
-        ScheduleCategory task =
+        ScheduleCategory todo =
                 categories.save(ScheduleCategory.createUserCategory(USER_ID, "할 일", "#21B273", CategoryType.TODO, 0));
 
-        UUID created = creator.createFrom(withSteps("자료조사", "리허설"), ScheduleAcceptChoices.ofCategory(task.id()));
+        UUID created = creator.createFrom(withSteps("자료조사", "리허설"), ScheduleAcceptChoices.ofCategory(todo.id()));
 
         assertThat(steps.of(created)).extracting(ScheduleStep::title).containsExactly("자료조사", "리허설");
     }
 
     /**
      * AI는 작업이라고 봤어도 사용자가 다른 종류를 고르면 하위 작업이 보일 자리가 없다. 버리지 않고 메모로 보낸다 —
-     * 성격을 작업에서 딴 데로 바꿀 때와 같은 모양이다.
+     * 성격을 할 일에서 딴 데로 바꿀 때와 같은 모양이다.
      */
     @Test
     void anotherCategoryNotesTheStepsInstead() {

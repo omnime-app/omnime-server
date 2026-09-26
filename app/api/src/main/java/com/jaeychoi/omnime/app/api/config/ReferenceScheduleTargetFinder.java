@@ -101,7 +101,7 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
     }
 
     /**
-     * 작업 성격 카테고리의 일정만. <b>종류는 조회 조건으로 건다</b> — 상한만큼 꺼낸 뒤에 거르면 작업 일정이
+     * 할 일 성격 카테고리의 일정만. <b>종류는 조회 조건으로 건다</b> — 상한만큼 꺼낸 뒤에 거르면 할 일 일정이
      * 상한 밖으로 밀려 있을 때 하나도 남지 않고, 일정마다 카테고리를 되짚는 조회가 후보 수만큼 더 난다.
      */
     @Override
@@ -114,7 +114,7 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
     }
 
     /**
-     * 작업이 <b>아닌</b> 일정. 카테고리가 없는 일정도 여기 든다. 작업 카테고리가 하나도 없으면 전부가 작업 아닌
+     * 할 일이 <b>아닌</b> 일정. 카테고리가 없는 일정도 여기 든다. 할 일 카테고리가 하나도 없으면 전부가 할 일 아닌
      * 일정이다.
      */
     @Override

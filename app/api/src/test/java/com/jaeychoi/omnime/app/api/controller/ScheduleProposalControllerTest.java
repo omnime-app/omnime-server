@@ -622,7 +622,7 @@ class ScheduleProposalControllerTest {
 
     /**
      * 못 찾은 제안은 <b>까닭과 비슷한 일정</b>을 싣는다. 비슷한 일정의 원소는 고를 후보와 같은 모양이고, 반복
-     * 여부와 종류가 함께 간다 — 앱은 작업이 아닌 일정을 흐리게 그린다.
+     * 여부와 종류가 함께 간다 — 앱은 할 일이 아닌 일정을 흐리게 그린다.
      */
     @Test
     void showsWhyTheTargetWasNotFoundAndTheClosestSchedules() throws Exception {
@@ -1240,7 +1240,7 @@ class ScheduleProposalControllerTest {
         assertThat(mutated).isEmpty();
     }
 
-    /** 하위 작업을 작업이 아닌 일정에 넣으려 하면 까닭이 분명한 422다. 앱은 종류를 바꾼 뒤 다시 수락한다. */
+    /** 하위 작업을 할 일이 아닌 일정에 넣으려 하면 까닭이 분명한 422다. 앱은 종류를 바꾼 뒤 다시 수락한다. */
     @Test
     void refusesToPutStepsIntoAScheduleThatIsNotATodo() throws Exception {
         Schedule todo = schedules.save(confirmed("발표 준비"));

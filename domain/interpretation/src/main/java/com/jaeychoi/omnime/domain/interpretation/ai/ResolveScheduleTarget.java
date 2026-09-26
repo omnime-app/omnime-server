@@ -474,13 +474,13 @@ public class ResolveScheduleTarget {
         if (reference.pointsAtRecent()) {
             return recent(finder, userId, type, reference, now, origin);
         }
-        // 하위 작업은 작업 성격의 일정에만 담는다. **꽉 찬 일정은 빼지 않는다** — 빼면 사용자가 말한 일정
+        // 하위 작업은 할 일 성격의 일정에만 담는다. **꽉 찬 일정은 빼지 않는다** — 빼면 사용자가 말한 일정
         // 대신 옆 일정이 하나 남은 후보로 확정돼 엉뚱한 곳에 들어간다. 꽉 찬 것은 찾은 뒤에 알린다.
         boolean steps = type != null && type.touchesSteps();
         List<ScheduleTargetCandidate> found = steps
                 ? finder.findTodoCandidates(userId, reference, fetchLimit)
                 : finder.findCandidates(userId, reference, fetchLimit);
-        // 하위 작업은 작업이 아닌 일정까지 봐야 "그 기간에 아무것도 없다"고 말할 수 있다. 한 번만 읽는다.
+        // 하위 작업은 할 일이 아닌 일정까지 봐야 "그 기간에 아무것도 없다"고 말할 수 있다. 한 번만 읽는다.
         List<ScheduleTargetCandidate> others =
                 steps && found.isEmpty() ? finder.findNonTodoCandidates(userId, reference, fetchLimit) : null;
         if (found.isEmpty() && reference.hasRange() && (others == null || others.isEmpty())) {
@@ -510,7 +510,7 @@ public class ResolveScheduleTarget {
 
         List<Scored> near = new ArrayList<>(scores.get());
         if (steps) {
-            // 작업 중에는 없었다. 사용자가 말한 일정이 다른 종류로 있으면 "작업이 아니라서"가 답이다 — 그
+            // 할 일 중에는 없었다. 사용자가 말한 일정이 다른 종류로 있으면 "할 일이 아니라서"가 답이다 — 그
             // 사실을 모르면 사용자는 설명을 몇 번 고쳐도 같은 자리로 돌아온다.
             List<ScheduleTargetCandidate> notTodoFound =
                     others != null ? others : finder.findNonTodoCandidates(userId, reference, fetchLimit);
@@ -606,7 +606,7 @@ public class ResolveScheduleTarget {
      * 말한 기간 안에 아무것도 없었다. <b>앞뒤로 넓혀 한 번 더 보되 대상으로 정하지 않는다</b> — 사용자가 말한 날이
      * 아니므로, 문턱을 넘었더라도 "비슷한 일정"으로만 내밀고 고르게 한다. 넓혀도 없으면 정말 없는 것이다.
      *
-     * <p>하위 작업은 작업과 작업 아닌 일정을 함께 본다. 넓혀서 찾은 것 중 작업이 아닌 것은 고를 때 앱이 종류를
+     * <p>하위 작업은 작업과 할 일 아닌 일정을 함께 본다. 넓혀서 찾은 것 중 할 일이 아닌 것은 고를 때 앱이 종류를
      * 바꾸게 한다 — 이미 있는 고르기 흐름과 같다.
      */
     private ScheduleTargetResolution widened(
@@ -758,8 +758,8 @@ public class ResolveScheduleTarget {
             List<ScheduleTargetCandidate> found,
             List<ScheduleTargetCandidate> notTodos) {
         if (found.isEmpty()) {
-            // 잴 말이 없으니 걸린 것이 곧 답이다. 작업 중에 없던 하위 작업이 다른 종류로 걸리면 그것이
-            // "작업이 아니라서"의 답이 된다.
+            // 잴 말이 없으니 걸린 것이 곧 답이다. 할 일 중에 없던 하위 작업이 다른 종류로 걸리면 그것이
+            // "할 일이 아니라서"의 답이 된다.
             List<ScheduleTargetCandidate> others = notTodos != null
                     ? notTodos
                     : type != null && type.touchesSteps()
@@ -836,7 +836,7 @@ public class ResolveScheduleTarget {
     private record Scored(ScheduleTargetCandidate candidate, double score) {}
 
     /**
-     * 한 요청의 점수 매기기. 작업 중에서 한 번, 작업 아닌 일정에서 한 번 더 잴 수 있어 <b>질의 벡터는 한 번만
+     * 한 요청의 점수 매기기. 할 일 중에서 한 번, 할 일 아닌 일정에서 한 번 더 잴 수 있어 <b>질의 벡터는 한 번만
      * 뜬다.</b>
      *
      * <p>벡터를 못 뜨면 비어 있다({@link Optional#empty()}). 질의를 못 재는 채로 시각만으로 고르면 같은 날의

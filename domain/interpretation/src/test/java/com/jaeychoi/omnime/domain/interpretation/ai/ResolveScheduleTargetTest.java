@@ -203,11 +203,11 @@ class ResolveScheduleTargetTest {
     }
 
     /**
-     * 하위 작업을 넣을 일정이 작업 중에는 없고 <b>다른 종류로 있으면</b> 그렇다고 말한다. 모르면 사용자는 설명을
+     * 하위 작업을 넣을 일정이 할 일 중에는 없고 <b>다른 종류로 있으면</b> 그렇다고 말한다. 모르면 사용자는 설명을
      * 몇 번 고쳐도 같은 자리로 돌아온다 — 하위 작업 후보는 할 일 종류뿐이기 때문이다.
      */
     @Test
-    void saysTheScheduleIsNotATaskWhenOnlyAnotherKindMatches() {
+    void saysTheScheduleIsNotATodoWhenOnlyAnotherKindMatches() {
         UUID todo = UUID.randomUUID();
         embeddings.put("발표 준비", MEETING);
 
@@ -215,14 +215,14 @@ class ResolveScheduleTargetTest {
                         kindAware(List.of(), List.of(candidate(todo, "발표 준비", START_AT, null))))
                 .resolve(USER_ID, ProposalType.ADD_STEPS, dayOf("발표 준비"), NOW, origin(null));
 
-        assertThat(resolved.isResolved()).as("작업이 아닌 일정에 조용히 넣지 않는다").isFalse();
+        assertThat(resolved.isResolved()).as("할 일이 아닌 일정에 조용히 넣지 않는다").isFalse();
         assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NOT_A_TODO);
         assertThat(resolved.weakCandidateIds()).containsExactly(todo);
     }
 
     /** 검색어가 없어도 같다. 잴 말이 없으니 걸린 것이 곧 답이고, 그것이 작업이 아니면 그렇게 말한다. */
     @Test
-    void saysTheScheduleIsNotATaskEvenWithoutAQuery() {
+    void saysTheScheduleIsNotATodoEvenWithoutAQuery() {
         UUID todo = UUID.randomUUID();
 
         ScheduleTargetResolution resolved = resolver(
@@ -233,36 +233,36 @@ class ResolveScheduleTargetTest {
         assertThat(resolved.weakCandidateIds()).containsExactly(todo);
     }
 
-    /** 작업에서도 작업 아닌 것에서도 문턱을 못 넘으면, 비슷한 일정은 둘을 섞어 점수 순으로 싣는다. */
+    /** 할 일에서도 할 일 아닌 것에서도 문턱을 못 넘으면, 비슷한 일정은 둘을 섞어 점수 순으로 싣는다. */
     @Test
-    void mixesTasksAndOtherKindsInTheWeakCandidatesByScore() {
-        UUID task = UUID.randomUUID();
+    void mixesTodosAndOtherKindsInTheWeakCandidatesByScore() {
         UUID todo = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
         embeddings.put("발표", MEETING);
         embeddings.put("발표 리허설", List.of(0.6f, 0.8f));
         embeddings.put("발표 자료", List.of(0.7f, 0.714f));
 
         ScheduleTargetResolution resolved = resolver(kindAware(
-                        List.of(candidate(task, "발표 리허설", START_AT, null)),
-                        List.of(candidate(todo, "발표 자료", START_AT, null))))
+                        List.of(candidate(todo, "발표 리허설", START_AT, null)),
+                        List.of(candidate(other, "발표 자료", START_AT, null))))
                 .resolve(USER_ID, ProposalType.ADD_STEPS, dayOf("발표"), NOW, origin("slack"));
 
         assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NO_CLOSE_MATCH);
-        assertThat(resolved.weakCandidateIds()).containsExactly(todo, task);
+        assertThat(resolved.weakCandidateIds()).containsExactly(other, todo);
     }
 
-    /** 작업 중에서 찾았으면 작업 아닌 일정은 보지 않는다. 옆 종류가 끼어 답을 흐리면 안 된다. */
+    /** 할 일 중에서 찾았으면 할 일 아닌 일정은 보지 않는다. 옆 종류가 끼어 답을 흐리면 안 된다. */
     @Test
-    void doesNotLookAtOtherKindsWhenATaskMatches() {
-        UUID task = UUID.randomUUID();
+    void doesNotLookAtOtherKindsWhenATodoMatches() {
+        UUID todo = UUID.randomUUID();
         embeddings.put("발표 준비", MEETING);
 
         ScheduleTargetResolution resolved = resolver(kindAware(
-                        List.of(candidate(task, "발표 준비", START_AT, null)),
+                        List.of(candidate(todo, "발표 준비", START_AT, null)),
                         List.of(candidate(UUID.randomUUID(), "발표 준비", START_AT, null))))
                 .resolve(USER_ID, ProposalType.ADD_STEPS, dayOf("발표 준비"), NOW, origin(null));
 
-        assertThat(resolved.scheduleIds()).containsExactly(task);
+        assertThat(resolved.scheduleIds()).containsExactly(todo);
     }
 
     /** 반복 계열을 대상으로 정했으면 그렇다고 표시한다. 바꾸면 모든 회차가 함께 바뀐다. */
@@ -811,9 +811,9 @@ class ResolveScheduleTargetTest {
         assertThat(resolved.searchWidened()).isTrue();
     }
 
-    /** 하위 작업은 작업이 아닌 일정까지 비었을 때만 넓힌다. 작업 아닌 일정이 있으면 "작업이 아니라서"가 답이다. */
+    /** 하위 작업은 할 일이 아닌 일정까지 비었을 때만 넓힌다. 할 일 아닌 일정이 있으면 "할 일이 아니라서"가 답이다. */
     @Test
-    void widensStepsOnlyWhenNeitherTasksNorOtherSchedulesAreThere() {
+    void widensStepsOnlyWhenNeitherTodosNorOtherSchedulesAreThere() {
         UUID other = UUID.randomUUID();
         embeddings.put("발표 준비", MEETING);
 
@@ -1389,7 +1389,7 @@ class ResolveScheduleTargetTest {
                 finder, embeddings, Duration.ofDays(7), 0.6, 0.7, 0.1, 20, maximumTargets, maximumCandidates);
     }
 
-    /** 성격을 아는 조회. 작업과 작업 아닌 일정을 따로 돌려준다. */
+    /** 성격을 아는 조회. 할 일과 할 일 아닌 일정을 따로 돌려준다. */
     private static ScheduleTargetFinder kindAware(
             List<ScheduleTargetCandidate> tasks, List<ScheduleTargetCandidate> others) {
         return new ScheduleTargetFinder() {

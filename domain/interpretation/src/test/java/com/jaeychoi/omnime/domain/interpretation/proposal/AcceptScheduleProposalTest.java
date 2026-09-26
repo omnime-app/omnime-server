@@ -652,9 +652,9 @@ class AcceptScheduleProposalTest {
                 });
     }
 
-    /** 하위 작업 제안에서 짚은 대상을 바꿀 때도 작업이 아닌 일정은 까닭을 붙여 거절한다. */
+    /** 하위 작업 제안에서 짚은 대상을 바꿀 때도 할 일이 아닌 일정은 까닭을 붙여 거절한다. */
     @Test
-    void refusesToReplaceARecentPickOfAStepsProposalWithANonTask() {
+    void refusesToReplaceARecentPickOfAStepsProposalWithANonTodo() {
         UUID recent = UUID.randomUUID();
         UUID todo = UUID.randomUUID();
         owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, false));
@@ -730,8 +730,8 @@ class AcceptScheduleProposalTest {
     }
 
     /**
-     * 하위 작업은 작업 성격에서만 보인다. 작업이 아닌 일정을 고르면 <b>분명한 까닭으로</b> 거절하고 제안은 대기
-     * 그대로다 — 앱은 종류를 작업으로 바꾼 뒤 다시 수락한다. 비슷한 일정으로 내민 것이어도 같다.
+     * 하위 작업은 할 일 성격에서만 보인다. 할 일이 아닌 일정을 고르면 <b>분명한 까닭으로</b> 거절하고 제안은 대기
+     * 그대로다 — 앱은 종류를 할 일로 바꾼 뒤 다시 수락한다. 비슷한 일정으로 내민 것이어도 같다.
      */
     @Test
     void refusesToPutStepsIntoAScheduleThatIsNotATodo() {
@@ -752,16 +752,16 @@ class AcceptScheduleProposalTest {
                 .isEqualTo(ProposalStatus.PENDING);
     }
 
-    /** 종류를 작업으로 바꾼 뒤 다시 수락하면 넣는다. */
+    /** 종류를 할 일로 바꾼 뒤 다시 수락하면 넣는다. */
     @Test
-    void putsStepsIntoAChosenTaskOutsideTheOffer() {
-        UUID task = UUID.randomUUID();
-        owned.put(task, new ChosenTargetLookup.ChosenTarget(true, true));
+    void putsStepsIntoAChosenTodoOutsideTheOffer() {
+        UUID todo = UUID.randomUUID();
+        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, true));
         ScheduleProposal proposal = proposals.save(steps(List.of()));
 
-        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(task));
+        acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(todo));
 
-        assertThat(stepsAddedTo).containsExactly(task);
+        assertThat(stepsAddedTo).containsExactly(todo);
     }
 
     /** 찾은 뒤에 3시 회의가 4시로 옮겨졌다. 새 앱이 청하면 반영하지 않고 무엇이 바뀌었는지 알린다. */
