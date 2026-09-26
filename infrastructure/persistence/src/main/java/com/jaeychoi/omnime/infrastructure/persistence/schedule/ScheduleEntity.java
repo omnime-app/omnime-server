@@ -24,6 +24,8 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenField;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
@@ -319,12 +321,17 @@ class ScheduleEntity {
      * {@code JpaScheduleRepository}에 적혀 있다.
      */
     boolean matches(String loweredNeedle) {
+        return matches(loweredNeedle, HiddenFields.none());
+    }
+
+    /** 보는 사람에게 가린 칸(메모·장소)에서는 찾지 않는다 — 찾으면 "가린 메모에 이 말이 있다"가 결과로 새어 나간다. */
+    boolean matches(String loweredNeedle, HiddenFields hidden) {
         if (loweredNeedle == null || loweredNeedle.isEmpty()) {
             return true;
         }
         return contains(readTitle(), loweredNeedle)
-                || contains(readLocation(), loweredNeedle)
-                || contains(readDescription(), loweredNeedle);
+                || (!hidden.hides(HiddenField.LOCATION) && contains(readLocation(), loweredNeedle))
+                || (!hidden.hides(HiddenField.MEMO) && contains(readDescription(), loweredNeedle));
     }
 
     private static boolean contains(String haystack, String loweredNeedle) {

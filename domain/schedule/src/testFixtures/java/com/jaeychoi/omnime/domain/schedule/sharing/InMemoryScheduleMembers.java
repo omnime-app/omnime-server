@@ -28,7 +28,13 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
 
     /** 링크로 들어온 것처럼 멤버를 넣는다. */
     public ScheduleMember join(UUID scheduleId, UUID userId, ScheduleRole role) {
-        ScheduleMember member = new ScheduleMember(scheduleId, userId, role, null, List.of(), Instant.EPOCH);
+        return join(scheduleId, userId, role, null, HiddenFields.none());
+    }
+
+    /** 그 링크로 들어온 것처럼, 링크의 가릴 칸을 옮겨 적어 넣는다. */
+    public ScheduleMember join(UUID scheduleId, UUID userId, ScheduleRole role, UUID viaLinkId, HiddenFields hidden) {
+        ScheduleMember member =
+                new ScheduleMember(scheduleId, userId, role, null, List.of(), Instant.EPOCH, viaLinkId, hidden);
         members.put(new Key(scheduleId, userId), member);
         return member;
     }
@@ -78,21 +84,19 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
         members.computeIfPresent(
                 new Key(scheduleId, userId),
                 (key, member) -> new ScheduleMember(
-                        scheduleId, userId, member.role(), categoryId, reminderMinutesBeforeList, member.joinedAt()));
+                        scheduleId,
+                        userId,
+                        member.role(),
+                        categoryId,
+                        reminderMinutesBeforeList,
+                        member.joinedAt(),
+                        member.joinedVia(),
+                        member.hidden()));
     }
 
     /** 자리를 바꾼다. 멤버가 아니면 거짓이다. */
     public boolean changeRole(UUID scheduleId, UUID userId, ScheduleRole role) {
-        return members.computeIfPresent(
-                        new Key(scheduleId, userId),
-                        (key, member) -> new ScheduleMember(
-                                scheduleId,
-                                userId,
-                                role,
-                                member.categoryId(),
-                                member.reminderMinutesBeforeList(),
-                                member.joinedAt()))
-                != null;
+        return members.computeIfPresent(new Key(scheduleId, userId), (key, member) -> member.withRole(role)) != null;
     }
 
     @Override
@@ -111,7 +115,9 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
                             member.role(),
                             member.categoryId(),
                             member.reminderMinutesBeforeList(),
-                            member.joinedAt()));
+                            member.joinedAt(),
+                            member.joinedVia(),
+                            member.hidden()));
         }
     }
 
@@ -142,6 +148,11 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
             }
         });
         return found;
+    }
+
+    /** 모든 일정의 함께하는 사람. 링크 대역이 링크로 들어온 수를 셀 때 쓴다. */
+    public List<ScheduleMember> all() {
+        return List.copyOf(members.values());
     }
 
     /** 그 소유자의 일정 중 함께하는 사람이 있는 것. 링크 대역이 공유 중인 일정 수를 셀 때 쓴다. */

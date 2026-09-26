@@ -27,6 +27,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleTextChanges;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.CursorPage;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -481,13 +482,14 @@ final class JpaScheduleRepository implements ScheduleRepository {
         Optional<Long> totalElements = needle(criteria).isEmpty()
                 ? Optional.of(schedules.countSearch(userId, criteria.categoryId(), criteria.period(), anchor))
                 : Optional.empty();
-        return searchPage(ownedChunks(userId, criteria), criteria, anchor, null, limit, totalElements);
+        return searchPage(ownedChunks(userId, criteria), Map.of(), criteria, anchor, null, limit, totalElements);
     }
 
     @Override
     public CursorPage<Schedule> searchAfterCursor(
             UUID userId, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit) {
-        return searchPage(ownedChunks(userId, criteria), criteria, cursor.anchor(), cursor, limit, Optional.empty());
+        return searchPage(
+                ownedChunks(userId, criteria), Map.of(), criteria, cursor.anchor(), cursor, limit, Optional.empty());
     }
 
     /** 검색 한 덩어리. 소유한 일정과 함께하는 일정이 같은 풀기·거르기를 쓰고 읽는 쿼리만 다르다. */
@@ -517,6 +519,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
      */
     private CursorPage<Schedule> searchPage(
             ChunkReader chunks,
+            Map<UUID, HiddenFields> hidden,
             ScheduleSearchCriteria criteria,
             OffsetDateTime anchor,
             ScheduleCursor cursor,
@@ -534,7 +537,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
         for (int round = 0; round < MAX_CHUNKS && matched.size() <= limit; round++) {
             List<ScheduleEntity> fetched = chunks.read(anchor, scanStartAt, scanId, DECRYPT_CHUNK);
             for (ScheduleEntity entity : fetched) {
-                if (entity.matches(needle)) {
+                if (entity.matches(needle, hidden.getOrDefault(entity.id(), HiddenFields.none()))) {
                     matched.add(entity);
                     if (matched.size() > limit) {
                         break;
@@ -603,7 +606,11 @@ final class JpaScheduleRepository implements ScheduleRepository {
     }
 
     CursorPage<Schedule> search(
-            Collection<UUID> ids, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit) {
+            Collection<UUID> ids,
+            Map<UUID, HiddenFields> hidden,
+            ScheduleSearchCriteria criteria,
+            OffsetDateTime anchor,
+            int limit) {
         if (ids.isEmpty()) {
             return new CursorPage<>(
                     List.of(), null, false, needle(criteria).isEmpty() ? Optional.of(0L) : Optional.empty());
@@ -611,15 +618,20 @@ final class JpaScheduleRepository implements ScheduleRepository {
         Optional<Long> totalElements = needle(criteria).isEmpty()
                 ? Optional.of(schedules.countJoinedSearch(ids, criteria.period(), anchor))
                 : Optional.empty();
-        return searchPage(joinedChunks(ids, criteria), criteria, anchor, null, limit, totalElements);
+        return searchPage(joinedChunks(ids, criteria), hidden, criteria, anchor, null, limit, totalElements);
     }
 
     CursorPage<Schedule> searchAfterCursor(
-            Collection<UUID> ids, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit) {
+            Collection<UUID> ids,
+            Map<UUID, HiddenFields> hidden,
+            ScheduleSearchCriteria criteria,
+            ScheduleCursor cursor,
+            int limit) {
         if (ids.isEmpty()) {
             return new CursorPage<>(List.of(), null, false);
         }
-        return searchPage(joinedChunks(ids, criteria), criteria, cursor.anchor(), cursor, limit, Optional.empty());
+        return searchPage(
+                joinedChunks(ids, criteria), hidden, criteria, cursor.anchor(), cursor, limit, Optional.empty());
     }
 
     /** 알림은 읽지 않는다 — 소유자의 것이고, 함께하는 사람에게는 멤버 행의 알림이 덮인다. */

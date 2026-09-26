@@ -29,8 +29,11 @@ public class ReviseOccurrence {
                 .write(scheduleId, userId, date, (schedule, current) -> {
                     ScheduleOccurrences occurrences =
                             ScheduleOccurrences.of(schedule, zone, current).requireEditable(date);
+                    String location = change.keepLocation()
+                            ? current.on(date).map(OccurrenceOverride::location).orElse(null)
+                            : change.location();
                     Optional<OccurrenceOverride> next = occurrences.revision(
-                            date, change.startAt(), change.endAt(), change.allDay(), change.title(), change.location());
+                            date, change.startAt(), change.endAt(), change.allDay(), change.title(), location);
                     next.ifPresent(override -> {
                         occurrences.requireWithinReach(override);
                         current.requireRoomFor(scheduleId, date);
@@ -43,7 +46,27 @@ public class ReviseOccurrence {
 
     /**
      * 그 회차의 모습. {@code startAt}이 비면 시각은 그대로, {@code allDay}가 비면 계열의 것, {@code title}·{@code location}이
-     * 비면 계열의 것이다. {@code location}이 빈 글이면 "이 회차는 장소 없음"이다.
+     * 비면 계열의 것이다. {@code location}이 빈 글이면 "이 회차는 장소 없음"이다. {@code keepLocation}이면 {@code location}은
+     * 보지 않고 이 회차의 지금 장소를 둔다.
      */
-    public record Change(OffsetDateTime startAt, OffsetDateTime endAt, Boolean allDay, String title, String location) {}
+    public record Change(
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            String title,
+            String location,
+            boolean keepLocation) {
+
+        public Change(OffsetDateTime startAt, OffsetDateTime endAt, Boolean allDay, String title, String location) {
+            this(startAt, endAt, allDay, title, location, false);
+        }
+
+        /**
+         * 장소는 이 회차의 지금 것 그대로 — 장소를 가린 사람의 수정이다. 그 사람의 앱은 이 회차의 장소를 모르므로 비워 보내는데,
+         * 비움은 "계열의 것"이라 소유자가 이 회차에만 적은 장소가 지워진다.
+         */
+        public Change keepingLocation() {
+            return new Change(startAt, endAt, allDay, title, null, true);
+        }
+    }
 }

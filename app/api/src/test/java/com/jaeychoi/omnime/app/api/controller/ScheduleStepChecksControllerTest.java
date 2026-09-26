@@ -31,6 +31,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
@@ -74,7 +75,7 @@ class ScheduleStepChecksControllerTest {
             new ListSchedulesInRange(schedules),
             null,
             access,
-            new ViewSchedule(access, schedules, members),
+            new ViewSchedule(access, schedules, members, new InMemoryShareLinks(schedules, members), CLOCK),
             null,
             null,
             new EditSharedSchedule(access, members, CLOCK),

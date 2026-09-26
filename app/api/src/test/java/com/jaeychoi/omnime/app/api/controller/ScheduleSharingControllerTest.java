@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -38,6 +39,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.SchedulesWithJoined;
 import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowance;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.ManageScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.StopSharing;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
@@ -86,7 +88,7 @@ class ScheduleSharingControllerTest {
             new ListSchedulesInRange(visible),
             new SearchSchedules(visible, CLOCK),
             access,
-            new ViewSchedule(access, schedules, members),
+            new ViewSchedule(access, schedules, members, new InMemoryShareLinks(schedules, members), CLOCK),
             new UpdateSharedSchedule(
                     access,
                     schedules,
@@ -118,7 +120,10 @@ class ScheduleSharingControllerTest {
     private final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);
     /** 사람 관리는 다른 컨트롤러다. {@code DELETE …/members/me}가 이쪽의 {@code …/members/{userId}}로 새지 않는지 함께 띄워 본다. */
     private final SharingManagementController management = new SharingManagementController(
-            new ManageScheduleMembers(access, links), new StopSharing(access, links, CLOCK), null);
+            new ManageScheduleMembers(
+                    access, links, ownerId -> new SharingAllowance(10, 3, List.of(Duration.ofHours(1)), 1)),
+            new StopSharing(access, links),
+            null);
 
     private final Schedule meeting = schedules.save(Schedule.create(OWNER.id(), meeting()));
 

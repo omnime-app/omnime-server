@@ -242,12 +242,13 @@ import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.JoinedScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulesWithJoined;
 import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.AcceptShareLink;
-import com.jaeychoi.omnime.domain.schedule.sharing.link.ChangeShareLinkRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.CreateShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.EditShareLink;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.GetScheduleSharing;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.PreviewShareLink;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.RevokeShareLink;
@@ -1377,8 +1378,11 @@ public class DomainConfig {
 
     @Bean
     ViewSchedule viewSchedule(
-            ResolveScheduleAccess resolveScheduleAccess, ScheduleRepository schedules, ScheduleMembers members) {
-        return new ViewSchedule(resolveScheduleAccess, schedules, members);
+            ResolveScheduleAccess resolveScheduleAccess,
+            ScheduleRepository schedules,
+            ScheduleMembers members,
+            ShareLinks shareLinks) {
+        return new ViewSchedule(resolveScheduleAccess, schedules, members, shareLinks, Clock.systemUTC());
     }
 
     @Bean
@@ -1470,7 +1474,10 @@ public class DomainConfig {
                     sharing.maxSharedSchedules(),
                     sharing.maxMembersPerSchedule(),
                     sharing.shareDurations(),
-                    sharing.maxActiveSharePerSchedule());
+                    sharing.maxActiveSharePerSchedule(),
+                    sharing.shareRoles().stream().map(ScheduleRole::valueOf).toList(),
+                    sharing.shareHideFields(),
+                    sharing.shareUntilRevoked());
         };
     }
 
@@ -1495,13 +1502,14 @@ public class DomainConfig {
     }
 
     @Bean
-    ManageScheduleMembers manageScheduleMembers(ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks) {
-        return new ManageScheduleMembers(scheduleAccess, shareLinks);
+    ManageScheduleMembers manageScheduleMembers(
+            ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks, SharingAllowances sharingAllowances) {
+        return new ManageScheduleMembers(scheduleAccess, shareLinks, sharingAllowances);
     }
 
     @Bean
     StopSharing stopSharing(ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks) {
-        return new StopSharing(scheduleAccess, shareLinks, Clock.systemUTC());
+        return new StopSharing(scheduleAccess, shareLinks);
     }
 
     @Bean
@@ -1510,8 +1518,9 @@ public class DomainConfig {
     }
 
     @Bean
-    ChangeShareLinkRole changeShareLinkRole(ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks) {
-        return new ChangeShareLinkRole(scheduleAccess, shareLinks, Clock.systemUTC());
+    EditShareLink editShareLink(
+            ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks, SharingAllowances sharingAllowances) {
+        return new EditShareLink(scheduleAccess, shareLinks, sharingAllowances, Clock.systemUTC());
     }
 
     @Bean

@@ -15,6 +15,8 @@ import lombok.RequiredArgsConstructor;
  * 링크를 연 사람에게 무슨 일정인지 보여 준다. 로그인한 사람만 — Omnime 사용자만 공유받는다. 아무것도 바꾸지 않는다.
  *
  * <p>일정이 지워졌으면 링크도 함께 지워져 404다. 꺼졌거나 끝났으면 410이다.
+ *
+ * <p>이 링크가 가리는 칸(메모·장소)은 미리보기에서도 가린다 — 들어오기 전에 보이면 가린 뜻이 없다.
  */
 @RequiredArgsConstructor
 public class PreviewShareLink {
@@ -35,10 +37,11 @@ public class PreviewShareLink {
         UUID scheduleId = schedule.id();
         return new ShareLinkPreview(
                 link,
-                schedule,
+                link.hidden().applyTo(schedule),
                 members.nicknamesOf(List.of(schedule.userId())).get(schedule.userId()),
                 members.accessOf(scheduleId, userId).map(ScheduleAccess::role).orElse(null),
                 members.countsOf(List.of(scheduleId)).getOrDefault(scheduleId, 0),
-                allowances.of(schedule.userId()).membersPerSchedule());
+                allowances.of(schedule.userId()).membersPerSchedule(),
+                link.maxJoins() == null ? 0 : links.joinedVia(link.id()));
     }
 }

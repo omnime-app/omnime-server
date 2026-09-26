@@ -120,6 +120,7 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.TooManyOccurrenceOverrides
 import com.jaeychoi.omnime.domain.schedule.sharing.OwnerCannotLeaveScheduleException;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleChangedException;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulePermissionDeniedException;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.InvalidShareLinkException;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkDurationNotAllowedException;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkGoneException;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkNotFoundException;
@@ -757,15 +758,20 @@ public class ApiExceptionHandler {
      * 바꿔 주세요"를 띄울 수 있게 코드를 붙인다.
      */
     /**
-     * 함께하는 일정에서 자리가 허락하지 않는 일. 보기만 가능한 사람의 수정({@code SCHEDULE_VIEW_ONLY})과 소유자만 하는
-     * 일({@code SCHEDULE_OWNER_ONLY})을 코드로 가른다. 남의 일정은 여기 오지 않는다 — 지금처럼 404로 존재를 감춘다.
+     * 함께하는 일정에서 자리가 허락하지 않는 일. 보기만 가능한 사람의 수정({@code SCHEDULE_VIEW_ONLY}), 체크만 가능한 사람의
+     * 내용 수정({@code SCHEDULE_CHECK_ONLY}), 소유자만 하는 일({@code SCHEDULE_OWNER_ONLY}), 가려진 하위 작업을 건드림
+     * ({@code SCHEDULE_FIELD_HIDDEN})을 코드로 가른다. 남의 일정은 여기 오지 않는다 — 지금처럼 404로 존재를 감춘다.
      */
     @ExceptionHandler(SchedulePermissionDeniedException.class)
     ResponseEntity<ErrorResponse> handleSchedulePermissionDenied(
             SchedulePermissionDeniedException e, HttpServletRequest request) {
-        String code = e.reason() == SchedulePermissionDeniedException.Reason.VIEW_ONLY
-                ? "SCHEDULE_VIEW_ONLY"
-                : "SCHEDULE_OWNER_ONLY";
+        String code =
+                switch (e.reason()) {
+                    case VIEW_ONLY -> "SCHEDULE_VIEW_ONLY";
+                    case CHECK_ONLY -> "SCHEDULE_CHECK_ONLY";
+                    case OWNER_ONLY -> "SCHEDULE_OWNER_ONLY";
+                    case HIDDEN_FIELD -> "SCHEDULE_FIELD_HIDDEN";
+                };
         return respond(HttpStatus.FORBIDDEN, e, e.getMessage(), request, code);
     }
 
@@ -827,6 +833,23 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleShareLinkDuration(
             ShareLinkDurationNotAllowedException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, "고를 수 없는 기간이에요.", request, "SHARE_LINK_DURATION_NOT_ALLOWED");
+    }
+
+    /** 링크 옵션 값이 틀렸다. 요금제가 허락하지 않는 옵션은 여기가 아니라 402 {@code SHARE_OPTION_LIMIT}다. */
+    @ExceptionHandler(InvalidShareLinkException.class)
+    ResponseEntity<ErrorResponse> handleInvalidShareLink(InvalidShareLinkException e, HttpServletRequest request) {
+        return switch (e.reason()) {
+            case SEATS_OUT_OF_RANGE -> respond(
+                    HttpStatus.BAD_REQUEST, e, "고를 수 없는 인원이에요.", request, "SHARE_LINK_SEATS_OUT_OF_RANGE");
+            case LABEL_TOO_LONG -> respond(
+                    HttpStatus.BAD_REQUEST, e, "이름이 너무 길어요.", request, "SHARE_LINK_LABEL_TOO_LONG");
+            case DURATION_WITH_UNTIL_REVOKED -> respond(
+                    HttpStatus.BAD_REQUEST,
+                    e,
+                    "기간과 끄기 전까지를 함께 고를 수 없어요.",
+                    request,
+                    "SHARE_LINK_DURATION_WITH_UNTIL_REVOKED");
+        };
     }
 
     @ExceptionHandler(ReadOnlyScheduleException.class)

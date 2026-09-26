@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -32,6 +33,8 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenField;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMember;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
@@ -161,17 +164,55 @@ class JpaJoinedScheduleQueriesTest {
         OffsetDateTime anchor = MONDAY.minusDays(1);
         ScheduleSearchCriteria meetings = new ScheduleSearchCriteria("회의", null, SchedulePeriod.UPCOMING);
 
-        CursorPage<Schedule> first = schedules.search(ids, meetings, anchor, 2);
+        CursorPage<Schedule> first = schedules.search(ids, Map.of(), meetings, anchor, 2);
         CursorPage<Schedule> second =
-                schedules.searchAfterCursor(ids, meetings, ScheduleCursor.decode(first.nextCursor()), 2);
+                schedules.searchAfterCursor(ids, Map.of(), meetings, ScheduleCursor.decode(first.nextCursor()), 2);
 
         assertThat(first.content()).extracting(Schedule::title).containsExactly("팀 회의 0", "팀 회의 1");
         assertThat(second.content()).extracting(Schedule::title).containsExactly("팀 회의 2");
         assertThat(second.hasNext()).isFalse();
         assertThat(schedules
-                        .search(ids, new ScheduleSearchCriteria(null, null, SchedulePeriod.UPCOMING), anchor, 1)
+                        .search(
+                                ids,
+                                Map.of(),
+                                new ScheduleSearchCriteria(null, null, SchedulePeriod.UPCOMING),
+                                anchor,
+                                1)
                         .totalElements())
                 .contains(4L);
+    }
+
+    /** 보는 사람에게 가린 메모·장소에서는 찾지 않는다 — 찾으면 "가린 메모에 이 말이 있다"가 결과로 드러난다. */
+    @Test
+    void searchesNeitherTheMemoNorTheLocationHiddenFromTheViewer() {
+        OffsetDateTime startAt = MONDAY.plusHours(1);
+        Schedule noted = save(new NewSchedule(
+                "모임", "계좌 1234", startAt, startAt.plusHours(1), false, "Asia/Seoul", "강남역", null, List.of()));
+        List<UUID> ids = List.of(noted.id());
+        OffsetDateTime anchor = MONDAY.minusDays(1);
+
+        assertThat(schedules.search(ids, Map.of(), criteria("계좌"), anchor, 10).content())
+                .hasSize(1);
+        assertThat(schedules
+                        .search(ids, Map.of(noted.id(), hiding(HiddenField.MEMO)), criteria("계좌"), anchor, 10)
+                        .content())
+                .isEmpty();
+        assertThat(schedules
+                        .search(ids, Map.of(noted.id(), hiding(HiddenField.LOCATION)), criteria("강남"), anchor, 10)
+                        .content())
+                .isEmpty();
+        assertThat(schedules
+                        .search(ids, Map.of(noted.id(), hiding(HiddenField.MEMO)), criteria("모임"), anchor, 10)
+                        .content())
+                .hasSize(1);
+    }
+
+    private static ScheduleSearchCriteria criteria(String text) {
+        return new ScheduleSearchCriteria(text, null, SchedulePeriod.UPCOMING);
+    }
+
+    private static HiddenFields hiding(HiddenField field) {
+        return HiddenFields.of(List.of(field));
     }
 
     @Test

@@ -4775,6 +4775,8 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
 응답 200 (조회 성공):
 ```json
 {
+  "hasLiveLink": "boolean",
+  "liveLinkUntil": "string(date-time)",
   "memberCount": "integer(int32)",
   "role": "string"
 }
@@ -6352,6 +6354,8 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
     "integer(int32)"
   ],
   "sharing": {
+    "hasLiveLink": "boolean",
+    "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
     "role": "string"
@@ -6436,6 +6440,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "integer(int32)"
     ],
     "sharing": {
+      "hasLiveLink": "...",
+      "liveLinkUntil": "...",
       "memberCount": "...",
       "role": "..."
     },
@@ -6487,6 +6493,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "integer(int32)"
     ],
     "sharing": {
+      "hasLiveLink": "...",
+      "liveLinkUntil": "...",
       "memberCount": "...",
       "role": "..."
     },
@@ -6588,6 +6596,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "integer(int32)"
     ],
     "sharing": {
+      "hasLiveLink": "...",
+      "liveLinkUntil": "...",
       "memberCount": "...",
       "role": "..."
     },
@@ -6631,6 +6641,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "integer(int32)"
     ],
     "sharing": {
+      "hasLiveLink": "...",
+      "liveLinkUntil": "...",
       "memberCount": "...",
       "role": "..."
     },
@@ -6784,6 +6796,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "integer(int32)"
   ],
   "sharing": {
+    "hasLiveLink": "boolean",
+    "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
     "role": "string"
@@ -6864,6 +6878,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "integer(int32)"
   ],
   "sharing": {
+    "hasLiveLink": "boolean",
+    "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
     "role": "string"
@@ -6987,6 +7003,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "integer(int32)"
   ],
   "sharing": {
+    "hasLiveLink": "boolean",
+    "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
     "role": "string"
@@ -7067,6 +7085,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "integer(int32)"
   ],
   "sharing": {
+    "hasLiveLink": "boolean",
+    "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
     "role": "string"
@@ -7147,6 +7167,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "integer(int32)"
   ],
   "sharing": {
+    "hasLiveLink": "boolean",
+    "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
     "role": "string"
@@ -7227,6 +7249,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "integer(int32)"
   ],
   "sharing": {
+    "hasLiveLink": "boolean",
+    "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
     "role": "string"
@@ -7321,7 +7345,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 함께하는 사람의 권한 바꾸기
 인증: 필요 (Bearer)
 
-소유자만. role은 EDITOR 또는 VIEWER.
+소유자만. role은 공유 화면 limits.shareRoles 중 하나(EDITOR·CHECKER·VIEWER). 그 사람에게 가린 칸은 그대로다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -7330,11 +7354,12 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 요청 본문:
 ```json
 {
-  "role": "EDITOR | VIEWER"
+  "role": "EDITOR | CHECKER | VIEWER"
 }
 ```
 
 응답 204: 바꿨다
+응답 402: 요금제가 허락하지 않는 권한 (code SHARE_OPTION_LIMIT)
 응답 403: 소유자가 아님 (code SCHEDULE_OWNER_ONLY)
 응답 404: 일정이 없거나, 그 사람이 함께하고 있지 않음 (code SCHEDULE_MEMBER_NOT_FOUND)
 
@@ -8213,7 +8238,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 공유 버튼
 인증: 필요 (Bearer)
 
-소유자만. 켜진 링크가 있으면 그것(가장 최근 것)을, 없으면 보기만 가능 · limits.shareDurations 첫 값으로 만들어 돌려준다. 여러 번 불러도 링크가 늘지 않는다. 공유 중인 일정 수가 다 찼으면 402 — 앱은 멈출 일정을 고르게 한다.
+소유자만. 켜진 링크가 있으면 그것(가장 최근에 만든 것)을, 없으면 기본값 — 보기만 가능 · limits.shareDurations 첫 값 · 인원 없음(일정 한도까지) · 이름 없음 · 전부 보여 줌 — 으로 만들어 돌려준다. 여러 번 불러도 링크가 늘지 않는다. 공유 중인 일정 수가 다 찼으면 402 — 앱은 멈출 일정을 고르게 한다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -8223,8 +8248,14 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
@@ -8233,8 +8264,14 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
@@ -8243,8 +8280,14 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
@@ -8253,8 +8296,14 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
@@ -8263,8 +8312,14 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
@@ -8273,7 +8328,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 초대 링크 만들기
 인증: 필요 (Bearer)
 
-소유자만. role은 EDITOR(편집 가능) 또는 VIEWER(보기만), 비우면 VIEWER. duration은 공유 화면 limits.shareDurations 중 하나이고, 비우면 그 첫 값이다. 한도는 소유자 기준이다.
+소유자만. 비운 칸은 공유 버튼의 기본값과 같다. role은 limits.shareRoles 중 하나(비우면 VIEWER). duration은 limits.shareDurations 중 하나(비우면 첫 값), untilRevoked=true면 끄기 전까지(limits.untilRevoked일 때만, duration과 함께 보내면 400). seats는 1부터 남은 자리(limits.membersPerSchedule − 함께하는 사람 수)까지. label은 보낸 곳의 이름(앞뒤 공백을 떼고 30자까지). hiddenFields는 MEMO·LOCATION·STEPS 중에서(limits.hideFields일 때만). 한도는 소유자 기준이다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -8282,7 +8337,13 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 ```json
 {
   "duration": "string",
-  "role": "EDITOR | VIEWER"
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
+  "label": "string",
+  "role": "EDITOR | CHECKER | VIEWER",
+  "seats": "integer(int32)",
+  "untilRevoked": "boolean"
 }
 ```
 
@@ -8291,28 +8352,46 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
-응답 400 (고를 수 없는 기간 (code SHARE_LINK_DURATION_NOT_ALLOWED)):
+응답 400 (고를 수 없는 기간 (code SHARE_LINK_DURATION_NOT_ALLOWED) · 인원이 범위 밖 (code SHARE_LINK_SEATS_OUT_OF_RANGE) · 이름이 너무 김 (code SHARE_LINK_LABEL_TOO_LONG) · 기간과 무기한을 함께 보냄 (code SHARE_LINK_DURATION_WITH_UNTIL_REVOKED)):
 ```json
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
-응답 402 (켜 둘 수 있는 링크 수를 넘음 (code SHARE_LINK_LIMIT) · 공유 중인 일정 수를 넘음 (code SHARED_SCHEDULE_LIMIT)):
+응답 402 (켜 둘 수 있는 링크 수를 넘음 (code SHARE_LINK_LIMIT) · 공유 중인 일정 수를 넘음 (code SHARED_SCHEDULE_LIMIT) · 요금제가 허락하지 않는 옵션 — 권한·가림·무기한 (code SHARE_OPTION_LIMIT)):
 ```json
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
@@ -8321,8 +8400,14 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
@@ -8331,8 +8416,14 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
@@ -8341,17 +8432,23 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
 
 ## PATCH /v1/schedules/{id}/share-links/{linkId}
-초대 링크의 권한 바꾸기
+초대 링크 고치기
 인증: 필요 (Bearer)
 
-소유자만. 켜진 링크가 내어 주는 자리만 바꾼다 — 주소·QR은 그대로다. 이제부터 들어오는 사람에게만 적용되고 이미 들어온 사람의 자리는 바뀌지 않는다.
+소유자만. 켜진 링크의 권한·이름·가릴 칸을 바꾼다 — 주소·QR은 그대로다. 보낸 칸만 바뀌고 비운 칸은 그대로다. 기간과 인원은 바꾸지 않는다(다른 기간은 새 링크로). 이제부터 들어오는 사람에게만 적용되고 이미 들어온 사람의 자리와 가린 칸은 바뀌지 않는다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -8360,7 +8457,11 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 요청 본문:
 ```json
 {
-  "role": "EDITOR | VIEWER"
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
+  "label": "string",
+  "role": "EDITOR | CHECKER | VIEWER"
 }
 ```
 
@@ -8369,8 +8470,46 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
+  "url": "string"
+}
+```
+응답 400 (이름이 너무 김 (code SHARE_LINK_LABEL_TOO_LONG)):
+```json
+{
+  "createdAt": "string(date-time)",
+  "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
+  "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
+  "role": "string",
+  "seats": "integer(int32)",
+  "url": "string"
+}
+```
+응답 402 (요금제가 허락하지 않는 권한·가림 (code SHARE_OPTION_LIMIT)):
+```json
+{
+  "createdAt": "string(date-time)",
+  "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
+  "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
+  "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
@@ -8379,8 +8518,14 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
@@ -8389,8 +8534,14 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
@@ -8399,8 +8550,14 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "createdAt": "string(date-time)",
   "expiresAt": "string(date-time)",
+  "hiddenFields": [
+    "MEMO | LOCATION | STEPS"
+  ],
   "id": "string(uuid)",
+  "joined": "integer(int32)",
+  "label": "string",
   "role": "string",
+  "seats": "integer(int32)",
   "url": "string"
 }
 ```
@@ -8433,18 +8590,27 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "limits": {
     "activeSharePerSchedule": "integer(int32)",
+    "hideFields": "boolean",
     "membersPerSchedule": "integer(int32)",
     "shareDurations": [
       "..."
     ],
-    "sharedSchedules": "integer(int32)"
+    "shareRoles": [
+      "..."
+    ],
+    "sharedSchedules": "integer(int32)",
+    "untilRevoked": "boolean"
   },
   "links": [
     {
       "createdAt": "...",
       "expiresAt": "...",
+      "hiddenFields": "...",
       "id": "...",
+      "joined": "...",
+      "label": "...",
       "role": "...",
+      "seats": "...",
       "url": "..."
     }
   ],
@@ -8452,6 +8618,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "people": [
     {
       "joinedAt": "...",
+      "joinedViaLabel": "...",
       "me": "...",
       "name": "...",
       "role": "...",
@@ -8465,18 +8632,27 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 {
   "limits": {
     "activeSharePerSchedule": "integer(int32)",
+    "hideFields": "boolean",
     "membersPerSchedule": "integer(int32)",
     "shareDurations": [
       "..."
     ],
-    "sharedSchedules": "integer(int32)"
+    "shareRoles": [
+      "..."
+    ],
+    "sharedSchedules": "integer(int32)",
+    "untilRevoked": "boolean"
   },
   "links": [
     {
       "createdAt": "...",
       "expiresAt": "...",
+      "hiddenFields": "...",
       "id": "...",
+      "joined": "...",
+      "label": "...",
       "role": "...",
+      "seats": "...",
       "url": "..."
     }
   ],
@@ -8484,6 +8660,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "people": [
     {
       "joinedAt": "...",
+      "joinedViaLabel": "...",
       "me": "...",
       "name": "...",
       "role": "...",
@@ -8497,7 +8674,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 공유 멈추기
 인증: 필요 (Bearer)
 
-소유자만. 켜진 링크를 전부 끄고 함께하는 사람을 전부 뺀다. 내 일정은 그대로 남고, 공유 중인 일정 수에서 빠진다. 이미 멈췄어도 204.
+소유자만. 이 일정의 링크를 전부 곧바로 지우고(이미 보낸 링크를 열면 404 SHARE_LINK_NOT_FOUND) 함께하는 사람을 전부 뺀다. 내 일정은 그대로 남고, 공유 중인 일정 수에서 빠진다. 이미 멈췄어도 204.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -8658,7 +8835,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 초대 링크로 참여
 인증: 필요 (Bearer)
 
-동시에 들어와도 자리를 넘지 않는다(일정 행 잠금). 이미 함께하던 사람과 소유자는 200 joined=false — 자리는 그대로다(링크가 권한을 올려 주지 않는다). 새 사람의 카테고리는 비어 있다(카테고리 없음).
+동시에 들어와도 자리를 넘지 않는다(일정 행 잠금). 일정 한도와 링크 인원(seats) 둘 다 맞아야 들어온다. 이미 함께하던 사람과 소유자는 200 joined=false — 자리는 그대로다(링크가 권한을 올려 주지 않는다). 새 사람의 카테고리는 비어 있다(카테고리 없음). 링크의 가릴 칸은 이때 그 사람에게 옮겨 적는다.
 
 요청 본문:
 ```json
@@ -8683,7 +8860,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "scheduleId": "string(uuid)"
 }
 ```
-응답 409 (자리가 다 참 (code SHARE_SEATS_FULL)):
+응답 409 (일정의 자리나 링크의 인원이 다 참 (code SHARE_SEATS_FULL)):
 ```json
 {
   "joined": "boolean",
@@ -8704,7 +8881,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 초대 링크 열기(미리보기)
 인증: 필요 (Bearer)
 
-토큰은 본문으로 받는다(주소에 두면 접근 로그에 남는다). 아무것도 바꾸지 않는다. 메모는 싣지 않고 hasNotes만. 자리가 다 찼어도 200이고 seats로 알린다.
+토큰은 본문으로 받는다(주소에 두면 접근 로그에 남는다). 아무것도 바꾸지 않는다. 메모는 싣지 않고 hasNotes만. 이 링크가 가리는 칸은 미리보기에서도 없다(location이 비고 hasNotes가 거짓). 자리가 다 찼어도 200이고 seats로 알린다 — seats.left는 일정의 남은 자리와 링크의 남은 자리 중 작은 것.
 
 요청 본문:
 ```json
@@ -8727,6 +8904,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "role": "string",
   "scheduleId": "string(uuid)",
   "seats": {
+    "left": "integer(int32)",
     "limit": "integer(int32)",
     "used": "integer(int32)"
   },
@@ -8752,6 +8930,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "role": "string",
   "scheduleId": "string(uuid)",
   "seats": {
+    "left": "integer(int32)",
     "limit": "integer(int32)",
     "used": "integer(int32)"
   },
@@ -8777,6 +8956,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "role": "string",
   "scheduleId": "string(uuid)",
   "seats": {
+    "left": "integer(int32)",
     "limit": "integer(int32)",
     "used": "integer(int32)"
   },

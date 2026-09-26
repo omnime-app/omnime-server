@@ -17,6 +17,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
@@ -49,7 +50,8 @@ class SharedScheduleTest {
             members,
             categories,
             clock);
-    private final ViewSchedule view = new ViewSchedule(access, schedules, members);
+    private final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);
+    private final ViewSchedule view = new ViewSchedule(access, schedules, members, links, clock);
     private final EditSharedSchedule edit = new EditSharedSchedule(access, members, clock);
     private final DeleteOrLeaveSchedule deleteOrLeave =
             new DeleteOrLeaveSchedule(access, new DeleteSchedule(schedules), members);

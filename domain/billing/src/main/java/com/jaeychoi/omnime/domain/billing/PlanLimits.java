@@ -42,12 +42,19 @@ public record PlanLimits(
      * @param maxMembersPerSchedule 일정 하나에 함께할 수 있는 사람 수(소유자 제외). 링크로 들어올 수 있는 자리도 이것이다
      * @param shareDurations 공유(QR·링크)를 만들 때 고를 수 있는 기간. 첫 값이 기본이다
      * @param maxActiveSharePerSchedule 일정 하나에 동시에 켜 둘 수 있는 공유(QR·링크) 수
+     * @param shareRoles 링크(와 사람 자리 바꾸기)가 내어 줄 수 있는 자리 이름({@code VIEWER}·{@code EDITOR}·{@code CHECKER}).
+     *     무슨 자리가 있는지는 일정 도메인이 알고, 여기는 목록만 든다
+     * @param shareHideFields 링크마다 가릴 칸(메모·장소·하위 작업)을 고를 수 있는가
+     * @param shareUntilRevoked 끄기 전까지 켜 두는 링크를 만들 수 있는가
      */
     public record Sharing(
             int maxSharedSchedules,
             int maxMembersPerSchedule,
             List<Duration> shareDurations,
-            int maxActiveSharePerSchedule) {
+            int maxActiveSharePerSchedule,
+            List<String> shareRoles,
+            boolean shareHideFields,
+            boolean shareUntilRevoked) {
 
         public Sharing {
             requirePositive(maxSharedSchedules, "maxSharedSchedules");
@@ -58,6 +65,26 @@ public record PlanLimits(
             }
             shareDurations.forEach(duration -> requirePositive(duration, "shareDurations"));
             shareDurations = List.copyOf(shareDurations);
+            if (shareRoles == null || shareRoles.isEmpty()) {
+                throw new IllegalArgumentException("shareRoles must not be empty");
+            }
+            shareRoles = List.copyOf(shareRoles);
+        }
+
+        /** 무료와 같은 옵션 — 보기만·편집, 가림·무기한 없음. */
+        public Sharing(
+                int maxSharedSchedules,
+                int maxMembersPerSchedule,
+                List<Duration> shareDurations,
+                int maxActiveSharePerSchedule) {
+            this(
+                    maxSharedSchedules,
+                    maxMembersPerSchedule,
+                    shareDurations,
+                    maxActiveSharePerSchedule,
+                    List.of("VIEWER", "EDITOR"),
+                    false,
+                    false);
         }
     }
 

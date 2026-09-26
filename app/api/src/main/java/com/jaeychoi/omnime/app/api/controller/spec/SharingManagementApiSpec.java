@@ -18,8 +18,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "Schedule sharing", description = "일정 초대 링크·공유 화면")
 public interface SharingManagementApiSpec {
 
-    @Operation(summary = "함께하는 사람의 권한 바꾸기", description = "소유자만. role은 EDITOR 또는 VIEWER.")
+    @Operation(
+            summary = "함께하는 사람의 권한 바꾸기",
+            description = "소유자만. role은 공유 화면 limits.shareRoles 중 하나(EDITOR·CHECKER·VIEWER). 그 사람에게 가린 칸은 그대로다.")
     @ApiResponse(responseCode = "204", description = "바꿨다")
+    @ApiResponse(responseCode = "402", description = "요금제가 허락하지 않는 권한 (code SHARE_OPTION_LIMIT)")
     @ApiResponse(responseCode = "403", description = "소유자가 아님 (code SCHEDULE_OWNER_ONLY)")
     @ApiResponse(responseCode = "404", description = "일정이 없거나, 그 사람이 함께하고 있지 않음 (code SCHEDULE_MEMBER_NOT_FOUND)")
     ResponseEntity<Void> changeMemberRole(Jwt accessToken, UUID id, UUID userId, ChangeMemberRoleRequest request);
@@ -34,7 +37,8 @@ public interface SharingManagementApiSpec {
 
     @Operation(
             summary = "공유 멈추기",
-            description = "소유자만. 켜진 링크를 전부 끄고 함께하는 사람을 전부 뺀다. 내 일정은 그대로 남고, 공유 중인 일정 수에서 빠진다." + " 이미 멈췄어도 204.")
+            description = "소유자만. 이 일정의 링크를 전부 곧바로 지우고(이미 보낸 링크를 열면 404 SHARE_LINK_NOT_FOUND) 함께하는 사람을"
+                    + " 전부 뺀다. 내 일정은 그대로 남고, 공유 중인 일정 수에서 빠진다. 이미 멈췄어도 204.")
     @ApiResponse(responseCode = "204", description = "멈췄다")
     @ApiResponse(responseCode = "403", description = "소유자가 아님 (code SCHEDULE_OWNER_ONLY)")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
