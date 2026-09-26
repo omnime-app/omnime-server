@@ -43,7 +43,7 @@ plans:
     # 모르고, 이 숫자는 그 일정의 공유 화면(GET /v1/schedules/{id}/sharing)에만 실려 나간다. 이미 한도보다 많은
     # 공유는 그대로 두고 늘리는 것만 막는다.
     # 동시에 공유 중일 수 있는 일정 수 — 함께하는 사람이나 켜진 링크가 있는 일정.
-    max-shared-schedules: ${PLAN_FREE_MAX_SHARED_SCHEDULES:10}
+    max-shared-schedules: ${PLAN_FREE_MAX_SHARED_SCHEDULES:5}
     # 일정 하나에 함께할 수 있는 사람 수(소유자 제외). 링크로 들어올 수 있는 자리도 이것이다.
     max-members-per-schedule: ${PLAN_FREE_MAX_MEMBERS_PER_SCHEDULE:3}
     # 공유(QR·링크)를 만들 때 고를 수 있는 기간. 첫 값이 기본이다. 무료는 1시간 하나뿐이다(보안상 짧게).
