@@ -50,6 +50,9 @@ public class SchedulesWithJoined implements ScheduleRepository {
                     (Schedule schedule) -> deadlineOf(schedule).toInstant())
             .reversed();
 
+    /** 공유받은 일정만 찾을 때 소유한 쪽. 전체 수를 0으로 두어 첫 페이지의 수가 공유받은 쪽만으로 더해진다. */
+    private static final CursorPage<Schedule> NONE_OWNED = new CursorPage<>(List.of(), null, false, Optional.of(0L));
+
     private final ScheduleRepository owned;
     private final JoinedScheduleQueries joined;
     private final ScheduleMembers members;
@@ -127,7 +130,7 @@ public class SchedulesWithJoined implements ScheduleRepository {
     @Override
     public CursorPage<Schedule> search(UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit) {
         return mergedPage(
-                owned.search(userId, criteria, anchor, limit),
+                criteria.sharedOnly() ? NONE_OWNED : owned.search(userId, criteria, anchor, limit),
                 userId,
                 all -> inCategory(all, criteria.categoryId()),
                 (ids, hidden) -> joined.search(ids, hidden, criteria, anchor, limit),
@@ -140,7 +143,7 @@ public class SchedulesWithJoined implements ScheduleRepository {
     public CursorPage<Schedule> searchAfterCursor(
             UUID userId, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit) {
         return mergedPage(
-                owned.searchAfterCursor(userId, criteria, cursor, limit),
+                criteria.sharedOnly() ? NONE_OWNED : owned.searchAfterCursor(userId, criteria, cursor, limit),
                 userId,
                 all -> inCategory(all, criteria.categoryId()),
                 (ids, hidden) -> joined.searchAfterCursor(ids, hidden, criteria, cursor, limit),

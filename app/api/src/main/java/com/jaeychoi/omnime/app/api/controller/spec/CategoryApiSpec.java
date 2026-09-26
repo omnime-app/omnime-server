@@ -7,8 +7,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.CategoryController.CategoryResponse;
+import com.jaeychoi.omnime.app.api.controller.CategoryController.ChangeSharedCategoryRequest;
 import com.jaeychoi.omnime.app.api.controller.CategoryController.ChangeTypeRequest;
 import com.jaeychoi.omnime.app.api.controller.CategoryController.CreateCategoryRequest;
+import com.jaeychoi.omnime.app.api.controller.CategoryController.SharedCategoryResponse;
 import com.jaeychoi.omnime.app.api.controller.CategoryController.TypeChangePreviewResponse;
 import com.jaeychoi.omnime.app.api.controller.CategoryController.UpdateCategoryRequest;
 import com.jaeychoi.omnime.domain.category.CategoryType;
@@ -44,6 +46,22 @@ public interface CategoryApiSpec {
     @ApiResponse(responseCode = "400", description = "색이 #RRGGBB 형식이 아님")
     @ApiResponse(responseCode = "409", description = "이름이 이미 있거나 직접 만든 카테고리 수가 요금제 상한에 닿음")
     ResponseEntity<CategoryResponse> create(Jwt accessToken, CreateCategoryRequest request);
+
+    @Operation(
+            summary = "공유 종류 조회",
+            description =
+                    """
+                    공유받은 일정이 달력에 보이는 색. 받은 일정의 종류는 소유자만 정하므로 받은 사람에게는 이 색 하나로 보인다.
+                    이름("공유")과 성격은 고정이라 싣지 않는다. 바꾼 적이 없으면 #FFB937이다.
+                    종류 목록(GET /v1/categories)에는 들지 않고 종류 수 한도에도 세지 않는다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    SharedCategoryResponse shared(Jwt accessToken);
+
+    @Operation(summary = "공유 종류 색 바꾸기", description = "색만 바꾼다. #RRGGBB 헥스이고 대문자로 적는다.")
+    @ApiResponse(responseCode = "200", description = "바꾼 색")
+    @ApiResponse(responseCode = "400", description = "#RRGGBB가 아님")
+    SharedCategoryResponse changeShared(Jwt accessToken, ChangeSharedCategoryRequest request);
 
     @Operation(summary = "카테고리 수정", description = "이름·색·성격을 바꾼다. 색은 #RRGGBB 헥스다. 보내지 않은 칸은 그대로 둔다.")
     @ApiResponse(responseCode = "200", description = "수정 성공")
