@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -207,6 +208,24 @@ class JdbcScheduleMembersTest {
         schedules.deleteById(meeting.id());
 
         assertThat(members.find(meeting.id(), viewer)).isEmpty();
+    }
+
+    /** 받은 사람에게는 소유자 종류의 성격만 간다. 종류가 없는 일정은 결과에 없다. */
+    @Test
+    void readsTheOwnersCategoryTypeOfEachSchedule() {
+        Schedule challenge = meeting();
+        Schedule plain = meeting();
+        UUID category = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO schedule_categories (id, user_id, name, color, sort_order, type)"
+                        + " VALUES (?, ?, '아침 운동', '#FF0000', 0, 'CHALLENGE')",
+                category,
+                owner);
+        jdbc.update("UPDATE schedules SET category_id = ? WHERE id = ?", category, challenge.id());
+
+        assertThat(members.ownerCategoryTypesOf(List.of(challenge.id(), plain.id())))
+                .containsExactly(Map.entry(challenge.id(), "CHALLENGE"));
+        assertThat(members.ownerCategoryTypesOf(List.of())).isEmpty();
     }
 
     /** 익명화된 사람의 이름은 싣지 않는다 — "withdrawn-…"을 그리지 않게. */

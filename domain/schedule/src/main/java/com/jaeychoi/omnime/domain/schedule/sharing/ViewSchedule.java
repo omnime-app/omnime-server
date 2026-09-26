@@ -18,7 +18,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinks;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 앱의 일정 상세. 소유자는 지금 그대로 보고, 함께하는 사람은 <b>자기 카테고리·알림</b>으로 본다.
+ * 앱의 일정 상세. 소유자는 지금 그대로 보고, 함께하는 사람은 <b>자기 알림</b>으로 보고 종류 대신 소유자 종류의 성격만 받는다.
  *
  * <p>기기 캘린더와의 짝({@code externalCalendar})은 함께하는 사람에게 비워 보낸다 — 소유자의 기기가 만든 짝이라 그 사람의
  * 기기에는 없는 이벤트를 가리킨다. 그 사람에게 가린 칸(메모·장소)도 비운다.
@@ -52,6 +52,7 @@ public class ViewSchedule {
         Schedule seen = schedule;
         HiddenFields hidden = HiddenFields.none();
         LiveLinkSpan liveLink = null;
+        String ownerCategoryType = null;
         if (granted.isOwner()) {
             liveLink = links.liveLinkSpansOf(List.of(schedule.id()), clock.instant())
                     .get(schedule.id());
@@ -60,6 +61,8 @@ public class ViewSchedule {
                     members.find(schedule.id(), userId).orElseThrow(() -> new ScheduleNotFoundException(schedule.id()));
             seen = member.sees(schedule);
             hidden = member.hidden();
+            ownerCategoryType =
+                    members.ownerCategoryTypesOf(List.of(schedule.id())).get(schedule.id());
         }
         boolean shared = memberCount > 0 || liveLink != null || !granted.isOwner();
         LastEdit lastEdit = shared ? members.lastEditOf(schedule.id()).orElse(null) : null;
@@ -70,12 +73,14 @@ public class ViewSchedule {
                 lastEdit,
                 members.versionOf(schedule.id()).orElse(null),
                 liveLink,
-                hidden);
+                hidden,
+                ownerCategoryType);
     }
 
     /**
      * 목록의 공유 표시. 공유 중인 일정만 결과에 있다 — 내가 공유한 것(함께하는 사람이나 켜진 링크가 있는 것)과 공유받은 것.
-     * 목록 하나에 조회가 많아야 셋이다(사람 수, 내 일정이 섞였을 때 켜진 링크, 남의 일정이 섞였을 때 내 자리).
+     * 목록 하나에 조회가 많아야 넷이다(사람 수, 내 일정이 섞였을 때 켜진 링크, 남의 일정이 섞였을 때 내 자리와 소유자 종류의
+     * 성격).
      *
      * <p>함께하는 사람의 표시에는 그 사람에게 가린 칸이 들어 있다 — 목록 응답이 회차 예외·하위 작업 진행을 거를 때 쓴다.
      */
@@ -96,6 +101,7 @@ public class ViewSchedule {
                         .filter(member -> ids.contains(member.scheduleId()))
                         .collect(Collectors.toMap(ScheduleMember::scheduleId, member -> member))
                 : Map.of();
+        Map<UUID, String> ownerTypes = joined.isEmpty() ? Map.of() : members.ownerCategoryTypesOf(joined.keySet());
         Map<UUID, SharingBadge> badges = new HashMap<>();
         for (Schedule schedule : listed) {
             int memberCount = counts.getOrDefault(schedule.id(), 0);
@@ -104,11 +110,14 @@ public class ViewSchedule {
                 if (memberCount > 0 || liveLink != null) {
                     badges.put(
                             schedule.id(),
-                            new SharingBadge(ScheduleRole.OWNER, memberCount, liveLink, HiddenFields.none()));
+                            new SharingBadge(ScheduleRole.OWNER, memberCount, liveLink, HiddenFields.none(), null));
                 }
             } else if (joined.containsKey(schedule.id())) {
                 ScheduleMember member = joined.get(schedule.id());
-                badges.put(schedule.id(), new SharingBadge(member.role(), memberCount, null, member.hidden()));
+                badges.put(
+                        schedule.id(),
+                        new SharingBadge(
+                                member.role(), memberCount, null, member.hidden(), ownerTypes.get(schedule.id())));
             }
         }
         return badges;

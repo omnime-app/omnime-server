@@ -19,6 +19,8 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
     private final Map<Key, ScheduleMember> members = new LinkedHashMap<>();
     private final Map<UUID, LastEdit> lastEdits = new HashMap<>();
     public final Map<UUID, String> nicknames = new HashMap<>();
+    /** 종류 id → 성격. 소유자 종류의 성격을 셈할 때 일정의 종류로 찾는다. */
+    public final Map<UUID, String> categoryTypes = new HashMap<>();
 
     private record Key(UUID scheduleId, UUID userId) {}
 
@@ -76,6 +78,16 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
                 .filter(member -> scheduleIds.contains(member.scheduleId()))
                 .forEach(member -> counts.merge(member.scheduleId(), 1, Integer::sum));
         return counts;
+    }
+
+    @Override
+    public Map<UUID, String> ownerCategoryTypesOf(Collection<UUID> scheduleIds) {
+        Map<UUID, String> types = new HashMap<>();
+        scheduleIds.forEach(id -> schedules
+                .findById(id)
+                .map(schedule -> categoryTypes.get(schedule.categoryId()))
+                .ifPresent(type -> types.put(id, type)));
+        return types;
     }
 
     @Override

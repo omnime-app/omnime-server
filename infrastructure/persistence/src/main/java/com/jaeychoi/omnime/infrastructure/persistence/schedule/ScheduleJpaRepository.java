@@ -320,8 +320,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
     String IS_OVERDUE = "s.userId = :userId AND s.categoryId IN :categoryIds AND ";
 
     /**
-     * 함께하는 일정의 밀린 일. 카테고리는 사람마다 달라 이 쿼리가 거르지 않는다 — 부르는 쪽이 멤버 행의 카테고리로 id를 미리
-     * 고른다. 체크는 함께 보는 값이라 완료 기록은 누구의 것이든 같다.
+     * 함께하는 일정의 밀린 일. 종류로 이 쿼리가 거르지 않는다 — 부르는 쪽이 소유자 종류의 성격으로 id를 미리 고른다. 체크는 함께 보는 값이라 완료 기록은 누구의 것이든 같다.
      */
     String IS_JOINED_OVERDUE = "s.id IN :ids AND ";
 

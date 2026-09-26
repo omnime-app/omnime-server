@@ -57,10 +57,8 @@ public class ListOverdueSchedules {
     }
 
     public OverdueSchedules list(UUID userId, OffsetDateTime asOf) {
+        // 마감 종류가 없어도 읽는다 — 함께하는 할 일은 소유자의 종류로 가른다(저장소가 빈 종류를 받아 준다).
         Set<UUID> categoryIds = deadlineCategories.idsFor(userId);
-        if (categoryIds.isEmpty()) {
-            return OverdueSchedules.none();
-        }
         // 날짜로 뺀다. asOf가 사용자 시간대의 0시라 결과도 그 시간대의 0시다.
         OffsetDateTime since = asOf.minusDays(windowDays);
         return new OverdueSchedules(
