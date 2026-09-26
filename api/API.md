@@ -4775,6 +4775,7 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
 응답 200 (조회 성공):
 ```json
 {
+  "categoryType": "string",
   "hasLiveLink": "boolean",
   "liveLinkUntil": "string(date-time)",
   "memberCount": "integer(int32)",
@@ -6354,6 +6355,7 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
     "integer(int32)"
   ],
   "sharing": {
+    "categoryType": "string",
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
@@ -6440,6 +6442,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "integer(int32)"
     ],
     "sharing": {
+      "categoryType": "...",
       "hasLiveLink": "...",
       "liveLinkUntil": "...",
       "memberCount": "...",
@@ -6493,6 +6496,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "integer(int32)"
     ],
     "sharing": {
+      "categoryType": "...",
       "hasLiveLink": "...",
       "liveLinkUntil": "...",
       "memberCount": "...",
@@ -6596,6 +6600,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "integer(int32)"
     ],
     "sharing": {
+      "categoryType": "...",
       "hasLiveLink": "...",
       "liveLinkUntil": "...",
       "memberCount": "...",
@@ -6641,6 +6646,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "integer(int32)"
     ],
     "sharing": {
+      "categoryType": "...",
       "hasLiveLink": "...",
       "liveLinkUntil": "...",
       "memberCount": "...",
@@ -6796,6 +6802,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "integer(int32)"
   ],
   "sharing": {
+    "categoryType": "string",
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
@@ -6878,6 +6885,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "integer(int32)"
   ],
   "sharing": {
+    "categoryType": "string",
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
@@ -7003,6 +7011,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "integer(int32)"
   ],
   "sharing": {
+    "categoryType": "string",
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
@@ -7085,6 +7094,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "integer(int32)"
   ],
   "sharing": {
+    "categoryType": "string",
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
@@ -7167,6 +7177,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "integer(int32)"
   ],
   "sharing": {
+    "categoryType": "string",
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
@@ -7249,6 +7260,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "integer(int32)"
   ],
   "sharing": {
+    "categoryType": "string",
     "hasLiveLink": "boolean",
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
