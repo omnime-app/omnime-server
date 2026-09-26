@@ -99,6 +99,8 @@ import com.jaeychoi.omnime.domain.category.PreviewCategoryTypeChange;
 import com.jaeychoi.omnime.domain.category.RecommendCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.SeedDefaultCategories;
+import com.jaeychoi.omnime.domain.category.SharedCategoryColor;
+import com.jaeychoi.omnime.domain.category.SharedCategoryColors;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
 import com.jaeychoi.omnime.domain.holiday.BackfillHolidays;
 import com.jaeychoi.omnime.domain.holiday.HolidayCalendarSource;
@@ -1595,6 +1597,11 @@ public class DomainConfig {
     @Bean
     CreateCategory createCategory(ScheduleCategoryRepository categories, CategoryLimit categoryLimit) {
         return new CreateCategory(categories, categoryLimit);
+    }
+
+    @Bean
+    SharedCategoryColor sharedCategoryColor(SharedCategoryColors colors) {
+        return new SharedCategoryColor(colors);
     }
 
     @Bean

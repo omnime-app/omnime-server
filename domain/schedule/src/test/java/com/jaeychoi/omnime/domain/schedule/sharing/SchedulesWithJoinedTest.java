@@ -176,6 +176,19 @@ class SchedulesWithJoinedTest {
                 .isEmpty();
     }
 
+    /** 앱의 "공유" 종류로 찾으면 공유받은 일정만 걸리고, 첫 페이지의 수도 그것만 센다. */
+    @Test
+    void searchesOnlySharedSchedulesWhenAskedForTheSharedCategory() {
+        schedules.save(Schedule.create(MEMBER, at("내 회의", MONDAY.plusHours(3))));
+        SearchSchedules search = new SearchSchedules(visible, clock);
+
+        CursorPage<Schedule> found =
+                search.search(MEMBER, new ScheduleSearchCriteria(null, null, SchedulePeriod.ALL, true), null, 10);
+
+        assertThat(found.content()).extracting(Schedule::id).containsExactly(shared.id());
+        assertThat(found.totalElements()).contains(1L);
+    }
+
     /** 목록의 공유 표시는 내가 공유한 것(함께하는 사람이 있는 것)과 공유받은 것에만 붙는다. */
     @Test
     void marksOnlySharedSchedulesInTheList() {

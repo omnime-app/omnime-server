@@ -50,7 +50,7 @@ public record ScheduleCategory(
     }
 
     /** {@code #RGB} 축약, 색 이름, 알파 채널은 모두 거부한다. 저장 형태는 하나뿐이어야 한다. */
-    private static String normalizedColor(String color) {
+    static String normalizedColor(String color) {
         if (color == null || !HEX_COLOR.matcher(color).matches()) {
             throw new InvalidCategoryColorException(color);
         }

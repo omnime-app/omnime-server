@@ -494,9 +494,10 @@ public class ScheduleController implements ScheduleApiSpec {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) UUID categoryId,
             @RequestParam(required = false) SchedulePeriod period,
+            @RequestParam(defaultValue = "false") boolean shared,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20") int limit) {
-        ScheduleSearchCriteria criteria = new ScheduleSearchCriteria(q, categoryId, period);
+        ScheduleSearchCriteria criteria = new ScheduleSearchCriteria(q, categoryId, period, shared);
         UUID userId = AuthenticatedUserId.of(accessToken);
         CursorPage<Schedule> page = searchSchedules.search(userId, criteria, cursor, limit);
         return ScheduleCursorPageResponse.from(

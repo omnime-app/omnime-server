@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -34,6 +35,7 @@ import com.jaeychoi.omnime.domain.category.ListCategories;
 import com.jaeychoi.omnime.domain.category.NewCategory;
 import com.jaeychoi.omnime.domain.category.PreviewCategoryTypeChange;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
+import com.jaeychoi.omnime.domain.category.SharedCategoryColor;
 import com.jaeychoi.omnime.domain.category.UpdateCategory;
 
 import lombok.RequiredArgsConstructor;
@@ -49,6 +51,7 @@ public class CategoryController implements CategoryApiSpec {
     private final DeleteCategory deleteCategory;
     private final PreviewCategoryTypeChange previewTypeChange;
     private final ChangeCategoryType changeType;
+    private final SharedCategoryColor sharedCategoryColor;
 
     @Override
     @GetMapping
@@ -56,6 +59,20 @@ public class CategoryController implements CategoryApiSpec {
         return listCategories.list(AuthenticatedUserId.of(accessToken)).stream()
                 .map(CategoryResponse::from)
                 .toList();
+    }
+
+    @Override
+    @GetMapping("/shared")
+    public SharedCategoryResponse shared(@AuthenticationPrincipal Jwt accessToken) {
+        return new SharedCategoryResponse(sharedCategoryColor.colorOf(AuthenticatedUserId.of(accessToken)));
+    }
+
+    @Override
+    @PutMapping("/shared")
+    public SharedCategoryResponse changeShared(
+            @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody ChangeSharedCategoryRequest request) {
+        return new SharedCategoryResponse(
+                sharedCategoryColor.change(AuthenticatedUserId.of(accessToken), request.color()));
     }
 
     @Override
@@ -130,6 +147,12 @@ public class CategoryController implements CategoryApiSpec {
      * @param recurrence 챌린지로 갈 때만 보낸다({@code DAILY}/{@code WEEKLY}/…). 미리보기가
      *     {@code needsRecurrence}를 참으로 주면 앱이 반복 고르개를 먼저 띄워 받아 온다
      */
+    /** @param color {@code #RRGGBB}. 대소문자는 가리지 않고 대문자로 적는다 */
+    public record ChangeSharedCategoryRequest(@NotNull String color) {}
+
+    /** "공유" 종류. 이름("공유")·성격은 고정이라 싣지 않는다 — 앱이 정한다. */
+    public record SharedCategoryResponse(String color) {}
+
     public record ChangeTypeRequest(@NotNull CategoryType type, String recurrence) {}
 
     /**
