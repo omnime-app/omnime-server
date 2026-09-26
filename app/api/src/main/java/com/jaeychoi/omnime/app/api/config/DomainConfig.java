@@ -1144,7 +1144,7 @@ public class DomainConfig {
 
     @Bean
     WithdrawalTeardown scheduleSharingWithdrawalTeardown(MySharing mySharing) {
-        return new ScheduleSharingWithdrawalTeardown(mySharing, Clock.systemUTC());
+        return new ScheduleSharingWithdrawalTeardown(mySharing);
     }
 
     @Bean

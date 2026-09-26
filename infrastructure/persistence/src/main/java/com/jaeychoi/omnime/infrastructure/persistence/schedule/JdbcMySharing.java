@@ -108,12 +108,10 @@ final class JdbcMySharing implements MySharing {
     }
 
     @Override
-    public void forget(UUID userId, Instant now) {
-        MapSqlParameterSource params = new MapSqlParameterSource("userId", userId).addValue("now", at(now));
+    public void forget(UUID userId) {
+        MapSqlParameterSource params = new MapSqlParameterSource("userId", userId);
         transactions.executeWithoutResult(status -> {
-            jdbc.update(
-                    "UPDATE schedule_share_links SET revoked_at = :now WHERE created_by = :userId AND revoked_at IS NULL",
-                    params);
+            jdbc.update("DELETE FROM schedule_share_links WHERE created_by = :userId", params);
             jdbc.update(
                     """
                     DELETE FROM schedule_members
