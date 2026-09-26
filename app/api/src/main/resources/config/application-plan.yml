@@ -39,6 +39,17 @@ plans:
     # 푸시가 없는 연동(네이버 밴드)의 고른 방을 다시 읽기까지의 간격. 밴드는 새 글을 알려 주지 않아 서버가
     # 물으러 가야 하고, 이 값이 곧 밴드 API에 가는 부하다(사람 수 × 고른 밴드 수 × 하루 12번).
     integration-poll-interval: ${PLAN_FREE_INTEGRATION_POLL_INTERVAL:2h}
+    # 일정 공유. **늘 공유하는 사람(소유자)의 요금제로 잰다** — 받는 사람의 요금제는 보지 않는다. 앱은 요금제를
+    # 모르고, 이 숫자는 그 일정의 공유 화면(GET /v1/schedules/{id}/sharing)에만 실려 나간다. 이미 한도보다 많은
+    # 공유는 그대로 두고 늘리는 것만 막는다.
+    # 동시에 공유 중일 수 있는 일정 수 — 함께하는 사람이나 켜진 링크가 있는 일정.
+    max-shared-schedules: ${PLAN_FREE_MAX_SHARED_SCHEDULES:10}
+    # 일정 하나에 함께할 수 있는 사람 수(소유자 제외). 링크로 들어올 수 있는 자리도 이것이다.
+    max-members-per-schedule: ${PLAN_FREE_MAX_MEMBERS_PER_SCHEDULE:3}
+    # 공유(QR·링크)를 만들 때 고를 수 있는 기간. 첫 값이 기본이다. 무료는 1시간 하나뿐이다(보안상 짧게).
+    share-durations: ${PLAN_FREE_SHARE_DURATIONS:PT1H}
+    # 일정 하나에 동시에 켜 둘 수 있는 공유(QR·링크) 수.
+    max-active-share-per-schedule: ${PLAN_FREE_MAX_ACTIVE_SHARE_PER_SCHEDULE:1}
   # 구독자. **숫자는 가안이다** — Plus가 사람들에게 정말 끌리는 항목인지 다시 보고 정한다.
   plus:
     monthly-interpretations: ${PLAN_PLUS_MONTHLY_INTERPRETATIONS:300}
@@ -51,3 +62,8 @@ plans:
     ad-free: true
     calendar-import-interval: ${PLAN_PLUS_CALENDAR_IMPORT_INTERVAL:10m}
     integration-poll-interval: ${PLAN_PLUS_INTEGRATION_POLL_INTERVAL:30m}
+    # 공유하는 일정 수와 일정당 사람 수는 아직 정하지 않았다(남용 방지 상한만 둔다).
+    max-shared-schedules: ${PLAN_PLUS_MAX_SHARED_SCHEDULES:500}
+    max-members-per-schedule: ${PLAN_PLUS_MAX_MEMBERS_PER_SCHEDULE:30}
+    share-durations: ${PLAN_PLUS_SHARE_DURATIONS:PT1H,P1D,P7D}
+    max-active-share-per-schedule: ${PLAN_PLUS_MAX_ACTIVE_SHARE_PER_SCHEDULE:5}

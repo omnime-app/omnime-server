@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -30,13 +31,26 @@ import com.jaeychoi.omnime.domain.billing.purchase.RefundPolicy;
  */
 class MePlanTest {
 
+    private static final PlanLimits.Sharing SHARING = new PlanLimits.Sharing(10, 3, List.of(Duration.ofHours(1)), 1);
+
     private static final UUID USER_ID = UUID.randomUUID();
 
     private final PlanCatalog catalog = new PlanCatalog(Map.of(
-            PlanId.FREE, new PlanLimits(30, 1, 3, 30, 1000, 5, 10, false, Duration.ofHours(1), Duration.ofHours(2)),
+            PlanId.FREE,
+                    new PlanLimits(30, 1, 3, 30, 1000, 5, 10, false, Duration.ofHours(1), Duration.ofHours(2), SHARING),
             PlanId.PLUS,
                     new PlanLimits(
-                            300, 3, 20, 180, 5000, 5, 20, true, Duration.ofMinutes(10), Duration.ofMinutes(30))));
+                            300,
+                            3,
+                            20,
+                            180,
+                            5000,
+                            5,
+                            20,
+                            true,
+                            Duration.ofMinutes(10),
+                            Duration.ofMinutes(30),
+                            SHARING)));
 
     private final ResolveUserPlan plans = new ResolveUserPlan(
             catalog,

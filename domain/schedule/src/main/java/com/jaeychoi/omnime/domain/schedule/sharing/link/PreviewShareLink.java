@@ -1,0 +1,44 @@
+package com.jaeychoi.omnime.domain.schedule.sharing.link;
+
+import java.time.Clock;
+import java.util.List;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 링크를 연 사람에게 무슨 일정인지 보여 준다. 로그인한 사람만 — Omnime 사용자만 공유받는다. 아무것도 바꾸지 않는다.
+ *
+ * <p>일정이 지워졌으면 링크도 함께 지워져 404다. 꺼졌거나 끝났으면 410이다.
+ */
+@RequiredArgsConstructor
+public class PreviewShareLink {
+
+    private final ShareLinks links;
+    private final ScheduleRepository schedules;
+    private final ScheduleMembers members;
+    private final SharingAllowances allowances;
+    private final Clock clock;
+
+    public ShareLinkPreview preview(UUID userId, String token) {
+        ShareLink link = links.findByTokenHash(ShareLinkTokens.hash(token))
+                .orElseThrow(ShareLinkNotFoundException::new)
+                .requireLive(clock.instant());
+        Schedule schedule = schedules
+                .findByIdAndUserId(link.scheduleId(), link.createdBy())
+                .orElseThrow(ShareLinkNotFoundException::new);
+        UUID scheduleId = schedule.id();
+        return new ShareLinkPreview(
+                link,
+                schedule,
+                members.nicknamesOf(List.of(schedule.userId())).get(schedule.userId()),
+                members.accessOf(scheduleId, userId).map(ScheduleAccess::role).orElse(null),
+                members.countsOf(List.of(scheduleId)).getOrDefault(scheduleId, 0),
+                allowances.of(schedule.userId()).membersPerSchedule());
+    }
+}

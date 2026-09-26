@@ -14,5 +14,9 @@ public enum PlanLimit {
     /** 연동 하나가 고를 수 있는 대화방 수. <b>기다린다고 풀리지 않는다</b> — 방을 하나 빼거나 구독해야 한다. */
     INTEGRATION_ROOM_LIMIT,
     /** 이번 달 AI 일정 변환 횟수. 달이 바뀌면 스스로 풀린다. */
-    MONTHLY_INTERPRETATION_LIMIT
+    MONTHLY_INTERPRETATION_LIMIT,
+    /** 동시에 공유 중일 수 있는 일정 수. <b>기다린다고 풀리지 않는다</b> — 다른 일정의 공유를 멈춰야 한다. */
+    SHARED_SCHEDULE_LIMIT,
+    /** 일정 하나에 켜 둘 수 있는 초대 링크 수. 켜 둔 링크를 끄거나 끝나기를 기다리면 풀린다. */
+    SHARE_LINK_LIMIT
 }

@@ -121,4 +121,16 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
         });
         return found;
     }
+
+    /** 그 소유자의 일정 중 함께하는 사람이 있는 것. 링크 대역이 공유 중인 일정 수를 셀 때 쓴다. */
+    public List<UUID> ownedSchedulesWithMembers(InMemoryScheduleRepository repository, UUID ownerId) {
+        return members.values().stream()
+                .map(ScheduleMember::scheduleId)
+                .distinct()
+                .filter(id -> repository
+                        .findById(id)
+                        .map(schedule -> schedule.userId().equals(ownerId))
+                        .orElse(false))
+                .toList();
+    }
 }

@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleTextChanges;
 import com.jaeychoi.omnime.domain.schedule.sharing.JoinedScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.support.common.AfterCommit;
@@ -138,6 +139,12 @@ class SchedulePersistenceConfiguration {
     @Bean
     ScheduleMembers scheduleMembers(NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
         return new JdbcScheduleMembers(jdbc, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    ShareLinks shareLinks(
+            NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager, DataCipher cipher) {
+        return new JdbcShareLinks(jdbc, new TransactionTemplate(transactionManager), cipher);
     }
 
     @Bean

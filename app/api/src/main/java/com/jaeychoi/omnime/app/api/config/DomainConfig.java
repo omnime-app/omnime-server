@@ -75,6 +75,7 @@ import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
 import com.jaeychoi.omnime.domain.billing.GetUserBillingOverview;
 import com.jaeychoi.omnime.domain.billing.PlanCatalog;
+import com.jaeychoi.omnime.domain.billing.PlanLimits;
 import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
 import com.jaeychoi.omnime.domain.billing.grant.EntitlementGrantRepository;
 import com.jaeychoi.omnime.domain.billing.grant.GrantEntitlement;
@@ -244,6 +245,15 @@ import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulesWithJoined;
 import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.AcceptShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ChangeShareLinkRole;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.CreateShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.GetScheduleSharing;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.PreviewShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.RevokeShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinks;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowance;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowances;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
@@ -301,7 +311,7 @@ import com.jaeychoi.omnime.support.common.QuotaPeriods;
 import com.jaeychoi.omnime.support.common.UserLimit;
 
 @Configuration
-@EnableConfigurationProperties({PlanProperties.class, BillingProperties.class})
+@EnableConfigurationProperties({PlanProperties.class, BillingProperties.class, SharingProperties.class})
 public class DomainConfig {
 
     /** 요금제마다의 상한. 설정이 모든 요금제의 값을 갖고 있지 않으면 기동에서 멈춘다. */
@@ -1440,6 +1450,59 @@ public class DomainConfig {
             @Value("${schedule.overdue.max-items}") int maxItems) {
         return new ListOverdueSchedules(
                 withJoined(schedules, joined, scheduleMembers), deadlineCategories, windowDays, maxItems);
+    }
+
+    /** 공유 한도는 늘 소유자의 요금제로 잰다. 이 도메인은 요금제를 모르고 숫자만 받는다. */
+    @Bean
+    SharingAllowances sharingAllowances(ResolveUserPlan plans) {
+        return ownerId -> {
+            PlanLimits.Sharing sharing = plans.of(ownerId).limits().sharing();
+            return new SharingAllowance(
+                    sharing.maxSharedSchedules(),
+                    sharing.maxMembersPerSchedule(),
+                    sharing.shareDurations(),
+                    sharing.maxActiveSharePerSchedule());
+        };
+    }
+
+    @Bean
+    CreateShareLink createShareLink(
+            ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks, SharingAllowances sharingAllowances) {
+        return new CreateShareLink(scheduleAccess, shareLinks, sharingAllowances, Clock.systemUTC());
+    }
+
+    @Bean
+    PreviewShareLink previewShareLink(
+            ShareLinks shareLinks,
+            ScheduleRepository schedules,
+            ScheduleMembers scheduleMembers,
+            SharingAllowances sharingAllowances) {
+        return new PreviewShareLink(shareLinks, schedules, scheduleMembers, sharingAllowances, Clock.systemUTC());
+    }
+
+    @Bean
+    AcceptShareLink acceptShareLink(ShareLinks shareLinks, SharingAllowances sharingAllowances) {
+        return new AcceptShareLink(shareLinks, sharingAllowances, Clock.systemUTC());
+    }
+
+    @Bean
+    ChangeShareLinkRole changeShareLinkRole(ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks) {
+        return new ChangeShareLinkRole(scheduleAccess, shareLinks, Clock.systemUTC());
+    }
+
+    @Bean
+    RevokeShareLink revokeShareLink(ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks) {
+        return new RevokeShareLink(scheduleAccess, shareLinks, Clock.systemUTC());
+    }
+
+    @Bean
+    GetScheduleSharing getScheduleSharing(
+            ResolveScheduleAccess scheduleAccess,
+            ScheduleMembers scheduleMembers,
+            ShareLinks shareLinks,
+            SharingAllowances sharingAllowances) {
+        return new GetScheduleSharing(
+                scheduleAccess, scheduleMembers, shareLinks, sharingAllowances, Clock.systemUTC());
     }
 
     /**
