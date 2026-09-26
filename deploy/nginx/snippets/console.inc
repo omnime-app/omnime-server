@@ -89,6 +89,28 @@ location = /404.html {
     internal;
 }
 
+# 유니버설 링크 설정 파일(omnime-landing의 public/.well-known/apple-app-site-association). 아이폰이 앱을 깔거나
+# 고칠 때 이 주소를 읽어 "omnime.p-e.kr/s/…는 앱이 연다"를 안다. **확장자가 없어 기본이 octet-stream이라** 애플이
+# 읽는 JSON으로 박는다. 리다이렉트가 끼면 애플이 읽지 않으므로 그 파일만 준다. ACME 챌린지(edge.inc)와는 경로가 다르다.
+location = /.well-known/apple-app-site-association {
+    root /srv/omnime-landing/current;
+    default_type application/json;
+    try_files $uri =404;
+    expires 5m;
+}
+
+# 일정 공유 초대 링크 https://omnime.p-e.kr/s/{토큰}. 앱이 있으면 아이폰이 앱으로 보내 여기까지 오지 않고, 앱이 없을
+# 때만 설치 안내 한 장(omnime-landing의 public/s/index.html)을 준다 — 어떤 토큰이든 같은 페이지다.
+#
+# **접근 로그에 남기지 않는다.** 주소에 토큰이 있어 로그가 곧 링크 목록이 된다. 앱 API가 토큰을 본문으로만 받는
+# 이유(POST /v1/share-links/resolve)와 같다.
+location ^~ /s/ {
+    root /srv/omnime-landing/current;
+    try_files /s/index.html =404;
+    access_log off;
+    expires 5m;
+}
+
 # 약관과 개인정보처리방침의 원문. **랜딩이 사본을 들고 있지 않다** — 정책 페이지는 열릴 때마다
 # 이 경로에서 받아 그린다(omnime-landing의 public/assets/policy.js). 앱이 설정 화면에서 보는 것과
 # 웹이 보여 주는 것이 같은 응답이라 어긋날 자리가 없다.
