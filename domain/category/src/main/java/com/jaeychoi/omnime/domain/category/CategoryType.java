@@ -13,12 +13,20 @@ package com.jaeychoi.omnime.domain.category;
 public enum CategoryType {
     /** 지금까지의 일정. 시작과 끝이 있고, 해낼 것이 아니라 머무는 시간이다. */
     PLAIN,
-    /** 해낼 것. 끝 시각 대신 마감 하나를 쓰고 체크가 붙는다. */
+    /** 해낼 것. 끝 시각 대신 마감 하나를 쓰고 체크가 붙는다. 하위 작업으로 나눠 체크할 수도 있다. */
     TODO,
-    /** 해낼 것을 여러 단계로 나눈 것. 할 일에 하위 목록과 진행률이 더 붙는다. */
+    /**
+     * <b>없어진 성격</b> — 할 일에 합쳤다(2026-09-26). 옛 앱(1.8.0 이하)이 보낼 수 있어 받기만 하고 곧바로
+     * {@link #TODO}로 읽는다({@link #canonical()}). 저장하지 않는다 — 표의 제약도 이 값을 막는다.
+     */
     TASK,
     /** 되풀이해서 해내는 것. 회차마다 따로 체크하고 연속을 센다. */
     CHALLENGE,
     /** 오는 것. 해낼 것이 아니라서 체크가 없고, 며칠 남았는지를 센다. */
-    ANNIVERSARY
+    ANNIVERSARY;
+
+    /** 저장하고 견줄 값. 없어진 작업(TASK)은 할 일이다. */
+    public CategoryType canonical() {
+        return this == TASK ? TODO : this;
+    }
 }

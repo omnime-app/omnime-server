@@ -428,7 +428,7 @@ public record ScheduleProposalResponse(
      * 필드를 실어 보낼 이유가 없다.
      *
      * <p>{@code recurring}과 {@code categoryKind}는 고르기 전에 알아야 하는 것이다. 반복 계열을 고르면 모든
-     * 회차가 바뀌고, 하위 작업은 {@code TASK} 종류에만 넣을 수 있다 — 앱은 작업이 아닌 일정을 흐리게 그리고
+     * 회차가 바뀌고, 하위 작업은 할 일({@code TODO}) 종류에만 넣을 수 있다 — 앱은 할 일이 아닌 일정을 흐리게 그리고
      * 고르면 "작업으로 바꿀까요?"를 묻는다. 종류가 없는 일정이면 {@code categoryKind}가 비어 있다.
      *
      * <p>반복 계열의 {@code startAt}·{@code endAt}은 <b>계열의 첫 회차가 아니라 가리킨 회차</b>다 — 제안이 기간을

@@ -89,7 +89,7 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
         return categoryId != null
                 && categories
                         .findByIdAndUserId(categoryId, userId)
-                        .map(category -> category.type() == CategoryType.TASK)
+                        .map(category -> category.type() == CategoryType.TODO)
                         .orElse(false);
     }
 

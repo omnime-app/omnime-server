@@ -311,7 +311,7 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
     }
 
     private Set<UUID> taskCategoriesOf(UUID userId) {
-        return categoriesOf(userId, CategoryType.TASK);
+        return categoriesOf(userId, CategoryType.TODO);
     }
 
     private Set<UUID> categoriesOf(UUID userId, CategoryType type) {

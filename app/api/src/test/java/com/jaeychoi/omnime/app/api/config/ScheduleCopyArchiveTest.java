@@ -64,7 +64,7 @@ class ScheduleCopyArchiveTest {
     @Test
     void restoresEverythingTheScheduleHadUnderANewId() {
         ScheduleCategory study =
-                categories.save(ScheduleCategory.createUserCategory(USER_ID, "스터디", "#6366F2", CategoryType.TASK, 0));
+                categories.save(ScheduleCategory.createUserCategory(USER_ID, "스터디", "#6366F2", CategoryType.TODO, 0));
         Schedule original = schedules.save(Schedule.createFromInterpretation(
                 USER_ID,
                 new NewSchedule(

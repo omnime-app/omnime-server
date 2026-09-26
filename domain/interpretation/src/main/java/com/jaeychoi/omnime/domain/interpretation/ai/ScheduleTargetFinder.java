@@ -26,7 +26,7 @@ public interface ScheduleTargetFinder {
     List<ScheduleTargetCandidate> findCandidates(UUID userId, ScheduleReference reference, int limit);
 
     /**
-     * 작업(TASK) 성격 카테고리의 일정만 찾는다. 하위 작업은 그 성격에서만 보이므로, 다른 일정을 가리키면
+     * 할 일(TODO) 성격 카테고리의 일정만 찾는다. 하위 작업은 그 성격에서만 보이므로, 다른 일정을 가리키면
      * 반영돼도 사용자 눈에는 사라진 것이 된다.
      *
      * <p><b>성격은 조회 조건이다.</b> 상한만큼 꺼낸 뒤에 거르면 작업 일정이 상한 밖으로 밀려 있을 때 하나도
@@ -39,7 +39,7 @@ public interface ScheduleTargetFinder {
     }
 
     /**
-     * 작업(TASK)이 <b>아닌</b> 일정만 찾는다. 하위 작업을 넣을 일정을 작업 중에서 못 찾았을 때, 사용자가 말한
+     * 할 일(TODO)이 <b>아닌</b> 일정만 찾는다. 하위 작업을 넣을 일정을 할 일 중에서 못 찾았을 때, 사용자가 말한
      * 일정이 다른 종류로 있는지 보려고 쓴다 — 있으면 "작업으로 바꾸면 넣을 수 있어요"라고 말할 수 있다.
      *
      * <p>기본 구현은 비어 있다. 성격을 모르는 구현은 작업 조회가 이미 전부를 돌려주므로, 여기서 또 돌려주면
@@ -56,7 +56,7 @@ public interface ScheduleTargetFinder {
      *
      * <p>기본 구현은 비어 있다 — 벡터를 모르는 구현(시험의 가짜)은 가까운 것만으로 찾는다.
      *
-     * @param tasksOnly 작업(TASK) 성격의 일정만. 하위 작업을 넣을 곳을 찾을 때다
+     * @param tasksOnly 할 일(TODO) 성격의 일정만. 하위 작업을 넣을 곳을 찾을 때다
      */
     default List<ScheduleMeaningVector> findMeaningVectors(
             UUID userId, ScheduleReference reference, boolean tasksOnly, int limit) {

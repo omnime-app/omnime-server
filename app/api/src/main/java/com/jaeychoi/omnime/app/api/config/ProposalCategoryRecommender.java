@@ -57,7 +57,10 @@ public class ProposalCategoryRecommender {
      */
     private static CategoryType typeOf(ScheduleProposal proposal) {
         DraftCategoryKind kind = proposal.proposedSchedule().kind();
-        return kind == null ? CategoryType.PLAIN : CategoryType.valueOf(kind.name());
+        // AI의 TASK(입력이 이미 조각을 말한 할 일)는 할 일 카테고리에서 고른다 — 작업 성격은 할 일에 합쳤다.
+        return kind == null
+                ? CategoryType.PLAIN
+                : CategoryType.valueOf(kind.name()).canonical();
     }
 
     /**
