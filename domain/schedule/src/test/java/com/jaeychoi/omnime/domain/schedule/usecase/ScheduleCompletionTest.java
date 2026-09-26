@@ -140,7 +140,7 @@ class ScheduleCompletionTest {
      * 하면, 남은 체크는 할 일이 아니라 치워야 할 자국이 된다.
      */
     @Test
-    void checkingOffTheTaskChecksOffEveryStep() {
+    void checkingOffTheTodoChecksOffEveryStep() {
         UUID userId = UUID.randomUUID();
         Schedule schedule = save(userId, "제안서 내기");
         replaceSteps.replace(userId, schedule.id(), List.of("자료 모으기", "초안 쓰기", "검토 받기"));
@@ -155,7 +155,7 @@ class ScheduleCompletionTest {
      * 사라진다 — 잘못 누른 완료 하나로 잃기에는 크다.
      */
     @Test
-    void undoingTheTaskLeavesTheStepsChecked() {
+    void undoingTheTodoLeavesTheStepsChecked() {
         UUID userId = UUID.randomUUID();
         Schedule schedule = save(userId, "제안서 내기");
         replaceSteps.replace(userId, schedule.id(), List.of("자료 모으기", "초안 쓰기"));

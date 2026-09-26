@@ -20,7 +20,7 @@ public interface ChosenTargetLookup {
 
     /**
      * @param writable 사용자 경로에서 고칠 수 있는지. 외부 캘린더에서 가져온 일정은 원본이 이기므로 아니다
-     * @param task 성격이 할 일(TODO)인 카테고리에 있는지. 하위 작업은 그 성격에서만 보인다
+     * @param todo 성격이 할 일(TODO)인 카테고리에 있는지. 하위 작업은 그 성격에서만 보인다
      */
-    record ChosenTarget(boolean writable, boolean task) {}
+    record ChosenTarget(boolean writable, boolean todo) {}
 }

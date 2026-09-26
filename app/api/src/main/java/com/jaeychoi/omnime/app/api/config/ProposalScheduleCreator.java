@@ -39,8 +39,8 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
 
     @Override
     public UUID createFrom(ScheduleProposal proposal, ScheduleAcceptChoices choices) {
-        // **하위 작업은 작업 성격의 종류에서만 보인다.** 사용자가 다른 종류를 골랐거나(AI는 작업이라고 봤어도)
-        // 고를 기회 없이 자동으로 반영되면, 줄을 버리지 않고 메모로 보낸다 — 성격을 작업에서 딴 데로 바꿀 때
+        // **하위 작업은 할 일 성격의 종류에서만 보인다.** 사용자가 다른 종류를 골랐거나(AI는 작업이라고 봤어도)
+        // 고를 기회 없이 자동으로 반영되면, 줄을 버리지 않고 메모로 보낸다 — 성격을 할 일에서 딴 데로 바꿀 때
         // 하위 작업을 메모로 옮기는 것과 같은 모양이다.
         List<String> steps = proposal.proposedSteps();
         boolean keepsSteps = !steps.isEmpty() && isTodoCategory(proposal.userId(), choices.categoryId());

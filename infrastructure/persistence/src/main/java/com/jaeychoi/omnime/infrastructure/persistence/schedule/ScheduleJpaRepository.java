@@ -203,7 +203,7 @@ interface ScheduleJpaRepository extends JpaRepository<ScheduleEntity, UUID>, Sch
      * 정확히 00:00이라 그 날의 종일 일정이 전부 빠졌다.
      *
      * <p><b>카테고리 조건도 여기서 건다.</b> 하위 작업은 할 일 종류의 일정만 가리킬 수 있는데, 상한만큼 꺼낸 뒤에
-     * 거르면 작업 일정이 상한 밖으로 밀려 있을 때 하나도 남지 않는다. 목록 파라미터도 깃발로 끄고, 끈 자리에는
+     * 거르면 할 일 일정이 상한 밖으로 밀려 있을 때 하나도 남지 않는다. 목록 파라미터도 깃발로 끄고, 끈 자리에는
      * 아무도 갖지 않는 id 하나를 넣는다 — 빈 목록의 {@code IN ()}은 방언마다 다르게 풀린다.
      */
     String MATCHES_TARGET_REFERENCE =

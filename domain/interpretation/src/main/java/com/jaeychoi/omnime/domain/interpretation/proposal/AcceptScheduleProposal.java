@@ -235,7 +235,7 @@ public class AcceptScheduleProposal {
      * 일정"으로 거절한다. 셋을 가르면 남의 일정이 있는지를 알려 주게 된다.
      *
      * <p>하위 작업 제안이면 <b>고른 것 전부</b>가 작업이어야 한다. 비슷한 일정으로 내민 것은 작업이 아닐 수 있다
-     * — 작업 아닌 일정이 걸려 "작업으로 바꾸면 넣을 수 있어요"라고 내민 경우가 그렇다. 걸리면 제안은 대기
+     * — 할 일 아닌 일정이 걸려 "할 일로 바꾸면 넣을 수 있어요"라고 내민 경우가 그렇다. 걸리면 제안은 대기
      * 그대로이고, 앱은 종류를 바꾼 뒤 다시 수락한다.
      */
     private List<UUID> pickableOutsideOffer(ScheduleProposal proposal, List<UUID> picked) {
@@ -257,7 +257,7 @@ public class AcceptScheduleProposal {
             // 내민 후보가 그 사이 지워졌으면 여기서 걸지 않는다. 반영하는 자리가 "이미 지워진 일정"으로 알린다.
             asked.stream()
                     .filter(found::containsKey)
-                    .filter(scheduleId -> !found.get(scheduleId).task())
+                    .filter(scheduleId -> !found.get(scheduleId).todo())
                     .findFirst()
                     .ifPresent(scheduleId -> {
                         throw new ScheduleProposalTargetNotATodoException(proposal.id(), scheduleId);
