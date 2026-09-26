@@ -137,6 +137,25 @@ final class JdbcScheduleMembers implements ScheduleMembers {
     }
 
     @Override
+    public Map<UUID, String> ownerCategoryTypesOf(Collection<UUID> scheduleIds) {
+        Map<UUID, String> types = new HashMap<>();
+        if (scheduleIds.isEmpty()) {
+            return types;
+        }
+        jdbc.query(
+                """
+                SELECT s.id, c.type FROM schedules s
+                  JOIN schedule_categories c ON c.id = s.category_id
+                 WHERE s.id IN (:ids)
+                """,
+                new MapSqlParameterSource("ids", scheduleIds),
+                rs -> {
+                    types.put(rs.getObject("id", UUID.class), rs.getString("type"));
+                });
+        return types;
+    }
+
+    @Override
     public void savePreferences(
             UUID scheduleId, UUID userId, UUID categoryId, List<Integer> reminderMinutesBeforeList) {
         transactions.executeWithoutResult(status -> {

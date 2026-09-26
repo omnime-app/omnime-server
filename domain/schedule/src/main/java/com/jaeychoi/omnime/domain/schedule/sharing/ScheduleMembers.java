@@ -19,12 +19,19 @@ public interface ScheduleMembers {
     List<ScheduleMember> membersOf(UUID scheduleId);
 
     /**
-     * 이 사람이 함께하는 일정 전부(소유한 것 제외), 각자의 카테고리·알림과 함께. 목록 조회가 소유한 일정에 이것을 더한다.
+     * 이 사람이 함께하는 일정 전부(소유한 것 제외), 각자의 알림과 함께. 목록 조회가 소유한 일정에 이것을 더한다.
      */
     List<ScheduleMember> joinedBy(UUID userId);
 
     /** 일정마다 함께하는 사람 수(소유자 제외). 없는 일정은 결과에 없다. */
     Map<UUID, Integer> countsOf(Collection<UUID> scheduleIds);
+
+    /**
+     * 일정마다 <b>소유자 종류의 성격</b>({@code PLAIN}·{@code TODO}·{@code CHALLENGE}·{@code ANNIVERSARY}). 종류가 없는 일정은
+     * 결과에 없다. 함께하는 사람에게는 소유자 종류의 이름·색·id가 아니라 이것만 간다 — 일정의 동작(체크·연속·D-day)은 성격이
+     * 정하고, 종류 이름은 소유자의 것이다.
+     */
+    Map<UUID, String> ownerCategoryTypesOf(Collection<UUID> scheduleIds);
 
     /** 이 사람의 카테고리·알림을 통째로 바꾼다. 멤버가 아니면 아무 일도 없다. */
     void savePreferences(UUID scheduleId, UUID userId, UUID categoryId, List<Integer> reminderMinutesBeforeList);
@@ -34,7 +41,7 @@ public interface ScheduleMembers {
 
     /**
      * 계열을 나눴다. 뒷부분도 같은 사람들과 함께 본다 — 편집자가 "이후 전부"를 바꿨다고 다른 사람 달력에서 뒷부분이
-     * 사라지면 안 된다. 각자의 카테고리·알림도 옮긴다.
+     * 사라지면 안 된다. 각자의 알림도 옮긴다.
      */
     void copyMembers(UUID fromScheduleId, UUID toScheduleId);
 
@@ -44,7 +51,7 @@ public interface ScheduleMembers {
     Optional<LastEdit> lastEditOf(UUID scheduleId);
 
     /**
-     * 일정 행의 버전. 앱이 수정할 때 자기가 본 버전을 실어 보내면, 그 사이 누가 바꿨는지 가른다. 체크·각자의 카테고리·알림은
+     * 일정 행의 버전. 앱이 수정할 때 자기가 본 버전을 실어 보내면, 그 사이 누가 바꿨는지 가른다. 체크·각자의 알림은
      * 버전을 올리지 않는다. 일정이 없으면 비어 있다.
      */
     Optional<Long> versionOf(UUID scheduleId);

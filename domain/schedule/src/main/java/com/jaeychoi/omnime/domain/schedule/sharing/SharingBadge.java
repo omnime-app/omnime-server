@@ -12,15 +12,17 @@ import com.jaeychoi.omnime.domain.schedule.sharing.link.LiveLinkSpan;
  * @param memberCount 함께하는 사람 수(소유자 제외)
  * @param liveLink 켜진 링크. 소유자에게만 있다(함께하는 사람에게는 비어 있다)
  * @param hidden 보는 사람에게 가린 칸. 소유자에게는 비어 있다 — 응답을 거를 때 쓰고 싣지는 않는다
+ * @param ownerCategoryType 소유자 종류의 성격. 함께하는 사람에게만 있고, 소유자가 종류를 정하지 않았으면 비어 있다
  */
-public record SharingBadge(ScheduleRole role, int memberCount, LiveLinkSpan liveLink, HiddenFields hidden) {
+public record SharingBadge(
+        ScheduleRole role, int memberCount, LiveLinkSpan liveLink, HiddenFields hidden, String ownerCategoryType) {
 
     public SharingBadge {
         hidden = hidden == null ? HiddenFields.none() : hidden;
     }
 
     public SharingBadge(ScheduleRole role, int memberCount) {
-        this(role, memberCount, null, HiddenFields.none());
+        this(role, memberCount, null, HiddenFields.none(), null);
     }
 
     public boolean hasLiveLink() {

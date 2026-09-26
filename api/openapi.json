@@ -10268,6 +10268,9 @@
       "SharingResponse" : {
         "type" : "object",
         "properties" : {
+          "categoryType" : {
+            "type" : "string"
+          },
           "hasLiveLink" : {
             "type" : "boolean"
           },
@@ -10290,6 +10293,9 @@
       "SharingSummaryResponse" : {
         "type" : "object",
         "properties" : {
+          "categoryType" : {
+            "type" : "string"
+          },
           "hasLiveLink" : {
             "type" : "boolean"
           },

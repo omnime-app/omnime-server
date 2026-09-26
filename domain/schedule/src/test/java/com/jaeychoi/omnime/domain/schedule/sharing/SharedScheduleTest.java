@@ -24,7 +24,8 @@ import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 
 /**
- * 함께 보는 일정의 규칙. 소유자·편집 가능·보기만 가능이 각각 무엇을 할 수 있는지, 카테고리·알림이 사람마다 따로인지, 무엇이
+ * 함께 보는 일정의 규칙. 소유자·편집 가능·보기만 가능이 각각 무엇을 할 수 있는지, 알림은 사람마다 따로이고 종류는 소유자만
+ * 정하는지, 무엇이
  * "마지막 수정"이 되는지를 고정한다.
  */
 class SharedScheduleTest {
@@ -41,14 +42,11 @@ class SharedScheduleTest {
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
     private final ResolveScheduleAccess access = new ResolveScheduleAccess(members);
-    private final InMemoryScheduleCategoryOwnership categories =
-            InMemoryScheduleCategoryOwnership.owning(VIEWER, VIEWER_CATEGORY);
     private final UpdateSharedSchedule update = new UpdateSharedSchedule(
             access,
             schedules,
             new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
             members,
-            categories,
             clock);
     private final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);
     private final ViewSchedule view = new ViewSchedule(access, schedules, members, links, clock);
@@ -70,19 +68,25 @@ class SharedScheduleTest {
                 .isInstanceOf(ScheduleNotFoundException.class);
     }
 
-    /** 함께하는 사람은 자기 카테고리·알림으로 본다. 소유자의 기기 캘린더 짝은 그 사람의 기기에 없는 이벤트라 비운다. */
+    /**
+     * 함께하는 사람은 자기 알림으로 보고, 종류는 비어 있는 대신 소유자 종류의 성격만 받는다(이름·id는 소유자의 것). 예전에 골라 둔
+     * 종류가 멤버 행에 남아 있어도 읽지 않는다. 소유자의 기기 캘린더 짝은 그 사람의 기기에 없는 이벤트라 비운다.
+     */
     @Test
-    void showsEachMemberTheirOwnCategoryAndRemindersAndNotTheOwnersDeviceLink() {
+    void showsEachMemberTheirOwnRemindersAndOnlyTheOwnersCategoryType() {
         members.savePreferences(meeting.id(), VIEWER, VIEWER_CATEGORY, List.of(30));
+        members.categoryTypes.put(OWNER_CATEGORY, "CHALLENGE");
 
         ViewedSchedule seen = view.view(VIEWER, meeting.id());
 
-        assertThat(seen.schedule().categoryId()).isEqualTo(VIEWER_CATEGORY);
+        assertThat(seen.schedule().categoryId()).isNull();
+        assertThat(seen.ownerCategoryType()).isEqualTo("CHALLENGE");
         assertThat(seen.schedule().reminderMinutesBeforeList()).containsExactly(30);
         assertThat(seen.schedule().externalCalendar().isPresent()).isFalse();
         assertThat(seen.access().role()).isEqualTo(ScheduleRole.VIEWER);
         assertThat(seen.memberCount()).isEqualTo(2);
         assertThat(view.view(OWNER, meeting.id()).schedule().categoryId()).isEqualTo(OWNER_CATEGORY);
+        assertThat(view.view(OWNER, meeting.id()).ownerCategoryType()).isNull();
     }
 
     /** 본 버전과 지금 버전이 다르면 아무것도 적지 않고, 먼저 바꾼 사람을 알린다. 버전을 보내지 않는 옛 앱은 나중 저장이 이긴다. */
@@ -145,9 +149,9 @@ class SharedScheduleTest {
         assertThat(schedules.findById(meeting.id()).orElseThrow().title()).isEqualTo("주간 회의");
     }
 
-    /** 카테고리·알림은 그 사람의 것이라 보기만 가능해도 바꾼다. 일정은 그대로이고 마지막 수정도 아니다. */
+    /** 알림은 그 사람의 것이라 보기만 가능해도 바꾼다. 보낸 종류는 적지 않는다. 일정은 그대로이고 마지막 수정도 아니다. */
     @Test
-    void letsAViewerChangeOnlyTheirOwnCategoryAndReminders() {
+    void letsAViewerChangeOnlyTheirOwnRemindersAndIgnoresTheCategory() {
         ScheduleUpdate mine = new ScheduleUpdate(
                 meeting.title(),
                 null,
@@ -172,7 +176,7 @@ class SharedScheduleTest {
         update.update(VIEWER, meeting.id(), mine);
 
         ScheduleMember viewer = members.find(meeting.id(), VIEWER).orElseThrow();
-        assertThat(viewer.categoryId()).isEqualTo(VIEWER_CATEGORY);
+        assertThat(viewer.categoryId()).isNull();
         assertThat(viewer.reminderMinutesBeforeList()).containsExactly(10);
         Schedule stored = schedules.findById(meeting.id()).orElseThrow();
         assertThat(stored.categoryId()).isEqualTo(OWNER_CATEGORY);
@@ -180,9 +184,9 @@ class SharedScheduleTest {
         assertThat(members.lastEditOf(meeting.id())).isEmpty();
     }
 
-    /** 멤버가 붙이는 카테고리는 그 사람의 것이어야 한다. */
+    /** 종류는 소유자만 정한다 — 멤버가 소유자의 종류를 보내도 오류 없이 아무것도 적지 않는다(옛 앱이 보낼 수 있다). */
     @Test
-    void refusesACategoryTheMemberDoesNotOwn() {
+    void ignoresACategoryAMemberSends() {
         ScheduleUpdate borrowed = new ScheduleUpdate(
                 null,
                 null,
@@ -204,8 +208,11 @@ class SharedScheduleTest {
                 null,
                 false);
 
-        assertThatThrownBy(() -> update.update(VIEWER, meeting.id(), borrowed))
-                .isInstanceOf(IllegalStateException.class);
+        update.update(VIEWER, meeting.id(), borrowed);
+
+        assertThat(members.find(meeting.id(), VIEWER).orElseThrow().categoryId())
+                .isNull();
+        assertThat(schedules.findById(meeting.id()).orElseThrow().categoryId()).isEqualTo(OWNER_CATEGORY);
     }
 
     /** 소유자가 자기 카테고리만 바꾼 것은 마지막 수정이 아니다. 앱은 PATCH에 모든 칸을 실어 보낸다. */

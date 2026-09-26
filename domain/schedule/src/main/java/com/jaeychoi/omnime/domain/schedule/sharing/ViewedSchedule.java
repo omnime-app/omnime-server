@@ -13,6 +13,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.link.LiveLinkSpan;
  * @param version 일정 행의 버전 — 앱이 수정할 때 실어 보내 그 사이 바뀐 것을 가른다
  * @param liveLink 켜진 링크. 소유자에게만 있다
  * @param hidden 이 사람에게 가린 칸. 하위 작업·회차 예외를 실을 때 거른다
+ * @param ownerCategoryType 소유자 종류의 성격. 함께하는 사람에게만 있고, 소유자가 종류를 정하지 않았으면 비어 있다
  */
 public record ViewedSchedule(
         Schedule schedule,
@@ -21,7 +22,8 @@ public record ViewedSchedule(
         LastEdit lastEdit,
         Long version,
         LiveLinkSpan liveLink,
-        HiddenFields hidden) {
+        HiddenFields hidden,
+        String ownerCategoryType) {
 
     public ViewedSchedule {
         hidden = hidden == null ? HiddenFields.none() : hidden;

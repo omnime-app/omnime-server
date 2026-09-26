@@ -45,7 +45,7 @@ class SchedulesWithJoinedTest {
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
-    private final SchedulesWithJoined visible = new SchedulesWithJoined(schedules, schedules, members);
+    private final SchedulesWithJoined visible = new SchedulesWithJoined(schedules, schedules, members, Set.of("TODO"));
     private final ViewSchedule view = new ViewSchedule(
             new ResolveScheduleAccess(members), schedules, members, new InMemoryShareLinks(schedules, members), clock);
 
@@ -69,15 +69,18 @@ class SchedulesWithJoinedTest {
         assertThat(range.list(STRANGER, MONDAY, MONDAY.plusDays(1))).isEmpty();
     }
 
-    /** 목록에서도 상세와 같이 보는 사람의 카테고리·알림이고, 소유자 기기의 캘린더 짝은 비운다. */
+    /**
+     * 목록에서도 상세와 같이 보는 사람의 알림이고, 종류는 비어 있다(소유자의 것이라 보여 줄 수 없다). 예전에 골라 둔 종류가 멤버
+     * 행에 남아 있어도 읽지 않는다. 소유자 기기의 캘린더 짝은 비운다.
+     */
     @Test
-    void listsTheSharedScheduleWithTheMembersOwnCategoryAndReminders() {
+    void listsTheSharedScheduleWithTheMembersRemindersAndNoCategory() {
         members.savePreferences(shared.id(), MEMBER, MEMBER_TODO, List.of(15));
 
         Schedule seen =
                 visible.findOverlapping(MEMBER, MONDAY, MONDAY.plusDays(1)).getFirst();
 
-        assertThat(seen.categoryId()).isEqualTo(MEMBER_TODO);
+        assertThat(seen.categoryId()).isNull();
         assertThat(seen.reminderMinutesBeforeList()).containsExactly(15);
         assertThat(seen.externalCalendar().isPresent()).isFalse();
         assertThat(visible.findOverlapping(OWNER, MONDAY, MONDAY.plusDays(1))
@@ -93,17 +96,19 @@ class SchedulesWithJoinedTest {
         assertThat(visible.findOverlapping(MEMBER, MONDAY, MONDAY.plusDays(1))).isEmpty();
     }
 
-    /** 밀린 일은 보는 사람의 마감 카테고리로 가른다 — 소유자가 어느 카테고리에 두었는지는 상관없다. */
+    /**
+     * 밀린 일은 소유자 종류의 성격으로 가른다 — 종류는 소유자만 정한다. 보는 사람에게 할 일 종류가 하나도 없어도 든다.
+     */
     @Test
-    void countsASharedScheduleAsOverdueByTheMembersOwnDeadlineCategory() {
+    void countsASharedScheduleAsOverdueByTheOwnersCategoryType() {
         Schedule lastWeek = schedules.save(Schedule.create(OWNER, at("지난주 제출", MONDAY.minusDays(5))));
         members.join(lastWeek.id(), MEMBER, ScheduleRole.EDITOR);
-        ListOverdueSchedules overdue =
-                new ListOverdueSchedules(visible, userId -> userId.equals(MEMBER) ? Set.of(MEMBER_TODO) : Set.of());
+        ListOverdueSchedules overdue = new ListOverdueSchedules(visible, userId -> Set.of());
 
+        members.categoryTypes.put(OWNER_CATEGORY, "PLAIN");
         assertThat(overdue.list(MEMBER, MONDAY).total()).isZero();
 
-        members.savePreferences(lastWeek.id(), MEMBER, MEMBER_TODO, List.of());
+        members.categoryTypes.put(OWNER_CATEGORY, "TODO");
         OverdueSchedules found = overdue.list(MEMBER, MONDAY);
 
         assertThat(found.schedules()).extracting(Schedule::id).containsExactly(lastWeek.id());
@@ -154,17 +159,16 @@ class SchedulesWithJoinedTest {
         assertThat(second.hasNext()).isFalse();
     }
 
-    /** 검색의 카테고리도 보는 사람의 것이다. */
+    /** 함께하는 일정에는 보는 사람의 종류가 없어 종류로 거른 검색에 들지 않는다. 예전에 골라 둔 종류도 읽지 않는다. */
     @Test
-    void filtersSearchByTheMembersOwnCategory() {
+    void leavesSharedSchedulesOutOfASearchByCategory() {
         SearchSchedules search = new SearchSchedules(visible, clock);
         ScheduleSearchCriteria byTodo = new ScheduleSearchCriteria(null, MEMBER_TODO, SchedulePeriod.ALL);
-
-        assertThat(search.search(MEMBER, byTodo, null, 10).content()).isEmpty();
-
         members.savePreferences(shared.id(), MEMBER, MEMBER_TODO, List.of());
 
-        assertThat(search.search(MEMBER, byTodo, null, 10).content())
+        assertThat(search.search(MEMBER, byTodo, null, 10).content()).isEmpty();
+        assertThat(search.search(MEMBER, new ScheduleSearchCriteria(null, null, SchedulePeriod.ALL), null, 10)
+                        .content())
                 .extracting(Schedule::id)
                 .containsExactly(shared.id());
         assertThat(search.search(MEMBER, new ScheduleSearchCriteria(null, OWNER_CATEGORY, SchedulePeriod.ALL), null, 10)
@@ -183,6 +187,17 @@ class SchedulesWithJoinedTest {
         assertThat(owners).containsOnlyKeys(shared.id());
         assertThat(owners.get(shared.id())).isEqualTo(new SharingBadge(ScheduleRole.OWNER, 1));
         assertThat(received.get(shared.id())).isEqualTo(new SharingBadge(ScheduleRole.VIEWER, 1));
+    }
+
+    /** 받은 사람의 표시에는 소유자 종류의 성격만 실린다. 소유자 자신의 표시에는 없다. */
+    @Test
+    void tellsTheMemberTheOwnersCategoryTypeInTheList() {
+        members.categoryTypes.put(OWNER_CATEGORY, "CHALLENGE");
+
+        assertThat(view.badgesOf(MEMBER, List.of(shared)).get(shared.id()).ownerCategoryType())
+                .isEqualTo("CHALLENGE");
+        assertThat(view.badgesOf(OWNER, List.of(shared)).get(shared.id()).ownerCategoryType())
+                .isNull();
     }
 
     private static NewSchedule at(String title, OffsetDateTime startAt) {

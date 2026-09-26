@@ -27,6 +27,11 @@ final class TodoCategoryIds implements DeadlineCategories {
 
     private static final Set<CategoryType> WITH_DEADLINE = Set.of(CategoryType.TODO);
 
+    /** 함께하는 일정이 밀린 일에 드는지는 소유자 종류의 성격 이름으로 가른다 — 같은 기준을 이름으로. */
+    static Set<String> typeNames() {
+        return WITH_DEADLINE.stream().map(CategoryType::name).collect(Collectors.toSet());
+    }
+
     private final ScheduleCategoryRepository categories;
 
     @Override

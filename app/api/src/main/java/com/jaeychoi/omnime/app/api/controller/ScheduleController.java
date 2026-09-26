@@ -573,7 +573,8 @@ public class ScheduleController implements ScheduleApiSpec {
                         viewed.hasLiveLink(),
                         viewed.liveLinkUntil() == null
                                 ? null
-                                : viewed.liveLinkUntil().atOffset(ZoneOffset.UTC)),
+                                : viewed.liveLinkUntil().atOffset(ZoneOffset.UTC),
+                        viewed.ownerCategoryType()),
                 viewed.lastEdit() == null
                         ? null
                         : new LastEditResponse(
@@ -909,9 +910,16 @@ public class ScheduleController implements ScheduleApiSpec {
      * @param hasLiveLink 켜진 링크가 있는가. 소유자에게만 참일 수 있다
      * @param liveLinkUntil 켜진 링크 중 가장 늦게 끝나는 것의 끝 — 앱의 "링크가 오후 4:25까지 켜져 있어요". 켜진 링크가 없거나
      *     끄기 전까지 켜 두는 링크가 있으면 비어 있다
+     * @param categoryType 소유자 종류의 성격({@code PLAIN}·{@code TODO}·{@code CHALLENGE}·{@code ANNIVERSARY}). 함께하는 사람에게만
+     *     있고, 소유자가 종류를 정하지 않았으면 비어 있다. 종류 이름·색·id는 싣지 않는다 — 앱은 이것으로 체크·연속·D-day를 그린다
      */
     public record SharingResponse(
-            String role, int memberCount, String ownerName, boolean hasLiveLink, OffsetDateTime liveLinkUntil) {}
+            String role,
+            int memberCount,
+            String ownerName,
+            boolean hasLiveLink,
+            OffsetDateTime liveLinkUntil,
+            String categoryType) {}
 
     /**
      * 함께 보는 값을 마지막으로 바꾼 사람. 카테고리·알림(각자의 것)과 사람·링크 관리는 수정이 아니다.
@@ -1091,9 +1099,10 @@ public class ScheduleController implements ScheduleApiSpec {
      * @param memberCount 함께하는 사람 수(소유자 제외)
      * @param hasLiveLink 켜진 링크가 있는가. 소유자에게만 참일 수 있다
      * @param liveLinkUntil 켜진 링크 중 가장 늦게 끝나는 것의 끝. 켜진 링크가 없거나 끄기 전까지 켜 두는 링크가 있으면 비어 있다
+     * @param categoryType 소유자 종류의 성격. 함께하는 사람에게만 있다({@link SharingResponse#categoryType()})
      */
     public record SharingSummaryResponse(
-            String role, int memberCount, boolean hasLiveLink, OffsetDateTime liveLinkUntil) {
+            String role, int memberCount, boolean hasLiveLink, OffsetDateTime liveLinkUntil, String categoryType) {
 
         static SharingSummaryResponse of(SharingBadge badge) {
             return badge == null
@@ -1104,7 +1113,8 @@ public class ScheduleController implements ScheduleApiSpec {
                             badge.hasLiveLink(),
                             badge.liveLinkUntil() == null
                                     ? null
-                                    : badge.liveLinkUntil().atOffset(ZoneOffset.UTC));
+                                    : badge.liveLinkUntil().atOffset(ZoneOffset.UTC),
+                            badge.ownerCategoryType());
         }
     }
 
