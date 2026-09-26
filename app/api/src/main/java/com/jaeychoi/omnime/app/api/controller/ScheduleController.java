@@ -53,6 +53,7 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.SharingBadge;
 import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
@@ -169,12 +170,15 @@ public class ScheduleController implements ScheduleApiSpec {
         Map<UUID, ScheduleStepProgress> progress = currentProgress(userId, schedules);
         Map<UUID, SharingBadge> badges = viewSchedule.badgesOf(userId, schedules);
         return schedules.stream()
-                .map(schedule -> ScheduleSummaryResponse.from(
-                                schedule,
-                                done.getOrDefault(schedule.id(), List.of()),
-                                progress.getOrDefault(schedule.id(), ScheduleStepProgress.none()),
-                                overrides.getOrDefault(schedule.id(), OccurrenceOverrides.none()))
-                        .withSharing(SharingSummaryResponse.of(badges.get(schedule.id()))))
+                .map(schedule -> {
+                    HiddenFields hidden = hiddenOf(badges, schedule.id());
+                    return ScheduleSummaryResponse.from(
+                                    schedule,
+                                    done.getOrDefault(schedule.id(), List.of()),
+                                    hidden.applyTo(progress.getOrDefault(schedule.id(), ScheduleStepProgress.none())),
+                                    hidden.applyTo(overrides.getOrDefault(schedule.id(), OccurrenceOverrides.none())))
+                            .withSharing(SharingSummaryResponse.of(badges.get(schedule.id())));
+                })
                 .toList();
     }
 
@@ -225,15 +229,18 @@ public class ScheduleController implements ScheduleApiSpec {
         Map<UUID, SharingBadge> badges = viewSchedule.badgesOf(userId, series.values());
         Set<UUID> carried = new HashSet<>();
         return found.stream()
-                .map(occurrence -> ScheduleOccurrenceResponse.from(
-                        occurrence,
-                        done.getOrDefault(occurrence.schedule().id(), List.of()),
-                        progressOf(occurrence, progress, doneOn),
-                        carried.add(occurrence.schedule().id())
-                                ? overrides.getOrDefault(occurrence.schedule().id(), OccurrenceOverrides.none())
-                                : null,
-                        SharingSummaryResponse.of(
-                                badges.get(occurrence.schedule().id()))))
+                .map(occurrence -> {
+                    UUID scheduleId = occurrence.schedule().id();
+                    HiddenFields hidden = hiddenOf(badges, scheduleId);
+                    return ScheduleOccurrenceResponse.from(
+                            hidden.applyTo(occurrence),
+                            done.getOrDefault(scheduleId, List.of()),
+                            hidden.applyTo(progressOf(occurrence, progress, doneOn)),
+                            carried.add(scheduleId)
+                                    ? hidden.applyTo(overrides.getOrDefault(scheduleId, OccurrenceOverrides.none()))
+                                    : null,
+                            SharingSummaryResponse.of(badges.get(scheduleId)));
+                })
                 .toList();
     }
 
@@ -356,7 +363,9 @@ public class ScheduleController implements ScheduleApiSpec {
                         .map(schedule -> ScheduleSummaryResponse.from(
                                         schedule,
                                         List.of(),
-                                        progress.getOrDefault(schedule.id(), ScheduleStepProgress.none()),
+                                        hiddenOf(badges, schedule.id())
+                                                .applyTo(progress.getOrDefault(
+                                                        schedule.id(), ScheduleStepProgress.none())),
                                         OccurrenceOverrides.none())
                                 .withSharing(SharingSummaryResponse.of(badges.get(schedule.id()))))
                         .toList(),
@@ -378,7 +387,7 @@ public class ScheduleController implements ScheduleApiSpec {
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         ZoneId zone = zoneOf(userId);
-        editSharedSchedule.run(userId, id, ownerId -> completeOccurrence.complete(ownerId, id, date, zone));
+        editSharedSchedule.check(userId, id, ownerId -> completeOccurrence.complete(ownerId, id, date, zone));
         return ResponseEntity.noContent().build();
     }
 
@@ -397,7 +406,7 @@ public class ScheduleController implements ScheduleApiSpec {
             @Valid @RequestBody ReplaceStepsRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         return editSharedSchedule
-                .edit(userId, id, ownerId -> replaceSteps.replace(ownerId, id, request.titles()))
+                .editSteps(userId, id, ownerId -> replaceSteps.replace(ownerId, id, request.titles()))
                 .stream()
                 .map(ScheduleStepResponse::from)
                 .toList();
@@ -458,7 +467,7 @@ public class ScheduleController implements ScheduleApiSpec {
             @Valid @RequestBody StepDoneRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         ZoneId zone = zoneOf(userId);
-        editSharedSchedule.run(
+        editSharedSchedule.checkStep(
                 userId,
                 id,
                 ownerId -> setStepDone.set(ownerId, id, stepId, request.done(), request.occurrenceDate(), zone));
@@ -474,7 +483,7 @@ public class ScheduleController implements ScheduleApiSpec {
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         ZoneId zone = zoneOf(userId);
-        editSharedSchedule.run(userId, id, ownerId -> uncompleteOccurrence.uncomplete(ownerId, id, date, zone));
+        editSharedSchedule.check(userId, id, ownerId -> uncompleteOccurrence.uncomplete(ownerId, id, date, zone));
         return ResponseEntity.noContent().build();
     }
 
@@ -542,7 +551,7 @@ public class ScheduleController implements ScheduleApiSpec {
      * 건이고, 그 전부에 대해 해석과 자산을 읽는 것은 아무도 열어 보지 않을 값을 위한 비용이다.
      */
     private ScheduleResponse responseFor(UUID userId, Schedule schedule) {
-        return responseFor(userId, schedule, (LocalDate) null);
+        return responseFor(userId, schedule, (LocalDate) null, HiddenFields.none());
     }
 
     /**
@@ -550,8 +559,8 @@ public class ScheduleController implements ScheduleApiSpec {
      * 수정을 싣는다. 근거(원본 메시지·사진)는 소유자의 해석이라 함께하는 사람에게는 비어 간다 — 조회가 사용자 기준이다.
      */
     private ScheduleResponse responseFor(UUID userId, ViewedSchedule viewed, LocalDate occurrenceDate) {
-        ScheduleResponse response =
-                responseFor(userId, viewed.schedule(), occurrenceDate).withVersion(viewed.version());
+        ScheduleResponse response = responseFor(userId, viewed.schedule(), occurrenceDate, viewed.hidden())
+                .withVersion(viewed.version());
         if (!viewed.isShared()) {
             return response;
         }
@@ -560,7 +569,11 @@ public class ScheduleController implements ScheduleApiSpec {
                 new SharingResponse(
                         viewed.access().role().name(),
                         viewed.memberCount(),
-                        names.get(viewed.access().ownerId())),
+                        names.get(viewed.access().ownerId()),
+                        viewed.hasLiveLink(),
+                        viewed.liveLinkUntil() == null
+                                ? null
+                                : viewed.liveLinkUntil().atOffset(ZoneOffset.UTC)),
                 viewed.lastEdit() == null
                         ? null
                         : new LastEditResponse(
@@ -573,27 +586,35 @@ public class ScheduleController implements ScheduleApiSpec {
      * 반복 일정의 {@code steps[].done}은 회차마다다 — {@code occurrenceDate}(원래 날짜)의 것, 없으면 "지금 회차"(오늘을
      * 포함해 그 뒤로 시작하는 첫 회차)의 것이다. 반복이 아니면 단계 그대로다.
      */
-    private ScheduleResponse responseFor(UUID userId, Schedule schedule, LocalDate occurrenceDate) {
+    private ScheduleResponse responseFor(
+            UUID userId, Schedule schedule, LocalDate occurrenceDate, HiddenFields hidden) {
         if (schedule.recurrence() == ScheduleRecurrence.NONE) {
-            return responseFor(userId, schedule, steps.forSchedule(schedule.id()));
+            return responseFor(userId, schedule, hidden.applyToSteps(steps.forSchedule(schedule.id())), hidden);
         }
         LocalDate key = occurrenceDate;
         if (key == null) {
             ZoneId zone = zoneOf(userId);
             key = listScheduleOccurrences.currentKey(schedule, zone, LocalDate.now(clock.withZone(zone)));
         }
-        return responseFor(userId, schedule, steps.forOccurrence(schedule, key));
+        return responseFor(userId, schedule, hidden.applyToSteps(steps.forOccurrence(schedule, key)), hidden);
     }
 
-    private ScheduleResponse responseFor(UUID userId, Schedule schedule, List<ScheduleStep> stepList) {
+    private ScheduleResponse responseFor(
+            UUID userId, Schedule schedule, List<ScheduleStep> stepList, HiddenFields hidden) {
         return ScheduleResponse.from(
                 schedule,
                 provenance.ofInterpretation(userId, schedule.interpretationId()).orElse(null),
                 stepList,
                 completions.forSchedule(schedule.id(), LocalDate.now(clock)),
-                listScheduleOccurrences
+                hidden.applyTo(listScheduleOccurrences
                         .overridesOf(List.of(schedule))
-                        .getOrDefault(schedule.id(), OccurrenceOverrides.none()));
+                        .getOrDefault(schedule.id(), OccurrenceOverrides.none())));
+    }
+
+    /** 이 사람에게 가린 칸. 공유 표시가 없는 일정(내 일정)은 가린 것이 없다. */
+    private static HiddenFields hiddenOf(Map<UUID, SharingBadge> badges, UUID scheduleId) {
+        SharingBadge badge = badges.get(scheduleId);
+        return badge == null ? HiddenFields.none() : badge.hidden();
     }
 
     public record CreateScheduleRequest(
@@ -880,13 +901,17 @@ public class ScheduleController implements ScheduleApiSpec {
     }
 
     /**
-     * 함께 보는 일정에서 내 자리.
+     * 함께 보는 일정에서 내 자리. 소유자에게는 함께하는 사람이 없어도 켜진 링크가 있으면 있다("공유 중").
      *
-     * @param role {@code OWNER}·{@code EDITOR}·{@code VIEWER}
+     * @param role {@code OWNER}·{@code EDITOR}·{@code CHECKER}·{@code VIEWER}
      * @param memberCount 함께하는 사람 수(소유자 제외)
      * @param ownerName 소유자의 닉네임. 익명화된 사람이면 비어 있다
+     * @param hasLiveLink 켜진 링크가 있는가. 소유자에게만 참일 수 있다
+     * @param liveLinkUntil 켜진 링크 중 가장 늦게 끝나는 것의 끝 — 앱의 "링크가 오후 4:25까지 켜져 있어요". 켜진 링크가 없거나
+     *     끄기 전까지 켜 두는 링크가 있으면 비어 있다
      */
-    public record SharingResponse(String role, int memberCount, String ownerName) {}
+    public record SharingResponse(
+            String role, int memberCount, String ownerName, boolean hasLiveLink, OffsetDateTime liveLinkUntil) {}
 
     /**
      * 함께 보는 값을 마지막으로 바꾼 사람. 카테고리·알림(각자의 것)과 사람·링크 관리는 수정이 아니다.
@@ -1059,17 +1084,27 @@ public class ScheduleController implements ScheduleApiSpec {
     }
 
     /**
-     * 목록 한 줄의 공유 표시. 앱이 제목 옆 사람 아이콘과 "N명과 함께"를 그린다. 누구와인지(닉네임)는 상세에만 있다.
+     * 목록 한 줄의 공유 표시. 앱이 제목 옆 사람 아이콘과 "N명과 함께"를 그린다. 누구와인지(닉네임)는 상세에만 있다. 소유자의
+     * 일정은 함께하는 사람이 없어도 켜진 링크가 있으면 붙는다.
      *
-     * @param role {@code OWNER}·{@code EDITOR}·{@code VIEWER}
+     * @param role {@code OWNER}·{@code EDITOR}·{@code CHECKER}·{@code VIEWER}
      * @param memberCount 함께하는 사람 수(소유자 제외)
+     * @param hasLiveLink 켜진 링크가 있는가. 소유자에게만 참일 수 있다
+     * @param liveLinkUntil 켜진 링크 중 가장 늦게 끝나는 것의 끝. 켜진 링크가 없거나 끄기 전까지 켜 두는 링크가 있으면 비어 있다
      */
-    public record SharingSummaryResponse(String role, int memberCount) {
+    public record SharingSummaryResponse(
+            String role, int memberCount, boolean hasLiveLink, OffsetDateTime liveLinkUntil) {
 
         static SharingSummaryResponse of(SharingBadge badge) {
             return badge == null
                     ? null
-                    : new SharingSummaryResponse(badge.role().name(), badge.memberCount());
+                    : new SharingSummaryResponse(
+                            badge.role().name(),
+                            badge.memberCount(),
+                            badge.hasLiveLink(),
+                            badge.liveLinkUntil() == null
+                                    ? null
+                                    : badge.liveLinkUntil().atOffset(ZoneOffset.UTC));
         }
     }
 
@@ -1146,7 +1181,9 @@ public class ScheduleController implements ScheduleApiSpec {
                                             schedule,
                                             List.of(),
                                             ScheduleStepProgress.none(),
-                                            overrides.getOrDefault(schedule.id(), OccurrenceOverrides.none()))
+                                            hiddenOf(badges, schedule.id())
+                                                    .applyTo(overrides.getOrDefault(
+                                                            schedule.id(), OccurrenceOverrides.none())))
                                     .withSharing(SharingSummaryResponse.of(badges.get(schedule.id()))))
                             .toList(),
                     page.nextCursor(),

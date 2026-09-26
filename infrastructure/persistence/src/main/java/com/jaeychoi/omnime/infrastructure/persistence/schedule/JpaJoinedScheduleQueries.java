@@ -3,11 +3,13 @@ package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.domain.schedule.sharing.JoinedScheduleQueries;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
@@ -55,13 +57,21 @@ final class JpaJoinedScheduleQueries implements JoinedScheduleQueries {
 
     @Override
     public CursorPage<Schedule> search(
-            Collection<UUID> ids, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit) {
-        return schedules.search(ids, criteria, anchor, limit);
+            Collection<UUID> ids,
+            Map<UUID, HiddenFields> hidden,
+            ScheduleSearchCriteria criteria,
+            OffsetDateTime anchor,
+            int limit) {
+        return schedules.search(ids, hidden, criteria, anchor, limit);
     }
 
     @Override
     public CursorPage<Schedule> searchAfterCursor(
-            Collection<UUID> ids, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit) {
-        return schedules.searchAfterCursor(ids, criteria, cursor, limit);
+            Collection<UUID> ids,
+            Map<UUID, HiddenFields> hidden,
+            ScheduleSearchCriteria criteria,
+            ScheduleCursor cursor,
+            int limit) {
+        return schedules.searchAfterCursor(ids, hidden, criteria, cursor, limit);
     }
 }

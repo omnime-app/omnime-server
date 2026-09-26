@@ -5,7 +5,10 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -14,8 +17,10 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.IssuedShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.LiveLinkSpan;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.LockedSharing;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLink;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkTokens;
@@ -29,10 +34,21 @@ import lombok.RequiredArgsConstructor;
  * 초대 링크. SQL로 쓴다 — 링크·멤버 행은 일정 엔티티의 일부가 아니고, 잠금도 {@code @Version}을 올리지 않는
  * {@code SELECT … FOR UPDATE}여야 한다(누가 들어왔다고 편집 중인 사람이 충돌하지 않게).
  *
- * <p>토큰은 해시(찾기)와 암호문(소유자에게 다시 보여 주기)으로만 둔다.
+ * <p>토큰은 해시(찾기)와 암호문(소유자에게 다시 보여 주기)으로만 둔다. 보낸 곳의 이름도 사용자가 적은 글이라 잠가 둔다.
+ *
+ * <p><b>끝 시각이 빈 링크는 끄기 전까지 켜져 있다.</b> 켜진 링크를 세는 곳은 전부 {@link #LIVE}를 쓴다 — 한 곳이라도
+ * {@code expires_at > :now}만 보면 무기한 링크가 그 셈에서 조용히 빠진다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcShareLinks implements ShareLinks {
+
+    /** 켜진 링크. 끝 시각이 비어 있으면 끄기 전까지 켜져 있다. */
+    static final String LIVE = "revoked_at IS NULL AND (expires_at IS NULL OR expires_at > :now)";
+
+    /** 링크 한 줄과, 지금 함께하는 사람 중 그 링크로 들어온 수. */
+    private static final String WITH_JOINED =
+            "SELECT l.*, (SELECT COUNT(*) FROM schedule_members m WHERE m.joined_via = l.id) AS joined"
+                    + " FROM schedule_share_links l";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -52,13 +68,63 @@ final class JdbcShareLinks implements ShareLinks {
     @Override
     public List<IssuedShareLink> liveLinksOf(UUID scheduleId, Instant now) {
         return jdbc.query(
-                """
-                SELECT * FROM schedule_share_links
-                 WHERE schedule_id = :scheduleId AND revoked_at IS NULL AND expires_at > :now
-                 ORDER BY created_at, id
-                """,
+                WITH_JOINED
+                        + """
+                         WHERE l.schedule_id = :scheduleId
+                           AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > :now)
+                         ORDER BY l.created_at, l.id
+                        """,
                 new MapSqlParameterSource("scheduleId", scheduleId).addValue("now", at(now)),
-                (rs, rowNum) -> new IssuedShareLink(row(rs), cipher.open(rs.getBytes("token_enc"))));
+                (rs, rowNum) ->
+                        new IssuedShareLink(row(rs), cipher.open(rs.getBytes("token_enc")), rs.getInt("joined")));
+    }
+
+    @Override
+    public Map<UUID, LiveLinkSpan> liveLinkSpansOf(Collection<UUID> scheduleIds, Instant now) {
+        Map<UUID, LiveLinkSpan> spans = new HashMap<>();
+        if (scheduleIds.isEmpty()) {
+            return spans;
+        }
+        jdbc.query(
+                """
+                SELECT schedule_id, BOOL_OR(expires_at IS NULL) AS forever, MAX(expires_at) AS until
+                  FROM schedule_share_links
+                 WHERE schedule_id IN (:ids) AND %s
+                 GROUP BY schedule_id
+                """
+                        .formatted(LIVE),
+                new MapSqlParameterSource("ids", scheduleIds).addValue("now", at(now)),
+                rs -> {
+                    OffsetDateTime until = rs.getObject("until", OffsetDateTime.class);
+                    spans.put(
+                            rs.getObject("schedule_id", UUID.class),
+                            new LiveLinkSpan(rs.getBoolean("forever") || until == null ? null : until.toInstant()));
+                });
+        return spans;
+    }
+
+    @Override
+    public Map<UUID, String> labelsOf(UUID scheduleId) {
+        Map<UUID, String> labels = new HashMap<>();
+        jdbc.query(
+                "SELECT id, label_enc FROM schedule_share_links WHERE schedule_id = :scheduleId AND label_enc IS NOT NULL",
+                new MapSqlParameterSource("scheduleId", scheduleId),
+                rs -> {
+                    labels.put(rs.getObject("id", UUID.class), cipher.open(rs.getBytes("label_enc")));
+                });
+        return labels;
+    }
+
+    @Override
+    public int joinedVia(UUID linkId) {
+        return countJoinedVia(linkId);
+    }
+
+    private int countJoinedVia(UUID linkId) {
+        return jdbc.queryForObject(
+                "SELECT COUNT(*) FROM schedule_members WHERE joined_via = :linkId",
+                new MapSqlParameterSource("linkId", linkId),
+                Integer.class);
     }
 
     @Override
@@ -78,7 +144,10 @@ final class JdbcShareLinks implements ShareLinks {
     @Override
     public int deleteEndedBefore(Instant before) {
         return jdbc.update(
-                "DELETE FROM schedule_share_links WHERE expires_at < :before OR revoked_at < :before",
+                """
+                DELETE FROM schedule_share_links
+                 WHERE (expires_at IS NOT NULL AND expires_at < :before) OR revoked_at < :before
+                """,
                 new MapSqlParameterSource("before", at(before)));
     }
 
@@ -129,12 +198,14 @@ final class JdbcShareLinks implements ShareLinks {
         }
 
         @Override
+        public int joinedVia(UUID linkId) {
+            return countJoinedVia(linkId);
+        }
+
+        @Override
         public int liveLinkCount(Instant now) {
             return jdbc.queryForObject(
-                    """
-                    SELECT COUNT(*) FROM schedule_share_links
-                     WHERE schedule_id = :scheduleId AND revoked_at IS NULL AND expires_at > :now
-                    """,
+                    "SELECT COUNT(*) FROM schedule_share_links WHERE schedule_id = :scheduleId AND " + LIVE,
                     schedule().addValue("now", at(now)),
                     Integer.class);
         }
@@ -156,10 +227,17 @@ final class JdbcShareLinks implements ShareLinks {
         }
 
         @Override
-        public void changeRole(UUID linkId, ScheduleRole role) {
+        public void changeLink(UUID linkId, ScheduleRole role, String label, HiddenFields hidden) {
             jdbc.update(
-                    "UPDATE schedule_share_links SET role = :role WHERE id = :linkId AND schedule_id = :scheduleId",
-                    schedule().addValue("linkId", linkId).addValue("role", role.name()));
+                    """
+                    UPDATE schedule_share_links SET role = :role, label_enc = :label, hidden_fields = :hidden
+                     WHERE id = :linkId AND schedule_id = :scheduleId
+                    """,
+                    schedule()
+                            .addValue("linkId", linkId)
+                            .addValue("role", role.name())
+                            .addValue("label", cipher.seal(label))
+                            .addValue("hidden", hidden.commaSeparated().orElse(null)));
         }
 
         /**
@@ -177,7 +255,8 @@ final class JdbcShareLinks implements ShareLinks {
                     """
                     SELECT COUNT(*) FROM (
                         SELECT l.schedule_id FROM schedule_share_links l
-                         WHERE l.created_by = :ownerId AND l.revoked_at IS NULL AND l.expires_at > :now
+                         WHERE l.created_by = :ownerId AND l.revoked_at IS NULL
+                           AND (l.expires_at IS NULL OR l.expires_at > :now)
                         UNION
                         SELECT m.schedule_id FROM schedule_members m
                           JOIN schedules s ON s.id = m.schedule_id
@@ -193,8 +272,10 @@ final class JdbcShareLinks implements ShareLinks {
             jdbc.update(
                     """
                     INSERT INTO schedule_share_links
-                        (id, schedule_id, token_hash, token_enc, role, created_by, created_at, expires_at)
-                    VALUES (:id, :scheduleId, :hash, :enc, :role, :createdBy, :createdAt, :expiresAt)
+                        (id, schedule_id, token_hash, token_enc, role, created_by, created_at, expires_at,
+                         max_joins, label_enc, hidden_fields)
+                    VALUES (:id, :scheduleId, :hash, :enc, :role, :createdBy, :createdAt, :expiresAt,
+                            :maxJoins, :label, :hidden)
                     """,
                     schedule()
                             .addValue("id", link.id())
@@ -203,7 +284,10 @@ final class JdbcShareLinks implements ShareLinks {
                             .addValue("role", link.role().name())
                             .addValue("createdBy", link.createdBy())
                             .addValue("createdAt", at(link.createdAt()))
-                            .addValue("expiresAt", at(link.expiresAt())));
+                            .addValue("expiresAt", link.expiresAt() == null ? null : at(link.expiresAt()))
+                            .addValue("maxJoins", link.maxJoins())
+                            .addValue("label", cipher.seal(link.label()))
+                            .addValue("hidden", link.hidden().commaSeparated().orElse(null)));
         }
 
         @Override
@@ -218,17 +302,19 @@ final class JdbcShareLinks implements ShareLinks {
         }
 
         @Override
-        public void addMember(UUID userId, ScheduleRole role, UUID viaLinkId, Instant now) {
+        public void addMember(UUID userId, ScheduleRole role, UUID viaLinkId, HiddenFields hidden, Instant now) {
             jdbc.update(
                     """
-                    INSERT INTO schedule_members (schedule_id, user_id, role, category_id, joined_via, joined_at)
-                    VALUES (:scheduleId, :userId, :role, NULL, :via, :now)
+                    INSERT INTO schedule_members
+                        (schedule_id, user_id, role, category_id, joined_via, joined_at, hidden_fields)
+                    VALUES (:scheduleId, :userId, :role, NULL, :via, :now, :hidden)
                     """,
                     schedule()
                             .addValue("userId", userId)
                             .addValue("role", role.name())
                             .addValue("via", viaLinkId)
-                            .addValue("now", at(now)));
+                            .addValue("now", at(now))
+                            .addValue("hidden", hidden.commaSeparated().orElse(null)));
         }
 
         @Override
@@ -252,13 +338,8 @@ final class JdbcShareLinks implements ShareLinks {
         }
 
         @Override
-        public int stopSharing(Instant now) {
-            jdbc.update(
-                    """
-                    UPDATE schedule_share_links SET revoked_at = :now
-                     WHERE schedule_id = :scheduleId AND revoked_at IS NULL
-                    """,
-                    schedule().addValue("now", at(now)));
+        public int stopSharing() {
+            jdbc.update("DELETE FROM schedule_share_links WHERE schedule_id = :scheduleId", schedule());
             return jdbc.update("DELETE FROM schedule_members WHERE schedule_id = :scheduleId", schedule());
         }
 
@@ -267,16 +348,21 @@ final class JdbcShareLinks implements ShareLinks {
         }
     }
 
-    private static ShareLink row(ResultSet rs) throws SQLException {
+    private ShareLink row(ResultSet rs) throws SQLException {
+        OffsetDateTime expiresAt = rs.getObject("expires_at", OffsetDateTime.class);
         OffsetDateTime revokedAt = rs.getObject("revoked_at", OffsetDateTime.class);
+        byte[] label = rs.getBytes("label_enc");
         return new ShareLink(
                 rs.getObject("id", UUID.class),
                 rs.getObject("schedule_id", UUID.class),
                 ScheduleRole.valueOf(rs.getString("role")),
                 rs.getObject("created_by", UUID.class),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),
-                rs.getObject("expires_at", OffsetDateTime.class).toInstant(),
-                revokedAt == null ? null : revokedAt.toInstant());
+                expiresAt == null ? null : expiresAt.toInstant(),
+                revokedAt == null ? null : revokedAt.toInstant(),
+                rs.getObject("max_joins", Integer.class),
+                label == null ? null : cipher.open(label),
+                HiddenFields.parse(rs.getString("hidden_fields")));
     }
 
     private static OffsetDateTime at(Instant instant) {

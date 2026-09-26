@@ -19,12 +19,15 @@ public interface MySharing {
 
     SharingSummary summaryOf(UUID userId, Instant now);
 
-    /** 내가 켜 둔 링크를 전부 끈다. 끈 수. */
+    /**
+     * 내가 켜 둔 링크를 전부 끈다(끄기 전까지 켜 둔 것도). 끈 수. 공유를 끝내는 것이 아니라 함께하는 사람은 남고, 꺼진 링크는
+     * 정리 작업이 7일 뒤에 지운다.
+     */
     int revokeAllLinksOf(UUID ownerId, Instant now);
 
     /**
-     * 탈퇴 — 내가 켜 둔 링크를 끄고, 내 일정에서 함께하던 사람을 빼고(그 사람들 캘린더에서 사라진다), 내가 함께하던 자리에서
-     * 나간다. 여러 번 불려도 같다.
+     * 탈퇴 — 내가 만든 링크를 <b>전부 지우고</b>(켜진 것·꺼진 것·끝난 것 모두 — 공유가 끝나면 그 일정의 링크는 남기지 않는다), 내
+     * 일정에서 함께하던 사람을 빼고(그 사람들 캘린더에서 사라진다), 내가 함께하던 자리에서 나간다. 여러 번 불려도 같다.
      */
-    void forget(UUID userId, Instant now);
+    void forget(UUID userId);
 }

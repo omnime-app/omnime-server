@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.schedule.model.OverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
@@ -45,7 +46,8 @@ class SchedulesWithJoinedTest {
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
     private final SchedulesWithJoined visible = new SchedulesWithJoined(schedules, schedules, members);
-    private final ViewSchedule view = new ViewSchedule(new ResolveScheduleAccess(members), schedules, members);
+    private final ViewSchedule view = new ViewSchedule(
+            new ResolveScheduleAccess(members), schedules, members, new InMemoryShareLinks(schedules, members), clock);
 
     private final Schedule shared = schedules.save(Schedule.create(OWNER, at("함께 회의", MONDAY.plusHours(6))));
 

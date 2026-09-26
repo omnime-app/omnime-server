@@ -1174,7 +1174,7 @@
       },
       "patch" : {
         "description" : "**보내지 않은 칸은 그대로 둔다.** 전체를 보내게 하면 두 관리자가 같은 공지를 열어 두었을 때\n나중 저장이 앞의 수정을 통째로 되돌린다.\n바꿀 것을 하나도 주지 않으면 400이다 — 값을 채우면 통과하므로 요청이 잘못된 것이다.\nOPERATOR 이상만 고칠 수 있다. 감사 로그(EDIT_NOTICE)를 남긴다.\n",
-        "operationId" : "edit_2",
+        "operationId" : "edit_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -5404,7 +5404,7 @@
         "tags" : [ "Schedule sharing" ]
       },
       "patch" : {
-        "description" : "소유자만. role은 EDITOR 또는 VIEWER.",
+        "description" : "소유자만. role은 공유 화면 limits.shareRoles 중 하나(EDITOR·CHECKER·VIEWER). 그 사람에게 가린 칸은 그대로다.",
         "operationId" : "changeMemberRole",
         "parameters" : [ {
           "in" : "path",
@@ -5436,6 +5436,9 @@
         "responses" : {
           "204" : {
             "description" : "바꿨다"
+          },
+          "402" : {
+            "description" : "요금제가 허락하지 않는 권한 (code SHARE_OPTION_LIMIT)"
           },
           "403" : {
             "description" : "소유자가 아님 (code SCHEDULE_OWNER_ONLY)"
@@ -5763,7 +5766,7 @@
     },
     "/v1/schedules/{id}/share" : {
       "post" : {
-        "description" : "소유자만. 켜진 링크가 있으면 그것(가장 최근 것)을, 없으면 보기만 가능 · limits.shareDurations 첫 값으로 만들어 돌려준다. 여러 번 불러도 링크가 늘지 않는다. 공유 중인 일정 수가 다 찼으면 402 — 앱은 멈출 일정을 고르게 한다.",
+        "description" : "소유자만. 켜진 링크가 있으면 그것(가장 최근에 만든 것)을, 없으면 기본값 — 보기만 가능 · limits.shareDurations 첫 값 · 인원 없음(일정 한도까지) · 이름 없음 · 전부 보여 줌 — 으로 만들어 돌려준다. 여러 번 불러도 링크가 늘지 않는다. 공유 중인 일정 수가 다 찼으면 402 — 앱은 멈출 일정을 고르게 한다.",
         "operationId" : "share",
         "parameters" : [ {
           "in" : "path",
@@ -5832,7 +5835,7 @@
     },
     "/v1/schedules/{id}/share-links" : {
       "post" : {
-        "description" : "소유자만. role은 EDITOR(편집 가능) 또는 VIEWER(보기만), 비우면 VIEWER. duration은 공유 화면 limits.shareDurations 중 하나이고, 비우면 그 첫 값이다. 한도는 소유자 기준이다.",
+        "description" : "소유자만. 비운 칸은 공유 버튼의 기본값과 같다. role은 limits.shareRoles 중 하나(비우면 VIEWER). duration은 limits.shareDurations 중 하나(비우면 첫 값), untilRevoked=true면 끄기 전까지(limits.untilRevoked일 때만, duration과 함께 보내면 400). seats는 1부터 남은 자리(limits.membersPerSchedule − 함께하는 사람 수)까지. label은 보낸 곳의 이름(앞뒤 공백을 떼고 30자까지). hiddenFields는 MEMO·LOCATION·STEPS 중에서(limits.hideFields일 때만). 한도는 소유자 기준이다.",
         "operationId" : "create_1",
         "parameters" : [ {
           "in" : "path",
@@ -5872,7 +5875,7 @@
                 }
               }
             },
-            "description" : "고를 수 없는 기간 (code SHARE_LINK_DURATION_NOT_ALLOWED)"
+            "description" : "고를 수 없는 기간 (code SHARE_LINK_DURATION_NOT_ALLOWED) · 인원이 범위 밖 (code SHARE_LINK_SEATS_OUT_OF_RANGE) · 이름이 너무 김 (code SHARE_LINK_LABEL_TOO_LONG) · 기간과 무기한을 함께 보냄 (code SHARE_LINK_DURATION_WITH_UNTIL_REVOKED)"
           },
           "402" : {
             "content" : {
@@ -5882,7 +5885,7 @@
                 }
               }
             },
-            "description" : "켜 둘 수 있는 링크 수를 넘음 (code SHARE_LINK_LIMIT) · 공유 중인 일정 수를 넘음 (code SHARED_SCHEDULE_LIMIT)"
+            "description" : "켜 둘 수 있는 링크 수를 넘음 (code SHARE_LINK_LIMIT) · 공유 중인 일정 수를 넘음 (code SHARED_SCHEDULE_LIMIT) · 요금제가 허락하지 않는 옵션 — 권한·가림·무기한 (code SHARE_OPTION_LIMIT)"
           },
           "403" : {
             "content" : {
@@ -5955,8 +5958,8 @@
         "tags" : [ "Schedule sharing" ]
       },
       "patch" : {
-        "description" : "소유자만. 켜진 링크가 내어 주는 자리만 바꾼다 — 주소·QR은 그대로다. 이제부터 들어오는 사람에게만 적용되고 이미 들어온 사람의 자리는 바뀌지 않는다.",
-        "operationId" : "changeRole",
+        "description" : "소유자만. 켜진 링크의 권한·이름·가릴 칸을 바꾼다 — 주소·QR은 그대로다. 보낸 칸만 바뀌고 비운 칸은 그대로다. 기간과 인원은 바꾸지 않는다(다른 기간은 새 링크로). 이제부터 들어오는 사람에게만 적용되고 이미 들어온 사람의 자리와 가린 칸은 바뀌지 않는다.",
+        "operationId" : "edit_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -5978,7 +5981,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/ChangeShareLinkRoleRequest"
+                "$ref" : "#/components/schemas/EditShareLinkRequest"
               }
             }
           },
@@ -5994,6 +5997,26 @@
               }
             },
             "description" : "바꾼 링크"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShareLinkResponse"
+                }
+              }
+            },
+            "description" : "이름이 너무 김 (code SHARE_LINK_LABEL_TOO_LONG)"
+          },
+          "402" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShareLinkResponse"
+                }
+              }
+            },
+            "description" : "요금제가 허락하지 않는 권한·가림 (code SHARE_OPTION_LIMIT)"
           },
           "403" : {
             "content" : {
@@ -6026,13 +6049,13 @@
             "description" : "끝난 링크 (code SHARE_LINK_EXPIRED) · 꺼진 링크 (code SHARE_LINK_REVOKED)"
           }
         },
-        "summary" : "초대 링크의 권한 바꾸기",
+        "summary" : "초대 링크 고치기",
         "tags" : [ "Schedule sharing" ]
       }
     },
     "/v1/schedules/{id}/sharing" : {
       "delete" : {
-        "description" : "소유자만. 켜진 링크를 전부 끄고 함께하는 사람을 전부 뺀다. 내 일정은 그대로 남고, 공유 중인 일정 수에서 빠진다. 이미 멈췄어도 204.",
+        "description" : "소유자만. 이 일정의 링크를 전부 곧바로 지우고(이미 보낸 링크를 열면 404 SHARE_LINK_NOT_FOUND) 함께하는 사람을 전부 뺀다. 내 일정은 그대로 남고, 공유 중인 일정 수에서 빠진다. 이미 멈췄어도 204.",
         "operationId" : "stopSharing",
         "parameters" : [ {
           "in" : "path",
@@ -6280,7 +6303,7 @@
     },
     "/v1/share-links/accept" : {
       "post" : {
-        "description" : "동시에 들어와도 자리를 넘지 않는다(일정 행 잠금). 이미 함께하던 사람과 소유자는 200 joined=false — 자리는 그대로다(링크가 권한을 올려 주지 않는다). 새 사람의 카테고리는 비어 있다(카테고리 없음).",
+        "description" : "동시에 들어와도 자리를 넘지 않는다(일정 행 잠금). 일정 한도와 링크 인원(seats) 둘 다 맞아야 들어온다. 이미 함께하던 사람과 소유자는 200 joined=false — 자리는 그대로다(링크가 권한을 올려 주지 않는다). 새 사람의 카테고리는 비어 있다(카테고리 없음). 링크의 가릴 칸은 이때 그 사람에게 옮겨 적는다.",
         "operationId" : "accept",
         "requestBody" : {
           "content" : {
@@ -6321,7 +6344,7 @@
                 }
               }
             },
-            "description" : "자리가 다 참 (code SHARE_SEATS_FULL)"
+            "description" : "일정의 자리나 링크의 인원이 다 참 (code SHARE_SEATS_FULL)"
           },
           "410" : {
             "content" : {
@@ -6340,7 +6363,7 @@
     },
     "/v1/share-links/resolve" : {
       "post" : {
-        "description" : "토큰은 본문으로 받는다(주소에 두면 접근 로그에 남는다). 아무것도 바꾸지 않는다. 메모는 싣지 않고 hasNotes만. 자리가 다 찼어도 200이고 seats로 알린다.",
+        "description" : "토큰은 본문으로 받는다(주소에 두면 접근 로그에 남는다). 아무것도 바꾸지 않는다. 메모는 싣지 않고 hasNotes만. 이 링크가 가리는 칸은 미리보기에서도 없다(location이 비고 hasNotes가 거짓). 자리가 다 찼어도 200이고 seats로 알린다 — seats.left는 일정의 남은 자리와 링크의 남은 자리 중 작은 것.",
         "operationId" : "resolve",
         "requestBody" : {
           "content" : {
@@ -7205,7 +7228,7 @@
         "properties" : {
           "role" : {
             "type" : "string",
-            "enum" : [ "EDITOR", "VIEWER" ]
+            "enum" : [ "EDITOR", "CHECKER", "VIEWER" ]
           }
         },
         "required" : [ "role" ]
@@ -7220,16 +7243,6 @@
           }
         },
         "required" : [ "nickname" ]
-      },
-      "ChangeShareLinkRoleRequest" : {
-        "type" : "object",
-        "properties" : {
-          "role" : {
-            "type" : "string",
-            "enum" : [ "EDITOR", "VIEWER" ]
-          }
-        },
-        "required" : [ "role" ]
       },
       "ChangeTimezoneRequest" : {
         "type" : "object",
@@ -7550,9 +7563,28 @@
           "duration" : {
             "type" : "string"
           },
+          "hiddenFields" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "MEMO", "LOCATION", "STEPS" ]
+            }
+          },
+          "label" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
           "role" : {
             "type" : "string",
-            "enum" : [ "EDITOR", "VIEWER" ]
+            "enum" : [ "EDITOR", "CHECKER", "VIEWER" ]
+          },
+          "seats" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "untilRevoked" : {
+            "type" : "boolean"
           }
         }
       },
@@ -7616,6 +7648,27 @@
           "totalElements" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "EditShareLinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "hiddenFields" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "MEMO", "LOCATION", "STEPS" ]
+            }
+          },
+          "label" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "EDITOR", "CHECKER", "VIEWER" ]
           }
         }
       },
@@ -8445,6 +8498,9 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "hideFields" : {
+            "type" : "boolean"
+          },
           "membersPerSchedule" : {
             "type" : "integer",
             "format" : "int32"
@@ -8455,9 +8511,18 @@
               "type" : "string"
             }
           },
+          "shareRoles" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
           "sharedSchedules" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "untilRevoked" : {
+            "type" : "boolean"
           }
         }
       },
@@ -8991,6 +9056,9 @@
           "joinedAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "joinedViaLabel" : {
+            "type" : "string"
           },
           "me" : {
             "type" : "boolean"
@@ -10053,6 +10121,10 @@
       "SeatsResponse" : {
         "type" : "object",
         "properties" : {
+          "left" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "limit" : {
             "type" : "integer",
             "format" : "int32"
@@ -10144,12 +10216,30 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "hiddenFields" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "MEMO", "LOCATION", "STEPS" ]
+            }
+          },
           "id" : {
             "type" : "string",
             "format" : "uuid"
           },
+          "joined" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "label" : {
+            "type" : "string"
+          },
           "role" : {
             "type" : "string"
+          },
+          "seats" : {
+            "type" : "integer",
+            "format" : "int32"
           },
           "url" : {
             "type" : "string"
@@ -10178,6 +10268,13 @@
       "SharingResponse" : {
         "type" : "object",
         "properties" : {
+          "hasLiveLink" : {
+            "type" : "boolean"
+          },
+          "liveLinkUntil" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
           "memberCount" : {
             "type" : "integer",
             "format" : "int32"
@@ -10193,6 +10290,13 @@
       "SharingSummaryResponse" : {
         "type" : "object",
         "properties" : {
+          "hasLiveLink" : {
+            "type" : "boolean"
+          },
+          "liveLinkUntil" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
           "memberCount" : {
             "type" : "integer",
             "format" : "int32"

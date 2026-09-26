@@ -19,7 +19,8 @@ import lombok.RequiredArgsConstructor;
  *
  * <ul>
  *   <li>카테고리·알림 — <b>그 사람의 것</b>이라 멤버 행에 적는다. 보기만 가능해도 바꿀 수 있다
- *   <li>나머지(제목·시각·장소·메모·반복·색) — 함께 보는 값이라 소유자의 일정에 적는다. 편집 가능이어야 한다
+ *   <li>나머지(제목·시각·장소·메모·반복·색) — 함께 보는 값이라 소유자의 일정에 적는다. 편집 가능이어야 한다(체크만
+ *       가능이면 403 {@code CHECK_ONLY}). 그 사람에게 가린 칸(메모·장소)은 보내도 적지 않는다
  * </ul>
  *
  * <p>함께 보는 값이 실제로 바뀌었을 때만 마지막 수정을 적는다. 앱은 PATCH에 모든 칸을 실어 보내므로 "보낸 칸이 있다"는
@@ -72,13 +73,14 @@ public class UpdateSharedSchedule {
         Schedule before = schedules
                 .findByIdAndUserId(scheduleId, granted.ownerId())
                 .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
-        ScheduleUpdate shared = SharedContent.sharedPartOf(update);
+        ScheduleMember member =
+                members.find(scheduleId, userId).orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
+        // 가린 칸은 이 사람의 앱이 모르는 칸이라 비워 보내거나 빈 글을 보낸다. 그대로 적으면 소유자의 메모가 지워진다.
+        ScheduleUpdate shared = member.hidden().applyTo(SharedContent.sharedPartOf(update));
         boolean changesSharedContent = !SharedContent.same(before, before.applying(shared));
         if (changesSharedContent) {
             granted.requireEdit();
         }
-        ScheduleMember member =
-                members.find(scheduleId, userId).orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
         UUID categoryId = categoryAfter(userId, member, update);
 
         Schedule after = changesSharedContent ? updateSchedule.update(granted.ownerId(), scheduleId, shared) : before;

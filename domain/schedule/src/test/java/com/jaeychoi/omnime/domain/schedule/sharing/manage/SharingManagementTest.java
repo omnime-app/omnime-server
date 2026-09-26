@@ -23,8 +23,12 @@ import com.jaeychoi.omnime.domain.schedule.sharing.SchedulePermissionDeniedExcep
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.CreateShareLink;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.IssuedShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkTokens;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowance;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+import com.jaeychoi.omnime.support.common.PlanLimit;
+import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 /** 소유자가 사람을 관리하고 공유를 멈추는 규칙. 공유 목록의 순서·커서는 실제 Postgres에서 {@code JdbcMySharingTest}가 본다. */
 class SharingManagementTest {
@@ -39,8 +43,9 @@ class SharingManagementTest {
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
     private final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);
     private final ResolveScheduleAccess access = new ResolveScheduleAccess(members);
-    private final ManageScheduleMembers manage = new ManageScheduleMembers(access, links);
-    private final StopSharing stop = new StopSharing(access, links, clock);
+    private final ManageScheduleMembers manage = new ManageScheduleMembers(
+            access, links, ownerId -> new SharingAllowance(1, 3, List.of(Duration.ofHours(1)), 1));
+    private final StopSharing stop = new StopSharing(access, links);
     private final CreateShareLink create = new CreateShareLink(
             access, links, ownerId -> new SharingAllowance(1, 3, List.of(Duration.ofHours(1)), 1), clock);
 
@@ -48,6 +53,29 @@ class SharingManagementTest {
 
     {
         members.join(meeting.id(), FRIEND, ScheduleRole.VIEWER);
+    }
+
+    /** 체크만 가능은 소유자의 요금제가 허락할 때만 줄 수 있다 — 링크와 같은 목록이다. */
+    @Test
+    void handsOutTheCheckOnlyPlaceOnlyWhenThePlanAllowsIt() {
+        assertThatThrownBy(() -> manage.changeRole(OWNER, meeting.id(), FRIEND, ScheduleRole.CHECKER))
+                .isInstanceOfSatisfying(PlanLimitExceededException.class, e -> assertThat(e.limit())
+                        .isEqualTo(PlanLimit.SHARE_OPTION_LIMIT));
+        ManageScheduleMembers onPlus = new ManageScheduleMembers(
+                access,
+                links,
+                ownerId -> new SharingAllowance(
+                        1,
+                        3,
+                        List.of(Duration.ofHours(1)),
+                        1,
+                        List.of(ScheduleRole.VIEWER, ScheduleRole.EDITOR, ScheduleRole.CHECKER),
+                        true,
+                        true));
+
+        onPlus.changeRole(OWNER, meeting.id(), FRIEND, ScheduleRole.CHECKER);
+
+        assertThat(members.find(meeting.id(), FRIEND).orElseThrow().role()).isEqualTo(ScheduleRole.CHECKER);
     }
 
     @Test
@@ -72,10 +100,13 @@ class SharingManagementTest {
                 .isInstanceOf(ScheduleMemberNotFoundException.class);
     }
 
-    /** 공유를 멈추면 링크가 꺼지고 사람이 빠진다. 공유 중인 일정 수에서 빠져 다른 일정을 공유할 자리가 생긴다. */
+    /**
+     * 공유를 멈추면 링크가 곧바로 지워지고(정리 작업을 기다리지 않는다 — 열면 404) 사람이 빠진다. 공유 중인 일정 수에서 빠져 다른
+     * 일정을 공유할 자리가 생긴다.
+     */
     @Test
-    void stopsSharingAndFreesTheSlotForAnotherSchedule() {
-        create.share(OWNER, meeting.id());
+    void stopsSharingDeletingEveryLinkAndFreesTheSlotForAnotherSchedule() {
+        IssuedShareLink issued = create.share(OWNER, meeting.id());
         Schedule dinner = schedules.save(Schedule.create(OWNER, meeting("저녁")));
 
         stop.stop(OWNER, meeting.id());
@@ -83,6 +114,9 @@ class SharingManagementTest {
 
         assertThat(members.membersOf(meeting.id())).isEmpty();
         assertThat(links.liveLinksOf(meeting.id(), NOW)).isEmpty();
+        assertThat(links.findByTokenHash(ShareLinkTokens.hash(issued.token())))
+                .as("the link is gone, not just revoked")
+                .isEmpty();
         assertThat(schedules.findById(meeting.id()))
                 .as("the owner's schedule stays")
                 .isPresent();

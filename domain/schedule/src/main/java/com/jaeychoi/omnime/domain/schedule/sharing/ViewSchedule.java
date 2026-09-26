@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.schedule.sharing;
 
+import java.time.Clock;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -11,6 +12,8 @@ import java.util.stream.Collectors;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.LiveLinkSpan;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinks;
 
 import lombok.RequiredArgsConstructor;
 
@@ -18,7 +21,9 @@ import lombok.RequiredArgsConstructor;
  * 앱의 일정 상세. 소유자는 지금 그대로 보고, 함께하는 사람은 <b>자기 카테고리·알림</b>으로 본다.
  *
  * <p>기기 캘린더와의 짝({@code externalCalendar})은 함께하는 사람에게 비워 보낸다 — 소유자의 기기가 만든 짝이라 그 사람의
- * 기기에는 없는 이벤트를 가리킨다.
+ * 기기에는 없는 이벤트를 가리킨다. 그 사람에게 가린 칸(메모·장소)도 비운다.
+ *
+ * <p>소유자에게는 함께하는 사람이 없어도 켜진 링크가 있으면 "공유 중"이다 — 공유 관리와 요금제 한도가 세는 것과 같은 뜻이다.
  */
 @RequiredArgsConstructor
 public class ViewSchedule {
@@ -26,6 +31,8 @@ public class ViewSchedule {
     private final ResolveScheduleAccess access;
     private final ScheduleRepository schedules;
     private final ScheduleMembers members;
+    private final ShareLinks links;
+    private final Clock clock;
 
     public ViewedSchedule view(UUID userId, UUID scheduleId) {
         ScheduleAccess granted = access.of(userId, scheduleId);
@@ -43,24 +50,34 @@ public class ViewSchedule {
     private ViewedSchedule viewedBy(UUID userId, ScheduleAccess granted, Schedule schedule) {
         int memberCount = members.countsOf(List.of(schedule.id())).getOrDefault(schedule.id(), 0);
         Schedule seen = schedule;
-        if (!granted.isOwner()) {
+        HiddenFields hidden = HiddenFields.none();
+        LiveLinkSpan liveLink = null;
+        if (granted.isOwner()) {
+            liveLink = links.liveLinkSpansOf(List.of(schedule.id()), clock.instant())
+                    .get(schedule.id());
+        } else {
             ScheduleMember member =
                     members.find(schedule.id(), userId).orElseThrow(() -> new ScheduleNotFoundException(schedule.id()));
             seen = member.sees(schedule);
+            hidden = member.hidden();
         }
-        boolean shared = memberCount > 0 || !granted.isOwner();
+        boolean shared = memberCount > 0 || liveLink != null || !granted.isOwner();
         LastEdit lastEdit = shared ? members.lastEditOf(schedule.id()).orElse(null) : null;
         return new ViewedSchedule(
                 seen,
                 granted,
                 memberCount,
                 lastEdit,
-                members.versionOf(schedule.id()).orElse(null));
+                members.versionOf(schedule.id()).orElse(null),
+                liveLink,
+                hidden);
     }
 
     /**
-     * 목록의 공유 표시. 공유 중인 일정만 결과에 있다 — 내가 공유한 것(함께하는 사람이 있는 것)과 공유받은 것. 목록 하나에
-     * 조회 둘이다(사람 수, 그리고 남의 일정이 섞였을 때만 내 자리).
+     * 목록의 공유 표시. 공유 중인 일정만 결과에 있다 — 내가 공유한 것(함께하는 사람이나 켜진 링크가 있는 것)과 공유받은 것.
+     * 목록 하나에 조회가 많아야 셋이다(사람 수, 내 일정이 섞였을 때 켜진 링크, 남의 일정이 섞였을 때 내 자리).
+     *
+     * <p>함께하는 사람의 표시에는 그 사람에게 가린 칸이 들어 있다 — 목록 응답이 회차 예외·하위 작업 진행을 거를 때 쓴다.
      */
     public Map<UUID, SharingBadge> badgesOf(UUID userId, Collection<Schedule> listed) {
         if (listed.isEmpty()) {
@@ -68,22 +85,30 @@ public class ViewSchedule {
         }
         Set<UUID> ids = listed.stream().map(Schedule::id).collect(Collectors.toSet());
         Map<UUID, Integer> counts = members.countsOf(ids);
-        boolean anyJoined =
-                listed.stream().anyMatch(schedule -> !schedule.userId().equals(userId));
-        Map<UUID, ScheduleRole> joinedRoles = anyJoined
+        Set<UUID> owned = listed.stream()
+                .filter(schedule -> schedule.userId().equals(userId))
+                .map(Schedule::id)
+                .collect(Collectors.toSet());
+        Map<UUID, LiveLinkSpan> liveLinks = owned.isEmpty() ? Map.of() : links.liveLinkSpansOf(owned, clock.instant());
+        boolean anyJoined = owned.size() < ids.size();
+        Map<UUID, ScheduleMember> joined = anyJoined
                 ? members.joinedBy(userId).stream()
                         .filter(member -> ids.contains(member.scheduleId()))
-                        .collect(Collectors.toMap(ScheduleMember::scheduleId, ScheduleMember::role))
+                        .collect(Collectors.toMap(ScheduleMember::scheduleId, member -> member))
                 : Map.of();
         Map<UUID, SharingBadge> badges = new HashMap<>();
         for (Schedule schedule : listed) {
             int memberCount = counts.getOrDefault(schedule.id(), 0);
             if (schedule.userId().equals(userId)) {
-                if (memberCount > 0) {
-                    badges.put(schedule.id(), new SharingBadge(ScheduleRole.OWNER, memberCount));
+                LiveLinkSpan liveLink = liveLinks.get(schedule.id());
+                if (memberCount > 0 || liveLink != null) {
+                    badges.put(
+                            schedule.id(),
+                            new SharingBadge(ScheduleRole.OWNER, memberCount, liveLink, HiddenFields.none()));
                 }
-            } else if (joinedRoles.containsKey(schedule.id())) {
-                badges.put(schedule.id(), new SharingBadge(joinedRoles.get(schedule.id()), memberCount));
+            } else if (joined.containsKey(schedule.id())) {
+                ScheduleMember member = joined.get(schedule.id());
+                badges.put(schedule.id(), new SharingBadge(member.role(), memberCount, null, member.hidden()));
             }
         }
         return badges;

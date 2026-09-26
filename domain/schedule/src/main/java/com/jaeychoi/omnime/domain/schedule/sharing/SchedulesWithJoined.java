@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -32,7 +33,8 @@ import lombok.RequiredArgsConstructor;
  * <p>소유한 일정은 원래 쿼리 그대로 읽고, 함께하는 일정은 {@link JoinedScheduleQueries}로 따로 읽어 같은 순서로 합친다. 함께하는
  * 일정이 없는 사람(대부분)은 멤버 표를 한 번 짚는 것이 더해지는 전부다.
  *
- * <p>함께하는 일정은 <b>보는 사람의 모습</b>으로 돌려준다({@link ScheduleMember#sees}) — 카테고리·알림이 그 사람의 것이다. 그래서
+ * <p>함께하는 일정은 <b>보는 사람의 모습</b>으로 돌려준다({@link ScheduleMember#sees}) — 카테고리·알림이 그 사람의 것이고, 그
+ * 사람에게 가린 메모·장소는 비어 있다. 글자 검색도 가린 칸에서는 찾지 않는다. 그래서
  * 카테고리로 거르는 조회(밀린 일의 마감 카테고리, 검색의 카테고리)는 멤버 행의 카테고리로 먼저 고른다.
  *
  * <p>목록이 아닌 메서드는 소유자 기준 그대로 넘긴다. 쓰기와 AI 대상 찾기가 멤버의 일정에 닿지 않게 하는 것은 이 저장소를 목록
@@ -98,7 +100,7 @@ public class SchedulesWithJoined implements ScheduleRepository {
                 owned.findFromAnchor(userId, anchor, limit),
                 userId,
                 all -> all,
-                ids -> joined.findFromAnchor(ids, anchor, limit),
+                (ids, hidden) -> joined.findFromAnchor(ids, anchor, limit),
                 anchor,
                 limit,
                 true);
@@ -110,7 +112,7 @@ public class SchedulesWithJoined implements ScheduleRepository {
                 owned.findAfterCursor(userId, cursor, limit),
                 userId,
                 all -> all,
-                ids -> joined.findAfterCursor(ids, cursor, limit),
+                (ids, hidden) -> joined.findAfterCursor(ids, cursor, limit),
                 cursor.anchor(),
                 limit,
                 true);
@@ -122,7 +124,7 @@ public class SchedulesWithJoined implements ScheduleRepository {
                 owned.search(userId, criteria, anchor, limit),
                 userId,
                 all -> inCategory(all, criteria.categoryId()),
-                ids -> joined.search(ids, criteria, anchor, limit),
+                (ids, hidden) -> joined.search(ids, hidden, criteria, anchor, limit),
                 anchor,
                 limit,
                 criteria.period() == SchedulePeriod.UPCOMING);
@@ -135,7 +137,7 @@ public class SchedulesWithJoined implements ScheduleRepository {
                 owned.searchAfterCursor(userId, criteria, cursor, limit),
                 userId,
                 all -> inCategory(all, criteria.categoryId()),
-                ids -> joined.searchAfterCursor(ids, criteria, cursor, limit),
+                (ids, hidden) -> joined.searchAfterCursor(ids, hidden, criteria, cursor, limit),
                 cursor.anchor(),
                 limit,
                 criteria.period() == SchedulePeriod.UPCOMING);
@@ -171,7 +173,7 @@ public class SchedulesWithJoined implements ScheduleRepository {
             CursorPage<Schedule> mine,
             UUID userId,
             UnaryOperator<Map<UUID, ScheduleMember>> choose,
-            Function<Collection<UUID>, CursorPage<Schedule>> read,
+            BiFunction<Collection<UUID>, Map<UUID, HiddenFields>, CursorPage<Schedule>> read,
             OffsetDateTime anchor,
             int limit,
             boolean ascending) {
@@ -179,7 +181,10 @@ public class SchedulesWithJoined implements ScheduleRepository {
         if (joinedIn.isEmpty()) {
             return mine;
         }
-        CursorPage<Schedule> theirs = read.apply(joinedIn.keySet());
+        Map<UUID, HiddenFields> hidden = joinedIn.values().stream()
+                .filter(member -> !member.hidden().isEmpty())
+                .collect(Collectors.toMap(ScheduleMember::scheduleId, ScheduleMember::hidden));
+        CursorPage<Schedule> theirs = read.apply(joinedIn.keySet(), hidden);
         List<Schedule> all = new ArrayList<>(mine.content());
         all.addAll(seenBy(joinedIn, theirs.content()));
         all.sort(ascending ? BY_START : BY_START.reversed());

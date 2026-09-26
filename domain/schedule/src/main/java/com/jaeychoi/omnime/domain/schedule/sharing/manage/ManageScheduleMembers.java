@@ -6,6 +6,7 @@ import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinks;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowances;
 
 import lombok.RequiredArgsConstructor;
 
@@ -18,13 +19,20 @@ public class ManageScheduleMembers {
 
     private final ResolveScheduleAccess access;
     private final ShareLinks links;
+    private final SharingAllowances allowances;
 
-    /** @throws ScheduleMemberNotFoundException 함께하는 사람이 아니다(소유자 포함) */
+    /**
+     * 자리는 링크가 내어 줄 수 있는 자리와 같은 목록에서 고른다(요금제가 정한다). 가린 칸은 바꾸지 않는다 — 들어올 때 받은 그대로다.
+     *
+     * @throws ScheduleMemberNotFoundException 함께하는 사람이 아니다(소유자 포함)
+     * @throws com.jaeychoi.omnime.support.common.PlanLimitExceededException 요금제가 허락하지 않는 자리다(402)
+     */
     public void changeRole(UUID userId, UUID scheduleId, UUID memberId, ScheduleRole role) {
-        access.of(userId, scheduleId).requireOwner();
+        UUID ownerId = access.of(userId, scheduleId).requireOwner().ownerId();
         if (role == ScheduleRole.OWNER) {
             throw new IllegalArgumentException("the owner's place cannot be handed over");
         }
+        allowances.of(ownerId).requireRole(role);
         boolean changed = links.locked(scheduleId, locked -> locked.changeMemberRole(memberId, role))
                 .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
         if (!changed) {

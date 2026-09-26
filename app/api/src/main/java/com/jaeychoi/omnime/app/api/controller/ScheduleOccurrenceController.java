@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -29,14 +30,18 @@ import com.jaeychoi.omnime.app.api.controller.ScheduleController.UpdateScheduleR
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleOccurrenceApiSpec;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceState;
 import com.jaeychoi.omnime.domain.schedule.occurrence.PreviewSeriesEdit;
 import com.jaeychoi.omnime.domain.schedule.occurrence.RestoreOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitScheduleSeries;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenField;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
@@ -79,9 +84,13 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
             @Valid @RequestBody ReviseOccurrenceRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         ZoneId zone = zoneOf(userId);
+        HiddenFields hidden = editSharedSchedule.hiddenFor(userId, id);
+        // 장소를 가린 사람의 앱은 이 회차의 장소를 모른다. 보낸 장소 대신 이 회차의 지금 장소를 둔다.
+        ReviseOccurrence.Change change =
+                hidden.hides(HiddenField.LOCATION) ? request.toChange().keepingLocation() : request.toChange();
         OccurrenceState state = editSharedSchedule.edit(
-                userId, id, ownerId -> reviseOccurrence.revise(ownerId, id, date, request.toChange(), zone));
-        return OccurrenceResponse.from(state);
+                userId, id, ownerId -> reviseOccurrence.revise(ownerId, id, date, change, zone));
+        return OccurrenceResponse.from(state, hidden);
     }
 
     @Override
@@ -121,9 +130,12 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
                 id,
                 request.toScheduleUpdate(),
                 (ownerId, update) -> splitScheduleSeries.split(ownerId, id, date, update, zone));
+        HiddenFields hidden = editSharedSchedule.hiddenFor(userId, id);
         return new SplitResponse(
-                split.previous().map(previous -> responseFor(userId, previous)).orElse(null),
-                responseFor(userId, split.next()));
+                split.previous()
+                        .map(previous -> responseFor(userId, previous, hidden))
+                        .orElse(null),
+                responseFor(userId, split.next(), hidden));
     }
 
     @Override
@@ -139,22 +151,28 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
                 id,
                 request.toScheduleUpdate(),
                 (ownerId, update) -> previewSeriesEdit.preview(ownerId, id, update, zone));
+        HiddenFields hidden = editSharedSchedule.hiddenFor(userId, id);
         List<OccurrenceOverrideResponse> dropped =
-                impact.dropped().stream().map(OccurrenceOverrideResponse::from).toList();
-        return new SeriesEditPreviewResponse(dropped.size(), dropped);
+                hidden.applyTo(OccurrenceOverrides.of(impact.dropped())).all().stream()
+                        .map(OccurrenceOverrideResponse::from)
+                        .toList();
+        return new SeriesEditPreviewResponse(impact.dropped().size(), dropped);
     }
 
     private ZoneId zoneOf(UUID userId) {
         return getUserProfile.byId(userId).user().timezone();
     }
 
-    private ScheduleResponse responseFor(UUID userId, Schedule schedule) {
+    /** 나눈 계열 한 벌. 함께하는 사람에게 가린 칸(메모·장소·하위 작업·회차 장소)은 뺀다. */
+    private ScheduleResponse responseFor(UUID userId, Schedule schedule, HiddenFields hidden) {
         return ScheduleResponse.from(
-                schedule,
+                hidden.applyTo(schedule),
                 provenance.ofInterpretation(userId, schedule.interpretationId()).orElse(null),
-                steps.forSchedule(schedule.id()),
+                hidden.applyToSteps(steps.forSchedule(schedule.id())),
                 completions.forSchedule(schedule.id(), LocalDate.now(clock)),
-                occurrences.overridesOf(List.of(schedule)).getOrDefault(schedule.id(), OccurrenceOverrides.none()));
+                hidden.applyTo(occurrences
+                        .overridesOf(List.of(schedule))
+                        .getOrDefault(schedule.id(), OccurrenceOverrides.none())));
     }
 
     /**
@@ -202,20 +220,23 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
             boolean overridden,
             OccurrenceOverrideResponse override) {
 
-        static OccurrenceResponse from(OccurrenceState state) {
+        /** 함께하는 사람에게 가린 장소는 뺀다 — 이 회차의 장소도, 예외에 적힌 장소도. */
+        static OccurrenceResponse from(OccurrenceState state, HiddenFields hidden) {
+            Optional<ScheduleOccurrence> occurrence = state.occurrence().map(hidden::applyTo);
+            Optional<OccurrenceOverride> override = state.override()
+                    .flatMap(found -> hidden.applyTo(OccurrenceOverrides.of(List.of(found)))
+                            .on(found.date()));
             return new OccurrenceResponse(
                     state.schedule().id(),
                     state.originalDate(),
-                    state.occurrence().map(occurrence -> occurrence.startAt()).orElse(null),
-                    state.occurrence().map(occurrence -> occurrence.endAt()).orElse(null),
-                    state.occurrence().map(occurrence -> occurrence.allDay()).orElse(null),
-                    state.occurrence().map(occurrence -> occurrence.title()).orElse(null),
-                    state.occurrence().map(occurrence -> occurrence.location()).orElse(null),
+                    occurrence.map(ScheduleOccurrence::startAt).orElse(null),
+                    occurrence.map(ScheduleOccurrence::endAt).orElse(null),
+                    occurrence.map(ScheduleOccurrence::allDay).orElse(null),
+                    occurrence.map(ScheduleOccurrence::title).orElse(null),
+                    occurrence.map(ScheduleOccurrence::location).orElse(null),
                     state.cancelled(),
-                    state.occurrence()
-                            .map(occurrence -> occurrence.overridden())
-                            .orElse(false),
-                    state.override().map(OccurrenceOverrideResponse::from).orElse(null));
+                    occurrence.map(ScheduleOccurrence::overridden).orElse(false),
+                    override.map(OccurrenceOverrideResponse::from).orElse(null));
         }
     }
 

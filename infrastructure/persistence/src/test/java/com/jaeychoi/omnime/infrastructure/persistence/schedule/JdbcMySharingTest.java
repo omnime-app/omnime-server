@@ -33,6 +33,7 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.CreateShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkOptions;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowance;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.ListMySharing;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.MySharedSchedule;
@@ -97,7 +98,14 @@ class JdbcMySharingTest {
         create = new CreateShareLink(
                 new ResolveScheduleAccess(members),
                 new JdbcShareLinks(named, transactions, cipher),
-                ownerId -> new SharingAllowance(10, 3, List.of(Duration.ofHours(1)), 1),
+                ownerId -> new SharingAllowance(
+                        10,
+                        3,
+                        List.of(Duration.ofHours(1)),
+                        1,
+                        List.of(ScheduleRole.VIEWER, ScheduleRole.EDITOR),
+                        false,
+                        true),
                 clock);
         owner = user("재용");
         friend = user("민수");
@@ -149,13 +157,14 @@ class JdbcMySharingTest {
                 .isEmpty();
     }
 
+    /** 끄기 전까지 켜 둔 링크(끝 시각 없음)도 켜진 링크로 세고, 모두 끄기에서 함께 꺼진다. */
     @Test
     void countsAndRevokesEveryLiveLinkAtOnce() {
         Schedule meeting = save("주간 회의", MONDAY);
         Schedule dinner = save("저녁", MONDAY.plusDays(1));
         join(meeting, friend, "EDITOR");
         create.share(owner, meeting.id());
-        create.share(owner, dinner.id());
+        create.create(owner, dinner.id(), new ShareLinkOptions(null, null, true, null, null, null));
 
         assertThat(list.summary(owner)).isEqualTo(new SharingSummary(2, 0, 2, 1));
         assertThat(list.summary(friend)).isEqualTo(new SharingSummary(0, 1, 0, 0));
@@ -166,20 +175,28 @@ class JdbcMySharingTest {
                 .isEqualTo(new SharingSummary(1, 0, 0, 1));
     }
 
-    /** 탈퇴하면 켜 둔 링크가 꺼지고, 내 일정에서 사람들이 빠지고, 내가 함께하던 자리에서 나간다. */
+    /** 탈퇴하면 만든 링크가 전부 지워지고(꺼진 것까지), 내 일정에서 사람들이 빠지고, 내가 함께하던 자리에서 나간다. */
     @Test
     void stopsEverySharingOfAWithdrawnPerson() {
         Schedule mine = save("내 일정", MONDAY);
+        Schedule revoked = save("끈 링크", MONDAY);
         join(mine, friend, "EDITOR");
+        create.share(owner, mine.id());
+        create.share(owner, revoked.id());
+        list.revokeAllLinks(owner);
         create.share(owner, mine.id());
         UUID other = user("수진");
         Schedule theirs = schedules.save(Schedule.create(other, input("수진 일정", MONDAY)));
         join(theirs, owner, "VIEWER");
 
-        sharing.forget(owner, NOW);
-        sharing.forget(owner, NOW);
+        sharing.forget(owner);
+        sharing.forget(owner);
 
         assertThat(list.summary(owner)).isEqualTo(new SharingSummary(0, 0, 0, 0));
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM schedule_share_links WHERE created_by = ?", Integer.class, owner))
+                .as("every link the person made is gone, revoked ones too")
+                .isZero();
         assertThat(list.summary(friend).receivedSchedules()).isZero();
         assertThat(list.summary(other).ownedSchedules())
                 .as("other people's sharing stays apart from me")

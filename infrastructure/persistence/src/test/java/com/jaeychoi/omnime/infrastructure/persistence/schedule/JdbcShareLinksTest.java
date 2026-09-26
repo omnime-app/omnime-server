@@ -35,13 +35,20 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenField;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMember;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.AcceptShareLink;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.AcceptedShareLink;
-import com.jaeychoi.omnime.domain.schedule.sharing.link.ChangeShareLinkRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.CreateShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.EditShareLink;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.IssuedShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.LiveLinkSpan;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.LockedSharing;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkChange;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkOptions;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkTokens;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareSeatsFullException;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowance;
@@ -180,8 +187,8 @@ class JdbcShareLinksTest {
                 .extracting(result -> ((IssuedShareLink) result).token())
                 .containsOnly(((IssuedShareLink) results.getFirst()).token());
         IssuedShareLink issued = (IssuedShareLink) results.getFirst();
-        IssuedShareLink changed = new ChangeShareLinkRole(access, links, clock)
-                .change(owner, meeting.id(), issued.link().id(), ScheduleRole.EDITOR);
+        IssuedShareLink changed = new EditShareLink(access, links, ownerId -> allowance(3), clock)
+                .changeRole(owner, meeting.id(), issued.link().id(), ScheduleRole.EDITOR);
         assertThat(changed.token()).isEqualTo(issued.token());
         assertThat(links.findByTokenHash(ShareLinkTokens.hash(issued.token()))
                         .orElseThrow()
@@ -223,6 +230,25 @@ class JdbcShareLinksTest {
         assertThat(links.locked(UUID.randomUUID(), locked -> true)).isEmpty();
     }
 
+    /** 공유 멈추기는 링크를 끄는 것이 아니라 곧바로 지운다 — 켜진 것도 꺼진 것도. 사람도 빠진다. */
+    @Test
+    void deletesEveryLinkOfTheScheduleWhenSharingStops() {
+        Schedule meeting = meeting();
+        CreateShareLink create = create(plus(3));
+        IssuedShareLink live = create.create(owner, meeting.id(), ScheduleRole.VIEWER, null);
+        IssuedShareLink revoked = create.create(owner, meeting.id(), ScheduleRole.EDITOR, null);
+        links.locked(meeting.id(), locked -> locked.revoke(revoked.link().id(), NOW));
+        new AcceptShareLink(links, ownerId -> plus(3), clock).accept(user(), live.token());
+
+        assertThat(links.locked(meeting.id(), LockedSharing::stopSharing)).contains(1);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM schedule_share_links WHERE schedule_id = ?", Integer.class, meeting.id()))
+                .isZero();
+        assertThat(links.findByTokenHash(ShareLinkTokens.hash(live.token()))).isEmpty();
+        assertThat(memberCount(meeting.id())).isZero();
+    }
+
     @Test
     void goesWithTheScheduleWhenItIsDeleted() {
         Schedule meeting = meeting();
@@ -233,12 +259,136 @@ class JdbcShareLinksTest {
         assertThat(links.findByTokenHash(ShareLinkTokens.hash(issued.token()))).isEmpty();
     }
 
+    /** 인원 2명짜리 링크에 다섯이 한꺼번에 눌러도 둘만 들어온다. 일정 자리가 남아 있어도 링크 인원이 먼저 막는다. */
+    @Test
+    void letsNoMorePeopleThroughALinkThanItsSeatsWhenTheyAllJoinAtOnce() throws Exception {
+        Schedule meeting = meeting();
+        IssuedShareLink issued = create(plus(10)).create(owner, meeting.id(), options(ScheduleRole.VIEWER, 2));
+        AcceptShareLink accept = new AcceptShareLink(links, ownerId -> plus(10), clock);
+        List<UUID> joiners = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            joiners.add(user());
+        }
+
+        List<Object> results = together(joiners.stream()
+                .map(joiner -> (Callable<Object>) () -> accept.accept(joiner, issued.token()))
+                .toList());
+
+        assertThat(results).filteredOn(AcceptedShareLink.class::isInstance).hasSize(2);
+        assertThat(results)
+                .filteredOn(ShareSeatsFullException.class::isInstance)
+                .hasSize(3);
+        assertThat(links.liveLinksOf(meeting.id(), NOW).getFirst().joined()).isEqualTo(2);
+        assertThat(links.joinedVia(issued.link().id())).isEqualTo(2);
+    }
+
+    /**
+     * 이름은 잠가 두고 소유자에게 풀어 보여 준다. 체크만 가능 자리와 가릴 칸이 들어온 사람에게 옮겨 적히고, 링크를 고치거나 지워도
+     * 이미 들어온 사람의 가림은 그대로다. 계열을 나눠 옮긴 멤버도 가림을 가져간다.
+     */
+    @Test
+    void storesTheLabelSealedAndCopiesTheHiddenFieldsOntoThePersonWhoJoins() {
+        Schedule meeting = meeting();
+        IssuedShareLink issued = create(plus(10))
+                .create(
+                        owner,
+                        meeting.id(),
+                        new ShareLinkOptions(
+                                ScheduleRole.CHECKER,
+                                null,
+                                false,
+                                null,
+                                "  하객 단톡 ",
+                                HiddenFields.of(List.of(HiddenField.MEMO, HiddenField.STEPS))));
+        UUID friend = user();
+        new AcceptShareLink(links, ownerId -> plus(10), clock).accept(friend, issued.token());
+        new EditShareLink(access, links, ownerId -> plus(10), clock)
+                .edit(
+                        owner,
+                        meeting.id(),
+                        issued.link().id(),
+                        new ShareLinkChange(ScheduleRole.VIEWER, null, HiddenFields.none()));
+
+        byte[] sealed = jdbc.queryForObject(
+                "SELECT label_enc FROM schedule_share_links WHERE id = ?",
+                byte[].class,
+                issued.link().id());
+        assertThat(new String(sealed, java.nio.charset.StandardCharsets.UTF_8)).doesNotContain("하객");
+        assertThat(links.labelsOf(meeting.id())).containsEntry(issued.link().id(), "하객 단톡");
+        IssuedShareLink live = links.liveLinksOf(meeting.id(), NOW).getFirst();
+        assertThat(live.link().label()).isEqualTo("하객 단톡");
+        assertThat(live.link().role()).isEqualTo(ScheduleRole.VIEWER);
+        assertThat(live.link().hidden().isEmpty()).isTrue();
+
+        JdbcScheduleMembers members = new JdbcScheduleMembers(
+                new NamedParameterJdbcTemplate(jdbc), new TransactionTemplate(transactionManager));
+        ScheduleMember joined = members.find(meeting.id(), friend).orElseThrow();
+        assertThat(joined.role()).isEqualTo(ScheduleRole.CHECKER);
+        assertThat(joined.joinedVia()).isEqualTo(issued.link().id());
+        assertThat(joined.hidden().fields()).containsExactlyInAnyOrder(HiddenField.MEMO, HiddenField.STEPS);
+
+        Schedule tail = meeting();
+        members.copyMembers(meeting.id(), tail.id());
+        assertThat(members.find(tail.id(), friend).orElseThrow().hidden()).isEqualTo(joined.hidden());
+    }
+
+    /**
+     * 끄기 전까지 켜 두는 링크는 끝 시각이 비어 있고, 켜진 링크를 세는 곳마다 켜져 있다 — 한도·목록의 "공유 중"·정리 작업.
+     * 정리 작업은 끈 뒤에만 지운다.
+     */
+    @Test
+    void keepsALinkWithoutAnEndLiveEverywhereUntilItIsRevoked() {
+        Schedule meeting = meeting();
+        Schedule timed = meeting();
+        CreateShareLink create = create(plus(10));
+        IssuedShareLink forever = create.create(
+                owner,
+                meeting.id(),
+                new ShareLinkOptions(ScheduleRole.VIEWER, null, true, null, null, HiddenFields.none()));
+        IssuedShareLink hour = create.create(owner, timed.id(), ScheduleRole.VIEWER, null);
+        Instant later = NOW.plus(Duration.ofDays(400));
+
+        assertThat(forever.link().expiresAt()).isNull();
+        assertThat(links.liveLinksOf(meeting.id(), later)).hasSize(1);
+        assertThat(links.liveLinkSpansOf(List.of(meeting.id(), timed.id()), NOW))
+                .containsEntry(meeting.id(), new LiveLinkSpan(null))
+                .containsEntry(timed.id(), new LiveLinkSpan(hour.link().expiresAt()));
+        assertThat(links.liveLinkSpansOf(List.of(meeting.id(), timed.id()), later))
+                .containsOnlyKeys(meeting.id());
+        assertThat(links.locked(meeting.id(), locked -> locked.liveLinkCount(later)))
+                .contains(1);
+        assertThat(links.locked(meeting.id(), locked -> locked.sharedScheduleCountOfOwner(later)))
+                .contains(1);
+        assertThat(links.deleteEndedBefore(later)).isEqualTo(1);
+        assertThat(links.findByTokenHash(ShareLinkTokens.hash(forever.token()))).isPresent();
+
+        links.locked(meeting.id(), locked -> locked.revoke(forever.link().id(), NOW));
+        assertThat(links.deleteEndedBefore(later)).isEqualTo(1);
+        assertThat(links.findByTokenHash(ShareLinkTokens.hash(forever.token()))).isEmpty();
+    }
+
     private CreateShareLink create(SharingAllowance allowance) {
         return new CreateShareLink(access, links, ownerId -> allowance, clock);
     }
 
     private static SharingAllowance allowance(int seats) {
         return new SharingAllowance(10, seats, List.of(HOUR), 1);
+    }
+
+    /** 구독처럼 — 체크만 가능·가림·무기한을 허락한다. */
+    private static SharingAllowance plus(int seats) {
+        return new SharingAllowance(
+                10,
+                seats,
+                List.of(HOUR),
+                5,
+                List.of(ScheduleRole.VIEWER, ScheduleRole.EDITOR, ScheduleRole.CHECKER),
+                true,
+                true);
+    }
+
+    private static ShareLinkOptions options(ScheduleRole role, Integer seats) {
+        return new ShareLinkOptions(role, null, false, seats, null, HiddenFields.none());
     }
 
     /** 모두 준비된 뒤 한꺼번에 출발시킨다. 던진 예외는 결과로 돌려준다. */
