@@ -48,4 +48,13 @@ public interface LockedSharing {
 
     /** 카테고리는 비워 둔다(카테고리 없음). */
     void addMember(UUID userId, ScheduleRole role, UUID viaLinkId, Instant now);
+
+    /** 함께하는 사람의 자리를 바꾼다. 멤버가 아니면 거짓이다. */
+    boolean changeMemberRole(UUID userId, ScheduleRole role);
+
+    /** 함께하는 사람 하나를 뺀다(알림 행도 함께). 이미 없으면 거짓이다. */
+    boolean removeMember(UUID userId);
+
+    /** 공유 멈추기 — 켜진 링크를 전부 끄고 함께하는 사람을 전부 뺀다. 뺀 사람 수. */
+    int stopSharing(Instant now);
 }

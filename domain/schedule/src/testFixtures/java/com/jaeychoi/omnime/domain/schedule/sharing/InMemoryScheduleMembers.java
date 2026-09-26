@@ -81,6 +81,20 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
                         scheduleId, userId, member.role(), categoryId, reminderMinutesBeforeList, member.joinedAt()));
     }
 
+    /** 자리를 바꾼다. 멤버가 아니면 거짓이다. */
+    public boolean changeRole(UUID scheduleId, UUID userId, ScheduleRole role) {
+        return members.computeIfPresent(
+                        new Key(scheduleId, userId),
+                        (key, member) -> new ScheduleMember(
+                                scheduleId,
+                                userId,
+                                role,
+                                member.categoryId(),
+                                member.reminderMinutesBeforeList(),
+                                member.joinedAt()))
+                != null;
+    }
+
     @Override
     public boolean remove(UUID scheduleId, UUID userId) {
         return members.remove(new Key(scheduleId, userId)) != null;
@@ -104,6 +118,14 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
     @Override
     public void markEdited(UUID scheduleId, UUID userId, Instant at) {
         lastEdits.put(scheduleId, new LastEdit(userId, at));
+    }
+
+    /** 일정을 저장한 횟수를 버전으로 흉내낸다 — 실제 행의 {@code @Version}처럼 내용이 바뀔 때마다 오른다. */
+    @Override
+    public Optional<Long> versionOf(UUID scheduleId) {
+        return schedules.findById(scheduleId).map(schedule -> schedules.saved().stream()
+                .filter(saved -> saved.id().equals(scheduleId))
+                .count());
     }
 
     @Override

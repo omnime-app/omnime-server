@@ -118,11 +118,13 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleNotRecurringExcept
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitNotSupportedException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.TooManyOccurrenceOverridesException;
 import com.jaeychoi.omnime.domain.schedule.sharing.OwnerCannotLeaveScheduleException;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleChangedException;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulePermissionDeniedException;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkDurationNotAllowedException;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkGoneException;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareSeatsFullException;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.ScheduleMemberNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.step.InvalidScheduleStepTitleException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepTitleTooLongException;
@@ -773,6 +775,34 @@ public class ApiExceptionHandler {
             OwnerCannotLeaveScheduleException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "SCHEDULE_OWNER_CANNOT_LEAVE");
     }
+
+    @ExceptionHandler(ScheduleMemberNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleScheduleMemberNotFound(
+            ScheduleMemberNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "이 일정에 함께하고 있지 않은 사람이에요.", request, "SCHEDULE_MEMBER_NOT_FOUND");
+    }
+
+    /**
+     * 고치려던 사이 다른 사람이 먼저 바꿨다. 먼저 바꾼 사람을 {@code details}에 싣는다 — 앱은 "‘김민수’님이 이 일정을 방금
+     * 바꿨어요."를 띄우고 새 값으로 다시 그린다. 누가 바꿨는지 모르면 {@code details}가 비어 있다.
+     */
+    @ExceptionHandler(ScheduleChangedException.class)
+    ResponseEntity<ErrorResponse> handleScheduleChanged(ScheduleChangedException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.CONFLICT, e, "다른 사람이 먼저 바꿨어요.", request, "SCHEDULE_CHANGED");
+        if (e.lastEdit() == null) {
+            return response;
+        }
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(List.of(new LastEditDetail(
+                                e.lastEdit().userId(),
+                                e.lastEditorName(),
+                                e.lastEdit().at().atOffset(java.time.ZoneOffset.UTC)))));
+    }
+
+    /** 먼저 바꾼 사람. {@code name}은 닉네임이고 익명화된 사람이면 비어 있다. */
+    public record LastEditDetail(UUID userId, String name, java.time.OffsetDateTime at) {}
 
     @ExceptionHandler(ShareLinkNotFoundException.class)
     ResponseEntity<ErrorResponse> handleShareLinkNotFound(ShareLinkNotFoundException e, HttpServletRequest request) {

@@ -513,7 +513,7 @@ public class ScheduleController implements ScheduleApiSpec {
             @PathVariable UUID id,
             @Valid @RequestBody UpdateScheduleRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        Schedule schedule = updateSharedSchedule.update(userId, id, request.toScheduleUpdate());
+        Schedule schedule = updateSharedSchedule.update(userId, id, request.toScheduleUpdate(), request.version());
         return responseFor(userId, viewSchedule.viewedBy(userId, schedule), null);
     }
 
@@ -550,7 +550,8 @@ public class ScheduleController implements ScheduleApiSpec {
      * 수정을 싣는다. 근거(원본 메시지·사진)는 소유자의 해석이라 함께하는 사람에게는 비어 간다 — 조회가 사용자 기준이다.
      */
     private ScheduleResponse responseFor(UUID userId, ViewedSchedule viewed, LocalDate occurrenceDate) {
-        ScheduleResponse response = responseFor(userId, viewed.schedule(), occurrenceDate);
+        ScheduleResponse response =
+                responseFor(userId, viewed.schedule(), occurrenceDate).withVersion(viewed.version());
         if (!viewed.isShared()) {
             return response;
         }
@@ -667,7 +668,10 @@ public class ScheduleController implements ScheduleApiSpec {
             boolean clearRecurrenceEndAt,
             @Size(max = 32) String externalCalendarProvider,
             @Size(max = 255) String externalCalendarEventId,
-            boolean clearExternalCalendar) {
+            boolean clearExternalCalendar,
+            /// 앱이 본 일정의 버전(상세 응답의 version). 실으면 그 사이 누가 바꿨을 때 아무것도 적지 않고 409
+            /// SCHEDULE_CHANGED다. 비우면(옛 앱) 나중 저장이 이긴다.
+            Long version) {
 
         ScheduleUpdate toScheduleUpdate() {
             return new ScheduleUpdate(
@@ -729,7 +733,10 @@ public class ScheduleController implements ScheduleApiSpec {
             /// 함께 보는 일정이면 내 자리와 함께하는 사람 수. 공유하지 않는 일정이면 없다.
             SharingResponse sharing,
             /// 함께 보는 값을 마지막으로 바꾼 사람. 공유하지 않거나 만든 뒤 바뀐 적 없으면 없다.
-            LastEditResponse lastEdit) {
+            LastEditResponse lastEdit,
+            /// 일정의 버전. 수정(PATCH)에 그대로 실어 보내면 그 사이 누가 바꿨을 때 409 SCHEDULE_CHANGED를 받는다.
+            /// 상세·수정 응답에만 있다.
+            Long version) {
 
         /**
          * {@code sourceMessage}와 {@code sourceAssets}는 이 일정을 만들어 낸 입력이다 — 앱의 "원본 보기"가
@@ -791,7 +798,46 @@ public class ScheduleController implements ScheduleApiSpec {
                     completions.total(),
                     OccurrenceOverrideResponse.listOf(overrides),
                     null,
+                    null,
                     null);
+        }
+
+        ScheduleResponse withVersion(Long version) {
+            return new ScheduleResponse(
+                    id,
+                    title,
+                    description,
+                    startAt,
+                    endAt,
+                    allDay,
+                    timezone,
+                    location,
+                    color,
+                    categoryId,
+                    source,
+                    interpretationId,
+                    sourcePlatform,
+                    sourceChannelName,
+                    sourceExternalMessageId,
+                    status,
+                    reminderMinutesBeforeList,
+                    recurrence,
+                    recurrenceEndAt,
+                    recurrenceWeekdays,
+                    anniversarySinceYear,
+                    milestoneDays,
+                    externalCalendarProvider,
+                    externalCalendarEventId,
+                    sourceMessage,
+                    sourceAssets,
+                    readOnly,
+                    steps,
+                    completedDates,
+                    completedTotal,
+                    occurrenceOverrides,
+                    sharing,
+                    lastEdit,
+                    version);
         }
 
         ScheduleResponse withSharing(SharingResponse sharing, LastEditResponse lastEdit) {
@@ -828,7 +874,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     completedTotal,
                     occurrenceOverrides,
                     sharing,
-                    lastEdit);
+                    lastEdit,
+                    version);
         }
     }
 

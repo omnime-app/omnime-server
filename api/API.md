@@ -4697,6 +4697,89 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 }
 ```
 
+## GET /v1/me/sharing
+내 공유 목록
+인증: 필요 (Bearer)
+
+side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링크가 있는 것) 또는 RECEIVED(공유받은 일정). 시작이 이른 순(startAt, id)이라 이미 지난 일정이 앞에 온다. cursor로 이어 읽는다(limit 기본 5, 최대 50). 공유 관리 화면과 공유 한도 시트가 쓴다.
+
+파라미터:
+- `side` (query, 선택): OWNED | RECEIVED
+- `cursor` (query, 선택): string
+- `limit` (query, 선택): integer(int32)
+
+응답 200 (조회 성공):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "liveLinkCount": "...",
+      "memberCount": "...",
+      "myRole": "...",
+      "ownerName": "...",
+      "recurrence": "...",
+      "recurrenceWeekdays": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string"
+}
+```
+응답 400 (limit이 범위 밖이거나 커서가 잘못됨):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "endAt": "...",
+      "liveLinkCount": "...",
+      "memberCount": "...",
+      "myRole": "...",
+      "ownerName": "...",
+      "recurrence": "...",
+      "recurrenceWeekdays": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string"
+}
+```
+
+## POST /v1/me/sharing/links/revoke-all
+켜진 링크 모두 끄기
+인증: 필요 (Bearer)
+
+내가 켜 둔 링크 전부. 이미 들어온 사람은 그대로 남는다.
+
+응답 200 (끈 수):
+```json
+{
+  "revoked": "integer(int32)"
+}
+```
+
+## GET /v1/me/sharing/summary
+내 공유 숫자
+인증: 필요 (Bearer)
+
+공유 관리 머리와 프로필의 "공유 관리 N개"가 쓴다.
+
+응답 200 (조회 성공):
+```json
+{
+  "memberCount": "integer(int32)",
+  "role": "string"
+}
+```
+
 ## PATCH /v1/me/timezone
 시간대 변경
 인증: 필요 (Bearer)
@@ -5140,7 +5223,8 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "status": "...",
       "steps": "...",
       "timezone": "...",
-      "title": "..."
+      "title": "...",
+      "version": "..."
     }
   ]
 }
@@ -5188,7 +5272,8 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "status": "...",
       "steps": "...",
       "timezone": "...",
-      "title": "..."
+      "title": "...",
+      "version": "..."
     }
   ]
 }
@@ -5236,7 +5321,8 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "status": "...",
       "steps": "...",
       "timezone": "...",
-      "title": "..."
+      "title": "...",
+      "version": "..."
     }
   ]
 }
@@ -5284,7 +5370,8 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "status": "...",
       "steps": "...",
       "timezone": "...",
-      "title": "..."
+      "title": "...",
+      "version": "..."
     }
   ]
 }
@@ -6041,7 +6128,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "status": "...",
       "steps": "...",
       "timezone": "...",
-      "title": "..."
+      "title": "...",
+      "version": "..."
     }
   ]
 }
@@ -6083,7 +6171,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "status": "...",
       "steps": "...",
       "timezone": "...",
-      "title": "..."
+      "title": "...",
+      "version": "..."
     }
   ]
 }
@@ -6125,7 +6214,8 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "status": "...",
       "steps": "...",
       "timezone": "...",
-      "title": "..."
+      "title": "...",
+      "version": "..."
     }
   ]
 }
@@ -6291,7 +6381,8 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
     }
   ],
   "timezone": "string",
-  "title": "string"
+  "title": "string",
+  "version": "integer(int64)"
 }
 ```
 
@@ -6722,7 +6813,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     }
   ],
   "timezone": "string",
-  "title": "string"
+  "title": "string",
+  "version": "integer(int64)"
 }
 ```
 응답 404 (다른 사용자의 일정이거나 존재하지 않음):
@@ -6801,7 +6893,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     }
   ],
   "timezone": "string",
-  "title": "string"
+  "title": "string",
+  "version": "integer(int64)"
 }
 ```
 
@@ -6842,7 +6935,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   ],
   "startAt": "string(date-time)",
   "timezone": "string",
-  "title": "string"
+  "title": "string",
+  "version": "integer(int64)"
 }
 ```
 
@@ -6922,7 +7016,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     }
   ],
   "timezone": "string",
-  "title": "string"
+  "title": "string",
+  "version": "integer(int64)"
 }
 ```
 응답 403 (보기만 가능한데 함께 보는 값을 바꾸려 함 (code SCHEDULE_VIEW_ONLY)):
@@ -7001,7 +7096,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     }
   ],
   "timezone": "string",
-  "title": "string"
+  "title": "string",
+  "version": "integer(int64)"
 }
 ```
 응답 404 (다른 사용자의 일정이거나 존재하지 않음):
@@ -7080,7 +7176,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     }
   ],
   "timezone": "string",
-  "title": "string"
+  "title": "string",
+  "version": "integer(int64)"
 }
 ```
 응답 409 (readOnly 일정이라 고칠 수 없음 (code SCHEDULE_READ_ONLY)):
@@ -7159,7 +7256,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     }
   ],
   "timezone": "string",
-  "title": "string"
+  "title": "string",
+  "version": "integer(int64)"
 }
 ```
 
@@ -7218,6 +7316,41 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 204: 나갔다
 응답 404: 다른 사용자의 일정이거나 존재하지 않음
 응답 409: 소유자는 나갈 수 없음 (code SCHEDULE_OWNER_CANNOT_LEAVE)
+
+## PATCH /v1/schedules/{id}/members/{userId}
+함께하는 사람의 권한 바꾸기
+인증: 필요 (Bearer)
+
+소유자만. role은 EDITOR 또는 VIEWER.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `userId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "role": "EDITOR | VIEWER"
+}
+```
+
+응답 204: 바꿨다
+응답 403: 소유자가 아님 (code SCHEDULE_OWNER_ONLY)
+응답 404: 일정이 없거나, 그 사람이 함께하고 있지 않음 (code SCHEDULE_MEMBER_NOT_FOUND)
+
+## DELETE /v1/schedules/{id}/members/{userId}
+함께하는 사람 빼기
+인증: 필요 (Bearer)
+
+소유자만. 그 사람 캘린더에서 이 일정이 사라진다. 이미 빠졌어도 204. 켜진 링크가 있으면 다시 들어올 수 있다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `userId` (path, 필수): string(uuid)
+
+응답 204: 뺐다
+응답 403: 소유자가 아님 (code SCHEDULE_OWNER_ONLY)
+응답 404: 일정이 없거나 소유자 자신을 빼려 함 (code SCHEDULE_MEMBER_NOT_FOUND)
 
 ## PUT /v1/schedules/{id}/occurrences/{date}
 이 회차만 바꾸기
@@ -7432,7 +7565,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   ],
   "startAt": "string(date-time)",
   "timezone": "string",
-  "title": "string"
+  "title": "string",
+  "version": "integer(int64)"
 }
 ```
 
@@ -7486,7 +7620,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "timezone": "string",
-    "title": "string"
+    "title": "string",
+    "version": "integer(int64)"
   },
   "previous": {
     "allDay": "boolean",
@@ -7535,7 +7670,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "timezone": "string",
-    "title": "string"
+    "title": "string",
+    "version": "integer(int64)"
   }
 }
 ```
@@ -7589,7 +7725,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "timezone": "string",
-    "title": "string"
+    "title": "string",
+    "version": "integer(int64)"
   },
   "previous": {
     "allDay": "boolean",
@@ -7638,7 +7775,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "timezone": "string",
-    "title": "string"
+    "title": "string",
+    "version": "integer(int64)"
   }
 }
 ```
@@ -7692,7 +7830,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "timezone": "string",
-    "title": "string"
+    "title": "string",
+    "version": "integer(int64)"
   },
   "previous": {
     "allDay": "boolean",
@@ -7741,7 +7880,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "timezone": "string",
-    "title": "string"
+    "title": "string",
+    "version": "integer(int64)"
   }
 }
 ```
@@ -7795,7 +7935,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "timezone": "string",
-    "title": "string"
+    "title": "string",
+    "version": "integer(int64)"
   },
   "previous": {
     "allDay": "boolean",
@@ -7844,7 +7985,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "timezone": "string",
-    "title": "string"
+    "title": "string",
+    "version": "integer(int64)"
   }
 }
 ```
@@ -7898,7 +8040,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "timezone": "string",
-    "title": "string"
+    "title": "string",
+    "version": "integer(int64)"
   },
   "previous": {
     "allDay": "boolean",
@@ -7947,7 +8090,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "timezone": "string",
-    "title": "string"
+    "title": "string",
+    "version": "integer(int64)"
   }
 }
 ```
@@ -7991,7 +8135,8 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   ],
   "startAt": "string(date-time)",
   "timezone": "string",
-  "title": "string"
+  "title": "string",
+  "version": "integer(int64)"
 }
 ```
 
@@ -8347,6 +8492,19 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   ]
 }
 ```
+
+## DELETE /v1/schedules/{id}/sharing
+공유 멈추기
+인증: 필요 (Bearer)
+
+소유자만. 켜진 링크를 전부 끄고 함께하는 사람을 전부 뺀다. 내 일정은 그대로 남고, 공유 중인 일정 수에서 빠진다. 이미 멈췄어도 204.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 204: 멈췄다
+응답 403: 소유자가 아님 (code SCHEDULE_OWNER_ONLY)
+응답 404: 다른 사용자의 일정이거나 존재하지 않음
 
 ## PUT /v1/schedules/{id}/steps
 단계 목록 바꾸기

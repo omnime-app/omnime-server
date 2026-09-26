@@ -174,6 +174,27 @@ public final class InMemoryShareLinks implements ShareLinks {
         }
 
         @Override
+        public boolean changeMemberRole(UUID userId, ScheduleRole role) {
+            return members.changeRole(schedule.id(), userId, role);
+        }
+
+        @Override
+        public boolean removeMember(UUID userId) {
+            return members.remove(schedule.id(), userId);
+        }
+
+        @Override
+        public int stopSharing(Instant now) {
+            liveLinksOf(schedule.id(), now)
+                    .forEach(issued -> revoke(issued.link().id(), now));
+            List<UUID> people = members.membersOf(schedule.id()).stream()
+                    .map(member -> member.userId())
+                    .toList();
+            people.forEach(userId -> members.remove(schedule.id(), userId));
+            return people.size();
+        }
+
+        @Override
         public void addMember(UUID userId, ScheduleRole role, UUID viaLinkId, Instant now) {
             members.join(schedule.id(), userId, role);
         }

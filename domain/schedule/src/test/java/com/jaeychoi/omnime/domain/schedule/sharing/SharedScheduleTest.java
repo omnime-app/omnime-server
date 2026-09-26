@@ -83,6 +83,24 @@ class SharedScheduleTest {
         assertThat(view.view(OWNER, meeting.id()).schedule().categoryId()).isEqualTo(OWNER_CATEGORY);
     }
 
+    /** 본 버전과 지금 버전이 다르면 아무것도 적지 않고, 먼저 바꾼 사람을 알린다. 버전을 보내지 않는 옛 앱은 나중 저장이 이긴다. */
+    @Test
+    void refusesAnEditMadeOnAStaleVersionAndNamesWhoChangedItFirst() {
+        members.nicknames.put(EDITOR, "민수");
+        long seen = members.versionOf(meeting.id()).orElseThrow();
+        update.update(EDITOR, meeting.id(), titled("민수가 먼저"), seen);
+
+        assertThatThrownBy(() -> update.update(OWNER, meeting.id(), titled("내가 나중"), seen))
+                .isInstanceOfSatisfying(ScheduleChangedException.class, e -> {
+                    assertThat(e.lastEdit()).isEqualTo(new LastEdit(EDITOR, NOW));
+                    assertThat(e.lastEditorName()).isEqualTo("민수");
+                });
+        assertThat(schedules.findById(meeting.id()).orElseThrow().title()).isEqualTo("민수가 먼저");
+
+        update.update(OWNER, meeting.id(), titled("옛 앱"), null);
+        assertThat(schedules.findById(meeting.id()).orElseThrow().title()).isEqualTo("옛 앱");
+    }
+
     @Test
     void letsAnEditorChangeTheSharedScheduleAndRecordsThemAsTheLastEditor() {
         Schedule changed = update.update(EDITOR, meeting.id(), titled("회의 4시로"));

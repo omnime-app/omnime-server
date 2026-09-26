@@ -76,11 +76,11 @@
     "description" : "텍스트·이미지에서 일정 초안을 추출하는 AI 해석",
     "name" : "Interpretation"
   }, {
-    "description" : "반복 일정의 회차 하나 — 이 일정만 / 앞으로 전부 / 원래대로",
-    "name" : "Schedule occurrence"
-  }, {
     "description" : "일정 초대 링크·공유 화면",
     "name" : "Schedule sharing"
+  }, {
+    "description" : "반복 일정의 회차 하나 — 이 일정만 / 앞으로 전부 / 원래대로",
+    "name" : "Schedule occurrence"
   }, {
     "description" : "연동한 메신저가 보내는 메시지 수신",
     "name" : "Integration Events"
@@ -4149,6 +4149,102 @@
         "tags" : [ "Me" ]
       }
     },
+    "/v1/me/sharing" : {
+      "get" : {
+        "description" : "side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링크가 있는 것) 또는 RECEIVED(공유받은 일정). 시작이 이른 순(startAt, id)이라 이미 지난 일정이 앞에 온다. cursor로 이어 읽는다(limit 기본 5, 최대 50). 공유 관리 화면과 공유 한도 시트가 쓴다.",
+        "operationId" : "mySharing",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "side",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "OWNED",
+            "enum" : [ "OWNED", "RECEIVED" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 5
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MySharingPageResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MySharingPageResponse"
+                }
+              }
+            },
+            "description" : "limit이 범위 밖이거나 커서가 잘못됨"
+          }
+        },
+        "summary" : "내 공유 목록",
+        "tags" : [ "Schedule sharing" ]
+      }
+    },
+    "/v1/me/sharing/links/revoke-all" : {
+      "post" : {
+        "description" : "내가 켜 둔 링크 전부. 이미 들어온 사람은 그대로 남는다.",
+        "operationId" : "revokeAllLinks",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RevokedLinksResponse"
+                }
+              }
+            },
+            "description" : "끈 수"
+          }
+        },
+        "summary" : "켜진 링크 모두 끄기",
+        "tags" : [ "Schedule sharing" ]
+      }
+    },
+    "/v1/me/sharing/summary" : {
+      "get" : {
+        "description" : "공유 관리 머리와 프로필의 \"공유 관리 N개\"가 쓴다.",
+        "operationId" : "summary",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SharingSummaryResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "내 공유 숫자",
+        "tags" : [ "Schedule sharing" ]
+      }
+    },
     "/v1/me/timezone" : {
       "patch" : {
         "description" : "내 시간대를 바꾼다. **AI가 \"내일 3시\" 같은 말을 푸는 기준 달력이다.** 가입할 때 기기에서 한 번 받지만 사람은 옮겨 다니므로 앱이 앞으로 나올 때마다 기기 시간대를 보낸다. 같은 값이면 아무것도 쓰지 않는다. 값은 IANA 식별자(예: Asia/Seoul)다.",
@@ -5272,6 +5368,86 @@
         "tags" : [ "Schedule" ]
       }
     },
+    "/v1/schedules/{id}/members/{userId}" : {
+      "delete" : {
+        "description" : "소유자만. 그 사람 캘린더에서 이 일정이 사라진다. 이미 빠졌어도 204. 켜진 링크가 있으면 다시 들어올 수 있다.",
+        "operationId" : "removeMember",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "뺐다"
+          },
+          "403" : {
+            "description" : "소유자가 아님 (code SCHEDULE_OWNER_ONLY)"
+          },
+          "404" : {
+            "description" : "일정이 없거나 소유자 자신을 빼려 함 (code SCHEDULE_MEMBER_NOT_FOUND)"
+          }
+        },
+        "summary" : "함께하는 사람 빼기",
+        "tags" : [ "Schedule sharing" ]
+      },
+      "patch" : {
+        "description" : "소유자만. role은 EDITOR 또는 VIEWER.",
+        "operationId" : "changeMemberRole",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeMemberRoleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "바꿨다"
+          },
+          "403" : {
+            "description" : "소유자가 아님 (code SCHEDULE_OWNER_ONLY)"
+          },
+          "404" : {
+            "description" : "일정이 없거나, 그 사람이 함께하고 있지 않음 (code SCHEDULE_MEMBER_NOT_FOUND)"
+          }
+        },
+        "summary" : "함께하는 사람의 권한 바꾸기",
+        "tags" : [ "Schedule sharing" ]
+      }
+    },
     "/v1/schedules/{id}/occurrences/{date}" : {
       "delete" : {
         "description" : "반복 계열의 회차 하나를 지운다. 옮김·이름은 버리고 지운 표시만 남는다. 두 번 불러도 204다.\n완료 기록·하위 작업 체크는 지우지 않는다(원래대로 되돌리면 그대로 보인다). 남은 회차가 없어져도 막지 않는다.\n",
@@ -5855,6 +6031,32 @@
       }
     },
     "/v1/schedules/{id}/sharing" : {
+      "delete" : {
+        "description" : "소유자만. 켜진 링크를 전부 끄고 함께하는 사람을 전부 뺀다. 내 일정은 그대로 남고, 공유 중인 일정 수에서 빠진다. 이미 멈췄어도 204.",
+        "operationId" : "stopSharing",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "멈췄다"
+          },
+          "403" : {
+            "description" : "소유자가 아님 (code SCHEDULE_OWNER_ONLY)"
+          },
+          "404" : {
+            "description" : "다른 사용자의 일정이거나 존재하지 않음"
+          }
+        },
+        "summary" : "공유 멈추기",
+        "tags" : [ "Schedule sharing" ]
+      },
       "get" : {
         "description" : "소유자는 사람·켜진 링크(url 포함)·한도를, 함께하는 사람은 사람만 본다(links·limits가 null). 한도 숫자는 여기에만 있다 — 앱은 요금제를 모른다.",
         "operationId" : "sharing",
@@ -6997,6 +7199,16 @@
             "enum" : [ "PLAIN", "TODO", "TASK", "CHALLENGE", "ANNIVERSARY" ]
           }
         }
+      },
+      "ChangeMemberRoleRequest" : {
+        "type" : "object",
+        "properties" : {
+          "role" : {
+            "type" : "string",
+            "enum" : [ "EDITOR", "VIEWER" ]
+          }
+        },
+        "required" : [ "role" ]
       },
       "ChangeNicknameRequest" : {
         "type" : "object",
@@ -8353,6 +8565,71 @@
           }
         }
       },
+      "MySharedScheduleResponse" : {
+        "type" : "object",
+        "properties" : {
+          "allDay" : {
+            "type" : "boolean"
+          },
+          "endAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "liveLinkCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "memberCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "myRole" : {
+            "type" : "string"
+          },
+          "ownerName" : {
+            "type" : "string"
+          },
+          "recurrence" : {
+            "type" : "string",
+            "enum" : [ "NONE", "DAILY", "WEEKLY", "MONTHLY", "YEARLY" ]
+          },
+          "recurrenceWeekdays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int32"
+            }
+          },
+          "scheduleId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "startAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MySharingPageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MySharedScheduleResponse"
+            }
+          },
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        }
+      },
       "NoticeEditRequest" : {
         "type" : "object",
         "properties" : {
@@ -9093,6 +9370,15 @@
           }
         }
       },
+      "RevokedLinksResponse" : {
+        "type" : "object",
+        "properties" : {
+          "revoked" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "RoomSelectionRequest" : {
         "type" : "object",
         "properties" : {
@@ -9566,6 +9852,10 @@
           },
           "title" : {
             "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -10518,6 +10808,10 @@
             "type" : "string",
             "maxLength" : 255,
             "minLength" : 0
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },

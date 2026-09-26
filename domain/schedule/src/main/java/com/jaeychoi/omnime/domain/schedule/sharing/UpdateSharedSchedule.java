@@ -41,6 +41,29 @@ public class UpdateSharedSchedule {
      * <p>보기만 가능한 사람이 함께 보는 값까지 바꾸려 하면 <b>아무것도 적지 않고</b> 403이다. 카테고리만 먼저 저장해 두면
      * 실패한 요청이 반쯤 반영된다.
      */
+    /**
+     * 앱이 자기가 본 버전을 실어 보낸 수정. 그 사이 누가 바꿨으면 <b>아무것도 적지 않고</b> 409다 — 앱은 먼저 바꾼 사람을
+     * 보여 주고 새 값으로 다시 그린다. 버전이 비어 있으면(옛 앱) 지금처럼 나중 저장이 이긴다.
+     *
+     * <p>버전을 견준 뒤 저장하기까지의 좁은 틈은 저장소의 낙관적 잠금이 받는다(그때는 기존대로 충돌 재시도).
+     *
+     * @throws ScheduleChangedException 본 버전과 지금 버전이 다르다
+     */
+    public Schedule update(UUID userId, UUID scheduleId, ScheduleUpdate update, Long seenVersion) {
+        if (seenVersion != null) {
+            access.of(userId, scheduleId);
+            long current = members.versionOf(scheduleId).orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
+            if (current != seenVersion) {
+                LastEdit lastEdit = members.lastEditOf(scheduleId).orElse(null);
+                String name = lastEdit == null
+                        ? null
+                        : members.nicknamesOf(List.of(lastEdit.userId())).get(lastEdit.userId());
+                throw new ScheduleChangedException(scheduleId, lastEdit, name);
+            }
+        }
+        return update(userId, scheduleId, update);
+    }
+
     public Schedule update(UUID userId, UUID scheduleId, ScheduleUpdate update) {
         ScheduleAccess granted = access.of(userId, scheduleId);
         if (granted.isOwner()) {
