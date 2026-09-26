@@ -55,7 +55,7 @@ import java.util.Locale;
  * <p><b>하위 작업도 조치 하나로 받는다({@code STEPS}).</b> "내일 발표 준비에 리허설 추가해 줘"는 일정이 아니라
  * 그 일정에 딸린 목록을 고치는 말이라, 대상은 변경처럼 {@code reference}로 가리키고 무엇을 할지는
  * {@code stepChanges}에 따로 받는다. 모델은 사용자의 목록을 볼 수 없으므로 줄은 사용자가 한 말로만 가리킨다 —
- * 실제 줄은 서버가 찾는다. 새 일정이 이미 조각을 말하면({@code TASK}) {@code schedule.steps}에 받는다.
+ * 실제 줄은 서버가 찾는다. 새 할 일이 이미 조각을 말하면({@code TODO}) {@code schedule.steps}에 받는다.
  *
  * <p><b>3단계(2026-09-24)에 칸 다섯을 더했다.</b> 분 단위 이동({@code timeShiftMinutes}), 새 제목({@code newTitle}),
  * 종류 이름({@code category}), 이름·날짜 없이 가리키기({@code reference.recent}), 반복 회차 범위
@@ -120,7 +120,7 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
                 JSON only:
                 {"events":[{"action":"CREATE|UPDATE|CANCEL|STEPS","confidence":0..1,
                 "schedule":{"title":str,"startAt":iso,"endAt":iso,"allDay":bool,"location":str,
-                "description":str,"kind":"PLAIN|TODO|TASK|CHALLENGE|ANNIVERSARY",
+                "description":str,"kind":"PLAIN|TODO|CHALLENGE|ANNIVERSARY",
                 "recurrence":"NONE|DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceWeekdays":[1..7],
                 "recurrenceEndAt":iso,"anniversarySinceYear":int,"steps":[str]},
                 "reference":{"scope":"ONE|ALL","query":str,"from":iso,"to":iso,"location":str,"allDay":bool,
@@ -174,9 +174,9 @@ record SchedulePrompt(ZonedDateTime now, int maxEvents, String hint) {
 
                 kind is what the event IS, for CREATE only. Default PLAIN; pick another only when the
                 input says so plainly.
-                TODO: something to finish by a deadline ("제출", "마감", "~까지").
-                TASK: a TODO the input already breaks into several pieces; put them in schedule.steps, in
-                order, a few words each, never with a date.
+                TODO: something to finish by a deadline ("제출", "마감", "~까지"). If the input already
+                breaks it into several pieces, put them in schedule.steps, in order, a few words each,
+                never with a date.
                 CHALLENGE: something repeated to build a habit ("매일", "3일차", "꾸준히"). It repeats
                 with no end, so omit recurrenceEndAt unless the input names one.
                 ANNIVERSARY: a yearly date that comes around ("생일", "기념일"). Always YEARLY and

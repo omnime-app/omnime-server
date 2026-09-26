@@ -719,7 +719,7 @@ public class DomainConfig {
         return new ScheduleTargetTimesLookup(schedules, occurrenceOverrides, interpretationTimezones);
     }
 
-    /** 사용자가 후보 밖에서 직접 고른 일정이 대상이 될 수 있는지(본인 것인지, 쓸 수 있는지, 작업인지). */
+    /** 사용자가 후보 밖에서 직접 고른 일정이 대상이 될 수 있는지(본인 것인지, 쓸 수 있는지, 할 일인지). */
     @Bean
     ChosenTargetLookup chosenTargetLookup(ScheduleRepository schedules, ScheduleCategoryRepository categories) {
         return new ProposalChosenTargetLookup(schedules, categories);

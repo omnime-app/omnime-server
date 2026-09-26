@@ -25,7 +25,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 final class TodoCategoryIds implements DeadlineCategories {
 
-    private static final Set<CategoryType> WITH_DEADLINE = Set.of(CategoryType.TODO, CategoryType.TASK);
+    private static final Set<CategoryType> WITH_DEADLINE = Set.of(CategoryType.TODO);
 
     private final ScheduleCategoryRepository categories;
 

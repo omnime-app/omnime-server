@@ -10,11 +10,11 @@ import java.util.UUID;
 public class InMemoryScheduleStepsLookup implements ScheduleStepsLookup {
 
     private final Map<UUID, List<StepLine>> steps = new HashMap<>();
-    private boolean hasTaskCategory = true;
+    private boolean hasTodoCategory = true;
     private int maxSteps = 10;
 
-    public InMemoryScheduleStepsLookup withoutTaskCategory() {
-        hasTaskCategory = false;
+    public InMemoryScheduleStepsLookup withoutTodoCategory() {
+        hasTodoCategory = false;
         return this;
     }
 
@@ -29,8 +29,8 @@ public class InMemoryScheduleStepsLookup implements ScheduleStepsLookup {
     }
 
     @Override
-    public boolean hasTaskCategory(UUID userId) {
-        return hasTaskCategory;
+    public boolean hasTodoCategory(UUID userId) {
+        return hasTodoCategory;
     }
 
     @Override

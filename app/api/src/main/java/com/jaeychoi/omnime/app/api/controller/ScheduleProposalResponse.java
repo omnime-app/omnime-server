@@ -86,7 +86,7 @@ public record ScheduleProposalResponse(
         List<TargetCandidateResponse> targetCandidates,
         /**
          * 문턱에 못 미쳤지만 가장 가까웠던 일정, 점수 순 최대 몇 건. {@code notFoundReason}이
-         * {@code NO_CLOSE_MATCH}·{@code NOT_A_TASK}일 때만 차 있고 나머지에는 <b>빈 배열</b>이다. 원소 모양은
+         * {@code NO_CLOSE_MATCH}·{@code NOT_A_TODO}일 때만 차 있고 나머지에는 <b>빈 배열</b>이다. 원소 모양은
          * {@code targetCandidates}와 같다.
          *
          * <p>{@code targetCandidates}와 섞지 않는 이유는 할 말이 다르기 때문이다 — 그쪽은 "이 중 하나"이고 이쪽은
@@ -95,7 +95,7 @@ public record ScheduleProposalResponse(
         List<TargetCandidateResponse> weakCandidates,
         /**
          * 대상을 왜 못 찾았는지. {@code reviewReason}이 {@code TARGET_NOT_FOUND}일 때만 있다. 옛 앱은
-         * {@code reviewReason}만 읽고, 새 앱이 이것으로 "새로 만들기 · 일정 고르기 · 작업으로 바꾸기 · 다시 찾기"를
+         * {@code reviewReason}만 읽고, 새 앱이 이것으로 "새로 만들기 · 일정 고르기 · 할 일로 바꾸기 · 다시 찾기"를
          * 가른다. 없으면(옛 제안이거나, 조건이 아무것도 가리키지 못한 경우) 고르기로 보낸다.
          */
         TargetNotFoundReason notFoundReason,
@@ -428,8 +428,8 @@ public record ScheduleProposalResponse(
      * 필드를 실어 보낼 이유가 없다.
      *
      * <p>{@code recurring}과 {@code categoryKind}는 고르기 전에 알아야 하는 것이다. 반복 계열을 고르면 모든
-     * 회차가 바뀌고, 하위 작업은 {@code TASK} 종류에만 넣을 수 있다 — 앱은 작업이 아닌 일정을 흐리게 그리고
-     * 고르면 "작업으로 바꿀까요?"를 묻는다. 종류가 없는 일정이면 {@code categoryKind}가 비어 있다.
+     * 회차가 바뀌고, 하위 작업은 할 일({@code TODO}) 종류에만 넣을 수 있다 — 앱은 할 일이 아닌 일정을 흐리게 그리고
+     * 고르면 "할 일로 바꿀까요?"를 묻는다. 종류가 없는 일정이면 {@code categoryKind}가 비어 있다.
      *
      * <p>반복 계열의 {@code startAt}·{@code endAt}은 <b>계열의 첫 회차가 아니라 가리킨 회차</b>다 — 제안이 기간을
      * 말했으면 그 안의 첫 회차, 아니면 지금 이후 다음 회차(계열이 끝났으면 첫 회차). 길이는 계열과 같다.

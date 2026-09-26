@@ -86,7 +86,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalStepNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATaskException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATodoException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotSearchableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
@@ -553,13 +553,13 @@ public class ApiExceptionHandler {
     }
 
     /**
-     * 하위 작업을 작업 종류가 아닌 일정에 넣으려 했다. 요청 모양은 멀쩡하고 그 일정의 종류가 맞지 않는 것이라 422다.
-     * 코드를 싣는 것은 앱이 할 일이 정해져 있어서다 — 그 일정을 작업 종류로 바꾼 뒤 다시 수락한다.
+     * 하위 작업을 할 일 종류가 아닌 일정에 넣으려 했다. 요청 모양은 멀쩡하고 그 일정의 종류가 맞지 않는 것이라 422다.
+     * 코드를 싣는 것은 앱이 할 일이 정해져 있어서다 — 그 일정을 할 일 종류로 바꾼 뒤 다시 수락한다.
      */
-    @ExceptionHandler(ScheduleProposalTargetNotATaskException.class)
-    ResponseEntity<ErrorResponse> handleScheduleProposalTargetNotATask(
-            ScheduleProposalTargetNotATaskException e, HttpServletRequest request) {
-        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "TARGET_NOT_A_TASK");
+    @ExceptionHandler(ScheduleProposalTargetNotATodoException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalTargetNotATodo(
+            ScheduleProposalTargetNotATodoException e, HttpServletRequest request) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "TARGET_NOT_A_TODO");
     }
 
     /**

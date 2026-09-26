@@ -39,8 +39,8 @@ final class ProposalScheduleStepsLookup implements ScheduleStepsLookup {
     private final Clock clock;
 
     @Override
-    public boolean hasTaskCategory(UUID userId) {
-        return categories.findAllByUserId(userId).stream().anyMatch(category -> category.type() == CategoryType.TASK);
+    public boolean hasTodoCategory(UUID userId) {
+        return categories.findAllByUserId(userId).stream().anyMatch(category -> category.type() == CategoryType.TODO);
     }
 
     /**

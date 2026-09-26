@@ -11,7 +11,8 @@ public class PreviewCategoryTypeChange {
     private final ScheduleCategoryRepository categories;
     private final CategoryTypeChangePlan plan;
 
-    public CategoryTypeChangeEffects preview(UUID userId, UUID categoryId, CategoryType to) {
+    public CategoryTypeChangeEffects preview(UUID userId, UUID categoryId, CategoryType requested) {
+        CategoryType to = requested;
         ScheduleCategory current = categories
                 .findByIdAndUserId(categoryId, userId)
                 .orElseThrow(() -> new CategoryNotFoundException(categoryId));

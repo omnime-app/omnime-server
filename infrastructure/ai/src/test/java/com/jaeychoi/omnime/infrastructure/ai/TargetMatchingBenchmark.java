@@ -205,7 +205,7 @@ class TargetMatchingBenchmark {
 
     // ---------------------------------------------------------------- 데이터
 
-    record Event(String id, ScheduleTargetCandidate candidate, List<DayOfWeek> repeat, boolean task) {}
+    record Event(String id, ScheduleTargetCandidate candidate, List<DayOfWeek> repeat, boolean todo) {}
 
     record Case(
             String id,
@@ -589,12 +589,12 @@ class TargetMatchingBenchmark {
 
     /**
      * 조회가 돌려줄 후보. 범위를 말했으면 그 안에 시작하는 것(반복은 그 요일이 범위에 들면), 하위 작업이면
-     * 작업만. 명령이 가리킨 날에 가까운 순으로 상한까지 — 운영 조회와 같은 모양이다.
+     * 할 일만. 명령이 가리킨 날에 가까운 순으로 상한까지 — 운영 조회와 같은 모양이다.
      */
     private List<Event> candidatesOf(Case c, ScheduleReference r) {
         OffsetDateTime anchor = r.anchor(now);
         return calendars.get(c.calendar()).stream()
-                .filter(e -> !c.type().touchesSteps() || e.task())
+                .filter(e -> !c.type().touchesSteps() || e.todo())
                 .filter(e -> !r.hasRange() || inRange(e, r.from(), r.to()))
                 .sorted(Comparator.comparingLong(e -> e.candidate().recurring()
                         ? 0
@@ -631,9 +631,9 @@ class TargetMatchingBenchmark {
 
             @Override
             public List<ScheduleMeaningVector> findMeaningVectors(
-                    UUID userId, ScheduleReference reference, boolean tasksOnly, int limit) {
+                    UUID userId, ScheduleReference reference, boolean todosOnly, int limit) {
                 List<Event> pool = calendars.get(c.calendar()).stream()
-                        .filter(e -> !tasksOnly || e.task())
+                        .filter(e -> !todosOnly || e.todo())
                         .toList();
                 List<List<Float>> vectors = gateway.embedAll(
                         pool.stream()
@@ -1083,7 +1083,7 @@ class TargetMatchingBenchmark {
                                 origin(text(node, "origin")),
                                 !repeat.isEmpty()),
                         repeat,
-                        node.path("task").asBoolean(false)));
+                        node.path("todo").asBoolean(false)));
             }
             calendars.put(entry.getKey(), events);
         });

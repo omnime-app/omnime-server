@@ -293,30 +293,30 @@ class ScheduleTargetQueryTest {
     }
 
     /**
-     * 카테고리는 <b>상한보다 먼저</b> 걸린다. 가까운 일정이 상한만큼 있어도 그 밖의 작업 일정을 찾는다 — 예전에는
+     * 카테고리는 <b>상한보다 먼저</b> 걸린다. 가까운 일정이 상한만큼 있어도 그 밖의 할 일 일정을 찾는다 — 예전에는
      * 상한만큼 꺼낸 뒤에 걸러서 하나도 남지 않았다.
      */
     @Test
     void findsOnlyTheGivenCategoriesEvenBeyondTheLimit() {
-        UUID task = insertCategory("작업");
+        UUID todo = insertCategory("할 일");
         save(schedule("가까운 할 일", null, ANCHOR.plusHours(1)));
-        Schedule far = save(inCategory("발표 준비", ANCHOR.plusDays(20), task));
+        Schedule far = save(inCategory("발표 준비", ANCHOR.plusDays(20), todo));
 
         List<ScheduleTargetView> found =
-                find(new ScheduleTargetQuery(null, null, null, null, ANCHOR, 1, Set.of(task), Set.of()));
+                find(new ScheduleTargetQuery(null, null, null, null, ANCHOR, 1, Set.of(todo), Set.of()));
 
         assertThat(idsOf(found)).containsExactly(far.id());
     }
 
-    /** 작업이 아닌 일정은 카테고리가 없는 일정까지 포함한다. 종류를 고르지 않은 일정도 "작업 아님"이다. */
+    /** 할 일이 아닌 일정은 카테고리가 없는 일정까지 포함한다. 종류를 고르지 않은 일정도 "할 일 아님"이다. */
     @Test
     void leavesOutTheGivenCategoriesButKeepsUncategorized() {
-        UUID task = insertCategory("작업");
-        save(inCategory("발표 준비", ON_THE_DAY, task));
+        UUID todo = insertCategory("할 일");
+        save(inCategory("발표 준비", ON_THE_DAY, todo));
         Schedule plain = save(schedule("치과", null, ON_THE_DAY.plusHours(1)));
 
         List<ScheduleTargetView> found =
-                find(new ScheduleTargetQuery(null, null, null, null, ANCHOR, 20, Set.of(), Set.of(task)));
+                find(new ScheduleTargetQuery(null, null, null, null, ANCHOR, 20, Set.of(), Set.of(todo)));
 
         assertThat(idsOf(found)).containsExactly(plain.id());
     }

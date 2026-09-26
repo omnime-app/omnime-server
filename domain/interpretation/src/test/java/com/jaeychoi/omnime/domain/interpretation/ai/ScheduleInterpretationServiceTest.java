@@ -225,7 +225,7 @@ class ScheduleInterpretationServiceTest {
         capturingPromptInto(prompts, SEOUL).interpret(USER_ID, "매일 아침 러닝", List.of());
 
         assertThat(prompts).singleElement().satisfies(prompt -> {
-            assertThat(prompt).contains("\"kind\":\"PLAIN|TODO|TASK|CHALLENGE|ANNIVERSARY\"");
+            assertThat(prompt).contains("\"kind\":\"PLAIN|TODO|CHALLENGE|ANNIVERSARY\"");
             assertThat(prompt).contains("kind is what the event IS, for CREATE only. Default PLAIN");
             assertThat(prompt)
                     .as("기념일은 해마다 오는 것이라 주기가 곧 성격이다")

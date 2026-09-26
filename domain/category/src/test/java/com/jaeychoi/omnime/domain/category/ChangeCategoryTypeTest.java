@@ -79,17 +79,17 @@ class ChangeCategoryTypeTest {
     void refusesAnotherPersonsCategory() {
         ScheduleCategory category = given(CategoryType.TODO);
 
-        assertThatThrownBy(() -> changeType.change(UUID.randomUUID(), category.id(), CategoryType.TASK, null))
+        assertThatThrownBy(() -> changeType.change(UUID.randomUUID(), category.id(), CategoryType.TODO, null))
                 .isInstanceOf(CategoryNotFoundException.class);
     }
 
     @Test
     void previewChangesNothing() {
-        ScheduleCategory category = given(CategoryType.TASK);
+        ScheduleCategory category = given(CategoryType.TODO);
         plan.effects = new CategoryTypeChangeEffects(3, 11, false, Set.of(CategoryTypeLoss.STEPS));
 
         CategoryTypeChangeEffects effects =
-                new PreviewCategoryTypeChange(categories, plan).preview(userId, category.id(), CategoryType.TODO);
+                new PreviewCategoryTypeChange(categories, plan).preview(userId, category.id(), CategoryType.PLAIN);
 
         assertThat(effects.affected()).isEqualTo(3);
         assertThat(effects.movesToDescription()).isEqualTo(11);
@@ -98,10 +98,10 @@ class ChangeCategoryTypeTest {
 
     @Test
     void previewOfTheSameTypeIsNothing() {
-        ScheduleCategory category = given(CategoryType.TASK);
+        ScheduleCategory category = given(CategoryType.TODO);
 
         CategoryTypeChangeEffects effects =
-                new PreviewCategoryTypeChange(categories, plan).preview(userId, category.id(), CategoryType.TASK);
+                new PreviewCategoryTypeChange(categories, plan).preview(userId, category.id(), CategoryType.TODO);
 
         assertThat(effects.affected()).isZero();
         assertThat(effects.loses()).isEmpty();

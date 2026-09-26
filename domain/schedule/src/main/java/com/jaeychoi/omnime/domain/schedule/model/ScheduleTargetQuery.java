@@ -22,8 +22,8 @@ import java.util.UUID;
  * <p><b>거르는 조건은 전부 상한보다 먼저 걸린다.</b> 상한만큼 꺼낸 뒤에 거르면 맞는 일정이 상한 밖으로 밀려
  * 있을 때 하나도 남지 않는다 — 일정이 많은 주에 장소나 종류로 가리킨 일정을 못 찾던 까닭이다.
  *
- * @param onlyCategoryIds 이 카테고리의 일정만. 비었으면 거르지 않는다. 하위 작업을 넣을 작업 일정을 찾을 때 쓴다
- * @param exceptCategoryIds 이 카테고리의 일정은 빼고. 카테고리가 없는 일정은 남는다. 작업이 <b>아닌</b> 일정을
+ * @param onlyCategoryIds 이 카테고리의 일정만. 비었으면 거르지 않는다. 하위 작업을 넣을 할 일 일정을 찾을 때 쓴다
+ * @param exceptCategoryIds 이 카테고리의 일정은 빼고. 카테고리가 없는 일정은 남는다. 할 일이 <b>아닌</b> 일정을
  *     찾을 때 쓴다
  */
 public record ScheduleTargetQuery(

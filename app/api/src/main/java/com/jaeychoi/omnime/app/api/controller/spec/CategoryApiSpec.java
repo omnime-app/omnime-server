@@ -37,7 +37,7 @@ public interface CategoryApiSpec {
                     """
                     카테고리를 만든다. 색은 #RRGGBB 헥스다.
                     type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는지를 정한다
-                    (PLAIN/TODO/TASK/CHALLENGE/ANNIVERSARY). **보내지 않으면 PLAIN이다.**
+                    (PLAIN/TODO/CHALLENGE/ANNIVERSARY). **보내지 않으면 PLAIN이다.**
                     개수 상한은 요금제가 정하고, 가입 시 만들어진 4개는 세지 않는다.
                     """)
     @ApiResponse(responseCode = "201", description = "생성 성공")

@@ -138,12 +138,12 @@ class ScheduleInterpretationStepsTest {
     }
 
     @Test
-    void tellsWhenThereIsNoTaskCategoryToHoldSteps() {
-        steps.withoutTaskCategory();
+    void tellsWhenThereIsNoTodoCategoryToHoldSteps() {
+        steps.withoutTodoCategory();
 
         assertThatThrownBy(() -> interpret(stepsAnswer("{\"add\":[\"리허설\"]}"), ALWAYS_CONFIRM, true))
                 .isInstanceOfSatisfying(NoScheduleFoundException.class, e -> assertThat(e.reason())
-                        .isEqualTo(InterpretationFailureReason.NO_TASK_CATEGORY));
+                        .isEqualTo(InterpretationFailureReason.NO_TODO_CATEGORY));
     }
 
     @Test
@@ -214,7 +214,7 @@ class ScheduleInterpretationStepsTest {
 
     @Test
     void newScheduleNotesEveryStepWhenNothingCanHoldThem() {
-        steps.withoutTaskCategory();
+        steps.withoutTodoCategory();
 
         ScheduleProposal proposal = only(interpret(createAnswer("\"자료조사\",\"리허설\""), ALWAYS_CONFIRM, true));
 
@@ -254,7 +254,7 @@ class ScheduleInterpretationStepsTest {
     private static String createAnswer(String stepsJson) {
         return "{\"events\":[{\"action\":\"CREATE\",\"confidence\":0.95,"
                 + "\"schedule\":{\"title\":\"발표 준비\",\"startAt\":\"2026-09-26T00:00:00+09:00\","
-                + "\"allDay\":true,\"kind\":\"TASK\",\"steps\":[" + stepsJson + "]}}],\"truncated\":false}";
+                + "\"allDay\":true,\"kind\":\"TODO\",\"steps\":[" + stepsJson + "]}}],\"truncated\":false}";
     }
 
     private static ResolveScheduleTarget oneTargetTomorrow() {
