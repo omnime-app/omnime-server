@@ -7,6 +7,11 @@ dependencies {
     implementation project(':support:common')
     testFixturesApi project(':support:common')
     compileOnly 'org.springframework:spring-context'
+    // 캘린더 동기화 끄기가 @Transactional을 단다. 일정 지우기·짝 풀기·링크 지우기·세대 올리기가 한 몸이어야 하는데 그
+    // 경계는 어느 포트 하나가 아니라 유스케이스만 안다(domain:user의 RecordConsents와 같은 까닭). 어노테이션만 참조한다.
+    compileOnly 'org.springframework:spring-tx'
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'org.assertj:assertj-core'
+    // 끄기가 한 트랜잭션이라는 표시(@Transactional)를 시험이 읽는다. 런타임에 없으면 어노테이션이 조용히 사라진다.
+    testImplementation 'org.springframework:spring-tx'
 }

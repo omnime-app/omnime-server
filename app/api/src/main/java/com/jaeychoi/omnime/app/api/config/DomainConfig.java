@@ -124,6 +124,11 @@ import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.SyncedScheduleChecker;
 import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.CalendarSyncStateRepository;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.DisconnectCalendarSync;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.GetCalendarSyncState;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.ListSyncedSchedulePairs;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.SyncedSchedulePairs;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccountRepository;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarImportCadence;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarImportSource;
@@ -235,6 +240,7 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverride
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitScheduleSeries;
 import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
+import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
@@ -1739,6 +1745,34 @@ public class DomainConfig {
     @Bean
     DeleteCalendarSyncLinks deleteCalendarSyncLinks(CalendarSyncLinkRepository links) {
         return new DeleteCalendarSyncLinks(links);
+    }
+
+    /** {@code domain:integration}이 캘린더 동기화를 끌 때 일정의 짝을 읽고 푸는 자리. 소유한 일정만 다룬다. */
+    @Bean
+    SyncedSchedulePairs syncedSchedulePairs(ExternalCalendarPairs pairs) {
+        return new OwnedSyncedSchedulePairs(pairs);
+    }
+
+    @Bean
+    ListSyncedSchedulePairs listSyncedSchedulePairs(
+            IntegrationProviderRepository providers, SyncedSchedulePairs schedules) {
+        return new ListSyncedSchedulePairs(providers, schedules);
+    }
+
+    @Bean
+    GetCalendarSyncState getCalendarSyncState(
+            IntegrationProviderRepository providers, CalendarSyncStateRepository states) {
+        return new GetCalendarSyncState(providers, states);
+    }
+
+    /** 끈 시각은 서버 시각이다. 트랜잭션 경계는 유스케이스의 {@code @Transactional}이 긋는다 — 이 빈이 그 프록시가 된다. */
+    @Bean
+    DisconnectCalendarSync disconnectCalendarSync(
+            IntegrationProviderRepository providers,
+            SyncedSchedulePairs schedules,
+            CalendarSyncLinkRepository links,
+            CalendarSyncStateRepository states) {
+        return new DisconnectCalendarSync(providers, schedules, links, states, Clock.systemUTC());
     }
 
     /** 서버가 외부 캘린더에서 가져온 일정을 만들고 고치고 지운다. 사용자 경로와 나뉜 입구다. */

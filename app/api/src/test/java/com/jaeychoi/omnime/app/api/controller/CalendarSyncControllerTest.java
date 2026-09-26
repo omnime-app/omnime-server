@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.app.api.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -19,6 +20,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -38,6 +41,12 @@ import com.jaeychoi.omnime.domain.integration.calendar.DeleteCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.CalendarSyncState;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.CalendarSyncStateRepository;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.DisconnectCalendarSync;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.GetCalendarSyncState;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.ListSyncedSchedulePairs;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.SyncedSchedulePairs;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
@@ -57,6 +66,8 @@ class CalendarSyncControllerTest {
     private final FakeProviders providers = new FakeProviders();
     private final FakeLinks links = new FakeLinks();
     private final FakeIdentities identities = new FakeIdentities();
+    private final FakePairs pairs = new FakePairs();
+    private final FakeStates states = new FakeStates();
 
     private final CalendarSyncController controller = new CalendarSyncController(
             new GetCalendarSyncIdentity(identities, new CountingSecrets()),
@@ -64,7 +75,10 @@ class CalendarSyncControllerTest {
             // 볼 수 있는지 확인은 ReadableSyncedScheduleChecker의 몫이다. 여기서 보는 것은 컨트롤러의 배선이다.
             new UpsertCalendarSyncLinks(
                     providers, links, (userId, scheduleIds) -> {}, Clock.fixed(NOW, ZoneOffset.UTC)),
-            new DeleteCalendarSyncLinks(links));
+            new DeleteCalendarSyncLinks(links),
+            new ListSyncedSchedulePairs(providers, pairs),
+            new GetCalendarSyncState(providers, states),
+            new DisconnectCalendarSync(providers, pairs, links, states, Clock.fixed(NOW, ZoneOffset.UTC)));
 
     private final MockMvc mockMvc = mockMvcFor(USER_ID);
 
@@ -218,6 +232,128 @@ class CalendarSyncControllerTest {
                 .andExpect(status().isNotFound());
     }
 
+    /** 끄기 전에 세는 목록의 모양. 장이 더 있으면 마지막 일정 id가 커서로 나가고, 마지막 장의 커서는 null이다. */
+    @Test
+    void pagesThroughThePairsWithAnOpaqueCursor() throws Exception {
+        UUID first = new UUID(0, 1);
+        UUID second = new UUID(0, 2);
+        pairs.stored.add(new SyncedSchedulePairs.Pair(first, "EK-1", true, false));
+        pairs.stored.add(new SyncedSchedulePairs.Pair(second, "EK-2", false, true));
+
+        mockMvc.perform(get("/v1/calendar-sync/apple_local/pairs").param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].scheduleId").value(first.toString()))
+                .andExpect(jsonPath("$.items[0].externalEventId").value("EK-1"))
+                .andExpect(jsonPath("$.items[0].imported").value(true))
+                .andExpect(jsonPath("$.items[0].shared").value(false))
+                .andExpect(jsonPath("$.nextCursor").value(first.toString()));
+
+        mockMvc.perform(get("/v1/calendar-sync/apple_local/pairs")
+                        .param("cursor", first.toString())
+                        .param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].scheduleId").value(second.toString()))
+                .andExpect(jsonPath("$.items[0].shared").value(true))
+                .andExpect(jsonPath("$.nextCursor").isEmpty());
+    }
+
+    @Test
+    void rejectsAPairPageLargerThanTheLimitOrACursorItDidNotHandOut() throws Exception {
+        mockMvc.perform(get("/v1/calendar-sync/apple_local/pairs").param("limit", "1001"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/v1/calendar-sync/apple_local/pairs").param("cursor", "abc"))
+                .andExpect(status().isBadRequest());
+    }
+
+    /** 한 번도 끈 적 없으면 세대 0과 null이다. 404로 두면 켜기만 한 기기가 통신 실패와 가르지 못한다. */
+    @Test
+    void answersGenerationZeroBeforeSyncWasEverTurnedOff() throws Exception {
+        mockMvc.perform(get("/v1/calendar-sync/apple_local/state"))
+                .andExpect(status().isOk())
+                .andExpect(content()
+                        .json(
+                                """
+                        {"generation":0,"disconnectedAt":null}
+                        """,
+                                true));
+    }
+
+    @Test
+    void turnsSyncOffAndAnswersWhatItDidAndTheNewGeneration() throws Exception {
+        UUID imported = new UUID(0, 1);
+        UUID exported = new UUID(0, 2);
+        pairs.stored.add(new SyncedSchedulePairs.Pair(imported, "EK-1", true, true));
+        pairs.stored.add(new SyncedSchedulePairs.Pair(exported, "EK-2", false, false));
+        mockMvc.perform(put("/v1/calendar-sync/links")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(upsertBody("evt-1", "hash-1")));
+
+        mockMvc.perform(
+                        post("/v1/calendar-sync/apple_local/disconnect")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                {"importedScheduleIds":[]}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(content()
+                        .json(
+                                """
+                        {"deleted":1,"deletedShared":1,"unpaired":1,"generation":1,
+                         "pairedScheduleIds":["%s","%s"]}
+                        """
+                                        .formatted(imported, exported),
+                                true));
+
+        assertThat(links.stored).isEmpty();
+        mockMvc.perform(get("/v1/calendar-sync/apple_local/state"))
+                .andExpect(jsonPath("$.generation").value(1))
+                .andExpect(jsonPath("$.disconnectedAt").value(NOW.toString()));
+    }
+
+    /** 옛 가져온 사본이 없는 기기는 본문을 비워 보낼 수 있다. 빈 목록으로 읽는다. */
+    @Test
+    void readsAMissingListAsEmpty() throws Exception {
+        mockMvc.perform(post("/v1/calendar-sync/apple_local/disconnect")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.generation").value(1));
+        mockMvc.perform(post("/v1/calendar-sync/apple_local/disconnect"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.generation").value(2));
+    }
+
+    @Test
+    void rejectsAMalformedIdOrMoreIdsThanOneRequestCarries() throws Exception {
+        mockMvc.perform(
+                        post("/v1/calendar-sync/apple_local/disconnect")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                {"importedScheduleIds":["not-a-uuid"]}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        String tooMany = IntStream.rangeClosed(0, DisconnectCalendarSync.MAX_IMPORTED_SCHEDULE_IDS)
+                .mapToObj(i -> "\"" + UUID.randomUUID() + "\"")
+                .collect(Collectors.joining(",", "{\"importedScheduleIds\":[", "]}"));
+        mockMvc.perform(post("/v1/calendar-sync/apple_local/disconnect")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(tooMany))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/v1/calendar-sync/apple_local/state"))
+                .andExpect(jsonPath("$.generation").value(0));
+    }
+
+    @Test
+    void rejectsTurningOffAProviderThatIsNotACalendar() throws Exception {
+        mockMvc.perform(post("/v1/calendar-sync/webex/disconnect")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/v1/calendar-sync/google_calendar/state")).andExpect(status().isNotFound());
+    }
+
     private static String upsertBody(String externalEventId, String remoteVersion) {
         return """
                 {"providerKey":"apple_local","links":[{"externalEventId":"%s","scheduleId":"%s","remoteVersion":"%s"}]}
@@ -250,6 +386,55 @@ class CalendarSyncControllerTest {
         @Override
         public Optional<IntegrationProvider> findByKey(String key) {
             return Optional.ofNullable(byKey.get(key));
+        }
+    }
+
+    /** 짝 대역. 이 계정의 애플 짝만 들고 id 순으로 준다. 정리는 가져온 사본을 지우고 나머지는 짝을 푼다. */
+    private static final class FakePairs implements SyncedSchedulePairs {
+
+        private final List<Pair> stored = new ArrayList<>();
+
+        @Override
+        public Release release(UUID userId, String providerKey, Collection<UUID> importedScheduleIds) {
+            List<Pair> paired = page(userId, providerKey, Optional.empty(), Integer.MAX_VALUE);
+            List<Pair> doomed = paired.stream()
+                    .filter(pair -> pair.imported() || importedScheduleIds.contains(pair.scheduleId()))
+                    .toList();
+            stored.clear();
+            return new Release(
+                    doomed.size(),
+                    (int) doomed.stream().filter(Pair::shared).count(),
+                    paired.size() - doomed.size(),
+                    paired.stream().map(Pair::scheduleId).toList());
+        }
+
+        @Override
+        public List<Pair> page(UUID userId, String providerKey, Optional<UUID> after, int limit) {
+            return stored.stream()
+                    .sorted(Comparator.comparing(Pair::scheduleId))
+                    .filter(pair ->
+                            after.map(id -> pair.scheduleId().compareTo(id) > 0).orElse(true))
+                    .limit(limit)
+                    .toList();
+        }
+    }
+
+    private static final class FakeStates implements CalendarSyncStateRepository {
+
+        private final Map<String, CalendarSyncState> stored = new LinkedHashMap<>();
+
+        @Override
+        public Optional<CalendarSyncState> find(UUID userId, String providerKey) {
+            return Optional.ofNullable(stored.get(userId + "|" + providerKey));
+        }
+
+        @Override
+        public CalendarSyncState advance(UUID userId, String providerKey, Instant disconnectedAt) {
+            long generation =
+                    find(userId, providerKey).map(CalendarSyncState::generation).orElse(0L) + 1;
+            CalendarSyncState advanced = new CalendarSyncState(userId, providerKey, generation, disconnectedAt);
+            stored.put(userId + "|" + providerKey, advanced);
+            return advanced;
         }
     }
 

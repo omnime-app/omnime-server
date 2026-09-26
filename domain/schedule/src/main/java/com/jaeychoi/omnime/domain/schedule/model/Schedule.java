@@ -144,8 +144,19 @@ public record Schedule(
         externalCalendar = externalCalendar == null ? ExternalCalendarLink.none() : externalCalendar;
     }
 
+    /**
+     * 사용자 경로(앱)로 만든 일정. <b>짝을 싣고 만들어지면 외부 캘린더에서 가져온 사본으로 적는다</b>
+     * ({@link ExternalCalendarLink#imported()}). 캘린더 동기화는 외부 원본을 가져올 때만 만들기 요청에 짝을 싣고,
+     * 우리 일정을 내보낸 짝은 나중에 수정으로 붙인다 — 그래서 "만들 때 짝이 있었다"가 곧 "가져왔다"다.
+     */
     public static Schedule create(UUID userId, NewSchedule input) {
-        return create(userId, input, ScheduleSource.MANUAL, null, ScheduleOrigin.none());
+        return create(
+                userId,
+                input,
+                ScheduleSource.MANUAL,
+                null,
+                ScheduleOrigin.none(),
+                input.externalCalendar().withImported(true));
     }
 
     /**
@@ -156,7 +167,7 @@ public record Schedule(
      */
     public static Schedule createFromInterpretation(
             UUID userId, NewSchedule input, UUID interpretationId, ScheduleOrigin origin) {
-        return create(userId, input, ScheduleSource.AI, interpretationId, origin);
+        return create(userId, input, ScheduleSource.AI, interpretationId, origin, input.externalCalendar());
     }
 
     /**
@@ -182,7 +193,8 @@ public record Schedule(
                         List.of()),
                 ScheduleSource.IMPORTED,
                 null,
-                origin);
+                origin,
+                ExternalCalendarLink.none());
     }
 
     /** 사용자 경로로 고칠 수 없는 일정인가. 원본을 외부 캘린더가 가진 일정이 그렇다. */
@@ -223,7 +235,12 @@ public record Schedule(
     }
 
     private static Schedule create(
-            UUID userId, NewSchedule input, ScheduleSource source, UUID interpretationId, ScheduleOrigin origin) {
+            UUID userId,
+            NewSchedule input,
+            ScheduleSource source,
+            UUID interpretationId,
+            ScheduleOrigin origin,
+            ExternalCalendarLink externalCalendar) {
         ZoneId zoneId = parseTimezone(input.timezone());
         validateTimeRange(input.allDay(), input.startAt(), input.endAt());
         validateRecurrenceEndAt(input.recurrence(), input.startAt(), input.recurrenceEndAt());
@@ -242,7 +259,7 @@ public record Schedule(
                 source,
                 interpretationId,
                 origin == null ? ScheduleOrigin.none() : origin,
-                input.externalCalendar(),
+                externalCalendar,
                 ScheduleStatus.ACTIVE,
                 input.reminderMinutesBeforeList(),
                 input.recurrence(),
@@ -319,13 +336,17 @@ public record Schedule(
      * <p><b>빈 짝은 "그대로 두기"다.</b> 컨트롤러는 본문에 짝이 없어도 {@link ExternalCalendarLink}를 만들어
      * 넘기고, 그 값은 {@code null}이 아니라 비어 있는 짝이다. 그것을 새 값으로 받으면 짝을 모르는 수정(앱의
      * 편집 폼)이 올 때마다 짝이 지워져, 동기화가 이 일정을 알아보지 못하고 같은 이벤트를 한 벌 더 들인다.
+     *
+     * <p><b>수정은 짝의 방향({@link ExternalCalendarLink#imported()})을 바꾸지 않는다.</b> 짝이 없던 일정에 수정으로
+     * 붙는 짝은 내보낸 짝이라 거짓 그대로이고, 가져온 사본의 애플 id가 바뀌어 다시 붙어도 가져온 사본 그대로다. 방향이
+     * 풀리는 것은 짝을 비울 때뿐이다.
      */
     private ExternalCalendarLink resolveExternalCalendar(ScheduleUpdate update) {
         if (update.clearExternalCalendar()) {
             return ExternalCalendarLink.none();
         }
         ExternalCalendarLink given = update.externalCalendar();
-        return given != null && given.isPresent() ? given : externalCalendar;
+        return given != null && given.isPresent() ? given.withImported(externalCalendar.imported()) : externalCalendar;
     }
 
     /** {@code categoryId}와 같은 이유로 비우는 수단을 따로 둔다 — {@link ScheduleUpdate}에 적어 뒀다. */

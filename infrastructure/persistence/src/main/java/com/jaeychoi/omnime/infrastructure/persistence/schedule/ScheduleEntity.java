@@ -115,6 +115,10 @@ class ScheduleEntity {
     @Column(name = "external_calendar_event_id")
     private String externalCalendarEventId;
 
+    /** 짝이 외부 원본을 가져온 사본의 것인가. 짝이 없으면 언제나 거짓이다({@code ExternalCalendarLink}). */
+    @Column(name = "external_calendar_imported", nullable = false)
+    private boolean externalCalendarImported;
+
     @Column(nullable = false)
     private String status;
 
@@ -229,6 +233,7 @@ class ScheduleEntity {
                 schedule.status().name(),
                 schedule.recurrence().name(),
                 schedule.recurrenceEndAt());
+        entity.externalCalendarImported = schedule.externalCalendar().imported();
         entity.recurrenceWeekdays = joinWeekdays(schedule.recurrenceWeekdays());
         entity.anniversarySinceYear = schedule.anniversarySinceYear();
         entity.milestoneDays = joinWeekdays(schedule.milestoneDays());
@@ -261,6 +266,7 @@ class ScheduleEntity {
         this.sourceExternalMessageId = schedule.origin().externalMessageId();
         this.externalCalendarProvider = schedule.externalCalendar().provider();
         this.externalCalendarEventId = schedule.externalCalendar().eventId();
+        this.externalCalendarImported = schedule.externalCalendar().imported();
         this.status = schedule.status().name();
         this.recurrenceRule = schedule.recurrence().name();
         this.recurrenceWeekdays = joinWeekdays(schedule.recurrenceWeekdays());
@@ -285,7 +291,7 @@ class ScheduleEntity {
                 ScheduleSource.valueOf(source),
                 interpretationId,
                 new ScheduleOrigin(sourcePlatform, sourceRoomId, sourceChannelName, sourceExternalMessageId),
-                new ExternalCalendarLink(externalCalendarProvider, externalCalendarEventId),
+                new ExternalCalendarLink(externalCalendarProvider, externalCalendarEventId, externalCalendarImported),
                 ScheduleStatus.valueOf(status),
                 reminderMinutesBeforeList,
                 recurrenceRule == null ? ScheduleRecurrence.NONE : ScheduleRecurrence.valueOf(recurrenceRule),
