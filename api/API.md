@@ -4676,7 +4676,8 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "marketingAgreedAt": "string(date-time)",
   "marketingPushEnabled": "boolean",
   "pushEnabled": "boolean",
-  "requestedAnalysisEnabled": "boolean"
+  "requestedAnalysisEnabled": "boolean",
+  "sharedChallengeEnabled": "boolean"
 }
 ```
 
@@ -4695,7 +4696,8 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "marketingEnabled": "boolean",
   "marketingPushEnabled": "boolean",
   "pushEnabled": "boolean",
-  "requestedAnalysisEnabled": "boolean"
+  "requestedAnalysisEnabled": "boolean",
+  "sharedChallengeEnabled": "boolean"
 }
 ```
 
@@ -4708,7 +4710,8 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "marketingAgreedAt": "string(date-time)",
   "marketingPushEnabled": "boolean",
   "pushEnabled": "boolean",
-  "requestedAnalysisEnabled": "boolean"
+  "requestedAnalysisEnabled": "boolean",
+  "sharedChallengeEnabled": "boolean"
 }
 ```
 
@@ -4820,7 +4823,13 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
   "hasLiveLink": "boolean",
   "liveLinkUntil": "string(date-time)",
   "memberCount": "integer(int32)",
-  "role": "string"
+  "role": "string",
+  "together": {
+    "days": [
+      "..."
+    ],
+    "participants": "integer(int32)"
+  }
 }
 ```
 
@@ -6401,7 +6410,8 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
-    "role": "string"
+    "role": "string",
+    "together": "..."
   },
   "source": "string",
   "sourceAssets": [
@@ -6487,7 +6497,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "hasLiveLink": "...",
       "liveLinkUntil": "...",
       "memberCount": "...",
-      "role": "..."
+      "role": "...",
+      "together": "..."
     },
     "startAt": "string(date-time)",
     "status": "string",
@@ -6541,7 +6552,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "hasLiveLink": "...",
       "liveLinkUntil": "...",
       "memberCount": "...",
-      "role": "..."
+      "role": "...",
+      "together": "..."
     },
     "startAt": "string(date-time)",
     "status": "string",
@@ -6645,7 +6657,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "hasLiveLink": "...",
       "liveLinkUntil": "...",
       "memberCount": "...",
-      "role": "..."
+      "role": "...",
+      "together": "..."
     },
     "startAt": "string(date-time)",
     "status": "string",
@@ -6691,7 +6704,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "hasLiveLink": "...",
       "liveLinkUntil": "...",
       "memberCount": "...",
-      "role": "..."
+      "role": "...",
+      "together": "..."
     },
     "startAt": "string(date-time)",
     "status": "string",
@@ -6849,7 +6863,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
-    "role": "string"
+    "role": "string",
+    "together": "..."
   },
   "source": "string",
   "sourceAssets": [
@@ -6932,7 +6947,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
-    "role": "string"
+    "role": "string",
+    "together": "..."
   },
   "source": "string",
   "sourceAssets": [
@@ -7058,7 +7074,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
-    "role": "string"
+    "role": "string",
+    "together": "..."
   },
   "source": "string",
   "sourceAssets": [
@@ -7141,7 +7158,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
-    "role": "string"
+    "role": "string",
+    "together": "..."
   },
   "source": "string",
   "sourceAssets": [
@@ -7224,7 +7242,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
-    "role": "string"
+    "role": "string",
+    "together": "..."
   },
   "source": "string",
   "sourceAssets": [
@@ -7307,7 +7326,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
-    "role": "string"
+    "role": "string",
+    "together": "..."
   },
   "source": "string",
   "sourceAssets": [

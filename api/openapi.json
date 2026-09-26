@@ -8923,6 +8923,9 @@
           },
           "requestedAnalysisEnabled" : {
             "type" : "boolean"
+          },
+          "sharedChallengeEnabled" : {
+            "type" : "boolean"
           }
         }
       },
@@ -8949,6 +8952,9 @@
             "type" : "boolean"
           },
           "requestedAnalysisEnabled" : {
+            "type" : "boolean"
+          },
+          "sharedChallengeEnabled" : {
             "type" : "boolean"
           }
         }
@@ -10383,6 +10389,9 @@
           },
           "role" : {
             "type" : "string"
+          },
+          "together" : {
+            "$ref" : "#/components/schemas/TogetherResponse"
           }
         }
       },
@@ -10405,6 +10414,9 @@
           },
           "role" : {
             "type" : "string"
+          },
+          "together" : {
+            "$ref" : "#/components/schemas/TogetherResponse"
           }
         }
       },
@@ -10848,6 +10860,41 @@
           "tier" : {
             "type" : "string",
             "enum" : [ "FREE", "PLUS" ]
+          }
+        }
+      },
+      "TogetherDayResponse" : {
+        "type" : "object",
+        "properties" : {
+          "checked" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "mine" : {
+            "type" : "boolean"
+          },
+          "of" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "TogetherResponse" : {
+        "type" : "object",
+        "properties" : {
+          "days" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TogetherDayResponse"
+            }
+          },
+          "participants" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },
