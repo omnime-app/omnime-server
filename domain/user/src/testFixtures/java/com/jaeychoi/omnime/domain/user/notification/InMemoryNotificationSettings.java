@@ -61,7 +61,12 @@ public final class InMemoryNotificationSettings implements NotificationSettingsR
                         current.marketingPushEnabled()),
                 patch.writes(NotificationSettingsField.MARKETING_AGREED_AT)
                         ? values.marketingAgreedAt()
-                        : current.marketingAgreedAt());
+                        : current.marketingAgreedAt(),
+                pick(
+                        patch,
+                        NotificationSettingsField.SHARED_CHALLENGE_ENABLED,
+                        values.sharedChallengeEnabled(),
+                        current.sharedChallengeEnabled()));
     }
 
     private static boolean pick(

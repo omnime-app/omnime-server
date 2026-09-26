@@ -23,3 +23,6 @@ schedule:
     link-retention: ${SHARE_LINK_RETENTION:7d}
     # 위 정리를 도는 간격.
     link-sweep-interval: ${SHARE_LINK_SWEEP_INTERVAL:6h}
+    # 함께하는 챌린지의 저녁 알림("오늘 2명 남았어요")을 살피는 간격. 종일 회차는 받는 사람 시간대 오후 9시, 시각이 있는
+    # 회차는 끝나기 1시간 전부터 보낸다 — 이 간격만큼 늦을 수 있다. 같은 알림은 발송 원장이 두 번 막는다.
+    together-remind-interval: ${SHARE_TOGETHER_REMIND_INTERVAL:5m}

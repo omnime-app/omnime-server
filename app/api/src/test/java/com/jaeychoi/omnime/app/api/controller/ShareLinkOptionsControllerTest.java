@@ -44,6 +44,10 @@ import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.CheckOccurrence;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.InMemoryTogetherLedger;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherChallenges;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherEvents;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
@@ -109,8 +113,20 @@ class ShareLinkOptionsControllerTest {
                     CLOCK),
             new DeleteOrLeaveSchedule(access, new DeleteSchedule(schedules), members),
             new EditSharedSchedule(access, members, CLOCK),
-            new CompleteScheduleOccurrence(schedules, completions, steps, checks, overrides, CLOCK),
-            new UncompleteScheduleOccurrence(schedules, completions, overrides),
+            new CheckOccurrence(
+                    schedules,
+                    overrides,
+                    new CompleteScheduleOccurrence(schedules, completions, steps, checks, overrides, CLOCK),
+                    new UncompleteScheduleOccurrence(schedules, completions, overrides),
+                    new TogetherChallenges(
+                            new InMemoryTogetherLedger(members),
+                            completions,
+                            members,
+                            schedules,
+                            TogetherEvents.none(),
+                            CLOCK)),
+            new TogetherChallenges(
+                    new InMemoryTogetherLedger(members), completions, members, schedules, TogetherEvents.none(), CLOCK),
             new ListScheduleCompletions(completions),
             replace,
             new SetScheduleStepDone(schedules, steps, checks, overrides, CLOCK),

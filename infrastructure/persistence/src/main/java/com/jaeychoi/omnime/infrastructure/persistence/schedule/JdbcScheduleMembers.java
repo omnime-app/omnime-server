@@ -190,10 +190,13 @@ final class JdbcScheduleMembers implements ScheduleMembers {
     /** 알림은 외래 키가 함께 지운다. */
     @Override
     public boolean remove(UUID scheduleId, UUID userId) {
-        return jdbc.update(
-                        "DELETE FROM schedule_members WHERE schedule_id = :scheduleId AND user_id = :userId",
-                        member(scheduleId, userId))
-                > 0;
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            CheckPeriodsSql.close(jdbc, scheduleId, userId);
+            return jdbc.update(
+                            "DELETE FROM schedule_members WHERE schedule_id = :scheduleId AND user_id = :userId",
+                            member(scheduleId, userId))
+                    > 0;
+        }));
     }
 
     @Override
@@ -215,6 +218,15 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                     INSERT INTO schedule_member_reminders (schedule_id, user_id, minutes_before)
                     SELECT :to, user_id, minutes_before
                       FROM schedule_member_reminders WHERE schedule_id = :from
+                    ON CONFLICT DO NOTHING
+                    """,
+                    params);
+            // 뒷부분도 같은 사람들과 함께하는 챌린지다. 열린 기간을 같은 시작으로 옮긴다.
+            jdbc.update(
+                    """
+                    INSERT INTO schedule_member_periods (schedule_id, user_id, started_at)
+                    SELECT :to, user_id, started_at
+                      FROM schedule_member_periods WHERE schedule_id = :from AND ended_at IS NULL
                     ON CONFLICT DO NOTHING
                     """,
                     params);

@@ -261,6 +261,9 @@ import com.jaeychoi.omnime.domain.schedule.sharing.manage.ListMySharing;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.ManageScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.MySharing;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.StopSharing;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.CheckOccurrence;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherChallenges;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherLedger;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
@@ -1403,8 +1406,42 @@ public class DomainConfig {
 
     @Bean
     DeleteOrLeaveSchedule deleteOrLeaveSchedule(
-            ResolveScheduleAccess resolveScheduleAccess, DeleteSchedule deleteSchedule, ScheduleMembers members) {
-        return new DeleteOrLeaveSchedule(resolveScheduleAccess, deleteSchedule, members);
+            ResolveScheduleAccess resolveScheduleAccess,
+            DeleteSchedule deleteSchedule,
+            ScheduleMembers members,
+            TogetherChallenges together) {
+        return new DeleteOrLeaveSchedule(resolveScheduleAccess, deleteSchedule, members, together::settleOpen);
+    }
+
+    /**
+     * 함께하는 챌린지. 알림은 이 모듈에서 보낸다 — 일정 도메인은 알림 도메인을 모른다.
+     */
+    @Bean
+    TogetherChallenges togetherChallenges(
+            TogetherLedger ledger,
+            ScheduleCompletions completions,
+            ScheduleMembers members,
+            ScheduleRepository schedules,
+            SendPushNotification sendPushNotification,
+            Clock clock) {
+        return new TogetherChallenges(
+                ledger,
+                completions,
+                members,
+                schedules,
+                new TogetherChallengePushes(sendPushNotification, members),
+                clock);
+    }
+
+    @Bean
+    CheckOccurrence checkOccurrence(
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            CompleteScheduleOccurrence completeScheduleOccurrence,
+            UncompleteScheduleOccurrence uncompleteScheduleOccurrence,
+            TogetherChallenges together) {
+        return new CheckOccurrence(
+                schedules, occurrenceOverrides, completeScheduleOccurrence, uncompleteScheduleOccurrence, together);
     }
 
     @Bean
@@ -1503,13 +1540,16 @@ public class DomainConfig {
 
     @Bean
     ManageScheduleMembers manageScheduleMembers(
-            ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks, SharingAllowances sharingAllowances) {
-        return new ManageScheduleMembers(scheduleAccess, shareLinks, sharingAllowances);
+            ResolveScheduleAccess scheduleAccess,
+            ShareLinks shareLinks,
+            SharingAllowances sharingAllowances,
+            TogetherChallenges together) {
+        return new ManageScheduleMembers(scheduleAccess, shareLinks, sharingAllowances, together::settleOpen);
     }
 
     @Bean
-    StopSharing stopSharing(ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks) {
-        return new StopSharing(scheduleAccess, shareLinks);
+    StopSharing stopSharing(ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks, TogetherChallenges together) {
+        return new StopSharing(scheduleAccess, shareLinks, together::settleOpen);
     }
 
     @Bean

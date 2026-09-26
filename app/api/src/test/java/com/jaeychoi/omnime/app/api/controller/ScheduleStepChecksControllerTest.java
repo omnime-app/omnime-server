@@ -32,6 +32,9 @@ import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.InMemoryTogetherLedger;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherChallenges;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherEvents;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
@@ -80,7 +83,13 @@ class ScheduleStepChecksControllerTest {
             null,
             new EditSharedSchedule(access, members, CLOCK),
             null,
-            null,
+            new TogetherChallenges(
+                    new InMemoryTogetherLedger(members),
+                    new InMemoryScheduleCompletions(),
+                    members,
+                    schedules,
+                    TogetherEvents.none(),
+                    CLOCK),
             new ListScheduleCompletions(new InMemoryScheduleCompletions()),
             replace,
             new SetScheduleStepDone(schedules, steps, checks, overrides, CLOCK),

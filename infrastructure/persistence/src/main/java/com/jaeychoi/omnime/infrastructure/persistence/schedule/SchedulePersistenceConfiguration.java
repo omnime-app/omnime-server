@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.JoinedScheduleQueries;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinks;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.MySharing;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherLedger;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.support.common.AfterCommit;
@@ -135,6 +136,11 @@ class SchedulePersistenceConfiguration {
             PlatformTransactionManager transactionManager) {
         return new JpaJoinedScheduleQueries(
                 new JpaScheduleRepository(schedules, reminders, new TransactionTemplate(transactionManager)));
+    }
+
+    @Bean
+    TogetherLedger togetherLedger(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcTogetherLedger(jdbc);
     }
 
     @Bean

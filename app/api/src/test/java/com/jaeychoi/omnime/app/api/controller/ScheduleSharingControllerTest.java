@@ -42,6 +42,10 @@ import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowance;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.ManageScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.StopSharing;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.CheckOccurrence;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.InMemoryTogetherLedger;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherChallenges;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherEvents;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
@@ -56,6 +60,7 @@ import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
 import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.domain.user.account.User;
@@ -97,14 +102,26 @@ class ScheduleSharingControllerTest {
                     CLOCK),
             new DeleteOrLeaveSchedule(access, new DeleteSchedule(schedules), members),
             new EditSharedSchedule(access, members, CLOCK),
-            new CompleteScheduleOccurrence(
+            new CheckOccurrence(
                     schedules,
-                    completions,
-                    new InMemoryScheduleSteps(),
-                    new InMemoryScheduleStepChecks(),
                     overrides,
-                    CLOCK),
-            null,
+                    new CompleteScheduleOccurrence(
+                            schedules,
+                            completions,
+                            new InMemoryScheduleSteps(),
+                            new InMemoryScheduleStepChecks(),
+                            overrides,
+                            CLOCK),
+                    new UncompleteScheduleOccurrence(schedules, completions, overrides),
+                    new TogetherChallenges(
+                            new InMemoryTogetherLedger(members),
+                            completions,
+                            members,
+                            schedules,
+                            TogetherEvents.none(),
+                            CLOCK)),
+            new TogetherChallenges(
+                    new InMemoryTogetherLedger(members), completions, members, schedules, TogetherEvents.none(), CLOCK),
             new ListScheduleCompletions(completions),
             null,
             null,
