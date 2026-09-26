@@ -37,10 +37,14 @@ public interface LockedSharing {
     List<IssuedShareLink> liveLinks(Instant now);
 
     /**
-     * 링크가 내어 주는 자리·보낸 곳의 이름·가릴 칸을 통째로 바꾼다. 주소(토큰)·기간·인원은 그대로다. 이미 들어온 사람의 자리와
+     * 링크가 내어 주는 자리·보낸 곳의 이름·가릴 칸·인원·끝을 통째로 바꾼다. 주소(토큰)는 그대로다. 이미 들어온 사람의 자리와
      * 가린 칸은 바뀌지 않는다.
+     *
+     * @param maxJoins 비어 있으면 일정 한도까지
+     * @param expiresAt 비어 있으면 끄기 전까지
      */
-    void changeLink(UUID linkId, ScheduleRole role, String label, HiddenFields hidden);
+    void changeLink(
+            UUID linkId, ScheduleRole role, String label, HiddenFields hidden, Integer maxJoins, Instant expiresAt);
 
     /**
      * 소유자가 지금 공유 중인 일정 수. <b>소유자 단위로도 줄 세운 뒤</b> 센다 — 두 일정에서 동시에 첫 링크를 만들어 한도를

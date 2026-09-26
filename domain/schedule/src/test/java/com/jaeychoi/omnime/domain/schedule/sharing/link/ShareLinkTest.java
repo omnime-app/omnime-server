@@ -125,6 +125,65 @@ class ShareLinkTest {
                 .isInstanceOf(ShareLinkGoneException.class);
     }
 
+    /**
+     * 공유 버튼이 기본값으로 만든 링크의 인원을 고친다. 이 링크로 들어와 함께하는 사람보다 적게는 못 하고, 그 수 + 남은 자리까지다.
+     * 제한을 풀면 일정 한도까지 받는다.
+     */
+    @Test
+    void changesALinksSeatsButNeverBelowThePeopleAlreadyInThroughIt() {
+        IssuedShareLink issued = create.share(OWNER, meeting.id());
+        accept.accept(FRIEND, issued.token());
+        accept.accept(SECOND, issued.token());
+        UUID linkId = issued.link().id();
+
+        assertThat(editLink.edit(OWNER, meeting.id(), linkId, seats(2)).link().maxJoins())
+                .isEqualTo(2);
+        assertThatThrownBy(() -> editLink.edit(OWNER, meeting.id(), linkId, seats(1)))
+                .isInstanceOf(InvalidShareLinkException.class);
+        assertThatThrownBy(() -> editLink.edit(OWNER, meeting.id(), linkId, seats(4)))
+                .as("2 in + 1 seat left of 3")
+                .isInstanceOf(InvalidShareLinkException.class);
+        assertThat(editLink.edit(OWNER, meeting.id(), linkId, seats(3)).link().maxJoins())
+                .isEqualTo(3);
+
+        ShareLinkChange unlimited = new ShareLinkChange(null, null, null, null, true, null, false);
+        assertThat(editLink.edit(OWNER, meeting.id(), linkId, unlimited).link().maxJoins())
+                .isNull();
+    }
+
+    /** 기간을 고치면 지금부터 다시 센다. 요금제에 없는 기간·끄기 전까지는 막는다. */
+    @Test
+    void changesALinksDurationCountingFromNow() {
+        Duration day = Duration.ofDays(1);
+        allowance = new SharingAllowance(1, 3, List.of(HOUR, day), 1);
+        IssuedShareLink issued = create.share(OWNER, meeting.id());
+        clock.advance(Duration.ofMinutes(30));
+
+        ShareLinkChange toDay = new ShareLinkChange(null, null, null, null, false, day, false);
+        IssuedShareLink changed =
+                editLink.edit(OWNER, meeting.id(), issued.link().id(), toDay);
+
+        assertThat(changed.token()).isEqualTo(issued.token());
+        assertThat(changed.link().expiresAt())
+                .isEqualTo(NOW.plus(Duration.ofMinutes(30)).plus(day));
+        assertThatThrownBy(() -> editLink.edit(
+                        OWNER,
+                        meeting.id(),
+                        issued.link().id(),
+                        new ShareLinkChange(null, null, null, null, false, Duration.ofDays(7), false)))
+                .isInstanceOf(ShareLinkDurationNotAllowedException.class);
+        assertThatThrownBy(() -> editLink.edit(
+                        OWNER,
+                        meeting.id(),
+                        issued.link().id(),
+                        new ShareLinkChange(null, null, null, null, false, null, true)))
+                .isInstanceOf(PlanLimitExceededException.class);
+    }
+
+    private static ShareLinkChange seats(int seats) {
+        return new ShareLinkChange(null, null, null, seats, false, null, false);
+    }
+
     @Test
     void letsOnlyTheOwnerHandOutLinks() {
         members.join(meeting.id(), FRIEND, ScheduleRole.EDITOR);
