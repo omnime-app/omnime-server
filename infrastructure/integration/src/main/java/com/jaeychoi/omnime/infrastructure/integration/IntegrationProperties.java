@@ -110,7 +110,10 @@ public record IntegrationProperties(
             String accountMethod,
             String revokeMethod,
             String revokeClientIdParameter,
-            String revokeTokenParameter) {
+            String revokeTokenParameter,
+            String tokenMethod,
+            String tokenClientAuth,
+            String accessTokenParameter) {
 
         public Dialect {
             scopeParameter = isBlank(scopeParameter) ? "scope" : scopeParameter;
@@ -119,11 +122,13 @@ public record IntegrationProperties(
             scopeSeparator = scopeSeparator == null || scopeSeparator.isEmpty() ? " " : scopeSeparator;
             accountMethod = isBlank(accountMethod) ? "GET" : accountMethod;
             revokeMethod = isBlank(revokeMethod) ? "DELETE" : revokeMethod;
+            tokenMethod = isBlank(tokenMethod) ? "POST" : tokenMethod;
+            tokenClientAuth = isBlank(tokenClientAuth) ? "form" : tokenClientAuth;
         }
 
         /** 블록이 {@code dialect}를 적지 않았을 때. 기존 제공자의 동작이 그대로 나오는 조합이다. */
         static Dialect defaults() {
-            return new Dialect(null, null, null, null, null, null, null);
+            return new Dialect(null, null, null, null, null, null, null, null, null, null);
         }
 
         /** 문서가 이 파라미터를 규정하지 않는 제공자에게는 보내지 않는다. */
@@ -142,6 +147,31 @@ public record IntegrationProperties(
          */
         public boolean sendsTokenInRevokeBody() {
             return !isBlank(revokeTokenParameter);
+        }
+
+        /**
+         * 토큰 요청을 GET으로 보내는 제공자. 밴드는 {@code GET /oauth2/token?grant_type=...&code=...}이고 본문이 없다 —
+         * 그때 파라미터는 쿼리로 간다. 기본은 form 본문을 싣는 POST다.
+         */
+        public boolean requestsTokensWithGet() {
+            return "GET".equalsIgnoreCase(tokenMethod);
+        }
+
+        /**
+         * client id·secret을 {@code Authorization: Basic base64(id:secret)}으로 보내는 제공자(밴드). 기본은 form 본문의
+         * {@code client_id}·{@code client_secret}이다. Basic이면 본문·쿼리에는 싣지 않는다 — 문서에 없는 자리다.
+         */
+        public boolean authenticatesClientWithBasic() {
+            return "basic".equalsIgnoreCase(tokenClientAuth);
+        }
+
+        /**
+         * API가 접근 토큰을 {@code Authorization: Bearer} 헤더가 아니라 이 이름의 쿼리 파라미터로 받는 제공자(밴드
+         * {@code access_token}). 비어 있으면 헤더로 보낸다. 쿼리에 토큰이 실리면 요청 주소가 곧 비밀이다 — 주소가 찍히는
+         * 예외 메시지를 그대로 남기지 않는다({@link IntegrationTokenInQuery}).
+         */
+        public boolean sendsAccessTokenInQuery() {
+            return !isBlank(accessTokenParameter);
         }
 
         public HttpMethod accountHttpMethod() {

@@ -75,6 +75,7 @@ import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
 import com.jaeychoi.omnime.domain.billing.GetUserBillingOverview;
 import com.jaeychoi.omnime.domain.billing.PlanCatalog;
+import com.jaeychoi.omnime.domain.billing.PlanLimits;
 import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
 import com.jaeychoi.omnime.domain.billing.grant.EntitlementGrantRepository;
 import com.jaeychoi.omnime.domain.billing.grant.GrantEntitlement;
@@ -146,6 +147,13 @@ import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionReposit
 import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
 import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
+import com.jaeychoi.omnime.domain.integration.poll.DispatchPolledMessages;
+import com.jaeychoi.omnime.domain.integration.poll.IntegrationPollCadence;
+import com.jaeychoi.omnime.domain.integration.poll.PollDueRooms;
+import com.jaeychoi.omnime.domain.integration.poll.PolledMessageOutbox;
+import com.jaeychoi.omnime.domain.integration.poll.PolledRoomRepository;
+import com.jaeychoi.omnime.domain.integration.poll.PrunePolledRooms;
+import com.jaeychoi.omnime.domain.integration.poll.RoomPostReader;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.provider.ListIntegrationProviders;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomLookup;
@@ -229,6 +237,27 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.JoinedScheduleQueries;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.SchedulesWithJoined;
+import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.AcceptShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ChangeShareLinkRole;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.CreateShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.GetScheduleSharing;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.PreviewShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.RevokeShareLink;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinks;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowance;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowances;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.ListMySharing;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.ManageScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.MySharing;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.StopSharing;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
@@ -286,7 +315,7 @@ import com.jaeychoi.omnime.support.common.QuotaPeriods;
 import com.jaeychoi.omnime.support.common.UserLimit;
 
 @Configuration
-@EnableConfigurationProperties({PlanProperties.class, BillingProperties.class})
+@EnableConfigurationProperties({PlanProperties.class, BillingProperties.class, SharingProperties.class})
 public class DomainConfig {
 
     /** 요금제마다의 상한. 설정이 모든 요금제의 값을 갖고 있지 않으면 기동에서 멈춘다. */
@@ -979,10 +1008,10 @@ public class DomainConfig {
         return new OwnedConnectionChecker(connections);
     }
 
-    /** {@code domain:integration}이 링크가 가리키는 일정의 주인을 확인하는 자리. */
+    /** {@code domain:integration}이 링크가 가리키는 일정을 그 사람이 볼 수 있는지(소유·함께) 확인하는 자리. */
     @Bean
-    SyncedScheduleChecker syncedScheduleChecker(ScheduleRepository schedules) {
-        return new OwnedSyncedScheduleChecker(schedules);
+    SyncedScheduleChecker syncedScheduleChecker(ScheduleRepository schedules, ScheduleMembers scheduleMembers) {
+        return new ReadableSyncedScheduleChecker(schedules, scheduleMembers);
     }
 
     @Bean
@@ -1113,6 +1142,11 @@ public class DomainConfig {
     }
 
     @Bean
+    WithdrawalTeardown scheduleSharingWithdrawalTeardown(MySharing mySharing) {
+        return new ScheduleSharingWithdrawalTeardown(mySharing, Clock.systemUTC());
+    }
+
+    @Bean
     WithdrawalTeardown deviceTokenWithdrawalTeardown(DeviceTokenRepository deviceTokens) {
         return new DeviceTokenWithdrawalTeardown(deviceTokens);
     }
@@ -1126,7 +1160,8 @@ public class DomainConfig {
             CalendarSyncIdentityRepository calendarSyncIdentities,
             CalendarSyncLinkRepository calendarSyncLinks,
             CalendarAccountRepository calendarAccounts,
-            List<MessageSubscriptionGateway> subscriptionGateways) {
+            List<MessageSubscriptionGateway> subscriptionGateways,
+            PolledRoomRepository polledRooms) {
         return new IntegrationWithdrawalTeardown(
                 connections,
                 rooms,
@@ -1137,7 +1172,8 @@ public class DomainConfig {
                 calendarAccounts,
                 subscriptionGateways.stream()
                         .collect(java.util.stream.Collectors.toMap(
-                                MessageSubscriptionGateway::providerKey, gateway -> gateway)));
+                                MessageSubscriptionGateway::providerKey, gateway -> gateway)),
+                polledRooms);
     }
 
     @Bean
@@ -1250,21 +1286,26 @@ public class DomainConfig {
     }
 
     @Bean
-    ListSchedules listSchedules(ScheduleRepository schedules) {
-        return new ListSchedules(schedules, Clock.systemUTC());
+    ListSchedules listSchedules(
+            ScheduleRepository schedules, JoinedScheduleQueries joined, ScheduleMembers scheduleMembers) {
+        return new ListSchedules(withJoined(schedules, joined, scheduleMembers), Clock.systemUTC());
     }
 
     @Bean
-    ListSchedulesInRange listSchedulesInRange(ScheduleRepository schedules) {
-        return new ListSchedulesInRange(schedules);
+    ListSchedulesInRange listSchedulesInRange(
+            ScheduleRepository schedules, JoinedScheduleQueries joined, ScheduleMembers scheduleMembers) {
+        return new ListSchedulesInRange(withJoined(schedules, joined, scheduleMembers));
     }
 
     @Bean
     ListScheduleOccurrences listScheduleOccurrences(
             ScheduleRepository schedules,
+            JoinedScheduleQueries joined,
+            ScheduleMembers scheduleMembers,
             ScheduleOccurrenceOverrides occurrenceOverrides,
             @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
-        return new ListScheduleOccurrences(schedules, occurrenceOverrides, maxRangeDays);
+        return new ListScheduleOccurrences(
+                withJoined(schedules, joined, scheduleMembers), occurrenceOverrides, maxRangeDays);
     }
 
     @Bean
@@ -1310,8 +1351,9 @@ public class DomainConfig {
     }
 
     @Bean
-    SearchSchedules searchSchedules(ScheduleRepository schedules) {
-        return new SearchSchedules(schedules, Clock.systemUTC());
+    SearchSchedules searchSchedules(
+            ScheduleRepository schedules, JoinedScheduleQueries joined, ScheduleMembers scheduleMembers) {
+        return new SearchSchedules(withJoined(schedules, joined, scheduleMembers), Clock.systemUTC());
     }
 
     @Bean
@@ -1322,6 +1364,43 @@ public class DomainConfig {
     @Bean
     DeleteSchedule deleteSchedule(ScheduleRepository schedules) {
         return new DeleteSchedule(schedules);
+    }
+
+    /**
+     * 일정 공유의 앞문들. 앱의 상세·수정·삭제·체크·회차 편집이 이것을 지나 "누가 어떤 자리로 닿는가"를 본다. AI가 일정을
+     * 고치는 길은 여기를 지나지 않는다 — 소유자의 일정만 고친다(결정 2026-09-25).
+     */
+    @Bean
+    ResolveScheduleAccess resolveScheduleAccess(ScheduleMembers members) {
+        return new ResolveScheduleAccess(members);
+    }
+
+    @Bean
+    ViewSchedule viewSchedule(
+            ResolveScheduleAccess resolveScheduleAccess, ScheduleRepository schedules, ScheduleMembers members) {
+        return new ViewSchedule(resolveScheduleAccess, schedules, members);
+    }
+
+    @Bean
+    EditSharedSchedule editSharedSchedule(ResolveScheduleAccess resolveScheduleAccess, ScheduleMembers members) {
+        return new EditSharedSchedule(resolveScheduleAccess, members, Clock.systemUTC());
+    }
+
+    @Bean
+    UpdateSharedSchedule updateSharedSchedule(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ScheduleRepository schedules,
+            UpdateSchedule updateSchedule,
+            ScheduleMembers members,
+            ScheduleCategoryOwnership categories) {
+        return new UpdateSharedSchedule(
+                resolveScheduleAccess, schedules, updateSchedule, members, categories, Clock.systemUTC());
+    }
+
+    @Bean
+    DeleteOrLeaveSchedule deleteOrLeaveSchedule(
+            ResolveScheduleAccess resolveScheduleAccess, DeleteSchedule deleteSchedule, ScheduleMembers members) {
+        return new DeleteOrLeaveSchedule(resolveScheduleAccess, deleteSchedule, members);
     }
 
     @Bean
@@ -1373,10 +1452,90 @@ public class DomainConfig {
     @Bean
     ListOverdueSchedules listOverdueSchedules(
             ScheduleRepository schedules,
+            JoinedScheduleQueries joined,
+            ScheduleMembers scheduleMembers,
             DeadlineCategories deadlineCategories,
             @Value("${schedule.overdue.window-days}") int windowDays,
             @Value("${schedule.overdue.max-items}") int maxItems) {
-        return new ListOverdueSchedules(schedules, deadlineCategories, windowDays, maxItems);
+        return new ListOverdueSchedules(
+                withJoined(schedules, joined, scheduleMembers), deadlineCategories, windowDays, maxItems);
+    }
+
+    /** 공유 한도는 늘 소유자의 요금제로 잰다. 이 도메인은 요금제를 모르고 숫자만 받는다. */
+    @Bean
+    SharingAllowances sharingAllowances(ResolveUserPlan plans) {
+        return ownerId -> {
+            PlanLimits.Sharing sharing = plans.of(ownerId).limits().sharing();
+            return new SharingAllowance(
+                    sharing.maxSharedSchedules(),
+                    sharing.maxMembersPerSchedule(),
+                    sharing.shareDurations(),
+                    sharing.maxActiveSharePerSchedule());
+        };
+    }
+
+    @Bean
+    CreateShareLink createShareLink(
+            ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks, SharingAllowances sharingAllowances) {
+        return new CreateShareLink(scheduleAccess, shareLinks, sharingAllowances, Clock.systemUTC());
+    }
+
+    @Bean
+    PreviewShareLink previewShareLink(
+            ShareLinks shareLinks,
+            ScheduleRepository schedules,
+            ScheduleMembers scheduleMembers,
+            SharingAllowances sharingAllowances) {
+        return new PreviewShareLink(shareLinks, schedules, scheduleMembers, sharingAllowances, Clock.systemUTC());
+    }
+
+    @Bean
+    AcceptShareLink acceptShareLink(ShareLinks shareLinks, SharingAllowances sharingAllowances) {
+        return new AcceptShareLink(shareLinks, sharingAllowances, Clock.systemUTC());
+    }
+
+    @Bean
+    ManageScheduleMembers manageScheduleMembers(ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks) {
+        return new ManageScheduleMembers(scheduleAccess, shareLinks);
+    }
+
+    @Bean
+    StopSharing stopSharing(ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks) {
+        return new StopSharing(scheduleAccess, shareLinks, Clock.systemUTC());
+    }
+
+    @Bean
+    ListMySharing listMySharing(MySharing mySharing, ScheduleRepository schedules, ScheduleMembers scheduleMembers) {
+        return new ListMySharing(mySharing, schedules, scheduleMembers, Clock.systemUTC());
+    }
+
+    @Bean
+    ChangeShareLinkRole changeShareLinkRole(ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks) {
+        return new ChangeShareLinkRole(scheduleAccess, shareLinks, Clock.systemUTC());
+    }
+
+    @Bean
+    RevokeShareLink revokeShareLink(ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks) {
+        return new RevokeShareLink(scheduleAccess, shareLinks, Clock.systemUTC());
+    }
+
+    @Bean
+    GetScheduleSharing getScheduleSharing(
+            ResolveScheduleAccess scheduleAccess,
+            ScheduleMembers scheduleMembers,
+            ShareLinks shareLinks,
+            SharingAllowances sharingAllowances) {
+        return new GetScheduleSharing(
+                scheduleAccess, scheduleMembers, shareLinks, sharingAllowances, Clock.systemUTC());
+    }
+
+    /**
+     * 목록 유스케이스에만 주는 저장소 — 소유한 일정에 함께하는 일정을 더해 읽는다. 쓰기와 AI 대상 찾기는 원래 저장소를 받아
+     * 함께하는 일정에 닿지 않는다.
+     */
+    private static ScheduleRepository withJoined(
+            ScheduleRepository schedules, JoinedScheduleQueries joined, ScheduleMembers scheduleMembers) {
+        return new SchedulesWithJoined(schedules, joined, scheduleMembers);
     }
 
     @Bean
@@ -1719,7 +1878,8 @@ public class DomainConfig {
             IntegrationConnectionRepository connections,
             RefreshIntegrationConnection refreshIntegrationConnection,
             MessageSubscriptionRepository subscriptions,
-            ObjectProvider<MessageSubscriptionGateway> subscriptionGateways) {
+            ObjectProvider<MessageSubscriptionGateway> subscriptionGateways,
+            PolledRoomRepository polledRooms) {
         return new ReplaceIntegrationRooms(
                 listIntegrationRooms,
                 integrationRoomQuota,
@@ -1727,7 +1887,54 @@ public class DomainConfig {
                 connections,
                 refreshIntegrationConnection,
                 subscriptions,
-                subscriptionGateways.stream().toList());
+                subscriptionGateways.stream().toList(),
+                polledRooms);
+    }
+
+    /** 방을 다시 읽는 간격은 요금제가 정한다. 무료 2시간, 구독 30분. */
+    @Bean
+    IntegrationPollCadence integrationPollCadence(ResolveUserPlan resolveUserPlan) {
+        return new PlanIntegrationPollCadence(resolveUserPlan);
+    }
+
+    /**
+     * 글을 읽는 어댑터({@link RoomPostReader})가 올라와 있는 제공자만 주기적으로 읽는다. 지금은 네이버 밴드 하나다 —
+     * 어댑터를 빈으로 더하는 것만으로 이 유스케이스가 그 제공자를 집어 든다.
+     */
+    @Bean
+    PollDueRooms pollDueRooms(
+            ObjectProvider<RoomPostReader> readers,
+            PolledRoomRepository polledRooms,
+            IntegrationConnectionRepository connections,
+            RefreshIntegrationConnection refreshIntegrationConnection,
+            IntegrationPollCadence integrationPollCadence,
+            @Value("${integration.poll.batch-size}") int batchSize,
+            @Value("${integration.poll.claim-ttl}") Duration claimTtl,
+            @Value("${integration.poll.max-pages}") int maxPages,
+            @Value("${integration.poll.stop-after-unchanged}") int stopAfterUnchanged,
+            @Value("${integration.poll.max-backoff}") Duration maxBackoff) {
+        return new PollDueRooms(
+                readers.stream().toList(),
+                polledRooms,
+                connections,
+                refreshIntegrationConnection,
+                integrationPollCadence,
+                new PollDueRooms.Settings(batchSize, claimTtl, maxPages, stopAfterUnchanged, maxBackoff),
+                Clock.systemUTC());
+    }
+
+    @Bean
+    DispatchPolledMessages dispatchPolledMessages(
+            PolledMessageOutbox outbox,
+            MessageScreeningGateway screening,
+            @Value("${integration.poll.dispatch-batch-size}") int batchSize) {
+        return new DispatchPolledMessages(outbox, screening, batchSize);
+    }
+
+    @Bean
+    PrunePolledRooms prunePolledRooms(
+            PolledRoomRepository polledRooms, @Value("${integration.poll.seen-retention}") Duration seenRetention) {
+        return new PrunePolledRooms(polledRooms, seenRetention, Clock.systemUTC());
     }
 
     /**

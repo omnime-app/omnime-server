@@ -481,13 +481,29 @@ final class JpaScheduleRepository implements ScheduleRepository {
         Optional<Long> totalElements = needle(criteria).isEmpty()
                 ? Optional.of(schedules.countSearch(userId, criteria.categoryId(), criteria.period(), anchor))
                 : Optional.empty();
-        return searchPage(userId, criteria, anchor, null, limit, totalElements);
+        return searchPage(ownedChunks(userId, criteria), criteria, anchor, null, limit, totalElements);
     }
 
     @Override
     public CursorPage<Schedule> searchAfterCursor(
             UUID userId, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit) {
-        return searchPage(userId, criteria, cursor.anchor(), cursor, limit, Optional.empty());
+        return searchPage(ownedChunks(userId, criteria), criteria, cursor.anchor(), cursor, limit, Optional.empty());
+    }
+
+    /** 검색 한 덩어리. 소유한 일정과 함께하는 일정이 같은 풀기·거르기를 쓰고 읽는 쿼리만 다르다. */
+    @FunctionalInterface
+    private interface ChunkReader {
+        List<ScheduleEntity> read(OffsetDateTime anchor, OffsetDateTime cursorStartAt, UUID cursorId, int limit);
+    }
+
+    private ChunkReader ownedChunks(UUID userId, ScheduleSearchCriteria criteria) {
+        return (anchor, cursorStartAt, cursorId, limit) -> schedules.searchChunk(
+                userId, criteria.categoryId(), criteria.period(), anchor, cursorStartAt, cursorId, limit);
+    }
+
+    private ChunkReader joinedChunks(Collection<UUID> ids, ScheduleSearchCriteria criteria) {
+        return (anchor, cursorStartAt, cursorId, limit) ->
+                schedules.searchJoinedChunk(ids, criteria.period(), anchor, cursorStartAt, cursorId, limit);
     }
 
     /**
@@ -500,7 +516,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
      * {@code null}이 아니라 빈 문자열로 넘긴다.
      */
     private CursorPage<Schedule> searchPage(
-            UUID userId,
+            ChunkReader chunks,
             ScheduleSearchCriteria criteria,
             OffsetDateTime anchor,
             ScheduleCursor cursor,
@@ -516,8 +532,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
         // 덩어리를 이어 읽으며 거르면 된다 — 전부 읽을 까닭이 없다. 걸리는 말이면 한두 덩어리에서
         // 끝나고, 하나도 안 걸리는 말일 때만 그 사람의 일정을 다 훑는다.
         for (int round = 0; round < MAX_CHUNKS && matched.size() <= limit; round++) {
-            List<ScheduleEntity> fetched = schedules.searchChunk(
-                    userId, criteria.categoryId(), criteria.period(), anchor, scanStartAt, scanId, DECRYPT_CHUNK);
+            List<ScheduleEntity> fetched = chunks.read(anchor, scanStartAt, scanId, DECRYPT_CHUNK);
             for (ScheduleEntity entity : fetched) {
                 if (entity.matches(needle)) {
                     matched.add(entity);
@@ -544,6 +559,72 @@ final class JpaScheduleRepository implements ScheduleRepository {
      */
     private static String needle(ScheduleSearchCriteria criteria) {
         return criteria.text() == null ? "" : criteria.text().toLowerCase(Locale.ROOT);
+    }
+
+    // 함께하는 일정. 조건은 위의 같은 이름 메서드와 같고 거르는 자리만 일정 id다. 포트({@code JoinedScheduleQueries})는
+    // JpaJoinedScheduleQueries가 이것들로 낸다 — 이 클래스가 직접 구현하면 일정 저장소 빈이 그 포트의 후보로도 잡힌다.
+
+    List<Schedule> findOverlapping(Collection<UUID> ids, OffsetDateTime from, OffsetDateTime to) {
+        return ids.isEmpty() ? List.of() : withoutReminders(schedules.findJoinedOverlapping(ids, from, to));
+    }
+
+    List<Schedule> findCountingDaysStartedBefore(Collection<UUID> ids, OffsetDateTime to) {
+        return ids.isEmpty() ? List.of() : withoutReminders(schedules.findJoinedCountingDaysStartedBefore(ids, to));
+    }
+
+    List<Schedule> findOverdue(Collection<UUID> ids, OffsetDateTime since, OffsetDateTime asOf, int limit) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return schedules.findJoinedOverdue(ids, since, asOf, PageRequest.of(0, limit)).stream()
+                .map(entity -> entity.toDomain(List.of()))
+                .toList();
+    }
+
+    long countOverdue(Collection<UUID> ids, OffsetDateTime since, OffsetDateTime asOf) {
+        return ids.isEmpty() ? 0 : schedules.countJoinedOverdue(ids, since, asOf);
+    }
+
+    CursorPage<Schedule> findFromAnchor(Collection<UUID> ids, OffsetDateTime anchor, int limit) {
+        if (ids.isEmpty()) {
+            return new CursorPage<>(List.of(), null, false);
+        }
+        List<ScheduleEntity> fetched = schedules.findJoinedFromAnchor(ids, anchor, Pageable.ofSize(limit + 1));
+        return toCursorPage(fetched, limit, anchor, Optional.empty());
+    }
+
+    CursorPage<Schedule> findAfterCursor(Collection<UUID> ids, ScheduleCursor cursor, int limit) {
+        if (ids.isEmpty()) {
+            return new CursorPage<>(List.of(), null, false);
+        }
+        List<ScheduleEntity> fetched = schedules.findJoinedAfterCursor(
+                ids, cursor.anchor(), cursor.startAt(), cursor.id(), Pageable.ofSize(limit + 1));
+        return toCursorPage(fetched, limit, cursor.anchor(), Optional.empty());
+    }
+
+    CursorPage<Schedule> search(
+            Collection<UUID> ids, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit) {
+        if (ids.isEmpty()) {
+            return new CursorPage<>(
+                    List.of(), null, false, needle(criteria).isEmpty() ? Optional.of(0L) : Optional.empty());
+        }
+        Optional<Long> totalElements = needle(criteria).isEmpty()
+                ? Optional.of(schedules.countJoinedSearch(ids, criteria.period(), anchor))
+                : Optional.empty();
+        return searchPage(joinedChunks(ids, criteria), criteria, anchor, null, limit, totalElements);
+    }
+
+    CursorPage<Schedule> searchAfterCursor(
+            Collection<UUID> ids, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit) {
+        if (ids.isEmpty()) {
+            return new CursorPage<>(List.of(), null, false);
+        }
+        return searchPage(joinedChunks(ids, criteria), criteria, cursor.anchor(), cursor, limit, Optional.empty());
+    }
+
+    /** 알림은 읽지 않는다 — 소유자의 것이고, 함께하는 사람에게는 멤버 행의 알림이 덮인다. */
+    private static List<Schedule> withoutReminders(List<ScheduleEntity> fetched) {
+        return fetched.stream().map(entity -> entity.toDomain(List.of())).toList();
     }
 
     @Override

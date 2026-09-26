@@ -16,6 +16,7 @@ import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionFailedException;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
+import com.jaeychoi.omnime.domain.integration.poll.PolledRoomRepository;
 
 /**
  * 사용자가 고른 방을 저장하고, 그 방들의 메시지가 우리에게 오도록 구독을 맞춘다. 받은 목록으로 통째로
@@ -36,6 +37,10 @@ import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionReposit
  * <p>구독 어댑터는 제공자마다 하나씩이고 없을 수도 있다. 설치 단위로 이미 모든 메시지를 보내 주는
  * 제공자에게는 걸 것이 없으므로 어댑터가 없는 것이 맞는 모습이고, 그때 이 유스케이스는 선택만 저장하고
  * 끝난다.
+ *
+ * <p>주기적으로 읽는 제공자(네이버 밴드)는 뺀 방의 읽기 상태(차례·지문·보내지 않은 글)를 함께 지운다. 뺀
+ * 방의 글은 더 받지 않고, 다시 고르면 처음 보는 방이 되어 그 사이의 글을 가져오지 않는다. 다른 제공자에게는
+ * 지울 것이 없다.
  */
 public class ReplaceIntegrationRooms {
 
@@ -46,6 +51,7 @@ public class ReplaceIntegrationRooms {
     private final RefreshIntegrationConnection refresh;
     private final MessageSubscriptionRepository subscriptions;
     private final Map<String, MessageSubscriptionGateway> subscriptionGateways;
+    private final PolledRoomRepository polledRooms;
 
     public ReplaceIntegrationRooms(
             ListIntegrationRooms rooms,
@@ -54,7 +60,8 @@ public class ReplaceIntegrationRooms {
             IntegrationConnectionRepository connections,
             RefreshIntegrationConnection refresh,
             MessageSubscriptionRepository subscriptions,
-            List<MessageSubscriptionGateway> subscriptionGateways) {
+            List<MessageSubscriptionGateway> subscriptionGateways,
+            PolledRoomRepository polledRooms) {
         Map<String, MessageSubscriptionGateway> byProviderKey = new LinkedHashMap<>();
         subscriptionGateways.forEach(gateway -> byProviderKey.put(gateway.providerKey(), gateway));
         this.rooms = rooms;
@@ -64,6 +71,7 @@ public class ReplaceIntegrationRooms {
         this.refresh = refresh;
         this.subscriptions = subscriptions;
         this.subscriptionGateways = Map.copyOf(byProviderKey);
+        this.polledRooms = polledRooms;
     }
 
     /**
@@ -83,9 +91,10 @@ public class ReplaceIntegrationRooms {
                 .map(room -> new IntegrationRoom(room.externalId(), room.name()))
                 .toList();
         repository.replaceAll(connectionId, selected);
+        Set<String> stored = selected.stream().map(IntegrationRoom::externalId).collect(Collectors.toSet());
+        polledRooms.retainOnly(connectionId, stored);
         reconcileSubscriptions(userId, connectionId, selected);
 
-        Set<String> stored = selected.stream().map(IntegrationRoom::externalId).collect(Collectors.toSet());
         return available.stream()
                 .map(room -> new IntegrationRoomSelection(
                         room.externalId(), room.name(), stored.contains(room.externalId())))

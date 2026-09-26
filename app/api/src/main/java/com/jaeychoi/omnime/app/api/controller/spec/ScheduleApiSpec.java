@@ -72,7 +72,9 @@ public interface ScheduleApiSpec {
             summary = "일정 상세 조회",
             description = "일정 하나를 id로 조회한다. 반복 계열이면 occurrenceOverrides(회차 예외 전부)가 목록(/range)과 같은 모양으로 실린다."
                     + " 반복 계열의 steps[].done은 회차마다다 — occurrenceDate(회차의 원래 날짜)를 주면 그 회차, 없으면 '지금 회차'"
-                    + "(사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차, 지운 회차는 건너뜀)의 체크다.")
+                    + "(사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차, 지운 회차는 건너뜀)의 체크다."
+                    + " 함께 보는 일정이면 sharing(내 자리·함께하는 사람 수·소유자 닉네임)과 lastEdit(함께 보는 값의 마지막 수정)이"
+                    + " 실린다. 함께하는 사람에게 categoryId·reminderMinutesBeforeList는 그 사람의 것이고, 외부 캘린더 짝과 근거는 비어 있다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
     ScheduleResponse detail(Jwt accessToken, UUID id, LocalDate occurrenceDate);
@@ -82,17 +84,29 @@ public interface ScheduleApiSpec {
             description = "준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만"
                     + " 바꿀 수 있고, 그 밖의 칸을 주면 409다. 회차를 정하는 칸(시각·길이·종일·시간대·주기·요일·끝·처음 해)이"
                     + " 바뀌면 회차 예외를 정리한다 — 키 날짜가 새 규칙의 회차가 아닌 예외는 지우고, 반복을 끄면 전부 지운다."
-                    + " 같은 값을 다시 보내면(옛 앱) 예외는 그대로다. 응답의 occurrenceOverrides는 정리한 뒤의 것이다.")
+                    + " 같은 값을 다시 보내면(옛 앱) 예외는 그대로다. 응답의 occurrenceOverrides는 정리한 뒤의 것이다."
+                    + " 함께하는 사람의 categoryId·reminderMinutesBeforeList는 그 사람의 것으로 적고(보기만 가능해도 된다),"
+                    + " 나머지 칸은 소유자의 일정에 적는다(편집 가능이어야 한다).")
     @ApiResponse(responseCode = "200", description = "수정 성공")
+    @ApiResponse(responseCode = "403", description = "보기만 가능한데 함께 보는 값을 바꾸려 함 (code SCHEDULE_VIEW_ONLY)")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
     @ApiResponse(responseCode = "409", description = "readOnly 일정이라 고칠 수 없음 (code SCHEDULE_READ_ONLY)")
     ScheduleResponse update(Jwt accessToken, UUID id, UpdateScheduleRequest request);
 
-    @Operation(summary = "일정 삭제", description = "일정을 지운다. readOnly 일정은 지울 수 없다 — 원본에서 지우면 다음 동기화가 따라온다.")
+    @Operation(
+            summary = "일정 삭제",
+            description = "일정을 지운다. readOnly 일정은 지울 수 없다 — 원본에서 지우면 다음 동기화가 따라온다."
+                    + " 함께 보는 일정은 소유자가 지우면 모두에게서 사라지고, 함께하는 사람이 부르면 나가기다(그 사람 달력에서만 사라진다).")
     @ApiResponse(responseCode = "204", description = "삭제 성공")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
     @ApiResponse(responseCode = "409", description = "readOnly 일정이라 지울 수 없음 (code SCHEDULE_READ_ONLY)")
     ResponseEntity<Void> delete(Jwt accessToken, UUID id);
+
+    @Operation(summary = "함께 보는 일정에서 나가기", description = "내 달력에서만 사라지고 다른 사람에게는 그대로 남는다.")
+    @ApiResponse(responseCode = "204", description = "나갔다")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
+    @ApiResponse(responseCode = "409", description = "소유자는 나갈 수 없음 (code SCHEDULE_OWNER_CANNOT_LEAVE)")
+    ResponseEntity<Void> leave(Jwt accessToken, UUID id);
 
     @Operation(
             summary = "회차 완료 체크",

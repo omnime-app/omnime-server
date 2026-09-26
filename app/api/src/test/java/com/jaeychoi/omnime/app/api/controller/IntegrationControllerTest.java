@@ -40,6 +40,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationRefreshRejec
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.connection.ListIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.poll.InMemoryPolledRooms;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
@@ -114,7 +115,8 @@ class IntegrationControllerTest {
                     new IntegrationFixture.InMemoryMessageSubscriptions(),
                     // 구독 어댑터를 끼우지 않는다. 이 테스트가 지키는 것은 HTTP 경계이고, 등록을
                     // 걸고 푸는 규칙은 ReplaceIntegrationRoomsTest가 따로 고정한다.
-                    List.of()));
+                    List.of(),
+                    new InMemoryPolledRooms()));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
             .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))

@@ -1,15 +1,20 @@
 package com.jaeychoi.omnime.infrastructure.integration;
 
+import static com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture.BAND_ACCOUNT_URL;
 import static com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture.DISCORD_ACCOUNT_URL;
 import static com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture.SLACK_ACCOUNT_URL;
 import static com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture.WEBEX_ACCOUNT_URL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import java.io.IOException;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -93,6 +98,59 @@ class HttpIntegrationAccountLookupTest {
 
         assertThat(lookup.lookup("discord", "discord-access-1"))
                 .isEqualTo(new IntegrationIdentity("80351110224678912", null, "nelly"));
+    }
+
+    /**
+     * 밴드 {@code GET /v2/profile}은 토큰을 헤더가 아니라 쿼리 {@code access_token}으로 받고, 답을
+     * {@code result_data}로 감싼다. 계정을 가르는 것은 {@code user_key}다. 값은 퍼센트 인코딩해 싣는다.
+     */
+    @Test
+    void readsTheBandProfileWithTheTokenInTheQuery() {
+        server.expect(requestTo(BAND_ACCOUNT_URL + "?access_token=band%2Baccess%2F1%3D"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION))
+                .andRespond(withSuccess(
+                        """
+                        {
+                          "result_code": 1,
+                          "result_data": {
+                            "user_key": "AABsyHx0b0aVt4sBalqS0-y2",
+                            "profile_image_url": "http://band.phinf.campmobile.net/profile.jpg",
+                            "name": "밴드사용자",
+                            "is_app_member": true,
+                            "message_allowed": true
+                          }
+                        }
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        IntegrationIdentity identity = lookup.lookup("naver-band", "band+access/1=");
+
+        server.verify();
+        assertThat(identity).isEqualTo(new IntegrationIdentity("AABsyHx0b0aVt4sBalqS0-y2", null, "밴드사용자"));
+    }
+
+    /** 밴드는 실패도 HTTP 200에 {@code result_code}로 싣는다. 1이 아니면 실패다. */
+    @Test
+    void readsABandResultCodeOtherThanOneAsAFailure() {
+        server.expect(requestTo(BAND_ACCOUNT_URL + "?access_token=band-access-1"))
+                .andRespond(withSuccess("{\"result_code\":10401,\"result_data\":{}}", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> lookup.lookup("naver-band", "band-access-1"))
+                .isInstanceOf(IntegrationTokenExchangeFailedException.class)
+                .hasMessageContaining("result_code 10401");
+    }
+
+    /** 연결 실패 메시지에는 요청 주소가, 곧 토큰이 실린다. 가린 메시지만 남기고 원래 예외는 달지 않는다. */
+    @Test
+    void hidesTheBandTokenWhenTheProfileEndpointCannotBeReached() {
+        server.expect(requestTo(BAND_ACCOUNT_URL + "?access_token=band-access-1"))
+                .andRespond(withException(new IOException("connection reset")));
+
+        assertThatThrownBy(() -> lookup.lookup("naver-band", "band-access-1"))
+                .isInstanceOf(IntegrationTokenExchangeFailedException.class)
+                .hasNoCause()
+                .hasMessageNotContaining("band-access-1");
     }
 
     @Test

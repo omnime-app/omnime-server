@@ -1,0 +1,277 @@
+package com.jaeychoi.omnime.infrastructure.persistence.schedule;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.jaeychoi.omnime.domain.schedule.sharing.LastEdit;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMember;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
+
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 일정에 함께하는 사람. SQL로 쓴다 — 멤버 행은 일정 엔티티의 일부가 아니고({@code @Version}이 걸린 일정 행을 건드리지 않아야
+ * 누가 들어오거나 체크했다고 편집 중인 사람이 충돌하지 않는다), 마지막 수정도 같은 이유로 일정 엔티티가 모르는 두 칸에
+ * 직접 적는다.
+ */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+final class JdbcScheduleMembers implements ScheduleMembers {
+
+    private final NamedParameterJdbcTemplate jdbc;
+    private final TransactionTemplate transactions;
+
+    /** 소유자면 OWNER, 멤버면 그 자리. 일정이 없거나 둘 다 아니면 비어 있다. */
+    @Override
+    public Optional<ScheduleAccess> accessOf(UUID scheduleId, UUID userId) {
+        List<ScheduleAccess> found = jdbc.query(
+                """
+                SELECT s.user_id AS owner_id, m.role
+                  FROM schedules s
+                  LEFT JOIN schedule_members m ON m.schedule_id = s.id AND m.user_id = :userId
+                 WHERE s.id = :scheduleId
+                """,
+                member(scheduleId, userId),
+                (rs, rowNum) -> {
+                    UUID ownerId = rs.getObject("owner_id", UUID.class);
+                    if (ownerId.equals(userId)) {
+                        return new ScheduleAccess(scheduleId, ownerId, ScheduleRole.OWNER);
+                    }
+                    String role = rs.getString("role");
+                    return role == null ? null : new ScheduleAccess(scheduleId, ownerId, ScheduleRole.valueOf(role));
+                });
+        return found.stream().filter(java.util.Objects::nonNull).findFirst();
+    }
+
+    @Override
+    public Optional<ScheduleMember> find(UUID scheduleId, UUID userId) {
+        List<ScheduleMember> found = jdbc.query(
+                "SELECT * FROM schedule_members WHERE schedule_id = :scheduleId AND user_id = :userId",
+                member(scheduleId, userId),
+                (rs, rowNum) -> row(rs, remindersOf(scheduleId, userId)));
+        return found.stream().findFirst();
+    }
+
+    @Override
+    public List<ScheduleMember> membersOf(UUID scheduleId) {
+        Map<UUID, List<Integer>> reminders = new HashMap<>();
+        jdbc.query(
+                """
+                SELECT user_id, minutes_before FROM schedule_member_reminders
+                 WHERE schedule_id = :scheduleId ORDER BY minutes_before
+                """,
+                new MapSqlParameterSource("scheduleId", scheduleId),
+                rs -> {
+                    reminders
+                            .computeIfAbsent(rs.getObject("user_id", UUID.class), ignored -> new ArrayList<>())
+                            .add(rs.getInt("minutes_before"));
+                });
+        return jdbc.query(
+                "SELECT * FROM schedule_members WHERE schedule_id = :scheduleId ORDER BY joined_at, user_id",
+                new MapSqlParameterSource("scheduleId", scheduleId),
+                (rs, rowNum) -> row(rs, reminders.getOrDefault(rs.getObject("user_id", UUID.class), List.of())));
+    }
+
+    /**
+     * 알림은 멤버 행에서 들어가 읽는다. 알림 표는 {@code (schedule_id, user_id, …)} 순이라 사람으로 바로 찾으면 표를 다
+     * 훑는다 — 멤버 표의 {@code (user_id, schedule_id)} 인덱스를 거친다.
+     */
+    @Override
+    public List<ScheduleMember> joinedBy(UUID userId) {
+        MapSqlParameterSource params = new MapSqlParameterSource("userId", userId);
+        Map<UUID, List<Integer>> reminders = new HashMap<>();
+        jdbc.query(
+                """
+                SELECT r.schedule_id, r.minutes_before
+                  FROM schedule_members m
+                  JOIN schedule_member_reminders r ON r.schedule_id = m.schedule_id AND r.user_id = m.user_id
+                 WHERE m.user_id = :userId
+                 ORDER BY r.minutes_before
+                """,
+                params,
+                rs -> {
+                    reminders
+                            .computeIfAbsent(rs.getObject("schedule_id", UUID.class), ignored -> new ArrayList<>())
+                            .add(rs.getInt("minutes_before"));
+                });
+        return jdbc.query(
+                "SELECT * FROM schedule_members WHERE user_id = :userId ORDER BY schedule_id",
+                params,
+                (rs, rowNum) -> row(rs, reminders.getOrDefault(rs.getObject("schedule_id", UUID.class), List.of())));
+    }
+
+    @Override
+    public Map<UUID, Integer> countsOf(Collection<UUID> scheduleIds) {
+        Map<UUID, Integer> counts = new HashMap<>();
+        if (scheduleIds.isEmpty()) {
+            return counts;
+        }
+        jdbc.query(
+                """
+                SELECT schedule_id, COUNT(*) AS members FROM schedule_members
+                 WHERE schedule_id IN (:ids) GROUP BY schedule_id
+                """,
+                new MapSqlParameterSource("ids", scheduleIds),
+                rs -> {
+                    counts.put(rs.getObject("schedule_id", UUID.class), rs.getInt("members"));
+                });
+        return counts;
+    }
+
+    @Override
+    public void savePreferences(
+            UUID scheduleId, UUID userId, UUID categoryId, List<Integer> reminderMinutesBeforeList) {
+        transactions.executeWithoutResult(status -> {
+            int updated = jdbc.update(
+                    """
+                    UPDATE schedule_members SET category_id = :categoryId
+                     WHERE schedule_id = :scheduleId AND user_id = :userId
+                    """,
+                    member(scheduleId, userId).addValue("categoryId", categoryId));
+            if (updated == 0) {
+                return;
+            }
+            jdbc.update(
+                    "DELETE FROM schedule_member_reminders WHERE schedule_id = :scheduleId AND user_id = :userId",
+                    member(scheduleId, userId));
+            List<Integer> distinct =
+                    reminderMinutesBeforeList.stream().distinct().toList();
+            if (!distinct.isEmpty()) {
+                jdbc.batchUpdate(
+                        """
+                        INSERT INTO schedule_member_reminders (schedule_id, user_id, minutes_before)
+                        VALUES (:scheduleId, :userId, :minutesBefore)
+                        """,
+                        distinct.stream()
+                                .map(minutes -> (SqlParameterSource)
+                                        member(scheduleId, userId).addValue("minutesBefore", minutes))
+                                .toArray(SqlParameterSource[]::new));
+            }
+        });
+    }
+
+    /** 알림은 외래 키가 함께 지운다. */
+    @Override
+    public boolean remove(UUID scheduleId, UUID userId) {
+        return jdbc.update(
+                        "DELETE FROM schedule_members WHERE schedule_id = :scheduleId AND user_id = :userId",
+                        member(scheduleId, userId))
+                > 0;
+    }
+
+    @Override
+    public void copyMembers(UUID fromScheduleId, UUID toScheduleId) {
+        MapSqlParameterSource params =
+                new MapSqlParameterSource().addValue("from", fromScheduleId).addValue("to", toScheduleId);
+        transactions.executeWithoutResult(status -> {
+            jdbc.update(
+                    """
+                    INSERT INTO schedule_members (schedule_id, user_id, role, category_id, joined_via, joined_at)
+                    SELECT :to, user_id, role, category_id, joined_via, joined_at
+                      FROM schedule_members WHERE schedule_id = :from
+                    ON CONFLICT DO NOTHING
+                    """,
+                    params);
+            jdbc.update(
+                    """
+                    INSERT INTO schedule_member_reminders (schedule_id, user_id, minutes_before)
+                    SELECT :to, user_id, minutes_before
+                      FROM schedule_member_reminders WHERE schedule_id = :from
+                    ON CONFLICT DO NOTHING
+                    """,
+                    params);
+        });
+    }
+
+    @Override
+    public void markEdited(UUID scheduleId, UUID userId, Instant at) {
+        jdbc.update(
+                "UPDATE schedules SET updated_by = :userId, content_updated_at = :at WHERE id = :scheduleId",
+                member(scheduleId, userId).addValue("at", at.atOffset(ZoneOffset.UTC)));
+    }
+
+    @Override
+    public Optional<LastEdit> lastEditOf(UUID scheduleId) {
+        return jdbc
+                .query(
+                        """
+                        SELECT updated_by, content_updated_at FROM schedules
+                         WHERE id = :scheduleId AND updated_by IS NOT NULL AND content_updated_at IS NOT NULL
+                        """,
+                        new MapSqlParameterSource("scheduleId", scheduleId),
+                        (rs, rowNum) -> new LastEdit(
+                                rs.getObject("updated_by", UUID.class),
+                                rs.getObject("content_updated_at", OffsetDateTime.class)
+                                        .toInstant()))
+                .stream()
+                .findFirst();
+    }
+
+    @Override
+    public Optional<Long> versionOf(UUID scheduleId) {
+        return jdbc
+                .queryForList(
+                        "SELECT version FROM schedules WHERE id = :scheduleId",
+                        new MapSqlParameterSource("scheduleId", scheduleId),
+                        Long.class)
+                .stream()
+                .findFirst();
+    }
+
+    /** 익명화된 사람(탈퇴 뒤 30일)은 뺀다 — 이름 자리에 "withdrawn-…"을 그리지 않게. */
+    @Override
+    public Map<UUID, String> nicknamesOf(Collection<UUID> userIds) {
+        Map<UUID, String> names = new HashMap<>();
+        if (userIds.isEmpty()) {
+            return names;
+        }
+        jdbc.query(
+                "SELECT id, nickname FROM users WHERE id IN (:ids) AND anonymized_at IS NULL",
+                new MapSqlParameterSource("ids", userIds),
+                rs -> {
+                    names.put(rs.getObject("id", UUID.class), rs.getString("nickname"));
+                });
+        return names;
+    }
+
+    private List<Integer> remindersOf(UUID scheduleId, UUID userId) {
+        return jdbc.queryForList(
+                """
+                SELECT minutes_before FROM schedule_member_reminders
+                 WHERE schedule_id = :scheduleId AND user_id = :userId ORDER BY minutes_before
+                """,
+                member(scheduleId, userId),
+                Integer.class);
+    }
+
+    private static ScheduleMember row(ResultSet rs, List<Integer> reminders) throws SQLException {
+        return new ScheduleMember(
+                rs.getObject("schedule_id", UUID.class),
+                rs.getObject("user_id", UUID.class),
+                ScheduleRole.valueOf(rs.getString("role")),
+                rs.getObject("category_id", UUID.class),
+                reminders,
+                rs.getObject("joined_at", OffsetDateTime.class).toInstant());
+    }
+
+    private static MapSqlParameterSource member(UUID scheduleId, UUID userId) {
+        return new MapSqlParameterSource().addValue("scheduleId", scheduleId).addValue("userId", userId);
+    }
+}

@@ -21,6 +21,8 @@ import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConne
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionFailedException;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
+import com.jaeychoi.omnime.domain.integration.poll.InMemoryPolledRooms;
+import com.jaeychoi.omnime.domain.integration.poll.PolledMessage;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
@@ -49,7 +51,29 @@ class ReplaceIntegrationRoomsTest {
     private final RefreshIntegrationConnection refresh = new RefreshIntegrationConnection(
             connections, oauth, Duration.ofMinutes(5), Clock.fixed(NOW, ZoneOffset.UTC));
 
+    private final InMemoryPolledRooms polledRooms = new InMemoryPolledRooms();
     private final ReplaceIntegrationRooms replace = replaceWith(gateway);
+
+    /**
+     * 뺀 방의 읽기 상태(차례·지문·보내지 않은 글)를 지운다. 남겨 두면 뺀 방의 글이 한 번 더 실리고, 다시
+     * 골랐을 때 그 사이의 글까지 가져온다 — 사용자가 고르지 않았던 동안의 글이다.
+     */
+    @Test
+    void forgetsThePollingStateOfRoomsTheUserDropped() {
+        UUID connectionId = connect();
+        roomLookup.rooms = List.of(new IntegrationRoom("room-1", "Sprint 0"), new IntegrationRoom("room-2", "잡담"));
+        polledRooms.track(connectionId, USER_ID, WEBEX, "room-1");
+        polledRooms.track(connectionId, USER_ID, WEBEX, "room-2");
+        polledRooms.outbox.put(
+                UUID.randomUUID(), new PolledMessage(UUID.randomUUID(), connectionId, "room-2", "p1#0", "글", NOW, NOW));
+
+        replace.replace(USER_ID, connectionId, List.of("room-1"));
+
+        assertThat(polledRooms.states.keySet())
+                .extracting(InMemoryPolledRooms.Key::externalRoomId)
+                .containsExactly("room-1");
+        assertThat(polledRooms.outbox).isEmpty();
+    }
 
     /**
      * 방을 처음 고르면 등록이 하나 생긴다. 방을 바꾸는 것은 등록과 상관이 없다 — 등록이 어느 방을
@@ -236,7 +260,8 @@ class ReplaceIntegrationRoomsTest {
                 connections,
                 refresh,
                 subscriptions,
-                List.of(gateways));
+                List.of(gateways),
+                polledRooms);
     }
 
     private UUID connect() {

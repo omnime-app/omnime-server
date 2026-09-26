@@ -15,3 +15,11 @@ schedule:
     # 회차를 날마다 펼치므로 기간이 곧 비용이다.
     # 가장 넓은 쓰임에 맞춘다 — 위젯 77일, 아이폰 캘린더 동기화 창 92일.
     max-range-days: ${SCHEDULE_OCCURRENCES_MAX_RANGE_DAYS:92}
+  sharing:
+    # 초대 링크의 주소 앞부분. 뒤에 토큰이 붙는다. 앱이 유니버설 링크로 받고, 앱이 없으면 같은 주소가 랜딩의 안내
+    # 페이지(/s/)로 열린다 — 도메인을 바꾸면 랜딩의 apple-app-site-association과 앱의 Associated Domains도 함께 바꾼다.
+    link-base-url: ${SHARE_LINK_BASE_URL:https://omnime.p-e.kr/s/}
+    # 끝나거나 꺼진 링크를 이만큼 둔 뒤 지운다. 그 사이 링크를 연 사람은 404가 아니라 "만료된 링크예요"(410)를 본다.
+    link-retention: ${SHARE_LINK_RETENTION:7d}
+    # 위 정리를 도는 간격.
+    link-sweep-interval: ${SHARE_LINK_SWEEP_INTERVAL:6h}

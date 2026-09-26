@@ -46,9 +46,9 @@ public class UpsertCalendarSyncLinks {
         if (drafts.size() > MAX_LINKS) {
             throw new TooManyCalendarSyncLinksException(drafts.size(), MAX_LINKS);
         }
-        // 하나라도 남의 일정을 가리키면 요청 전체를 거절한다. 부분 저장은 앱이 다음 대조에서 무엇을
+        // 하나라도 볼 수 없는 일정을 가리키면 요청 전체를 거절한다. 부분 저장은 앱이 다음 대조에서 무엇을
         // 다시 올려야 하는지 알 수 없게 만든다.
-        schedules.requireOwned(
+        schedules.requireReadable(
                 userId, drafts.stream().map(CalendarSyncLinkDraft::scheduleId).toList());
 
         Instant syncedAt = clock.instant();

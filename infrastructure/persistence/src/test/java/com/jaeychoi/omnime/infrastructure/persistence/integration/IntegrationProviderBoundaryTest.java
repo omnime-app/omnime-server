@@ -112,10 +112,10 @@ class IntegrationProviderBoundaryTest {
 
         assertThat(providers.findAllByKind(IntegrationProviderKind.MESSENGER))
                 .extracting(IntegrationProvider::key)
-                .containsExactlyInAnyOrder("webex", "test-aircall", "slack", "discord")
+                .containsExactlyInAnyOrder("webex", "test-aircall", "slack", "discord", "naver-band")
                 .as("정렬값이 같은 둘 사이의 순서는 이 질의가 약속하지 않는다")
-                .containsSubsequence("webex", "slack", "discord")
-                .containsSubsequence("test-aircall", "slack", "discord");
+                .containsSubsequence("webex", "slack", "discord", "naver-band")
+                .containsSubsequence("test-aircall", "slack", "discord", "naver-band");
     }
 
     /** 시드된 카탈로그 앞에 끼워 넣는 방법은 음수뿐이다. 정렬값이 부호 없는 것으로 굳으면 그 자리가 막힌다. */

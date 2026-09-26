@@ -35,6 +35,11 @@ public final class IntegrationPropertiesFixture {
     static final String DISCORD_CHANNELS_URL = "https://discord.com/api/v10/guilds/{roomId}/channels";
     static final String DISCORD_BOT_TOKEN = "discord-bot-token-1";
 
+    static final String BAND_AUTHORIZE_URL = "https://auth.band.us/oauth2/authorize";
+    static final String BAND_TOKEN_URL = "https://auth.band.us/oauth2/token";
+    static final String BAND_ACCOUNT_URL = "https://openapi.band.us/v2/profile";
+    static final String BAND_ROOMS_URL = "https://openapi.band.us/v2.1/bands";
+
     private IntegrationPropertiesFixture() {}
 
     /** 폐기 엔드포인트는 비어 있다. 운영 설정과 같은 상태다. */
@@ -60,7 +65,7 @@ public final class IntegrationPropertiesFixture {
                 null,
                 null,
                 null,
-                new IntegrationProperties.Dialect("code", null, null, null, null, "clientId", null));
+                new IntegrationProperties.Dialect("code", null, null, null, null, "clientId", null, null, null, null));
     }
 
     /** 방 목록 주소는 비어 있다. 그것을 채운 형태가 필요한 테스트는 {@link #slackListingRoomsAt}를 쓴다. */
@@ -86,7 +91,8 @@ public final class IntegrationPropertiesFixture {
                 null,
                 "signing-secret-1",
                 null,
-                new IntegrationProperties.Dialect(null, "user_scope", ",", "POST", "GET", null, null));
+                new IntegrationProperties.Dialect(
+                        null, "user_scope", ",", "POST", "GET", null, null, null, null, null));
     }
 
     /**
@@ -151,7 +157,33 @@ public final class IntegrationPropertiesFixture {
                 Map.of("permissions", "66560"),
                 null,
                 DISCORD_BOT_TOKEN,
-                new IntegrationProperties.Dialect("code", null, null, null, "POST", null, "token"));
+                new IntegrationProperties.Dialect("code", null, null, null, "POST", null, "token", null, null, null));
+    }
+
+    /**
+     * 연동 하나가 사람 하나다. 스코프는 밴드 콘솔에서 정하므로 비어 있고, 토큰은 GET + Basic, API 토큰은 쿼리
+     * {@code access_token}으로 간다. 폐기 엔드포인트는 문서에 없다.
+     */
+    static IntegrationProperties.Provider naverBand() {
+        return new IntegrationProperties.Provider(
+                true,
+                "band-client-1",
+                "band-secret-1",
+                URI.create("https://api.example.com/v1/integrations/naver-band/callback"),
+                URI.create(BAND_AUTHORIZE_URL),
+                URI.create(BAND_TOKEN_URL),
+                null,
+                URI.create(BAND_ACCOUNT_URL),
+                URI.create(BAND_ROOMS_URL),
+                null,
+                null,
+                null,
+                List.of(),
+                null,
+                null,
+                null,
+                new IntegrationProperties.Dialect(
+                        "code", null, null, null, null, null, null, "GET", "basic", "access_token"));
     }
 
     public static IntegrationProperties properties(String key, IntegrationProperties.Provider provider) {
@@ -169,6 +201,6 @@ public final class IntegrationPropertiesFixture {
                 URI.create(PUBLIC_BASE_URL),
                 Duration.ofMinutes(10),
                 Duration.ofMinutes(5),
-                Map.of("webex", webex(), "slack", slack(), "discord", discord()));
+                Map.of("webex", webex(), "slack", slack(), "discord", discord(), "naver-band", naverBand()));
     }
 }

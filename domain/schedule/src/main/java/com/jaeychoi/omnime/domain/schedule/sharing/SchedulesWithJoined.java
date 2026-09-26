@@ -1,0 +1,296 @@
+package com.jaeychoi.omnime.domain.schedule.sharing;
+
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
+
+import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
+import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
+import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.support.common.CursorPage;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 목록 조회에 <b>함께하는 일정</b>을 더한 저장소. 달력(기간·회차)·예정·밀린 일·검색의 유스케이스가 이것을 받는다 — 유스케이스는
+ * 그대로 두고 무엇을 읽는지만 넓힌다.
+ *
+ * <p>소유한 일정은 원래 쿼리 그대로 읽고, 함께하는 일정은 {@link JoinedScheduleQueries}로 따로 읽어 같은 순서로 합친다. 함께하는
+ * 일정이 없는 사람(대부분)은 멤버 표를 한 번 짚는 것이 더해지는 전부다.
+ *
+ * <p>함께하는 일정은 <b>보는 사람의 모습</b>으로 돌려준다({@link ScheduleMember#sees}) — 카테고리·알림이 그 사람의 것이다. 그래서
+ * 카테고리로 거르는 조회(밀린 일의 마감 카테고리, 검색의 카테고리)는 멤버 행의 카테고리로 먼저 고른다.
+ *
+ * <p>목록이 아닌 메서드는 소유자 기준 그대로 넘긴다. 쓰기와 AI 대상 찾기가 멤버의 일정에 닿지 않게 하는 것은 이 저장소를 목록
+ * 유스케이스에만 주는 것으로 지킨다.
+ */
+@RequiredArgsConstructor
+public class SchedulesWithJoined implements ScheduleRepository {
+
+    private static final Comparator<Schedule> BY_START = Comparator.comparing(
+                    (Schedule schedule) -> schedule.startAt().toInstant())
+            .thenComparing(Schedule::id);
+    private static final Comparator<Schedule> BY_DEADLINE_DESC = Comparator.comparing(
+                    (Schedule schedule) -> deadlineOf(schedule).toInstant())
+            .reversed();
+
+    private final ScheduleRepository owned;
+    private final JoinedScheduleQueries joined;
+    private final ScheduleMembers members;
+
+    @Override
+    public List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to) {
+        return merged(
+                owned.findOverlapping(userId, from, to),
+                userId,
+                ids -> joined.findOverlapping(ids, from, to),
+                BY_START);
+    }
+
+    @Override
+    public List<Schedule> findCountingDaysStartedBefore(UUID userId, OffsetDateTime to) {
+        return merged(
+                owned.findCountingDaysStartedBefore(userId, to),
+                userId,
+                ids -> joined.findCountingDaysStartedBefore(ids, to),
+                BY_START);
+    }
+
+    /** {@code categoryIds}는 이 사람의 마감 카테고리다. 함께하는 일정은 이 사람이 고른 카테고리로 가른다. */
+    @Override
+    public List<Schedule> findOverdue(
+            UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf, int limit) {
+        List<Schedule> mine = owned.findOverdue(userId, categoryIds, since, asOf, limit);
+        Map<UUID, ScheduleMember> joinedIn = joinedIn(userId, categoryIds);
+        if (joinedIn.isEmpty()) {
+            return mine;
+        }
+        List<Schedule> all = new ArrayList<>(mine);
+        all.addAll(seenBy(joinedIn, joined.findOverdue(joinedIn.keySet(), since, asOf, limit)));
+        all.sort(BY_DEADLINE_DESC);
+        return all.size() > limit ? List.copyOf(all.subList(0, limit)) : List.copyOf(all);
+    }
+
+    @Override
+    public long countOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf) {
+        long mine = owned.countOverdue(userId, categoryIds, since, asOf);
+        Map<UUID, ScheduleMember> joinedIn = joinedIn(userId, categoryIds);
+        return joinedIn.isEmpty() ? mine : mine + joined.countOverdue(joinedIn.keySet(), since, asOf);
+    }
+
+    @Override
+    public CursorPage<Schedule> findFromAnchor(UUID userId, OffsetDateTime anchor, int limit) {
+        return mergedPage(
+                owned.findFromAnchor(userId, anchor, limit),
+                userId,
+                all -> all,
+                ids -> joined.findFromAnchor(ids, anchor, limit),
+                anchor,
+                limit,
+                true);
+    }
+
+    @Override
+    public CursorPage<Schedule> findAfterCursor(UUID userId, ScheduleCursor cursor, int limit) {
+        return mergedPage(
+                owned.findAfterCursor(userId, cursor, limit),
+                userId,
+                all -> all,
+                ids -> joined.findAfterCursor(ids, cursor, limit),
+                cursor.anchor(),
+                limit,
+                true);
+    }
+
+    @Override
+    public CursorPage<Schedule> search(UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit) {
+        return mergedPage(
+                owned.search(userId, criteria, anchor, limit),
+                userId,
+                all -> inCategory(all, criteria.categoryId()),
+                ids -> joined.search(ids, criteria, anchor, limit),
+                anchor,
+                limit,
+                criteria.period() == SchedulePeriod.UPCOMING);
+    }
+
+    @Override
+    public CursorPage<Schedule> searchAfterCursor(
+            UUID userId, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit) {
+        return mergedPage(
+                owned.searchAfterCursor(userId, criteria, cursor, limit),
+                userId,
+                all -> inCategory(all, criteria.categoryId()),
+                ids -> joined.searchAfterCursor(ids, criteria, cursor, limit),
+                cursor.anchor(),
+                limit,
+                criteria.period() == SchedulePeriod.UPCOMING);
+    }
+
+    private List<Schedule> merged(
+            List<Schedule> mine,
+            UUID userId,
+            Function<Collection<UUID>, List<Schedule>> read,
+            Comparator<Schedule> order) {
+        Map<UUID, ScheduleMember> joinedIn = joinedBy(userId);
+        if (joinedIn.isEmpty()) {
+            return mine;
+        }
+        List<Schedule> theirs = read.apply(joinedIn.keySet());
+        if (theirs.isEmpty()) {
+            return mine;
+        }
+        List<Schedule> all = new ArrayList<>(mine);
+        all.addAll(seenBy(joinedIn, theirs));
+        all.sort(order);
+        return List.copyOf(all);
+    }
+
+    /**
+     * 두 커서 페이지를 하나로. 둘 다 같은 키({@code startAt, id})로 같은 방향이라, 각자 {@code limit}만큼 읽어 합친 뒤 앞에서
+     * {@code limit}을 자르면 그것이 합친 목록의 그 페이지다 — 한쪽이 다음을 가졌다면 그쪽 혼자 {@code limit}을 채웠고, 잘린
+     * 자리는 그 뒤로 넘어가지 않는다. 다음 커서는 합친 페이지의 마지막 항목에서 새로 만든다.
+     *
+     * <p>전체 수는 두 쪽이 모두 셌을 때만 더한다(검색의 첫 페이지, 글자 검색이 아닐 때).
+     */
+    private CursorPage<Schedule> mergedPage(
+            CursorPage<Schedule> mine,
+            UUID userId,
+            UnaryOperator<Map<UUID, ScheduleMember>> choose,
+            Function<Collection<UUID>, CursorPage<Schedule>> read,
+            OffsetDateTime anchor,
+            int limit,
+            boolean ascending) {
+        Map<UUID, ScheduleMember> joinedIn = choose.apply(joinedBy(userId));
+        if (joinedIn.isEmpty()) {
+            return mine;
+        }
+        CursorPage<Schedule> theirs = read.apply(joinedIn.keySet());
+        List<Schedule> all = new ArrayList<>(mine.content());
+        all.addAll(seenBy(joinedIn, theirs.content()));
+        all.sort(ascending ? BY_START : BY_START.reversed());
+        boolean hasNext = all.size() > limit || mine.hasNext() || theirs.hasNext();
+        List<Schedule> page = all.size() > limit ? all.subList(0, limit) : all;
+        String nextCursor = hasNext && !page.isEmpty()
+                ? new ScheduleCursor(
+                                anchor, page.getLast().startAt(), page.getLast().id())
+                        .encode()
+                : null;
+        Optional<Long> total =
+                mine.totalElements().isPresent() && theirs.totalElements().isPresent()
+                        ? Optional.of(mine.totalElements().get()
+                                + theirs.totalElements().get())
+                        : Optional.empty();
+        return new CursorPage<>(page, nextCursor, nextCursor != null, total);
+    }
+
+    private Map<UUID, ScheduleMember> joinedBy(UUID userId) {
+        return members.joinedBy(userId).stream()
+                .collect(Collectors.toMap(ScheduleMember::scheduleId, member -> member));
+    }
+
+    private Map<UUID, ScheduleMember> joinedIn(UUID userId, Set<UUID> categoryIds) {
+        if (categoryIds.isEmpty()) {
+            return Map.of();
+        }
+        return inCategories(joinedBy(userId), categoryIds);
+    }
+
+    private static Map<UUID, ScheduleMember> inCategory(Map<UUID, ScheduleMember> all, UUID categoryId) {
+        return categoryId == null ? all : inCategories(all, Set.of(categoryId));
+    }
+
+    private static Map<UUID, ScheduleMember> inCategories(Map<UUID, ScheduleMember> all, Set<UUID> categoryIds) {
+        return all.entrySet().stream()
+                .filter(entry -> entry.getValue().categoryId() != null
+                        && categoryIds.contains(entry.getValue().categoryId()))
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    private static List<Schedule> seenBy(Map<UUID, ScheduleMember> joinedIn, List<Schedule> found) {
+        return found.stream()
+                .filter(schedule -> joinedIn.containsKey(schedule.id()))
+                .map(schedule -> joinedIn.get(schedule.id()).sees(schedule))
+                .toList();
+    }
+
+    private static OffsetDateTime deadlineOf(Schedule schedule) {
+        return schedule.endAt() == null ? schedule.startAt() : schedule.endAt();
+    }
+
+    // 아래는 목록이 아니다 — 소유자 기준 그대로.
+
+    @Override
+    public Schedule save(Schedule schedule) {
+        return owned.save(schedule);
+    }
+
+    @Override
+    public Map<UUID, Long> countActiveByCategoryId(UUID userId) {
+        return owned.countActiveByCategoryId(userId);
+    }
+
+    @Override
+    public List<Schedule> findAllByCategoryId(UUID userId, UUID categoryId) {
+        return owned.findAllByCategoryId(userId, categoryId);
+    }
+
+    @Override
+    public Optional<Schedule> update(UUID id, UUID userId, UnaryOperator<Schedule> mutation) {
+        return owned.update(id, userId, mutation);
+    }
+
+    @Override
+    public Optional<Schedule> findByIdAndUserId(UUID id, UUID userId) {
+        return owned.findByIdAndUserId(id, userId);
+    }
+
+    @Override
+    public Optional<Schedule> findByExternalCalendar(UUID userId, ExternalCalendarLink link) {
+        return owned.findByExternalCalendar(userId, link);
+    }
+
+    @Override
+    public Optional<Schedule> findImported(UUID userId, String platform, String externalId) {
+        return owned.findImported(userId, platform, externalId);
+    }
+
+    @Override
+    public int deleteAllImported(UUID userId, String platform) {
+        return owned.deleteAllImported(userId, platform);
+    }
+
+    @Override
+    public List<Schedule> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
+        return owned.findAllByIdInAndUserId(ids, userId);
+    }
+
+    @Override
+    public Map<UUID, UUID> findIdsByInterpretationIds(UUID userId, Collection<UUID> interpretationIds) {
+        return owned.findIdsByInterpretationIds(userId, interpretationIds);
+    }
+
+    @Override
+    public List<ScheduleTargetView> findTargetCandidates(UUID userId, ScheduleTargetQuery query) {
+        return owned.findTargetCandidates(userId, query);
+    }
+
+    @Override
+    public void deleteById(UUID id) {
+        owned.deleteById(id);
+    }
+}

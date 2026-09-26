@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -25,6 +26,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.sharing.JoinedScheduleQueries;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 /**
@@ -34,7 +36,7 @@ import com.jaeychoi.omnime.support.common.CursorPage;
  * startAt ASC, id ASC} 정렬, 커서 튜플 비교, {@code limit+1}로 다음 페이지 존재 여부 판단, {@code
  * COALESCE(endAt, startAt)}로 진행/겹침 판정, 반복 계열의 기간 포함 판정 — 을 그대로 흉내낸다.
  */
-public final class InMemoryScheduleRepository implements ScheduleRepository {
+public final class InMemoryScheduleRepository implements ScheduleRepository, JoinedScheduleQueries {
 
     @Override
     public List<Schedule> findAllByIdInAndUserId(Collection<UUID> ids, UUID userId) {
@@ -75,12 +77,15 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
     @Override
     public List<Schedule> findOverdue(
             UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf, int limit) {
-        return overdue(userId, categoryIds, since, asOf).limit(limit).toList();
+        return overdue(ownedBy(userId).and(inCategories(categoryIds)), since, asOf)
+                .limit(limit)
+                .toList();
     }
 
     @Override
     public long countOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf) {
-        return overdue(userId, categoryIds, since, asOf).count();
+        return overdue(ownedBy(userId).and(inCategories(categoryIds)), since, asOf)
+                .count();
     }
 
     /** 테스트에서 "이 일정은 체크됐다"고 알린다. */
@@ -88,11 +93,14 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
         completed.add(scheduleId);
     }
 
-    private Stream<Schedule> overdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf) {
+    private static Predicate<Schedule> inCategories(Set<UUID> categoryIds) {
+        return schedule -> schedule.categoryId() != null && categoryIds.contains(schedule.categoryId());
+    }
+
+    private Stream<Schedule> overdue(Predicate<Schedule> scope, OffsetDateTime since, OffsetDateTime asOf) {
         return stored.values().stream()
-                .filter(schedule -> schedule.userId().equals(userId))
+                .filter(scope)
                 .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
-                .filter(schedule -> schedule.categoryId() != null && categoryIds.contains(schedule.categoryId()))
                 .filter(schedule -> schedule.recurrence() == ScheduleRecurrence.NONE)
                 .filter(schedule -> deadlineOf(schedule).isBefore(asOf))
                 .filter(schedule -> !deadlineOf(schedule).isBefore(since))
@@ -129,6 +137,11 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
         stored.put(schedule.id(), schedule);
         saved.add(schedule);
         return schedule;
+    }
+
+    /** 소유자를 가리지 않는 조회. 공유 대역이 "이 일정의 소유자가 누구인가"를 물을 때 쓴다. */
+    public Optional<Schedule> findById(UUID id) {
+        return Optional.ofNullable(stored.get(id));
     }
 
     @Override
@@ -183,7 +196,11 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
 
     @Override
     public CursorPage<Schedule> findFromAnchor(UUID userId, OffsetDateTime anchor, int limit) {
-        List<Schedule> sorted = sortedForUser(userId).stream()
+        return fromAnchor(ownedBy(userId), anchor, limit);
+    }
+
+    private CursorPage<Schedule> fromAnchor(Predicate<Schedule> scope, OffsetDateTime anchor, int limit) {
+        List<Schedule> sorted = sorted(scope).stream()
                 .filter(schedule -> notEndedBefore(schedule, anchor))
                 .toList();
         return slice(sorted, limit, anchor, Optional.empty());
@@ -191,7 +208,11 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
 
     @Override
     public CursorPage<Schedule> findAfterCursor(UUID userId, ScheduleCursor cursor, int limit) {
-        List<Schedule> sorted = sortedForUser(userId).stream()
+        return afterCursor(ownedBy(userId), cursor, limit);
+    }
+
+    private CursorPage<Schedule> afterCursor(Predicate<Schedule> scope, ScheduleCursor cursor, int limit) {
+        List<Schedule> sorted = sorted(scope).stream()
                 .filter(schedule -> notEndedBefore(schedule, cursor.anchor()))
                 .filter(schedule -> isAfterCursor(schedule, cursor))
                 .toList();
@@ -200,7 +221,11 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
 
     @Override
     public List<Schedule> findCountingDaysStartedBefore(UUID userId, OffsetDateTime to) {
-        return sortedForUser(userId).stream()
+        return countingDaysStartedBefore(ownedBy(userId), to);
+    }
+
+    private List<Schedule> countingDaysStartedBefore(Predicate<Schedule> scope, OffsetDateTime to) {
+        return sorted(scope).stream()
                 .filter(schedule ->
                         schedule.recurrence() == com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence.NONE)
                 .filter(schedule -> !schedule.milestoneDays().isEmpty())
@@ -210,7 +235,11 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
 
     @Override
     public List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to) {
-        return sortedForUser(userId).stream()
+        return overlapping(ownedBy(userId), from, to);
+    }
+
+    private List<Schedule> overlapping(Predicate<Schedule> scope, OffsetDateTime from, OffsetDateTime to) {
+        return sorted(scope).stream()
                 .filter(schedule -> overlaps(schedule, from, to)
                         || seriesReachesInto(schedule, from, to)
                         || anniversaryReachesBack(schedule, from))
@@ -274,13 +303,14 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
 
     @Override
     public CursorPage<Schedule> search(UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit) {
-        return searchPage(userId, criteria, anchor, null, limit);
+        return searchPage(ownedBy(userId).and(inCategory(criteria.categoryId())), criteria, anchor, null, limit);
     }
 
     @Override
     public CursorPage<Schedule> searchAfterCursor(
             UUID userId, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit) {
-        return searchPage(userId, criteria, cursor.anchor(), cursor, limit);
+        return searchPage(
+                ownedBy(userId).and(inCategory(criteria.categoryId())), criteria, cursor.anchor(), cursor, limit);
     }
 
     @Override
@@ -289,13 +319,16 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
     }
 
     private CursorPage<Schedule> searchPage(
-            UUID userId, ScheduleSearchCriteria criteria, OffsetDateTime anchor, ScheduleCursor cursor, int limit) {
+            Predicate<Schedule> scope,
+            ScheduleSearchCriteria criteria,
+            OffsetDateTime anchor,
+            ScheduleCursor cursor,
+            int limit) {
         boolean ascending = criteria.period() == SchedulePeriod.UPCOMING;
         Comparator<Schedule> order = Comparator.comparing(Schedule::startAt).thenComparing(Schedule::id);
         List<Schedule> matched = stored.values().stream()
-                .filter(schedule -> schedule.userId().equals(userId))
+                .filter(scope)
                 .filter(schedule -> matchesText(schedule, criteria.text()))
-                .filter(schedule -> matchesCategory(schedule, criteria.categoryId()))
                 .filter(schedule -> matchesPeriod(schedule, criteria.period(), anchor))
                 .toList();
         List<Schedule> page = matched.stream()
@@ -322,8 +355,8 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
         return field != null && field.toLowerCase(Locale.ROOT).contains(needle);
     }
 
-    private static boolean matchesCategory(Schedule schedule, UUID categoryId) {
-        return categoryId == null || categoryId.equals(schedule.categoryId());
+    private static Predicate<Schedule> inCategory(UUID categoryId) {
+        return schedule -> categoryId == null || categoryId.equals(schedule.categoryId());
     }
 
     /**
@@ -353,8 +386,20 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
     }
 
     private List<Schedule> sortedForUser(UUID userId) {
+        return sorted(ownedBy(userId));
+    }
+
+    private static Predicate<Schedule> ownedBy(UUID userId) {
+        return schedule -> schedule.userId().equals(userId);
+    }
+
+    private static Predicate<Schedule> among(Collection<UUID> ids) {
+        return schedule -> ids.contains(schedule.id());
+    }
+
+    private List<Schedule> sorted(Predicate<Schedule> scope) {
         return stored.values().stream()
-                .filter(schedule -> schedule.userId().equals(userId))
+                .filter(scope)
                 .sorted(Comparator.comparing(Schedule::startAt).thenComparing(Schedule::id))
                 .toList();
     }
@@ -425,5 +470,49 @@ public final class InMemoryScheduleRepository implements ScheduleRepository {
                 .filter(schedule -> interpretationIds.contains(schedule.interpretationId()))
                 .collect(java.util.stream.Collectors.toMap(
                         Schedule::interpretationId, Schedule::id, (first, second) -> first));
+    }
+
+    // 함께하는 일정(JoinedScheduleQueries). 조건은 위와 같고 거르는 자리만 일정 id다. 카테고리는 보지 않는다.
+
+    @Override
+    public List<Schedule> findOverlapping(Collection<UUID> ids, OffsetDateTime from, OffsetDateTime to) {
+        return overlapping(among(ids), from, to);
+    }
+
+    @Override
+    public List<Schedule> findCountingDaysStartedBefore(Collection<UUID> ids, OffsetDateTime to) {
+        return countingDaysStartedBefore(among(ids), to);
+    }
+
+    @Override
+    public List<Schedule> findOverdue(Collection<UUID> ids, OffsetDateTime since, OffsetDateTime asOf, int limit) {
+        return overdue(among(ids), since, asOf).limit(limit).toList();
+    }
+
+    @Override
+    public long countOverdue(Collection<UUID> ids, OffsetDateTime since, OffsetDateTime asOf) {
+        return overdue(among(ids), since, asOf).count();
+    }
+
+    @Override
+    public CursorPage<Schedule> findFromAnchor(Collection<UUID> ids, OffsetDateTime anchor, int limit) {
+        return fromAnchor(among(ids), anchor, limit);
+    }
+
+    @Override
+    public CursorPage<Schedule> findAfterCursor(Collection<UUID> ids, ScheduleCursor cursor, int limit) {
+        return afterCursor(among(ids), cursor, limit);
+    }
+
+    @Override
+    public CursorPage<Schedule> search(
+            Collection<UUID> ids, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit) {
+        return searchPage(among(ids), criteria, anchor, null, limit);
+    }
+
+    @Override
+    public CursorPage<Schedule> searchAfterCursor(
+            Collection<UUID> ids, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit) {
+        return searchPage(among(ids), criteria, cursor.anchor(), cursor, limit);
     }
 }

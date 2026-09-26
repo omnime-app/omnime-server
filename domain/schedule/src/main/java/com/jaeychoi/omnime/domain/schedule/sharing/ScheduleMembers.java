@@ -1,0 +1,54 @@
+package com.jaeychoi.omnime.domain.schedule.sharing;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/** 일정에 함께하는 사람과, 함께 보는 값의 마지막 수정. */
+public interface ScheduleMembers {
+
+    /** 이 사람이 이 일정에 닿는 자리. 소유자도 멤버도 아니면(또는 일정이 없으면) 비어 있다. */
+    Optional<ScheduleAccess> accessOf(UUID scheduleId, UUID userId);
+
+    Optional<ScheduleMember> find(UUID scheduleId, UUID userId);
+
+    /** 들어온 순. */
+    List<ScheduleMember> membersOf(UUID scheduleId);
+
+    /**
+     * 이 사람이 함께하는 일정 전부(소유한 것 제외), 각자의 카테고리·알림과 함께. 목록 조회가 소유한 일정에 이것을 더한다.
+     */
+    List<ScheduleMember> joinedBy(UUID userId);
+
+    /** 일정마다 함께하는 사람 수(소유자 제외). 없는 일정은 결과에 없다. */
+    Map<UUID, Integer> countsOf(Collection<UUID> scheduleIds);
+
+    /** 이 사람의 카테고리·알림을 통째로 바꾼다. 멤버가 아니면 아무 일도 없다. */
+    void savePreferences(UUID scheduleId, UUID userId, UUID categoryId, List<Integer> reminderMinutesBeforeList);
+
+    /** 나가기·빼기. 이미 없으면 거짓이다. */
+    boolean remove(UUID scheduleId, UUID userId);
+
+    /**
+     * 계열을 나눴다. 뒷부분도 같은 사람들과 함께 본다 — 편집자가 "이후 전부"를 바꿨다고 다른 사람 달력에서 뒷부분이
+     * 사라지면 안 된다. 각자의 카테고리·알림도 옮긴다.
+     */
+    void copyMembers(UUID fromScheduleId, UUID toScheduleId);
+
+    /** 함께 보는 값이 바뀌었다. 일정 행의 {@code @Version}은 건드리지 않는다 — 누가 체크했다고 편집 중인 사람이 충돌하지 않게. */
+    void markEdited(UUID scheduleId, UUID userId, Instant at);
+
+    Optional<LastEdit> lastEditOf(UUID scheduleId);
+
+    /**
+     * 일정 행의 버전. 앱이 수정할 때 자기가 본 버전을 실어 보내면, 그 사이 누가 바꿨는지 가른다. 체크·각자의 카테고리·알림은
+     * 버전을 올리지 않는다. 일정이 없으면 비어 있다.
+     */
+    Optional<Long> versionOf(UUID scheduleId);
+
+    /** 사람들의 닉네임. 없는(탈퇴 뒤 지워진) 사람은 결과에 없다. */
+    Map<UUID, String> nicknamesOf(Collection<UUID> userIds);
+}

@@ -117,6 +117,14 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceNotFoundExceptio
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleNotRecurringException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitNotSupportedException;
 import com.jaeychoi.omnime.domain.schedule.occurrence.TooManyOccurrenceOverridesException;
+import com.jaeychoi.omnime.domain.schedule.sharing.OwnerCannotLeaveScheduleException;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleChangedException;
+import com.jaeychoi.omnime.domain.schedule.sharing.SchedulePermissionDeniedException;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkDurationNotAllowedException;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkGoneException;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareSeatsFullException;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.ScheduleMemberNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.step.InvalidScheduleStepTitleException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepTitleTooLongException;
@@ -748,6 +756,79 @@ public class ApiExceptionHandler {
      * 외부 캘린더가 원본을 가진 일정을 고치거나 지우려 했다. 409는 다른 충돌에도 쓰이므로 앱이 "원본에서
      * 바꿔 주세요"를 띄울 수 있게 코드를 붙인다.
      */
+    /**
+     * 함께하는 일정에서 자리가 허락하지 않는 일. 보기만 가능한 사람의 수정({@code SCHEDULE_VIEW_ONLY})과 소유자만 하는
+     * 일({@code SCHEDULE_OWNER_ONLY})을 코드로 가른다. 남의 일정은 여기 오지 않는다 — 지금처럼 404로 존재를 감춘다.
+     */
+    @ExceptionHandler(SchedulePermissionDeniedException.class)
+    ResponseEntity<ErrorResponse> handleSchedulePermissionDenied(
+            SchedulePermissionDeniedException e, HttpServletRequest request) {
+        String code = e.reason() == SchedulePermissionDeniedException.Reason.VIEW_ONLY
+                ? "SCHEDULE_VIEW_ONLY"
+                : "SCHEDULE_OWNER_ONLY";
+        return respond(HttpStatus.FORBIDDEN, e, e.getMessage(), request, code);
+    }
+
+    /** 소유자는 자기 일정에서 나갈 수 없다. 소유자에게 그것은 삭제다. */
+    @ExceptionHandler(OwnerCannotLeaveScheduleException.class)
+    ResponseEntity<ErrorResponse> handleOwnerCannotLeave(
+            OwnerCannotLeaveScheduleException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "SCHEDULE_OWNER_CANNOT_LEAVE");
+    }
+
+    @ExceptionHandler(ScheduleMemberNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleScheduleMemberNotFound(
+            ScheduleMemberNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "이 일정에 함께하고 있지 않은 사람이에요.", request, "SCHEDULE_MEMBER_NOT_FOUND");
+    }
+
+    /**
+     * 고치려던 사이 다른 사람이 먼저 바꿨다. 먼저 바꾼 사람을 {@code details}에 싣는다 — 앱은 "‘김민수’님이 이 일정을 방금
+     * 바꿨어요."를 띄우고 새 값으로 다시 그린다. 누가 바꿨는지 모르면 {@code details}가 비어 있다.
+     */
+    @ExceptionHandler(ScheduleChangedException.class)
+    ResponseEntity<ErrorResponse> handleScheduleChanged(ScheduleChangedException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.CONFLICT, e, "다른 사람이 먼저 바꿨어요.", request, "SCHEDULE_CHANGED");
+        if (e.lastEdit() == null) {
+            return response;
+        }
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(List.of(new LastEditDetail(
+                                e.lastEdit().userId(),
+                                e.lastEditorName(),
+                                e.lastEdit().at().atOffset(java.time.ZoneOffset.UTC)))));
+    }
+
+    /** 먼저 바꾼 사람. {@code name}은 닉네임이고 익명화된 사람이면 비어 있다. */
+    public record LastEditDetail(UUID userId, String name, java.time.OffsetDateTime at) {}
+
+    @ExceptionHandler(ShareLinkNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleShareLinkNotFound(ShareLinkNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "링크를 찾지 못했어요.", request, "SHARE_LINK_NOT_FOUND");
+    }
+
+    /** 있었지만 더는 쓸 수 없는 링크. 앱은 코드로 "만료된 링크예요"와 "공유가 중지된 링크예요"를 가른다. */
+    @ExceptionHandler(ShareLinkGoneException.class)
+    ResponseEntity<ErrorResponse> handleShareLinkGone(ShareLinkGoneException e, HttpServletRequest request) {
+        return e.reason() == ShareLinkGoneException.Reason.EXPIRED
+                ? respond(HttpStatus.GONE, e, "만료된 링크예요.", request, "SHARE_LINK_EXPIRED")
+                : respond(HttpStatus.GONE, e, "공유가 중지된 링크예요.", request, "SHARE_LINK_REVOKED");
+    }
+
+    /** 자리가 다 찼다. 요금제 한도(402)가 아니다 — 막힌 사람은 들어오려는 사람이고 그 사람이 할 수 있는 일은 없다. */
+    @ExceptionHandler(ShareSeatsFullException.class)
+    ResponseEntity<ErrorResponse> handleShareSeatsFull(ShareSeatsFullException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "함께할 수 있는 자리가 다 찼어요.", request, "SHARE_SEATS_FULL");
+    }
+
+    @ExceptionHandler(ShareLinkDurationNotAllowedException.class)
+    ResponseEntity<ErrorResponse> handleShareLinkDuration(
+            ShareLinkDurationNotAllowedException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "고를 수 없는 기간이에요.", request, "SHARE_LINK_DURATION_NOT_ALLOWED");
+    }
+
     @ExceptionHandler(ReadOnlyScheduleException.class)
     ResponseEntity<ErrorResponse> handleReadOnlySchedule(ReadOnlyScheduleException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "SCHEDULE_READ_ONLY");

@@ -62,6 +62,9 @@ final class JdbcWithdrawnUserAnonymizer implements WithdrawnUserAnonymizer {
                             + ")",
                     userId);
             jdbc.update("DELETE FROM integration_rooms WHERE connection_id IN (" + CONNECTIONS_OF_USER + ")", userId);
+            // 주기적으로 읽던 방의 차례·지문·보내지 않은 글. 지문과 상자는 외래 키가 함께 지운다.
+            jdbc.update(
+                    "DELETE FROM integration_poll_rooms WHERE connection_id IN (" + CONNECTIONS_OF_USER + ")", userId);
             jdbc.update(
                     """
                     UPDATE integration_connections

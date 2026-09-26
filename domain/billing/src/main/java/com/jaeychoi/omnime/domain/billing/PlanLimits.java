@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.billing;
 
 import java.time.Duration;
+import java.util.List;
 
 /**
  * 한 요금제가 허락하는 것.
@@ -18,6 +19,8 @@ import java.time.Duration;
  * @param maxStepsPerSchedule 한 일정이 담을 수 있는 하위 작업 수
  * @param adFree 광고를 보이지 않는가
  * @param calendarImportInterval 붙여 둔 외부 캘린더(네이버 예약)를 다시 가져오기까지의 간격
+ * @param integrationPollInterval 푸시가 없는 연동(네이버 밴드)의 고른 방을 다시 읽기까지의 간격
+ * @param sharing 일정 공유의 상한. 늘 <b>공유하는 사람(소유자)</b>의 요금제로 잰다
  */
 public record PlanLimits(
         int monthlyInterpretations,
@@ -28,7 +31,35 @@ public record PlanLimits(
         int maxCategories,
         int maxStepsPerSchedule,
         boolean adFree,
-        Duration calendarImportInterval) {
+        Duration calendarImportInterval,
+        Duration integrationPollInterval,
+        Sharing sharing) {
+
+    /**
+     * 일정 공유의 상한. <b>앱은 요금제를 모른다</b> — 이 숫자는 그 일정의 공유 화면 응답에만 실려 나간다.
+     *
+     * @param maxSharedSchedules 한 사람이 동시에 공유 중일 수 있는 일정 수(함께하는 사람이나 켜진 링크가 있는 일정)
+     * @param maxMembersPerSchedule 일정 하나에 함께할 수 있는 사람 수(소유자 제외). 링크로 들어올 수 있는 자리도 이것이다
+     * @param shareDurations 공유(QR·링크)를 만들 때 고를 수 있는 기간. 첫 값이 기본이다
+     * @param maxActiveSharePerSchedule 일정 하나에 동시에 켜 둘 수 있는 공유(QR·링크) 수
+     */
+    public record Sharing(
+            int maxSharedSchedules,
+            int maxMembersPerSchedule,
+            List<Duration> shareDurations,
+            int maxActiveSharePerSchedule) {
+
+        public Sharing {
+            requirePositive(maxSharedSchedules, "maxSharedSchedules");
+            requirePositive(maxMembersPerSchedule, "maxMembersPerSchedule");
+            requirePositive(maxActiveSharePerSchedule, "maxActiveSharePerSchedule");
+            if (shareDurations == null || shareDurations.isEmpty()) {
+                throw new IllegalArgumentException("shareDurations must not be empty");
+            }
+            shareDurations.forEach(duration -> requirePositive(duration, "shareDurations"));
+            shareDurations = List.copyOf(shareDurations);
+        }
+    }
 
     public PlanLimits {
         requirePositive(monthlyInterpretations, "monthlyInterpretations");
@@ -38,13 +69,17 @@ public record PlanLimits(
         requirePositive(voiceCharacters, "voiceCharacters");
         requirePositive(maxCategories, "maxCategories");
         requirePositive(maxStepsPerSchedule, "maxStepsPerSchedule");
-        requirePositive(calendarImportInterval);
+        requirePositive(calendarImportInterval, "calendarImportInterval");
+        requirePositive(integrationPollInterval, "integrationPollInterval");
+        if (sharing == null) {
+            throw new IllegalArgumentException("sharing must not be null");
+        }
     }
 
     /** 0이면 워커가 같은 계정을 쉬지 않고 두들긴다. 제공자 쪽에서 막히는 것은 그다음이다. */
-    private static void requirePositive(Duration interval) {
+    private static void requirePositive(Duration interval, String name) {
         if (interval == null || interval.isZero() || interval.isNegative()) {
-            throw new IllegalArgumentException("calendarImportInterval must be positive: " + interval);
+            throw new IllegalArgumentException(name + " must be positive: " + interval);
         }
     }
 

@@ -89,16 +89,18 @@ class IntegrationPersistenceTest {
      * 실제로 slack이 그렇게 어긋났다 — V21이 FALSE로 넣은 뒤 켜는 마이그레이션이 없는데 로컬 DB만
      * 손으로 TRUE가 되어 있었고, 새 환경에 배포해야 "준비 중"으로 드러났을 상태였다. V33이 셋을 모두
      * 켰고, 이 테스트가 그 사실을 Testcontainers의 빈 DB에 마이그레이션만 적용한 결과로 고정한다.
+     *
+     * <p>네이버 밴드만 꺼진 채로 들어온다. 밴드 개발자 센터 심사가 끝나 자격 증명이 생기기 전에는 켤 수 없다
+     * — 켜는 마이그레이션이 이 기대를 함께 바꾼다.
      */
     @Test
-    void seedsEveryCatalogProviderAsAvailable() {
+    void seedsEveryCatalogProviderAsAvailableExceptTheBandAwaitingReview() {
         List<IntegrationProvider> catalog = providers.findAllByKind(IntegrationProviderKind.MESSENGER);
 
-        assertThat(catalog).extracting(IntegrationProvider::key).containsExactly("webex", "slack", "discord");
         assertThat(catalog)
-                .as("V33 이후 카탈로그에 준비 중으로 남은 제공자는 없다")
-                .extracting(IntegrationProvider::available)
-                .containsOnly(true);
+                .extracting(IntegrationProvider::key, IntegrationProvider::available)
+                .containsExactly(
+                        tuple("webex", true), tuple("slack", true), tuple("discord", true), tuple("naver-band", false));
     }
 
     /**
@@ -131,7 +133,10 @@ class IntegrationPersistenceTest {
         assertThat(catalog)
                 .extracting(IntegrationProvider::key, IntegrationProvider::requirementNotice)
                 .containsExactly(
-                        tuple("webex", null), tuple("slack", "관리자 승인 필요할 수 있음"), tuple("discord", "서버 관리 권한 필요"));
+                        tuple("webex", null),
+                        tuple("slack", "관리자 승인 필요할 수 있음"),
+                        tuple("discord", "서버 관리 권한 필요"),
+                        tuple("naver-band", "게시글 본문만 읽음"));
         assertThat(providers.findByKey("slack").orElseThrow())
                 .as("목록에 붙는 한 줄과 누른 뒤 뜨는 알럿은 다른 값이다")
                 .extracting(IntegrationProvider::consentNotice)

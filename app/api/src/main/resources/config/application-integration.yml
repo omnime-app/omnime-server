@@ -69,6 +69,33 @@ integration:
       # 캘린더"라는 표시를 주지 않아 이름으로 고른다. 실제 이름을 확인하면 좁힌다.
       calendar-name-keywords: 예약
 
+  # 새 글을 알려 주는 푸시가 없는 연동(네이버 밴드)을 서버가 주기적으로 읽는다. 한 방을 다시 읽는 간격은 요금제가
+  # 정하고(application-plan.yml의 integration-poll-interval), 여기 값은 워커가 도는 모양이다.
+  poll:
+    # 워커가 깨어 차례가 된 방을 찾고 보낼 상자를 비우는 주기. 읽은 글이 대기열에 닿기까지 늦어도 이만큼이다.
+    tick: ${INTEGRATION_POLL_TICK:1m}
+    # 한 회차가 읽는 방 수의 상한. 넘친 것은 다음 회차가 오래 기다린 순으로 집는다. 방 하나는 밴드 왕복 한두 번이다.
+    batch-size: ${INTEGRATION_POLL_BATCH_SIZE:50}
+    # 방 하나를 집어 두는 시간. 한 방을 읽는 시간보다 넉넉하고, 집은 서버가 죽으면 이만큼 뒤에 다른 서버가 잇는다.
+    claim-ttl: ${INTEGRATION_POLL_CLAIM_TTL:5m}
+    # 한 방에서 읽는 쪽 수의 상한(밴드 한 쪽 20개). 고친 글이 몰려도 한 방이 회차를 붙들지 않게.
+    max-pages: ${INTEGRATION_POLL_MAX_PAGES:3}
+    # 목록이 고친 순이라 바뀌지 않은 글이 이만큼 이어지면 그 아래는 볼 것이 없다.
+    stop-after-unchanged: ${INTEGRATION_POLL_STOP_AFTER_UNCHANGED:3}
+    # 실패(호출 한도 등)가 이어지면 간격을 두 배씩 늘리되 이보다 길게 미루지 않는다.
+    max-backoff: ${INTEGRATION_POLL_MAX_BACKOFF:6h}
+    # 한 회차에 선별 대기열로 싣는 글 수의 상한.
+    dispatch-batch-size: ${INTEGRATION_POLL_DISPATCH_BATCH_SIZE:200}
+    # 이만큼 목록에서 본 적 없는 글의 지문은 지운다. 그보다 오래된 글을 고치면 새 글로 온다.
+    seen-retention: ${INTEGRATION_POLL_SEEN_RETENTION:60d}
+    prune-interval: ${INTEGRATION_POLL_PRUNE_INTERVAL:1d}
+
+  # 밴드 글 목록(GET /v2/band/posts). locale은 문서상 필수다.
+  band:
+    posts:
+      url: ${NAVER_BAND_POSTS_URL:https://openapi.band.us/v2/band/posts}
+      locale: ko_KR
+
   # 서버가 CalDAV로 읽는 캘린더 제공자. 키는 integration_providers.provider_key이고 **대괄호로 감싼다** —
   # 감싸지 않으면 스프링이 맵 키의 밑줄을 지워 naver_calendar가 navercalendar로 묶이고, 조회가 조용히
   # "지원하지 않는 제공자"로 끝난다.
@@ -128,6 +155,25 @@ integration:
         scope-separator: ","
         account-method: POST
         revoke-method: GET
+
+    # 네이버 밴드. 채팅은 API에 없고 게시글만 읽는다. 웹훅이 없어 수신은 주기 작업이 한다.
+    # 문서(developers.band.us)대로: authorize는 response_type·client_id·redirect_uri(스코프는 콘솔에서 정한다),
+    # 토큰은 GET + Authorization: Basic, API는 access_token을 쿼리로 받는다. 폐기 엔드포인트는 문서에 없다.
+    # state는 문서에 없지만 보낸다 — HttpIntegrationOAuthGateway.authorizeUrl 참고.
+    "[naver-band]":
+      enabled: ${NAVER_BAND_ENABLED:false}
+      client-id: ${NAVER_BAND_CLIENT_ID:}
+      client-secret: ${NAVER_BAND_CLIENT_SECRET:}
+      redirect-uri: ${NAVER_BAND_REDIRECT_URI:${integration.public-base-url}/v1/integrations/naver-band/callback}
+      authorize-url: https://auth.band.us/oauth2/authorize
+      token-url: https://auth.band.us/oauth2/token
+      account-url: https://openapi.band.us/v2/profile
+      rooms-url: https://openapi.band.us/v2.1/bands
+      dialect:
+        response-type: code
+        token-method: GET
+        token-client-auth: basic
+        access-token-parameter: access_token
 
     discord:
       enabled: ${DISCORD_ENABLED:false}

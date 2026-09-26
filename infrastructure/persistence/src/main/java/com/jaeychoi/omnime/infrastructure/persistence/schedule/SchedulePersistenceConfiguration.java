@@ -19,6 +19,10 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleTextChanges;
+import com.jaeychoi.omnime.domain.schedule.sharing.JoinedScheduleQueries;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinks;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.MySharing;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.support.common.AfterCommit;
@@ -117,6 +121,36 @@ class SchedulePersistenceConfiguration {
             PlatformTransactionManager transactionManager) {
         return new JpaScheduleOccurrenceOverrides(
                 overrides, schedules, reminders, new TransactionTemplate(transactionManager));
+    }
+
+    /** 함께하는 사람과 마지막 수정. 일정 엔티티의 {@code @Version}을 건드리지 않도록 SQL로 쓴다. */
+    /**
+     * 함께하는 일정의 목록 읽기. 읽기만 하므로 저장을 따라가는 것들(커밋 뒤 알림, 회차 예외 정리)은 붙이지 않은 어댑터를
+     * 쓴다.
+     */
+    @Bean
+    JoinedScheduleQueries joinedScheduleQueries(
+            ScheduleJpaRepository schedules,
+            ScheduleReminderJpaRepository reminders,
+            PlatformTransactionManager transactionManager) {
+        return new JpaJoinedScheduleQueries(
+                new JpaScheduleRepository(schedules, reminders, new TransactionTemplate(transactionManager)));
+    }
+
+    @Bean
+    ScheduleMembers scheduleMembers(NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+        return new JdbcScheduleMembers(jdbc, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    ShareLinks shareLinks(
+            NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager, DataCipher cipher) {
+        return new JdbcShareLinks(jdbc, new TransactionTemplate(transactionManager), cipher);
+    }
+
+    @Bean
+    MySharing mySharing(NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+        return new JdbcMySharing(jdbc, new TransactionTemplate(transactionManager));
     }
 
     @Bean
