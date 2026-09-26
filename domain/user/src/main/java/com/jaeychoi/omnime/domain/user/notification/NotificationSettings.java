@@ -26,7 +26,30 @@ public record NotificationSettings(
         boolean eventReminderEnabled,
         boolean heldRequestEnabled,
         boolean marketingPushEnabled,
-        Instant marketingAgreedAt) {
+        Instant marketingAgreedAt,
+        boolean sharedChallengeEnabled) {
+
+    /** 함께하는 챌린지 갈래가 생기기 전의 모양. 새 갈래는 켜진 채로 시작한다. */
+    public NotificationSettings(
+            UUID userId,
+            boolean pushEnabled,
+            boolean connectedSourceEnabled,
+            boolean requestedAnalysisEnabled,
+            boolean eventReminderEnabled,
+            boolean heldRequestEnabled,
+            boolean marketingPushEnabled,
+            Instant marketingAgreedAt) {
+        this(
+                userId,
+                pushEnabled,
+                connectedSourceEnabled,
+                requestedAnalysisEnabled,
+                eventReminderEnabled,
+                heldRequestEnabled,
+                marketingPushEnabled,
+                marketingAgreedAt,
+                true);
+    }
 
     /**
      * 새 사용자는 모두 켜진 상태로 시작한다. 갈래를 나누기 전에 가입한 사용자도 마이그레이션이 같은
@@ -71,6 +94,10 @@ public record NotificationSettings(
                 NotificationSettingsField.EVENT_REMINDER_ENABLED,
                 reopened || update.eventReminderEnabled() != null);
         addIf(changed, NotificationSettingsField.HELD_REQUEST_ENABLED, reopened || update.heldRequestEnabled() != null);
+        addIf(
+                changed,
+                NotificationSettingsField.SHARED_CHALLENGE_ENABLED,
+                reopened || update.sharedChallengeEnabled() != null);
         addIf(changed, NotificationSettingsField.MARKETING_PUSH_ENABLED, update.marketingPushEnabled() != null);
         addIf(changed, NotificationSettingsField.MARKETING_AGREED_AT, update.marketingEnabled() != null);
         return new NotificationSettingsPatch(applying(update, now), changed);
@@ -107,7 +134,8 @@ public record NotificationSettings(
                 applied(update.eventReminderEnabled(), reopened || eventReminderEnabled),
                 applied(update.heldRequestEnabled(), reopened || heldRequestEnabled),
                 applied(update.marketingPushEnabled(), marketingPushEnabled),
-                marketingAgreedAtAfter(update.marketingEnabled(), now));
+                marketingAgreedAtAfter(update.marketingEnabled(), now),
+                applied(update.sharedChallengeEnabled(), reopened || sharedChallengeEnabled));
     }
 
     /**
@@ -127,7 +155,7 @@ public record NotificationSettings(
      */
     public NotificationSettingsPatch silencing() {
         return new NotificationSettingsPatch(
-                new NotificationSettings(userId, false, false, false, false, false, false, marketingAgreedAt),
+                new NotificationSettings(userId, false, false, false, false, false, false, marketingAgreedAt, false),
                 EnumSet.complementOf(EnumSet.of(NotificationSettingsField.MARKETING_AGREED_AT)));
     }
 
@@ -140,7 +168,7 @@ public record NotificationSettings(
      */
     public NotificationSettingsPatch reopening() {
         return new NotificationSettingsPatch(
-                new NotificationSettings(userId, true, true, true, true, true, false, marketingAgreedAt),
+                new NotificationSettings(userId, true, true, true, true, true, false, marketingAgreedAt, true),
                 EnumSet.complementOf(EnumSet.of(NotificationSettingsField.MARKETING_AGREED_AT)));
     }
 

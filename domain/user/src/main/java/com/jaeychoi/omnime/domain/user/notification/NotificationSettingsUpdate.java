@@ -8,7 +8,28 @@ public record NotificationSettingsUpdate(
         Boolean eventReminderEnabled,
         Boolean heldRequestEnabled,
         Boolean marketingPushEnabled,
-        Boolean marketingEnabled) {
+        Boolean marketingEnabled,
+        Boolean sharedChallengeEnabled) {
+
+    /** 함께하는 챌린지 갈래가 생기기 전의 모양 — 그 갈래는 그대로 둔다. */
+    public NotificationSettingsUpdate(
+            Boolean pushEnabled,
+            Boolean connectedSourceEnabled,
+            Boolean requestedAnalysisEnabled,
+            Boolean eventReminderEnabled,
+            Boolean heldRequestEnabled,
+            Boolean marketingPushEnabled,
+            Boolean marketingEnabled) {
+        this(
+                pushEnabled,
+                connectedSourceEnabled,
+                requestedAnalysisEnabled,
+                eventReminderEnabled,
+                heldRequestEnabled,
+                marketingPushEnabled,
+                marketingEnabled,
+                null);
+    }
 
     /**
      * 마케팅 수신만 바꾼다. 약관 동의 경로가 쓰는 자리다 — 나머지를 {@code null}로 늘어놓으면 갈래가

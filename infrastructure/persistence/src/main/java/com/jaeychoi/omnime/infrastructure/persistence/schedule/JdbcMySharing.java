@@ -111,6 +111,7 @@ final class JdbcMySharing implements MySharing {
     public void forget(UUID userId) {
         MapSqlParameterSource params = new MapSqlParameterSource("userId", userId);
         transactions.executeWithoutResult(status -> {
+            CheckPeriodsSql.closeAllOf(jdbc, userId);
             jdbc.update("DELETE FROM schedule_share_links WHERE created_by = :userId", params);
             jdbc.update(
                     """
