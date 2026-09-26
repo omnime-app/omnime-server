@@ -172,21 +172,34 @@ public class ShareLinkController implements ShareLinkApiSpec {
     }
 
     /**
-     * 켜진 링크 고치기. 비운 칸은 그대로 둔다. 기간과 인원은 고치지 않는다 — 다른 기간은 새 링크로 만든다. 바뀐 자리와 가릴 칸은
-     * 이제부터 들어오는 사람에게만 간다.
+     * 켜진 링크 고치기. 비운 칸은 그대로 둔다. 바뀐 자리와 가릴 칸은 이제부터 들어오는 사람에게만 간다.
      *
      * @param role 비우면 그대로
      * @param label 비우면(null) 그대로, 빈 글이면 이름을 지운다
      * @param hiddenFields 비우면(null) 그대로, 빈 배열이면 전부 보여 준다
+     * @param seats 비우면 그대로. 이 링크로 들어와 함께하는 사람 이상, 그 수 + 일정의 남은 자리 이하
+     * @param allSeats 참이면 인원 제한을 풀어 일정 한도까지 받는다. seats와 함께 보내지 않는다
+     * @param duration 비우면 그대로. 보내면 지금부터 다시 센다
+     * @param untilRevoked 참이면 끄기 전까지. duration과 함께 보내지 않는다
      */
     public record EditShareLinkRequest(
-            LinkRole role, @Size(max = 200) String label, List<@NotNull HiddenField> hiddenFields) {
+            LinkRole role,
+            @Size(max = 200) String label,
+            List<@NotNull HiddenField> hiddenFields,
+            Integer seats,
+            Boolean allSeats,
+            Duration duration,
+            Boolean untilRevoked) {
 
         ShareLinkChange toChange() {
             return new ShareLinkChange(
                     role == null ? null : role.toDomain(),
                     label,
-                    hiddenFields == null ? null : HiddenFields.of(hiddenFields));
+                    hiddenFields == null ? null : HiddenFields.of(hiddenFields),
+                    seats,
+                    Boolean.TRUE.equals(allSeats),
+                    duration,
+                    Boolean.TRUE.equals(untilRevoked));
         }
     }
 

@@ -8502,7 +8502,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 초대 링크 고치기
 인증: 필요 (Bearer)
 
-소유자만. 켜진 링크의 권한·이름·가릴 칸을 바꾼다 — 주소·QR은 그대로다. 보낸 칸만 바뀌고 비운 칸은 그대로다. 기간과 인원은 바꾸지 않는다(다른 기간은 새 링크로). 이제부터 들어오는 사람에게만 적용되고 이미 들어온 사람의 자리와 가린 칸은 바뀌지 않는다.
+소유자만. 켜진 링크의 권한·이름·가릴 칸·인원·기간을 바꾼다 — 주소·QR은 그대로다. 보낸 칸만 바뀌고 비운 칸은 그대로다. 기간(duration·untilRevoked)은 지금부터 다시 센다. 인원(seats)은 이 링크로 들어와 함께하는 사람보다 적을 수 없고 그 수 + 일정의 남은 자리까지다. allSeats=true면 일정 한도까지 받는다. 자리·가린 칸은 이제부터 들어오는 사람에게만 적용되고 이미 들어온 사람의 자리와 가린 칸은 바뀌지 않는다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -8511,11 +8511,15 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 요청 본문:
 ```json
 {
+  "allSeats": "boolean",
+  "duration": "string",
   "hiddenFields": [
     "MEMO | LOCATION | STEPS"
   ],
   "label": "string",
-  "role": "EDITOR | CHECKER | VIEWER"
+  "role": "EDITOR | CHECKER | VIEWER",
+  "seats": "integer(int32)",
+  "untilRevoked": "boolean"
 }
 ```
 
@@ -8535,7 +8539,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "url": "string"
 }
 ```
-응답 400 (이름이 너무 김 (code SHARE_LINK_LABEL_TOO_LONG)):
+응답 400 (이름이 너무 김 (code SHARE_LINK_LABEL_TOO_LONG) · 인원이 범위 밖 · 고를 수 없는 기간):
 ```json
 {
   "createdAt": "string(date-time)",
@@ -8551,7 +8555,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "url": "string"
 }
 ```
-응답 402 (요금제가 허락하지 않는 권한·가림 (code SHARE_OPTION_LIMIT)):
+응답 402 (요금제가 허락하지 않는 권한·가림·끄기 전까지 (code SHARE_OPTION_LIMIT)):
 ```json
 {
   "createdAt": "string(date-time)",

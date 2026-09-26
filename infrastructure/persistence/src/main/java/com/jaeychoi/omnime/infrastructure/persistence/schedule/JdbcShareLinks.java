@@ -227,17 +227,26 @@ final class JdbcShareLinks implements ShareLinks {
         }
 
         @Override
-        public void changeLink(UUID linkId, ScheduleRole role, String label, HiddenFields hidden) {
+        public void changeLink(
+                UUID linkId,
+                ScheduleRole role,
+                String label,
+                HiddenFields hidden,
+                Integer maxJoins,
+                Instant expiresAt) {
             jdbc.update(
                     """
-                    UPDATE schedule_share_links SET role = :role, label_enc = :label, hidden_fields = :hidden
+                    UPDATE schedule_share_links SET role = :role, label_enc = :label, hidden_fields = :hidden,
+                           max_joins = :maxJoins, expires_at = :expiresAt
                      WHERE id = :linkId AND schedule_id = :scheduleId
                     """,
                     schedule()
                             .addValue("linkId", linkId)
                             .addValue("role", role.name())
                             .addValue("label", cipher.seal(label))
-                            .addValue("hidden", hidden.commaSeparated().orElse(null)));
+                            .addValue("hidden", hidden.commaSeparated().orElse(null))
+                            .addValue("maxJoins", maxJoins)
+                            .addValue("expiresAt", expiresAt == null ? null : at(expiresAt)));
         }
 
         /**
