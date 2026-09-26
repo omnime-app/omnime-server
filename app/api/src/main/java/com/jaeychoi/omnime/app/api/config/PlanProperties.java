@@ -9,6 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import com.jaeychoi.omnime.domain.billing.PlanCatalog;
 import com.jaeychoi.omnime.domain.billing.PlanId;
 import com.jaeychoi.omnime.domain.billing.PlanLimits;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 
 /**
  * 요금제마다의 상한({@code application-plan.yml}). 값이 곧 요금제라 설정으로 둔다.
@@ -32,7 +33,17 @@ public record PlanProperties(Limits free, Limits plus) {
             int maxSharedSchedules,
             int maxMembersPerSchedule,
             List<Duration> shareDurations,
-            int maxActiveSharePerSchedule) {
+            int maxActiveSharePerSchedule,
+            List<ScheduleRole> shareRoles,
+            boolean shareHideFields,
+            boolean shareUntilRevoked) {
+
+        /** 자리 이름은 여기서 열거로 받는다 — 오타 난 자리가 기동에서 드러난다. 소유자 자리는 내어 줄 수 없다. */
+        public Limits {
+            if (shareRoles != null && shareRoles.contains(ScheduleRole.OWNER)) {
+                throw new IllegalArgumentException("share-roles cannot hand out the owner's place");
+            }
+        }
 
         PlanLimits toDomain() {
             return new PlanLimits(
@@ -47,7 +58,15 @@ public record PlanProperties(Limits free, Limits plus) {
                     calendarImportInterval,
                     integrationPollInterval,
                     new PlanLimits.Sharing(
-                            maxSharedSchedules, maxMembersPerSchedule, shareDurations, maxActiveSharePerSchedule));
+                            maxSharedSchedules,
+                            maxMembersPerSchedule,
+                            shareDurations,
+                            maxActiveSharePerSchedule,
+                            shareRoles == null
+                                    ? null
+                                    : shareRoles.stream().map(Enum::name).toList(),
+                            shareHideFields,
+                            shareUntilRevoked));
         }
     }
 

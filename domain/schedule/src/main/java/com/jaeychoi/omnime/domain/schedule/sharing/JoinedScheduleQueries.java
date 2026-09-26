@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.schedule.sharing;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
@@ -36,10 +37,23 @@ public interface JoinedScheduleQueries {
 
     CursorPage<Schedule> findAfterCursor(Collection<UUID> ids, ScheduleCursor cursor, int limit);
 
-    /** {@code criteria.categoryId()}는 보지 않는다 — 위와 같은 이유로 부르는 쪽이 id를 미리 고른다. */
+    /**
+     * {@code criteria.categoryId()}는 보지 않는다 — 위와 같은 이유로 부르는 쪽이 id를 미리 고른다.
+     *
+     * @param hidden 일정마다 보는 사람에게 가린 칸. 글자 검색은 가린 메모·장소에서 찾지 않는다 — 찾으면 "메모에 이 말이
+     *     있다"가 결과로 새어 나간다. 없는 일정은 가린 것이 없다
+     */
     CursorPage<Schedule> search(
-            Collection<UUID> ids, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit);
+            Collection<UUID> ids,
+            Map<UUID, HiddenFields> hidden,
+            ScheduleSearchCriteria criteria,
+            OffsetDateTime anchor,
+            int limit);
 
     CursorPage<Schedule> searchAfterCursor(
-            Collection<UUID> ids, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit);
+            Collection<UUID> ids,
+            Map<UUID, HiddenFields> hidden,
+            ScheduleSearchCriteria criteria,
+            ScheduleCursor cursor,
+            int limit);
 }

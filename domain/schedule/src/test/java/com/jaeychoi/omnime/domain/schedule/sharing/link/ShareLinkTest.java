@@ -20,6 +20,8 @@ import com.jaeychoi.omnime.domain.schedule.model.ImportedScheduleContent;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenField;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMember;
@@ -53,7 +55,7 @@ class ShareLinkTest {
     private final PreviewShareLink preview = new PreviewShareLink(links, schedules, members, allowances, clock);
     private final AcceptShareLink accept = new AcceptShareLink(links, allowances, clock);
     private final RevokeShareLink revoke = new RevokeShareLink(access, links, clock);
-    private final ChangeShareLinkRole changeRole = new ChangeShareLinkRole(access, links, clock);
+    private final EditShareLink editLink = new EditShareLink(access, links, allowances, clock);
     private final GetScheduleSharing sharing = new GetScheduleSharing(access, members, links, allowances, clock);
 
     private final Schedule meeting = schedules.save(Schedule.create(OWNER, meeting("주간 회의")));
@@ -106,7 +108,7 @@ class ShareLinkTest {
         accept.accept(FRIEND, issued.token());
 
         IssuedShareLink changed =
-                changeRole.change(OWNER, meeting.id(), issued.link().id(), ScheduleRole.EDITOR);
+                editLink.changeRole(OWNER, meeting.id(), issued.link().id(), ScheduleRole.EDITOR);
         accept.accept(SECOND, issued.token());
 
         assertThat(changed.token()).isEqualTo(issued.token());
@@ -114,12 +116,12 @@ class ShareLinkTest {
         assertThat(members.find(meeting.id(), FRIEND).orElseThrow().role()).isEqualTo(ScheduleRole.VIEWER);
         assertThat(members.find(meeting.id(), SECOND).orElseThrow().role()).isEqualTo(ScheduleRole.EDITOR);
         assertThatThrownBy(() ->
-                        changeRole.change(FRIEND, meeting.id(), issued.link().id(), ScheduleRole.VIEWER))
+                        editLink.changeRole(FRIEND, meeting.id(), issued.link().id(), ScheduleRole.VIEWER))
                 .isInstanceOf(SchedulePermissionDeniedException.class);
 
         clock.advance(HOUR);
         assertThatThrownBy(() ->
-                        changeRole.change(OWNER, meeting.id(), issued.link().id(), ScheduleRole.VIEWER))
+                        editLink.changeRole(OWNER, meeting.id(), issued.link().id(), ScheduleRole.VIEWER))
                 .isInstanceOf(ShareLinkGoneException.class);
     }
 
@@ -300,6 +302,165 @@ class ShareLinkTest {
         assertThat(friends.links()).isEmpty();
         assertThat(friends.allowance()).isNull();
         assertThatThrownBy(() -> sharing.get(SECOND, meeting.id())).isInstanceOf(ScheduleNotFoundException.class);
+    }
+
+    /** 켜진 링크가 여럿이면 공유 버튼은 가장 최근에 만든 것을 보여 준다. */
+    @Test
+    void sharesTheNewestLiveLinkWhenSeveralAreOn() {
+        allowance = plus(3);
+        create.create(OWNER, meeting.id(), ScheduleRole.EDITOR, null);
+        clock.advance(Duration.ofMinutes(1));
+        IssuedShareLink newest = create.create(OWNER, meeting.id(), ScheduleRole.VIEWER, null);
+
+        assertThat(create.share(OWNER, meeting.id()).token()).isEqualTo(newest.token());
+    }
+
+    /** 무료는 체크만 가능·가림·무기한을 만들지도, 링크나 사람을 그 자리로 바꾸지도 못한다. */
+    @Test
+    void refusesTheOptionsTheOwnersPlanDoesNotAllow() {
+        IssuedShareLink issued = create.share(OWNER, meeting.id());
+        members.join(meeting.id(), FRIEND, ScheduleRole.VIEWER);
+
+        assertThatThrownBy(() -> create.create(OWNER, meeting.id(), ScheduleRole.CHECKER, null))
+                .satisfies(ShareLinkTest::isOptionLimit);
+        assertThatThrownBy(() -> create.create(OWNER, meeting.id(), options(null, null, true, null)))
+                .satisfies(ShareLinkTest::isOptionLimit);
+        assertThatThrownBy(() -> create.create(OWNER, meeting.id(), options(null, null, false, HiddenField.MEMO)))
+                .satisfies(ShareLinkTest::isOptionLimit);
+        assertThatThrownBy(() ->
+                        editLink.changeRole(OWNER, meeting.id(), issued.link().id(), ScheduleRole.CHECKER))
+                .satisfies(ShareLinkTest::isOptionLimit);
+    }
+
+    /** 인원은 1명부터 일정에 남은 자리까지다. */
+    @Test
+    void acceptsSeatsFromOneUpToThePlacesLeft() {
+        allowance = plus(3);
+        members.join(meeting.id(), FRIEND, ScheduleRole.VIEWER);
+
+        assertThatThrownBy(() -> create.create(OWNER, meeting.id(), options(null, 3, false, null)))
+                .isInstanceOfSatisfying(InvalidShareLinkException.class, e -> assertThat(e.reason())
+                        .isEqualTo(InvalidShareLinkException.Reason.SEATS_OUT_OF_RANGE));
+        assertThatThrownBy(() -> create.create(OWNER, meeting.id(), options(null, 0, false, null)))
+                .isInstanceOf(InvalidShareLinkException.class);
+        assertThat(create.create(OWNER, meeting.id(), options(null, 2, false, null))
+                        .link()
+                        .maxJoins())
+                .isEqualTo(2);
+    }
+
+    /** 링크의 인원이 차면 일정에 자리가 남아도 막힌다. 그 링크로 들어온 사람이 나가면 자리가 돌아온다. */
+    @Test
+    void closesALinkAtItsSeatsAndReopensItWhenSomeoneLeaves() {
+        allowance = plus(3);
+        IssuedShareLink one = create.create(OWNER, meeting.id(), options(null, 1, false, null));
+        accept.accept(FRIEND, one.token());
+
+        assertThatThrownBy(() -> accept.accept(SECOND, one.token())).isInstanceOf(ShareSeatsFullException.class);
+        ShareLinkPreview full = preview.preview(SECOND, one.token());
+        assertThat(full.seatsLeft()).isZero();
+        assertThat(full.limitedByLink()).isTrue();
+        assertThat(links.liveLinksOf(meeting.id(), NOW).getFirst().joined()).isEqualTo(1);
+
+        members.remove(meeting.id(), FRIEND);
+        assertThat(accept.accept(SECOND, one.token()).joined()).isTrue();
+    }
+
+    /**
+     * 링크의 가릴 칸은 들어올 때 옮겨 적힌다. 링크를 고치면 그 뒤에 들어오는 사람에게만 가고, 먼저 들어온 사람의 가림은 그대로다.
+     * 미리보기도 가린 칸을 싣지 않는다.
+     */
+    @Test
+    void copiesTheHiddenFieldsAtJoinSoALaterEditOnlyReachesNewcomers() {
+        allowance = plus(3);
+        IssuedShareLink issued =
+                create.create(OWNER, meeting.id(), options(ScheduleRole.CHECKER, null, false, HiddenField.MEMO));
+
+        assertThat(preview.preview(FRIEND, issued.token()).schedule().description())
+                .isNull();
+        accept.accept(FRIEND, issued.token());
+        editLink.edit(OWNER, meeting.id(), issued.link().id(), new ShareLinkChange(null, "가족", HiddenFields.none()));
+        accept.accept(SECOND, issued.token());
+
+        ScheduleMember friend = members.find(meeting.id(), FRIEND).orElseThrow();
+        assertThat(friend.role()).isEqualTo(ScheduleRole.CHECKER);
+        assertThat(friend.hidden().hides(HiddenField.MEMO)).isTrue();
+        assertThat(friend.sees(meeting).description()).isNull();
+        assertThat(members.find(meeting.id(), SECOND).orElseThrow().hidden().isEmpty())
+                .isTrue();
+        assertThat(links.liveLinksOf(meeting.id(), NOW).getFirst().link().label())
+                .isEqualTo("가족");
+    }
+
+    /** 사람 줄은 들어온 링크의 이름을 소유자에게만 보인다. 꺼진 링크도 지워지기 전까지는 이름이 남는다. */
+    @Test
+    void namesTheLinkEachPersonCameThroughForTheOwnerUntilTheLinkIsDeleted() {
+        allowance = plus(3);
+        IssuedShareLink issued =
+                create.create(OWNER, meeting.id(), new ShareLinkOptions(null, null, false, null, " 하객 단톡 ", null));
+        accept.accept(FRIEND, issued.token());
+        revoke.revoke(OWNER, meeting.id(), issued.link().id());
+
+        assertThat(sharing.get(OWNER, meeting.id()).people().get(1).joinedViaLabel())
+                .isEqualTo("하객 단톡");
+        assertThat(sharing.get(FRIEND, meeting.id()).people().get(1).joinedViaLabel())
+                .isNull();
+
+        links.forget(issued.link().id());
+        assertThat(sharing.get(OWNER, meeting.id()).people().get(1).joinedViaLabel())
+                .isNull();
+    }
+
+    /** 끄기 전까지 켜 두는 링크는 끝 시각이 없고 한참 뒤에도 들어올 수 있다. 기간과 함께 고를 수는 없다. */
+    @Test
+    void keepsALinkWithoutAnEndOpenUntilItIsRevoked() {
+        allowance = plus(3);
+        IssuedShareLink forever = create.create(OWNER, meeting.id(), options(null, null, true, null));
+
+        clock.advance(Duration.ofDays(1000));
+
+        assertThat(forever.link().expiresAt()).isNull();
+        assertThat(accept.accept(FRIEND, forever.token()).joined()).isTrue();
+        assertThatThrownBy(() ->
+                        create.create(OWNER, meeting.id(), new ShareLinkOptions(null, HOUR, true, null, null, null)))
+                .isInstanceOfSatisfying(InvalidShareLinkException.class, e -> assertThat(e.reason())
+                        .isEqualTo(InvalidShareLinkException.Reason.DURATION_WITH_UNTIL_REVOKED));
+    }
+
+    @Test
+    void refusesALabelLongerThanThirtyCharacters() {
+        assertThat(ShareLink.normalizedLabel("   ")).isNull();
+        assertThat(ShareLink.normalizedLabel("가".repeat(30))).hasSize(30);
+        assertThatThrownBy(() -> ShareLink.normalizedLabel("가".repeat(31)))
+                .isInstanceOf(InvalidShareLinkException.class);
+    }
+
+    private static void isOptionLimit(Throwable thrown) {
+        assertThat(thrown).isInstanceOfSatisfying(PlanLimitExceededException.class, e -> assertThat(e.limit())
+                .isEqualTo(PlanLimit.SHARE_OPTION_LIMIT));
+    }
+
+    /** 구독처럼 — 링크 5개, 체크만 가능·가림·무기한. */
+    private static SharingAllowance plus(int seats) {
+        return new SharingAllowance(
+                10,
+                seats,
+                List.of(HOUR),
+                5,
+                List.of(ScheduleRole.VIEWER, ScheduleRole.EDITOR, ScheduleRole.CHECKER),
+                true,
+                true);
+    }
+
+    private static ShareLinkOptions options(
+            ScheduleRole role, Integer seats, boolean untilRevoked, HiddenField hidden) {
+        return new ShareLinkOptions(
+                role,
+                null,
+                untilRevoked,
+                seats,
+                null,
+                hidden == null ? HiddenFields.none() : HiddenFields.of(List.of(hidden)));
     }
 
     private static NewSchedule meeting(String title) {

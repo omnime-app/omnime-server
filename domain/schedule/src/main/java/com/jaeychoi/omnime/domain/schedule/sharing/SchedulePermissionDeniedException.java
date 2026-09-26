@@ -15,8 +15,12 @@ public class SchedulePermissionDeniedException extends DomainException {
     public enum Reason {
         /** 보기만 가능한 사람이 바꾸려 했다. */
         VIEW_ONLY,
+        /** 체크만 가능한 사람이 내용(제목·시각·장소·메모·반복·하위 작업 목록)을 바꾸려 했다. */
+        CHECK_ONLY,
         /** 소유자만 할 수 있는 일(사람·링크 관리)이다. */
-        OWNER_ONLY
+        OWNER_ONLY,
+        /** 소유자가 이 사람에게 가린 칸(하위 작업)을 건드리려 했다. */
+        HIDDEN_FIELD
     }
 
     public SchedulePermissionDeniedException(UUID scheduleId, Reason reason) {

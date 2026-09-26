@@ -12,9 +12,21 @@ public record ScheduleAccess(UUID scheduleId, UUID ownerId, ScheduleRole role) {
         return role.isOwner();
     }
 
-    /** @throws SchedulePermissionDeniedException 보기만 가능하다 */
+    /** @throws SchedulePermissionDeniedException 보기만 가능하거나 체크만 가능하다 */
     public ScheduleAccess requireEdit() {
         if (!role.canEdit()) {
+            throw new SchedulePermissionDeniedException(
+                    scheduleId,
+                    role == ScheduleRole.CHECKER
+                            ? SchedulePermissionDeniedException.Reason.CHECK_ONLY
+                            : SchedulePermissionDeniedException.Reason.VIEW_ONLY);
+        }
+        return this;
+    }
+
+    /** 완료·하위 작업 체크. @throws SchedulePermissionDeniedException 보기만 가능하다 */
+    public ScheduleAccess requireCheck() {
+        if (!role.canCheck()) {
             throw new SchedulePermissionDeniedException(scheduleId, SchedulePermissionDeniedException.Reason.VIEW_ONLY);
         }
         return this;

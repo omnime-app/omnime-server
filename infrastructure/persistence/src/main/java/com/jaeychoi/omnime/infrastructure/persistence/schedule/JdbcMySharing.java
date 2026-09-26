@@ -25,7 +25,7 @@ import lombok.RequiredArgsConstructor;
  * 한 사람의 공유 전부. "공유 중" = 함께하는 사람이 있거나 켜진 링크가 있는 일정 — 링크 쪽은 만든 사람(= 소유자) 색인으로, 멤버
  * 쪽은 소유자의 일정과 이어 찾는다. 공유 한도가 세는 것({@code JdbcShareLinks})과 같은 집합이다.
  *
- * <p>커서는 행 비교({@code (s.start_at, s.id) > (:startAt, :id)})다.
+ * <p>커서는 행 비교({@code (s.start_at, s.id) > (:startAt, :id)})다. 끝 시각이 빈 링크는 끄기 전까지 켜져 있다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcMySharing implements MySharing {
@@ -33,7 +33,7 @@ final class JdbcMySharing implements MySharing {
     private static final String OWNED_IDS =
             """
             SELECT l.schedule_id FROM schedule_share_links l
-             WHERE l.created_by = :userId AND l.revoked_at IS NULL AND l.expires_at > :now
+             WHERE l.created_by = :userId AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > :now)
             UNION
             SELECT m.schedule_id FROM schedule_members m
               JOIN schedules s ON s.id = m.schedule_id
@@ -51,7 +51,7 @@ final class JdbcMySharing implements MySharing {
                 SELECT s.id, s.user_id, s.start_at, 'OWNER' AS my_role,
                        (SELECT COUNT(*) FROM schedule_members m WHERE m.schedule_id = s.id) AS members,
                        (SELECT COUNT(*) FROM schedule_share_links l
-                         WHERE l.schedule_id = s.id AND l.revoked_at IS NULL AND l.expires_at > :now) AS links
+                         WHERE l.schedule_id = s.id AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > :now)) AS links
                   FROM schedules s
                  WHERE s.id IN (%s) AND s.user_id = :userId
                 """
@@ -87,7 +87,7 @@ final class JdbcMySharing implements MySharing {
                 SELECT (SELECT COUNT(*) FROM (%s) owned) AS owned,
                        (SELECT COUNT(*) FROM schedule_members WHERE user_id = :userId) AS received,
                        (SELECT COUNT(*) FROM schedule_share_links
-                         WHERE created_by = :userId AND revoked_at IS NULL AND expires_at > :now) AS links,
+                         WHERE created_by = :userId AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > :now)) AS links,
                        (SELECT COUNT(*) FROM schedule_members m JOIN schedules s ON s.id = m.schedule_id
                          WHERE s.user_id = :userId) AS members
                 """
@@ -102,18 +102,16 @@ final class JdbcMySharing implements MySharing {
         return jdbc.update(
                 """
                 UPDATE schedule_share_links SET revoked_at = :now
-                 WHERE created_by = :userId AND revoked_at IS NULL AND expires_at > :now
+                 WHERE created_by = :userId AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > :now)
                 """,
                 new MapSqlParameterSource("userId", ownerId).addValue("now", at(now)));
     }
 
     @Override
-    public void forget(UUID userId, Instant now) {
-        MapSqlParameterSource params = new MapSqlParameterSource("userId", userId).addValue("now", at(now));
+    public void forget(UUID userId) {
+        MapSqlParameterSource params = new MapSqlParameterSource("userId", userId);
         transactions.executeWithoutResult(status -> {
-            jdbc.update(
-                    "UPDATE schedule_share_links SET revoked_at = :now WHERE created_by = :userId AND revoked_at IS NULL",
-                    params);
+            jdbc.update("DELETE FROM schedule_share_links WHERE created_by = :userId", params);
             jdbc.update(
                     """
                     DELETE FROM schedule_members

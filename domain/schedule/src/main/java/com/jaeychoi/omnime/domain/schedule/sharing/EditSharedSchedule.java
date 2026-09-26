@@ -19,7 +19,11 @@ import lombok.RequiredArgsConstructor;
  * <p>기존 유스케이스를 소유자 id로 부르는 이유는 그 안의 조회·잠금·버전 검사가 전부 소유자 기준으로 짜여 있어서다 —
  * 편집자의 수정도 소유자의 일정을 고치는 일이고, 그 길을 새로 만들면 잠금 규칙이 두 벌이 된다.
  *
- * <p>완료 체크·하위 작업 체크도 여기를 지나 "마지막 수정"이 된다 — 함께 보는 값이 바뀌면 전부 수정이다(결정).
+ * <p>완료 체크·하위 작업 체크도 여기를 지나 "마지막 수정"이 된다 — 함께 보는 값이 바뀌면 전부 수정이다(결정). 체크는
+ * {@link #check}·{@link #checkStep}으로 들어와 체크만 가능한 자리(CHECKER)에도 열린다.
+ *
+ * <p>하위 작업을 가린 사람은 하위 작업을 바꾸지도 체크하지도 못한다({@code HIDDEN_FIELD}) — 보이지 않는 줄을 통째로 바꾸면
+ * 소유자의 목록이 지워지고, 응답에 목록이 실려 나간다.
  */
 @RequiredArgsConstructor
 public class EditSharedSchedule {
@@ -31,6 +35,30 @@ public class EditSharedSchedule {
     /** 바꾸고 결과를 돌려준다. {@code action}은 소유자 id를 받는다. */
     public <T> T edit(UUID userId, UUID scheduleId, Function<UUID, T> action) {
         ScheduleAccess granted = access.of(userId, scheduleId).requireEdit();
+        T result = action.apply(granted.ownerId());
+        members.markEdited(scheduleId, userId, clock.instant());
+        return result;
+    }
+
+    /** 완료 체크·되돌리기. 체크만 가능한 자리도 된다. */
+    public void check(UUID userId, UUID scheduleId, Consumer<UUID> action) {
+        ScheduleAccess granted = access.of(userId, scheduleId).requireCheck();
+        action.accept(granted.ownerId());
+        members.markEdited(scheduleId, userId, clock.instant());
+    }
+
+    /** 하위 작업 하나의 체크. 체크만 가능한 자리도 되지만 하위 작업을 가린 사람은 안 된다. */
+    public void checkStep(UUID userId, UUID scheduleId, Consumer<UUID> action) {
+        ScheduleAccess granted = access.of(userId, scheduleId).requireCheck();
+        hiddenFor(userId, granted).requireStepsVisible(scheduleId);
+        action.accept(granted.ownerId());
+        members.markEdited(scheduleId, userId, clock.instant());
+    }
+
+    /** 하위 작업 목록을 바꾼다. 편집할 수 있어야 하고, 하위 작업을 가린 사람은 안 된다. */
+    public <T> T editSteps(UUID userId, UUID scheduleId, Function<UUID, T> action) {
+        ScheduleAccess granted = access.of(userId, scheduleId).requireEdit();
+        hiddenFor(userId, granted).requireStepsVisible(scheduleId);
         T result = action.apply(granted.ownerId());
         members.markEdited(scheduleId, userId, clock.instant());
         return result;
@@ -51,12 +79,12 @@ public class EditSharedSchedule {
     public <T> T asEditor(
             UUID userId, UUID scheduleId, ScheduleUpdate update, BiFunction<UUID, ScheduleUpdate, T> action) {
         ScheduleAccess granted = access.of(userId, scheduleId).requireEdit();
-        return action.apply(granted.ownerId(), granted.isOwner() ? update : SharedContent.sharedPartOf(update));
+        return action.apply(granted.ownerId(), memberPartOf(userId, granted, update));
     }
 
     /**
-     * 계열을 나눈다. 뒷부분은 새 일정이 되므로 함께하는 사람을 그대로 옮긴다 — 편집자가 "이후 전부"를 바꿨다고 다른 사람
-     * 달력에서 뒷부분이 사라지면 안 된다. 함께하는 사람의 요청에서는 그 사람의 칸을 뺀다.
+     * 계열을 나눈다. 뒷부분은 새 일정이 되므로 함께하는 사람을 그대로 옮긴다(가린 칸도) — 편집자가 "이후 전부"를 바꿨다고
+     * 다른 사람 달력에서 뒷부분이 사라지면 안 된다. 함께하는 사람의 요청에서는 그 사람의 칸과 그 사람에게 가린 칸을 뺀다.
      */
     public ScheduleSeriesSplits.Split splitSeries(
             UUID userId,
@@ -64,8 +92,7 @@ public class EditSharedSchedule {
             ScheduleUpdate update,
             BiFunction<UUID, ScheduleUpdate, ScheduleSeriesSplits.Split> split) {
         ScheduleAccess granted = access.of(userId, scheduleId).requireEdit();
-        ScheduleSeriesSplits.Split result =
-                split.apply(granted.ownerId(), granted.isOwner() ? update : SharedContent.sharedPartOf(update));
+        ScheduleSeriesSplits.Split result = split.apply(granted.ownerId(), memberPartOf(userId, granted, update));
         Schedule tail = result.next();
         if (!tail.id().equals(scheduleId)) {
             members.copyMembers(scheduleId, tail.id());
@@ -75,5 +102,27 @@ public class EditSharedSchedule {
             members.markEdited(tail.id(), userId, clock.instant());
         }
         return result;
+    }
+
+    /** 이 사람에게 가린 칸. 소유자는 비어 있다. 회차 편집의 응답이 거를 때 쓴다. */
+    public HiddenFields hiddenFor(UUID userId, UUID scheduleId) {
+        return hiddenFor(userId, access.of(userId, scheduleId));
+    }
+
+    private HiddenFields hiddenFor(UUID userId, ScheduleAccess granted) {
+        if (granted.isOwner()) {
+            return HiddenFields.none();
+        }
+        return members.find(granted.scheduleId(), userId)
+                .map(ScheduleMember::hidden)
+                .orElse(HiddenFields.none());
+    }
+
+    /** 함께하는 사람의 수정에서 그 사람의 칸(카테고리·알림·기기 캘린더 짝)과 그 사람에게 가린 칸을 뺀다. */
+    private ScheduleUpdate memberPartOf(UUID userId, ScheduleAccess granted, ScheduleUpdate update) {
+        if (granted.isOwner()) {
+            return update;
+        }
+        return hiddenFor(userId, granted).applyTo(SharedContent.sharedPartOf(update));
     }
 }

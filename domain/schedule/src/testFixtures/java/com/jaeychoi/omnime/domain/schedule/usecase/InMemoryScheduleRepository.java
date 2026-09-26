@@ -26,6 +26,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.domain.schedule.sharing.JoinedScheduleQueries;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
@@ -324,11 +325,23 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
             OffsetDateTime anchor,
             ScheduleCursor cursor,
             int limit) {
+        return searchPage(scope, Map.of(), criteria, anchor, cursor, limit);
+    }
+
+    /** 가린 칸(메모·장소)에서는 찾지 않는다 — 실제 저장소와 같다. */
+    private CursorPage<Schedule> searchPage(
+            Predicate<Schedule> scope,
+            Map<UUID, HiddenFields> hidden,
+            ScheduleSearchCriteria criteria,
+            OffsetDateTime anchor,
+            ScheduleCursor cursor,
+            int limit) {
         boolean ascending = criteria.period() == SchedulePeriod.UPCOMING;
         Comparator<Schedule> order = Comparator.comparing(Schedule::startAt).thenComparing(Schedule::id);
         List<Schedule> matched = stored.values().stream()
                 .filter(scope)
-                .filter(schedule -> matchesText(schedule, criteria.text()))
+                .filter(schedule -> matchesText(
+                        hidden.getOrDefault(schedule.id(), HiddenFields.none()).applyTo(schedule), criteria.text()))
                 .filter(schedule -> matchesPeriod(schedule, criteria.period(), anchor))
                 .toList();
         List<Schedule> page = matched.stream()
@@ -506,13 +519,21 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
 
     @Override
     public CursorPage<Schedule> search(
-            Collection<UUID> ids, ScheduleSearchCriteria criteria, OffsetDateTime anchor, int limit) {
-        return searchPage(among(ids), criteria, anchor, null, limit);
+            Collection<UUID> ids,
+            Map<UUID, HiddenFields> hidden,
+            ScheduleSearchCriteria criteria,
+            OffsetDateTime anchor,
+            int limit) {
+        return searchPage(among(ids), hidden, criteria, anchor, null, limit);
     }
 
     @Override
     public CursorPage<Schedule> searchAfterCursor(
-            Collection<UUID> ids, ScheduleSearchCriteria criteria, ScheduleCursor cursor, int limit) {
-        return searchPage(among(ids), criteria, cursor.anchor(), cursor, limit);
+            Collection<UUID> ids,
+            Map<UUID, HiddenFields> hidden,
+            ScheduleSearchCriteria criteria,
+            ScheduleCursor cursor,
+            int limit) {
+        return searchPage(among(ids), hidden, criteria, cursor.anchor(), cursor, limit);
     }
 }

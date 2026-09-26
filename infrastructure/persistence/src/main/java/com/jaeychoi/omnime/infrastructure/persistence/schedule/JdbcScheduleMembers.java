@@ -18,6 +18,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.domain.schedule.sharing.LastEdit;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMember;
@@ -183,8 +184,9 @@ final class JdbcScheduleMembers implements ScheduleMembers {
         transactions.executeWithoutResult(status -> {
             jdbc.update(
                     """
-                    INSERT INTO schedule_members (schedule_id, user_id, role, category_id, joined_via, joined_at)
-                    SELECT :to, user_id, role, category_id, joined_via, joined_at
+                    INSERT INTO schedule_members
+                        (schedule_id, user_id, role, category_id, joined_via, joined_at, hidden_fields)
+                    SELECT :to, user_id, role, category_id, joined_via, joined_at, hidden_fields
                       FROM schedule_members WHERE schedule_id = :from
                     ON CONFLICT DO NOTHING
                     """,
@@ -268,7 +270,9 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                 ScheduleRole.valueOf(rs.getString("role")),
                 rs.getObject("category_id", UUID.class),
                 reminders,
-                rs.getObject("joined_at", OffsetDateTime.class).toInstant());
+                rs.getObject("joined_at", OffsetDateTime.class).toInstant(),
+                rs.getObject("joined_via", UUID.class),
+                HiddenFields.parse(rs.getString("hidden_fields")));
     }
 
     private static MapSqlParameterSource member(UUID scheduleId, UUID userId) {
