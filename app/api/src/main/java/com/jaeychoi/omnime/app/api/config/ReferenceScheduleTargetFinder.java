@@ -105,12 +105,12 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
      * 상한 밖으로 밀려 있을 때 하나도 남지 않고, 일정마다 카테고리를 되짚는 조회가 후보 수만큼 더 난다.
      */
     @Override
-    public List<ScheduleTargetCandidate> findTaskCandidates(UUID userId, ScheduleReference reference, int limit) {
-        Set<UUID> taskCategories = taskCategoriesOf(userId);
-        if (taskCategories.isEmpty()) {
+    public List<ScheduleTargetCandidate> findTodoCandidates(UUID userId, ScheduleReference reference, int limit) {
+        Set<UUID> todoCategories = todoCategoriesOf(userId);
+        if (todoCategories.isEmpty()) {
             return List.of();
         }
-        return find(userId, reference, limit, taskCategories, Set.of());
+        return find(userId, reference, limit, todoCategories, Set.of());
     }
 
     /**
@@ -118,8 +118,8 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
      * 일정이다.
      */
     @Override
-    public List<ScheduleTargetCandidate> findNonTaskCandidates(UUID userId, ScheduleReference reference, int limit) {
-        return find(userId, reference, limit, Set.of(), taskCategoriesOf(userId));
+    public List<ScheduleTargetCandidate> findNonTodoCandidates(UUID userId, ScheduleReference reference, int limit) {
+        return find(userId, reference, limit, Set.of(), todoCategoriesOf(userId));
     }
 
     /**
@@ -128,13 +128,13 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
      */
     @Override
     public List<ScheduleMeaningVector> findMeaningVectors(
-            UUID userId, ScheduleReference reference, boolean tasksOnly, int limit) {
+            UUID userId, ScheduleReference reference, boolean todosOnly, int limit) {
         if (matchVectors == null) {
             return List.of();
         }
         Set<UUID> only = Set.of();
-        if (tasksOnly) {
-            only = taskCategoriesOf(userId);
+        if (todosOnly) {
+            only = todoCategoriesOf(userId);
             if (only.isEmpty()) {
                 return List.of();
             }
@@ -310,7 +310,7 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
         return todos.isEmpty() ? Set.of() : completions.completedAmong(todos);
     }
 
-    private Set<UUID> taskCategoriesOf(UUID userId) {
+    private Set<UUID> todoCategoriesOf(UUID userId) {
         return categoriesOf(userId, CategoryType.TODO);
     }
 

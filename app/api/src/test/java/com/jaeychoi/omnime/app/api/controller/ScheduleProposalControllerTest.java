@@ -196,10 +196,10 @@ class ScheduleProposalControllerTest {
         }
     };
 
-    /** 사용자의 종류. 작업 종류 하나가 있다 — 하위 작업을 넣을 수 있는 일정인지가 여기서 갈린다. */
+    /** 사용자의 종류. 할 일 종류 하나가 있다 — 하위 작업을 넣을 수 있는 일정인지가 여기서 갈린다. */
     private final InMemoryScheduleCategoryRepository scheduleCategories = new InMemoryScheduleCategoryRepository();
 
-    private final ScheduleCategory taskCategory = scheduleCategories.save(
+    private final ScheduleCategory todoCategory = scheduleCategories.save(
             ScheduleCategory.createUserCategory(USER_ID, "할 일", "#6366F2", CategoryType.TODO, 0));
 
     /** 후보 밖에서 고른 일정의 사정. 실제 어댑터(ProposalChosenTargetLookup)와 같은 판정을 인메모리로 한다. */
@@ -208,7 +208,7 @@ class ScheduleProposalControllerTest {
                     .collect(Collectors.toMap(
                             Schedule::id,
                             schedule -> new ChosenTargetLookup.ChosenTarget(
-                                    !schedule.isReadOnly(), taskCategory.id().equals(schedule.categoryId()))));
+                                    !schedule.isReadOnly(), todoCategory.id().equals(schedule.categoryId()))));
 
     /** 다시 찾기가 조회할 일정. 판정 규칙은 ResolveScheduleTargetTest가 본다. 여기서는 HTTP 경계만 본다. */
     private List<ScheduleTargetCandidate> findable = List.of();
@@ -626,7 +626,7 @@ class ScheduleProposalControllerTest {
      */
     @Test
     void showsWhyTheTargetWasNotFoundAndTheClosestSchedules() throws Exception {
-        Schedule weekly = schedules.save(confirmed("필라테스", taskCategory.id(), ScheduleRecurrence.WEEKLY));
+        Schedule weekly = schedules.save(confirmed("필라테스", todoCategory.id(), ScheduleRecurrence.WEEKLY));
         Schedule plain = schedules.save(confirmed("요가"));
         proposals.save(
                 notFound(ProposalType.UPDATE, TargetNotFoundReason.NO_CLOSE_MATCH, List.of(weekly.id(), plain.id())));
@@ -1242,10 +1242,10 @@ class ScheduleProposalControllerTest {
 
     /** 하위 작업을 작업이 아닌 일정에 넣으려 하면 까닭이 분명한 422다. 앱은 종류를 바꾼 뒤 다시 수락한다. */
     @Test
-    void refusesToPutStepsIntoAScheduleThatIsNotATask() throws Exception {
+    void refusesToPutStepsIntoAScheduleThatIsNotATodo() throws Exception {
         Schedule todo = schedules.save(confirmed("발표 준비"));
         ScheduleProposal proposal =
-                proposals.save(notFound(ProposalType.ADD_STEPS, TargetNotFoundReason.NOT_A_TASK, List.of(todo.id())));
+                proposals.save(notFound(ProposalType.ADD_STEPS, TargetNotFoundReason.NOT_A_TODO, List.of(todo.id())));
 
         mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", proposal.id())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -1253,7 +1253,7 @@ class ScheduleProposalControllerTest {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.status").value(422))
                 .andExpect(jsonPath("$.error").value("Unprocessable Entity"))
-                .andExpect(jsonPath("$.code").value("TARGET_NOT_A_TASK"))
+                .andExpect(jsonPath("$.code").value("TARGET_NOT_A_TODO"))
                 .andExpect(jsonPath("$.message").isNotEmpty())
                 .andExpect(jsonPath("$.timestamp").isNotEmpty());
 

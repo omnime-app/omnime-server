@@ -33,7 +33,7 @@ final class ProposalChosenTargetLookup implements ChosenTargetLookup {
         if (scheduleIds.isEmpty()) {
             return Map.of();
         }
-        Set<UUID> taskCategories = categories.findAllByUserId(userId).stream()
+        Set<UUID> todoCategories = categories.findAllByUserId(userId).stream()
                 .filter(category -> category.type() == CategoryType.TODO)
                 .map(ScheduleCategory::id)
                 .collect(Collectors.toSet());
@@ -42,6 +42,6 @@ final class ProposalChosenTargetLookup implements ChosenTargetLookup {
                         Schedule::id,
                         schedule -> new ChosenTarget(
                                 !schedule.isReadOnly(),
-                                schedule.categoryId() != null && taskCategories.contains(schedule.categoryId()))));
+                                schedule.categoryId() != null && todoCategories.contains(schedule.categoryId()))));
     }
 }

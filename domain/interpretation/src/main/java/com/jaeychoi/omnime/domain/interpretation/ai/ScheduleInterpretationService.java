@@ -239,8 +239,8 @@ public class ScheduleInterpretationService {
                     continue;
                 }
                 // 담을 곳이 없으면 대상을 찾을 까닭도 없다. 찾기(임베딩)보다 먼저 끊는다.
-                if (!stepsLookup.hasTaskCategory(userId)) {
-                    skipped = skipped == null ? InterpretationFailureReason.NO_TASK_CATEGORY : skipped;
+                if (!stepsLookup.hasTodoCategory(userId)) {
+                    skipped = skipped == null ? InterpretationFailureReason.NO_TODO_CATEGORY : skipped;
                     continue;
                 }
             }
@@ -353,7 +353,7 @@ public class ScheduleInterpretationService {
                 return StepPlan.plain(type, draft);
             }
             // 작업 성격 카테고리가 없으면 하위 작업이 보일 자리가 없다. 버리지 않고 메모로 보낸다.
-            if (!stepsLookup.hasTaskCategory(userId)) {
+            if (!stepsLookup.hasTodoCategory(userId)) {
                 return new StepPlan(
                         type,
                         draft.withNoteLines(NOTE_HEADING, said),

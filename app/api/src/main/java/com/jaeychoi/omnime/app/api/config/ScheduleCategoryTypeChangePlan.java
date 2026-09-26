@@ -100,7 +100,7 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
                     case CHALLENGE -> recurrence == null ? null : ScheduleRecurrence.valueOf(recurrence);
                     case ANNIVERSARY -> ScheduleRecurrence.YEARLY;
                         // 반복하는 할 일의 지난 회차는 오늘로 넘어오지 않는다. 해낼 것으로 가면 회차를 하나로 만든다.
-                    case TODO, TASK -> ScheduleRecurrence.NONE;
+                    case TODO -> ScheduleRecurrence.NONE;
                     case PLAIN -> null;
                 };
         return target == schedule.recurrence() ? null : target;

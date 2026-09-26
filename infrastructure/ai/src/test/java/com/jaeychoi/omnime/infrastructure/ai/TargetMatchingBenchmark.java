@@ -631,9 +631,9 @@ class TargetMatchingBenchmark {
 
             @Override
             public List<ScheduleMeaningVector> findMeaningVectors(
-                    UUID userId, ScheduleReference reference, boolean tasksOnly, int limit) {
+                    UUID userId, ScheduleReference reference, boolean todosOnly, int limit) {
                 List<Event> pool = calendars.get(c.calendar()).stream()
-                        .filter(e -> !tasksOnly || e.task())
+                        .filter(e -> !todosOnly || e.task())
                         .toList();
                 List<List<Float>> vectors = gateway.embedAll(
                         pool.stream()

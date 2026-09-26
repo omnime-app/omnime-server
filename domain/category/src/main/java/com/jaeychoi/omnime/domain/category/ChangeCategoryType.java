@@ -24,7 +24,7 @@ public class ChangeCategoryType {
     private static final Set<String> CHALLENGE_RECURRENCES = Set.of("DAILY", "WEEKLY", "MONTHLY", "YEARLY");
 
     public ScheduleCategory change(UUID userId, UUID categoryId, CategoryType requested, String recurrence) {
-        CategoryType to = requested.canonical();
+        CategoryType to = requested;
         ScheduleCategory current = categories
                 .findByIdAndUserId(categoryId, userId)
                 .orElseThrow(() -> new CategoryNotFoundException(categoryId));

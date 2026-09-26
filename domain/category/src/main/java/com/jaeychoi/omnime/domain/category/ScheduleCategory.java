@@ -16,7 +16,7 @@ public record ScheduleCategory(
 
     public ScheduleCategory {
         // 성격은 나중에 생긴 칸이다. 비어 있으면 기본으로 읽는다 — 성격이 없었던 것의 이름이 기본이다.
-        type = type == null ? CategoryType.PLAIN : type.canonical();
+        type = type == null ? CategoryType.PLAIN : type;
     }
 
     private static final Pattern HEX_COLOR = Pattern.compile("#[0-9A-Fa-f]{6}");

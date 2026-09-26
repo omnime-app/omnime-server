@@ -12,7 +12,7 @@ public class PreviewCategoryTypeChange {
     private final CategoryTypeChangePlan plan;
 
     public CategoryTypeChangeEffects preview(UUID userId, UUID categoryId, CategoryType requested) {
-        CategoryType to = requested.canonical();
+        CategoryType to = requested;
         ScheduleCategory current = categories
                 .findByIdAndUserId(categoryId, userId)
                 .orElseThrow(() -> new CategoryNotFoundException(categoryId));

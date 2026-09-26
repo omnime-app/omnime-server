@@ -30,7 +30,7 @@ public record InterpretedNewSchedule(
         List<Integer> recurrenceWeekdays,
         OffsetDateTime recurrenceEndAt,
         Integer anniversarySinceYear,
-        /** 입력이 이미 나눠 둔 조각. 작업(TASK)일 때만 온다. */
+        /** 입력이 이미 나눠 둔 조각. 할 일(TODO)일 때만 온다. */
         List<String> steps) {
 
     public List<String> stepsOrEmpty() {
