@@ -54,6 +54,7 @@ import com.jaeychoi.omnime.domain.category.RecurrenceRequiredException;
 import com.jaeychoi.omnime.domain.holiday.InvalidHolidayYearException;
 import com.jaeychoi.omnime.domain.integration.authorization.InvalidAuthorizationStateException;
 import com.jaeychoi.omnime.domain.integration.calendar.TooManyCalendarSyncLinksException;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.InvalidSyncedSchedulePairPageException;
 import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarAccountNotFoundException;
 import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarCredentialsRejectedException;
 import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarImportNotSupportedException;
@@ -951,7 +952,11 @@ public class ApiExceptionHandler {
      * 수를 넘었다. 둘 다 요청을 고치면 통과하므로 400이다 — 없는 키(404)와 나누어야 앱이 "오타"와
      * "잘못된 자리"를 구분한다.
      */
-    @ExceptionHandler({IntegrationProviderKindMismatchException.class, TooManyCalendarSyncLinksException.class})
+    @ExceptionHandler({
+        IntegrationProviderKindMismatchException.class,
+        TooManyCalendarSyncLinksException.class,
+        InvalidSyncedSchedulePairPageException.class
+    })
     ResponseEntity<ErrorResponse> handleInvalidCalendarSyncRequest(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }

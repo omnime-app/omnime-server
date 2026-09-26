@@ -124,6 +124,8 @@ import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.SyncedScheduleChecker;
 import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.ListSyncedSchedulePairs;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.SyncedSchedulePairs;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccountRepository;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarImportCadence;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarImportSource;
@@ -235,6 +237,7 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverride
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitScheduleSeries;
 import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
+import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
@@ -1739,6 +1742,18 @@ public class DomainConfig {
     @Bean
     DeleteCalendarSyncLinks deleteCalendarSyncLinks(CalendarSyncLinkRepository links) {
         return new DeleteCalendarSyncLinks(links);
+    }
+
+    /** {@code domain:integration}이 캘린더 동기화를 끌 때 일정의 짝을 읽고 푸는 자리. 소유한 일정만 다룬다. */
+    @Bean
+    SyncedSchedulePairs syncedSchedulePairs(ExternalCalendarPairs pairs) {
+        return new OwnedSyncedSchedulePairs(pairs);
+    }
+
+    @Bean
+    ListSyncedSchedulePairs listSyncedSchedulePairs(
+            IntegrationProviderRepository providers, SyncedSchedulePairs schedules) {
+        return new ListSyncedSchedulePairs(providers, schedules);
     }
 
     /** 서버가 외부 캘린더에서 가져온 일정을 만들고 고치고 지운다. 사용자 경로와 나뉜 입구다. */

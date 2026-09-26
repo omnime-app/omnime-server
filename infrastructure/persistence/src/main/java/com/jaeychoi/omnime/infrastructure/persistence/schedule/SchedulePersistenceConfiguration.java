@@ -15,6 +15,7 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
+import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
@@ -157,6 +158,11 @@ class SchedulePersistenceConfiguration {
     @Bean
     MySharing mySharing(NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
         return new JdbcMySharing(jdbc, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    ExternalCalendarPairs externalCalendarPairs(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcExternalCalendarPairs(jdbc);
     }
 
     @Bean

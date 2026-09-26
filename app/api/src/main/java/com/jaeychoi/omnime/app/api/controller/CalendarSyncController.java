@@ -14,6 +14,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,6 +29,9 @@ import com.jaeychoi.omnime.domain.integration.calendar.DeleteCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.ListSyncedSchedulePairs;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.SyncedSchedulePairs;
+import com.jaeychoi.omnime.support.common.CursorPage;
 
 import lombok.RequiredArgsConstructor;
 
@@ -44,6 +48,9 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>{@code /identity}가 그 두 번째 리소스다. 대응표는 "어느 외부 일정이 어느 우리 일정인가"이고,
  * 식별자는 "기기 캘린더에 남은 저 미러가 누구 것인가"다. 둘 다 같은 동기화 한 번이 쓴다.
+ *
+ * <p>{@code /{providerKey}/pairs}·{@code /state}·{@code /disconnect}는 동기화를 <b>끌 때</b> 쓴다. 짝은 일정 자신이
+ * 든 값이라 기기가 올린 대응표보다 빠짐이 없고, 끄기는 다른 기기가 알아차리도록 제공자마다 세대를 올린다.
  */
 @RequiredArgsConstructor
 @RestController
@@ -54,6 +61,7 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
     private final ListCalendarSyncLinks listCalendarSyncLinks;
     private final UpsertCalendarSyncLinks upsertCalendarSyncLinks;
     private final DeleteCalendarSyncLinks deleteCalendarSyncLinks;
+    private final ListSyncedSchedulePairs listSyncedSchedulePairs;
 
     /**
      * 계정을 경로나 질의로 받지 않는다. 대상은 언제나 토큰의 주체다 — 받게 두면 남의 비밀값을 달라고
@@ -101,6 +109,21 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt accessToken, @RequestParam List<UUID> ids) {
         deleteCalendarSyncLinks.delete(AuthenticatedUserId.of(accessToken), ids);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 끄기 전에 무엇을 지우고 무엇의 짝을 풀지 세는 목록. 소유한 일정만 든다 — 함께하는 일정의 짝은 소유자 기기의 것이다.
+     * 커서는 마지막 일정 id이고 앱은 그 값을 해석하지 않는다.
+     */
+    @Override
+    @GetMapping("/{providerKey}/pairs")
+    public SyncedSchedulePairPageResponse pairs(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable String providerKey,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "500") int limit) {
+        return SyncedSchedulePairPageResponse.from(
+                listSyncedSchedulePairs.list(AuthenticatedUserId.of(accessToken), providerKey, cursor, limit));
     }
 
     /**
@@ -175,6 +198,31 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
                     link.remoteVersion(),
                     link.remoteUpdatedAt(),
                     link.lastSyncedAt());
+        }
+    }
+
+    /** {@code nextCursor}가 비어 있으면 마지막 장이다. */
+    public record SyncedSchedulePairPageResponse(List<SyncedSchedulePairResponse> items, String nextCursor) {
+
+        static SyncedSchedulePairPageResponse from(CursorPage<SyncedSchedulePairs.Pair> page) {
+            return new SyncedSchedulePairPageResponse(
+                    page.content().stream()
+                            .map(SyncedSchedulePairResponse::from)
+                            .toList(),
+                    page.nextCursor());
+        }
+    }
+
+    /**
+     * {@code imported}는 서버가 가져온 사본으로 적어 둔 것이다. 거짓이어도 그 칸이 생기기 전에 가져온 옛 사본일 수 있어, 앱이
+     * 애플 캘린더를 보고 다시 가린다. {@code shared}는 함께하는 사람이 있는지다 — 지우면 그 사람들에게서도 사라진다.
+     */
+    public record SyncedSchedulePairResponse(
+            UUID scheduleId, String externalEventId, boolean imported, boolean shared) {
+
+        static SyncedSchedulePairResponse from(SyncedSchedulePairs.Pair pair) {
+            return new SyncedSchedulePairResponse(
+                    pair.scheduleId(), pair.externalEventId(), pair.imported(), pair.shared());
         }
     }
 }

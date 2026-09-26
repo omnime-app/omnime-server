@@ -38,6 +38,8 @@ import com.jaeychoi.omnime.domain.integration.calendar.DeleteCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.ListSyncedSchedulePairs;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.SyncedSchedulePairs;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
@@ -57,6 +59,7 @@ class CalendarSyncControllerTest {
     private final FakeProviders providers = new FakeProviders();
     private final FakeLinks links = new FakeLinks();
     private final FakeIdentities identities = new FakeIdentities();
+    private final FakePairs pairs = new FakePairs();
 
     private final CalendarSyncController controller = new CalendarSyncController(
             new GetCalendarSyncIdentity(identities, new CountingSecrets()),
@@ -64,7 +67,8 @@ class CalendarSyncControllerTest {
             // 볼 수 있는지 확인은 ReadableSyncedScheduleChecker의 몫이다. 여기서 보는 것은 컨트롤러의 배선이다.
             new UpsertCalendarSyncLinks(
                     providers, links, (userId, scheduleIds) -> {}, Clock.fixed(NOW, ZoneOffset.UTC)),
-            new DeleteCalendarSyncLinks(links));
+            new DeleteCalendarSyncLinks(links),
+            new ListSyncedSchedulePairs(providers, pairs));
 
     private final MockMvc mockMvc = mockMvcFor(USER_ID);
 
@@ -218,6 +222,40 @@ class CalendarSyncControllerTest {
                 .andExpect(status().isNotFound());
     }
 
+    /** 끄기 전에 세는 목록의 모양. 장이 더 있으면 마지막 일정 id가 커서로 나가고, 마지막 장의 커서는 null이다. */
+    @Test
+    void pagesThroughThePairsWithAnOpaqueCursor() throws Exception {
+        UUID first = new UUID(0, 1);
+        UUID second = new UUID(0, 2);
+        pairs.stored.add(new SyncedSchedulePairs.Pair(first, "EK-1", true, false));
+        pairs.stored.add(new SyncedSchedulePairs.Pair(second, "EK-2", false, true));
+
+        mockMvc.perform(get("/v1/calendar-sync/apple_local/pairs").param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].scheduleId").value(first.toString()))
+                .andExpect(jsonPath("$.items[0].externalEventId").value("EK-1"))
+                .andExpect(jsonPath("$.items[0].imported").value(true))
+                .andExpect(jsonPath("$.items[0].shared").value(false))
+                .andExpect(jsonPath("$.nextCursor").value(first.toString()));
+
+        mockMvc.perform(get("/v1/calendar-sync/apple_local/pairs")
+                        .param("cursor", first.toString())
+                        .param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].scheduleId").value(second.toString()))
+                .andExpect(jsonPath("$.items[0].shared").value(true))
+                .andExpect(jsonPath("$.nextCursor").isEmpty());
+    }
+
+    @Test
+    void rejectsAPairPageLargerThanTheLimitOrACursorItDidNotHandOut() throws Exception {
+        mockMvc.perform(get("/v1/calendar-sync/apple_local/pairs").param("limit", "1001"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/v1/calendar-sync/apple_local/pairs").param("cursor", "abc"))
+                .andExpect(status().isBadRequest());
+    }
+
     private static String upsertBody(String externalEventId, String remoteVersion) {
         return """
                 {"providerKey":"apple_local","links":[{"externalEventId":"%s","scheduleId":"%s","remoteVersion":"%s"}]}
@@ -250,6 +288,22 @@ class CalendarSyncControllerTest {
         @Override
         public Optional<IntegrationProvider> findByKey(String key) {
             return Optional.ofNullable(byKey.get(key));
+        }
+    }
+
+    /** 짝 대역. 이 계정의 애플 짝만 들고 id 순으로 준다. */
+    private static final class FakePairs implements SyncedSchedulePairs {
+
+        private final List<Pair> stored = new ArrayList<>();
+
+        @Override
+        public List<Pair> page(UUID userId, String providerKey, Optional<UUID> after, int limit) {
+            return stored.stream()
+                    .sorted(Comparator.comparing(Pair::scheduleId))
+                    .filter(pair ->
+                            after.map(id -> pair.scheduleId().compareTo(id) > 0).orElse(true))
+                    .limit(limit)
+                    .toList();
         }
     }
 

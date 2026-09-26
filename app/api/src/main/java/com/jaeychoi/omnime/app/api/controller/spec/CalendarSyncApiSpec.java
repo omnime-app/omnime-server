@@ -9,6 +9,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import com.jaeychoi.omnime.app.api.controller.CalendarSyncController.CalendarSyncIdentityResponse;
 import com.jaeychoi.omnime.app.api.controller.CalendarSyncController.CalendarSyncLinkResponse;
 import com.jaeychoi.omnime.app.api.controller.CalendarSyncController.CalendarSyncLinkUpsertRequest;
+import com.jaeychoi.omnime.app.api.controller.CalendarSyncController.SyncedSchedulePairPageResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -63,4 +64,17 @@ public interface CalendarSyncApiSpec {
     @ApiResponse(responseCode = "204", description = "삭제 성공")
     @ApiResponse(responseCode = "400", description = "한 번에 보낼 수 있는 수(100)를 넘었다")
     ResponseEntity<Void> delete(Jwt accessToken, List<UUID> ids);
+
+    @Operation(
+            summary = "캘린더 동기화 짝 목록",
+            description = "사용자가 소유한 일정 중 그 제공자와 짝지어진 것(externalCalendarProvider = providerKey)을 일정 id 오름차순으로 준다."
+                    + " 앱이 동기화를 끄기 전에 무엇을 지우고 무엇의 짝만 풀지 세는 데 쓴다."
+                    + " imported는 만들기 요청에 짝이 실려 만들어진 일정(외부 원본을 가져온 사본)이다 —"
+                    + " 거짓이어도 그 표시가 생기기 전에 가져온 옛 사본일 수 있다. shared는 함께하는 사람이 한 명 이상 있는지다."
+                    + " 함께하는 일정(남이 소유한 것)은 들지 않는다. limit은 기본 500, 최대 1000."
+                    + " cursor는 앞 응답의 nextCursor를 그대로 보낸다(불투명 문자열). nextCursor가 null이면 마지막 장이다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "캘린더 제공자가 아니거나, limit이 1~1000 밖이거나, cursor 형식이 잘못됐다")
+    @ApiResponse(responseCode = "404", description = "카탈로그에 없는 providerKey")
+    SyncedSchedulePairPageResponse pairs(Jwt accessToken, String providerKey, String cursor, int limit);
 }
