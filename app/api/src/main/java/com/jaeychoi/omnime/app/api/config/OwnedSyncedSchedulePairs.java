@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,5 +24,11 @@ final class OwnedSyncedSchedulePairs implements SyncedSchedulePairs {
         return pairs.page(userId, providerKey, after, limit).stream()
                 .map(pair -> new Pair(pair.scheduleId(), pair.eventId(), pair.imported(), pair.shared()))
                 .toList();
+    }
+
+    @Override
+    public Release release(UUID userId, String providerKey, Collection<UUID> importedScheduleIds) {
+        ExternalCalendarPairs.Release release = pairs.release(userId, providerKey, importedScheduleIds);
+        return new Release(release.deleted(), release.deletedShared(), release.unpaired(), release.pairedScheduleIds());
     }
 }

@@ -124,6 +124,9 @@ import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.SyncedScheduleChecker;
 import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.CalendarSyncStateRepository;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.DisconnectCalendarSync;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.GetCalendarSyncState;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.ListSyncedSchedulePairs;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.SyncedSchedulePairs;
 import com.jaeychoi.omnime.domain.integration.calendarimport.CalendarAccountRepository;
@@ -1754,6 +1757,22 @@ public class DomainConfig {
     ListSyncedSchedulePairs listSyncedSchedulePairs(
             IntegrationProviderRepository providers, SyncedSchedulePairs schedules) {
         return new ListSyncedSchedulePairs(providers, schedules);
+    }
+
+    @Bean
+    GetCalendarSyncState getCalendarSyncState(
+            IntegrationProviderRepository providers, CalendarSyncStateRepository states) {
+        return new GetCalendarSyncState(providers, states);
+    }
+
+    /** 끈 시각은 서버 시각이다. 트랜잭션 경계는 유스케이스의 {@code @Transactional}이 긋는다 — 이 빈이 그 프록시가 된다. */
+    @Bean
+    DisconnectCalendarSync disconnectCalendarSync(
+            IntegrationProviderRepository providers,
+            SyncedSchedulePairs schedules,
+            CalendarSyncLinkRepository links,
+            CalendarSyncStateRepository states) {
+        return new DisconnectCalendarSync(providers, schedules, links, states, Clock.systemUTC());
     }
 
     /** 서버가 외부 캘린더에서 가져온 일정을 만들고 고치고 지운다. 사용자 경로와 나뉜 입구다. */

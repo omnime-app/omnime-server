@@ -24,8 +24,6 @@ final class CalendarProviders implements IntegrationProviderRepository {
 
     @Override
     public Optional<IntegrationProvider> findByKey(String key) {
-        return CATALOG.stream()
-                .filter(provider -> provider.key().equals(key))
-                .findFirst();
+        return CATALOG.stream().filter(provider -> provider.key().equals(key)).findFirst();
     }
 }

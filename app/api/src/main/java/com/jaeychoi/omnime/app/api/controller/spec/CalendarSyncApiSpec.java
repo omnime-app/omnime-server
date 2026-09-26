@@ -6,9 +6,12 @@ import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import com.jaeychoi.omnime.app.api.controller.CalendarSyncController.CalendarSyncDisconnectRequest;
+import com.jaeychoi.omnime.app.api.controller.CalendarSyncController.CalendarSyncDisconnectResponse;
 import com.jaeychoi.omnime.app.api.controller.CalendarSyncController.CalendarSyncIdentityResponse;
 import com.jaeychoi.omnime.app.api.controller.CalendarSyncController.CalendarSyncLinkResponse;
 import com.jaeychoi.omnime.app.api.controller.CalendarSyncController.CalendarSyncLinkUpsertRequest;
+import com.jaeychoi.omnime.app.api.controller.CalendarSyncController.CalendarSyncStateResponse;
 import com.jaeychoi.omnime.app.api.controller.CalendarSyncController.SyncedSchedulePairPageResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -77,4 +80,33 @@ public interface CalendarSyncApiSpec {
     @ApiResponse(responseCode = "400", description = "캘린더 제공자가 아니거나, limit이 1~1000 밖이거나, cursor 형식이 잘못됐다")
     @ApiResponse(responseCode = "404", description = "카탈로그에 없는 providerKey")
     SyncedSchedulePairPageResponse pairs(Jwt accessToken, String providerKey, String cursor, int limit);
+
+    @Operation(
+            summary = "캘린더 동기화 끄기 세대",
+            description = "그 제공자의 동기화를 몇 번 껐는지(generation)와 마지막으로 끈 서버 시각(disconnectedAt)."
+                    + " 한 번도 끈 적 없으면 {\"generation\": 0, \"disconnectedAt\": null}이다."
+                    + " 기기는 켤 때의 세대를 기억하고, 대조를 시작할 때와 삭제를 외부 캘린더에 전파하기 직전에 이것과 견준다 —"
+                    + " 커졌으면 다른 기기가 동기화를 끄고 양쪽을 정리한 것이므로 대조를 멈추고 스스로 동기화를 끈다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "캘린더 제공자가 아닌 providerKey")
+    @ApiResponse(responseCode = "404", description = "카탈로그에 없는 providerKey")
+    CalendarSyncStateResponse state(Jwt accessToken, String providerKey);
+
+    @Operation(
+            summary = "캘린더 동기화 끄기(옮긴 일정 삭제)",
+            description = "동기화를 끄며 서버 쪽을 동기화 전으로 되돌린다. 한 트랜잭션에서 네 가지를 한다."
+                    + " (1) 사용자가 소유한 그 제공자 짝 일정 중 가져온 사본(pairs의 imported=true)과 importedScheduleIds에 든 것을 지운다 —"
+                    + " 함께하는 사람이 있어도 지우고(그 사람들의 달력에서도 사라진다), 하위 작업·체크 기록·회차 예외도 함께 사라진다."
+                    + " 목록의 id 중 이 사용자의 그 제공자 짝이 아닌 것(남의 일정·짝 없는 일정·다른 제공자)은 조용히 건너뛴다."
+                    + " 읽기 전용 일정(서버가 가져온 네이버 예약 등)은 지우지 않고 짝만 푼다."
+                    + " (2) 남은 짝 일정의 짝을 푼다(externalCalendar* 비움, 가져온 사본 표시도 풀림, version 증가)."
+                    + " (3) 그 제공자의 링크(calendar_sync_links)를 지운다. (4) 끄기 세대를 1 올린다."
+                    + " importedScheduleIds는 끄는 기기가 옛 가져온 사본으로 가려낸 일정 id로, 최대 5000개이고 없으면 빈 배열로 읽는다."
+                    + " 응답의 pairedScheduleIds는 끄기 전에 그 제공자와 짝지어져 있던 일정 id 전부(지운 것과 짝만 푼 것)다 —"
+                    + " 외부 캘린더에 남은 표식이 이 계정의 것인지 가르는 데 쓴다. 외부 캘린더 쪽 사본은 기기가 이 호출이 성공한 뒤에 지운다.")
+    @ApiResponse(responseCode = "200", description = "끄기 성공")
+    @ApiResponse(responseCode = "400", description = "캘린더 제공자가 아니거나, importedScheduleIds가 5000개를 넘거나 id 형식이 잘못됐다")
+    @ApiResponse(responseCode = "404", description = "카탈로그에 없는 providerKey")
+    CalendarSyncDisconnectResponse disconnectSync(
+            Jwt accessToken, String providerKey, CalendarSyncDisconnectRequest request);
 }

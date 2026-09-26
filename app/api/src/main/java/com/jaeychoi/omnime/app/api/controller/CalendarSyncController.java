@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,6 +30,10 @@ import com.jaeychoi.omnime.domain.integration.calendar.DeleteCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.GetCalendarSyncIdentity;
 import com.jaeychoi.omnime.domain.integration.calendar.ListCalendarSyncLinks;
 import com.jaeychoi.omnime.domain.integration.calendar.UpsertCalendarSyncLinks;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.CalendarSyncDisconnection;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.CalendarSyncState;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.DisconnectCalendarSync;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.GetCalendarSyncState;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.ListSyncedSchedulePairs;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.SyncedSchedulePairs;
 import com.jaeychoi.omnime.support.common.CursorPage;
@@ -62,6 +67,8 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
     private final UpsertCalendarSyncLinks upsertCalendarSyncLinks;
     private final DeleteCalendarSyncLinks deleteCalendarSyncLinks;
     private final ListSyncedSchedulePairs listSyncedSchedulePairs;
+    private final GetCalendarSyncState getCalendarSyncState;
+    private final DisconnectCalendarSync disconnectCalendarSync;
 
     /**
      * 계정을 경로나 질의로 받지 않는다. 대상은 언제나 토큰의 주체다 — 받게 두면 남의 비밀값을 달라고
@@ -124,6 +131,29 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
             @RequestParam(defaultValue = "500") int limit) {
         return SyncedSchedulePairPageResponse.from(
                 listSyncedSchedulePairs.list(AuthenticatedUserId.of(accessToken), providerKey, cursor, limit));
+    }
+
+    /** 기기가 대조 전에 묻는 끄기 세대. 한 번도 끈 적 없으면 세대 0이다. */
+    @Override
+    @GetMapping("/{providerKey}/state")
+    public CalendarSyncStateResponse state(@AuthenticationPrincipal Jwt accessToken, @PathVariable String providerKey) {
+        return CalendarSyncStateResponse.from(
+                getCalendarSyncState.get(AuthenticatedUserId.of(accessToken), providerKey));
+    }
+
+    /**
+     * 동기화를 끄며 서버 쪽을 동기화 전으로 되돌린다 — 가져온 사본 지우기, 남은 짝 풀기, 링크 지우기, 세대 올리기가 한
+     * 트랜잭션이다. 본문이 없거나 {@code importedScheduleIds}가 없으면 빈 목록으로 읽는다.
+     */
+    @Override
+    @PostMapping("/{providerKey}/disconnect")
+    public CalendarSyncDisconnectResponse disconnectSync(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable String providerKey,
+            @Valid @RequestBody(required = false) CalendarSyncDisconnectRequest request) {
+        List<UUID> importedScheduleIds = request == null ? List.of() : request.importedScheduleIdsOrEmpty();
+        return CalendarSyncDisconnectResponse.from(disconnectCalendarSync.disconnect(
+                AuthenticatedUserId.of(accessToken), providerKey, importedScheduleIds));
     }
 
     /**
@@ -198,6 +228,43 @@ public class CalendarSyncController implements CalendarSyncApiSpec {
                     link.remoteVersion(),
                     link.remoteUpdatedAt(),
                     link.lastSyncedAt());
+        }
+    }
+
+    /**
+     * 끄는 기기가 옛 가져온 사본으로 가려낸 일정 id — 가져온 사본으로 적히기 전에 가져온 것들이다. 상한은
+     * {@link DisconnectCalendarSync#MAX_IMPORTED_SCHEDULE_IDS}.
+     */
+    public record CalendarSyncDisconnectRequest(
+            @Size(max = DisconnectCalendarSync.MAX_IMPORTED_SCHEDULE_IDS) List<@NotNull UUID> importedScheduleIds) {
+
+        List<UUID> importedScheduleIdsOrEmpty() {
+            return importedScheduleIds == null ? List.of() : importedScheduleIds;
+        }
+    }
+
+    /**
+     * {@code pairedScheduleIds}는 끄기 전에 짝지어져 있던 일정 id 전부(지운 것과 짝만 푼 것)다. 짝이 풀린 뒤라 서버에 다시 물을
+     * 수 없으므로, 끈 기기는 외부 캘린더에 남은 표식이 이 계정 것인지를 이것으로 가른다.
+     */
+    public record CalendarSyncDisconnectResponse(
+            int deleted, int deletedShared, int unpaired, long generation, List<UUID> pairedScheduleIds) {
+
+        static CalendarSyncDisconnectResponse from(CalendarSyncDisconnection disconnection) {
+            return new CalendarSyncDisconnectResponse(
+                    disconnection.deleted(),
+                    disconnection.deletedShared(),
+                    disconnection.unpaired(),
+                    disconnection.generation(),
+                    disconnection.pairedScheduleIds());
+        }
+    }
+
+    /** {@code disconnectedAt}은 한 번도 끈 적 없으면 null이다. */
+    public record CalendarSyncStateResponse(long generation, Instant disconnectedAt) {
+
+        static CalendarSyncStateResponse from(CalendarSyncState state) {
+            return new CalendarSyncStateResponse(state.generation(), state.disconnectedAt());
         }
     }
 

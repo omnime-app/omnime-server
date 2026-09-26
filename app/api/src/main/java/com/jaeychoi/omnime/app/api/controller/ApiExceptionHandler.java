@@ -55,6 +55,7 @@ import com.jaeychoi.omnime.domain.holiday.InvalidHolidayYearException;
 import com.jaeychoi.omnime.domain.integration.authorization.InvalidAuthorizationStateException;
 import com.jaeychoi.omnime.domain.integration.calendar.TooManyCalendarSyncLinksException;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.InvalidSyncedSchedulePairPageException;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.TooManyImportedSchedulesException;
 import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarAccountNotFoundException;
 import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarCredentialsRejectedException;
 import com.jaeychoi.omnime.domain.integration.calendarimport.exception.CalendarImportNotSupportedException;
@@ -955,7 +956,8 @@ public class ApiExceptionHandler {
     @ExceptionHandler({
         IntegrationProviderKindMismatchException.class,
         TooManyCalendarSyncLinksException.class,
-        InvalidSyncedSchedulePairPageException.class
+        InvalidSyncedSchedulePairPageException.class,
+        TooManyImportedSchedulesException.class
     })
     ResponseEntity<ErrorResponse> handleInvalidCalendarSyncRequest(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);

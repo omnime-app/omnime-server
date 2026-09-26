@@ -160,9 +160,11 @@ class SchedulePersistenceConfiguration {
         return new JdbcMySharing(jdbc, new TransactionTemplate(transactionManager));
     }
 
+    /** 짝 정리는 잠그고 읽고 지우고 푸는 여러 문장이라 트랜잭션을 명시한다. 부르는 쪽에 트랜잭션이 있으면 그 안에 든다. */
     @Bean
-    ExternalCalendarPairs externalCalendarPairs(NamedParameterJdbcTemplate jdbc) {
-        return new JdbcExternalCalendarPairs(jdbc);
+    ExternalCalendarPairs externalCalendarPairs(
+            NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+        return new JdbcExternalCalendarPairs(jdbc, new TransactionTemplate(transactionManager));
     }
 
     @Bean
