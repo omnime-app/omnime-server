@@ -254,6 +254,10 @@ import com.jaeychoi.omnime.domain.schedule.sharing.link.RevokeShareLink;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinks;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowance;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowances;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.ListMySharing;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.ManageScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.MySharing;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.StopSharing;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
@@ -1138,6 +1142,11 @@ public class DomainConfig {
     }
 
     @Bean
+    WithdrawalTeardown scheduleSharingWithdrawalTeardown(MySharing mySharing) {
+        return new ScheduleSharingWithdrawalTeardown(mySharing, Clock.systemUTC());
+    }
+
+    @Bean
     WithdrawalTeardown deviceTokenWithdrawalTeardown(DeviceTokenRepository deviceTokens) {
         return new DeviceTokenWithdrawalTeardown(deviceTokens);
     }
@@ -1483,6 +1492,21 @@ public class DomainConfig {
     @Bean
     AcceptShareLink acceptShareLink(ShareLinks shareLinks, SharingAllowances sharingAllowances) {
         return new AcceptShareLink(shareLinks, sharingAllowances, Clock.systemUTC());
+    }
+
+    @Bean
+    ManageScheduleMembers manageScheduleMembers(ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks) {
+        return new ManageScheduleMembers(scheduleAccess, shareLinks);
+    }
+
+    @Bean
+    StopSharing stopSharing(ResolveScheduleAccess scheduleAccess, ShareLinks shareLinks) {
+        return new StopSharing(scheduleAccess, shareLinks, Clock.systemUTC());
+    }
+
+    @Bean
+    ListMySharing listMySharing(MySharing mySharing, ScheduleRepository schedules, ScheduleMembers scheduleMembers) {
+        return new ListMySharing(mySharing, schedules, scheduleMembers, Clock.systemUTC());
     }
 
     @Bean

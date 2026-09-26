@@ -43,6 +43,12 @@ public interface ScheduleMembers {
 
     Optional<LastEdit> lastEditOf(UUID scheduleId);
 
+    /**
+     * 일정 행의 버전. 앱이 수정할 때 자기가 본 버전을 실어 보내면, 그 사이 누가 바꿨는지 가른다. 체크·각자의 카테고리·알림은
+     * 버전을 올리지 않는다. 일정이 없으면 비어 있다.
+     */
+    Optional<Long> versionOf(UUID scheduleId);
+
     /** 사람들의 닉네임. 없는(탈퇴 뒤 지워진) 사람은 결과에 없다. */
     Map<UUID, String> nicknamesOf(Collection<UUID> userIds);
 }

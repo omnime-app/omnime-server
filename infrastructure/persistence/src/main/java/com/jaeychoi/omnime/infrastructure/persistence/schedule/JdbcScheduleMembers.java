@@ -224,6 +224,17 @@ final class JdbcScheduleMembers implements ScheduleMembers {
                 .findFirst();
     }
 
+    @Override
+    public Optional<Long> versionOf(UUID scheduleId) {
+        return jdbc
+                .queryForList(
+                        "SELECT version FROM schedules WHERE id = :scheduleId",
+                        new MapSqlParameterSource("scheduleId", scheduleId),
+                        Long.class)
+                .stream()
+                .findFirst();
+    }
+
     /** 익명화된 사람(탈퇴 뒤 30일)은 뺀다 — 이름 자리에 "withdrawn-…"을 그리지 않게. */
     @Override
     public Map<UUID, String> nicknamesOf(Collection<UUID> userIds) {

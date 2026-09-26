@@ -231,6 +231,37 @@ final class JdbcShareLinks implements ShareLinks {
                             .addValue("now", at(now)));
         }
 
+        @Override
+        public boolean changeMemberRole(UUID userId, ScheduleRole role) {
+            return jdbc.update(
+                            """
+                            UPDATE schedule_members SET role = :role
+                             WHERE schedule_id = :scheduleId AND user_id = :userId
+                            """,
+                            schedule().addValue("userId", userId).addValue("role", role.name()))
+                    > 0;
+        }
+
+        /** 알림 행은 외래 키가 함께 지운다. */
+        @Override
+        public boolean removeMember(UUID userId) {
+            return jdbc.update(
+                            "DELETE FROM schedule_members WHERE schedule_id = :scheduleId AND user_id = :userId",
+                            schedule().addValue("userId", userId))
+                    > 0;
+        }
+
+        @Override
+        public int stopSharing(Instant now) {
+            jdbc.update(
+                    """
+                    UPDATE schedule_share_links SET revoked_at = :now
+                     WHERE schedule_id = :scheduleId AND revoked_at IS NULL
+                    """,
+                    schedule().addValue("now", at(now)));
+            return jdbc.update("DELETE FROM schedule_members WHERE schedule_id = :scheduleId", schedule());
+        }
+
         private MapSqlParameterSource schedule() {
             return new MapSqlParameterSource("scheduleId", scheduleId);
         }

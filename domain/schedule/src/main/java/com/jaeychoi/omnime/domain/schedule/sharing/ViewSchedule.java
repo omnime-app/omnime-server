@@ -50,7 +50,12 @@ public class ViewSchedule {
         }
         boolean shared = memberCount > 0 || !granted.isOwner();
         LastEdit lastEdit = shared ? members.lastEditOf(schedule.id()).orElse(null) : null;
-        return new ViewedSchedule(seen, granted, memberCount, lastEdit);
+        return new ViewedSchedule(
+                seen,
+                granted,
+                memberCount,
+                lastEdit,
+                members.versionOf(schedule.id()).orElse(null));
     }
 
     /**

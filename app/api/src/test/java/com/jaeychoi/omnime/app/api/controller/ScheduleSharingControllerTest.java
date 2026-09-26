@@ -37,6 +37,9 @@ import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulesWithJoined;
 import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.ManageScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.StopSharing;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
@@ -111,6 +114,11 @@ class ScheduleSharingControllerTest {
             new ListScheduleOccurrences(visible, overrides),
             new GetUserProfile(InMemoryUsers.with(OWNER, EDITOR, VIEWER)),
             CLOCK);
+
+    private final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);
+    /** 사람 관리는 다른 컨트롤러다. {@code DELETE …/members/me}가 이쪽의 {@code …/members/{userId}}로 새지 않는지 함께 띄워 본다. */
+    private final SharingManagementController management = new SharingManagementController(
+            new ManageScheduleMembers(access, links), new StopSharing(access, links, CLOCK), null);
 
     private final Schedule meeting = schedules.save(Schedule.create(OWNER.id(), meeting()));
 
@@ -235,8 +243,60 @@ class ScheduleSharingControllerTest {
                 .andExpect(jsonPath("$.content[0].id").value(meeting.id().toString()));
     }
 
+    /** 먼저 바꾼 사람이 있으면 옛 버전으로 보낸 수정은 409이고 누가 바꿨는지 실린다. 상세에 버전이 있다. */
+    @Test
+    void refusesAnEditOnAStaleVersionNamingWhoChangedItFirst() throws Exception {
+        String seen = as(OWNER)
+                .perform(get("/v1/schedules/{id}", meeting.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").isNumber())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long version = new ObjectMapper().readTree(seen).get("version").asLong();
+        as(EDITOR)
+                .perform(patch("/v1/schedules/{id}", meeting.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"민수가 먼저\", \"version\": " + version + "}"))
+                .andExpect(status().isOk());
+
+        as(OWNER)
+                .perform(patch("/v1/schedules/{id}", meeting.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"내가 나중\", \"version\": " + version + "}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_CHANGED"))
+                .andExpect(jsonPath("$.details[0].name").value("민수"))
+                .andExpect(jsonPath("$.details[0].at").value("2026-09-26T04:42:00Z"));
+    }
+
+    @Test
+    void letsTheOwnerManagePeopleWhileMembersStillLeaveThroughMe() throws Exception {
+        as(OWNER)
+                .perform(patch("/v1/schedules/{id}/members/{userId}", meeting.id(), VIEWER.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\": \"EDITOR\"}"))
+                .andExpect(status().isNoContent());
+        as(OWNER)
+                .perform(patch("/v1/schedules/{id}/members/{userId}", meeting.id(), OWNER.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\": \"EDITOR\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_MEMBER_NOT_FOUND"));
+        as(EDITOR)
+                .perform(delete("/v1/schedules/{id}/members/{userId}", meeting.id(), VIEWER.id()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_OWNER_ONLY"));
+        as(EDITOR)
+                .perform(delete("/v1/schedules/{id}/members/me", meeting.id()))
+                .andExpect(status().isNoContent());
+
+        as(OWNER).perform(delete("/v1/schedules/{id}/sharing", meeting.id())).andExpect(status().isNoContent());
+        as(VIEWER).perform(get("/v1/schedules/{id}", meeting.id())).andExpect(status().isNotFound());
+    }
+
     private MockMvc as(User user) {
-        return MockMvcBuilders.standaloneSetup(controller)
+        return MockMvcBuilders.standaloneSetup(controller, management)
                 .setCustomArgumentResolvers(new FixedAccessToken(user.id(), NOW))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
                         .findAndRegisterModules()
