@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.schedule.sharing;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.schedule.sharing.together.CheckPeriod;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 
 /** 함께하는 사람 대역. 소유자는 일정 대역에서 읽는다 — 실제 저장소도 {@code schedules.user_id}를 본다. */
@@ -21,6 +23,10 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
     public final Map<UUID, String> nicknames = new HashMap<>();
     /** 종류 id → 성격. 소유자 종류의 성격을 셈할 때 일정의 종류로 찾는다. */
     public final Map<UUID, String> categoryTypes = new HashMap<>();
+    /** 체크할 수 있던 기간을 적을 때의 지금. 실제 저장소는 DB 시계를 쓴다 — 시험은 제 시계를 넣는다. */
+    public Clock clock = Clock.systemUTC();
+    /** 일정마다 체크할 수 있던 기간. 실제 저장소처럼 멤버 행을 바꿀 때 함께 적는다. */
+    public final Map<UUID, List<CheckPeriod>> periods = new HashMap<>();
 
     private record Key(UUID scheduleId, UUID userId) {}
 
@@ -38,6 +44,9 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
         ScheduleMember member =
                 new ScheduleMember(scheduleId, userId, role, null, List.of(), Instant.EPOCH, viaLinkId, hidden);
         members.put(new Key(scheduleId, userId), member);
+        if (role.canCheck()) {
+            openPeriod(scheduleId, userId);
+        }
         return member;
     }
 
@@ -108,12 +117,42 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
 
     /** 자리를 바꾼다. 멤버가 아니면 거짓이다. */
     public boolean changeRole(UUID scheduleId, UUID userId, ScheduleRole role) {
-        return members.computeIfPresent(new Key(scheduleId, userId), (key, member) -> member.withRole(role)) != null;
+        boolean changed =
+                members.computeIfPresent(new Key(scheduleId, userId), (key, member) -> member.withRole(role)) != null;
+        if (changed && role.canCheck()) {
+            openPeriod(scheduleId, userId);
+        } else if (changed) {
+            closePeriod(scheduleId, userId);
+        }
+        return changed;
     }
 
     @Override
     public boolean remove(UUID scheduleId, UUID userId) {
+        closePeriod(scheduleId, userId);
         return members.remove(new Key(scheduleId, userId)) != null;
+    }
+
+    /** 일정의 소유자. 일정 대역에서 읽는다. */
+    public Optional<UUID> ownerOf(UUID scheduleId) {
+        return schedules.findById(scheduleId).map(schedule -> schedule.userId());
+    }
+
+    private void openPeriod(UUID scheduleId, UUID userId) {
+        List<CheckPeriod> list = periods.computeIfAbsent(scheduleId, id -> new ArrayList<>());
+        if (list.stream().noneMatch(period -> period.userId().equals(userId) && period.to() == null)) {
+            list.add(new CheckPeriod(userId, clock.instant(), null));
+        }
+    }
+
+    private void closePeriod(UUID scheduleId, UUID userId) {
+        List<CheckPeriod> list = periods.get(scheduleId);
+        if (list == null) {
+            return;
+        }
+        list.replaceAll(period -> period.userId().equals(userId) && period.to() == null
+                ? new CheckPeriod(userId, period.from(), clock.instant())
+                : period);
     }
 
     @Override
@@ -131,6 +170,10 @@ public final class InMemoryScheduleMembers implements ScheduleMembers {
                             member.joinedVia(),
                             member.hidden()));
         }
+        periods.getOrDefault(fromScheduleId, List.of()).stream()
+                .filter(period -> period.to() == null)
+                .forEach(period -> periods.computeIfAbsent(toScheduleId, id -> new ArrayList<>())
+                        .add(period));
     }
 
     @Override

@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.notification;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
@@ -59,6 +60,15 @@ public record NotificationKey(String value) {
      * <p>구간 시작 시각이 키에 들어가야 다음 달 것이 정상적으로 나간다. 사람마다 구간이 다를 수
      * 있다는 것도 이 값 하나로 따라온다.
      */
+    /**
+     * 함께하는 챌린지 한 회차의 한 가지 소식. {@code what}은 {@code checked:<체크한 사람>}·{@code completed}·{@code waiting}
+     * 이다 — 체크를 풀었다 다시 해도 같은 사람의 "했어요"는 한 번이다.
+     */
+    public static NotificationKey sharedChallenge(UUID scheduleId, LocalDate occurredOn, String what) {
+        return new NotificationKey(
+                join(NotificationCategory.SHARED_CHALLENGE, scheduleId.toString(), occurredOn.toString(), what));
+    }
+
     public static NotificationKey heldRequestAvailable(Instant periodStartsAt) {
         return new NotificationKey(join(NotificationCategory.HELD_REQUEST, utcSeconds(periodStartsAt)));
     }

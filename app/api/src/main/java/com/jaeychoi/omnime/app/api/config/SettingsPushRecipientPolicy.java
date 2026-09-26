@@ -44,6 +44,7 @@ final class SettingsPushRecipientPolicy implements PushRecipientPolicy {
             case REQUESTED_ANALYSIS -> stored.requestedAnalysisEnabled();
             case EVENT_REMINDER -> stored.eventReminderEnabled();
             case HELD_REQUEST -> stored.heldRequestEnabled();
+            case SHARED_CHALLENGE -> stored.sharedChallengeEnabled();
             case MARKETING -> stored.marketingEnabled() && stored.marketingPushEnabled();
         };
     }

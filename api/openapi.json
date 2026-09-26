@@ -2803,6 +2803,64 @@
         "tags" : [ "Category" ]
       }
     },
+    "/v1/categories/shared" : {
+      "get" : {
+        "description" : "공유받은 일정이 달력에 보이는 색. 받은 일정의 종류는 소유자만 정하므로 받은 사람에게는 이 색 하나로 보인다.\n이름(\"공유\")과 성격은 고정이라 싣지 않는다. 바꾼 적이 없으면 #FFB937이다.\n종류 목록(GET /v1/categories)에는 들지 않고 종류 수 한도에도 세지 않는다.\n",
+        "operationId" : "shared",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SharedCategoryResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          }
+        },
+        "summary" : "공유 종류 조회",
+        "tags" : [ "Category" ]
+      },
+      "put" : {
+        "description" : "색만 바꾼다. #RRGGBB 헥스이고 대문자로 적는다.",
+        "operationId" : "changeShared",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeSharedCategoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SharedCategoryResponse"
+                }
+              }
+            },
+            "description" : "바꾼 색"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SharedCategoryResponse"
+                }
+              }
+            },
+            "description" : "#RRGGBB가 아님"
+          }
+        },
+        "summary" : "공유 종류 색 바꾸기",
+        "tags" : [ "Category" ]
+      }
+    },
     "/v1/categories/{id}" : {
       "delete" : {
         "description" : "카테고리를 지운다. 그 카테고리를 쓰던 일정은 무카테고리가 된다.",
@@ -5068,7 +5126,7 @@
     },
     "/v1/schedules/search" : {
       "get" : {
-        "description" : "제목·장소·설명 부분 일치(q), 카테고리(categoryId), 기간(period)을 AND로 묶어 검색한다. q는 대소문자를 가리지 않고 %·_ 도 그냥 문자로 다룬다. period는 ALL(기본)·UPCOMING·PAST이고, UPCOMING은 startAt 오름차순, ALL·PAST는 내림차순으로 정렬한다. 세 조건이 모두 비어 있으면 사용자의 일정 전체를 페이지로 돌려준다. 반복 일정은 계열이 끝났는지로 기간을 판정하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다. 페이징은 GET /v1/schedules와 같은 커서 방식이고, 조건을 바꾸면 커서 없이 다시 시작한다. totalElements는 조건에 맞는 전체 개수로 첫 페이지(cursor 없음)에서만 채워지고 limit과 무관하다 — 이후 페이지와 GET /v1/schedules에서는 null이다.",
+        "description" : "제목·장소·설명 부분 일치(q), 카테고리(categoryId), 기간(period)을 AND로 묶어 검색한다. q는 대소문자를 가리지 않고 %·_ 도 그냥 문자로 다룬다. period는 ALL(기본)·UPCOMING·PAST이고, UPCOMING은 startAt 오름차순, ALL·PAST는 내림차순으로 정렬한다. 세 조건이 모두 비어 있으면 사용자의 일정 전체를 페이지로 돌려준다. 반복 일정은 계열이 끝났는지로 기간을 판정하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다. 페이징은 GET /v1/schedules와 같은 커서 방식이고, 조건을 바꾸면 커서 없이 다시 시작한다. totalElements는 조건에 맞는 전체 개수로 첫 페이지(cursor 없음)에서만 채워지고 limit과 무관하다 — 이후 페이지와 GET /v1/schedules에서는 null이다. shared=true는 앱의 \"공유\" 종류로, 공유받은 일정만 찾는다(공유받은 일정에는 내 종류가 없어 categoryId와 함께 주면 비어 있다).",
         "operationId" : "search",
         "parameters" : [ {
           "in" : "query",
@@ -5092,6 +5150,14 @@
           "schema" : {
             "type" : "string",
             "enum" : [ "ALL", "UPCOMING", "PAST" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "shared",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
           }
         }, {
           "in" : "query",
@@ -5958,7 +6024,7 @@
         "tags" : [ "Schedule sharing" ]
       },
       "patch" : {
-        "description" : "소유자만. 켜진 링크의 권한·이름·가릴 칸을 바꾼다 — 주소·QR은 그대로다. 보낸 칸만 바뀌고 비운 칸은 그대로다. 기간과 인원은 바꾸지 않는다(다른 기간은 새 링크로). 이제부터 들어오는 사람에게만 적용되고 이미 들어온 사람의 자리와 가린 칸은 바뀌지 않는다.",
+        "description" : "소유자만. 켜진 링크의 권한·이름·가릴 칸·인원·기간을 바꾼다 — 주소·QR은 그대로다. 보낸 칸만 바뀌고 비운 칸은 그대로다. 기간(duration·untilRevoked)은 지금부터 다시 센다. 인원(seats)은 이 링크로 들어와 함께하는 사람보다 적을 수 없고 그 수 + 일정의 남은 자리까지다. allSeats=true면 일정 한도까지 받는다. 자리·가린 칸은 이제부터 들어오는 사람에게만 적용되고 이미 들어온 사람의 자리와 가린 칸은 바뀌지 않는다.",
         "operationId" : "edit_2",
         "parameters" : [ {
           "in" : "path",
@@ -6006,7 +6072,7 @@
                 }
               }
             },
-            "description" : "이름이 너무 김 (code SHARE_LINK_LABEL_TOO_LONG)"
+            "description" : "이름이 너무 김 (code SHARE_LINK_LABEL_TOO_LONG) · 인원이 범위 밖 · 고를 수 없는 기간"
           },
           "402" : {
             "content" : {
@@ -6016,7 +6082,7 @@
                 }
               }
             },
-            "description" : "요금제가 허락하지 않는 권한·가림 (code SHARE_OPTION_LIMIT)"
+            "description" : "요금제가 허락하지 않는 권한·가림·끄기 전까지 (code SHARE_OPTION_LIMIT)"
           },
           "403" : {
             "content" : {
@@ -7244,6 +7310,15 @@
         },
         "required" : [ "nickname" ]
       },
+      "ChangeSharedCategoryRequest" : {
+        "type" : "object",
+        "properties" : {
+          "color" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "color" ]
+      },
       "ChangeTimezoneRequest" : {
         "type" : "object",
         "properties" : {
@@ -7654,6 +7729,12 @@
       "EditShareLinkRequest" : {
         "type" : "object",
         "properties" : {
+          "allSeats" : {
+            "type" : "boolean"
+          },
+          "duration" : {
+            "type" : "string"
+          },
           "hiddenFields" : {
             "type" : "array",
             "items" : {
@@ -7669,6 +7750,13 @@
           "role" : {
             "type" : "string",
             "enum" : [ "EDITOR", "CHECKER", "VIEWER" ]
+          },
+          "seats" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "untilRevoked" : {
+            "type" : "boolean"
           }
         }
       },
@@ -8835,6 +8923,9 @@
           },
           "requestedAnalysisEnabled" : {
             "type" : "boolean"
+          },
+          "sharedChallengeEnabled" : {
+            "type" : "boolean"
           }
         }
       },
@@ -8861,6 +8952,9 @@
             "type" : "boolean"
           },
           "requestedAnalysisEnabled" : {
+            "type" : "boolean"
+          },
+          "sharedChallengeEnabled" : {
             "type" : "boolean"
           }
         }
@@ -10265,6 +10359,14 @@
           }
         }
       },
+      "SharedCategoryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "color" : {
+            "type" : "string"
+          }
+        }
+      },
       "SharingResponse" : {
         "type" : "object",
         "properties" : {
@@ -10287,6 +10389,9 @@
           },
           "role" : {
             "type" : "string"
+          },
+          "together" : {
+            "$ref" : "#/components/schemas/TogetherResponse"
           }
         }
       },
@@ -10309,6 +10414,9 @@
           },
           "role" : {
             "type" : "string"
+          },
+          "together" : {
+            "$ref" : "#/components/schemas/TogetherResponse"
           }
         }
       },
@@ -10752,6 +10860,41 @@
           "tier" : {
             "type" : "string",
             "enum" : [ "FREE", "PLUS" ]
+          }
+        }
+      },
+      "TogetherDayResponse" : {
+        "type" : "object",
+        "properties" : {
+          "checked" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "mine" : {
+            "type" : "boolean"
+          },
+          "of" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "TogetherResponse" : {
+        "type" : "object",
+        "properties" : {
+          "days" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TogetherDayResponse"
+            }
+          },
+          "participants" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },

@@ -23,6 +23,9 @@ public enum NotificationCategory {
     /** 한도에 막혀 보관함에 들어간 요청과 한도 관련 알림. */
     HELD_REQUEST,
 
+    /** 함께하는 챌린지 — 누가 했는지, 모두 해냈는지, 저녁에 아직 남았는지. */
+    SHARED_CHALLENGE,
+
     /**
      * 이벤트·혜택 등 광고성 정보.
      *

@@ -165,7 +165,13 @@ public final class InMemoryShareLinks implements ShareLinks {
         }
 
         @Override
-        public void changeLink(UUID linkId, ScheduleRole role, String label, HiddenFields hidden) {
+        public void changeLink(
+                UUID linkId,
+                ScheduleRole role,
+                String label,
+                HiddenFields hidden,
+                Integer maxJoins,
+                Instant expiresAt) {
             Stored stored = links.get(linkId);
             ShareLink link = stored.link();
             links.put(
@@ -177,9 +183,9 @@ public final class InMemoryShareLinks implements ShareLinks {
                                     role,
                                     link.createdBy(),
                                     link.createdAt(),
-                                    link.expiresAt(),
+                                    expiresAt,
                                     link.revokedAt(),
-                                    link.maxJoins(),
+                                    maxJoins,
                                     label,
                                     hidden),
                             stored.token()));

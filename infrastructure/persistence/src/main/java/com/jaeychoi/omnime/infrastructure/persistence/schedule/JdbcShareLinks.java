@@ -227,17 +227,26 @@ final class JdbcShareLinks implements ShareLinks {
         }
 
         @Override
-        public void changeLink(UUID linkId, ScheduleRole role, String label, HiddenFields hidden) {
+        public void changeLink(
+                UUID linkId,
+                ScheduleRole role,
+                String label,
+                HiddenFields hidden,
+                Integer maxJoins,
+                Instant expiresAt) {
             jdbc.update(
                     """
-                    UPDATE schedule_share_links SET role = :role, label_enc = :label, hidden_fields = :hidden
+                    UPDATE schedule_share_links SET role = :role, label_enc = :label, hidden_fields = :hidden,
+                           max_joins = :maxJoins, expires_at = :expiresAt
                      WHERE id = :linkId AND schedule_id = :scheduleId
                     """,
                     schedule()
                             .addValue("linkId", linkId)
                             .addValue("role", role.name())
                             .addValue("label", cipher.seal(label))
-                            .addValue("hidden", hidden.commaSeparated().orElse(null)));
+                            .addValue("hidden", hidden.commaSeparated().orElse(null))
+                            .addValue("maxJoins", maxJoins)
+                            .addValue("expiresAt", expiresAt == null ? null : at(expiresAt)));
         }
 
         /**
@@ -315,22 +324,28 @@ final class JdbcShareLinks implements ShareLinks {
                             .addValue("via", viaLinkId)
                             .addValue("now", at(now))
                             .addValue("hidden", hidden.commaSeparated().orElse(null)));
+            CheckPeriodsSql.openIfChecking(jdbc, scheduleId, userId, role);
         }
 
         @Override
         public boolean changeMemberRole(UUID userId, ScheduleRole role) {
-            return jdbc.update(
+            boolean changed = jdbc.update(
                             """
                             UPDATE schedule_members SET role = :role
                              WHERE schedule_id = :scheduleId AND user_id = :userId
                             """,
                             schedule().addValue("userId", userId).addValue("role", role.name()))
                     > 0;
+            if (changed) {
+                CheckPeriodsSql.follow(jdbc, scheduleId, userId, role);
+            }
+            return changed;
         }
 
         /** 알림 행은 외래 키가 함께 지운다. */
         @Override
         public boolean removeMember(UUID userId) {
+            CheckPeriodsSql.close(jdbc, scheduleId, userId);
             return jdbc.update(
                             "DELETE FROM schedule_members WHERE schedule_id = :scheduleId AND user_id = :userId",
                             schedule().addValue("userId", userId))
@@ -340,6 +355,7 @@ final class JdbcShareLinks implements ShareLinks {
         @Override
         public int stopSharing() {
             jdbc.update("DELETE FROM schedule_share_links WHERE schedule_id = :scheduleId", schedule());
+            CheckPeriodsSql.closeAllIn(jdbc, scheduleId);
             return jdbc.update("DELETE FROM schedule_members WHERE schedule_id = :scheduleId", schedule());
         }
 

@@ -10,11 +10,18 @@ import java.util.UUID;
  * 자체다. 공백뿐인 문자열은 조건 없음과 같다.
  *
  * <p>세 조건이 모두 비어 있는 검색도 유효하다. 그 경우 사용자의 일정 전체를 페이지로 돌려준다.
+ *
+ * <p>{@code sharedOnly}는 앱의 "공유" 종류다 — 공유받은 일정만 찾는다. 공유받은 일정에는 내 종류가 없으므로
+ * {@code categoryId}와 함께 주면 아무것도 걸리지 않는다.
  */
-public record ScheduleSearchCriteria(String text, UUID categoryId, SchedulePeriod period) {
+public record ScheduleSearchCriteria(String text, UUID categoryId, SchedulePeriod period, boolean sharedOnly) {
 
     public ScheduleSearchCriteria {
         text = text == null || text.isBlank() ? null : text.trim();
         period = period == null ? SchedulePeriod.ALL : period;
+    }
+
+    public ScheduleSearchCriteria(String text, UUID categoryId, SchedulePeriod period) {
+        this(text, categoryId, period, false);
     }
 }

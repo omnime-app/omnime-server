@@ -3402,6 +3402,47 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 }
 ```
 
+## GET /v1/categories/shared
+공유 종류 조회
+인증: 필요 (Bearer)
+
+공유받은 일정이 달력에 보이는 색. 받은 일정의 종류는 소유자만 정하므로 받은 사람에게는 이 색 하나로 보인다.
+이름("공유")과 성격은 고정이라 싣지 않는다. 바꾼 적이 없으면 #FFB937이다.
+종류 목록(GET /v1/categories)에는 들지 않고 종류 수 한도에도 세지 않는다.
+
+응답 200 (조회 성공):
+```json
+{
+  "color": "string"
+}
+```
+
+## PUT /v1/categories/shared
+공유 종류 색 바꾸기
+인증: 필요 (Bearer)
+
+색만 바꾼다. #RRGGBB 헥스이고 대문자로 적는다.
+
+요청 본문:
+```json
+{
+  "color": "string"
+}
+```
+
+응답 200 (바꾼 색):
+```json
+{
+  "color": "string"
+}
+```
+응답 400 (#RRGGBB가 아님):
+```json
+{
+  "color": "string"
+}
+```
+
 ## PATCH /v1/categories/{id}
 카테고리 수정
 인증: 필요 (Bearer)
@@ -4635,7 +4676,8 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "marketingAgreedAt": "string(date-time)",
   "marketingPushEnabled": "boolean",
   "pushEnabled": "boolean",
-  "requestedAnalysisEnabled": "boolean"
+  "requestedAnalysisEnabled": "boolean",
+  "sharedChallengeEnabled": "boolean"
 }
 ```
 
@@ -4654,7 +4696,8 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "marketingEnabled": "boolean",
   "marketingPushEnabled": "boolean",
   "pushEnabled": "boolean",
-  "requestedAnalysisEnabled": "boolean"
+  "requestedAnalysisEnabled": "boolean",
+  "sharedChallengeEnabled": "boolean"
 }
 ```
 
@@ -4667,7 +4710,8 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "marketingAgreedAt": "string(date-time)",
   "marketingPushEnabled": "boolean",
   "pushEnabled": "boolean",
-  "requestedAnalysisEnabled": "boolean"
+  "requestedAnalysisEnabled": "boolean",
+  "sharedChallengeEnabled": "boolean"
 }
 ```
 
@@ -4779,7 +4823,13 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
   "hasLiveLink": "boolean",
   "liveLinkUntil": "string(date-time)",
   "memberCount": "integer(int32)",
-  "role": "string"
+  "role": "string",
+  "together": {
+    "days": [
+      "..."
+    ],
+    "participants": "integer(int32)"
+  }
 }
 ```
 
@@ -6360,7 +6410,8 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
-    "role": "string"
+    "role": "string",
+    "together": "..."
   },
   "source": "string",
   "sourceAssets": [
@@ -6446,7 +6497,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "hasLiveLink": "...",
       "liveLinkUntil": "...",
       "memberCount": "...",
-      "role": "..."
+      "role": "...",
+      "together": "..."
     },
     "startAt": "string(date-time)",
     "status": "string",
@@ -6500,7 +6552,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "hasLiveLink": "...",
       "liveLinkUntil": "...",
       "memberCount": "...",
-      "role": "..."
+      "role": "...",
+      "together": "..."
     },
     "startAt": "string(date-time)",
     "status": "string",
@@ -6604,7 +6657,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "hasLiveLink": "...",
       "liveLinkUntil": "...",
       "memberCount": "...",
-      "role": "..."
+      "role": "...",
+      "together": "..."
     },
     "startAt": "string(date-time)",
     "status": "string",
@@ -6650,7 +6704,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "hasLiveLink": "...",
       "liveLinkUntil": "...",
       "memberCount": "...",
-      "role": "..."
+      "role": "...",
+      "together": "..."
     },
     "startAt": "string(date-time)",
     "status": "string",
@@ -6665,12 +6720,13 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 일정 검색
 인증: 필요 (Bearer)
 
-제목·장소·설명 부분 일치(q), 카테고리(categoryId), 기간(period)을 AND로 묶어 검색한다. q는 대소문자를 가리지 않고 %·_ 도 그냥 문자로 다룬다. period는 ALL(기본)·UPCOMING·PAST이고, UPCOMING은 startAt 오름차순, ALL·PAST는 내림차순으로 정렬한다. 세 조건이 모두 비어 있으면 사용자의 일정 전체를 페이지로 돌려준다. 반복 일정은 계열이 끝났는지로 기간을 판정하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다. 페이징은 GET /v1/schedules와 같은 커서 방식이고, 조건을 바꾸면 커서 없이 다시 시작한다. totalElements는 조건에 맞는 전체 개수로 첫 페이지(cursor 없음)에서만 채워지고 limit과 무관하다 — 이후 페이지와 GET /v1/schedules에서는 null이다.
+제목·장소·설명 부분 일치(q), 카테고리(categoryId), 기간(period)을 AND로 묶어 검색한다. q는 대소문자를 가리지 않고 %·_ 도 그냥 문자로 다룬다. period는 ALL(기본)·UPCOMING·PAST이고, UPCOMING은 startAt 오름차순, ALL·PAST는 내림차순으로 정렬한다. 세 조건이 모두 비어 있으면 사용자의 일정 전체를 페이지로 돌려준다. 반복 일정은 계열이 끝났는지로 기간을 판정하며, 회차로 펼치지 않고 계열 행을 한 번만 돌려준다. 페이징은 GET /v1/schedules와 같은 커서 방식이고, 조건을 바꾸면 커서 없이 다시 시작한다. totalElements는 조건에 맞는 전체 개수로 첫 페이지(cursor 없음)에서만 채워지고 limit과 무관하다 — 이후 페이지와 GET /v1/schedules에서는 null이다. shared=true는 앱의 "공유" 종류로, 공유받은 일정만 찾는다(공유받은 일정에는 내 종류가 없어 categoryId와 함께 주면 비어 있다).
 
 파라미터:
 - `q` (query, 선택): string
 - `categoryId` (query, 선택): string(uuid)
 - `period` (query, 선택): ALL | UPCOMING | PAST
+- `shared` (query, 선택): boolean
 - `cursor` (query, 선택): string
 - `limit` (query, 선택): integer(int32)
 
@@ -6807,7 +6863,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
-    "role": "string"
+    "role": "string",
+    "together": "..."
   },
   "source": "string",
   "sourceAssets": [
@@ -6890,7 +6947,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
-    "role": "string"
+    "role": "string",
+    "together": "..."
   },
   "source": "string",
   "sourceAssets": [
@@ -7016,7 +7074,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
-    "role": "string"
+    "role": "string",
+    "together": "..."
   },
   "source": "string",
   "sourceAssets": [
@@ -7099,7 +7158,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
-    "role": "string"
+    "role": "string",
+    "together": "..."
   },
   "source": "string",
   "sourceAssets": [
@@ -7182,7 +7242,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
-    "role": "string"
+    "role": "string",
+    "together": "..."
   },
   "source": "string",
   "sourceAssets": [
@@ -7265,7 +7326,8 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "liveLinkUntil": "string(date-time)",
     "memberCount": "integer(int32)",
     "ownerName": "string",
-    "role": "string"
+    "role": "string",
+    "together": "..."
   },
   "source": "string",
   "sourceAssets": [
@@ -8460,7 +8522,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 초대 링크 고치기
 인증: 필요 (Bearer)
 
-소유자만. 켜진 링크의 권한·이름·가릴 칸을 바꾼다 — 주소·QR은 그대로다. 보낸 칸만 바뀌고 비운 칸은 그대로다. 기간과 인원은 바꾸지 않는다(다른 기간은 새 링크로). 이제부터 들어오는 사람에게만 적용되고 이미 들어온 사람의 자리와 가린 칸은 바뀌지 않는다.
+소유자만. 켜진 링크의 권한·이름·가릴 칸·인원·기간을 바꾼다 — 주소·QR은 그대로다. 보낸 칸만 바뀌고 비운 칸은 그대로다. 기간(duration·untilRevoked)은 지금부터 다시 센다. 인원(seats)은 이 링크로 들어와 함께하는 사람보다 적을 수 없고 그 수 + 일정의 남은 자리까지다. allSeats=true면 일정 한도까지 받는다. 자리·가린 칸은 이제부터 들어오는 사람에게만 적용되고 이미 들어온 사람의 자리와 가린 칸은 바뀌지 않는다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -8469,11 +8531,15 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 요청 본문:
 ```json
 {
+  "allSeats": "boolean",
+  "duration": "string",
   "hiddenFields": [
     "MEMO | LOCATION | STEPS"
   ],
   "label": "string",
-  "role": "EDITOR | CHECKER | VIEWER"
+  "role": "EDITOR | CHECKER | VIEWER",
+  "seats": "integer(int32)",
+  "untilRevoked": "boolean"
 }
 ```
 
@@ -8493,7 +8559,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "url": "string"
 }
 ```
-응답 400 (이름이 너무 김 (code SHARE_LINK_LABEL_TOO_LONG)):
+응답 400 (이름이 너무 김 (code SHARE_LINK_LABEL_TOO_LONG) · 인원이 범위 밖 · 고를 수 없는 기간):
 ```json
 {
   "createdAt": "string(date-time)",
@@ -8509,7 +8575,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "url": "string"
 }
 ```
-응답 402 (요금제가 허락하지 않는 권한·가림 (code SHARE_OPTION_LIMIT)):
+응답 402 (요금제가 허락하지 않는 권한·가림·끄기 전까지 (code SHARE_OPTION_LIMIT)):
 ```json
 {
   "createdAt": "string(date-time)",
