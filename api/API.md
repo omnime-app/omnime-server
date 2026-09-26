@@ -3342,7 +3342,7 @@ scheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한�
     "name": "string",
     "scheduleCount": "integer(int64)",
     "sortOrder": "integer(int32)",
-    "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+    "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
   }
 ]
 ```
@@ -3353,7 +3353,7 @@ scheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한�
 
 카테고리를 만든다. 색은 #RRGGBB 헥스다.
 type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는지를 정한다
-(PLAIN/TODO/CHALLENGE/ANNIVERSARY). **보내지 않으면 PLAIN이다.** 옛 앱이 보내는 TASK는 TODO로 받는다(작업은 할 일에 합쳤다).
+(PLAIN/TODO/CHALLENGE/ANNIVERSARY). **보내지 않으면 PLAIN이다.**
 개수 상한은 요금제가 정하고, 가입 시 만들어진 4개는 세지 않는다.
 
 요청 본문:
@@ -3361,7 +3361,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 {
   "color": "string",
   "name": "string",
-  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
 }
 ```
 
@@ -3374,7 +3374,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
 }
 ```
 응답 400 (색이 #RRGGBB 형식이 아님):
@@ -3386,7 +3386,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
 }
 ```
 응답 409 (이름이 이미 있거나 직접 만든 카테고리 수가 요금제 상한에 닿음):
@@ -3398,7 +3398,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
 }
 ```
 
@@ -3416,7 +3416,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 {
   "color": "string",
   "name": "string",
-  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
 }
 ```
 
@@ -3429,7 +3429,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
 }
 ```
 응답 400 (색이 #RRGGBB 형식이 아님):
@@ -3441,7 +3441,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
 }
 ```
 응답 404 (다른 사용자의 카테고리이거나 존재하지 않음):
@@ -3453,7 +3453,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
 }
 ```
 응답 409 (바꾸려는 이름이 이미 있음):
@@ -3465,7 +3465,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
 }
 ```
 
@@ -3496,7 +3496,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 ```json
 {
   "recurrence": "string",
-  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
 }
 ```
 
@@ -3509,7 +3509,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
 }
 ```
 응답 400 (챌린지로 바꾸는데 반복을 주지 않음):
@@ -3521,7 +3521,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
 }
 ```
 응답 404 (다른 사용자의 카테고리이거나 존재하지 않음):
@@ -3533,7 +3533,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
 }
 ```
 
@@ -3549,7 +3549,7 @@ loses는 RECURRENCE/STEPS/STREAK/CHECK 중 해당하는 것들이다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
-- `to` (query, 필수): PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY
+- `to` (query, 필수): PLAIN | TODO | CHALLENGE | ANNIVERSARY
 
 응답 200 (조회 성공):
 ```json
@@ -4117,7 +4117,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
 응답 200 (조회 성공):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4126,7 +4126,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4147,7 +4147,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 응답 200 (조회 성공):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "hint": "string",
   "inputAssets": [
     {
@@ -4172,7 +4172,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "hint": "string",
   "inputAssets": [
     {
@@ -4219,7 +4219,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
-    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
     "originalMessage": "string",
@@ -4299,7 +4299,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
-    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
     "originalMessage": "string",
@@ -4386,7 +4386,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 응답 200 (다시 접수됨):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4395,7 +4395,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 응답 404 (없는 잡이거나 다른 사용자의 잡):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4404,7 +4404,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 응답 409 (아직 끝나지 않은 요청):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4965,7 +4965,7 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
 응답 202 (해석 접수됨):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -4974,7 +4974,7 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
 응답 400 (텍스트와 이미지가 모두 비어 있음):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -5036,7 +5036,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 202 (다시 큐에 실렸다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -5045,7 +5045,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 402 (이번 달 한도가 남아 있지 않다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -5054,7 +5054,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 응답 404 (그런 보류 요청이 없다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -5084,7 +5084,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
-    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+    "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
     "occurrenceDate": "string(date)",
     "occurrenceScope": "THIS | ALL",
     "originalMessage": "string",
@@ -5155,7 +5155,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 제안 수락
 인증: 필요 (Bearer)
 
-제안을 확정 일정에 반영하고 제안을 ACCEPTED로 바꾼다. 반영된 일정과, 반영하지 못한 대상을 함께 돌려준다. 본문은 선택이다 — 보내지 않거나 categoryId가 null이면 무카테고리 일정이 되고, 보내면 그 카테고리로 만든다. reminderMinutesBefore는 시작 몇 분 전에 알릴지를 담은 목록이고 0은 시작 시각이다. 비우거나 보내지 않으면 알림 없이 만든다. 변경·취소·하위 작업은 targetScheduleIds로 대상을 여러 개 고를 수 있고 고른 전부에 같은 명령이 적용된다(단수 targetScheduleId는 예전 클라이언트용이며 곧 지운다). 서버가 대상을 정하지 못한 제안이면 targetCandidates·weakCandidates 밖이어도 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)을 고를 수 있다. 그 밖의 id(없는 일정·남의 일정·가져온 일정)가 하나라도 섞이면 409이고 아무것도 반영되지 않는다. 서버가 이미 대상을 정한 제안에 선택을 보내도 409(code TARGET_ALREADY_CHOSEN)다. 단 targetPickedBy가 있는 제안("그거·방금 만든 일정"으로 가리켜 서버가 최근 기록에서 짚은 대상)은 예외로, 보낸 선택이 짚은 대상을 대신한다 — 고를 수 있는 일정은 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)이고 그 밖의 id는 409, 하위 작업 제안이면 할 일 종류여야 한다(422 TARGET_NOT_A_TASK). 하위 작업 제안에 할 일(TODO) 종류가 아닌 일정을 고르면 422(code TARGET_NOT_A_TASK — 이름은 옛 것 그대로)이고 제안은 PENDING으로 남는다 — 그 일정의 종류를 할 일로 바꾼 뒤 다시 수락한다. 일부 대상만 실패하면 나머지는 반영되고 실패한 것만 failures에 담겨 200으로 나간다. 대상이 전부 실패하면 그 사유가 그대로 오류로 나간다. 카테고리가 그 사용자의 것이 아니면 404이고 제안은 PENDING으로 남는다. 음수 오프셋은 400이다. checkStale을 true로 보내면(새 앱) 대상의 지금 시각이 찾을 때와 다를 때 반영하지 않고 409(code TARGET_CHANGED, details에 [{scheduleId, before{startAt,endAt,allDay}, now{…}}])로 알린다 — 제안은 PENDING으로 남고, 확인 뒤 checkStale 없이(또는 false로) 다시 보낸다. 보내지 않으면 지금처럼 반영된다. 반복 대상의 변경·취소는 occurrenceScope로 범위를 고른다(새 앱 1.8.0~): THIS면 그 회차 하나에만 반영한다 — 취소는 그 회차만 지우고(이미 지운 회차면 성공), 변경은 그 회차만 옮기거나(기준은 그 회차의 지금 시각) 이 회차만의 이름·장소를 둔다. 종류는 회차마다 둘 수 없어 다른 칸과 함께 오면 빼고 반영하고 종류만 온 변경이면 그 대상은 실패다. 회차는 서버가 찾을 때 고정한 날짜(응답의 occurrenceDate)이고, 고정하지 못한 대상(후보·검색에서 고른 일정)은 occurrenceDates{대상 id: 원래 날짜}로 보낸다 — 고정한 날짜와 다르면 409 OCCURRENCE_MISMATCH. 날짜를 보내지 않으면 서버가 제안 조건의 기간 안 첫 회차, 없으면 지금 이후 다음 회차(회차 예외 반영)로 정한다. 보낸 날짜가 언제나 이긴다. occurrenceScope가 없으면(옛 앱) ALL, 즉 계열 전체다. 반복이 아닌 대상에는 THIS가 와도 그 일정에 반영한다. THIS에 checkStale을 보내면 회차 단위로 견준다(details에 occurrenceDate, 그 회차가 지워졌으면 now 없이 occurrenceCancelled=true, 취소 제안이면 묻지 않고 성공). THIS로 지운 회차는 7일 되돌리기로 지우기 전 모습(없음·옮김·이름)으로 돌아간다.
+제안을 확정 일정에 반영하고 제안을 ACCEPTED로 바꾼다. 반영된 일정과, 반영하지 못한 대상을 함께 돌려준다. 본문은 선택이다 — 보내지 않거나 categoryId가 null이면 무카테고리 일정이 되고, 보내면 그 카테고리로 만든다. reminderMinutesBefore는 시작 몇 분 전에 알릴지를 담은 목록이고 0은 시작 시각이다. 비우거나 보내지 않으면 알림 없이 만든다. 변경·취소·하위 작업은 targetScheduleIds로 대상을 여러 개 고를 수 있고 고른 전부에 같은 명령이 적용된다(단수 targetScheduleId는 예전 클라이언트용이며 곧 지운다). 서버가 대상을 정하지 못한 제안이면 targetCandidates·weakCandidates 밖이어도 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)을 고를 수 있다. 그 밖의 id(없는 일정·남의 일정·가져온 일정)가 하나라도 섞이면 409이고 아무것도 반영되지 않는다. 서버가 이미 대상을 정한 제안에 선택을 보내도 409(code TARGET_ALREADY_CHOSEN)다. 단 targetPickedBy가 있는 제안("그거·방금 만든 일정"으로 가리켜 서버가 최근 기록에서 짚은 대상)은 예외로, 보낸 선택이 짚은 대상을 대신한다 — 고를 수 있는 일정은 사용자 본인의 쓰기 가능한 일정(가져온 일정 제외)이고 그 밖의 id는 409, 하위 작업 제안이면 할 일 종류여야 한다(422 TARGET_NOT_A_TODO). 하위 작업 제안에 할 일(TODO) 종류가 아닌 일정을 고르면 422(code TARGET_NOT_A_TODO)이고 제안은 PENDING으로 남는다 — 그 일정의 종류를 할 일로 바꾼 뒤 다시 수락한다. 일부 대상만 실패하면 나머지는 반영되고 실패한 것만 failures에 담겨 200으로 나간다. 대상이 전부 실패하면 그 사유가 그대로 오류로 나간다. 카테고리가 그 사용자의 것이 아니면 404이고 제안은 PENDING으로 남는다. 음수 오프셋은 400이다. checkStale을 true로 보내면(새 앱) 대상의 지금 시각이 찾을 때와 다를 때 반영하지 않고 409(code TARGET_CHANGED, details에 [{scheduleId, before{startAt,endAt,allDay}, now{…}}])로 알린다 — 제안은 PENDING으로 남고, 확인 뒤 checkStale 없이(또는 false로) 다시 보낸다. 보내지 않으면 지금처럼 반영된다. 반복 대상의 변경·취소는 occurrenceScope로 범위를 고른다(새 앱 1.8.0~): THIS면 그 회차 하나에만 반영한다 — 취소는 그 회차만 지우고(이미 지운 회차면 성공), 변경은 그 회차만 옮기거나(기준은 그 회차의 지금 시각) 이 회차만의 이름·장소를 둔다. 종류는 회차마다 둘 수 없어 다른 칸과 함께 오면 빼고 반영하고 종류만 온 변경이면 그 대상은 실패다. 회차는 서버가 찾을 때 고정한 날짜(응답의 occurrenceDate)이고, 고정하지 못한 대상(후보·검색에서 고른 일정)은 occurrenceDates{대상 id: 원래 날짜}로 보낸다 — 고정한 날짜와 다르면 409 OCCURRENCE_MISMATCH. 날짜를 보내지 않으면 서버가 제안 조건의 기간 안 첫 회차, 없으면 지금 이후 다음 회차(회차 예외 반영)로 정한다. 보낸 날짜가 언제나 이긴다. occurrenceScope가 없으면(옛 앱) ALL, 즉 계열 전체다. 반복이 아닌 대상에는 THIS가 와도 그 일정에 반영한다. THIS에 checkStale을 보내면 회차 단위로 견준다(details에 occurrenceDate, 그 회차가 지워졌으면 now 없이 occurrenceCancelled=true, 취소 제안이면 묻지 않고 성공). THIS로 지운 회차는 7일 되돌리기로 지우기 전 모습(없음·옮김·이름)으로 돌아간다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -5327,7 +5327,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   ]
 }
 ```
-응답 422 (하위 작업 제안에 할 일 종류가 아닌 일정을 골랐다(code TARGET_NOT_A_TASK). 이번 회차만(THIS) 수락에서 대상 전부가 회차에 반영되지 못했다(code OCCURRENCE_UNKNOWN·OCCURRENCE_GONE·OCCURRENCE_CATEGORY_ONLY). 제안은 PENDING 그대로다):
+응답 422 (하위 작업 제안에 할 일 종류가 아닌 일정을 골랐다(code TARGET_NOT_A_TODO). 이번 회차만(THIS) 수락에서 대상 전부가 회차에 반영되지 못했다(code OCCURRENCE_UNKNOWN·OCCURRENCE_GONE·OCCURRENCE_CATEGORY_ONLY). 제안은 PENDING 그대로다):
 ```json
 {
   "failures": [
@@ -5399,7 +5399,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
-  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
@@ -5411,7 +5411,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "dateShiftDays": "integer(int32)",
     "description": "string",
     "endAt": "string(date-time)",
-    "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
+    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY",
     "location": "string",
     "newCategoryId": "string(uuid)",
     "newTitle": "string",
@@ -5511,7 +5511,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
-  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
@@ -5523,7 +5523,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "dateShiftDays": "integer(int32)",
     "description": "string",
     "endAt": "string(date-time)",
-    "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
+    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY",
     "location": "string",
     "newCategoryId": "string(uuid)",
     "newTitle": "string",
@@ -5623,7 +5623,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
-  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
@@ -5635,7 +5635,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "dateShiftDays": "integer(int32)",
     "description": "string",
     "endAt": "string(date-time)",
-    "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
+    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY",
     "location": "string",
     "newCategoryId": "string(uuid)",
     "newTitle": "string",
@@ -5758,7 +5758,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
-  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
@@ -5770,7 +5770,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "dateShiftDays": "integer(int32)",
     "description": "string",
     "endAt": "string(date-time)",
-    "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
+    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY",
     "location": "string",
     "newCategoryId": "string(uuid)",
     "newTitle": "string",
@@ -5870,7 +5870,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
-  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
@@ -5882,7 +5882,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "dateShiftDays": "integer(int32)",
     "description": "string",
     "endAt": "string(date-time)",
-    "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
+    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY",
     "location": "string",
     "newCategoryId": "string(uuid)",
     "newTitle": "string",
@@ -5982,7 +5982,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
-  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TASK | LOOKUP_FAILED",
+  "notFoundReason": "NOTHING_THERE | NO_CLOSE_MATCH | NOT_A_TODO | LOOKUP_FAILED",
   "occurrenceDate": "string(date)",
   "occurrenceScope": "THIS | ALL",
   "originalMessage": "string",
@@ -5994,7 +5994,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "dateShiftDays": "integer(int32)",
     "description": "string",
     "endAt": "string(date-time)",
-    "kind": "PLAIN | TODO | TASK | CHALLENGE | ANNIVERSARY",
+    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY",
     "location": "string",
     "newCategoryId": "string(uuid)",
     "newTitle": "string",
@@ -8595,7 +8595,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 응답 202 (맡겼다. status가 HELD면 한도를 다 써 붙잡아 둔 것):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -8604,7 +8604,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 응답 400 (메모도 제목도 비어 나눌 것이 없음):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -8613,7 +8613,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 응답 404 (다른 사용자의 일정이거나 존재하지 않음):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
@@ -8622,7 +8622,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 응답 422 (하위 작업이 이미 요금제 한도만큼 차 있음 — `code: TOO_MANY_SCHEDULE_STEPS`. 한도를 쓰지 않는다):
 ```json
 {
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TASK_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"

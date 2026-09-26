@@ -34,7 +34,7 @@ public interface ScheduleTargetFinder {
      *
      * <p>기본 구현은 거르지 않는다 — 성격을 모르는 구현(시험의 가짜)도 그대로 돈다.
      */
-    default List<ScheduleTargetCandidate> findTaskCandidates(UUID userId, ScheduleReference reference, int limit) {
+    default List<ScheduleTargetCandidate> findTodoCandidates(UUID userId, ScheduleReference reference, int limit) {
         return findCandidates(userId, reference, limit);
     }
 
@@ -45,7 +45,7 @@ public interface ScheduleTargetFinder {
      * <p>기본 구현은 비어 있다. 성격을 모르는 구현은 작업 조회가 이미 전부를 돌려주므로, 여기서 또 돌려주면
      * 같은 일정이 "작업 아님"으로 한 번 더 걸린다.
      */
-    default List<ScheduleTargetCandidate> findNonTaskCandidates(UUID userId, ScheduleReference reference, int limit) {
+    default List<ScheduleTargetCandidate> findNonTodoCandidates(UUID userId, ScheduleReference reference, int limit) {
         return List.of();
     }
 
@@ -56,10 +56,10 @@ public interface ScheduleTargetFinder {
      *
      * <p>기본 구현은 비어 있다 — 벡터를 모르는 구현(시험의 가짜)은 가까운 것만으로 찾는다.
      *
-     * @param tasksOnly 할 일(TODO) 성격의 일정만. 하위 작업을 넣을 곳을 찾을 때다
+     * @param todosOnly 할 일(TODO) 성격의 일정만. 하위 작업을 넣을 곳을 찾을 때다
      */
     default List<ScheduleMeaningVector> findMeaningVectors(
-            UUID userId, ScheduleReference reference, boolean tasksOnly, int limit) {
+            UUID userId, ScheduleReference reference, boolean todosOnly, int limit) {
         return List.of();
     }
 

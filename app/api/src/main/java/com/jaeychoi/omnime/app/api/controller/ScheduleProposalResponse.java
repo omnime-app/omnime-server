@@ -86,7 +86,7 @@ public record ScheduleProposalResponse(
         List<TargetCandidateResponse> targetCandidates,
         /**
          * 문턱에 못 미쳤지만 가장 가까웠던 일정, 점수 순 최대 몇 건. {@code notFoundReason}이
-         * {@code NO_CLOSE_MATCH}·{@code NOT_A_TASK}일 때만 차 있고 나머지에는 <b>빈 배열</b>이다. 원소 모양은
+         * {@code NO_CLOSE_MATCH}·{@code NOT_A_TODO}일 때만 차 있고 나머지에는 <b>빈 배열</b>이다. 원소 모양은
          * {@code targetCandidates}와 같다.
          *
          * <p>{@code targetCandidates}와 섞지 않는 이유는 할 말이 다르기 때문이다 — 그쪽은 "이 중 하나"이고 이쪽은

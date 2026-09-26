@@ -223,7 +223,7 @@ public record ScheduleTargetResolution(
 
     /**
      * 최근 기록에서 고른 대상. <b>정했더라도 확인을 받는다</b> — 사용자는 이름을 대지 않았고, 서버가 짚은 것이 맞는지는
-     * 사용자만 안다. 하위 작업 제안이면 대상으로 정하지 않고 고를 후보 하나로 내민다: 고른 일정이 작업 종류인지를
+     * 사용자만 안다. 하위 작업 제안이면 대상으로 정하지 않고 고를 후보 하나로 내민다: 고른 일정이 할 일 종류인지를
      * 수락하는 자리가 본다.
      */
     static ScheduleTargetResolution pickedRecently(

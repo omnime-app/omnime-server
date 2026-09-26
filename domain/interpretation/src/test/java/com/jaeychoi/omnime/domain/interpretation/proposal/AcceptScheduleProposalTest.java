@@ -18,7 +18,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetAlreadyChosenException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATaskException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATodoException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotOfferedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
@@ -681,7 +681,7 @@ class AcceptScheduleProposalTest {
 
         assertThatThrownBy(() ->
                         acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(todo)))
-                .isInstanceOf(ScheduleProposalTargetNotATaskException.class);
+                .isInstanceOf(ScheduleProposalTargetNotATodoException.class);
 
         assertThat(stepsAddedTo).isEmpty();
     }
@@ -734,15 +734,15 @@ class AcceptScheduleProposalTest {
      * 그대로다 — 앱은 종류를 작업으로 바꾼 뒤 다시 수락한다. 비슷한 일정으로 내민 것이어도 같다.
      */
     @Test
-    void refusesToPutStepsIntoAScheduleThatIsNotATask() {
+    void refusesToPutStepsIntoAScheduleThatIsNotATodo() {
         UUID todo = UUID.randomUUID();
         owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, false));
         ScheduleProposal proposal = proposals.save(steps(List.of())
-                .withTargetSearch(new TargetSearch(null, null, TargetNotFoundReason.NOT_A_TASK, List.of(todo))));
+                .withTargetSearch(new TargetSearch(null, null, TargetNotFoundReason.NOT_A_TODO, List.of(todo))));
 
         assertThatThrownBy(() ->
                         acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(todo)))
-                .isInstanceOf(ScheduleProposalTargetNotATaskException.class);
+                .isInstanceOf(ScheduleProposalTargetNotATodoException.class);
 
         assertThat(stepsAddedTo).isEmpty();
         assertThat(proposals

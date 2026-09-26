@@ -10,9 +10,9 @@ import com.jaeychoi.omnime.support.common.DomainException;
  * <p>하위 작업은 작업 성격에서만 보이므로, 그대로 넣으면 반영돼도 사용자 눈에는 사라진 것이 된다. 막고 까닭을
  * 알린다 — 앱은 그 일정의 종류를 작업으로 바꾼 뒤 다시 수락한다. 제안은 대기 그대로다.
  */
-public class ScheduleProposalTargetNotATaskException extends DomainException {
+public class ScheduleProposalTargetNotATodoException extends DomainException {
 
-    public ScheduleProposalTargetNotATaskException(UUID proposalId, UUID scheduleId) {
+    public ScheduleProposalTargetNotATodoException(UUID proposalId, UUID scheduleId) {
         super("Schedule " + scheduleId + " is not a task, so proposal " + proposalId + " cannot put steps in it");
     }
 }

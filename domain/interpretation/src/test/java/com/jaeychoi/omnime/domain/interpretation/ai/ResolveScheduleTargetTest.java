@@ -204,7 +204,7 @@ class ResolveScheduleTargetTest {
 
     /**
      * 하위 작업을 넣을 일정이 작업 중에는 없고 <b>다른 종류로 있으면</b> 그렇다고 말한다. 모르면 사용자는 설명을
-     * 몇 번 고쳐도 같은 자리로 돌아온다 — 하위 작업 후보는 작업 종류뿐이기 때문이다.
+     * 몇 번 고쳐도 같은 자리로 돌아온다 — 하위 작업 후보는 할 일 종류뿐이기 때문이다.
      */
     @Test
     void saysTheScheduleIsNotATaskWhenOnlyAnotherKindMatches() {
@@ -216,7 +216,7 @@ class ResolveScheduleTargetTest {
                 .resolve(USER_ID, ProposalType.ADD_STEPS, dayOf("발표 준비"), NOW, origin(null));
 
         assertThat(resolved.isResolved()).as("작업이 아닌 일정에 조용히 넣지 않는다").isFalse();
-        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NOT_A_TASK);
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NOT_A_TODO);
         assertThat(resolved.weakCandidateIds()).containsExactly(todo);
     }
 
@@ -229,7 +229,7 @@ class ResolveScheduleTargetTest {
                         kindAware(List.of(), List.of(candidate(todo, "발표 준비", START_AT, null))))
                 .resolve(USER_ID, ProposalType.ADD_STEPS, dayOf(null), NOW, origin(null));
 
-        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NOT_A_TASK);
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NOT_A_TODO);
         assertThat(resolved.weakCandidateIds()).containsExactly(todo);
     }
 
@@ -821,7 +821,7 @@ class ResolveScheduleTargetTest {
                         kindAware(List.of(), List.of(candidate(other, "발표 준비", START_AT, null))))
                 .resolve(USER_ID, ProposalType.ADD_STEPS, dayOf("발표 준비"), NOW, origin(null));
 
-        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NOT_A_TASK);
+        assertThat(resolved.notFoundReason()).isEqualTo(TargetNotFoundReason.NOT_A_TODO);
         assertThat(resolved.searchWidened()).isFalse();
     }
 
@@ -1353,7 +1353,7 @@ class ResolveScheduleTargetTest {
 
         @Override
         public List<ScheduleMeaningVector> findMeaningVectors(
-                UUID userId, ScheduleReference reference, boolean tasksOnly, int limit) {
+                UUID userId, ScheduleReference reference, boolean todosOnly, int limit) {
             vectorCalls++;
             if (vectors == null) {
                 throw new IllegalStateException("벡터를 못 읽었다");
@@ -1401,13 +1401,13 @@ class ResolveScheduleTargetTest {
             }
 
             @Override
-            public List<ScheduleTargetCandidate> findTaskCandidates(
+            public List<ScheduleTargetCandidate> findTodoCandidates(
                     UUID userId, ScheduleReference reference, int limit) {
                 return tasks;
             }
 
             @Override
-            public List<ScheduleTargetCandidate> findNonTaskCandidates(
+            public List<ScheduleTargetCandidate> findNonTodoCandidates(
                     UUID userId, ScheduleReference reference, int limit) {
                 return others;
             }

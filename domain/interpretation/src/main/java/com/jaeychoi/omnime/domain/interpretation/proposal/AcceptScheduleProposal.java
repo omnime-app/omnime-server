@@ -14,7 +14,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalOccurrenceMismatchException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
-import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATaskException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetNotATodoException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetUnknownException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
@@ -260,7 +260,7 @@ public class AcceptScheduleProposal {
                     .filter(scheduleId -> !found.get(scheduleId).task())
                     .findFirst()
                     .ifPresent(scheduleId -> {
-                        throw new ScheduleProposalTargetNotATaskException(proposal.id(), scheduleId);
+                        throw new ScheduleProposalTargetNotATodoException(proposal.id(), scheduleId);
                     });
         }
         return asked.stream()

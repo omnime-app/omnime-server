@@ -387,21 +387,21 @@ public class ResolveScheduleTarget {
             }
 
             @Override
-            public List<ScheduleTargetCandidate> findTaskCandidates(
+            public List<ScheduleTargetCandidate> findTodoCandidates(
                     UUID userId, ScheduleReference reference, int limit) {
-                return without(finder.findTaskCandidates(userId, reference, limit + excluded.size()), limit);
+                return without(finder.findTodoCandidates(userId, reference, limit + excluded.size()), limit);
             }
 
             @Override
-            public List<ScheduleTargetCandidate> findNonTaskCandidates(
+            public List<ScheduleTargetCandidate> findNonTodoCandidates(
                     UUID userId, ScheduleReference reference, int limit) {
-                return without(finder.findNonTaskCandidates(userId, reference, limit + excluded.size()), limit);
+                return without(finder.findNonTodoCandidates(userId, reference, limit + excluded.size()), limit);
             }
 
             @Override
             public List<ScheduleMeaningVector> findMeaningVectors(
-                    UUID userId, ScheduleReference reference, boolean tasksOnly, int limit) {
-                return finder.findMeaningVectors(userId, reference, tasksOnly, limit).stream()
+                    UUID userId, ScheduleReference reference, boolean todosOnly, int limit) {
+                return finder.findMeaningVectors(userId, reference, todosOnly, limit).stream()
                         .filter(vector -> !excluded.contains(vector.scheduleId()))
                         .toList();
             }
@@ -478,11 +478,11 @@ public class ResolveScheduleTarget {
         // 대신 옆 일정이 하나 남은 후보로 확정돼 엉뚱한 곳에 들어간다. 꽉 찬 것은 찾은 뒤에 알린다.
         boolean steps = type != null && type.touchesSteps();
         List<ScheduleTargetCandidate> found = steps
-                ? finder.findTaskCandidates(userId, reference, fetchLimit)
+                ? finder.findTodoCandidates(userId, reference, fetchLimit)
                 : finder.findCandidates(userId, reference, fetchLimit);
         // 하위 작업은 작업이 아닌 일정까지 봐야 "그 기간에 아무것도 없다"고 말할 수 있다. 한 번만 읽는다.
         List<ScheduleTargetCandidate> others =
-                steps && found.isEmpty() ? finder.findNonTaskCandidates(userId, reference, fetchLimit) : null;
+                steps && found.isEmpty() ? finder.findNonTodoCandidates(userId, reference, fetchLimit) : null;
         if (found.isEmpty() && reference.hasRange() && (others == null || others.isEmpty())) {
             return widened(finder, userId, steps, reference, now, origin);
         }
@@ -512,16 +512,16 @@ public class ResolveScheduleTarget {
         if (steps) {
             // 작업 중에는 없었다. 사용자가 말한 일정이 다른 종류로 있으면 "작업이 아니라서"가 답이다 — 그
             // 사실을 모르면 사용자는 설명을 몇 번 고쳐도 같은 자리로 돌아온다.
-            List<ScheduleTargetCandidate> notTaskFound =
-                    others != null ? others : finder.findNonTaskCandidates(userId, reference, fetchLimit);
-            Optional<List<Scored>> otherScores = scoring.score(notTaskFound);
+            List<ScheduleTargetCandidate> notTodoFound =
+                    others != null ? others : finder.findNonTodoCandidates(userId, reference, fetchLimit);
+            Optional<List<Scored>> otherScores = scoring.score(notTodoFound);
             if (otherScores.isEmpty()) {
                 return ScheduleTargetResolution.notFound(TargetNotFoundReason.LOOKUP_FAILED, List.of());
             }
-            List<Scored> notTasks = ranked(otherScores.get(), threshold);
-            if (!notTasks.isEmpty()) {
+            List<Scored> notTodos = ranked(otherScores.get(), threshold);
+            if (!notTodos.isEmpty()) {
                 return ScheduleTargetResolution.notFound(
-                        TargetNotFoundReason.NOT_A_TASK, candidatesOf(notTasks, weakCandidateCount));
+                        TargetNotFoundReason.NOT_A_TODO, candidatesOf(notTodos, weakCandidateCount));
             }
             near.addAll(otherScores.get());
         }
@@ -619,10 +619,10 @@ public class ResolveScheduleTarget {
         ScheduleReference wide = reference.widened(widenDays);
         List<ScheduleTargetCandidate> near = new ArrayList<>(
                 steps
-                        ? finder.findTaskCandidates(userId, wide, fetchLimit)
+                        ? finder.findTodoCandidates(userId, wide, fetchLimit)
                         : finder.findCandidates(userId, wide, fetchLimit));
         if (steps) {
-            near.addAll(finder.findNonTaskCandidates(userId, wide, fetchLimit));
+            near.addAll(finder.findNonTodoCandidates(userId, wide, fetchLimit));
         }
         Scoring scoring = new Scoring(reference, now, origin);
         if (near.isEmpty() && reference.query() != null) {
@@ -665,7 +665,7 @@ public class ResolveScheduleTarget {
             ScheduleTargetFinder finder,
             UUID userId,
             ScheduleReference reference,
-            boolean tasksOnly,
+            boolean todosOnly,
             List<ScheduleTargetCandidate> found,
             Scoring scoring) {
         if (meaningLimit <= 0 || reference.query() == null) {
@@ -676,7 +676,7 @@ public class ResolveScheduleTarget {
         List<ScheduleTargetCandidate> recalled;
         try {
             List<ScheduleMeaningVector> stored =
-                    finder.findMeaningVectors(userId, reference, tasksOnly, meaningScanLimit).stream()
+                    finder.findMeaningVectors(userId, reference, todosOnly, meaningScanLimit).stream()
                             .filter(vector -> vector.vector() != null && !seen.contains(vector.scheduleId()))
                             .toList();
             // 견줄 것이 없으면 질의도 뜨지 않는다.
@@ -756,19 +756,19 @@ public class ResolveScheduleTarget {
             ProposalType type,
             ScheduleReference reference,
             List<ScheduleTargetCandidate> found,
-            List<ScheduleTargetCandidate> notTasks) {
+            List<ScheduleTargetCandidate> notTodos) {
         if (found.isEmpty()) {
             // 잴 말이 없으니 걸린 것이 곧 답이다. 작업 중에 없던 하위 작업이 다른 종류로 걸리면 그것이
             // "작업이 아니라서"의 답이 된다.
-            List<ScheduleTargetCandidate> others = notTasks != null
-                    ? notTasks
+            List<ScheduleTargetCandidate> others = notTodos != null
+                    ? notTodos
                     : type != null && type.touchesSteps()
-                            ? finder.findNonTaskCandidates(userId, reference, fetchLimit)
+                            ? finder.findNonTodoCandidates(userId, reference, fetchLimit)
                             : List.of();
             return others.isEmpty()
                     ? ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of())
                     : ScheduleTargetResolution.notFound(
-                            TargetNotFoundReason.NOT_A_TASK,
+                            TargetNotFoundReason.NOT_A_TODO,
                             others.stream().limit(weakCandidateCount).toList());
         }
         if (reference.scope() == ReferenceScope.ALL) {
