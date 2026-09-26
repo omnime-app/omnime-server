@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.app.api.config;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -27,7 +28,11 @@ public record PlanProperties(Limits free, Limits plus) {
             int maxStepsPerSchedule,
             boolean adFree,
             Duration calendarImportInterval,
-            Duration integrationPollInterval) {
+            Duration integrationPollInterval,
+            int maxSharedSchedules,
+            int maxMembersPerSchedule,
+            List<Duration> shareDurations,
+            int maxActiveSharePerSchedule) {
 
         PlanLimits toDomain() {
             return new PlanLimits(
@@ -40,7 +45,9 @@ public record PlanProperties(Limits free, Limits plus) {
                     maxStepsPerSchedule,
                     adFree,
                     calendarImportInterval,
-                    integrationPollInterval);
+                    integrationPollInterval,
+                    new PlanLimits.Sharing(
+                            maxSharedSchedules, maxMembersPerSchedule, shareDurations, maxActiveSharePerSchedule));
         }
     }
 

@@ -119,6 +119,10 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.SplitNotSupportedException
 import com.jaeychoi.omnime.domain.schedule.occurrence.TooManyOccurrenceOverridesException;
 import com.jaeychoi.omnime.domain.schedule.sharing.OwnerCannotLeaveScheduleException;
 import com.jaeychoi.omnime.domain.schedule.sharing.SchedulePermissionDeniedException;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkDurationNotAllowedException;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkGoneException;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareLinkNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.ShareSeatsFullException;
 import com.jaeychoi.omnime.domain.schedule.step.InvalidScheduleStepTitleException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepTitleTooLongException;
@@ -768,6 +772,31 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleOwnerCannotLeave(
             OwnerCannotLeaveScheduleException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "SCHEDULE_OWNER_CANNOT_LEAVE");
+    }
+
+    @ExceptionHandler(ShareLinkNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleShareLinkNotFound(ShareLinkNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "링크를 찾지 못했어요.", request, "SHARE_LINK_NOT_FOUND");
+    }
+
+    /** 있었지만 더는 쓸 수 없는 링크. 앱은 코드로 "만료된 링크예요"와 "공유가 중지된 링크예요"를 가른다. */
+    @ExceptionHandler(ShareLinkGoneException.class)
+    ResponseEntity<ErrorResponse> handleShareLinkGone(ShareLinkGoneException e, HttpServletRequest request) {
+        return e.reason() == ShareLinkGoneException.Reason.EXPIRED
+                ? respond(HttpStatus.GONE, e, "만료된 링크예요.", request, "SHARE_LINK_EXPIRED")
+                : respond(HttpStatus.GONE, e, "공유가 중지된 링크예요.", request, "SHARE_LINK_REVOKED");
+    }
+
+    /** 자리가 다 찼다. 요금제 한도(402)가 아니다 — 막힌 사람은 들어오려는 사람이고 그 사람이 할 수 있는 일은 없다. */
+    @ExceptionHandler(ShareSeatsFullException.class)
+    ResponseEntity<ErrorResponse> handleShareSeatsFull(ShareSeatsFullException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "함께할 수 있는 자리가 다 찼어요.", request, "SHARE_SEATS_FULL");
+    }
+
+    @ExceptionHandler(ShareLinkDurationNotAllowedException.class)
+    ResponseEntity<ErrorResponse> handleShareLinkDuration(
+            ShareLinkDurationNotAllowedException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, "고를 수 없는 기간이에요.", request, "SHARE_LINK_DURATION_NOT_ALLOWED");
     }
 
     @ExceptionHandler(ReadOnlyScheduleException.class)

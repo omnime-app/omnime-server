@@ -9,6 +9,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -41,6 +42,8 @@ import com.jaeychoi.omnime.domain.billing.purchase.Transactions;
 /** 구매를 받는 자리의 계약. 앱은 응답의 요금제로 곧바로 화면을 바꾸고, 실패는 {@code code}로 가른다. */
 class BillingControllerTest {
 
+    private static final PlanLimits.Sharing SHARING = new PlanLimits.Sharing(10, 3, List.of(Duration.ofHours(1)), 1);
+
     private static final UUID BUYER = UUID.randomUUID();
     private static final Instant NOW = Instant.parse("2026-09-19T00:00:00Z");
 
@@ -53,7 +56,18 @@ class BillingControllerTest {
     private final ResolveUserPlan plans = new ResolveUserPlan(
             new PlanCatalog(Map.of(
                     PlanId.FREE,
-                            new PlanLimits(30, 1, 3, 30, 1000, 5, 10, false, Duration.ofHours(1), Duration.ofHours(2)),
+                            new PlanLimits(
+                                    30,
+                                    1,
+                                    3,
+                                    30,
+                                    1000,
+                                    5,
+                                    10,
+                                    false,
+                                    Duration.ofHours(1),
+                                    Duration.ofHours(2),
+                                    SHARING),
                     PlanId.PLUS,
                             new PlanLimits(
                                     300,
@@ -65,7 +79,8 @@ class BillingControllerTest {
                                     20,
                                     true,
                                     Duration.ofMinutes(10),
-                                    Duration.ofMinutes(30)))),
+                                    Duration.ofMinutes(30),
+                                    SHARING))),
             purchases,
             subscriptions,
             new InMemoryEntitlementGrants(),
