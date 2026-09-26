@@ -1,0 +1,331 @@
+package com.jaeychoi.omnime.infrastructure.persistence.schedule;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
+import com.jaeychoi.omnime.domain.schedule.model.ImportedScheduleContent;
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs.Pair;
+import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs.Release;
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+
+/**
+ * 외부 캘린더 짝을 실제 Postgres에 건다 — 만들 때 적은 방향이 저장을 거쳐 그대로 읽히는지, 짝 목록이 소유한 그 제공자의
+ * 짝만 id 순으로 훑는지, 그리고 동기화를 끌 때 지울 것만 지우고(딸린 행까지) 나머지는 짝만 푸는지.
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Testcontainers
+class JdbcExternalCalendarPairsTest {
+
+    private static final String APPLE = "apple_local";
+    private static final OffsetDateTime START_AT = OffsetDateTime.parse("2026-09-28T15:00:00+09:00");
+
+    @Container
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        POSTGRES.describeTo(registry);
+    }
+
+    @Autowired
+    private ScheduleJpaRepository scheduleJpaRepository;
+
+    @Autowired
+    private ScheduleReminderJpaRepository reminderJpaRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private JpaScheduleRepository schedules;
+    private JdbcExternalCalendarPairs pairs;
+    private UUID owner;
+    private UUID other;
+
+    @BeforeEach
+    void setUp() {
+        schedules = new JpaScheduleRepository(
+                scheduleJpaRepository, reminderJpaRepository, new TransactionTemplate(transactionManager));
+        pairs = new JdbcExternalCalendarPairs(
+                new NamedParameterJdbcTemplate(jdbc), new TransactionTemplate(transactionManager));
+        owner = user();
+        other = user();
+    }
+
+    @AfterEach
+    void cleanUp() {
+        jdbc.update("DELETE FROM users WHERE id IN (?, ?)", owner, other);
+    }
+
+    /** 방향은 새 칸 하나에 담긴다. 저장과 읽기 어느 한쪽이 빠뜨리면 끄기가 가져온 사본을 우리 원본으로 읽고 남긴다. */
+    @Test
+    void keepsTheDirectionOfThePairThroughSaveAndUpdate() {
+        Schedule imported = schedules.save(Schedule.create(owner, paired("EK-1")));
+        Schedule exported = schedules.save(Schedule.create(owner, unpaired()));
+        schedules.update(exported.id(), owner, current -> current.applying(pairing("EK-2", false)));
+
+        assertThat(schedules
+                        .findByIdAndUserId(imported.id(), owner)
+                        .orElseThrow()
+                        .externalCalendar())
+                .isEqualTo(new ExternalCalendarLink(APPLE, "EK-1", true));
+        assertThat(schedules
+                        .findByIdAndUserId(exported.id(), owner)
+                        .orElseThrow()
+                        .externalCalendar())
+                .isEqualTo(new ExternalCalendarLink(APPLE, "EK-2", false));
+
+        schedules.update(imported.id(), owner, current -> current.applying(pairing(null, true)));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT external_calendar_imported FROM schedules WHERE id = ?", Boolean.class, imported.id()))
+                .isFalse();
+    }
+
+    @Test
+    void listsOnlyOwnedPairsOfTheProviderInIdOrderAndTellsWhichAreShared() {
+        Schedule first = schedules.save(Schedule.create(owner, paired("EK-1")));
+        Schedule second = schedules.save(Schedule.create(owner, paired("EK-2")));
+        schedules.save(Schedule.create(owner, unpaired()));
+        schedules.save(Schedule.create(owner, pairedWith("google_calendar", "G-1")));
+        schedules.save(Schedule.create(other, paired("EK-3")));
+        join(second.id(), other);
+
+        List<Pair> listed = pairs.page(owner, APPLE, Optional.empty(), 10);
+
+        assertThat(listed)
+                .containsExactly(new Pair(first.id(), "EK-1", true, false), new Pair(second.id(), "EK-2", true, true));
+    }
+
+    @Test
+    void continuesAfterTheGivenIdAndStopsAtTheLimit() {
+        List<UUID> ids = List.of(
+                        schedules.save(Schedule.create(owner, paired("EK-1"))),
+                        schedules.save(Schedule.create(owner, paired("EK-2"))),
+                        schedules.save(Schedule.create(owner, paired("EK-3"))))
+                .stream()
+                .map(Schedule::id)
+                .sorted()
+                .toList();
+
+        assertThat(pairs.page(owner, APPLE, Optional.empty(), 2))
+                .extracting(Pair::scheduleId)
+                .containsExactly(ids.get(0), ids.get(1));
+        assertThat(pairs.page(owner, APPLE, Optional.of(ids.get(1)), 2))
+                .extracting(Pair::scheduleId)
+                .containsExactly(ids.get(2));
+    }
+
+    @Test
+    void releaseDeletesImportedAndListedCopiesWithWhatHangsOnThemAndUnpairsTheRest() {
+        Schedule imported = schedules.save(Schedule.create(owner, paired("EK-1")));
+        Schedule sharedImported = schedules.save(Schedule.create(owner, paired("EK-2")));
+        join(sharedImported.id(), other);
+        Schedule oldCopy = exported("EK-3");
+        Schedule exported = exported("EK-4");
+        long exportedVersion = version(exported.id());
+        jdbc.update(
+                "INSERT INTO schedule_completions (schedule_id, occurred_on) VALUES (?, DATE '2026-09-28')",
+                imported.id());
+        jdbc.update(
+                """
+                INSERT INTO calendar_sync_links (id, user_id, provider_key, external_event_id, schedule_id, remote_version, last_synced_at)
+                VALUES (?, ?, 'apple_local', 'EK-1', ?, 'v1', NOW())
+                """,
+                UUID.randomUUID(),
+                owner,
+                imported.id());
+
+        Release release = pairs.release(owner, APPLE, List.of(oldCopy.id()));
+
+        assertThat(exists(imported.id())).isFalse();
+        assertThat(exists(sharedImported.id())).isFalse();
+        assertThat(exists(oldCopy.id())).isFalse();
+        assertThat(count("schedule_members", sharedImported.id()))
+                .as("members go with it")
+                .isZero();
+        assertThat(count("schedule_completions", imported.id()))
+                .as("check records go with it")
+                .isZero();
+        assertThat(count("calendar_sync_links", imported.id())).isZero();
+
+        Schedule kept = schedules.findByIdAndUserId(exported.id(), owner).orElseThrow();
+        assertThat(kept.externalCalendar()).isEqualTo(ExternalCalendarLink.none());
+        assertThat(version(exported.id())).as("unpairing is an edit").isGreaterThan(exportedVersion);
+
+        assertThat(release.deleted()).isEqualTo(3);
+        assertThat(release.deletedShared()).isEqualTo(1);
+        assertThat(release.unpaired()).isEqualTo(1);
+        assertThat(release.pairedScheduleIds())
+                .containsExactlyElementsOf(
+                        List.of(imported.id(), sharedImported.id(), oldCopy.id(), exported.id()).stream()
+                                .sorted()
+                                .toList());
+    }
+
+    /** 기기가 보낸 목록은 서버의 사실보다 넓어질 수 없다. 남의 일정·짝 없는 일정·다른 제공자의 짝은 그대로 둔다. */
+    @Test
+    void releaseSkipsListedIdsThatAreNotThisAccountsPairsWithTheProvider() {
+        Schedule theirs = schedules.save(Schedule.create(other, paired("EK-1")));
+        Schedule unpairedMine = schedules.save(Schedule.create(owner, unpaired()));
+        Schedule google = schedules.save(Schedule.create(owner, pairedWith("google_calendar", "G-1")));
+
+        Release release = pairs.release(owner, APPLE, List.of(theirs.id(), unpairedMine.id(), google.id()));
+
+        assertThat(release.deleted()).isZero();
+        assertThat(release.unpaired()).isZero();
+        assertThat(release.pairedScheduleIds()).isEmpty();
+        assertThat(schedules.findByIdAndUserId(theirs.id(), other).orElseThrow().externalCalendar())
+                .isEqualTo(new ExternalCalendarLink(APPLE, "EK-1", true));
+        assertThat(exists(unpairedMine.id())).isTrue();
+        assertThat(schedules.findByIdAndUserId(google.id(), owner).orElseThrow().externalCalendar())
+                .isEqualTo(new ExternalCalendarLink("google_calendar", "G-1", true));
+    }
+
+    /** 사용자 경로의 삭제가 막는 읽기 전용 일정(서버가 가져온 것)은 목록에 있어도 지우지 않고 짝만 푼다. */
+    @Test
+    void releaseOnlyUnpairsAReadOnlyScheduleEvenWhenListed() {
+        Schedule naver = schedules.save(Schedule.imported(
+                owner,
+                new ImportedScheduleContent("미용실", null, START_AT, START_AT.plusHours(1), false, "Asia/Seoul", null),
+                new ScheduleOrigin("naver_calendar", null, null, "evt-1")));
+        schedules.update(naver.id(), owner, current -> current.applying(pairing("EK-9", false)));
+
+        Release release = pairs.release(owner, APPLE, List.of(naver.id()));
+
+        assertThat(release.deleted()).isZero();
+        assertThat(release.unpaired()).isEqualTo(1);
+        assertThat(schedules.findByIdAndUserId(naver.id(), owner).orElseThrow().externalCalendar())
+                .isEqualTo(ExternalCalendarLink.none());
+    }
+
+    /** 끄기는 한 트랜잭션이다. 정리가 부르는 쪽의 트랜잭션에 들어가야 그쪽이 되돌릴 때 함께 되돌려진다. */
+    @Test
+    void releaseJoinsTheCallersTransaction() {
+        Schedule imported = schedules.save(Schedule.create(owner, paired("EK-1")));
+        Schedule exported = exported("EK-2");
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            pairs.release(owner, APPLE, List.of());
+            status.setRollbackOnly();
+        });
+
+        assertThat(exists(imported.id())).isTrue();
+        assertThat(schedules
+                        .findByIdAndUserId(exported.id(), owner)
+                        .orElseThrow()
+                        .externalCalendar())
+                .isEqualTo(new ExternalCalendarLink(APPLE, "EK-2", false));
+    }
+
+    private Schedule exported(String eventId) {
+        Schedule mine = schedules.save(Schedule.create(owner, unpaired()));
+        return schedules
+                .update(mine.id(), owner, current -> current.applying(pairing(eventId, false)))
+                .orElseThrow();
+    }
+
+    private void join(UUID scheduleId, UUID userId) {
+        jdbc.update(
+                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, 'VIEWER', NOW())",
+                scheduleId,
+                userId);
+    }
+
+    private boolean exists(UUID scheduleId) {
+        return count("schedules", scheduleId) > 0;
+    }
+
+    private int count(String table, UUID scheduleId) {
+        String column = table.equals("schedules") ? "id" : "schedule_id";
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE " + column + " = ?", Integer.class, scheduleId);
+    }
+
+    private long version(UUID scheduleId) {
+        return jdbc.queryForObject("SELECT version FROM schedules WHERE id = ?", Long.class, scheduleId);
+    }
+
+    private static NewSchedule paired(String eventId) {
+        return pairedWith(APPLE, eventId);
+    }
+
+    private static NewSchedule pairedWith(String provider, String eventId) {
+        return new NewSchedule(
+                "병원",
+                null,
+                START_AT,
+                START_AT.plusHours(1),
+                false,
+                "Asia/Seoul",
+                null,
+                null,
+                null,
+                List.of(),
+                ScheduleRecurrence.NONE,
+                null,
+                new ExternalCalendarLink(provider, eventId));
+    }
+
+    private static NewSchedule unpaired() {
+        return new NewSchedule("회의", null, START_AT, START_AT.plusHours(1), false, "Asia/Seoul", null, null, List.of());
+    }
+
+    private static ScheduleUpdate pairing(String eventId, boolean clear) {
+        return new ScheduleUpdate(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                null,
+                false,
+                new ExternalCalendarLink(eventId == null ? null : APPLE, eventId),
+                clear);
+    }
+
+    private UUID user() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", id, "사용자-" + id);
+        return id;
+    }
+}

@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.schedule.usecase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +15,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 
 /**
  * 외부 캘린더에서 들여온 일정이 <b>같은 이벤트로 두 번 만들어지지 않는지</b>.
@@ -29,6 +31,8 @@ class CreateScheduleExternalCalendarTest {
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final CreateSchedule createSchedule =
             new CreateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll());
+    private final UpdateSchedule updateSchedule =
+            new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll());
 
     @Test
     void keepsTheExternalCalendarLinkOnTheCreatedSchedule() {
@@ -119,6 +123,90 @@ class CreateScheduleExternalCalendarTest {
 
         assertNotEquals(first.id(), second.id());
         assertTrue(first.externalCalendar().provider() == null);
+    }
+
+    /**
+     * 만들기 요청에 실린 짝은 가져온 사본의 것이다. 앱은 애플 원본을 가져올 때만 짝을 싣고 만들고, 내보낸 짝은 나중에
+     * 수정으로 붙인다. 동기화를 끌 때 이것으로 지울 것(가져온 사본)과 짝만 풀 것(우리 원본)을 가른다.
+     */
+    @Test
+    void marksAScheduleCreatedWithAPairAsImported() {
+        Schedule created = createSchedule.create(UUID.randomUUID(), importedFrom("apple_local", "EK-1"));
+
+        assertTrue(created.externalCalendar().imported());
+    }
+
+    /** 재시도로 돌려받는 일정은 손대지 않는다 — 짝을 수정으로 붙인 내보낸 원본을 가져온 사본으로 바꾸면 끌 때 지워진다. */
+    @Test
+    void leavesTheExistingPairsDirectionAloneWhenTheSameEventIsSentAgain() {
+        UUID userId = UUID.randomUUID();
+        Schedule exported = createSchedule.create(userId, unpaired());
+        updateSchedule.update(userId, exported.id(), pairing("apple_local", "EK-1", false));
+
+        Schedule returned = createSchedule.create(userId, importedFrom("apple_local", "EK-1"));
+
+        assertEquals(exported.id(), returned.id());
+        assertFalse(returned.externalCalendar().imported());
+    }
+
+    /** 수정으로 붙는 짝은 우리 일정을 내보낸 짝이다. */
+    @Test
+    void doesNotMarkAPairAttachedByAnUpdateAsImported() {
+        UUID userId = UUID.randomUUID();
+        Schedule mine = createSchedule.create(userId, unpaired());
+
+        Schedule paired = updateSchedule.update(userId, mine.id(), pairing("apple_local", "EK-1", false));
+
+        assertEquals("EK-1", paired.externalCalendar().eventId());
+        assertFalse(paired.externalCalendar().imported());
+    }
+
+    /** 가져온 사본의 애플 id가 바뀌어 다시 붙어도 가져온 사본 그대로다. 방향은 짝을 비울 때만 풀린다. */
+    @Test
+    void keepsAnImportedCopyImportedWhenItsPairIsReplaced() {
+        UUID userId = UUID.randomUUID();
+        Schedule copy = createSchedule.create(userId, importedFrom("apple_local", "EK-1"));
+
+        Schedule repaired = updateSchedule.update(userId, copy.id(), pairing("apple_local", "EK-2", false));
+
+        assertEquals("EK-2", repaired.externalCalendar().eventId());
+        assertTrue(repaired.externalCalendar().imported());
+    }
+
+    @Test
+    void clearingThePairAlsoClearsTheImportedMark() {
+        UUID userId = UUID.randomUUID();
+        Schedule copy = createSchedule.create(userId, importedFrom("apple_local", "EK-1"));
+
+        Schedule cleared = updateSchedule.update(userId, copy.id(), pairing(null, null, true));
+
+        assertFalse(cleared.externalCalendar().isPresent());
+        assertFalse(cleared.externalCalendar().imported());
+    }
+
+    private static ScheduleUpdate pairing(String provider, String eventId, boolean clear) {
+        return new ScheduleUpdate(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                null,
+                false,
+                new ExternalCalendarLink(provider, eventId),
+                clear);
+    }
+
+    private static NewSchedule unpaired() {
+        return new NewSchedule("회의", null, START_AT, START_AT.plusHours(1), false, "Asia/Seoul", null, null, List.of());
     }
 
     private NewSchedule importedFrom(String provider, String eventId) {

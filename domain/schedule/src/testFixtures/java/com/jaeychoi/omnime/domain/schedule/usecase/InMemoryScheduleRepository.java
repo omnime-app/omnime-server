@@ -159,7 +159,7 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
         }
         return stored.values().stream()
                 .filter(schedule -> schedule.userId().equals(userId))
-                .filter(schedule -> link.equals(schedule.externalCalendar()))
+                .filter(schedule -> link.sameEventAs(schedule.externalCalendar()))
                 .findFirst();
     }
 

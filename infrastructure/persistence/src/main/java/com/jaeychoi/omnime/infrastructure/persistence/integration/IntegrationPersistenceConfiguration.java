@@ -8,6 +8,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentityRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
+import com.jaeychoi.omnime.domain.integration.calendar.disconnect.CalendarSyncStateRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
@@ -45,6 +46,11 @@ class IntegrationPersistenceConfiguration {
     CalendarSyncIdentityRepository calendarSyncIdentityRepository(
             CalendarSyncIdentityJpaRepository identities, PlatformTransactionManager transactionManager) {
         return new JpaCalendarSyncIdentityRepository(identities, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    CalendarSyncStateRepository calendarSyncStateRepository(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcCalendarSyncStateRepository(jdbc);
     }
 
     @Bean

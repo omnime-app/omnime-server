@@ -3324,6 +3324,146 @@ App Store 거래 등록
 응답 204: 삭제 성공
 응답 400: 한 번에 보낼 수 있는 수(100)를 넘었다
 
+## POST /v1/calendar-sync/{providerKey}/disconnect
+캘린더 동기화 끄기(옮긴 일정 삭제)
+인증: 필요 (Bearer)
+
+동기화를 끄며 서버 쪽을 동기화 전으로 되돌린다. 한 트랜잭션에서 네 가지를 한다. (1) 사용자가 소유한 그 제공자 짝 일정 중 가져온 사본(pairs의 imported=true)과 importedScheduleIds에 든 것을 지운다 — 함께하는 사람이 있어도 지우고(그 사람들의 달력에서도 사라진다), 하위 작업·체크 기록·회차 예외도 함께 사라진다. 목록의 id 중 이 사용자의 그 제공자 짝이 아닌 것(남의 일정·짝 없는 일정·다른 제공자)은 조용히 건너뛴다. 읽기 전용 일정(서버가 가져온 네이버 예약 등)은 지우지 않고 짝만 푼다. (2) 남은 짝 일정의 짝을 푼다(externalCalendar* 비움, 가져온 사본 표시도 풀림, version 증가). (3) 그 제공자의 링크(calendar_sync_links)를 지운다. (4) 끄기 세대를 1 올린다. importedScheduleIds는 끄는 기기가 옛 가져온 사본으로 가려낸 일정 id로, 최대 5000개이고 없으면 빈 배열로 읽는다. 응답의 pairedScheduleIds는 끄기 전에 그 제공자와 짝지어져 있던 일정 id 전부(지운 것과 짝만 푼 것)다 — 외부 캘린더에 남은 표식이 이 계정의 것인지 가르는 데 쓴다. 외부 캘린더 쪽 사본은 기기가 이 호출이 성공한 뒤에 지운다.
+
+파라미터:
+- `providerKey` (path, 필수): string
+
+요청 본문:
+```json
+{
+  "importedScheduleIds": [
+    "string(uuid)"
+  ]
+}
+```
+
+응답 200 (끄기 성공):
+```json
+{
+  "deleted": "integer(int32)",
+  "deletedShared": "integer(int32)",
+  "generation": "integer(int64)",
+  "pairedScheduleIds": [
+    "string(uuid)"
+  ],
+  "unpaired": "integer(int32)"
+}
+```
+응답 400 (캘린더 제공자가 아니거나, importedScheduleIds가 5000개를 넘거나 id 형식이 잘못됐다):
+```json
+{
+  "deleted": "integer(int32)",
+  "deletedShared": "integer(int32)",
+  "generation": "integer(int64)",
+  "pairedScheduleIds": [
+    "string(uuid)"
+  ],
+  "unpaired": "integer(int32)"
+}
+```
+응답 404 (카탈로그에 없는 providerKey):
+```json
+{
+  "deleted": "integer(int32)",
+  "deletedShared": "integer(int32)",
+  "generation": "integer(int64)",
+  "pairedScheduleIds": [
+    "string(uuid)"
+  ],
+  "unpaired": "integer(int32)"
+}
+```
+
+## GET /v1/calendar-sync/{providerKey}/pairs
+캘린더 동기화 짝 목록
+인증: 필요 (Bearer)
+
+사용자가 소유한 일정 중 그 제공자와 짝지어진 것(externalCalendarProvider = providerKey)을 일정 id 오름차순으로 준다. 앱이 동기화를 끄기 전에 무엇을 지우고 무엇의 짝만 풀지 세는 데 쓴다. imported는 만들기 요청에 짝이 실려 만들어진 일정(외부 원본을 가져온 사본)이다 — 거짓이어도 그 표시가 생기기 전에 가져온 옛 사본일 수 있다. shared는 함께하는 사람이 한 명 이상 있는지다. 함께하는 일정(남이 소유한 것)은 들지 않는다. limit은 기본 500, 최대 1000. cursor는 앞 응답의 nextCursor를 그대로 보낸다(불투명 문자열). nextCursor가 null이면 마지막 장이다.
+
+파라미터:
+- `providerKey` (path, 필수): string
+- `cursor` (query, 선택): string
+- `limit` (query, 선택): integer(int32)
+
+응답 200 (조회 성공):
+```json
+{
+  "items": [
+    {
+      "externalEventId": "...",
+      "imported": "...",
+      "scheduleId": "...",
+      "shared": "..."
+    }
+  ],
+  "nextCursor": "string"
+}
+```
+응답 400 (캘린더 제공자가 아니거나, limit이 1~1000 밖이거나, cursor 형식이 잘못됐다):
+```json
+{
+  "items": [
+    {
+      "externalEventId": "...",
+      "imported": "...",
+      "scheduleId": "...",
+      "shared": "..."
+    }
+  ],
+  "nextCursor": "string"
+}
+```
+응답 404 (카탈로그에 없는 providerKey):
+```json
+{
+  "items": [
+    {
+      "externalEventId": "...",
+      "imported": "...",
+      "scheduleId": "...",
+      "shared": "..."
+    }
+  ],
+  "nextCursor": "string"
+}
+```
+
+## GET /v1/calendar-sync/{providerKey}/state
+캘린더 동기화 끄기 세대
+인증: 필요 (Bearer)
+
+그 제공자의 동기화를 몇 번 껐는지(generation)와 마지막으로 끈 서버 시각(disconnectedAt). 한 번도 끈 적 없으면 {"generation": 0, "disconnectedAt": null}이다. 기기는 켤 때의 세대를 기억하고, 대조를 시작할 때와 삭제를 외부 캘린더에 전파하기 직전에 이것과 견준다 — 커졌으면 다른 기기가 동기화를 끄고 양쪽을 정리한 것이므로 대조를 멈추고 스스로 동기화를 끈다.
+
+파라미터:
+- `providerKey` (path, 필수): string
+
+응답 200 (조회 성공):
+```json
+{
+  "disconnectedAt": "string(date-time)",
+  "generation": "integer(int64)"
+}
+```
+응답 400 (캘린더 제공자가 아닌 providerKey):
+```json
+{
+  "disconnectedAt": "string(date-time)",
+  "generation": "integer(int64)"
+}
+```
+응답 404 (카탈로그에 없는 providerKey):
+```json
+{
+  "disconnectedAt": "string(date-time)",
+  "generation": "integer(int64)"
+}
+```
+
 ## GET /v1/categories
 카테고리 목록 조회
 인증: 필요 (Bearer)
@@ -6328,6 +6468,10 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
 확정 일정을 만든다.
 recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
 **비워 두면 시작일의 요일**로 읽고, 매주가 아니면 저장하지 않는다.
+외부 캘린더 짝(externalCalendarProvider·externalCalendarEventId 둘 다)을 실어 **새로 만들어지면**
+그 일정은 외부 캘린더에서 가져온 사본으로 적힌다(GET /v1/calendar-sync/{providerKey}/pairs의 imported=true).
+같은 짝으로 이미 있는 일정이 있으면 새로 만들지 않고 그것을 돌려주며, 그때는 가져온 사본인지를 바꾸지 않는다.
+수정(PATCH)으로 붙는 짝은 가져온 사본으로 적히지 않고, clearExternalCalendar=true로 짝을 비우면 함께 풀린다.
 
 요청 본문:
 ```json
