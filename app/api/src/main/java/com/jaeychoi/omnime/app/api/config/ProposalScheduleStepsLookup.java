@@ -40,7 +40,7 @@ final class ProposalScheduleStepsLookup implements ScheduleStepsLookup {
 
     @Override
     public boolean hasTaskCategory(UUID userId) {
-        return categories.findAllByUserId(userId).stream().anyMatch(category -> category.type() == CategoryType.TASK);
+        return categories.findAllByUserId(userId).stream().anyMatch(category -> category.type() == CategoryType.TODO);
     }
 
     /**

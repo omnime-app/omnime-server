@@ -85,15 +85,27 @@ class ChangeCategoryTypeTest {
 
     @Test
     void previewChangesNothing() {
-        ScheduleCategory category = given(CategoryType.TASK);
+        ScheduleCategory category = given(CategoryType.TODO);
         plan.effects = new CategoryTypeChangeEffects(3, 11, false, Set.of(CategoryTypeLoss.STEPS));
 
         CategoryTypeChangeEffects effects =
-                new PreviewCategoryTypeChange(categories, plan).preview(userId, category.id(), CategoryType.TODO);
+                new PreviewCategoryTypeChange(categories, plan).preview(userId, category.id(), CategoryType.PLAIN);
 
         assertThat(effects.affected()).isEqualTo(3);
         assertThat(effects.movesToDescription()).isEqualTo(11);
         assertThat(plan.applied).isEmpty();
+    }
+
+    /** 작업은 할 일에 합쳤다(2026-09-26). 옛 앱이 보내는 작업은 할 일이라, 할 일을 작업으로 바꾸라는 것은 아무 일도 아니다. */
+    @Test
+    void readsTheRetiredTaskTypeAsTodo() {
+        ScheduleCategory category = given(CategoryType.TODO);
+
+        ScheduleCategory unchanged = changeType.change(userId, category.id(), CategoryType.TASK, null);
+
+        assertThat(unchanged.type()).isEqualTo(CategoryType.TODO);
+        assertThat(plan.applied).isEmpty();
+        assertThat(given(CategoryType.TASK).type()).as("never stored as TASK").isEqualTo(CategoryType.TODO);
     }
 
     @Test

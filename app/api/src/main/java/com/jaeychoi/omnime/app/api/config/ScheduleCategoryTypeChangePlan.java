@@ -41,7 +41,7 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
     @Override
     public CategoryTypeChangeEffects preview(UUID userId, UUID categoryId, CategoryType from, CategoryType to) {
         List<Schedule> affected = schedules.findAllByCategoryId(userId, categoryId);
-        int movedSteps = from == CategoryType.TASK ? countSteps(affected) : 0;
+        int movedSteps = from == CategoryType.TODO ? countSteps(affected) : 0;
 
         return new CategoryTypeChangeEffects(
                 affected.size(), movedSteps, needsRecurrence(affected, to), losses(from, to));
@@ -57,13 +57,13 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
         // 컨텍스트가 뜨지 않는다. 같은 까닭으로 `JpaScheduleSteps`도 템플릿을 쓴다.
         transactionTemplate.executeWithoutResult(status -> {
             for (Schedule schedule : schedules.findAllByCategoryId(userId, categoryId)) {
-                String description = from == CategoryType.TASK ? movedDescription(schedule) : null;
+                String description = from == CategoryType.TODO ? movedDescription(schedule) : null;
                 ScheduleRecurrence newRecurrence = resolveRecurrence(schedule, to, recurrence);
 
                 if (description != null || newRecurrence != null) {
                     schedules.save(schedule.applying(update(description, newRecurrence)));
                 }
-                if (from == CategoryType.TASK) {
+                if (from == CategoryType.TODO) {
                     steps.replace(schedule.id(), List.of());
                 }
             }
@@ -141,7 +141,7 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
 
     private Set<CategoryTypeLoss> losses(CategoryType from, CategoryType to) {
         Set<CategoryTypeLoss> loses = EnumSet.noneOf(CategoryTypeLoss.class);
-        if (from == CategoryType.TASK) {
+        if (from == CategoryType.TODO) {
             loses.add(CategoryTypeLoss.STEPS);
         }
         if (from == CategoryType.CHALLENGE) {

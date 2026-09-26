@@ -34,7 +34,7 @@ final class ProposalChosenTargetLookup implements ChosenTargetLookup {
             return Map.of();
         }
         Set<UUID> taskCategories = categories.findAllByUserId(userId).stream()
-                .filter(category -> category.type() == CategoryType.TASK)
+                .filter(category -> category.type() == CategoryType.TODO)
                 .map(ScheduleCategory::id)
                 .collect(Collectors.toSet());
         return schedules.findAllByIdInAndUserId(scheduleIds, userId).stream()

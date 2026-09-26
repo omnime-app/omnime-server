@@ -200,7 +200,7 @@ class ScheduleProposalControllerTest {
     private final InMemoryScheduleCategoryRepository scheduleCategories = new InMemoryScheduleCategoryRepository();
 
     private final ScheduleCategory taskCategory = scheduleCategories.save(
-            ScheduleCategory.createUserCategory(USER_ID, "작업", "#6366F2", CategoryType.TASK, 0));
+            ScheduleCategory.createUserCategory(USER_ID, "할 일", "#6366F2", CategoryType.TODO, 0));
 
     /** 후보 밖에서 고른 일정의 사정. 실제 어댑터(ProposalChosenTargetLookup)와 같은 판정을 인메모리로 한다. */
     private final ChosenTargetLookup chosenTargets =
@@ -641,7 +641,7 @@ class ScheduleProposalControllerTest {
                         jsonPath("$[0].weakCandidates[0].id").value(weekly.id().toString()))
                 .andExpect(jsonPath("$[0].weakCandidates[0].title").value("필라테스"))
                 .andExpect(jsonPath("$[0].weakCandidates[0].recurring").value(true))
-                .andExpect(jsonPath("$[0].weakCandidates[0].categoryKind").value("TASK"))
+                .andExpect(jsonPath("$[0].weakCandidates[0].categoryKind").value("TODO"))
                 .andExpect(jsonPath("$[0].weakCandidates[1].recurring").value(false))
                 .andExpect(jsonPath("$[0].weakCandidates[1].categoryKind").doesNotExist())
                 .andExpect(jsonPath("$[0].targetRecurring").value(false));

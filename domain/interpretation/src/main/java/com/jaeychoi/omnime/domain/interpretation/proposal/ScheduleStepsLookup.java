@@ -10,7 +10,7 @@ import java.util.UUID;
  */
 public interface ScheduleStepsLookup {
 
-    /** 성격이 작업(TASK)인 카테고리가 하나라도 있는가. 없으면 하위 작업이 보일 자리가 없다. */
+    /** 성격이 할 일(TODO)인 카테고리가 하나라도 있는가. 없으면 하위 작업이 보일 자리가 없다. */
     boolean hasTaskCategory(UUID userId);
 
     /** 그 일정의 지금 하위 작업, 순서대로. */

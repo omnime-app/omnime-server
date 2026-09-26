@@ -129,11 +129,11 @@ class ProposalScheduleCreatorTest {
                 .isEqualTo(List.of());
     }
 
-    /** 작업 성격 종류를 고르면 함께 말한 하위 작업이 그 일정에 생긴다. */
+    /** 할 일 성격 종류를 고르면 함께 말한 하위 작업이 그 일정에 생긴다(작업은 할 일에 합쳤다). */
     @Test
-    void aTaskCategoryKeepsTheSpokenSteps() {
+    void aTodoCategoryKeepsTheSpokenSteps() {
         ScheduleCategory task =
-                categories.save(ScheduleCategory.createUserCategory(USER_ID, "작업", "#21B273", CategoryType.TASK, 0));
+                categories.save(ScheduleCategory.createUserCategory(USER_ID, "할 일", "#21B273", CategoryType.TODO, 0));
 
         UUID created = creator.createFrom(withSteps("자료조사", "리허설"), ScheduleAcceptChoices.ofCategory(task.id()));
 

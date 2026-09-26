@@ -1,0 +1,102 @@
+package com.jaeychoi.omnime.app.api.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.jaeychoi.omnime.domain.category.CategoryType;
+import com.jaeychoi.omnime.domain.category.CategoryTypeChangeEffects;
+import com.jaeychoi.omnime.domain.category.CategoryTypeLoss;
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+
+/**
+ * 성격을 바꿀 때 일정 정리. 작업을 할 일에 합친 뒤(2026-09-26)로는 **할 일에서 다른 성격으로 갈 때** 하위 작업이 메모로
+ * 옮겨진다 — 하위 작업은 할 일에서만 보인다.
+ */
+class ScheduleCategoryTypeChangePlanTest {
+
+    private static final UUID USER = UUID.randomUUID();
+    private static final UUID CATEGORY = UUID.randomUUID();
+
+    private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
+    private final InMemoryScheduleSteps steps = new InMemoryScheduleSteps();
+    private final ScheduleCategoryTypeChangePlan plan =
+            new ScheduleCategoryTypeChangePlan(schedules, steps, new TransactionTemplate(new NoTransactions()));
+
+    @Test
+    void movesATodosStepsIntoTheMemoWhenItBecomesPlain() {
+        Schedule report = schedules.save(Schedule.create(USER, input("보고서", "초안은 금요일까지")));
+        steps.replace(report.id(), List.of(step(report, "자료 모으기", true), step(report, "쓰기", false)));
+
+        CategoryTypeChangeEffects effects = plan.preview(USER, CATEGORY, CategoryType.TODO, CategoryType.PLAIN);
+        plan.apply(USER, CATEGORY, CategoryType.TODO, CategoryType.PLAIN, null);
+
+        assertThat(effects.movesToDescription()).isEqualTo(2);
+        assertThat(effects.loses()).contains(CategoryTypeLoss.STEPS, CategoryTypeLoss.CHECK);
+        assertThat(steps.of(report.id())).isEmpty();
+        assertThat(schedules.findById(report.id()).orElseThrow().description())
+                .isEqualTo("초안은 금요일까지\n\n—— 단계 (1/2)\n☑︎ 자료 모으기\n☐ 쓰기");
+    }
+
+    @Test
+    void keepsTheStepsWhenSomethingBecomesATodo() {
+        Schedule report = schedules.save(Schedule.create(USER, input("보고서", null)));
+
+        CategoryTypeChangeEffects effects = plan.preview(USER, CATEGORY, CategoryType.PLAIN, CategoryType.TODO);
+
+        assertThat(effects.movesToDescription()).isZero();
+        assertThat(effects.loses()).doesNotContain(CategoryTypeLoss.STEPS);
+        assertThat(report).isNotNull();
+    }
+
+    private static NewSchedule input(String title, String notes) {
+        OffsetDateTime startAt = OffsetDateTime.parse("2026-09-28T09:00:00+09:00");
+        return new NewSchedule(
+                title,
+                notes,
+                startAt,
+                startAt.plusHours(1),
+                false,
+                "Asia/Seoul",
+                null,
+                null,
+                CATEGORY,
+                List.of(),
+                null,
+                null);
+    }
+
+    private static ScheduleStep step(Schedule schedule, String title, boolean done) {
+        return new ScheduleStep(
+                UUID.randomUUID(), title, 0, done ? OffsetDateTime.parse("2026-09-26T00:00:00Z") : null);
+    }
+
+    /** 트랜잭션이 없는 대역. 대역 저장소는 한 번에 적힌다. */
+    private static final class NoTransactions extends AbstractPlatformTransactionManager {
+        @Override
+        protected Object doGetTransaction() {
+            return new Object();
+        }
+
+        @Override
+        protected void doBegin(Object transaction, TransactionDefinition definition) {}
+
+        @Override
+        protected void doCommit(DefaultTransactionStatus status) {}
+
+        @Override
+        protected void doRollback(DefaultTransactionStatus status) {}
+    }
+}

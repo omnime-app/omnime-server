@@ -23,7 +23,8 @@ public class ChangeCategoryType {
     /** 챌린지가 쓰는 반복. 반복하지 않는 챌린지는 없다. */
     private static final Set<String> CHALLENGE_RECURRENCES = Set.of("DAILY", "WEEKLY", "MONTHLY", "YEARLY");
 
-    public ScheduleCategory change(UUID userId, UUID categoryId, CategoryType to, String recurrence) {
+    public ScheduleCategory change(UUID userId, UUID categoryId, CategoryType requested, String recurrence) {
+        CategoryType to = requested.canonical();
         ScheduleCategory current = categories
                 .findByIdAndUserId(categoryId, userId)
                 .orElseThrow(() -> new CategoryNotFoundException(categoryId));
