@@ -14,6 +14,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -90,7 +91,7 @@ class ShareLinkOptionsControllerTest {
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
     private final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);
     private final ResolveScheduleAccess access = new ResolveScheduleAccess(members);
-    private final SchedulesWithJoined visible = new SchedulesWithJoined(schedules, schedules, members);
+    private final SchedulesWithJoined visible = new SchedulesWithJoined(schedules, schedules, members, Set.of("TODO"));
 
     private final ScheduleController controller = new ScheduleController(
             null,
@@ -105,7 +106,6 @@ class ShareLinkOptionsControllerTest {
                     schedules,
                     new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
                     members,
-                    InMemoryScheduleCategoryOwnership.allowingAll(),
                     CLOCK),
             new DeleteOrLeaveSchedule(access, new DeleteSchedule(schedules), members),
             new EditSharedSchedule(access, members, CLOCK),

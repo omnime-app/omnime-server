@@ -33,9 +33,9 @@ import lombok.RequiredArgsConstructor;
  * <p>소유한 일정은 원래 쿼리 그대로 읽고, 함께하는 일정은 {@link JoinedScheduleQueries}로 따로 읽어 같은 순서로 합친다. 함께하는
  * 일정이 없는 사람(대부분)은 멤버 표를 한 번 짚는 것이 더해지는 전부다.
  *
- * <p>함께하는 일정은 <b>보는 사람의 모습</b>으로 돌려준다({@link ScheduleMember#sees}) — 카테고리·알림이 그 사람의 것이고, 그
- * 사람에게 가린 메모·장소는 비어 있다. 글자 검색도 가린 칸에서는 찾지 않는다. 그래서
- * 카테고리로 거르는 조회(밀린 일의 마감 카테고리, 검색의 카테고리)는 멤버 행의 카테고리로 먼저 고른다.
+ * <p>함께하는 일정은 <b>보는 사람의 모습</b>으로 돌려준다({@link ScheduleMember#sees}) — 종류는 비어 있고 알림이 그 사람의
+ * 것이며, 그 사람에게 가린 메모·장소는 비어 있다. 글자 검색도 가린 칸에서는 찾지 않는다. 종류는 소유자만 정하므로 밀린 일은
+ * <b>소유자 종류의 성격</b>으로 고르고, 종류로 거르는 검색에는 함께하는 일정이 들지 않는다.
  *
  * <p>목록이 아닌 메서드는 소유자 기준 그대로 넘긴다. 쓰기와 AI 대상 찾기가 멤버의 일정에 닿지 않게 하는 것은 이 저장소를 목록
  * 유스케이스에만 주는 것으로 지킨다.
@@ -53,6 +53,8 @@ public class SchedulesWithJoined implements ScheduleRepository {
     private final ScheduleRepository owned;
     private final JoinedScheduleQueries joined;
     private final ScheduleMembers members;
+    /** 밀릴 수 있는 성격 — 소유자 종류의 성격이 이 안에 있는 함께하는 일정만 밀린 일에 든다. */
+    private final Set<String> deadlineCategoryTypes;
 
     @Override
     public List<Schedule> findOverlapping(UUID userId, OffsetDateTime from, OffsetDateTime to) {
@@ -72,12 +74,16 @@ public class SchedulesWithJoined implements ScheduleRepository {
                 BY_START);
     }
 
-    /** {@code categoryIds}는 이 사람의 마감 카테고리다. 함께하는 일정은 이 사람이 고른 카테고리로 가른다. */
+    /**
+     * {@code categoryIds}는 이 사람의 마감 종류다 — 소유한 일정만 이것으로 가른다. 비어 있어도 함께하는 일정은 소유자 종류의
+     * 성격으로 가려 읽는다.
+     */
     @Override
     public List<Schedule> findOverdue(
             UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf, int limit) {
-        List<Schedule> mine = owned.findOverdue(userId, categoryIds, since, asOf, limit);
-        Map<UUID, ScheduleMember> joinedIn = joinedIn(userId, categoryIds);
+        List<Schedule> mine =
+                categoryIds.isEmpty() ? List.of() : owned.findOverdue(userId, categoryIds, since, asOf, limit);
+        Map<UUID, ScheduleMember> joinedIn = joinedWithDeadline(userId);
         if (joinedIn.isEmpty()) {
             return mine;
         }
@@ -89,8 +95,8 @@ public class SchedulesWithJoined implements ScheduleRepository {
 
     @Override
     public long countOverdue(UUID userId, Set<UUID> categoryIds, OffsetDateTime since, OffsetDateTime asOf) {
-        long mine = owned.countOverdue(userId, categoryIds, since, asOf);
-        Map<UUID, ScheduleMember> joinedIn = joinedIn(userId, categoryIds);
+        long mine = categoryIds.isEmpty() ? 0 : owned.countOverdue(userId, categoryIds, since, asOf);
+        Map<UUID, ScheduleMember> joinedIn = joinedWithDeadline(userId);
         return joinedIn.isEmpty() ? mine : mine + joined.countOverdue(joinedIn.keySet(), since, asOf);
     }
 
@@ -208,22 +214,21 @@ public class SchedulesWithJoined implements ScheduleRepository {
                 .collect(Collectors.toMap(ScheduleMember::scheduleId, member -> member));
     }
 
-    private Map<UUID, ScheduleMember> joinedIn(UUID userId, Set<UUID> categoryIds) {
-        if (categoryIds.isEmpty()) {
-            return Map.of();
+    private Map<UUID, ScheduleMember> joinedWithDeadline(UUID userId) {
+        Map<UUID, ScheduleMember> all = joinedBy(userId);
+        if (all.isEmpty()) {
+            return all;
         }
-        return inCategories(joinedBy(userId), categoryIds);
-    }
-
-    private static Map<UUID, ScheduleMember> inCategory(Map<UUID, ScheduleMember> all, UUID categoryId) {
-        return categoryId == null ? all : inCategories(all, Set.of(categoryId));
-    }
-
-    private static Map<UUID, ScheduleMember> inCategories(Map<UUID, ScheduleMember> all, Set<UUID> categoryIds) {
+        Map<UUID, String> types = members.ownerCategoryTypesOf(all.keySet());
         return all.entrySet().stream()
-                .filter(entry -> entry.getValue().categoryId() != null
-                        && categoryIds.contains(entry.getValue().categoryId()))
+                .filter(entry ->
+                        types.containsKey(entry.getKey()) && deadlineCategoryTypes.contains(types.get(entry.getKey())))
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    /** 함께하는 일정에는 이 사람의 종류가 없다 — 종류로 거르면 하나도 들지 않는다. */
+    private static Map<UUID, ScheduleMember> inCategory(Map<UUID, ScheduleMember> all, UUID categoryId) {
+        return categoryId == null ? all : Map.of();
     }
 
     private static List<Schedule> seenBy(Map<UUID, ScheduleMember> joinedIn, List<Schedule> found) {

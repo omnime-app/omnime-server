@@ -79,7 +79,7 @@ class ScheduleSharingControllerTest {
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
     private final ResolveScheduleAccess access = new ResolveScheduleAccess(members);
     /** 목록 유스케이스가 받는 저장소 — 소유한 일정에 함께하는 일정을 더한다. */
-    private final SchedulesWithJoined visible = new SchedulesWithJoined(schedules, schedules, members);
+    private final SchedulesWithJoined visible = new SchedulesWithJoined(schedules, schedules, members, Set.of("TODO"));
 
     private final ScheduleController controller = new ScheduleController(
             null,
@@ -94,7 +94,6 @@ class ScheduleSharingControllerTest {
                     schedules,
                     new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
                     members,
-                    InMemoryScheduleCategoryOwnership.allowingAll(),
                     CLOCK),
             new DeleteOrLeaveSchedule(access, new DeleteSchedule(schedules), members),
             new EditSharedSchedule(access, members, CLOCK),

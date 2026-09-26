@@ -1395,10 +1395,8 @@ public class DomainConfig {
             ResolveScheduleAccess resolveScheduleAccess,
             ScheduleRepository schedules,
             UpdateSchedule updateSchedule,
-            ScheduleMembers members,
-            ScheduleCategoryOwnership categories) {
-        return new UpdateSharedSchedule(
-                resolveScheduleAccess, schedules, updateSchedule, members, categories, Clock.systemUTC());
+            ScheduleMembers members) {
+        return new UpdateSharedSchedule(resolveScheduleAccess, schedules, updateSchedule, members, Clock.systemUTC());
     }
 
     @Bean
@@ -1544,7 +1542,7 @@ public class DomainConfig {
      */
     private static ScheduleRepository withJoined(
             ScheduleRepository schedules, JoinedScheduleQueries joined, ScheduleMembers scheduleMembers) {
-        return new SchedulesWithJoined(schedules, joined, scheduleMembers);
+        return new SchedulesWithJoined(schedules, joined, scheduleMembers, TodoCategoryIds.typeNames());
     }
 
     @Bean
