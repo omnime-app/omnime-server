@@ -64,6 +64,7 @@ class ScheduleDescriptionLimitTest {
                 null,
                 List.of(),
                 null,
+                null,
                 null);
         return VALIDATOR.validateProperty(request, "description");
     }

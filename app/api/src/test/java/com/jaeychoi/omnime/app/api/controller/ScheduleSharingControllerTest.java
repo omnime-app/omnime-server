@@ -26,10 +26,13 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
+import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
@@ -128,6 +131,12 @@ class ScheduleSharingControllerTest {
             new ListScheduleSteps(new InMemoryScheduleSteps(), new InMemoryScheduleStepChecks()),
             null,
             new ListOverdueSchedules(visible, userId -> Set.of()),
+            new ListCourseStops(new InMemoryCourseStops()),
+            null,
+            null,
+            null,
+            null,
+            ItineraryCategories.NONE,
             new InterpretationProvenanceLookup(null, null),
             new ListScheduleOccurrences(visible, overrides),
             new GetUserProfile(InMemoryUsers.with(OWNER, EDITOR, VIEWER)),

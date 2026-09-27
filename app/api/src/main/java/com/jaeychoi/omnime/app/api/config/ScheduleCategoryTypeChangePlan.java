@@ -5,6 +5,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.ToIntFunction;
 
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -19,8 +20,6 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 
-import lombok.RequiredArgsConstructor;
-
 /**
  * 성격을 바꿀 때 그 종류의 일정을 정리한다. {@code domain:category}와 {@code domain:schedule}을 함께
  * 아는 곳은 {@code app:api}뿐이라 여기에 둔다 — {@code ScheduleCategoryUsage}와 같은 꼴이다.
@@ -28,7 +27,6 @@ import lombok.RequiredArgsConstructor;
  * <p><b>옮기는 것과 버리는 것을 가른다.</b> 단계는 메모로 옮기고 표에서 지운다(두 벌이 되면 한쪽을
  * 체크해도 다른 쪽이 안 바뀐다). 완료 기록은 <b>지우지 않는다</b> — 성격을 되돌리면 되살아나야 한다.
  */
-@RequiredArgsConstructor
 final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
 
     /** 메모에 붙이는 머리글. **우리가 쓴 표식**이라 되돌릴 때 이 줄로 알아본다. */
@@ -37,6 +35,25 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
     private final ScheduleRepository schedules;
     private final ScheduleSteps steps;
     private final TransactionTemplate transactionTemplate;
+    /** 일정 하나의 코스 수. 여정에서 나갈 때 코스가 감춰진다고 알릴지 가른다. */
+    private final ToIntFunction<UUID> courseCount;
+
+    ScheduleCategoryTypeChangePlan(
+            ScheduleRepository schedules,
+            ScheduleSteps steps,
+            TransactionTemplate transactionTemplate,
+            ToIntFunction<UUID> courseCount) {
+        this.schedules = schedules;
+        this.steps = steps;
+        this.transactionTemplate = transactionTemplate;
+        this.courseCount = courseCount;
+    }
+
+    /** 코스를 모르는 조립(시험). */
+    ScheduleCategoryTypeChangePlan(
+            ScheduleRepository schedules, ScheduleSteps steps, TransactionTemplate transactionTemplate) {
+        this(schedules, steps, transactionTemplate, scheduleId -> 0);
+    }
 
     @Override
     public CategoryTypeChangeEffects preview(UUID userId, UUID categoryId, CategoryType from, CategoryType to) {
@@ -44,7 +61,7 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
         int movedSteps = from == CategoryType.TODO ? countSteps(affected) : 0;
 
         return new CategoryTypeChangeEffects(
-                affected.size(), movedSteps, needsRecurrence(affected, to), losses(from, to));
+                affected.size(), movedSteps, needsRecurrence(affected, to), losses(from, to, affected));
     }
 
     /**
@@ -60,8 +77,15 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
                 String description = from == CategoryType.TODO ? movedDescription(schedule) : null;
                 ScheduleRecurrence newRecurrence = resolveRecurrence(schedule, to, recurrence);
 
-                if (description != null || newRecurrence != null) {
-                    schedules.save(schedule.applying(update(description, newRecurrence)));
+                Schedule changed = description != null || newRecurrence != null
+                        ? schedule.applying(update(description, newRecurrence))
+                        : schedule;
+                // 여정은 날짜로만 잡는다. 시각이 있던 일정은 그 날짜들의 하루 종일이 된다.
+                if (to == CategoryType.ITINERARY) {
+                    changed = changed.asItinerary();
+                }
+                if (!changed.equals(schedule)) {
+                    schedules.save(changed);
                 }
                 if (from == CategoryType.TODO) {
                     steps.replace(schedule.id(), List.of());
@@ -90,7 +114,7 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
     }
 
     /**
-     * 챌린지로 가면 받은 반복을, 기념일로 가면 매년을, 해낼 것으로 가면 반복을 끊는다.
+     * 챌린지로 가면 받은 반복을, 기념일로 가면 매년을, 해낼 것·여정으로 가면 반복을 끊는다.
      *
      * <p>바꿀 것이 없으면 {@code null}이라 그 일정은 저장을 건너뛴다.
      */
@@ -101,6 +125,8 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
                     case ANNIVERSARY -> ScheduleRecurrence.YEARLY;
                         // 반복하는 할 일의 지난 회차는 오늘로 넘어오지 않는다. 해낼 것으로 가면 회차를 하나로 만든다.
                     case TODO -> ScheduleRecurrence.NONE;
+                        // 여정은 한 번 가는 나들이다. 반복 계열은 첫 회차 하나로 남는다.
+                    case ITINERARY -> ScheduleRecurrence.NONE;
                     case PLAIN -> null;
                 };
         return target == schedule.recurrence() ? null : target;
@@ -139,7 +165,7 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
                 .sum();
     }
 
-    private Set<CategoryTypeLoss> losses(CategoryType from, CategoryType to) {
+    private Set<CategoryTypeLoss> losses(CategoryType from, CategoryType to, List<Schedule> affected) {
         Set<CategoryTypeLoss> loses = EnumSet.noneOf(CategoryTypeLoss.class);
         if (from == CategoryType.TODO) {
             loses.add(CategoryTypeLoss.STEPS);
@@ -148,8 +174,17 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
             loses.add(CategoryTypeLoss.STREAK);
             loses.add(CategoryTypeLoss.RECURRENCE);
         }
-        if (to == CategoryType.PLAIN || to == CategoryType.ANNIVERSARY) {
+        if (to == CategoryType.PLAIN || to == CategoryType.ANNIVERSARY || to == CategoryType.ITINERARY) {
             loses.add(CategoryTypeLoss.CHECK);
+        }
+        if (to == CategoryType.ITINERARY
+                && affected.stream().anyMatch(schedule -> schedule.recurrence() != ScheduleRecurrence.NONE)) {
+            loses.add(CategoryTypeLoss.RECURRENCE);
+        }
+        // 코스는 지우지 않는다 — 여정이 아니면 싣지 않을 뿐이라 다시 여정으로 바꾸면 그대로 보인다.
+        if (from == CategoryType.ITINERARY
+                && affected.stream().anyMatch(schedule -> courseCount.applyAsInt(schedule.id()) > 0)) {
+            loses.add(CategoryTypeLoss.COURSE_HIDDEN);
         }
         if (from == CategoryType.ANNIVERSARY && to != CategoryType.CHALLENGE) {
             loses.add(CategoryTypeLoss.RECURRENCE);

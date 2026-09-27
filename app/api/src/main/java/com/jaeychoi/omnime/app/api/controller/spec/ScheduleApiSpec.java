@@ -9,6 +9,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.InterpretationJobResponse;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.AddCourseStopsRequest;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.CourseStopRequest;
+import com.jaeychoi.omnime.app.api.controller.ScheduleController.CourseStopResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.CreateScheduleRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.OverdueScheduleResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ReplaceStepsRequest;
@@ -153,6 +156,51 @@ public interface ScheduleApiSpec {
     @ApiResponse(responseCode = "422", description = "요금제 한도를 넘게 늘리려 함 — `code: TOO_MANY_SCHEDULE_STEPS`")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
     List<ScheduleStepResponse> putSteps(Jwt accessToken, UUID id, ReplaceStepsRequest request);
+
+    @Operation(
+            summary = "여정 코스 더하기",
+            description =
+                    """
+                    여정 일정에 코스를 한 곳 이상 더한다(입력 줄 한 곳, 붙여넣은 여러 곳). **전부 넣거나 하나도 넣지 않는다.**
+                    `day`는 여정의 날 중 하루, `time`은 `HH:mm` 벽시계 시각이고 비우면 그날의 "시간 미정"이다.
+                    응답은 정렬된(날 → 시각, 없으면 뒤 → 적은 때) 전체 목록이다.
+
+                    **한도: 여정 하나에 100곳, 이름 40자·장소 100자·메모 200자**(서버 설정). 늘리는 쪽만 막는다.
+                    편집할 수 있는 사람(소유자·편집 가능)만 된다.
+                    """)
+    @ApiResponse(responseCode = "201", description = "더한 뒤의 전체 목록")
+    @ApiResponse(responseCode = "400", description = "이름이 비었거나 글자 수를 넘음")
+    @ApiResponse(
+            responseCode = "403",
+            description = "보기만·체크만 가능한 자리 — `code: SCHEDULE_VIEW_ONLY`·`SCHEDULE_CHECK_ONLY`")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
+    @ApiResponse(
+            responseCode = "422",
+            description =
+                    "여정이 아님(`NOT_ITINERARY`), 여정 기간 밖의 날(`COURSE_STOP_OUT_OF_RANGE`), 100곳을 넘김(`TOO_MANY_COURSE_STOPS`)")
+    ResponseEntity<List<CourseStopResponse>> addCourseStops(Jwt accessToken, UUID id, AddCourseStopsRequest request);
+
+    @Operation(
+            summary = "여정 코스 한 줄 고치기",
+            description =
+                    """
+                    한 줄을 **통째로** 바꾼다(날·시각·이름·장소·메모). 시각을 비우면 "시간 미정"으로 간다.
+                    **날을 바꿀 때만** 여정 기간을 본다 — 기간을 줄여 밖에 남은 줄도 다른 칸은 고칠 수 있다.
+                    응답은 정렬된 전체 목록이다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "고친 뒤의 전체 목록")
+    @ApiResponse(responseCode = "400", description = "이름이 비었거나 새로 늘린 글이 한도를 넘음")
+    @ApiResponse(responseCode = "403", description = "보기만·체크만 가능한 자리")
+    @ApiResponse(responseCode = "404", description = "일정이 없거나 그 일정에 그런 코스가 없음")
+    @ApiResponse(responseCode = "422", description = "여정이 아님(`NOT_ITINERARY`), 기간 밖의 날로 옮김(`COURSE_STOP_OUT_OF_RANGE`)")
+    List<CourseStopResponse> changeCourseStop(Jwt accessToken, UUID id, UUID stopId, CourseStopRequest request);
+
+    @Operation(summary = "여정 코스 한 줄 지우기", description = "되돌리기는 같은 값으로 코스 더하기를 다시 부른다 — 서버는 지운 줄을 들고 있지 않다.")
+    @ApiResponse(responseCode = "204", description = "지웠다")
+    @ApiResponse(responseCode = "403", description = "보기만·체크만 가능한 자리")
+    @ApiResponse(responseCode = "404", description = "일정이 없거나 그 일정에 그런 코스가 없음")
+    @ApiResponse(responseCode = "422", description = "여정이 아님(`NOT_ITINERARY`)")
+    ResponseEntity<Void> deleteCourseStop(Jwt accessToken, UUID id, UUID stopId);
 
     @Operation(
             summary = "메모를 하위 작업으로 나눠 달라고 맡기기",

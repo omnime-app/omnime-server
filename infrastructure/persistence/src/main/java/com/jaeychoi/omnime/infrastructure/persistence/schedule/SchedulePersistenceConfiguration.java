@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.schedule.course.CourseStops;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
@@ -43,7 +44,8 @@ class SchedulePersistenceConfiguration {
             ObjectProvider<ScheduleTextChanges> textChanges,
             ScheduleOccurrenceOverrideJpaRepository overrides,
             ScheduleStepCheckJpaRepository stepChecks,
-            ScheduleStepJpaRepository steps) {
+            ScheduleStepJpaRepository steps,
+            CourseStopJpaRepository courseStops) {
         // 듣는 쪽은 부를 때 찾는다. 듣는 쪽(app:api)이 이 저장소보다 늦게 만들어져도, 아예 없어도 된다.
         return new JpaScheduleRepository(
                 schedules,
@@ -55,15 +57,22 @@ class SchedulePersistenceConfiguration {
                         .changed(userId, scheduleId),
                 seriesFollowers(
                         occurrenceOverrides(overrides, schedules, reminders, transactionManager),
-                        new JpaScheduleStepChecks(stepChecks, steps, schedules)));
+                        new JpaScheduleStepChecks(stepChecks, steps, schedules),
+                        new JpaCourseStops(courseStops, new TransactionTemplate(transactionManager))));
     }
 
     /**
-     * 계열 저장을 따라가는 둘 — 회차 예외 정리와, 반복을 켜고 끌 때 하위 작업 체크 옮겨 담기. 둘 다 계열을 저장하는
+     * 계열 저장을 따라가는 것들 — 회차 예외 정리와, 반복을 켜고 끌 때 하위 작업 체크 옮겨 담기. 모두 계열을 저장하는
      * 트랜잭션 안에서 돈다.
      */
     static JpaScheduleRepository.SeriesOverrides seriesFollowers(
             JpaScheduleOccurrenceOverrides overrides, JpaScheduleStepChecks stepChecks) {
+        return seriesFollowers(overrides, stepChecks, null);
+    }
+
+    /** 여기에 코스의 날 옮기기가 더해진다 — 여정을 통째로 옮기면 코스도 같은 트랜잭션에서 옮긴다. */
+    static JpaScheduleRepository.SeriesOverrides seriesFollowers(
+            JpaScheduleOccurrenceOverrides overrides, JpaScheduleStepChecks stepChecks, JpaCourseStops courseStops) {
         return new JpaScheduleRepository.SeriesOverrides() {
             @Override
             public Map<UUID, OccurrenceOverrides> of(Collection<UUID> scheduleIds) {
@@ -74,6 +83,9 @@ class SchedulePersistenceConfiguration {
             public void follow(UUID userId, Schedule before, Schedule after) {
                 overrides.follow(userId, before, after);
                 stepChecks.follow(userId, before, after);
+                if (courseStops != null) {
+                    courseStops.follow(before, after);
+                }
             }
         };
     }
@@ -85,6 +97,11 @@ class SchedulePersistenceConfiguration {
             ScheduleReminderJpaRepository reminders,
             PlatformTransactionManager transactionManager) {
         return occurrenceOverrides(overrides, schedules, reminders, transactionManager);
+    }
+
+    @Bean
+    CourseStops courseStops(CourseStopJpaRepository courseStops, PlatformTransactionManager transactionManager) {
+        return new JpaCourseStops(courseStops, new TransactionTemplate(transactionManager));
     }
 
     @Bean

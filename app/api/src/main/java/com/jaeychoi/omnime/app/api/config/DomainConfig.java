@@ -232,6 +232,12 @@ import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
+import com.jaeychoi.omnime.domain.schedule.course.AddCourseStops;
+import com.jaeychoi.omnime.domain.schedule.course.ChangeCourseStop;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStops;
+import com.jaeychoi.omnime.domain.schedule.course.DeleteCourseStop;
+import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
 import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.PreviewSeriesEdit;
 import com.jaeychoi.omnime.domain.schedule.occurrence.RestoreOccurrence;
@@ -241,6 +247,7 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitScheduleSeries;
 import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
+import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
@@ -694,7 +701,8 @@ public class DomainConfig {
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ScheduleStepChecks stepChecks,
             RestoreOccurrence restoreOccurrence,
-            UserTimezoneResolver interpretationTimezones) {
+            UserTimezoneResolver interpretationTimezones,
+            CourseStops courseStops) {
         return new ScheduleCopyArchive(
                 schedules,
                 scheduleSteps,
@@ -704,7 +712,8 @@ public class DomainConfig {
                 occurrenceOverrides,
                 stepChecks,
                 restoreOccurrence,
-                interpretationTimezones);
+                interpretationTimezones,
+                courseStops);
     }
 
     /**
@@ -1288,8 +1297,9 @@ public class DomainConfig {
     }
 
     @Bean
-    CreateSchedule createSchedule(ScheduleRepository schedules, ScheduleCategoryOwnership categories) {
-        return new CreateSchedule(schedules, categories);
+    CreateSchedule createSchedule(
+            ScheduleRepository schedules, ScheduleCategoryOwnership categories, ItineraryCategories itineraries) {
+        return new CreateSchedule(schedules, categories, itineraries);
     }
 
     @Bean
@@ -1369,8 +1379,9 @@ public class DomainConfig {
     }
 
     @Bean
-    UpdateSchedule updateSchedule(ScheduleRepository schedules, ScheduleCategoryOwnership categories) {
-        return new UpdateSchedule(schedules, categories);
+    UpdateSchedule updateSchedule(
+            ScheduleRepository schedules, ScheduleCategoryOwnership categories, ItineraryCategories itineraries) {
+        return new UpdateSchedule(schedules, categories, itineraries);
     }
 
     @Bean
@@ -1497,6 +1508,58 @@ public class DomainConfig {
     }
 
     @Bean
+    ItineraryCategories itineraryCategories(ScheduleCategoryRepository categories) {
+        return new ItineraryCategoryIds(categories);
+    }
+
+    @Bean
+    CourseStopLimits courseStopLimits(
+            @Value("${schedule.course.max-stops}") int maxStops,
+            @Value("${schedule.course.max-title-length}") int maxTitleLength,
+            @Value("${schedule.course.max-location-length}") int maxLocationLength,
+            @Value("${schedule.course.max-memo-length}") int maxMemoLength) {
+        return new CourseStopLimits(maxStops, maxTitleLength, maxLocationLength, maxMemoLength);
+    }
+
+    @Bean
+    ListCourseStops listCourseStops(CourseStops courseStops) {
+        return new ListCourseStops(courseStops);
+    }
+
+    @Bean
+    AddCourseStops addCourseStops(
+            ScheduleRepository schedules,
+            ItineraryCategories itineraries,
+            CourseStops courseStops,
+            CourseStopLimits limits,
+            Clock clock) {
+        return new AddCourseStops(schedules, itineraries, courseStops, limits, clock);
+    }
+
+    @Bean
+    ChangeCourseStop changeCourseStop(
+            ScheduleRepository schedules,
+            ItineraryCategories itineraries,
+            CourseStops courseStops,
+            CourseStopLimits limits) {
+        return new ChangeCourseStop(schedules, itineraries, courseStops, limits);
+    }
+
+    @Bean
+    DeleteCourseStop deleteCourseStop(
+            ScheduleRepository schedules, ItineraryCategories itineraries, CourseStops courseStops) {
+        return new DeleteCourseStop(schedules, itineraries, courseStops);
+    }
+
+    @Bean
+    CreateItinerary createItinerary(
+            CreateSchedule createSchedule,
+            AddCourseStops addCourseStops,
+            PlatformTransactionManager transactionManager) {
+        return new CreateItinerary(createSchedule, addCourseStops, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
     ListOverdueSchedules listOverdueSchedules(
             ScheduleRepository schedules,
             JoinedScheduleQueries joined,
@@ -1620,8 +1683,12 @@ public class DomainConfig {
 
     @Bean
     CategoryTypeChangePlan categoryTypeChangePlan(
-            ScheduleRepository schedules, ScheduleSteps steps, PlatformTransactionManager transactionManager) {
-        return new ScheduleCategoryTypeChangePlan(schedules, steps, new TransactionTemplate(transactionManager));
+            ScheduleRepository schedules,
+            ScheduleSteps steps,
+            CourseStops courseStops,
+            PlatformTransactionManager transactionManager) {
+        return new ScheduleCategoryTypeChangePlan(
+                schedules, steps, new TransactionTemplate(transactionManager), courseStops::count);
     }
 
     @Bean

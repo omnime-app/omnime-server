@@ -3482,7 +3482,7 @@ scheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한�
     "name": "string",
     "scheduleCount": "integer(int64)",
     "sortOrder": "integer(int32)",
-    "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+    "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
   }
 ]
 ```
@@ -3501,7 +3501,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 {
   "color": "string",
   "name": "string",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 
@@ -3514,7 +3514,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 응답 400 (색이 #RRGGBB 형식이 아님):
@@ -3526,7 +3526,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 응답 409 (이름이 이미 있거나 직접 만든 카테고리 수가 요금제 상한에 닿음):
@@ -3538,7 +3538,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 
@@ -3597,7 +3597,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 {
   "color": "string",
   "name": "string",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 
@@ -3610,7 +3610,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 응답 400 (색이 #RRGGBB 형식이 아님):
@@ -3622,7 +3622,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 응답 404 (다른 사용자의 카테고리이거나 존재하지 않음):
@@ -3634,7 +3634,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 응답 409 (바꾸려는 이름이 이미 있음):
@@ -3646,7 +3646,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 
@@ -3677,7 +3677,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 ```json
 {
   "recurrence": "string",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 
@@ -3690,7 +3690,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 응답 400 (챌린지로 바꾸는데 반복을 주지 않음):
@@ -3702,7 +3702,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 응답 404 (다른 사용자의 카테고리이거나 존재하지 않음):
@@ -3714,7 +3714,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 
@@ -3730,7 +3730,7 @@ loses는 RECURRENCE/STEPS/STREAK/CHECK 중 해당하는 것들이다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
-- `to` (query, 필수): PLAIN | TODO | CHALLENGE | ANNIVERSARY
+- `to` (query, 필수): PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY
 
 응답 200 (조회 성공):
 ```json
@@ -5390,6 +5390,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "color": "...",
       "completedDates": "...",
       "completedTotal": "...",
+      "courseStops": "...",
       "description": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
@@ -5439,6 +5440,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "color": "...",
       "completedDates": "...",
       "completedTotal": "...",
+      "courseStops": "...",
       "description": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
@@ -5488,6 +5490,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "color": "...",
       "completedDates": "...",
       "completedTotal": "...",
+      "courseStops": "...",
       "description": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
@@ -5537,6 +5540,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "color": "...",
       "completedDates": "...",
       "completedTotal": "...",
+      "courseStops": "...",
       "description": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
@@ -6295,6 +6299,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "color": "...",
       "completedDates": "...",
       "completedTotal": "...",
+      "courseStops": "...",
       "description": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
@@ -6338,6 +6343,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "color": "...",
       "completedDates": "...",
       "completedTotal": "...",
+      "courseStops": "...",
       "description": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
@@ -6381,6 +6387,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "color": "...",
       "completedDates": "...",
       "completedTotal": "...",
+      "courseStops": "...",
       "description": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
@@ -6435,6 +6442,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "categoryId": "...",
       "color": "...",
       "completedDates": "...",
+      "courseStops": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
       "externalCalendarProvider": "...",
@@ -6480,6 +6488,15 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
   "anniversarySinceYear": "integer(int32)",
   "categoryId": "string(uuid)",
   "color": "string",
+  "courseStops": [
+    {
+      "day": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
   "description": "string",
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
@@ -6513,6 +6530,16 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
     "string(date)"
   ],
   "completedTotal": "integer(int64)",
+  "courseStops": [
+    {
+      "day": "...",
+      "id": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
   "description": "string",
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
@@ -6608,6 +6635,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "completedDates": [
       "string(date)"
     ],
+    "courseStops": [
+      "..."
+    ],
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
     "externalCalendarProvider": "string",
@@ -6662,6 +6692,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "color": "string",
     "completedDates": [
       "string(date)"
+    ],
+    "courseStops": [
+      "..."
     ],
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
@@ -6731,6 +6764,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "categoryId": "...",
       "color": "...",
       "completedDates": "...",
+      "courseStops": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
       "externalCalendarProvider": "...",
@@ -6775,6 +6809,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "color": "string",
     "completedDates": [
       "string(date)"
+    ],
+    "courseStops": [
+      "..."
     ],
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
@@ -6822,6 +6859,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "color": "string",
     "completedDates": [
       "string(date)"
+    ],
+    "courseStops": [
+      "..."
     ],
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
@@ -6884,6 +6924,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "categoryId": "...",
       "color": "...",
       "completedDates": "...",
+      "courseStops": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
       "externalCalendarProvider": "...",
@@ -6919,6 +6960,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "categoryId": "...",
       "color": "...",
       "completedDates": "...",
+      "courseStops": "...",
       "endAt": "...",
       "externalCalendarEventId": "...",
       "externalCalendarProvider": "...",
@@ -6966,6 +7008,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "string(date)"
   ],
   "completedTotal": "integer(int64)",
+  "courseStops": [
+    {
+      "day": "...",
+      "id": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
   "description": "string",
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
@@ -7050,6 +7102,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "string(date)"
   ],
   "completedTotal": "integer(int64)",
+  "courseStops": [
+    {
+      "day": "...",
+      "id": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
   "description": "string",
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
@@ -7177,6 +7239,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "string(date)"
   ],
   "completedTotal": "integer(int64)",
+  "courseStops": [
+    {
+      "day": "...",
+      "id": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
   "description": "string",
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
@@ -7261,6 +7333,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "string(date)"
   ],
   "completedTotal": "integer(int64)",
+  "courseStops": [
+    {
+      "day": "...",
+      "id": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
   "description": "string",
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
@@ -7345,6 +7427,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "string(date)"
   ],
   "completedTotal": "integer(int64)",
+  "courseStops": [
+    {
+      "day": "...",
+      "id": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
   "description": "string",
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
@@ -7429,6 +7521,16 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
     "string(date)"
   ],
   "completedTotal": "integer(int64)",
+  "courseStops": [
+    {
+      "day": "...",
+      "id": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
   "description": "string",
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
@@ -7545,6 +7647,205 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 
 응답 204: 지웠거나, 없었다
 응답 404: 다른 사용자의 일정이거나 존재하지 않음
+
+## POST /v1/schedules/{id}/course-stops
+여정 코스 더하기
+인증: 필요 (Bearer)
+
+여정 일정에 코스를 한 곳 이상 더한다(입력 줄 한 곳, 붙여넣은 여러 곳). **전부 넣거나 하나도 넣지 않는다.**
+`day`는 여정의 날 중 하루, `time`은 `HH:mm` 벽시계 시각이고 비우면 그날의 "시간 미정"이다.
+응답은 정렬된(날 → 시각, 없으면 뒤 → 적은 때) 전체 목록이다.
+
+**한도: 여정 하나에 100곳, 이름 40자·장소 100자·메모 200자**(서버 설정). 늘리는 쪽만 막는다.
+편집할 수 있는 사람(소유자·편집 가능)만 된다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "stops": [
+    {
+      "day": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ]
+}
+```
+
+응답 201 (더한 뒤의 전체 목록):
+```json
+[
+  {
+    "day": "string(date)",
+    "id": "string(uuid)",
+    "location": "string",
+    "memo": "string",
+    "time": "string",
+    "title": "string"
+  }
+]
+```
+응답 400 (이름이 비었거나 글자 수를 넘음):
+```json
+[
+  {
+    "day": "string(date)",
+    "id": "string(uuid)",
+    "location": "string",
+    "memo": "string",
+    "time": "string",
+    "title": "string"
+  }
+]
+```
+응답 403 (보기만·체크만 가능한 자리 — `code: SCHEDULE_VIEW_ONLY`·`SCHEDULE_CHECK_ONLY`):
+```json
+[
+  {
+    "day": "string(date)",
+    "id": "string(uuid)",
+    "location": "string",
+    "memo": "string",
+    "time": "string",
+    "title": "string"
+  }
+]
+```
+응답 404 (다른 사용자의 일정이거나 존재하지 않음):
+```json
+[
+  {
+    "day": "string(date)",
+    "id": "string(uuid)",
+    "location": "string",
+    "memo": "string",
+    "time": "string",
+    "title": "string"
+  }
+]
+```
+응답 422 (여정이 아님(`NOT_ITINERARY`), 여정 기간 밖의 날(`COURSE_STOP_OUT_OF_RANGE`), 100곳을 넘김(`TOO_MANY_COURSE_STOPS`)):
+```json
+[
+  {
+    "day": "string(date)",
+    "id": "string(uuid)",
+    "location": "string",
+    "memo": "string",
+    "time": "string",
+    "title": "string"
+  }
+]
+```
+
+## PUT /v1/schedules/{id}/course-stops/{stopId}
+여정 코스 한 줄 고치기
+인증: 필요 (Bearer)
+
+한 줄을 **통째로** 바꾼다(날·시각·이름·장소·메모). 시각을 비우면 "시간 미정"으로 간다.
+**날을 바꿀 때만** 여정 기간을 본다 — 기간을 줄여 밖에 남은 줄도 다른 칸은 고칠 수 있다.
+응답은 정렬된 전체 목록이다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `stopId` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "day": "string(date)",
+  "location": "string",
+  "memo": "string",
+  "time": "string",
+  "title": "string"
+}
+```
+
+응답 200 (고친 뒤의 전체 목록):
+```json
+[
+  {
+    "day": "string(date)",
+    "id": "string(uuid)",
+    "location": "string",
+    "memo": "string",
+    "time": "string",
+    "title": "string"
+  }
+]
+```
+응답 400 (이름이 비었거나 새로 늘린 글이 한도를 넘음):
+```json
+[
+  {
+    "day": "string(date)",
+    "id": "string(uuid)",
+    "location": "string",
+    "memo": "string",
+    "time": "string",
+    "title": "string"
+  }
+]
+```
+응답 403 (보기만·체크만 가능한 자리):
+```json
+[
+  {
+    "day": "string(date)",
+    "id": "string(uuid)",
+    "location": "string",
+    "memo": "string",
+    "time": "string",
+    "title": "string"
+  }
+]
+```
+응답 404 (일정이 없거나 그 일정에 그런 코스가 없음):
+```json
+[
+  {
+    "day": "string(date)",
+    "id": "string(uuid)",
+    "location": "string",
+    "memo": "string",
+    "time": "string",
+    "title": "string"
+  }
+]
+```
+응답 422 (여정이 아님(`NOT_ITINERARY`), 기간 밖의 날로 옮김(`COURSE_STOP_OUT_OF_RANGE`)):
+```json
+[
+  {
+    "day": "string(date)",
+    "id": "string(uuid)",
+    "location": "string",
+    "memo": "string",
+    "time": "string",
+    "title": "string"
+  }
+]
+```
+
+## DELETE /v1/schedules/{id}/course-stops/{stopId}
+여정 코스 한 줄 지우기
+인증: 필요 (Bearer)
+
+되돌리기는 같은 값으로 코스 더하기를 다시 부른다 — 서버는 지운 줄을 들고 있지 않다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `stopId` (path, 필수): string(uuid)
+
+응답 204: 지웠다
+응답 403: 보기만·체크만 가능한 자리
+응답 404: 일정이 없거나 그 일정에 그런 코스가 없음
+응답 422: 여정이 아님(`NOT_ITINERARY`)
 
 ## DELETE /v1/schedules/{id}/members/me
 함께 보는 일정에서 나가기
@@ -7825,6 +8126,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "completedTotal": "integer(int64)",
+    "courseStops": [
+      "..."
+    ],
     "description": "string",
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
@@ -7875,6 +8179,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "completedTotal": "integer(int64)",
+    "courseStops": [
+      "..."
+    ],
     "description": "string",
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
@@ -7930,6 +8237,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "completedTotal": "integer(int64)",
+    "courseStops": [
+      "..."
+    ],
     "description": "string",
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
@@ -7980,6 +8290,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "completedTotal": "integer(int64)",
+    "courseStops": [
+      "..."
+    ],
     "description": "string",
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
@@ -8035,6 +8348,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "completedTotal": "integer(int64)",
+    "courseStops": [
+      "..."
+    ],
     "description": "string",
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
@@ -8085,6 +8401,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "completedTotal": "integer(int64)",
+    "courseStops": [
+      "..."
+    ],
     "description": "string",
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
@@ -8140,6 +8459,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "completedTotal": "integer(int64)",
+    "courseStops": [
+      "..."
+    ],
     "description": "string",
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
@@ -8190,6 +8512,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "completedTotal": "integer(int64)",
+    "courseStops": [
+      "..."
+    ],
     "description": "string",
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
@@ -8245,6 +8570,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "completedTotal": "integer(int64)",
+    "courseStops": [
+      "..."
+    ],
     "description": "string",
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",
@@ -8295,6 +8623,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
       "..."
     ],
     "completedTotal": "integer(int64)",
+    "courseStops": [
+      "..."
+    ],
     "description": "string",
     "endAt": "string(date-time)",
     "externalCalendarEventId": "string",

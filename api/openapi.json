@@ -3199,7 +3199,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           }
         } ],
         "responses" : {
@@ -5575,6 +5575,239 @@
         "tags" : [ "Schedule" ]
       }
     },
+    "/v1/schedules/{id}/course-stops" : {
+      "post" : {
+        "description" : "여정 일정에 코스를 한 곳 이상 더한다(입력 줄 한 곳, 붙여넣은 여러 곳). **전부 넣거나 하나도 넣지 않는다.**\n`day`는 여정의 날 중 하루, `time`은 `HH:mm` 벽시계 시각이고 비우면 그날의 \"시간 미정\"이다.\n응답은 정렬된(날 → 시각, 없으면 뒤 → 적은 때) 전체 목록이다.\n\n**한도: 여정 하나에 100곳, 이름 40자·장소 100자·메모 200자**(서버 설정). 늘리는 쪽만 막는다.\n편집할 수 있는 사람(소유자·편집 가능)만 된다.\n",
+        "operationId" : "addCourseStops",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AddCourseStopsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CourseStopResponse"
+                  }
+                }
+              }
+            },
+            "description" : "더한 뒤의 전체 목록"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CourseStopResponse"
+                  }
+                }
+              }
+            },
+            "description" : "이름이 비었거나 글자 수를 넘음"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CourseStopResponse"
+                  }
+                }
+              }
+            },
+            "description" : "보기만·체크만 가능한 자리 — `code: SCHEDULE_VIEW_ONLY`·`SCHEDULE_CHECK_ONLY`"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CourseStopResponse"
+                  }
+                }
+              }
+            },
+            "description" : "다른 사용자의 일정이거나 존재하지 않음"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CourseStopResponse"
+                  }
+                }
+              }
+            },
+            "description" : "여정이 아님(`NOT_ITINERARY`), 여정 기간 밖의 날(`COURSE_STOP_OUT_OF_RANGE`), 100곳을 넘김(`TOO_MANY_COURSE_STOPS`)"
+          }
+        },
+        "summary" : "여정 코스 더하기",
+        "tags" : [ "Schedule" ]
+      }
+    },
+    "/v1/schedules/{id}/course-stops/{stopId}" : {
+      "delete" : {
+        "description" : "되돌리기는 같은 값으로 코스 더하기를 다시 부른다 — 서버는 지운 줄을 들고 있지 않다.",
+        "operationId" : "deleteCourseStop",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "stopId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "지웠다"
+          },
+          "403" : {
+            "description" : "보기만·체크만 가능한 자리"
+          },
+          "404" : {
+            "description" : "일정이 없거나 그 일정에 그런 코스가 없음"
+          },
+          "422" : {
+            "description" : "여정이 아님(`NOT_ITINERARY`)"
+          }
+        },
+        "summary" : "여정 코스 한 줄 지우기",
+        "tags" : [ "Schedule" ]
+      },
+      "put" : {
+        "description" : "한 줄을 **통째로** 바꾼다(날·시각·이름·장소·메모). 시각을 비우면 \"시간 미정\"으로 간다.\n**날을 바꿀 때만** 여정 기간을 본다 — 기간을 줄여 밖에 남은 줄도 다른 칸은 고칠 수 있다.\n응답은 정렬된 전체 목록이다.\n",
+        "operationId" : "changeCourseStop",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "stopId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CourseStopRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CourseStopResponse"
+                  }
+                }
+              }
+            },
+            "description" : "고친 뒤의 전체 목록"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CourseStopResponse"
+                  }
+                }
+              }
+            },
+            "description" : "이름이 비었거나 새로 늘린 글이 한도를 넘음"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CourseStopResponse"
+                  }
+                }
+              }
+            },
+            "description" : "보기만·체크만 가능한 자리"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CourseStopResponse"
+                  }
+                }
+              }
+            },
+            "description" : "일정이 없거나 그 일정에 그런 코스가 없음"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CourseStopResponse"
+                  }
+                }
+              }
+            },
+            "description" : "여정이 아님(`NOT_ITINERARY`), 기간 밖의 날로 옮김(`COURSE_STOP_OUT_OF_RANGE`)"
+          }
+        },
+        "summary" : "여정 코스 한 줄 고치기",
+        "tags" : [ "Schedule" ]
+      }
+    },
     "/v1/schedules/{id}/members/me" : {
       "delete" : {
         "description" : "내 달력에서만 사라지고 다른 사람에게는 그대로 남는다.",
@@ -6797,6 +7030,20 @@
           }
         }
       },
+      "AddCourseStopsRequest" : {
+        "type" : "object",
+        "properties" : {
+          "stops" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CourseStopRequest"
+            },
+            "maxItems" : 100,
+            "minItems" : 1
+          }
+        },
+        "required" : [ "stops" ]
+      },
       "AdminAppVersionResponse" : {
         "type" : "object",
         "properties" : {
@@ -7509,7 +7756,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           }
         }
       },
@@ -7562,7 +7809,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           }
         },
         "required" : [ "type" ]
@@ -7749,6 +7996,60 @@
           }
         }
       },
+      "CourseStopRequest" : {
+        "type" : "object",
+        "properties" : {
+          "day" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "location" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "memo" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          },
+          "time" : {
+            "type" : "string",
+            "pattern" : "([01]\\d|2[0-3]):[0-5]\\d"
+          },
+          "title" : {
+            "type" : "string",
+            "maxLength" : 255,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "day", "title" ]
+      },
+      "CourseStopResponse" : {
+        "type" : "object",
+        "properties" : {
+          "day" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "location" : {
+            "type" : "string"
+          },
+          "memo" : {
+            "type" : "string"
+          },
+          "time" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
       "CreateCategoryRequest" : {
         "type" : "object",
         "properties" : {
@@ -7763,7 +8064,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           }
         },
         "required" : [ "color", "name" ]
@@ -7786,6 +8087,14 @@
             "type" : "string",
             "maxLength" : 16,
             "minLength" : 0
+          },
+          "courseStops" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CourseStopRequest"
+            },
+            "maxItems" : 100,
+            "minItems" : 0
           },
           "description" : {
             "type" : "string",
@@ -9823,6 +10132,12 @@
               "format" : "date"
             }
           },
+          "courseStops" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CourseStopResponse"
+            }
+          },
           "endAt" : {
             "type" : "string",
             "format" : "date-time"
@@ -10131,6 +10446,12 @@
             "type" : "integer",
             "format" : "int64"
           },
+          "courseStops" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CourseStopResponse"
+            }
+          },
           "description" : {
             "type" : "string"
           },
@@ -10309,6 +10630,12 @@
             "items" : {
               "type" : "string",
               "format" : "date"
+            }
+          },
+          "courseStops" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CourseStopResponse"
             }
           },
           "endAt" : {
@@ -11007,7 +11334,7 @@
         "properties" : {
           "categoryKind" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           },
           "completed" : {
             "type" : "boolean"
@@ -11221,7 +11548,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           }
         }
       },
