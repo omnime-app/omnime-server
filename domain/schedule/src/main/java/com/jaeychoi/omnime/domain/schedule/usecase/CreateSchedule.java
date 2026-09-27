@@ -7,16 +7,27 @@ import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
+import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 
-import lombok.RequiredArgsConstructor;
-
-@RequiredArgsConstructor
 public class CreateSchedule {
 
     private final ScheduleRepository schedules;
     private final ScheduleCategoryOwnership categories;
+    private final ItineraryCategories itineraries;
+
+    public CreateSchedule(
+            ScheduleRepository schedules, ScheduleCategoryOwnership categories, ItineraryCategories itineraries) {
+        this.schedules = schedules;
+        this.categories = categories;
+        this.itineraries = itineraries;
+    }
+
+    /** 여정 종류를 모르는 조립. */
+    public CreateSchedule(ScheduleRepository schedules, ScheduleCategoryOwnership categories) {
+        this(schedules, categories, ItineraryCategories.NONE);
+    }
 
     /**
      * 외부 캘린더의 같은 이벤트로 이미 만든 일정이 있으면 <b>새로 만들지 않고 그것을 돌려준다.</b>
@@ -38,7 +49,7 @@ public class CreateSchedule {
                 return paired.get();
             }
         }
-        return schedules.save(Schedule.create(userId, input));
+        return schedules.save(itineraries.shaped(userId, Schedule.create(userId, input)));
     }
 
     /**
@@ -48,7 +59,8 @@ public class CreateSchedule {
     public Schedule createFromInterpretation(
             UUID userId, NewSchedule input, UUID interpretationId, ScheduleOrigin origin) {
         requireOwnedCategory(userId, input);
-        return schedules.save(Schedule.createFromInterpretation(userId, input, interpretationId, origin));
+        return schedules.save(
+                itineraries.shaped(userId, Schedule.createFromInterpretation(userId, input, interpretationId, origin)));
     }
 
     /**

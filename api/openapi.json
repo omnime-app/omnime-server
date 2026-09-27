@@ -3199,7 +3199,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           }
         } ],
         "responses" : {
@@ -7509,7 +7509,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           }
         }
       },
@@ -7562,7 +7562,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           }
         },
         "required" : [ "type" ]
@@ -7763,7 +7763,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           }
         },
         "required" : [ "color", "name" ]
@@ -11007,7 +11007,7 @@
         "properties" : {
           "categoryKind" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           },
           "completed" : {
             "type" : "boolean"
@@ -11221,7 +11221,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           }
         }
       },

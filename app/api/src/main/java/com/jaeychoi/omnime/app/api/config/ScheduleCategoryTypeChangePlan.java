@@ -44,7 +44,7 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
         int movedSteps = from == CategoryType.TODO ? countSteps(affected) : 0;
 
         return new CategoryTypeChangeEffects(
-                affected.size(), movedSteps, needsRecurrence(affected, to), losses(from, to));
+                affected.size(), movedSteps, needsRecurrence(affected, to), losses(from, to, affected));
     }
 
     /**
@@ -60,8 +60,15 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
                 String description = from == CategoryType.TODO ? movedDescription(schedule) : null;
                 ScheduleRecurrence newRecurrence = resolveRecurrence(schedule, to, recurrence);
 
-                if (description != null || newRecurrence != null) {
-                    schedules.save(schedule.applying(update(description, newRecurrence)));
+                Schedule changed = description != null || newRecurrence != null
+                        ? schedule.applying(update(description, newRecurrence))
+                        : schedule;
+                // 여정은 날짜로만 잡는다. 시각이 있던 일정은 그 날짜들의 하루 종일이 된다.
+                if (to == CategoryType.ITINERARY) {
+                    changed = changed.asItinerary();
+                }
+                if (!changed.equals(schedule)) {
+                    schedules.save(changed);
                 }
                 if (from == CategoryType.TODO) {
                     steps.replace(schedule.id(), List.of());
@@ -90,7 +97,7 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
     }
 
     /**
-     * 챌린지로 가면 받은 반복을, 기념일로 가면 매년을, 해낼 것으로 가면 반복을 끊는다.
+     * 챌린지로 가면 받은 반복을, 기념일로 가면 매년을, 해낼 것·여정으로 가면 반복을 끊는다.
      *
      * <p>바꿀 것이 없으면 {@code null}이라 그 일정은 저장을 건너뛴다.
      */
@@ -101,6 +108,8 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
                     case ANNIVERSARY -> ScheduleRecurrence.YEARLY;
                         // 반복하는 할 일의 지난 회차는 오늘로 넘어오지 않는다. 해낼 것으로 가면 회차를 하나로 만든다.
                     case TODO -> ScheduleRecurrence.NONE;
+                        // 여정은 한 번 가는 나들이다. 반복 계열은 첫 회차 하나로 남는다.
+                    case ITINERARY -> ScheduleRecurrence.NONE;
                     case PLAIN -> null;
                 };
         return target == schedule.recurrence() ? null : target;
@@ -139,7 +148,7 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
                 .sum();
     }
 
-    private Set<CategoryTypeLoss> losses(CategoryType from, CategoryType to) {
+    private Set<CategoryTypeLoss> losses(CategoryType from, CategoryType to, List<Schedule> affected) {
         Set<CategoryTypeLoss> loses = EnumSet.noneOf(CategoryTypeLoss.class);
         if (from == CategoryType.TODO) {
             loses.add(CategoryTypeLoss.STEPS);
@@ -148,8 +157,12 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
             loses.add(CategoryTypeLoss.STREAK);
             loses.add(CategoryTypeLoss.RECURRENCE);
         }
-        if (to == CategoryType.PLAIN || to == CategoryType.ANNIVERSARY) {
+        if (to == CategoryType.PLAIN || to == CategoryType.ANNIVERSARY || to == CategoryType.ITINERARY) {
             loses.add(CategoryTypeLoss.CHECK);
+        }
+        if (to == CategoryType.ITINERARY
+                && affected.stream().anyMatch(schedule -> schedule.recurrence() != ScheduleRecurrence.NONE)) {
+            loses.add(CategoryTypeLoss.RECURRENCE);
         }
         if (from == CategoryType.ANNIVERSARY && to != CategoryType.CHALLENGE) {
             loses.add(CategoryTypeLoss.RECURRENCE);

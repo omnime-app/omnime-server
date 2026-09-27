@@ -241,6 +241,7 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
 import com.jaeychoi.omnime.domain.schedule.occurrence.SplitScheduleSeries;
 import com.jaeychoi.omnime.domain.schedule.port.DeadlineCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ExternalCalendarPairs;
+import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
@@ -1288,8 +1289,9 @@ public class DomainConfig {
     }
 
     @Bean
-    CreateSchedule createSchedule(ScheduleRepository schedules, ScheduleCategoryOwnership categories) {
-        return new CreateSchedule(schedules, categories);
+    CreateSchedule createSchedule(
+            ScheduleRepository schedules, ScheduleCategoryOwnership categories, ItineraryCategories itineraries) {
+        return new CreateSchedule(schedules, categories, itineraries);
     }
 
     @Bean
@@ -1369,8 +1371,9 @@ public class DomainConfig {
     }
 
     @Bean
-    UpdateSchedule updateSchedule(ScheduleRepository schedules, ScheduleCategoryOwnership categories) {
-        return new UpdateSchedule(schedules, categories);
+    UpdateSchedule updateSchedule(
+            ScheduleRepository schedules, ScheduleCategoryOwnership categories, ItineraryCategories itineraries) {
+        return new UpdateSchedule(schedules, categories, itineraries);
     }
 
     @Bean
@@ -1494,6 +1497,11 @@ public class DomainConfig {
     @Bean
     DeadlineCategories deadlineCategories(ScheduleCategoryRepository categories) {
         return new TodoCategoryIds(categories);
+    }
+
+    @Bean
+    ItineraryCategories itineraryCategories(ScheduleCategoryRepository categories) {
+        return new ItineraryCategoryIds(categories);
     }
 
     @Bean

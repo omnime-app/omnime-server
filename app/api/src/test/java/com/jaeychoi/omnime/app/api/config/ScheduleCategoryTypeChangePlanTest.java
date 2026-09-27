@@ -17,6 +17,7 @@ import com.jaeychoi.omnime.domain.category.CategoryTypeChangeEffects;
 import com.jaeychoi.omnime.domain.category.CategoryTypeLoss;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
@@ -59,6 +60,64 @@ class ScheduleCategoryTypeChangePlanTest {
         assertThat(effects.movesToDescription()).isZero();
         assertThat(effects.loses()).doesNotContain(CategoryTypeLoss.STEPS);
         assertThat(report).isNotNull();
+    }
+
+    /** 여정은 날짜로만 잡는다. 시각이 있던 일정은 그 날짜들의 하루 종일이 된다(2026-09-27 결정). */
+    @Test
+    void aTimedScheduleBecomesAWholeDayWhenItsCategoryBecomesAnItinerary() {
+        Schedule outing = schedules.save(Schedule.create(USER, input("성수 나들이", null)));
+
+        CategoryTypeChangeEffects effects = plan.preview(USER, CATEGORY, CategoryType.PLAIN, CategoryType.ITINERARY);
+        plan.apply(USER, CATEGORY, CategoryType.PLAIN, CategoryType.ITINERARY, null);
+
+        Schedule changed = schedules.findById(outing.id()).orElseThrow();
+        assertThat(changed.allDay()).isTrue();
+        assertThat(changed.startAt()).isEqualTo(OffsetDateTime.parse("2026-09-28T00:00:00+09:00"));
+        assertThat(changed.endAt()).isEqualTo(OffsetDateTime.parse("2026-09-29T00:00:00+09:00"));
+        assertThat(effects.loses()).doesNotContain(CategoryTypeLoss.RECURRENCE);
+    }
+
+    /** 반복 계열은 첫 회차 하나로 남는다. 잃는 것을 확인 창이 말해야 한다. */
+    @Test
+    void aRepeatingScheduleStopsRepeatingAndTheConfirmationSaysSo() {
+        Schedule weekly = schedules.save(Schedule.create(USER, repeating("주말 나들이", ScheduleRecurrence.WEEKLY)));
+
+        CategoryTypeChangeEffects effects = plan.preview(USER, CATEGORY, CategoryType.PLAIN, CategoryType.ITINERARY);
+        plan.apply(USER, CATEGORY, CategoryType.PLAIN, CategoryType.ITINERARY, null);
+
+        assertThat(effects.loses()).contains(CategoryTypeLoss.RECURRENCE);
+        assertThat(schedules.findById(weekly.id()).orElseThrow().recurrence()).isEqualTo(ScheduleRecurrence.NONE);
+    }
+
+    /** 할 일에서 오면 하위 작업은 지금처럼 메모로 옮기고, 그 위에 여정의 모양을 입힌다. */
+    @Test
+    void aTodosStepsStillMoveToTheMemoOnTheWayToAnItinerary() {
+        Schedule packing = schedules.save(Schedule.create(USER, input("짐 싸기", null)));
+        steps.replace(packing.id(), List.of(step(packing, "여권", false)));
+
+        plan.apply(USER, CATEGORY, CategoryType.TODO, CategoryType.ITINERARY, null);
+
+        Schedule changed = schedules.findById(packing.id()).orElseThrow();
+        assertThat(changed.description()).isEqualTo("—— 단계 (0/1)\n☐ 여권");
+        assertThat(changed.allDay()).isTrue();
+        assertThat(steps.of(packing.id())).isEmpty();
+    }
+
+    private static NewSchedule repeating(String title, ScheduleRecurrence recurrence) {
+        OffsetDateTime startAt = OffsetDateTime.parse("2026-09-26T10:00:00+09:00");
+        return new NewSchedule(
+                title,
+                null,
+                startAt,
+                startAt.plusHours(8),
+                false,
+                "Asia/Seoul",
+                null,
+                null,
+                CATEGORY,
+                List.of(),
+                recurrence,
+                null);
     }
 
     private static NewSchedule input(String title, String notes) {
