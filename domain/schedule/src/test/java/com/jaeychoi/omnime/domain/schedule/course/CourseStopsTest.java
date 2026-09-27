@@ -102,6 +102,17 @@ class CourseStopsTest {
                 .isInstanceOf(InvalidCourseStopException.class);
     }
 
+    /** 이모지 하나는 한 글자다(코드 포인트). UTF-16으로 세면 앱이 받아 준 글을 서버가 거절한다. */
+    @Test
+    void emojiCountAsOneCharacterEach() {
+        Schedule trip = trip();
+
+        assertThat(add.add(USER, trip.id(), List.of(draft(DAY1, null, "🏝".repeat(10)))))
+                .hasSize(1);
+        assertThatThrownBy(() -> add.add(USER, trip.id(), List.of(draft(DAY1, null, "🏝".repeat(11)))))
+                .isInstanceOf(InvalidCourseStopException.class);
+    }
+
     /** 기간을 줄여 밖에 남은 줄도 메모·시각은 고칠 수 있다. 날을 기간 밖으로 옮기는 것만 막는다. */
     @Test
     void aStopLeftOutsideTheTripCanStillBeEditedButNotMovedOutside() {

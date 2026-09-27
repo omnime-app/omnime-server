@@ -175,6 +175,28 @@ class ScheduleCourseStopsControllerTest {
                 .andExpect(jsonPath("$.code").value("COURSE_STOP_OUT_OF_RANGE"));
     }
 
+    /** 경계값 시험(2026-09-27)에서 찾은 것: 빈 줄은 500이었고, "24:00"은 그날 00:00으로, 빈 글은 시간 미정으로 조용히 읽혔다. */
+    @Test
+    void malformedLinesAndTimesAreRejected() throws Exception {
+        Schedule trip = trip(TRIP);
+
+        for (String body : List.of(
+                "{\"stops\": [null]}",
+                "{\"stops\": [{\"day\": \"2026-10-03\", \"time\": \"24:00\", \"title\": \"야시장\"}]}",
+                "{\"stops\": [{\"day\": \"2026-10-03\", \"time\": \"\", \"title\": \"야시장\"}]}",
+                "{\"stops\": [{\"day\": \"2026-10-03\", \"time\": \"9:00\", \"title\": \"야시장\"}]}")) {
+            mockMvc.perform(post("/v1/schedules/{id}/course-stops", trip.id())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(post("/v1/schedules/{id}/course-stops", trip.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stops\": [{\"day\": \"2026-10-03\", \"time\": \"23:59\", \"title\": \"야시장\"}]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$[0].time").value("23:59"));
+    }
+
     @Test
     void aStopIsReplacedWholeAndCanLoseItsTime() throws Exception {
         Schedule trip = trip(TRIP);

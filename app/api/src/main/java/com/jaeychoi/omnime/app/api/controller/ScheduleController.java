@@ -19,6 +19,7 @@ import java.util.function.Supplier;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.format.annotation.DateTimeFormat;
@@ -798,7 +799,7 @@ public class ScheduleController implements ScheduleApiSpec {
             @Size(max = 32) String externalCalendarProvider,
             @Size(max = 255) String externalCalendarEventId,
             /// 여정 일정의 코스. 일정과 한 트랜잭션으로 저장한다. 여정이 아닌 종류에 실으면 422 NOT_ITINERARY다.
-            @Valid @Size(max = 100) List<CourseStopRequest> courseStops) {
+            @Valid @Size(max = 100) List<@NotNull CourseStopRequest> courseStops) {
 
         List<CourseStopDraft> courseStopDrafts() {
             return courseStops == null
@@ -1256,21 +1257,25 @@ public class ScheduleController implements ScheduleApiSpec {
     /**
      * 코스 한 줄을 적거나 통째로 고친다. 글자 수 한도(이름 40·장소 100·메모 200)는 서버 설정이 정하고, 여기서는 칸의 폭만 막는다.
      *
-     * @param time {@code HH:mm}. 비우면 "시간 미정"
+     * <p>{@code time}을 글로 받아 모양을 직접 본다. {@code LocalTime}으로 받으면 {@code "24:00"}이 다음 날 0시가 아니라 그날
+     * {@code 00:00}으로 조용히 읽히고, 빈 글은 "시간 미정"이 된다(경계값 시험, 2026-09-27) — 둘 다 보낸 사람이 뜻한 값이 아니다.
+     *
+     * @param time {@code HH:mm}(00:00~23:59). 비우면(null) "시간 미정"
      */
     public record CourseStopRequest(
             @NotNull LocalDate day,
-            @JsonFormat(pattern = "HH:mm") LocalTime time,
+            @Pattern(regexp = "([01]\\d|2[0-3]):[0-5]\\d", message = "time must be HH:mm (00:00-23:59)") String time,
             @NotBlank @Size(max = 255) String title,
             @Size(max = 255) String location,
             @Size(max = 255) String memo) {
 
         CourseStopDraft toDraft() {
-            return new CourseStopDraft(day, time, title, location, memo);
+            return new CourseStopDraft(day, time == null ? null : LocalTime.parse(time), title, location, memo);
         }
     }
 
-    public record AddCourseStopsRequest(@NotNull @Size(min = 1, max = 100) List<@Valid CourseStopRequest> stops) {}
+    public record AddCourseStopsRequest(
+            @NotNull @Size(min = 1, max = 100) List<@NotNull @Valid CourseStopRequest> stops) {}
 
     /**
      * 목록 항목은 상세보다 가볍다. 본문 성격의 필드({@code description}, 근거)는 담지 않는다.
