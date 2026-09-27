@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -19,6 +20,8 @@ import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStop;
+import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
@@ -49,6 +52,7 @@ class ScheduleCopyArchiveTest {
 
     private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
     private final InMemoryScheduleStepChecks stepChecks = new InMemoryScheduleStepChecks();
+    private final InMemoryCourseStops courseStops = new InMemoryCourseStops();
 
     private final ScheduleCopyArchive archive = new ScheduleCopyArchive(
             schedules,
@@ -59,7 +63,8 @@ class ScheduleCopyArchiveTest {
             overrides,
             stepChecks,
             new RestoreOccurrence(overrides),
-            userId -> ZoneId.of("Asia/Seoul"));
+            userId -> ZoneId.of("Asia/Seoul"),
+            courseStops);
 
     @Test
     void restoresEverythingTheScheduleHadUnderANewId() {
@@ -113,6 +118,34 @@ class ScheduleCopyArchiveTest {
                         org.assertj.core.groups.Tuple.tuple("발표 연습", null));
         assertThat(completions.datesSince(restoredId, LocalDate.of(1900, 1, 1)))
                 .containsExactly(LocalDate.of(2026, 9, 18));
+    }
+
+    /** 여정의 코스도 함께 되살린다. 적은 때가 그대로라 시간 미정 줄의 차례도 같다. */
+    @Test
+    void restoresTheItineraryCourse() {
+        Schedule trip = schedules.save(Schedule.create(
+                USER_ID,
+                new NewSchedule(
+                        "제주 여행", null, START_AT, START_AT.plusDays(2), true, "Asia/Seoul", null, null, List.of())));
+        LocalDate day = START_AT.atZoneSameInstant(ZoneId.of("Asia/Seoul")).toLocalDate();
+        OffsetDateTime written = OffsetDateTime.parse("2026-09-20T00:00:00Z");
+        courseStops.add(
+                trip.id(),
+                List.of(
+                        new CourseStop(UUID.randomUUID(), day, LocalTime.of(11, 0), "새별오름", "애월", null, written),
+                        new CourseStop(UUID.randomUUID(), day, null, "편의점", null, "물", written.plusSeconds(1)),
+                        new CourseStop(UUID.randomUUID(), day, null, "주유소", null, null, written.plusSeconds(2))));
+
+        CancelledSchedule copy = archive.copyOf(USER_ID, trip.id());
+        schedules.deleteById(trip.id());
+        UUID restoredId = archive.restore(USER_ID, copy);
+
+        assertThat(courseStops.of(restoredId))
+                .extracting(CourseStop::title, CourseStop::time, CourseStop::location, CourseStop::memo)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("새별오름", LocalTime.of(11, 0), "애월", null),
+                        org.assertj.core.groups.Tuple.tuple("편의점", null, null, "물"),
+                        org.assertj.core.groups.Tuple.tuple("주유소", null, null, null));
     }
 
     /** 그 사이 종류를 지웠으면 종류 없이 되살린다. 없는 종류를 가리키는 일정을 만들지 않는다. */
