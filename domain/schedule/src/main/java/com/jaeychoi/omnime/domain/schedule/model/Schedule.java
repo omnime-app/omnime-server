@@ -1,8 +1,11 @@
 package com.jaeychoi.omnime.domain.schedule.model;
 
 import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -326,6 +329,56 @@ public record Schedule(
                 update.recurrenceWeekdays() != null ? update.recurrenceWeekdays() : recurrenceWeekdays,
                 update.anniversarySinceYear() != null ? update.anniversarySinceYear() : anniversarySinceYear,
                 update.milestoneDays() != null ? update.milestoneDays() : milestoneDays);
+    }
+
+    /**
+     * 여정의 모양으로 접는다 — <b>하루 종일, 반복 없음</b>(2026-09-27 결정). 여정은 날짜로만 잡고 시각은
+     * 안에 든 코스가 가진다.
+     *
+     * <p>날은 이 일정의 시간대로 자른다. 시작 날 0시부터 마지막 날 다음 날 0시까지로, 앱이 하루 종일 일정을
+     * 보내는 모양과 같다. 끝이 0시 정각이면 그 전날까지다 — 하루 종일 일정은 다음 날 0시로 끝난다.
+     *
+     * <p>거절하지 않고 접는 까닭은 <b>옛 앱</b>이다. 옛 앱은 여정을 기본으로 읽어 시각이나 반복을 붙여
+     * 보낼 수 있는데, 그것을 오류로 돌려주면 사용자에게는 까닭 모를 저장 실패로 보인다.
+     *
+     * <p>반복을 끄면 반복에 딸린 칸(끝나는 날·요일·기념일의 해와 회차)도 뜻을 잃어 함께 비운다.
+     */
+    public Schedule asItinerary() {
+        LocalDate first = startAt.atZoneSameInstant(timezone).toLocalDate();
+        LocalDate last = itineraryLastDay(first);
+        return new Schedule(
+                id,
+                userId,
+                title,
+                description,
+                first.atStartOfDay(timezone).toOffsetDateTime(),
+                last.plusDays(1).atStartOfDay(timezone).toOffsetDateTime(),
+                true,
+                timezone,
+                location,
+                color,
+                categoryId,
+                source,
+                interpretationId,
+                origin,
+                externalCalendar,
+                status,
+                reminderMinutesBeforeList,
+                ScheduleRecurrence.NONE,
+                null,
+                List.of(),
+                null,
+                List.of());
+    }
+
+    private LocalDate itineraryLastDay(LocalDate first) {
+        if (endAt == null || !endAt.isAfter(startAt)) {
+            return first;
+        }
+        ZonedDateTime end = endAt.atZoneSameInstant(timezone);
+        LocalDate day =
+                end.toLocalTime().equals(LocalTime.MIDNIGHT) ? end.toLocalDate().minusDays(1) : end.toLocalDate();
+        return day.isBefore(first) ? first : day;
     }
 
     /**

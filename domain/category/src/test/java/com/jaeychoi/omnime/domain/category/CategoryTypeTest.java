@@ -72,6 +72,37 @@ class CategoryTypeTest {
     }
 
     /**
+     * 옛 앱은 여정을 모르는 값이라 기본으로 읽고, 이름·색만 고쳐도 성격을 함께 보낸다. 그 성격을 받으면 여정이
+     * 소리 없이 기본이 된다.
+     */
+    @Test
+    void anItineraryKeepsItsTypeWhenAnUpdateSendsAnotherOne() {
+        UUID userId = UUID.randomUUID();
+        ScheduleCategory created = new CreateCategory(categories, user -> 5)
+                .create(userId, new NewCategory("여행", "#1AA6AD", CategoryType.ITINERARY));
+
+        ScheduleCategory updated = new UpdateCategory(categories)
+                .update(userId, created.id(), new CategoryUpdate("제주", "#E85999", CategoryType.PLAIN));
+
+        assertThat(updated.type()).isEqualTo(CategoryType.ITINERARY);
+        assertThat(updated.name()).isEqualTo("제주");
+        assertThat(updated.color()).isEqualTo("#E85999");
+    }
+
+    /** 여정으로 가는 것은 막지 않는다. 막는 것은 옛 앱이 여정을 덮어쓰는 한 방향뿐이다. */
+    @Test
+    void anotherTypeCanStillBeUpdatedToItinerary() {
+        UUID userId = UUID.randomUUID();
+        ScheduleCategory created = new CreateCategory(categories, user -> 5)
+                .create(userId, new NewCategory("여행", "#1AA6AD", CategoryType.PLAIN));
+
+        ScheduleCategory updated = new UpdateCategory(categories)
+                .update(userId, created.id(), new CategoryUpdate(null, null, CategoryType.ITINERARY));
+
+        assertThat(updated.type()).isEqualTo(CategoryType.ITINERARY);
+    }
+
+    /**
      * 심어 준 넷도 이름·색·성격을 바꿀 수 있어 그 사람의 종류다. 목록에 다섯 줄이 보이는데 더
      * 만들어지면 세는 규칙이 화면과 어긋난다.
      */
