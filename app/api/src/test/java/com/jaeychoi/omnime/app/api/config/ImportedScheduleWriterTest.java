@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.integration.calendarimport.ImportOrigin;
 import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteEvent;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSource;
+import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.SyncImportedSchedules;
 
@@ -53,6 +54,20 @@ class ImportedScheduleWriterTest {
                 .hasSize(255);
     }
 
+    /** 메모는 요금제 한도와 상관없이 받고, 저장 상한만 넘으면 앞에서부터 그만큼 남긴다. */
+    @Test
+    void keepsALongNoteAndCutsOnlyPastTheStorageCap() {
+        String longNote = "가".repeat(3_000);
+        UUID kept = writer.create(USER, event("uid-1", "OO헤어", longNote, "Asia/Seoul"), ORIGIN);
+        UUID cut = writer.create(
+                USER, event("uid-2", "OO헤어", "가".repeat(ScheduleNotes.MAX_STORED_LENGTH + 1), "Asia/Seoul"), ORIGIN);
+
+        assertThat(schedules.findByIdAndUserId(kept, USER).orElseThrow().description())
+                .isEqualTo(longNote);
+        assertThat(schedules.findByIdAndUserId(cut, USER).orElseThrow().description())
+                .hasSize(ScheduleNotes.MAX_STORED_LENGTH);
+    }
+
     @Test
     void followsTheOriginalOnUpdate() {
         UUID id = writer.create(USER, event("uid-1", "OO헤어", "Asia/Seoul"), ORIGIN);
@@ -63,11 +78,15 @@ class ImportedScheduleWriterTest {
     }
 
     private static RemoteEvent event(String uid, String title, String timezone) {
+        return event(uid, title, null, timezone);
+    }
+
+    private static RemoteEvent event(String uid, String title, String description, String timezone) {
         return new RemoteEvent(
                 "/c/booking/" + uid + ".ics",
                 "v1",
                 title,
-                null,
+                description,
                 null,
                 START,
                 START.plusHours(1),

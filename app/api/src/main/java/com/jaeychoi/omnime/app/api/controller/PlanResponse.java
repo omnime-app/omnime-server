@@ -36,6 +36,9 @@ public record PlanResponse(
      *
      * <p>{@code maxStepsPerSchedule}도 같은 이유로 앱이 안다. 줄을 적다 저장에서 막히기 전에 "＋ 하위 작업
      * 추가"를 거둔다.
+     *
+     * <p>{@code maxNotesLength}는 메모 글자 수다. 캘린더 동기화로 들어온 메모는 이보다 길 수 있다 — 앱은 넘은 메모를 빨갛게
+     * 알리고 저장과 AI로 나누기를 막는다. 서버도 사용자의 저장과 AI 요청은 402 {@code SCHEDULE_NOTES_LIMIT}로 막는다.
      */
     public record Limits(
             int monthlyInterpretations,
@@ -44,7 +47,8 @@ public record PlanResponse(
             int voiceSeconds,
             int voiceCharacters,
             int maxCategories,
-            int maxStepsPerSchedule) {
+            int maxStepsPerSchedule,
+            int maxNotesLength) {
 
         static Limits from(PlanLimits limits) {
             return new Limits(
@@ -54,7 +58,8 @@ public record PlanResponse(
                     limits.voiceSeconds(),
                     limits.voiceCharacters(),
                     limits.maxCategories(),
-                    limits.maxStepsPerSchedule());
+                    limits.maxStepsPerSchedule(),
+                    limits.maxNotesLength());
         }
     }
 }

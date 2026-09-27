@@ -30,6 +30,7 @@ import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
@@ -140,6 +141,7 @@ class ScheduleSharingControllerTest {
             new InterpretationProvenanceLookup(null, null),
             new ListScheduleOccurrences(visible, overrides),
             new GetUserProfile(InMemoryUsers.with(OWNER, EDITOR, VIEWER)),
+            new ScheduleNotes(ownerId -> 1500),
             CLOCK);
 
     private final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);

@@ -238,6 +238,7 @@ import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.DeleteCourseStop;
 import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
+import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.PreviewSeriesEdit;
 import com.jaeychoi.omnime.domain.schedule.occurrence.RestoreOccurrence;
@@ -1490,6 +1491,12 @@ public class DomainConfig {
             Clock clock) {
         return new ReplaceScheduleSteps(
                 schedules, steps, stepChecks, new PlanScheduleStepLimit(plans), maxTitleLength, clock);
+    }
+
+    /** 메모 한도는 늘 소유자의 요금제로 잰다. 동기화로 들어온 메모는 한도와 상관없이 받는다. */
+    @Bean
+    ScheduleNotes scheduleNotes(ResolveUserPlan plans) {
+        return new ScheduleNotes(new PlanScheduleNotesLimit(plans));
     }
 
     @Bean

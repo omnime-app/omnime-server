@@ -37,15 +37,16 @@ import lombok.extern.slf4j.Slf4j;
 public class SuggestScheduleSteps {
 
     /**
-     * 모델에게 보낼 메모의 글자 상한.
+     * 모델에게 보낼 메모의 글자 상한. 요금제 메모 한도 중 가장 큰 값(Plus 1,500)과 같다.
      *
-     * <p>앱과 API가 메모를 1000자로 막지만 <b>그 전에 쓴 메모는 그보다 길 수 있다.</b> 여기서 한 번 더
-     * 자르지 않으면 그런 행 하나가 프롬프트를 얼마든지 늘린다.
+     * <p>API가 요청 전에 소유자의 요금제 한도로 막지만({@code SCHEDULE_NOTES_LIMIT}) <b>여기서 한 번 더 자른다.</b> 캘린더
+     * 동기화로 들어온 메모는 한도보다 길게 저장되어 있을 수 있어, 앞문을 거치지 않는 길이 생기면 그런 행 하나가 프롬프트를
+     * 얼마든지 늘린다. Plus 한도를 올리면 이 값도 함께 올린다 — 낮으면 Plus 메모의 뒷부분이 조용히 빠진다.
      *
-     * <p>tiktoken({@code o200k_base}) 실측으로 한글 1000자는 601토큰, 영문 1000자는 210토큰이다.
-     * 지시문 155토큰을 더해 한 번에 최대 760토큰쯤에서 멈춘다.
+     * <p>tiktoken({@code o200k_base}) 실측으로 한글 문장 1500자는 약 930토큰, 영문 1500자는 약 290토큰이다.
+     * 지시문 155토큰을 더해 한 번에 최대 1,100토큰쯤에서 멈춘다.
      */
-    static final int MAX_NOTE_LENGTH = 1000;
+    static final int MAX_NOTE_LENGTH = 1500;
 
     private final AiGateway aiGateway;
     private final ScheduleProposalRepository proposals;
