@@ -103,6 +103,25 @@ class ScheduleCategoryTypeChangePlanTest {
         assertThat(steps.of(packing.id())).isEmpty();
     }
 
+    /** 여정에서 나가면 코스가 보이지 않게 된다고 알린다. 코스가 없으면 말하지 않는다. */
+    @Test
+    void leavingAnItinerarySaysTheCourseWillBeHiddenOnlyWhenThereIsOne() {
+        Schedule trip = schedules.save(Schedule.create(USER, input("제주 여행", null)));
+        ScheduleCategoryTypeChangePlan withCourse = new ScheduleCategoryTypeChangePlan(
+                schedules,
+                steps,
+                new TransactionTemplate(new NoTransactions()),
+                scheduleId -> scheduleId.equals(trip.id()) ? 3 : 0);
+
+        assertThat(withCourse
+                        .preview(USER, CATEGORY, CategoryType.ITINERARY, CategoryType.PLAIN)
+                        .loses())
+                .contains(CategoryTypeLoss.COURSE_HIDDEN);
+        assertThat(plan.preview(USER, CATEGORY, CategoryType.ITINERARY, CategoryType.PLAIN)
+                        .loses())
+                .doesNotContain(CategoryTypeLoss.COURSE_HIDDEN);
+    }
+
     private static NewSchedule repeating(String title, ScheduleRecurrence recurrence) {
         OffsetDateTime startAt = OffsetDateTime.parse("2026-09-26T10:00:00+09:00");
         return new NewSchedule(

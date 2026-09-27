@@ -98,6 +98,11 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNot
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStopNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStopOutOfRangeException;
+import com.jaeychoi.omnime.domain.schedule.course.InvalidCourseStopException;
+import com.jaeychoi.omnime.domain.schedule.course.NotItineraryScheduleException;
+import com.jaeychoi.omnime.domain.schedule.course.TooManyCourseStopsException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidAnniversarySinceYearException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidMilestoneDaysException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidRecurrenceEndAtException;
@@ -891,6 +896,38 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleTooManyScheduleSteps(
             TooManyScheduleStepsException e, HttpServletRequest request) {
         return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "TOO_MANY_SCHEDULE_STEPS");
+    }
+
+    /** 비었거나 한도보다 긴 코스 글이다. 앱이 같은 한도로 미리 막으므로 여기 오는 것은 안전망이다. */
+    @ExceptionHandler(InvalidCourseStopException.class)
+    ResponseEntity<ErrorResponse> handleInvalidCourseStop(InvalidCourseStopException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /**
+     * 코스를 받을 수 없는 자리다 — 셋 다 422라 코드로 가른다. 여정이 아닌 일정, 여정 기간 밖의 날, 100곳을 넘김은 앱이 사용자에게
+     * 하는 말이 서로 다르다.
+     */
+    @ExceptionHandler(NotItineraryScheduleException.class)
+    ResponseEntity<ErrorResponse> handleNotItinerary(NotItineraryScheduleException e, HttpServletRequest request) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "NOT_ITINERARY");
+    }
+
+    @ExceptionHandler(CourseStopOutOfRangeException.class)
+    ResponseEntity<ErrorResponse> handleCourseStopOutOfRange(
+            CourseStopOutOfRangeException e, HttpServletRequest request) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "COURSE_STOP_OUT_OF_RANGE");
+    }
+
+    @ExceptionHandler(TooManyCourseStopsException.class)
+    ResponseEntity<ErrorResponse> handleTooManyCourseStops(TooManyCourseStopsException e, HttpServletRequest request) {
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, e, e.getMessage(), request, "TOO_MANY_COURSE_STOPS");
+    }
+
+    /** 고치거나 지우려던 코스가 그 일정에 없다. 함께 고치는 사람이 먼저 지웠을 때 난다. */
+    @ExceptionHandler(CourseStopNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleCourseStopNotFound(CourseStopNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
     /** 체크하려던 줄이 그 일정에 없다. 다른 기기에서 목록을 바꿔 id가 새로 발급된 뒤에 누르면 난다. */

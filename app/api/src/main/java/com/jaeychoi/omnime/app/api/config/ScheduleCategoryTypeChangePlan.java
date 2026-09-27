@@ -5,6 +5,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.ToIntFunction;
 
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -19,8 +20,6 @@ import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 
-import lombok.RequiredArgsConstructor;
-
 /**
  * 성격을 바꿀 때 그 종류의 일정을 정리한다. {@code domain:category}와 {@code domain:schedule}을 함께
  * 아는 곳은 {@code app:api}뿐이라 여기에 둔다 — {@code ScheduleCategoryUsage}와 같은 꼴이다.
@@ -28,7 +27,6 @@ import lombok.RequiredArgsConstructor;
  * <p><b>옮기는 것과 버리는 것을 가른다.</b> 단계는 메모로 옮기고 표에서 지운다(두 벌이 되면 한쪽을
  * 체크해도 다른 쪽이 안 바뀐다). 완료 기록은 <b>지우지 않는다</b> — 성격을 되돌리면 되살아나야 한다.
  */
-@RequiredArgsConstructor
 final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
 
     /** 메모에 붙이는 머리글. **우리가 쓴 표식**이라 되돌릴 때 이 줄로 알아본다. */
@@ -37,6 +35,25 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
     private final ScheduleRepository schedules;
     private final ScheduleSteps steps;
     private final TransactionTemplate transactionTemplate;
+    /** 일정 하나의 코스 수. 여정에서 나갈 때 코스가 감춰진다고 알릴지 가른다. */
+    private final ToIntFunction<UUID> courseCount;
+
+    ScheduleCategoryTypeChangePlan(
+            ScheduleRepository schedules,
+            ScheduleSteps steps,
+            TransactionTemplate transactionTemplate,
+            ToIntFunction<UUID> courseCount) {
+        this.schedules = schedules;
+        this.steps = steps;
+        this.transactionTemplate = transactionTemplate;
+        this.courseCount = courseCount;
+    }
+
+    /** 코스를 모르는 조립(시험). */
+    ScheduleCategoryTypeChangePlan(
+            ScheduleRepository schedules, ScheduleSteps steps, TransactionTemplate transactionTemplate) {
+        this(schedules, steps, transactionTemplate, scheduleId -> 0);
+    }
 
     @Override
     public CategoryTypeChangeEffects preview(UUID userId, UUID categoryId, CategoryType from, CategoryType to) {
@@ -163,6 +180,11 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
         if (to == CategoryType.ITINERARY
                 && affected.stream().anyMatch(schedule -> schedule.recurrence() != ScheduleRecurrence.NONE)) {
             loses.add(CategoryTypeLoss.RECURRENCE);
+        }
+        // 코스는 지우지 않는다 — 여정이 아니면 싣지 않을 뿐이라 다시 여정으로 바꾸면 그대로 보인다.
+        if (from == CategoryType.ITINERARY
+                && affected.stream().anyMatch(schedule -> courseCount.applyAsInt(schedule.id()) > 0)) {
+            loses.add(CategoryTypeLoss.COURSE_HIDDEN);
         }
         if (from == CategoryType.ANNIVERSARY && to != CategoryType.CHALLENGE) {
             loses.add(CategoryTypeLoss.RECURRENCE);

@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -35,11 +37,20 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.jaeychoi.omnime.app.api.config.CreateItinerary;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup.Provenance;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleApiSpec;
+import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
+import com.jaeychoi.omnime.domain.schedule.course.AddCourseStops;
+import com.jaeychoi.omnime.domain.schedule.course.ChangeCourseStop;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStop;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStopDraft;
+import com.jaeychoi.omnime.domain.schedule.course.DeleteCourseStop;
+import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.OverdueSchedules;
@@ -52,10 +63,12 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
+import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.SharingBadge;
 import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
@@ -122,6 +135,14 @@ public class ScheduleController implements ScheduleApiSpec {
     private final ListScheduleSteps steps;
     private final EnqueueInterpretation enqueueInterpretation;
     private final ListOverdueSchedules overdueSchedules;
+    /** 여정의 코스. 여정 종류(소유자의 것)일 때만 응답에 싣는다 — {@link #showsCourse}. */
+    private final ListCourseStops courseStops;
+
+    private final AddCourseStops addCourseStops;
+    private final ChangeCourseStop changeCourseStop;
+    private final DeleteCourseStop deleteCourseStop;
+    private final CreateItinerary createItinerary;
+    private final ItineraryCategories itineraries;
     private final InterpretationProvenanceLookup provenance;
     private final ListScheduleOccurrences listScheduleOccurrences;
     private final GetUserProfile getUserProfile;
@@ -132,7 +153,11 @@ public class ScheduleController implements ScheduleApiSpec {
     public ResponseEntity<ScheduleResponse> create(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CreateScheduleRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        Schedule schedule = createSchedule.create(userId, request.toNewSchedule());
+        List<CourseStopDraft> courseDrafts = request.courseStopDrafts();
+        // 코스를 함께 적었으면 일정과 한 트랜잭션이다 — 코스가 기간 밖이면 일정도 만들지 않는다.
+        Schedule schedule = courseDrafts.isEmpty()
+                ? createSchedule.create(userId, request.toNewSchedule())
+                : createItinerary.create(userId, request.toNewSchedule(), courseDrafts);
         return ResponseEntity.status(HttpStatus.CREATED).body(responseFor(userId, schedule));
     }
 
@@ -145,11 +170,13 @@ public class ScheduleController implements ScheduleApiSpec {
             @RequestParam(defaultValue = "20") int limit) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         CursorPage<Schedule> page = listSchedules.list(userId, from, cursor, limit);
+        Map<UUID, SharingBadge> badges = viewSchedule.badgesOf(userId, page.content());
         return ScheduleCursorPageResponse.from(
                 page,
                 listScheduleOccurrences.overridesOf(page.content()),
-                viewSchedule.badgesOf(userId, page.content()),
-                togetherAround(userId, page.content()));
+                badges,
+                togetherAround(userId, page.content()),
+                coursesOf(userId, page.content(), badges));
     }
 
     /**
@@ -177,6 +204,7 @@ public class ScheduleController implements ScheduleApiSpec {
         Map<UUID, List<LocalDate>> done = completedIn(ids, from.toLocalDate(), to.toLocalDate(), movedIn);
         Map<UUID, ScheduleStepProgress> progress = currentProgress(userId, schedules);
         Map<UUID, SharingBadge> badges = viewSchedule.badgesOf(userId, schedules);
+        Map<UUID, List<CourseStopResponse>> courses = coursesOf(userId, schedules, badges);
         Map<UUID, TogetherView> togetherViews = together.viewsOf(
                 schedules,
                 userId,
@@ -191,7 +219,8 @@ public class ScheduleController implements ScheduleApiSpec {
                                     hidden.applyTo(progress.getOrDefault(schedule.id(), ScheduleStepProgress.none())),
                                     hidden.applyTo(overrides.getOrDefault(schedule.id(), OccurrenceOverrides.none())))
                             .withSharing(SharingSummaryResponse.of(
-                                    badges.get(schedule.id()), togetherViews.get(schedule.id())));
+                                    badges.get(schedule.id()), togetherViews.get(schedule.id())))
+                            .withCourseStops(courses.getOrDefault(schedule.id(), List.of()));
                 })
                 .toList();
     }
@@ -241,6 +270,7 @@ public class ScheduleController implements ScheduleApiSpec {
                         .add(occurrence.originalDate()));
         Map<UUID, Map<LocalDate, Integer>> doneOn = steps.doneOn(recurringKeys);
         Map<UUID, SharingBadge> badges = viewSchedule.badgesOf(userId, series.values());
+        Map<UUID, List<CourseStopResponse>> courses = coursesOf(userId, series.values(), badges);
         Map<UUID, TogetherView> togetherViews = together.viewsOf(
                 series.values(),
                 userId,
@@ -258,7 +288,8 @@ public class ScheduleController implements ScheduleApiSpec {
                             carried.add(scheduleId)
                                     ? hidden.applyTo(overrides.getOrDefault(scheduleId, OccurrenceOverrides.none()))
                                     : null,
-                            SharingSummaryResponse.of(badges.get(scheduleId), togetherViews.get(scheduleId)));
+                            SharingSummaryResponse.of(badges.get(scheduleId), togetherViews.get(scheduleId)),
+                            courses.getOrDefault(scheduleId, List.of()));
                 })
                 .toList();
     }
@@ -447,6 +478,46 @@ public class ScheduleController implements ScheduleApiSpec {
     }
 
     /**
+     * 여정에 코스를 더한다 — 입력 줄 한 곳도, 붙여넣은 여러 곳도. <b>전부 넣거나 하나도 넣지 않는다.</b> 응답은 정렬된 전체
+     * 목록이라 앱이 새 줄의 자리를 따로 셈하지 않는다.
+     */
+    @Override
+    @PostMapping("/{id}/course-stops")
+    public ResponseEntity<List<CourseStopResponse>> addCourseStops(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody AddCourseStopsRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        List<CourseStopDraft> drafts =
+                request.stops().stream().map(CourseStopRequest::toDraft).toList();
+        List<CourseStop> stops =
+                editSharedSchedule.edit(userId, id, ownerId -> addCourseStops.add(ownerId, id, drafts));
+        return ResponseEntity.status(HttpStatus.CREATED).body(CourseStopResponse.listOf(stops));
+    }
+
+    /** 코스 한 줄을 통째로 바꾼다. 시각을 비우면 그날의 "시간 미정"으로 간다. */
+    @Override
+    @PutMapping("/{id}/course-stops/{stopId}")
+    public List<CourseStopResponse> changeCourseStop(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @PathVariable UUID stopId,
+            @Valid @RequestBody CourseStopRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        return CourseStopResponse.listOf(editSharedSchedule.edit(
+                userId, id, ownerId -> changeCourseStop.change(ownerId, id, stopId, request.toDraft())));
+    }
+
+    @Override
+    @DeleteMapping("/{id}/course-stops/{stopId}")
+    public ResponseEntity<Void> deleteCourseStop(
+            @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id, @PathVariable UUID stopId) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        editSharedSchedule.run(userId, id, ownerId -> deleteCourseStop.delete(ownerId, id, stopId));
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
      * 메모를 하위 작업으로 <b>나눠 달라</b>고 맡긴다. 바로 채우지 않고 <b>제안으로 돌아온다</b> —
      * 손으로 적어 둔 것 위에 모델이 지은 줄이 조용히 얹히면 안 되기 때문이다.
      *
@@ -534,11 +605,13 @@ public class ScheduleController implements ScheduleApiSpec {
         ScheduleSearchCriteria criteria = new ScheduleSearchCriteria(q, categoryId, period, shared);
         UUID userId = AuthenticatedUserId.of(accessToken);
         CursorPage<Schedule> page = searchSchedules.search(userId, criteria, cursor, limit);
+        Map<UUID, SharingBadge> badges = viewSchedule.badgesOf(userId, page.content());
         return ScheduleCursorPageResponse.from(
                 page,
                 listScheduleOccurrences.overridesOf(page.content()),
-                viewSchedule.badgesOf(userId, page.content()),
-                togetherAround(userId, page.content()));
+                badges,
+                togetherAround(userId, page.content()),
+                coursesOf(userId, page.content(), badges));
     }
 
     @Override
@@ -587,7 +660,9 @@ public class ScheduleController implements ScheduleApiSpec {
      * 건이고, 그 전부에 대해 해석과 자산을 읽는 것은 아무도 열어 보지 않을 값을 위한 비용이다.
      */
     private ScheduleResponse responseFor(UUID userId, Schedule schedule) {
-        return responseFor(userId, schedule, (LocalDate) null, HiddenFields.none());
+        return responseFor(userId, schedule, (LocalDate) null, HiddenFields.none())
+                .withCourseStops(courseStopsOf(
+                        schedule, showsCourse(ScheduleRole.OWNER, null, schedule, () -> itineraries.idsFor(userId))));
     }
 
     /**
@@ -596,7 +671,14 @@ public class ScheduleController implements ScheduleApiSpec {
      */
     private ScheduleResponse responseFor(UUID userId, ViewedSchedule viewed, LocalDate occurrenceDate) {
         ScheduleResponse response = responseFor(userId, viewed.schedule(), occurrenceDate, viewed.hidden())
-                .withVersion(viewed.version());
+                .withVersion(viewed.version())
+                .withCourseStops(courseStopsOf(
+                        viewed.schedule(),
+                        showsCourse(
+                                viewed.access().role(),
+                                viewed.ownerCategoryType(),
+                                viewed.schedule(),
+                                () -> itineraries.idsFor(userId))));
         if (!viewed.isShared()) {
             return response;
         }
@@ -649,6 +731,45 @@ public class ScheduleController implements ScheduleApiSpec {
                         .getOrDefault(schedule.id(), OccurrenceOverrides.none())));
     }
 
+    private List<CourseStopResponse> courseStopsOf(Schedule schedule, boolean shows) {
+        return shows ? CourseStopResponse.listOf(courseStops.forSchedule(schedule.id())) : List.of();
+    }
+
+    /** 목록의 여정마다 코스. 보일 일정만 한 번에 읽는다. */
+    private Map<UUID, List<CourseStopResponse>> coursesOf(
+            UUID userId, Collection<Schedule> schedules, Map<UUID, SharingBadge> badges) {
+        Set<UUID> mine = itineraries.idsFor(userId);
+        List<UUID> shown = schedules.stream()
+                .filter(schedule -> {
+                    SharingBadge badge = badges.get(schedule.id());
+                    return showsCourse(
+                            badge == null ? ScheduleRole.OWNER : badge.role(),
+                            badge == null ? null : badge.ownerCategoryType(),
+                            schedule,
+                            () -> mine);
+                })
+                .map(Schedule::id)
+                .toList();
+        Map<UUID, List<CourseStopResponse>> courses = new HashMap<>();
+        courseStops
+                .forSchedules(shown)
+                .forEach((scheduleId, stops) -> courses.put(scheduleId, CourseStopResponse.listOf(stops)));
+        return courses;
+    }
+
+    /**
+     * 코스를 실을까. <b>소유자 종류의 성격이 여정일 때만</b>이다 — 여정에서 다른 성격으로 바꾼 일정은 표에 코스가 남아 있어도
+     * 싣지 않는다(다시 여정으로 바꾸면 그대로 보인다). 함께하는 사람의 일정에는 그 사람의 종류가 끼워져 있으므로 소유자 종류의
+     * 성격으로 가른다.
+     */
+    private static boolean showsCourse(
+            ScheduleRole role, String ownerCategoryType, Schedule schedule, Supplier<Set<UUID>> myItineraries) {
+        if (role != ScheduleRole.OWNER) {
+            return CategoryType.ITINERARY.name().equals(ownerCategoryType);
+        }
+        return schedule.categoryId() != null && myItineraries.get().contains(schedule.categoryId());
+    }
+
     /** 이 사람에게 가린 칸. 공유 표시가 없는 일정(내 일정)은 가린 것이 없다. */
     private static HiddenFields hiddenOf(Map<UUID, SharingBadge> badges, UUID scheduleId) {
         SharingBadge badge = badges.get(scheduleId);
@@ -675,7 +796,15 @@ public class ScheduleController implements ScheduleApiSpec {
             /// "며칠째" 기념일의 회차들(100·200·1000). 반복이 아니라 목록이다.
             List<Integer> milestoneDays,
             @Size(max = 32) String externalCalendarProvider,
-            @Size(max = 255) String externalCalendarEventId) {
+            @Size(max = 255) String externalCalendarEventId,
+            /// 여정 일정의 코스. 일정과 한 트랜잭션으로 저장한다. 여정이 아닌 종류에 실으면 422 NOT_ITINERARY다.
+            @Valid @Size(max = 100) List<CourseStopRequest> courseStops) {
+
+        List<CourseStopDraft> courseStopDrafts() {
+            return courseStops == null
+                    ? List.of()
+                    : courseStops.stream().map(CourseStopRequest::toDraft).toList();
+        }
 
         NewSchedule toNewSchedule() {
             return new NewSchedule(
@@ -795,7 +924,9 @@ public class ScheduleController implements ScheduleApiSpec {
             LastEditResponse lastEdit,
             /// 일정의 버전. 수정(PATCH)에 그대로 실어 보내면 그 사이 누가 바꿨을 때 409 SCHEDULE_CHANGED를 받는다.
             /// 상세·수정 응답에만 있다.
-            Long version) {
+            Long version,
+            /// 여정의 코스(날 → 시각, 없으면 뒤 → 적은 때). 여정이 아니면 빈 배열이다.
+            List<CourseStopResponse> courseStops) {
 
         /**
          * {@code sourceMessage}와 {@code sourceAssets}는 이 일정을 만들어 낸 입력이다 — 앱의 "원본 보기"가
@@ -858,7 +989,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     OccurrenceOverrideResponse.listOf(overrides),
                     null,
                     null,
-                    null);
+                    null,
+                    List.of());
         }
 
         ScheduleResponse withVersion(Long version) {
@@ -896,7 +1028,47 @@ public class ScheduleController implements ScheduleApiSpec {
                     occurrenceOverrides,
                     sharing,
                     lastEdit,
-                    version);
+                    version,
+                    courseStops);
+        }
+
+        ScheduleResponse withCourseStops(List<CourseStopResponse> courseStops) {
+            return new ScheduleResponse(
+                    id,
+                    title,
+                    description,
+                    startAt,
+                    endAt,
+                    allDay,
+                    timezone,
+                    location,
+                    color,
+                    categoryId,
+                    source,
+                    interpretationId,
+                    sourcePlatform,
+                    sourceChannelName,
+                    sourceExternalMessageId,
+                    status,
+                    reminderMinutesBeforeList,
+                    recurrence,
+                    recurrenceEndAt,
+                    recurrenceWeekdays,
+                    anniversarySinceYear,
+                    milestoneDays,
+                    externalCalendarProvider,
+                    externalCalendarEventId,
+                    sourceMessage,
+                    sourceAssets,
+                    readOnly,
+                    steps,
+                    completedDates,
+                    completedTotal,
+                    occurrenceOverrides,
+                    sharing,
+                    lastEdit,
+                    version,
+                    courseStops);
         }
 
         ScheduleResponse withSharing(SharingResponse sharing, LastEditResponse lastEdit) {
@@ -934,7 +1106,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     occurrenceOverrides,
                     sharing,
                     lastEdit,
-                    version);
+                    version,
+                    courseStops);
         }
     }
 
@@ -1059,6 +1232,47 @@ public class ScheduleController implements ScheduleApiSpec {
     public record StepDoneRequest(@NotNull Boolean done, LocalDate occurrenceDate) {}
 
     /**
+     * 여정의 코스 한 줄.
+     *
+     * @param day 여정의 날 중 하루
+     * @param time 벽시계 시각({@code HH:mm}, 시간대 없음). 없으면 그날의 "시간 미정"이다
+     */
+    public record CourseStopResponse(
+            UUID id,
+            LocalDate day,
+            @JsonFormat(pattern = "HH:mm") LocalTime time,
+            String title,
+            String location,
+            String memo) {
+
+        static List<CourseStopResponse> listOf(List<CourseStop> stops) {
+            return stops.stream()
+                    .map(stop -> new CourseStopResponse(
+                            stop.id(), stop.day(), stop.time(), stop.title(), stop.location(), stop.memo()))
+                    .toList();
+        }
+    }
+
+    /**
+     * 코스 한 줄을 적거나 통째로 고친다. 글자 수 한도(이름 40·장소 100·메모 200)는 서버 설정이 정하고, 여기서는 칸의 폭만 막는다.
+     *
+     * @param time {@code HH:mm}. 비우면 "시간 미정"
+     */
+    public record CourseStopRequest(
+            @NotNull LocalDate day,
+            @JsonFormat(pattern = "HH:mm") LocalTime time,
+            @NotBlank @Size(max = 255) String title,
+            @Size(max = 255) String location,
+            @Size(max = 255) String memo) {
+
+        CourseStopDraft toDraft() {
+            return new CourseStopDraft(day, time, title, location, memo);
+        }
+    }
+
+    public record AddCourseStopsRequest(@NotNull @Size(min = 1, max = 100) List<@Valid CourseStopRequest> stops) {}
+
+    /**
      * 목록 항목은 상세보다 가볍다. 본문 성격의 필드({@code description}, 근거)는 담지 않는다.
      *
      * <p><b>미리 알림은 담는다.</b> 앱이 알림을 기기에 예약하려면 목록을 훑으면서 각 일정이 언제
@@ -1095,7 +1309,9 @@ public class ScheduleController implements ScheduleApiSpec {
             /// {@code /occurrences}에서는 계열의 첫 줄에만 있고 같은 계열의 다음 줄은 {@code null}이다.
             List<OccurrenceOverrideResponse> occurrenceOverrides,
             /// 공유 중인 일정이면 내 자리와 함께하는 사람 수. 공유하지 않는 일정이면 없다.
-            SharingSummaryResponse sharing) {
+            SharingSummaryResponse sharing,
+            /// 여정의 코스 전부. 예정 탭·위젯이 오늘 코스를 그리고, 애플 캘린더 동기화가 코스 변경을 알아채는 재료다. 여정이 아니면 빈 배열이다.
+            List<CourseStopResponse> courseStops) {
 
         static ScheduleSummaryResponse from(Schedule schedule) {
             return from(schedule, List.of(), ScheduleStepProgress.none(), OccurrenceOverrides.none());
@@ -1129,7 +1345,8 @@ public class ScheduleController implements ScheduleApiSpec {
                     progress.total(),
                     progress.done(),
                     OccurrenceOverrideResponse.listOf(overrides),
-                    null);
+                    null,
+                    List.of());
         }
 
         ScheduleSummaryResponse withSharing(SharingSummaryResponse sharing) {
@@ -1156,7 +1373,36 @@ public class ScheduleController implements ScheduleApiSpec {
                     stepTotal,
                     stepDone,
                     occurrenceOverrides,
-                    sharing);
+                    sharing,
+                    courseStops);
+        }
+
+        ScheduleSummaryResponse withCourseStops(List<CourseStopResponse> courseStops) {
+            return new ScheduleSummaryResponse(
+                    id,
+                    title,
+                    startAt,
+                    endAt,
+                    allDay,
+                    location,
+                    color,
+                    categoryId,
+                    status,
+                    reminderMinutesBeforeList,
+                    recurrence,
+                    recurrenceEndAt,
+                    recurrenceWeekdays,
+                    anniversarySinceYear,
+                    milestoneDays,
+                    externalCalendarProvider,
+                    externalCalendarEventId,
+                    readOnly,
+                    completedDates,
+                    stepTotal,
+                    stepDone,
+                    occurrenceOverrides,
+                    sharing,
+                    courseStops);
         }
     }
 
@@ -1227,10 +1473,12 @@ public class ScheduleController implements ScheduleApiSpec {
                 List<LocalDate> completedDates,
                 ScheduleStepProgress progress,
                 OccurrenceOverrides overrides,
-                SharingSummaryResponse sharing) {
+                SharingSummaryResponse sharing,
+                List<CourseStopResponse> courseStops) {
             return new ScheduleOccurrenceResponse(
                     ScheduleSummaryResponse.from(occurrence.schedule(), completedDates, progress, overrides)
-                            .withSharing(sharing),
+                            .withSharing(sharing)
+                            .withCourseStops(courseStops),
                     occurrence.startAt(),
                     occurrence.endAt(),
                     occurrence.date(),
@@ -1259,14 +1507,15 @@ public class ScheduleController implements ScheduleApiSpec {
             List<ScheduleSummaryResponse> content, String nextCursor, boolean hasNext, Long totalElements) {
 
         static ScheduleCursorPageResponse from(CursorPage<Schedule> page) {
-            return from(page, Map.of(), Map.of(), Map.of());
+            return from(page, Map.of(), Map.of(), Map.of(), Map.of());
         }
 
         static ScheduleCursorPageResponse from(
                 CursorPage<Schedule> page,
                 Map<UUID, OccurrenceOverrides> overrides,
                 Map<UUID, SharingBadge> badges,
-                Map<UUID, TogetherView> together) {
+                Map<UUID, TogetherView> together,
+                Map<UUID, List<CourseStopResponse>> courses) {
             return new ScheduleCursorPageResponse(
                     page.content().stream()
                             .map(schedule -> ScheduleSummaryResponse.from(
@@ -1277,7 +1526,8 @@ public class ScheduleController implements ScheduleApiSpec {
                                                     .applyTo(overrides.getOrDefault(
                                                             schedule.id(), OccurrenceOverrides.none())))
                                     .withSharing(SharingSummaryResponse.of(
-                                            badges.get(schedule.id()), together.get(schedule.id()))))
+                                            badges.get(schedule.id()), together.get(schedule.id())))
+                                    .withCourseStops(courses.getOrDefault(schedule.id(), List.of())))
                             .toList(),
                     page.nextCursor(),
                     page.hasNext(),

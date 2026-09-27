@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.app.api.config;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -20,6 +21,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStop;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStops;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
@@ -75,6 +78,8 @@ final class ScheduleCopyArchive implements CancelledScheduleArchive {
     private final ScheduleStepChecks stepChecks;
     private final RestoreOccurrence restoreOccurrence;
     private final UserTimezoneResolver timezones;
+    /** 여정의 코스. 되살릴 때 새 일정에 다시 적는다(적은 때도 그대로라 차례가 같다). */
+    private final CourseStops courseStops;
 
     @Override
     public CancelledSchedule copyOf(UUID userId, UUID scheduleId) {
@@ -92,8 +97,12 @@ final class ScheduleCopyArchive implements CancelledScheduleArchive {
                 .map(OverrideCopy::of)
                 .toList();
         List<StepCheckCopy> checks = stepCheckCopiesOf(scheduleId);
+        List<CourseCopy> courses =
+                courseStops.of(scheduleId).stream().map(CourseCopy::of).toList();
         return new CancelledSchedule(
-                scheduleId, write(ScheduleCopy.of(schedule, stepCopies, completed, overrides, checks)));
+                scheduleId,
+                write(ScheduleCopy.of(schedule, stepCopies, completed, overrides, checks)
+                        .withCourseStops(courses)));
     }
 
     /** 반복 일정의 회차 체크. 줄 id는 되살릴 때 새로 나오므로 줄의 차례로 잇는다. */
@@ -146,6 +155,11 @@ final class ScheduleCopyArchive implements CancelledScheduleArchive {
         Instant completedAt = clock.instant();
         copy.completedOn().forEach(day -> completions.complete(restored.id(), LocalDate.parse(day), completedAt));
         restoreOverridesAndChecks(userId, restored.id(), copy);
+        if (!copy.courseStops().isEmpty()) {
+            courseStops.add(
+                    restored.id(),
+                    copy.courseStops().stream().map(CourseCopy::toStop).toList());
+        }
         return restored.id();
     }
 
@@ -252,7 +266,8 @@ final class ScheduleCopyArchive implements CancelledScheduleArchive {
             List<StepCopy> steps,
             List<String> completedOn,
             List<OverrideCopy> overrides,
-            List<StepCheckCopy> stepChecks) {
+            List<StepCheckCopy> stepChecks,
+            List<CourseCopy> courseStops) {
 
         ScheduleCopy {
             reminderMinutesBefore = reminderMinutesBefore == null ? List.of() : reminderMinutesBefore;
@@ -262,6 +277,37 @@ final class ScheduleCopyArchive implements CancelledScheduleArchive {
             completedOn = completedOn == null ? List.of() : completedOn;
             overrides = overrides == null ? List.of() : overrides;
             stepChecks = stepChecks == null ? List.of() : stepChecks;
+            courseStops = courseStops == null ? List.of() : courseStops;
+        }
+
+        ScheduleCopy withCourseStops(List<CourseCopy> courseStops) {
+            return new ScheduleCopy(
+                    title,
+                    description,
+                    startAt,
+                    endAt,
+                    allDay,
+                    timezone,
+                    location,
+                    color,
+                    categoryId,
+                    source,
+                    interpretationId,
+                    originPlatform,
+                    originRoomId,
+                    originChannelName,
+                    originMessageId,
+                    reminderMinutesBefore,
+                    recurrence,
+                    recurrenceEndAt,
+                    recurrenceWeekdays,
+                    anniversarySinceYear,
+                    milestoneDays,
+                    steps,
+                    completedOn,
+                    overrides,
+                    stepChecks,
+                    courseStops);
         }
 
         static ScheduleCopy of(Schedule schedule, List<StepCopy> steps, List<String> completedOn) {
@@ -300,7 +346,8 @@ final class ScheduleCopyArchive implements CancelledScheduleArchive {
                     steps,
                     completedOn,
                     overrides,
-                    stepChecks);
+                    stepChecks,
+                    List.of());
         }
 
         /** 새 id로 다시 만든다. 지워진 종류는 비우고, 외부 캘린더 짝은 두지 않는다. */
@@ -365,6 +412,31 @@ final class ScheduleCopyArchive implements CancelledScheduleArchive {
     record OccurrenceCopy(String kind, String date, OverrideCopy previous) {}
 
     /** 하위 작업 한 줄. 해낸 때가 있으면 해낸 줄이다. */
+    /** 코스 한 줄의 사본. 되살릴 때 새 id를 받고, 적은 때는 그대로라 같은 시각·시간 미정 줄의 차례가 유지된다. */
+    record CourseCopy(String day, String time, String title, String location, String memo, String createdAt) {
+
+        static CourseCopy of(CourseStop stop) {
+            return new CourseCopy(
+                    stop.day().toString(),
+                    stop.time() == null ? null : stop.time().toString(),
+                    stop.title(),
+                    stop.location(),
+                    stop.memo(),
+                    textOf(stop.createdAt()));
+        }
+
+        CourseStop toStop() {
+            return new CourseStop(
+                    UuidV7.generate(),
+                    LocalDate.parse(day),
+                    time == null ? null : LocalTime.parse(time),
+                    title,
+                    location,
+                    memo,
+                    timeOf(createdAt));
+        }
+    }
+
     record StepCopy(String title, String doneAt) {
 
         ScheduleStep toStep(int sortOrder) {

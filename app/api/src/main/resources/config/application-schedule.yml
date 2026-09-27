@@ -4,6 +4,13 @@ schedule:
     # 값으로 입력을 멈춘다(`EventStepLimits`). 이미 더 긴 제목은 그 줄을 고칠 때만 막는다.
     # 개수 한도는 요금제에 있다(`plans.*.max-steps-per-schedule`).
     max-title-length: ${SCHEDULE_STEPS_MAX_TITLE_LENGTH:40}
+  course:
+    # 여정의 코스 한도. 요금제로 가르지 않는다 — 가를 때가 오면 개수만 plans로 옮긴다. 넘친 여정에서도 줄 고치기·지우기는
+    # 된다(늘리는 쪽만 막는다). 글자 수는 앱이 같은 값으로 입력을 멈춘다(`CourseStopLimits`).
+    max-stops: ${SCHEDULE_COURSE_MAX_STOPS:100}
+    max-title-length: ${SCHEDULE_COURSE_MAX_TITLE_LENGTH:40}
+    max-location-length: ${SCHEDULE_COURSE_MAX_LOCATION_LENGTH:100}
+    max-memo-length: ${SCHEDULE_COURSE_MAX_MEMO_LENGTH:200}
   overdue:
     # 예정 탭 맨 위 "밀린 일" 묶음. 마감이 오늘 0시 전 이 날수 안인 것만 민다 — 기간이 없으면 몇 년 전 할 일까지
     # 영원히 밀린 일로 남는다. 그보다 오래된 것은 묶음에서만 빠지고 달력·검색에는 그대로 있다.
