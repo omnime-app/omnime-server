@@ -3482,7 +3482,7 @@ scheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한�
     "name": "string",
     "scheduleCount": "integer(int64)",
     "sortOrder": "integer(int32)",
-    "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+    "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
   }
 ]
 ```
@@ -3501,7 +3501,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 {
   "color": "string",
   "name": "string",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 
@@ -3514,7 +3514,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 응답 400 (색이 #RRGGBB 형식이 아님):
@@ -3526,7 +3526,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 응답 409 (이름이 이미 있거나 직접 만든 카테고리 수가 요금제 상한에 닿음):
@@ -3538,7 +3538,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 
@@ -3597,7 +3597,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 {
   "color": "string",
   "name": "string",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 
@@ -3610,7 +3610,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 응답 400 (색이 #RRGGBB 형식이 아님):
@@ -3622,7 +3622,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 응답 404 (다른 사용자의 카테고리이거나 존재하지 않음):
@@ -3634,7 +3634,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 응답 409 (바꾸려는 이름이 이미 있음):
@@ -3646,7 +3646,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 
@@ -3677,7 +3677,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
 ```json
 {
   "recurrence": "string",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 
@@ -3690,7 +3690,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 응답 400 (챌린지로 바꾸는데 반복을 주지 않음):
@@ -3702,7 +3702,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 응답 404 (다른 사용자의 카테고리이거나 존재하지 않음):
@@ -3714,7 +3714,7 @@ type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는
   "name": "string",
   "scheduleCount": "integer(int64)",
   "sortOrder": "integer(int32)",
-  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY"
+  "type": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY"
 }
 ```
 
@@ -3730,7 +3730,7 @@ loses는 RECURRENCE/STEPS/STREAK/CHECK 중 해당하는 것들이다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
-- `to` (query, 필수): PLAIN | TODO | CHALLENGE | ANNIVERSARY
+- `to` (query, 필수): PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY
 
 응답 200 (조회 성공):
 ```json
