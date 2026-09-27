@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleSeriesSplits;
@@ -83,6 +84,7 @@ class ScheduleOccurrenceControllerTest {
             new ListScheduleSteps(new InMemoryScheduleSteps(), new InMemoryScheduleStepChecks()),
             new ListScheduleCompletions(completions),
             new ListScheduleOccurrences(schedules, overrides),
+            new ScheduleNotes(ownerId -> 1500),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)

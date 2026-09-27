@@ -27,6 +27,7 @@ import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
@@ -108,6 +109,7 @@ class ScheduleStepChecksControllerTest {
             new InterpretationProvenanceLookup(null, null),
             new ListScheduleOccurrences(schedules, overrides),
             new GetUserProfile(InMemoryUsers.with(USER)),
+            new ScheduleNotes(ownerId -> 1500),
             CLOCK);
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)

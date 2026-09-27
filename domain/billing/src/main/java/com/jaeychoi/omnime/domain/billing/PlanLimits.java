@@ -17,6 +17,7 @@ import java.util.List;
  * @param voiceCharacters 음성 한 번에 받아쓰는 최대 글자 수
  * @param maxCategories 가질 수 있는 일정 종류 수(가입 때 심어 준 기본 넷도 이 수에 든다)
  * @param maxStepsPerSchedule 한 일정이 담을 수 있는 하위 작업 수
+ * @param maxNotesLength 일정 메모에 적을 수 있는 글자 수. 캘린더 동기화로 들어온 메모는 이보다 길어도 받는다
  * @param adFree 광고를 보이지 않는가
  * @param calendarImportInterval 붙여 둔 외부 캘린더(네이버 예약)를 다시 가져오기까지의 간격
  * @param integrationPollInterval 푸시가 없는 연동(네이버 밴드)의 고른 방을 다시 읽기까지의 간격
@@ -30,6 +31,7 @@ public record PlanLimits(
         int voiceCharacters,
         int maxCategories,
         int maxStepsPerSchedule,
+        int maxNotesLength,
         boolean adFree,
         Duration calendarImportInterval,
         Duration integrationPollInterval,
@@ -96,6 +98,7 @@ public record PlanLimits(
         requirePositive(voiceCharacters, "voiceCharacters");
         requirePositive(maxCategories, "maxCategories");
         requirePositive(maxStepsPerSchedule, "maxStepsPerSchedule");
+        requirePositive(maxNotesLength, "maxNotesLength");
         requirePositive(calendarImportInterval, "calendarImportInterval");
         requirePositive(integrationPollInterval, "integrationPollInterval");
         if (sharing == null) {

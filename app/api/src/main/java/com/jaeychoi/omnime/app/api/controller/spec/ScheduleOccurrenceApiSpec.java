@@ -72,6 +72,7 @@ public interface ScheduleOccurrenceApiSpec {
                     """)
     @ApiResponse(responseCode = "200", description = "쪼갰다(또는 첫 회차라 계열을 고쳤다)")
     @ApiResponse(responseCode = "400", description = "본문의 일정 칸이 잘못됨")
+    @ApiResponse(responseCode = "402", description = "메모가 소유자의 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")
     @ApiResponse(responseCode = "404", description = "일정이 없거나 남의 것, 또는 그 날짜가 회차가 아님 (code OCCURRENCE_NOT_FOUND)")
     @ApiResponse(responseCode = "409", description = "가져온 일정 (code SCHEDULE_READ_ONLY), 또는 동시 수정")
     @ApiResponse(

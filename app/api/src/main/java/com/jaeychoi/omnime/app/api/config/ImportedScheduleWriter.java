@@ -11,6 +11,7 @@ import com.jaeychoi.omnime.domain.integration.calendarimport.RemoteEvent;
 import com.jaeychoi.omnime.domain.schedule.model.ImportedScheduleContent;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
+import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.usecase.SyncImportedSchedules;
 
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,9 @@ import lombok.RequiredArgsConstructor;
  * <p>원본이 비워 둔 칸은 여기서 메운다. 제목이 없으면 캘린더 이름을, 알아볼 수 없는 시간대면
  * {@code fallbackZone}을 쓴다. 일정 모델이 거절할 값을 그대로 넘기면 예약 하나 때문에 그 계정의 동기화가
  * 매번 같은 자리에서 멈춘다.
+ *
+ * <p>메모는 요금제 한도와 상관없이 받는다 — 앱의 캘린더 동기화와 같다. 저장 상한({@link ScheduleNotes#MAX_STORED_LENGTH})만
+ * 넘으면 앞에서부터 그만큼 남긴다.
  */
 @RequiredArgsConstructor
 final class ImportedScheduleWriter implements ImportedEventWriter {
@@ -65,7 +69,7 @@ final class ImportedScheduleWriter implements ImportedEventWriter {
     private ImportedScheduleContent content(RemoteEvent event, String calendarName) {
         return new ImportedScheduleContent(
                 title(event.title(), calendarName),
-                event.description(),
+                ScheduleNotes.capped(event.description()),
                 event.startAt(),
                 event.endAt(),
                 event.allDay(),
