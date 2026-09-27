@@ -38,7 +38,7 @@ class CreateScheduleTest {
         assertEquals(created, persisted);
     }
 
-    /** 옛 앱이 여정 종류에 시각을 붙여 보내도 저장은 여정의 모양이다. 거절하면 까닭 모를 저장 실패가 된다. */
+    /** AI 제안처럼 여정 종류에 시각을 붙여 와도 저장은 여정의 모양이다. */
     @Test
     void aScheduleInAnItineraryCategoryIsSavedAsAWholeDay() {
         UUID userId = UUID.randomUUID();
