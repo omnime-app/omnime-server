@@ -2952,6 +2952,7 @@ App Store 거래 등록
   "limits": {
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
+    "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -2971,6 +2972,7 @@ App Store 거래 등록
   "limits": {
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
+    "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -2990,6 +2992,7 @@ App Store 거래 등록
   "limits": {
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
+    "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -4869,6 +4872,7 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "limits": {
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
+    "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
@@ -6481,6 +6485,10 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
 같은 짝으로 이미 있는 일정이 있으면 새로 만들지 않고 그것을 돌려주며, 그때는 가져온 사본인지를 바꾸지 않는다.
 수정(PATCH)으로 붙는 짝은 가져온 사본으로 적히지 않고, clearExternalCalendar=true로 짝을 비우면 함께 풀린다.
 
+**메모(description) 글자 수는 소유자의 요금제로 막는다**(`/me/plan`의 `limits.maxNotesLength` — 무료 500·Plus 1,500,
+Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`다. 기기 캘린더 동기화가 보내는 요청은
+`fromCalendarSync: true`를 싣는다 — 그때는 한도와 상관없이 받고, 20,000자를 넘는 부분만 잘라 저장한다.
+
 요청 본문:
 ```json
 {
@@ -6501,6 +6509,7 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
   "externalCalendarProvider": "string",
+  "fromCalendarSync": "boolean",
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
@@ -6520,6 +6529,100 @@ recurrenceWeekdays는 매주 반복이 도는 요일이다(1=월 … 7=일).
 ```
 
 응답 201 (생성 성공):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryId": "string(uuid)",
+  "color": "string",
+  "completedDates": [
+    "string(date)"
+  ],
+  "completedTotal": "integer(int64)",
+  "courseStops": [
+    {
+      "day": "...",
+      "id": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
+  "description": "string",
+  "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
+  "id": "string(uuid)",
+  "interpretationId": "string(uuid)",
+  "lastEdit": {
+    "at": "string(date-time)",
+    "byMe": "boolean",
+    "name": "string"
+  },
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "readOnly": "boolean",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "sharing": {
+    "categoryType": "string",
+    "hasLiveLink": "boolean",
+    "liveLinkUntil": "string(date-time)",
+    "memberCount": "integer(int32)",
+    "ownerName": "string",
+    "role": "string",
+    "together": "..."
+  },
+  "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
+  "sourcePlatform": "string",
+  "startAt": "string(date-time)",
+  "status": "string",
+  "steps": [
+    {
+      "done": "...",
+      "id": "...",
+      "sortOrder": "...",
+      "title": "..."
+    }
+  ],
+  "timezone": "string",
+  "title": "string",
+  "version": "integer(int64)"
+}
+```
+응답 402 (메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)):
 ```json
 {
   "allDay": "boolean",
@@ -7190,7 +7293,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 일정 수정
 인증: 필요 (Bearer)
 
-준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만 바꿀 수 있고, 그 밖의 칸을 주면 409다. 회차를 정하는 칸(시각·길이·종일·시간대·주기·요일·끝·처음 해)이 바뀌면 회차 예외를 정리한다 — 키 날짜가 새 규칙의 회차가 아닌 예외는 지우고, 반복을 끄면 전부 지운다. 같은 값을 다시 보내면(옛 앱) 예외는 그대로다. 응답의 occurrenceOverrides는 정리한 뒤의 것이다. 함께하는 사람의 categoryId·reminderMinutesBeforeList는 그 사람의 것으로 적고(보기만 가능해도 된다), 나머지 칸은 소유자의 일정에 적는다(편집 가능이어야 한다).
+준 필드만 바꾼다. readOnly 일정(외부 캘린더에서 가져온 것)은 외부 캘린더 짝(externalCalendar*)만 바꿀 수 있고, 그 밖의 칸을 주면 409다. 회차를 정하는 칸(시각·길이·종일·시간대·주기·요일·끝·처음 해)이 바뀌면 회차 예외를 정리한다 — 키 날짜가 새 규칙의 회차가 아닌 예외는 지우고, 반복을 끄면 전부 지운다. 같은 값을 다시 보내면(옛 앱) 예외는 그대로다. 응답의 occurrenceOverrides는 정리한 뒤의 것이다. 함께하는 사람의 categoryId·reminderMinutesBeforeList는 그 사람의 것으로 적고(보기만 가능해도 된다), 나머지 칸은 소유자의 일정에 적는다(편집 가능이어야 한다). 메모 길이 규칙은 생성과 같다 — 공유 일정도 소유자의 요금제로 재고, fromCalendarSync=true면 한도 없이 받는다. description을 싣지 않으면(null) 메모는 그대로이고 길이를 재지 않는다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -7209,6 +7312,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
   "externalCalendarProvider": "string",
+  "fromCalendarSync": "boolean",
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
@@ -7229,6 +7333,100 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 ```
 
 응답 200 (수정 성공):
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryId": "string(uuid)",
+  "color": "string",
+  "completedDates": [
+    "string(date)"
+  ],
+  "completedTotal": "integer(int64)",
+  "courseStops": [
+    {
+      "day": "...",
+      "id": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
+  "description": "string",
+  "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
+  "id": "string(uuid)",
+  "interpretationId": "string(uuid)",
+  "lastEdit": {
+    "at": "string(date-time)",
+    "byMe": "boolean",
+    "name": "string"
+  },
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "occurrenceOverrides": [
+    {
+      "allDay": "...",
+      "cancelled": "...",
+      "date": "...",
+      "endAt": "...",
+      "location": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "readOnly": "boolean",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "sharing": {
+    "categoryType": "string",
+    "hasLiveLink": "boolean",
+    "liveLinkUntil": "string(date-time)",
+    "memberCount": "integer(int32)",
+    "ownerName": "string",
+    "role": "string",
+    "together": "..."
+  },
+  "source": "string",
+  "sourceAssets": [
+    {
+      "id": "...",
+      "mimeType": "...",
+      "sizeBytes": "...",
+      "status": "...",
+      "type": "..."
+    }
+  ],
+  "sourceChannelName": "string",
+  "sourceExternalMessageId": "string",
+  "sourceMessage": "string",
+  "sourcePlatform": "string",
+  "startAt": "string(date-time)",
+  "status": "string",
+  "steps": [
+    {
+      "done": "...",
+      "id": "...",
+      "sortOrder": "...",
+      "title": "..."
+    }
+  ],
+  "timezone": "string",
+  "title": "string",
+  "version": "integer(int64)"
+}
+```
+응답 402 (메모가 소유자의 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)):
 ```json
 {
   "allDay": "boolean",
@@ -8095,6 +8293,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
   "externalCalendarProvider": "string",
+  "fromCalendarSync": "boolean",
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
@@ -8226,6 +8425,117 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 }
 ```
 응답 400 (본문의 일정 칸이 잘못됨):
+```json
+{
+  "next": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "color": "string",
+    "completedDates": [
+      "..."
+    ],
+    "completedTotal": "integer(int64)",
+    "courseStops": [
+      "..."
+    ],
+    "description": "string",
+    "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
+    "id": "string(uuid)",
+    "interpretationId": "string(uuid)",
+    "lastEdit": "...",
+    "location": "string",
+    "milestoneDays": [
+      "..."
+    ],
+    "occurrenceOverrides": [
+      "..."
+    ],
+    "readOnly": "boolean",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "reminderMinutesBeforeList": [
+      "..."
+    ],
+    "sharing": "...",
+    "source": "string",
+    "sourceAssets": [
+      "..."
+    ],
+    "sourceChannelName": "string",
+    "sourceExternalMessageId": "string",
+    "sourceMessage": "string",
+    "sourcePlatform": "string",
+    "startAt": "string(date-time)",
+    "status": "string",
+    "steps": [
+      "..."
+    ],
+    "timezone": "string",
+    "title": "string",
+    "version": "integer(int64)"
+  },
+  "previous": {
+    "allDay": "boolean",
+    "anniversarySinceYear": "integer(int32)",
+    "categoryId": "string(uuid)",
+    "color": "string",
+    "completedDates": [
+      "..."
+    ],
+    "completedTotal": "integer(int64)",
+    "courseStops": [
+      "..."
+    ],
+    "description": "string",
+    "endAt": "string(date-time)",
+    "externalCalendarEventId": "string",
+    "externalCalendarProvider": "string",
+    "id": "string(uuid)",
+    "interpretationId": "string(uuid)",
+    "lastEdit": "...",
+    "location": "string",
+    "milestoneDays": [
+      "..."
+    ],
+    "occurrenceOverrides": [
+      "..."
+    ],
+    "readOnly": "boolean",
+    "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+    "recurrenceEndAt": "string(date-time)",
+    "recurrenceWeekdays": [
+      "..."
+    ],
+    "reminderMinutesBeforeList": [
+      "..."
+    ],
+    "sharing": "...",
+    "source": "string",
+    "sourceAssets": [
+      "..."
+    ],
+    "sourceChannelName": "string",
+    "sourceExternalMessageId": "string",
+    "sourceMessage": "string",
+    "sourcePlatform": "string",
+    "startAt": "string(date-time)",
+    "status": "string",
+    "steps": [
+      "..."
+    ],
+    "timezone": "string",
+    "title": "string",
+    "version": "integer(int64)"
+  }
+}
+```
+응답 402 (메모가 소유자의 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)):
 ```json
 {
   "next": {
@@ -8695,6 +9005,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "endAt": "string(date-time)",
   "externalCalendarEventId": "string",
   "externalCalendarProvider": "string",
+  "fromCalendarSync": "boolean",
   "location": "string",
   "milestoneDays": [
     "integer(int32)"
@@ -9319,6 +9630,9 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 
 끝나면 SSE `interpretation.completed`가 나간다 — 해석과 같은 사건이다.
 
+**메모가 요금제 한도(`limits.maxNotesLength`)보다 길면 맡기지 않는다**(402 `SCHEDULE_NOTES_LIMIT`, 해석 한도를
+쓰지 않는다). 캘린더 동기화로 들어온 긴 메모가 그렇다.
+
 파라미터:
 - `id` (path, 필수): string(uuid)
 
@@ -9332,6 +9646,15 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 }
 ```
 응답 400 (메모도 제목도 비어 나눌 것이 없음):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+}
+```
+응답 402 (메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
