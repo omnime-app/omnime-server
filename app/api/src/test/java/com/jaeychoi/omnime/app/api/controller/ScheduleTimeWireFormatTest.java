@@ -148,7 +148,7 @@ class ScheduleTimeWireFormatTest {
                 """,
                 CreateScheduleRequest.class);
 
-        Schedule created = Schedule.create(UUID.randomUUID(), request.toNewSchedule());
+        Schedule created = Schedule.create(UUID.randomUUID(), request.toNewSchedule(request.description()));
 
         assertThat(created.startAt().toInstant()).isEqualTo(SEOUL_AFTERNOON.toInstant());
         assertThat(created.timezone()).isEqualTo(java.time.ZoneId.of("Asia/Seoul"));

@@ -13,9 +13,9 @@ class PlanCatalogTest {
     private static final PlanLimits.Sharing SHARING = new PlanLimits.Sharing(10, 3, List.of(Duration.ofHours(1)), 1);
 
     private static final PlanLimits FREE =
-            new PlanLimits(30, 1, 3, 30, 1000, 5, 10, false, Duration.ofHours(1), Duration.ofHours(2), SHARING);
-    private static final PlanLimits PLUS =
-            new PlanLimits(300, 3, 20, 180, 5000, 5, 20, true, Duration.ofMinutes(10), Duration.ofMinutes(30), SHARING);
+            new PlanLimits(30, 1, 3, 30, 1000, 5, 10, 500, false, Duration.ofHours(1), Duration.ofHours(2), SHARING);
+    private static final PlanLimits PLUS = new PlanLimits(
+            300, 3, 20, 180, 5000, 5, 20, 1500, true, Duration.ofMinutes(10), Duration.ofMinutes(30), SHARING);
 
     @Test
     void refusesToStartWhenAPlanHasNoLimits() {
@@ -27,7 +27,7 @@ class PlanCatalogTest {
     @Test
     void refusesALimitOfZeroBecauseItSilentlyMakesAPlanThatCanDoNothing() {
         assertThatThrownBy(() -> new PlanLimits(
-                        0, 1, 3, 30, 1000, 5, 10, false, Duration.ofHours(1), Duration.ofHours(2), SHARING))
+                        0, 1, 3, 30, 1000, 5, 10, 500, false, Duration.ofHours(1), Duration.ofHours(2), SHARING))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("monthlyInterpretations");
     }

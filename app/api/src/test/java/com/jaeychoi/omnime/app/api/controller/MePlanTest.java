@@ -37,7 +37,8 @@ class MePlanTest {
 
     private final PlanCatalog catalog = new PlanCatalog(Map.of(
             PlanId.FREE,
-                    new PlanLimits(30, 1, 3, 30, 1000, 5, 10, false, Duration.ofHours(1), Duration.ofHours(2), SHARING),
+                    new PlanLimits(
+                            30, 1, 3, 30, 1000, 5, 10, 500, false, Duration.ofHours(1), Duration.ofHours(2), SHARING),
             PlanId.PLUS,
                     new PlanLimits(
                             300,
@@ -47,6 +48,7 @@ class MePlanTest {
                             5000,
                             5,
                             20,
+                            1500,
                             true,
                             Duration.ofMinutes(10),
                             Duration.ofMinutes(30),
@@ -81,6 +83,7 @@ class MePlanTest {
                 .andExpect(jsonPath("$.limits.maxRoomsPerIntegration").value(3))
                 .andExpect(jsonPath("$.limits.voiceSeconds").value(30))
                 .andExpect(jsonPath("$.limits.voiceCharacters").value(1000))
-                .andExpect(jsonPath("$.limits.maxStepsPerSchedule").value(10));
+                .andExpect(jsonPath("$.limits.maxStepsPerSchedule").value(10))
+                .andExpect(jsonPath("$.limits.maxNotesLength").value(500));
     }
 }

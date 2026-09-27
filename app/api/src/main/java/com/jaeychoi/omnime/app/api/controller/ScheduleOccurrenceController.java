@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.app.api.controller.ScheduleController.ScheduleRespons
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.UpdateScheduleRequest;
 import com.jaeychoi.omnime.app.api.controller.spec.ScheduleOccurrenceApiSpec;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
@@ -73,6 +74,9 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
     private final ListScheduleSteps steps;
     private final ListScheduleCompletions completions;
     private final ListScheduleOccurrences occurrences;
+    /** "이 일정부터 앞으로 전부"는 사용자가 적은 메모를 새 계열에 적는다. 소유자의 요금제 한도로 막는다. */
+    private final ScheduleNotes scheduleNotes;
+
     private final Clock clock;
 
     @Override
@@ -126,10 +130,10 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
         UUID userId = AuthenticatedUserId.of(accessToken);
         ZoneId zone = zoneOf(userId);
         ScheduleSeriesSplits.Split split = editSharedSchedule.splitSeries(
-                userId,
-                id,
-                request.toScheduleUpdate(),
-                (ownerId, update) -> splitScheduleSeries.split(ownerId, id, date, update, zone));
+                userId, id, request.toScheduleUpdate(request.description()), (ownerId, update) -> {
+                    scheduleNotes.requireWithinPlan(ownerId, update.description());
+                    return splitScheduleSeries.split(ownerId, id, date, update, zone);
+                });
         HiddenFields hidden = editSharedSchedule.hiddenFor(userId, id);
         return new SplitResponse(
                 split.previous()
@@ -149,7 +153,8 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
         PreviewSeriesEdit.Impact impact = editSharedSchedule.asEditor(
                 userId,
                 id,
-                request.toScheduleUpdate(),
+                // 미리 보기는 적지 않으므로 메모 길이를 재지 않는다.
+                request.toScheduleUpdate(request.description()),
                 (ownerId, update) -> previewSeriesEdit.preview(ownerId, id, update, zone));
         HiddenFields hidden = editSharedSchedule.hiddenFor(userId, id);
         List<OccurrenceOverrideResponse> dropped =

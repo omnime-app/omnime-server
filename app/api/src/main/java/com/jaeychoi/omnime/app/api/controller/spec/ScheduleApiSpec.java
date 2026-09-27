@@ -42,8 +42,13 @@ public interface ScheduleApiSpec {
                     그 일정은 외부 캘린더에서 가져온 사본으로 적힌다(GET /v1/calendar-sync/{providerKey}/pairs의 imported=true).
                     같은 짝으로 이미 있는 일정이 있으면 새로 만들지 않고 그것을 돌려주며, 그때는 가져온 사본인지를 바꾸지 않는다.
                     수정(PATCH)으로 붙는 짝은 가져온 사본으로 적히지 않고, clearExternalCalendar=true로 짝을 비우면 함께 풀린다.
+
+                    **메모(description) 글자 수는 소유자의 요금제로 막는다**(`/me/plan`의 `limits.maxNotesLength` — 무료 500·Plus 1,500,
+                    Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`다. 기기 캘린더 동기화가 보내는 요청은
+                    `fromCalendarSync: true`를 싣는다 — 그때는 한도와 상관없이 받고, 20,000자를 넘는 부분만 잘라 저장한다.
                     """)
     @ApiResponse(responseCode = "201", description = "생성 성공")
+    @ApiResponse(responseCode = "402", description = "메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")
     ResponseEntity<ScheduleResponse> create(Jwt accessToken, CreateScheduleRequest request);
 
     @Operation(summary = "일정 커서 페이지 조회", description = "정렬은 startAt ASC, id ASC로 고정이다. cursor가 있으면 from은 무시한다.")
@@ -99,8 +104,11 @@ public interface ScheduleApiSpec {
                     + " 바뀌면 회차 예외를 정리한다 — 키 날짜가 새 규칙의 회차가 아닌 예외는 지우고, 반복을 끄면 전부 지운다."
                     + " 같은 값을 다시 보내면(옛 앱) 예외는 그대로다. 응답의 occurrenceOverrides는 정리한 뒤의 것이다."
                     + " 함께하는 사람의 categoryId·reminderMinutesBeforeList는 그 사람의 것으로 적고(보기만 가능해도 된다),"
-                    + " 나머지 칸은 소유자의 일정에 적는다(편집 가능이어야 한다).")
+                    + " 나머지 칸은 소유자의 일정에 적는다(편집 가능이어야 한다)."
+                    + " 메모 길이 규칙은 생성과 같다 — 공유 일정도 소유자의 요금제로 재고, fromCalendarSync=true면 한도 없이 받는다."
+                    + " description을 싣지 않으면(null) 메모는 그대로이고 길이를 재지 않는다.")
     @ApiResponse(responseCode = "200", description = "수정 성공")
+    @ApiResponse(responseCode = "402", description = "메모가 소유자의 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")
     @ApiResponse(responseCode = "403", description = "보기만 가능한데 함께 보는 값을 바꾸려 함 (code SCHEDULE_VIEW_ONLY)")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
     @ApiResponse(responseCode = "409", description = "readOnly 일정이라 고칠 수 없음 (code SCHEDULE_READ_ONLY)")
@@ -216,8 +224,12 @@ public interface ScheduleApiSpec {
                     거절이 아니라 보관함에 붙잡아 둔다(`status: HELD`).
 
                     끝나면 SSE `interpretation.completed`가 나간다 — 해석과 같은 사건이다.
+
+                    **메모가 요금제 한도(`limits.maxNotesLength`)보다 길면 맡기지 않는다**(402 `SCHEDULE_NOTES_LIMIT`, 해석 한도를
+                    쓰지 않는다). 캘린더 동기화로 들어온 긴 메모가 그렇다.
                     """)
     @ApiResponse(responseCode = "202", description = "맡겼다. status가 HELD면 한도를 다 써 붙잡아 둔 것")
+    @ApiResponse(responseCode = "402", description = "메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")
     @ApiResponse(responseCode = "400", description = "메모도 제목도 비어 나눌 것이 없음")
     @ApiResponse(
             responseCode = "422",

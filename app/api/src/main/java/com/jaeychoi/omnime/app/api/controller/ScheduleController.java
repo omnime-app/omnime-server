@@ -61,6 +61,7 @@ import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
@@ -103,17 +104,6 @@ public class ScheduleController implements ScheduleApiSpec {
     /** 상세에 싣는 함께하는 챌린지 기록의 날수. 매주 챌린지의 최근 14회차까지 덮는다. */
     private static final int TOGETHER_RECENT_DAYS = 100;
 
-    /**
-     * 메모에 적을 수 있는 글자 수.
-     *
-     * <p><b>상한이 없으면 프롬프트에도 상한이 없다.</b> 이 글은 하위 작업으로 나눠 달라는 요청에서
-     * 그대로 모델에게 간다({@code SuggestScheduleSteps}). 얼마가 들어갈지 말할 수 없으면 비용도,
-     * 모델이 뒷부분을 흘리는지도 가늠할 수 없다.
-     *
-     * <p>제목(255)과 달리 넉넉하게 둔 것은 메모가 본문이기 때문이다. 나눌 일을 적기에는 충분하다.
-     */
-    static final int MAX_DESCRIPTION = 1000;
-
     private final CreateSchedule createSchedule;
     private final GetSchedule getSchedule;
     private final ListSchedules listSchedules;
@@ -147,6 +137,12 @@ public class ScheduleController implements ScheduleApiSpec {
     private final InterpretationProvenanceLookup provenance;
     private final ListScheduleOccurrences listScheduleOccurrences;
     private final GetUserProfile getUserProfile;
+    /**
+     * 메모 길이. 사용자가 적은 메모는 소유자의 요금제로 막고, 캘린더 동기화({@code fromCalendarSync})로 들어온 메모는 받는다.
+     * 메모는 AI로 나누기에서 그대로 모델에게 가므로, 거기서도 같은 한도로 막는다.
+     */
+    private final ScheduleNotes scheduleNotes;
+
     private final Clock clock;
 
     @Override
@@ -155,10 +151,12 @@ public class ScheduleController implements ScheduleApiSpec {
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CreateScheduleRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         List<CourseStopDraft> courseDrafts = request.courseStopDrafts();
+        NewSchedule input = request.toNewSchedule(
+                scheduleNotes.accepted(userId, request.description(), request.fromCalendarSync()));
         // 코스를 함께 적었으면 일정과 한 트랜잭션이다 — 코스가 기간 밖이면 일정도 만들지 않는다.
         Schedule schedule = courseDrafts.isEmpty()
-                ? createSchedule.create(userId, request.toNewSchedule())
-                : createItinerary.create(userId, request.toNewSchedule(), courseDrafts);
+                ? createSchedule.create(userId, input)
+                : createItinerary.create(userId, input, courseDrafts);
         return ResponseEntity.status(HttpStatus.CREATED).body(responseFor(userId, schedule));
     }
 
@@ -537,6 +535,8 @@ public class ScheduleController implements ScheduleApiSpec {
         // AI로 나누면 결과를 제안으로 받아 적용하는데, AI가 일정을 고치는 길은 소유자만이다(결정 2026-09-25).
         scheduleAccess.of(userId, id).requireOwner();
         Schedule schedule = getSchedule.byIdForUser(userId, id);
+        // 동기화로 들어와 한도보다 긴 메모는 저장은 되어 있어도 모델에게 넘기지 않는다. 잡을 만들기 전에 막는다.
+        scheduleNotes.requireWithinPlan(userId, schedule.description());
         // 꽉 찬 일정은 잡을 만들기 전에 막는다. 나눈 뒤에 막히면 해석 한도만 쓴다.
         replaceSteps.requireRoom(userId, id);
         return ResponseEntity.accepted()
@@ -632,7 +632,13 @@ public class ScheduleController implements ScheduleApiSpec {
             @PathVariable UUID id,
             @Valid @RequestBody UpdateScheduleRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        Schedule schedule = updateSharedSchedule.update(userId, id, request.toScheduleUpdate(), request.version());
+        // 메모가 비어 있으면 "그대로 두기"라 잴 것이 없다. 공유 일정은 소유자의 요금제로 잰다.
+        String description = request.description() == null
+                ? null
+                : scheduleNotes.accepted(
+                        scheduleAccess.of(userId, id).ownerId(), request.description(), request.fromCalendarSync());
+        Schedule schedule =
+                updateSharedSchedule.update(userId, id, request.toScheduleUpdate(description), request.version());
         return responseFor(userId, viewSchedule.viewedBy(userId, schedule), null);
     }
 
@@ -779,7 +785,9 @@ public class ScheduleController implements ScheduleApiSpec {
 
     public record CreateScheduleRequest(
             @NotBlank @Size(max = 255) String title,
-            @Size(max = MAX_DESCRIPTION) String description,
+            /// 메모. 글자 수는 소유자의 요금제(`/me/plan`의 `limits.maxNotesLength`)로 막는다(402 SCHEDULE_NOTES_LIMIT).
+            /// `fromCalendarSync`면 한도와 상관없이 받고 20,000자만 넘으면 자른다.
+            String description,
             @NotNull OffsetDateTime startAt,
             OffsetDateTime endAt,
             boolean allDay,
@@ -799,7 +807,10 @@ public class ScheduleController implements ScheduleApiSpec {
             @Size(max = 32) String externalCalendarProvider,
             @Size(max = 255) String externalCalendarEventId,
             /// 여정 일정의 코스. 일정과 한 트랜잭션으로 저장한다. 여정이 아닌 종류에 실으면 422 NOT_ITINERARY다.
-            @Valid @Size(max = 100) List<@NotNull CourseStopRequest> courseStops) {
+            @Valid @Size(max = 100) List<@NotNull CourseStopRequest> courseStops,
+            /// 기기 캘린더 동기화가 보낸 요청이면 참. 메모를 요금제 한도와 상관없이 받는다. 사용자가 저장한 것이면 거짓(기본값)이다 —
+            /// 앱은 사용자 수정에도 외부 캘린더 짝을 실어 보내므로 짝으로는 둘을 가를 수 없다.
+            boolean fromCalendarSync) {
 
         List<CourseStopDraft> courseStopDrafts() {
             return courseStops == null
@@ -807,10 +818,11 @@ public class ScheduleController implements ScheduleApiSpec {
                     : courseStops.stream().map(CourseStopRequest::toDraft).toList();
         }
 
-        NewSchedule toNewSchedule() {
+        /** @param acceptedDescription 길이 규칙을 지난 메모({@link ScheduleNotes#accepted}) */
+        NewSchedule toNewSchedule(String acceptedDescription) {
             return new NewSchedule(
                     title,
-                    description,
+                    acceptedDescription,
                     startAt,
                     endAt,
                     allDay,
@@ -838,7 +850,8 @@ public class ScheduleController implements ScheduleApiSpec {
      */
     public record UpdateScheduleRequest(
             @Size(max = 255) String title,
-            @Size(max = MAX_DESCRIPTION) String description,
+            /// 메모. 비우면 그대로 두고 잰 것도 없다. 길이 규칙은 생성과 같다.
+            String description,
             OffsetDateTime startAt,
             OffsetDateTime endAt,
             Boolean allDay,
@@ -860,12 +873,15 @@ public class ScheduleController implements ScheduleApiSpec {
             boolean clearExternalCalendar,
             /// 앱이 본 일정의 버전(상세 응답의 version). 실으면 그 사이 누가 바꿨을 때 아무것도 적지 않고 409
             /// SCHEDULE_CHANGED다. 비우면(옛 앱) 나중 저장이 이긴다.
-            Long version) {
+            Long version,
+            /// 기기 캘린더 동기화가 보낸 요청이면 참. 생성과 같다.
+            boolean fromCalendarSync) {
 
-        ScheduleUpdate toScheduleUpdate() {
+        /** @param acceptedDescription 길이 규칙을 지난 메모({@link ScheduleNotes#accepted}). {@code null}이면 그대로 두기다 */
+        ScheduleUpdate toScheduleUpdate(String acceptedDescription) {
             return new ScheduleUpdate(
                     title,
-                    description,
+                    acceptedDescription,
                     startAt,
                     endAt,
                     allDay,

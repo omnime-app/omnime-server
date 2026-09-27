@@ -31,6 +31,7 @@ import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
@@ -145,6 +146,7 @@ class ShareLinkOptionsControllerTest {
             new InterpretationProvenanceLookup(null, null),
             new ListScheduleOccurrences(visible, overrides),
             new GetUserProfile(InMemoryUsers.with(OWNER, HIDDEN_FROM, CHECKER)),
+            new ScheduleNotes(ownerId -> 1500),
             CLOCK);
 
     private final Schedule weekly = weeklyWithStepsAndAMovedPlace();
