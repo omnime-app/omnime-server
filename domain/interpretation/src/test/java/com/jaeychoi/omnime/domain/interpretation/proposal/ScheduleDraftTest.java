@@ -195,6 +195,125 @@ class ScheduleDraftTest {
         assertThat(DraftCategoryKind.of(" challenge ")).isEqualTo(DraftCategoryKind.CHALLENGE);
     }
 
+    /** 2026-08-31(월) 10:00 KST. 아래 반복들은 이 시각에 받았다. */
+    private static final OffsetDateTime MONDAY_TEN = OffsetDateTime.parse("2026-08-31T10:00:00+09:00");
+
+    /** "매주 월수 아침 7시"를 월요일 10시에 받으면 오늘 7시는 지났다. 첫 회차는 수요일 7시다. */
+    @Test
+    void movesAWeeklyFirstOccurrenceThatAlreadyPassedToTheNextRepeatDay() {
+        ScheduleDraft draft = repeating(
+                DraftRecurrence.WEEKLY, List.of(1, 3), "2026-08-31T07:00:00+09:00", "2026-08-31T08:00:00+09:00", null);
+
+        ScheduleDraft moved = draft.startingNoEarlierThan(MONDAY_TEN);
+
+        assertThat(moved.startAt()).isEqualTo(OffsetDateTime.parse("2026-09-02T07:00:00+09:00"));
+        assertThat(moved.endAt()).as("길이는 그대로").isEqualTo(OffsetDateTime.parse("2026-09-02T08:00:00+09:00"));
+    }
+
+    /** 요일을 말하지 않은 매주는 시작 요일이 곧 반복 요일이다. 한 주 뒤로 간다. */
+    @Test
+    void movesAWeeklyRepeatWithoutWeekdaysByAWeek() {
+        ScheduleDraft draft = repeating(DraftRecurrence.WEEKLY, null, "2026-08-31T07:00:00+09:00", null, null);
+
+        assertThat(draft.startingNoEarlierThan(MONDAY_TEN).startAt())
+                .isEqualTo(OffsetDateTime.parse("2026-09-07T07:00:00+09:00"));
+    }
+
+    @Test
+    void movesADailyRepeatThatAlreadyPassedToTomorrow() {
+        ScheduleDraft draft = repeating(DraftRecurrence.DAILY, null, "2026-08-31T07:00:00+09:00", null, null);
+
+        assertThat(draft.startingNoEarlierThan(MONDAY_TEN).startAt())
+                .isEqualTo(OffsetDateTime.parse("2026-09-01T07:00:00+09:00"));
+    }
+
+    /** "오늘부터 매일"의 오늘은 지난 것이 아니다. 0시에 시작하는 것은 날짜만 준 것으로 잰다. */
+    @Test
+    void keepsTodayForARepeatThatGaveOnlyADate() {
+        ScheduleDraft draft = repeating(DraftRecurrence.DAILY, null, "2026-08-31T00:00:00+09:00", null, null);
+
+        assertThat(draft.startingNoEarlierThan(MONDAY_TEN)).isSameAs(draft);
+    }
+
+    @Test
+    void keepsAFirstOccurrenceThatIsStillAhead() {
+        ScheduleDraft draft = repeating(DraftRecurrence.WEEKLY, List.of(1, 3), "2026-08-31T16:00:00+09:00", null, null);
+
+        assertThat(draft.startingNoEarlierThan(MONDAY_TEN)).isSameAs(draft);
+    }
+
+    /** 매달·매해는 날짜가 곧 뜻이다("매달 25일", "생일"). 옮기면 다른 날이 된다. */
+    @Test
+    void leavesMonthlyAndYearlyRepeatsAlone() {
+        ScheduleDraft monthly = repeating(DraftRecurrence.MONTHLY, null, "2026-08-25T09:00:00+09:00", null, null);
+
+        assertThat(monthly.startingNoEarlierThan(MONDAY_TEN)).isSameAs(monthly);
+    }
+
+    /** 반복 종료보다 첫 회차가 늦어지면 종료는 못 쓰는 값이 된다 — 초안이 늘 하던 대로 버린다. */
+    @Test
+    void dropsARepeatEndThatTheMoveLeftBehind() {
+        ScheduleDraft draft = repeating(
+                DraftRecurrence.WEEKLY, List.of(1), "2026-08-31T07:00:00+09:00", null, "2026-09-01T00:00:00+09:00");
+
+        assertThat(draft.startingNoEarlierThan(MONDAY_TEN).recurrenceEndAt()).isNull();
+    }
+
+    /** 모델이 종일 여정의 끝을 시작과 같게 적었다(0일짜리). 종일의 끝은 이튿날 0시다. */
+    @Test
+    void endsAnAllDayEventTheNextDayWhenItsEndDidNotComeAfterItsStart() {
+        ScheduleDraft draft = allDay("2026-10-03T00:00:00+09:00", "2026-10-03T00:00:00+09:00");
+
+        assertThat(draft.endingAfterStartWhenAllDay().endAt())
+                .isEqualTo(OffsetDateTime.parse("2026-10-04T00:00:00+09:00"));
+    }
+
+    @Test
+    void keepsAnAllDayEndThatAlreadyComesAfterItsStart() {
+        ScheduleDraft draft = allDay("2026-10-15T00:00:00+09:00", "2026-10-17T00:00:00+09:00");
+
+        assertThat(draft.endingAfterStartWhenAllDay()).isSameAs(draft);
+    }
+
+    private static ScheduleDraft repeating(
+            DraftRecurrence recurrence, List<Integer> weekdays, String startAt, String endAt, String recurrenceEndAt) {
+        return new ScheduleDraft(
+                "수영",
+                OffsetDateTime.parse(startAt),
+                null,
+                null,
+                null,
+                endAt == null ? null : OffsetDateTime.parse(endAt),
+                false,
+                null,
+                null,
+                null,
+                null,
+                recurrence,
+                weekdays,
+                recurrenceEndAt == null ? null : OffsetDateTime.parse(recurrenceEndAt),
+                null);
+    }
+
+    private static ScheduleDraft allDay(String startAt, String endAt) {
+        return new ScheduleDraft(
+                "강릉",
+                OffsetDateTime.parse(startAt),
+                null,
+                null,
+                null,
+                OffsetDateTime.parse(endAt),
+                true,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
     private static ScheduleDraft kind(
             DraftCategoryKind kind, DraftRecurrence recurrence, List<Integer> weekdays, Integer sinceYear) {
         return new ScheduleDraft(
