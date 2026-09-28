@@ -33,9 +33,12 @@ import com.jaeychoi.omnime.app.api.config.ProposalCategoryRecommender;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestLookup;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup;
+import com.jaeychoi.omnime.app.api.config.ScheduleCalendarViewLookup;
 import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
+import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.category.RecommendCategory;
+import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ConversationWindow;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ListAiConversation;
@@ -53,13 +56,21 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewAnswer;
+import com.jaeychoi.omnime.domain.interpretation.view.InMemoryCalendarViews;
+import com.jaeychoi.omnime.domain.interpretation.view.ListRequestViews;
+import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
+import com.jaeychoi.omnime.domain.interpretation.view.ViewItem;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
+import com.jaeychoi.omnime.domain.schedule.sharing.SchedulesWithJoined;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
 import com.jaeychoi.omnime.support.common.UserLimit;
 
 /**
@@ -81,6 +92,10 @@ class AiConversationControllerTest {
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
+    private final InMemoryScheduleCategoryRepository categories = new InMemoryScheduleCategoryRepository();
+    private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
+    private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
+    private final InMemoryCalendarViews views = new InMemoryCalendarViews();
     private final InterpretationQuota quota = new InterpretationQuota(
             jobs, new CalendarMonthQuotaPeriods(userId -> SEOUL, CLOCK), (UserLimit) userId -> 10);
 
@@ -197,6 +212,91 @@ class AiConversationControllerTest {
                 .andExpect(jsonPath("$.content[0].analysis.title").value(nullValue()));
     }
 
+    /**
+     * 달력에 물은 턴은 답을 싣는다 — 찾은 조건과 맞은 수, 줄은 <b>지금</b> 값으로 부른 사람이 보는 모습이다. 지운 일정의 줄은 빠지되
+     * 남은 줄의 번호는 그대로다. 보기만 물은 턴은 제안 없이 DONE이다.
+     */
+    @Test
+    void servesTheViewAnswerWithCurrentValuesAndStableNumbers() throws Exception {
+        ScheduleCategory todo =
+                categories.save(ScheduleCategory.createUserCategory(OWNER, "할 일", "#112233", CategoryType.TODO, 0));
+        Schedule report = schedules.save(Schedule.create(OWNER, schedule("보고서", todo.id())));
+        Schedule lunch = schedules.save(Schedule.create(OWNER, schedule("점심")));
+        InterpretationJob asked = jobs.save(typed(OWNER, "내일 일정 뭐 있어?"));
+        jobs.claim(asked.id(), NOW);
+        jobs.finishDone(asked.id(), null, NOW);
+        views.save(asked.id(), answer(7, report.id(), lunch.id(), meeting.id()));
+        completions.complete(report.id(), java.time.LocalDate.of(2026, 9, 29), NOW);
+        schedules.deleteById(lunch.id());
+        schedules.update(
+                meeting.id(),
+                OWNER,
+                current -> current.applying(new ScheduleUpdate(
+                        "고객사 미팅(변경)", null, null, null, null, null, null, null, null, false, null, null, null, false)));
+
+        as(OWNER)
+                .perform(get("/v1/ai-conversation"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].status").value("DONE"))
+                .andExpect(jsonPath("$.content[0].failureReason").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].proposals.length()").value(0))
+                .andExpect(jsonPath("$.content[0].view.from").value("2026-09-29"))
+                .andExpect(jsonPath("$.content[0].view.to").value("2026-09-30"))
+                .andExpect(jsonPath("$.content[0].view.kinds.length()").value(0))
+                .andExpect(jsonPath("$.content[0].view.query").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].view.status").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].view.next").value(false))
+                .andExpect(jsonPath("$.content[0].view.total").value(7))
+                .andExpect(jsonPath("$.content[0].view.items.length()").value(2))
+                .andExpect(jsonPath("$.content[0].view.items[0].number").value(1))
+                .andExpect(jsonPath("$.content[0].view.items[0].scheduleId")
+                        .value(report.id().toString()))
+                .andExpect(jsonPath("$.content[0].view.items[0].title").value("보고서"))
+                .andExpect(jsonPath("$.content[0].view.items[0].startAt").value("2026-09-29T15:00:00+09:00"))
+                .andExpect(jsonPath("$.content[0].view.items[0].allDay").value(false))
+                .andExpect(jsonPath("$.content[0].view.items[0].categoryKind").value("TODO"))
+                .andExpect(jsonPath("$.content[0].view.items[0].recurring").value(false))
+                .andExpect(jsonPath("$.content[0].view.items[0].occurrenceDate").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].view.items[0].done").value(true))
+                .andExpect(jsonPath("$.content[0].view.items[1].number").value(3))
+                .andExpect(jsonPath("$.content[0].view.items[1].title").value("고객사 미팅(변경)"))
+                .andExpect(jsonPath("$.content[0].view.items[1].categoryKind").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].view.items[1].done").value(nullValue()));
+    }
+
+    /** 함께 편집하는 사람에게도 그 사람이 보는 모습으로 그린다. 묻지 않은 턴의 view는 null이다. */
+    @Test
+    void drawsSharedItemsForTheMemberAndLeavesViewNullElsewhere() throws Exception {
+        InterpretationJob chat = jobs.save(typed(EDITOR, "안녕"));
+        jobs.claim(chat.id(), NOW);
+        jobs.finishNoSchedule(chat.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
+        InterpretationJob asked = jobs.save(typed(EDITOR, "내일 일정"));
+        jobs.claim(asked.id(), NOW);
+        jobs.finishDone(asked.id(), null, NOW);
+        views.save(asked.id(), answer(1, meeting.id()));
+
+        as(EDITOR)
+                .perform(get("/v1/ai-conversation"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].view.items[0].title").value("고객사 미팅"))
+                .andExpect(jsonPath("$.content[1].view").value(nullValue()));
+    }
+
+    /** 턴이 몇이든 보기의 답은 한 번에 읽는다. */
+    @Test
+    void readsTheViewsOfTheWholePageAtOnce() throws Exception {
+        for (int index = 0; index < 3; index++) {
+            InterpretationJob asked = jobs.save(typed(OWNER, "물음 " + index));
+            jobs.claim(asked.id(), NOW);
+            jobs.finishDone(asked.id(), null, NOW);
+            views.save(asked.id(), answer(1, meeting.id()));
+        }
+
+        as(OWNER).perform(get("/v1/ai-conversation")).andExpect(status().isOk());
+
+        assertThat(views.reads()).hasSize(1);
+    }
+
     @Test
     void refusesACursorItDidNotMake() throws Exception {
         as(OWNER)
@@ -226,7 +326,21 @@ class AiConversationControllerTest {
                 jobs,
                 new ListRequestProposals(jobs, proposals),
                 quota,
-                new ConversationWindow(jobs, anyone -> SEOUL, CLOCK, Duration.ofHours(1)));
+                new ConversationWindow(jobs, anyone -> SEOUL, CLOCK, Duration.ofHours(1)),
+                new ListRequestViews(
+                        views,
+                        new ScheduleCalendarViewLookup(
+                                new ListScheduleOccurrences(
+                                        new SchedulesWithJoined(schedules, schedules, members, java.util.Set.of()),
+                                        overrides,
+                                        ScheduleCalendarViewLookup.MAX_RANGE_DAYS),
+                                schedules,
+                                members,
+                                schedules,
+                                overrides,
+                                categories,
+                                completions,
+                                anyone -> SEOUL)));
         RequestProposalResponses proposalResponses = new RequestProposalResponses(
                 new InterpretationProvenanceLookup(proposals, new InMemoryAssetRepository()),
                 new ProposalTargetCandidateLookup(
@@ -294,7 +408,39 @@ class AiConversationControllerTest {
     }
 
     private static NewSchedule schedule(String title) {
+        return schedule(title, null);
+    }
+
+    private static NewSchedule schedule(String title, UUID categoryId) {
         OffsetDateTime startAt = OffsetDateTime.parse("2026-09-29T15:00:00+09:00");
-        return new NewSchedule(title, null, startAt, startAt.plusHours(1), false, "Asia/Seoul", null, null, List.of());
+        return new NewSchedule(
+                title,
+                null,
+                startAt,
+                startAt.plusHours(1),
+                false,
+                "Asia/Seoul",
+                null,
+                null,
+                categoryId,
+                List.of(),
+                com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence.NONE,
+                null,
+                com.jaeychoi.omnime.domain.schedule.model.ExternalCalendarLink.none());
+    }
+
+    private static CalendarViewAnswer answer(int total, UUID... scheduleIds) {
+        return new CalendarViewAnswer(
+                new ViewConditions(
+                        java.time.LocalDate.of(2026, 9, 29),
+                        java.time.LocalDate.of(2026, 9, 30),
+                        null,
+                        null,
+                        null,
+                        false),
+                total,
+                java.util.Arrays.stream(scheduleIds)
+                        .map(id -> new ViewItem(id, null))
+                        .toList());
     }
 }

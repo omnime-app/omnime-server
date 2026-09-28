@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationAnswer;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.SentMessage;
 import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
@@ -12,6 +13,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +28,7 @@ import lombok.extern.slf4j.Slf4j;
  * <p>결과는 셋으로 갈린다.
  *
  * <ul>
- *   <li>제안이 하나라도 남았다 → {@code DONE}
+ *   <li>제안이 하나라도 남았거나 달력에 물은 말에 답했다 → {@code DONE}. 보기의 답은 맞은 일정이 없어도 답이다
  *   <li>입력에 일정이 없었다 → {@code NO_SCHEDULE}. <b>재시도하지 않는다</b> — 잡담 메시지는 실패가
  *       아니고, 다시 돌려도 같은 답이 나온다
  *   <li>그 밖의 실패 → 한도 전이면 {@code PENDING}으로 되돌려 다시 싣고, 한도에 닿았으면
@@ -51,6 +53,8 @@ public class RunInterpretationJob {
     private final AnalyzeSchedule analyzeSchedule;
     /** 대화 요청이 끝나면 그동안 모인 묶음을 올려 보낸다. */
     private final PromoteWaitingBundle promoteWaiting;
+    /** 달력에 물은 말의 답. 요청마다 하나다. */
+    private final CalendarViewRepository views;
 
     public void run(UUID jobId) {
         if (!jobs.claim(jobId, clock.instant())) {
@@ -59,10 +63,13 @@ public class RunInterpretationJob {
         InterpretationJob job = jobs.findById(jobId).orElseThrow(() -> new InterpretationJobNotFoundException(jobId));
 
         try {
-            List<ScheduleProposal> created = produce(job);
+            InterpretationAnswer answer = produce(job);
+            // 보기의 답은 잡을 끝내기 전에 남긴다. 끝낸 뒤에 남기다 죽으면 DONE인 턴에 답이 없다. 남긴 뒤 끝내지 못해 다시 돌면
+            // 새로 찾은 답으로 갈아 끼운다.
+            answer.viewAnswer().ifPresent(view -> views.save(jobId, view));
             // 잡은 결과 하나만 가리킬 수 있다(interpretation_id는 컬럼 하나다). 나머지는 제안마다 나가는
-            // 사건과 인박스 목록으로 닿는다 — 같은 입력에서 나온 것들은 묶음 id를 공유한다.
-            UUID first = created.getFirst().id();
+            // 사건과 인박스 목록으로 닿는다 — 같은 입력에서 나온 것들은 묶음 id를 공유한다. 보기만 물었으면 비어 있다.
+            UUID first = answer.firstProposalId().orElse(null);
             if (!jobs.finishDone(jobId, first, clock.instant())) {
                 // 0행이면 이 잡은 이미 다른 곳에서 끝나 있었다 -- 스윕이 예산 초과로 고정한 경우가
                 // 그것이다. **제안은 이미 저장돼 인박스에 보이므로 없던 일이 되지는 않지만**, 기록은
@@ -73,7 +80,7 @@ public class RunInterpretationJob {
             // 지나지 않으므로 원본이 인박스에 그대로 남는다.
             supersedeRetried.supersede(job);
             publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, first);
-            created.forEach(proposal -> publish(job, outcomeOf(proposal), proposal.id()));
+            answer.proposals().forEach(proposal -> publish(job, outcomeOf(proposal), proposal.id()));
             promoteNext(job);
         } catch (NoScheduleFoundException noSchedule) {
             // 왜 빈손이었는지를 함께 적는다. 이 자리를 지나면 원인을 다시 알아낼 방법이 없고, 사용자
@@ -106,17 +113,19 @@ public class RunInterpretationJob {
      * 한도까지 다시 해석하면서 AI 비용만 쓴다.
      */
     /**
-     * 이 잡이 낳을 제안. <b>여기가 목적이 갈리는 유일한 자리다</b> — 앞의 선점도, 뒤의 마무리·사건·
+     * 이 잡이 낳을 답(제안, 그리고 달력에 물었으면 그 답). <b>여기가 목적이 갈리는 유일한 자리다</b> — 앞의 선점도, 뒤의 마무리·사건·
      * 재시도도 둘이 같다. 다른 것은 어떤 지시문으로 부르느냐뿐이다.
      */
-    private List<ScheduleProposal> produce(InterpretationJob job) {
+    private InterpretationAnswer produce(InterpretationJob job) {
         // 하위 작업 나누기·분석은 말 하나(나눌·분석할 메모)로 만들어진다.
         String notes = job.messages().getFirst().text();
         if (job.purpose() == InterpretationPurpose.SPLIT_STEPS) {
-            return List.of(suggestSteps.suggest(job.userId(), job.targetScheduleId(), notes));
+            return InterpretationAnswer.proposing(
+                    List.of(suggestSteps.suggest(job.userId(), job.targetScheduleId(), notes)));
         }
         if (job.purpose() == InterpretationPurpose.ANALYZE) {
-            return analyzeSchedule.analyze(job.userId(), job.targetScheduleId(), notes, job.createdAt());
+            return InterpretationAnswer.proposing(
+                    analyzeSchedule.analyze(job.userId(), job.targetScheduleId(), notes, job.createdAt()));
         }
         InterpretationMessageOrigin messageOrigin = originOf(job);
         return interpretation.interpret(

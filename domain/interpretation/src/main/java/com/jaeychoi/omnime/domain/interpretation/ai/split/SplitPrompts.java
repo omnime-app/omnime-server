@@ -6,8 +6,11 @@ import java.time.ZonedDateTime;
 import java.time.temporal.TemporalAdjusters;
 
 /**
- * 나눈 지시문 셋 — 가르기, 추가, 변경·삭제. 예전의 하나로 된 해석 지시문(1,891토큰)이 할 일 넷을 모두
+ * 나눈 지시문 넷 — 가르기, 추가, 변경·삭제, 보기. 예전의 하나로 된 해석 지시문(1,891토큰)이 할 일 넷을 모두
  * 설명하느라 길었던 것을, 할 일마다 자기 몫만 싣도록 나눴다(가르기 약 500 · 추가 약 790 · 변경·삭제 약 740토큰).
+ *
+ * <p>보기는 달력에 물은 말을 <b>찾기 조건으로만</b> 옮긴다 — 일정은 서버가 찾고 답의 문장은 앱이 쓴다. 모델은 달력을 보지 못하므로
+ * 답을 지어내게 두지 않는다. 글은 2026-09-28 초안을 gemini-2.5-flash-lite로 시험한 그대로다.
  *
  * <p>글은 2026-09-28 시험(초안 v3)을 그대로 옮긴 것이다 — 지금 지시문 64% → 조합 96%(15세트), 서버 규칙을 씌우면 98%.
  * 원문과 시험 스크립트는 기획 폴더 {@code prompt-drafts-2026-09-28/}에 있다. <b>글을 고치면 판 이름을 올린다</b> — 사용량
@@ -22,6 +25,7 @@ final class SplitPrompts {
     static final String ROUTER_VERSION = "router-2026-09-28";
     static final String CREATE_VERSION = "create-2026-09-28";
     static final String MODIFY_VERSION = "modify-2026-09-28";
+    static final String VIEW_VERSION = "view-2026-09-28";
 
     private static final String ROUTER =
             """
@@ -102,6 +106,23 @@ final class SplitPrompts {
                 "내일 강남 회의 취소" -> {"changes":[{"action":"CANCEL","confidence":0.9,"target":{"scope":"ONE","query":"회의","from":"<tomorrow>T00:00<off>","to":"<+2>T00:00<off>","location":"강남"}}],"truncated":false}
                 """;
 
+    private static final String VIEW =
+            """
+                Turn a question about the user's calendar into search conditions. JSON only:
+                {"from":"YYYY-MM-DD","to":"YYYY-MM-DD","kinds":["PLAIN|TODO|CHALLENGE|ANNIVERSARY|ITINERARY"],"query":str,"status":"OPEN|DONE","next":bool}
+                Rules:
+                - from/to is a half-open day range [from,to). One day: to = the next day.
+                - Omit kinds for every kind. "할 일" -> TODO, "챌린지/습관" -> CHALLENGE, "생일/기념일" -> ANNIVERSARY, "여행/코스" -> ITINERARY.
+                - query: words that name the events ("치과", "회의"), only when the question names them.
+                - status OPEN for "남은/안 한", DONE for "끝낸/한 거". Omit otherwise.
+                - next true for "다음 ~ 언제", "언제야": the first match from now on; omit from/to then.
+                - Never answer the question. Never list events. Only conditions.
+                Examples
+                "다음 주 월요일에 뭐해?" -> {"from":"<next Mon>","to":"<next Tue>"}
+                "이번 주 남은 할 일" -> {"from":"<this Mon>","to":"<next Mon>","kinds":["TODO"],"status":"OPEN"}
+                "다음 치과 언제야?" -> {"query":"치과","next":true}
+                """;
+
     private SplitPrompts() {}
 
     static String router(String hint) {
@@ -114,6 +135,10 @@ final class SplitPrompts {
 
     static String modify(ZonedDateTime reference, int maxChanges, String hint) {
         return withDates(MODIFY.formatted(maxChanges), reference) + hintSection(hint);
+    }
+
+    static String view(ZonedDateTime reference, String hint) {
+        return withDates(VIEW, reference) + hintSection(hint);
     }
 
     /**
@@ -144,6 +169,9 @@ final class SplitPrompts {
                 .replace("<Fri>", monday.plusDays(4).toString())
                 .replace("<tomorrow>", today.plusDays(1).toString())
                 .replace("<+2>", today.plusDays(2).toString())
+                .replace("<this Mon>", monday.toString())
+                .replace("<next Mon>", monday.plusWeeks(1).toString())
+                .replace("<next Tue>", monday.plusWeeks(1).plusDays(1).toString())
                 .replace("<off>", offset);
     }
 }

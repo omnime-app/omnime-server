@@ -1937,7 +1937,7 @@
     },
     "/v1/ai-conversation" : {
       "get" : {
-        "description" : "지금의 AI 대화를 **새 턴부터** 돌려준다. 대화 표는 따로 없고 **요청 하나가 한 턴**이다.\n\n**어디서부터가 지금의 대화인가** (부를 때마다 사용자 시간대(`timezone`)로 새로 잰다)\n- 기본은 오늘 0시부터다.\n- 자정을 넘겨 이어진 대화는 한 대화다: 오늘의 첫 턴(오늘 턴이 없으면 지금)과 **1시간 안**에 보낸 어제의 턴이 있으면\n  그 턴부터이고, 그 앞의 턴도 같은 식으로 1시간 안이면 계속 이어 붙인다. 간격이 1시간 이상인 곳에서 끊긴다.\n- 어제 0시보다 앞으로는 가지 않는다.\n- 예(서울): 23:50·00:05 → 둘 다. 23:50만 있고 00:10에 열면 → 23:50. 22:00만 있고 00:10에 열면 → 빈 목록.\n  21:00·23:30·00:20 → 23:30과 00:20.\n- 간격(1시간)은 서버 설정(`ai.conversation.continuation-gap`)이다.\n\n지난 대화 목록은 없다. 지난 요청은 기록(`GET /v1/interpretation-jobs`)에 있다.\n\n**턴이 되는 요청**: AI 화면에서 보낸 글·사진·음성·함께 고른 메모(기다리는 묶음 `WAITING`과 한도로 붙잡힌\n`HELD`도 든다)와 일정 화면의 ✦ AI 분석(`POST /v1/schedules/{id}/analysis`).\n**턴이 아닌 요청**: 공유하기, 연동 메신저, 하위 작업 나누기, 다시 보내기(기록 화면의 일이다).\n\n한 턴에는 보낸 말(`messages`, 보낸 차례)과 그 답이 있다. 답의 **문장은 싣지 않는다** — \"3개를 찾았어요\"·\n\"두 말을 함께 보고\"·\"일정을 찾지 못했어요\"는 앱이 `status`·`failureReason`·말 수·제안 수·`truncated`로 만든다.\n\n- `status`: WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD\n- `failureReason`: 제안 없이 끝난 이유(NO_SCHEDULE · FAILED일 때). 그 밖에는 null\n- `resetsAt`: 한도가 다시 차는 때. `HELD`일 때만 있고 보관함 목록(`GET /v1/schedule-interpretations/held`)의 값과 같다\n- `analysis`: ✦ AI 분석 턴에만 있다. `title`은 그 일정의 **지금** 제목이고 부른 사람이 보는 모습이다(함께 편집하는\n  사람도 같다). 일정이 지워졌거나 이제 볼 수 없으면 `title`이 null이다\n- `truncated`: 답이 찾은 것이 내민 제안보다 많았다\n- `proposals`: 이 요청이 낳은 제안 **전부**다. 상태를 가리지 않는다(확인 대기·수락·거절·밀려난 것 모두) —\n  모양은 `GET /v1/interpretation-jobs/{id}/proposals`와 같다\n\n한 페이지는 10턴이다. `nextCursor`를 `cursor`로 넘겨 더 오래된 턴을 받는다. 총 개수는 세지 않는다.\n",
+        "description" : "지금의 AI 대화를 **새 턴부터** 돌려준다. 대화 표는 따로 없고 **요청 하나가 한 턴**이다.\n\n**어디서부터가 지금의 대화인가** (부를 때마다 사용자 시간대(`timezone`)로 새로 잰다)\n- 기본은 오늘 0시부터다.\n- 자정을 넘겨 이어진 대화는 한 대화다: 오늘의 첫 턴(오늘 턴이 없으면 지금)과 **1시간 안**에 보낸 어제의 턴이 있으면\n  그 턴부터이고, 그 앞의 턴도 같은 식으로 1시간 안이면 계속 이어 붙인다. 간격이 1시간 이상인 곳에서 끊긴다.\n- 어제 0시보다 앞으로는 가지 않는다.\n- 예(서울): 23:50·00:05 → 둘 다. 23:50만 있고 00:10에 열면 → 23:50. 22:00만 있고 00:10에 열면 → 빈 목록.\n  21:00·23:30·00:20 → 23:30과 00:20.\n- 간격(1시간)은 서버 설정(`ai.conversation.continuation-gap`)이다.\n\n지난 대화 목록은 없다. 지난 요청은 기록(`GET /v1/interpretation-jobs`)에 있다.\n\n**턴이 되는 요청**: AI 화면에서 보낸 글·사진·음성·함께 고른 메모(기다리는 묶음 `WAITING`과 한도로 붙잡힌\n`HELD`도 든다)와 일정 화면의 ✦ AI 분석(`POST /v1/schedules/{id}/analysis`).\n**턴이 아닌 요청**: 공유하기, 연동 메신저, 하위 작업 나누기, 다시 보내기(기록 화면의 일이다).\n\n한 턴에는 보낸 말(`messages`, 보낸 차례)과 그 답이 있다. 답의 **문장은 싣지 않는다** — \"3개를 찾았어요\"·\n\"두 말을 함께 보고\"·\"일정을 찾지 못했어요\"는 앱이 `status`·`failureReason`·말 수·제안 수·`truncated`로 만든다.\n\n- `status`: WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD\n- `failureReason`: 제안 없이 끝난 이유(NO_SCHEDULE · FAILED일 때). 그 밖에는 null\n- `resetsAt`: 한도가 다시 차는 때. `HELD`일 때만 있고 보관함 목록(`GET /v1/schedule-interpretations/held`)의 값과 같다\n- `analysis`: ✦ AI 분석 턴에만 있다. `title`은 그 일정의 **지금** 제목이고 부른 사람이 보는 모습이다(함께 편집하는\n  사람도 같다). 일정이 지워졌거나 이제 볼 수 없으면 `title`이 null이다\n- `truncated`: 답이 찾은 것이 내민 제안보다 많았다\n- `proposals`: 이 요청이 낳은 제안 **전부**다. 상태를 가리지 않는다(확인 대기·수락·거절·밀려난 것 모두) —\n  모양은 `GET /v1/interpretation-jobs/{id}/proposals`와 같다\n- `view`: 달력에 물은 말(\"10월 6일 일정 뭐 있어?\", \"이번 주 남은 할 일\", \"다음 치과 언제야?\")의 답. 묻지 않은\n  턴에는 null이다. 아래에 따로 적는다\n\n**달력에 물은 말의 답(`view`)**. AI는 물은 말을 **찾기 조건**으로만 옮기고, 일정은 서버가 달력에서 찾는다.\n문장(\"10월 6일(월) 일정은 3개예요\", \"비어 있어요\")은 앱이 이 값으로 쓴다. 보기도 AI 사용 한 번이다(요청의 한도\n그대로, 더 깎지 않는다). 보기만 물은 턴은 맞은 일정이 없어도 `status`가 DONE이고 `proposals`가 비어 있다 —\nNO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴에 `view`와 `proposals`가 함께 있다.\n- `from`·`to`: 서버가 **실제로 찾은** 기간. 사용자 시간대의 날짜이고 반열린 구간 [from, to)다(하루면 to는 다음 날).\n  기간을 말하지 않았으면 오늘 하루, 최대 366일이다. 앱의 \"N개 더 보기\"는 AI를 다시 부르지 않고 이 기간의 달력\n  목록(`GET /v1/schedules/occurrences`)을 열어 아래 조건으로 거른다\n- `kinds`: 거른 성격(PLAIN · TODO · CHALLENGE · ANNIVERSARY · ITINERARY). 빈 배열이면 전부이고 종류 없는 일정도 든다.\n  성격은 보는 사람이 보는 종류의 것이다 — 내 일정은 내 종류, 함께하는 일정은 소유자 종류\n- `query`: 제목에 든 말(대소문자를 가리지 않는 부분 일치). 없으면 null\n- `status`: OPEN(남은 것) · DONE(끝낸 것) · null. 값이 있으면 체크가 붙는 성격(TODO · CHALLENGE)만 든다\n- `next`: \"다음 ~ 언제야\" — 지금부터 366일 안에서 처음 맞는 회차 하나다(지금 진행 중인 회차도 든다). `total`은 1이나 0\n- `total`: 맞은 회차 전부의 수. `items`보다 많으면 \"N개 더 보기\"\n- `items`: 앞의 **5개**, 회차 시작 순. 내 일정과 함께하는 일정(보기만 하는 자리도)이 들고, 반복 일정은 회차마다\n  한 줄이다 — 달력과 같다. 값은 **지금** 값이다(부른 사람이 보는 모습, 옮긴 회차는 옮긴 시각, 이 회차만 바꾼\n  이름). `number`는 답을 낸 때의 차례(1부터)이고 **줄의 일정이 지워지거나 이제 볼 수 없거나 그 회차가 지워지면\n  그 줄만 빠지고 남은 줄의 번호는 그대로다** — \"2번 4시로\"가 계속 같은 일정을 가리킨다.\n  `occurrenceDate`는 회차가 여럿인 일정(반복·며칠째 기념일)의 **원래 날짜**(완료·편집의 키)이고 그 밖에는 null.\n  `endAt`은 끝이 없는 일정이면 null. `categoryKind`는 보는 사람이 보는 성격(없으면 null).\n  `done`은 TODO · CHALLENGE에서만 true/false(달력의 체크와 같은 완료 기록)이고 그 밖에는 null\n\n한 페이지는 10턴이다. `nextCursor`를 `cursor`로 넘겨 더 오래된 턴을 받는다. 총 개수는 세지 않는다.\n",
         "operationId" : "today",
         "parameters" : [ {
           "in" : "query",
@@ -7880,6 +7880,90 @@
           },
           "truncated" : {
             "type" : "boolean"
+          },
+          "view" : {
+            "$ref" : "#/components/schemas/AiConversationViewResponse"
+          }
+        }
+      },
+      "AiConversationViewItemResponse" : {
+        "type" : "object",
+        "properties" : {
+          "allDay" : {
+            "type" : "boolean"
+          },
+          "categoryKind" : {
+            "type" : "string",
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
+          },
+          "done" : {
+            "type" : "boolean"
+          },
+          "endAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "occurrenceDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "recurring" : {
+            "type" : "boolean"
+          },
+          "scheduleId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "startAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AiConversationViewResponse" : {
+        "type" : "object",
+        "properties" : {
+          "from" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AiConversationViewItemResponse"
+            }
+          },
+          "kinds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
+            }
+          },
+          "next" : {
+            "type" : "boolean"
+          },
+          "query" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "OPEN", "DONE" ]
+          },
+          "to" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },

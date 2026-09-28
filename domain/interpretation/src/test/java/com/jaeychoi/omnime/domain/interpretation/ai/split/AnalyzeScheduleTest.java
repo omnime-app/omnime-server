@@ -40,6 +40,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
+import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
+import com.jaeychoi.omnime.domain.interpretation.view.FixedCalendarViewLookup;
 
 /**
  * 분석의 답이 어떤 제안이 되는가 — 대상은 <b>찾지 않고</b> 분석한 일정 하나로 못 박히고(하위 작업·변경), 새 일정은 그대로 새
@@ -275,7 +277,8 @@ class AnalyzeScheduleTest {
                 clock,
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(Duration.ofDays(7), clock),
-                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
+                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
+                new AnswerCalendarView(new FixedCalendarViewLookup()));
         ScheduleAnalysisReader reader = new ScheduleAnalysisReader(
                 request -> {
                     asked.add(request);
