@@ -64,6 +64,8 @@ public class RunInterpretationJob {
     private final EarlierConversationRepository earlierItems;
     /** 대화에서 "그거 넣지 마"로 가리킨 대기 카드를 닫는다. 닫은 요청 id를 아는 것은 잡이다. */
     private final RejectScheduleProposal rejectProposals;
+    /** 방 묶음 앞의 말(PREVIOUS). */
+    private final RoomContextLookup roomContext;
 
     public void run(UUID jobId) {
         if (!jobs.claim(jobId, clock.instant())) {
@@ -145,7 +147,11 @@ public class RunInterpretationJob {
                 job.userId(),
                 // 말마다 제 말한 때를 기준으로 읽는다. 메모는 그 안에서 저마다 적은 때를 기준으로 읽는다.
                 job.messages().stream()
-                        .map(message -> new SentMessage(message.text(), message.memos(), message.sentAt()))
+                        .map(message -> new SentMessage(
+                                message.text(),
+                                message.memos(),
+                                message.sentAt(),
+                                message.post() == null ? null : message.post().speaker()))
                         .toList(),
                 images.resolve(job.userId(), job.objectKeys()),
                 job.source(),
@@ -153,7 +159,24 @@ public class RunInterpretationJob {
                 room == null ? null : room.connectionId(),
                 job.acceptsStepEdits(),
                 job.acceptsRenames(),
-                earlier);
+                earlier,
+                previousOf(room));
+    }
+
+    /**
+     * 방 묶음 앞의 말. <b>못 읽어도 해석은 그대로 간다</b> — 앞 턴과 같은 까닭이다. 문맥 하나 때문에 잡을 재시도로 돌리면 같은 묶음을
+     * 한도까지 다시 해석한다.
+     */
+    private List<SentMessage> previousOf(RoomOrigin room) {
+        if (room == null || !room.bundled()) {
+            return List.of();
+        }
+        try {
+            return roomContext.previousOf(room.bundleId());
+        } catch (RuntimeException unavailable) {
+            log.warn("room context for bundle {} skipped: {}", room.bundleId(), unavailable.toString());
+            return List.of();
+        }
     }
 
     /**

@@ -141,7 +141,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.trace().promptVersion()).isEqualTo("test");
@@ -163,7 +164,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.trace().model()).isEqualTo(MODEL);
@@ -190,7 +192,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.trace().rawResponse()).hasSizeLessThan(4100).endsWith("…[truncated]");
@@ -212,7 +215,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         OffsetDateTime startAt = proposal.proposedSchedule().startAt();
@@ -241,7 +245,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.proposedSchedule().title()).isEqualTo("미팅");
@@ -272,7 +277,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.proposedSchedule().title()).isEqualTo("미팅");
@@ -291,7 +297,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.proposedSchedule().recurrence()).isEqualTo(DraftRecurrence.WEEKLY);
@@ -325,7 +332,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
 
         assertThat(results).as("반복은 회차마다 한 건이 아니라 한 건이다").hasSize(1);
@@ -362,7 +370,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.proposedSchedule().startAt()).isEqualTo(OffsetDateTime.parse("2026-09-02T07:00:00+09:00"));
@@ -395,7 +404,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
 
         assertThat(results).hasSize(2);
@@ -425,7 +435,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.proposedSchedule().recurrence()).isEqualTo(DraftRecurrence.NONE);
@@ -447,7 +458,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.proposedSchedule().recurrence()).isEqualTo(DraftRecurrence.DAILY);
@@ -477,7 +489,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
 
         assertThat(results)
@@ -505,7 +518,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
 
         assertThat(results).hasSize(1);
@@ -531,7 +545,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
 
         assertThat(results).hasSize(MAX_EVENTS);
@@ -555,7 +570,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
 
         assertThat(results).hasSize(2);
@@ -584,7 +600,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
 
         assertThat(results).singleElement().satisfies(proposal -> assertThat(proposal.truncated())
@@ -613,7 +630,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
 
         assertThat(results)
@@ -652,7 +670,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
 
         assertThat(results)
@@ -672,7 +691,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
@@ -695,7 +715,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
@@ -719,7 +740,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
@@ -745,7 +767,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.originalMessage()).isEqualTo("팀 미팅 자료\n내일 3시에\n강남에서 미팅");
@@ -763,7 +786,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.originalMessage()).isEqualTo("내일 3시에 강남에서 미팅");
@@ -788,7 +812,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
@@ -809,7 +834,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOf(NoScheduleFoundException.class);
         assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
@@ -832,7 +858,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOf(NoScheduleFoundException.class);
         assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
@@ -855,7 +882,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOf(NoScheduleFoundException.class);
         assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
@@ -875,7 +903,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOf(InterpretationInputRequiredException.class);
         assertThatThrownBy(() -> service.interpret(
@@ -887,7 +916,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOf(InterpretationInputRequiredException.class);
         assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
@@ -908,7 +938,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
         recordingSourceInto(seen)
                 .interpret(
@@ -920,7 +951,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
 
         assertThat(seen)
@@ -942,7 +974,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
 
         assertThat(seen).as("메신저에서 온 텍스트는 직접 입력한 텍스트와 다른 출처다").containsExactly(InterpretationSource.of("slack"));
@@ -974,7 +1007,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOf(NoScheduleFoundException.class);
         assertThat(asked).singleElement().satisfies(request -> assertThat(request.caller())
@@ -1016,7 +1050,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
 
         assertThat(results)
@@ -1051,7 +1086,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.proposedSchedule().kind()).isEqualTo(DraftCategoryKind.TODO);
@@ -1095,7 +1131,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOf(NoScheduleFoundException.class);
 
@@ -1120,7 +1157,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOf(NoScheduleFoundException.class);
         assertThatThrownBy(() -> readingService(read)
@@ -1133,7 +1171,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOf(NoScheduleFoundException.class);
 
@@ -1167,7 +1206,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOf(NoScheduleFoundException.class);
 
@@ -1205,7 +1245,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOf(NoScheduleFoundException.class);
         assertThatThrownBy(() -> readingService(read)
@@ -1218,7 +1259,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOf(InterpretationInputRequiredException.class);
 
@@ -1302,7 +1344,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .extracting(ScheduleProposal::type)
                 .containsExactly(ProposalType.UPDATE, ProposalType.CANCEL);
@@ -1331,7 +1374,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .extracting(ScheduleProposal::type)
                 .containsExactly(ProposalType.CREATE, ProposalType.CREATE);
@@ -1361,7 +1405,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
 
         assertThat(results)
@@ -1397,7 +1442,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOf(NoScheduleFoundException.class)
                 .extracting(failure -> ((NoScheduleFoundException) failure).reason())
@@ -1412,7 +1458,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOf(NoScheduleFoundException.class)
                 .extracting(failure -> ((NoScheduleFoundException) failure).reason())
@@ -1438,7 +1485,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.type()).isEqualTo(ProposalType.UPDATE);
@@ -1467,7 +1515,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOfSatisfying(NoScheduleFoundException.class, e -> assertThat(e.reason())
                         .isEqualTo(InterpretationFailureReason.NOTHING_TO_CHANGE));
@@ -1490,7 +1539,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.type()).isEqualTo(ProposalType.CANCEL);
@@ -1535,7 +1585,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
@@ -1563,7 +1614,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.undo().hasCopies()).isFalse();
@@ -1586,7 +1638,8 @@ class ScheduleInterpretationServiceTest {
                                 null,
                                 false,
                                 false,
-                                EarlierConversation.none())
+                                EarlierConversation.none(),
+                                List.of())
                         .proposals())
                 .isInstanceOfSatisfying(NoScheduleFoundException.class, e -> assertThat(e.reason())
                         .isEqualTo(InterpretationFailureReason.TIME_UNRESOLVED));
@@ -1622,7 +1675,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.type()).isEqualTo(ProposalType.UPDATE);
@@ -1657,7 +1711,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.targetScheduleIds()).hasSize(1);
@@ -1685,7 +1740,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
@@ -1714,7 +1770,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
@@ -1738,7 +1795,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_NOT_FOUND);
@@ -1760,7 +1818,8 @@ class ScheduleInterpretationServiceTest {
                         null,
                         false,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals());
 
         assertThat(proposal.targetSearch()).isEqualTo(TargetSearch.none());

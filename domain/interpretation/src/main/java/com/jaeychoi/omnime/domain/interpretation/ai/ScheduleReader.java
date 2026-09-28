@@ -23,6 +23,8 @@ public interface ScheduleReader {
      * @param automatic 메신저에서 저절로 읽은 것인지(사용량 장부가 가른다)
      * @param earlier 대화의 앞 턴(EARLIER 블록 글, {@code EarlierConversation#block}). 대화 요청이 아니거나 앞 턴이 없으면 빈 글이다.
      *     가르기와 변경 지시문에만 싣는다
+     * @param previous 메신저 방 묶음 앞의 말(PREVIOUS). 앞 묶음에서 이미 읽었거나 관문에서 떨어진 말이라 문맥으로만 읽는다 — 가르기에만
+     *     싣는다. 방 묶음이 아니면 비어 있다
      */
     record Input(
             UUID userId,
@@ -31,10 +33,12 @@ public interface ScheduleReader {
             String hint,
             List<URI> imageUrls,
             boolean automatic,
-            String earlier) {
+            String earlier,
+            List<Message> previous) {
 
         public Input {
             messages = messages == null ? List.of() : List.copyOf(messages);
+            previous = previous == null ? List.of() : List.copyOf(previous);
             imageUrls = imageUrls == null ? List.of() : List.copyOf(imageUrls);
             earlier = earlier == null ? "" : earlier;
         }
@@ -51,7 +55,8 @@ public interface ScheduleReader {
                     split.hint(),
                     imageUrls,
                     automatic,
-                    "");
+                    "",
+                    List.of());
         }
 
         /** 말을 차례대로 이은 글. 지시문 없이 답을 돌려주는 시험용 리더가 쓴다. */
@@ -63,16 +68,22 @@ public interface ScheduleReader {
     /**
      * 읽을 말 한 마디.
      *
-     * @param saidAt 이 말의 기준 시각(사용자 시간대). 메모는 적은 때, 보낸 글은 보낸 때다
+     * @param saidAt 이 말의 기준 시각(사용자 시간대). 메모는 적은 때, 보낸 글은 보낸 때, 방 글은 방에 올라온 때다
+     * @param speaker 메신저 방에서 말한 사람의 가명(A, B, C …). 사용자가 보낸 말과 메모에는 없다
      */
-    record Message(String text, MessageKind kind, ZonedDateTime saidAt) {
+    record Message(String text, MessageKind kind, ZonedDateTime saidAt, String speaker) {
 
         public static Message written(String text, ZonedDateTime writtenAt) {
-            return new Message(text, MessageKind.WRITTEN, writtenAt);
+            return new Message(text, MessageKind.WRITTEN, writtenAt, null);
         }
 
         public static Message sent(String text, ZonedDateTime sentAt) {
-            return new Message(text, MessageKind.SENT, sentAt);
+            return new Message(text, MessageKind.SENT, sentAt, null);
+        }
+
+        /** 메신저 방에 올라온 글. 누가 말했는지는 가명으로만 든다. */
+        public static Message posted(String text, String speaker, ZonedDateTime postedAt) {
+            return new Message(text, MessageKind.SENT, postedAt, speaker);
         }
     }
 

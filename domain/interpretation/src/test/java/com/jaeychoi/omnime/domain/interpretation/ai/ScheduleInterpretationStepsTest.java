@@ -266,7 +266,8 @@ class ScheduleInterpretationStepsTest {
                         null,
                         acceptsStepEdits,
                         false,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
     }
 

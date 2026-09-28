@@ -262,7 +262,8 @@ class ScheduleInterpretationEarlierTest {
                         null,
                         true,
                         false,
-                        earlier(new EarlierItem(1, EarlierItemKind.PROPOSAL, old.id())));
+                        earlier(new EarlierItem(1, EarlierItemKind.PROPOSAL, old.id())),
+                        List.of());
 
         assertThat(answer.dismissals()).isEmpty();
         assertThat(answer.proposals()).singleElement().satisfies(steps -> {
@@ -287,7 +288,8 @@ class ScheduleInterpretationEarlierTest {
                         null,
                         false,
                         false,
-                        earlier);
+                        earlier,
+                        List.of());
     }
 
     private static ScheduleProposal pendingCreate(String title) {
@@ -317,7 +319,8 @@ class ScheduleInterpretationEarlierTest {
                         null,
                         false,
                         false,
-                        earlier)
+                        earlier,
+                        List.of())
                 .proposals();
     }
 

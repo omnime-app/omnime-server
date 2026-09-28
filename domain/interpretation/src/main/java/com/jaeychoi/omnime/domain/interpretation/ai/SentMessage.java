@@ -13,12 +13,18 @@ import java.util.Objects;
  *
  * @param text 보낸 글. 비어 있을 수 있다. 다시 보내며 덧붙인 한 줄이면 {@link UserCorrection}의 표식이 붙어 있다
  * @param memos 함께 보낸 메모. 적은 차례로 정렬된다
- * @param sentAt 이 말을 보낸 때. 글 속 "내일"을 이 시각으로 푼다
+ * @param sentAt 이 말을 보낸 때. 글 속 "내일"을 이 시각으로 푼다. 방 글이면 방에 올라온 때다
+ * @param speaker 메신저 방에서 말한 사람의 가명(A, B, C …). 사용자가 보낸 말에는 없다
  */
-public record SentMessage(String text, List<WrittenNote> memos, Instant sentAt) {
+public record SentMessage(String text, List<WrittenNote> memos, Instant sentAt, String speaker) {
 
     public SentMessage {
         memos = WrittenNote.inWrittenOrder(memos);
         Objects.requireNonNull(sentAt, "sentAt");
+    }
+
+    /** 사용자가 보낸 말 — 말한 사람을 가를 필요가 없다. */
+    public SentMessage(String text, List<WrittenNote> memos, Instant sentAt) {
+        this(text, memos, sentAt, null);
     }
 }

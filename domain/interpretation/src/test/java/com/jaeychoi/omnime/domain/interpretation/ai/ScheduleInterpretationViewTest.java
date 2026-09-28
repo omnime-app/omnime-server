@@ -184,7 +184,8 @@ class ScheduleInterpretationViewTest {
                 null,
                 true,
                 true,
-                EarlierConversation.none());
+                EarlierConversation.none(),
+                List.of());
     }
 
     private static CalendarEntry entry(String title, String startAt) {

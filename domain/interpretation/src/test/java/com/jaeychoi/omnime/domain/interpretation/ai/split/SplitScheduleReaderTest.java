@@ -137,6 +137,78 @@ class SplitScheduleReaderTest {
         assertThat(reading.model()).isEqualTo("route-model,create-model,modify-model");
     }
 
+    /**
+     * 방 묶음은 단톡 규칙을 덧붙인 가르기로 읽는다. INPUT 줄마다 말한 사람과 올라온 시각이 붙고, 묶음 앞의 말은 번호 없이 PREVIOUS로
+     * 간다. 추가 지시문은 조각 글과 함께 그 조각이 쓴 방 글과 앞의 말을 THREAD로 받는다 — 조각 글이 "다음 주"를 잃어도 거기 있다.
+     */
+    @Test
+    void readsARoomBundleWithTheGroupRulesAndThePreviousPosts() {
+        ScheduleReader reader = answering(Map.of(
+                AiTask.ROUTE,
+                "{\"pieces\":[{\"job\":\"CREATE\",\"text\":\"금요일 7시 강남 회식\",\"messages\":[\"m1\",\"m2\",\"m3\"]}],"
+                        + "\"none\":false}",
+                AiTask.CREATE,
+                "{\"items\":[],\"truncated\":false}"));
+
+        ScheduleReader.Reading reading = reader.read(roomBundle());
+
+        AiRequest route = asked.getFirst();
+        assertThat(route.systemPrompt()).contains("Group chat mode");
+        assertThat(route.text())
+                .contains("PREVIOUS\nC 09:05 \"주말에 뭐 하세요\"\nINPUT\n")
+                .endsWith("m1 A 09:10 \"다음 주 목요일 저녁 회식 어때\"\n"
+                        + "m2 B 09:11 \"목요일은 안 돼요 ㅠ 금요일?\"\n"
+                        + "m3 A 09:12 \"ㅇㅋ 금요일 7시 강남\"");
+        AiRequest create = asked.get(1);
+        assertThat(create.systemPrompt()).contains("THREAD, when present");
+        assertThat(create.text())
+                .contains("THREAD\nC 09:05 \"주말에 뭐 하세요\"\nm1 A 09:10 \"다음 주 목요일 저녁 회식 어때\"\n")
+                .endsWith("m3 A 09:12 \"ㅇㅋ 금요일 7시 강남\"\nINPUT\nm1+m2+m3 \"금요일 7시 강남 회식\"");
+        assertThat(reading.promptVersion()).contains(SplitPrompts.ROOM_VERSION);
+    }
+
+    /**
+     * 방 묶음에서 앞 턴 없이 댄 번호는 지어낸 것이라 버리고, 이름도 때도 없이 가리킨 변경은 제안으로 옮기지 않는다 — 남의 대화의 "4시로
+     * 미뤄졌어요"로 내 최근 일정을 옮기지 않는다. 이름이 있으면 그 이름으로 찾는다.
+     */
+    @Test
+    void dropsInventedRefsAndUnnamedChangesInARoomBundle() throws Exception {
+        ScheduleReader reader = answering(Map.of(
+                AiTask.ROUTE,
+                "{\"pieces\":[{\"job\":\"MODIFY\",\"text\":\"4시로 미뤄졌어요\",\"messages\":[\"m1\"],\"refs\":[1]}],"
+                        + "\"none\":false}",
+                AiTask.MODIFY,
+                "{\"changes\":[{\"action\":\"UPDATE\",\"confidence\":0.95,\"target\":{\"ref\":1},"
+                        + "\"set\":{\"timeOfDay\":\"16:00\"}},"
+                        + "{\"action\":\"UPDATE\",\"confidence\":0.9,\"target\":{\"ref\":1,\"query\":\"미팅\"},"
+                        + "\"set\":{\"timeOfDay\":\"16:00\"}}],\"truncated\":false}"));
+
+        ScheduleReader.Reading reading = reader.read(roomBundle());
+
+        assertThat(asked.get(1).text()).doesNotContain("points at");
+        assertThat(asked.get(1).systemPrompt())
+                .as("줄어든 조각 글이면 THREAD에서 대상을 가져온다 — 추가처럼 막지 않는다")
+                .contains("take the name, date and time of the item it changes from THREAD")
+                .doesNotContain("Never add items the input does not name");
+        JsonNode events = JSON.readTree(reading.json()).path("events");
+        assertThat(events).singleElement().satisfies(named -> {
+            assertThat(named.has("ref")).isFalse();
+            assertThat(named.path("reference").path("query").asText()).isEqualTo("미팅");
+        });
+    }
+
+    /** 사용자가 보낸 말은 단톡 규칙 없이 가른다 — 가르기 지시문이 그대로라 접두어 캐시도 그대로다. */
+    @Test
+    void readsWhatTheUserSentWithoutTheGroupRules() {
+        ScheduleReader reader = answering(Map.of(AiTask.ROUTE, "{\"pieces\":[],\"none\":true}"));
+
+        ScheduleReader.Reading reading = reader.read(input("고마워"));
+
+        assertThat(asked.getFirst().systemPrompt()).doesNotContain("Group chat mode");
+        assertThat(asked.getFirst().text()).doesNotContain("PREVIOUS").endsWith("m1 \"고마워\"");
+        assertThat(reading.promptVersion()).isEqualTo(SplitPrompts.ROUTER_VERSION);
+    }
+
     /** 사진만 온 요청은 가르기를 건너뛴다. 사진을 두 번 보내지 않으려고. */
     @Test
     void readsAPhotoWithoutRouting() {
@@ -371,7 +443,7 @@ class SplitScheduleReaderTest {
                 .block();
 
         assertThat(SplitPrompts.router(null)).contains(routerExample + "m1 \"3시에\"");
-        assertThat(SplitPrompts.modify(NOW, 3, null))
+        assertThat(SplitPrompts.modify(NOW, 3, false, null))
                 .contains(modifyExample + "\"아니 4시로\" -> ")
                 .contains("(a stated clock time -> that hour, not the whole day)");
     }
@@ -392,7 +464,14 @@ class SplitScheduleReaderTest {
 
     private ScheduleReader.Input withEarlier(String text) {
         return new ScheduleReader.Input(
-                USER_ID, NOW, List.of(ScheduleReader.Message.sent(text, NOW)), null, List.of(), false, EARLIER);
+                USER_ID,
+                NOW,
+                List.of(ScheduleReader.Message.sent(text, NOW)),
+                null,
+                List.of(),
+                false,
+                EARLIER,
+                List.of());
     }
 
     /** 2026-09-20(일) 13:05에 적은 메모 하나와 지금 보낸 글 하나. */
@@ -404,7 +483,28 @@ class SplitScheduleReaderTest {
                 null,
                 List.of(),
                 false,
-                "");
+                "",
+                List.of());
+    }
+
+    /** 방 묶음 — 가명이 붙은 말 셋과 묶음 앞의 말 하나. 메신저에서 저절로 읽은 것이다. */
+    private ScheduleReader.Input roomBundle() {
+        return new ScheduleReader.Input(
+                USER_ID,
+                NOW,
+                List.of(
+                        ScheduleReader.Message.posted(
+                                "다음 주 목요일 저녁 회식 어때", "A", NOW.withHour(9).withMinute(10)),
+                        ScheduleReader.Message.posted(
+                                "목요일은 안 돼요 ㅠ 금요일?", "B", NOW.withHour(9).withMinute(11)),
+                        ScheduleReader.Message.posted(
+                                "ㅇㅋ 금요일 7시 강남", "A", NOW.withHour(9).withMinute(12))),
+                null,
+                List.of(),
+                true,
+                "",
+                List.of(ScheduleReader.Message.posted(
+                        "주말에 뭐 하세요", "C", NOW.withHour(9).withMinute(5))));
     }
 
     private ScheduleReader.Input input(String text) {

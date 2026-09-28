@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.interpretation.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.net.URI;
 import java.time.Clock;
@@ -32,6 +33,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
+import com.jaeychoi.omnime.domain.interpretation.ai.SentMessage;
 import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ConversationWindow;
@@ -88,6 +90,8 @@ class RunInterpretationJobTest {
     private final FixedCalendarViewLookup calendar = new FixedCalendarViewLookup();
     private final InMemoryCalendarViews views = new InMemoryCalendarViews();
     private final InMemoryEarlierConversations earlierItems = new InMemoryEarlierConversations();
+    /** 방 묶음 앞의 말. 묶음 id → 가명이 붙은 말. */
+    private final Map<UUID, List<SentMessage>> roomContexts = new HashMap<>();
     /** 대기 카드를 닫는 자리. 경합을 흉내 내는 시험이 갈아 끼운다. */
     private RejectScheduleProposal rejectProposals = new RejectScheduleProposal(savedProposals);
     /** 수락한 새 일정 제안 → 만든 일정. 시험이 채운다. */
@@ -781,6 +785,58 @@ class RunInterpretationJobTest {
         assertThat(earlierItems.findByJobId(fromMessenger.id())).isEmpty();
     }
 
+    /** 방 묶음은 말마다 가명을 붙여 읽고, 묶음 앞의 말을 문맥으로 곁들인다. */
+    @Test
+    void readsARoomBundleWithSpeakersAndThePreviousPosts() {
+        RoomOrigin origin = RoomJobs.bundleOrigin();
+        Instant postedAt = NOW.minus(Duration.ofMinutes(4));
+        InterpretationJob bundle = jobs.save(InterpretationJob.fromRoom(
+                USER_ID,
+                "slack",
+                origin,
+                List.of(
+                        InterpretationMessage.posted("금요일 7시 어때", postedAt, new RoomPost(UUID.randomUUID(), "A")),
+                        InterpretationMessage.posted("ㅇㅋ", NOW, new RoomPost(UUID.randomUUID(), "B"))),
+                NOW));
+        roomContexts.put(
+                origin.bundleId(),
+                List.of(new SentMessage("주말에 뭐 해요", List.of(), NOW.minus(Duration.ofMinutes(9)), "C")));
+        List<ScheduleReader.Input> read = new ArrayList<>();
+
+        readingRunner(recording(read)).run(bundle.id());
+
+        assertThat(read).singleElement().satisfies(input -> {
+            assertThat(input.messages())
+                    .extracting(ScheduleReader.Message::speaker, ScheduleReader.Message::text)
+                    .containsExactly(tuple("A", "금요일 7시 어때"), tuple("B", "ㅇㅋ"));
+            assertThat(input.messages().getFirst().saidAt().toInstant()).isEqualTo(postedAt);
+            assertThat(input.previous()).singleElement().satisfies(before -> {
+                assertThat(before.speaker()).isEqualTo("C");
+                assertThat(before.text()).isEqualTo("주말에 뭐 해요");
+            });
+        });
+    }
+
+    /** 묶음 앞의 말을 못 읽어도 묶음은 그대로 읽는다 — 문맥 하나 때문에 재시도로 돌리지 않는다. */
+    @Test
+    void readsARoomBundleWithoutPreviousPostsWhenTheContextIsUnavailable() {
+        InterpretationJob bundle = jobs.save(RoomJobs.single(USER_ID, "slack", "내일 3시 회의", NOW));
+        List<ScheduleReader.Input> read = new ArrayList<>();
+
+        readingRunner(recording(read), bundleId -> {
+                    throw new IllegalStateException("redis is down");
+                })
+                .run(bundle.id());
+
+        assertThat(read).singleElement().satisfies(input -> {
+            assertThat(input.messages())
+                    .singleElement()
+                    .extracting(ScheduleReader.Message::speaker)
+                    .isEqualTo("A");
+            assertThat(input.previous()).isEmpty();
+        });
+    }
+
     private static final String DISMISS_FIRST_JSON =
             """
             {"events":[{"action":"CANCEL","confidence":0.9,"ref":1,"reference":{"scope":"ONE"}}]}
@@ -904,6 +960,10 @@ class RunInterpretationJobTest {
     }
 
     private RunInterpretationJob readingRunner(ScheduleReader reader) {
+        return readingRunner(reader, bundleId -> roomContexts.getOrDefault(bundleId, List.of()));
+    }
+
+    private RunInterpretationJob readingRunner(ScheduleReader reader, RoomContextLookup roomContext) {
         ConfirmedScheduleCreator schedules = (proposal, categoryId) -> UUID.randomUUID();
         ScheduleInterpretationService interpretation = new ScheduleInterpretationService(
                 reader,
@@ -964,6 +1024,7 @@ class RunInterpretationJobTest {
                         this::createdOf,
                         userId -> ZoneId.of("Asia/Seoul")),
                 earlierItems,
-                rejectProposals);
+                rejectProposals,
+                roomContext);
     }
 }
