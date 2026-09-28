@@ -33,9 +33,16 @@ final class OpenAiCompatibleClient implements AiGateway {
     private final String providerName;
     /** 지시문마다의 모델 목록. 앞이 1순위다. */
     private final Function<AiTask, List<String>> modelsFor;
+    /** 지시문마다의 답 최대 길이. */
+    private final Function<AiTask, Integer> maxOutputTokensFor;
 
     OpenAiCompatibleClient(RestClient.Builder builder, AiProperties.Provider provider, String providerName) {
-        this(builder, provider, providerName, task -> List.of(provider.model()));
+        this(
+                builder,
+                provider,
+                providerName,
+                task -> List.of(provider.model()),
+                task -> provider.maxOutputTokensOrDefault());
     }
 
     OpenAiCompatibleClient(
@@ -43,9 +50,19 @@ final class OpenAiCompatibleClient implements AiGateway {
             AiProperties.Provider provider,
             String providerName,
             Function<AiTask, List<String>> modelsFor) {
+        this(builder, provider, providerName, modelsFor, task -> provider.maxOutputTokensOrDefault());
+    }
+
+    OpenAiCompatibleClient(
+            RestClient.Builder builder,
+            AiProperties.Provider provider,
+            String providerName,
+            Function<AiTask, List<String>> modelsFor,
+            Function<AiTask, Integer> maxOutputTokensFor) {
         this.provider = provider;
         this.providerName = providerName;
         this.modelsFor = modelsFor;
+        this.maxOutputTokensFor = maxOutputTokensFor;
         this.client = builder.baseUrl(provider.baseUrl()).build();
     }
 
@@ -139,7 +156,7 @@ final class OpenAiCompatibleClient implements AiGateway {
                 "temperature", 0,
                 // 없으면 제공자가 모델 최대치로 잡고 그만큼 잔액을 미리 확보한다. 실제 사용량과 무관하게
                 // 잔액이 모자라면 402로 거절당한다.
-                "max_tokens", provider.maxOutputTokensOrDefault(),
+                "max_tokens", maxOutputTokensFor.apply(request.task()),
                 // 모델이 답을 ```json 펜스로 감싸는 것을 막는다. 펜스는 출력 토큰을 쓰면서 파싱 실패만
                 // 늘린다. 지시문에 "JSON"이라는 낱말이 들어 있어야 하는 제공자가 있어 함께 맞춰 뒀다.
                 "response_format", Map.of("type", "json_object"),

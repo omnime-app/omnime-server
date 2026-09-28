@@ -26,6 +26,17 @@ ai:
       models: ${AI_INTERPRET_MODELS:${OPENROUTER_MODEL:openai/gpt-4.1-mini}}
     split-steps:
       models: ${AI_SPLIT_STEPS_MODELS:${OPENROUTER_MODEL:openai/gpt-4.1-mini}}
+    # 나눠 읽는 지시문(interpretation.pipeline=split일 때만 쓰인다). 모델은 2026-09-28 시험의 조합이다 — 가르기·변경은
+    # gemini가, 추가(사진 포함)는 gpt-4.1-mini가 나았다(15세트 96%, 서버 규칙까지 98%). 2순위는 서로 다른 쪽.
+    route:
+      models: ${AI_ROUTE_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
+      max-output-tokens: ${AI_ROUTE_MAX_OUTPUT_TOKENS:200}
+    create:
+      models: ${AI_CREATE_MODELS:openai/gpt-4.1-mini,google/gemini-2.5-flash-lite}
+      max-output-tokens: ${AI_CREATE_MAX_OUTPUT_TOKENS:800}
+    modify:
+      models: ${AI_MODIFY_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
+      max-output-tokens: ${AI_MODIFY_MAX_OUTPUT_TOKENS:500}
   # 한 달 AI 비용 예산의 계산 값. 사람마다의 예산(원)은 요금제 설정(plans.*.monthly-ai-budget-krw)에 있다.
   budget:
     # **지금은 끈다**(2026-09-28 결정). 초기에는 메신저 분석도 제한 없이 돌리고, 사용량 장부(ai_usage_records)에서 비용이

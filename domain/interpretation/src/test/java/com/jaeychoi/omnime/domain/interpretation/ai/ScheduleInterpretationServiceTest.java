@@ -17,10 +17,12 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.split.SplitScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
@@ -29,6 +31,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
@@ -731,6 +734,81 @@ class ScheduleInterpretationServiceTest {
                 .isInstanceOf(NoScheduleFoundException.class);
         assertThat(asked).singleElement().satisfies(request -> assertThat(request.caller())
                 .contains(new AiCaller(USER_ID, SchedulePrompt.VERSION)));
+    }
+
+    /**
+     * 나눠 읽는 쪽(가르기 → 할 일별)도 뒤쪽은 같다. 새 일정 하나와 취소 하나가 한 말에 섞여 와도 제안 둘이 되고, 여정은
+     * 종일 일정과 코스 메모로 들어간다.
+     */
+    @Test
+    void theSplitReaderFeedsTheSamePipeline() {
+        AiGateway gateway = request -> new AiResponse(
+                switch (request.task()) {
+                    case ROUTE -> """
+                            {"pieces":[{"job":"CREATE","text":"토요일 강릉, 10시 안목 카페"},
+                                       {"job":"MODIFY","text":"금요일 팀 회식 취소"}],"none":false}
+                            """;
+                    case CREATE -> """
+                            {"items":[{"kind":"ITINERARY","confidence":0.9,"title":"강릉","startAt":"2026-09-05T00:00+09:00",
+                              "endAt":"2026-09-06T00:00+09:00","allDay":true,
+                              "stops":[{"at":"10:00","title":"안목 카페","place":"안목"}]}],"truncated":false}
+                            """;
+                    case MODIFY -> """
+                            {"changes":[{"action":"CANCEL","confidence":0.9,"target":{"scope":"ONE","query":"팀 회식",
+                              "from":"2026-09-04T00:00+09:00","to":"2026-09-05T00:00+09:00"}}],"truncated":false}
+                            """;
+                    default -> throw new AssertionError("unexpected " + request.task());
+                },
+                MODEL);
+
+        List<ScheduleProposal> results =
+                splitService(gateway).interpret(USER_ID, "토요일 강릉, 10시 안목 카페. 금요일 팀 회식 취소", List.of());
+
+        assertThat(results)
+                .extracting(ScheduleProposal::type)
+                .containsExactly(ProposalType.CREATE, ProposalType.CANCEL);
+        ScheduleDraft trip = results.getFirst().proposedSchedule();
+        assertThat(trip.isAllDay()).isTrue();
+        assertThat(trip.description()).isEqualTo("10:00 · 안목 카페 · 안목");
+    }
+
+    /** 할 일의 마감은 나눠 읽어도 지금처럼 종일의 시작 칸에 들어간다. */
+    @Test
+    void theSplitReaderKeepsATodoDeadline() {
+        AiGateway gateway = request -> new AiResponse(
+                switch (request.task()) {
+                    case ROUTE -> "{\"pieces\":[{\"job\":\"CREATE\",\"text\":\"금요일까지 보고서\"}],\"none\":false}";
+                    case CREATE -> """
+                            {"items":[{"kind":"TODO","confidence":0.9,"title":"보고서","dueAt":"2026-09-04T23:59+09:00"}],
+                             "truncated":false}
+                            """;
+                    default -> throw new AssertionError("unexpected " + request.task());
+                },
+                MODEL);
+
+        ScheduleProposal proposal = only(splitService(gateway).interpret(USER_ID, "금요일까지 보고서", List.of()));
+
+        assertThat(proposal.proposedSchedule().kind()).isEqualTo(DraftCategoryKind.TODO);
+        assertThat(proposal.proposedSchedule().startAt()).isEqualTo(OffsetDateTime.parse("2026-09-04T00:00+09:00"));
+        assertThat(proposal.proposedSchedule().isAllDay()).isTrue();
+    }
+
+    private ScheduleInterpretationService splitService(AiGateway gateway) {
+        return new ScheduleInterpretationService(
+                new SplitScheduleReader(gateway, MAX_EVENTS, 10, 500),
+                proposals,
+                alwaysConfirm(),
+                schedules,
+                mutations,
+                NO_TARGETS,
+                NO_DUPLICATES,
+                userId -> SEOUL,
+                stepsLookup,
+                MAX_EVENTS,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                cancelledArchive,
+                new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
+                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
     }
 
     private ScheduleInterpretationService service(AiGateway gateway, ProposalReviewPolicy policy, ZoneId timezone) {
