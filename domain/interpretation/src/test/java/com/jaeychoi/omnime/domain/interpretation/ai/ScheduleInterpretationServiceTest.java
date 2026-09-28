@@ -364,6 +364,27 @@ class ScheduleInterpretationServiceTest {
     }
 
     /**
+     * 모델은 지시문에 "지금 이후 첫 회차"를 적어도 이미 지난 오늘 회차를 낸다(2026-09-28 시험). 받은 시각은
+     * 월요일 09:00이라 오늘 07:00은 지났고, 첫 회차는 수요일 07:00이다.
+     */
+    @Test
+    void movesARepeatThatWouldStartInThePastToItsNextOccurrence() {
+        ScheduleInterpretationService service = service(
+                request -> new AiResponse(
+                        """
+                        {"events":[{"confidence":0.9,"schedule":{"title":"수영","startAt":"2026-08-31T07:00:00+09:00",
+                        "recurrence":"WEEKLY","recurrenceWeekdays":[1,3]}}]}
+                        """,
+                        MODEL),
+                alwaysConfirm(),
+                SEOUL);
+
+        ScheduleProposal proposal = only(service.interpret(USER_ID, "매주 월수 아침 7시 수영", List.of()));
+
+        assertThat(proposal.proposedSchedule().startAt()).isEqualTo(OffsetDateTime.parse("2026-09-02T07:00:00+09:00"));
+    }
+
+    /**
      * {@code DraftRecurrence}에는 요일 목록이 없다. "매주 월·수"는 한 건으로 표현할 수 없으므로 요일당
      * 하나씩 두 건이 되고, 둘은 같은 입력에서 나왔으니 한 묶음이다.
      */

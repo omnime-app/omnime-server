@@ -255,6 +255,81 @@ public record ScheduleDraft(
         return timeShiftMinutes != null || newTitle != null || categoryId != null;
     }
 
+    /**
+     * 되풀이하는 새 일정의 첫 회차를 {@code reference} 이후로 옮긴 사본. 모델은 "매주 월수 아침 7시"를
+     * 오늘(월) 오전 10시에 받아도 첫 회차를 <b>이미 지난 오늘 7시</b>로 적는다 — 지시문에 "지금 이후 첫 회차"를
+     * 적어도 지키지 않았고(2026-09-28 시험, 모든 모델), 시간표 사진에서도 같았다. 요일과 시각이 있으니 계산으로
+     * 정확히 옮길 수 있는 일이라 모델에게 맡기지 않는다.
+     *
+     * <p><b>날짜만 준 것은 날짜로 잰다.</b> 종일이거나 00:00에 시작하면 "오늘부터 매일"의 오늘은 지난 것이
+     * 아니다 — 시각으로 재면 오늘 0시가 지났다며 내일로 밀린다(시험 중 실제로 그랬다).
+     *
+     * <p>매일·매주만 옮긴다. 매달·매해는 날짜가 곧 뜻이라("매달 25일", "생일") 옮기면 다른 날이 된다.
+     */
+    public ScheduleDraft startingNoEarlierThan(OffsetDateTime reference) {
+        if (startAt == null || (recurrence != DraftRecurrence.DAILY && recurrence != DraftRecurrence.WEEKLY)) {
+            return this;
+        }
+        OffsetDateTime now = reference.withOffsetSameInstant(startAt.getOffset());
+        boolean dateOnly = isAllDay() || startAt.toLocalTime().equals(LocalTime.MIDNIGHT);
+        OffsetDateTime first = startAt;
+        for (int day = 0; day <= 7 && (isBefore(first, now, dateOnly) || !fallsOnRepeatDay(first, startAt)); day++) {
+            first = first.plusDays(1);
+        }
+        if (first.equals(startAt)) {
+            return this;
+        }
+        Duration shift = Duration.between(startAt, first);
+        return withTimes(first, endAt == null ? null : endAt.plus(shift));
+    }
+
+    /**
+     * 종일 일정의 끝이 시작보다 늦지 않으면 끝을 이튿날 0시로 둔 사본. 종일의 끝은 "그다음 날 0시"(반열린 구간)인데
+     * 모델이 끝을 시작과 같게 적어 0일짜리 일정이 되는 일이 있었다(2026-09-28 시험, 여정 "토요일 강릉").
+     */
+    public ScheduleDraft endingAfterStartWhenAllDay() {
+        if (!isAllDay() || startAt == null || endAt == null || endAt.isAfter(startAt)) {
+            return this;
+        }
+        return withTimes(startAt, startAt.plusDays(1));
+    }
+
+    private static boolean isBefore(OffsetDateTime at, OffsetDateTime now, boolean dateOnly) {
+        return dateOnly ? at.toLocalDate().isBefore(now.toLocalDate()) : at.isBefore(now);
+    }
+
+    /** 요일을 말하지 않은 매주는 처음 받은 시작 요일이 곧 반복 요일이다. */
+    private boolean fallsOnRepeatDay(OffsetDateTime at, OffsetDateTime given) {
+        if (recurrence != DraftRecurrence.WEEKLY) {
+            return true;
+        }
+        return recurrenceWeekdays.isEmpty()
+                ? at.getDayOfWeek() == given.getDayOfWeek()
+                : recurrenceWeekdays.contains(at.getDayOfWeek().getValue());
+    }
+
+    private ScheduleDraft withTimes(OffsetDateTime newStartAt, OffsetDateTime newEndAt) {
+        return new ScheduleDraft(
+                title,
+                newStartAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                newEndAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                timeShiftMinutes,
+                newTitle,
+                unmatchedCategory);
+    }
+
     public static ScheduleDraft empty() {
         return new ScheduleDraft(
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
