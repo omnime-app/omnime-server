@@ -89,6 +89,25 @@ class AnswerCalendarViewTest {
         assertThat(calendar.searched().getFirst()[0]).isEqualTo(NOW.toOffsetDateTime());
     }
 
+    /**
+     * "다음 챌린지 언제야" — 오늘 이미 체크한 회차는 다음이 아니다. 내일 회차가 답이다. 체크가 없는 기념일은 오늘 것이 그대로 답이다.
+     */
+    @Test
+    void skipsAnOccurrenceAlreadyDoneWhenAskingForTheNextOne() {
+        CalendarEntry doneToday = allDay("물 2L", "2026-09-28", ViewKind.CHALLENGE, true);
+        CalendarEntry tomorrow = allDay("물 2L", "2026-09-29", ViewKind.CHALLENGE, false);
+        CalendarEntry anniversary = allDay("결혼기념일", "2026-09-28", ViewKind.ANNIVERSARY, false);
+        calendar.with(doneToday).with(tomorrow).with(anniversary);
+
+        CalendarViewAnswer challenge = view.answer(
+                USER_ID, new ViewConditions(null, null, List.of(ViewKind.CHALLENGE), null, null, true), NOW);
+        CalendarViewAnswer next = view.answer(
+                USER_ID, new ViewConditions(null, null, List.of(ViewKind.ANNIVERSARY), null, null, true), NOW);
+
+        assertThat(challenge.items()).containsExactly(tomorrow.item());
+        assertThat(next.items()).containsExactly(anniversary.item());
+    }
+
     @Test
     void findsNothingNextAsAnAnswerWithTotalZero() {
         CalendarViewAnswer answer = view.answer(USER_ID, new ViewConditions(null, null, null, "치과", null, true), NOW);
@@ -188,5 +207,11 @@ class AnswerCalendarViewTest {
         OffsetDateTime start = OffsetDateTime.parse(startAt);
         return new CalendarEntry(
                 UUID.randomUUID(), null, title, start, start.plusHours(1), false, kind, false, completed);
+    }
+
+    /** 하루 종일 회차 — 지금(12시)도 진행 중이라 "지금부터" 찾기에 든다. */
+    private static CalendarEntry allDay(String title, String date, ViewKind kind, boolean completed) {
+        OffsetDateTime start = OffsetDateTime.parse(date + "T00:00:00+09:00");
+        return new CalendarEntry(UUID.randomUUID(), null, title, start, start.plusDays(1), true, kind, true, completed);
     }
 }

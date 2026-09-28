@@ -18,7 +18,8 @@ import lombok.RequiredArgsConstructor;
  *       앞이면 시작한 날 하루다.
  *   <li>기간은 {@value #MAX_RANGE_DAYS}일까지다 — 넘으면 끝을 당긴다. "올해 남은 일정"이 몇 년치 회차를 펼치게 두지 않는다.
  *   <li>"다음 ~ 언제야"({@code next})는 지금부터 {@value #MAX_RANGE_DAYS}일 안에서 처음 맞는 회차 하나다. 지금 진행 중인 회차도
- *       든다 — 달력의 기간 조회와 같은 겹침 규칙이다. 맞은 수는 1이나 0이다.
+ *       든다 — 달력의 기간 조회와 같은 겹침 규칙이다. 다만 이미 해낸 회차(체크한 할 일·챌린지)는 건너뛴다
+ *       ({@link ViewConditions#matchesNext}). 맞은 수는 1이나 0이다.
  *   <li>성격·이름·해냈는지로 거른 뒤 앞의 {@value #SHOWN}줄만 남기고 맞은 수는 전부 센다.
  * </ul>
  *
@@ -42,7 +43,7 @@ public class AnswerCalendarView {
         if (asked.next()) {
             LocalDate until = today.plusDays(MAX_RANGE_DAYS);
             List<ViewItem> first = calendar.within(userId, now.toOffsetDateTime(), startOf(until, zone)).stream()
-                    .filter(asked::matches)
+                    .filter(asked::matchesNext)
                     .limit(1)
                     .map(CalendarEntry::item)
                     .toList();

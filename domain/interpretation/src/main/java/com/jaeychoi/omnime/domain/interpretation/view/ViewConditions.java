@@ -46,4 +46,12 @@ public record ViewConditions(
         }
         return entry.checkable() && entry.completed() == (status == ViewStatus.DONE);
     }
+
+    /**
+     * "다음 ~ 언제야"의 답이 될 수 있는가 — 맞으면서, <b>이미 해낸 회차가 아니다</b>(2026-09-29 결정). 매일 하는 챌린지를 오늘 체크했으면
+     * "다음 챌린지"는 오늘이 아니라 내일 회차다. 체크가 없는 성격(기념일·보통 일정)은 {@link #matches} 그대로다.
+     */
+    public boolean matchesNext(CalendarEntry entry) {
+        return matches(entry) && !(entry.checkable() && entry.completed());
+    }
 }
