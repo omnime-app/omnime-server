@@ -19,13 +19,21 @@ ai:
     connect-timeout: ${OPENAI_CONNECT_TIMEOUT:5s}
     read-timeout: ${OPENAI_READ_TIMEOUT:20s}
   # 지시문마다 쓸 모델 목록(주 제공자 OpenRouter에만). 앞이 1순위이고, 둘 이상이면 OpenRouter가 앞 모델이 실패할 때 다음으로
-  # 넘긴다. 답이 JSON이 아니어도 다음 모델로 한 번 더 부른다. 지금 두 지시문은 gpt-4.1-mini로만 재 봤으므로 그 하나다 —
-  # 새 지시문(가르기·보기·추가·변경·분석)이 들어올 때 2026-09-28 시험의 조합으로 채운다. 환경 변수는 쉼표로 적는다.
+  # 넘긴다. 답이 JSON이 아니어도 다음 모델로 한 번 더 부른다. 환경 변수는 쉼표로 적는다.
   tasks:
-    interpret:
-      models: ${AI_INTERPRET_MODELS:${OPENROUTER_MODEL:openai/gpt-4.1-mini}}
     split-steps:
-      models: ${AI_SPLIT_STEPS_MODELS:${OPENROUTER_MODEL:openai/gpt-4.1-mini}}
+      models: ${AI_SPLIT_STEPS_MODELS:openai/gpt-4.1-mini}
+    # 일정을 읽는 지시문 셋. 모델은 2026-09-28 시험의 조합이다 — 가르기·변경은
+    # gemini가, 추가(사진 포함)는 gpt-4.1-mini가 나았다(15세트 96%, 서버 규칙까지 98%). 2순위는 서로 다른 쪽.
+    route:
+      models: ${AI_ROUTE_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
+      max-output-tokens: ${AI_ROUTE_MAX_OUTPUT_TOKENS:200}
+    create:
+      models: ${AI_CREATE_MODELS:openai/gpt-4.1-mini,google/gemini-2.5-flash-lite}
+      max-output-tokens: ${AI_CREATE_MAX_OUTPUT_TOKENS:800}
+    modify:
+      models: ${AI_MODIFY_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
+      max-output-tokens: ${AI_MODIFY_MAX_OUTPUT_TOKENS:500}
   # 한 달 AI 비용 예산의 계산 값. 사람마다의 예산(원)은 요금제 설정(plans.*.monthly-ai-budget-krw)에 있다.
   budget:
     # **지금은 끈다**(2026-09-28 결정). 초기에는 메신저 분석도 제한 없이 돌리고, 사용량 장부(ai_usage_records)에서 비용이

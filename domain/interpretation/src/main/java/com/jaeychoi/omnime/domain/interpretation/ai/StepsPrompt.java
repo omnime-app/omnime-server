@@ -3,7 +3,7 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 /**
  * 적어 둔 글을 <b>하위 작업으로 나눠 달라</b>고 하는 지시문.
  *
- * <p>일정을 읽는 지시문({@link SchedulePrompt})과 <b>따로인 이유</b>는 묻는 것이 다르기 때문이다.
+ * <p>일정을 읽는 지시문({@code SplitPrompts})과 <b>따로인 이유</b>는 묻는 것이 다르기 때문이다.
  * 저쪽은 "이 글에 일정이 있나"를 묻고 여기는 "이 일을 어떻게 나누나"를 묻는다. 한 지시문에 둘을
  * 담으면 부를 때마다 쓰지 않는 절반이 실려 가고, 무엇보다 <b>모델이 갈림길을 하나 더 만난다.</b>
  *
@@ -17,7 +17,7 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 record StepsPrompt(int maxSteps) {
 
     /**
-     * 저장된 제안이 어느 지시문에서 나왔는지 남기는 이름. 규칙은 {@link SchedulePrompt#VERSION}과 같다 —
+     * 저장된 제안이 어느 지시문에서 나왔는지 남기는 이름. 규칙은 {@code SplitPrompts}의 판 이름과 같다 —
      * {@code <이름>-<본문을 마지막으로 고친 날짜>}. <b>아래 본문을 고치면 이 날짜도 함께 올린다.</b>
      */
     static final String VERSION = "schedule-steps-2026-09-22";

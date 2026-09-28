@@ -1,0 +1,149 @@
+package com.jaeychoi.omnime.domain.interpretation.ai.split;
+
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.ZonedDateTime;
+import java.time.temporal.TemporalAdjusters;
+
+/**
+ * 나눈 지시문 셋 — 가르기, 추가, 변경·삭제. 예전의 하나로 된 해석 지시문(1,891토큰)이 할 일 넷을 모두
+ * 설명하느라 길었던 것을, 할 일마다 자기 몫만 싣도록 나눴다(가르기 약 500 · 추가 약 790 · 변경·삭제 약 740토큰).
+ *
+ * <p>글은 2026-09-28 시험(초안 v3)을 그대로 옮긴 것이다 — 지금 지시문 64% → 조합 96%(15세트), 서버 규칙을 씌우면 98%.
+ * 원문과 시험 스크립트는 기획 폴더 {@code prompt-drafts-2026-09-28/}에 있다. <b>글을 고치면 판 이름을 올린다</b> — 사용량
+ * 장부와 제안의 기록이 판으로 갈린다.
+ *
+ * <p>영어로 둔다. 한국어 지시문은 토큰이 약 1.6배이고, 예시 문장만 한국어다.
+ *
+ * <p>예시의 날짜는 기준 시각에서 계산해 넣는다. 지시문이 "기준 시각의 오프셋으로 내라"고 하므로 예시도 같은 값이어야 한다.
+ */
+final class SplitPrompts {
+
+    static final String ROUTER_VERSION = "router-2026-09-28";
+    static final String CREATE_VERSION = "create-2026-09-28";
+    static final String MODIFY_VERSION = "modify-2026-09-28";
+
+    private static final String ROUTER =
+            """
+                Split the user's input into pieces, one job per piece. JSON only:
+                {"pieces":[{"job":"VIEW|CREATE|MODIFY","text":str,"messages":["m1"],"refs":[int]}],"none":bool}
+                Jobs:
+                VIEW: the user asks what is on the calendar ("뭐 있어", "뭐해", "언제야", "남은 할 일").
+                CREATE: a new event, to-do, habit, anniversary or trip to add.
+                MODIFY: change, move, rename, cancel or delete an event, or add/check its sub-tasks (하위 작업).
+                Rules:
+                - text copies the user's own words for that piece. Never rewrite, translate or add facts.
+                - A piece may join words from several messages when they are one thought ("내일 치과" + "3시에"). List every message it uses.
+                - refs: numbers from EARLIER when the piece points at one of them ("그거", "아니 4시로", "2번", "방금 거"). Omit when it names a new event.
+                - A reply that corrects a suggestion still pending in EARLIER is MODIFY with that ref.
+                - Adding, renaming or checking sub-tasks of an existing item ("보고서에 표 그리기 추가", "초안은 완료로") is MODIFY, never CREATE.
+                - Several changes to the same item stay in ONE piece.
+                - Photos go with the CREATE piece unless the words say otherwise.
+                - Small talk, thanks, questions about the app -> no piece.
+                - At most 3 pieces, in the order the user said them.
+                - Nothing to do at all -> {"pieces":[],"none":true}.
+                Examples
+                "보고서에 표 그리기 추가하고 초안은 완료로 해줘"
+                {"pieces":[{"job":"MODIFY","text":"보고서에 표 그리기 추가하고 초안은 완료로 해줘","messages":["m1"]}],"none":false}
+                EARLIER [1] 치과 · 2026-09-29 00:00 all day · pending
+                m1 "3시에" m2 "그리고 금요일 저녁엔 민지랑 밥"
+                {"pieces":[{"job":"MODIFY","text":"3시에","messages":["m1"],"refs":[1]},{"job":"CREATE","text":"금요일 저녁엔 민지랑 밥","messages":["m2"]}],"none":false}
+                """;
+
+    private static final String CREATE =
+            """
+                Turn the input into new calendar items. JSON only:
+                {"items":[{"kind":"PLAIN|TODO|CHALLENGE|ANNIVERSARY|ITINERARY","confidence":0..1,"title":str,
+                "startAt":iso,"endAt":iso,"allDay":bool,"location":str,"description":str,
+                "dueAt":iso,"steps":[str],
+                "recurrence":"DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceWeekdays":[1..7],"recurrenceEndAt":iso,
+                "sinceYear":int,
+                "stops":[{"at":"HH:mm","title":str,"place":str}]}],"truncated":bool}
+                Omit unknown fields; never emit null. title is always required.
+                Pick kind by what the item IS. Default PLAIN.
+                PLAIN: an appointment or meeting. startAt required. No end -> endAt = startAt + 1 hour. Date without clock time -> allDay true, startAt 00:00.
+                TODO: something to finish ("제출", "마감", "~까지"). dueAt instead of startAt/endAt; omit dueAt if no deadline. If the input already breaks it into pieces, put them in steps, in order, a few words each, no dates, at most %d.
+                CHALLENGE: something repeated to build a habit ("매일", "주 3회", "30일 동안"). recurrence required; startAt is the first day; recurrenceEndAt only when the input names an end or a length.
+                ANNIVERSARY: a yearly date ("생일", "기념일"). allDay, YEARLY. sinceYear when the input says the year it began.
+                ITINERARY only when the input lists stops to visit; never invent stops. ITINERARY: an outing with several stops in order ("여행", "코스", "→"). allDay; startAt/endAt are the days it covers; stops carry the clock time, name and place of each stop.
+                Repeating -> ONE item with recurrence; startAt is the first occurrence at or after the reference time; never one item per occurrence. WEEKLY carries recurrenceWeekdays, 1=Mon..7=Sun.
+                Spanning days -> ONE item whose startAt and endAt cross days.
+                Place words (강남, 스타벅스, 회의실 A) go to location, never into title.
+                description: only details the input gives that fit no other field, at most %d characters.
+                Photos: read every event the picture shows (invitations, timetables, booking screens). A timetable row that repeats weekly is ONE WEEKLY item.
+                Resolve relative dates against the reference time of the message they came from. Never guess a date you cannot resolve.
+                At most %d items; set "truncated":true if there are more.
+                Examples
+                "토요일 강릉, 10시 안목 카페 → 1시 초당 순두부" -> {"items":[{"kind":"ITINERARY","confidence":0.9,"title":"강릉","startAt":"<Sat>T00:00<off>","endAt":"<Sun>T00:00<off>","allDay":true,"stops":[{"at":"10:00","title":"안목 카페","place":"안목"},{"at":"13:00","title":"초당 순두부","place":"초당"}]}],"truncated":false}
+                "금요일까지 보고서: 초안, 검토, 표" -> {"items":[{"kind":"TODO","confidence":0.9,"title":"보고서","dueAt":"<Fri>T23:59<off>","steps":["초안","검토","표"]}],"truncated":false}
+                """;
+
+    private static final String MODIFY =
+            """
+                Turn the input into changes to existing calendar items. JSON only:
+                {"changes":[{"action":"UPDATE|CANCEL|STEPS","confidence":0..1,
+                "target":{"ref":int,"scope":"ONE|ALL","query":str,"from":iso,"to":iso,"location":str,"allDay":bool,"occurrenceScope":"THIS|ALL"},
+                "set":{"startAt":iso,"date":"YYYY-MM-DD","dateShiftDays":int,"timeOfDay":"HH:mm","timeShiftMinutes":int,"endAt":iso,"location":str,"allDay":bool,"newTitle":str,"category":str},
+                "steps":{"add":[str],"rename":[{"from":str,"to":str}],"remove":[str],"check":[str],"uncheck":[str]}}],"truncated":bool}
+                Omit unknown fields; never emit null.
+                target says which item. If the input points at an item listed in EARLIER ("그거", "2번", "아니 4시로"), set target.ref to its number and nothing else in target. Otherwise describe it: query = the words that name it (never the change), from/to = a half-open range around its CURRENT time, location/allDay only when used to pick it out.
+                You never see the calendar. target describes the item as it is NOW; set is what it becomes. Never copy an existing value into set.
+                scope ALL only for "전부", "모든", "다". A repeat word inside a name ("주간 회의") names one item.
+                occurrenceScope for a repeating item only: THIS for "이번만", "이번 주 것만"; ALL for "앞으로 전부". Omit when not said.
+                UPDATE needs at least one field in set. Setting a clock time on an all-day item also sets allDay false. Full date and time -> startAt. Stated date -> date. Relative date -> dateShiftDays. Clock time -> timeOfDay. Relative time ("30분 뒤로") -> timeShiftMinutes. A new name -> newTitle. Another category ("공부로 옮겨") -> category, in the input's words.
+                CANCEL: the item is off ("취소", "지워", "안 해"). target only.
+                STEPS: sub-tasks (하위 작업) of the item, never the item itself. Name sub-tasks in the input's words; check and uncheck carry only the sub-task's name, never "완료" or "끝".
+                Resolve relative dates against the reference time of the message they came from.
+                At most %d changes; set "truncated":true if there are more.
+                Examples
+                EARLIER [1] 치과 · 2026-09-29 15:00-16:00
+                "아니 4시로" -> {"changes":[{"action":"UPDATE","confidence":0.95,"target":{"ref":1},"set":{"timeOfDay":"16:00"}}],"truncated":false}
+                "PT 1시간 당기고 이름은 필라테스로" -> {"changes":[{"action":"UPDATE","confidence":0.9,"target":{"scope":"ONE","query":"PT"},"set":{"timeShiftMinutes":-60,"newTitle":"필라테스"}}],"truncated":false}
+                "내일 강남 회의 취소" -> {"changes":[{"action":"CANCEL","confidence":0.9,"target":{"scope":"ONE","query":"회의","from":"<tomorrow>T00:00<off>","to":"<+2>T00:00<off>","location":"강남"}}],"truncated":false}
+                """;
+
+    private SplitPrompts() {}
+
+    static String router(String hint) {
+        return ROUTER + hintSection(hint);
+    }
+
+    static String create(ZonedDateTime reference, int maxSteps, int maxDescription, int maxItems, String hint) {
+        return withDates(CREATE.formatted(maxSteps, maxDescription, maxItems), reference) + hintSection(hint);
+    }
+
+    static String modify(ZonedDateTime reference, int maxChanges, String hint) {
+        return withDates(MODIFY.formatted(maxChanges), reference) + hintSection(hint);
+    }
+
+    /**
+     * 다시 보내며 사용자가 덧붙인 한 줄. 지금 지시문과 같은 글이다 — 입력에 섞으면 모델에게는 입력이 조금 길어진 것일 뿐이라
+     * 무시된다. 지시문 쪽에 자기 칸을 주고 우선순위를 못 박아야 따른다.
+     */
+    private static String hintSection(String hint) {
+        if (hint == null || hint.isBlank()) {
+            return "";
+        }
+        return """
+
+                HINT from the user, correcting how you read this input last time:
+                "%s"
+                The HINT outranks your own reading. Where they disagree, follow the HINT.
+                """
+                .formatted(hint.strip().replace("\"", "'"));
+    }
+
+    private static String withDates(String text, ZonedDateTime reference) {
+        LocalDate today = reference.toLocalDate();
+        LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        String offset = reference.getOffset().getId().equals("Z")
+                ? "+00:00"
+                : reference.getOffset().getId();
+        return text.replace("<Sat>", monday.plusDays(5).toString())
+                .replace("<Sun>", monday.plusDays(6).toString())
+                .replace("<Fri>", monday.plusDays(4).toString())
+                .replace("<tomorrow>", today.plusDays(1).toString())
+                .replace("<+2>", today.plusDays(2).toString())
+                .replace("<off>", offset);
+    }
+}

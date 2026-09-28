@@ -11,7 +11,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
@@ -50,7 +49,7 @@ import lombok.RequiredArgsConstructor;
  * 해석 전체에 한 번만 걸면 흐릿한 셋이 확실한 둘에 묻어 확정되거나, 확실한 둘이 흐릿한 셋 때문에
  * 붙잡힌다.
  *
- * <p>지시문은 요청마다 새로 만든다({@link SchedulePrompt}). 사용자의 시간대에서 본 "지금"이 들어가야
+ * <p>지시문은 요청마다 새로 만든다({@link ScheduleReader}). 사용자의 시간대에서 본 "지금"이 들어가야
  * 상대 날짜가 풀리기 때문이다 — 상수 하나로 고정할 수 없다.
  *
  * <p>자동 확정 여부는 사용자의 자동화 설정({@link ProposalReviewPolicy})이 정한다. 신뢰도가 사용자의
@@ -71,7 +70,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ScheduleInterpretationService {
 
-    private final AiGateway aiGateway;
+    /** 입력을 AI에게 읽힌다. 지시문 하나로 읽을지, 나눠 읽을지는 이 구현이 정한다. */
+    private final ScheduleReader reader;
+
     private final ScheduleProposalRepository proposals;
     private final ProposalReviewPolicy reviewPolicy;
     private final ConfirmedScheduleCreator schedules;
@@ -189,19 +190,13 @@ public class ScheduleInterpretationService {
         // 같은 "지금"을 지시문과 대상 찾기가 함께 쓴다. 따로 읽으면 자정 근처에서 모델이 푼 "오늘"과
         // 서버가 재는 "오늘"이 하루 어긋난다.
         ZonedDateTime now = clock.instant().atZone(timezones.timezoneOf(userId));
-        SchedulePrompt prompt = new SchedulePrompt(now, maxEvents, split.hint());
         List<URI> imageUrls = inputImages.stream().map(InterpretationImage::url).toList();
-        AiResponse response = aiGateway.generate(new AiRequest(
-                prompt.text(),
-                split.input(),
-                imageUrls,
-                // 사용자가 보낸 출처가 아니면 메신저에서 저절로 읽은 것이다. 예산이 그 몫을 따로 센다.
-                new AiCaller(
-                        userId,
-                        SchedulePrompt.VERSION,
-                        source != null
-                                && !InterpretationSource.userSubmittedValues().contains(source.value()))));
-        InterpretedSchedules interpreted = parse(response.content());
+        // 사용자가 보낸 출처가 아니면 메신저에서 저절로 읽은 것이다. 사용량 장부가 그 몫을 가른다.
+        boolean automatic =
+                source != null && !InterpretationSource.userSubmittedValues().contains(source.value());
+        ScheduleReader.Reading reading =
+                reader.read(new ScheduleReader.Input(userId, now, split, imageUrls, automatic));
+        InterpretedSchedules interpreted = parse(reading.json());
         // 상한은 지시문으로도 걸지만 모델이 지킨다는 보장이 없다. 넘겨 온 것은 잘라 내고, 잘랐다는
         // 사실은 모델이 스스로 신고한 것과 같은 신호로 합친다.
         boolean truncated = interpreted.truncated() || interpreted.events().size() > maxEvents;
@@ -227,8 +222,7 @@ public class ScheduleInterpretationService {
         InterpretationOrigin requestOrigin = InterpretationOrigin.of(origin.value(), room);
         // 모델이 실제로 뭐라고 답했는지를 제안과 함께 남긴다. 없으면 잘못 읽힌 해석의 원인을 추론으로만
         // 좁혀야 한다 — 실제로 그런 일이 있었다.
-        InterpretationTrace trace =
-                new InterpretationTrace(SchedulePrompt.VERSION, response.model(), response.content());
+        InterpretationTrace trace = new InterpretationTrace(reading.promptVersion(), reading.model(), reading.json());
         // 한 건뿐이면 묶을 것이 없다. 묶음 id를 비워 두면 예전부터 쌓여 있던 한 건짜리 행과 모양이 같다.
         UUID groupId = events.size() > 1 ? UuidV7.generate() : null;
         // 근거는 묶음이 아니라 제안마다 붙인다. 한 건짜리 해석에는 묶음 id가 없어서 묶음에 걸 수가

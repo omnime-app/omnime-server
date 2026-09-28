@@ -17,7 +17,7 @@ public record AiProperties(
      * 실패하면 OpenRouter가 다음으로 넘긴다(문서 <i>Model Fallbacks</i>). 보조 제공자(OpenAI 직접)는 자기 모델 하나다.
      * 목록이 없는 지시문은 {@code openrouter.model} 하나를 쓴다.
      */
-    public record Task(List<String> models) {
+    public record Task(List<String> models, Integer maxOutputTokens) {
         public Task {
             models = models == null
                     ? List.of()
@@ -30,6 +30,17 @@ public record AiProperties(
 
     public AiProperties {
         tasks = tasks == null ? Map.of() : Map.copyOf(tasks);
+    }
+
+    /**
+     * 이 지시문의 답 최대 길이. 지시문마다 답의 크기가 다르다 — 가르기는 조각 몇 개(200), 추가는 여정 코스까지 셋(800).
+     * 적지 않았으면 제공자의 값.
+     */
+    public int maxOutputTokensFor(AiTask task, Provider provider) {
+        Task configured = tasks.get(task.key());
+        return configured == null || configured.maxOutputTokens() == null || configured.maxOutputTokens() <= 0
+                ? provider.maxOutputTokensOrDefault()
+                : configured.maxOutputTokens();
     }
 
     /** 이 지시문의 모델 목록. 적지 않았으면 제공자의 모델 하나. */

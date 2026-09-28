@@ -226,7 +226,7 @@ class ScheduleInterpretationStepsTest {
 
     private List<ScheduleProposal> interpret(String answer, ProposalReviewPolicy policy, boolean acceptsStepEdits) {
         ScheduleInterpretationService service = new ScheduleInterpretationService(
-                request -> new AiResponse(answer, "test-model"),
+                AnsweringReader.of(request -> new AiResponse(answer, "test-model")),
                 proposals,
                 policy,
                 creator,

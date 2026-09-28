@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
+import com.jaeychoi.omnime.domain.interpretation.ai.AnsweringReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.DetectDuplicateSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
@@ -298,7 +299,7 @@ class RunInterpretationJobTest {
     private RunInterpretationJob runner(AiGateway aiGateway) {
         ConfirmedScheduleCreator schedules = (proposal, categoryId) -> UUID.randomUUID();
         ScheduleInterpretationService interpretation = new ScheduleInterpretationService(
-                aiGateway,
+                AnsweringReader.of(aiGateway),
                 savedProposals,
                 (userId, source, type, confidence, connectionId) ->
                         ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE),

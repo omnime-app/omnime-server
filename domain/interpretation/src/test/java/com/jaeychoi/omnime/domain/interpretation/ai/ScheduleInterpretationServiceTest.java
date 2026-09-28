@@ -17,10 +17,12 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.split.SplitScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
@@ -29,6 +31,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
@@ -119,130 +122,14 @@ class ScheduleInterpretationServiceTest {
     };
 
     /**
-     * "calendar event"라고만 적었을 때 모델이 제출 마감을 행정 공지로 읽고 빈 배열을 돌려준 일이
-     * 있었다. 달력에 오르는 것이 무엇인지 지시문이 열거해야 한다.
+     * 저장된 제안은 자기를 만든 지시문을 알고 있어야 한다. 지시문이 바뀌면 같은 입력이 달리 읽힌다. 판 이름은 읽은 쪽이
+     * 알려 준 것을 그대로 남긴다(나눠 읽으면 부른 판들이 {@code +}로 이어진다).
      */
-    @Test
-    void tellsTheModelThatDeadlinesBelongOnTheCalendar() {
-        String prompt = new SchedulePrompt(NOW.atZone(ZoneId.of("Asia/Seoul")), 5, null).text();
-
-        assertThat(prompt).contains("deadlines");
-        assertThat(prompt).contains("due dates");
-        assertThat(prompt).doesNotContain("Extract every calendar event");
-    }
-
-    /** 마감은 시각이 없는 경우가 많다. 접는 규칙이 없으면 모델이 시각을 지어내거나 그 건을 버린다. */
-    @Test
-    void foldsADateWithoutAClockTimeIntoAnAllDayEvent() {
-        String prompt = new SchedulePrompt(NOW.atZone(ZoneId.of("Asia/Seoul")), 5, null).text();
-
-        assertThat(prompt).contains("allDay true and startAt at 00:00");
-    }
-
-    /**
-     * 기준 시각이 없으면 모델은 "다음 주 화요일"을 풀지 못하고 지어낸다 — 실제로 4월 16일이 돌아왔다.
-     * 지시문에 지금이 언제이고 무슨 요일인지가 들어 있어야 한다.
-     */
-    @Test
-    void putsTheUsersNowAndZoneIntoTheSystemPrompt() {
-        List<String> prompts = new ArrayList<>();
-
-        capturingPromptInto(prompts, SEOUL).interpret(USER_ID, "다음 주 화요일 3시 미팅", List.of());
-
-        assertThat(prompts).singleElement().satisfies(prompt -> {
-            assertThat(prompt).contains("Now: 2026-08-31T09:00+09:00 Mon.");
-            assertThat(prompt).contains("Zone: Asia/Seoul.");
-            assertThat(prompt).contains("Resolve relative dates against the table above. Emit times with that offset.");
-        });
-    }
-
-    /**
-     * 기준 시각은 사용자의 시간대에서 만든다. 서버 시간대로 만들면 자정 근처의 "오늘"이 사용자와 하루
-     * 어긋난다 — 같은 순간이 서울에서는 월요일 아침이고 UTC에서는 아직 일요일이다.
-     */
-    @Test
-    void buildsTheReferenceInstantInTheUsersZoneNotTheServers() {
-        List<String> prompts = new ArrayList<>();
-
-        capturingPromptInto(prompts, ZoneOffset.UTC).interpret(USER_ID, "오늘 저녁 7시", List.of());
-
-        assertThat(prompts).singleElement().satisfies(prompt -> {
-            assertThat(prompt).contains("Now: 2026-08-31T00:00Z Mon.");
-            assertThat(prompt).doesNotContain("Asia/Seoul");
-        });
-    }
-
-    /**
-     * 배열과 상한, 그리고 신뢰도를 건별로 매기라는 말이 지시문에 들어 있어야 한다. null을 빼게 하는
-     * 것도 여기서 고정한다 — {@code max_tokens}가 512 그대로인데 다섯 건이 들어갈 여유가 거기서 나온다.
-     */
-    @Test
-    void asksForAnArrayWithAPerEventConfidenceAndNoNulls() {
-        List<String> prompts = new ArrayList<>();
-
-        capturingPromptInto(prompts, SEOUL).interpret(USER_ID, "시간표 사진", List.of());
-
-        assertThat(prompts).singleElement().satisfies(prompt -> {
-            assertThat(prompt).contains("{\"events\":[");
-            assertThat(prompt).contains("\"truncated\":bool}");
-            assertThat(prompt).contains("Omit unknown fields; never emit null.");
-            assertThat(prompt).contains("Rate confidence per event, not for the input as a whole.");
-            assertThat(prompt).contains("At most 5 events; set \"truncated\":true if the input has more.");
-        });
-    }
-
-    /**
-     * 신고된 버그의 원인 자리다. 예전 지시문은 반복 일정에서 {@code startAt}이 무엇인지 말하지 않은 채
-     * 바로 옆에 "날짜를 지어내지 말라"를 두었고, 모델은 비워 두는 쪽을 골랐다. 배열을 돌려주게 되면서
-     * 같은 모호함이 "회차마다 한 건"으로 번질 수 있어 그것도 함께 못 박는다.
-     */
-    @Test
-    void teachesTheModelHowARepeatDiffersFromASpanAndFromSeparateEvents() {
-        List<String> prompts = new ArrayList<>();
-
-        capturingPromptInto(prompts, SEOUL).interpret(USER_ID, "오늘부터 오후 4시 스터디 매주", List.of());
-
-        assertThat(prompts).singleElement().satisfies(prompt -> {
-            assertThat(prompt)
-                    .contains("Repeating (\"every Tuesday\") -> ONE event: set recurrence, and startAt is the FIRST");
-            assertThat(prompt).contains("Never expand a repeat into one entry per occurrence.");
-            assertThat(prompt)
-                    .as("한 요일만 도는 반복으로 쪼개면 사용자가 고른 요일이 사라진다")
-                    .contains("WEEKLY carries recurrenceWeekdays, 1=Mon..7=Sun: \"every Mon and Wed\" is ONE WEEKLY");
-            assertThat(prompt)
-                    .contains("Spanning (\"Sep 5-6 workshop\") -> ONE event whose startAt and endAt cross days.");
-            assertThat(prompt).contains("Separate entries are for genuinely different events.");
-        });
-    }
-
-    /**
-     * 성격 다섯은 <b>고정 낱말</b>이라 지시문 접두어에 들어간다 — 사용자의 카테고리 목록을 실어 보내면
-     * 접두어가 사람마다 달라져 프롬프트 캐싱을 통째로 못 탄다. 목록을 보는 일은 서버가 한다.
-     */
-    @Test
-    void asksTheModelForTheKindOfEventUsingFixedWords() {
-        List<String> prompts = new ArrayList<>();
-
-        capturingPromptInto(prompts, SEOUL).interpret(USER_ID, "매일 아침 러닝", List.of());
-
-        assertThat(prompts).singleElement().satisfies(prompt -> {
-            assertThat(prompt).contains("\"kind\":\"PLAIN|TODO|CHALLENGE|ANNIVERSARY\"");
-            assertThat(prompt).contains("kind is what the event IS, for CREATE only. Default PLAIN");
-            assertThat(prompt)
-                    .as("기념일은 해마다 오는 것이라 주기가 곧 성격이다")
-                    .contains("ANNIVERSARY: a yearly date that comes around");
-            assertThat(prompt)
-                    .as("끝이 없는 것이 챌린지다. 종료일을 지어내면 어느 날 조용히 멎는다")
-                    .contains("with no end, so omit recurrenceEndAt unless the input names one.");
-        });
-    }
-
-    /** 저장된 제안은 자기를 만든 지시문을 알고 있어야 한다. 지시문이 바뀌면 같은 입력이 달리 읽힌다. */
     @Test
     void recordsWhichPromptProducedTheProposal() {
         ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
 
-        assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-changes-2026-09-24");
+        assertThat(proposal.trace().promptVersion()).isEqualTo("test");
     }
 
     /**
@@ -500,19 +387,11 @@ class ScheduleInterpretationServiceTest {
                 event("국어", "2026-09-01T09:00:00+09:00", 0.9),
                 event("수학", "2026-09-01T10:00:00+09:00", 0.9),
                 event("영어", "2026-09-01T11:00:00+09:00", 0.9));
-        List<String> prompts = new ArrayList<>();
-        AiGateway capturing = request -> {
-            prompts.add(request.systemPrompt());
-            return gateway.generate(request);
-        };
-
         List<ScheduleProposal> results =
-                service(capturing, alwaysConfirm(), SEOUL, 2).interpret(USER_ID, null, List.of(IMAGE));
+                service(gateway, alwaysConfirm(), SEOUL, 2).interpret(USER_ID, null, List.of(IMAGE));
 
         assertThat(results).hasSize(2);
         assertThat(results).extracting(ScheduleProposal::truncated).containsOnly(true);
-        assertThat(prompts).singleElement().satisfies(prompt -> assertThat(prompt)
-                .contains("At most 2 events"));
     }
 
     /** 상한 안에 들어와도 모델이 "더 있었다"고 하면 그대로 신호로 남긴다. 판단은 사용자가 한다. */
@@ -715,9 +594,9 @@ class ScheduleInterpretationServiceTest {
         return results.getFirst();
     }
 
-    /** 사용량 장부가 이 호출을 누구 몫·어느 지시문으로 적을지. 빈손으로 끝나도 부른 값은 든다. */
+    /** 사용량 장부가 이 호출을 누구 몫·메신저인지로 가른다. 빈손으로 끝나도 부른 값은 든다. */
     @Test
-    void saysWhoseCallItIsAndWithWhichPrompt() {
+    void tellsTheReaderWhoseCallItIsAndWhetherItCameOnItsOwn() {
         List<AiRequest> asked = new ArrayList<>();
         ScheduleInterpretationService service = service(
                 request -> {
@@ -727,10 +606,85 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        assertThatThrownBy(() -> service.interpret(USER_ID, "고마워", List.of()))
+        assertThatThrownBy(() -> service.interpret(USER_ID, "고마워", List.of(), InterpretationSource.of("slack")))
                 .isInstanceOf(NoScheduleFoundException.class);
         assertThat(asked).singleElement().satisfies(request -> assertThat(request.caller())
-                .contains(new AiCaller(USER_ID, SchedulePrompt.VERSION)));
+                .contains(new AiCaller(USER_ID, "test", true)));
+    }
+
+    /**
+     * 나눠 읽는 쪽(가르기 → 할 일별)도 뒤쪽은 같다. 새 일정 하나와 취소 하나가 한 말에 섞여 와도 제안 둘이 되고, 여정은
+     * 종일 일정과 코스 메모로 들어간다.
+     */
+    @Test
+    void theSplitReaderFeedsTheSamePipeline() {
+        AiGateway gateway = request -> new AiResponse(
+                switch (request.task()) {
+                    case ROUTE -> """
+                            {"pieces":[{"job":"CREATE","text":"토요일 강릉, 10시 안목 카페"},
+                                       {"job":"MODIFY","text":"금요일 팀 회식 취소"}],"none":false}
+                            """;
+                    case CREATE -> """
+                            {"items":[{"kind":"ITINERARY","confidence":0.9,"title":"강릉","startAt":"2026-09-05T00:00+09:00",
+                              "endAt":"2026-09-06T00:00+09:00","allDay":true,
+                              "stops":[{"at":"10:00","title":"안목 카페","place":"안목"}]}],"truncated":false}
+                            """;
+                    case MODIFY -> """
+                            {"changes":[{"action":"CANCEL","confidence":0.9,"target":{"scope":"ONE","query":"팀 회식",
+                              "from":"2026-09-04T00:00+09:00","to":"2026-09-05T00:00+09:00"}}],"truncated":false}
+                            """;
+                    default -> throw new AssertionError("unexpected " + request.task());
+                },
+                MODEL);
+
+        List<ScheduleProposal> results =
+                splitService(gateway).interpret(USER_ID, "토요일 강릉, 10시 안목 카페. 금요일 팀 회식 취소", List.of());
+
+        assertThat(results)
+                .extracting(ScheduleProposal::type)
+                .containsExactly(ProposalType.CREATE, ProposalType.CANCEL);
+        ScheduleDraft trip = results.getFirst().proposedSchedule();
+        assertThat(trip.isAllDay()).isTrue();
+        assertThat(trip.description()).isEqualTo("10:00 · 안목 카페 · 안목");
+    }
+
+    /** 할 일의 마감은 나눠 읽어도 지금처럼 종일의 시작 칸에 들어간다. */
+    @Test
+    void theSplitReaderKeepsATodoDeadline() {
+        AiGateway gateway = request -> new AiResponse(
+                switch (request.task()) {
+                    case ROUTE -> "{\"pieces\":[{\"job\":\"CREATE\",\"text\":\"금요일까지 보고서\"}],\"none\":false}";
+                    case CREATE -> """
+                            {"items":[{"kind":"TODO","confidence":0.9,"title":"보고서","dueAt":"2026-09-04T23:59+09:00"}],
+                             "truncated":false}
+                            """;
+                    default -> throw new AssertionError("unexpected " + request.task());
+                },
+                MODEL);
+
+        ScheduleProposal proposal = only(splitService(gateway).interpret(USER_ID, "금요일까지 보고서", List.of()));
+
+        assertThat(proposal.proposedSchedule().kind()).isEqualTo(DraftCategoryKind.TODO);
+        assertThat(proposal.proposedSchedule().startAt()).isEqualTo(OffsetDateTime.parse("2026-09-04T00:00+09:00"));
+        assertThat(proposal.proposedSchedule().isAllDay()).isTrue();
+    }
+
+    private ScheduleInterpretationService splitService(AiGateway gateway) {
+        return new ScheduleInterpretationService(
+                new SplitScheduleReader(gateway, MAX_EVENTS, 10, 500),
+                proposals,
+                alwaysConfirm(),
+                schedules,
+                mutations,
+                NO_TARGETS,
+                NO_DUPLICATES,
+                userId -> SEOUL,
+                stepsLookup,
+                MAX_EVENTS,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                cancelledArchive,
+                new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
+                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
     }
 
     private ScheduleInterpretationService service(AiGateway gateway, ProposalReviewPolicy policy, ZoneId timezone) {
@@ -749,7 +703,7 @@ class ScheduleInterpretationServiceTest {
             int maxEvents,
             ResolveScheduleTarget targets) {
         return new ScheduleInterpretationService(
-                gateway,
+                AnsweringReader.of(gateway),
                 proposals,
                 policy,
                 schedules,
@@ -763,15 +717,6 @@ class ScheduleInterpretationServiceTest {
                 cancelledArchive,
                 new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
-    }
-
-    /** 조치를 묻지 않으면 "회의 4시로 변경"이 4시 회의를 새로 만들고 3시 회의를 그대로 남긴다. */
-    @Test
-    void asksTheModelWhichActionTheInputCallsFor() {
-        String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
-
-        assertThat(prompt).contains("\"action\":\"CREATE|UPDATE|CANCEL|STEPS\"");
-        assertThat(prompt).contains("When unsure, CREATE.");
     }
 
     @Test
@@ -857,63 +802,6 @@ class ScheduleInterpretationServiceTest {
                 .extracting(failure -> ((NoScheduleFoundException) failure).reason())
                 .as("일정은 읽었다. 언제인지만 못 풀었다")
                 .isEqualTo(InterpretationFailureReason.TIME_UNRESOLVED);
-    }
-
-    /**
-     * 실제로 났던 실패 넷의 원인이다. "오늘 있는 일정 10일 뒤로 미뤄줘"류 입력이 전부 빈손으로 끝났다 —
-     * {@code startAt}이 필수인데 옮겨 갈 <b>시각</b>은 기존 일정의 것이라 모델이 알 수 없어, 지시대로
-     * 그 건을 버린 것이다. 날짜만 주는 길이 지시문에 열려 있어야 한다.
-     */
-    @Test
-    void letsAnUpdateSayOnlyWhatItKnows() {
-        String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
-
-        assertThat(prompt).contains("\"date\":\"YYYY-MM-DD\",\"dateShiftDays\":int,\"timeOfDay\":\"HH:mm\"");
-        assertThat(prompt).contains("Date alone, stated -> date.");
-        assertThat(prompt).contains("relative -> dateShiftDays");
-        assertThat(prompt).contains("Clock time alone -> timeOfDay.");
-        assertThat(prompt).contains("it keeps every field you leave out");
-    }
-
-    /** 필수 규칙이 조치별이어야 한다. 하나로 재면 취소와 날짜만 주는 변경이 전부 버려진다. */
-    @Test
-    void requiresDifferentFieldsForEachAction() {
-        String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
-
-        assertThat(prompt).contains("confidence is always required.");
-        assertThat(prompt).contains("CREATE fills schedule; title and startAt are required.");
-        assertThat(prompt).contains("UPDATE fills reference and");
-        assertThat(prompt).contains("CANCEL fills reference only.");
-        // 목적지가 조회 조건으로 흘러들면 대상 찾기가 일정이 없는 자리를 뒤진다. 실제로 났던 버그다.
-        assertThat(prompt).contains("never fill them from where it is moving to");
-        assertThat(prompt).contains("Never put a");
-        assertThat(prompt).contains("new value in reference");
-        // 압력만 주고 도망갈 길을 안 주면 모델이 빈손을 돌려준다. 실측으로 확인한 회귀다.
-        assertThat(prompt).contains("Omit both only when the input never");
-        // 상대 날짜를 서버가 미리 풀어 준다. 표가 사라지면 모델이 다시 산수를 한다.
-        assertThat(prompt).contains("today=");
-        assertThat(prompt).contains("Examples, copy this shape exactly");
-    }
-
-    /**
-     * 종일로 접는 규칙은 <b>새 일정을 만들 때</b>의 이야기다. 변경에 그대로 적용하면 멀쩡한 오후 회의가
-     * 옮겨 간 날에 종일 00:00으로 뭉개진다.
-     */
-    @Test
-    void doesNotFoldAnUpdateWithNoClockTimeIntoAnAllDayEvent() {
-        String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
-
-        assertThat(prompt).contains("For CREATE only, a date with no clock time -> allDay true");
-        assertThat(prompt).contains("Never fold an UPDATE that way; use date.");
-    }
-
-    /** 버려야 할 것은 "날짜조차 못 푸는 것"이지 "시각을 모르는 것"이 아니다. */
-    @Test
-    void dropsOnlyWhatItCannotDateAtAll() {
-        String prompt = new SchedulePrompt(NOW.atZone(SEOUL), 5, null).text();
-
-        assertThat(prompt).contains("Never guess a date you cannot resolve at all.");
-        assertThat(prompt).contains("Omit both only when the input never");
     }
 
     /**
@@ -1213,15 +1101,6 @@ class ScheduleInterpretationServiceTest {
                 ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
     }
 
-    /** 모델에 실제로 나간 지시문을 붙잡아 둔다. */
-    private ScheduleInterpretationService capturingPromptInto(List<String> prompts, ZoneId timezone) {
-        AiGateway gateway = request -> {
-            prompts.add(request.systemPrompt());
-            return gatewayReturning(0.9).generate(request);
-        };
-        return service(gateway, alwaysConfirm(), timezone);
-    }
-
     /** 판정에 넘어간 출처를 붙잡아 둔다. 확인 필요로 고정해 확정 흐름을 타지 않게 한다. */
     private ScheduleInterpretationService recordingSourceInto(List<InterpretationSource> seen) {
         ProposalReviewPolicy policy = (userId, source, type, confidence, connectionId) -> {
@@ -1308,26 +1187,6 @@ class ScheduleInterpretationServiceTest {
 
     private static String nextDay(String day) {
         return java.time.LocalDate.parse(day).plusDays(1).toString();
-    }
-
-    @Test
-    void 재시도의_힌트는_입력이_아니라_지시문으로_올라간다() {
-        String withCorrection = UserCorrection.appendTo("회식하자", "다음 주 금요일 7시야");
-
-        UserCorrection.Split split = UserCorrection.split(withCorrection);
-
-        assertThat(split.input()).isEqualTo("회식하자");
-        assertThat(split.hint()).isEqualTo("다음 주 금요일 7시야");
-        assertThat(new SchedulePrompt(NOW.atZone(ZoneId.of("Asia/Seoul")), 5, split.hint()).text())
-                .contains("HINT")
-                .contains("다음 주 금요일 7시야")
-                .contains("outranks");
-    }
-
-    @Test
-    void 힌트가_없으면_지시문에_힌트란이_없다() {
-        assertThat(new SchedulePrompt(NOW.atZone(ZoneId.of("Asia/Seoul")), 5, null).text())
-                .doesNotContain("HINT");
     }
 
     /** 사진만 올린 요청을 다시 보내면 원문이 없고 힌트만 남는다. 그때도 입력이 비어선 안 된다. */

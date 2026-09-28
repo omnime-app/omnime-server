@@ -451,7 +451,7 @@ class ScheduleInterpretationChangeFieldsTest {
 
     private List<ScheduleProposal> interpret(String answer, boolean acceptsRenames) {
         ScheduleInterpretationService service = new ScheduleInterpretationService(
-                request -> new AiResponse(answer, "test-model"),
+                AnsweringReader.of(request -> new AiResponse(answer, "test-model")),
                 proposals,
                 AUTOMATIC,
                 creator,
