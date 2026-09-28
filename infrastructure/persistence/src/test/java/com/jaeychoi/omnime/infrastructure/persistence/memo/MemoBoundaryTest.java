@@ -196,6 +196,56 @@ class MemoBoundaryTest {
         assertThat(memos.countByUserId(userId)).isEqualTo(5);
     }
 
+    /** 고른 메모가 전부 있으면 한꺼번에 빼고 그 사본을 준다. 하나라도 없거나 남의 것이면 아무것도 빼지 않는다. */
+    @Test
+    void takesAllTheChosenMemosOrNone() {
+        List<Memo> written = saveMany(3);
+        UUID someoneElse = insertUser();
+        Memo foreign = memos.saveIfWithinLimit(Memo.write(someoneElse, "남의 메모", BASE), 30)
+                .orElseThrow();
+
+        assertThat(memos.takeAll(List.of(written.get(0).id(), foreign.id()), userId))
+                .isEmpty();
+        assertThat(memos.takeAll(List.of(written.get(0).id(), UUID.randomUUID()), userId))
+                .isEmpty();
+        assertThat(memos.countByUserId(userId)).as("하나라도 없으면 아무것도 빼지 않는다").isEqualTo(3);
+
+        assertThat(memos.takeAll(List.of(written.get(0).id(), written.get(2).id()), userId))
+                .hasValueSatisfying(
+                        taken -> assertThat(taken).containsExactlyInAnyOrder(written.get(0), written.get(2)));
+        assertThat(memos.findPage(userId, null, 10)).containsExactly(written.get(1));
+        assertThat(memos.countByUserId(someoneElse)).isEqualTo(1);
+    }
+
+    /** 두 기기가 같은 메모를 동시에 보낸다. 가져가는 쪽은 하나뿐이다 — 잠금이 없으면 둘 다 "아직 있다"를 읽는다. */
+    @Test
+    void letsOnlyOneOfConcurrentSendsTakeTheSameMemos() throws Exception {
+        List<UUID> ids = saveMany(2).stream().map(Memo::id).toList();
+
+        List<Optional<List<Memo>>> results = allAtOnce(CONCURRENT_REQUESTS, () -> memos.takeAll(ids, userId));
+
+        assertThat(results.stream().filter(Optional::isPresent).count()).isEqualTo(1);
+        assertThat(memos.countByUserId(userId)).isZero();
+    }
+
+    /** 부르는 쪽의 트랜잭션이 되돌려지면 뺀 메모가 id·글·쓴 시각 그대로 돌아온다. 요청 저장이 실패한 경우가 그것이다. */
+    @Test
+    void putsTheMemosBackWhenTheCallersTransactionRollsBack() {
+        Memo memo = save("내일 민지랑 저녁", BASE);
+        TransactionTemplate outer = new TransactionTemplate(transactionManager);
+
+        try {
+            outer.executeWithoutResult(status -> {
+                assertThat(memos.takeAll(List.of(memo.id()), userId)).isPresent();
+                throw new IllegalStateException("saving the request failed");
+            });
+        } catch (IllegalStateException expected) {
+            // 요청 저장이 실패한 자리다.
+        }
+
+        assertThat(memos.findByIdAndUserId(memo.id(), userId)).contains(memo);
+    }
+
     /** 계정이 지워지면 메모도 함께 지워진다. 메모에는 사용자가 적은 계획이 들어 있다. */
     @Test
     void deletesMemosAlongWithTheAccount() {

@@ -16,7 +16,7 @@ public final class AnsweringReader {
         return input -> {
             AiResponse response = gateway.generate(new AiRequest(
                     "",
-                    input.split().input(),
+                    input.text(),
                     input.imageUrls(),
                     new AiCaller(input.userId(), "test", input.automatic()),
                     AiTask.CREATE));

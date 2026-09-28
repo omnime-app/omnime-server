@@ -16,6 +16,12 @@ interface MemoJpaRepository extends JpaRepository<MemoEntity, UUID> {
 
     long countByUserId(UUID userId);
 
+    List<MemoEntity> findAllByIdInAndUserId(List<UUID> ids, UUID userId);
+
+    @Modifying
+    @Query("DELETE FROM MemoEntity m WHERE m.id IN :ids AND m.userId = :userId")
+    int deleteOwnedIn(@Param("ids") List<UUID> ids, @Param("userId") UUID userId);
+
     @Modifying
     @Query("DELETE FROM MemoEntity m WHERE m.id = :id AND m.userId = :userId")
     int deleteOwned(@Param("id") UUID id, @Param("userId") UUID userId);

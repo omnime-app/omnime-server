@@ -25,6 +25,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader.Message;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader.MessageKind;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 
@@ -61,9 +63,10 @@ public class SplitScheduleReader implements ScheduleReader {
     @Override
     public Reading read(Input input) {
         Calls calls = new Calls(input);
-        String text = input.split().input();
-        boolean hasText = text != null && !text.isBlank();
-        List<Piece> pieces = hasText ? route(calls, text, input.imageUrls().size()) : List.of(Piece.photosOnly());
+        Said said = Said.of(input);
+        List<Piece> pieces = said.hasWords()
+                ? route(calls, said, input.imageUrls().size())
+                : List.of(Piece.photosOnly(said.photoLine()));
 
         ArrayNode events = NODES.arrayNode();
         boolean truncated = false;
@@ -73,17 +76,23 @@ public class SplitScheduleReader implements ScheduleReader {
                 case "CREATE" -> {
                     List<URI> photos = photosSent ? List.of() : input.imageUrls();
                     photosSent = true;
-                    truncated |= create(calls, piece.text(), photos, events);
+                    truncated |= create(calls, said, piece, photos, events);
                 }
-                case "MODIFY" -> truncated |= modify(calls, piece, events);
+                case "MODIFY" -> truncated |= modify(calls, said, piece, events);
                 default -> {
                     // 보기(VIEW)와 알 수 없는 조각. 보기는 답을 그릴 화면이 생길 때 붙인다.
                 }
             }
         }
-        // 가르기가 추가 조각을 내지 않았어도 사진은 읽는다. 사진은 대개 새 일정이다.
+        // 가르기가 추가 조각을 내지 않았어도 사진은 읽는다. 사진은 대개 새 일정이다. 사진은 보낸 글과 함께 온 것이라 그 줄로 읽는다.
         if (!photosSent) {
-            truncated |= create(calls, text, input.imageUrls(), events);
+            Line photoLine = said.photoLine();
+            truncated |= create(
+                    calls,
+                    said,
+                    new Piece("CREATE", photoLine.message().text(), List.of(photoLine.id()), false),
+                    input.imageUrls(),
+                    events);
         }
         ObjectNode root = NODES.objectNode();
         root.set("events", events);
@@ -91,28 +100,34 @@ public class SplitScheduleReader implements ScheduleReader {
         return new Reading(root.toString(), calls.models(), calls.versions());
     }
 
-    /** 가르기. 조각마다 할 일(보기·추가·변경)과 사용자 말 그대로의 글. */
-    private List<Piece> route(Calls calls, String text, int photoCount) {
-        String input = reference(calls.input.now()) + "INPUT\nm1 " + quoted(text) + photos(photoCount);
+    /**
+     * 가르기. 조각마다 할 일(보기·추가·변경), 사용자 말 그대로의 글, 그 글이 온 말. 가르기는 말 전부를 본다 — REFERENCE와
+     * INPUT에 말마다 한 줄씩이다.
+     */
+    private List<Piece> route(Calls calls, Said said, int photoCount) {
+        String input = reference(said.lines()) + "INPUT\n" + said.inputLines(photoCount);
         JsonNode answer = calls.ask(
                 AiTask.ROUTE, SplitPrompts.router(calls.hint()), input, List.of(), SplitPrompts.ROUTER_VERSION);
         List<Piece> pieces = new ArrayList<>();
         for (JsonNode piece : answer.path("pieces")) {
+            List<String> messages = new ArrayList<>();
+            piece.path("messages").forEach(id -> messages.add(id.asText("")));
             pieces.add(new Piece(
                     piece.path("job").asText(""),
-                    piece.path("text").asText(text),
+                    piece.path("text").asText(said.allWords()),
+                    said.known(messages),
                     !piece.path("refs").isEmpty()));
         }
         return pieces;
     }
 
     /** 새 일정. 지금 지시문의 CREATE 모양으로 옮긴다. 잘렸으면 참. */
-    private boolean create(Calls calls, String text, List<URI> photos, ArrayNode events) {
-        String words = text == null || text.isBlank() ? "" : quoted(text);
-        String input = reference(calls.input.now()) + "INPUT\nm1 " + words + photos(photos.size());
+    private boolean create(Calls calls, Said said, Piece piece, List<URI> photos, ArrayNode events) {
+        List<Line> lines = said.linesOf(piece, !photos.isEmpty());
+        String input = reference(lines) + "INPUT\n" + said.pieceLine(piece, lines, photos.size());
         JsonNode answer = calls.ask(
                 AiTask.CREATE,
-                SplitPrompts.create(calls.input.now(), maxSteps, maxDescription, maxEvents, calls.hint()),
+                SplitPrompts.create(latest(lines), maxSteps, maxDescription, maxEvents, calls.hint()),
                 input,
                 photos,
                 SplitPrompts.CREATE_VERSION);
@@ -123,11 +138,12 @@ public class SplitScheduleReader implements ScheduleReader {
     }
 
     /** 있는 일정의 변경·취소·하위 작업. 지금 지시문의 모양으로 옮긴다. 잘렸으면 참. */
-    private boolean modify(Calls calls, Piece piece, ArrayNode events) {
-        String input = reference(calls.input.now()) + "INPUT\nm1 " + quoted(piece.text());
+    private boolean modify(Calls calls, Said said, Piece piece, ArrayNode events) {
+        List<Line> lines = said.linesOf(piece, false);
+        String input = reference(lines) + "INPUT\n" + said.pieceLine(piece, lines, 0);
         JsonNode answer = calls.ask(
                 AiTask.MODIFY,
-                SplitPrompts.modify(calls.input.now(), maxEvents, calls.hint()),
+                SplitPrompts.modify(latest(lines), maxEvents, calls.hint()),
                 input,
                 List.of(),
                 SplitPrompts.MODIFY_VERSION);
@@ -135,6 +151,14 @@ public class SplitScheduleReader implements ScheduleReader {
             events.add(changeEvent(change));
         }
         return answer.path("truncated").asBoolean(false);
+    }
+
+    /** 지시문 예시의 날짜를 뽑는 기준 — 그 조각이 쓴 말 중 가장 늦은 것. */
+    private static ZonedDateTime latest(List<Line> lines) {
+        return lines.stream()
+                .map(line -> line.message().saidAt())
+                .max(ZonedDateTime::compareTo)
+                .orElseThrow();
     }
 
     /**
@@ -267,15 +291,39 @@ public class SplitScheduleReader implements ScheduleReader {
     /**
      * 기준 시각과 날짜 표. 지금 지시문이 확인한 방법이다 — 모델은 날짜 계산을 할 줄 알지만 중간에 버린다. 표를 주면
      * 베껴 쓴다. 지시문은 고정해 두고 바뀌는 값은 모두 여기(사용자 쪽)에 둔다.
+     *
+     * <p><b>말마다 한 줄이다.</b> 9월 20일에 적은 메모의 "내일"과 오늘 보낸 글의 "내일"은 다른 날이라, 말마다 제 기준 시각과
+     * 날짜 표를 준다({@code m1 written …}, {@code m2 sent …}). 시간대는 사람 하나에 하나라 머리에 한 번만 적는다.
      */
-    private static String reference(ZonedDateTime now) {
-        LocalDate today = now.toLocalDate();
-        LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-        return "REFERENCE\nzone=" + now.getZone().getId() + "\nm1 sent " + REFERENCE_INSTANT.format(now)
-                + " · today=" + today + " tomorrow=" + today.plusDays(1)
-                + " this week=" + monday + ".." + monday.plusDays(6)
-                + " next week=" + monday.plusWeeks(1) + ".."
-                + monday.plusWeeks(1).plusDays(6) + "\n";
+    private static String reference(List<Line> lines) {
+        StringBuilder reference = new StringBuilder("REFERENCE\nzone=")
+                .append(lines.getFirst().message().saidAt().getZone().getId())
+                .append('\n');
+        for (Line line : lines) {
+            ZonedDateTime at = line.message().saidAt();
+            LocalDate today = at.toLocalDate();
+            LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+            reference
+                    .append(line.id())
+                    .append(' ')
+                    .append(line.message().kind().label())
+                    .append(' ')
+                    .append(REFERENCE_INSTANT.format(at))
+                    .append(" · today=")
+                    .append(today)
+                    .append(" tomorrow=")
+                    .append(today.plusDays(1))
+                    .append(" this week=")
+                    .append(monday)
+                    .append("..")
+                    .append(monday.plusDays(6))
+                    .append(" next week=")
+                    .append(monday.plusWeeks(1))
+                    .append("..")
+                    .append(monday.plusWeeks(1).plusDays(6))
+                    .append('\n');
+        }
+        return reference.toString();
     }
 
     private static String quoted(String text) {
@@ -287,11 +335,105 @@ public class SplitScheduleReader implements ScheduleReader {
     }
 
     /**
+     * @param messages 이 조각이 쓴 말의 번호({@code m1}…). 가르기가 말해 주지 않았거나 모르는 번호뿐이면 비어 있고, 그때는 말 전부다
      * @param refers 앞 대화를 가리켰는지(번호). 앞 대화가 아직 없어 지금은 쓰지 않는다
      */
-    private record Piece(String job, String text, boolean refers) {
-        static Piece photosOnly() {
-            return new Piece("CREATE", "", false);
+    private record Piece(String job, String text, List<String> messages, boolean refers) {
+        static Piece photosOnly(Line photoLine) {
+            return new Piece("CREATE", "", List.of(photoLine.id()), false);
+        }
+    }
+
+    /** 번호를 붙인 말 한 마디. 번호는 {@code m1}부터 차례대로다. */
+    private record Line(String id, Message message) {}
+
+    /**
+     * 한 입력의 말 전부와 그 번호. 메모가 적은 차례로 먼저, 직접 보낸 글이 마지막이다.
+     *
+     * <p><b>사진은 보낸 글의 것이다.</b> 글 없이 사진만 보냈으면 빈 글의 {@code sent} 줄을 하나 두고 사진을 거기 단다 — 사진에도
+     * 기준 시각이 있어야 "이번 주 토요일"이 풀린다.
+     */
+    private record Said(List<Line> lines, Line photoLine) {
+
+        static Said of(Input input) {
+            List<Line> lines = new ArrayList<>();
+            for (Message message : input.messages()) {
+                lines.add(new Line("m" + (lines.size() + 1), message));
+            }
+            Line photoLine = lines.stream()
+                    .filter(line -> line.message().kind() == MessageKind.SENT)
+                    .reduce((first, second) -> second)
+                    .orElse(null);
+            if (photoLine == null && (!input.imageUrls().isEmpty() || lines.isEmpty())) {
+                photoLine = new Line("m" + (lines.size() + 1), Message.sent("", input.now()));
+                lines.add(photoLine);
+            }
+            if (photoLine == null) {
+                photoLine = lines.getLast();
+            }
+            return new Said(List.copyOf(lines), photoLine);
+        }
+
+        boolean hasWords() {
+            return lines.stream().anyMatch(line -> !line.message().text().isBlank());
+        }
+
+        String allWords() {
+            return lines.stream()
+                    .map(line -> line.message().text())
+                    .filter(text -> !text.isBlank())
+                    .reduce((first, second) -> first + "\n" + second)
+                    .orElse("");
+        }
+
+        /** 가르기가 댄 번호 중 실제로 있는 것. */
+        List<String> known(List<String> ids) {
+            return ids.stream()
+                    .filter(id -> lines.stream().anyMatch(line -> line.id().equals(id)))
+                    .distinct()
+                    .toList();
+        }
+
+        /** 그 조각이 쓴 말. 번호가 없으면 전부다. 사진을 싣는 조각은 사진이 온 줄도 함께 본다. */
+        List<Line> linesOf(Piece piece, boolean withPhotos) {
+            if (piece.messages().isEmpty()) {
+                return lines;
+            }
+            return lines.stream()
+                    .filter(line -> piece.messages().contains(line.id()) || (withPhotos && line == photoLine))
+                    .toList();
+        }
+
+        /** 가르기의 INPUT — 말마다 한 줄. 사진은 보낸 글의 줄에 단다. */
+        String inputLines(int photoCount) {
+            StringBuilder input = new StringBuilder();
+            for (Line line : lines) {
+                String text = line.message().text();
+                String photos = line == photoLine ? photos(photoCount) : "";
+                if (text.isBlank() && photos.isEmpty()) {
+                    continue;
+                }
+                if (!input.isEmpty()) {
+                    input.append('\n');
+                }
+                input.append(line.id()).append(' ');
+                input.append(text.isBlank() ? photos.strip() : quoted(text) + photos);
+            }
+            return input.toString();
+        }
+
+        /**
+         * 추가·변경 지시문의 INPUT — 그 조각의 글 한 줄. 번호는 그 조각이 쓴 말이다 — 여러 말을 이은 조각이면
+         * {@code m1+m2}처럼 잇는다. 모델은 REFERENCE에서 번호마다 기준 시각을 찾는다.
+         */
+        String pieceLine(Piece piece, List<Line> used, int photoCount) {
+            String ids = used.stream()
+                    .filter(line -> !line.message().text().isBlank() || (photoCount > 0 && line == photoLine))
+                    .map(Line::id)
+                    .reduce((first, second) -> first + "+" + second)
+                    .orElse(used.getLast().id());
+            String words = piece.text() == null || piece.text().isBlank() ? "" : quoted(piece.text());
+            return ids + " " + words + photos(photoCount);
         }
     }
 
@@ -306,7 +448,7 @@ public class SplitScheduleReader implements ScheduleReader {
         }
 
         private String hint() {
-            return input.split().hint();
+            return input.hint();
         }
 
         private JsonNode ask(AiTask task, String system, String text, List<URI> photos, String version) {

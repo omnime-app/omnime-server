@@ -71,6 +71,39 @@ final class JpaMemoRepository implements MemoRepository {
     }
 
     @Override
+    public List<Memo> findAllByIdsAndUserId(List<UUID> ids, UUID userId) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return memos.findAllByIdInAndUserId(ids, userId).stream()
+                .map(MemoEntity::toDomain)
+                .toList();
+    }
+
+    /**
+     * 메모 칸 잠금(개수 한도와 같은 자문 잠금) 안에서 읽고 지운다. 같은 사람이 두 기기에서 같은 메모를 동시에 보내면 뒤에 온 쪽은
+     * 앞의 트랜잭션이 끝날 때까지 기다렸다가 이미 빠진 메모를 보고 비어 돌아간다 — 두 요청이 같은 메모를 함께 가져가지 않는다.
+     *
+     * <p>부르는 쪽이 트랜잭션을 열어 두었으면 그 안에 들어간다. 요청 저장이 실패해 그 트랜잭션이 되돌려지면 지운 메모도 함께
+     * 돌아온다 — id·글·쓴 시각이 그대로다.
+     */
+    @Override
+    public Optional<List<Memo>> takeAll(List<UUID> ids, UUID userId) {
+        if (ids.isEmpty()) {
+            return Optional.of(List.of());
+        }
+        return transactions.execute(status -> {
+            memos.lockMemoCount(MEMO_COUNT_LOCK_NAMESPACE, userId.hashCode());
+            List<MemoEntity> found = memos.findAllByIdInAndUserId(ids, userId);
+            if (found.size() != ids.size()) {
+                return Optional.empty();
+            }
+            memos.deleteOwnedIn(ids, userId);
+            return Optional.of(found.stream().map(MemoEntity::toDomain).toList());
+        });
+    }
+
+    @Override
     public List<Memo> findPage(UUID userId, MemoCursor after, int limit) {
         List<MemoEntity> found = after == null
                 ? memos.findFirstPage(userId, limit)

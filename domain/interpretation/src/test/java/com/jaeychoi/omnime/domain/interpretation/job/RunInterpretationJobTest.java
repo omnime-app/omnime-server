@@ -28,6 +28,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
+import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
@@ -268,6 +269,35 @@ class RunInterpretationJobTest {
             assertThat(input.now().toInstant()).isEqualTo(postedAt);
             assertThat(input.now().getZone()).as("사용자 시간대로 푼다").isEqualTo(ZoneId.of("Asia/Seoul"));
             assertThat(input.automatic()).isTrue();
+        });
+    }
+
+    /** 8월 20일에 적은 메모의 "내일"은 해석이 도는 날이 아니라 적은 날로 푼다. 보낸 글은 보낸 때가 기준이다. */
+    @Test
+    void readsAMemoAtTheTimeItWasWritten() {
+        Instant writtenAt = Instant.parse("2026-08-20T04:05:00Z");
+        Instant sentAt = NOW.minus(Duration.ofHours(1));
+        InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                "",
+                List.of(),
+                List.of(new WrittenNote("내일 민지랑 저녁", writtenAt)),
+                sentAt,
+                false,
+                false));
+        List<ScheduleReader.Input> read = new ArrayList<>();
+
+        runner(recording(read), sourceMessageId -> Optional.empty()).run(job.id());
+
+        assertThat(read).singleElement().satisfies(input -> {
+            assertThat(input.messages()).singleElement().satisfies(memo -> {
+                assertThat(memo.text()).isEqualTo("내일 민지랑 저녁");
+                assertThat(memo.kind()).isEqualTo(ScheduleReader.MessageKind.WRITTEN);
+                assertThat(memo.saidAt().toInstant()).isEqualTo(writtenAt);
+                assertThat(memo.saidAt().toLocalDate()).isEqualTo(java.time.LocalDate.of(2026, 8, 20));
+            });
+            assertThat(input.now().toInstant()).isEqualTo(sentAt);
         });
     }
 

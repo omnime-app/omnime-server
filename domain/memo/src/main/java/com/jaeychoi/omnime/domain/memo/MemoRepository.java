@@ -25,6 +25,15 @@ public interface MemoRepository {
      */
     Optional<Memo> update(UUID id, UUID userId, String text, Instant writtenAt);
 
+    /** 그 사람의 메모 중 {@code ids}에 있는 것. 없거나 남의 것인 id는 빠진다. 차례는 정하지 않는다. */
+    List<Memo> findAllByIdsAndUserId(List<UUID> ids, UUID userId);
+
+    /**
+     * {@code ids}가 <b>전부</b> 그 사람의 메모일 때만 한꺼번에 지우고 지운 메모를 돌려준다. 하나라도 없으면 아무것도 지우지 않고
+     * 비어 있다. 확인과 지우기가 <b>한 번에</b> 일어나야 한다 — 따로 하면 두 기기가 같은 메모를 함께 가져간다.
+     */
+    Optional<List<Memo>> takeAll(List<UUID> ids, UUID userId);
+
     /** @return 지웠으면 참. 그 사람의 메모가 없으면 거짓이다 */
     boolean deleteByIdAndUserId(UUID id, UUID userId);
 

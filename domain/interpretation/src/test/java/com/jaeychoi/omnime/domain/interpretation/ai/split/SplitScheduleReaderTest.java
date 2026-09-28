@@ -33,6 +33,9 @@ class SplitScheduleReaderTest {
     /** 2026-09-28(월) 10:00 서울. */
     private static final ZonedDateTime NOW = ZonedDateTime.of(2026, 9, 28, 10, 0, 0, 0, ZoneId.of("Asia/Seoul"));
 
+    /** 2026-09-20(일) 13:05 서울 — 메모를 적은 때. */
+    private static final ZonedDateTime WRITTEN = ZonedDateTime.of(2026, 9, 20, 13, 5, 0, 0, ZoneId.of("Asia/Seoul"));
+
     private static final URI PHOTO = URI.create("https://assets.example/timetable.jpg");
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -215,6 +218,100 @@ class SplitScheduleReaderTest {
         });
     }
 
+    /** 메모는 적은 때, 보낸 글은 보낸 때가 기준이다. 가르기는 말마다 REFERENCE 한 줄, INPUT 한 줄을 받는다 — 적은 차례대로. */
+    @Test
+    void givesTheRouterOneReferenceAndOneInputLinePerMessage() {
+        ScheduleReader reader = answering(Map.of(AiTask.ROUTE, "{\"pieces\":[],\"none\":true}"));
+
+        reader.read(memosAndText("내일 민지랑 저녁", "금요일 치과"));
+
+        String route = asked.getFirst().text();
+        assertThat(route)
+                .contains("zone=Asia/Seoul\n")
+                .contains("m1 written 2026-09-20T13:05+09:00 Sun · today=2026-09-20 tomorrow=2026-09-21"
+                        + " this week=2026-09-14..2026-09-20 next week=2026-09-21..2026-09-27\n")
+                .contains("m2 sent 2026-09-28T10:00+09:00 Mon · today=2026-09-28 tomorrow=2026-09-29")
+                .endsWith("INPUT\nm1 \"내일 민지랑 저녁\"\nm2 \"금요일 치과\"");
+    }
+
+    /** 추가·변경은 그 조각이 쓴 말의 기준 시각만 받는다. 예시 날짜도 그 말에서 뽑는다. */
+    @Test
+    void givesEachPieceOnlyTheReferenceOfTheMessagesItUsed() {
+        ScheduleReader reader = answering(Map.of(
+                AiTask.ROUTE,
+                """
+                {"pieces":[{"job":"CREATE","text":"내일 민지랑 저녁","messages":["m1"]},
+                           {"job":"MODIFY","text":"금요일 치과 취소","messages":["m2"]}],"none":false}
+                """,
+                AiTask.CREATE,
+                "{\"items\":[],\"truncated\":false}",
+                AiTask.MODIFY,
+                "{\"changes\":[],\"truncated\":false}"));
+
+        reader.read(memosAndText("내일 민지랑 저녁", "금요일 치과 취소"));
+
+        AiRequest create = asked.get(1);
+        assertThat(create.text())
+                .contains("m1 written 2026-09-20T13:05+09:00 Sun")
+                .doesNotContain("m2 sent")
+                .endsWith("INPUT\nm1 \"내일 민지랑 저녁\"");
+        assertThat(create.systemPrompt())
+                .as("예시 날짜는 그 메모를 적은 주에서 뽑는다")
+                .contains("\"startAt\":\"2026-09-19T00:00+09:00\"");
+        AiRequest modify = asked.get(2);
+        assertThat(modify.text())
+                .contains("m2 sent 2026-09-28T10:00+09:00 Mon")
+                .doesNotContain("m1 written")
+                .endsWith("INPUT\nm2 \"금요일 치과 취소\"");
+        assertThat(modify.systemPrompt()).contains("2026-09-29T00:00+09:00");
+    }
+
+    /** 여러 말을 이은 조각은 그 말들의 기준을 모두 받고, 예시 날짜는 가장 늦은 말에서 뽑는다. 번호를 안 댄 조각은 전부를 받는다. */
+    @Test
+    void givesAJoinedPieceEveryReferenceItUsedAndAnUnlabelledPieceAll() {
+        ScheduleReader reader = answering(Map.of(
+                AiTask.ROUTE,
+                """
+                {"pieces":[{"job":"CREATE","text":"내일 치과 3시에","messages":["m1","m2"]},
+                           {"job":"CREATE","text":"토요일 등산"}],"none":false}
+                """,
+                AiTask.CREATE,
+                "{\"items\":[],\"truncated\":false}"));
+
+        reader.read(memosAndText("내일 치과", "3시에 토요일 등산"));
+
+        AiRequest joined = asked.get(1);
+        assertThat(joined.text())
+                .contains("m1 written 2026-09-20")
+                .contains("m2 sent 2026-09-28")
+                .endsWith("INPUT\nm1+m2 \"내일 치과 3시에\"");
+        assertThat(joined.systemPrompt()).contains("\"startAt\":\"2026-10-03T00:00+09:00\"");
+        assertThat(asked.get(2).text()).contains("m1 written").contains("m2 sent");
+    }
+
+    /** 메모와 사진만 보냈으면 사진은 빈 글의 {@code sent} 줄에 달리고, 사진을 읽는 조각은 그 줄의 기준도 받는다. */
+    @Test
+    void hangsPhotosOnTheSentLineWhenOnlyMemosCameWithThem() {
+        ScheduleReader reader = answering(Map.of(
+                AiTask.ROUTE,
+                "{\"pieces\":[{\"job\":\"CREATE\",\"text\":\"내일 민지랑 저녁\",\"messages\":[\"m1\"]}],\"none\":false}",
+                AiTask.CREATE,
+                "{\"items\":[],\"truncated\":false}"));
+
+        reader.read(new ScheduleReader.Input(
+                USER_ID,
+                NOW,
+                List.of(ScheduleReader.Message.written("내일 민지랑 저녁", WRITTEN)),
+                null,
+                List.of(PHOTO),
+                false));
+
+        assertThat(asked.getFirst().text()).endsWith("INPUT\nm1 \"내일 민지랑 저녁\"\nm2 (photo 1)");
+        AiRequest create = asked.get(1);
+        assertThat(create.imageUrls()).containsExactly(PHOTO);
+        assertThat(create.text()).contains("m1 written").contains("m2 sent").endsWith("m1+m2 \"내일 민지랑 저녁\" (photo 1)");
+    }
+
     @Test
     void refusesAnUnreadableRoute() {
         ScheduleReader reader = answering(Map.of(AiTask.ROUTE, "이건 JSON이 아니다"));
@@ -230,6 +327,17 @@ class SplitScheduleReaderTest {
                 .contains("at most 500 characters")
                 .contains("At most 3 items")
                 .doesNotContain("<Sat>");
+    }
+
+    /** 2026-09-20(일) 13:05에 적은 메모 하나와 지금 보낸 글 하나. */
+    private ScheduleReader.Input memosAndText(String memo, String text) {
+        return new ScheduleReader.Input(
+                USER_ID,
+                NOW,
+                List.of(ScheduleReader.Message.written(memo, WRITTEN), ScheduleReader.Message.sent(text, NOW)),
+                null,
+                List.of(),
+                false);
     }
 
     private ScheduleReader.Input input(String text) {

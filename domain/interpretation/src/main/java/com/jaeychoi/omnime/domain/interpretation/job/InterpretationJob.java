@@ -8,6 +8,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputKind;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredException;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
+import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 /**
@@ -82,11 +83,69 @@ public record InterpretationJob(
          * 카드를 그리므로, 거짓이면 해석이 그 칸을 뺀다. 앱이 직접 보낸 입력에서만 참이 될 수 있다. 이름은 제목·종류만
          * 가리던 때의 것이다.
          */
-        boolean acceptsRenames) {
+        boolean acceptsRenames,
+        /**
+         * 함께 보낸 메모. 적은 차례(오래된 것이 먼저)다. {@code inputText}는 직접 적은 글만이고 비어 있을 수 있다.
+         *
+         * <p><b>메모장에서 가져온 사본이다.</b> 보내는 순간 메모장에서 빠지고 글은 이 잡에만 남는다 — 한도에 걸려 붙잡아 둔
+         * 요청도 같다(메모장과 보관함의 역할 분리). 재시도와 보관함에서 풀기도 그대로 들고 간다.
+         */
+        List<WrittenNote> inputMemos) {
 
     public InterpretationJob {
         inputObjectKeys = inputObjectKeys == null ? List.of() : List.copyOf(inputObjectKeys);
         purpose = purpose == null ? InterpretationPurpose.INTERPRET : purpose;
+        inputMemos = WrittenNote.inWrittenOrder(inputMemos);
+    }
+
+    /** 메모 칸이 생기기 전의 모양. 메모 없이 보낸 잡이다. */
+    public InterpretationJob(
+            UUID id,
+            UUID userId,
+            String inputSource,
+            String inputText,
+            List<String> inputObjectKeys,
+            UUID sourceMessageId,
+            UUID retriedFromJobId,
+            int retryDepth,
+            InterpretationJobStatus status,
+            int attempts,
+            String lastError,
+            InterpretationFailureReason failureReason,
+            UUID interpretationId,
+            Instant createdAt,
+            Instant chargedAt,
+            Instant queuedAt,
+            Instant startedAt,
+            Instant finishedAt,
+            InterpretationPurpose purpose,
+            UUID targetScheduleId,
+            boolean acceptsStepEdits,
+            boolean acceptsRenames) {
+        this(
+                id,
+                userId,
+                inputSource,
+                inputText,
+                inputObjectKeys,
+                sourceMessageId,
+                retriedFromJobId,
+                retryDepth,
+                status,
+                attempts,
+                lastError,
+                failureReason,
+                interpretationId,
+                createdAt,
+                chargedAt,
+                queuedAt,
+                startedAt,
+                finishedAt,
+                purpose,
+                targetScheduleId,
+                acceptsStepEdits,
+                acceptsRenames,
+                List.of());
     }
 
     /** 제목·종류 바꾸기 칸이 생기기 전의 모양. 그 제안을 받지 않는 잡이다. */
@@ -233,7 +292,8 @@ public record InterpretationJob(
                 newPurpose,
                 scheduleId,
                 acceptsStepEdits,
-                acceptsRenames);
+                acceptsRenames,
+                inputMemos);
     }
 
     /**
@@ -265,10 +325,25 @@ public record InterpretationJob(
             Instant now,
             boolean acceptsStepEdits,
             boolean acceptsRenames) {
+        return userSubmitted(userId, entryPoint, text, objectKeys, List.of(), now, acceptsStepEdits, acceptsRenames);
+    }
+
+    /**
+     * 메모를 함께 보낸 입력. 글·사진·메모 중 <b>하나는</b> 있어야 한다 — 메모만 골라 보내는 흐름이 있다.
+     *
+     * <p>메모는 메모장에서 이미 빠진 사본이다. 가져오는 일은 부르는 쪽이 한다 — 이 모듈은 메모장을 모른다.
+     */
+    public static InterpretationJob userSubmitted(
+            UUID userId,
+            InterpretationEntryPoint entryPoint,
+            String text,
+            List<String> objectKeys,
+            List<WrittenNote> memos,
+            Instant now,
+            boolean acceptsStepEdits,
+            boolean acceptsRenames) {
         List<String> keys = objectKeys == null ? List.of() : List.copyOf(objectKeys);
-        if ((text == null || text.isBlank()) && keys.isEmpty()) {
-            throw new InterpretationInputRequiredException();
-        }
+        requireInput(text, keys, memos);
         InterpretationInputKind inputKind =
                 keys.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
         return pending(
@@ -281,7 +356,43 @@ public record InterpretationJob(
                         0,
                         now,
                         now)
-                .accepting(acceptsStepEdits, acceptsRenames);
+                .accepting(acceptsStepEdits, acceptsRenames)
+                .carrying(memos);
+    }
+
+    /** 글·사진·메모가 모두 비었으면 읽을 것이 없다. */
+    private static void requireInput(String text, List<String> objectKeys, List<WrittenNote> memos) {
+        if ((text == null || text.isBlank()) && objectKeys.isEmpty() && (memos == null || memos.isEmpty())) {
+            throw new InterpretationInputRequiredException();
+        }
+    }
+
+    /** 함께 보낸 메모를 싣는다. */
+    private InterpretationJob carrying(List<WrittenNote> memos) {
+        return new InterpretationJob(
+                id,
+                userId,
+                inputSource,
+                inputText,
+                inputObjectKeys,
+                sourceMessageId,
+                retriedFromJobId,
+                retryDepth,
+                status,
+                attempts,
+                lastError,
+                failureReason,
+                interpretationId,
+                createdAt,
+                chargedAt,
+                queuedAt,
+                startedAt,
+                finishedAt,
+                purpose,
+                targetScheduleId,
+                acceptsStepEdits,
+                acceptsRenames,
+                memos);
     }
 
     /** 보낸 앱이 그릴 줄 아는 제안. 하위 작업 고치기와 변경 제안의 새 칸을 따로 밝힌다. */
@@ -308,7 +419,8 @@ public record InterpretationJob(
                 purpose,
                 targetScheduleId,
                 stepEdits,
-                renames);
+                renames,
+                inputMemos);
     }
 
     /**
@@ -321,9 +433,7 @@ public record InterpretationJob(
     public static InterpretationJob retryOf(
             InterpretationJob original, String text, List<String> objectKeys, Instant now) {
         List<String> keys = objectKeys == null ? List.of() : List.copyOf(objectKeys);
-        if ((text == null || text.isBlank()) && keys.isEmpty()) {
-            throw new InterpretationInputRequiredException();
-        }
+        requireInput(text, keys, original.inputMemos());
         InterpretationInputKind inputKind =
                 keys.isEmpty() ? InterpretationInputKind.TEXT : InterpretationInputKind.IMAGE;
         return pending(
@@ -337,7 +447,9 @@ public record InterpretationJob(
                         now,
                         now)
                 // 다시 보내는 것은 같은 앱이다. 원본이 받던 제안은 다시 해도 받는다.
-                .accepting(original.acceptsStepEdits(), original.acceptsRenames());
+                .accepting(original.acceptsStepEdits(), original.acceptsRenames())
+                // 메모는 메모장에 돌아가지 않았다. 원본이 들고 있던 것을 그대로 다시 읽는다.
+                .carrying(original.inputMemos());
     }
 
     /**
@@ -383,7 +495,8 @@ public record InterpretationJob(
                 purpose,
                 targetScheduleId,
                 acceptsStepEdits,
-                acceptsRenames);
+                acceptsRenames,
+                inputMemos);
     }
 
     /**
@@ -417,7 +530,9 @@ public record InterpretationJob(
                 null,
                 // 보관함에서 풀어도 보낸 앱은 같다.
                 acceptsStepEdits,
-                acceptsRenames);
+                acceptsRenames,
+                // 붙잡아 둔 동안 메모는 메모장이 아니라 여기 있었다. 풀면 함께 읽힌다.
+                inputMemos);
     }
 
     private static InterpretationJob pending(

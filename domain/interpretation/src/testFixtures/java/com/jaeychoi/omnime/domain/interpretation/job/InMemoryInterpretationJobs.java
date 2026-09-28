@@ -184,8 +184,11 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         job.queuedAt(),
                         job.startedAt(),
                         finishedAt,
-                        InterpretationPurpose.INTERPRET,
-                        null));
+                        job.purpose(),
+                        job.targetScheduleId(),
+                        job.acceptsStepEdits(),
+                        job.acceptsRenames(),
+                        job.inputMemos()));
         return true;
     }
 
@@ -388,7 +391,10 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 job.queuedAt(),
                 startedAt,
                 finishedAt,
-                InterpretationPurpose.INTERPRET,
-                null);
+                job.purpose(),
+                job.targetScheduleId(),
+                job.acceptsStepEdits(),
+                job.acceptsRenames(),
+                job.inputMemos());
     }
 }

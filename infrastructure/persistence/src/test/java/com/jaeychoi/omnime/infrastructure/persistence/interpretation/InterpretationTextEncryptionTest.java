@@ -19,6 +19,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
+import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -105,6 +106,39 @@ class InterpretationTextEncryptionTest {
 
         assertThat(rawOf("interpretation_jobs", "input_text_enc", id)).doesNotContain("강남");
         assertThat(jobs.findById(id).orElseThrow().toDomain().inputText()).isEqualTo("내일 3시 강남에서 미팅");
+    }
+
+    /** 함께 보낸 메모도 잠근다. 칸 안은 JSON 배열이고, 읽으면 글과 쓴 시각이 그대로 돌아온다. */
+    @Test
+    void aJobKeepsItsMemosSealedAndReadsThemBack() {
+        java.time.Instant writtenAt = java.time.Instant.parse("2026-09-20T04:05:00.123456Z");
+        InterpretationJob job = InterpretationJob.userSubmitted(
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                "",
+                List.of(),
+                List.of(new WrittenNote("내일 강남에서 민지랑 저녁", writtenAt)),
+                java.time.Instant.now(),
+                false,
+                false);
+        jobs.saveAndFlush(InterpretationJobEntity.from(job));
+
+        assertThat(rawOf("interpretation_jobs", "input_memos_enc", job.id()))
+                .doesNotContain("강남")
+                .doesNotContain("writtenAt");
+        assertThat(jobs.findById(job.id()).orElseThrow().toDomain().inputMemos())
+                .containsExactly(new WrittenNote("내일 강남에서 민지랑 저녁", writtenAt));
+    }
+
+    /** 메모 없이 보낸 잡은 칸이 비어 있다. */
+    @Test
+    void aJobWithoutMemosLeavesTheColumnEmpty() {
+        UUID id = insertPlainJob("내일 3시 강남에서 미팅");
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT input_memos_enc IS NULL FROM interpretation_jobs WHERE id = ?", Boolean.class, id))
+                .isTrue();
+        assertThat(jobs.findById(id).orElseThrow().toDomain().inputMemos()).isEmpty();
     }
 
     /** <b>저장 경로가 잠근다.</b> 평문 칸이 없어진 뒤로는 그것이 유일한 길이다. */

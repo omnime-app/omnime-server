@@ -200,8 +200,30 @@ public class ScheduleInterpretationService {
             boolean acceptsStepEdits,
             boolean acceptsRenames,
             Instant saidAt) {
+        return interpret(
+                userId, text, List.of(), images, source, room, connectionId, acceptsStepEdits, acceptsRenames, saidAt);
+    }
+
+    /**
+     * 메모를 함께 보낸 해석. 메모는 <b>적은 때</b>를 기준으로 읽는다 — 9월 20일에 적은 "내일"은 9월 21일이다. 메모가 적은
+     * 차례로 먼저, 직접 보낸 글({@code text}, 기준은 {@code saidAt})이 마지막이다. 대화를 읽듯 시간 순서로 읽힌다.
+     */
+    public List<ScheduleProposal> interpret(
+            UUID userId,
+            String text,
+            List<WrittenNote> memos,
+            List<InterpretationImage> images,
+            InterpretationSource source,
+            String room,
+            UUID connectionId,
+            boolean acceptsStepEdits,
+            boolean acceptsRenames,
+            Instant saidAt) {
         List<InterpretationImage> inputImages = images == null ? List.of() : images;
-        if ((text == null || text.isBlank()) && inputImages.isEmpty()) {
+        List<WrittenNote> inputMemos = WrittenNote.inWrittenOrder(memos).stream()
+                .filter(memo -> memo.text() != null && !memo.text().isBlank())
+                .toList();
+        if ((text == null || text.isBlank()) && inputImages.isEmpty() && inputMemos.isEmpty()) {
             throw new InterpretationInputRequiredException();
         }
 
@@ -213,11 +235,15 @@ public class ScheduleInterpretationService {
         // 사용자가 보낸 출처가 아니면 메신저에서 저절로 읽은 것이다. 사용량 장부가 그 몫을 가른다.
         boolean automatic =
                 source != null && !InterpretationSource.userSubmittedValues().contains(source.value());
-        // 말한 때가 지금보다 뒤로 오면(제공자 시계가 앞선 경우) 지금으로 둔다 — 아직 오지 않은 때를 기준으로 풀 수는 없다.
-        ZonedDateTime saidReference =
-                saidAt == null || saidAt.isAfter(now.toInstant()) ? now : saidAt.atZone(now.getZone());
-        ScheduleReader.Reading reading =
-                reader.read(new ScheduleReader.Input(userId, saidReference, split, imageUrls, automatic));
+        ZonedDateTime saidReference = referenceOf(saidAt, now);
+        List<ScheduleReader.Message> messages = new ArrayList<>();
+        inputMemos.forEach(
+                memo -> messages.add(ScheduleReader.Message.written(memo.text(), referenceOf(memo.writtenAt(), now))));
+        if (split.input() != null && !split.input().isBlank()) {
+            messages.add(ScheduleReader.Message.sent(split.input(), saidReference));
+        }
+        ScheduleReader.Reading reading = reader.read(
+                new ScheduleReader.Input(userId, saidReference, messages, split.hint(), imageUrls, automatic));
         InterpretedSchedules interpreted = parse(reading.json());
         // 상한은 지시문으로도 걸지만 모델이 지킨다는 보장이 없다. 넘겨 온 것은 잘라 내고, 잘랐다는
         // 사실은 모델이 스스로 신고한 것과 같은 신호로 합친다.
@@ -251,6 +277,8 @@ public class ScheduleInterpretationService {
         // 없고, 걸려면 실체 없는 부모 행을 하나 만들어야 한다. 이유는 ScheduleProposal에 적어 뒀다.
         List<UUID> sourceAssetIds =
                 inputImages.stream().map(InterpretationImage::assetId).toList();
+        // 원문은 읽은 말 전부다. 메모만 보낸 요청의 제안이 빈 원문을 들면 무엇을 보고 만들었는지 되짚을 수 없다.
+        String originalMessage = originalMessageOf(inputMemos, text);
 
         List<ScheduleProposal> created = new ArrayList<>();
         // 건너뛴 까닭. 하나도 못 만들었을 때 사용자에게 할 말이 된다 — 먼저 걸린 것을 쓴다.
@@ -320,7 +348,7 @@ public class ScheduleInterpretationService {
                     review.reason(),
                     event.confidence(),
                     cutShort,
-                    text,
+                    originalMessage,
                     sourceAssetIds,
                     draft,
                     trace,
@@ -645,6 +673,27 @@ public class ScheduleInterpretationService {
                 case EDIT_STEPS -> mutations.editSteps(accepted, targetId);
             }
         }
+    }
+
+    /** 메모가 없으면 보낸 글 그대로다. 있으면 적은 차례로 메모를 먼저 잇고 보낸 글을 마지막에 둔다. */
+    private static String originalMessageOf(List<WrittenNote> memos, String text) {
+        if (memos.isEmpty()) {
+            return text;
+        }
+        List<String> parts =
+                new ArrayList<>(memos.stream().map(WrittenNote::text).toList());
+        if (text != null && !text.isBlank()) {
+            parts.add(text);
+        }
+        return String.join("\n", parts);
+    }
+
+    /**
+     * 말한 때를 사용자 시간대의 기준 시각으로. 없으면 지금이다. 지금보다 뒤로 오면(제공자·기기 시계가 앞선 경우) 지금으로 둔다 —
+     * 아직 오지 않은 때를 기준으로 풀 수는 없다. 말마다 따로 본다.
+     */
+    private static ZonedDateTime referenceOf(Instant saidAt, ZonedDateTime now) {
+        return saidAt == null || saidAt.isAfter(now.toInstant()) ? now : saidAt.atZone(now.getZone());
     }
 
     private InterpretedSchedules parse(String raw) {

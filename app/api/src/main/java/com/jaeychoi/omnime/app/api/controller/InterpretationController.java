@@ -18,9 +18,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.config.SubmitInterpretation;
 import com.jaeychoi.omnime.app.api.controller.spec.InterpretationApiSpec;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
-import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.HeldInterpretations;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
@@ -40,7 +40,7 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/v1/schedule-interpretations")
 public class InterpretationController implements InterpretationApiSpec {
 
-    private final EnqueueInterpretation enqueueInterpretation;
+    private final SubmitInterpretation submitInterpretation;
     private final HeldInterpretations heldInterpretations;
     private final InterpretationQuota quota;
 
@@ -49,11 +49,12 @@ public class InterpretationController implements InterpretationApiSpec {
     public ResponseEntity<InterpretationJobResponse> interpret(
             @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody InterpretationRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
-        InterpretationJob job = enqueueInterpretation.enqueueUserSubmitted(
+        InterpretationJob job = submitInterpretation.submit(
                 userId,
                 InterpretationEntryPoint.claimed(request.source()),
                 request.text(),
                 request.objectKeys(),
+                request.memoIds(),
                 Boolean.TRUE.equals(request.acceptsStepEdits()),
                 Boolean.TRUE.equals(request.acceptsRenames()));
         if (job.status() == InterpretationJobStatus.HELD) {
@@ -142,12 +143,26 @@ public class InterpretationController implements InterpretationApiSpec {
      * <p>{@code source}는 <b>어디서 보냈는지</b>다. 스물세 건이 쌓인 사람에게는 무엇을 보냈는지만큼
      * 어느 길로 보냈는지가 그것을 알아보는 단서가 된다 — 공유 시트로 넘긴 것과 앱에서 찍은 것은
      * 같은 문장이어도 사용자의 기억 속에서 다른 사건이다.
+     *
+     * <p>{@code memos}는 함께 보낸 메모다. <b>보낸 순간 메모장에서 빠져 여기에만 있다</b> — 붙잡아 둔 요청을 버리면 그 글도
+     * 함께 사라진다. 메모 없이 보낸 요청은 빈 배열이고, {@code text}는 직접 적은 글만이다.
      */
-    public record HeldInterpretationResponse(UUID jobId, String text, int imageCount, String source, Instant heldAt) {
+    public record HeldInterpretationResponse(
+            UUID jobId,
+            String text,
+            int imageCount,
+            String source,
+            Instant heldAt,
+            List<InterpretationMemoResponse> memos) {
 
         static HeldInterpretationResponse from(InterpretationJob job) {
             return new HeldInterpretationResponse(
-                    job.id(), job.inputText(), job.inputObjectKeys().size(), job.inputSource(), job.createdAt());
+                    job.id(),
+                    job.inputText(),
+                    job.inputObjectKeys().size(),
+                    job.inputSource(),
+                    job.createdAt(),
+                    InterpretationMemoResponse.from(job.inputMemos()));
         }
     }
 
@@ -179,6 +194,23 @@ public class InterpretationController implements InterpretationApiSpec {
      * 보내지 않으면 "30분 뒤로"의 분 이동과 "치과를 스케일링으로 바꿔줘"의 제목·종류가 빠지고, 그것만 말한 요청은 제안이
      * 되지 않는다({@code NOTHING_TO_CHANGE}) — 옛 앱은 이 칸들을 몰라 "바뀌는 것 없음" 카드를 그린다.
      */
+    /**
+     * {@code memoIds}는 함께 보낼 메모장 메모다. 보내면 메모장에서 빠지고 글은 이 요청이 들고 간다 — 한도에 걸려 붙잡혀도
+     * 메모장으로 돌아가지 않는다. 메모만 보내도 된다(글·사진·메모 중 하나). 하나라도 메모장에 없으면 409
+     * {@code MEMO_ALREADY_SENT}이고 아무것도 빼지 않는다.
+     */
     public record InterpretationRequest(
-            String text, List<String> objectKeys, String source, Boolean acceptsStepEdits, Boolean acceptsRenames) {}
+            String text,
+            List<String> objectKeys,
+            String source,
+            Boolean acceptsStepEdits,
+            Boolean acceptsRenames,
+            List<UUID> memoIds) {
+
+        /** 메모 칸이 생기기 전의 모양. */
+        public InterpretationRequest(
+                String text, List<String> objectKeys, String source, Boolean acceptsStepEdits, Boolean acceptsRenames) {
+            this(text, objectKeys, source, acceptsStepEdits, acceptsRenames, null);
+        }
+    }
 }
