@@ -20,15 +20,18 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
+import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
 import com.jaeychoi.omnime.domain.integration.message.ScreeningCandidate;
 import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
+import com.jaeychoi.omnime.domain.integration.message.membership.VerifyRoomMembership;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchor;
@@ -63,18 +66,14 @@ class MessageScreeningWorkerTest {
     private final StubEmbeddings embeddings = new StubEmbeddings();
     private final RecordingEnqueue enqueue = new RecordingEnqueue();
 
-    private final UUID connectionId = connections
-            .save(IntegrationConnection.connect(
-                    USER_ID,
-                    WEBEX,
-                    new IntegrationIdentity("webex-user-1", "a@example.com", null),
-                    new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),
-                    NOW))
-            .id();
+    /** 받는 사람은 모두 지금도 방에 있다. 누가 빠지는지는 {@code StoreScreenedMessageTest}가 본다. */
+    private final IntegrationFixture.StubRoomMembership membership = new IntegrationFixture.StubRoomMembership(WEBEX);
+
+    private final UUID connectionId = connect(USER_ID);
 
     private final MessageScreeningWorker worker = new MessageScreeningWorker(
             new NeverPolledQueue(),
-            new StoreScreenedMessage(messages, connections),
+            new StoreScreenedMessage(messages, connections, membershipCheck()),
             new ScreenMessageRelevance(new StubAnchors(), embeddings, 0.5f, Duration.ofMinutes(5), Clock.systemUTC()),
             enqueue,
             Duration.ofSeconds(1),
@@ -123,6 +122,38 @@ class MessageScreeningWorkerTest {
         assertThat(enqueue.enqueued).hasSize(1);
     }
 
+    /**
+     * 같은 방을 셋이 골랐다. 관문은 한 번 돌고(임베딩 한 번), 통과하면 세 사람 몫으로 저장되고 해석 잡도
+     * 셋이다 — 판정하는 것은 글이지 사람이 아니다.
+     */
+    @Test
+    void screensARoomMessageOnceAndStoresAndHandsItOnForEveryRecipient() {
+        UUID second = connect(UUID.randomUUID());
+        UUID third = connect(UUID.randomUUID());
+
+        worker.screen(candidate("message-1", SCHEDULE_TEXT, List.of(connectionId, second, third)));
+
+        assertThat(embeddings.embedded).containsExactly(SCHEDULE_TEXT);
+        assertThat(messages.saved)
+                .extracting(ReceivedMessage::connectionId)
+                .containsExactly(connectionId, second, third);
+        assertThat(enqueue.enqueued)
+                .containsExactlyElementsOf(
+                        messages.saved.stream().map(ReceivedMessage::id).toList());
+    }
+
+    /** 관문에서 걸리면 누구 몫으로도 저장되지 않는다. 받을 사람이 여럿이어도 DB에 한 번도 닿지 않는다. */
+    @Test
+    void storesNothingForAnyRecipientWhenTheGateRejects() {
+        UUID second = connect(UUID.randomUUID());
+
+        worker.screen(candidate("message-1", CHITCHAT_TEXT, List.of(connectionId, second)));
+
+        assertThat(embeddings.embedded).containsExactly(CHITCHAT_TEXT);
+        assertThat(messages.saved).isEmpty();
+        assertThat(enqueue.enqueued).isEmpty();
+    }
+
     /** 판정기가 흔들렸다고 사용자의 일정을 버리지 않는다. 점수는 비운다 — NaN은 분포에 섞이면 안 된다. */
     @Test
     void keepsAMessageItCouldNotJudgeAndLeavesItsScoreEmpty() {
@@ -155,10 +186,18 @@ class MessageScreeningWorkerTest {
         assertThat(enqueue.enqueued).hasSize(1);
     }
 
+    private VerifyRoomMembership membershipCheck() {
+        return new VerifyRoomMembership(
+                List.of(membership),
+                new IntegrationFixture.InMemoryRoomMemberships(() -> NOW, Duration.ofMinutes(10)),
+                new RefreshIntegrationConnection(
+                        connections, new IntegrationFixture.StubOAuth(), Duration.ofMinutes(5), Clock.systemUTC()));
+    }
+
     private MessageScreeningWorker worker(MessageScreeningQueue queue) {
         return new MessageScreeningWorker(
                 queue,
-                new StoreScreenedMessage(messages, connections),
+                new StoreScreenedMessage(messages, connections, membershipCheck()),
                 new ScreenMessageRelevance(
                         new StubAnchors(), embeddings, 0.5f, Duration.ofMinutes(5), Clock.systemUTC()),
                 enqueue,
@@ -187,7 +226,25 @@ class MessageScreeningWorkerTest {
     }
 
     private ScreeningCandidate candidate(String externalMessageId, String text) {
-        return new ScreeningCandidate(connectionId, "room-1", externalMessageId, text, SENT_AT, NOW);
+        return candidate(externalMessageId, text, List.of(connectionId));
+    }
+
+    private ScreeningCandidate candidate(String externalMessageId, String text, List<UUID> recipients) {
+        return new ScreeningCandidate(
+                recipients.getFirst(), recipients, "room-1", externalMessageId, text, SENT_AT, NOW);
+    }
+
+    private UUID connect(UUID userId) {
+        UUID id = connections
+                .save(IntegrationConnection.connect(
+                        userId,
+                        WEBEX,
+                        new IntegrationIdentity("webex-" + userId, "a@example.com", null),
+                        new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),
+                        NOW))
+                .id();
+        membership.members.add(id);
+        return id;
     }
 
     /** 이 테스트는 루프를 돌리지 않고 {@code screen} 하나를 직접 부른다. 꺼내는 자리는 볼 것이 없다. */
@@ -260,8 +317,7 @@ class MessageScreeningWorkerTest {
         }
 
         @Override
-        public List<IntegrationConnection> findAllByProviderKeyAndExternalAccountId(
-                String providerKey, String externalAccountId) {
+        public List<IntegrationConnection> findAllSelectingRoom(String providerKey, String externalRoomId) {
             throw new UnsupportedOperationException();
         }
 

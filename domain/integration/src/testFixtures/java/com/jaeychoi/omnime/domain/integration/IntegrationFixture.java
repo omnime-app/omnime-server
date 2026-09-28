@@ -6,11 +6,14 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequest;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
@@ -21,11 +24,17 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationInstallation;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
+import com.jaeychoi.omnime.domain.integration.message.RoomMessageKey;
+import com.jaeychoi.omnime.domain.integration.message.SeenMessageMemory;
+import com.jaeychoi.omnime.domain.integration.message.membership.RoomMemberKey;
+import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipGateway;
+import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipMemory;
+import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipUnavailableException;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionGateway;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProvider;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderKind;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
@@ -111,9 +120,22 @@ public final class IntegrationFixture {
         }
     }
 
+    /**
+     * 방을 고른 연동을 찾으려면 고른 방을 알아야 한다. 같은 방 대역을 나눠 쓰려는 테스트는 그것을 넘기고,
+     * 방을 보지 않는 테스트는 빈 것을 쓴다.
+     */
     public static final class InMemoryConnections implements IntegrationConnectionRepository {
 
         public final Map<UUID, IntegrationConnection> saved = new LinkedHashMap<>();
+        private final InMemoryRooms rooms;
+
+        public InMemoryConnections() {
+            this(new InMemoryRooms());
+        }
+
+        public InMemoryConnections(InMemoryRooms rooms) {
+            this.rooms = rooms;
+        }
 
         @Override
         public List<IntegrationConnection> findAllByUserId(UUID userId) {
@@ -143,12 +165,14 @@ public final class IntegrationFixture {
                     .findFirst();
         }
 
+        /** JPA 어댑터와 같이 상태는 거르지 않고 연결한 순서대로 준다. */
         @Override
-        public List<IntegrationConnection> findAllByProviderKeyAndExternalAccountId(
-                String providerKey, String externalAccountId) {
+        public List<IntegrationConnection> findAllSelectingRoom(String providerKey, String externalRoomId) {
             return saved.values().stream()
-                    .filter(connection -> connection.providerKey().equals(providerKey)
-                            && connection.externalAccountId().equals(externalAccountId))
+                    .filter(connection -> connection.providerKey().equals(providerKey))
+                    .filter(connection -> rooms.findAllByConnectionId(connection.id()).stream()
+                            .anyMatch(room -> room.externalId().equals(externalRoomId)))
+                    .sorted(Comparator.comparing(IntegrationConnection::connectedAt))
                     .toList();
         }
 
@@ -339,6 +363,112 @@ public final class IntegrationFixture {
                 throw failure;
             }
             subscriptions.forEach(subscription -> unsubscribed.add(subscription.externalSubscriptionId()));
+        }
+    }
+
+    /**
+     * 이미 본 메시지의 기억. Redis의 {@code SET NX EX}와 같은 규칙이다 — 처음이면 기억하고 참, 수명 안에
+     * 다시 물으면 거짓, 수명이 지나면 다시 처음이다. 시계를 테스트가 쥐고 있어 수명이 지나는 것을 기다리지
+     * 않고 넘긴다.
+     */
+    public static final class InMemorySeenMessages implements SeenMessageMemory {
+
+        public final List<RoomMessageKey> forgotten = new ArrayList<>();
+        public RuntimeException failure;
+
+        private final Map<RoomMessageKey, Instant> rememberedUntil = new HashMap<>();
+        private final Supplier<Instant> now;
+        private final Duration retention;
+
+        public InMemorySeenMessages(Supplier<Instant> now, Duration retention) {
+            this.now = now;
+            this.retention = retention;
+        }
+
+        @Override
+        public boolean rememberFirstSighting(RoomMessageKey key) {
+            if (failure != null) {
+                throw failure;
+            }
+            Instant until = rememberedUntil.get(key);
+            if (until != null && now.get().isBefore(until)) {
+                return false;
+            }
+            rememberedUntil.put(key, now.get().plus(retention));
+            return true;
+        }
+
+        @Override
+        public void forget(RoomMessageKey key) {
+            forgotten.add(key);
+            rememberedUntil.remove(key);
+        }
+    }
+
+    /**
+     * 구성원 확인의 기억. Redis의 {@code SET EX}와 같은 규칙이다 — 수명 안이면 기억한 답, 지나면 없다. 시계를
+     * 테스트가 쥔다.
+     */
+    public static final class InMemoryRoomMemberships implements RoomMembershipMemory {
+
+        public RuntimeException failure;
+
+        private final Map<RoomMemberKey, Boolean> answers = new HashMap<>();
+        private final Map<RoomMemberKey, Instant> rememberedUntil = new HashMap<>();
+        private final Supplier<Instant> now;
+        private final Duration retention;
+
+        public InMemoryRoomMemberships(Supplier<Instant> now, Duration retention) {
+            this.now = now;
+            this.retention = retention;
+        }
+
+        @Override
+        public Optional<Boolean> recall(RoomMemberKey key) {
+            if (failure != null) {
+                throw failure;
+            }
+            Instant until = rememberedUntil.get(key);
+            return until != null && now.get().isBefore(until) ? Optional.of(answers.get(key)) : Optional.empty();
+        }
+
+        @Override
+        public void remember(RoomMemberKey key, boolean member) {
+            if (failure != null) {
+                throw failure;
+            }
+            answers.put(key, member);
+            rememberedUntil.put(key, now.get().plus(retention));
+        }
+    }
+
+    /**
+     * 제공자의 구성원 확인 자리에 끼우는 대역. {@code members}에 든 연동만 구성원이고, {@code failing}에 든
+     * 연동은 제공자가 답하지 못한다. 누구를 물었는지 {@code asked}에 남는다.
+     */
+    public static final class StubRoomMembership implements RoomMembershipGateway {
+
+        public final List<UUID> asked = new ArrayList<>();
+        public final Set<UUID> members = new HashSet<>();
+        public final Set<UUID> failing = new HashSet<>();
+        private final String providerKey;
+
+        public StubRoomMembership(String providerKey) {
+            this.providerKey = providerKey;
+        }
+
+        @Override
+        public String providerKey() {
+            return providerKey;
+        }
+
+        @Override
+        public boolean isMember(IntegrationConnection connection, String externalRoomId) {
+            asked.add(connection.id());
+            if (failing.contains(connection.id())) {
+                throw new RoomMembershipUnavailableException("membership endpoint answered 503");
+            }
+            return members.contains(connection.id());
         }
     }
 }

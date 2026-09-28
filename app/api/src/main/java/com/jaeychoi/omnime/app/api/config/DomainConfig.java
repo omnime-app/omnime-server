@@ -151,11 +151,15 @@ import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConne
 import com.jaeychoi.omnime.domain.integration.connection.TouchIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningGateway;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
+import com.jaeychoi.omnime.domain.integration.message.SeenMessageMemory;
 import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
+import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipGateway;
+import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipMemory;
+import com.jaeychoi.omnime.domain.integration.message.membership.VerifyRoomMembership;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionGateway;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.poll.DispatchPolledMessages;
 import com.jaeychoi.omnime.domain.integration.poll.IntegrationPollCadence;
 import com.jaeychoi.omnime.domain.integration.poll.PollDueRooms;
@@ -2423,14 +2427,14 @@ public class DomainConfig {
     ReceiveIntegrationMessage receiveIntegrationMessage(
             ObjectProvider<InboundEventGateway> inboundEventGateways,
             IntegrationConnectionRepository connections,
-            IntegrationRoomRepository rooms,
             RefreshIntegrationConnection refreshIntegrationConnection,
+            SeenMessageMemory seenMessageMemory,
             MessageScreeningGateway messageScreeningGateway) {
         return new ReceiveIntegrationMessage(
                 inboundEventGateways.stream().toList(),
                 connections,
-                rooms,
                 refreshIntegrationConnection,
+                seenMessageMemory,
                 messageScreeningGateway,
                 Clock.systemUTC());
     }
@@ -2455,8 +2459,23 @@ public class DomainConfig {
      */
     @Bean
     StoreScreenedMessage storeScreenedMessage(
-            ReceivedMessageRepository receivedMessages, IntegrationConnectionRepository connections) {
-        return new StoreScreenedMessage(receivedMessages, connections);
+            ReceivedMessageRepository receivedMessages,
+            IntegrationConnectionRepository connections,
+            VerifyRoomMembership verifyRoomMembership) {
+        return new StoreScreenedMessage(receivedMessages, connections, verifyRoomMembership);
+    }
+
+    /**
+     * 받는 사람이 지금도 그 방에 있는지 확인한다. 제공자별 어댑터가 올라와 있는 제공자만 확인할 수 있고, 어댑터가
+     * 없는 제공자의 받는 사람은 본문을 읽어 온 연동 말고는 빠진다(닫힌 쪽으로 실패한다).
+     */
+    @Bean
+    VerifyRoomMembership verifyRoomMembership(
+            ObjectProvider<RoomMembershipGateway> roomMembershipGateways,
+            RoomMembershipMemory roomMembershipMemory,
+            RefreshIntegrationConnection refreshIntegrationConnection) {
+        return new VerifyRoomMembership(
+                roomMembershipGateways.stream().toList(), roomMembershipMemory, refreshIntegrationConnection);
     }
 
     /**

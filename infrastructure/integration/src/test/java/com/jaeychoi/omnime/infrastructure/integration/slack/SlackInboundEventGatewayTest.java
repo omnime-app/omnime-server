@@ -11,6 +11,7 @@ import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -18,6 +19,8 @@ import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFailedException;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessage;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
@@ -401,6 +404,39 @@ class SlackInboundEventGatewayTest {
                 }
                 """
                 .formatted(subtype);
+    }
+
+    /**
+     * 같은 워크스페이스에서 그 채널을 고른 사람이면 이벤트에 적힌 설치의 주인이 아니어도 받는다 — Slack은
+     * 이벤트 하나에 설치 하나만 적어 보내, 예전에는 나머지 사람이 조용히 빠졌다. 다른 워크스페이스의 연동은
+     * 채널 id가 같아도 받지 않는다.
+     */
+    @Test
+    void reachesSubscribersInTheSameWorkspaceOnly() {
+        InboundMessageRef ref = new InboundMessageRef("T1:U1", "C1", "1355517523.000005", NOW);
+
+        assertThat(gateway.reaches(ref, slackConnection("T1:U2"))).isTrue();
+        assertThat(gateway.reaches(ref, slackConnection("T1:U1"))).isTrue();
+        assertThat(gateway.reaches(ref, slackConnection("T2:U2"))).isFalse();
+        assertThat(gateway.reaches(ref, slackConnection("T12:U1")))
+                .as("앞부분이 겹쳐도 워크스페이스가 다르다")
+                .isFalse();
+    }
+
+    private static IntegrationConnection slackConnection(String externalAccountId) {
+        return new IntegrationConnection(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "slack",
+                externalAccountId,
+                null,
+                "회사",
+                IntegrationConnectionStatus.CONNECTED,
+                "xoxp-1",
+                null,
+                null,
+                null,
+                NOW);
     }
 
     private static SlackInboundEventGateway gatewayWith(IntegrationProperties.Provider slack) {

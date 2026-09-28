@@ -34,7 +34,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscription;
 import com.jaeychoi.omnime.domain.integration.poll.InMemoryPolledRooms;
 import com.jaeychoi.omnime.domain.integration.poll.PolledMessage;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;

@@ -30,17 +30,19 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
 import com.jaeychoi.omnime.domain.integration.message.ScreeningCandidate;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionRepository;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
+import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
  * 수신 저장소가 마이그레이션이 만든 스키마와 맞물리는지 실제 Postgres에 걸어 확인한다 — 재전송을
- * 유니크 제약이 막는지, 구독 비밀값이 평문으로 남지 않는지, 로그인 토큰 없이 도착한 이벤트가 주인을
- * 되찾을 수 있는지.
+ * 유니크 제약이 막는지, 구독 비밀값이 평문으로 남지 않는지, 로그인 토큰 없이 도착한 이벤트가 그 방을
+ * 고른 사람을 찾을 수 있는지.
  *
  * <p>선별이 저장 앞으로 옮겨 가면서 이 테이블에 남는 것은 통과한 메시지뿐이다. 걸린 메시지가 여기
  * 닿지 않는 것은 도메인 쪽 테스트가 지키고, 이쪽은 통과한 것이 제대로 들어가는지만 본다.
@@ -76,6 +78,9 @@ class IntegrationMessagePersistenceTest {
     private ReceivedMessageJpaRepository receivedMessageJpaRepository;
 
     @Autowired
+    private IntegrationRoomJpaRepository roomJpaRepository;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -84,6 +89,7 @@ class IntegrationMessagePersistenceTest {
     private IntegrationConnectionRepository connections;
     private MessageSubscriptionRepository subscriptions;
     private ReceivedMessageRepository receivedMessages;
+    private IntegrationRoomRepository rooms;
     private TransactionTemplate transactions;
     private UUID userId;
 
@@ -98,6 +104,7 @@ class IntegrationMessagePersistenceTest {
         subscriptions = new JpaMessageSubscriptionRepository(subscriptionJpaRepository);
         receivedMessages = new JpaReceivedMessageRepository(receivedMessageJpaRepository);
         transactions = new TransactionTemplate(transactionManager);
+        rooms = new JpaIntegrationRoomRepository(roomJpaRepository, transactions);
         userId = insertUser();
         account = "webex-user-" + UUID.randomUUID();
         hook = "hook-" + UUID.randomUUID();
@@ -188,17 +195,28 @@ class IntegrationMessagePersistenceTest {
         assertThat(storedSecret(saved.id())).doesNotContain("secret-1");
     }
 
-    /** 웹훅 요청에는 로그인 토큰이 없다. 주인을 되찾는 열쇠는 제공자 쪽 계정뿐이다. */
+    /**
+     * 웹훅 요청에는 로그인 토큰이 없다. 받을 사람은 방에서 찾는다 — 그 방을 고른 연동 전부, 연결한 순서대로.
+     * 같은 방 id라도 다른 제공자의 연동은 아니고, 방을 고르지 않은 연동도 아니다.
+     */
     @Test
-    void findsEveryConnectionForAnExternalAccountWithoutKnowingTheUser() {
-        connections.save(connection(account));
-        connections.save(connection(insertUser(), account));
-        connections.save(connection("someone-else-" + account));
+    void findsEveryConnectionThatSelectedTheRoomInConnectionOrder() {
+        String room = "room-" + UUID.randomUUID();
+        IntegrationConnection first = connections.save(connection(account));
+        IntegrationConnection second =
+                connections.save(connectionAt(insertUser(), "second-" + account, "webex", NOW.plusSeconds(60)));
+        IntegrationConnection otherProvider =
+                connections.save(connectionAt(insertUser(), "slack-" + account, "slack", NOW));
+        IntegrationConnection otherRoom = connections.save(connection(insertUser(), "third-" + account));
+        rooms.replaceAll(second.id(), List.of(new IntegrationRoom(room, "Sprint 0")));
+        rooms.replaceAll(first.id(), List.of(new IntegrationRoom(room, "Sprint 0")));
+        rooms.replaceAll(otherProvider.id(), List.of(new IntegrationRoom(room, "Sprint 0")));
+        rooms.replaceAll(otherRoom.id(), List.of(new IntegrationRoom("elsewhere-" + room, "Other")));
 
-        assertThat(connections.findAllByProviderKeyAndExternalAccountId("webex", account))
-                .hasSize(2);
-        assertThat(connections.findAllByProviderKeyAndExternalAccountId("webex", "nobody"))
-                .isEmpty();
+        assertThat(connections.findAllSelectingRoom("webex", room))
+                .extracting(IntegrationConnection::id)
+                .containsExactly(first.id(), second.id());
+        assertThat(connections.findAllSelectingRoom("webex", "nobody-" + room)).isEmpty();
     }
 
     /** 통과한 메시지는 해석이 본문을 읽는다. 점수도 함께 남아야 앵커를 고칠 때 통과선을 되짚을 수 있다. */
@@ -236,12 +254,17 @@ class IntegrationMessagePersistenceTest {
     }
 
     private IntegrationConnection connection(UUID owner, String externalAccountId) {
+        return connectionAt(owner, externalAccountId, "webex", NOW);
+    }
+
+    private IntegrationConnection connectionAt(
+            UUID owner, String externalAccountId, String providerKey, Instant connectedAt) {
         return IntegrationConnection.connect(
                 owner,
-                "webex",
+                providerKey,
                 new IntegrationIdentity(externalAccountId, "a@example.com", null),
                 new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),
-                NOW);
+                connectedAt);
     }
 
     private static ReceivedMessage message(UUID connectionId, String externalRoomId, String externalMessageId) {
@@ -251,7 +274,15 @@ class IntegrationMessagePersistenceTest {
     private static ReceivedMessage message(
             UUID connectionId, String externalRoomId, String externalMessageId, Float relevanceScore) {
         return ReceivedMessage.accepted(
-                new ScreeningCandidate(connectionId, externalRoomId, externalMessageId, "내일 3시에 회의", SENT_AT, NOW),
+                new ScreeningCandidate(
+                        connectionId,
+                        List.of(connectionId),
+                        externalRoomId,
+                        externalMessageId,
+                        "내일 3시에 회의",
+                        SENT_AT,
+                        NOW),
+                connectionId,
                 relevanceScore);
     }
 

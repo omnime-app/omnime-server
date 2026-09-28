@@ -201,20 +201,23 @@ class IntegrationConnectionBoundaryTest {
 
     /**
      * 공백도 같다. {@code VARCHAR} 비교는 짧은 쪽을 공백으로 채워 맞추지 않으므로 뒤에 붙은 공백 하나가
-     * 다른 계정을 만든다. 웹훅이 주인을 되찾을 때 쓰는 열쇠가 이 값이라, 어긋나면 그 계정의 메시지가
-     * 전부 주인 없는 것이 된다.
+     * 다른 계정을 만든다. 다시 연결할 때 같은 계정인지 가리는 열쇠가 이 값이라, 어긋나면 다른 계정의
+     * 연동을 덮어쓴다.
      */
     @Test
     void keepsTwoAccountsWhoseExternalIdsDifferOnlyByATrailingSpace() {
-        connections.save(webexAccount("T1:U1"));
+        IntegrationConnection plain = connections.save(webexAccount("T1:U1"));
         IntegrationConnection padded = connections.save(webexAccount("T1:U1 "));
 
-        assertThat(connections.findAllByProviderKeyAndExternalAccountId("webex", "T1:U1 "))
+        assertThat(connections.findByUserIdAndProviderKeyAndExternalAccountId(userId, "webex", "T1:U1 "))
+                .get()
                 .extracting(IntegrationConnection::id)
-                .containsExactly(padded.id());
-        assertThat(connections.findAllByProviderKeyAndExternalAccountId("webex", "T1:U1"))
+                .isEqualTo(padded.id());
+        assertThat(connections.findByUserIdAndProviderKeyAndExternalAccountId(userId, "webex", "T1:U1"))
                 .as("공백이 붙은 행은 붙지 않은 조회에 걸리지 않는다")
-                .hasSize(1);
+                .get()
+                .extracting(IntegrationConnection::id)
+                .isEqualTo(plain.id());
     }
 
     private IntegrationConnection webexConnection(String name, Duration accessTokenLife) {

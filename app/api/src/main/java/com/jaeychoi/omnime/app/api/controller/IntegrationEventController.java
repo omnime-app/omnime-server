@@ -51,8 +51,14 @@ public class IntegrationEventController implements IntegrationEventApiSpec {
         }
         // 본문도 방 id도 남기지 않는다. 남기는 것은 몇 개가 들어오고 몇 개가 버려졌는지뿐이다 —
         // 그것이 없으면 "왜 메시지가 안 들어오지"에 답할 방법이 없다. 센 것이 저장이 아니라 싣기인
-        // 이유는 판정과 저장이 워커에 있어서다. 이 경로는 그 뒤를 알지 못한다.
-        log.info("{} events in: queued={} ignored={}", providerKey, outcome.queued(), outcome.ignored());
+        // 이유는 판정과 저장이 워커에 있어서다. 이 경로는 그 뒤를 알지 못한다. duplicates는 이미 받은
+        // 메시지라 본문을 부르기 전에 버린 수다(Webex는 같은 방의 사람 수만큼 온다).
+        log.info(
+                "{} events in: queued={} duplicates={} ignored={}",
+                providerKey,
+                outcome.queued(),
+                outcome.duplicates(),
+                outcome.ignored());
         return ResponseEntity.ok().build();
     }
 }

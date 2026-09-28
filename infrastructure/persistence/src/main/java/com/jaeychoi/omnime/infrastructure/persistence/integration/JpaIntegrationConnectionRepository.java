@@ -47,11 +47,8 @@ final class JpaIntegrationConnectionRepository implements IntegrationConnectionR
     }
 
     @Override
-    public List<IntegrationConnection> findAllByProviderKeyAndExternalAccountId(
-            String providerKey, String externalAccountId) {
-        return connections
-                .findByProviderKeyAndExternalAccountIdOrderByConnectedAtAsc(providerKey, externalAccountId)
-                .stream()
+    public List<IntegrationConnection> findAllSelectingRoom(String providerKey, String externalRoomId) {
+        return connections.findAllSelectingRoom(providerKey, externalRoomId).stream()
                 .map(entity -> entity.toDomain())
                 .toList();
     }

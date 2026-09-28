@@ -45,8 +45,8 @@ final class SlackInboundEventGateway implements InboundEventGateway {
      *
      * <p>같은 요청 안에서 곧바로 소비되므로 수명은 아주 짧다. 그래도 시간과 개수 양쪽에 상한을 둔다 —
      * 고르지 않은 방이나 이미 받은 메시지라 {@code materialize}까지 가지 않는 항목이 늘 생기고, 그것들이
-     * 사용자 본문인 채로 쌓이면 안 된다. 읽을 때 지우지 않는 이유는 같은 좌표를 여러 연동이 나눠 가질 수
-     * 있어서다.
+     * 사용자 본문인 채로 쌓이면 안 된다. 읽을 때 지우지 않는 이유는 {@code materialize}가 실패로 끝나
+     * 재전송을 받을 때 같은 좌표를 다시 읽을 수 있어서다.
      */
     private static final Duration TEXT_RETENTION = Duration.ofMinutes(1);
 
@@ -122,6 +122,29 @@ final class SlackInboundEventGateway implements InboundEventGateway {
         }
         texts.put(key(ref.get()), payload.event().text());
         return List.of(ref.get());
+    }
+
+    /**
+     * 같은 워크스페이스의 연동만 참이다. 연동 계정은 {@code team_id:user_id}이고(설치 단위), 이벤트가
+     * 가리키는 계정도 같은 모양이라 앞의 {@code team_id}를 견준다.
+     *
+     * <p>채널 id가 Slack 전체에서 유일하다는 약속을 문서에서 찾지 못했다. 그래서 채널 id만 같다고 다른
+     * 워크스페이스의 연동에게 나눠 주지 않는다 — 워크스페이스 사이에 공유된 채널(Slack Connect)은 이
+     * 이벤트가 온 설치의 워크스페이스 쪽 사람만 받는다.
+     *
+     * <p>Slack은 이벤트 하나에 설치 하나만 적어 보낸다. 그래서 예전에는 같은 워크스페이스에서 같은 채널을
+     * 고른 다른 사람이 그 메시지를 받지 못했다. 방에서 출발해 여기서 워크스페이스로 좁히면 그 사람들도
+     * 받는다.
+     */
+    @Override
+    public boolean reaches(InboundMessageRef ref, IntegrationConnection subscriber) {
+        return workspaceOf(ref.externalAccountId()).equals(workspaceOf(subscriber.externalAccountId()));
+    }
+
+    /** {@code team_id:user_id}의 앞부분. 모양이 어긋난 값은 통째로 견줘, 같은 값끼리만 맞는다. */
+    private static String workspaceOf(String externalAccountId) {
+        int separator = externalAccountId.indexOf(':');
+        return separator < 0 ? externalAccountId : externalAccountId.substring(0, separator);
     }
 
     /** 본문은 이벤트에 이미 실려 왔다. 제공자를 다시 부르지 않으므로 연결도 토큰도 쓰지 않는다. */

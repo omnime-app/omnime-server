@@ -31,9 +31,9 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionStatus;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionRepository;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionStatus;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**

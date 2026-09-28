@@ -1,7 +1,8 @@
-package com.jaeychoi.omnime.domain.integration.message;
+package com.jaeychoi.omnime.domain.integration.message.subscription;
 
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 /**
