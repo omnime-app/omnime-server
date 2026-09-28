@@ -96,6 +96,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalUndoExpiredException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNothingToApplyException;
+import com.jaeychoi.omnime.domain.interpretation.view.InvalidViewMatchCursorException;
 import com.jaeychoi.omnime.domain.memo.BlankMemoTextException;
 import com.jaeychoi.omnime.domain.memo.InvalidMemoCursorException;
 import com.jaeychoi.omnime.domain.memo.MemoAlreadySentException;
@@ -494,6 +495,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(InvalidInterpretationHistoryCursorException.class)
     ResponseEntity<ErrorResponse> handleInvalidInterpretationHistoryCursor(
             InvalidInterpretationHistoryCursorException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    @ExceptionHandler(InvalidViewMatchCursorException.class)
+    ResponseEntity<ErrorResponse> handleInvalidViewMatchCursor(
+            InvalidViewMatchCursorException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 

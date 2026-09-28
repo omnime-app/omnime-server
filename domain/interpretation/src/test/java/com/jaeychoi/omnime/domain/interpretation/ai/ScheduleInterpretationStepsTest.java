@@ -32,6 +32,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepRename;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
+import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
+import com.jaeychoi.omnime.domain.interpretation.view.FixedCalendarViewLookup;
 
 /**
  * 말·글로 하위 작업을 더하고 고치는 해석. 대상 찾기와 모델은 가짜이고, 보는 것은 <b>모델의 답이 어떤 제안이
@@ -250,16 +252,18 @@ class ScheduleInterpretationStepsTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
-                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
+                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
+                new AnswerCalendarView(new FixedCalendarViewLookup()));
         return service.interpret(
-                USER_ID,
-                List.of(new SentMessage("입력", List.of(), NOW)),
-                List.of(),
-                null,
-                null,
-                null,
-                acceptsStepEdits,
-                false);
+                        USER_ID,
+                        List.of(new SentMessage("입력", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        acceptsStepEdits,
+                        false)
+                .proposals();
     }
 
     /** 이름 없이 "내일 일정"만 가리킨다. 내일 일정이 하나라 그것으로 정해진다. */

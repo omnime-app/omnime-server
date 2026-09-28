@@ -35,6 +35,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
+import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
+import com.jaeychoi.omnime.domain.interpretation.view.FixedCalendarViewLookup;
 
 /**
  * 3단계(3b)에 더한 칸 — 분 단위 이동, 새 제목, 종류 이름, "그거·방금 만든 일정", 회차 범위 — 이 모델의 답에서 어떤 제안이
@@ -464,16 +466,18 @@ class ScheduleInterpretationChangeFieldsTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
-                categoryNames);
+                categoryNames,
+                new AnswerCalendarView(new FixedCalendarViewLookup()));
         return service.interpret(
-                USER_ID,
-                List.of(new SentMessage("입력", List.of(), NOW)),
-                List.of(),
-                null,
-                null,
-                null,
-                false,
-                acceptsRenames);
+                        USER_ID,
+                        List.of(new SentMessage("입력", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        acceptsRenames)
+                .proposals();
     }
 
     /** 가짜 조회 위의 실제 판정. 이름이 있으면 임베딩이 필요하므로 이름 그대로 1.0을 주는 가짜를 쓴다. */

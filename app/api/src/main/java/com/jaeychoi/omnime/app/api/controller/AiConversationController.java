@@ -1,6 +1,8 @@
 package com.jaeychoi.omnime.app.api.controller;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -10,6 +12,7 @@ import java.util.stream.Collectors;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,6 +25,13 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarEntry;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewReply;
+import com.jaeychoi.omnime.domain.interpretation.view.ListViewMatches;
+import com.jaeychoi.omnime.domain.interpretation.view.NumberedEntry;
+import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
+import com.jaeychoi.omnime.domain.interpretation.view.ViewKind;
+import com.jaeychoi.omnime.domain.interpretation.view.ViewStatus;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 import lombok.RequiredArgsConstructor;
@@ -31,7 +41,8 @@ import lombok.RequiredArgsConstructor;
  * ({@code InterpretationJob#inConversation}). 어디서부터가 지금의 대화인지와 페이지는 {@link ListAiConversation}에 적혀 있다.
  *
  * <p>한 페이지의 조회 수는 턴 수와 무관하다. 턴과 말, 제안, 제안 카드의 곁가지(근거·후보·만들어진 일정·요청 상태·추천)를 페이지
- * 전체로 한 번씩 읽고, 분석 대상의 제목은 분석 턴이 있을 때만 한 번에 읽는다.
+ * 전체로 한 번씩 읽고, 분석 대상의 제목은 분석 턴이 있을 때만 한 번에 읽는다. 달력에 물은 말의 답은 답 전부와 그 줄들의 지금 모습을
+ * 한 번씩 읽는다.
  */
 @RequiredArgsConstructor
 @RestController
@@ -41,6 +52,7 @@ public class AiConversationController implements AiConversationApiSpec {
     private final ListAiConversation listAiConversation;
     private final RequestProposalResponses proposalResponses;
     private final AnalyzedScheduleTitles analyzedScheduleTitles;
+    private final ListViewMatches listViewMatches;
 
     @Override
     @GetMapping
@@ -67,11 +79,24 @@ public class AiConversationController implements AiConversationApiSpec {
         return new CursorPage<>(content, page.nextCursor(), page.hasNext());
     }
 
+    @Override
+    @GetMapping("/{requestId}/view/items")
+    public CursorPage<AiConversationViewMatchResponse> viewItems(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID requestId,
+            @RequestParam(required = false) String cursor) {
+        CursorPage<CalendarEntry> page = listViewMatches.list(AuthenticatedUserId.of(accessToken), requestId, cursor);
+        return new CursorPage<>(
+                page.content().stream()
+                        .map(AiConversationViewMatchResponse::from)
+                        .toList(),
+                page.nextCursor(),
+                page.hasNext());
+    }
+
     /**
      * 대화의 한 턴 — 보낸 말과 그 답. <b>답의 문장은 싣지 않는다.</b> "3개를 찾았어요"·"두 말을 함께 보고"·"일정을 찾지 못했어요"는 앱이
-     * 이 값들({@code status}·{@code failureReason}·말 수·제안 수·{@code truncated})로 만든다.
-     *
-     * <p>다음에 달력 조회의 답({@code view})이 이 자리에 더해진다. 칸을 더하는 것은 깨는 변경이 아니다.
+     * 이 값들({@code status}·{@code failureReason}·말 수·제안 수·{@code truncated}·{@code view})로 만든다.
      *
      * @param requestId 요청(잡) id. 기록 상세({@code GET /v1/interpretation-jobs/{id}/detail})와 같은 id다
      * @param status {@code WAITING}이면 앞의 요청을 읽는 동안 모인 말이고, {@code HELD}면 한도를 다 써 붙잡힌 요청이다
@@ -81,6 +106,7 @@ public class AiConversationController implements AiConversationApiSpec {
      * @param analysis "AI 분석" 버튼으로 보낸 턴의 대상 일정. 그 밖의 턴에는 없다
      * @param truncated 답이 찾은 것이 내민 제안보다 많았다(요청 하나가 낼 수 있는 제안 수의 상한을 넘었다)
      * @param proposals 이 요청이 낳은 제안 전부. 상태를 가리지 않는다 — 수락·거절한 것도 대화에 남은 답이다
+     * @param view 달력에 물은 말의 답. 묻지 않은 턴에는 없다
      */
     public record AiConversationTurnResponse(
             UUID requestId,
@@ -90,7 +116,8 @@ public class AiConversationController implements AiConversationApiSpec {
             List<InterpretationMessageResponse> messages,
             AiConversationAnalysisResponse analysis,
             boolean truncated,
-            List<ScheduleProposalResponse> proposals) {
+            List<ScheduleProposalResponse> proposals,
+            AiConversationViewResponse view) {
 
         static AiConversationTurnResponse from(
                 AiConversationTurn turn, List<ScheduleProposalResponse> proposals, Map<UUID, String> titles) {
@@ -107,7 +134,8 @@ public class AiConversationController implements AiConversationApiSpec {
                     InterpretationMessageResponse.from(request.messages()),
                     analysis,
                     turn.truncated(),
-                    proposals);
+                    proposals,
+                    turn.view() == null ? null : AiConversationViewResponse.from(turn.view()));
         }
     }
 
@@ -116,4 +144,106 @@ public class AiConversationController implements AiConversationApiSpec {
      * 볼 수 없으면 제목이 비어 있다 — 앱은 그때 일정으로 건너가는 길을 그리지 않는다.
      */
     public record AiConversationAnalysisResponse(UUID scheduleId, String title) {}
+
+    /**
+     * 달력에 물은 말의 답 — 서버가 찾은 조건과 맞은 수, 앞의 줄들. 문장은 앱이 쓴다.
+     *
+     * @param from 서버가 실제로 찾은 기간의 시작(사용자 시간대의 날짜, 포함)
+     * @param to 그 끝(포함하지 않는다). 하루면 다음 날이다
+     * @param kinds 거른 성격. 비어 있으면 전부다
+     * @param query 제목에 든 말. 없으면 비어 있다
+     * @param status 남은 것({@code OPEN})·끝낸 것({@code DONE})으로 걸렀으면 그 값
+     * @param next "다음 ~ 언제야" — 지금부터 처음 맞는 회차 하나
+     * @param total 맞은 회차 전부의 수. 줄보다 많으면 앱이 "N개 더 보기"로 같은 기간의 달력 목록을 연다
+     * @param items 앞의 줄들의 지금 모습. 지워졌거나 이제 볼 수 없는 줄은 빠지고 남은 줄의 번호는 그대로다
+     */
+    public record AiConversationViewResponse(
+            LocalDate from,
+            LocalDate to,
+            List<ViewKind> kinds,
+            String query,
+            ViewStatus status,
+            boolean next,
+            int total,
+            List<AiConversationViewItemResponse> items) {
+
+        static AiConversationViewResponse from(CalendarViewReply reply) {
+            ViewConditions conditions = reply.conditions();
+            return new AiConversationViewResponse(
+                    conditions.from(),
+                    conditions.to(),
+                    conditions.kinds(),
+                    conditions.query(),
+                    conditions.status(),
+                    conditions.next(),
+                    reply.total(),
+                    reply.items().stream()
+                            .map(AiConversationViewItemResponse::from)
+                            .toList());
+        }
+    }
+
+    /**
+     * 답의 한 줄 — 회차 하나의 <b>지금</b> 모습, 부른 사람이 보는 대로.
+     *
+     * @param number 답을 낸 때의 차례(1부터). 앞의 줄이 빠져도 바뀌지 않는다
+     * @param endAt 끝. 끝이 없는 일정이면 비어 있다
+     * @param categoryKind 부른 사람이 보는 종류의 성격(함께하는 일정은 소유자 종류). 종류가 없으면 비어 있다
+     * @param recurring 반복 일정인가
+     * @param occurrenceDate 회차가 여럿인 일정(반복·며칠째 기념일)이면 이 회차의 원래 날짜. 그 밖에는 비어 있다
+     * @param done 체크가 붙는 성격(할 일·챌린지)에서만 해냈는지. 그 밖에는 비어 있다
+     */
+    public record AiConversationViewItemResponse(
+            int number,
+            UUID scheduleId,
+            String title,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            ViewKind categoryKind,
+            boolean recurring,
+            LocalDate occurrenceDate,
+            Boolean done) {
+
+        static AiConversationViewItemResponse from(NumberedEntry numbered) {
+            CalendarEntry entry = numbered.entry();
+            return new AiConversationViewItemResponse(
+                    numbered.number(),
+                    entry.scheduleId(),
+                    entry.title(),
+                    entry.startAt(),
+                    entry.endAt(),
+                    entry.allDay(),
+                    entry.kind(),
+                    entry.recurring(),
+                    entry.occurrenceDate(),
+                    entry.checkable() ? entry.completed() : null);
+        }
+    }
+
+    /** 보기 답의 "더 보기" 한 줄. 대화의 {@link AiConversationViewItemResponse}에서 번호만 빠진 모양이다. */
+    public record AiConversationViewMatchResponse(
+            UUID scheduleId,
+            String title,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            ViewKind categoryKind,
+            boolean recurring,
+            LocalDate occurrenceDate,
+            Boolean done) {
+
+        static AiConversationViewMatchResponse from(CalendarEntry entry) {
+            return new AiConversationViewMatchResponse(
+                    entry.scheduleId(),
+                    entry.title(),
+                    entry.startAt(),
+                    entry.endAt(),
+                    entry.allDay(),
+                    entry.kind(),
+                    entry.recurring(),
+                    entry.occurrenceDate(),
+                    entry.checkable() ? entry.completed() : null);
+        }
+    }
 }

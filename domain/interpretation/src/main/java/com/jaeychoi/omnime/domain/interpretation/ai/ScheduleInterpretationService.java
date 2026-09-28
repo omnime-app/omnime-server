@@ -34,6 +34,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
+import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewAnswer;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.RequiredArgsConstructor;
@@ -67,6 +69,9 @@ import lombok.RequiredArgsConstructor;
  * <p><b>무엇을 보고 만든 제안인지도 함께 남긴다.</b> 텍스트는 {@code originalMessage}로 남고 있었지만
  * 이미지는 아무 데도 남지 않아, 사진으로 만든 일정에서 그 사진으로 되돌아갈 방법이 없었다. 들어온
  * {@link InterpretationImage}의 자산 id를 제안마다 붙인다.
+ *
+ * <p><b>달력에 물은 말("10월 6일 일정 뭐 있어?")에도 답한다.</b> 모델은 찾기 조건만 만들고 일정은 서버가 달력에서 찾는다
+ * ({@link AnswerCalendarView}). 보기만 물은 요청은 제안 없이 답이고({@link InterpretationAnswer}), 추가·변경을 섞어 말하면 둘 다 낸다.
  */
 @RequiredArgsConstructor
 public class ScheduleInterpretationService {
@@ -99,6 +104,9 @@ public class ScheduleInterpretationService {
     private final UndoWindow undoWindow;
     /** 변경이 말한 종류 이름을 사용자의 종류로 맞춘다(3-3). */
     private final CategoryNameLookup categoryNames;
+
+    /** 달력에 물은 말의 답을 찾는다. */
+    private final AnswerCalendarView calendarView;
     // ADJUST_DATES_TO_CONTEXT_TIME_ZONE이 기본으로 켜져 있어, 그냥 두면 모델이 +09:00으로 준 시각을
     // 매퍼의 기본 시간대(UTC)로 옮겨 Z로 만든다. 순간은 같지만 오프셋이 사라져서 서울 09:00이
     // 사용자에게 전날 자정으로 보인다. 지시문으로 오프셋을 못 박아 놓고 파서가 지우면 소용없다.
@@ -131,7 +139,7 @@ public class ScheduleInterpretationService {
      * <p>다시 보내며 덧붙인 한 줄({@link UserCorrection}의 표식이 붙은 글)은 말에서 갈라 지시문의 HINT 란으로 올린다. 본문에
      * 섞인 채로는 교정으로 읽히지 않는다.
      */
-    public List<ScheduleProposal> interpret(
+    public InterpretationAnswer interpret(
             UUID userId,
             List<SentMessage> messages,
             List<InterpretationImage> images,
@@ -178,20 +186,42 @@ public class ScheduleInterpretationService {
                 source != null && !InterpretationSource.userSubmittedValues().contains(source.value());
         ScheduleReader.Reading reading =
                 reader.read(new ScheduleReader.Input(userId, lastSaid, said, hint, imageUrls, automatic));
+        InterpretedSchedules interpreted = parse(reading.json());
         // 원문은 읽은 말 전부다. 메모만 보낸 요청의 제안이 빈 원문을 들면 무엇을 보고 만들었는지 되짚을 수 없다.
-        return propose(
-                new Proposing(
-                        userId,
-                        now,
-                        source,
-                        inputImages,
-                        room,
-                        connectionId,
-                        acceptsStepEdits,
-                        acceptsRenames,
-                        original.isEmpty() ? null : String.join("\n", original),
-                        null),
-                reading);
+        Proposing proposing = new Proposing(
+                userId,
+                now,
+                source,
+                inputImages,
+                room,
+                connectionId,
+                acceptsStepEdits,
+                acceptsRenames,
+                original.isEmpty() ? null : String.join("\n", original),
+                null);
+        if (interpreted.view() == null) {
+            return InterpretationAnswer.proposing(propose(proposing, reading, interpreted));
+        }
+        List<ScheduleProposal> proposals = proposeBesideView(proposing, reading, interpreted);
+        // 제안을 먼저 남긴다. "회의 추가하고 내일 일정 보여줘"면 자동으로 반영된 회의도 답에 든다.
+        CalendarViewAnswer view = calendarView.answer(userId, interpreted.view(), now);
+        return new InterpretationAnswer(proposals, view);
+    }
+
+    /**
+     * 달력에도 물은 요청의 제안. <b>보기의 답이 있으면 제안이 하나도 없어도 빈손이 아니다</b> — 섞어 말한 추가·변경이 제안이 되지
+     * 못했으면(시각을 풀지 못함, 바꿀 것이 없음) 그 몫만 없고 답은 보기로 선다.
+     */
+    private List<ScheduleProposal> proposeBesideView(
+            Proposing proposing, ScheduleReader.Reading reading, InterpretedSchedules interpreted) {
+        if (interpreted.events().isEmpty()) {
+            return List.of();
+        }
+        try {
+            return propose(proposing, reading, interpreted);
+        } catch (NoScheduleFoundException nothingProposed) {
+            return List.of();
+        }
     }
 
     /**
@@ -210,6 +240,7 @@ public class ScheduleInterpretationService {
      */
     public List<ScheduleProposal> proposeAnalysis(
             UUID userId, UUID scheduleId, String notes, ScheduleReader.Reading reading) {
+        // 분석은 달력에 묻지 않는다 — 분석 지시문의 답에는 보기가 없다.
         return propose(
                 new Proposing(
                         userId,
@@ -222,7 +253,8 @@ public class ScheduleInterpretationService {
                         true,
                         notes,
                         scheduleId),
-                reading);
+                reading,
+                parse(reading.json()));
     }
 
     /**
@@ -243,7 +275,8 @@ public class ScheduleInterpretationService {
             String originalMessage,
             UUID fixedTarget) {}
 
-    private List<ScheduleProposal> propose(Proposing request, ScheduleReader.Reading reading) {
+    private List<ScheduleProposal> propose(
+            Proposing request, ScheduleReader.Reading reading, InterpretedSchedules interpreted) {
         UUID userId = request.userId();
         ZonedDateTime now = request.now();
         List<InterpretationImage> inputImages = request.images();
@@ -252,13 +285,13 @@ public class ScheduleInterpretationService {
         UUID connectionId = request.connectionId();
         boolean acceptsStepEdits = request.acceptsStepEdits();
         boolean acceptsRenames = request.acceptsRenames();
-        InterpretedSchedules interpreted = parse(reading.json());
         if (request.fixedTarget() != null) {
             interpreted = new InterpretedSchedules(
                     interpreted.events().stream()
                             .map(event -> event.pinnedTo(request.fixedTarget()))
                             .toList(),
-                    interpreted.truncated());
+                    interpreted.truncated(),
+                    null);
         }
         // 상한은 지시문으로도 걸지만 모델이 지킨다는 보장이 없다. 넘겨 온 것은 잘라 내고, 잘랐다는
         // 사실은 모델이 스스로 신고한 것과 같은 신호로 합친다.
@@ -725,7 +758,7 @@ public class ScheduleInterpretationService {
         try {
             JsonNode root = objectMapper.readTree(stripCodeFence(raw));
             return new InterpretedSchedules(
-                    readEvents(root), root.path("truncated").asBoolean(false));
+                    readEvents(root), root.path("truncated").asBoolean(false), InterpretedSchedules.viewIn(root));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("AI returned an invalid schedule response", e);
         }

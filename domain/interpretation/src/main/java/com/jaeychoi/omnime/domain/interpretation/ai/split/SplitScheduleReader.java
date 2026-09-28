@@ -37,8 +37,11 @@ import lombok.RequiredArgsConstructor;
  * 부른 뒤, 답을 <b>지금 해석 지시문의 답과 같은 모양</b>({@code {"events":[...]}})으로 옮긴다. 그래서 뒤쪽의 대상 찾기·제안
  * 만들기·자동 반영은 그대로다.
  *
- * <p><b>이번에 하지 않는 것.</b> 보기(조회)는 답을 그릴 화면이 아직 없어 그 조각을 버린다 — 지금처럼 "찾지 못했어요"가 된다.
- * 앞 대화 번호(EARLIER)는 대화 화면이 생길 때 붙인다. 그때까지 "그거"처럼 이름 없이 가리키는 말은 지금 지시문과 같게
+ * <p><b>보기(달력에 물은 말)는 찾기 조건만 받아 온다.</b> 보기 지시문의 답을 {@code view}로 그대로 싣고, 일정은 해석 서비스가 찾는다.
+ * 보기 조각은 한 입력에 <b>하나만</b> 읽는다 — 답 하나에 조건 하나이고, 가르기가 여럿을 내면 앞의 것이다. 메신저에서 저절로 읽은
+ * 말의 보기는 부르지 않는다 — 단톡방의 "내일 뭐해?"는 남에게 물은 말이지 내 달력을 봐 달라는 부탁이 아니다.
+ *
+ * <p><b>이번에 하지 않는 것.</b> 앞 대화 번호(EARLIER)는 대화 화면이 생길 때 붙인다. 그때까지 "그거"처럼 이름 없이 가리키는 말은 지금 지시문과 같게
  * "최근 일정"({@code recent})으로 옮긴다. 여정의 코스는 제안이 아직 코스를 담지 못해 메모 줄로 옮긴다.
  *
  * <p>글 없이 사진만 온 요청은 가르기를 건너뛰고 곧바로 추가로 간다 — 사진을 두 번 보내지 않으려고.
@@ -69,6 +72,7 @@ public class SplitScheduleReader implements ScheduleReader {
                 : List.of(Piece.photosOnly(said.photoLine()));
 
         ArrayNode events = NODES.arrayNode();
+        JsonNode view = null;
         boolean truncated = false;
         boolean photosSent = input.imageUrls().isEmpty();
         for (Piece piece : pieces.stream().limit(ROUTER_MAX_PIECES).toList()) {
@@ -79,8 +83,14 @@ public class SplitScheduleReader implements ScheduleReader {
                     truncated |= create(calls, said, piece, photos, events);
                 }
                 case "MODIFY" -> truncated |= modify(calls, said, piece, events);
+                case "VIEW" -> {
+                    // 답 하나에 조건 하나다. 뒤의 보기 조각은 부르지 않는다 — 부르면 돈만 들고 답에 남지 않는다.
+                    if (view == null && !input.automatic()) {
+                        view = view(calls, said, piece);
+                    }
+                }
                 default -> {
-                    // 보기(VIEW)와 알 수 없는 조각. 보기는 답을 그릴 화면이 생길 때 붙인다.
+                    // 알 수 없는 조각.
                 }
             }
         }
@@ -97,6 +107,9 @@ public class SplitScheduleReader implements ScheduleReader {
         ObjectNode root = NODES.objectNode();
         root.set("events", events);
         root.put("truncated", truncated || events.size() > maxEvents);
+        if (view != null) {
+            root.set("view", view);
+        }
         return new Reading(root.toString(), calls.models(), calls.versions());
     }
 
@@ -151,6 +164,22 @@ public class SplitScheduleReader implements ScheduleReader {
             events.add(changeEvent(change));
         }
         return answer.path("truncated").asBoolean(false);
+    }
+
+    /**
+     * 달력에 물은 말 → 찾기 조건. 변경 지시문과 같은 모양(그 조각이 쓴 말의 REFERENCE와 INPUT 한 줄)으로 보낸다. 답이 객체가
+     * 아니면 조건 없는 보기(오늘 하루)로 읽는다 — 물은 것은 분명하니 버리지 않는다.
+     */
+    private JsonNode view(Calls calls, Said said, Piece piece) {
+        List<Line> lines = said.linesOf(piece, false);
+        String input = reference(lines) + "INPUT\n" + said.pieceLine(piece, lines, 0);
+        JsonNode answer = calls.ask(
+                AiTask.VIEW,
+                SplitPrompts.view(latest(lines), calls.hint()),
+                input,
+                List.of(),
+                SplitPrompts.VIEW_VERSION);
+        return answer.isObject() ? answer : NODES.objectNode();
     }
 
     /** 지시문 예시의 날짜를 뽑는 기준 — 그 조각이 쓴 말 중 가장 늦은 것. */

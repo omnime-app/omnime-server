@@ -34,6 +34,10 @@ ai:
     modify:
       models: ${AI_MODIFY_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
       max-output-tokens: ${AI_MODIFY_MAX_OUTPUT_TOKENS:500}
+    # 달력에 물은 말을 찾기 조건으로 옮긴다(보기). 답은 조건 JSON 한 줄이라 짧다. 초안을 gemini-2.5-flash-lite로 시험했다.
+    view:
+      models: ${AI_VIEW_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
+      max-output-tokens: ${AI_VIEW_MAX_OUTPUT_TOKENS:150}
     # 일정 하나 분석(✦ AI 분석). 2026-09-28 시험에서 두 모델 모두 맞혔다(2/2). 가르기·변경과 같은 순서다.
     analyze:
       models: ${AI_ANALYZE_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}

@@ -231,6 +231,11 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetTimesLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
+import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewLookup;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewRepository;
+import com.jaeychoi.omnime.domain.interpretation.view.ListRequestViews;
+import com.jaeychoi.omnime.domain.interpretation.view.ListViewMatches;
 import com.jaeychoi.omnime.domain.memo.DeleteMemo;
 import com.jaeychoi.omnime.domain.memo.EditMemo;
 import com.jaeychoi.omnime.domain.memo.GetMemo;
@@ -468,7 +473,8 @@ public class DomainConfig {
             RecommendCategory recommendCategory,
             AiUsageLedger aiUsageLedger,
             @Value("${interpretation.max-steps}") int maxSteps,
-            @Value("${interpretation.split-max-description}") int splitMaxDescription) {
+            @Value("${interpretation.split-max-description}") int splitMaxDescription,
+            CalendarViewLookup calendarViewLookup) {
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
         // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다. 장부는 캐시 안쪽이다 —
         // 캐시에서 꺼낸 답은 모델을 부르지 않았으므로 기록할 비용이 없다.
@@ -490,7 +496,35 @@ public class DomainConfig {
                 Clock.systemUTC(),
                 cancelledScheduleArchive,
                 undoWindow,
-                new ProposalCategoryNames(recommendCategory));
+                new ProposalCategoryNames(recommendCategory),
+                new AnswerCalendarView(calendarViewLookup));
+    }
+
+    /**
+     * 대화의 보기("10월 6일 일정 뭐 있어?")가 보는 달력. 앱의 달력 회차 목록과 같은 유스케이스·같은 저장소(함께하는 일정 포함)로
+     * 읽고, 기간의 상한만 보기의 것이다.
+     */
+    @Bean
+    CalendarViewLookup calendarViewLookup(
+            ScheduleRepository schedules,
+            JoinedScheduleQueries joined,
+            ScheduleMembers scheduleMembers,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ScheduleCategoryRepository categories,
+            ScheduleCompletions scheduleCompletions,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ScheduleCalendarViewLookup(
+                new ListScheduleOccurrences(
+                        withJoined(schedules, joined, scheduleMembers),
+                        occurrenceOverrides,
+                        ScheduleCalendarViewLookup.MAX_RANGE_DAYS),
+                schedules,
+                scheduleMembers,
+                joined,
+                occurrenceOverrides,
+                categories,
+                scheduleCompletions,
+                interpretationTimezones);
     }
 
     /**
@@ -719,7 +753,8 @@ public class DomainConfig {
             SupersedeRetriedProposals supersedeRetriedProposals,
             @Value("${omnime.worker.max-attempts}") int maxAttempts,
             AnalyzeSchedule analyzeSchedule,
-            PromoteWaitingBundle promoteWaitingBundle) {
+            PromoteWaitingBundle promoteWaitingBundle,
+            CalendarViewRepository calendarViews) {
         return new RunInterpretationJob(
                 jobs,
                 queue,
@@ -732,7 +767,8 @@ public class DomainConfig {
                 maxAttempts,
                 Clock.systemUTC(),
                 analyzeSchedule,
-                promoteWaitingBundle);
+                promoteWaitingBundle,
+                calendarViews);
     }
 
     /** 재시도가 결과를 낸 뒤에 원본의 옛 답을 거둔다. 제출 시점이 아닌 이유는 그 클래스에 적어 뒀다. */
@@ -808,8 +844,25 @@ public class DomainConfig {
             InterpretationJobRepository jobs,
             ListRequestProposals listRequestProposals,
             InterpretationQuota interpretationQuota,
-            ConversationWindow conversationWindow) {
-        return new ListAiConversation(jobs, listRequestProposals, interpretationQuota, conversationWindow);
+            ConversationWindow conversationWindow,
+            CalendarViewRepository calendarViews,
+            CalendarViewLookup calendarViewLookup) {
+        return new ListAiConversation(
+                jobs,
+                listRequestProposals,
+                interpretationQuota,
+                conversationWindow,
+                new ListRequestViews(calendarViews, calendarViewLookup));
+    }
+
+    /** 보기 답의 "더 보기" — 그 답의 조건을 다시 적용해 맞은 것 전부를 페이지로. */
+    @Bean
+    ListViewMatches listViewMatches(
+            InterpretationJobRepository jobs,
+            CalendarViewRepository calendarViews,
+            CalendarViewLookup calendarViewLookup,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ListViewMatches(jobs, calendarViews, calendarViewLookup, interpretationTimezones, Clock.systemUTC());
     }
 
     /** AI 대화의 분석 턴이 가리키는 일정의 지금 제목. 소유한 일정과 함께하는 일정을 부른 사람의 모습으로 읽는다. */

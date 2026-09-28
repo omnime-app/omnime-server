@@ -16,6 +16,8 @@ public enum AiTask {
     CREATE("create"),
     /** 있는 일정을 바꾸거나 지우거나 하위 작업을 고친다. */
     MODIFY("modify"),
+    /** 달력에 물은 말을 찾기 조건으로 옮긴다(보기). 일정은 서버가 찾는다. */
+    VIEW("view"),
     /** 있는 일정 하나를 읽어 하위 작업·메모 속 다른 일정·고칠 것을 제안한다. */
     ANALYZE("analyze");
 

@@ -2663,6 +2663,29 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
 - `truncated`: 답이 찾은 것이 내민 제안보다 많았다
 - `proposals`: 이 요청이 낳은 제안 **전부**다. 상태를 가리지 않는다(확인 대기·수락·거절·밀려난 것 모두) —
   모양은 `GET /v1/interpretation-jobs/{id}/proposals`와 같다
+- `view`: 달력에 물은 말("10월 6일 일정 뭐 있어?", "이번 주 남은 할 일", "다음 치과 언제야?")의 답. 묻지 않은
+  턴에는 null이다. 아래에 따로 적는다
+
+**달력에 물은 말의 답(`view`)**. AI는 물은 말을 **찾기 조건**으로만 옮기고, 일정은 서버가 달력에서 찾는다.
+문장("10월 6일(월) 일정은 3개예요", "비어 있어요")은 앱이 이 값으로 쓴다. 보기도 AI 사용 한 번이다(요청의 한도
+그대로, 더 깎지 않는다). 보기만 물은 턴은 맞은 일정이 없어도 `status`가 DONE이고 `proposals`가 비어 있다 —
+NO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴에 `view`와 `proposals`가 함께 있다.
+- `from`·`to`: 서버가 **실제로 찾은** 기간. 사용자 시간대의 날짜이고 반열린 구간 [from, to)다(하루면 to는 다음 날).
+  기간을 말하지 않았으면 오늘 하루, 최대 366일이다. 앱의 "N개 더 보기"는 AI를 다시 부르지 않고
+  `GET /v1/ai-conversation/{requestId}/view/items`로 연다 — 서버가 이 기간과 아래 조건을 다시 적용한다
+- `kinds`: 거른 성격(PLAIN · TODO · CHALLENGE · ANNIVERSARY · ITINERARY). 빈 배열이면 전부이고 종류 없는 일정도 든다.
+  성격은 보는 사람이 보는 종류의 것이다 — 내 일정은 내 종류, 함께하는 일정은 소유자 종류
+- `query`: 제목에 든 말(대소문자를 가리지 않는 부분 일치). 없으면 null
+- `status`: OPEN(남은 것) · DONE(끝낸 것) · null. 값이 있으면 체크가 붙는 성격(TODO · CHALLENGE)만 든다
+- `next`: "다음 ~ 언제야" — 지금부터 366일 안에서 처음 맞는 회차 하나다(지금 진행 중인 회차도 든다). `total`은 1이나 0
+- `total`: 맞은 회차 전부의 수. `items`보다 많으면 "N개 더 보기"
+- `items`: 앞의 **5개**, 회차 시작 순. 내 일정과 함께하는 일정(보기만 하는 자리도)이 들고, 반복 일정은 회차마다
+  한 줄이다 — 달력과 같다. 값은 **지금** 값이다(부른 사람이 보는 모습, 옮긴 회차는 옮긴 시각, 이 회차만 바꾼
+  이름). `number`는 답을 낸 때의 차례(1부터)이고 **줄의 일정이 지워지거나 이제 볼 수 없거나 그 회차가 지워지면
+  그 줄만 빠지고 남은 줄의 번호는 그대로다** — "2번 4시로"가 계속 같은 일정을 가리킨다.
+  `occurrenceDate`는 회차가 여럿인 일정(반복·며칠째 기념일)의 **원래 날짜**(완료·편집의 키)이고 그 밖에는 null.
+  `endAt`은 끝이 없는 일정이면 null. `categoryKind`는 보는 사람이 보는 성격(없으면 null).
+  `done`은 TODO · CHALLENGE에서만 true/false(달력의 체크와 같은 완료 기록)이고 그 밖에는 null
 
 한 페이지는 10턴이다. `nextCursor`를 `cursor`로 넘겨 더 오래된 턴을 받는다. 총 개수는 세지 않는다.
 
@@ -2681,7 +2704,8 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
       "requestId": "...",
       "resetsAt": "...",
       "status": "...",
-      "truncated": "..."
+      "truncated": "...",
+      "view": "..."
     }
   ],
   "hasNext": "boolean",
@@ -2701,7 +2725,92 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
       "requestId": "...",
       "resetsAt": "...",
       "status": "...",
-      "truncated": "..."
+      "truncated": "...",
+      "view": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+
+## GET /v1/ai-conversation/{requestId}/view/items
+보기 답의 "N개 더 보기"
+인증: 필요 (Bearer)
+
+달력에 물은 말의 답(`view`)이 찾은 조건 — 기간·성격·이름·해냈는지 — 을 **서버가 다시 적용해** 맞은 회차 전부를
+시각 순으로 20개씩 준다. AI를 부르지 않는다. 앱의 "N개 더 보기"는 언제나 이것을 연다 — 달력 목록 API는 기간만 받아
+대화의 목록과 어긋나고 받는 기간의 상한도 다르다.
+
+- 값은 **지금** 값이다. 답을 낸 뒤 넣거나 지운 일정도 반영된다. 그래서 첫 줄들이 대화의 `items`와 다를 수 있다
+- **번호(`number`)는 없다.** 번호는 대화에 보인 앞의 5줄에만 있다("2번 4시로")
+- "다음 ~ 언제야"(`next`)의 답이면 지금부터 처음 맞는 하나다
+- 줄의 칸은 대화의 `view.items`와 같다(번호만 빠진다)
+
+`nextCursor`를 `cursor`로 넘겨 다음 20개를 받는다. 조건을 매번 다시 적용하므로 그 사이 일정이 바뀌면 줄이 한두 칸
+밀릴 수 있다.
+
+파라미터:
+- `requestId` (path, 필수): string(uuid)
+- `cursor` (query, 선택): string
+
+응답 200 (조회 성공. 맞은 것이 없으면 빈 content):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "categoryKind": "...",
+      "done": "...",
+      "endAt": "...",
+      "occurrenceDate": "...",
+      "recurring": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400 (우리가 만든 형식이 아닌 커서):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "categoryKind": "...",
+      "done": "...",
+      "endAt": "...",
+      "occurrenceDate": "...",
+      "recurring": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 404 (내 요청이 아니거나, 달력에 물은 답이 없는 요청):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "categoryKind": "...",
+      "done": "...",
+      "endAt": "...",
+      "occurrenceDate": "...",
+      "recurring": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
     }
   ],
   "hasNext": "boolean",

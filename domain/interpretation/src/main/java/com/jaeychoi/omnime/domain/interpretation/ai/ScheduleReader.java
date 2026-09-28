@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
  * 입력을 AI에게 읽혀 <b>해석 결과 JSON</b>을 받는 자리. 해석 서비스는 이 JSON을 읽어 대상 찾기·제안 만들기를 한다.
  *
  * <p>구현은 {@code SplitScheduleReader} — 가르기 → 할 일별 지시문으로 나눠 읽는다. 답은 {@code {"events":[...],"truncated":bool}}
- * 모양이고, 해석 서비스의 뒤쪽은 이 모양만 안다. 시험은 이 자리에 답을 그대로 돌려주는 리더를 끼운다.
+ * 모양이고, 해석 서비스의 뒤쪽은 이 모양만 안다. 달력에 물은 말이 있었으면 그 찾기 조건이 {@code "view":{...}}로 곁들여진다. 시험은 이 자리에 답을 그대로 돌려주는 리더를 끼운다.
  */
 public interface ScheduleReader {
 

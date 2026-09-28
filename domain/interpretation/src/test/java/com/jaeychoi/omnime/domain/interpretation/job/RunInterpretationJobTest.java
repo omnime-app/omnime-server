@@ -39,6 +39,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
+import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
+import com.jaeychoi.omnime.domain.interpretation.view.FixedCalendarViewLookup;
+import com.jaeychoi.omnime.domain.interpretation.view.InMemoryCalendarViews;
 
 /**
  * 워커가 잡 하나를 처리하는 규칙을 고정한다 — 선점이 중복 처리를 막는 것, 일정이 없는 입력이
@@ -71,6 +74,8 @@ class RunInterpretationJobTest {
     private final List<InterpretationEvent> published = new ArrayList<>();
     private final List<List<String>> resolved = new ArrayList<>();
     private final InMemoryScheduleProposals savedProposals = new InMemoryScheduleProposals();
+    private final FixedCalendarViewLookup calendar = new FixedCalendarViewLookup();
+    private final InMemoryCalendarViews views = new InMemoryCalendarViews();
 
     @Test
     void interpretsAClaimedJobAndMarksItDone() {
@@ -106,6 +111,59 @@ class RunInterpretationJobTest {
                         InterpretationEventType.PROPOSAL_CREATED,
                         InterpretationEventType.PROPOSAL_CREATED);
         assertThat(published).extracting(InterpretationEvent::interpretationId).doesNotContainNull();
+    }
+
+    /**
+     * 달력에 물은 말만 온 요청은 제안 없이 답이다. 맞은 일정이 하나도 없어도("비어 있어요") 찾아 본 결과라 {@code DONE}이고
+     * {@code NO_SCHEDULE}이 아니다. 잡이 가리킬 제안은 없고, 답은 요청에 남는다.
+     */
+    @Test
+    void finishesAViewOnlyRequestAsDoneEvenWithNothingFound() {
+        InterpretationJob job = pendingJob("10월 6일 일정 뭐 있어?");
+
+        runner("""
+                {"events":[],"view":{"from":"2026-10-06","to":"2026-10-07"}}
+                """)
+                .run(job.id());
+
+        InterpretationJob finished = jobs.findById(job.id()).orElseThrow();
+        assertThat(finished.status()).isEqualTo(InterpretationJobStatus.DONE);
+        assertThat(finished.failureReason()).isNull();
+        assertThat(finished.interpretationId()).isNull();
+        assertThat(views.of(job.id()).total()).isZero();
+        assertThat(views.of(job.id()).conditions().from()).isEqualTo(java.time.LocalDate.of(2026, 10, 6));
+        assertThat(published)
+                .extracting(InterpretationEvent::type)
+                .containsExactly(InterpretationEventType.INTERPRETATION_COMPLETED);
+        assertThat(queue.enqueued()).isEmpty();
+    }
+
+    /** 보기와 추가를 섞어 말하면 한 턴에 둘 다 남는다 — 잡은 첫 제안을 가리키고 보기의 답도 요청에 있다. */
+    @Test
+    void keepsBothTheProposalsAndTheViewOfAMixedRequest() {
+        InterpretationJob job = pendingJob("내일 3시 회의 잡고 10월 6일 일정 보여줘");
+
+        runner(
+                        """
+                {"events":[{"confidence":0.9,"schedule":{"title":"회의","startAt":"2026-09-01T15:00:00+09:00"}}],
+                 "view":{"from":"2026-10-06","to":"2026-10-07"}}
+                """)
+                .run(job.id());
+
+        InterpretationJob finished = jobs.findById(job.id()).orElseThrow();
+        assertThat(finished.status()).isEqualTo(InterpretationJobStatus.DONE);
+        assertThat(finished.interpretationId()).isNotNull();
+        assertThat(views.of(job.id())).isNotNull();
+    }
+
+    /** 보기가 없는 요청에는 답을 남기지 않는다. */
+    @Test
+    void storesNoViewForARequestThatDidNotAsk() {
+        InterpretationJob job = pendingJob("내일 3시에 회의");
+
+        runner(SCHEDULE_JSON).run(job.id());
+
+        assertThat(views.of(job.id())).isNull();
     }
 
     /** 큐가 같은 잡을 두 번 줘도, 워커가 여러 대여도 해석은 한 번만 일어나야 한다. */
@@ -583,7 +641,8 @@ class RunInterpretationJobTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
-                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
+                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
+                new AnswerCalendarView(calendar));
         return new RunInterpretationJob(
                 jobs,
                 queue,
@@ -609,6 +668,7 @@ class RunInterpretationJobTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 // 이 시험은 분석을 다루지 않는다. 분석 잡이 오면 그 자리에서 터져 드러난다.
                 null,
-                new PromoteWaitingBundle(jobs, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC)));
+                new PromoteWaitingBundle(jobs, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC)),
+                views);
     }
 }

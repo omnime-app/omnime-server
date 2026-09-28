@@ -38,6 +38,15 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarEntry;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewAnswer;
+import com.jaeychoi.omnime.domain.interpretation.view.FixedCalendarViewLookup;
+import com.jaeychoi.omnime.domain.interpretation.view.InMemoryCalendarViews;
+import com.jaeychoi.omnime.domain.interpretation.view.ListRequestViews;
+import com.jaeychoi.omnime.domain.interpretation.view.NumberedEntry;
+import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
+import com.jaeychoi.omnime.domain.interpretation.view.ViewItem;
+import com.jaeychoi.omnime.domain.interpretation.view.ViewKind;
 import com.jaeychoi.omnime.support.common.CursorPage;
 import com.jaeychoi.omnime.support.common.UserLimit;
 
@@ -60,11 +69,14 @@ class ListAiConversationTest {
     private final InterpretationQuota quota = new InterpretationQuota(
             jobs, new CalendarMonthQuotaPeriods(userId -> SEOUL, Clock.fixed(NOW, ZoneOffset.UTC)), (UserLimit)
                     userId -> 10);
+    private final InMemoryCalendarViews views = new InMemoryCalendarViews();
+    private final FixedCalendarViewLookup calendar = new FixedCalendarViewLookup();
     private final ListAiConversation conversation = new ListAiConversation(
             jobs,
             new ListRequestProposals(jobs, proposals),
             quota,
-            new ConversationWindow(jobs, userId -> SEOUL, Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofHours(1)));
+            new ConversationWindow(jobs, userId -> SEOUL, Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofHours(1)),
+            new ListRequestViews(views, calendar));
 
     /**
      * 대화는 서울의 오늘 0시부터다 — UTC로는 전날 15:00Z라 UTC 날짜로 자르면 아홉 시간이 어긋난다. 어제 밤 9시의 말은 오늘 0시의
@@ -252,6 +264,58 @@ class ListAiConversationTest {
         });
     }
 
+    /**
+     * 달력에 물은 턴은 답을 <b>지금 모습으로</b> 싣는다. 답을 남긴 뒤 옮긴 일정은 옮긴 시각이고, 지워진 일정의 줄은 빠지되 남은 줄의
+     * 번호는 그대로다 — 사용자가 본 "3번"은 계속 3번이다.
+     */
+    @Test
+    void drawsAViewWithCurrentValuesAndKeepsNumbersWhenAnItemIsGone() {
+        CalendarEntry dentist = entry("치과", "2026-10-06T10:00:00+09:00");
+        CalendarEntry lunch = entry("점심", "2026-10-06T12:00:00+09:00");
+        CalendarEntry meeting = entry("회의", "2026-10-06T15:00:00+09:00");
+        calendar.with(dentist).with(lunch).with(meeting);
+        InterpretationJob asked = typed("10월 6일 일정 뭐 있어?", NOW);
+        done(asked, null);
+        views.save(asked.id(), answer(7, dentist.item(), lunch.item(), meeting.item()));
+        calendar.remove(lunch.item());
+        CalendarEntry moved = entry(meeting.scheduleId(), "회의", "2026-10-06T17:00:00+09:00");
+        calendar.remove(meeting.item());
+        calendar.with(moved);
+
+        AiConversationTurn turn = onlyTurn();
+
+        assertThat(turn.request().status()).isEqualTo(InterpretationJobStatus.DONE);
+        assertThat(turn.proposals()).isEmpty();
+        assertThat(turn.view().total()).isEqualTo(7);
+        assertThat(turn.view().conditions().from()).isEqualTo(java.time.LocalDate.of(2026, 10, 6));
+        assertThat(turn.view().items()).extracting(NumberedEntry::number).containsExactly(1, 3);
+        assertThat(turn.view().items().get(1).entry().startAt())
+                .isEqualTo(OffsetDateTime.parse("2026-10-06T17:00:00+09:00"));
+    }
+
+    /** 턴이 몇이든 보기의 답은 한 번, 그 줄들의 지금 모습도 한 번에 읽는다. 묻지 않은 턴에는 답이 없다. */
+    @Test
+    void readsTheViewsOfTheWholePageAtOnce() {
+        for (int index = 0; index < 4; index++) {
+            CalendarEntry found = entry("일정 " + index, "2026-10-06T10:00:00+09:00");
+            calendar.with(found);
+            InterpretationJob asked = typed("물음 " + index, NOW);
+            done(asked, null);
+            views.save(asked.id(), answer(1, found.item()));
+        }
+        ScheduleProposal single = stored.save(proposal(null, false));
+        done(typed("한 건", NOW), single.id());
+
+        List<AiConversationTurn> turns = conversation.today(USER_ID, null).content();
+
+        assertThat(views.reads()).hasSize(1);
+        assertThat(calendar.rendered()).singleElement().satisfies(items -> assertThat(items)
+                .hasSize(4));
+        assertThat(turns.getFirst().view()).isNull();
+        assertThat(turns.subList(1, turns.size()))
+                .allSatisfy(turn -> assertThat(turn.view().items()).hasSize(1));
+    }
+
     /** 남의 대화는 보이지 않는다. */
     @Test
     void showsOnlyTheCallersOwnTurns() {
@@ -275,6 +339,29 @@ class ListAiConversationTest {
         jobs.save(job);
         jobs.claim(job.id(), NOW);
         jobs.finishDone(job.id(), interpretationId, NOW);
+    }
+
+    private static CalendarEntry entry(String title, String startAt) {
+        return entry(UUID.randomUUID(), title, startAt);
+    }
+
+    private static CalendarEntry entry(UUID scheduleId, String title, String startAt) {
+        OffsetDateTime start = OffsetDateTime.parse(startAt);
+        return new CalendarEntry(
+                scheduleId, null, title, start, start.plusHours(1), false, ViewKind.PLAIN, false, false);
+    }
+
+    private static CalendarViewAnswer answer(int total, ViewItem... items) {
+        return new CalendarViewAnswer(
+                new ViewConditions(
+                        java.time.LocalDate.of(2026, 10, 6),
+                        java.time.LocalDate.of(2026, 10, 7),
+                        null,
+                        null,
+                        null,
+                        false),
+                total,
+                List.of(items));
     }
 
     private static InterpretationJob typed(String text, Instant at) {
