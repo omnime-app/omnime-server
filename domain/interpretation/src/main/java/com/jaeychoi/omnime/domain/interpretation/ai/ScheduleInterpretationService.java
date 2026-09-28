@@ -40,6 +40,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepRename;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdits;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
@@ -93,6 +95,10 @@ import lombok.RequiredArgsConstructor;
  * <p><b>대기 중인 새 일정 카드를 번호로 가리킨 취소("그거 넣지 마")는 그 카드를 닫는다.</b> 찾을 일정이 아직 없으니 취소 제안을 내면
  * "찾지 못했어요"로 끝난다 — 사용자가 카드의 "무시"를 누른 것과 같게 닫고 묻지 않는다(2026-09-28 결정). 닫는 일은 요청 id를 아는 잡이
  * 하므로 여기서는 답({@link InterpretationAnswer#dismissals()})에 싣기만 한다. 닫기만 한 요청도 빈손이 아니다.
+ *
+ * <p><b>있는 여정의 코스를 고치는 말("강릉 여행 둘째 날 3시에 경포대 추가", "초당 순두부 빼줘")은 따로 간다</b>
+ * ({@link #proposeCourseEdit}) — 여정만 찾고, 코스에서 곳을 맞추고, 언제나 묻는다(2026-09-29 결정 D8·D10·D11·D12). 대기 중인 새 여정을
+ * 번호로 가리켰으면 그 초안의 코스를 고친 새 제안이다.
  */
 @RequiredArgsConstructor
 public class ScheduleInterpretationService {
@@ -134,6 +140,50 @@ public class ScheduleInterpretationService {
 
     /** 새 여정을 자동으로 넣을 때의 종류 — 사용자의 여정 종류가 꼭 하나일 때만 있다. */
     private final ItineraryCategoryLookup itineraryCategories;
+
+    /** 코스 고치기가 가리키는 여정과 그 코스. */
+    private final ItineraryCourses courses;
+
+    /** 코스를 모르는 조립(시험). 코스 고치기는 대상 여정을 찾지 못한다. */
+    public ScheduleInterpretationService(
+            ScheduleReader reader,
+            ScheduleProposalRepository proposals,
+            ProposalReviewPolicy reviewPolicy,
+            ConfirmedScheduleCreator schedules,
+            ConfirmedScheduleMutator mutations,
+            ResolveScheduleTarget targets,
+            DetectDuplicateSchedule duplicates,
+            UserTimezoneResolver timezones,
+            ScheduleStepsLookup stepsLookup,
+            int maxEvents,
+            Clock clock,
+            CancelledScheduleArchive cancelledSchedules,
+            UndoWindow undoWindow,
+            CategoryNameLookup categoryNames,
+            AnswerCalendarView calendarView,
+            CreatedScheduleLookup createdSchedules,
+            ItineraryCategoryLookup itineraryCategories) {
+        this(
+                reader,
+                proposals,
+                reviewPolicy,
+                schedules,
+                mutations,
+                targets,
+                duplicates,
+                timezones,
+                stepsLookup,
+                maxEvents,
+                clock,
+                cancelledSchedules,
+                undoWindow,
+                categoryNames,
+                calendarView,
+                createdSchedules,
+                itineraryCategories,
+                ItineraryCourses.NONE);
+    }
+
     // ADJUST_DATES_TO_CONTEXT_TIME_ZONE이 기본으로 켜져 있어, 그냥 두면 모델이 +09:00으로 준 시각을
     // 매퍼의 기본 시간대(UTC)로 옮겨 Z로 만든다. 순간은 같지만 오프셋이 사라져서 서울 09:00이
     // 사용자에게 전날 자정으로 보인다. 지시문으로 오프셋을 못 박아 놓고 파서가 지우면 소용없다.
@@ -416,7 +466,11 @@ public class ScheduleInterpretationService {
                 ScheduleProposal correction =
                         correct(request, aimed.corrects(), event, groupId, truncated, originalMessage, trace);
                 if (correction == null) {
-                    skipped = skipped == null ? InterpretationFailureReason.TIME_UNRESOLVED : skipped;
+                    // 코스를 고쳤는데 달라진 것이 없으면 바꿀 것이 없었던 것이다. 그 밖에는 고친 초안이 시작을 잃었다.
+                    InterpretationFailureReason reason = event.type() == ProposalType.EDIT_COURSE
+                            ? InterpretationFailureReason.NOTHING_TO_CHANGE
+                            : InterpretationFailureReason.TIME_UNRESOLVED;
+                    skipped = skipped == null ? reason : skipped;
                     continue;
                 }
                 created.add(correction);
@@ -425,6 +479,16 @@ public class ScheduleInterpretationService {
             // 조치는 모델이 답한다. 정책에 넘기는 이유는 자동화 설정이 조치별로 판정하기 때문이다 —
             // 취소는 자동 모드에서도 묻고, 변경은 생성보다 높은 신뢰도를 넘어야 자동으로 넘어간다.
             ProposalType type = event.type();
+            // 코스 고치기는 여정만 찾고, 코스에서 곳을 맞추고, 언제나 묻는다 — 길이 따로다.
+            if (type == ProposalType.EDIT_COURSE) {
+                try {
+                    created.add(proposeCourseEdit(
+                            request, aimed, groupId, truncated, sourceAssetIds, trace, origin, requestOrigin));
+                } catch (NoScheduleFoundException nothing) {
+                    skipped = skipped == null ? nothing.reason() : skipped;
+                }
+                continue;
+            }
             if (type.touchesSteps()) {
                 if (!acceptsStepEdits) {
                     skipped = skipped == null ? InterpretationFailureReason.NOTHING_TO_CHANGE : skipped;
@@ -615,7 +679,8 @@ public class ScheduleInterpretationService {
         }
         if (pointed.status() == ProposalStatus.PENDING) {
             return switch (event.type()) {
-                case UPDATE -> new Aimed(unnumbered, null, pointed, null);
+                    // 대기 중인 새 여정의 코스를 고쳐 말했으면("경포대는 빼줘") 초안의 코스를 고친 새 제안이다.
+                case UPDATE, EDIT_COURSE -> new Aimed(unnumbered, null, pointed, null);
                 case CANCEL -> new Aimed(unnumbered, null, null, pointed);
                 default -> Aimed.as(unnumbered);
             };
@@ -645,10 +710,27 @@ public class ScheduleInterpretationService {
             String originalMessage,
             InterpretationTrace trace) {
         ZonedDateTime now = request.now();
-        ScheduleDraft draft = old.proposedSchedule()
-                .correctedBy(change.toDraft(), now.getZone())
-                .startingNoEarlierThan(now.toOffsetDateTime())
-                .endingAfterStartWhenAllDay();
+        CourseEdits unmatchedCourse = CourseEdits.none();
+        ScheduleDraft draft;
+        if (change.type() == ProposalType.EDIT_COURSE) {
+            // 코스는 여정 초안에만 있다. 여정이 아닌 초안의 "코스"를 고칠 수는 없다.
+            ScheduleDraft before = old.proposedSchedule();
+            if (before.kind() != DraftCategoryKind.ITINERARY) {
+                return null;
+            }
+            CourseEdits.Corrected corrected =
+                    change.courseChanges().edits().appliedTo(before.course(), before.firstDayIn(now.getZone()));
+            if (!corrected.changed()) {
+                return null;
+            }
+            draft = before.withCourse(corrected.course());
+            unmatchedCourse = new CourseEdits(List.of(), corrected.unmatched(), List.of());
+        } else {
+            draft = old.proposedSchedule()
+                    .correctedBy(change.toDraft(), now.getZone())
+                    .startingNoEarlierThan(now.toOffsetDateTime())
+                    .endingAfterStartWhenAllDay();
+        }
         if (!draft.describesSchedule(ProposalType.CREATE)) {
             return null;
         }
@@ -668,9 +750,81 @@ public class ScheduleInterpretationService {
                 old.proposedSteps(),
                 StepEdits.none(),
                 null,
-                old.stepsMovedToNote()));
+                old.stepsMovedToNote(),
+                unmatchedCourse));
         proposals.markCorrected(old.id(), request.userId(), fresh.id());
         return fresh;
+    }
+
+    /**
+     * 코스 고치기 한 건을 제안으로 남긴다. <b>언제나 확인을 받는다</b>(2026-09-29 결정 D12) — 자동 모드여도 반영하지 않는다.
+     *
+     * <ol>
+     *   <li>여정을 찾는다({@link CourseTargets}) — 여행 이름으로, 앞 턴 번호로, 이름이 없으면 곳을 가진 여정으로(D10).
+     *   <li>여정이 하나로 정해졌으면 그 코스에서 곳을 맞춘다(D11). 좁혀도 여럿이거나 없는 줄은 건너뛰고 까닭과 함께 남긴다
+     *       ({@link ProposalReviewReason#COURSE_UNMATCHED}). 반영할 줄이 하나도 남지 않으면 제안이 되지 않는다.
+     *   <li>정하지 못했으면 말한 그대로 담고 고를 후보를 내민다. 곳은 사용자가 여정을 고른 뒤 수락하는 순간 그 코스에서 찾는다.
+     * </ol>
+     *
+     * <p>기간 밖의 날로 더하거나 옮기는 것도 받는다 — 새 여정의 코스와 같이 앱이 "기간 밖 코스"로 보여 준다.
+     *
+     * @throws NoScheduleFoundException 반영할 줄이 없다
+     */
+    private ScheduleProposal proposeCourseEdit(
+            Proposing request,
+            Aimed aimed,
+            UUID groupId,
+            boolean truncated,
+            List<UUID> sourceAssetIds,
+            InterpretationTrace trace,
+            InterpretationSource origin,
+            InterpretationOrigin requestOrigin) {
+        InterpretedSchedule event = aimed.event();
+        CourseEdits said = event.courseChanges().edits();
+        UUID pointed = aimed.pointed() != null ? aimed.pointed() : request.fixedTarget();
+        CourseTargets.Found found = new CourseTargets(targets, courses, targets.maximumCandidates())
+                .find(request.userId(), event.targetReference(), pointed, said, request.now(), requestOrigin);
+        ScheduleTargetResolution target = found.target();
+        CourseEdits edits;
+        ProposalReviewReason reason;
+        if (found.course() != null) {
+            edits = said.matchedAgainst(found.course());
+            if (edits.isEmpty()) {
+                throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
+            }
+            if (!edits.unmatched().isEmpty()) {
+                reason = ProposalReviewReason.COURSE_UNMATCHED;
+            } else {
+                // 신뢰도가 모자라면 그 까닭을 남긴다. 넘었어도 묻는다 — 까닭은 자동화 모드다.
+                ProposalReview review = reviewPolicy.review(
+                        request.userId(), origin, ProposalType.EDIT_COURSE, event.confidence(), request.connectionId());
+                reason = review.requiresConfirmation() ? review.reason() : ProposalReviewReason.AUTOMATION_MODE;
+            }
+        } else {
+            edits = said;
+            reason = target.unresolvedReason();
+        }
+        ScheduleProposal proposal = ScheduleProposal.pending(
+                request.userId(),
+                groupId,
+                ProposalType.EDIT_COURSE,
+                target.scheduleIds(),
+                target.candidateIds(),
+                reason,
+                event.confidence(),
+                truncated || target.isTruncated(),
+                request.originalMessage(),
+                sourceAssetIds,
+                event.toDraft(),
+                trace,
+                List.of(),
+                StepEdits.none(),
+                null,
+                0,
+                edits);
+        // 여행 이름 없이 찾았어도 찾은 사정(찾을 때 시각)은 남긴다. 조건이 없으면 다시 찾기는 되지 않는다.
+        proposal = proposal.withTargetSearch(target.searchOf(found.reference(), requestOrigin));
+        return proposals.save(proposal);
     }
 
     /**
@@ -857,7 +1011,8 @@ public class ScheduleInterpretationService {
         if (dropped.isEmpty()) {
             return InterpretationFailureReason.NOT_SCHEDULE_TALK;
         }
-        boolean allUpdates = dropped.stream().allMatch(event -> event.type() == ProposalType.UPDATE);
+        boolean allUpdates = dropped.stream()
+                .allMatch(event -> event.type() == ProposalType.UPDATE || event.type() == ProposalType.EDIT_COURSE);
         return allUpdates ? InterpretationFailureReason.NOTHING_TO_CHANGE : InterpretationFailureReason.TIME_UNRESOLVED;
     }
 
@@ -961,6 +1116,8 @@ public class ScheduleInterpretationService {
                 case CANCEL -> mutations.cancel(accepted, targetId);
                 case ADD_STEPS -> mutations.addSteps(accepted, targetId);
                 case EDIT_STEPS -> mutations.editSteps(accepted, targetId);
+                    // 코스 고치기는 언제나 묻는다(proposeCourseEdit). 여기 오지 않지만 반영하는 길은 수락과 같다.
+                case EDIT_COURSE -> mutations.editCourse(accepted, targetId);
             }
         }
     }

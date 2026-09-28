@@ -79,6 +79,8 @@ public class SplitScheduleReader implements ScheduleReader {
     private static final DateTimeFormatter REFERENCE_INSTANT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mmXXX EEE", Locale.ENGLISH);
     private static final int ROUTER_MAX_PIECES = 3;
+    /** 변경 지시문이 여정의 코스를 고칠 때 쓰는 조치 이름. */
+    private static final String COURSE = "COURSE";
 
     private final AiGateway aiGateway;
     /** 한 입력에서 찾는 일정 수. 조각 수와 할 일별 답의 수가 모두 이것을 넘지 않는다. */
@@ -465,8 +467,8 @@ public class SplitScheduleReader implements ScheduleReader {
     }
 
     /**
-     * 변경·삭제 지시문의 한 줄 → 지금 지시문의 UPDATE·CANCEL·STEPS 한 건. {@code target}은 {@code reference}로,
-     * {@code set}은 {@code changes}로, {@code steps}는 {@code stepChanges}로.
+     * 변경·삭제 지시문의 한 줄 → 지금 지시문의 UPDATE·CANCEL·STEPS·COURSE 한 건. {@code target}은 {@code reference}로,
+     * {@code set}은 {@code changes}로, {@code steps}는 {@code stepChanges}로, {@code course}는 {@code courseChanges}로.
      *
      * <p><b>앞 턴의 번호({@code target.ref})는 한 건의 {@code ref}로 옮긴다</b> — 무엇을 가리키는지는 해석 서비스가 모델이 본 번호
      * 표로 푼다. 번호와 함께 온 이름·때는 {@code reference}에 그대로 남아, 번호를 풀지 못했을 때 그것으로 찾는다. 번호도 이름도 때도
@@ -485,10 +487,15 @@ public class SplitScheduleReader implements ScheduleReader {
         }
         boolean numbered = withEarlier && target.path("ref").canConvertToInt();
         boolean named = reference.hasNonNull("query") || reference.hasNonNull("from");
+        boolean course = COURSE.equalsIgnoreCase(change.path("action").asText(""));
         if (!numbered && !named && room) {
             return Optional.empty();
         }
-        if (!numbered && !named) {
+        // 코스 고치기는 여행 이름 없이 곳만 말해도 된다("초당 순두부 빼줘") — "최근 일정"이 아니라 그 곳을 가진 여정을 서버가
+        // 찾는다. 코스의 날은 곳의 날이지 여정을 찾는 기간이 아니라 버린다.
+        if (course) {
+            reference.remove(List.of("from", "to", "recent"));
+        } else if (!numbered && !named) {
             reference.put("recent", true);
             reference.remove(List.of("query", "from", "to"));
         }
@@ -509,7 +516,61 @@ public class SplitScheduleReader implements ScheduleReader {
         if (change.path("steps").isObject()) {
             event.set("stepChanges", change.get("steps"));
         }
+        if (course && change.path("course").isObject()) {
+            event.set("courseChanges", courseChanges(change.get("course")));
+        }
         return Optional.of(event);
+    }
+
+    /**
+     * 변경 지시문의 {@code course} → 지금 모양의 {@code courseChanges}. 곳마다 {@code at}·{@code place}를 {@code time}·
+     * {@code location}으로 옮기고(새 여정의 코스와 같은 이름), 모르는 칸은 버린다 — 모델이 덧붙인 칸 하나로 해석 전체가 죽지 않게.
+     */
+    private static ObjectNode courseChanges(JsonNode course) {
+        ObjectNode changes = NODES.objectNode();
+        ArrayNode add = changes.putArray("add");
+        for (JsonNode stop : course.path("add")) {
+            if (stop.isObject()) {
+                add.add(courseStop(stop));
+            }
+        }
+        ArrayNode change = changes.putArray("change");
+        for (JsonNode item : course.path("change")) {
+            if (item.path("stop").isObject() && item.path("set").isObject()) {
+                ObjectNode line = change.addObject();
+                line.set("stop", courseStop(item.get("stop")));
+                line.set("set", courseStop(item.get("set")));
+            }
+        }
+        ArrayNode remove = changes.putArray("remove");
+        for (JsonNode stop : course.path("remove")) {
+            if (stop.isObject()) {
+                remove.add(courseStop(stop));
+            } else if (stop.isTextual()) {
+                // 이름만 적은 빼기("remove":["경포대"])도 읽는다.
+                remove.addObject().put("title", stop.asText());
+            }
+        }
+        return changes;
+    }
+
+    /**
+     * 곳 하나. 날이 수(또는 수만 적은 글)면 여정의 몇째 날({@code tripDay})이다 — "둘째 날"은 있는 여정의 기간을 아는 서버가 푼다.
+     */
+    private static ObjectNode courseStop(JsonNode stop) {
+        ObjectNode line = NODES.objectNode();
+        JsonNode day = stop.path("day");
+        if (day.canConvertToInt() && day.isIntegralNumber()) {
+            line.put("tripDay", day.asInt());
+        } else if (day.isTextual() && day.asText().strip().matches("\\d{1,2}")) {
+            line.put("tripDay", Integer.parseInt(day.asText().strip()));
+        } else {
+            putIfPresent(line, "day", textOf(stop, "day"));
+        }
+        putIfPresent(line, "time", textOf(stop, "at"));
+        putIfPresent(line, "title", textOf(stop, "title"));
+        putIfPresent(line, "location", textOf(stop, "place"));
+        return line;
     }
 
     /**

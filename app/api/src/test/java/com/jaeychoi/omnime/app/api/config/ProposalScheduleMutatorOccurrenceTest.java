@@ -62,7 +62,8 @@ class ProposalScheduleMutatorOccurrenceTest {
             java.time.Clock.systemUTC(),
             sharing.access(),
             sharing.update(),
-            sharing.edit());
+            sharing.edit(),
+            sharing.courseEditor());
 
     /** "이번 주 회의만 취소" — 그 회차만 지워지고 계열은 남는다. 두 번 받아들여도 성공이다. */
     @Test
@@ -218,7 +219,8 @@ class ProposalScheduleMutatorOccurrenceTest {
                 java.time.Clock.fixed(java.time.Instant.parse("2026-09-27T03:00:00Z"), java.time.ZoneOffset.UTC),
                 sharing.access(),
                 sharing.update(),
-                sharing.edit());
+                sharing.edit(),
+                sharing.courseEditor());
 
         assertThat(sundayMutator.occurrenceFor(referring("2026-10-05", "2026-10-13"), weekly.id()))
                 .as("기간 안 첫 회차 — 10/5는 지웠으니 10/12")

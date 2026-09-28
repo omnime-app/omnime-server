@@ -55,7 +55,8 @@ class ProposalScheduleMutatorChangeFieldsTest {
             java.time.Clock.systemUTC(),
             sharing.access(),
             sharing.update(),
-            sharing.edit());
+            sharing.edit(),
+            sharing.courseEditor());
 
     @Test
     void shiftsByMinutesAndKeepsTheLength() {

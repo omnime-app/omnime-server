@@ -4627,6 +4627,12 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "categoryNotFound": "string",
     "confidence": "number(double)",
     "correctedById": "string(uuid)",
+    "courseEdits": {
+      "added": "...",
+      "changed": "...",
+      "removed": "...",
+      "unmatched": "..."
+    },
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
@@ -4664,7 +4670,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "requestId": "string(uuid)",
     "retryable": "boolean",
     "revertedAt": "string(date-time)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
     "sourceAssets": [
@@ -4689,7 +4695,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [
@@ -4710,6 +4716,12 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "categoryNotFound": "string",
     "confidence": "number(double)",
     "correctedById": "string(uuid)",
+    "courseEdits": {
+      "added": "...",
+      "changed": "...",
+      "removed": "...",
+      "unmatched": "..."
+    },
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
@@ -4747,7 +4759,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "requestId": "string(uuid)",
     "retryable": "boolean",
     "revertedAt": "string(date-time)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
     "sourceAssets": [
@@ -4772,7 +4784,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [
@@ -5744,6 +5756,12 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "categoryNotFound": "string",
     "confidence": "number(double)",
     "correctedById": "string(uuid)",
+    "courseEdits": {
+      "added": "...",
+      "changed": "...",
+      "removed": "...",
+      "unmatched": "..."
+    },
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
@@ -5781,7 +5799,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "requestId": "string(uuid)",
     "retryable": "boolean",
     "revertedAt": "string(date-time)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
     "sourceAssets": [
@@ -5806,7 +5824,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [
@@ -6365,6 +6383,20 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "categoryNotFound": "string",
   "confidence": "number(double)",
   "correctedById": "string(uuid)",
+  "courseEdits": {
+    "added": [
+      "..."
+    ],
+    "changed": [
+      "..."
+    ],
+    "removed": [
+      "..."
+    ],
+    "unmatched": [
+      "..."
+    ]
+  },
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -6406,7 +6438,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -6454,7 +6486,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "string(uuid)"
   ],
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -6482,6 +6514,20 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "categoryNotFound": "string",
   "confidence": "number(double)",
   "correctedById": "string(uuid)",
+  "courseEdits": {
+    "added": [
+      "..."
+    ],
+    "changed": [
+      "..."
+    ],
+    "removed": [
+      "..."
+    ],
+    "unmatched": [
+      "..."
+    ]
+  },
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -6523,7 +6569,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -6571,7 +6617,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "string(uuid)"
   ],
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -6599,6 +6645,20 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "categoryNotFound": "string",
   "confidence": "number(double)",
   "correctedById": "string(uuid)",
+  "courseEdits": {
+    "added": [
+      "..."
+    ],
+    "changed": [
+      "..."
+    ],
+    "removed": [
+      "..."
+    ],
+    "unmatched": [
+      "..."
+    ]
+  },
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -6640,7 +6700,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -6688,7 +6748,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "string(uuid)"
   ],
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -6739,6 +6799,20 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "categoryNotFound": "string",
   "confidence": "number(double)",
   "correctedById": "string(uuid)",
+  "courseEdits": {
+    "added": [
+      "..."
+    ],
+    "changed": [
+      "..."
+    ],
+    "removed": [
+      "..."
+    ],
+    "unmatched": [
+      "..."
+    ]
+  },
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -6780,7 +6854,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -6828,7 +6902,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "string(uuid)"
   ],
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -6856,6 +6930,20 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "categoryNotFound": "string",
   "confidence": "number(double)",
   "correctedById": "string(uuid)",
+  "courseEdits": {
+    "added": [
+      "..."
+    ],
+    "changed": [
+      "..."
+    ],
+    "removed": [
+      "..."
+    ],
+    "unmatched": [
+      "..."
+    ]
+  },
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -6897,7 +6985,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -6945,7 +7033,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "string(uuid)"
   ],
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -6973,6 +7061,20 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "categoryNotFound": "string",
   "confidence": "number(double)",
   "correctedById": "string(uuid)",
+  "courseEdits": {
+    "added": [
+      "..."
+    ],
+    "changed": [
+      "..."
+    ],
+    "removed": [
+      "..."
+    ],
+    "unmatched": [
+      "..."
+    ]
+  },
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -7014,7 +7116,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -7062,7 +7164,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "string(uuid)"
   ],
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [

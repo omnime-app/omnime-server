@@ -29,7 +29,7 @@ AI 해석과 제안에 대한 규칙. 확정 일정·카테고리는 [domain-rul
 
 `ScheduleReader`(`SplitScheduleReader`)가 가르기 → 추가/변경·삭제 지시문으로 읽고, 답을 `{"events":[...]}` 모양으로
 옮긴다 — 해석 서비스의 뒤쪽은 이 모양만 안다. 보기 조각은 첫 것만 보기 지시문이 찾기 조건(`view`)으로 옮기고 일정은 서버가 달력
-목록과 같은 유스케이스로 찾는다(`AnswerCalendarView`, 맞은 것이 없어도 DONE, 메신저 자동 입력은 부르지 않음). 앞 턴(EARLIER)은 대화 요청의 가르기·변경에만 싣고 번호는 [target-resolution.md](target-resolution.md)대로 푼다. 여정은 종일 여정 + 코스(`courseStops`, 날 없는 곳은 첫 날, 기간 밖 날도 그대로, `max-course-stops`를 넘으면 `courseTruncated`)이고, 여정 종류로 수락하면 한 트랜잭션에 코스로, 아니면(자동 반영 포함) 메모 줄로 간다.
+목록과 같은 유스케이스로 찾는다(`AnswerCalendarView`, 맞은 것이 없어도 DONE, 메신저 자동 입력은 부르지 않음). 앞 턴(EARLIER)은 대화 요청의 가르기·변경에만 싣고 번호는 [target-resolution.md](target-resolution.md)대로 푼다. 여정은 종일 여정 + 코스(`courseStops`, 날 없는 곳은 첫 날, 기간 밖 날도 그대로, `max-course-stops`를 넘으면 `courseTruncated`)이고, 여정 종류로 수락하면 한 트랜잭션에 코스로, 아니면(자동 반영 포함) 메모 줄로 간다. 있는 여정의 **코스 고치기**(`EDIT_COURSE`, 모델의 `COURSE`)는 언제나 묻는다 — 여정은 이름·앞 턴 번호로, 이름이 없으면 그 곳을 가진 진행 중·다가올 여정으로 찾고(여럿이면 고르기), 곳은 이름 + 말한 날·시각으로 맞춰 못 맞춘 줄은 `courseEdits.unmatched`(`COURSE_UNMATCHED`)로 남기며, 수락은 그 순간의 코스에 한 트랜잭션으로 반영한다(기간 밖 날 허용).
 **일정 분석(`ANALYZE`, `POST /v1/schedules/{id}/analysis`)은 지시문만 따로고 뒤쪽은 해석 그대로다.** 변경·하위 작업은 서버가 정한 대상
 (`ScheduleReference.scheduleId`, JSON으로 읽지 않는다)으로 못 박아 찾지 않고, 언제나 묻는다. 편집자도 부르고 수락한다(취소는 소유자만),
 같은 일정의 대기·실행 중 분석은 한도 잠금 안에서 409 `ANALYSIS_IN_PROGRESS`.

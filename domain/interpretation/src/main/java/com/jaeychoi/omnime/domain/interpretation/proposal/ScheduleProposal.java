@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalStepNotOfferedException;
@@ -108,7 +109,12 @@ public record ScheduleProposal(
          * 이 제안을 <b>고쳐 말해 새로 생긴 제안</b>. 대기 중인 새 일정 제안을 대화에서 "아니 4시로"처럼 고치면 고친 값으로 새 제안이
          * 생기고 이 제안은 {@link ProposalStatus#CORRECTED}가 된다. 그런 제안에만 있다.
          */
-        UUID correctedById) {
+        UUID correctedById,
+        /**
+         * 여정의 코스를 어떻게 고칠지({@link ProposalType#EDIT_COURSE}) — 반영할 줄, 찾지 못해 건너뛴 줄, 반영하기 직전의 코스. 그 밖에는
+         * {@link CourseEdits#none()}이다. 대기 중인 새 여정 제안을 대화에서 고친 생성 제안이면 건너뛴 줄만 든다.
+         */
+        CourseEdits courseEdits) {
 
     /**
      * 한 번에 채울 하위 작업 수의 안전 상한. 사용자마다의 한도(요금제)는 해석이 먼저 자르고, 여기는 모델이
@@ -142,6 +148,61 @@ public record ScheduleProposal(
         stepsBefore = stepsBefore == null ? List.of() : List.copyOf(stepsBefore);
         targetSearch = targetSearch == null ? TargetSearch.none() : targetSearch;
         undo = undo == null ? UndoRecord.none() : undo;
+        courseEdits = courseEdits == null ? CourseEdits.none() : courseEdits;
+        // 반영할 줄이 하나도 없는 코스 고치기는 카드가 될 수 없다 — 하위 작업 고치기와 같다.
+        if (type == ProposalType.EDIT_COURSE && courseEdits.isEmpty()) {
+            throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
+        }
+    }
+
+    /** 코스 칸이 생기기 전의 모양. 코스를 건드리지 않는 제안은 이것으로 만들어도 같다. */
+    public ScheduleProposal(
+            UUID id,
+            UUID userId,
+            UUID groupId,
+            ProposalType type,
+            List<UUID> targetScheduleIds,
+            List<UUID> targetCandidateIds,
+            ProposalStatus status,
+            ProposalReviewReason reviewReason,
+            double confidence,
+            boolean truncated,
+            String originalMessage,
+            List<UUID> sourceAssetIds,
+            ScheduleDraft proposedSchedule,
+            List<String> proposedSteps,
+            InterpretationTrace trace,
+            StepEdits stepEdits,
+            Integer stepRoom,
+            int stepsMovedToNote,
+            List<StepLine> stepsBefore,
+            TargetSearch targetSearch,
+            UndoRecord undo,
+            UUID correctedById) {
+        this(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                targetSearch,
+                undo,
+                correctedById,
+                CourseEdits.none());
     }
 
     /** 되돌리기 재료가 생기기 전의 모양. */
@@ -188,7 +249,8 @@ public record ScheduleProposal(
                 stepsBefore,
                 targetSearch,
                 UndoRecord.none(),
-                null);
+                null,
+                CourseEdits.none());
     }
 
     /** 하위 작업 칸이 생기기 전의 모양. 하위 작업을 건드리지 않는 제안은 모두 이것으로 만든다. */
@@ -299,6 +361,45 @@ public record ScheduleProposal(
             StepEdits edits,
             Integer room,
             int movedToNote) {
+        return pending(
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                draft,
+                trace,
+                additions,
+                edits,
+                room,
+                movedToNote,
+                CourseEdits.none());
+    }
+
+    /** 코스 고치기까지 채운 새 제안. 코스 고치기는 반영할 줄이 없으면 성립하지 않아 처음부터 함께 넣는다. */
+    public static ScheduleProposal pending(
+            UUID userId,
+            UUID groupId,
+            ProposalType type,
+            List<UUID> targetScheduleIds,
+            List<UUID> targetCandidateIds,
+            ProposalReviewReason reviewReason,
+            double confidence,
+            boolean truncated,
+            String originalMessage,
+            List<UUID> sourceAssetIds,
+            ScheduleDraft draft,
+            InterpretationTrace trace,
+            List<String> additions,
+            StepEdits edits,
+            Integer room,
+            int movedToNote,
+            CourseEdits courseEdits) {
         return new ScheduleProposal(
                 UuidV7.generate(),
                 userId,
@@ -319,7 +420,10 @@ public record ScheduleProposal(
                 room,
                 movedToNote,
                 List.of(),
-                TargetSearch.none());
+                TargetSearch.none(),
+                UndoRecord.none(),
+                null,
+                courseEdits);
     }
 
     public ScheduleProposal accepted() {
@@ -390,7 +494,8 @@ public record ScheduleProposal(
                 stepsBefore,
                 targetSearch.withoutWeakCandidates(),
                 undo,
-                correctedById);
+                correctedById,
+                courseEdits);
     }
 
     /**
@@ -434,7 +539,8 @@ public record ScheduleProposal(
                 stepsBefore,
                 search,
                 undo,
-                correctedById);
+                correctedById,
+                courseEdits);
     }
 
     /**
@@ -470,7 +576,8 @@ public record ScheduleProposal(
                 stepsBefore,
                 search,
                 undo,
-                correctedById);
+                correctedById,
+                courseEdits);
     }
 
     /**
@@ -517,7 +624,8 @@ public record ScheduleProposal(
                 stepsBefore,
                 targetSearch,
                 undo,
-                correctedById);
+                correctedById,
+                courseEdits);
     }
 
     /** 반영하기 직전의 하위 작업 목록을 남긴 사본. 되돌리기의 재료다. */
@@ -544,7 +652,8 @@ public record ScheduleProposal(
                 before,
                 targetSearch,
                 undo,
-                correctedById);
+                correctedById,
+                courseEdits);
     }
 
     /**
@@ -573,7 +682,8 @@ public record ScheduleProposal(
                 stepsBefore,
                 targetSearch,
                 record,
-                correctedById);
+                correctedById,
+                courseEdits);
     }
 
     /**
@@ -603,7 +713,8 @@ public record ScheduleProposal(
                 stepsBefore,
                 targetSearch,
                 undo.reverted(at),
-                correctedById);
+                correctedById,
+                courseEdits);
     }
 
     /** 묶음에 넣은 사본. 혼자였던 제안에 이어서 불러온 제안이 붙을 때 쓴다. */
@@ -630,7 +741,36 @@ public record ScheduleProposal(
                 stepsBefore,
                 targetSearch,
                 undo,
-                correctedById);
+                correctedById,
+                courseEdits);
+    }
+
+    /** 코스 고치기를 채운 사본. 해석이 제안을 만든 직후와, 반영하기 직전의 코스를 남길 때 쓴다. */
+    public ScheduleProposal withCourseEdits(CourseEdits edits) {
+        return new ScheduleProposal(
+                id,
+                userId,
+                groupId,
+                type,
+                targetScheduleIds,
+                targetCandidateIds,
+                status,
+                reviewReason,
+                confidence,
+                truncated,
+                originalMessage,
+                sourceAssetIds,
+                proposedSchedule,
+                proposedSteps,
+                trace,
+                stepEdits,
+                stepRoom,
+                stepsMovedToNote,
+                stepsBefore,
+                targetSearch,
+                undo,
+                correctedById,
+                edits);
     }
 
     public ScheduleProposal rejected() {
@@ -665,6 +805,7 @@ public record ScheduleProposal(
                 stepsBefore,
                 targetSearch,
                 undo,
-                correctedById);
+                correctedById,
+                courseEdits);
     }
 }

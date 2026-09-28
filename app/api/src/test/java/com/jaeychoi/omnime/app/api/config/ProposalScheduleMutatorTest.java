@@ -58,7 +58,8 @@ class ProposalScheduleMutatorTest {
             java.time.Clock.systemUTC(),
             sharing.access(),
             sharing.update(),
-            sharing.edit());
+            sharing.edit(),
+            sharing.courseEditor());
 
     /** 날짜만 말한 변경은 대상의 시각을 지킨다. 오후 3시 회의는 옮겨진 날에도 오후 3시다. */
     @Test

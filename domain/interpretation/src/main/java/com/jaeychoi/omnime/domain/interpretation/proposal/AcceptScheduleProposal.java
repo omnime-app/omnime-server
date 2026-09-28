@@ -9,6 +9,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourse;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
@@ -58,6 +60,32 @@ public class AcceptScheduleProposal {
     private final TargetTimesLookup targetTimes;
     private final CancelledScheduleArchive cancelledSchedules;
     private final UndoWindow undoWindow;
+    /** 코스 고치기를 반영하기 직전의 코스를 읽는다. 되돌리기의 재료다. */
+    private final ItineraryCourses courses;
+
+    /** 코스를 모르는 조립(시험). 코스 고치기를 반영하기 직전의 코스를 남기지 못한다. */
+    public AcceptScheduleProposal(
+            ScheduleProposalRepository proposals,
+            ScheduleCategoryChecker categories,
+            ConfirmedScheduleCreator schedules,
+            ConfirmedScheduleMutator mutations,
+            ScheduleStepsLookup steps,
+            ChosenTargetLookup chosenTargets,
+            TargetTimesLookup targetTimes,
+            CancelledScheduleArchive cancelledSchedules,
+            UndoWindow undoWindow) {
+        this(
+                proposals,
+                categories,
+                schedules,
+                mutations,
+                steps,
+                chosenTargets,
+                targetTimes,
+                cancelledSchedules,
+                undoWindow,
+                ItineraryCourses.NONE);
+    }
 
     /**
      * {@code choices}는 사용자가 이 화면에서 고른 카테고리와 미리 알림이다. 아무것도 고르지 않은
@@ -229,6 +257,13 @@ public class AcceptScheduleProposal {
                 if (accepted.type().touchesSteps()) {
                     accepted = accepted.withStepsBefore(steps.stepsOf(accepted.userId(), targetId));
                 }
+                // 코스도 같다 — 뺀 곳과 바꾸기 전의 날·시각은 반영한 뒤에는 어디에도 없다.
+                if (accepted.type().touchesCourse()) {
+                    accepted = accepted.withCourseEdits(accepted.courseEdits()
+                            .withBefore(courses.courseOf(accepted.userId(), targetId)
+                                    .map(ItineraryCourse::stops)
+                                    .orElse(List.of())));
+                }
                 // 지우기 직전의 사본을 뜬다. 지운 뒤에는 어디에도 없다. 지우기가 실패하면 버린다. 이번 회차만 지우면 그
                 // 회차의 예외가 어땠는지만 남긴다.
                 ConfirmedScheduleMutator.Occurrence occurrence =
@@ -382,6 +417,7 @@ public class AcceptScheduleProposal {
                     : mutations.cancel(accepted, targetId);
             case ADD_STEPS -> mutations.addSteps(accepted, targetId);
             case EDIT_STEPS -> mutations.editSteps(accepted, targetId);
+            case EDIT_COURSE -> mutations.editCourse(accepted, targetId);
         };
     }
 

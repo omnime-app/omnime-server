@@ -37,16 +37,22 @@ import java.time.temporal.TemporalAdjusters;
  * 곳은 지어내지도 권하지도 않는다. 예시는 날이 둘인 여정으로 바꿨다(날을 대지 않은 곳은 서버가 첫 날에 둔다). 추가 801 → 877토큰
  * (지시문 글 그대로 셈, 예시 날짜를 채운 뒤). 실제 모델로는 아직 시험하지 않았다.
  *
+ * <p><b>router-2026-09-29b · modify-2026-09-29c(코스 고치기).</b> 있는 여정의 코스를 고치는 {@code COURSE}를 더했다 — 곳을 더하고,
+ * 날·시각·이름·장소를 바꾸고, 뺀다. 여행 이름만 {@code target.query}에 두고(코스의 날은 곳의 날이지 여정을 찾는 기간이 아니다), 이름
+ * 없이 곳만 말하면 target을 비운다 — 그 곳을 가진 여정은 서버가 찾는다. 모델은 있는 여정의 기간을 모르므로 "둘째 날"은 날짜가 아니라
+ * 몇째 날(수)로 받는다. 곳 모양은 {@code stop} 한 줄로 정의해 세 목록이 함께 쓴다. 가르기는 하위 작업 줄에 코스를 얹어 한 줄만
+ * 늘렸다. 가르기 512 → 544, 변경 871 → 1128토큰(o200k_base, 지시문 글 그대로 셈). 실제 모델로는 아직 시험하지 않았다.
+ *
  * <p>영어로 둔다. 한국어 지시문은 토큰이 약 1.6배이고, 예시 문장만 한국어다.
  *
  * <p>예시의 날짜는 기준 시각에서 계산해 넣는다. 지시문이 "기준 시각의 오프셋으로 내라"고 하므로 예시도 같은 값이어야 한다.
  */
 final class SplitPrompts {
 
-    static final String ROUTER_VERSION = "router-2026-09-29";
+    static final String ROUTER_VERSION = "router-2026-09-29b";
     static final String ROOM_VERSION = "room-2026-09-29";
     static final String CREATE_VERSION = "create-2026-09-29";
-    static final String MODIFY_VERSION = "modify-2026-09-29b";
+    static final String MODIFY_VERSION = "modify-2026-09-29c";
     static final String VIEW_VERSION = "view-2026-09-28";
 
     private static final String ROUTER =
@@ -62,7 +68,7 @@ final class SplitPrompts {
                 - A piece may join words from several messages when they are one thought ("내일 치과" + "3시에"). List every message it uses.
                 - refs: numbers from EARLIER when the piece points at one of them ("그거", "아니 4시로", "2번", "방금 거"). Omit when it names a new event.
                 - A reply that corrects a suggestion still pending in EARLIER is MODIFY with that ref.
-                - Adding, renaming or checking sub-tasks of an existing item ("보고서에 표 그리기 추가", "초안은 완료로") is MODIFY, never CREATE.
+                - Adding, renaming or checking sub-tasks of an existing item ("보고서에 표 그리기 추가", "초안은 완료로"), or adding, moving or dropping stops of an existing trip ("강릉 여행에 경포대 추가", "초당 순두부 빼줘"), is MODIFY, never CREATE.
                 - Several changes to the same item stay in ONE piece.
                 - Photos go with the CREATE piece unless the words say otherwise.
                 - Small talk, thanks, questions about the app -> no piece.
@@ -133,10 +139,12 @@ final class SplitPrompts {
     private static final String MODIFY =
             """
                 Turn the input into changes to existing calendar items. JSON only:
-                {"changes":[{"action":"UPDATE|CANCEL|STEPS","confidence":0..1,
+                {"changes":[{"action":"UPDATE|CANCEL|STEPS|COURSE","confidence":0..1,
                 "target":{"ref":int,"scope":"ONE|ALL","query":str,"from":iso,"to":iso,"location":str,"allDay":bool,"occurrenceScope":"THIS|ALL"},
                 "set":{"startAt":iso,"date":"YYYY-MM-DD","dateShiftDays":int,"timeOfDay":"HH:mm","timeShiftMinutes":int,"endAt":iso,"location":str,"allDay":bool,"newTitle":str,"category":str},
-                "steps":{"add":[str],"rename":[{"from":str,"to":str}],"remove":[str],"check":[str],"uncheck":[str]}}],"truncated":bool}
+                "steps":{"add":[str],"rename":[{"from":str,"to":str}],"remove":[str],"check":[str],"uncheck":[str]},
+                "course":{"add":[stop],"change":[{"stop":stop,"set":stop}],"remove":[stop]}}],"truncated":bool}
+                stop = {"day":"YYYY-MM-DD"|int,"at":"HH:mm","title":str,"place":str}
                 Omit unknown fields; never emit null.
                 target says which item. If the input points at an item listed in EARLIER ("그거", "2번", "아니 4시로"), set target.ref to its number and nothing else in target. Otherwise describe it: query = the words that name it (never the change), from/to = a half-open range around its CURRENT time (a stated clock time -> that hour, not the whole day), location/allDay only when used to pick it out.
                 You never see the calendar. target describes the item as it is NOW; set is what it becomes. Never copy an existing value into set.
@@ -145,6 +153,7 @@ final class SplitPrompts {
                 UPDATE needs at least one field in set. Setting a clock time on an all-day item also sets allDay false. Full date and time -> startAt. Stated date -> date. Relative date -> dateShiftDays. Clock time -> timeOfDay. Relative time ("30분 뒤로") -> timeShiftMinutes. A new name -> newTitle. Another category ("공부로 옮겨") -> category, in the input's words.
                 CANCEL: the item is off ("취소", "지워", "안 해"). target only.
                 STEPS: sub-tasks (하위 작업) of the item, never the item itself. Name sub-tasks in the input's words; check and uncheck carry only the sub-task's name, never "완료" or "끝".
+                COURSE: stops (places) in a trip's course, never the trip itself: add, move, rename or drop them. target.query = the trip's name only, never from/to; no trip named -> omit target. change.stop and remove name the place in the input's words, with day/at only when said to pick it out; set holds only what changes. day is a date, or the trip's day number ("첫날" 1, "둘째 날" 2).
                 Resolve relative dates against the reference time of the message they came from.
                 At most %d changes; set "truncated":true if there are more.
                 Examples
@@ -154,6 +163,7 @@ final class SplitPrompts {
                 "내일 10시 회의 2시로" -> {"changes":[{"action":"UPDATE","confidence":0.9,"target":{"scope":"ONE","query":"회의","from":"<tomorrow>T10:00<off>","to":"<tomorrow>T11:00<off>"},"set":{"timeOfDay":"14:00"}}],"truncated":false}
                 "PT 1시간 당기고 이름은 필라테스로" -> {"changes":[{"action":"UPDATE","confidence":0.9,"target":{"scope":"ONE","query":"PT"},"set":{"timeShiftMinutes":-60,"newTitle":"필라테스"}}],"truncated":false}
                 "내일 강남 회의 취소" -> {"changes":[{"action":"CANCEL","confidence":0.9,"target":{"scope":"ONE","query":"회의","from":"<tomorrow>T00:00<off>","to":"<+2>T00:00<off>","location":"강남"}}],"truncated":false}
+                "강릉 여행 둘째 날 3시에 경포대 추가하고 안목 카페는 11시로" -> {"changes":[{"action":"COURSE","confidence":0.9,"target":{"query":"강릉 여행"},"course":{"add":[{"day":2,"at":"15:00","title":"경포대"}],"change":[{"stop":{"title":"안목 카페"},"set":{"at":"11:00"}}]}}],"truncated":false}
                 """;
 
     private static final String VIEW =

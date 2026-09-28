@@ -239,6 +239,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleCategoryChecke
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetTimesLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
@@ -276,6 +277,7 @@ import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.DeleteCourseStop;
 import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
+import com.jaeychoi.omnime.domain.schedule.course.ReviseCourse;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.PreviewSeriesEdit;
@@ -488,7 +490,8 @@ public class DomainConfig {
             @Value("${interpretation.max-course-stops}") int maxCourseStops,
             CalendarViewLookup calendarViewLookup,
             CreatedScheduleLookup createdScheduleLookup,
-            ItineraryCategories itineraryCategories) {
+            ItineraryCategories itineraryCategories,
+            ItineraryCourses itineraryCourses) {
         // 새 여정을 자동으로 넣을 종류 — 여정 종류가 꼭 하나일 때만.
         ItineraryCategoryLookup itineraryCategoryLookup = userId -> {
             java.util.Set<java.util.UUID> ids = itineraryCategories.idsFor(userId);
@@ -519,7 +522,8 @@ public class DomainConfig {
                 new ProposalCategoryNames(recommendCategory),
                 new AnswerCalendarView(calendarViewLookup),
                 createdScheduleLookup,
-                itineraryCategoryLookup);
+                itineraryCategoryLookup,
+                itineraryCourses);
     }
 
     /** 수락한 새 일정 제안이 만든 일정. 링크는 일정 쪽에만 있다. */
@@ -951,7 +955,8 @@ public class DomainConfig {
             ChosenTargetLookup chosenTargetLookup,
             TargetTimesLookup targetTimesLookup,
             CancelledScheduleArchive cancelledScheduleArchive,
-            UndoWindow undoWindow) {
+            UndoWindow undoWindow,
+            ItineraryCourses itineraryCourses) {
         return new AcceptScheduleProposal(
                 proposals,
                 scheduleCategories,
@@ -961,7 +966,8 @@ public class DomainConfig {
                 chosenTargetLookup,
                 targetTimesLookup,
                 cancelledScheduleArchive,
-                undoWindow);
+                undoWindow,
+                itineraryCourses);
     }
 
     /** 제안으로 지울 일정의 사본을 뜨고, 되돌릴 때 그것으로 다시 만든다. */
@@ -1163,7 +1169,11 @@ public class DomainConfig {
             UserTimezoneResolver interpretationTimezones,
             ResolveScheduleAccess resolveScheduleAccess,
             UpdateSharedSchedule updateSharedSchedule,
-            EditSharedSchedule editSharedSchedule) {
+            EditSharedSchedule editSharedSchedule,
+            ItineraryCourses itineraryCourses,
+            ReviseCourse reviseCourse,
+            CourseStopLimits courseStopLimits,
+            PlatformTransactionManager transactionManager) {
         return new ProposalScheduleMutator(
                 getSchedule,
                 updateSchedule,
@@ -1177,7 +1187,24 @@ public class DomainConfig {
                 Clock.systemUTC(),
                 resolveScheduleAccess,
                 updateSharedSchedule,
-                editSharedSchedule);
+                editSharedSchedule,
+                new ProposalCourseEditor(
+                        resolveScheduleAccess,
+                        itineraryCourses,
+                        reviseCourse,
+                        editSharedSchedule,
+                        courseStopLimits,
+                        new TransactionTemplate(transactionManager)));
+    }
+
+    /** 코스 고치기 제안이 묻는 여정과 코스. 함께 편집하는 여정도 든다. */
+    @Bean
+    ItineraryCourses itineraryCourses(
+            ScheduleRepository schedules,
+            ScheduleMembers scheduleMembers,
+            ItineraryCategories itineraryCategories,
+            CourseStops courseStops) {
+        return new ProposalItineraryCourses(schedules, scheduleMembers, itineraryCategories, courseStops);
     }
 
     @Bean
@@ -1897,6 +1924,17 @@ public class DomainConfig {
             CourseStops courseStops,
             CourseStopLimits limits) {
         return new ChangeCourseStop(schedules, itineraries, courseStops, limits);
+    }
+
+    /** AI 제안 "코스 고치기"의 반영. 더하기·바꾸기·빼기를 한 번에, 기간 밖의 날도 받는다. */
+    @Bean
+    ReviseCourse reviseCourse(
+            ScheduleRepository schedules,
+            ItineraryCategories itineraries,
+            CourseStops courseStops,
+            CourseStopLimits limits,
+            Clock clock) {
+        return new ReviseCourse(schedules, itineraries, courseStops, limits, clock);
     }
 
     @Bean

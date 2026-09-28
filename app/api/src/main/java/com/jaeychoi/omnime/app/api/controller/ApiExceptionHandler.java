@@ -77,6 +77,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InvalidInterpretationHistor
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChange;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.CourseEditsNothingToApplyException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
@@ -572,6 +573,16 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleStepEditsNothingToApply(
             StepEditsNothingToApplyException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "STEPS_CHANGED");
+    }
+
+    /**
+     * 고치려던 코스의 곳이 지금 코스에 하나도 없고 더할 곳도 없다. 제안이 기다리는 동안 그 곳이 지워졌거나, 고른 여정의 코스에 말한
+     * 곳이 없다. 하위 작업과 같은 409이고 코드로 가른다 — 앱은 "그 곳이 이미 코스에 없어요"를 띄운다.
+     */
+    @ExceptionHandler(CourseEditsNothingToApplyException.class)
+    ResponseEntity<ErrorResponse> handleCourseEditsNothingToApply(
+            CourseEditsNothingToApplyException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "COURSE_CHANGED");
     }
 
     /** 제안이 내놓지 않은 하위 작업을 골라 보냈다. 대상 고르기와 같은 409다. */

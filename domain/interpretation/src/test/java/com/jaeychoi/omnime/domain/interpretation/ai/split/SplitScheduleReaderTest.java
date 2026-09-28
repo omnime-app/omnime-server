@@ -491,6 +491,57 @@ class SplitScheduleReaderTest {
     }
 
     /**
+     * 코스 고치기는 {@code courseChanges}로 옮긴다 — {@code at}·{@code place}는 {@code time}·{@code location}이 되고, 수로 적은 날("둘째
+     * 날" → 2)은 여정의 몇째 날({@code tripDay})이다. 여행 이름 없이 곳만 말한 건은 "최근 일정"으로 바꾸지 않는다(그 곳을 가진 여정을
+     * 서버가 찾는다). 코스의 날은 여정을 찾는 기간이 아니라 버린다. 모르는 칸은 옮기지 않는다.
+     */
+    @Test
+    void carriesCourseEditsInTheOldShape() throws Exception {
+        ScheduleReader reader = answering(
+                Map.of(
+                        AiTask.ROUTE,
+                        "{\"pieces\":[{\"job\":\"MODIFY\",\"text\":\"코스\",\"messages\":[\"m1\"]}],\"none\":false}",
+                        AiTask.MODIFY,
+                        """
+                {"changes":[{"action":"COURSE","confidence":0.9,"target":{"query":"강릉 여행","from":"2026-10-04T00:00+09:00"},
+                             "course":{"add":[{"day":2,"at":"15:00","title":"경포대","memo":"바다"}],
+                                       "change":[{"stop":{"title":"안목 카페","day":"1"},"set":{"at":"11:00","place":"안목해변"}}],
+                                       "remove":[{"title":"초당 순두부","day":"2026-10-04"},"주문진"]}},
+                            {"action":"COURSE","confidence":0.9,"course":{"remove":[{"title":"초당 순두부"}]}}],"truncated":false}
+                """));
+
+        JsonNode events = JSON.readTree(reader.read(input("코스 고쳐줘")).json()).path("events");
+
+        JsonNode named = events.get(0);
+        assertThat(named.path("action").asText()).isEqualTo("COURSE");
+        assertThat(named.path("reference").path("query").asText()).isEqualTo("강릉 여행");
+        assertThat(named.path("reference").has("from")).isFalse();
+        JsonNode changes = named.path("courseChanges");
+        assertThat(changes.path("add").get(0).toString())
+                .isEqualTo("{\"tripDay\":2,\"time\":\"15:00\",\"title\":\"경포대\"}");
+        assertThat(changes.path("change").get(0).path("stop").path("tripDay").asInt())
+                .isEqualTo(1);
+        assertThat(changes.path("change").get(0).path("set").toString())
+                .isEqualTo("{\"time\":\"11:00\",\"location\":\"안목해변\"}");
+        assertThat(changes.path("remove").get(0).path("day").asText()).isEqualTo("2026-10-04");
+        assertThat(changes.path("remove").get(1).path("title").asText()).isEqualTo("주문진");
+        JsonNode unnamed = events.get(1);
+        assertThat(unnamed.path("reference").has("recent")).isFalse();
+        assertThat(unnamed.path("reference").has("query")).isFalse();
+    }
+
+    /** 변경 지시문이 코스 고치기를 안다 — 조치 이름·곳 모양·몇째 날·여행 이름만 target에 두는 규칙과 예시. 가르기도 MODIFY로 보낸다. */
+    @Test
+    void thePromptsKnowCourseEdits() {
+        assertThat(SplitPrompts.modify(NOW, 3, false, null))
+                .contains("UPDATE|CANCEL|STEPS|COURSE")
+                .contains("stop = {\"day\":\"YYYY-MM-DD\"|int")
+                .contains("target.query = the trip's name only")
+                .contains("\"action\":\"COURSE\"");
+        assertThat(SplitPrompts.router(null)).contains("stops of an existing trip");
+    }
+
+    /**
      * 지시문의 예시와 서버가 실제로 싣는 앞 턴이 <b>같은 모양</b>이다 — 예시가 다른 모양이면 모델이 두 모양을 따로 배운다. 서버가 그린
      * 블록이 예시 글에 그대로 들어 있어야 한다.
      */
