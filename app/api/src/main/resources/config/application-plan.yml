@@ -35,6 +35,14 @@ plans:
     # 막는다. **캘린더 동기화로 들어온 메모는 이보다 길어도 받는다** — 애플 캘린더의 긴 메모를 거절하면 그 일정의 동기화가 매번
     # 같은 자리에서 멈춘다. 그런 메모도 AI에 넘길 때는 이 값으로 막는다. 한도와 별개로 저장 상한 20,000자는 코드(ScheduleNotes)에 있다.
     max-notes-length: ${PLAN_FREE_MAX_NOTES_LENGTH:500}
+    # 메모장에 가질 수 있는 메모 수. 새로 쓸 때만 막는다(402 MEMO_COUNT_LIMIT) — 구독이 끝나 이미 이보다 많이 가진 사람의
+    # 메모는 그대로 두고 읽기·고치기·지우기도 막지 않는다. 기다린다고 풀리지 않는다.
+    max-memos: ${PLAN_FREE_MAX_MEMOS:30}
+    # 메모장 메모 한 장의 글자 수(402 MEMO_LENGTH_LIMIT). 일정 메모와 같이 UTF-16 단위로 센다.
+    max-memo-length: ${PLAN_FREE_MAX_MEMO_LENGTH:500}
+    # AI 요청 한 번에 보내는 글의 총 글자 수 — 고른 메모와 직접 적은 글을 합친 것. 앱이 이 값을 받아 고르는 화면에서
+    # 미리 막는다. 서버의 검사는 메모를 AI에 보내는 요청과 함께 뒤따르는 변경에서 건다.
+    max-interpretation-text-length: ${PLAN_FREE_MAX_INTERPRETATION_TEXT_LENGTH:1000}
     ad-free: false
     # 붙여 둔 네이버 예약을 다시 가져오기까지의 간격. 예약은 대개 하루 이상 앞서 잡히고 한 번 잡은 예약이
     # 몇 분 안에 달라지는 일은 드물어, 무료는 한 시간에 한 번이면 놓치는 것이 없다. 여러 사람의 CalDAV를
@@ -79,6 +87,9 @@ plans:
     max-categories: ${PLAN_PLUS_MAX_CATEGORIES:30}
     max-steps-per-schedule: ${PLAN_PLUS_MAX_STEPS_PER_SCHEDULE:20}
     max-notes-length: ${PLAN_PLUS_MAX_NOTES_LENGTH:1500}
+    max-memos: ${PLAN_PLUS_MAX_MEMOS:100}
+    max-memo-length: ${PLAN_PLUS_MAX_MEMO_LENGTH:1500}
+    max-interpretation-text-length: ${PLAN_PLUS_MAX_INTERPRETATION_TEXT_LENGTH:3000}
     ad-free: true
     calendar-import-interval: ${PLAN_PLUS_CALENDAR_IMPORT_INTERVAL:10m}
     integration-poll-interval: ${PLAN_PLUS_INTEGRATION_POLL_INTERVAL:30m}

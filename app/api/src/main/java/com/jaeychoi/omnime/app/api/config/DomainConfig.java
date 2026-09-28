@@ -225,6 +225,13 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.TargetTimesLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
+import com.jaeychoi.omnime.domain.memo.DeleteMemo;
+import com.jaeychoi.omnime.domain.memo.EditMemo;
+import com.jaeychoi.omnime.domain.memo.GetMemo;
+import com.jaeychoi.omnime.domain.memo.ListMemos;
+import com.jaeychoi.omnime.domain.memo.MemoRepository;
+import com.jaeychoi.omnime.domain.memo.MemoText;
+import com.jaeychoi.omnime.domain.memo.WriteMemo;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
@@ -1276,6 +1283,39 @@ public class DomainConfig {
     @Bean
     SubmitInquiry submitInquiry(InquiryRepository inquiries) {
         return new SubmitInquiry(inquiries);
+    }
+
+    /** 메모 한 장의 글자 수는 쓴 사람의 요금제로 잰다. 쓰기와 고치기가 같은 값을 본다. */
+    @Bean
+    MemoText memoText(ResolveUserPlan plans) {
+        return new MemoText((UserLimit) userId -> plans.of(userId).limits().maxMemoLength());
+    }
+
+    /** 메모 수도 요금제가 정한다. 새로 쓸 때만 본다 — 이미 한도보다 많이 가진 사람의 메모는 그대로 둔다. */
+    @Bean
+    WriteMemo writeMemo(MemoRepository memos, MemoText memoText, ResolveUserPlan plans) {
+        return new WriteMemo(
+                memos, memoText, (UserLimit) userId -> plans.of(userId).limits().maxMemos(), Clock.systemUTC());
+    }
+
+    @Bean
+    EditMemo editMemo(MemoRepository memos, MemoText memoText) {
+        return new EditMemo(memos, memoText, Clock.systemUTC());
+    }
+
+    @Bean
+    GetMemo getMemo(MemoRepository memos) {
+        return new GetMemo(memos);
+    }
+
+    @Bean
+    ListMemos listMemos(MemoRepository memos) {
+        return new ListMemos(memos);
+    }
+
+    @Bean
+    DeleteMemo deleteMemo(MemoRepository memos) {
+        return new DeleteMemo(memos);
     }
 
     @Bean

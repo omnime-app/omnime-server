@@ -32,6 +32,7 @@ include(
         'domain:notification',
         'domain:holiday',
         'domain:billing',
+        'domain:memo',
         'infrastructure:persistence',
         'infrastructure:ai',
         'infrastructure:redis',

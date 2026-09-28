@@ -1,0 +1,85 @@
+package com.jaeychoi.omnime.infrastructure.persistence.memo;
+
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.jaeychoi.omnime.domain.memo.Memo;
+import com.jaeychoi.omnime.domain.memo.MemoCursor;
+import com.jaeychoi.omnime.domain.memo.MemoRepository;
+
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * {@code @Transactional} 대신 {@link TransactionTemplate}를 쓴다. 애너테이션은 프록시를 요구해서 이 클래스가 {@code final}일
+ * 수 없게 만든다.
+ */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+final class JpaMemoRepository implements MemoRepository {
+
+    /**
+     * 자문 잠금의 이름 공간. 해석 한도의 잠금({@code 20260904})과 키가 겹치지 않게 따로 둔다. 값 자체에 뜻은 없고 이 저장소
+     * 안에서 유일하기만 하면 된다.
+     */
+    static final int MEMO_COUNT_LOCK_NAMESPACE = 20260928;
+
+    private final MemoJpaRepository memos;
+
+    private final TransactionTemplate transactions;
+
+    /**
+     * 세는 것과 넣는 것을 한 트랜잭션에 넣고 그 앞에 사용자별 자문 잠금을 건다. READ COMMITTED에서는 서로의 커밋 전 INSERT가
+     * 보이지 않으므로 잠금 없이 "세고 나서 넣는다"를 겹치면 모두가 같은 개수를 보고 함께 통과한다. 잠그는 범위는 사용자 하나라
+     * 다른 사람은 서로 기다리지 않는다.
+     */
+    @Override
+    public Optional<Memo> saveIfWithinLimit(Memo memo, int limit) {
+        return transactions.execute(status -> {
+            memos.lockMemoCount(MEMO_COUNT_LOCK_NAMESPACE, memo.userId().hashCode());
+            if (memos.countByUserId(memo.userId()) >= limit) {
+                return Optional.empty();
+            }
+            return Optional.of(memos.saveAndFlush(MemoEntity.from(memo)).toDomain());
+        });
+    }
+
+    @Override
+    public Optional<Memo> findByIdAndUserId(UUID id, UUID userId) {
+        return memos.findByIdAndUserId(id, userId).map(MemoEntity::toDomain);
+    }
+
+    /** 읽은 행을 고친다. 없으면 만들지 않는다 — {@code save}로 덮으면 지운 메모가 되살아난다. */
+    @Override
+    public Optional<Memo> update(UUID id, UUID userId, String text, Instant writtenAt) {
+        return transactions.execute(
+                status -> memos.findByIdAndUserId(id, userId).map(entity -> {
+                    entity.edit(text, writtenAt.atOffset(ZoneOffset.UTC));
+                    memos.flush();
+                    return entity.toDomain();
+                }));
+    }
+
+    @Override
+    public boolean deleteByIdAndUserId(UUID id, UUID userId) {
+        Integer deleted = transactions.execute(status -> memos.deleteOwned(id, userId));
+        return deleted != null && deleted > 0;
+    }
+
+    @Override
+    public List<Memo> findPage(UUID userId, MemoCursor after, int limit) {
+        List<MemoEntity> found = after == null
+                ? memos.findFirstPage(userId, limit)
+                : memos.findPageAfter(userId, after.writtenAt().atOffset(ZoneOffset.UTC), after.id(), limit);
+        return found.stream().map(MemoEntity::toDomain).toList();
+    }
+
+    @Override
+    public long countByUserId(UUID userId) {
+        return memos.countByUserId(userId);
+    }
+}

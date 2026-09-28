@@ -2952,6 +2952,9 @@ App Store 거래 등록
   "limits": {
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
+    "maxInterpretationTextLength": "integer(int32)",
+    "maxMemoLength": "integer(int32)",
+    "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
@@ -2972,6 +2975,9 @@ App Store 거래 등록
   "limits": {
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
+    "maxInterpretationTextLength": "integer(int32)",
+    "maxMemoLength": "integer(int32)",
+    "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
@@ -2992,6 +2998,9 @@ App Store 거래 등록
   "limits": {
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
+    "maxInterpretationTextLength": "integer(int32)",
+    "maxMemoLength": "integer(int32)",
+    "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
@@ -4872,6 +4881,9 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "limits": {
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
+    "maxInterpretationTextLength": "integer(int32)",
+    "maxMemoLength": "integer(int32)",
+    "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
@@ -5034,6 +5046,179 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
   }
 }
 ```
+
+## GET /v1/memos
+메모 목록
+인증: 필요 (Bearer)
+
+쓴 시각(writtenAt)이 늦은 것부터. 고친 메모는 고친 시각으로 바뀌어 맨 위로 온다.
+다음 페이지는 받은 nextCursor를 그대로 돌려준다. 커서는 마지막 줄의 쓴 시각과 id를 들고 있어, 넘기는 사이에
+메모를 고쳐도 뒤 페이지가 겹치거나 빠지지 않는다(고친 메모는 처음부터 다시 읽을 때 맨 위에 보인다).
+totalElements는 첫 페이지에만 있고 뒷 페이지에서는 null이다.
+
+파라미터:
+- `cursor` (query, 선택): string
+- `size` (query, 선택): integer(int32)
+
+응답 200 (조회 성공):
+```json
+{
+  "content": [
+    {
+      "id": "...",
+      "text": "...",
+      "writtenAt": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400 (size가 1..50 밖이거나 커서가 틀림):
+```json
+{
+  "content": [
+    {
+      "id": "...",
+      "text": "...",
+      "writtenAt": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+
+## POST /v1/memos
+메모 쓰기
+인증: 필요 (Bearer)
+
+앞뒤 공백을 걷어 내고 저장한다. 걷어 내고 남는 것이 없으면 400이다.
+**글자 수는 요금제로 막는다**(`/me/plan`의 `limits.maxMemoLength` — 무료 500·Plus 1,500, Java 문자열 길이 즉
+UTF-16 단위). 넘으면 402 `MEMO_LENGTH_LIMIT`다.
+**메모 수도 요금제로 막는다**(`limits.maxMemos` — 무료 30·Plus 100). 다 차면 402 `MEMO_COUNT_LIMIT`다. 기다린다고
+풀리지 않는다 — 메모를 지우거나 구독해야 한다. 구독이 끝나 이미 한도보다 많이 가진 메모는 그대로 두고 새로 쓰는
+것만 막는다.
+
+요청 본문:
+```json
+{
+  "text": "string"
+}
+```
+
+응답 201 (저장됨):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+응답 400 (빈 메모):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+응답 402 (요금제 한도를 넘음 (code MEMO_LENGTH_LIMIT 또는 MEMO_COUNT_LIMIT)):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+
+## GET /v1/memos/{id}
+메모 한 장
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+응답 404 (그런 메모가 없음 (다른 사용자의 메모도 이것이다)):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+
+## PATCH /v1/memos/{id}
+메모 고치기
+인증: 필요 (Bearer)
+
+글을 바꾸고 **쓴 시각(writtenAt)을 지금으로 바꾼다** — 고친 메모는 그때 새로 쓴 것으로 본다. 목록 맨 위로 온다.
+글 규칙은 쓰기와 같다(빈 메모 400, 글자 수 402 `MEMO_LENGTH_LIMIT`). 메모 수 한도는 보지 않는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "text": "string"
+}
+```
+
+응답 200 (고친 메모):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+응답 400 (빈 메모):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+응답 402 (글자 수가 요금제 한도를 넘음 (code MEMO_LENGTH_LIMIT)):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+응답 404 (그런 메모가 없음 (다른 사용자의 메모도 이것이다)):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+
+## DELETE /v1/memos/{id}
+메모 지우기
+인증: 필요 (Bearer)
+
+한도와 무관하게 언제나 지울 수 있다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 204: 지웠다
+응답 404: 그런 메모가 없음 (이미 지웠거나 다른 사용자의 메모)
 
 ## GET /v1/notices
 공지사항 목록 조회
