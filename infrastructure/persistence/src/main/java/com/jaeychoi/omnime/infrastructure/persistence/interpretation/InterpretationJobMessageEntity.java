@@ -17,6 +17,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
+import com.jaeychoi.omnime.domain.interpretation.job.RoomPost;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -73,6 +74,14 @@ class InterpretationJobMessageEntity {
     @Column(name = "client_message_id")
     private UUID clientMessageId;
 
+    /** 메신저 방에 올라온 글이면 받아 둔 메시지. 한 메시지는 말 하나에만 담긴다(부분 유니크). */
+    @Column(name = "source_message_id")
+    private UUID sourceMessageId;
+
+    /** 묶음 안에서 말한 사람의 가명(A, B, C …). 묶지 않는 글과 사용자가 보낸 말에는 없다. */
+    @Column(name = "speaker")
+    private String speaker;
+
     protected InterpretationJobMessageEntity() {}
 
     private InterpretationJobMessageEntity(UUID jobId, UUID userId, int seq, InterpretationMessage message) {
@@ -85,6 +94,8 @@ class InterpretationJobMessageEntity {
         this.memosEnc = SealedText.of(writeMemos(message.memos()));
         this.sentAt = message.sentAt().atOffset(ZoneOffset.UTC);
         this.clientMessageId = message.clientMessageId();
+        this.sourceMessageId = message.post() == null ? null : message.post().receivedMessageId();
+        this.speaker = message.post() == null ? null : message.post().speaker();
     }
 
     static InterpretationJobMessageEntity of(UUID jobId, UUID userId, int seq, InterpretationMessage message) {
@@ -101,7 +112,8 @@ class InterpretationJobMessageEntity {
                 SealedText.textOf(textEnc),
                 readObjectKeys(objectKeys),
                 readMemos(SealedText.textOf(memosEnc)),
-                sentAt.toInstant());
+                sentAt.toInstant(),
+                sourceMessageId == null ? null : new RoomPost(sourceMessageId, speaker));
     }
 
     private static String writeMemos(List<WrittenNote> memos) {

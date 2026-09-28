@@ -100,7 +100,7 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
             SELECT j FROM InterpretationJobEntity j
              WHERE j.userId = :userId
                AND j.createdAt >= :since
-               AND j.sourceMessageId IS NULL
+               AND j.sourceConnectionId IS NULL
                AND j.retriedFromJobId IS NULL
                AND (j.purpose = 'ANALYZE'
                     OR ((j.purpose IS NULL OR j.purpose = 'INTERPRET') AND j.inputSource IN :inAppSources))
@@ -123,7 +123,7 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
             SELECT j FROM InterpretationJobEntity j
              WHERE j.userId = :userId
                AND j.createdAt >= :since
-               AND j.sourceMessageId IS NULL
+               AND j.sourceConnectionId IS NULL
                AND j.retriedFromJobId IS NULL
                AND (j.purpose = 'ANALYZE'
                     OR ((j.purpose IS NULL OR j.purpose = 'INTERPRET') AND j.inputSource IN :inAppSources))
@@ -147,7 +147,7 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
             SELECT j.createdAt FROM InterpretationJobEntity j
              WHERE j.userId = :userId
                AND j.createdAt >= :since
-               AND j.sourceMessageId IS NULL
+               AND j.sourceConnectionId IS NULL
                AND j.retriedFromJobId IS NULL
                AND (j.purpose = 'ANALYZE'
                     OR ((j.purpose IS NULL OR j.purpose = 'INTERPRET') AND j.inputSource IN :inAppSources))
@@ -376,7 +376,8 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
             nativeQuery = true)
     long countAwaitingModel(@Param("userId") UUID userId);
 
-    boolean existsBySourceMessageId(UUID sourceMessageId);
+    /** 이 묶음으로 이 연동 몫의 요청이 이미 있는지. {@code ux_interpretation_jobs_source_bundle}과 같은 판정이다. */
+    boolean existsBySourceBundleIdAndSourceConnectionId(UUID sourceBundleId, UUID sourceConnectionId);
 
     /**
      * 이 사람의 기다리는 묶음. 줄에 선 차례(한도를 깎은 때, 같으면 id)다 — 보관함에서 푼 묶음은 만든 때가 한참 전이라 만든 때나
@@ -403,7 +404,7 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
                            AND status IN ('PENDING', 'RUNNING')
                            AND (purpose IS NULL OR purpose = 'INTERPRET')
                            AND retried_from_job_id IS NULL
-                           AND source_message_id IS NULL
+                           AND source_connection_id IS NULL
                            AND input_source IN (:inAppSources))
                     """,
             nativeQuery = true)
@@ -436,7 +437,7 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
                               AND j.status IN ('PENDING', 'RUNNING')
                               AND (j.purpose IS NULL OR j.purpose = 'INTERPRET')
                               AND j.retried_from_job_id IS NULL
-                              AND j.source_message_id IS NULL
+                              AND j.source_connection_id IS NULL
                               AND j.input_source IN (:inAppSources))
                      GROUP BY w.user_id
                      ORDER BY min(w.charged_at)

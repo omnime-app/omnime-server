@@ -63,7 +63,6 @@ class RunAnalysisJobTest {
                 jobs,
                 queue,
                 (userId, objectKeys) -> List.of(),
-                sourceMessageId -> Optional.empty(),
                 null,
                 null,
                 published::add,

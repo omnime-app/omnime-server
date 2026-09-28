@@ -21,7 +21,7 @@ class InterpretationJobRenamesTest {
         InterpretationJob job = InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "입력", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "입력", List.of(), List.of(), NOW, null),
                 true,
                 false);
 
@@ -34,7 +34,7 @@ class InterpretationJobRenamesTest {
         InterpretationJob job = InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "입력", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "입력", List.of(), List.of(), NOW, null),
                 false,
                 true);
 
@@ -44,8 +44,7 @@ class InterpretationJobRenamesTest {
 
     @Test
     void aMessengerMessageNeverAcceptsRenames() {
-        assertThat(InterpretationJob.fromReceivedMessage(USER_ID, "slack", "입력", UUID.randomUUID(), NOW)
-                        .acceptsRenames())
+        assertThat(RoomJobs.single(USER_ID, "slack", "입력", NOW).acceptsRenames())
                 .isFalse();
     }
 }

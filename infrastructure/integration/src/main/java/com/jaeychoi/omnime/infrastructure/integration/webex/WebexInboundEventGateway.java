@@ -131,7 +131,8 @@ final class WebexInboundEventGateway implements InboundEventGateway {
                 payload.createdBy(),
                 payload.data().roomId(),
                 payload.data().id(),
-                payload.data().created() != null ? payload.data().created() : clock.instant()));
+                payload.data().created() != null ? payload.data().created() : clock.instant(),
+                payload.data().personId()));
     }
 
     /**

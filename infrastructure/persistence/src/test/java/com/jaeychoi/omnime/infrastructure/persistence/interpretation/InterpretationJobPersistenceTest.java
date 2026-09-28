@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -35,6 +36,8 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
+import com.jaeychoi.omnime.domain.interpretation.job.RoomOrigin;
+import com.jaeychoi.omnime.domain.interpretation.job.RoomPost;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
@@ -95,7 +98,7 @@ class InterpretationJobPersistenceTest {
         InterpretationJob saved = jobs.save(InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, null, List.of("me/a.png", "me/b.jpg"), List.of(), NOW),
+                new InterpretationMessage(null, null, List.of("me/a.png", "me/b.jpg"), List.of(), NOW, null),
                 false,
                 false));
 
@@ -119,10 +122,11 @@ class InterpretationJobPersistenceTest {
                         "내일 3시 회의",
                         List.of("me/1.png"),
                         List.of(new WrittenNote("자료 챙기기", NOW.minus(Duration.ofDays(2)))),
-                        NOW),
+                        NOW,
+                        null),
                 new InterpretationMessage(
-                        null, "장소는 강남", List.of("me/2.png", "me/3.png"), List.of(), NOW.plusSeconds(90)),
-                new InterpretationMessage(null, null, List.of(), List.of(), NOW.plusSeconds(95)))));
+                        null, "장소는 강남", List.of("me/2.png", "me/3.png"), List.of(), NOW.plusSeconds(90), null),
+                new InterpretationMessage(null, null, List.of(), List.of(), NOW.plusSeconds(95), null))));
 
         jobs.save(jobs.findById(job.id()).orElseThrow().held());
 
@@ -139,7 +143,7 @@ class InterpretationJobPersistenceTest {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(clientMessageId, "내일 3시", List.of(), List.of(), NOW),
+                new InterpretationMessage(clientMessageId, "내일 3시", List.of(), List.of(), NOW, null),
                 false,
                 false));
 
@@ -159,7 +163,8 @@ class InterpretationJobPersistenceTest {
     @Test
     void refusesASecondRequestCarryingTheSameClientMessageId() {
         UUID clientMessageId = UUID.randomUUID();
-        InterpretationMessage message = new InterpretationMessage(clientMessageId, "내일 3시", List.of(), List.of(), NOW);
+        InterpretationMessage message =
+                new InterpretationMessage(clientMessageId, "내일 3시", List.of(), List.of(), NOW, null);
         InterpretationJob first =
                 InterpretationJob.userSubmitted(userId, InterpretationEntryPoint.DIRECT, message, false, false);
         InterpretationJob second =
@@ -182,14 +187,14 @@ class InterpretationJobPersistenceTest {
         InterpretationJob older = jobs.save(InterpretationJob.userSubmitted(
                         userId,
                         InterpretationEntryPoint.DIRECT,
-                        new InterpretationMessage(null, "먼저 보낸 것", List.of(), List.of(), NOW),
+                        new InterpretationMessage(null, "먼저 보낸 것", List.of(), List.of(), NOW, null),
                         false,
                         false)
                 .held());
         InterpretationJob newer = jobs.save(InterpretationJob.userSubmitted(
                         userId,
                         InterpretationEntryPoint.DIRECT,
-                        new InterpretationMessage(null, "나중에 보낸 것", List.of("me/a.png"), List.of(), NOW),
+                        new InterpretationMessage(null, "나중에 보낸 것", List.of("me/a.png"), List.of(), NOW, null),
                         false,
                         false)
                 .held());
@@ -234,7 +239,7 @@ class InterpretationJobPersistenceTest {
         InterpretationJob saved = jobs.save(InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW, null),
                 false,
                 false));
 
@@ -251,7 +256,7 @@ class InterpretationJobPersistenceTest {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW, null),
                 false,
                 false));
 
@@ -279,7 +284,7 @@ class InterpretationJobPersistenceTest {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW, null),
                 false,
                 false));
         jobs.claim(job.id(), NOW);
@@ -296,19 +301,19 @@ class InterpretationJobPersistenceTest {
         InterpretationJob stale = jobs.save(InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "오래된 것", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "오래된 것", List.of(), List.of(), NOW, null),
                 false,
                 false));
         InterpretationJob fresh = jobs.save(InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "방금 것", List.of(), List.of(), NOW.plusSeconds(120)),
+                new InterpretationMessage(null, "방금 것", List.of(), List.of(), NOW.plusSeconds(120), null),
                 false,
                 false));
         InterpretationJob abandoned = jobs.save(InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "버려진 것", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "버려진 것", List.of(), List.of(), NOW, null),
                 false,
                 false));
         jobs.claim(abandoned.id(), NOW);
@@ -324,7 +329,7 @@ class InterpretationJobPersistenceTest {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW, null),
                 false,
                 false));
         for (int attempt = 0; attempt < 3; attempt++) {
@@ -342,14 +347,80 @@ class InterpretationJobPersistenceTest {
     /** 제공자의 재전송이 같은 메시지를 두 번 해석하게 두지 않는다. 판정은 부분 유니크 인덱스가 한다. */
     @Test
     void queuesAtMostOneJobPerReceivedMessage() {
-        UUID messageId = insertReceivedMessage();
+        MessengerRows.Received received = rows().insertReceived(userId);
 
-        assertThat(jobs.saveIfAbsent(
-                        InterpretationJob.fromReceivedMessage(userId, "slack", "내일 3시에 회의", messageId, NOW)))
+        assertThat(jobs.saveIfAbsent(MessengerRows.bundleJob(userId, received, null, "내일 3시에 회의", NOW)))
                 .isPresent();
-        assertThat(jobs.saveIfAbsent(
-                        InterpretationJob.fromReceivedMessage(userId, "slack", "내일 3시에 회의", messageId, NOW)))
+        assertThat(jobs.saveIfAbsent(MessengerRows.bundleJob(userId, received, null, "내일 3시에 회의", NOW)))
                 .isEmpty();
+    }
+
+    /** 나눠 주다 죽은 묶음을 다시 나눠 줘도 같은 사람 몫은 하나다 — (묶음, 연동) 부분 유니크 인덱스가 한다. */
+    @Test
+    void queuesAtMostOneJobPerBundleAndConnection() {
+        MessengerRows rows = rows();
+        UUID connectionId = rows.insertConnection(userId);
+        UUID bundleId = UUID.randomUUID();
+
+        assertThat(jobs.saveIfAbsent(MessengerRows.bundleJob(
+                        userId,
+                        new MessengerRows.Received(connectionId, rows.insertMessage(connectionId)),
+                        bundleId,
+                        "내일 3시에 회의",
+                        NOW)))
+                .isPresent();
+        assertThat(jobs.saveIfAbsent(MessengerRows.bundleJob(
+                        userId,
+                        new MessengerRows.Received(connectionId, rows.insertMessage(connectionId)),
+                        bundleId,
+                        "내일 3시에 회의",
+                        NOW)))
+                .isEmpty();
+    }
+
+    /**
+     * 방 묶음 요청은 연동·방·묶음을 잡에, 받아 둔 메시지·가명·올라온 시각을 말마다 들고 그대로 읽힌다. 말은 방에 올라온 차례다.
+     */
+    @Test
+    void roundTripsTheRoomOriginAndEveryPostOfABundle() {
+        MessengerRows rows = rows();
+        UUID connectionId = rows.insertConnection(userId);
+        UUID first = rows.insertMessage(connectionId);
+        UUID second = rows.insertMessage(connectionId);
+        RoomOrigin origin = new RoomOrigin(connectionId, "room-1", UUID.randomUUID());
+        InterpretationJob saved = jobs.save(InterpretationJob.fromRoom(
+                userId,
+                "slack",
+                origin,
+                List.of(
+                        InterpretationMessage.posted("목요일 어때", NOW, new RoomPost(first, "A")),
+                        InterpretationMessage.posted("금요일 7시", NOW.plusSeconds(60), new RoomPost(second, "B"))),
+                NOW));
+
+        InterpretationJob found = jobs.findById(saved.id()).orElseThrow();
+
+        assertThat(found.roomOrigin()).isEqualTo(origin);
+        assertThat(found.messages())
+                .extracting(InterpretationMessage::text, InterpretationMessage::sentAt, InterpretationMessage::post)
+                .containsExactly(
+                        tuple("목요일 어때", NOW, new RoomPost(first, "A")),
+                        tuple("금요일 7시", NOW.plusSeconds(60), new RoomPost(second, "B")));
+    }
+
+    /** 연동을 끊으면(행을 지우면) 그 연동으로 받은 요청도 함께 지워진다 — 받아 둔 메시지와 같은 규칙이다. */
+    @Test
+    void deletesRoomJobsWithTheirConnection() {
+        MessengerRows rows = rows();
+        MessengerRows.Received received = rows.insertReceived(userId);
+        InterpretationJob saved =
+                jobs.save(MessengerRows.bundleJob(userId, received, UUID.randomUUID(), "내일 3시에 회의", NOW));
+
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery("DELETE FROM integration_connections WHERE id = :id")
+                .setParameter("id", received.connectionId())
+                .executeUpdate());
+
+        assertThat(jobs.findById(saved.id())).isEmpty();
     }
 
     /** 직접 입력은 원본 메시지가 없다. NULL이 유니크에 걸려 두 번째 해석이 막히면 안 된다. */
@@ -358,14 +429,14 @@ class InterpretationJobPersistenceTest {
         assertThat(jobs.saveIfAbsent(InterpretationJob.userSubmitted(
                         userId,
                         InterpretationEntryPoint.DIRECT,
-                        new InterpretationMessage(null, "하나", List.of(), List.of(), NOW),
+                        new InterpretationMessage(null, "하나", List.of(), List.of(), NOW, null),
                         false,
                         false)))
                 .isPresent();
         assertThat(jobs.saveIfAbsent(InterpretationJob.userSubmitted(
                         userId,
                         InterpretationEntryPoint.DIRECT,
-                        new InterpretationMessage(null, "둘", List.of(), List.of(), NOW),
+                        new InterpretationMessage(null, "둘", List.of(), List.of(), NOW, null),
                         false,
                         false)))
                 .isPresent();
@@ -393,36 +464,7 @@ class InterpretationJobPersistenceTest {
         return id;
     }
 
-    private UUID insertReceivedMessage() {
-        UUID connectionId = UUID.randomUUID();
-        UUID messageId = UUID.randomUUID();
-        transactions.executeWithoutResult(status -> {
-            entityManager
-                    .createNativeQuery(
-                            """
-                            INSERT INTO integration_connections
-                                (id, user_id, provider_key, external_account_id, status,
-                                 access_token_enc, connected_at)
-                            VALUES (:id, :userId, 'slack', :account, 'CONNECTED',
-                                 decode('00', 'hex'), NOW())
-                            """)
-                    .setParameter("id", connectionId)
-                    .setParameter("userId", userId)
-                    .setParameter("account", "team:" + connectionId)
-                    .executeUpdate();
-            entityManager
-                    .createNativeQuery(
-                            """
-                            INSERT INTO integration_received_messages
-                                (id, connection_id, external_room_id, external_message_id, body_enc,
-                                 occurred_at, received_at)
-                            VALUES (:id, :connectionId, 'room-1', :externalId, '\\x01'::bytea, NOW(), NOW())
-                            """)
-                    .setParameter("id", messageId)
-                    .setParameter("connectionId", connectionId)
-                    .setParameter("externalId", "message-" + messageId)
-                    .executeUpdate();
-        });
-        return messageId;
+    private MessengerRows rows() {
+        return new MessengerRows(entityManager, transactions);
     }
 }

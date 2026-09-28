@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -88,10 +89,27 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
 
     @Override
     public Optional<InterpretationJob> saveIfAbsent(InterpretationJob job) {
-        boolean duplicate = job.sourceMessageId() != null
-                && stored.values().stream()
-                        .anyMatch(existing -> job.sourceMessageId().equals(existing.sourceMessageId()));
-        return duplicate ? Optional.empty() : Optional.of(save(job));
+        return stored.values().stream().anyMatch(existing -> sameRoomSource(existing, job))
+                ? Optional.empty()
+                : Optional.of(save(job));
+    }
+
+    /** 실제 저장소의 유니크 인덱스 둘 — 받아 둔 메시지는 말 하나에만, 묶음은 연동마다 잡 하나에만. */
+    private static boolean sameRoomSource(InterpretationJob existing, InterpretationJob job) {
+        if (job.roomOrigin() == null || existing.roomOrigin() == null) {
+            return false;
+        }
+        boolean sameBundle = job.roomOrigin().bundled()
+                && job.roomOrigin().bundleId().equals(existing.roomOrigin().bundleId())
+                && job.roomOrigin().connectionId().equals(existing.roomOrigin().connectionId());
+        return sameBundle
+                || existing.messages().stream()
+                        .map(InterpretationMessage::post)
+                        .filter(Objects::nonNull)
+                        .anyMatch(post -> job.messages().stream()
+                                .map(InterpretationMessage::post)
+                                .filter(Objects::nonNull)
+                                .anyMatch(other -> other.receivedMessageId().equals(post.receivedMessageId())));
     }
 
     /**
@@ -192,7 +210,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         job.userId(),
                         job.inputSource(),
                         job.messages(),
-                        job.sourceMessageId(),
+                        job.roomOrigin(),
                         job.retriedFromJobId(),
                         job.retryDepth(),
                         InterpretationJobStatus.PENDING,
@@ -278,7 +296,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         job.userId(),
                         job.inputSource(),
                         job.messages(),
-                        job.sourceMessageId(),
+                        job.roomOrigin(),
                         job.retriedFromJobId(),
                         job.retryDepth(),
                         InterpretationJobStatus.DONE,
@@ -520,7 +538,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 job.userId(),
                 job.inputSource(),
                 job.messages(),
-                job.sourceMessageId(),
+                job.roomOrigin(),
                 job.retriedFromJobId(),
                 job.retryDepth(),
                 status,

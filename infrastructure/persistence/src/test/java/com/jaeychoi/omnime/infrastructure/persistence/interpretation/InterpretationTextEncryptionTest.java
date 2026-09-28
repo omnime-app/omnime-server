@@ -130,7 +130,8 @@ class InterpretationTextEncryptionTest {
                         "",
                         List.of(),
                         List.of(new WrittenNote("내일 강남에서 민지랑 저녁", writtenAt)),
-                        java.time.Instant.now()),
+                        java.time.Instant.now(),
+                        null),
                 false,
                 false));
 
@@ -193,7 +194,7 @@ class InterpretationTextEncryptionTest {
         return save(InterpretationJob.userSubmitted(
                         userId,
                         InterpretationEntryPoint.DIRECT,
-                        new InterpretationMessage(null, inputText, List.of(), List.of(), java.time.Instant.now()),
+                        new InterpretationMessage(null, inputText, List.of(), List.of(), java.time.Instant.now(), null),
                         false,
                         false))
                 .id();

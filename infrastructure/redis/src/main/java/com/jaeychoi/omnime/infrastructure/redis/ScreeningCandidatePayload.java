@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.integration.message.RoomSpeaker;
 import com.jaeychoi.omnime.domain.integration.message.ScreeningCandidate;
 
 /**
@@ -14,6 +15,9 @@ import com.jaeychoi.omnime.domain.integration.message.ScreeningCandidate;
  * Redis에 얼마나 머무는지가 곧 보존 기간이다 — 큐에 TTL은 없고, 워커가 꺼내는 순간 사라진다.
  *
  * <p>받을 사람이 목록이다. 같은 방을 여러 사람이 골랐어도 본문은 한 번만 실린다.
+ *
+ * <p>방 단위로 받은 메시지는 제공자와 쓴 사람({@code roomProviderKey}·{@code externalAuthorId})을 함께 싣는다 — 관문을 통과하면
+ * 방 묶음에 들어가야 해서다. 연동 하나가 읽어 온 글(네이버 밴드)은 둘 다 비어 있다.
  */
 record ScreeningCandidatePayload(
         String fetchedByConnectionId,
@@ -22,7 +26,9 @@ record ScreeningCandidatePayload(
         String externalMessageId,
         String text,
         String occurredAt,
-        String receivedAt) {
+        String receivedAt,
+        String roomProviderKey,
+        String externalAuthorId) {
 
     static ScreeningCandidatePayload from(ScreeningCandidate candidate) {
         return new ScreeningCandidatePayload(
@@ -32,7 +38,9 @@ record ScreeningCandidatePayload(
                 candidate.externalMessageId(),
                 candidate.text(),
                 candidate.occurredAt().toString(),
-                candidate.receivedAt().toString());
+                candidate.receivedAt().toString(),
+                candidate.bundled() ? candidate.roomSpeaker().providerKey() : null,
+                candidate.bundled() ? candidate.roomSpeaker().externalAuthorId() : null);
     }
 
     /** 모양이 어긋나면 {@link IllegalArgumentException}이다. 큐가 그것을 "읽을 수 없는 값"으로 버린다. */
@@ -50,6 +58,7 @@ record ScreeningCandidatePayload(
                 externalMessageId,
                 text,
                 Instant.parse(occurredAt),
-                Instant.parse(receivedAt));
+                Instant.parse(receivedAt),
+                roomProviderKey == null ? null : new RoomSpeaker(roomProviderKey, externalAuthorId));
     }
 }

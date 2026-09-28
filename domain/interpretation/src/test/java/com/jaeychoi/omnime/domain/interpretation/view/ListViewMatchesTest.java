@@ -89,7 +89,7 @@ class ListViewMatchesTest {
         return InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "일정 뭐 있어?", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "일정 뭐 있어?", List.of(), List.of(), NOW, null),
                 false,
                 false);
     }

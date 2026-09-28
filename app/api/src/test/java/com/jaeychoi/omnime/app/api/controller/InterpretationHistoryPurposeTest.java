@@ -45,7 +45,7 @@ class InterpretationHistoryPurposeTest {
         InterpretationJob job = InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW, null),
                 false,
                 false);
 
@@ -65,7 +65,8 @@ class InterpretationHistoryPurposeTest {
                         "3시에",
                         List.of("me/a.png"),
                         List.of(new WrittenNote("내일 민지랑 저녁", writtenAt)),
-                        NOW),
+                        NOW,
+                        null),
                 false,
                 false);
 
@@ -82,7 +83,7 @@ class InterpretationHistoryPurposeTest {
         assertThat(responseOf(InterpretationJob.userSubmitted(
                                 USER_ID,
                                 InterpretationEntryPoint.DIRECT,
-                                new InterpretationMessage(null, "회의", List.of(), List.of(), NOW),
+                                new InterpretationMessage(null, "회의", List.of(), List.of(), NOW, null),
                                 false,
                                 false))
                         .messages()
@@ -100,7 +101,7 @@ class InterpretationHistoryPurposeTest {
         InterpretationJob original = InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "회식하자", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "회식하자", List.of(), List.of(), NOW, null),
                 false,
                 false);
         Instant later = NOW.plusSeconds(3_600);
@@ -121,7 +122,7 @@ class InterpretationHistoryPurposeTest {
         InterpretationJob held = InterpretationJob.userSubmitted(
                         USER_ID,
                         InterpretationEntryPoint.SHARE,
-                        new InterpretationMessage(null, "이 시간표", List.of("me/a.png", "me/b.png"), List.of(), NOW),
+                        new InterpretationMessage(null, "이 시간표", List.of("me/a.png", "me/b.png"), List.of(), NOW, null),
                         false,
                         false)
                 .held();

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -19,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionOperations;
 
 import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
@@ -26,11 +28,20 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRe
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.message.AcceptedDelivery;
+import com.jaeychoi.omnime.domain.integration.message.AcceptedMessage;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
+import com.jaeychoi.omnime.domain.integration.message.RoomSpeaker;
 import com.jaeychoi.omnime.domain.integration.message.ScreeningCandidate;
 import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
+import com.jaeychoi.omnime.domain.integration.message.bundle.ClaimRoomBundles;
+import com.jaeychoi.omnime.domain.integration.message.bundle.GatherRoomMessages;
+import com.jaeychoi.omnime.domain.integration.message.bundle.InMemoryRoomBundleBin;
+import com.jaeychoi.omnime.domain.integration.message.bundle.RecentMessage;
+import com.jaeychoi.omnime.domain.integration.message.bundle.RoomBundleKey;
+import com.jaeychoi.omnime.domain.integration.message.bundle.RoomBundleRules;
 import com.jaeychoi.omnime.domain.integration.message.membership.VerifyRoomMembership;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
@@ -38,8 +49,6 @@ import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchor;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorKind;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
-import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
-import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 
 /**
  * 관문이 하나로 모인 자리. 수신 경로는 저장도 판정도 하지 않으므로 <b>메시지가 DB에 닿을지를 정하는
@@ -64,20 +73,23 @@ class MessageScreeningWorkerTest {
     private final InMemoryConnections connections = new InMemoryConnections();
     private final InMemoryReceivedMessages messages = new InMemoryReceivedMessages();
     private final StubEmbeddings embeddings = new StubEmbeddings();
-    private final RecordingEnqueue enqueue = new RecordingEnqueue();
+    private final RecordingHandOff enqueue = new RecordingHandOff();
+    private final InMemoryRoomBundleBin bin = new InMemoryRoomBundleBin();
+    private final RoomBundleRules rules = new RoomBundleRules(
+            Duration.ofMinutes(3),
+            20,
+            Duration.ofMinutes(10),
+            3,
+            Duration.ofDays(1),
+            Duration.ofHours(1),
+            Duration.ofMinutes(5));
 
     /** 받는 사람은 모두 지금도 방에 있다. 누가 빠지는지는 {@code StoreScreenedMessageTest}가 본다. */
     private final IntegrationFixture.StubRoomMembership membership = new IntegrationFixture.StubRoomMembership(WEBEX);
 
     private final UUID connectionId = connect(USER_ID);
 
-    private final MessageScreeningWorker worker = new MessageScreeningWorker(
-            new NeverPolledQueue(),
-            new StoreScreenedMessage(messages, connections, membershipCheck()),
-            new ScreenMessageRelevance(new StubAnchors(), embeddings, 0.5f, Duration.ofMinutes(5), Clock.systemUTC()),
-            enqueue,
-            Duration.ofSeconds(1),
-            Duration.ofSeconds(5));
+    private final MessageScreeningWorker worker = worker(new NeverPolledQueue(), Duration.ofSeconds(1));
 
     /**
      * 벡터는 수신 시점에 떠 둔 것이 아니라 <b>이 자리에서 본문으로 뜬다.</b> 저장 전이라 떠 둘 곳이
@@ -122,36 +134,72 @@ class MessageScreeningWorkerTest {
         assertThat(enqueue.enqueued).hasSize(1);
     }
 
+    /** 밴드 글은 묶지 않는다 — 읽어 온 사람 몫으로 저장하고 곧바로 요청 하나로 넘긴다. 말한 때는 글이 올라온 때다. */
+    @Test
+    void handsAPolledPostOnAsOneRequestWithoutBundling() {
+        worker.screen(candidate("post-1", SCHEDULE_TEXT));
+
+        assertThat(enqueue.deliveries).singleElement().satisfies(delivery -> {
+            assertThat(delivery.bundleId()).isNull();
+            assertThat(delivery.connectionId()).isEqualTo(connectionId);
+            assertThat(delivery.messages())
+                    .extracting(AcceptedMessage::text, AcceptedMessage::occurredAt, AcceptedMessage::speaker)
+                    .containsExactly(tuple(SCHEDULE_TEXT, SENT_AT, null));
+        });
+        assertThat(bin.held(new RoomBundleKey(WEBEX, "room-1"))).isZero();
+    }
+
     /**
-     * 같은 방을 셋이 골랐다. 관문은 한 번 돌고(임베딩 한 번), 통과하면 세 사람 몫으로 저장되고 해석 잡도
-     * 셋이다 — 판정하는 것은 글이지 사람이 아니다.
+     * 같은 방을 셋이 골랐다. 관문은 한 번 돌고(임베딩 한 번), 통과하면 <b>방 묶음 통</b>에 한 번 들어간다 — 아직 누구 몫으로도
+     * 저장하지 않는다. 사람마다 나누는 것은 방이 조용해진 뒤 묶음 워커다.
      */
     @Test
-    void screensARoomMessageOnceAndStoresAndHandsItOnForEveryRecipient() {
+    void screensARoomMessageOnceAndPutsItInTheRoomBundleInsteadOfStoringIt() {
         UUID second = connect(UUID.randomUUID());
         UUID third = connect(UUID.randomUUID());
 
-        worker.screen(candidate("message-1", SCHEDULE_TEXT, List.of(connectionId, second, third)));
+        worker.screen(roomCandidate("message-1", SCHEDULE_TEXT, List.of(connectionId, second, third)));
 
         assertThat(embeddings.embedded).containsExactly(SCHEDULE_TEXT);
-        assertThat(messages.saved)
-                .extracting(ReceivedMessage::connectionId)
-                .containsExactly(connectionId, second, third);
-        assertThat(enqueue.enqueued)
-                .containsExactlyElementsOf(
-                        messages.saved.stream().map(ReceivedMessage::id).toList());
+        assertThat(bin.held(new RoomBundleKey(WEBEX, "room-1"))).isEqualTo(1);
+        assertThat(messages.saved).isEmpty();
+        assertThat(enqueue.enqueued).isEmpty();
     }
 
-    /** 관문에서 걸리면 누구 몫으로도 저장되지 않는다. 받을 사람이 여럿이어도 DB에 한 번도 닿지 않는다. */
+    /**
+     * 관문에서 떨어진 방 메시지는 DB에 닿지 않고 <b>방의 최근 말로만</b> 남는다 — 다음 묶음의 문맥이다. 통에는 들지 않는다.
+     */
+    @Test
+    void remembersARejectedRoomMessageOnlyAsRecentContext() {
+        worker.screen(roomCandidate("message-1", CHITCHAT_TEXT, List.of(connectionId)));
+
+        RoomBundleKey room = new RoomBundleKey(WEBEX, "room-1");
+        assertThat(messages.saved).isEmpty();
+        assertThat(bin.held(room)).isZero();
+        assertThat(bin.recentOf(room)).extracting(RecentMessage::text).containsExactly(CHITCHAT_TEXT);
+    }
+
+    /** 통이 가득 차면 조용해지기를 기다리지 않고 그 자리에서 나눠 준다. */
+    @Test
+    void deliversTheBundleRightAwayWhenItFills() {
+        for (int index = 0; index < 20; index++) {
+            worker.screen(roomCandidate("message-" + index, SCHEDULE_TEXT, List.of(connectionId)));
+        }
+
+        assertThat(enqueue.deliveries).singleElement().satisfies(delivery -> assertThat(delivery.messages())
+                .hasSize(20));
+        assertThat(messages.saved).hasSize(20);
+    }
+
+    /** 밴드 글이 관문에서 떨어지면 아무 데도 남지 않는다. 묶을 방이 없으므로 최근 말도 없다. */
     @Test
     void storesNothingForAnyRecipientWhenTheGateRejects() {
-        UUID second = connect(UUID.randomUUID());
-
-        worker.screen(candidate("message-1", CHITCHAT_TEXT, List.of(connectionId, second)));
+        worker.screen(candidate("message-1", CHITCHAT_TEXT));
 
         assertThat(embeddings.embedded).containsExactly(CHITCHAT_TEXT);
         assertThat(messages.saved).isEmpty();
         assertThat(enqueue.enqueued).isEmpty();
+        assertThat(bin.recentOf(new RoomBundleKey(WEBEX, "room-1"))).isEmpty();
     }
 
     /** 판정기가 흔들렸다고 사용자의 일정을 버리지 않는다. 점수는 비운다 — NaN은 분포에 섞이면 안 된다. */
@@ -195,13 +243,25 @@ class MessageScreeningWorkerTest {
     }
 
     private MessageScreeningWorker worker(MessageScreeningQueue queue) {
+        return worker(queue, Duration.ofMillis(50));
+    }
+
+    private MessageScreeningWorker worker(MessageScreeningQueue queue, Duration pollTimeout) {
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        StoreScreenedMessage screened = new StoreScreenedMessage(messages, connections, membershipCheck());
         return new MessageScreeningWorker(
                 queue,
-                new StoreScreenedMessage(messages, connections, membershipCheck()),
+                screened,
                 new ScreenMessageRelevance(
                         new StubAnchors(), embeddings, 0.5f, Duration.ofMinutes(5), Clock.systemUTC()),
+                new GatherRoomMessages(bin, rules, clock),
+                new RoomBundleWorker(
+                        new ClaimRoomBundles(bin, rules, clock, 50),
+                        screened,
+                        enqueue,
+                        TransactionOperations.withoutTransaction()),
                 enqueue,
-                Duration.ofMillis(50),
+                pollTimeout,
                 Duration.ofSeconds(5));
     }
 
@@ -229,9 +289,23 @@ class MessageScreeningWorkerTest {
         return candidate(externalMessageId, text, List.of(connectionId));
     }
 
+    /** 연동 하나가 읽어 온 글(네이버 밴드 모양). 묶지 않는다. */
     private ScreeningCandidate candidate(String externalMessageId, String text, List<UUID> recipients) {
         return new ScreeningCandidate(
-                recipients.getFirst(), recipients, "room-1", externalMessageId, text, SENT_AT, NOW);
+                recipients.getFirst(), recipients, "room-1", externalMessageId, text, SENT_AT, NOW, null);
+    }
+
+    /** 방 단위로 한 번 받은 메시지(Slack·Webex·Discord). 통과하면 방 묶음에 들어간다. */
+    private ScreeningCandidate roomCandidate(String externalMessageId, String text, List<UUID> recipients) {
+        return new ScreeningCandidate(
+                recipients.getFirst(),
+                recipients,
+                "room-1",
+                externalMessageId,
+                text,
+                SENT_AT,
+                NOW,
+                new RoomSpeaker(WEBEX, "author-1"));
     }
 
     private UUID connect(UUID userId) {
@@ -402,19 +476,19 @@ class MessageScreeningWorkerTest {
      * 해석 대기열까지 진짜로 세우려면 {@code InterpretationJobRepository} 열다섯 메서드를 흉내 내야
      * 하는데, 이 테스트가 묻는 것은 "넘겼는가"까지다. 잡을 만드는 규칙은 그쪽 테스트가 지킨다.
      */
-    private static final class RecordingEnqueue extends EnqueueInterpretation {
+    private static final class RecordingHandOff extends RoomPostHandOff {
 
+        private final List<AcceptedDelivery> deliveries = new ArrayList<>();
         private final List<UUID> enqueued = new ArrayList<>();
 
-        private RecordingEnqueue() {
-            super(null, null, null, null, null, null);
+        private RecordingHandOff() {
+            super(null);
         }
 
         @Override
-        public Optional<InterpretationJob> enqueueReceivedMessage(
-                UUID userId, String providerKey, String text, UUID sourceMessageId) {
-            enqueued.add(sourceMessageId);
-            return Optional.empty();
+        void handOff(AcceptedDelivery delivery) {
+            deliveries.add(delivery);
+            delivery.messages().forEach(message -> enqueued.add(message.messageId()));
         }
     }
 }

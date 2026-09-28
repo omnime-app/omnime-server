@@ -28,4 +28,7 @@ interface InterpretationJobMessageJpaRepository extends JpaRepository<Interpreta
     long countByJobId(UUID jobId);
 
     Optional<InterpretationJobMessageEntity> findByUserIdAndClientMessageId(UUID userId, UUID clientMessageId);
+
+    /** 이 받아 둔 메시지 가운데 하나라도 이미 요청에 담겼는지. {@code ux_interpretation_job_messages_source_message}와 같은 판정이다. */
+    boolean existsBySourceMessageIdIn(Collection<UUID> sourceMessageIds);
 }

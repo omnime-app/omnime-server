@@ -110,13 +110,13 @@ record SlackEventPayload(
          * 저장할 좌표. 쓸 수 없는 이벤트면 비어 있다.
          *
          * <p>{@code externalMessageId}는 {@code ts}다. 한 채널 안에서 유일하고 편집·삭제 이벤트도 같은
-         * 값을 가리키므로 중복 제거의 열쇠로 맞다.
+         * 값을 가리키므로 중복 제거의 열쇠로 맞다. 쓴 사람은 {@code user}다 — 방 묶음 안에서 같은 사람인지 가리는 데만 쓴다.
          */
         Optional<InboundMessageRef> toRef(String externalAccountId) {
             if (!carriesUserText()) {
                 return Optional.empty();
             }
-            return occurredAt().map(at -> new InboundMessageRef(externalAccountId, channel, ts, at));
+            return occurredAt().map(at -> new InboundMessageRef(externalAccountId, channel, ts, at, user));
         }
 
         /**

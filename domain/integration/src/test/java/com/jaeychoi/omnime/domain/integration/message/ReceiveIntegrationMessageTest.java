@@ -86,6 +86,9 @@ class ReceiveIntegrationMessageTest {
                         ScreeningCandidate::receivedAt)
                 .containsExactly(
                         tuple(connectionId, List.of(connectionId), "room-1", "message-1", "내일 3시에 회의", SENT_AT, NOW));
+        assertThat(screening.submitted.getFirst().roomSpeaker())
+                .as("방 단위로 받은 메시지라 방 묶음에 들어간다 — 제공자와 쓴 사람을 단다")
+                .isEqualTo(new RoomSpeaker(WEBEX, "author-1"));
     }
 
     /**
@@ -388,7 +391,7 @@ class ReceiveIntegrationMessageTest {
     }
 
     private static InboundMessageRef ref(String externalAccountId, String externalRoomId, String externalMessageId) {
-        return new InboundMessageRef(externalAccountId, externalRoomId, externalMessageId, SENT_AT);
+        return new InboundMessageRef(externalAccountId, externalRoomId, externalMessageId, SENT_AT, "author-1");
     }
 
     private static RawInboundEvent event() {

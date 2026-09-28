@@ -1,7 +1,6 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -47,7 +46,6 @@ public class RunInterpretationJob {
     private final InterpretationJobRepository jobs;
     private final InterpretationJobQueue queue;
     private final InterpretationImageResolver images;
-    private final InterpretationMessageOriginLookup messageOrigins;
     private final ScheduleInterpretationService interpretation;
     private final SuggestScheduleSteps suggestSteps;
     private final InterpretationEventPublisher events;
@@ -125,14 +123,6 @@ public class RunInterpretationJob {
     }
 
     /**
-     * 이 잡이 <b>어느 연동의 어느 방</b>에서 왔는지. <b>못 풀어도 해석은 그대로 간다</b> — 방은
-     * 대상 판정을 좁히는 가산점이고, 연동은 자동화 설정을 고르는 키다. 둘 다 없으면 방을 모르는
-     * 채로 찾고 제공자 단위 설정을 쓴다.
-     *
-     * <p>조회가 죽어도 마찬가지다. 이것 하나 때문에 잡이 실패해 재시도로 넘어가면, 같은 입력을
-     * 한도까지 다시 해석하면서 AI 비용만 쓴다.
-     */
-    /**
      * 이 잡이 낳을 답(제안, 그리고 달력에 물었으면 그 답). <b>여기가 목적이 갈리는 유일한 자리다</b> — 앞의 선점도, 뒤의 마무리·사건·
      * 재시도도 둘이 같다. 다른 것은 어떤 지시문으로 부르느냐뿐이다.
      */
@@ -147,19 +137,20 @@ public class RunInterpretationJob {
             return InterpretationAnswer.proposing(
                     analyzeSchedule.analyze(job.userId(), job.targetScheduleId(), notes, job.createdAt()));
         }
-        InterpretationMessageOrigin messageOrigin = originOf(job);
+        // 메신저에서 온 요청은 어느 연동의 어느 방인지를 잡이 직접 든다. 방은 대상 판정을 좁히는 가산점이고, 연동은 자동화 설정을
+        // 고르는 키다. 사용자가 보낸 요청에는 없다 — 방을 모르는 채로 찾고, 자동화는 입력 출처 단위 설정을 쓴다.
+        RoomOrigin room = job.roomOrigin();
         EarlierConversation earlier = earlierOf(job);
         return interpretation.interpret(
                 job.userId(),
-                // 말마다 제 보낸 때를 기준으로 읽는다. 메모는 그 안에서 저마다 적은 때를 기준으로 읽는다.
+                // 말마다 제 말한 때를 기준으로 읽는다. 메모는 그 안에서 저마다 적은 때를 기준으로 읽는다.
                 job.messages().stream()
-                        .map(message ->
-                                new SentMessage(message.text(), message.memos(), saidAt(message, messageOrigin)))
+                        .map(message -> new SentMessage(message.text(), message.memos(), message.sentAt()))
                         .toList(),
                 images.resolve(job.userId(), job.objectKeys()),
                 job.source(),
-                messageOrigin.room(),
-                messageOrigin.connectionId(),
+                room == null ? null : room.externalRoomId(),
+                room == null ? null : room.connectionId(),
                 job.acceptsStepEdits(),
                 job.acceptsRenames(),
                 earlier);
@@ -182,31 +173,6 @@ public class RunInterpretationJob {
         } catch (RuntimeException unavailable) {
             log.warn("earlier conversation for job {} skipped: {}", job.id(), unavailable.toString());
             return EarlierConversation.none();
-        }
-    }
-
-    /**
-     * 말 속 상대 날짜("내일")를 푸는 기준 시각 — <b>말한 때</b>다. 메신저 메시지는 방에 올라온 시각, 사용자가 보낸 말은 보낸
-     * 시각이다. 해석이 도는 때로 풀면, 보관했다 다음 달에 다시 보낸 요청이나 큐가 밀린 메시지의 "내일"이 엉뚱한 날이 된다.
-     * 보관함에서 다시 보내도 말을 보낸 때는 처음 보낸 때 그대로다.
-     *
-     * <p>방에 올라온 시각은 메신저 잡에만 있고, 그 잡의 말은 하나다. 받아 둔 때(말의 보낸 때)보다 이쪽이 먼저다 — 수신이
-     * 밀려 받아 둔 때가 늦어져도 방에서 말한 때는 그대로다.
-     */
-    private static Instant saidAt(InterpretationMessage message, InterpretationMessageOrigin messageOrigin) {
-        return messageOrigin.occurredAt() != null ? messageOrigin.occurredAt() : message.sentAt();
-    }
-
-    private InterpretationMessageOrigin originOf(InterpretationJob job) {
-        InterpretationMessageOrigin unknown = new InterpretationMessageOrigin(null, null, null);
-        if (job.sourceMessageId() == null) {
-            return unknown;
-        }
-        try {
-            return messageOrigins.originOf(job.sourceMessageId()).orElse(unknown);
-        } catch (RuntimeException unavailable) {
-            log.warn("interpretation message origin lookup skipped: {}", unavailable.toString());
-            return unknown;
         }
     }
 

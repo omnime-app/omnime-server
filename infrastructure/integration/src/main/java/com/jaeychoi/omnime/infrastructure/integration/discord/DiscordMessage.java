@@ -59,13 +59,13 @@ record DiscordMessage(
      * 연동을 찾지 못해 모든 메시지가 조용히 버려진다.
      *
      * <p>{@code externalRoomId}는 채널 id다. 방 목록이 {@code GET /guilds/&#123;id&#125;/channels}의
-     * {@code id}를 그대로 쓰므로 같은 값이다.
+     * {@code id}를 그대로 쓰므로 같은 값이다. 쓴 사람은 {@code author.id}다 — 방 묶음 안에서 같은 사람인지 가리는 데만 쓴다.
      */
     Optional<InboundMessageRef> toRef() {
         if (!carriesUserText()) {
             return Optional.empty();
         }
-        return occurredAt().map(at -> new InboundMessageRef(guildId, channelId, id, at));
+        return occurredAt().map(at -> new InboundMessageRef(guildId, channelId, id, at, author.id()));
     }
 
     /**

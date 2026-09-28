@@ -274,7 +274,14 @@ class ReceivedMessageBoundaryTest {
             String externalRoomId, String externalMessageId, String body, Float relevanceScore, Instant occurredAt) {
         return ReceivedMessage.accepted(
                 new ScreeningCandidate(
-                        connectionId, List.of(connectionId), externalRoomId, externalMessageId, body, occurredAt, NOW),
+                        connectionId,
+                        List.of(connectionId),
+                        externalRoomId,
+                        externalMessageId,
+                        body,
+                        occurredAt,
+                        NOW,
+                        null),
                 connectionId,
                 relevanceScore);
     }

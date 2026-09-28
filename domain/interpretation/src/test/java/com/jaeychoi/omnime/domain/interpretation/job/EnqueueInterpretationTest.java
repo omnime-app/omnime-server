@@ -87,27 +87,49 @@ class EnqueueInterpretationTest {
         assertThat(queue.enqueued()).isEmpty();
     }
 
-    /** 메신저에서 온 것은 제공자 키가 출처다. 같은 텍스트라도 자동화 설정이 직접 입력과 다르다. */
+    /** 메신저에서 온 것은 제공자 키가 출처다. 같은 텍스트라도 자동화 설정이 직접 입력과 다르다. 연동·방·묶음은 잡이 든다. */
     @Test
-    void keepsTheProviderKeyAsTheSourceOfAReceivedMessage() {
-        UUID messageId = UUID.randomUUID();
+    void keepsTheProviderKeyAsTheSourceOfARoomPost() {
+        RoomOrigin origin = RoomJobs.bundleOrigin();
 
-        InterpretationJob job = enqueue.enqueueReceivedMessage(USER_ID, "slack", "내일 3시에 회의", messageId)
+        InterpretationJob job = enqueue.enqueueRoomPosts(
+                        USER_ID, "slack", origin, List.of(RoomJobs.post("내일 3시에 회의", NOW)))
                 .orElseThrow();
 
         assertThat(job.inputSource()).isEqualTo("slack");
-        assertThat(job.sourceMessageId()).isEqualTo(messageId);
+        assertThat(job.roomOrigin()).isEqualTo(origin);
+        assertThat(job.chargedAt()).as("사용자가 누른 것이 아니다").isNull();
     }
 
-    /** 제공자의 재전송이 같은 메시지를 두 번 해석하게 두지 않는다. */
+    /** 제공자의 재전송이 같은 글을 두 번 해석하게 두지 않는다 — 받아 둔 메시지는 요청 하나에만 담긴다. */
     @Test
     void doesNotQueueASecondJobForTheSameReceivedMessage() {
-        UUID messageId = UUID.randomUUID();
-        enqueue.enqueueReceivedMessage(USER_ID, "slack", "내일 3시에 회의", messageId);
+        InterpretationMessage post = RoomJobs.post("내일 3시에 회의", NOW);
+        UUID connectionId = UUID.randomUUID();
+        enqueue.enqueueRoomPosts(USER_ID, "naver_band", new RoomOrigin(connectionId, "band-1", null), List.of(post));
 
-        assertThat(enqueue.enqueueReceivedMessage(USER_ID, "slack", "내일 3시에 회의", messageId))
+        assertThat(enqueue.enqueueRoomPosts(
+                        USER_ID, "naver_band", new RoomOrigin(connectionId, "band-1", null), List.of(post)))
                 .isEmpty();
         assertThat(queue.enqueued()).hasSize(1);
+    }
+
+    /** 나눠 주다 죽은 묶음을 다시 나눠 줘도 같은 사람 몫의 잡은 하나다 — 묶음은 연동마다 잡 하나다. */
+    @Test
+    void doesNotQueueASecondJobForTheSameBundleAndConnection() {
+        RoomOrigin origin = RoomJobs.bundleOrigin();
+        enqueue.enqueueRoomPosts(USER_ID, "slack", origin, List.of(RoomJobs.post("내일 3시에 회의", NOW)));
+
+        assertThat(enqueue.enqueueRoomPosts(USER_ID, "slack", origin, List.of(RoomJobs.post("내일 3시에 회의", NOW))))
+                .isEmpty();
+        assertThat(enqueue.enqueueRoomPosts(
+                        USER_ID,
+                        "slack",
+                        new RoomOrigin(UUID.randomUUID(), origin.externalRoomId(), origin.bundleId()),
+                        List.of(RoomJobs.post("내일 3시에 회의", NOW))))
+                .as("같은 묶음이라도 받는 사람이 다르면 따로다")
+                .isPresent();
+        assertThat(queue.enqueued()).hasSize(2);
     }
 
     /**
@@ -314,7 +336,7 @@ class EnqueueInterpretationTest {
                 quotaOf(1),
                 new InterpretationTextLimit(anyone -> 100_000),
                 Clock.fixed(NOW, ZoneOffset.UTC));
-        limited.enqueueReceivedMessage(userId, "slack", "내일 3시 회의요", UUID.randomUUID());
+        limited.enqueueRoomPosts(userId, "slack", RoomJobs.bundleOrigin(), List.of(RoomJobs.post("내일 3시 회의요", NOW)));
 
         assertThatCode(() -> limited.enqueueUserSubmitted(
                         userId, InterpretationEntryPoint.DIRECT, null, "직접 입력", List.of(), List.of(), false, false))
@@ -335,7 +357,8 @@ class EnqueueInterpretationTest {
         limited.enqueueUserSubmitted(
                 userId, InterpretationEntryPoint.DIRECT, null, "다 썼다", List.of(), List.of(), false, false);
 
-        assertThatCode(() -> limited.enqueueReceivedMessage(userId, "slack", "내일 회의요", UUID.randomUUID()))
+        assertThatCode(() -> limited.enqueueRoomPosts(
+                        userId, "slack", RoomJobs.bundleOrigin(), List.of(RoomJobs.post("내일 회의요", NOW))))
                 .doesNotThrowAnyException();
     }
 

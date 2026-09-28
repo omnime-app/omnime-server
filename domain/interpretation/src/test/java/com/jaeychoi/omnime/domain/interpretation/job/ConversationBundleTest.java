@@ -179,12 +179,12 @@ class ConversationBundleTest {
     @Test
     void doesNotWaitBehindMessengerAnalysisOrRetryJobs() {
         EnqueueInterpretation enqueue = enqueue(NOW, quota(100), 1000);
-        enqueue.enqueueReceivedMessage(USER_ID, "slack", "단톡방 메시지", UUID.randomUUID());
+        enqueue.enqueueRoomPosts(USER_ID, "slack", RoomJobs.bundleOrigin(), List.of(RoomJobs.post("단톡방 메시지", NOW)));
         enqueue.enqueueAnalysis(USER_ID, UUID.randomUUID(), "메모");
         InterpretationJob original = jobs.save(InterpretationJob.userSubmitted(
                         USER_ID,
                         InterpretationEntryPoint.DIRECT,
-                        new InterpretationMessage(null, "원본", List.of(), List.of(), NOW),
+                        new InterpretationMessage(null, "원본", List.of(), List.of(), NOW, null),
                         false,
                         false)
                 .held());
@@ -203,7 +203,8 @@ class ConversationBundleTest {
         EnqueueInterpretation enqueue = enqueue(NOW, quota(100), 1000);
 
         InterpretationJob analysis = enqueue.enqueueAnalysis(USER_ID, UUID.randomUUID(), "메모");
-        InterpretationJob received = enqueue.enqueueReceivedMessage(USER_ID, "slack", "단톡방", UUID.randomUUID())
+        InterpretationJob received = enqueue.enqueueRoomPosts(
+                        USER_ID, "slack", RoomJobs.bundleOrigin(), List.of(RoomJobs.post("단톡방", NOW)))
                 .orElseThrow();
 
         assertThat(analysis.status()).isEqualTo(InterpretationJobStatus.PENDING);

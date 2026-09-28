@@ -36,7 +36,10 @@ public record InterpretationJob(
          * 보냈는지가 그 말을 읽는 기준(보낸 때)과 함께 남아야 한다.
          */
         List<InterpretationMessage> messages,
-        UUID sourceMessageId,
+        /**
+         * 메신저에서 왔으면 그 연동·방·묶음({@link RoomOrigin}). 사용자가 보낸 요청(앱 안 입력·공유하기·재시도·분석)에는 없다.
+         */
+        RoomOrigin roomOrigin,
         UUID retriedFromJobId,
         /** 원본에서 몇 번째 재시도인지. 원본은 0이다. 사슬이 끝없이 이어지는 것을 막는 데만 쓴다. */
         int retryDepth,
@@ -156,7 +159,7 @@ public record InterpretationJob(
                 userId,
                 inputSource,
                 messages,
-                sourceMessageId,
+                roomOrigin,
                 retriedFromJobId,
                 retryDepth,
                 status,
@@ -219,7 +222,7 @@ public record InterpretationJob(
                 userId,
                 inputSource,
                 messages,
-                sourceMessageId,
+                roomOrigin,
                 retriedFromJobId,
                 retryDepth,
                 status,
@@ -240,7 +243,7 @@ public record InterpretationJob(
 
     /**
      * 사용자가 다시 보낸 요청. 원본이 메신저에서 왔더라도 <b>직접 입력</b>이 된다 — 다시 보낸 것은
-     * 제공자가 아니라 사용자이고, 원본 메시지에는 잡이 하나라는 유니크 제약이 걸려 있다.
+     * 제공자가 아니라 사용자이고, 받아 둔 메시지에는 잡이 하나라는 유니크 제약이 걸려 있다(옮겨 담는 말은 방 글의 표식을 뗀다).
      *
      * <p>{@code retriedFromJobId}가 무엇의 재시도인지를 남긴다. 원본은 그대로 남으므로 기록에는 두
      * 줄이 되고, 이 링크가 없으면 비슷한 원문 두 줄의 관계를 알 수 없다.
@@ -253,9 +256,8 @@ public record InterpretationJob(
      * @param correction 다시 보내며 적은 한 줄. 없으면 원본을 그대로 다시 읽는다
      */
     public static InterpretationJob retryOf(InterpretationJob original, String correction, Instant now) {
-        List<InterpretationMessage> messages = new ArrayList<>(original.messages().stream()
-                .map(InterpretationMessage::withoutClientMessageId)
-                .toList());
+        List<InterpretationMessage> messages = new ArrayList<>(
+                original.messages().stream().map(InterpretationMessage::resent).toList());
         if (correction != null && !correction.isBlank()) {
             messages.add(InterpretationMessage.ofText(UserCorrection.appendTo(null, correction), now));
         }
@@ -276,23 +278,20 @@ public record InterpretationJob(
     }
 
     /**
-     * 연동한 메신저에서 받아 둔 메시지 하나. 출처는 제공자 키이고, 같은 텍스트라도 자동화 설정이
-     * 직접 입력과 다르다. 말 하나이고 보낸 때는 받아 둔 때다 — 방에 올라온 때는 해석할 때 메시지를 되짚어 쓴다.
+     * 연동한 메신저 방에 올라온 글. 출처는 제공자 키이고, 같은 텍스트라도 자동화 설정이 직접 입력과 다르다.
      *
-     * <p>{@code sourceMessageId}는 그 메시지를 가리킨다 — 유니크 인덱스가 걸려 있어 같은 메시지로
-     * 잡이 두 번 만들어지지 않는다.
+     * <p>방 묶음에서 왔으면 <b>묶음의 글 전부</b>를 올라온 차례로 담는다 — 여러 사람이 주고받은 말의 결론은 한 번에 읽어야 보인다.
+     * 연동 하나가 읽어 온 글(네이버 밴드)은 글 하나다. 말마다 방에 올라온 시각과 받아 둔 메시지({@link RoomPost})를 든다.
+     *
+     * <p>같은 글·같은 묶음으로 잡이 두 번 생기지 않는다 — 받아 둔 메시지는 요청 하나에만 담기고, 묶음은 받는 사람(연동)마다 하나다.
+     * 둘 다 유니크 인덱스가 지킨다.
      */
-    public static InterpretationJob fromReceivedMessage(
-            UUID userId, String providerKey, String text, UUID sourceMessageId, Instant now) {
-        return pending(
-                userId,
-                InterpretationSource.of(providerKey),
-                List.of(InterpretationMessage.ofText(text, now)),
-                sourceMessageId,
-                null,
-                0,
-                now,
-                null);
+    public static InterpretationJob fromRoom(
+            UUID userId, String providerKey, RoomOrigin origin, List<InterpretationMessage> posts, Instant now) {
+        if (posts.stream().anyMatch(post -> post.post() == null)) {
+            throw new IllegalArgumentException("Every message of a room job must be a room post");
+        }
+        return pending(userId, InterpretationSource.of(providerKey), posts, origin, null, 0, now, null);
     }
 
     /**
@@ -308,7 +307,7 @@ public record InterpretationJob(
                 userId,
                 inputSource,
                 messages,
-                sourceMessageId,
+                roomOrigin,
                 retriedFromJobId,
                 retryDepth,
                 InterpretationJobStatus.HELD,
@@ -346,7 +345,7 @@ public record InterpretationJob(
     public boolean conversational() {
         return purpose == InterpretationPurpose.INTERPRET
                 && retriedFromJobId == null
-                && sourceMessageId == null
+                && roomOrigin == null
                 && source().inApp();
     }
 
@@ -368,7 +367,7 @@ public record InterpretationJob(
      */
     public boolean inConversation() {
         return retriedFromJobId == null
-                && sourceMessageId == null
+                && roomOrigin == null
                 && (purpose == InterpretationPurpose.ANALYZE
                         || (purpose == InterpretationPurpose.INTERPRET && source().inApp()));
     }
@@ -384,7 +383,7 @@ public record InterpretationJob(
                 userId,
                 inputSource,
                 messages,
-                sourceMessageId,
+                roomOrigin,
                 retriedFromJobId,
                 retryDepth,
                 InterpretationJobStatus.WAITING,
@@ -437,7 +436,7 @@ public record InterpretationJob(
                 userId,
                 gatheredSource,
                 gathered,
-                sourceMessageId,
+                roomOrigin,
                 retriedFromJobId,
                 retryDepth,
                 status,
@@ -471,7 +470,7 @@ public record InterpretationJob(
                 userId,
                 inputSource,
                 messages,
-                sourceMessageId,
+                roomOrigin,
                 retriedFromJobId,
                 retryDepth,
                 InterpretationJobStatus.PENDING,
@@ -496,7 +495,7 @@ public record InterpretationJob(
             UUID userId,
             InterpretationSource source,
             List<InterpretationMessage> messages,
-            UUID sourceMessageId,
+            RoomOrigin roomOrigin,
             UUID retriedFromJobId,
             int retryDepth,
             Instant now,
@@ -506,7 +505,7 @@ public record InterpretationJob(
                 userId,
                 source.value(),
                 messages,
-                sourceMessageId,
+                roomOrigin,
                 retriedFromJobId,
                 retryDepth,
                 InterpretationJobStatus.PENDING,

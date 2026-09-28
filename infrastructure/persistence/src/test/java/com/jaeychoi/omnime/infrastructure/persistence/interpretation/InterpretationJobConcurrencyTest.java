@@ -218,7 +218,7 @@ class InterpretationJobConcurrencyTest {
         return InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW, null),
                 false,
                 false);
     }

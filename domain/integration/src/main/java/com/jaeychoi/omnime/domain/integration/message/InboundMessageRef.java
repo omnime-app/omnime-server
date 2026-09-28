@@ -11,6 +11,14 @@ import java.time.Instant;
  *
  * <p>{@code externalAccountId}는 <b>메시지를 쓴 사람이 아니라 이 이벤트가 우리에게 오게 만든 연동
  * 계정</b>이다. 연동을 되찾는 유일한 열쇠이므로 제공자 어댑터가 그 값으로 채운다.
+ *
+ * <p>메시지를 쓴 사람은 {@code externalAuthorId}다 — 제공자 안의 사용자 id(Slack {@code user}, Webex
+ * {@code personId}, Discord {@code author.id}). <b>방 묶음 안에서 같은 사람인지 가리는 데만 쓴다</b>: 묶음을 읽을 때
+ * 말한 사람은 가명(A, B, C …)이 되고, 이 값은 AI에게도 DB에도 가지 않는다. 제공자가 적어 보내지 않으면 비어 있다.
  */
 public record InboundMessageRef(
-        String externalAccountId, String externalRoomId, String externalMessageId, Instant occurredAt) {}
+        String externalAccountId,
+        String externalRoomId,
+        String externalMessageId,
+        Instant occurredAt,
+        String externalAuthorId) {}

@@ -399,19 +399,23 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
         jdbc.update(
                 """
                 INSERT INTO interpretation_jobs
-                    (id, user_id, input_source, source_message_id, status, attempts, created_at)
-                VALUES (?, ?, 'slack', ?, 'DONE', 1, NOW())
+                    (id, user_id, input_source, source_connection_id, source_room_id, source_bundle_id,
+                     status, attempts, created_at)
+                VALUES (?, ?, 'slack', ?, 'room-1', ?, 'DONE', 1, NOW())
                 """,
                 jobId,
                 userId,
-                receivedMessageId);
+                connectionId,
+                UUID.randomUUID());
         jdbc.update(
                 """
-                INSERT INTO interpretation_job_messages (id, job_id, user_id, seq, text_enc, sent_at)
-                VALUES (?, ?, ?, 0, '\\x01'::bytea, NOW())
+                INSERT INTO interpretation_job_messages
+                    (id, job_id, user_id, seq, text_enc, sent_at, source_message_id, speaker)
+                VALUES (?, ?, ?, 0, '\\x01'::bytea, NOW(), ?, 'A')
                 """,
                 UUID.randomUUID(),
                 jobId,
-                userId);
+                userId,
+                receivedMessageId);
     }
 }

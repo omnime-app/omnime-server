@@ -155,7 +155,7 @@ class AiCostBudgetBoundaryTest {
     @Test
     void readsExactlyWhatTheBudgetAllowsWhenMessagesArriveTogether() throws Exception {
         spent("0.02", true);
-        List<UUID> messages = new ArrayList<>();
+        List<MessengerRows.Received> messages = new ArrayList<>();
         for (int i = 0; i < 8; i++) {
             messages.add(insertReceivedMessage());
         }
@@ -167,7 +167,7 @@ class AiCostBudgetBoundaryTest {
 
     @Test
     void readsTheSameMessageOnlyOnce() {
-        UUID messageId = insertReceivedMessage();
+        MessengerRows.Received messageId = insertReceivedMessage();
 
         assertThat(saveReceived(messageId)).isPresent();
         assertThat(saveReceived(messageId)).isEmpty();
@@ -190,29 +190,29 @@ class AiCostBudgetBoundaryTest {
         assertThat(saveReceived(insertReceivedMessage())).isPresent();
     }
 
-    private Optional<InterpretationJob> saveReceived(UUID messageId) {
+    private Optional<InterpretationJob> saveReceived(MessengerRows.Received messageId) {
         return jobs.saveReceivedIfWithinBudget(received(messageId), MONTH_STARTS_AT, MONTH_RESETS_AT, BUDGET);
     }
 
-    private InterpretationJob received(UUID messageId) {
-        return InterpretationJob.fromReceivedMessage(userId, "slack", "내일 3시에 회의", messageId, NOW);
+    private InterpretationJob received(MessengerRows.Received messageId) {
+        return MessengerRows.bundleJob(userId, messageId, null, "내일 3시에 회의", NOW);
     }
 
     private InterpretationJob submitted() {
         return InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW, null),
                 false,
                 false);
     }
 
-    private List<Optional<InterpretationJob>> allAtOnce(List<UUID> messages) throws Exception {
+    private List<Optional<InterpretationJob>> allAtOnce(List<MessengerRows.Received> messages) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(messages.size());
         CountDownLatch start = new CountDownLatch(1);
         try {
             List<Future<Optional<InterpretationJob>>> futures = new ArrayList<>();
-            for (UUID messageId : messages) {
+            for (MessengerRows.Received messageId : messages) {
                 futures.add(pool.submit(() -> {
                     start.await();
                     return saveReceived(messageId);
@@ -270,36 +270,7 @@ class AiCostBudgetBoundaryTest {
         return id;
     }
 
-    private UUID insertReceivedMessage() {
-        UUID connectionId = UUID.randomUUID();
-        UUID messageId = UUID.randomUUID();
-        transactions.executeWithoutResult(status -> {
-            entityManager
-                    .createNativeQuery(
-                            """
-                            INSERT INTO integration_connections
-                                (id, user_id, provider_key, external_account_id, status,
-                                 access_token_enc, connected_at)
-                            VALUES (:id, :userId, 'slack', :account, 'CONNECTED',
-                                 decode('00', 'hex'), NOW())
-                            """)
-                    .setParameter("id", connectionId)
-                    .setParameter("userId", userId)
-                    .setParameter("account", "team:" + connectionId)
-                    .executeUpdate();
-            entityManager
-                    .createNativeQuery(
-                            """
-                            INSERT INTO integration_received_messages
-                                (id, connection_id, external_room_id, external_message_id, body_enc,
-                                 occurred_at, received_at)
-                            VALUES (:id, :connectionId, 'room-1', :externalId, '\\x01'::bytea, NOW(), NOW())
-                            """)
-                    .setParameter("id", messageId)
-                    .setParameter("connectionId", connectionId)
-                    .setParameter("externalId", "message-" + messageId)
-                    .executeUpdate();
-        });
-        return messageId;
+    private MessengerRows.Received insertReceivedMessage() {
+        return new MessengerRows(entityManager, transactions).insertReceived(userId);
     }
 }

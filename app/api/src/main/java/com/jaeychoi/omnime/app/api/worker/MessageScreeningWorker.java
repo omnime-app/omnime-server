@@ -10,13 +10,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
-import com.jaeychoi.omnime.domain.integration.message.AcceptedMessage;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
 import com.jaeychoi.omnime.domain.integration.message.ScreeningCandidate;
 import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
+import com.jaeychoi.omnime.domain.integration.message.bundle.GatherRoomMessages;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceVerdict;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
-import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -32,6 +31,10 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p><b>꺼내는 것은 방의 메시지 하나다.</b> 같은 방을 여러 사람이 골랐어도 본문은 수신 경로에서 한 번
  * 가져왔고 관문도 여기서 한 번 돈다. 사람마다 갈라지는 것은 통과한 뒤다({@code passedGate}).
+ *
+ * <p><b>방 단위로 받은 메시지는 통과하면 방 묶음 통으로 간다</b>({@link GatherRoomMessages}). 곧바로 사람마다 나누지 않고,
+ * 방이 조용해지면 묶음 워커({@link RoomBundleWorker})가 받는 사람마다 묶음 하나를 요청 하나로 나눠 준다. 떨어진 메시지도 방의 최근
+ * 말로 잠깐(Redis, 하루) 남는다 — 다음 묶음의 문맥이다. 연동 하나가 읽어 온 글(네이버 밴드)은 지금처럼 글 하나가 요청 하나다.
  *
  * <p><b>순서는 판정 → 저장 → 싣기다.</b> 저장이 판정 뒤에 있어야 걸린 메시지가 DB에 한 번도 닿지
  * 않고, 싣기가 저장 뒤에 있어야 아직 없는 메시지를 가리키는 잡이 생기지 않는다. 싣기가 실패해도
@@ -50,7 +53,9 @@ public class MessageScreeningWorker implements SmartLifecycle {
     private final MessageScreeningQueue queue;
     private final StoreScreenedMessage screened;
     private final ScreenMessageRelevance relevance;
-    private final EnqueueInterpretation enqueueInterpretation;
+    private final GatherRoomMessages gatherRoomMessages;
+    private final RoomBundleWorker roomBundles;
+    private final RoomPostHandOff handOff;
     private final Duration pollTimeout;
     private final Duration shutdownTimeout;
     private final ExecutorService loop = Executors.newSingleThreadExecutor(
@@ -62,13 +67,17 @@ public class MessageScreeningWorker implements SmartLifecycle {
             MessageScreeningQueue queue,
             StoreScreenedMessage screened,
             ScreenMessageRelevance relevance,
-            EnqueueInterpretation enqueueInterpretation,
+            GatherRoomMessages gatherRoomMessages,
+            RoomBundleWorker roomBundles,
+            RoomPostHandOff handOff,
             @Value("${omnime.worker.poll-timeout}") Duration pollTimeout,
             @Value("${omnime.worker.shutdown-timeout}") Duration shutdownTimeout) {
         this.queue = queue;
         this.screened = screened;
         this.relevance = relevance;
-        this.enqueueInterpretation = enqueueInterpretation;
+        this.gatherRoomMessages = gatherRoomMessages;
+        this.roomBundles = roomBundles;
+        this.handOff = handOff;
         this.pollTimeout = pollTimeout;
         this.shutdownTimeout = shutdownTimeout;
     }
@@ -126,6 +135,10 @@ public class MessageScreeningWorker implements SmartLifecycle {
                     candidate.recipientConnectionIds().size(),
                     verdict.score(),
                     candidate.text() == null ? 0 : candidate.text().length());
+            if (candidate.bundled()) {
+                // DB가 아니라 방의 최근 말로만(Redis, 하루) 남긴다. 다음 묶음이 열릴 때 그 앞의 문맥이 된다.
+                gatherRoomMessages.remember(candidate);
+            }
             return;
         }
 
@@ -135,19 +148,17 @@ public class MessageScreeningWorker implements SmartLifecycle {
     }
 
     /**
-     * <b>방 R의 메시지 하나가 관문을 통과한 자리.</b> 여기까지는 방 단위로 한 번이고, 여기서부터 받는 사람마다
-     * 갈라진다 — 사람마다 저장하고 사람마다 해석 잡을 하나씩 만든다.
+     * <b>방 R의 메시지 하나가 관문을 통과한 자리.</b> 방 단위로 받은 메시지는 방 묶음 통에 넣는다 — 사람마다 나누는 일은 방이
+     * 조용해진 뒤 묶음 워커가 한다. 통이 가득 찼으면 기다리지 않고 지금 나눠 준다.
      *
-     * <p>방 묶음(방이 조용해질 때까지 통과한 메시지를 모아 한 번에 읽기)이 들어설 자리가 바로 여기다. 그때는
-     * 통과한 메시지를 곧바로 사람마다 나누지 않고 방의 묶음 통에 넣고, 나누는 일은 묶음을 읽은 뒤로 밀린다.
+     * <p>연동 하나가 읽어 온 글(네이버 밴드)은 묶지 않는다. 그 사람 몫으로 저장하고 곧바로 요청 하나로 넘긴다.
      */
     private void passedGate(ScreeningCandidate candidate, Float score) {
-        screened.store(candidate, score).forEach(this::handOffForInterpretation);
-    }
-
-    private void handOffForInterpretation(AcceptedMessage message) {
-        enqueueInterpretation.enqueueReceivedMessage(
-                message.userId(), message.providerKey(), message.text(), message.messageId());
+        if (candidate.bundled()) {
+            gatherRoomMessages.gather(candidate, score).ifPresent(roomBundles::flush);
+            return;
+        }
+        screened.store(candidate, score).forEach(handOff::handOff);
     }
 
     private void drainQueue() {

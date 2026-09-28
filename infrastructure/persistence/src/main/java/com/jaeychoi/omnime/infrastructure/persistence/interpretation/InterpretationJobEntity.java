@@ -16,6 +16,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.domain.interpretation.job.RoomOrigin;
 
 /**
  * 해석 대기열의 한 줄. 담긴 말(글·사진·메모)은 {@link InterpretationJobMessageEntity}에 따로 있다.
@@ -49,8 +50,17 @@ class InterpretationJobEntity {
     @Column(name = "accepts_renames", nullable = false)
     private boolean acceptsRenames;
 
-    @Column(name = "source_message_id")
-    private UUID sourceMessageId;
+    /** 메신저에서 온 요청의 연동. 연동이 지워지면 요청도 지워진다. 사용자가 보낸 요청에는 없다. */
+    @Column(name = "source_connection_id")
+    private UUID sourceConnectionId;
+
+    /** 메신저에서 온 요청의 방. 연동과 함께 있거나 함께 없다. */
+    @Column(name = "source_room_id")
+    private String sourceRoomId;
+
+    /** 방 묶음. 묶지 않는 글(네이버 밴드)과 사용자가 보낸 요청에는 없다. */
+    @Column(name = "source_bundle_id")
+    private UUID sourceBundleId;
 
     /** 무엇의 재시도인지. 재시도가 아니면 비어 있다. */
     @Column(name = "retried_from_job_id")
@@ -103,7 +113,10 @@ class InterpretationJobEntity {
         this.targetScheduleId = job.targetScheduleId();
         this.acceptsStepEdits = job.acceptsStepEdits();
         this.acceptsRenames = job.acceptsRenames();
-        this.sourceMessageId = job.sourceMessageId();
+        RoomOrigin room = job.roomOrigin();
+        this.sourceConnectionId = room == null ? null : room.connectionId();
+        this.sourceRoomId = room == null ? null : room.externalRoomId();
+        this.sourceBundleId = room == null ? null : room.bundleId();
         this.retriedFromJobId = job.retriedFromJobId();
         this.retryDepth = job.retryDepth();
         this.status = job.status().name();
@@ -134,7 +147,7 @@ class InterpretationJobEntity {
                 userId,
                 inputSource,
                 messages,
-                sourceMessageId,
+                sourceConnectionId == null ? null : new RoomOrigin(sourceConnectionId, sourceRoomId, sourceBundleId),
                 retriedFromJobId,
                 retryDepth,
                 InterpretationJobStatus.valueOf(status),

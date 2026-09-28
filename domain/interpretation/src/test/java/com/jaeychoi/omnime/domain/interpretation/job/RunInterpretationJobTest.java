@@ -92,6 +92,8 @@ class RunInterpretationJobTest {
     private RejectScheduleProposal rejectProposals = new RejectScheduleProposal(savedProposals);
     /** 수락한 새 일정 제안 → 만든 일정. 시험이 채운다. */
     private final Map<UUID, UUID> created = new HashMap<>();
+    /** 자동화 설정을 고를 때 넘어온 연동. 제안 하나마다 한 번이다. */
+    private final List<Optional<UUID>> reviewedConnections = new ArrayList<>();
 
     private Map<UUID, UUID> createdOf(UUID userId, Collection<UUID> proposalIds) {
         return proposalIds.stream()
@@ -282,7 +284,7 @@ class RunInterpretationJobTest {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, null, List.of("me/a.png"), List.of(), NOW),
+                new InterpretationMessage(null, null, List.of("me/a.png"), List.of(), NOW, null),
                 false,
                 false));
 
@@ -300,7 +302,7 @@ class RunInterpretationJobTest {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, null, List.of("me/a.png"), List.of(), NOW),
+                new InterpretationMessage(null, null, List.of("me/a.png"), List.of(), NOW, null),
                 false,
                 false));
 
@@ -330,38 +332,53 @@ class RunInterpretationJobTest {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "내일 3시 치과", List.of(), List.of(), sentAt),
+                new InterpretationMessage(null, "내일 3시 치과", List.of(), List.of(), sentAt, null),
                 false,
                 false));
         List<ScheduleReader.Input> read = new ArrayList<>();
 
-        runner(recording(read), sourceMessageId -> Optional.empty()).run(job.id());
+        readingRunner(recording(read)).run(job.id());
 
         assertThat(read)
                 .singleElement()
                 .satisfies(input -> assertThat(input.now().toInstant()).isEqualTo(sentAt));
     }
 
-    /** 큐가 밀려 늦게 돌아도 메시지 속 "내일"은 메시지가 방에 올라온 날로 푼다. */
+    /**
+     * 큐가 밀려 늦게 돌아도 메시지 속 "내일"은 메시지가 방에 올라온 날로 푼다. 방 묶음은 여러 사람의 말이라 <b>말마다</b> 제
+     * 올라온 시각이 기준이다. 자동화 설정을 고르는 연동은 잡이 든 것이다.
+     */
     @Test
-    void readsAMessageAtTheTimeItWasPosted() {
-        UUID messageId = UUID.randomUUID();
-        Instant postedAt = NOW.minus(Duration.ofHours(30));
-        InterpretationJob job =
-                jobs.save(InterpretationJob.fromReceivedMessage(USER_ID, "slack", "내일 회의", messageId, NOW));
+    void readsEachRoomPostAtTheTimeItWasPostedAndReviewsWithTheJobsConnection() {
+        Instant firstPostedAt = NOW.minus(Duration.ofHours(30));
+        Instant secondPostedAt = NOW.minus(Duration.ofHours(29));
+        RoomOrigin origin = new RoomOrigin(UUID.randomUUID(), "room-1", UUID.randomUUID());
+        InterpretationJob job = jobs.save(InterpretationJob.fromRoom(
+                USER_ID,
+                "slack",
+                origin,
+                List.of(
+                        InterpretationMessage.posted(
+                                "내일 저녁 회식 어때", firstPostedAt, new RoomPost(UUID.randomUUID(), "A")),
+                        InterpretationMessage.posted(
+                                "좋아요 내일 7시", secondPostedAt, new RoomPost(UUID.randomUUID(), "B"))),
+                NOW));
         List<ScheduleReader.Input> read = new ArrayList<>();
 
-        runner(
-                        recording(read),
-                        sourceMessageId ->
-                                Optional.of(new InterpretationMessageOrigin(UUID.randomUUID(), "room-1", postedAt)))
+        readingRunner(input -> {
+                    read.add(input);
+                    return new ScheduleReader.Reading(SCHEDULE_JSON, "test-model", "test");
+                })
                 .run(job.id());
 
         assertThat(read).singleElement().satisfies(input -> {
-            assertThat(input.now().toInstant()).isEqualTo(postedAt);
+            assertThat(input.messages())
+                    .extracting(message -> message.saidAt().toInstant())
+                    .containsExactly(firstPostedAt, secondPostedAt);
             assertThat(input.now().getZone()).as("사용자 시간대로 푼다").isEqualTo(ZoneId.of("Asia/Seoul"));
             assertThat(input.automatic()).isTrue();
         });
+        assertThat(reviewedConnections).containsExactly(Optional.of(origin.connectionId()));
     }
 
     /** 8월 20일에 적은 메모의 "내일"은 해석이 도는 날이 아니라 적은 날로 푼다. 보낸 글은 보낸 때가 기준이다. */
@@ -373,12 +390,12 @@ class RunInterpretationJobTest {
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
                 new InterpretationMessage(
-                        null, "", List.of(), List.of(new WrittenNote("내일 민지랑 저녁", writtenAt)), sentAt),
+                        null, "", List.of(), List.of(new WrittenNote("내일 민지랑 저녁", writtenAt)), sentAt, null),
                 false,
                 false));
         List<ScheduleReader.Input> read = new ArrayList<>();
 
-        runner(recording(read), sourceMessageId -> Optional.empty()).run(job.id());
+        readingRunner(recording(read)).run(job.id());
 
         assertThat(read).singleElement().satisfies(input -> {
             assertThat(input.messages()).singleElement().satisfies(memo -> {
@@ -410,8 +427,9 @@ class RunInterpretationJobTest {
                                 "내일 3시 회의",
                                 List.of("me/1.png"),
                                 List.of(new WrittenNote("회의 자료 챙기기", writtenAt)),
-                                firstSentAt),
-                        new InterpretationMessage(null, "장소는 강남", List.of("me/2.png"), List.of(), secondSentAt)),
+                                firstSentAt,
+                                null),
+                        new InterpretationMessage(null, "장소는 강남", List.of("me/2.png"), List.of(), secondSentAt, null)),
                 null,
                 null,
                 0,
@@ -431,7 +449,7 @@ class RunInterpretationJobTest {
                 false));
         List<ScheduleReader.Input> read = new ArrayList<>();
 
-        runner(recording(read), sourceMessageId -> Optional.empty()).run(job.id());
+        readingRunner(recording(read)).run(job.id());
 
         assertThat(read).singleElement().satisfies(input -> {
             assertThat(input.messages())
@@ -460,13 +478,13 @@ class RunInterpretationJobTest {
         InterpretationJob original = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "회식하자", List.of(), List.of(), sentAt),
+                new InterpretationMessage(null, "회식하자", List.of(), List.of(), sentAt, null),
                 false,
                 false));
         InterpretationJob retry = jobs.save(InterpretationJob.retryOf(original, "다음 주 금요일 7시야", NOW));
         List<ScheduleReader.Input> read = new ArrayList<>();
 
-        runner(recording(read), sourceMessageId -> Optional.empty()).run(retry.id());
+        readingRunner(recording(read)).run(retry.id());
 
         assertThat(read).singleElement().satisfies(input -> {
             assertThat(input.messages()).singleElement().satisfies(message -> {
@@ -569,7 +587,7 @@ class RunInterpretationJobTest {
         return jobs.save(InterpretationJob.userSubmitted(
                         USER_ID,
                         InterpretationEntryPoint.DIRECT,
-                        new InterpretationMessage(null, text, List.of(), List.of(), NOW),
+                        new InterpretationMessage(null, text, List.of(), List.of(), NOW, null),
                         false,
                         false)
                 .waiting());
@@ -584,7 +602,8 @@ class RunInterpretationJobTest {
         InterpretationJob before = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "내일 3시 회의", List.of(), List.of(), NOW.minus(Duration.ofMinutes(5))),
+                new InterpretationMessage(
+                        null, "내일 3시 회의", List.of(), List.of(), NOW.minus(Duration.ofMinutes(5)), null),
                 false,
                 false));
         ScheduleProposal meeting = savedProposals.save(ScheduleProposal.pending(
@@ -630,7 +649,7 @@ class RunInterpretationJobTest {
                     "test");
         };
 
-        runner(reader, sourceMessageId -> Optional.empty()).run(job.id());
+        readingRunner(reader).run(job.id());
 
         assertThat(seen)
                 .containsExactly(
@@ -664,8 +683,7 @@ class RunInterpretationJobTest {
         ScheduleProposal dentist = earlierPendingCard("치과");
         InterpretationJob job = pendingJob("그거 넣지 마");
 
-        runner(answering(DISMISS_FIRST_JSON), sourceMessageId -> Optional.empty())
-                .run(job.id());
+        readingRunner(answering(DISMISS_FIRST_JSON)).run(job.id());
 
         InterpretationJob finished = jobs.findById(job.id()).orElseThrow();
         assertThat(finished.status()).isEqualTo(InterpretationJobStatus.DONE);
@@ -692,13 +710,12 @@ class RunInterpretationJobTest {
         ScheduleProposal dentist = earlierPendingCard("치과");
         InterpretationJob job = pendingJob("치과는 빼고 안과 넣어줘");
 
-        runner(
+        readingRunner(
                         answering(
                                 """
                                 {"events":[{"action":"CANCEL","confidence":0.9,"ref":1,"reference":{"scope":"ONE"}},
                                            {"confidence":0.9,"schedule":{"title":"안과","startAt":"2026-09-01T17:00:00+09:00"}}]}
-                                """),
-                        sourceMessageId -> Optional.empty())
+                                """))
                 .run(job.id());
 
         InterpretationJob finished = jobs.findById(job.id()).orElseThrow();
@@ -733,8 +750,7 @@ class RunInterpretationJobTest {
             }
         };
 
-        runner(answering(DISMISS_FIRST_JSON), sourceMessageId -> Optional.empty())
-                .run(job.id());
+        readingRunner(answering(DISMISS_FIRST_JSON)).run(job.id());
 
         InterpretationJob finished = jobs.findById(job.id()).orElseThrow();
         assertThat(finished.status()).isEqualTo(InterpretationJobStatus.NO_SCHEDULE);
@@ -752,16 +768,13 @@ class RunInterpretationJobTest {
     @Test
     void readsAMessengerJobWithoutEarlierTurns() {
         pendingJob("앞의 대화");
-        InterpretationJob fromMessenger =
-                jobs.save(InterpretationJob.fromReceivedMessage(USER_ID, "slack", "내일 3시 회의", UUID.randomUUID(), NOW));
+        InterpretationJob fromMessenger = jobs.save(RoomJobs.single(USER_ID, "slack", "내일 3시 회의", NOW));
         List<String> seen = new ArrayList<>();
 
-        runner(
-                        input -> {
-                            seen.add(input.earlier());
-                            return new ScheduleReader.Reading(SCHEDULE_JSON, "test-model", "test");
-                        },
-                        sourceMessageId -> Optional.empty())
+        readingRunner(input -> {
+                    seen.add(input.earlier());
+                    return new ScheduleReader.Reading(SCHEDULE_JSON, "test-model", "test");
+                })
                 .run(fromMessenger.id());
 
         assertThat(seen).containsExactly("");
@@ -783,7 +796,7 @@ class RunInterpretationJobTest {
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
                 new InterpretationMessage(
-                        null, "내일 3시 " + title, List.of(), List.of(), NOW.minus(Duration.ofMinutes(5))),
+                        null, "내일 3시 " + title, List.of(), List.of(), NOW.minus(Duration.ofMinutes(5)), null),
                 false,
                 false));
         ScheduleProposal card = savedProposals.save(ScheduleProposal.pending(
@@ -823,7 +836,7 @@ class RunInterpretationJobTest {
         return jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, text, List.of(), List.of(), NOW),
+                new InterpretationMessage(null, text, List.of(), List.of(), NOW, null),
                 false,
                 false));
     }
@@ -887,16 +900,18 @@ class RunInterpretationJobTest {
             5);
 
     private RunInterpretationJob runner(AiGateway aiGateway) {
-        return runner(AnsweringReader.of(aiGateway), sourceMessageId -> Optional.empty());
+        return readingRunner(AnsweringReader.of(aiGateway));
     }
 
-    private RunInterpretationJob runner(ScheduleReader reader, InterpretationMessageOriginLookup origins) {
+    private RunInterpretationJob readingRunner(ScheduleReader reader) {
         ConfirmedScheduleCreator schedules = (proposal, categoryId) -> UUID.randomUUID();
         ScheduleInterpretationService interpretation = new ScheduleInterpretationService(
                 reader,
                 savedProposals,
-                (userId, source, type, confidence, connectionId) ->
-                        ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE),
+                (userId, source, type, confidence, connectionId) -> {
+                    reviewedConnections.add(Optional.ofNullable(connectionId));
+                    return ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
+                },
                 schedules,
                 NO_MUTATIONS,
                 NO_TARGETS,
@@ -919,7 +934,6 @@ class RunInterpretationJobTest {
                             .map(key -> new InterpretationImage(ASSET_ID, URI.create("https://signed.example/" + key)))
                             .toList();
                 },
-                origins,
                 interpretation,
                 // 이 시험은 해석만 다룬다. 단계 나누기가 섞이면 그 자리에서 터져 드러난다.
                 new SuggestScheduleSteps(
