@@ -27,13 +27,18 @@ public interface IntegrationConnectionRepository {
             UUID userId, String providerKey, String externalAccountId);
 
     /**
-     * 웹훅으로 들어온 이벤트의 주인을 찾는다. 그 요청에는 로그인 토큰이 없어 사용자를 먼저 알 수 없고,
-     * 이벤트가 말해 주는 것은 제공자 쪽 계정뿐이다.
+     * 들어온 메시지를 받을 사람을 찾는다 — 이 제공자의 이 방을 고른 연동 전부, 연결한 순서대로. 그
+     * 요청에는 로그인 토큰이 없어 사용자를 먼저 알 수 없고, 이벤트가 말해 주는 것은 제공자 쪽 방뿐이다.
      *
-     * <p>목록을 돌려주는 이유는 같은 외부 계정을 두 사용자가 각각 연동할 수 있기 때문이다. 하나만
-     * 골라 주면 나머지 사용자의 대화방은 이유 없이 조용히 비어 있게 된다.
+     * <p><b>이벤트를 보낸 계정이 아니라 방에서 출발한다.</b> 같은 방을 다섯 명이 골랐으면 메시지는 한 번
+     * 받아 다섯 명에게 나눠 준다. 계정에서 출발하면 Webex처럼 사람마다 따로 알려 오는 제공자에서 같은
+     * 메시지를 사람 수만큼 받아 오고, Slack처럼 설치 하나만 알려 주는 제공자에서는 나머지 사람이 조용히
+     * 빠진다.
+     *
+     * <p>상태는 거르지 않는다. 재동의가 필요한지는 시각에 따라 달라지므로({@link
+     * IntegrationConnection#statusAt}) 부르는 쪽이 지금 시각으로 가른다.
      */
-    List<IntegrationConnection> findAllByProviderKeyAndExternalAccountId(String providerKey, String externalAccountId);
+    List<IntegrationConnection> findAllSelectingRoom(String providerKey, String externalRoomId);
 
     /**
      * 곧 갱신이 필요해지는 연동을 {@code limit}개까지, 만료가 이른 순서로 찾는다.

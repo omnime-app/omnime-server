@@ -48,17 +48,18 @@ class IntegrationEventControllerTest {
     private static final String ACCOUNT = "T1:U1";
     private static final String BODY = "{\"event\":{\"text\":\"내일 3시\"},  \"team_id\":\"T1\"}";
 
-    private final IntegrationFixture.InMemoryConnections connections = new IntegrationFixture.InMemoryConnections();
     private final IntegrationFixture.InMemoryRooms rooms = new IntegrationFixture.InMemoryRooms();
+    private final IntegrationFixture.InMemoryConnections connections =
+            new IntegrationFixture.InMemoryConnections(rooms);
     private final RecordingScreeningQueue screening = new RecordingScreeningQueue();
     private final RecordingGateway provider = new RecordingGateway();
 
     private final ReceiveIntegrationMessage receiveIntegrationMessage = new ReceiveIntegrationMessage(
             List.of(provider),
             connections,
-            rooms,
             new RefreshIntegrationConnection(
                     connections, new NeverCalledOAuth(), Duration.ofMinutes(5), Clock.fixed(NOW, ZoneOffset.UTC)),
+            new IntegrationFixture.InMemorySeenMessages(() -> NOW, Duration.ofDays(1)),
             screening,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -131,16 +132,19 @@ class IntegrationEventControllerTest {
         assertThat(screening.submitted).isEmpty();
     }
 
-    /** 재전송에도 200을 준다. 중복은 워커가 저장할 때 유니크 제약이 막으므로 여기서 볼 일이 아니다. */
+    /**
+     * 재전송에도 200을 준다. 이미 받은 메시지라 두 번째는 본문을 잇지도 싣지도 않는다 — 실패로 답하면
+     * 제공자가 그것을 전달 실패로 세고 또 보낸다.
+     */
     @Test
-    void answersTheProviderRetryWithoutFailing() throws Exception {
+    void answersTheProviderRetryWithoutFailingOrQueuingItAgain() throws Exception {
         connectWithRoom("room-1");
         provider.refs = List.of(new InboundMessageRef(ACCOUNT, "room-1", "message-1", NOW));
 
         mockMvc.perform(events().content(BODY)).andExpect(status().isOk());
         mockMvc.perform(events().content(BODY).header("X-Slack-Retry-Num", "1")).andExpect(status().isOk());
 
-        assertThat(screening.submitted).hasSize(2);
+        assertThat(screening.submitted).hasSize(1);
     }
 
     @Test
@@ -197,6 +201,11 @@ class IntegrationEventControllerTest {
         @Override
         public List<InboundMessageRef> parse(RawInboundEvent event) {
             return refs;
+        }
+
+        @Override
+        public boolean reaches(InboundMessageRef ref, IntegrationConnection subscriber) {
+            return true;
         }
 
         @Override

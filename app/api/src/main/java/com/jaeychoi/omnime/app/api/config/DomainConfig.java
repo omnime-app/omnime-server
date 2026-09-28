@@ -153,6 +153,7 @@ import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningGateway;
 import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
+import com.jaeychoi.omnime.domain.integration.message.SeenMessageMemory;
 import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
 import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionGateway;
 import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionRepository;
@@ -2423,14 +2424,14 @@ public class DomainConfig {
     ReceiveIntegrationMessage receiveIntegrationMessage(
             ObjectProvider<InboundEventGateway> inboundEventGateways,
             IntegrationConnectionRepository connections,
-            IntegrationRoomRepository rooms,
             RefreshIntegrationConnection refreshIntegrationConnection,
+            SeenMessageMemory seenMessageMemory,
             MessageScreeningGateway messageScreeningGateway) {
         return new ReceiveIntegrationMessage(
                 inboundEventGateways.stream().toList(),
                 connections,
-                rooms,
                 refreshIntegrationConnection,
+                seenMessageMemory,
                 messageScreeningGateway,
                 Clock.systemUTC());
     }

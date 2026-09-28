@@ -15,6 +15,7 @@ import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenTouchLock;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
+import com.jaeychoi.omnime.domain.integration.message.SeenMessageMemory;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
@@ -79,6 +80,16 @@ public class RedisConfiguration {
     @Bean
     InterpretationJobQueue interpretationJobQueue(StringRedisTemplate redisTemplate) {
         return new RedisInterpretationJobQueue(redisTemplate);
+    }
+
+    /**
+     * 이미 받은 메시지의 기억. 수명이 곧 정책이라(하루) 관계형 테이블이 아니라 여기 둔다 — 남의 대화의
+     * 좌표를 DB에 쌓지 않고, 청소 코드도 필요 없다.
+     */
+    @Bean
+    SeenMessageMemory seenMessageMemory(
+            StringRedisTemplate redisTemplate, @Value("${integration.receive.seen-retention}") Duration retention) {
+        return new RedisSeenMessageMemory(redisTemplate, retention);
     }
 
     @Bean

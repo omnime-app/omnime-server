@@ -30,6 +30,9 @@ import lombok.extern.slf4j.Slf4j;
  * <p>임베딩도 여기서 뜬다. 수신 경로는 3초 안에 답해야 하는 제공자를 붙들고 있어 외부 호출을 태울
  * 자리가 아니고, 어차피 벡터가 필요한 것은 판정하는 이 자리뿐이다.
  *
+ * <p><b>꺼내는 것은 방의 메시지 하나다.</b> 같은 방을 여러 사람이 골랐어도 본문은 수신 경로에서 한 번
+ * 가져왔고 관문도 여기서 한 번 돈다. 사람마다 갈라지는 것은 통과한 뒤다({@code passedGate}).
+ *
  * <p><b>순서는 판정 → 저장 → 싣기다.</b> 저장이 판정 뒤에 있어야 걸린 메시지가 DB에 한 번도 닿지
  * 않고, 싣기가 저장 뒤에 있어야 아직 없는 메시지를 가리키는 잡이 생기지 않는다. 싣기가 실패해도
  * 해석 잡은 이미 {@code interpretation_jobs}에 {@code PENDING}으로 남아 그쪽 스윕이 되찾는다.
@@ -108,15 +111,19 @@ public class MessageScreeningWorker implements SmartLifecycle {
         return running;
     }
 
+    /**
+     * 방의 메시지 하나를 판정한다. <b>받는 사람이 몇이든 관문은 한 번이다</b> — 판정하는 것은 글이지
+     * 사람이 아니다.
+     */
     void screen(ScreeningCandidate candidate) {
         RelevanceVerdict verdict = relevance.screen(candidate.text());
         if (!verdict.worthInterpreting()) {
-            // 저장하지 않고 그대로 버린다. 이 메시지는 DB에 한 번도 닿지 않는다. 그래서 점수만은 로그에
-            // 남긴다 — 남기지 않으면 관문이 무엇을 버리는지 볼 곳이 없다. 본문은 남기지 않는다.
+            // 저장하지 않고 그대로 버린다. 이 메시지는 누구 몫으로도 DB에 한 번도 닿지 않는다. 그래서
+            // 점수만은 로그에 남긴다 — 남기지 않으면 관문이 무엇을 버리는지 볼 곳이 없다. 본문은 남기지 않는다.
             log.info(
-                    "screening rejected a message from connection {} room {}: score {} ({} chars)",
-                    candidate.connectionId(),
-                    candidate.externalRoomId(),
+                    "screening rejected a message fetched by connection {} for {} recipients: score {} ({} chars)",
+                    candidate.fetchedByConnectionId(),
+                    candidate.recipientConnectionIds().size(),
                     verdict.score(),
                     candidate.text() == null ? 0 : candidate.text().length());
             return;
@@ -124,7 +131,18 @@ public class MessageScreeningWorker implements SmartLifecycle {
 
         // 판정하지 못한 것은 점수가 없다. NaN을 그대로 넣으면 나중에 분포를 볼 때 실제 점수와 섞인다.
         Float score = Float.isNaN(verdict.score()) ? null : verdict.score();
-        screened.store(candidate, score).ifPresent(this::handOffForInterpretation);
+        passedGate(candidate, score);
+    }
+
+    /**
+     * <b>방 R의 메시지 하나가 관문을 통과한 자리.</b> 여기까지는 방 단위로 한 번이고, 여기서부터 받는 사람마다
+     * 갈라진다 — 사람마다 저장하고 사람마다 해석 잡을 하나씩 만든다.
+     *
+     * <p>방 묶음(방이 조용해질 때까지 통과한 메시지를 모아 한 번에 읽기)이 들어설 자리가 바로 여기다. 그때는
+     * 통과한 메시지를 곧바로 사람마다 나누지 않고 방의 묶음 통에 넣고, 나누는 일은 묶음을 읽은 뒤로 밀린다.
+     */
+    private void passedGate(ScreeningCandidate candidate, Float score) {
+        screened.store(candidate, score).forEach(this::handOffForInterpretation);
     }
 
     private void handOffForInterpretation(AcceptedMessage message) {

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequest;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
@@ -23,6 +24,8 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationOAuthGateway
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
+import com.jaeychoi.omnime.domain.integration.message.RoomMessageKey;
+import com.jaeychoi.omnime.domain.integration.message.SeenMessageMemory;
 import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscription;
 import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionGateway;
 import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionRepository;
@@ -111,9 +114,22 @@ public final class IntegrationFixture {
         }
     }
 
+    /**
+     * 방을 고른 연동을 찾으려면 고른 방을 알아야 한다. 같은 방 대역을 나눠 쓰려는 테스트는 그것을 넘기고,
+     * 방을 보지 않는 테스트는 빈 것을 쓴다.
+     */
     public static final class InMemoryConnections implements IntegrationConnectionRepository {
 
         public final Map<UUID, IntegrationConnection> saved = new LinkedHashMap<>();
+        private final InMemoryRooms rooms;
+
+        public InMemoryConnections() {
+            this(new InMemoryRooms());
+        }
+
+        public InMemoryConnections(InMemoryRooms rooms) {
+            this.rooms = rooms;
+        }
 
         @Override
         public List<IntegrationConnection> findAllByUserId(UUID userId) {
@@ -143,12 +159,14 @@ public final class IntegrationFixture {
                     .findFirst();
         }
 
+        /** JPA 어댑터와 같이 상태는 거르지 않고 연결한 순서대로 준다. */
         @Override
-        public List<IntegrationConnection> findAllByProviderKeyAndExternalAccountId(
-                String providerKey, String externalAccountId) {
+        public List<IntegrationConnection> findAllSelectingRoom(String providerKey, String externalRoomId) {
             return saved.values().stream()
-                    .filter(connection -> connection.providerKey().equals(providerKey)
-                            && connection.externalAccountId().equals(externalAccountId))
+                    .filter(connection -> connection.providerKey().equals(providerKey))
+                    .filter(connection -> rooms.findAllByConnectionId(connection.id()).stream()
+                            .anyMatch(room -> room.externalId().equals(externalRoomId)))
+                    .sorted(Comparator.comparing(IntegrationConnection::connectedAt))
                     .toList();
         }
 
@@ -339,6 +357,45 @@ public final class IntegrationFixture {
                 throw failure;
             }
             subscriptions.forEach(subscription -> unsubscribed.add(subscription.externalSubscriptionId()));
+        }
+    }
+
+    /**
+     * 이미 본 메시지의 기억. Redis의 {@code SET NX EX}와 같은 규칙이다 — 처음이면 기억하고 참, 수명 안에
+     * 다시 물으면 거짓, 수명이 지나면 다시 처음이다. 시계를 테스트가 쥐고 있어 수명이 지나는 것을 기다리지
+     * 않고 넘긴다.
+     */
+    public static final class InMemorySeenMessages implements SeenMessageMemory {
+
+        public final List<RoomMessageKey> forgotten = new ArrayList<>();
+        public RuntimeException failure;
+
+        private final Map<RoomMessageKey, Instant> rememberedUntil = new HashMap<>();
+        private final Supplier<Instant> now;
+        private final Duration retention;
+
+        public InMemorySeenMessages(Supplier<Instant> now, Duration retention) {
+            this.now = now;
+            this.retention = retention;
+        }
+
+        @Override
+        public boolean rememberFirstSighting(RoomMessageKey key) {
+            if (failure != null) {
+                throw failure;
+            }
+            Instant until = rememberedUntil.get(key);
+            if (until != null && now.get().isBefore(until)) {
+                return false;
+            }
+            rememberedUntil.put(key, now.get().plus(retention));
+            return true;
+        }
+
+        @Override
+        public void forget(RoomMessageKey key) {
+            forgotten.add(key);
+            rememberedUntil.remove(key);
         }
     }
 }

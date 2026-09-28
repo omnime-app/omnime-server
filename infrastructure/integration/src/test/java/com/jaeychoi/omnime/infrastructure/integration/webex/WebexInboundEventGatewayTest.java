@@ -37,6 +37,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFailedException;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessage;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessageDeniedException;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessageUnavailableException;
 import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
@@ -245,16 +246,61 @@ class WebexInboundEventGatewayTest {
     }
 
     /**
-     * 401도 여기서는 재동의로 읽지 않는다. 그 전이는 방 목록 조회가 이미 갖고 있고 앱이 목록을 열 때
-     * 같은 토큰으로 같은 답을 받는다 — 두 곳에서 하면 한쪽만 고쳐진다.
+     * 401은 "이 토큰으로는 읽을 수 없다"다. 수신 경로가 같은 방을 고른 다음 사람의 토큰으로 다시 부를 수
+     * 있게 따로 가른다. 여기서 재동의로 읽지는 않는다 — 그 전이는 방 목록 조회가 이미 갖고 있고 앱이 목록을
+     * 열 때 같은 토큰으로 같은 답을 받는다. 두 곳에서 하면 한쪽만 고쳐진다.
      */
     @Test
-    void doesNotTurnARejectedTokenIntoAReconsentFromTheInboundPath() {
+    void reportsARejectedTokenAsDeniedToThisConnectionWithoutAskingForReconsent() {
         server.expect(requestTo("https://webexapis.com/v1/messages/message-1"))
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
 
         assertThatThrownBy(() -> gateway.materialize(connection("access-1"), ref()))
-                .isInstanceOf(InboundMessageUnavailableException.class);
+                .isInstanceOf(InboundMessageDeniedException.class);
+    }
+
+    /** 403도 이 사람이 읽을 수 없다는 말이다. 다른 사람의 토큰으로는 읽힐 수 있다. */
+    @Test
+    void reportsAForbiddenMessageAsDeniedToThisConnection() {
+        server.expect(requestTo("https://webexapis.com/v1/messages/message-1"))
+                .andRespond(withStatus(HttpStatus.FORBIDDEN));
+
+        assertThatThrownBy(() -> gateway.materialize(connection("access-1"), ref()))
+                .isInstanceOf(InboundMessageDeniedException.class);
+    }
+
+    /** 지워진 메시지는 누구의 토큰으로 불러도 없다. 다음 사람에게 넘기라고 하지 않는다. */
+    @Test
+    void doesNotReportAMissingMessageAsDenied() {
+        server.expect(requestTo("https://webexapis.com/v1/messages/message-1"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        assertThatThrownBy(() -> gateway.materialize(connection("access-1"), ref()))
+                .isInstanceOf(InboundMessageUnavailableException.class)
+                .isNotInstanceOf(InboundMessageDeniedException.class);
+    }
+
+    /**
+     * Webex 방 id는 Webex 전체에서 유일하다. 그 방을 고른 사람이면 이 이벤트를 만든 웹훅의 주인이 아니어도
+     * 받는다 — 사람마다 오는 웹훅 가운데 첫 통이 모두의 몫을 받는다.
+     */
+    @Test
+    void reachesEverySubscriberOfTheRoomWhoeverCreatedTheWebhook() {
+        IntegrationConnection someoneElse = new IntegrationConnection(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "webex",
+                "another-person",
+                null,
+                null,
+                IntegrationConnectionStatus.CONNECTED,
+                "access-2",
+                "refresh-2",
+                null,
+                null,
+                NOW);
+
+        assertThat(gateway.reaches(ref(), someoneElse)).isTrue();
     }
 
     private static RawInboundEvent event(String body, String signature) {

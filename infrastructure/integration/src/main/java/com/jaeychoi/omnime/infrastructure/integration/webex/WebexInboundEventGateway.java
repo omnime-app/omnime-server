@@ -14,6 +14,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -24,6 +25,7 @@ import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFailedException;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessage;
+import com.jaeychoi.omnime.domain.integration.message.InboundMessageDeniedException;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessageUnavailableException;
 import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
@@ -133,6 +135,16 @@ final class WebexInboundEventGateway implements InboundEventGateway {
     }
 
     /**
+     * 방 id가 Webex 전체에서 유일하다({@code ciscospark://.../ROOM/<uuid>}를 담은 값). 그 방을 고른 연동이면
+     * 누구든 같은 방이다. 이 이벤트를 만든 웹훅의 주인이 아니어도 된다 — Webex는 구독한 사람마다 웹훅을
+     * 따로 보내므로, 처음 도착한 한 통으로 그 방을 고른 사람 모두의 몫을 받고 나머지는 버린다.
+     */
+    @Override
+    public boolean reaches(InboundMessageRef ref, IntegrationConnection subscriber) {
+        return true;
+    }
+
+    /**
      * 본문을 사용자 토큰으로 받아 온다({@code spark:messages_read}). 호출자가 갱신을 마친 연결을 넘기므로
      * 여기서 토큰을 더 손보지 않는다.
      *
@@ -141,9 +153,12 @@ final class WebexInboundEventGateway implements InboundEventGateway {
      * 수신 전체를 잃는 것은 남는 장사가 아니다.
      *
      * <p>지워진 메시지(404)와 제공자가 잠깐 흔들린 것(5xx)을 나누지 않는 이유는 재시도할 곳이 없기
-     * 때문이다 — 큐도 배치도 없는 지금 두 경우의 결말은 "이 메시지의 본문은 없다"로 같다. 401·403도
-     * 여기서 재동의로 읽지 않는다. 그 전이는 {@code ListIntegrationRooms}가 이미 갖고 있고 앱이 목록을
-     * 열 때 같은 토큰으로 같은 답을 받는다 — 두 곳에서 하면 한쪽만 고쳐진다.
+     * 때문이다 — 큐도 배치도 없는 지금 두 경우의 결말은 "이 메시지의 본문은 없다"로 같다.
+     *
+     * <p><b>401·403만 따로 가른다</b>({@link InboundMessageDeniedException}). 그것은 메시지가 없다는 말이
+     * 아니라 이 토큰으로는 읽을 수 없다는 말이라, 같은 방을 고른 다음 사람의 토큰으로 다시 부를 수 있다.
+     * 재동의로 내리지는 않는다. 그 전이는 {@code ListIntegrationRooms}가 이미 갖고 있고 앱이 목록을 열 때
+     * 같은 토큰으로 같은 답을 받는다 — 두 곳에서 하면 한쪽만 고쳐진다.
      */
     @Override
     public InboundMessage materialize(IntegrationConnection connection, InboundMessageRef ref) {
@@ -166,6 +181,13 @@ final class WebexInboundEventGateway implements InboundEventGateway {
                     .body(WebexMessage.class);
         } catch (RestClientResponseException e) {
             log.warn("webex message endpoint answered {}", e.getStatusCode().value());
+            if (e.getStatusCode().isSameCodeAs(HttpStatus.UNAUTHORIZED)
+                    || e.getStatusCode().isSameCodeAs(HttpStatus.FORBIDDEN)) {
+                throw new InboundMessageDeniedException(
+                        "webex message endpoint denied this connection with "
+                                + e.getStatusCode().value(),
+                        e);
+            }
             throw new InboundMessageUnavailableException(
                     "webex message endpoint answered " + e.getStatusCode().value(), e);
         } catch (RestClientException e) {

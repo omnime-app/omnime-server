@@ -9,10 +9,13 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationInstallation;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFailedException;
@@ -24,8 +27,8 @@ import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
  * Discord 수신 어댑터의 계약.
  *
  * <p>가장 조용한 실패가 식별자다. {@code externalAccountId}가 연동을 저장할 때 쓴 값과 한 글자라도
- * 다르면 {@code findAllByProviderKeyAndExternalAccountId}가 빈 목록을 돌려주고 모든 메시지가 소리 없이
- * 버려진다 — 에러도 로그도 남지 않는다.
+ * 다르면 {@code reaches}가 그 길드의 연동을 받는 사람에서 빼고 모든 메시지가 소리 없이 버려진다 — 에러도
+ * 로그도 남지 않는다.
  *
  * <p>두 번째는 봇 메시지다. 걸러지지 않으면 우리가 보낸 것과 알림봇이 쏟아내는 것이 사람 대화를 덮는다.
  */
@@ -270,6 +273,34 @@ class DiscordInboundEventGatewayTest {
     }
 
     /** 문서의 MESSAGE_CREATE 예제 모양 그대로. 겉봉이 {@code op} 0 dispatch이고 {@code t}가 이벤트 이름이다. */
+    /**
+     * 같은 길드의 연동만 받는다. Discord 연동은 길드 단위라, 예전에 이 길드의 연동을 전부 찾아 고른 방으로
+     * 거르던 것과 같은 사람들이다.
+     */
+    @Test
+    void reachesSubscribersOfTheSameGuildOnly() {
+        InboundMessageRef ref = new InboundMessageRef(GUILD_ID, CHANNEL_ID, MESSAGE_ID, Instant.EPOCH);
+
+        assertThat(gateway.reaches(ref, discordConnection(GUILD_ID))).isTrue();
+        assertThat(gateway.reaches(ref, discordConnection("another-guild"))).isFalse();
+    }
+
+    private static IntegrationConnection discordConnection(String guildId) {
+        return new IntegrationConnection(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "discord",
+                guildId,
+                null,
+                null,
+                IntegrationConnectionStatus.CONNECTED,
+                "access-1",
+                "refresh-1",
+                null,
+                null,
+                Instant.EPOCH);
+    }
+
     private static String messageCreate(String content) {
         return """
                 {
