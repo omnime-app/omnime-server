@@ -85,7 +85,7 @@ domain:*  ──X──>  infrastructure:*     금지
 이미 적용된 파일은 이름도 내용도 바꾸지 않는다. 상세는 `.claude/rules/migrations.md`.
 
 ## 기획을 먼저 보고한다
-기능을 만들거나 고칠 때는 기획 문서(`~/temp/omnime/plan/<주제>/*.html`, 아티팩트 금지)를 먼저 써서 보고한 뒤 구현한다. 앱 화면이 달라질 변경은 As-is → To-be를 함께 적는다.
+기능을 만들거나 고칠 때는 기획 문서(`~/temp/omnime/plan/<YYYY-MM-DD>/*.html`, 아티팩트 금지)를 먼저 써서 보고한 뒤 구현한다. 앱 화면이 달라질 변경은 As-is → To-be를 함께 적는다.
 
 ## 하네스
 
