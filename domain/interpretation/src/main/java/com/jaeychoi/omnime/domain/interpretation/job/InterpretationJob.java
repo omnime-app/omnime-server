@@ -351,6 +351,29 @@ public record InterpretationJob(
     }
 
     /**
+     * AI 대화 화면에 <b>한 턴으로 보이는</b> 요청인지. 대화 화면에는 사용자가 그 화면에서 한 일만 보인다 — 대화 요청
+     * ({@link #conversational}: 글·사진·음성·함께 고른 메모. 기다리는 묶음과 붙잡힌 것도 든다)과 일정 화면의 "AI 분석" 버튼
+     * ({@link InterpretationPurpose#ANALYZE})이다. 분석은 줄을 서지 않지만 그 답이 대화 화면에 온다.
+     *
+     * <p>빠지는 것은 {@link #conversational}에서 빠지는 것과 같고, 하위 작업 나누기가 더 빠진다.
+     *
+     * <ul>
+     *   <li>공유하기·메신저 — 대화 화면에서 보낸 것이 아니다. 기록 화면에 남는다
+     *   <li>하위 작업 나누기 — 일정 화면 안에서 끝나는 버튼이다
+     *   <li>다시 보내기 — 기록 화면에서 끝난 요청 하나를 되묻는 것이다. 원본은 이미 제 턴으로 보인다
+     * </ul>
+     *
+     * <p>저장소가 같은 판정을 SQL로 한 번 더 한다({@link InterpretationJobRepository#findConversationPage}). 여기를 고치면
+     * 거기도 함께 고친다.
+     */
+    public boolean inConversation() {
+        return retriedFromJobId == null
+                && sourceMessageId == null
+                && (purpose == InterpretationPurpose.ANALYZE
+                        || (purpose == InterpretationPurpose.INTERPRET && source().inApp()));
+    }
+
+    /**
      * 앞의 대화 요청을 읽는 동안 보낸 말이라 <b>기다리는 묶음</b>으로 둔다. 큐에 싣지 않는다 — 앞의 것이 끝나면 올라선다.
      *
      * <p>한도는 이미 깎은 그대로다(묶음이 생길 때 깎는다). {@code queuedAt}은 비운다 — 시간 예산은 올라설 때부터 잰다.
