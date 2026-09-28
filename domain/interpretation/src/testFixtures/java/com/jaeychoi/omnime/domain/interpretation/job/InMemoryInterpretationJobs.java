@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 /**
@@ -75,6 +76,13 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     public InterpretationJob save(InterpretationJob job) {
         stored.put(job.id(), job);
         return job;
+    }
+
+    /** 비용은 이 대역이 모른다(사용량 장부가 없다). 예산 판정은 Postgres 경계 시험이 맡는다. */
+    @Override
+    public synchronized Optional<InterpretationJob> saveReceivedIfWithinBudget(
+            InterpretationJob job, Instant startsAt, Instant resetsAt, AiCostBudget budget) {
+        return saveIfAbsent(job);
     }
 
     @Override

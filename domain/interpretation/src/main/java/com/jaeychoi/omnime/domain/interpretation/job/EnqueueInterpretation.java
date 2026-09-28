@@ -102,9 +102,10 @@ public class EnqueueInterpretation {
     public Optional<InterpretationJob> enqueueReceivedMessage(
             UUID userId, String providerKey, String text, UUID sourceMessageId) {
         // **월 상한을 보지 않는다.** 사용자가 누른 것이 아니라 단톡방에 메시지가 온 것이다 — 여기서
-        // 한도를 깎으면 앱을 열지도 않은 사람이 "다 썼다"를 만난다. 이쪽 비용은 사용자 한도가 아니라
-        // 선별 관문과 별도의 가드가 맡는다.
-        Optional<InterpretationJob> job = jobs.saveIfAbsent(
+        // 한도를 깎으면 앱을 열지도 않은 사람이 "다 썼다"를 만난다. 이쪽 비용은 선별 관문과 한 달 AI 비용
+        // 예산의 자동 분석 몫이 맡는다 — 몫을 다 쓰면 이번 달에는 더 읽지 않는다.
+        Optional<InterpretationJob> job = quota.saveReceivedIfWithinBudget(
+                userId,
                 InterpretationJob.fromReceivedMessage(userId, providerKey, text, sourceMessageId, clock.instant()));
         job.ifPresent(saved -> afterCommit.run(() -> queue.enqueue(saved.id())));
         return job;

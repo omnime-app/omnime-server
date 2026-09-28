@@ -7,6 +7,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
+
 /** 해석 잡의 진실. Redis가 통째로 사라져도 여기 남은 {@code status}만으로 전부 복구된다. */
 public interface InterpretationJobRepository {
 
@@ -32,6 +34,13 @@ public interface InterpretationJobRepository {
      * <p>이 잡이 <b>한도를 깎는 잡</b>이라는 전제가 있다. 연동에서 흘러들어온 것은 여기로 오지 않는다.
      */
     Optional<InterpretationJob> saveIfWithinQuota(InterpretationJob job, int limit, Instant startsAt, Instant resetsAt);
+
+    /**
+     * 메신저에서 읽은 메시지의 잡을 <b>처음 본 것이고 한 달 AI 비용 예산이 남아 있을 때만</b> 저장한다. 횟수 한도는
+     * 보지 않는다(사용자가 누른 것이 아니다). 세는 것과 쓰는 것은 {@link #saveIfWithinQuota}와 같은 잠금 안에서 한다.
+     */
+    Optional<InterpretationJob> saveReceivedIfWithinBudget(
+            InterpretationJob job, Instant startsAt, Instant resetsAt, AiCostBudget budget);
 
     /**
      * 이 사용자가 {@code since} 이후 <b>스스로 일으킨</b> 해석 수. 무료 상한을 세는 자리다.

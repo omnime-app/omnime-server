@@ -26,12 +26,13 @@ final class JdbcAiUsageLedger implements AiUsageLedger {
         AiUsage usage = entry.usage();
         jdbc.update(
                 """
-                INSERT INTO ai_usage_records (id, user_id, prompt, model, input_tokens, output_tokens,
+                INSERT INTO ai_usage_records (id, user_id, prompt, automatic, model, input_tokens, output_tokens,
                                               cached_input_tokens, reasoning_tokens, cost_usd, called_at)
-                SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ? FROM users WHERE id = ? AND deleted_at IS NULL
+                SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM users WHERE id = ? AND deleted_at IS NULL
                 """,
                 UuidV7.generate(entry.calledAt()),
                 entry.caller().prompt(),
+                entry.caller().automatic(),
                 entry.model(),
                 usage.inputTokens(),
                 usage.outputTokens(),
