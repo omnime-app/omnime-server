@@ -104,6 +104,9 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     @Override
     public synchronized Optional<InterpretationJob> saveIfWithinQuota(
             InterpretationJob job, int limit, Instant startsAt, Instant resetsAt) {
+        if (analysisInProgress(job)) {
+            throw new AnalysisInProgressException(job.targetScheduleId());
+        }
         if (countChargedWithin(job.userId(), startsAt, resetsAt) >= limit) {
             return Optional.empty();
         }
@@ -112,6 +115,19 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                     job.retriedFromJobId(), new IllegalStateException("retry link already taken"));
         }
         return Optional.of(save(job));
+    }
+
+    /** 어댑터와 같은 조건 — 같은 사람·같은 일정의 분석이 대기·실행 중이다. 이 잡 자신(보관함에서 푸는 잡)은 빼고 본다. */
+    private boolean analysisInProgress(InterpretationJob job) {
+        return job.purpose() == InterpretationPurpose.ANALYZE
+                && stored.values().stream()
+                        .filter(existing -> !existing.id().equals(job.id()))
+                        .filter(existing -> existing.userId().equals(job.userId()))
+                        .filter(existing -> existing.purpose() == InterpretationPurpose.ANALYZE)
+                        .filter(existing -> job.targetScheduleId() != null
+                                && job.targetScheduleId().equals(existing.targetScheduleId()))
+                        .anyMatch(existing -> existing.status() == InterpretationJobStatus.PENDING
+                                || existing.status() == InterpretationJobStatus.RUNNING);
     }
 
     /**

@@ -73,6 +73,26 @@ public interface ScheduleTargetFinder {
     }
 
     /**
+     * 서버가 정해 둔 대상({@link ScheduleReference#scheduleId()})을 이 사람이 <b>고칠 수 있으면</b> 그 일정. 찾지 않는다 —
+     * 확인만 한다. 없는 일정, 볼 수만 있는 일정, 가져온 일정(원본이 이긴다), 지운 일정은 빈 값이다. 함께 편집하는 일정이면
+     * 소유자의 일정을 읽는다.
+     *
+     * <p>기본 구현은 소유자의 일정만 본다(시험의 가짜). 종류를 모르므로 할 일로 친다.
+     */
+    default java.util.Optional<WritableTarget> findWritable(UUID userId, ScheduleReference reference) {
+        return findCandidatesByIds(userId, reference, List.of(reference.scheduleId())).stream()
+                .findFirst()
+                .map(candidate -> new WritableTarget(candidate, true));
+    }
+
+    /**
+     * 고칠 수 있는 정해 둔 대상.
+     *
+     * @param todo 성격이 할 일(TODO)인 종류에 있는가. 하위 작업은 그 성격에서만 보인다
+     */
+    record WritableTarget(ScheduleTargetCandidate candidate, boolean todo) {}
+
+    /**
      * 반복 계열에서 원래 날짜가 {@code date}인 회차의 지금 모습(회차 예외 반영). 그 날짜가 회차가 아니거나 지운 회차면 빈
      * 값이다. 기본 구현은 아무것도 모른다(시험의 가짜).
      */

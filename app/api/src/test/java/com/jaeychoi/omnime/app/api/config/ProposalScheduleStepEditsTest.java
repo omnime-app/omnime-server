@@ -51,6 +51,7 @@ class ProposalScheduleStepEditsTest {
     private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
     private final ReplaceScheduleSteps replace =
             new ReplaceScheduleSteps(schedules, steps, checks, userId -> 10, 40, CLOCK);
+    private final ScheduleSharingParts sharing = ScheduleSharingParts.over(schedules);
     private final ProposalScheduleMutator mutator = new ProposalScheduleMutator(
             new GetSchedule(schedules),
             new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
@@ -61,7 +62,10 @@ class ProposalScheduleStepEditsTest {
             new ReviseOccurrence(overrides),
             new CancelOccurrence(overrides),
             userId -> java.time.ZoneId.of("Asia/Seoul"),
-            CLOCK);
+            CLOCK,
+            sharing.access(),
+            sharing.update(),
+            sharing.edit());
 
     @Test
     void renamesRemovesChecksAndAddsInOneSave() {

@@ -66,7 +66,8 @@ public record InterpretationJob(
          */
         InterpretationPurpose purpose,
         /**
-         * 하위 작업을 나눌 대상 일정. {@link InterpretationPurpose#SPLIT_STEPS}에만 있다.
+         * 하위 작업을 나눌·분석할 대상 일정. {@link InterpretationPurpose#SPLIT_STEPS}와 {@link InterpretationPurpose#ANALYZE}에만
+         * 있다.
          *
          * <p>해석에는 없다 — 그쪽은 대상을 <b>모델이 읽어낸 말</b>로 찾고, 그 찾기가
          * {@code ScheduleTargetFinder}의 일이다. 여기서는 사용자가 그 일정을 열어 놓고 눌렀으므로
@@ -267,6 +268,29 @@ public record InterpretationJob(
                         now,
                         now)
                 .withPurpose(InterpretationPurpose.SPLIT_STEPS, scheduleId);
+    }
+
+    /**
+     * 이미 있는 일정 하나를 <b>분석해 달라</b>는 요청. 글은 요청할 때 읽은 메모이고(요금제 글자 수에서 자른 것) <b>비어 있어도
+     * 된다</b> — 제목·시각·종류만으로도 하위 작업을 나누거나 제목을 고칠 수 있다. 제목·시각 같은 나머지는 워커가 돌 때 일정에서
+     * 다시 읽는다.
+     *
+     * <p>출처는 직접 입력이다. 분석 제안은 새 앱만 그리므로 하위 작업 고치기·새 칸을 받는다고 적어 둔다.
+     */
+    public static InterpretationJob analysis(UUID userId, UUID scheduleId, String notes, Instant now) {
+        return pending(
+                        userId,
+                        InterpretationSource.userSubmitted(
+                                InterpretationEntryPoint.DIRECT, InterpretationInputKind.TEXT),
+                        notes == null || notes.isBlank() ? null : notes,
+                        List.of(),
+                        null,
+                        null,
+                        0,
+                        now,
+                        now)
+                .withPurpose(InterpretationPurpose.ANALYZE, scheduleId)
+                .accepting(true, true);
     }
 
     private InterpretationJob withPurpose(InterpretationPurpose newPurpose, UUID scheduleId) {
@@ -526,8 +550,9 @@ public record InterpretationJob(
                 now,
                 null,
                 null,
-                InterpretationPurpose.INTERPRET,
-                null,
+                // 무엇을 하는 잡인지는 풀어도 같다. 비우면 붙잡혀 있던 하위 작업 나누기·분석이 메모를 일정 글로 읽는 해석이 된다.
+                purpose,
+                targetScheduleId,
                 // 보관함에서 풀어도 보낸 앱은 같다.
                 acceptsStepEdits,
                 acceptsRenames,

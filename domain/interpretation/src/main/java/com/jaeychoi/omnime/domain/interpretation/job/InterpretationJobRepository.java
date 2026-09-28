@@ -32,6 +32,9 @@ public interface InterpretationJobRepository {
      * 구간은 결제일에 걸린다 -- 어댑터가 그 차이를 알 필요는 없다.
      *
      * <p>이 잡이 <b>한도를 깎는 잡</b>이라는 전제가 있다. 연동에서 흘러들어온 것은 여기로 오지 않는다.
+     *
+     * <p><b>분석 잡은 같은 잠금 안에서 먼저 하나를 더 본다</b> — 같은 사람이 같은 일정을 이미 분석하고 있으면(대기·실행 중,
+     * 이 잡 자신은 빼고) 세기 전에 {@link AnalysisInProgressException}이다. 그래서 두 번 누른 쪽은 한도를 깎지 않는다.
      */
     Optional<InterpretationJob> saveIfWithinQuota(InterpretationJob job, int limit, Instant startsAt, Instant resetsAt);
 

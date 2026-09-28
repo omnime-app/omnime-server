@@ -35,6 +35,10 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
+import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
@@ -49,6 +53,12 @@ import lombok.RequiredArgsConstructor;
  * 아는 곳이 {@code app:api}뿐이라 매핑을 여기에 둔다.
  *
  * <p>대상 하나에 대한 반영이다. 한 제안이 여러 일정을 가리킬 수 있어 부르는 쪽이 대상마다 한 번씩 부른다.
+ *
+ * <p><b>함께 편집하는 사람도 수락할 수 있다</b>(AI 분석, 2026-09-28). 대상이 부른 사람의 일정이면 지금 그대로이고, 남의
+ * 일정이면 <b>수락하는 순간</b> 편집 자리를 다시 본다 — 그사이 보기만으로 바뀌었으면 403, 빠졌으면 없는 일정이다. 고치는 길은 앱의
+ * 수정과 같다({@link UpdateSharedSchedule}·{@link EditSharedSchedule}): 소유자 id로 부르고, 그 사람의 칸(종류)과 가린 칸은
+ * 빼고, 마지막 수정을 적는다. <b>취소는 소유자만이다</b> — 앱에서도 함께하는 사람의 삭제는 나가기이고, 남의 일정을 모두의
+ * 달력에서 지우는 길을 AI 제안으로 새로 열지 않는다.
  *
  * <p>없는 일정은 {@link ScheduleTargetGoneException}으로 바꿔 올린다. 일정 도메인의 예외를 그대로
  * 올리면 {@code domain:interpretation}이 그것을 알아볼 수 없어, 대상이 여럿일 때 "이 하나만 건너뛴다"를
@@ -67,6 +77,28 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
     private final CancelOccurrence cancelOccurrence;
     private final UserTimezoneResolver timezones;
     private final Clock clock;
+    /** 대상에 어떤 자리로 닿는지 — 소유자인가, 함께 편집하는 사람인가. */
+    private final ResolveScheduleAccess access;
+
+    private final UpdateSharedSchedule updateShared;
+    private final EditSharedSchedule sharedEdits;
+
+    /**
+     * 대상을 누구의 일정으로 고치는지. 부른 사람의 것이면 지금 그대로이고, 함께 편집하는 일정이면 소유자 id다 — 편집 자리가 아니면
+     * 여기서 403이다(수락하는 순간 다시 본다).
+     *
+     * @throws ScheduleNotFoundException 볼 수 없는 일정
+     */
+    private Writer writerOf(ScheduleProposal proposal, UUID targetId) {
+        ScheduleAccess granted = access.of(proposal.userId(), targetId);
+        if (!granted.isOwner()) {
+            granted.requireEdit();
+        }
+        return new Writer(granted.ownerId(), granted.isOwner());
+    }
+
+    /** @param owner 부른 사람이 소유자인가. 아니면 함께 편집하는 사람이다 */
+    private record Writer(UUID ownerId, boolean owner) {}
 
     /**
      * <b>바뀐 값만 얹는다.</b> {@link ScheduleUpdate}에서 {@code null}은 "그대로 두기"라 초안이 모르는
@@ -87,7 +119,8 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
     @Override
     public UUID update(ScheduleProposal proposal, UUID targetId) {
         try {
-            Schedule current = getSchedule.byIdForUser(proposal.userId(), targetId);
+            Writer writer = writerOf(proposal, targetId);
+            Schedule current = getSchedule.byIdForUser(writer.ownerId(), targetId);
             ScheduleDraft draft = proposal.proposedSchedule();
             if (current.allDay() && draft.shiftsByMinutes() && !Boolean.FALSE.equals(draft.allDay())) {
                 throw new AllDayTimeShiftException(targetId);
@@ -112,6 +145,10 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
                     null,
                     null,
                     false);
+            if (!writer.owner()) {
+                // 앱의 수정과 같은 길 — 종류(그 사람의 분류)와 가린 칸은 빼고 소유자의 일정에 적고, 마지막 수정을 남긴다.
+                return updateShared.update(proposal.userId(), targetId, update).id();
+            }
             return updateSchedule.update(proposal.userId(), targetId, update).id();
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
@@ -132,7 +169,8 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             return update(proposal, targetId);
         }
         try {
-            Schedule current = getSchedule.byIdForUser(proposal.userId(), targetId);
+            Writer writer = writerOf(proposal, targetId);
+            Schedule current = getSchedule.byIdForUser(writer.ownerId(), targetId);
             if (current.recurrence() == ScheduleRecurrence.NONE) {
                 return update(proposal, targetId);
             }
@@ -144,7 +182,7 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
                 }
                 return targetId;
             }
-            ZoneId zone = timezones.timezoneOf(proposal.userId());
+            ZoneId zone = timezones.timezoneOf(writer.ownerId());
             OccurrenceOverrides overrides = occurrenceOverrides.of(targetId);
             ScheduleOccurrence now = ScheduleOccurrences.of(current, zone, overrides)
                     .occurrenceOn(date)
@@ -166,13 +204,16 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             String location = draft.location() != null
                     ? draft.location()
                     : existing.map(OccurrenceOverride::location).orElse(null);
-            reviseOccurrence.revise(
-                    proposal.userId(),
-                    targetId,
-                    date,
-                    new ReviseOccurrence.Change(
-                            startAt, endAt, draft.allDay() != null ? draft.allDay() : now.allDay(), title, location),
-                    zone);
+            ReviseOccurrence.Change change = new ReviseOccurrence.Change(
+                    startAt, endAt, draft.allDay() != null ? draft.allDay() : now.allDay(), title, location);
+            if (writer.owner()) {
+                reviseOccurrence.revise(proposal.userId(), targetId, date, change, zone);
+            } else {
+                sharedEdits.run(
+                        proposal.userId(),
+                        targetId,
+                        ownerId -> reviseOccurrence.revise(ownerId, targetId, date, change, zone));
+            }
             return targetId;
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
@@ -191,6 +232,7 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             return cancel(proposal, targetId);
         }
         try {
+            requireOwnerToCancel(proposal, targetId);
             Schedule current = getSchedule.byIdForUser(proposal.userId(), targetId);
             if (current.recurrence() == ScheduleRecurrence.NONE) {
                 return cancel(proposal, targetId);
@@ -211,14 +253,20 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      */
     @Override
     public Optional<LocalDate> occurrenceFor(ScheduleProposal proposal, UUID targetId) {
+        UUID ownerId;
+        try {
+            ownerId = access.of(proposal.userId(), targetId).ownerId();
+        } catch (ScheduleNotFoundException hidden) {
+            return Optional.empty();
+        }
         Optional<Schedule> found = getSchedule
-                .findForUser(proposal.userId(), targetId)
+                .findForUser(ownerId, targetId)
                 .filter(schedule -> schedule.recurrence() != ScheduleRecurrence.NONE);
         if (found.isEmpty()) {
             return Optional.empty();
         }
-        ScheduleOccurrences occurrences = ScheduleOccurrences.of(
-                found.get(), timezones.timezoneOf(proposal.userId()), occurrenceOverrides.of(targetId));
+        ScheduleOccurrences occurrences =
+                ScheduleOccurrences.of(found.get(), timezones.timezoneOf(ownerId), occurrenceOverrides.of(targetId));
         OffsetDateTime now = OffsetDateTime.now(clock);
         ScheduleReference reference = proposal.targetSearch().reference();
         Optional<ScheduleOccurrence> inRange = reference != null && reference.hasRange()
@@ -260,7 +308,8 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
     @Override
     public UUID addSteps(ScheduleProposal proposal, UUID targetId) {
         try {
-            getSchedule.byIdForUser(proposal.userId(), targetId);
+            Writer writer = writerOf(proposal, targetId);
+            getSchedule.byIdForUser(writer.ownerId(), targetId);
             List<String> existing = listScheduleSteps.forSchedule(targetId).stream()
                     .map(ScheduleStep::title)
                     .toList();
@@ -268,7 +317,15 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             proposal.proposedSteps().stream()
                     .filter(step -> !existing.contains(step))
                     .forEach(merged::add);
-            replaceScheduleSteps.replace(proposal.userId(), targetId, merged);
+            if (writer.owner()) {
+                replaceScheduleSteps.replace(proposal.userId(), targetId, merged);
+            } else {
+                // 앱의 하위 작업 바꾸기와 같은 길 — 하위 작업을 가린 사람은 안 되고, 마지막 수정을 남긴다.
+                sharedEdits.editSteps(
+                        proposal.userId(),
+                        targetId,
+                        ownerId -> replaceScheduleSteps.replace(ownerId, targetId, merged));
+            }
             return targetId;
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
@@ -285,8 +342,9 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
     @Override
     public UUID editSteps(ScheduleProposal proposal, UUID targetId) {
         try {
-            Schedule schedule = getSchedule.byIdForUser(proposal.userId(), targetId);
-            LocalDate occurrence = stepOccurrenceOf(proposal, schedule);
+            Writer writer = writerOf(proposal, targetId);
+            Schedule schedule = getSchedule.byIdForUser(writer.ownerId(), targetId);
+            LocalDate occurrence = stepOccurrenceOf(writer.ownerId(), proposal, schedule);
             List<StepLine> current = (occurrence == null
                             ? listScheduleSteps.forSchedule(targetId)
                             : listScheduleSteps.forOccurrence(schedule, occurrence))
@@ -302,7 +360,14 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             List<ReplaceScheduleSteps.Entry> next = matched.edits().applyTo(current, proposal.proposedSteps()).stream()
                     .map(line -> new ReplaceScheduleSteps.Entry(line.title(), line.done()))
                     .toList();
-            replaceScheduleSteps.replaceEntries(proposal.userId(), targetId, next, occurrence);
+            if (writer.owner()) {
+                replaceScheduleSteps.replaceEntries(proposal.userId(), targetId, next, occurrence);
+            } else {
+                sharedEdits.editSteps(
+                        proposal.userId(),
+                        targetId,
+                        ownerId -> replaceScheduleSteps.replaceEntries(ownerId, targetId, next, occurrence));
+            }
             return targetId;
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
@@ -313,7 +378,7 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      * 하위 작업 체크를 적을 회차. 반복 일정만 회차가 있다(목록은 계열이 함께 쓰고 체크는 회차마다). 찾을 때 고정한 회차가
      * 있으면 그것, 없으면 "지금 회차" — 사용자 시간대 오늘을 포함해 그 뒤로 시작하는 첫 회차 — 다. 반복이 아니면 비어 있다.
      */
-    private LocalDate stepOccurrenceOf(ScheduleProposal proposal, Schedule schedule) {
+    private LocalDate stepOccurrenceOf(UUID ownerId, ScheduleProposal proposal, Schedule schedule) {
         if (schedule.recurrence() == ScheduleRecurrence.NONE) {
             return null;
         }
@@ -321,13 +386,14 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
         if (snapshot != null && snapshot.occurrenceDate() != null) {
             return snapshot.occurrenceDate();
         }
-        ZoneId zone = timezones.timezoneOf(proposal.userId());
+        ZoneId zone = timezones.timezoneOf(ownerId);
         return occurrenceOverrides.currentKey(schedule, zone, LocalDate.now(clock.withZone(zone)));
     }
 
     @Override
     public UUID cancel(ScheduleProposal proposal, UUID targetId) {
         try {
+            requireOwnerToCancel(proposal, targetId);
             // 존재와 소유를 먼저 확인한다. 없는 일정을 지우려 하면 조용히 성공하는 대신 여기서 걸린다.
             getSchedule.byIdForUser(proposal.userId(), targetId);
             deleteSchedule.delete(proposal.userId(), targetId);
@@ -335,6 +401,14 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
         }
+    }
+
+    /**
+     * 취소는 소유자만이다. 함께하는 사람이면(편집 자리여도) 403 {@code SCHEDULE_OWNER_ONLY} — 앱에서도 그 사람의 삭제는
+     * 나가기다. 볼 수 없는 일정은 없는 일정으로 올린다.
+     */
+    private void requireOwnerToCancel(ScheduleProposal proposal, UUID targetId) {
+        access.of(proposal.userId(), targetId).requireOwner();
     }
 
     /**

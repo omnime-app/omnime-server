@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
@@ -45,6 +46,8 @@ public class RunInterpretationJob {
     private final SupersedeRetriedProposals supersedeRetried;
     private final int maxAttempts;
     private final Clock clock;
+    /** 일정 하나 분석({@code ANALYZE}). */
+    private final AnalyzeSchedule analyzeSchedule;
 
     public void run(UUID jobId) {
         if (!jobs.claim(jobId, clock.instant())) {
@@ -104,6 +107,9 @@ public class RunInterpretationJob {
     private List<ScheduleProposal> produce(InterpretationJob job) {
         if (job.purpose() == InterpretationPurpose.SPLIT_STEPS) {
             return List.of(suggestSteps.suggest(job.userId(), job.targetScheduleId(), job.inputText()));
+        }
+        if (job.purpose() == InterpretationPurpose.ANALYZE) {
+            return analyzeSchedule.analyze(job.userId(), job.targetScheduleId(), job.inputText(), job.createdAt());
         }
         InterpretationMessageOrigin messageOrigin = originOf(job);
         return interpretation.interpret(

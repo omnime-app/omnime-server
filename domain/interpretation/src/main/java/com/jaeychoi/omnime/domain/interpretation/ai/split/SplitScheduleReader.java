@@ -170,7 +170,7 @@ public class SplitScheduleReader implements ScheduleReader {
      *   <li>여정은 제안이 아직 코스를 담지 못해 종일 일정으로 두고, 코스는 메모 줄로 옮긴다.
      * </ul>
      */
-    private static ObjectNode createEvent(JsonNode item) {
+    static ObjectNode createEvent(JsonNode item) {
         ObjectNode schedule = NODES.objectNode();
         for (String field : List.of(
                 "title",
@@ -300,30 +300,27 @@ public class SplitScheduleReader implements ScheduleReader {
                 .append(lines.getFirst().message().saidAt().getZone().getId())
                 .append('\n');
         for (Line line : lines) {
-            ZonedDateTime at = line.message().saidAt();
-            LocalDate today = at.toLocalDate();
-            LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
             reference
-                    .append(line.id())
-                    .append(' ')
-                    .append(line.message().kind().label())
-                    .append(' ')
-                    .append(REFERENCE_INSTANT.format(at))
-                    .append(" · today=")
-                    .append(today)
-                    .append(" tomorrow=")
-                    .append(today.plusDays(1))
-                    .append(" this week=")
-                    .append(monday)
-                    .append("..")
-                    .append(monday.plusDays(6))
-                    .append(" next week=")
-                    .append(monday.plusWeeks(1))
-                    .append("..")
-                    .append(monday.plusWeeks(1).plusDays(6))
+                    .append(referenceLine(
+                            line.id(), line.message().kind(), line.message().saidAt()))
                     .append('\n');
         }
         return reference.toString();
+    }
+
+    /**
+     * 말 한 마디의 기준 시각과 날짜 표 한 줄({@code m1 sent 2026-09-28T10:00+09:00 Mon · today=… next week=…}). 분석
+     * 지시문도 같은 줄을 쓴다 — 모델이 두 모양을 따로 배우지 않게.
+     */
+    static String referenceLine(String id, MessageKind kind, ZonedDateTime at) {
+        LocalDate today = at.toLocalDate();
+        LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        return id + ' ' + kind.label() + ' ' + REFERENCE_INSTANT.format(at)
+                + " · today=" + today
+                + " tomorrow=" + today.plusDays(1)
+                + " this week=" + monday + ".." + monday.plusDays(6)
+                + " next week=" + monday.plusWeeks(1) + ".."
+                + monday.plusWeeks(1).plusDays(6);
     }
 
     private static String quoted(String text) {

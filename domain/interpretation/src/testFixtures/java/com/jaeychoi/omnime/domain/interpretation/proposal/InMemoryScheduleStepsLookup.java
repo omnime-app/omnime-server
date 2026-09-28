@@ -10,6 +10,7 @@ import java.util.UUID;
 public class InMemoryScheduleStepsLookup implements ScheduleStepsLookup {
 
     private final Map<UUID, List<StepLine>> steps = new HashMap<>();
+    private final Map<UUID, Integer> maxStepsOn = new HashMap<>();
     private boolean hasTodoCategory = true;
     private int maxSteps = 10;
 
@@ -20,6 +21,12 @@ public class InMemoryScheduleStepsLookup implements ScheduleStepsLookup {
 
     public InMemoryScheduleStepsLookup withMaxSteps(int max) {
         maxSteps = max;
+        return this;
+    }
+
+    /** 그 일정만 한도가 다르다 — 소유자의 요금제가 부른 사람과 다른 경우. */
+    public InMemoryScheduleStepsLookup withMaxStepsOn(UUID scheduleId, int max) {
+        maxStepsOn.put(scheduleId, max);
         return this;
     }
 
@@ -41,6 +48,11 @@ public class InMemoryScheduleStepsLookup implements ScheduleStepsLookup {
     @Override
     public int maxStepsFor(UUID userId) {
         return maxSteps;
+    }
+
+    @Override
+    public int maxStepsOn(UUID userId, UUID scheduleId) {
+        return maxStepsOn.getOrDefault(scheduleId, maxSteps);
     }
 
     @Override

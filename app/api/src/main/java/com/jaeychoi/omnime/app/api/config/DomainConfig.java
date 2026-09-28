@@ -189,6 +189,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
 import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.ScheduleAnalysisReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.SplitScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudgets;
@@ -653,6 +655,38 @@ public class DomainConfig {
                 scheduleStepsLookup);
     }
 
+    /**
+     * 일정 하나 분석(✦ AI 분석). 읽는 지시문은 따로이고 제안으로 만드는 것은 해석의 뒤쪽 그대로다. 장부는 하위 작업 나누기와 같이
+     * 캐시 없이 건다 — 같은 일정을 다시 분석하는 것은 메모가 바뀌었기 때문이다.
+     */
+    @Bean
+    AnalyzeSchedule analyzeSchedule(
+            AiGateway aiGateway,
+            AiUsageLedger aiUsageLedger,
+            ScheduleInterpretationService scheduleInterpretationService,
+            UserTimezoneResolver interpretationTimezones,
+            ViewSchedule viewSchedule,
+            ScheduleCategoryRepository categories,
+            ListScheduleSteps listScheduleSteps,
+            ResolveUserPlan plans,
+            @Value("${interpretation.max-events}") int maxEvents,
+            @Value("${interpretation.max-steps}") int maxSteps) {
+        return new AnalyzeSchedule(
+                new ProposalAnalyzedSchedules(
+                        viewSchedule, categories, listScheduleSteps, new PlanScheduleStepLimit(plans)),
+                new ScheduleAnalysisReader(
+                        new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()), maxEvents, maxSteps),
+                scheduleInterpretationService,
+                interpretationTimezones);
+    }
+
+    /** 분석 요청을 받는 자리. 일정의 자리·메모 한도·해석 잡을 엮는다. */
+    @Bean
+    SubmitScheduleAnalysis submitScheduleAnalysis(
+            ViewSchedule viewSchedule, ScheduleNotes scheduleNotes, EnqueueInterpretation enqueueInterpretation) {
+        return new SubmitScheduleAnalysis(viewSchedule, scheduleNotes, enqueueInterpretation);
+    }
+
     @Bean
     InterpretationProvenanceLookup interpretationProvenanceLookup(
             ScheduleProposalRepository proposals, AssetRepository assets) {
@@ -669,7 +703,8 @@ public class DomainConfig {
             SuggestScheduleSteps suggestScheduleSteps,
             InterpretationEventPublisher events,
             SupersedeRetriedProposals supersedeRetriedProposals,
-            @Value("${omnime.worker.max-attempts}") int maxAttempts) {
+            @Value("${omnime.worker.max-attempts}") int maxAttempts,
+            AnalyzeSchedule analyzeSchedule) {
         return new RunInterpretationJob(
                 jobs,
                 queue,
@@ -680,7 +715,8 @@ public class DomainConfig {
                 events,
                 supersedeRetriedProposals,
                 maxAttempts,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                analyzeSchedule);
     }
 
     /** 재시도가 결과를 낸 뒤에 원본의 옛 답을 거둔다. 제출 시점이 아닌 이유는 그 클래스에 적어 뒀다. */
@@ -849,6 +885,7 @@ public class DomainConfig {
             ResolveUserPlan plans,
             @Value("${schedule.steps.max-title-length}") int maxTitleLength,
             ScheduleRepository schedules,
+            ScheduleMembers scheduleMembers,
             ScheduleOccurrenceOverrides occurrenceOverrides,
             UserTimezoneResolver interpretationTimezones) {
         return new ProposalScheduleStepsLookup(
@@ -857,6 +894,7 @@ public class DomainConfig {
                 new PlanScheduleStepLimit(plans),
                 maxTitleLength,
                 schedules,
+                scheduleMembers,
                 occurrenceOverrides,
                 interpretationTimezones,
                 Clock.systemUTC());
@@ -939,7 +977,10 @@ public class DomainConfig {
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ReviseOccurrence reviseOccurrence,
             CancelOccurrence cancelOccurrence,
-            UserTimezoneResolver interpretationTimezones) {
+            UserTimezoneResolver interpretationTimezones,
+            ResolveScheduleAccess resolveScheduleAccess,
+            UpdateSharedSchedule updateSharedSchedule,
+            EditSharedSchedule editSharedSchedule) {
         return new ProposalScheduleMutator(
                 getSchedule,
                 updateSchedule,
@@ -950,7 +991,10 @@ public class DomainConfig {
                 reviseOccurrence,
                 cancelOccurrence,
                 interpretationTimezones,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                resolveScheduleAccess,
+                updateSharedSchedule,
+                editSharedSchedule);
     }
 
     @Bean
@@ -963,7 +1007,8 @@ public class DomainConfig {
             ScheduleMatchIndexer scheduleMatchIndexer,
             EmbeddingGateway embeddings,
             @Value("${interpretation.target-matching.meaning.lazy-fill-limit}") int lazyFillLimit,
-            ScheduleOccurrenceOverrides occurrenceOverrides) {
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ResolveScheduleAccess resolveScheduleAccess) {
         return new ReferenceScheduleTargetFinder(
                 schedules,
                 categories,
@@ -974,7 +1019,8 @@ public class DomainConfig {
                 scheduleMatchIndexer,
                 embeddings,
                 lazyFillLimit,
-                occurrenceOverrides);
+                occurrenceOverrides,
+                resolveScheduleAccess);
     }
 
     /**
@@ -1063,12 +1109,14 @@ public class DomainConfig {
     @Bean
     ProposalTargetCandidateLookup proposalTargetCandidateLookup(
             ScheduleRepository schedules,
+            ScheduleMembers scheduleMembers,
             ScheduleCategoryRepository categories,
             ScheduleCompletions scheduleCompletions,
             UserTimezoneResolver interpretationTimezones,
             ScheduleOccurrenceOverrides occurrenceOverrides) {
         return new ProposalTargetCandidateLookup(
                 schedules,
+                scheduleMembers,
                 categories,
                 scheduleCompletions,
                 interpretationTimezones,

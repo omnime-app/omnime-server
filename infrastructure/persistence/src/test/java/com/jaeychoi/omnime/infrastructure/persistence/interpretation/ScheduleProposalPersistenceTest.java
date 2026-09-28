@@ -523,6 +523,24 @@ class ScheduleProposalPersistenceTest {
                 .isEqualTo(search);
     }
 
+    /** 서버가 정해 둔 대상(분석한 일정)도 조건과 함께 오간다 — 다시 찾기가 찾지 않고 같은 일정을 보려면 있어야 한다. */
+    @Test
+    void roundTripsAFixedTarget() {
+        UUID target = insertSchedule("고객사 미팅");
+        TargetSearch search = new TargetSearch(ScheduleReference.fixed(target), null, null, List.of());
+
+        ScheduleProposal saved =
+                proposals.save(mutation(List.of(target), List.of()).withTargetSearch(search));
+
+        ScheduleReference found = proposals
+                .findByIdAndUserId(saved.id(), userId)
+                .orElseThrow()
+                .targetSearch()
+                .reference();
+        assertThat(found.scheduleId()).isEqualTo(target);
+        assertThat(found.isFixed()).isTrue();
+    }
+
     /**
      * 넓혀 찾았는지, 바꿀 수 없는 일정을 가리켰는지, 찾을 때 시각이 한 행으로 오간다. 가져온 일정의 제목은 봉인된
      * 칸에 산다.

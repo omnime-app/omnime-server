@@ -31,6 +31,13 @@ class InterpretationHistoryPurposeTest {
         assertThat(responseOf(job).purpose()).isEqualTo(InterpretationPurpose.SPLIT_STEPS);
     }
 
+    @Test
+    void tellsThatTheRequestWasAskingToAnalyzeASchedule() {
+        InterpretationJob job = InterpretationJob.analysis(USER_ID, UUID.randomUUID(), "A사 견적", NOW);
+
+        assertThat(responseOf(job).purpose()).isEqualTo(InterpretationPurpose.ANALYZE);
+    }
+
     /** 글·사진을 보낸 요청은 지금까지처럼 해석이다. */
     @Test
     void leavesAnOrdinaryRequestAsInterpretation() {
