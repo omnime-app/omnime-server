@@ -88,6 +88,53 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
     List<UUID> findAlreadyRetried(@Param("userId") UUID userId, @Param("jobIds") Collection<UUID> jobIds);
 
     /**
+     * AI 대화 한 페이지 — {@code since} 이후에 만든 대화 턴, 새것부터. <b>턴의 조건은 {@code InterpretationJob#inConversation}과
+     * 같다</b> — 다시 보낸 것이 아니고, 메신저 메시지에서 온 것이 아니고, 분석이거나 앱 안에서 보낸 해석(옛 행은 목적이 비어
+     * 있다)이다.
+     *
+     * <p>앞의 두 조건을 맨 바깥에 둔 것은 {@code idx_interpretation_jobs_conversation}의 부분 조건과 같게 하려는 것이다 — 그래야
+     * 계획기가 그 인덱스로 이 사람의 오늘 행만 짚는다.
+     */
+    @Query(
+            """
+            SELECT j FROM InterpretationJobEntity j
+             WHERE j.userId = :userId
+               AND j.createdAt >= :since
+               AND j.sourceMessageId IS NULL
+               AND j.retriedFromJobId IS NULL
+               AND (j.purpose = 'ANALYZE'
+                    OR ((j.purpose IS NULL OR j.purpose = 'INTERPRET') AND j.inputSource IN :inAppSources))
+               AND (:afterId IS NULL OR j.id < :afterId)
+             ORDER BY j.id DESC
+            """)
+    List<InterpretationJobEntity> findConversationPage(
+            @Param("userId") UUID userId,
+            @Param("since") OffsetDateTime since,
+            @Param("inAppSources") Collection<String> inAppSources,
+            @Param("afterId") UUID afterId,
+            Pageable page);
+
+    /**
+     * {@code since} 이후에 만든 대화 턴의 만든 때, 오래된 것부터. 턴의 조건은 {@link #findConversationPage}와 같다 — 대화가 어디서
+     * 시작하는지 정하는 데만 쓰므로 시각 하나만 읽는다. 같은 인덱스로 이 사람의 이틀치만 짚는다.
+     */
+    @Query(
+            """
+            SELECT j.createdAt FROM InterpretationJobEntity j
+             WHERE j.userId = :userId
+               AND j.createdAt >= :since
+               AND j.sourceMessageId IS NULL
+               AND j.retriedFromJobId IS NULL
+               AND (j.purpose = 'ANALYZE'
+                    OR ((j.purpose IS NULL OR j.purpose = 'INTERPRET') AND j.inputSource IN :inAppSources))
+             ORDER BY j.createdAt
+            """)
+    List<OffsetDateTime> findConversationTimes(
+            @Param("userId") UUID userId,
+            @Param("since") OffsetDateTime since,
+            @Param("inAppSources") Collection<String> inAppSources);
+
+    /**
      * 기록 한 페이지. 직접 넣은 요청은 결과와 무관하게, 그 밖의 출처는 그 상태인 것만 나온다.
      *
      * <p>{@code :afterId}가 {@code null}이면 첫 페이지다. uuid 비교는 PostgreSQL에서 바이트 단위

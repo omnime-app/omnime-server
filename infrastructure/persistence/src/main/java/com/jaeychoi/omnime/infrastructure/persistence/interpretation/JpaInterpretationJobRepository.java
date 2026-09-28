@@ -341,6 +341,23 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     }
 
     /**
+     * 대화 턴을 가르는 조건은 {@link InterpretationJob#inConversation}을 SQL로 옮긴 것이다. 출처 목록은 도메인이 준다. 말은 페이지의
+     * 잡 id 묶음 하나로 한 번에 읽는다.
+     */
+    @Override
+    public List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit) {
+        return toDomain(jobs.findConversationPage(
+                userId, atUtc(since), InterpretationSource.inAppValues(), afterId, PageRequest.ofSize(limit)));
+    }
+
+    @Override
+    public List<Instant> findConversationTimes(UUID userId, Instant since) {
+        return jobs.findConversationTimes(userId, atUtc(since), InterpretationSource.inAppValues()).stream()
+                .map(OffsetDateTime::toInstant)
+                .toList();
+    }
+
+    /**
      * 직접 입력의 출처 목록이 비면 부정 조건이 없는 질의가 되어 잡담까지 기록에 오른다. 도메인이
      * 하나도 알려주지 않는 상황은 정상이 아니므로, 여는 대신 닫는다.
      */

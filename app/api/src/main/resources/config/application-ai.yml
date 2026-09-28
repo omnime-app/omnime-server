@@ -38,6 +38,10 @@ ai:
     analyze:
       models: ${AI_ANALYZE_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
       max-output-tokens: ${AI_ANALYZE_MAX_OUTPUT_TOKENS:500}
+  # AI 대화의 경계. 대화는 사용자 시간대의 오늘 0시부터인데, 자정 앞의 턴이 다음 턴과 이 간격 안이면 한 대화로 보고 그 턴까지
+  # 늘린다(어제 0시보다 앞으로는 가지 않는다). 23:50에 보낸 말에 00:05에 덧붙였는데 0시에서 자르면 앞의 말이 화면에서 사라진다.
+  conversation:
+    continuation-gap: ${AI_CONVERSATION_CONTINUATION_GAP:1h}
   # 한 달 AI 비용 예산의 계산 값. 사람마다의 예산(원)은 요금제 설정(plans.*.monthly-ai-budget-krw)에 있다.
   budget:
     # **지금은 끈다**(2026-09-28 결정). 초기에는 메신저 분석도 제한 없이 돌리고, 사용량 장부(ai_usage_records)에서 비용이

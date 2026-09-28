@@ -202,6 +202,23 @@ public interface InterpretationJobRepository {
             int limit);
 
     /**
+     * AI 대화 한 페이지 — 이 사람이 {@code since} 이후에 만든 대화 턴({@link InterpretationJob#inConversation}). 새것부터.
+     *
+     * <p>어댑터는 이 판정을 SQL로 한다 — 턴을 가르는 조건이 {@link InterpretationJob#inConversation}과 같아야 한다.
+     *
+     * <p>{@code afterId}가 {@code null}이면 첫 페이지다. 정렬과 커서가 id인 이유는 {@link #findHistoryPage}와 같다.
+     */
+    List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit);
+
+    /**
+     * 이 사람이 {@code since} 이후에 만든 대화 턴({@link InterpretationJob#inConversation})의 <b>만든 때</b>, 오래된 것부터. 대화가
+     * 어디서 시작하는지 정할 때 쓴다({@code ConversationWindow}). 잡과 말은 읽지 않는다 — 하루 남짓의 시각 몇십 개다.
+     *
+     * <p>턴을 가르는 조건은 {@link #findConversationPage}와 같다.
+     */
+    List<Instant> findConversationTimes(UUID userId, Instant since);
+
+    /**
      * 그 해석들 중 하나를 결과로 가리키는 잡. 확정된 일정이 어느 메시지에서 나왔는지 되짚을 때 쓴다.
      *
      * <p>id를 목록으로 받는 이유는 {@code interpretation_id}가 묶음의 첫 제안만 가리키기 때문이다.
