@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.infrastructure.ai;
 
+import java.time.Duration;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "ai")
@@ -53,7 +55,36 @@ public record AiProperties(String primary, Provider openrouter, Provider openai,
     }
 
     public record Provider(
-            String baseUrl, String apiKey, String model, Boolean enabled, Integer maxOutputTokens, String imageDetail) {
+            String baseUrl,
+            String apiKey,
+            String model,
+            Boolean enabled,
+            Integer maxOutputTokens,
+            String imageDetail,
+            Duration connectTimeout,
+            Duration readTimeout) {
+
+        /** 연결까지. 제공자가 살아 있으면 1초 안에 닿는다 — 이보다 오래 걸리면 보조로 넘기는 편이 빠르다. */
+        private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(5);
+
+        /**
+         * 답이 올 때까지. <b>주 제공자와 보조 제공자가 차례로 다 기다려도 잡의 실행 제한(60초) 안에 끝나야</b>
+         * 한다 — 20초씩이면 40초다. 넘으면 워커가 잡을 죽은 것으로 보고 다시 줄 세워 같은 호출을 한 번 더 낸다.
+         * 사진을 읽는 가장 느린 호출도 실측 6.4초였다(2026-09-28).
+         */
+        private static final Duration DEFAULT_READ_TIMEOUT = Duration.ofSeconds(20);
+
+        public Duration connectTimeoutOrDefault() {
+            return connectTimeout == null || connectTimeout.isZero() || connectTimeout.isNegative()
+                    ? DEFAULT_CONNECT_TIMEOUT
+                    : connectTimeout;
+        }
+
+        public Duration readTimeoutOrDefault() {
+            return readTimeout == null || readTimeout.isZero() || readTimeout.isNegative()
+                    ? DEFAULT_READ_TIMEOUT
+                    : readTimeout;
+        }
 
         /**
          * 요청에 실을 출력 상한. <b>쓰는 양이 아니라 예약하는 양이다.</b> 보내지 않으면 제공자가 모델

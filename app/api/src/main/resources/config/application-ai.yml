@@ -6,6 +6,9 @@ ai:
     model: ${OPENROUTER_MODEL:openai/gpt-4.1-mini}
     max-output-tokens: ${OPENROUTER_MAX_OUTPUT_TOKENS:512}
     image-detail: ${OPENROUTER_IMAGE_DETAIL:low}
+    # 주·보조가 차례로 다 기다려도 잡 실행 제한(worker.running-timeout 60s) 안에 끝나게 잡는다.
+    connect-timeout: ${OPENROUTER_CONNECT_TIMEOUT:5s}
+    read-timeout: ${OPENROUTER_READ_TIMEOUT:20s}
   openai:
     enabled: ${OPENAI_FALLBACK_ENABLED:true}
     base-url: https://api.openai.com/v1
@@ -13,6 +16,8 @@ ai:
     model: ${OPENAI_FALLBACK_MODEL:gpt-4.1-mini}
     max-output-tokens: ${OPENAI_MAX_OUTPUT_TOKENS:512}
     image-detail: ${OPENAI_IMAGE_DETAIL:low}
+    connect-timeout: ${OPENAI_CONNECT_TIMEOUT:5s}
+    read-timeout: ${OPENAI_READ_TIMEOUT:20s}
   # 선별에 쓰는 임베딩. **서버 안에서 돈다** — 제공자를 거치지 않는다. 걸러 내려는 것이 잡담인데
   # 그 잡담을 판정하겠다고 전부 외부로 보내면 저장하지 않기로 한 이유가 무너진다.
   #

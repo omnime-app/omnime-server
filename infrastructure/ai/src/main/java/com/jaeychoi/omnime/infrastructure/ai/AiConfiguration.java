@@ -1,8 +1,11 @@
 package com.jaeychoi.omnime.infrastructure.ai;
 
+import java.net.http.HttpClient;
+
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
@@ -14,9 +17,31 @@ public class AiConfiguration {
 
     @Bean
     AiGateway aiGateway(RestClient.Builder builder, AiProperties properties) {
-        OpenAiCompatibleClient primary = new OpenAiCompatibleClient(builder, properties.openrouter(), "OpenRouter");
-        OpenAiCompatibleClient fallback = new OpenAiCompatibleClient(builder, properties.openai(), "OpenAI");
+        OpenAiCompatibleClient primary = new OpenAiCompatibleClient(
+                withTimeouts(builder, properties.openrouter()), properties.openrouter(), "OpenRouter");
+        OpenAiCompatibleClient fallback =
+                new OpenAiCompatibleClient(withTimeouts(builder, properties.openai()), properties.openai(), "OpenAI");
         return new FallbackAiGateway(primary, fallback, properties.openai().isEnabled());
+    }
+
+    /**
+     * 시간 제한을 건 빌더. 기본 클라이언트에는 제한이 없어, 제공자가 응답을 붙들면 해석 워커 스레드가 그대로
+     * 멈춘다 — 워커는 한 스레드라 그동안 모든 사용자의 해석이 선다. 제한에 걸리면 연결 실패와 같이 다뤄져
+     * 보조 제공자로 넘어간다.
+     *
+     * <p>공유 빌더를 복제해서 건다. 원본에 걸면 같은 빌더를 받는 다른 클라이언트까지 이 값을 갖게 된다.
+     *
+     * <p><b>JDK 클라이언트를 쓴다.</b> 다른 모듈이 쓰는 {@code SimpleClientHttpRequestFactory}는 읽기 제한에
+     * 걸리면 시간 초과가 아니라 "응답을 읽지 못함"({@code RestClientException})으로 올라와, 연결 실패로 분류되지
+     * 않는다(시험으로 확인). JDK 클라이언트는 시간 초과를 {@code ResourceAccessException}으로 올린다.
+     */
+    static RestClient.Builder withTimeouts(RestClient.Builder builder, AiProperties.Provider provider) {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(provider.connectTimeoutOrDefault())
+                .build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(provider.readTimeoutOrDefault());
+        return builder.clone().requestFactory(requestFactory);
     }
 
     /**

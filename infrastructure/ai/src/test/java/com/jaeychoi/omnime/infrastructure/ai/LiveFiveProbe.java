@@ -152,7 +152,8 @@ class LiveFiveProbe {
         int maxOutputTokens = Integer.parseInt(envOr("OPENROUTER_MAX_OUTPUT_TOKENS", "512"));
         AiGateway openRouter = new OpenAiCompatibleClient(
                 RestClient.builder(),
-                new AiProperties.Provider("https://openrouter.ai/api/v1", apiKey, model, true, maxOutputTokens, "low"),
+                new AiProperties.Provider(
+                        "https://openrouter.ai/api/v1", apiKey, model, true, maxOutputTokens, "low", null, null),
                 "OpenRouter");
         Path out = Path.of(System.getProperty("omnime.live5.out", "build/live5.txt"));
         int calls = run(openRouter, model, out, SELECTED);
