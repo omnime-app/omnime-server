@@ -179,7 +179,6 @@ import com.jaeychoi.omnime.domain.interpretation.ai.DetectDuplicateSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
-import com.jaeychoi.omnime.domain.interpretation.ai.LegacyScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.RecentScheduleLookup;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveProposalTargetAgain;
@@ -454,7 +453,6 @@ public class DomainConfig {
             UndoWindow undoWindow,
             RecommendCategory recommendCategory,
             AiUsageLedger aiUsageLedger,
-            @Value("${interpretation.pipeline}") String pipeline,
             @Value("${interpretation.max-steps}") int maxSteps,
             @Value("${interpretation.split-max-description}") int splitMaxDescription) {
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
@@ -462,10 +460,8 @@ public class DomainConfig {
         // 캐시에서 꺼낸 답은 모델을 부르지 않았으므로 기록할 비용이 없다.
         AiGateway gateway = new CachingAiGateway(
                 new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()), interpretationResponseCache);
-        // 지시문 하나로 읽을지, 가르기 → 할 일별로 나눠 읽을지. 뒤쪽은 같다 — 바꿔 끼우고 되돌리는 것이 이 값 하나다.
-        ScheduleReader reader = "split".equalsIgnoreCase(pipeline)
-                ? new SplitScheduleReader(gateway, maxEvents, maxSteps, splitMaxDescription)
-                : new LegacyScheduleReader(gateway, maxEvents);
+        // 가르기 → 할 일별 지시문으로 나눠 읽는다.
+        ScheduleReader reader = new SplitScheduleReader(gateway, maxEvents, maxSteps, splitMaxDescription);
         return new ScheduleInterpretationService(
                 reader,
                 proposals,

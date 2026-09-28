@@ -8,9 +8,8 @@ import java.util.UUID;
 /**
  * 입력을 AI에게 읽혀 <b>해석 결과 JSON</b>을 받는 자리. 해석 서비스는 이 JSON을 읽어 대상 찾기·제안 만들기를 한다.
  *
- * <p>구현이 둘이다 — 지시문 하나로 읽는 지금 방식({@link LegacyScheduleReader})과, 가르기 → 할 일별 지시문으로 나눠 읽는
- * 방식({@code SplitScheduleReader}). <b>둘 다 같은 모양의 JSON을 돌려준다</b>({@code {"events":[...],"truncated":bool}}) —
- * 그래서 뒤쪽 코드는 어느 쪽이 읽었는지 모른다. 설정 {@code interpretation.pipeline}이 고른다.
+ * <p>구현은 {@code SplitScheduleReader} — 가르기 → 할 일별 지시문으로 나눠 읽는다. 답은 {@code {"events":[...],"truncated":bool}}
+ * 모양이고, 해석 서비스의 뒤쪽은 이 모양만 안다. 시험은 이 자리에 답을 그대로 돌려주는 리더를 끼운다.
  */
 public interface ScheduleReader {
 

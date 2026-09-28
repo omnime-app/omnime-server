@@ -49,7 +49,7 @@ import lombok.RequiredArgsConstructor;
  * 해석 전체에 한 번만 걸면 흐릿한 셋이 확실한 둘에 묻어 확정되거나, 확실한 둘이 흐릿한 셋 때문에
  * 붙잡힌다.
  *
- * <p>지시문은 요청마다 새로 만든다({@link SchedulePrompt}). 사용자의 시간대에서 본 "지금"이 들어가야
+ * <p>지시문은 요청마다 새로 만든다({@link ScheduleReader}). 사용자의 시간대에서 본 "지금"이 들어가야
  * 상대 날짜가 풀리기 때문이다 — 상수 하나로 고정할 수 없다.
  *
  * <p>자동 확정 여부는 사용자의 자동화 설정({@link ProposalReviewPolicy})이 정한다. 신뢰도가 사용자의
@@ -104,41 +104,6 @@ public class ScheduleInterpretationService {
     private final ObjectMapper objectMapper = new ObjectMapper()
             .findAndRegisterModules()
             .disable(DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE);
-
-    /**
-     * 지시문 하나로 읽는 지금 방식의 조립. 시험과 예전 조립이 이 모양을 쓴다.
-     */
-    public ScheduleInterpretationService(
-            AiGateway aiGateway,
-            ScheduleProposalRepository proposals,
-            ProposalReviewPolicy reviewPolicy,
-            ConfirmedScheduleCreator schedules,
-            ConfirmedScheduleMutator mutations,
-            ResolveScheduleTarget targets,
-            DetectDuplicateSchedule duplicates,
-            UserTimezoneResolver timezones,
-            ScheduleStepsLookup stepsLookup,
-            int maxEvents,
-            Clock clock,
-            CancelledScheduleArchive cancelledSchedules,
-            UndoWindow undoWindow,
-            CategoryNameLookup categoryNames) {
-        this(
-                new LegacyScheduleReader(aiGateway, maxEvents),
-                proposals,
-                reviewPolicy,
-                schedules,
-                mutations,
-                targets,
-                duplicates,
-                timezones,
-                stepsLookup,
-                maxEvents,
-                clock,
-                cancelledSchedules,
-                undoWindow,
-                categoryNames);
-    }
 
     /** 앱에서 곧바로 들어온 입력. 출처는 모달리티에서 유도한다. */
     public List<ScheduleProposal> interpret(UUID userId, String text, List<InterpretationImage> images) {
