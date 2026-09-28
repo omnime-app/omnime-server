@@ -2,6 +2,12 @@ package com.jaeychoi.omnime.app.api.config;
 
 import java.time.Clock;
 
+import org.springframework.transaction.support.TransactionOperations;
+
+import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
+import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
+import com.jaeychoi.omnime.domain.schedule.course.ReviseCourse;
+import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
@@ -18,12 +24,18 @@ record ScheduleSharingParts(
         InMemoryScheduleMembers members,
         ResolveScheduleAccess access,
         UpdateSharedSchedule update,
-        EditSharedSchedule edit) {
+        EditSharedSchedule edit,
+        /** 코스 고치기. 여정 종류가 없는 사람들이라 이 부품을 쓰는 시험에는 코스 고치기가 오지 않는다. */
+        ProposalCourseEditor courseEditor) {
 
     static ScheduleSharingParts over(InMemoryScheduleRepository schedules) {
         Clock clock = Clock.systemUTC();
         InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
         ResolveScheduleAccess access = new ResolveScheduleAccess(members);
+        EditSharedSchedule edit = new EditSharedSchedule(access, members, clock);
+        InMemoryCourseStops courseStops = new InMemoryCourseStops();
+        ItineraryCategories noItineraries = ItineraryCategories.NONE;
+        CourseStopLimits limits = new CourseStopLimits(100, 40, 100, 200);
         return new ScheduleSharingParts(
                 members,
                 access,
@@ -33,6 +45,13 @@ record ScheduleSharingParts(
                         new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
                         members,
                         clock),
-                new EditSharedSchedule(access, members, clock));
+                edit,
+                new ProposalCourseEditor(
+                        access,
+                        new ProposalItineraryCourses(schedules, members, noItineraries, courseStops),
+                        new ReviseCourse(schedules, noItineraries, courseStops, limits, clock),
+                        edit,
+                        limits,
+                        TransactionOperations.withoutTransaction()));
     }
 }

@@ -72,5 +72,12 @@ public enum ProposalReviewReason {
      * 둔 코스·여정 기간 밖의 코스가 있거나, 상한을 넘어 코스를 잘랐다. 자동 모드여도 사람이 한 번 본다(2026-09-28 결정 —
      * "자동 모드처럼 넣되 애매하면 묻기").
      */
-    COURSE_UNCLEAR
+    COURSE_UNCLEAR,
+
+    /**
+     * 코스를 고치라고 한 줄 중 <b>일부를 코스에서 찾지 못했다</b>(없거나 둘 이상 걸렸다). 찾은 줄만 담아 보여 주고, 건너뛴 줄은 까닭과
+     * 함께 제안의 {@code courseEdits.unmatched}가 든다 — {@link #STEPS_UNMATCHED}와 같은 자리다. 코스 고치기는 이것이 아니어도 언제나
+     * 묻는다({@link ProposalType#EDIT_COURSE}).
+     */
+    COURSE_UNMATCHED
 }

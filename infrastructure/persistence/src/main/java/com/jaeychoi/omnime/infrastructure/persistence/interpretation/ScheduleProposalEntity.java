@@ -304,6 +304,19 @@ class ScheduleProposalEntity {
     @Column(name = "proposed_course_truncated", nullable = false)
     private boolean proposedCourseTruncated;
 
+    /**
+     * 있는 여정의 코스를 어떻게 고칠지 — 고칠 줄과 찾지 못해 건너뛴 줄({@link StoredCourseEdits}). 사용자가 말한 곳이라 봉인한다.
+     * 코스 고치기 제안과, 대기 중인 새 여정을 대화에서 고친 제안에만 있다.
+     */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "course_edits_enc")
+    private SealedText courseEdits;
+
+    /** 코스 고치기를 반영하기 직전의 코스. 되돌리기의 재료다. */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "course_before_enc")
+    private SealedText courseBefore;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -371,6 +384,10 @@ class ScheduleProposalEntity {
                 ? null
                 : SealedText.of(toJson(StoredCourseStop.of(draft.course().stops())));
         this.proposedCourseTruncated = draft.course().truncated();
+        String edits = StoredCourseEdits.edits(proposal.courseEdits());
+        this.courseEdits = edits == null ? null : SealedText.of(edits);
+        String before = StoredCourseEdits.before(proposal.courseEdits());
+        this.courseBefore = before == null ? null : SealedText.of(before);
     }
 
     static ScheduleProposalEntity from(ScheduleProposal proposal) {
@@ -465,7 +482,8 @@ class ScheduleProposalEntity {
                 readStepLines(SealedText.textOf(stepsBefore)),
                 readTargetSearch(weakCandidateIds),
                 readUndo(),
-                correctedById);
+                correctedById,
+                StoredCourseEdits.read(SealedText.textOf(courseEdits), SealedText.textOf(courseBefore)));
     }
 
     /** 못 읽는 사본은 없는 것으로 읽는다. 그 제안은 되돌리지 못할 뿐 목록에는 그대로 나온다. */

@@ -65,7 +65,8 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
             case CANCEL -> ScheduleActionType.CANCEL;
                 // 자동화 설정은 생성·변경·취소 셋으로만 갈린다. 하위 작업을 고치는 것은 있는 일정을 고치는
                 // 것이라 변경의 규칙(자동 모드 + 확신 0.9 이상)을 따른다 — 고를 것을 하나 더 늘리지 않는다.
-            case ADD_STEPS, EDIT_STEPS -> ScheduleActionType.UPDATE;
+                // 코스 고치기도 있는 일정을 고치는 것이라 변경의 확신 문턱을 쓴다. 자동 모드여도 반영하지 않는 것은 해석이 정한다.
+            case ADD_STEPS, EDIT_STEPS, EDIT_COURSE -> ScheduleActionType.UPDATE;
         };
     }
 }

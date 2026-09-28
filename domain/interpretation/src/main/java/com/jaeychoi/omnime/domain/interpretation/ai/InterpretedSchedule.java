@@ -28,6 +28,8 @@ record InterpretedSchedule(
         ScheduleReference reference,
         InterpretedChanges changes,
         InterpretedStepChanges stepChanges,
+        /** 모델이 {@code COURSE}로 답한 여정의 코스 고치기. 그 밖에는 비어 있다. */
+        InterpretedCourseChanges courseChanges,
         /**
          * 대화의 앞 턴(EARLIER)에서 가리킨 번호. 변경 지시문이 {@code target.ref}로 답한 것이다. 무엇을 가리키는지는 해석 서비스가
          * 모델이 본 번호 표로 풀고, 풀고 나면 비운다({@link #unnumbered}). 번호가 없으면 비어 있다.
@@ -37,15 +39,21 @@ record InterpretedSchedule(
     /** 모델이 하위 작업을 건드리자고 할 때 쓰는 조치 이름. 제안 종류로는 둘로 갈린다. */
     private static final String STEPS = "STEPS";
 
+    /** 모델이 여정의 코스를 고치자고 할 때 쓰는 조치 이름. */
+    private static final String COURSE = "COURSE";
+
     /**
      * 이 해석이 무엇을 하자는 것인지. 모델이 말하지 않았거나 모르는 값이면 생성이다.
      *
      * <p>{@code STEPS}는 담긴 것에 따라 가른다 — 더하기만 있으면 {@link ProposalType#ADD_STEPS}(옛 앱도
-     * 그리는 카드), 고칠 것이 있으면 {@link ProposalType#EDIT_STEPS}.
+     * 그리는 카드), 고칠 것이 있으면 {@link ProposalType#EDIT_STEPS}. {@code COURSE}는 {@link ProposalType#EDIT_COURSE}다.
      */
     ProposalType type() {
         if (action != null && STEPS.equalsIgnoreCase(action.trim())) {
             return stepChanges != null && stepChanges.onlyAdds() ? ProposalType.ADD_STEPS : ProposalType.EDIT_STEPS;
+        }
+        if (action != null && COURSE.equalsIgnoreCase(action.trim())) {
+            return ProposalType.EDIT_COURSE;
         }
         return ProposalType.of(action);
     }
@@ -66,6 +74,8 @@ record InterpretedSchedule(
                     && reference.describesTarget()
                     && stepChanges != null
                     && stepChanges.changesAnything();
+                // 여행 이름 없이 곳만 말해도 된다("초당 순두부 빼줘") — 그 곳을 가진 여정을 서버가 찾는다(D10).
+            case EDIT_COURSE -> courseChanges != null && courseChanges.changesAnything();
         };
     }
 
@@ -80,7 +90,8 @@ record InterpretedSchedule(
             return null;
         }
         return new ScheduleReference(
-                reference.scope(),
+                // 코스는 여정 하나의 것이다. "전부"로 읽혀도 여정 하나를 찾는다.
+                type() == ProposalType.EDIT_COURSE ? ReferenceScope.ONE : reference.scope(),
                 reference.query(),
                 reference.from(),
                 reference.to(),
@@ -100,7 +111,14 @@ record InterpretedSchedule(
             return this;
         }
         return new InterpretedSchedule(
-                action, confidence, schedule, ScheduleReference.fixed(scheduleId), changes, stepChanges, null);
+                action,
+                confidence,
+                schedule,
+                ScheduleReference.fixed(scheduleId),
+                changes,
+                stepChanges,
+                courseChanges,
+                null);
     }
 
     /**
@@ -108,10 +126,16 @@ record InterpretedSchedule(
      * 번호가 가리킨 것을 쓸 수 없을 때(없는 번호, 이제 고칠 수 없는 일정) 그것으로 찾는다. 이름도 때도 없으면 지금 "그거"와 같다.
      */
     InterpretedSchedule unnumbered() {
+        // 코스 고치기는 "최근 일정"으로 가지 않는다 — 곳 이름이 있으니 그 곳을 가진 여정을 찾는다(D10).
+        if (type() == ProposalType.EDIT_COURSE) {
+            return new InterpretedSchedule(
+                    action, confidence, schedule, reference, changes, stepChanges, courseChanges, null);
+        }
         ScheduleReference fallback = reference == null
                 ? new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, true, null)
                 : reference.orRecent();
-        return new InterpretedSchedule(action, confidence, schedule, fallback, changes, stepChanges, null);
+        return new InterpretedSchedule(
+                action, confidence, schedule, fallback, changes, stepChanges, courseChanges, null);
     }
 
     /** 새 칸(분 이동·새 제목·종류)을 뺀 사본. 그 칸을 그릴 줄 모르는 옛 앱에서 온 요청에 쓴다. */
@@ -120,7 +144,7 @@ record InterpretedSchedule(
             return this;
         }
         return new InterpretedSchedule(
-                action, confidence, schedule, reference, changes.withoutRenames(), stepChanges, ref);
+                action, confidence, schedule, reference, changes.withoutRenames(), stepChanges, courseChanges, ref);
     }
 
     /**

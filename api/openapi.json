@@ -8725,6 +8725,117 @@
           }
         }
       },
+      "CourseChangeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "after" : {
+            "$ref" : "#/components/schemas/CourseStopEditResponse"
+          },
+          "before" : {
+            "$ref" : "#/components/schemas/CourseStopEditResponse"
+          },
+          "said" : {
+            "$ref" : "#/components/schemas/CourseSaidResponse"
+          },
+          "set" : {
+            "$ref" : "#/components/schemas/CourseStopEditResponse"
+          },
+          "stopId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "said", "set" ]
+      },
+      "CourseEditsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "added" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CourseStopEditResponse"
+            }
+          },
+          "changed" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CourseChangeResponse"
+            }
+          },
+          "removed" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CourseRemovalResponse"
+            }
+          },
+          "unmatched" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CourseUnmatchedResponse"
+            }
+          }
+        },
+        "required" : [ "added", "changed", "removed", "unmatched" ]
+      },
+      "CourseRemovalResponse" : {
+        "type" : "object",
+        "properties" : {
+          "before" : {
+            "$ref" : "#/components/schemas/CourseStopEditResponse"
+          },
+          "said" : {
+            "$ref" : "#/components/schemas/CourseSaidResponse"
+          },
+          "stopId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "said" ]
+      },
+      "CourseSaidResponse" : {
+        "type" : "object",
+        "properties" : {
+          "day" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "time" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "tripDay" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "title" ]
+      },
+      "CourseStopEditResponse" : {
+        "type" : "object",
+        "properties" : {
+          "day" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "location" : {
+            "type" : "string"
+          },
+          "time" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "tripDay" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "CourseStopRequest" : {
         "type" : "object",
         "properties" : {
@@ -8778,6 +8889,23 @@
             "type" : "string"
           }
         }
+      },
+      "CourseUnmatchedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "ADD", "CHANGE", "REMOVE" ]
+          },
+          "reason" : {
+            "type" : "string",
+            "enum" : [ "NOT_FOUND", "MANY" ]
+          },
+          "said" : {
+            "$ref" : "#/components/schemas/CourseSaidResponse"
+          }
+        },
+        "required" : [ "kind", "reason", "said" ]
       },
       "CreateCategoryRequest" : {
         "type" : "object",
@@ -11224,6 +11352,9 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "courseEdits" : {
+            "$ref" : "#/components/schemas/CourseEditsResponse"
+          },
           "groupId" : {
             "type" : "string",
             "format" : "uuid"
@@ -11280,7 +11411,7 @@
           },
           "reviewReason" : {
             "type" : "string",
-            "enum" : [ "BELOW_CONFIDENCE", "AUTOMATION_MODE", "TARGET_NOT_FOUND", "TARGET_AMBIGUOUS", "TARGET_TOO_MANY", "DUPLICATE_SUSPECTED", "STEP_ROOM_SHORT", "STEPS_UNMATCHED", "COURSE_UNCLEAR" ]
+            "enum" : [ "BELOW_CONFIDENCE", "AUTOMATION_MODE", "TARGET_NOT_FOUND", "TARGET_AMBIGUOUS", "TARGET_TOO_MANY", "DUPLICATE_SUSPECTED", "STEP_ROOM_SHORT", "STEPS_UNMATCHED", "COURSE_UNCLEAR", "COURSE_UNMATCHED" ]
           },
           "scheduleId" : {
             "type" : "string",
@@ -11339,7 +11470,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "CREATE", "UPDATE", "CANCEL", "ADD_STEPS", "EDIT_STEPS" ]
+            "enum" : [ "CREATE", "UPDATE", "CANCEL", "ADD_STEPS", "EDIT_STEPS", "EDIT_COURSE" ]
           },
           "undoableUntil" : {
             "type" : "string",
@@ -11355,7 +11486,7 @@
             }
           }
         },
-        "required" : [ "proposedSteps", "stepEdits" ]
+        "required" : [ "courseEdits", "proposedSteps", "stepEdits" ]
       },
       "ScheduleProposalUndoResponse" : {
         "type" : "object",

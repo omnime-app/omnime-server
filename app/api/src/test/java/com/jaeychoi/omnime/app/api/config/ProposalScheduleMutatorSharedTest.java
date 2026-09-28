@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionOperations;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
@@ -31,11 +32,15 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
+import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
+import com.jaeychoi.omnime.domain.schedule.course.ReviseCourse;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
+import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
@@ -87,7 +92,20 @@ class ProposalScheduleMutatorSharedTest {
             CLOCK,
             access,
             new UpdateSharedSchedule(access, schedules, updateSchedule, members, CLOCK),
-            new EditSharedSchedule(access, members, CLOCK));
+            new EditSharedSchedule(access, members, CLOCK),
+            new ProposalCourseEditor(
+                    access,
+                    new ProposalItineraryCourses(
+                            schedules, members, ItineraryCategories.NONE, new InMemoryCourseStops()),
+                    new ReviseCourse(
+                            schedules,
+                            ItineraryCategories.NONE,
+                            new InMemoryCourseStops(),
+                            new CourseStopLimits(100, 40, 100, 200),
+                            CLOCK),
+                    new EditSharedSchedule(access, members, CLOCK),
+                    new CourseStopLimits(100, 40, 100, 200),
+                    TransactionOperations.withoutTransaction()));
 
     private final Schedule meeting = schedules.save(Schedule.create(OWNER, meeting()));
 

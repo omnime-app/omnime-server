@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.CourseEditsNothingToApplyException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNothingToApplyException;
@@ -91,4 +92,16 @@ public interface ConfirmedScheduleMutator {
      * 목록에서</b> 제목으로 다시 찾는다. 하나도 못 찾으면 {@link StepEditsNothingToApplyException}.
      */
     UUID editSteps(ScheduleProposal proposal, UUID targetId);
+
+    /**
+     * 여정의 코스를 고친다 — 더하기·바꾸기·빼기를 <b>한 트랜잭션에</b>. 곳은 <b>반영하는 순간의 코스에서</b> 다시 찾는다(맞춰 둔 줄은
+     * id로, 대상을 고르기 전에 온 줄은 이름으로). 그사이 지워진 곳은 건너뛰고, 반영할 것이 하나도 없으면
+     * {@link CourseEditsNothingToApplyException}. 한 줄이라도 쓰지 못하면(한도 초과 등) 아무것도 쓰지 않는다. 여정 기간 밖의 날도
+     * 받는다.
+     *
+     * <p>기본 구현은 없다(대역) — 코스를 모르는 대역에는 코스 고치기 제안이 오지 않는다.
+     */
+    default UUID editCourse(ScheduleProposal proposal, UUID targetId) {
+        throw new UnsupportedOperationException("course edits are not supported here");
+    }
 }

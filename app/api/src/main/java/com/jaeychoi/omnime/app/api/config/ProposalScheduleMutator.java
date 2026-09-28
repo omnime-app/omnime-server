@@ -80,6 +80,8 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
 
     private final UpdateSharedSchedule updateShared;
     private final EditSharedSchedule sharedEdits;
+    /** 코스 고치기. 한 트랜잭션에 쓰는 일이 따로라 자기 자리에 둔다. */
+    private final ProposalCourseEditor courseEditor;
 
     /**
      * 대상을 누구의 일정으로 고치는지. 부른 사람의 것이면 지금 그대로이고, 함께 편집하는 일정이면 소유자 id다 — 편집 자리가 아니면
@@ -382,6 +384,12 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
         }
         ZoneId zone = timezones.timezoneOf(ownerId);
         return occurrenceOverrides.currentKey(schedule, zone, LocalDate.now(clock.withZone(zone)));
+    }
+
+    /** 여정의 코스를 고친다 — {@link ProposalCourseEditor}가 한 트랜잭션에 쓴다. */
+    @Override
+    public UUID editCourse(ScheduleProposal proposal, UUID targetId) {
+        return courseEditor.edit(proposal, targetId);
     }
 
     @Override

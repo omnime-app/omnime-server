@@ -37,11 +37,24 @@ public enum ProposalType {
      * 옛 카드가 그대로 그리고, 고치기는 새 카드가 있어야 그릴 수 있다. 옛 앱이 받지 않게 막는 것은
      * 해석 잡이 한다({@code acceptsStepEdits}).
      */
-    EDIT_STEPS;
+    EDIT_STEPS,
+    /**
+     * 이미 있는 <b>여정의 코스</b>를 고친다 — 곳을 더하고, 날·시각·이름·장소를 바꾸고, 뺀다("강릉 여행 둘째 날 3시에 경포대 추가",
+     * "초당 순두부 빼줘"). 여정 자체(기간·이름)는 바뀌지 않는다. 모델이 {@code COURSE}로 답한 것이다.
+     *
+     * <p><b>언제나 확인을 받는다</b>(2026-09-29 결정 D12) — 자동 모드여도 반영하지 않는다. 한 마디가 여러 곳을 한꺼번에 고치고, 곳을
+     * 이름으로 찾는 일은 여정 찾기보다 틀리기 쉽다.
+     */
+    EDIT_COURSE;
 
     /** 하위 작업을 건드리는 제안인가. 일정 자체는 바뀌지 않는다. */
     public boolean touchesSteps() {
         return this == ADD_STEPS || this == EDIT_STEPS;
+    }
+
+    /** 여정의 코스를 건드리는 제안인가. 일정 자체는 바뀌지 않는다. */
+    public boolean touchesCourse() {
+        return this == EDIT_COURSE;
     }
 
     /**

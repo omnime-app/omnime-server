@@ -65,7 +65,8 @@ class ProposalScheduleStepEditsTest {
             CLOCK,
             sharing.access(),
             sharing.update(),
-            sharing.edit());
+            sharing.edit(),
+            sharing.courseEditor());
 
     @Test
     void renamesRemovesChecksAndAddsInOneSave() {

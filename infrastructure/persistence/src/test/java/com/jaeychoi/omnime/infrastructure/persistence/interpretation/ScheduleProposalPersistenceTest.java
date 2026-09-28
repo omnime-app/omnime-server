@@ -41,10 +41,17 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
+import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdit;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdits;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopLine;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopSet;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopWords;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseUnmatched;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
@@ -223,6 +230,65 @@ class ScheduleProposalPersistenceTest {
                         .proposedSchedule()
                         .course())
                 .isEqualTo(DraftCourse.none());
+    }
+
+    /**
+     * 코스 고치기의 줄(가리킨 말·얹을 칸·맞춘 줄 id·그때 값), 건너뛴 줄과 까닭, 반영하기 직전의 코스가 봉인한 칸을 거쳐 그대로 돌아온다.
+     * 몇째 날로만 말한 칸(여정을 고르기 전)도 그대로다.
+     */
+    @Test
+    void roundTripsACourseEdit() {
+        UUID trip = insertSchedule("강릉 여행");
+        UUID cafe = UUID.randomUUID();
+        CourseEdits edits = new CourseEdits(
+                List.of(
+                        CourseEdit.add(new CourseStopSet(null, 2, LocalTime.of(15, 0), "경포대", null)),
+                        new CourseEdit(
+                                CourseEdit.Kind.CHANGE,
+                                new CourseStopWords("안목 카페", LocalDate.of(2026, 10, 3), null, null),
+                                new CourseStopSet(null, null, LocalTime.of(11, 0), null, "안목해변"),
+                                cafe,
+                                new DraftCourseStop(LocalDate.of(2026, 10, 3), LocalTime.of(10, 0), "안목 카페", "안목")),
+                        CourseEdit.remove(new CourseStopWords("초당 순두부", null, 2, null))),
+                List.of(new CourseUnmatched(
+                        CourseEdit.Kind.REMOVE,
+                        new CourseStopWords("카페", null, null, LocalTime.of(15, 0)),
+                        CourseUnmatched.Reason.MANY)),
+                List.of(new CourseStopLine(cafe, LocalDate.of(2026, 10, 3), LocalTime.of(10, 0), "안목 카페", "안목")));
+        ScheduleProposal saved = proposals.save(ScheduleProposal.pending(
+                        userId,
+                        null,
+                        ProposalType.EDIT_COURSE,
+                        List.of(trip),
+                        List.of(),
+                        ProposalReviewReason.COURSE_UNMATCHED,
+                        0.9,
+                        false,
+                        "강릉 여행 코스 고쳐줘",
+                        List.of(),
+                        ScheduleDraft.empty(),
+                        InterpretationTrace.unknown(),
+                        List.of(),
+                        StepEdits.none(),
+                        null,
+                        0,
+                        edits)
+                .accepted());
+
+        ScheduleProposal found = proposals.findByIdAndUserId(saved.id(), userId).orElseThrow();
+
+        assertThat(found.type()).isEqualTo(ProposalType.EDIT_COURSE);
+        assertThat(found.reviewReason()).isEqualTo(ProposalReviewReason.COURSE_UNMATCHED);
+        assertThat(found.courseEdits()).isEqualTo(edits);
+        assertThat(proposals
+                        .findByIdAndUserId(
+                                proposals
+                                        .save(pending(InterpretationTrace.unknown()))
+                                        .id(),
+                                userId)
+                        .orElseThrow()
+                        .courseEdits())
+                .isEqualTo(CourseEdits.none());
     }
 
     /**

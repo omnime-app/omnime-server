@@ -889,9 +889,9 @@ public class ResolveScheduleTarget {
      * {@link #resolvedUpToLimit}에 적힌 그대로 유효하다.
      */
     private ScheduleTargetResolution everythingMatching(ProposalType type, List<ScheduleTargetCandidate> targets) {
-        // 하위 작업도 변경처럼 고르게 한다. 여러 일정에 같은 줄을 한 번에 넣는 일은 드물고, 틀리면 여러 곳을
+        // 하위 작업·코스도 변경처럼 고르게 한다. 여러 일정에 같은 줄을 한 번에 넣는 일은 드물고, 틀리면 여러 곳을
         // 되돌려야 한다.
-        if ((type == ProposalType.UPDATE || type.touchesSteps()) && targets.size() > 1) {
+        if ((type == ProposalType.UPDATE || type.touchesSteps() || type.touchesCourse()) && targets.size() > 1) {
             return offer(targets);
         }
         return resolvedUpToLimit(targets);
@@ -922,6 +922,11 @@ public class ResolveScheduleTarget {
         return shown.size() < ranked.size()
                 ? ScheduleTargetResolution.tooManyTargets(shown)
                 : ScheduleTargetResolution.ambiguous(shown);
+    }
+
+    /** 사용자에게 내미는 후보 수의 상한. 코스 고치기가 곳으로 여정을 찾을 때도 같은 수까지 내민다. */
+    int maximumCandidates() {
+        return maximumCandidates;
     }
 
     private double minimumScoreFor(ProposalType type) {

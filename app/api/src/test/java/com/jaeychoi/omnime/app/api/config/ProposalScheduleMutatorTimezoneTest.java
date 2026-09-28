@@ -70,7 +70,8 @@ class ProposalScheduleMutatorTimezoneTest {
             java.time.Clock.systemUTC(),
             sharing.access(),
             sharing.update(),
-            sharing.edit());
+            sharing.edit(),
+            sharing.courseEditor());
 
     // ---------------------------------------------------------------- 운영 버그 재현
 

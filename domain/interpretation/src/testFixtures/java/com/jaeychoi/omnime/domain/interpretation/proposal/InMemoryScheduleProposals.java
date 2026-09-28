@@ -116,7 +116,8 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
                 proposal.stepsBefore(),
                 proposal.targetSearch(),
                 proposal.undo(),
-                correctedById);
+                correctedById,
+                proposal.courseEdits());
     }
 
     @Override

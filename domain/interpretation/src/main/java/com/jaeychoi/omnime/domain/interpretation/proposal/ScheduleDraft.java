@@ -578,6 +578,38 @@ public record ScheduleDraft(
                 placed);
     }
 
+    /**
+     * 코스를 갈아 끼운 사본. 대기 중인 새 여정 제안의 코스를 대화에서 고쳐 말했을 때 쓴다("경포대는 빼줘") — 일정의 나머지 칸은
+     * 그대로다.
+     */
+    public ScheduleDraft withCourse(DraftCourse next) {
+        return new ScheduleDraft(
+                title,
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                timeShiftMinutes,
+                newTitle,
+                unmatchedCategory,
+                next);
+    }
+
+    /** 여정의 첫 날 — 시작 시각을 {@code zone}에서 읽은 날. 시작이 없으면 비어 있다. */
+    public LocalDate firstDayIn(ZoneId zone) {
+        return startAt == null ? null : startAt.atZoneSameInstant(zone).toLocalDate();
+    }
+
     public static ScheduleDraft empty() {
         return new ScheduleDraft(
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
@@ -599,7 +631,8 @@ public record ScheduleDraft(
      *   <li>{@code CREATE} — 제목과 시작 시각. 만들 일정의 시작을 모르면 만들 수 없다.
      *   <li>{@code UPDATE} — <b>바꿀 것 하나.</b> 제목은 요구하지 않는다 — 대상을 가리키는 일은
      *       {@code ScheduleReference}가 하고, "내일 일정 전부 미뤄줘"에는 댈 이름이 없다.
-     *   <li>{@code ADD_STEPS}·{@code EDIT_STEPS} — 언제나 성립한다. 하위 작업은 초안이 아니라 제안이 들고 있다.
+     *   <li>{@code ADD_STEPS}·{@code EDIT_STEPS}·{@code EDIT_COURSE} — 언제나 성립한다. 하위 작업·코스 고치기는 초안이 아니라 제안이
+     *       들고 있다.
      *   <li>{@code CANCEL} — 언제나 성립한다. 지우는 조치라 바꿀 값이 있을 자리 자체가 없고,
      *       대상을 가리킬 수 있는지는 {@code ScheduleReference}가 이미 판정했다.
      * </ul>
@@ -611,7 +644,7 @@ public record ScheduleDraft(
             case CANCEL -> true;
                 // 하위 작업은 초안이 아니라 제안이 든다. 여기서 볼 것이 없고, 볼 것이 없다는 사실이
                 // 곧 성립이다 — 나눌 것이 있는지는 제안 자신이 판정한다.
-            case ADD_STEPS, EDIT_STEPS -> true;
+            case ADD_STEPS, EDIT_STEPS, EDIT_COURSE -> true;
         };
     }
 
