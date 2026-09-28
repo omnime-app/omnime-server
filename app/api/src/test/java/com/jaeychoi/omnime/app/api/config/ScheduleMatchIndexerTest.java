@@ -31,6 +31,8 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
+import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 
 /**
@@ -190,7 +192,8 @@ class ScheduleMatchIndexerTest {
                 new ScheduleMatchIndexer(stored, embeddings, Runnable::run),
                 embeddings,
                 lazyFillLimit,
-                null);
+                null,
+                new ResolveScheduleAccess(new InMemoryScheduleMembers(schedules)));
     }
 
     private static ScheduleReference undated(String query) {

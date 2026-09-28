@@ -46,34 +46,8 @@ public class RunInterpretationJob {
     private final SupersedeRetriedProposals supersedeRetried;
     private final int maxAttempts;
     private final Clock clock;
-    /** 일정 하나 분석({@code ANALYZE}). 분석을 모르는 조립(시험)에서는 비어 있고, 그런 잡은 오지 않는다. */
+    /** 일정 하나 분석({@code ANALYZE}). */
     private final AnalyzeSchedule analyzeSchedule;
-
-    /** 분석이 생기기 전의 모양. */
-    public RunInterpretationJob(
-            InterpretationJobRepository jobs,
-            InterpretationJobQueue queue,
-            InterpretationImageResolver images,
-            InterpretationMessageOriginLookup messageOrigins,
-            ScheduleInterpretationService interpretation,
-            SuggestScheduleSteps suggestSteps,
-            InterpretationEventPublisher events,
-            SupersedeRetriedProposals supersedeRetried,
-            int maxAttempts,
-            Clock clock) {
-        this(
-                jobs,
-                queue,
-                images,
-                messageOrigins,
-                interpretation,
-                suggestSteps,
-                events,
-                supersedeRetried,
-                maxAttempts,
-                clock,
-                null);
-    }
 
     public void run(UUID jobId) {
         if (!jobs.claim(jobId, clock.instant())) {
@@ -135,9 +109,6 @@ public class RunInterpretationJob {
             return List.of(suggestSteps.suggest(job.userId(), job.targetScheduleId(), job.inputText()));
         }
         if (job.purpose() == InterpretationPurpose.ANALYZE) {
-            if (analyzeSchedule == null) {
-                throw new IllegalStateException("schedule analysis is not wired");
-            }
             return analyzeSchedule.analyze(job.userId(), job.targetScheduleId(), job.inputText(), job.createdAt());
         }
         InterpretationMessageOrigin messageOrigin = originOf(job);

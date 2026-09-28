@@ -67,7 +67,6 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
     private final ScheduleOccurrenceOverrides occurrenceOverrides;
     /**
      * 정해 둔 대상({@link #findWritable})을 이 사람이 고칠 수 있는지 — 함께 편집하는 사람이면 소유자의 일정을 읽는다. 비었으면
-     * (시험) 소유자의 일정만 본다.
      */
     private final ResolveScheduleAccess access;
 
@@ -79,32 +78,6 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
             UserTimezoneResolver timezones,
             Clock clock) {
         this(schedules, categories, completions, timezones, clock, null, null, null, 0, null, null);
-    }
-
-    /** 공유를 모르는 조회 — 정해 둔 대상도 부른 사람의 일정만 본다(시험). */
-    ReferenceScheduleTargetFinder(
-            ScheduleRepository schedules,
-            ScheduleCategoryRepository categories,
-            ScheduleCompletions completions,
-            UserTimezoneResolver timezones,
-            Clock clock,
-            ScheduleMatchVectors matchVectors,
-            ScheduleMatchIndexer indexer,
-            EmbeddingGateway embeddings,
-            int lazyFillLimit,
-            ScheduleOccurrenceOverrides occurrenceOverrides) {
-        this(
-                schedules,
-                categories,
-                completions,
-                timezones,
-                clock,
-                matchVectors,
-                indexer,
-                embeddings,
-                lazyFillLimit,
-                occurrenceOverrides,
-                null);
     }
 
     ReferenceScheduleTargetFinder(
@@ -247,14 +220,11 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
     @Override
     public Optional<WritableTarget> findWritable(UUID userId, ScheduleReference reference) {
         UUID scheduleId = reference.scheduleId();
-        UUID ownerId = userId;
-        if (access != null) {
-            Optional<ScheduleAccess> granted = accessOf(userId, scheduleId);
-            if (granted.isEmpty() || !granted.get().role().canEdit()) {
-                return Optional.empty();
-            }
-            ownerId = granted.get().ownerId();
+        Optional<ScheduleAccess> granted = accessOf(userId, scheduleId);
+        if (granted.isEmpty() || !granted.get().role().canEdit()) {
+            return Optional.empty();
         }
+        UUID ownerId = granted.get().ownerId();
         Optional<ScheduleTargetCandidate> found =
                 findCandidatesByIds(ownerId, ScheduleReference.fixed(scheduleId), List.of(scheduleId)).stream()
                         .findFirst();

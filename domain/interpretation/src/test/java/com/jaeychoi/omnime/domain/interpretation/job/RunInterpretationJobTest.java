@@ -415,6 +415,8 @@ class RunInterpretationJobTest {
                 published::add,
                 new SupersedeRetriedProposals(jobs, new InMemoryScheduleProposals()),
                 MAX_ATTEMPTS,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                // 이 시험은 분석을 다루지 않는다. 분석 잡이 오면 그 자리에서 터져 드러난다.
+                null);
     }
 }

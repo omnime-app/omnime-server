@@ -77,39 +77,11 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
     private final CancelOccurrence cancelOccurrence;
     private final UserTimezoneResolver timezones;
     private final Clock clock;
-    /** 대상에 어떤 자리로 닿는지. 비었으면(시험) 부른 사람의 일정만 본다. */
+    /** 대상에 어떤 자리로 닿는지 — 소유자인가, 함께 편집하는 사람인가. */
     private final ResolveScheduleAccess access;
 
     private final UpdateSharedSchedule updateShared;
     private final EditSharedSchedule sharedEdits;
-
-    /** 공유를 모르는 모양 — 부른 사람의 일정만 고친다(시험). */
-    ProposalScheduleMutator(
-            GetSchedule getSchedule,
-            UpdateSchedule updateSchedule,
-            DeleteSchedule deleteSchedule,
-            ListScheduleSteps listScheduleSteps,
-            ReplaceScheduleSteps replaceScheduleSteps,
-            ScheduleOccurrenceOverrides occurrenceOverrides,
-            ReviseOccurrence reviseOccurrence,
-            CancelOccurrence cancelOccurrence,
-            UserTimezoneResolver timezones,
-            Clock clock) {
-        this(
-                getSchedule,
-                updateSchedule,
-                deleteSchedule,
-                listScheduleSteps,
-                replaceScheduleSteps,
-                occurrenceOverrides,
-                reviseOccurrence,
-                cancelOccurrence,
-                timezones,
-                clock,
-                null,
-                null,
-                null);
-    }
 
     /**
      * 대상을 누구의 일정으로 고치는지. 부른 사람의 것이면 지금 그대로이고, 함께 편집하는 일정이면 소유자 id다 — 편집 자리가 아니면
@@ -118,9 +90,6 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      * @throws ScheduleNotFoundException 볼 수 없는 일정
      */
     private Writer writerOf(ScheduleProposal proposal, UUID targetId) {
-        if (access == null) {
-            return new Writer(proposal.userId(), true);
-        }
         ScheduleAccess granted = access.of(proposal.userId(), targetId);
         if (!granted.isOwner()) {
             granted.requireEdit();
@@ -286,9 +255,7 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
     public Optional<LocalDate> occurrenceFor(ScheduleProposal proposal, UUID targetId) {
         UUID ownerId;
         try {
-            ownerId = access == null
-                    ? proposal.userId()
-                    : access.of(proposal.userId(), targetId).ownerId();
+            ownerId = access.of(proposal.userId(), targetId).ownerId();
         } catch (ScheduleNotFoundException hidden) {
             return Optional.empty();
         }
@@ -441,9 +408,7 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      * 나가기다. 볼 수 없는 일정은 없는 일정으로 올린다.
      */
     private void requireOwnerToCancel(ScheduleProposal proposal, UUID targetId) {
-        if (access != null) {
-            access.of(proposal.userId(), targetId).requireOwner();
-        }
+        access.of(proposal.userId(), targetId).requireOwner();
     }
 
     /**

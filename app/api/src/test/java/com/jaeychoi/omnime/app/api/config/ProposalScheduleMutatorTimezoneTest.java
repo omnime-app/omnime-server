@@ -56,6 +56,7 @@ class ProposalScheduleMutatorTimezoneTest {
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleOccurrenceOverrides occurrenceOverrides =
             new InMemoryScheduleOccurrenceOverrides(schedules);
+    private final ScheduleSharingParts sharing = ScheduleSharingParts.over(schedules);
     private final ProposalScheduleMutator mutator = new ProposalScheduleMutator(
             new GetSchedule(schedules),
             new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
@@ -66,7 +67,10 @@ class ProposalScheduleMutatorTimezoneTest {
             new ReviseOccurrence(occurrenceOverrides),
             new CancelOccurrence(occurrenceOverrides),
             userId -> java.time.ZoneId.of("Asia/Seoul"),
-            java.time.Clock.systemUTC());
+            java.time.Clock.systemUTC(),
+            sharing.access(),
+            sharing.update(),
+            sharing.edit());
 
     // ---------------------------------------------------------------- 운영 버그 재현
 
