@@ -3,12 +3,14 @@ package com.jaeychoi.omnime.infrastructure.integration.webex;
 import java.security.SecureRandom;
 import java.time.Clock;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
+import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipGateway;
 import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionGateway;
 import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationHttpClients;
@@ -34,6 +36,13 @@ class WebexConfiguration {
             ObjectMapper objectMapper) {
         return new WebexInboundEventGateway(
                 IntegrationHttpClients.create(builder), properties, subscriptions, objectMapper, Clock.systemUTC());
+    }
+
+    /** 받는 사람이 지금도 그 방에 있는지 묻는다. 주소는 {@code integration.membership.webex-url}. */
+    @Bean
+    RoomMembershipGateway webexRoomMembershipGateway(
+            RestClient.Builder builder, @Value("${integration.membership.webex-url}") String membershipUrl) {
+        return new WebexRoomMembershipGateway(IntegrationHttpClients.create(builder), membershipUrl);
     }
 
     @Bean

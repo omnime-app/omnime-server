@@ -7,7 +7,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -15,6 +18,8 @@ import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.message.membership.VerifyRoomMembership;
 
 /**
  * 관문을 통과한 방 메시지를 받는 사람마다 저장한다. 본문과 판정은 한 번이고 여기서부터 사람마다다. 그
@@ -30,7 +35,19 @@ class StoreScreenedMessageTest {
     private final IntegrationFixture.InMemoryReceivedMessages messages =
             new IntegrationFixture.InMemoryReceivedMessages();
 
-    private final StoreScreenedMessage store = new StoreScreenedMessage(messages, connections);
+    private final IntegrationFixture.StubRoomMembership membership = new IntegrationFixture.StubRoomMembership(WEBEX);
+
+    private final StoreScreenedMessage store = new StoreScreenedMessage(
+            messages,
+            connections,
+            new VerifyRoomMembership(
+                    List.of(membership),
+                    new IntegrationFixture.InMemoryRoomMemberships(() -> NOW, Duration.ofMinutes(10)),
+                    new RefreshIntegrationConnection(
+                            connections,
+                            new IntegrationFixture.StubOAuth(),
+                            Duration.ofMinutes(5),
+                            Clock.fixed(NOW, ZoneOffset.UTC))));
 
     @Test
     void storesTheMessageWithItsScoreAndHandsBackWhatInterpretationNeeds() {
@@ -57,6 +74,7 @@ class StoreScreenedMessageTest {
         UUID second = connect(otherUser);
         UUID thirdUser = UUID.randomUUID();
         UUID third = connect(thirdUser);
+        membership.members.addAll(List.of(second, third));
 
         List<AcceptedMessage> accepted = store.store(candidate("message-1", first, second, third), 0.42f);
 
@@ -95,11 +113,52 @@ class StoreScreenedMessageTest {
     @Test
     void skipsOnlyTheRecipientWhoseConnectionIsGone() {
         UUID kept = connect(USER_ID);
+        membership.members.add(kept);
 
         List<AcceptedMessage> accepted = store.store(candidate("message-1", UUID.randomUUID(), kept), 0.42f);
 
         assertThat(accepted).extracting(AcceptedMessage::userId).containsExactly(USER_ID);
         assertThat(messages.saved).extracting(ReceivedMessage::connectionId).containsExactly(kept);
+    }
+
+    /**
+     * 방을 고른 기록은 방을 나간 뒤에도 남는다. 나눠 주기 직전에 제공자에게 지금도 있는지 묻고, 없다고 하면 그
+     * 사람 몫은 한 줄도 쓰지 않는다.
+     */
+    @Test
+    void storesNothingForARecipientWhoLeftTheRoom() {
+        UUID fetcher = connect(USER_ID);
+        UUID stayed = connect(UUID.randomUUID());
+        UUID left = connect(UUID.randomUUID());
+        membership.members.add(stayed);
+
+        store.store(candidate("message-1", fetcher, stayed, left), 0.42f);
+
+        assertThat(messages.saved).extracting(ReceivedMessage::connectionId).containsExactly(fetcher, stayed);
+    }
+
+    /** 제공자가 답하지 못하면 이번 메시지는 그 사람에게 주지 않는다(닫힌 쪽으로 실패). */
+    @Test
+    void storesNothingForARecipientWhoseMembershipCouldNotBeChecked() {
+        UUID fetcher = connect(USER_ID);
+        UUID unknown = connect(UUID.randomUUID());
+        membership.members.add(unknown);
+        membership.failing.add(unknown);
+
+        store.store(candidate("message-1", fetcher, unknown), 0.42f);
+
+        assertThat(messages.saved).extracting(ReceivedMessage::connectionId).containsExactly(fetcher);
+    }
+
+    /** 본문을 읽어 온 연동은 읽기로 증명됐다. 제공자에게 따로 묻지 않는다. */
+    @Test
+    void countsTheConnectionThatReadTheBodyAsVerified() {
+        UUID fetcher = connect(USER_ID);
+
+        store.store(candidate("message-1", fetcher), 0.42f);
+
+        assertThat(membership.asked).isEmpty();
+        assertThat(messages.saved).extracting(ReceivedMessage::connectionId).containsExactly(fetcher);
     }
 
     /** 받을 사람이 없는 메시지는 실릴 수 없다. 대기열에서 그런 값을 읽으면 읽을 수 없는 값으로 버린다. */

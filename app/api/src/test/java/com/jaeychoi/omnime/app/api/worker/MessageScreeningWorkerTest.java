@@ -20,15 +20,18 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.integration.IntegrationFixture;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationIdentity;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokens;
+import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
 import com.jaeychoi.omnime.domain.integration.message.ScreeningCandidate;
 import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
+import com.jaeychoi.omnime.domain.integration.message.membership.VerifyRoomMembership;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.EmbeddingRole;
 import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchor;
@@ -63,11 +66,14 @@ class MessageScreeningWorkerTest {
     private final StubEmbeddings embeddings = new StubEmbeddings();
     private final RecordingEnqueue enqueue = new RecordingEnqueue();
 
+    /** 받는 사람은 모두 지금도 방에 있다. 누가 빠지는지는 {@code StoreScreenedMessageTest}가 본다. */
+    private final IntegrationFixture.StubRoomMembership membership = new IntegrationFixture.StubRoomMembership(WEBEX);
+
     private final UUID connectionId = connect(USER_ID);
 
     private final MessageScreeningWorker worker = new MessageScreeningWorker(
             new NeverPolledQueue(),
-            new StoreScreenedMessage(messages, connections),
+            new StoreScreenedMessage(messages, connections, membershipCheck()),
             new ScreenMessageRelevance(new StubAnchors(), embeddings, 0.5f, Duration.ofMinutes(5), Clock.systemUTC()),
             enqueue,
             Duration.ofSeconds(1),
@@ -180,10 +186,18 @@ class MessageScreeningWorkerTest {
         assertThat(enqueue.enqueued).hasSize(1);
     }
 
+    private VerifyRoomMembership membershipCheck() {
+        return new VerifyRoomMembership(
+                List.of(membership),
+                new IntegrationFixture.InMemoryRoomMemberships(() -> NOW, Duration.ofMinutes(10)),
+                new RefreshIntegrationConnection(
+                        connections, new IntegrationFixture.StubOAuth(), Duration.ofMinutes(5), Clock.systemUTC()));
+    }
+
     private MessageScreeningWorker worker(MessageScreeningQueue queue) {
         return new MessageScreeningWorker(
                 queue,
-                new StoreScreenedMessage(messages, connections),
+                new StoreScreenedMessage(messages, connections, membershipCheck()),
                 new ScreenMessageRelevance(
                         new StubAnchors(), embeddings, 0.5f, Duration.ofMinutes(5), Clock.systemUTC()),
                 enqueue,
@@ -221,7 +235,7 @@ class MessageScreeningWorkerTest {
     }
 
     private UUID connect(UUID userId) {
-        return connections
+        UUID id = connections
                 .save(IntegrationConnection.connect(
                         userId,
                         WEBEX,
@@ -229,6 +243,8 @@ class MessageScreeningWorkerTest {
                         new IntegrationTokens("access-1", "refresh-1", Duration.ofDays(14), Duration.ofDays(90)),
                         NOW))
                 .id();
+        membership.members.add(id);
+        return id;
     }
 
     /** 이 테스트는 루프를 돌리지 않고 {@code screen} 하나를 직접 부른다. 꺼내는 자리는 볼 것이 없다. */

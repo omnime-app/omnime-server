@@ -2,11 +2,15 @@ package com.jaeychoi.omnime.infrastructure.integration.slack;
 
 import java.time.Clock;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
+import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipGateway;
+import com.jaeychoi.omnime.infrastructure.integration.IntegrationHttpClients;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationProperties;
 
 /**
@@ -26,5 +30,12 @@ class SlackConfiguration {
     @Bean
     InboundEventGateway slackInboundEventGateway(IntegrationProperties properties, ObjectMapper objectMapper) {
         return new SlackInboundEventGateway(properties, objectMapper, Clock.systemUTC());
+    }
+
+    /** 받는 사람이 지금도 그 채널에 있는지 묻는다. 주소는 {@code integration.membership.slack-url}. */
+    @Bean
+    RoomMembershipGateway slackRoomMembershipGateway(
+            RestClient.Builder builder, @Value("${integration.membership.slack-url}") String membershipUrl) {
+        return new SlackRoomMembershipGateway(IntegrationHttpClients.create(builder), membershipUrl);
     }
 }

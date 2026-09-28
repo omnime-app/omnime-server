@@ -16,6 +16,7 @@ import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequest
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenTouchLock;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
 import com.jaeychoi.omnime.domain.integration.message.SeenMessageMemory;
+import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipMemory;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
@@ -90,6 +91,13 @@ public class RedisConfiguration {
     SeenMessageMemory seenMessageMemory(
             StringRedisTemplate redisTemplate, @Value("${integration.receive.seen-retention}") Duration retention) {
         return new RedisSeenMessageMemory(redisTemplate, retention);
+    }
+
+    /** 받는 사람이 지금도 그 방에 있는지의 답. 수명(10분)이 곧 방을 나간 사람에게 더 갈 수 있는 최대 시간이다. */
+    @Bean
+    RoomMembershipMemory roomMembershipMemory(
+            StringRedisTemplate redisTemplate, @Value("${integration.receive.membership-cache}") Duration retention) {
+        return new RedisRoomMembershipMemory(redisTemplate, retention);
     }
 
     @Bean

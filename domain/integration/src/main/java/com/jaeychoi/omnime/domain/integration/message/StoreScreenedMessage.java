@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
+import com.jaeychoi.omnime.domain.integration.message.membership.VerifyRoomMembership;
 
 import lombok.RequiredArgsConstructor;
 
@@ -18,12 +19,18 @@ import lombok.RequiredArgsConstructor;
  *
  * <p><b>여기가 사람마다 갈라지는 첫 자리다.</b> 본문 조회와 판정은 방의 메시지 하나에 한 번이고, 저장과
  * 해석 잡은 지금처럼 받는 사람마다 하나씩이다.
+ *
+ * <p><b>저장하기 전에 받는 사람이 지금도 그 방에 있는지 확인한다</b>({@link VerifyRoomMembership}). 받는
+ * 사람은 방을 고른 기록으로 정했는데, 그 기록은 방을 나간 뒤에도 남는다. 본문을 읽어 온 연동만은 확인하지
+ * 않는다 — 읽었다는 것이 곧 볼 수 있다는 증명이다. 관문 뒤에서 확인하는 이유는 비용이다. 관문이 걸러 내는
+ * 잡담마다 제공자에게 사람 수만큼 묻지 않는다. 확인하지 못한 사람 몫은 한 줄도 쓰지 않는다.
  */
 @RequiredArgsConstructor
 public class StoreScreenedMessage {
 
     private final ReceivedMessageRepository messages;
     private final IntegrationConnectionRepository connections;
+    private final VerifyRoomMembership membership;
 
     /**
      * 받는 사람마다 저장하고 해석으로 넘길 것을 돌려준다. 어떤 사람 몫이 빠지는 경우는 둘이다 — 웹훅과
@@ -40,9 +47,20 @@ public class StoreScreenedMessage {
     }
 
     private Optional<AcceptedMessage> storeFor(ScreeningCandidate candidate, UUID connectionId, Float relevanceScore) {
-        return connections.findById(connectionId).flatMap(connection -> messages.saveIfAbsent(
-                        ReceivedMessage.accepted(candidate, connectionId, relevanceScore))
-                .map(stored -> toAccepted(stored, connection)));
+        return connections
+                .findById(connectionId)
+                .filter(connection -> isStillInTheRoom(candidate, connection))
+                .flatMap(connection -> messages.saveIfAbsent(
+                                ReceivedMessage.accepted(candidate, connectionId, relevanceScore))
+                        .map(stored -> toAccepted(stored, connection)));
+    }
+
+    private boolean isStillInTheRoom(ScreeningCandidate candidate, IntegrationConnection connection) {
+        if (connection.id().equals(candidate.fetchedByConnectionId())) {
+            membership.rememberVerified(connection, candidate.externalRoomId());
+            return true;
+        }
+        return membership.isMember(connection, candidate.externalRoomId());
     }
 
     private static AcceptedMessage toAccepted(ReceivedMessage stored, IntegrationConnection connection) {
