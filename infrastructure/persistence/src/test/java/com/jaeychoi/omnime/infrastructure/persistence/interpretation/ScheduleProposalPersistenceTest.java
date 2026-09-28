@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,9 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DismissedProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -163,6 +167,62 @@ class ScheduleProposalPersistenceTest {
                     assertThat(found.groupId()).isNull();
                     assertThat(found.truncated()).isFalse();
                 });
+    }
+
+    /** 새 여정의 코스와 잘렸는지가 봉인한 칸을 거쳐 그대로 돌아온다. 시각·장소 없는 줄은 없는 채로다. */
+    @Test
+    void roundTripsTheCourseOfAnItinerary() {
+        OffsetDateTime start = OffsetDateTime.parse("2026-10-03T00:00:00+09:00");
+        DraftCourse course = new DraftCourse(
+                List.of(
+                        new DraftCourseStop(LocalDate.of(2026, 10, 3), LocalTime.of(10, 0), "안목 카페", "안목"),
+                        new DraftCourseStop(LocalDate.of(2026, 10, 7), null, "우도", null)),
+                true);
+        ScheduleDraft draft = new ScheduleDraft(
+                "강릉",
+                start,
+                null,
+                null,
+                null,
+                start.plusDays(2),
+                true,
+                null,
+                null,
+                null,
+                DraftCategoryKind.ITINERARY,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                course);
+        ScheduleProposal trip = proposals.save(ScheduleProposal.pending(
+                userId,
+                null,
+                ProposalType.CREATE,
+                null,
+                null,
+                null,
+                0.9,
+                false,
+                "토요일부터 1박 2일 강릉",
+                List.of(),
+                draft,
+                InterpretationTrace.unknown()));
+        ScheduleProposal plain = proposals.save(pending(InterpretationTrace.unknown()));
+
+        ScheduleDraft found =
+                proposals.findByIdAndUserId(trip.id(), userId).orElseThrow().proposedSchedule();
+        assertThat(found.kind()).isEqualTo(DraftCategoryKind.ITINERARY);
+        assertThat(found.course()).isEqualTo(course);
+        assertThat(proposals
+                        .findByIdAndUserId(plain.id(), userId)
+                        .orElseThrow()
+                        .proposedSchedule()
+                        .course())
+                .isEqualTo(DraftCourse.none());
     }
 
     /**

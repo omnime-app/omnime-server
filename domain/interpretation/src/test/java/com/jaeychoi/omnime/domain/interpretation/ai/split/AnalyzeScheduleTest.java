@@ -280,7 +280,8 @@ class AnalyzeScheduleTest {
                 new UndoWindow(Duration.ofDays(7), clock),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 new AnswerCalendarView(new FixedCalendarViewLookup()),
-                (userId, proposalIds) -> Map.of());
+                (userId, proposalIds) -> Map.of(),
+                userId -> java.util.Optional.empty());
         ScheduleAnalysisReader reader = new ScheduleAnalysisReader(
                 request -> {
                     asked.add(request);

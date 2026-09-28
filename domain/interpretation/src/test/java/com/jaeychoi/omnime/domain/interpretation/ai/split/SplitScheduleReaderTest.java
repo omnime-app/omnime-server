@@ -63,7 +63,8 @@ class SplitScheduleReaderTest {
                         """
                 {"items":[{"kind":"ITINERARY","confidence":0.9,"title":"강릉 여행","startAt":"2026-10-03T00:00+09:00",
                   "endAt":"2026-10-04T00:00+09:00","allDay":true,
-                  "stops":[{"at":"10:00","title":"안목 카페","place":"안목"},{"at":"13:00","title":"초당 순두부","place":"초당"}]}],
+                  "stops":[{"day":"2026-10-03","at":"10:00","title":"안목 카페","place":"안목"},
+                           {"day":"2026-10-03","at":"13:00","title":"초당 순두부","place":"초당"}]}],
                  "truncated":false}
                 """,
                         AiTask.MODIFY,
@@ -82,16 +83,82 @@ class SplitScheduleReaderTest {
         assertThat(events).hasSize(2);
         JsonNode trip = events.get(0);
         assertThat(trip.path("action").asText()).isEqualTo("CREATE");
-        assertThat(trip.path("schedule").path("kind").asText())
-                .as("제안이 아직 코스를 담지 못해 종일 일정으로")
-                .isEqualTo("PLAIN");
+        assertThat(trip.path("schedule").path("kind").asText()).isEqualTo("ITINERARY");
         assertThat(trip.path("schedule").path("allDay").asBoolean()).isTrue();
-        assertThat(trip.path("schedule").path("description").asText())
-                .isEqualTo("10:00 · 안목 카페 · 안목\n13:00 · 초당 순두부 · 초당");
+        assertThat(trip.path("schedule").has("description"))
+                .as("코스는 메모가 아니라 코스로 옮긴다")
+                .isFalse();
+        assertThat(JSON.writeValueAsString(trip.path("schedule").path("courseStops")))
+                .isEqualTo("[{\"day\":\"2026-10-03\",\"time\":\"10:00\",\"title\":\"안목 카페\",\"location\":\"안목\"},"
+                        + "{\"day\":\"2026-10-03\",\"time\":\"13:00\",\"title\":\"초당 순두부\",\"location\":\"초당\"}]");
         JsonNode cancel = events.get(1);
         assertThat(cancel.path("action").asText()).isEqualTo("CANCEL");
         assertThat(cancel.path("reference").path("query").asText()).isEqualTo("팀 회식");
         assertThat(cancel.path("reference").path("from").asText()).isEqualTo("2026-10-02T00:00+09:00");
+    }
+
+    /** 날을 대지 않은 곳은 날 없이 옮긴다(해석이 첫 날에 둔다). 이름이 없으면 장소가 이름이고, 둘 다 없는 줄은 버린다. */
+    @Test
+    void keepsUndatedStopsAndDropsNamelessOnes() throws Exception {
+        JsonNode schedule = SplitScheduleReader.createEvent(
+                        JSON.readTree(
+                                """
+                                {"kind":"ITINERARY","title":"강릉","startAt":"2026-10-03T00:00+09:00",
+                                 "stops":[{"title":"안목 카페"},{"place":"초당"},{"at":"12:00"},"경포대"]}
+                                """),
+                        30)
+                .path("schedule");
+
+        assertThat(JSON.writeValueAsString(schedule.path("courseStops")))
+                .isEqualTo("[{\"title\":\"안목 카페\"},{\"title\":\"초당\",\"location\":\"초당\"}]");
+        assertThat(schedule.has("courseTruncated")).isFalse();
+    }
+
+    /** 상한보다 많은 곳은 앞의 것만 남기고 잘렸다고 알린다. */
+    @Test
+    void capsTheCourseAndMarksItTruncated() throws Exception {
+        JsonNode schedule = SplitScheduleReader.createEvent(
+                        JSON.readTree(
+                                """
+                                {"kind":"ITINERARY","title":"여행",
+                                 "stops":[{"title":"곳1"},{"title":"곳2"},{"title":"곳3"},{"title":"곳4"}]}
+                                """),
+                        3)
+                .path("schedule");
+
+        assertThat(schedule.path("courseStops"))
+                .extracting(stop -> stop.path("title").asText())
+                .containsExactly("곳1", "곳2", "곳3");
+        assertThat(schedule.path("courseTruncated").asBoolean()).isTrue();
+    }
+
+    /** 곳을 말하지 않은 여행도 여정이다 — 코스만 없다. 여정이 아닌 건의 코스는 옮기지 않는다. */
+    @Test
+    void aTripWithoutStopsIsStillAnItineraryAndOtherKindsCarryNoCourse() throws Exception {
+        JsonNode trip = SplitScheduleReader.createEvent(
+                        JSON.readTree("{\"kind\":\"ITINERARY\",\"title\":\"제주 여행\"}"), 30)
+                .path("schedule");
+        JsonNode meeting = SplitScheduleReader.createEvent(
+                        JSON.readTree("{\"kind\":\"PLAIN\",\"title\":\"회의\",\"stops\":[{\"title\":\"회의실\"}]}"), 30)
+                .path("schedule");
+
+        assertThat(trip.path("kind").asText()).isEqualTo("ITINERARY");
+        assertThat(trip.path("allDay").asBoolean()).isTrue();
+        assertThat(trip.has("courseStops")).isFalse();
+        assertThat(meeting.has("courseStops")).isFalse();
+    }
+
+    /** 추가 지시문의 예시는 코스 날짜를 다른 예시처럼 기준 시각에서 계산해 넣는다 — 2026-09-28(월) 주의 토·일. */
+    @Test
+    void theCreatePromptShowsStopDatesComputedFromTheReference() {
+        String prompt = SplitPrompts.create(NOW, 10, 500, 3, false, null);
+
+        assertThat(prompt)
+                .contains("\"day\":\"YYYY-MM-DD\"")
+                .contains("{\"day\":\"2026-10-03\",\"at\":\"10:00\"")
+                .contains("{\"day\":\"2026-10-04\",\"title\":\"초당 순두부\"")
+                .contains("\"endAt\":\"2026-10-05T00:00+09:00\"")
+                .contains("never invent");
     }
 
     /**

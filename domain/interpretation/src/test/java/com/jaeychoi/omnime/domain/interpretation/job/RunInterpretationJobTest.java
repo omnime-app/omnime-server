@@ -984,7 +984,8 @@ class RunInterpretationJobTest {
                 new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 new AnswerCalendarView(calendar),
-                this::createdOf);
+                this::createdOf,
+                userId -> java.util.Optional.empty());
         return new RunInterpretationJob(
                 jobs,
                 queue,

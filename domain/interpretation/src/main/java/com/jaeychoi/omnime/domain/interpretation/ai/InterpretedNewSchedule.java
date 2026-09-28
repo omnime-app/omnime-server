@@ -3,6 +3,8 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
+
 /**
  * 생성이 만들려는 <b>새 일정</b>. 변경·취소에는 없다.
  *
@@ -31,9 +33,25 @@ public record InterpretedNewSchedule(
         OffsetDateTime recurrenceEndAt,
         Integer anniversarySinceYear,
         /** 입력이 이미 나눠 둔 조각. 할 일(TODO)일 때만 온다. */
-        List<String> steps) {
+        List<String> steps,
+        /** 여정의 코스. 여정(ITINERARY)일 때만 오고, 읽는 쪽이 상한에서 잘라 둔다. */
+        List<InterpretedCourseStop> courseStops,
+        /** 모델이 상한보다 많은 곳을 말해 읽는 쪽이 잘랐는지. */
+        Boolean courseTruncated) {
 
     public List<String> stepsOrEmpty() {
         return steps == null ? List.of() : steps;
+    }
+
+    DraftCourse course() {
+        if (courseStops == null || courseStops.isEmpty()) {
+            return DraftCourse.none();
+        }
+        return new DraftCourse(
+                courseStops.stream()
+                        .filter(java.util.Objects::nonNull)
+                        .map(InterpretedCourseStop::toDraft)
+                        .toList(),
+                Boolean.TRUE.equals(courseTruncated));
     }
 }

@@ -400,7 +400,8 @@ class ScheduleInterpretationEarlierTest {
                 new UndoWindow(Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 new AnswerCalendarView(new FixedCalendarViewLookup()),
-                this::createdOf);
+                this::createdOf,
+                userId -> java.util.Optional.empty());
     }
 
     private Map<UUID, UUID> createdOf(UUID userId, Collection<UUID> proposalIds) {

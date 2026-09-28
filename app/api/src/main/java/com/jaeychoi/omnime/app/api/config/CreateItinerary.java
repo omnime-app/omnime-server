@@ -9,6 +9,7 @@ import com.jaeychoi.omnime.domain.schedule.course.AddCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopDraft;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,21 @@ public final class CreateItinerary {
             Schedule created = createSchedule.create(userId, input);
             if (!courseStops.isEmpty()) {
                 addCourseStops.add(userId, created.id(), courseStops);
+            }
+            return created;
+        });
+    }
+
+    /**
+     * 수락한 AI 제안으로 여정과 코스를 한 트랜잭션에 만든다. 코스가 저장되지 못하면 일정도 남지 않는다 — 제안은 대기로 남아 다시
+     * 수락할 수 있다. 여정 기간 밖의 날은 막지 않는다({@link AddCourseStops#addFromProposal}).
+     */
+    public Schedule createFromProposal(
+            UUID userId, NewSchedule input, UUID proposalId, ScheduleOrigin origin, List<CourseStopDraft> courseStops) {
+        return transactionTemplate.execute(status -> {
+            Schedule created = createSchedule.createFromInterpretation(userId, input, proposalId, origin);
+            if (!courseStops.isEmpty()) {
+                addCourseStops.addFromProposal(userId, created.id(), courseStops);
             }
             return created;
         });

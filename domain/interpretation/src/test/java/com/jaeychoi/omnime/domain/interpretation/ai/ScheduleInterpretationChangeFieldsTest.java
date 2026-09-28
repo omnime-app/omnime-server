@@ -470,7 +470,8 @@ class ScheduleInterpretationChangeFieldsTest {
                 new UndoWindow(Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 categoryNames,
                 new AnswerCalendarView(new FixedCalendarViewLookup()),
-                (userId, proposalIds) -> Map.of());
+                (userId, proposalIds) -> Map.of(),
+                userId -> java.util.Optional.empty());
         return service.interpret(
                         USER_ID,
                         List.of(new SentMessage("입력", List.of(), NOW)),

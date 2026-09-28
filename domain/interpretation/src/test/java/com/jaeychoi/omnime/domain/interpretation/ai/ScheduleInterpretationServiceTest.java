@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
@@ -1030,7 +1031,8 @@ class ScheduleInterpretationServiceTest {
                     case CREATE -> """
                             {"items":[{"kind":"ITINERARY","confidence":0.9,"title":"강릉","startAt":"2026-09-05T00:00+09:00",
                               "endAt":"2026-09-06T00:00+09:00","allDay":true,
-                              "stops":[{"at":"10:00","title":"안목 카페","place":"안목"}]}],"truncated":false}
+                              "stops":[{"at":"10:00","title":"안목 카페","place":"안목"},{"day":"2026-09-06","title":"경포대"}]}],
+                             "truncated":false}
                             """;
                     case MODIFY -> """
                             {"changes":[{"action":"CANCEL","confidence":0.9,"target":{"scope":"ONE","query":"팀 회식",
@@ -1059,7 +1061,136 @@ class ScheduleInterpretationServiceTest {
                 .containsExactly(ProposalType.CREATE, ProposalType.CANCEL);
         ScheduleDraft trip = results.getFirst().proposedSchedule();
         assertThat(trip.isAllDay()).isTrue();
-        assertThat(trip.description()).isEqualTo("10:00 · 안목 카페 · 안목");
+        assertThat(trip.kind()).isEqualTo(DraftCategoryKind.ITINERARY);
+        assertThat(trip.description()).isNull();
+        assertThat(trip.course().stops())
+                .as("날을 대지 않은 곳은 여정의 첫 날에 시각 없이 선다(어느 날의 10시인지 모른다). 기간 밖의 날(9월 6일)도 버리지 않는다")
+                .containsExactly(
+                        new DraftCourseStop(LocalDate.of(2026, 9, 5), null, "안목 카페", "안목"),
+                        new DraftCourseStop(LocalDate.of(2026, 9, 6), null, "경포대", null));
+        assertThat(trip.course().truncated()).isFalse();
+    }
+
+    /** 여정 종류가 꼭 하나면 자동 모드의 새 여정은 그대로, 그 여정 종류로 넣는다. */
+    @Test
+    void anAutomaticTripGoesInWithTheSoleItineraryCategory() {
+        UUID itinerary = UUID.randomUUID();
+
+        ScheduleProposal proposal = only(tripService(
+                        "[{\"day\":\"2026-09-05\",\"at\":\"10:00\",\"title\":\"안목 카페\"}]",
+                        java.util.Optional.of(itinerary))
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("토요일 강릉", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false,
+                        EarlierConversation.none(),
+                        List.of())
+                .proposals());
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
+        assertThat(createdCategoryIds).containsExactly(itinerary);
+    }
+
+    /** 여정 종류가 없거나 여럿이면 어느 종류로 넣을지 모른다 — 자동 모드여도 묻는다. */
+    @Test
+    void anAutomaticTripIsAskedWhenThereIsNoSoleItineraryCategory() {
+        ScheduleProposal proposal =
+                only(tripService("[{\"day\":\"2026-09-05\",\"title\":\"안목 카페\"}]", java.util.Optional.empty())
+                        .interpret(
+                                USER_ID,
+                                List.of(new SentMessage("토요일 강릉", List.of(), NOW)),
+                                List.of(),
+                                null,
+                                null,
+                                null,
+                                false,
+                                false,
+                                EarlierConversation.none(),
+                                List.of())
+                        .proposals());
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.COURSE_UNCLEAR);
+        assertThat(created).isEmpty();
+    }
+
+    /** 날을 말하지 않은 곳(첫 날에 둔다)이나 기간 밖의 곳이 있으면 애매하다 — 여정 종류가 하나여도 묻는다. */
+    @Test
+    void anAutomaticTripIsAskedWhenItsCourseIsUnclear() {
+        for (String stops : List.of("[{\"title\":\"안목 카페\"}]", "[{\"day\":\"2026-09-09\",\"title\":\"경포대\"}]")) {
+            ScheduleProposal proposal = only(tripService(stops, java.util.Optional.of(UUID.randomUUID()))
+                    .interpret(
+                            USER_ID,
+                            List.of(new SentMessage("토요일 강릉", List.of(), NOW)),
+                            List.of(),
+                            null,
+                            null,
+                            null,
+                            false,
+                            false,
+                            EarlierConversation.none(),
+                            List.of())
+                    .proposals());
+
+            assertThat(proposal.reviewReason()).as(stops).isEqualTo(ProposalReviewReason.COURSE_UNCLEAR);
+        }
+        assertThat(created).isEmpty();
+    }
+
+    /** 9월 5일(토) 하루 여정 하나를 내는 자동 모드 서비스. */
+    private ScheduleInterpretationService tripService(String stops, java.util.Optional<UUID> soleItinerary) {
+        AiGateway gateway = request -> new AiResponse(
+                switch (request.task()) {
+                    case ROUTE -> "{\"pieces\":[{\"job\":\"CREATE\",\"text\":\"토요일 강릉\"}],\"none\":false}";
+                    case CREATE -> "{\"items\":[{\"kind\":\"ITINERARY\",\"confidence\":0.95,\"title\":\"강릉\","
+                            + "\"startAt\":\"2026-09-05T00:00+09:00\",\"endAt\":\"2026-09-06T00:00+09:00\",\"allDay\":true,"
+                            + "\"stops\":" + stops + "}],\"truncated\":false}";
+                    default -> throw new AssertionError("unexpected " + request.task());
+                },
+                MODEL);
+        return splitService(
+                gateway,
+                30,
+                (userId, source, type, confidence, connectionId) -> ProposalReview.automatic(),
+                userId -> soleItinerary);
+    }
+
+    /** 상한보다 많은 곳은 앞의 것만 담고 제안에 잘렸다고 남긴다(D7). */
+    @Test
+    void aCourseOverTheLimitIsCutAndMarked() {
+        AiGateway gateway = request -> new AiResponse(
+                switch (request.task()) {
+                    case ROUTE -> "{\"pieces\":[{\"job\":\"CREATE\",\"text\":\"토요일 강릉\"}],\"none\":false}";
+                    case CREATE -> "{\"items\":[{\"kind\":\"ITINERARY\",\"confidence\":0.9,\"title\":\"강릉\","
+                            + "\"startAt\":\"2026-09-05T00:00+09:00\",\"allDay\":true,"
+                            + "\"stops\":[{\"title\":\"안목 카페\"},{\"title\":\"초당 순두부\"}]}],\"truncated\":false}";
+                    default -> throw new AssertionError("unexpected " + request.task());
+                },
+                MODEL);
+
+        ScheduleProposal proposal = only(splitService(gateway, 1)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("토요일 강릉", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false,
+                        EarlierConversation.none(),
+                        List.of())
+                .proposals());
+
+        assertThat(proposal.proposedSchedule().course().stops())
+                .extracting(DraftCourseStop::title)
+                .containsExactly("안목 카페");
+        assertThat(proposal.proposedSchedule().course().truncated()).isTrue();
     }
 
     /** 할 일의 마감은 나눠 읽어도 지금처럼 종일의 시작 칸에 들어간다. */
@@ -1096,10 +1227,22 @@ class ScheduleInterpretationServiceTest {
     }
 
     private ScheduleInterpretationService splitService(AiGateway gateway) {
+        return splitService(gateway, 30);
+    }
+
+    private ScheduleInterpretationService splitService(AiGateway gateway, int maxCourseStops) {
+        return splitService(gateway, maxCourseStops, alwaysConfirm(), userId -> java.util.Optional.empty());
+    }
+
+    private ScheduleInterpretationService splitService(
+            AiGateway gateway,
+            int maxCourseStops,
+            ProposalReviewPolicy policy,
+            com.jaeychoi.omnime.domain.interpretation.proposal.ItineraryCategoryLookup itineraryCategories) {
         return new ScheduleInterpretationService(
-                new SplitScheduleReader(gateway, MAX_EVENTS, 10, 500),
+                new SplitScheduleReader(gateway, MAX_EVENTS, 10, 500, maxCourseStops),
                 proposals,
-                alwaysConfirm(),
+                policy,
                 schedules,
                 mutations,
                 NO_TARGETS,
@@ -1112,7 +1255,8 @@ class ScheduleInterpretationServiceTest {
                 new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 new AnswerCalendarView(new FixedCalendarViewLookup()),
-                (userId, proposalIds) -> Map.of());
+                (userId, proposalIds) -> Map.of(),
+                itineraryCategories);
     }
 
     /** 리더는 입력을 말한 때를 기준 시각으로 받는다. 대상 찾기는 여전히 지금을 본다. */
@@ -1289,7 +1433,8 @@ class ScheduleInterpretationServiceTest {
                 new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 new AnswerCalendarView(new FixedCalendarViewLookup()),
-                (userId, proposalIds) -> Map.of());
+                (userId, proposalIds) -> Map.of(),
+                userId -> java.util.Optional.empty());
     }
 
     private ScheduleInterpretationService service(AiGateway gateway, ProposalReviewPolicy policy, ZoneId timezone) {
@@ -1323,7 +1468,8 @@ class ScheduleInterpretationServiceTest {
                 new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 new AnswerCalendarView(new FixedCalendarViewLookup()),
-                (userId, proposalIds) -> Map.of());
+                (userId, proposalIds) -> Map.of(),
+                userId -> java.util.Optional.empty());
     }
 
     @Test

@@ -36,8 +36,6 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader.MessageKind;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 
-import lombok.RequiredArgsConstructor;
-
 /**
  * 가르기 → 할 일별 지시문으로 나눠 읽는다. 말을 할 일별 조각으로 자르고(가르기), 조각마다 추가 또는 변경·삭제 지시문을
  * 부른 뒤, 답을 <b>지금 해석 지시문의 답과 같은 모양</b>({@code {"events":[...]}})으로 옮긴다. 그래서 뒤쪽의 대상 찾기·제안
@@ -59,8 +57,9 @@ import lombok.RequiredArgsConstructor;
  * <p>번호({@code target.ref})는 <b>앞 턴을 보여 줬을 때만</b> 믿는다 — 앞 턴 없이 댄 번호는 모델이 지어낸 것이다. 방 묶음에서
  * 이름도 때도 없이 가리킨 변경은 버린다 — 남의 대화에서 나온 "4시로 미뤄졌어요"로 내 최근 일정을 옮기지 않는다.
  *
- * <p>이름도 때도 번호도 없이 가리킨 말("그거")은 "최근 일정"({@code recent})으로 옮긴다. 여정의 코스는 제안이 아직 코스를 담지 못해
- * 메모 줄로 옮긴다.
+ * <p>이름도 때도 번호도 없이 가리킨 말("그거")은 "최근 일정"({@code recent})으로 옮긴다. 여정은 여정 그대로 두고, 코스는
+ * {@code schedule.courseStops}로 옮긴다 — 상한({@code interpretation.max-course-stops})을 넘으면 앞의 것만 남기고
+ * {@code courseTruncated}를 세운다.
  *
  * <p>글 없이 사진만 온 요청은 가르기를 건너뛰고 곧바로 추가로 간다 — 사진을 두 번 보내지 않으려고.
  *
@@ -69,8 +68,10 @@ import lombok.RequiredArgsConstructor;
  * 정하고, 답은 <b>조각 차례대로</b> 합친다 — 제안의 차례와 기록에 남는 모델·지시문 판이 차례로 불렀을 때와 같다. 한 조각이라도
  * 실패하면 요청이 실패한다(차례로 부를 때와 같다). 조각이 하나면 스레드를 띄우지 않는다.
  */
-@RequiredArgsConstructor
 public class SplitScheduleReader implements ScheduleReader {
+
+    /** 설정을 따로 주지 않은 자리(시험)의 코스 상한. 운영 값은 {@code interpretation.max-course-stops}다. */
+    static final int DEFAULT_MAX_COURSE_STOPS = 30;
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
@@ -86,6 +87,21 @@ public class SplitScheduleReader implements ScheduleReader {
     private final int maxSteps;
     /** 모델이 채우는 메모 글자 수의 상한. */
     private final int maxDescription;
+    /** 새 여정 하나에 담는 코스 수의 상한. 넘친 곳은 버리고 {@code courseTruncated}로 알린다. */
+    private final int maxCourseStops;
+
+    public SplitScheduleReader(
+            AiGateway aiGateway, int maxEvents, int maxSteps, int maxDescription, int maxCourseStops) {
+        this.aiGateway = aiGateway;
+        this.maxEvents = maxEvents;
+        this.maxSteps = maxSteps;
+        this.maxDescription = maxDescription;
+        this.maxCourseStops = maxCourseStops;
+    }
+
+    public SplitScheduleReader(AiGateway aiGateway, int maxEvents, int maxSteps, int maxDescription) {
+        this(aiGateway, maxEvents, maxSteps, maxDescription, DEFAULT_MAX_COURSE_STOPS);
+    }
 
     @Override
     public Reading read(Input input) {
@@ -242,7 +258,7 @@ public class SplitScheduleReader implements ScheduleReader {
                 SplitPrompts.CREATE_VERSION);
         List<JsonNode> events = new ArrayList<>();
         for (JsonNode item : answer.path("items")) {
-            events.add(createEvent(item));
+            events.add(createEvent(item, maxCourseStops));
         }
         return new PieceAnswer(events, answer.path("truncated").asBoolean(false), null, calls);
     }
@@ -345,10 +361,13 @@ public class SplitScheduleReader implements ScheduleReader {
      * <ul>
      *   <li>할 일의 마감({@code dueAt})은 지금처럼 시작 칸에 둔다. 23:59나 0시면 날짜만 준 것이라 종일로.
      *   <li>시작 연도({@code sinceYear})는 {@code anniversarySinceYear}로.
-     *   <li>여정은 제안이 아직 코스를 담지 못해 종일 일정으로 두고, 코스는 메모 줄로 옮긴다.
+     *   <li>여정은 종일로 두고 코스({@code stops})를 {@code courseStops}로 옮긴다 — {@code day}·{@code at}·{@code title}·
+     *       {@code place}가 {@code day}·{@code time}·{@code title}·{@code location}이 된다. 이름이 없으면 장소를 이름으로 쓰고, 둘 다
+     *       없는 줄은 버린다. {@code maxCourseStops}를 넘으면 앞의 것만 남기고 {@code courseTruncated}를 세운다. 여정이 아닌 건의
+     *       코스는 옮기지 않는다.
      * </ul>
      */
-    static ObjectNode createEvent(JsonNode item) {
+    static ObjectNode createEvent(JsonNode item, int maxCourseStops) {
         ObjectNode schedule = NODES.objectNode();
         for (String field : List.of(
                 "title",
@@ -373,9 +392,8 @@ public class SplitScheduleReader implements ScheduleReader {
             dueAtToStart(item.get("dueAt").asText(), schedule);
         }
         if ("ITINERARY".equals(kind)) {
-            kind = "PLAIN";
             schedule.put("allDay", true);
-            stopsToDescription(item.path("stops"), schedule);
+            courseStops(item.path("stops"), maxCourseStops, schedule);
         }
         schedule.put("kind", kind);
         ObjectNode event = NODES.objectNode();
@@ -405,28 +423,45 @@ public class SplitScheduleReader implements ScheduleReader {
         }
     }
 
-    private static void stopsToDescription(JsonNode stops, ObjectNode schedule) {
-        List<String> lines = new ArrayList<>();
+    private static void courseStops(JsonNode stops, int maxCourseStops, ObjectNode schedule) {
+        ArrayNode kept = NODES.arrayNode();
+        boolean truncated = false;
         for (JsonNode stop : stops) {
-            String line = String.join(
-                    " · ",
-                    List.of(
-                                    stop.path("at").asText(""),
-                                    stop.path("title").asText(""),
-                                    stop.path("place").asText(""))
-                            .stream()
-                            .filter(part -> !part.isBlank())
-                            .toList());
-            if (!line.isBlank()) {
-                lines.add(line);
+            if (!stop.isObject()) {
+                continue;
             }
+            String title = textOf(stop, "title");
+            String place = textOf(stop, "place");
+            if (title == null && place == null) {
+                continue;
+            }
+            if (kept.size() >= maxCourseStops) {
+                truncated = true;
+                break;
+            }
+            ObjectNode line = kept.addObject();
+            putIfPresent(line, "day", textOf(stop, "day"));
+            putIfPresent(line, "time", textOf(stop, "at"));
+            line.put("title", title != null ? title : place);
+            putIfPresent(line, "location", place);
         }
-        if (lines.isEmpty()) {
-            return;
+        if (!kept.isEmpty()) {
+            schedule.set("courseStops", kept);
         }
-        String existing = schedule.path("description").asText("");
-        String course = String.join("\n", lines);
-        schedule.put("description", existing.isBlank() ? course : existing + "\n" + course);
+        if (truncated) {
+            schedule.put("courseTruncated", true);
+        }
+    }
+
+    private static String textOf(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        return value.isTextual() && !value.asText().isBlank() ? value.asText().strip() : null;
+    }
+
+    private static void putIfPresent(ObjectNode node, String field, String value) {
+        if (value != null) {
+            node.put(field, value);
+        }
     }
 
     /**

@@ -23,7 +23,9 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason
 import com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ItineraryCategoryLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
@@ -129,6 +131,9 @@ public class ScheduleInterpretationService {
 
     /** 앞 턴 번호가 가리킨 새 일정 제안이 그사이 수락됐으면 만든 일정으로 푼다. */
     private final CreatedScheduleLookup createdSchedules;
+
+    /** 새 여정을 자동으로 넣을 때의 종류 — 사용자의 여정 종류가 꼭 하나일 때만 있다. */
+    private final ItineraryCategoryLookup itineraryCategories;
     // ADJUST_DATES_TO_CONTEXT_TIME_ZONE이 기본으로 켜져 있어, 그냥 두면 모델이 +09:00으로 준 시각을
     // 매퍼의 기본 시간대(UTC)로 옮겨 Z로 만든다. 순간은 같지만 오프셋이 사라져서 서울 09:00이
     // 사용자에게 전날 자정으로 보인다. 지시문으로 오프셋을 못 박아 놓고 파서가 지우면 소용없다.
@@ -462,9 +467,15 @@ public class ScheduleInterpretationService {
             }
             type = steps.type();
             ScheduleDraft draft = changeDraftOf(userId, type, steps.draft(), target);
+            boolean courseUnclear = false;
             if (type == ProposalType.CREATE) {
-                // 모델이 지시문으로도 못 지킨 두 가지를 계산으로 바로잡는다. 겹침 찾기와 자동 반영보다 먼저다.
-                draft = draft.startingNoEarlierThan(now.toOffsetDateTime()).endingAfterStartWhenAllDay();
+                // 날을 첫 날에 두기 전에 본다 — 둔 뒤에는 모델이 댄 날인지 서버가 둔 날인지 모른다.
+                courseUnclear = draft.courseUnclear(now.getZone());
+                // 모델이 지시문으로도 못 지킨 두 가지를 계산으로 바로잡는다. 겹침 찾기와 자동 반영보다 먼저다. 날 없이 말한 코스는
+                // 여정의 첫 날에 둔다 — 카드가 처음부터 날마다 묶어 보여 준다.
+                draft = draft.startingNoEarlierThan(now.toOffsetDateTime())
+                        .endingAfterStartWhenAllDay()
+                        .withUndatedStopsOnFirstDay(now.getZone());
             }
             if (!draft.describesSchedule(type)) {
                 // 맞추지 못한 종류나 종일 일정에 온 분 이동을 빼고 나니 바꿀 것이 남지 않았다.
@@ -483,6 +494,14 @@ public class ScheduleInterpretationService {
             if (!review.requiresConfirmation()
                     && (request.fixedTarget() != null || (reference != null && reference.isFixed()))) {
                 review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
+            }
+            // 새 여정은 자동 모드면 그대로 넣되, 애매하면 묻는다 — 여정 종류가 꼭 하나가 아니거나(어느 종류로 넣을지 모른다) 코스가
+            // 애매하다(날을 말하지 않음·기간 밖·잘림). 넣을 때는 그 하나뿐인 여정 종류로 넣는다(apply).
+            if (!review.requiresConfirmation()
+                    && type == ProposalType.CREATE
+                    && draft.kind() == DraftCategoryKind.ITINERARY
+                    && (courseUnclear || itineraryCategories.soleFor(userId).isEmpty())) {
+                review = ProposalReview.requiring(ProposalReviewReason.COURSE_UNCLEAR);
             }
             // 하위 작업의 사정(자리가 모자람, 일부를 못 찾음)은 자동화 설정보다 앞선다 — 사용자가 골라야
             // 하거나 봐야 할 것이 있다. 대상을 못 정한 경우는 이미 그 사유로 묻고 있다.
@@ -918,10 +937,19 @@ public class ScheduleInterpretationService {
      * 확인 없이 지나가는 제안을 반영한다. 자동 확정은 사용자가 고를 기회 없이 지나가므로 생성에
      * 카테고리도 미리 알림도 붙이지 않는다 — 서버가 대신 골라주지 않고, 사용자는 나중에 일정을 고쳐
      * 붙일 수 있다.
+     *
+     * <p><b>새 여정만 다르다.</b> 여정은 여정 종류여야 코스가 코스로 남으므로, 사용자의 여정 종류가 꼭 하나일 때 그것으로 넣는다 —
+     * 하나가 아니면 여기 오기 전에 묻는 쪽으로 갔다({@link ProposalReviewReason#COURSE_UNCLEAR}).
      */
     private void apply(ScheduleProposal accepted) {
         if (accepted.type() == ProposalType.CREATE) {
-            schedules.createFrom(accepted, ScheduleAcceptChoices.none());
+            ScheduleAcceptChoices choices = accepted.proposedSchedule().kind() == DraftCategoryKind.ITINERARY
+                    ? itineraryCategories
+                            .soleFor(accepted.userId())
+                            .map(ScheduleAcceptChoices::ofCategory)
+                            .orElse(ScheduleAcceptChoices.none())
+                    : ScheduleAcceptChoices.none();
+            schedules.createFrom(accepted, choices);
             return;
         }
         // 자동 확정에 오는 대상은 AI가 하나로 좁힌 것 하나뿐이다. 그래도 목록을 도는 이유는 대상이

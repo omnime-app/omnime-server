@@ -27,6 +27,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
@@ -293,6 +295,15 @@ class ScheduleProposalEntity {
     @Column(name = "proposed_recurrence_end_at")
     private OffsetDateTime proposedRecurrenceEndAt;
 
+    /** 새 여정의 코스 — {@link StoredCourseStop} 목록 JSON. 사용자가 말한 곳이라 봉인한다. 여정 제안에만 있다. */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "proposed_course_enc")
+    private SealedText proposedCourse;
+
+    /** 모델이 상한보다 많은 곳을 말해 앞의 것만 남겼는지. */
+    @Column(name = "proposed_course_truncated", nullable = false)
+    private boolean proposedCourseTruncated;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -356,6 +367,10 @@ class ScheduleProposalEntity {
         this.proposedRecurrenceWeekdays = joinWeekdays(draft.recurrenceWeekdays());
         this.proposedRecurrenceEndAt = draft.recurrenceEndAt();
         this.proposedAnniversarySinceYear = draft.anniversarySinceYear();
+        this.proposedCourse = draft.course().isEmpty()
+                ? null
+                : SealedText.of(toJson(StoredCourseStop.of(draft.course().stops())));
+        this.proposedCourseTruncated = draft.course().truncated();
     }
 
     static ScheduleProposalEntity from(ScheduleProposal proposal) {
@@ -439,7 +454,9 @@ class ScheduleProposalEntity {
                         proposedAnniversarySinceYear,
                         proposedTimeShiftMinutes,
                         SealedText.textOf(proposedNewTitleEnc),
-                        SealedText.textOf(proposedCategoryMissEnc)),
+                        SealedText.textOf(proposedCategoryMissEnc),
+                        new DraftCourse(
+                                StoredCourseStop.read(SealedText.textOf(proposedCourse)), proposedCourseTruncated)),
                 splitSteps(SealedText.textOf(proposedSteps)),
                 new InterpretationTrace(promptVersion, model, SealedText.textOf(resultEnc)),
                 readStepEdits(SealedText.textOf(stepEdits)),
@@ -564,6 +581,42 @@ class ScheduleProposalEntity {
                 return snapshots;
             } catch (JsonProcessingException | IllegalArgumentException | java.time.DateTimeException e) {
                 return Map.of();
+            }
+        }
+    }
+
+    /**
+     * 저장하는 코스 한 줄의 모양. 날과 시각은 글이다({@code 2026-10-03}, {@code 10:00}) — 매퍼에 시간 모듈을 붙이지 않는다.
+     * 도메인 레코드를 그대로 쓰지 않는 이유는 {@link StoredReference}와 같다.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record StoredCourseStop(String day, String time, String title, String location) {
+
+        static List<StoredCourseStop> of(List<DraftCourseStop> stops) {
+            return stops.stream()
+                    .map(stop -> new StoredCourseStop(
+                            stop.day() == null ? null : stop.day().toString(),
+                            stop.time() == null ? null : stop.time().toString(),
+                            stop.title(),
+                            stop.location()))
+                    .toList();
+        }
+
+        /** 못 읽는 값은 빈 코스로 읽는다. 코스 한 칸 때문에 제안 목록 조회를 500으로 만들지 않는다. */
+        static List<DraftCourseStop> read(String json) {
+            if (json == null || json.isBlank()) {
+                return List.of();
+            }
+            try {
+                return STEPS_JSON.readValue(json, new TypeReference<List<StoredCourseStop>>() {}).stream()
+                        .map(stop -> new DraftCourseStop(
+                                stop.day() == null ? null : LocalDate.parse(stop.day()),
+                                stop.time() == null ? null : LocalTime.parse(stop.time()),
+                                stop.title(),
+                                stop.location()))
+                        .toList();
+            } catch (JsonProcessingException | java.time.DateTimeException e) {
+                return List.of();
             }
         }
     }
