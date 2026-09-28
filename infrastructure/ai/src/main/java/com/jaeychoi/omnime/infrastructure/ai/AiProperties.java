@@ -1,11 +1,42 @@
 package com.jaeychoi.omnime.infrastructure.ai;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
+
 @ConfigurationProperties(prefix = "ai")
-public record AiProperties(String primary, Provider openrouter, Provider openai, Embedding embedding) {
+public record AiProperties(
+        String primary, Provider openrouter, Provider openai, Embedding embedding, Map<String, Task> tasks) {
+
+    /**
+     * 지시문마다 쓸 모델 목록. <b>주 제공자(OpenRouter)에만 쓴다</b> — 목록이 둘 이상이면 {@code models}로 보내 앞 모델이
+     * 실패하면 OpenRouter가 다음으로 넘긴다(문서 <i>Model Fallbacks</i>). 보조 제공자(OpenAI 직접)는 자기 모델 하나다.
+     * 목록이 없는 지시문은 {@code openrouter.model} 하나를 쓴다.
+     */
+    public record Task(List<String> models) {
+        public Task {
+            models = models == null
+                    ? List.of()
+                    : models.stream()
+                            .filter(model -> model != null && !model.isBlank())
+                            .map(String::strip)
+                            .toList();
+        }
+    }
+
+    public AiProperties {
+        tasks = tasks == null ? Map.of() : Map.copyOf(tasks);
+    }
+
+    /** 이 지시문의 모델 목록. 적지 않았으면 제공자의 모델 하나. */
+    public List<String> modelsFor(AiTask task, Provider provider) {
+        Task configured = tasks.get(task.key());
+        return configured == null || configured.models().isEmpty() ? List.of(provider.model()) : configured.models();
+    }
 
     /**
      * 선별에 쓰는 임베딩. 해석 모델과 따로 두는 이유는 부르는 자리도 고르는 기준도 다르기 때문이다 —
