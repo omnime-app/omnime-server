@@ -47,7 +47,8 @@ class SplitScheduleReaderTest {
     private static final URI PHOTO = URI.create("https://assets.example/timetable.jpg");
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final List<AiRequest> asked = new ArrayList<>();
+    /** 조각들은 함께 불린다 — 여러 스레드가 적는다. */
+    private final List<AiRequest> asked = java.util.Collections.synchronizedList(new ArrayList<>());
 
     @Test
     void sendsEachPieceToItsOwnPromptAndSpeaksTheOldShape() throws Exception {
@@ -73,7 +74,10 @@ class SplitScheduleReaderTest {
 
         ScheduleReader.Reading reading = reader.read(input("토요일에 강릉 여행 가. 10시 안목 카페 → 1시 초당 순두부. 그리고 금요일 팀 회식은 취소됐어"));
 
-        assertThat(asked).extracting(AiRequest::task).containsExactly(AiTask.ROUTE, AiTask.CREATE, AiTask.MODIFY);
+        assertThat(asked.getFirst().task()).isEqualTo(AiTask.ROUTE);
+        assertThat(asked)
+                .extracting(AiRequest::task)
+                .containsExactlyInAnyOrder(AiTask.ROUTE, AiTask.CREATE, AiTask.MODIFY);
         JsonNode events = JSON.readTree(reading.json()).path("events");
         assertThat(events).hasSize(2);
         JsonNode trip = events.get(0);
@@ -88,6 +92,49 @@ class SplitScheduleReaderTest {
         assertThat(cancel.path("action").asText()).isEqualTo("CANCEL");
         assertThat(cancel.path("reference").path("query").asText()).isEqualTo("팀 회식");
         assertThat(cancel.path("reference").path("from").asText()).isEqualTo("2026-10-02T00:00+09:00");
+    }
+
+    /**
+     * 조각이 여럿이면 할 일별 지시문을 <b>함께</b> 부른다 — 추가와 변경이 서로를 기다리면 끝나지 않는 가짜로 확인한다. 답은 늦게 끝난
+     * 조각이 있어도 조각 차례대로 합친다.
+     */
+    @Test
+    void asksThePiecesTogetherAndMergesTheAnswersInPieceOrder() throws Exception {
+        java.util.concurrent.CountDownLatch bothAsked = new java.util.concurrent.CountDownLatch(2);
+        AiGateway gateway = request -> {
+            if (request.task() == AiTask.ROUTE) {
+                return new AiResponse(
+                        "{\"pieces\":[{\"job\":\"CREATE\",\"text\":\"금요일 7시 저녁\",\"messages\":[\"m1\"]},"
+                                + "{\"job\":\"MODIFY\",\"text\":\"치과 4시로\",\"messages\":[\"m1\"]}],\"none\":false}",
+                        "route-model");
+            }
+            bothAsked.countDown();
+            try {
+                if (!bothAsked.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                    throw new AssertionError("the pieces were asked one after another");
+                }
+                if (request.task() == AiTask.CREATE) {
+                    Thread.sleep(50);
+                }
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            return request.task() == AiTask.CREATE
+                    ? new AiResponse(
+                            "{\"items\":[{\"kind\":\"PLAIN\",\"confidence\":0.9,\"title\":\"저녁\","
+                                    + "\"startAt\":\"2026-10-02T19:00+09:00\"}],\"truncated\":false}",
+                            "create-model")
+                    : new AiResponse(
+                            "{\"changes\":[{\"action\":\"UPDATE\",\"confidence\":0.9,\"target\":{\"query\":\"치과\"},"
+                                    + "\"set\":{\"timeOfDay\":\"16:00\"}}],\"truncated\":false}",
+                            "modify-model");
+        };
+
+        ScheduleReader.Reading reading = new SplitScheduleReader(gateway, 3, 10, 500).read(input("금요일 7시 저녁, 치과 4시로"));
+
+        JsonNode events = JSON.readTree(reading.json()).path("events");
+        assertThat(events).extracting(event -> event.path("action").asText()).containsExactly("CREATE", "UPDATE");
+        assertThat(reading.model()).isEqualTo("route-model,create-model,modify-model");
     }
 
     /** 사진만 온 요청은 가르기를 건너뛴다. 사진을 두 번 보내지 않으려고. */
@@ -167,8 +214,11 @@ class SplitScheduleReaderTest {
 
         JsonNode root = JSON.readTree(reader.read(input("치과 4시로 옮기고 내일 일정 알려줘")).json());
 
-        assertThat(asked).extracting(AiRequest::task).containsExactly(AiTask.ROUTE, AiTask.MODIFY, AiTask.VIEW);
-        assertThat(asked.get(2).text()).endsWith("INPUT\nm1 \"내일 일정 알려줘\"");
+        assertThat(asked.getFirst().task()).isEqualTo(AiTask.ROUTE);
+        assertThat(asked)
+                .extracting(AiRequest::task)
+                .containsExactlyInAnyOrder(AiTask.ROUTE, AiTask.MODIFY, AiTask.VIEW);
+        assertThat(sentTo(AiTask.VIEW).text()).endsWith("INPUT\nm1 \"내일 일정 알려줘\"");
         assertThat(root.path("events")).hasSize(1);
         assertThat(root.path("view").path("from").asText()).isEqualTo("2026-09-29");
     }
@@ -260,14 +310,17 @@ class SplitScheduleReaderTest {
 
         reader.read(withEarlier("2번 11시로, 금요일 저녁 민지랑 밥, 내일 뭐 있어"));
 
+        assertThat(asked.getFirst().task()).isEqualTo(AiTask.ROUTE);
         assertThat(asked)
                 .extracting(AiRequest::task)
-                .containsExactly(AiTask.ROUTE, AiTask.MODIFY, AiTask.CREATE, AiTask.VIEW);
+                .containsExactlyInAnyOrder(AiTask.ROUTE, AiTask.MODIFY, AiTask.CREATE, AiTask.VIEW);
         assertThat(asked.get(0).text()).contains("\n" + EARLIER + "INPUT\nm1 \"2번 11시로");
         assertThat(asked.get(0).text()).startsWith("REFERENCE\n");
-        assertThat(asked.get(1).text()).contains("\n" + EARLIER + "INPUT\n").endsWith("m1 \"2번 11시로\" (points at [2])");
-        assertThat(asked.get(2).text()).doesNotContain("EARLIER");
-        assertThat(asked.get(3).text()).doesNotContain("EARLIER");
+        assertThat(sentTo(AiTask.MODIFY).text())
+                .contains("\n" + EARLIER + "INPUT\n")
+                .endsWith("m1 \"2번 11시로\" (points at [2])");
+        assertThat(sentTo(AiTask.CREATE).text()).doesNotContain("EARLIER");
+        assertThat(sentTo(AiTask.VIEW).text()).doesNotContain("EARLIER");
     }
 
     /**
@@ -368,5 +421,13 @@ class SplitScheduleReaderTest {
             return new AiResponse(answer, request.task().key() + "-model");
         };
         return new SplitScheduleReader(gateway, 3, 10, 500);
+    }
+
+    /** 그 지시문에 보낸 요청 — 조각들은 함께 불려 차례가 정해져 있지 않다. */
+    private AiRequest sentTo(AiTask task) {
+        return asked.stream()
+                .filter(request -> request.task() == task)
+                .findFirst()
+                .orElseThrow();
     }
 }

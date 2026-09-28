@@ -13,6 +13,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -50,6 +55,11 @@ import lombok.RequiredArgsConstructor;
  * 메모 줄로 옮긴다.
  *
  * <p>글 없이 사진만 온 요청은 가르기를 건너뛰고 곧바로 추가로 간다 — 사진을 두 번 보내지 않으려고.
+ *
+ * <p><b>조각이 여럿이면 할 일별 지시문을 함께(동시에) 부른다.</b> 조각끼리는 서로의 답을 보지 않으므로 차례로 부를 까닭이 없고,
+ * 기다림은 가르기 + 가장 느린 조각 하나가 된다(2026-09-28 구조 기획). 누가 사진을 받는지·보기를 부를지는 부르기 전에 조각 차례로
+ * 정하고, 답은 <b>조각 차례대로</b> 합친다 — 제안의 차례와 기록에 남는 모델·지시문 판이 차례로 불렀을 때와 같다. 한 조각이라도
+ * 실패하면 요청이 실패한다(차례로 부를 때와 같다). 조각이 하나면 스레드를 띄우지 않는다.
  */
 @RequiredArgsConstructor
 public class SplitScheduleReader implements ScheduleReader {
@@ -76,22 +86,22 @@ public class SplitScheduleReader implements ScheduleReader {
                 ? route(calls, said, input.imageUrls().size())
                 : List.of(Piece.photosOnly(said.photoLine()));
 
-        ArrayNode events = NODES.arrayNode();
-        JsonNode view = null;
-        boolean truncated = false;
+        List<Callable<PieceAnswer>> asks = new ArrayList<>();
         boolean photosSent = input.imageUrls().isEmpty();
+        boolean viewAsked = false;
         for (Piece piece : pieces.stream().limit(ROUTER_MAX_PIECES).toList()) {
             switch (piece.job()) {
                 case "CREATE" -> {
                     List<URI> photos = photosSent ? List.of() : input.imageUrls();
                     photosSent = true;
-                    truncated |= create(calls, said, piece, photos, events);
+                    asks.add(() -> create(calls.forPiece(), said, piece, photos));
                 }
-                case "MODIFY" -> truncated |= modify(calls, said, piece, events);
+                case "MODIFY" -> asks.add(() -> modify(calls.forPiece(), said, piece));
                 case "VIEW" -> {
                     // 답 하나에 조건 하나다. 뒤의 보기 조각은 부르지 않는다 — 부르면 돈만 들고 답에 남지 않는다.
-                    if (view == null && !input.automatic()) {
-                        view = view(calls, said, piece);
+                    if (!viewAsked && !input.automatic()) {
+                        viewAsked = true;
+                        asks.add(() -> view(calls.forPiece(), said, piece));
                     }
                 }
                 default -> {
@@ -102,12 +112,18 @@ public class SplitScheduleReader implements ScheduleReader {
         // 가르기가 추가 조각을 내지 않았어도 사진은 읽는다. 사진은 대개 새 일정이다. 사진은 보낸 글과 함께 온 것이라 그 줄로 읽는다.
         if (!photosSent) {
             Line photoLine = said.photoLine();
-            truncated |= create(
-                    calls,
-                    said,
-                    new Piece("CREATE", photoLine.message().text(), List.of(photoLine.id()), List.of()),
-                    input.imageUrls(),
-                    events);
+            Piece photos = new Piece("CREATE", photoLine.message().text(), List.of(photoLine.id()), List.of());
+            asks.add(() -> create(calls.forPiece(), said, photos, input.imageUrls()));
+        }
+
+        ArrayNode events = NODES.arrayNode();
+        JsonNode view = null;
+        boolean truncated = false;
+        for (PieceAnswer answer : together(asks)) {
+            answer.events().forEach(events::add);
+            truncated |= answer.truncated();
+            view = view == null ? answer.view() : view;
+            calls.absorb(answer.calls());
         }
         ObjectNode root = NODES.objectNode();
         root.set("events", events);
@@ -145,8 +161,57 @@ public class SplitScheduleReader implements ScheduleReader {
         return pieces;
     }
 
-    /** 새 일정. 지금 지시문의 CREATE 모양으로 옮긴다. 잘렸으면 참. */
-    private boolean create(Calls calls, Said said, Piece piece, List<URI> photos, ArrayNode events) {
+    /**
+     * 조각들의 지시문을 함께 부르고 답을 <b>조각 차례대로</b> 돌려준다. 하나면 이 스레드에서 부른다. 실패는 앞 조각의 것부터 그대로
+     * 던진다 — 차례로 불렀을 때와 같은 예외가 워커의 재시도 판단에 간다.
+     */
+    private static List<PieceAnswer> together(List<Callable<PieceAnswer>> asks) {
+        if (asks.size() <= 1) {
+            return asks.stream().map(SplitScheduleReader::call).toList();
+        }
+        try (ExecutorService pieces = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<PieceAnswer>> running =
+                    asks.stream().map(pieces::submit).toList();
+            List<PieceAnswer> answers = new ArrayList<>(running.size());
+            for (Future<PieceAnswer> answer : running) {
+                answers.add(awaited(answer));
+            }
+            return answers;
+        }
+    }
+
+    private static PieceAnswer call(Callable<PieceAnswer> ask) {
+        try {
+            return ask.call();
+        } catch (RuntimeException | Error unchanged) {
+            throw unchanged;
+        } catch (Exception checked) {
+            throw new IllegalStateException(checked);
+        }
+    }
+
+    private static PieceAnswer awaited(Future<PieceAnswer> answer) {
+        try {
+            return answer.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted while reading the pieces", interrupted);
+        } catch (ExecutionException failed) {
+            if (failed.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (failed.getCause() instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException(failed.getCause());
+        }
+    }
+
+    /** 조각 하나의 답 — 옮긴 건들, 잘렸는지, 보기 조건, 그 조각이 부른 모델·지시문 판. */
+    private record PieceAnswer(List<JsonNode> events, boolean truncated, JsonNode view, Calls calls) {}
+
+    /** 새 일정. 지금 지시문의 CREATE 모양으로 옮긴다. */
+    private PieceAnswer create(Calls calls, Said said, Piece piece, List<URI> photos) {
         List<Line> lines = said.linesOf(piece, !photos.isEmpty());
         String input = reference(lines) + "INPUT\n" + said.pieceLine(piece, lines, photos.size());
         JsonNode answer = calls.ask(
@@ -155,17 +220,18 @@ public class SplitScheduleReader implements ScheduleReader {
                 input,
                 photos,
                 SplitPrompts.CREATE_VERSION);
+        List<JsonNode> events = new ArrayList<>();
         for (JsonNode item : answer.path("items")) {
             events.add(createEvent(item));
         }
-        return answer.path("truncated").asBoolean(false);
+        return new PieceAnswer(events, answer.path("truncated").asBoolean(false), null, calls);
     }
 
     /**
-     * 있는 일정의 변경·취소·하위 작업. 지금 지시문의 모양으로 옮긴다. 잘렸으면 참. 앞 턴(EARLIER)을 싣고, 가르기가 번호를 댔으면 INPUT
+     * 있는 일정의 변경·취소·하위 작업. 지금 지시문의 모양으로 옮긴다. 앞 턴(EARLIER)을 싣고, 가르기가 번호를 댔으면 INPUT
      * 끝에 알려 준다.
      */
-    private boolean modify(Calls calls, Said said, Piece piece, ArrayNode events) {
+    private PieceAnswer modify(Calls calls, Said said, Piece piece) {
         List<Line> lines = said.linesOf(piece, false);
         String pointsAt =
                 piece.refs().isEmpty() || calls.earlier().isEmpty() ? "" : " (points at " + piece.refs() + ")";
@@ -176,17 +242,18 @@ public class SplitScheduleReader implements ScheduleReader {
                 input,
                 List.of(),
                 SplitPrompts.MODIFY_VERSION);
+        List<JsonNode> events = new ArrayList<>();
         for (JsonNode change : answer.path("changes")) {
             events.add(changeEvent(change));
         }
-        return answer.path("truncated").asBoolean(false);
+        return new PieceAnswer(events, answer.path("truncated").asBoolean(false), null, calls);
     }
 
     /**
      * 달력에 물은 말 → 찾기 조건. 변경 지시문과 같은 모양(그 조각이 쓴 말의 REFERENCE와 INPUT 한 줄)으로 보낸다. 답이 객체가
      * 아니면 조건 없는 보기(오늘 하루)로 읽는다 — 물은 것은 분명하니 버리지 않는다.
      */
-    private JsonNode view(Calls calls, Said said, Piece piece) {
+    private PieceAnswer view(Calls calls, Said said, Piece piece) {
         List<Line> lines = said.linesOf(piece, false);
         String input = reference(lines) + "INPUT\n" + said.pieceLine(piece, lines, 0);
         JsonNode answer = calls.ask(
@@ -195,7 +262,7 @@ public class SplitScheduleReader implements ScheduleReader {
                 input,
                 List.of(),
                 SplitPrompts.VIEW_VERSION);
-        return answer.isObject() ? answer : NODES.objectNode();
+        return new PieceAnswer(List.of(), false, answer.isObject() ? answer : NODES.objectNode(), calls);
     }
 
     /** 지시문 예시의 날짜를 뽑는 기준 — 그 조각이 쓴 말 중 가장 늦은 것. */
@@ -513,6 +580,16 @@ public class SplitScheduleReader implements ScheduleReader {
             } catch (JsonProcessingException unreadable) {
                 throw new IllegalStateException("AI returned an invalid " + task.key() + " response", unreadable);
             }
+        }
+
+        /** 조각 하나를 부를 자리. 조각끼리 함께 돌므로 기록을 따로 모았다가 차례대로 합친다({@link #absorb}). */
+        private Calls forPiece() {
+            return new Calls(input);
+        }
+
+        private void absorb(Calls piece) {
+            models.addAll(piece.models);
+            versions.addAll(piece.versions);
         }
 
         private String models() {
