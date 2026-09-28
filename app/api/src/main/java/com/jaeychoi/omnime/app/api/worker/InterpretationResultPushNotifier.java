@@ -107,6 +107,9 @@ public class InterpretationResultPushNotifier {
         if (job.purpose() == InterpretationPurpose.SPLIT_STEPS) {
             return splitStepsCopyFor(job);
         }
+        if (job.purpose() == InterpretationPurpose.ANALYZE) {
+            return analysisCopyFor(job);
+        }
         boolean connected = category == NotificationCategory.CONNECTED_SOURCE;
         return switch (job.status()) {
             case DONE -> Optional.of(
@@ -130,6 +133,19 @@ public class InterpretationResultPushNotifier {
      *
      * <p>연동에서 흘러들어오는 일이 없다 — 이 잡은 사용자가 일정을 열어 눌러야만 생긴다.
      */
+    /**
+     * 일정 하나를 분석한 잡의 알림. 하위 작업 나누기와 같은 까닭으로 한 일을 그대로 말한다 — 부탁한 것은 "이 일정을 봐 달라"다.
+     * 사용자가 일정을 열어 눌러야만 생긴다.
+     */
+    private static Optional<Copy> analysisCopyFor(InterpretationJob job) {
+        return switch (job.status()) {
+            case DONE -> Optional.of(new Copy("분석이 끝났어요", "제안을 확인하고 반영할 것을 골라 주세요."));
+            case NO_SCHEDULE -> Optional.of(new Copy("분석이 끝났어요", "이 일정에서 제안할 것을 찾지 못했어요."));
+            case FAILED -> Optional.of(new Copy("분석을 마치지 못했어요", "잠시 후 다시 시도해 주세요."));
+            case PENDING, RUNNING, HELD -> Optional.empty();
+        };
+    }
+
     private static Optional<Copy> splitStepsCopyFor(InterpretationJob job) {
         return switch (job.status()) {
             case DONE -> Optional.of(new Copy("하위 작업으로 나눴어요", "확인하고 추가할 것을 골라 주세요."));

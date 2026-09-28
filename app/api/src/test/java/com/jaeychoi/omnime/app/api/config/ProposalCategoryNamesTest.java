@@ -1,0 +1,49 @@
+package com.jaeychoi.omnime.app.api.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.category.CategoryType;
+import com.jaeychoi.omnime.domain.category.InMemoryScheduleCategoryRepository;
+import com.jaeychoi.omnime.domain.category.RecommendCategory;
+import com.jaeychoi.omnime.domain.category.ScheduleCategory;
+
+/**
+ * 변경이 말한 종류를 사용자의 종류로. 이름이 먼저이고, 분석이 답하는 성격({@code TODO}…)이면 그 성격의 종류를 추천과 같은 규칙으로
+ * 고른다.
+ */
+class ProposalCategoryNamesTest {
+
+    private static final UUID USER_ID = UUID.randomUUID();
+
+    private final InMemoryScheduleCategoryRepository categories = new InMemoryScheduleCategoryRepository();
+    private final ProposalCategoryNames names =
+            new ProposalCategoryNames(new RecommendCategory(categories, userId -> Map.of()));
+
+    @Test
+    void picksTheOnlyCategoryOfTheKindTheAnalysisNamed() {
+        ScheduleCategory work = categories.save(category("업무", CategoryType.PLAIN));
+        ScheduleCategory todo = categories.save(category("해야 할 것", CategoryType.TODO));
+
+        assertThat(names.categoryNamed(USER_ID, "TODO")).contains(todo.id());
+        assertThat(names.categoryNamed(USER_ID, "업무")).as("이름은 그대로 맞춘다").contains(work.id());
+    }
+
+    /** 같은 이름의 종류가 있으면 이름이 이긴다. 평범한 일정 성격은 추천하지 않는 것과 같이 비운다. */
+    @Test
+    void preferANameAndLeavesThePlainKindEmpty() {
+        ScheduleCategory named = categories.save(category("todo", CategoryType.PLAIN));
+        categories.save(category("해야 할 것", CategoryType.TODO));
+
+        assertThat(names.categoryNamed(USER_ID, "TODO")).contains(named.id());
+        assertThat(names.categoryNamed(USER_ID, "PLAIN")).isEmpty();
+    }
+
+    private static ScheduleCategory category(String name, CategoryType type) {
+        return ScheduleCategory.createUserCategory(USER_ID, name, "#000000", type, 0);
+    }
+}

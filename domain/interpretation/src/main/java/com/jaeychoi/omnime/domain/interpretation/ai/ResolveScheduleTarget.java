@@ -417,6 +417,12 @@ public class ResolveScheduleTarget {
                                 .toList());
             }
 
+            @Override
+            public Optional<WritableTarget> findWritable(UUID userId, ScheduleReference reference) {
+                return finder.findWritable(userId, reference)
+                        .filter(target -> !excluded.contains(target.candidate().scheduleId()));
+            }
+
             private List<ScheduleTargetCandidate> without(List<ScheduleTargetCandidate> found, int limit) {
                 return found.stream()
                         .filter(candidate -> !excluded.contains(candidate.scheduleId()))
@@ -470,6 +476,9 @@ public class ResolveScheduleTarget {
             InterpretationOrigin origin) {
         if (reference == null || !reference.describesTarget()) {
             return ScheduleTargetResolution.notFound();
+        }
+        if (reference.isFixed()) {
+            return fixed(finder, userId, type, reference);
         }
         if (reference.pointsAtRecent()) {
             return recent(finder, userId, type, reference, now, origin);
@@ -530,6 +539,29 @@ public class ResolveScheduleTarget {
                 ? ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of())
                 : ScheduleTargetResolution.notFound(
                         TargetNotFoundReason.NO_CLOSE_MATCH, candidatesOf(close, weakCandidateCount));
+    }
+
+    /**
+     * 서버가 정해 둔 대상 — 사용자가 일정을 열어 놓고 부른 분석처럼 가리킬 일정이 이미 정해져 있다. <b>찾지 않고</b> 그 일정을
+     * 이 사람이 고칠 수 있는지만 본다. 점수도 문턱도 없다 — 사람이 고른 것이다.
+     *
+     * <ul>
+     *   <li>고칠 수 없으면(없음·지움·보기만·가져온 일정) {@code NOTHING_THERE}. 가르지 않는다 — 남의 일정이 있는지를 알려 주게 된다
+     *   <li>하위 작업인데 할 일 종류가 아니면 {@code NOT_A_TODO}이고 그 일정을 비슷한 일정으로 싣는다 — 사용자가 종류를 바꾼 뒤
+     *       고르게 하는 평소 흐름과 같다
+     * </ul>
+     */
+    private static ScheduleTargetResolution fixed(
+            ScheduleTargetFinder finder, UUID userId, ProposalType type, ScheduleReference reference) {
+        Optional<ScheduleTargetFinder.WritableTarget> found = finder.findWritable(userId, reference);
+        if (found.isEmpty()) {
+            return ScheduleTargetResolution.notFound(TargetNotFoundReason.NOTHING_THERE, List.of());
+        }
+        if (type != null && type.touchesSteps() && !found.get().todo()) {
+            return ScheduleTargetResolution.notFound(
+                    TargetNotFoundReason.NOT_A_TODO, List.of(found.get().candidate()));
+        }
+        return ScheduleTargetResolution.resolved(List.of(found.get().candidate()));
     }
 
     /**

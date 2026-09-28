@@ -34,6 +34,10 @@ ai:
     modify:
       models: ${AI_MODIFY_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
       max-output-tokens: ${AI_MODIFY_MAX_OUTPUT_TOKENS:500}
+    # 일정 하나 분석(✦ AI 분석). 2026-09-28 시험에서 두 모델 모두 맞혔다(2/2). 가르기·변경과 같은 순서다.
+    analyze:
+      models: ${AI_ANALYZE_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
+      max-output-tokens: ${AI_ANALYZE_MAX_OUTPUT_TOKENS:500}
   # 한 달 AI 비용 예산의 계산 값. 사람마다의 예산(원)은 요금제 설정(plans.*.monthly-ai-budget-krw)에 있다.
   budget:
     # **지금은 끈다**(2026-09-28 결정). 초기에는 메신저 분석도 제한 없이 돌리고, 사용량 장부(ai_usage_records)에서 비용이

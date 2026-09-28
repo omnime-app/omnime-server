@@ -31,6 +31,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
+import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
@@ -137,6 +138,62 @@ class InterpretationJobConcurrencyTest {
     }
 
     /**
+     * 같은 일정의 분석을 여덟 번 동시에 누른다. 대기·실행 중인 분석이 있는지 보는 것은 한도를 세는 <b>같은 자문 잠금</b> 안이라
+     * 하나만 저장되고 나머지는 한도를 깎지 않고 거절된다. 잠금 밖에서 먼저 봤다면 여덟이 모두 "없음"을 읽었다.
+     */
+    @Test
+    void letsOnlyOneAnalysisOfTheSameScheduleThrough() throws Exception {
+        UUID scheduleId = insertSchedule();
+        AtomicInteger refused = new AtomicInteger();
+
+        List<Optional<InterpretationJob>> results = allAtOnce(CONCURRENT_REQUESTS, () -> {
+            try {
+                return jobs.saveIfWithinQuota(
+                        InterpretationJob.analysis(userId, scheduleId, "메모", NOW),
+                        CONCURRENT_REQUESTS + 1,
+                        MONTH_STARTS_AT,
+                        MONTH_RESETS_AT);
+            } catch (AnalysisInProgressException alreadyRunning) {
+                refused.incrementAndGet();
+                return Optional.empty();
+            }
+        });
+
+        assertThat(results.stream().filter(Optional::isPresent).count()).isEqualTo(1);
+        assertThat(refused.get()).isEqualTo(CONCURRENT_REQUESTS - 1);
+        assertThat(jobs.countChargedWithin(userId, MONTH_STARTS_AT, MONTH_RESETS_AT))
+                .as("거절된 쪽은 한도를 깎지 않았다")
+                .isEqualTo(1);
+    }
+
+    /** 끝난 분석, 다른 일정, 보관함에서 푸는 자기 자신은 막지 않는다. */
+    @Test
+    void doesNotBlockAFinishedAnalysisAnotherScheduleOrTheResumedJobItself() {
+        UUID scheduleId = insertSchedule();
+        InterpretationJob first = jobs.saveIfWithinQuota(
+                        InterpretationJob.analysis(userId, scheduleId, "메모", NOW), 10, MONTH_STARTS_AT, MONTH_RESETS_AT)
+                .orElseThrow();
+        jobs.claim(first.id(), NOW);
+        jobs.finishNoSchedule(first.id(), InterpretationFailureReason.NOTHING_TO_CHANGE, NOW);
+
+        InterpretationJob again = jobs.saveIfWithinQuota(
+                        InterpretationJob.analysis(userId, scheduleId, "고친 메모", NOW),
+                        10,
+                        MONTH_STARTS_AT,
+                        MONTH_RESETS_AT)
+                .orElseThrow();
+        assertThat(jobs.saveIfWithinQuota(
+                        InterpretationJob.analysis(userId, insertSchedule(), "메모", NOW),
+                        10,
+                        MONTH_STARTS_AT,
+                        MONTH_RESETS_AT))
+                .isPresent();
+        assertThat(jobs.saveIfWithinQuota(again, 10, MONTH_STARTS_AT, MONTH_RESETS_AT))
+                .as("같은 잡을 다시 저장하는 것(보관함에서 풀기)은 자기 자신에 걸리지 않는다")
+                .isPresent();
+    }
+
+    /**
      * 끝내는 쪽도 겹친다. 스윕이 시도를 죽인 뒤에 워커가 결과를 들고 돌아오는 경우인데, 예전에는
      * {@code finish}가 아무 행도 고치지 못한 채 성공처럼 끝났다 — 모델은 불렸고 제안도 저장됐는데
      * 사용자는 실패했다고 들었다. 이제는 <b>적었는지를 돌려준다.</b>
@@ -181,6 +238,20 @@ class InterpretationJobConcurrencyTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    private UUID insertSchedule() {
+        UUID id = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery(
+                        """
+                        INSERT INTO schedules (id, user_id, title_enc, start_at, timezone, status)
+                        VALUES (:id, :userId, CAST('\\x01' AS bytea), NOW(), 'Asia/Seoul', 'ACTIVE')
+                        """)
+                .setParameter("id", id)
+                .setParameter("userId", userId)
+                .executeUpdate());
+        return id;
     }
 
     private UUID insertUser() {

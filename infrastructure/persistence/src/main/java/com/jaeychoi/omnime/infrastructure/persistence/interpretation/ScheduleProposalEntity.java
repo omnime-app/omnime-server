@@ -622,7 +622,9 @@ class ScheduleProposalEntity {
             /** "그거·방금 만든 일정"으로 가리켰는지. 다시 찾기도 같은 길(최근 기록)로 가야 한다. 옛 행에는 없다. */
             Boolean recent,
             /** 반복 일정이면 이번 회차만인지 전부인지. 옛 행과 말하지 않은 제안에는 없다. */
-            String occurrenceScope) {
+            String occurrenceScope,
+            /** 서버가 정해 둔 대상(분석한 일정). 다시 찾기도 찾지 않고 이 일정을 본다. 옛 행과 찾아서 정한 제안에는 없다. */
+            UUID scheduleId) {
 
         static StoredReference of(ScheduleReference reference, InterpretationOrigin origin) {
             return new StoredReference(
@@ -637,7 +639,8 @@ class ScheduleProposalEntity {
                     reference.recent(),
                     reference.occurrenceScope() == null
                             ? null
-                            : reference.occurrenceScope().name());
+                            : reference.occurrenceScope().name(),
+                    reference.scheduleId());
         }
 
         ScheduleReference reference() {
@@ -649,7 +652,8 @@ class ScheduleProposalEntity {
                     location,
                     allDay,
                     recent,
-                    OccurrenceScope.of(occurrenceScope));
+                    OccurrenceScope.of(occurrenceScope),
+                    scheduleId);
         }
 
         InterpretationOrigin origin() {

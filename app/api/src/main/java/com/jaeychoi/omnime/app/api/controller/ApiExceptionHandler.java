@@ -70,6 +70,7 @@ import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotAva
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotFoundException;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomsUnavailableException;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredException;
+import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
 import com.jaeychoi.omnime.domain.interpretation.job.InvalidInterpretationHistoryCursorException;
@@ -478,6 +479,12 @@ public class ApiExceptionHandler {
     }
 
     /** 이미 성공했거나 아직 끝나지 않았거나, 사용자가 직접 보낸 요청이 아니다. */
+    /** 같은 일정을 이미 분석하고 있다. 한도를 깎지 않았다 — 앱은 "이미 분석하고 있어요"를 띄우고 결과를 기다린다. */
+    @ExceptionHandler(AnalysisInProgressException.class)
+    ResponseEntity<ErrorResponse> handleAnalysisInProgress(AnalysisInProgressException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "이 일정을 이미 분석하고 있어요.", request, "ANALYSIS_IN_PROGRESS");
+    }
+
     @ExceptionHandler(InterpretationJobNotRetryableException.class)
     ResponseEntity<ErrorResponse> handleInterpretationJobNotRetryable(
             InterpretationJobNotRetryableException e, HttpServletRequest request) {
@@ -804,6 +811,7 @@ public class ApiExceptionHandler {
                     case CHECK_ONLY -> "SCHEDULE_CHECK_ONLY";
                     case OWNER_ONLY -> "SCHEDULE_OWNER_ONLY";
                     case HIDDEN_FIELD -> "SCHEDULE_FIELD_HIDDEN";
+                    case READ_ONLY -> "SCHEDULE_READ_ONLY";
                 };
         return respond(HttpStatus.FORBIDDEN, e, e.getMessage(), request, code);
     }

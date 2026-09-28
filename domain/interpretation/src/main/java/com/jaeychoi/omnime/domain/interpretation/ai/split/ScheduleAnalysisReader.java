@@ -1,0 +1,219 @@
+package com.jaeychoi.omnime.domain.interpretation.ai.split;
+
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
+import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
+import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader.MessageKind;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 일정 하나를 분석 지시문으로 읽고, 답을 <b>해석과 같은 모양</b>({@code {"events":[...]}})으로 옮긴다 — 뒤쪽의 초안·종류
+ * 맞추기·하위 작업 자리 재기·서버 규칙을 그대로 쓰려고. {@link SplitScheduleReader}가 할 일별 지시문의 답을 옮기는 것과 같은
+ * 일이다.
+ *
+ * <ul>
+ *   <li>{@code STEPS} → 하위 작업 더하기({@code STEPS} + {@code stepChanges.add})
+ *   <li>{@code NEW} → 새 일정. 추가 지시문의 한 줄과 같은 모양이라 같은 옮기기를 쓴다
+ *   <li>{@code EDIT} → 변경({@code UPDATE} + {@code changes}). 종류({@code kind})는 {@code category}로 — 해석이 사용자의
+ *       종류로 맞춘다
+ * </ul>
+ *
+ * <p><b>변경·하위 작업에는 대상 조건을 싣지 않는다.</b> 대상은 분석한 일정 하나이고, 그것은 해석이 서버 값으로 못 박는다
+ * ({@code ScheduleReference.fixed}). 모델이 무엇을 적든 대상이 될 수 없다.
+ *
+ * <p>모델을 한 번 부른다. 사용량은 누른 사람 몫이다({@link AiCaller}, 자동 아님).
+ */
+@RequiredArgsConstructor
+public class ScheduleAnalysisReader {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
+    private static final DateTimeFormatter DAY_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
+    private final AiGateway aiGateway;
+    /** 한 번에 내미는 제안 수({@code interpretation.max-events}). */
+    private final int maxSuggestions;
+    /** 한 번에 나누는 하위 작업 수의 상한({@code interpretation.max-steps}). 남은 자리가 더 작으면 그것이다. */
+    private final int maxSteps;
+
+    /**
+     * @param askedAt 분석을 누른 때(사용자 시간대). REFERENCE 줄이다 — 메모에 "내일"처럼 누른 날 기준의 말이 있을 수 있다
+     * @param notes 요청할 때 읽은 메모. 비어 있으면 NOTES 줄을 싣지 않는다
+     */
+    public ScheduleReader.Reading read(UUID userId, ZonedDateTime askedAt, AnalyzedSchedule schedule, String notes) {
+        int steps = Math.min(maxSteps, schedule.stepRoom());
+        AiResponse response = aiGateway.generate(new AiRequest(
+                AnalyzePrompt.text(steps, maxSuggestions),
+                input(askedAt, schedule, notes),
+                List.of(),
+                new AiCaller(userId, AnalyzePrompt.VERSION, false),
+                AiTask.ANALYZE));
+        JsonNode answer;
+        try {
+            answer = JSON.readTree(stripCodeFence(response.content()));
+        } catch (JsonProcessingException unreadable) {
+            throw new IllegalStateException("AI returned an invalid analyze response", unreadable);
+        }
+        ArrayNode events = NODES.arrayNode();
+        int suggested = 0;
+        for (JsonNode suggestion : answer.path("suggestions")) {
+            suggested++;
+            ObjectNode event = eventOf(suggestion);
+            if (event != null) {
+                events.add(event);
+            }
+        }
+        ObjectNode root = NODES.objectNode();
+        root.set("events", events);
+        root.put("truncated", suggested > maxSuggestions);
+        return new ScheduleReader.Reading(root.toString(), response.model(), AnalyzePrompt.VERSION);
+    }
+
+    /**
+     * 모델에게 보내는 글 — REFERENCE(누른 때), ITEM(분석할 일정 한 줄), NOTES(메모, 있을 때만). 바뀌는 값은 전부 여기에 둔다.
+     */
+    static String input(ZonedDateTime askedAt, AnalyzedSchedule schedule, String notes) {
+        StringBuilder input = new StringBuilder("REFERENCE\nzone=")
+                .append(askedAt.getZone().getId())
+                .append('\n')
+                .append(SplitScheduleReader.referenceLine("m1", MessageKind.SENT, askedAt))
+                .append('\n')
+                .append("ITEM ")
+                .append(itemLine(schedule, askedAt.getZone()));
+        if (notes != null && !notes.isBlank()) {
+            input.append("\nNOTES ").append(notes.strip());
+        }
+        return input.toString();
+    }
+
+    /** {@code 고객사 미팅 · 2026-09-24 15:00-16:00 · PLAIN · 강남 · steps: 견적, 자료}. 모르는 칸은 뺀다. */
+    private static String itemLine(AnalyzedSchedule schedule, ZoneId zone) {
+        List<String> parts = new ArrayList<>();
+        parts.add(schedule.title() == null ? "" : schedule.title().strip());
+        String when = whenOf(schedule, zone);
+        if (!when.isEmpty()) {
+            parts.add(when);
+        }
+        parts.add(schedule.kind() == null || schedule.kind().isBlank() ? "PLAIN" : schedule.kind());
+        if (schedule.recurrence() != null && !schedule.recurrence().isBlank()) {
+            parts.add(schedule.recurrence());
+        }
+        if (schedule.location() != null && !schedule.location().isBlank()) {
+            parts.add(schedule.location().strip());
+        }
+        if (!schedule.steps().isEmpty()) {
+            parts.add("steps: " + String.join(", ", schedule.steps()));
+        }
+        return String.join(" · ", parts);
+    }
+
+    /** 사용자 시간대로 적는다. 종일은 날짜만, 같은 날이면 끝은 시각만. */
+    private static String whenOf(AnalyzedSchedule schedule, ZoneId zone) {
+        if (schedule.startAt() == null) {
+            return "";
+        }
+        ZonedDateTime start = schedule.startAt().atZoneSameInstant(zone);
+        if (schedule.allDay()) {
+            ZonedDateTime lastDay = schedule.endAt() == null
+                    ? start
+                    : schedule.endAt().atZoneSameInstant(zone).minusDays(1);
+            return lastDay.toLocalDate().isAfter(start.toLocalDate())
+                    ? DAY.format(start) + ".." + DAY.format(lastDay) + " all day"
+                    : DAY.format(start) + " all day";
+        }
+        if (schedule.endAt() == null || !schedule.endAt().isAfter(schedule.startAt())) {
+            return DAY_TIME.format(start);
+        }
+        ZonedDateTime end = schedule.endAt().atZoneSameInstant(zone);
+        return end.toLocalDate().equals(start.toLocalDate())
+                ? DAY_TIME.format(start) + "-" + TIME.format(end)
+                : DAY_TIME.format(start) + " - " + DAY_TIME.format(end);
+    }
+
+    /** 제안 한 건 → 해석 모양 한 건. 모르는 종류는 버린다. */
+    private static ObjectNode eventOf(JsonNode suggestion) {
+        JsonNode confidence =
+                suggestion.path("confidence").isNumber() ? suggestion.get("confidence") : NODES.numberNode(0.8);
+        return switch (suggestion.path("type").asText("").strip().toUpperCase(Locale.ROOT)) {
+            case "STEPS" -> stepsEvent(suggestion, confidence);
+            case "NEW" -> newEvent(suggestion, confidence);
+            case "EDIT" -> editEvent(suggestion, confidence);
+            default -> null;
+        };
+    }
+
+    private static ObjectNode stepsEvent(JsonNode suggestion, JsonNode confidence) {
+        if (!suggestion.path("steps").isArray()) {
+            return null;
+        }
+        ObjectNode stepChanges = NODES.objectNode();
+        stepChanges.set("add", suggestion.get("steps"));
+        ObjectNode event = NODES.objectNode();
+        event.put("action", "STEPS");
+        event.set("confidence", confidence);
+        event.set("reference", NODES.objectNode());
+        event.set("stepChanges", stepChanges);
+        return event;
+    }
+
+    private static ObjectNode newEvent(JsonNode suggestion, JsonNode confidence) {
+        if (!suggestion.path("item").isObject()) {
+            return null;
+        }
+        ObjectNode item = suggestion.get("item").deepCopy();
+        item.set("confidence", confidence);
+        return SplitScheduleReader.createEvent(item);
+    }
+
+    private static ObjectNode editEvent(JsonNode suggestion, JsonNode confidence) {
+        JsonNode set = suggestion.path("set");
+        if (!set.isObject()) {
+            return null;
+        }
+        ObjectNode changes = NODES.objectNode();
+        for (String field : List.of("startAt", "endAt", "location", "allDay", "newTitle")) {
+            if (set.hasNonNull(field)) {
+                changes.set(field, set.get(field));
+            }
+        }
+        if (set.hasNonNull("kind")) {
+            changes.set("category", set.get("kind"));
+        }
+        ObjectNode event = NODES.objectNode();
+        event.put("action", "UPDATE");
+        event.set("confidence", confidence);
+        event.set("reference", NODES.objectNode());
+        event.set("changes", changes);
+        return event;
+    }
+
+    private static String stripCodeFence(String value) {
+        String trimmed = value == null ? "" : value.strip();
+        if (!trimmed.startsWith("```")) {
+            return trimmed;
+        }
+        return trimmed.replaceFirst("^```(?:json)?", "")
+                .replaceFirst("```$", "")
+                .strip();
+    }
+}

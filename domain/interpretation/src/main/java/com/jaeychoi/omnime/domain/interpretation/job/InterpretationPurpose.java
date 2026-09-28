@@ -18,7 +18,12 @@ public enum InterpretationPurpose {
     /** 보낸 글·사진에서 일정을 읽는다. 지금까지의 모든 잡이 이것이다. */
     INTERPRET,
     /** 이미 있는 일정의 메모를 하위 작업으로 나눈다. 대상 일정이 함께 온다. */
-    SPLIT_STEPS;
+    SPLIT_STEPS,
+    /**
+     * 이미 있는 일정 하나를 읽어 쓸 만한 것을 모두 제안한다 — 메모 속 하위 작업, 메모가 말하는 다른 일정, 메모와 어긋나는
+     * 제목·시각·장소·종류 고치기. 대상 일정이 함께 오고, 잡의 글은 요청할 때 읽은 메모다.
+     */
+    ANALYZE;
 
     public static InterpretationPurpose of(String value) {
         if (value == null) {

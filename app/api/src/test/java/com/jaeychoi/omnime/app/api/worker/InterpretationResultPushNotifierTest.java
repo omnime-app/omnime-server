@@ -232,6 +232,25 @@ class InterpretationResultPushNotifierTest {
                 .isEqualTo("나눌 것을 찾지 못했어요"));
     }
 
+    /** 일정 분석도 한 일을 그대로 말한다 — 부탁한 것은 "이 일정을 봐 달라"다. */
+    @Test
+    void saysItAnalyzedTheScheduleWhenThatIsWhatTheJobDid() {
+        completed(job("text", InterpretationJobStatus.DONE, PROPOSAL_ID, InterpretationPurpose.ANALYZE));
+
+        assertThat(sent).singleElement().satisfies(push -> {
+            assertThat(push.title()).isEqualTo("분석이 끝났어요");
+            assertThat(push.body()).doesNotContain("일정을 찾았");
+        });
+    }
+
+    @Test
+    void tellsTheUserWhenTheAnalysisHadNothingToSuggest() {
+        completed(job("text", InterpretationJobStatus.NO_SCHEDULE, null, InterpretationPurpose.ANALYZE));
+
+        assertThat(sent).singleElement().satisfies(push -> assertThat(push.body())
+                .isEqualTo("이 일정에서 제안할 것을 찾지 못했어요."));
+    }
+
     /** 구독한 리스너를 붙잡아 두고 시험이 직접 사건을 흘려 넣는다. 구독 배선까지 함께 지나간다. */
     private static final class StubSubscriber implements InterpretationEventSubscriber {
 

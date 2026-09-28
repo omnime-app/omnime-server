@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.ai;
 
 import java.util.List;
+import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
@@ -81,7 +82,20 @@ record InterpretedSchedule(
                 reference.location(),
                 reference.allDayFilter(changes),
                 reference.recent(),
-                reference.occurrenceScope());
+                reference.occurrenceScope(),
+                reference.scheduleId());
+    }
+
+    /**
+     * 대상을 서버가 정한 일정 하나로 못 박은 사본. 생성은 가리킬 일정이 없어 그대로다. 모델이 적은 조건은 버린다 — 찾지
+     * 않으므로 쓸 데가 없고, 남기면 저장된 조건이 실제 대상과 다른 말을 한다.
+     */
+    InterpretedSchedule pinnedTo(UUID scheduleId) {
+        if (type() == ProposalType.CREATE) {
+            return this;
+        }
+        return new InterpretedSchedule(
+                action, confidence, schedule, ScheduleReference.fixed(scheduleId), changes, stepChanges);
     }
 
     /** 새 칸(분 이동·새 제목·종류)을 뺀 사본. 그 칸을 그릴 줄 모르는 옛 앱에서 온 요청에 쓴다. */

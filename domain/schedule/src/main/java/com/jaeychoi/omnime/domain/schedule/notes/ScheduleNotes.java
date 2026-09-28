@@ -60,6 +60,32 @@ public class ScheduleNotes {
         }
     }
 
+    /**
+     * AI에 넘길 메모 — <b>부른 사람</b>의 요금제 한도까지. 넘으면 막지 않고 앞에서부터 그만큼만 읽는다(AI 분석). 메모는 소유자의
+     * 요금제로 적혔고 부른 사람은 함께 편집하는 사람일 수 있다 — 모델에게 가는 글의 값은 부른 사람이 낸다.
+     *
+     * <p>자르는 자리가 대리 쌍의 가운데면 그 앞에서 자른다. 그래서 읽은 길이가 한도보다 하나 짧을 수 있다.
+     */
+    public ReadNotes readableBy(UUID readerId, String notes) {
+        if (notes == null || notes.isBlank()) {
+            return new ReadNotes(null, null);
+        }
+        int max = limit.maxNotesFor(readerId);
+        if (notes.length() <= max) {
+            return new ReadNotes(notes, null);
+        }
+        int end = Character.isHighSurrogate(notes.charAt(max - 1)) ? max - 1 : max;
+        return new ReadNotes(notes.substring(0, end), end);
+    }
+
+    /**
+     * AI에 넘길 메모.
+     *
+     * @param text 읽을 글. 메모가 비어 있으면 비어 있다
+     * @param readLength 잘랐으면 읽은 글자 수, 통째로 읽었으면 비어 있다 — 앱이 "메모가 길어 앞 500자만 읽었어요"를 띄운다
+     */
+    public record ReadNotes(String text, Integer readLength) {}
+
     /** 저장 상한으로 자른다. 자르는 자리가 이모지 같은 대리 쌍의 가운데면 그 앞에서 자른다 — 반쪽 글자를 남기지 않는다. */
     public static String capped(String notes) {
         if (notes == null || notes.length() <= MAX_STORED_LENGTH) {

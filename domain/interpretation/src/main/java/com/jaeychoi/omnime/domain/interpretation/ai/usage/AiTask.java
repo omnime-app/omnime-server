@@ -15,7 +15,9 @@ public enum AiTask {
     /** 새 일정을 성격에 맞게 만든다. */
     CREATE("create"),
     /** 있는 일정을 바꾸거나 지우거나 하위 작업을 고친다. */
-    MODIFY("modify");
+    MODIFY("modify"),
+    /** 있는 일정 하나를 읽어 하위 작업·메모 속 다른 일정·고칠 것을 제안한다. */
+    ANALYZE("analyze");
 
     private final String key;
 

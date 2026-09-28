@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -21,6 +22,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetCandidate;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleMatchVector;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -34,6 +36,8 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
 
 /**
  * 해석이 뽑아낸 조건을 일정 조회로 옮긴다. {@code domain:interpretation}과 {@code domain:schedule}을
@@ -61,6 +65,11 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
     private final int lazyFillLimit;
     /** 반복 후보가 가리킨 회차를 셀 때 따르는 회차 예외. 비었으면(시험) 예외 없이 센다. */
     private final ScheduleOccurrenceOverrides occurrenceOverrides;
+    /**
+     * 정해 둔 대상({@link #findWritable})을 이 사람이 고칠 수 있는지 — 함께 편집하는 사람이면 소유자의 일정을 읽는다. 비었으면
+     * (시험) 소유자의 일정만 본다.
+     */
+    private final ResolveScheduleAccess access;
 
     /** 의미 벡터 없이 가까운 것만 찾는 조회(시험). */
     ReferenceScheduleTargetFinder(
@@ -69,7 +78,33 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
             ScheduleCompletions completions,
             UserTimezoneResolver timezones,
             Clock clock) {
-        this(schedules, categories, completions, timezones, clock, null, null, null, 0, null);
+        this(schedules, categories, completions, timezones, clock, null, null, null, 0, null, null);
+    }
+
+    /** 공유를 모르는 조회 — 정해 둔 대상도 부른 사람의 일정만 본다(시험). */
+    ReferenceScheduleTargetFinder(
+            ScheduleRepository schedules,
+            ScheduleCategoryRepository categories,
+            ScheduleCompletions completions,
+            UserTimezoneResolver timezones,
+            Clock clock,
+            ScheduleMatchVectors matchVectors,
+            ScheduleMatchIndexer indexer,
+            EmbeddingGateway embeddings,
+            int lazyFillLimit,
+            ScheduleOccurrenceOverrides occurrenceOverrides) {
+        this(
+                schedules,
+                categories,
+                completions,
+                timezones,
+                clock,
+                matchVectors,
+                indexer,
+                embeddings,
+                lazyFillLimit,
+                occurrenceOverrides,
+                null);
     }
 
     ReferenceScheduleTargetFinder(
@@ -82,7 +117,8 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
             ScheduleMatchIndexer indexer,
             EmbeddingGateway embeddings,
             int lazyFillLimit,
-            ScheduleOccurrenceOverrides occurrenceOverrides) {
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ResolveScheduleAccess access) {
         this.schedules = schedules;
         this.categories = categories;
         this.completions = completions;
@@ -93,6 +129,7 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
         this.embeddings = embeddings;
         this.lazyFillLimit = lazyFillLimit;
         this.occurrenceOverrides = occurrenceOverrides;
+        this.access = access;
     }
 
     @Override
@@ -201,6 +238,44 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
         return views.stream()
                 .map(view -> toCandidate(view, completed.contains(view.id()), pointed.get(view.id())))
                 .toList();
+    }
+
+    /**
+     * 서버가 정해 둔 대상. 소유자이거나 <b>함께 편집하는 사람</b>이면 소유자의 일정을 후보 모양으로 읽는다 — 보기·체크만 가능한
+     * 자리, 없는 일정, 가져온 일정, 지운 일정은 빈 값이다. 가르지 않는다: 남의 일정이 있는지를 알려 주게 된다.
+     */
+    @Override
+    public Optional<WritableTarget> findWritable(UUID userId, ScheduleReference reference) {
+        UUID scheduleId = reference.scheduleId();
+        UUID ownerId = userId;
+        if (access != null) {
+            Optional<ScheduleAccess> granted = accessOf(userId, scheduleId);
+            if (granted.isEmpty() || !granted.get().role().canEdit()) {
+                return Optional.empty();
+            }
+            ownerId = granted.get().ownerId();
+        }
+        Optional<ScheduleTargetCandidate> found =
+                findCandidatesByIds(ownerId, ScheduleReference.fixed(scheduleId), List.of(scheduleId)).stream()
+                        .findFirst();
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        Set<UUID> todoCategories = todoCategoriesOf(ownerId);
+        boolean todo = schedules
+                .findByIdAndUserId(scheduleId, ownerId)
+                .map(Schedule::categoryId)
+                .filter(todoCategories::contains)
+                .isPresent();
+        return Optional.of(new WritableTarget(found.get(), todo));
+    }
+
+    private Optional<ScheduleAccess> accessOf(UUID userId, UUID scheduleId) {
+        try {
+            return Optional.of(access.of(userId, scheduleId));
+        } catch (ScheduleNotFoundException hidden) {
+            return Optional.empty();
+        }
     }
 
     private static ScheduleTargetView viewOf(Schedule schedule) {

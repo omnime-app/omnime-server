@@ -244,7 +244,88 @@ public class ScheduleInterpretationService {
         }
         ScheduleReader.Reading reading = reader.read(
                 new ScheduleReader.Input(userId, saidReference, messages, split.hint(), imageUrls, automatic));
+        // 원문은 읽은 말 전부다. 메모만 보낸 요청의 제안이 빈 원문을 들면 무엇을 보고 만들었는지 되짚을 수 없다.
+        return propose(
+                new Proposing(
+                        userId,
+                        now,
+                        source,
+                        inputImages,
+                        room,
+                        connectionId,
+                        acceptsStepEdits,
+                        acceptsRenames,
+                        originalMessageOf(inputMemos, text),
+                        null),
+                reading);
+    }
+
+    /**
+     * 일정 하나를 <b>분석한</b> 답을 제안으로 남긴다. 답은 해석과 같은 모양({@code {"events":[...]}})이라 뒤쪽 — 초안, 종류
+     * 맞추기, 하위 작업 자리 재기, 서버 규칙 — 을 그대로 지난다. 다른 것은 셋이다.
+     *
+     * <ul>
+     *   <li><b>대상을 찾지 않는다.</b> 변경·하위 작업은 분석한 일정 하나로 못 박는다({@link ScheduleReference#fixed}). 모델이
+     *       적은 조건은 버린다. 그 일정을 이 사람이 고칠 수 있는지는 대상 찾기가 확인한다
+     *   <li><b>언제나 확인을 받는다.</b> 사용자가 눌러 부른 것이라 이미 의사를 지났고, 나오는 것은 "이렇게 해 볼까요"다 —
+     *       자동 모드여도 반영하지 않는다
+     *   <li>하위 작업 고치기와 새 칸을 받는다. 분석은 그것을 그리는 새 앱만 부른다
+     * </ul>
+     *
+     * @param notes 분석한 메모(제안의 원문으로 남는다). 비어 있을 수 있다
+     */
+    public List<ScheduleProposal> proposeAnalysis(
+            UUID userId, UUID scheduleId, String notes, ScheduleReader.Reading reading) {
+        return propose(
+                new Proposing(
+                        userId,
+                        clock.instant().atZone(timezones.timezoneOf(userId)),
+                        null,
+                        List.of(),
+                        null,
+                        null,
+                        true,
+                        true,
+                        notes,
+                        scheduleId),
+                reading);
+    }
+
+    /**
+     * 한 요청을 제안으로 만드는 데 필요한 것.
+     *
+     * @param source 어디서 왔는지. 비어 있으면 직접 입력이고 모달리티에서 유도한다
+     * @param fixedTarget 서버가 정해 둔 대상. 있으면 변경·하위 작업을 그 일정으로 못 박고 언제나 확인을 받는다
+     */
+    private record Proposing(
+            UUID userId,
+            ZonedDateTime now,
+            InterpretationSource source,
+            List<InterpretationImage> images,
+            String room,
+            UUID connectionId,
+            boolean acceptsStepEdits,
+            boolean acceptsRenames,
+            String originalMessage,
+            UUID fixedTarget) {}
+
+    private List<ScheduleProposal> propose(Proposing request, ScheduleReader.Reading reading) {
+        UUID userId = request.userId();
+        ZonedDateTime now = request.now();
+        List<InterpretationImage> inputImages = request.images();
+        InterpretationSource source = request.source();
+        String room = request.room();
+        UUID connectionId = request.connectionId();
+        boolean acceptsStepEdits = request.acceptsStepEdits();
+        boolean acceptsRenames = request.acceptsRenames();
         InterpretedSchedules interpreted = parse(reading.json());
+        if (request.fixedTarget() != null) {
+            interpreted = new InterpretedSchedules(
+                    interpreted.events().stream()
+                            .map(event -> event.pinnedTo(request.fixedTarget()))
+                            .toList(),
+                    interpreted.truncated());
+        }
         // 상한은 지시문으로도 걸지만 모델이 지킨다는 보장이 없다. 넘겨 온 것은 잘라 내고, 잘랐다는
         // 사실은 모델이 스스로 신고한 것과 같은 신호로 합친다.
         boolean truncated = interpreted.truncated() || interpreted.events().size() > maxEvents;
@@ -259,7 +340,11 @@ public class ScheduleInterpretationService {
                         || event.toDraft().unmatchedCategory() != null)
                 .toList();
         if (events.isEmpty()) {
-            throw new NoScheduleFoundException(emptyHandedReason(interpreted.events()));
+            // 분석은 "일정 얘기가 아니었다"가 성립하지 않는다 — 일정을 열어 놓고 부른 것이다. 내밀 것이 없었을 뿐이다.
+            throw new NoScheduleFoundException(
+                    request.fixedTarget() != null
+                            ? InterpretationFailureReason.NOTHING_TO_CHANGE
+                            : emptyHandedReason(interpreted.events()));
         }
 
         InterpretationInputKind inputKind =
@@ -277,8 +362,7 @@ public class ScheduleInterpretationService {
         // 없고, 걸려면 실체 없는 부모 행을 하나 만들어야 한다. 이유는 ScheduleProposal에 적어 뒀다.
         List<UUID> sourceAssetIds =
                 inputImages.stream().map(InterpretationImage::assetId).toList();
-        // 원문은 읽은 말 전부다. 메모만 보낸 요청의 제안이 빈 원문을 들면 무엇을 보고 만들었는지 되짚을 수 없다.
-        String originalMessage = originalMessageOf(inputMemos, text);
+        String originalMessage = request.originalMessage();
 
         List<ScheduleProposal> created = new ArrayList<>();
         // 건너뛴 까닭. 하나도 못 만들었을 때 사용자에게 할 말이 된다 — 먼저 걸린 것을 쓴다.
@@ -326,6 +410,10 @@ public class ScheduleInterpretationService {
             // **새 칸을 쓰는 제안은 자동으로 반영하지 않는다**(2026-09-24 결정). 분 이동·새 제목·종류·"최근 일정"·회차 범위는
             // 운영에서 아직 재 보지 않은 칸이라 사용자가 한 번 보고 정한다. 이미 물을 까닭이 있으면 그대로 둔다.
             if (!review.requiresConfirmation() && usesNewFields(type, draft, target)) {
+                review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
+            }
+            // 서버가 대상을 정해 둔 요청(분석)은 사용자가 눌러 부른 것이라 나오는 것을 언제나 보여 준다.
+            if (!review.requiresConfirmation() && request.fixedTarget() != null) {
                 review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
             }
             // 하위 작업의 사정(자리가 모자람, 일부를 못 찾음)은 자동화 설정보다 앞선다 — 사용자가 골라야
