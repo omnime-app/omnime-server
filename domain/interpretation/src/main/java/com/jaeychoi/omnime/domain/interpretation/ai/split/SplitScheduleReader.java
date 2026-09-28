@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -51,6 +52,13 @@ import lombok.RequiredArgsConstructor;
  * 가르기가 댄 번호({@code refs})는 변경 지시문의 INPUT 끝에 {@code (points at [1])}로 알려 줄 뿐이고 정하는 것은 변경 지시문이다
  * (2026-09-28 시험과 같은 모양). 추가·보기 지시문은 앞 턴을 보지 않는다.
  *
+ * <p><b>메신저 방 묶음</b>(말에 가명이 붙어 있으면)은 가르기에 단톡 규칙을 덧붙이고, INPUT 줄마다 말한 사람과 올라온 시각을
+ * 적는다({@code m1 A 09:10 "…"}). 묶음 앞의 말은 가르기에 PREVIOUS로 싣는다 — 문맥일 뿐 조각이 되지 않는다. 추가·변경에는 조각
+ * 글과 함께 그 조각이 쓴 방 글과 앞의 말을 THREAD로 보인다 — 가르기가 조각 글을 줄여 날짜·이름을 잃어도 거기서 채운다.
+ *
+ * <p>번호({@code target.ref})는 <b>앞 턴을 보여 줬을 때만</b> 믿는다 — 앞 턴 없이 댄 번호는 모델이 지어낸 것이다. 방 묶음에서
+ * 이름도 때도 없이 가리킨 변경은 버린다 — 남의 대화에서 나온 "4시로 미뤄졌어요"로 내 최근 일정을 옮기지 않는다.
+ *
  * <p>이름도 때도 번호도 없이 가리킨 말("그거")은 "최근 일정"({@code recent})으로 옮긴다. 여정의 코스는 제안이 아직 코스를 담지 못해
  * 메모 줄로 옮긴다.
  *
@@ -66,6 +74,7 @@ public class SplitScheduleReader implements ScheduleReader {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
+    private static final DateTimeFormatter SPOKEN_AT = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter REFERENCE_INSTANT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mmXXX EEE", Locale.ENGLISH);
     private static final int ROUTER_MAX_PIECES = 3;
@@ -139,9 +148,18 @@ public class SplitScheduleReader implements ScheduleReader {
      * INPUT에 말마다 한 줄씩이다.
      */
     private List<Piece> route(Calls calls, Said said, int photoCount) {
-        String input = reference(said.lines()) + calls.earlier() + "INPUT\n" + said.inputLines(photoCount);
+        boolean room = said.inRoom();
+        String input = reference(said.lines()) + calls.earlier() + previous(calls.previous()) + "INPUT\n"
+                + said.inputLines(photoCount);
         JsonNode answer = calls.ask(
-                AiTask.ROUTE, SplitPrompts.router(calls.hint()), input, List.of(), SplitPrompts.ROUTER_VERSION);
+                AiTask.ROUTE,
+                room ? SplitPrompts.roomRouter(calls.hint()) : SplitPrompts.router(calls.hint()),
+                input,
+                List.of(),
+                SplitPrompts.ROUTER_VERSION);
+        if (room) {
+            calls.also(SplitPrompts.ROOM_VERSION);
+        }
         List<Piece> pieces = new ArrayList<>();
         for (JsonNode piece : answer.path("pieces")) {
             List<String> messages = new ArrayList<>();
@@ -213,10 +231,12 @@ public class SplitScheduleReader implements ScheduleReader {
     /** 새 일정. 지금 지시문의 CREATE 모양으로 옮긴다. */
     private PieceAnswer create(Calls calls, Said said, Piece piece, List<URI> photos) {
         List<Line> lines = said.linesOf(piece, !photos.isEmpty());
-        String input = reference(lines) + "INPUT\n" + said.pieceLine(piece, lines, photos.size());
+        boolean room = said.inRoom();
+        String input = reference(lines) + thread(room, lines, calls.previous()) + "INPUT\n"
+                + said.pieceLine(piece, lines, photos.size());
         JsonNode answer = calls.ask(
                 AiTask.CREATE,
-                SplitPrompts.create(latest(lines), maxSteps, maxDescription, maxEvents, calls.hint()),
+                SplitPrompts.create(latest(lines), maxSteps, maxDescription, maxEvents, room, calls.hint()),
                 input,
                 photos,
                 SplitPrompts.CREATE_VERSION);
@@ -233,20 +253,43 @@ public class SplitScheduleReader implements ScheduleReader {
      */
     private PieceAnswer modify(Calls calls, Said said, Piece piece) {
         List<Line> lines = said.linesOf(piece, false);
-        String pointsAt =
-                piece.refs().isEmpty() || calls.earlier().isEmpty() ? "" : " (points at " + piece.refs() + ")";
-        String input = reference(lines) + calls.earlier() + "INPUT\n" + said.pieceLine(piece, lines, 0) + pointsAt;
+        boolean room = said.inRoom();
+        boolean withEarlier = !calls.earlier().isEmpty();
+        String pointsAt = piece.refs().isEmpty() || !withEarlier ? "" : " (points at " + piece.refs() + ")";
+        String input = reference(lines) + calls.earlier() + thread(room, lines, calls.previous()) + "INPUT\n"
+                + said.pieceLine(piece, lines, 0) + pointsAt;
         JsonNode answer = calls.ask(
                 AiTask.MODIFY,
-                SplitPrompts.modify(latest(lines), maxEvents, calls.hint()),
+                SplitPrompts.modify(latest(lines), maxEvents, room, calls.hint()),
                 input,
                 List.of(),
                 SplitPrompts.MODIFY_VERSION);
         List<JsonNode> events = new ArrayList<>();
         for (JsonNode change : answer.path("changes")) {
-            events.add(changeEvent(change));
+            changeEvent(change, withEarlier, room).ifPresent(events::add);
         }
         return new PieceAnswer(events, answer.path("truncated").asBoolean(false), null, calls);
+    }
+
+    /**
+     * 방 묶음 조각의 THREAD — 앞의 말(번호 없이)과 그 조각이 쓴 방 글(번호와 함께). 방 묶음이 아니면 빈 글이다.
+     */
+    private static String thread(boolean room, List<Line> lines, List<Message> before) {
+        if (!room) {
+            return "";
+        }
+        StringBuilder thread = new StringBuilder("THREAD\n");
+        for (Message message : before) {
+            thread.append(spoken(message)).append(quoted(message.text())).append('\n');
+        }
+        for (Line line : lines) {
+            thread.append(line.id())
+                    .append(' ')
+                    .append(spoken(line.message()))
+                    .append(quoted(line.message().text()))
+                    .append('\n');
+        }
+        return thread.toString();
     }
 
     /**
@@ -263,6 +306,29 @@ public class SplitScheduleReader implements ScheduleReader {
                 List.of(),
                 SplitPrompts.VIEW_VERSION);
         return new PieceAnswer(List.of(), false, answer.isObject() ? answer : NODES.objectNode(), calls);
+    }
+
+    /**
+     * 방 묶음 앞의 말 블록({@code PREVIOUS} 아래 {@code A 09:05 "…"} — INPUT 줄과 같은 모양). 문맥이라 번호가 없다 — 번호가 없으니 조각의 {@code messages}에
+     * 댈 수도 없다. 없으면 빈 글이다.
+     */
+    private static String previous(List<Message> before) {
+        if (before.isEmpty()) {
+            return "";
+        }
+        StringBuilder block = new StringBuilder("PREVIOUS\n");
+        for (Message message : before) {
+            block.append(spoken(message)).append(quoted(message.text())).append('\n');
+        }
+        return block.toString();
+    }
+
+    /** 방 글 앞에 붙는 말한 사람과 올라온 시각({@code A 09:10 }). 사용자가 보낸 말이면 빈 글이다. */
+    private static String spoken(Message message) {
+        if (message.speaker() == null) {
+            return "";
+        }
+        return message.speaker() + ' ' + SPOKEN_AT.format(message.saidAt()) + ' ';
     }
 
     /** 지시문 예시의 날짜를 뽑는 기준 — 그 조각이 쓴 말 중 가장 늦은 것. */
@@ -369,9 +435,12 @@ public class SplitScheduleReader implements ScheduleReader {
      *
      * <p><b>앞 턴의 번호({@code target.ref})는 한 건의 {@code ref}로 옮긴다</b> — 무엇을 가리키는지는 해석 서비스가 모델이 본 번호
      * 표로 푼다. 번호와 함께 온 이름·때는 {@code reference}에 그대로 남아, 번호를 풀지 못했을 때 그것으로 찾는다. 번호도 이름도 때도
-     * 없이 가리킨 대상("그거")만 최근 일정({@code recent})으로 옮긴다.
+     * 없이 가리킨 대상("그거")만 최근 일정({@code recent})으로 옮긴다 — 방 묶음에서는 그런 변경을 버린다(빈 값).
+     *
+     * @param withEarlier 앞 턴을 보여 줬는지. 아니면 번호는 모델이 지어낸 것이라 버린다
+     * @param room 방 묶음인지
      */
-    private static ObjectNode changeEvent(JsonNode change) {
+    private static Optional<ObjectNode> changeEvent(JsonNode change, boolean withEarlier, boolean room) {
         ObjectNode reference = NODES.objectNode();
         JsonNode target = change.path("target");
         for (String field : List.of("scope", "query", "from", "to", "location", "allDay", "occurrenceScope")) {
@@ -379,8 +448,11 @@ public class SplitScheduleReader implements ScheduleReader {
                 reference.set(field, target.get(field));
             }
         }
-        boolean numbered = target.path("ref").canConvertToInt();
+        boolean numbered = withEarlier && target.path("ref").canConvertToInt();
         boolean named = reference.hasNonNull("query") || reference.hasNonNull("from");
+        if (!numbered && !named && room) {
+            return Optional.empty();
+        }
         if (!numbered && !named) {
             reference.put("recent", true);
             reference.remove(List.of("query", "from", "to"));
@@ -402,7 +474,7 @@ public class SplitScheduleReader implements ScheduleReader {
         if (change.path("steps").isObject()) {
             event.set("stepChanges", change.get("steps"));
         }
-        return event;
+        return Optional.of(event);
     }
 
     /**
@@ -488,6 +560,11 @@ public class SplitScheduleReader implements ScheduleReader {
             return new Said(List.copyOf(lines), photoLine);
         }
 
+        /** 메신저 방 묶음인지 — 말에 가명이 붙어 있다. */
+        boolean inRoom() {
+            return lines.stream().anyMatch(line -> line.message().speaker() != null);
+        }
+
         boolean hasWords() {
             return lines.stream().anyMatch(line -> !line.message().text().isBlank());
         }
@@ -530,7 +607,7 @@ public class SplitScheduleReader implements ScheduleReader {
                 if (!input.isEmpty()) {
                     input.append('\n');
                 }
-                input.append(line.id()).append(' ');
+                input.append(line.id()).append(' ').append(spoken(line.message()));
                 input.append(text.isBlank() ? photos.strip() : quoted(text) + photos);
             }
             return input.toString();
@@ -570,6 +647,11 @@ public class SplitScheduleReader implements ScheduleReader {
             return input.earlier();
         }
 
+        /** 방 묶음 앞의 말. 없으면 비어 있다. */
+        private List<Message> previous() {
+            return input.previous();
+        }
+
         private JsonNode ask(AiTask task, String system, String text, List<URI> photos, String version) {
             AiResponse response = aiGateway.generate(new AiRequest(
                     system, text, photos, new AiCaller(input.userId(), version, input.automatic()), task));
@@ -580,6 +662,11 @@ public class SplitScheduleReader implements ScheduleReader {
             } catch (JsonProcessingException unreadable) {
                 throw new IllegalStateException("AI returned an invalid " + task.key() + " response", unreadable);
             }
+        }
+
+        /** 이 입력을 읽은 지시문 판에 덧붙은 판(방 묶음의 규칙). */
+        private void also(String version) {
+            versions.add(version);
         }
 
         /** 조각 하나를 부를 자리. 조각끼리 함께 돌므로 기록을 따로 모았다가 차례대로 합친다({@link #absorb}). */

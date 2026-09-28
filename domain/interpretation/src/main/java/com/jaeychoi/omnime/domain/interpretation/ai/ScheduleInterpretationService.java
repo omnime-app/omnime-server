@@ -161,7 +161,11 @@ public class ScheduleInterpretationService {
      * <p>다시 보내며 덧붙인 한 줄({@link UserCorrection}의 표식이 붙은 글)은 말에서 갈라 지시문의 HINT 란으로 올린다. 본문에
      * 섞인 채로는 교정으로 읽히지 않는다.
      *
+     * <p>메신저 방 묶음이면 말마다 말한 사람의 가명({@link SentMessage#speaker()})이 붙고, {@code previous}에 묶음 앞의 말이 온다 —
+     * 앞 묶음에서 이미 읽었거나 관문에서 떨어진 말이라 문맥으로만 읽힌다.
+     *
      * @param earlier 대화의 앞 턴. 대화 요청이 아니거나 앞 턴이 없으면 {@link EarlierConversation#none()}
+     * @param previous 방 묶음 앞의 말. 방 묶음이 아니거나 문맥이 없으면 비어 있다
      */
     public InterpretationAnswer interpret(
             UUID userId,
@@ -172,7 +176,8 @@ public class ScheduleInterpretationService {
             UUID connectionId,
             boolean acceptsStepEdits,
             boolean acceptsRenames,
-            EarlierConversation earlier) {
+            EarlierConversation earlier,
+            List<SentMessage> previous) {
         List<InterpretationImage> inputImages = images == null ? List.of() : images;
         // 같은 "지금"을 지시문과 대상 찾기가 함께 쓴다. 따로 읽으면 자정 근처에서 모델이 푼 "오늘"과
         // 서버가 재는 "오늘"이 하루 어긋난다.
@@ -192,7 +197,10 @@ public class ScheduleInterpretationService {
                     memo -> said.add(ScheduleReader.Message.written(memo.text(), referenceOf(memo.writtenAt(), now))));
             UserCorrection.Split split = UserCorrection.split(message.text());
             if (split.input() != null && !split.input().isBlank()) {
-                said.add(ScheduleReader.Message.sent(split.input(), sentAt));
+                said.add(
+                        message.speaker() == null
+                                ? ScheduleReader.Message.sent(split.input(), sentAt)
+                                : ScheduleReader.Message.posted(split.input(), message.speaker(), sentAt));
             }
             // 덧붙인 한 줄은 뒤의 것이 앞선다. 재시도는 한 번뿐이라 지금은 많아야 하나다.
             hint = split.hint() != null ? split.hint() : hint;
@@ -209,8 +217,15 @@ public class ScheduleInterpretationService {
         // 사용자가 보낸 출처가 아니면 메신저에서 저절로 읽은 것이다. 사용량 장부가 그 몫을 가른다.
         boolean automatic =
                 source != null && !InterpretationSource.userSubmittedValues().contains(source.value());
+        List<ScheduleReader.Message> before = previous == null
+                ? List.of()
+                : previous.stream()
+                        .filter(post -> post.text() != null && !post.text().isBlank())
+                        .map(post -> ScheduleReader.Message.posted(
+                                post.text(), post.speaker(), referenceOf(post.sentAt(), now)))
+                        .toList();
         ScheduleReader.Reading reading = reader.read(
-                new ScheduleReader.Input(userId, lastSaid, said, hint, imageUrls, automatic, earlier.block()));
+                new ScheduleReader.Input(userId, lastSaid, said, hint, imageUrls, automatic, earlier.block(), before));
         InterpretedSchedules interpreted = parse(reading.json());
         // 원문은 읽은 말 전부다. 메모만 보낸 요청의 제안이 빈 원문을 들면 무엇을 보고 만들었는지 되짚을 수 없다.
         Proposing proposing = new Proposing(

@@ -480,7 +480,8 @@ class ScheduleInterpretationChangeFieldsTest {
                         null,
                         false,
                         acceptsRenames,
-                        EarlierConversation.none())
+                        EarlierConversation.none(),
+                        List.of())
                 .proposals();
     }
 

@@ -20,6 +20,16 @@ import java.time.temporal.TemporalAdjusters;
  * 맞췄고, 변경의 {@code target}에 "지금 시각을 말했으면 하루 전체가 아니라 그 시간대"를 더했다 — "내일 10시 회의 오후 2시로"가 내일
  * 하루 전체를 범위로 내서, 내일 회의가 둘이면 사람이 골라야 했다(실측). 가르기 506 → 512, 변경 770 → 798토큰.
  *
+ * <p><b>방 묶음(room-2026-09-29).</b> 메신저 방 묶음을 읽을 때는 가르기 뒤에 단톡 규칙을, 추가·변경 뒤에 THREAD 한 줄을 덧붙인다
+ * — 뒤에 붙으므로 사용자가 보낸 말의 접두어 캐시는 그대로다. 단톡 규칙은 제안과 반대가 오간 끝의 합의 하나만 조각으로, 합의 안 난
+ * 말·맞장구·PREVIOUS(문맥)는 조각으로 만들지 않는다. 가르기(gemini-2.5-flash-lite)가 조각 글을 "금요일 7시 강남"처럼 줄여 "다음 주"와
+ * "회식"을 잃는 일이 규칙으로도 남아서(2026-09-28 실측), 추가·변경에는 그 조각이 쓴 방 글과 PREVIOUS를 THREAD로 함께 보여 빠진
+ * 날짜·이름을 거기서 채우게 한다. 실측 10세트: 지금(규칙 없음) 21/29 → 규칙 20/29 → 규칙 v2 23/29. 원문은 기획 폴더
+ * {@code prompt-drafts-2026-09-28/bench5*}.
+ *
+ * <p><b>modify-2026-09-29b.</b> "시각을 말했으면 그 시간대" 규칙만으로는 gemini가 하루 전체를 냈다(0/4) — 예시("내일 10시 회의 2시로" →
+ * 10시대)를 더하니 대화 10세트 20/20. 변경 790 → 871토큰(지시문 글 그대로 셈).
+ *
  * <p>영어로 둔다. 한국어 지시문은 토큰이 약 1.6배이고, 예시 문장만 한국어다.
  *
  * <p>예시의 날짜는 기준 시각에서 계산해 넣는다. 지시문이 "기준 시각의 오프셋으로 내라"고 하므로 예시도 같은 값이어야 한다.
@@ -27,8 +37,9 @@ import java.time.temporal.TemporalAdjusters;
 final class SplitPrompts {
 
     static final String ROUTER_VERSION = "router-2026-09-29";
+    static final String ROOM_VERSION = "room-2026-09-29";
     static final String CREATE_VERSION = "create-2026-09-28";
-    static final String MODIFY_VERSION = "modify-2026-09-29";
+    static final String MODIFY_VERSION = "modify-2026-09-29b";
     static final String VIEW_VERSION = "view-2026-09-28";
 
     private static final String ROUTER =
@@ -57,6 +68,25 @@ final class SplitPrompts {
                 user: "내일 치과" -> [1] 치과 · 2026-09-29 all day · pending
                 m1 "3시에" m2 "그리고 금요일 저녁엔 민지랑 밥"
                 {"pieces":[{"job":"MODIFY","text":"3시에","messages":["m1"],"refs":[1]},{"job":"CREATE","text":"금요일 저녁엔 민지랑 밥","messages":["m2"]}],"none":false}
+                """;
+
+    private static final String ROOM =
+            """
+                Group chat mode: several people talk (A, B, C...). Read the whole thread before deciding.
+                - When people agree on a plan after proposals and counter-proposals, make ONE piece with the FINAL plan. messages lists every message that shaped it, including the proposals it replaced.
+                - The piece text must stand alone: join their words into one line with the event's name and every date, time and place word of the final plan, even when they came from earlier messages or PREVIOUS ("다음 주" + "금요일 7시 강남" + "회식" -> "다음 주 금요일 7시 강남 회식").
+                - Replies that agree ("ㅇㅋ", "좋아요", "저도요", "가능") belong to the piece they answer. They are never pieces of their own.
+                - One announcement of an event with a date ("[공지] 10월 10일 2시 전체 회의") is CREATE.
+                - A question or invitation ("갈 사람?", "어때?") with no agreement yet is not a piece.
+                - A proposal nobody agreed to, or one replaced later ("안 돼요", "그럼 금요일"), is not a piece.
+                - PREVIOUS lines are context only: never make a piece from them alone.
+                - There is no EARLIER here: never set refs.
+                - Never make VIEW pieces. Jokes, reactions and small talk ("ㅋㅋ", "점심 뭐 먹지") are not pieces.
+                """;
+
+    private static final String ROOM_PIECE =
+            """
+                THREAD, when present, is the group chat the input was taken from (A, B, C are people; lines without m-numbers came before). Use it only to fill in the dates, names and places the input leaves out. Never add items the input does not name.
                 """;
 
     private static final String CREATE =
@@ -108,6 +138,7 @@ final class SplitPrompts {
                 EARLIER
                 user: "내일 3시 치과" -> [1] 치과 · 2026-09-29 15:00-16:00 · pending
                 "아니 4시로" -> {"changes":[{"action":"UPDATE","confidence":0.95,"target":{"ref":1},"set":{"timeOfDay":"16:00"}}],"truncated":false}
+                "내일 10시 회의 2시로" -> {"changes":[{"action":"UPDATE","confidence":0.9,"target":{"scope":"ONE","query":"회의","from":"<tomorrow>T10:00<off>","to":"<tomorrow>T11:00<off>"},"set":{"timeOfDay":"14:00"}}],"truncated":false}
                 "PT 1시간 당기고 이름은 필라테스로" -> {"changes":[{"action":"UPDATE","confidence":0.9,"target":{"scope":"ONE","query":"PT"},"set":{"timeShiftMinutes":-60,"newTitle":"필라테스"}}],"truncated":false}
                 "내일 강남 회의 취소" -> {"changes":[{"action":"CANCEL","confidence":0.9,"target":{"scope":"ONE","query":"회의","from":"<tomorrow>T00:00<off>","to":"<+2>T00:00<off>","location":"강남"}}],"truncated":false}
                 """;
@@ -135,12 +166,24 @@ final class SplitPrompts {
         return ROUTER + hintSection(hint);
     }
 
-    static String create(ZonedDateTime reference, int maxSteps, int maxDescription, int maxItems, String hint) {
-        return withDates(CREATE.formatted(maxSteps, maxDescription, maxItems), reference) + hintSection(hint);
+    /** 메신저 방 묶음의 가르기 — 가르기 뒤에 단톡 규칙. */
+    static String roomRouter(String hint) {
+        return ROUTER + ROOM + hintSection(hint);
     }
 
-    static String modify(ZonedDateTime reference, int maxChanges, String hint) {
-        return withDates(MODIFY.formatted(maxChanges), reference) + hintSection(hint);
+    static String create(
+            ZonedDateTime reference, int maxSteps, int maxDescription, int maxItems, boolean room, String hint) {
+        return withDates(CREATE.formatted(maxSteps, maxDescription, maxItems), reference)
+                + roomPiece(room)
+                + hintSection(hint);
+    }
+
+    static String modify(ZonedDateTime reference, int maxChanges, boolean room, String hint) {
+        return withDates(MODIFY.formatted(maxChanges), reference) + roomPiece(room) + hintSection(hint);
+    }
+
+    private static String roomPiece(boolean room) {
+        return room ? ROOM_PIECE : "";
     }
 
     static String view(ZonedDateTime reference, String hint) {

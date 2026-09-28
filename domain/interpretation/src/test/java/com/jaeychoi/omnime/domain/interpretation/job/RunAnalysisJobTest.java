@@ -73,7 +73,8 @@ class RunAnalysisJobTest {
                 analyze,
                 new PromoteWaitingBundle(jobs, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC)),
                 new com.jaeychoi.omnime.domain.interpretation.view.InMemoryCalendarViews(),
-                // 분석 잡은 대화 요청이 아니라 앞 턴을 그리지 않고, 닫을 카드도 없다.
+                // 분석 잡은 대화 요청이 아니라 앞 턴을 그리지 않고, 닫을 카드도, 방 묶음도 없다.
+                null,
                 null,
                 null,
                 null);

@@ -797,7 +797,8 @@ public class DomainConfig {
             CalendarViewRepository calendarViews,
             BuildEarlierConversation buildEarlierConversation,
             EarlierConversationRepository earlierConversations,
-            RejectScheduleProposal rejectScheduleProposal) {
+            RejectScheduleProposal rejectScheduleProposal,
+            ClaimRoomBundles claimRoomBundles) {
         return new RunInterpretationJob(
                 jobs,
                 queue,
@@ -813,7 +814,8 @@ public class DomainConfig {
                 calendarViews,
                 buildEarlierConversation,
                 earlierConversations,
-                rejectScheduleProposal);
+                rejectScheduleProposal,
+                new RoomBundleContextLookup(claimRoomBundles));
     }
 
     /** 재시도가 결과를 낸 뒤에 원본의 옛 답을 거둔다. 제출 시점이 아닌 이유는 그 클래스에 적어 뒀다. */
