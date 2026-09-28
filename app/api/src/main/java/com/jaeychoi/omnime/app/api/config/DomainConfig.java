@@ -504,6 +504,7 @@ public class DomainConfig {
             QuotaPeriods quotaPeriods,
             ResolveUserPlan plans,
             PlanProperties planProperties,
+            @Value("${ai.budget.enforced}") boolean budgetEnforced,
             @Value("${ai.budget.krw-per-usd}") BigDecimal krwPerUsd,
             @Value("${ai.budget.worst-request-usd}") BigDecimal worstRequestUsd,
             @Value("${ai.budget.unreported-input-usd-per-million}") BigDecimal unreportedInputPerMillion,
@@ -513,7 +514,7 @@ public class DomainConfig {
         BigDecimal outputPerToken = unreportedOutputPerMillion.divide(million);
         // 예산은 원으로 정하고 장부는 달러로 적는다. 나눗셈을 여기서 한 번 한다.
         AiCostBudgets budgets = userId -> new AiCostBudget(
-                true,
+                budgetEnforced,
                 BigDecimal.valueOf(planProperties.monthlyAiBudgetKrw(
                                 plans.of(userId).plan()))
                         .divide(krwPerUsd, 8, RoundingMode.DOWN),
