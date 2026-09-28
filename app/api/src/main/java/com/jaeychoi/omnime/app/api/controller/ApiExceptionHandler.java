@@ -95,6 +95,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalUndoExpiredException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNothingToApplyException;
+import com.jaeychoi.omnime.domain.memo.BlankMemoTextException;
+import com.jaeychoi.omnime.domain.memo.InvalidMemoCursorException;
+import com.jaeychoi.omnime.domain.memo.MemoNotFoundException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
@@ -482,6 +485,18 @@ public class ApiExceptionHandler {
     @ExceptionHandler(InvalidInterpretationHistoryCursorException.class)
     ResponseEntity<ErrorResponse> handleInvalidInterpretationHistoryCursor(
             InvalidInterpretationHistoryCursorException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /** 다른 사용자의 메모를 가리킨 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
+    @ExceptionHandler(MemoNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleMemoNotFound(MemoNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /** 공백을 걷어 내면 빈 메모이거나, 우리가 준 적 없는 커서다. 요청을 고치면 통과하므로 400이다. */
+    @ExceptionHandler({BlankMemoTextException.class, InvalidMemoCursorException.class})
+    ResponseEntity<ErrorResponse> handleInvalidMemoRequest(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 

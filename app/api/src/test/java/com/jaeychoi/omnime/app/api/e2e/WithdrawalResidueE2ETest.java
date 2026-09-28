@@ -71,6 +71,9 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
             "interpretation_target_candidates",
             "interpretation_targets",
             "interpretations",
+            // 메모장. 사용자가 적은 계획이라 일정과 같은 쪽이다 — 유예 안에 돌아오면 그대로 있어야 하고, 보관 기간이 끝나면
+            // 사용자 행과 함께 지워진다(ON DELETE CASCADE).
+            "memos",
             "notification_settings",
             "push_deliveries",
             "schedule_categories",
@@ -247,6 +250,7 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                             "integration_connections",
                             "interpretation_jobs",
                             "interpretations",
+                            "memos",
                             "notification_settings",
                             "push_deliveries",
                             "push_device_tokens",
@@ -322,6 +326,10 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                 "requested_analysis:x");
         jdbc.update(
                 "INSERT INTO inquiries (id, user_id, category, title, content) VALUES (?, ?, 'ETC', '제목', '본문')",
+                UUID.randomUUID(),
+                userId);
+        jdbc.update(
+                "INSERT INTO memos (id, user_id, text_enc, written_at) VALUES (?, ?, '\\x01'::bytea, NOW())",
                 UUID.randomUUID(),
                 userId);
         jdbc.update(

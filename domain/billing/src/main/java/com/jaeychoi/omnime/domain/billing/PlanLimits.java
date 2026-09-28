@@ -18,6 +18,9 @@ import java.util.List;
  * @param maxCategories 가질 수 있는 일정 종류 수(가입 때 심어 준 기본 넷도 이 수에 든다)
  * @param maxStepsPerSchedule 한 일정이 담을 수 있는 하위 작업 수
  * @param maxNotesLength 일정 메모에 적을 수 있는 글자 수. 캘린더 동기화로 들어온 메모는 이보다 길어도 받는다
+ * @param maxMemos 메모장에 가질 수 있는 메모 수. 새로 쓸 때만 막는다
+ * @param maxMemoLength 메모장 메모 한 장의 글자 수
+ * @param maxInterpretationTextLength AI 요청 한 번에 보낼 수 있는 글의 총 글자 수(고른 메모와 직접 적은 글을 합친 것)
  * @param adFree 광고를 보이지 않는가
  * @param calendarImportInterval 붙여 둔 외부 캘린더(네이버 예약)를 다시 가져오기까지의 간격
  * @param integrationPollInterval 푸시가 없는 연동(네이버 밴드)의 고른 방을 다시 읽기까지의 간격
@@ -32,6 +35,9 @@ public record PlanLimits(
         int maxCategories,
         int maxStepsPerSchedule,
         int maxNotesLength,
+        int maxMemos,
+        int maxMemoLength,
+        int maxInterpretationTextLength,
         boolean adFree,
         Duration calendarImportInterval,
         Duration integrationPollInterval,
@@ -99,6 +105,9 @@ public record PlanLimits(
         requirePositive(maxCategories, "maxCategories");
         requirePositive(maxStepsPerSchedule, "maxStepsPerSchedule");
         requirePositive(maxNotesLength, "maxNotesLength");
+        requirePositive(maxMemos, "maxMemos");
+        requirePositive(maxMemoLength, "maxMemoLength");
+        requirePositive(maxInterpretationTextLength, "maxInterpretationTextLength");
         requirePositive(calendarImportInterval, "calendarImportInterval");
         requirePositive(integrationPollInterval, "integrationPollInterval");
         if (sharing == null) {
