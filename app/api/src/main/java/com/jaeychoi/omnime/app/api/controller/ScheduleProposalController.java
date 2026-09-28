@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import jakarta.validation.Valid;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.jaeychoi.omnime.app.api.config.AcceptEditedProposal;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup.Provenance;
 import com.jaeychoi.omnime.app.api.config.ProposalCategoryRecommender;
@@ -37,7 +40,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalAcceptResult;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
@@ -62,6 +67,9 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
     private final UndoScheduleProposal undoScheduleProposal;
     private final ContinueScheduleProposal continueScheduleProposal;
     private final ListScheduleOccurrences listScheduleOccurrences;
+    private final AcceptEditedProposal acceptEditedProposal;
+    /** 고쳐서 추가할 때의 메모 길이 — 일정 만들기와 같은 요금제 한도다. */
+    private final ScheduleNotes scheduleNotes;
 
     @Override
     @GetMapping
@@ -145,6 +153,24 @@ public class ScheduleProposalController implements ScheduleProposalApiSpec {
                 result.failures().stream()
                         .map(failure -> new FailedTargetResponse(failure.scheduleId(), failure.reason()))
                         .toList());
+    }
+
+    /**
+     * 새 일정 제안을 사용자가 만들기 화면에서 고친 모양으로 수락한다. 본문은 일정 만들기({@code POST /v1/schedules})와 같다 — 앱이
+     * 같은 화면에서 같은 본문을 만든다. 캘린더 동기화 표시는 받지 않는다(사람이 저장한 것이다).
+     */
+    @Override
+    @PostMapping("/{id}/accept-edited")
+    public ScheduleProposalAcceptResponse acceptEdited(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody ScheduleController.CreateScheduleRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        NewSchedule input = request.toNewSchedule(scheduleNotes.accepted(userId, request.description(), false));
+        ScheduleProposalAcceptResult result =
+                acceptEditedProposal.accept(userId, id, input, request.courseStopDrafts());
+        Provenance origin = provenance.ofInterpretation(userId, id).orElse(null);
+        return new ScheduleProposalAcceptResponse(responsesOf(userId, result.appliedScheduleIds(), origin), List.of());
     }
 
     /**
