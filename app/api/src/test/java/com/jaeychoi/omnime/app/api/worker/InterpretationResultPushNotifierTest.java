@@ -448,6 +448,12 @@ class InterpretationResultPushNotifierTest {
         }
 
         @Override
+        public List<InterpretationJob> findFinishedConversationTurns(
+                UUID userId, Instant since, UUID beforeId, int limit) {
+            throw unexpected();
+        }
+
+        @Override
         public List<InterpretationJob> findHistoryPage(
                 UUID userId,
                 Collection<String> directSources,

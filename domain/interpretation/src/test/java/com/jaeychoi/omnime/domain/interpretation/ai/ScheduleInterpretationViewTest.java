@@ -11,10 +11,12 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
@@ -171,9 +173,18 @@ class ScheduleInterpretationViewTest {
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
-                new AnswerCalendarView(calendar));
+                new AnswerCalendarView(calendar),
+                (userId, proposalIds) -> Map.of());
         return service.interpret(
-                USER_ID, List.of(new SentMessage("물음", List.of(), NOW)), List.of(), null, null, null, true, true);
+                USER_ID,
+                List.of(new SentMessage("물음", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                true,
+                true,
+                EarlierConversation.none());
     }
 
     private static CalendarEntry entry(String title, String startAt) {

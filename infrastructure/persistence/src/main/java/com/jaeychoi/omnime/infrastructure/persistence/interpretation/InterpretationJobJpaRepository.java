@@ -115,6 +115,30 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
             Pageable page);
 
     /**
+     * 대화의 앞 턴 — {@code since} 이후, {@code beforeId}보다 먼저 만든 대화 턴 중 끝난 것(DONE·NO_SCHEDULE·FAILED), 새것부터. 턴의
+     * 조건은 {@link #findConversationPage}와 같고 같은 인덱스로 이 사람의 오늘 행만 짚는다.
+     */
+    @Query(
+            """
+            SELECT j FROM InterpretationJobEntity j
+             WHERE j.userId = :userId
+               AND j.createdAt >= :since
+               AND j.sourceMessageId IS NULL
+               AND j.retriedFromJobId IS NULL
+               AND (j.purpose = 'ANALYZE'
+                    OR ((j.purpose IS NULL OR j.purpose = 'INTERPRET') AND j.inputSource IN :inAppSources))
+               AND j.status IN ('DONE', 'NO_SCHEDULE', 'FAILED')
+               AND j.id < :beforeId
+             ORDER BY j.id DESC
+            """)
+    List<InterpretationJobEntity> findFinishedConversationTurns(
+            @Param("userId") UUID userId,
+            @Param("since") OffsetDateTime since,
+            @Param("inAppSources") Collection<String> inAppSources,
+            @Param("beforeId") UUID beforeId,
+            Pageable page);
+
+    /**
      * {@code since} 이후에 만든 대화 턴의 만든 때, 오래된 것부터. 턴의 조건은 {@link #findConversationPage}와 같다 — 대화가 어디서
      * 시작하는지 정하는 데만 쓰므로 시각 하나만 읽는다. 같은 인덱스로 이 사람의 이틀치만 짚는다.
      */

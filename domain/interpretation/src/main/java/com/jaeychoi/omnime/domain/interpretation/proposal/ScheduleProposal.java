@@ -103,7 +103,12 @@ public record ScheduleProposal(
         /**
          * 제안으로 지운 일정을 되돌릴 재료(사본)와 기한. 반영된 취소에만 있고 나머지는 {@link UndoRecord#none()}이다.
          */
-        UndoRecord undo) {
+        UndoRecord undo,
+        /**
+         * 이 제안을 <b>고쳐 말해 새로 생긴 제안</b>. 대기 중인 새 일정 제안을 대화에서 "아니 4시로"처럼 고치면 고친 값으로 새 제안이
+         * 생기고 이 제안은 {@link ProposalStatus#CORRECTED}가 된다. 그런 제안에만 있다.
+         */
+        UUID correctedById) {
 
     /**
      * 한 번에 채울 하위 작업 수의 안전 상한. 사용자마다의 한도(요금제)는 해석이 먼저 자르고, 여기는 모델이
@@ -182,7 +187,8 @@ public record ScheduleProposal(
                 stepsMovedToNote,
                 stepsBefore,
                 targetSearch,
-                UndoRecord.none());
+                UndoRecord.none(),
+                null);
     }
 
     /** 하위 작업 칸이 생기기 전의 모양. 하위 작업을 건드리지 않는 제안은 모두 이것으로 만든다. */
@@ -383,7 +389,8 @@ public record ScheduleProposal(
                 stepsMovedToNote,
                 stepsBefore,
                 targetSearch.withoutWeakCandidates(),
-                undo);
+                undo,
+                correctedById);
     }
 
     /**
@@ -426,7 +433,8 @@ public record ScheduleProposal(
                 stepsMovedToNote,
                 stepsBefore,
                 search,
-                undo);
+                undo,
+                correctedById);
     }
 
     /**
@@ -461,7 +469,8 @@ public record ScheduleProposal(
                 stepsMovedToNote,
                 stepsBefore,
                 search,
-                undo);
+                undo,
+                correctedById);
     }
 
     /**
@@ -507,7 +516,8 @@ public record ScheduleProposal(
                 movedToNote,
                 stepsBefore,
                 targetSearch,
-                undo);
+                undo,
+                correctedById);
     }
 
     /** 반영하기 직전의 하위 작업 목록을 남긴 사본. 되돌리기의 재료다. */
@@ -533,7 +543,8 @@ public record ScheduleProposal(
                 stepsMovedToNote,
                 before,
                 targetSearch,
-                undo);
+                undo,
+                correctedById);
     }
 
     /**
@@ -561,7 +572,8 @@ public record ScheduleProposal(
                 stepsMovedToNote,
                 stepsBefore,
                 targetSearch,
-                record);
+                record,
+                correctedById);
     }
 
     /**
@@ -590,7 +602,8 @@ public record ScheduleProposal(
                 stepsMovedToNote,
                 stepsBefore,
                 targetSearch,
-                undo.reverted(at));
+                undo.reverted(at),
+                correctedById);
     }
 
     /** 묶음에 넣은 사본. 혼자였던 제안에 이어서 불러온 제안이 붙을 때 쓴다. */
@@ -616,7 +629,8 @@ public record ScheduleProposal(
                 stepsMovedToNote,
                 stepsBefore,
                 targetSearch,
-                undo);
+                undo,
+                correctedById);
     }
 
     public ScheduleProposal rejected() {
@@ -650,6 +664,7 @@ public record ScheduleProposal(
                 stepsMovedToNote,
                 stepsBefore,
                 targetSearch,
-                undo);
+                undo,
+                correctedById);
     }
 }

@@ -183,6 +183,42 @@ class InterpretationConversationPageTest {
                 .containsExactly("말 4");
     }
 
+    /**
+     * 대화의 앞 턴 — 읽는 요청보다 먼저 만든 턴 중 끝난 것(DONE·NO_SCHEDULE·FAILED)만, 새것부터 상한까지. 붙잡힌 것·기다리는 것·대기는
+     * 빠지고, 읽는 요청 자신과 그 뒤의 턴도 빠진다. 턴이 아닌 요청(메신저)도 빠진다.
+     */
+    @Test
+    void listsTheFinishedTurnsBeforeTheRequestNewestFirst() {
+        UUID userId = insertUser();
+        InterpretationJob done = finished(jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "끝남", NOW)), "DONE");
+        jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "붙잡힘", NOW).held());
+        InterpretationJob nothing =
+                finished(jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "빈손", NOW)), "NO_SCHEDULE");
+        finished(jobs.save(InterpretationJob.fromReceivedMessage(userId, "slack", "단톡방", null, NOW)), "DONE");
+        InterpretationJob failed =
+                finished(jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "실패", NOW)), "FAILED");
+        InterpretationJob reading = jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "읽는 것", NOW));
+        finished(jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "뒤의 것", NOW)), "DONE");
+
+        assertThat(jobs.findFinishedConversationTurns(userId, SINCE, reading.id(), 3))
+                .extracting(InterpretationJob::id)
+                .containsExactly(failed.id(), nothing.id(), done.id());
+        assertThat(jobs.findFinishedConversationTurns(userId, SINCE, reading.id(), 2))
+                .extracting(InterpretationJob::id)
+                .containsExactly(failed.id(), nothing.id());
+        assertThat(jobs.findFinishedConversationTurns(userId, NOW.plusSeconds(1), reading.id(), 3))
+                .isEmpty();
+    }
+
+    private InterpretationJob finished(InterpretationJob job, String status) {
+        transactions.executeWithoutResult(tx -> entityManager
+                .createNativeQuery("UPDATE interpretation_jobs SET status = :status WHERE id = :id")
+                .setParameter("status", status)
+                .setParameter("id", job.id())
+                .executeUpdate());
+        return job;
+    }
+
     private static InterpretationJob typed(UUID userId, InterpretationEntryPoint entryPoint, String text, Instant at) {
         return InterpretationJob.userSubmitted(
                 userId, entryPoint, new InterpretationMessage(null, text, List.of(), List.of(), at), false, false);

@@ -179,6 +179,36 @@ class AiConversationControllerTest {
                         .value(quota.resetsAt(OWNER).toString()));
     }
 
+    /**
+     * 대기 중인 새 일정을 대화에서 고쳐 말하면 옛 제안은 {@code CORRECTED}로 대화에 남고 고친 제안을 가리킨다 — 앱이 옛 카드를 "고쳐졌어요"로
+     * 접는다. 고친 제안은 뒤 턴의 대기 제안이다.
+     */
+    @Test
+    void showsACorrectedProposalWithTheLinkToItsCorrection() throws Exception {
+        ScheduleProposal old = proposals.save(proposal(OWNER, null, false));
+        InterpretationJob first = jobs.save(typed(OWNER, "내일 3시 회의"));
+        jobs.claim(first.id(), NOW);
+        jobs.finishDone(first.id(), old.id(), NOW);
+        ScheduleProposal fresh = proposals.save(proposal(OWNER, null, false));
+        proposals.markCorrected(old.id(), OWNER, fresh.id());
+        InterpretationJob second = jobs.save(typed(OWNER, "아니 4시로"));
+        jobs.claim(second.id(), NOW);
+        jobs.finishDone(second.id(), fresh.id(), NOW);
+
+        as(OWNER)
+                .perform(get("/v1/ai-conversation"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].proposals[0].id")
+                        .value(fresh.id().toString()))
+                .andExpect(jsonPath("$.content[0].proposals[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.content[0].proposals[0].correctedById").value(nullValue()))
+                .andExpect(
+                        jsonPath("$.content[1].proposals[0].id").value(old.id().toString()))
+                .andExpect(jsonPath("$.content[1].proposals[0].status").value("CORRECTED"))
+                .andExpect(jsonPath("$.content[1].proposals[0].correctedById")
+                        .value(fresh.id().toString()));
+    }
+
     /** 분석 턴은 대상 일정의 제목을 부를 때 읽어 든다 — 소유자에게도, 함께 편집하는 사람에게도. */
     @Test
     void namesTheAnalyzedScheduleByItsCurrentTitleForOwnerAndSharedEditor() throws Exception {

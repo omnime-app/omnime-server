@@ -27,7 +27,12 @@ record InterpretedSchedule(
         InterpretedNewSchedule schedule,
         ScheduleReference reference,
         InterpretedChanges changes,
-        InterpretedStepChanges stepChanges) {
+        InterpretedStepChanges stepChanges,
+        /**
+         * 대화의 앞 턴(EARLIER)에서 가리킨 번호. 변경 지시문이 {@code target.ref}로 답한 것이다. 무엇을 가리키는지는 해석 서비스가
+         * 모델이 본 번호 표로 풀고, 풀고 나면 비운다({@link #unnumbered}). 번호가 없으면 비어 있다.
+         */
+        Integer ref) {
 
     /** 모델이 하위 작업을 건드리자고 할 때 쓰는 조치 이름. 제안 종류로는 둘로 갈린다. */
     private static final String STEPS = "STEPS";
@@ -95,7 +100,18 @@ record InterpretedSchedule(
             return this;
         }
         return new InterpretedSchedule(
-                action, confidence, schedule, ScheduleReference.fixed(scheduleId), changes, stepChanges);
+                action, confidence, schedule, ScheduleReference.fixed(scheduleId), changes, stepChanges, null);
+    }
+
+    /**
+     * 번호를 푼 뒤의 사본 — 번호를 비우고, 남은 조건이 대상을 가리키지 못하면 "최근 일정"으로 둔다. 번호와 함께 온 이름·때는 그대로라,
+     * 번호가 가리킨 것을 쓸 수 없을 때(없는 번호, 이제 고칠 수 없는 일정) 그것으로 찾는다. 이름도 때도 없으면 지금 "그거"와 같다.
+     */
+    InterpretedSchedule unnumbered() {
+        ScheduleReference fallback = reference == null
+                ? new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, true, null)
+                : reference.orRecent();
+        return new InterpretedSchedule(action, confidence, schedule, fallback, changes, stepChanges, null);
     }
 
     /** 새 칸(분 이동·새 제목·종류)을 뺀 사본. 그 칸을 그릴 줄 모르는 옛 앱에서 온 요청에 쓴다. */
@@ -103,7 +119,8 @@ record InterpretedSchedule(
         if (changes == null) {
             return this;
         }
-        return new InterpretedSchedule(action, confidence, schedule, reference, changes.withoutRenames(), stepChanges);
+        return new InterpretedSchedule(
+                action, confidence, schedule, reference, changes.withoutRenames(), stepChanges, ref);
     }
 
     /**

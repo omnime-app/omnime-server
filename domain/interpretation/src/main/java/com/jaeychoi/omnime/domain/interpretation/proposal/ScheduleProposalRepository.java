@@ -23,6 +23,12 @@ public interface ScheduleProposalRepository {
      */
     boolean compareAndSetStatus(UUID id, UUID userId, ProposalStatus expected, ProposalStatus next);
 
+    /**
+     * 대기 중인 제안을 {@link ProposalStatus#CORRECTED}로 옮기고 고친 제안의 id를 적는다. <b>대기일 때만</b> 옮기므로 옮겼는지를
+     * 돌려준다 — {@link #compareAndSetStatus}와 같은 조건부 UPDATE다. 그사이 사용자가 수락했으면 옮기지 않는다.
+     */
+    boolean markCorrected(UUID id, UUID userId, UUID correctedById);
+
     /** 소유자까지 함께 확인한다. 다른 사용자의 제안이면 빈 값이다. */
     Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId);
 

@@ -198,6 +198,9 @@ import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsageLedger;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.RecordingAiGateway;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ConversationWindow;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ListAiConversation;
+import com.jaeychoi.omnime.domain.interpretation.earlier.BuildEarlierConversation;
+import com.jaeychoi.omnime.domain.interpretation.earlier.CreatedScheduleLookup;
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversationRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.CalendarMonthQuotaPeriods;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationHistoryEntry;
@@ -474,7 +477,8 @@ public class DomainConfig {
             AiUsageLedger aiUsageLedger,
             @Value("${interpretation.max-steps}") int maxSteps,
             @Value("${interpretation.split-max-description}") int splitMaxDescription,
-            CalendarViewLookup calendarViewLookup) {
+            CalendarViewLookup calendarViewLookup,
+            CreatedScheduleLookup createdScheduleLookup) {
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
         // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다. 장부는 캐시 안쪽이다 —
         // 캐시에서 꺼낸 답은 모델을 부르지 않았으므로 기록할 비용이 없다.
@@ -497,7 +501,37 @@ public class DomainConfig {
                 cancelledScheduleArchive,
                 undoWindow,
                 new ProposalCategoryNames(recommendCategory),
-                new AnswerCalendarView(calendarViewLookup));
+                new AnswerCalendarView(calendarViewLookup),
+                createdScheduleLookup);
+    }
+
+    /** 수락한 새 일정 제안이 만든 일정. 링크는 일정 쪽에만 있다. */
+    @Bean
+    CreatedScheduleLookup createdScheduleLookup(ScheduleRepository schedules) {
+        return new ProposalCreatedSchedules(schedules);
+    }
+
+    /**
+     * 대화 요청이 읽힐 때 붙일 앞 턴(EARLIER). 대화 화면과 같은 경계·같은 제안 목록·같은 보기 그리기를 쓴다 — 모델이 보는 번호가 대화에
+     * 보인 번호와 같아야 한다.
+     */
+    @Bean
+    BuildEarlierConversation buildEarlierConversation(
+            InterpretationJobRepository jobs,
+            ConversationWindow conversationWindow,
+            ListRequestProposals listRequestProposals,
+            CalendarViewRepository calendarViews,
+            CalendarViewLookup calendarViewLookup,
+            CreatedScheduleLookup createdScheduleLookup,
+            UserTimezoneResolver interpretationTimezones) {
+        return new BuildEarlierConversation(
+                jobs,
+                conversationWindow,
+                listRequestProposals,
+                new ListRequestViews(calendarViews, calendarViewLookup),
+                calendarViewLookup,
+                createdScheduleLookup,
+                interpretationTimezones);
     }
 
     /**
@@ -754,7 +788,9 @@ public class DomainConfig {
             @Value("${omnime.worker.max-attempts}") int maxAttempts,
             AnalyzeSchedule analyzeSchedule,
             PromoteWaitingBundle promoteWaitingBundle,
-            CalendarViewRepository calendarViews) {
+            CalendarViewRepository calendarViews,
+            BuildEarlierConversation buildEarlierConversation,
+            EarlierConversationRepository earlierConversations) {
         return new RunInterpretationJob(
                 jobs,
                 queue,
@@ -768,7 +804,9 @@ public class DomainConfig {
                 Clock.systemUTC(),
                 analyzeSchedule,
                 promoteWaitingBundle,
-                calendarViews);
+                calendarViews,
+                buildEarlierConversation,
+                earlierConversations);
     }
 
     /** 재시도가 결과를 낸 뒤에 원본의 옛 답을 거둔다. 제출 시점이 아닌 이유는 그 클래스에 적어 뒀다. */

@@ -21,6 +21,8 @@ public interface ScheduleReader {
      * @param messages 읽을 말. <b>차례대로</b> — 메모가 적은 차례로 먼저, 직접 보낸 글이 마지막이다. 말마다 제 기준 시각을 든다
      * @param hint 다시 보내며 덧붙인 한 줄(HINT). 없으면 비어 있다
      * @param automatic 메신저에서 저절로 읽은 것인지(사용량 장부가 가른다)
+     * @param earlier 대화의 앞 턴(EARLIER 블록 글, {@code EarlierConversation#block}). 대화 요청이 아니거나 앞 턴이 없으면 빈 글이다.
+     *     가르기와 변경 지시문에만 싣는다
      */
     record Input(
             UUID userId,
@@ -28,14 +30,16 @@ public interface ScheduleReader {
             List<Message> messages,
             String hint,
             List<URI> imageUrls,
-            boolean automatic) {
+            boolean automatic,
+            String earlier) {
 
         public Input {
             messages = messages == null ? List.of() : List.copyOf(messages);
             imageUrls = imageUrls == null ? List.of() : List.copyOf(imageUrls);
+            earlier = earlier == null ? "" : earlier;
         }
 
-        /** 보낸 글 하나(와 덧붙인 한 줄). 메모 없이 온 입력의 모양이다. */
+        /** 보낸 글 하나(와 덧붙인 한 줄). 메모도 앞 턴도 없이 온 입력의 모양이다. */
         public Input(
                 UUID userId, ZonedDateTime now, UserCorrection.Split split, List<URI> imageUrls, boolean automatic) {
             this(
@@ -46,7 +50,8 @@ public interface ScheduleReader {
                             : List.of(Message.sent(split.input(), now)),
                     split.hint(),
                     imageUrls,
-                    automatic);
+                    automatic,
+                    "");
         }
 
         /** 말을 차례대로 이은 글. 지시문 없이 답을 돌려주는 시험용 리더가 쓴다. */

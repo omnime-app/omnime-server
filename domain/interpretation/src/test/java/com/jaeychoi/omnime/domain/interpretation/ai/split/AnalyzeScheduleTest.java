@@ -11,6 +11,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -278,7 +279,8 @@ class AnalyzeScheduleTest {
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(Duration.ofDays(7), clock),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
-                new AnswerCalendarView(new FixedCalendarViewLookup()));
+                new AnswerCalendarView(new FixedCalendarViewLookup()),
+                (userId, proposalIds) -> Map.of());
         ScheduleAnalysisReader reader = new ScheduleAnalysisReader(
                 request -> {
                     asked.add(request);

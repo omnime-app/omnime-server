@@ -351,6 +351,12 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     }
 
     @Override
+    public List<InterpretationJob> findFinishedConversationTurns(UUID userId, Instant since, UUID beforeId, int limit) {
+        return toDomain(jobs.findFinishedConversationTurns(
+                userId, atUtc(since), InterpretationSource.inAppValues(), beforeId, PageRequest.ofSize(limit)));
+    }
+
+    @Override
     public List<Instant> findConversationTimes(UUID userId, Instant since) {
         return jobs.findConversationTimes(userId, atUtc(since), InterpretationSource.inAppValues()).stream()
                 .map(OffsetDateTime::toInstant)

@@ -194,6 +194,10 @@ class ScheduleProposalEntity {
     @Column(name = "reverted_at")
     private OffsetDateTime revertedAt;
 
+    /** 고쳐 말해 새로 생긴 제안. {@code CORRECTED}인 제안에만 있다. */
+    @Column(name = "corrected_by_id")
+    private UUID correctedById;
+
     @Column(name = "proposed_start_at")
     private OffsetDateTime proposedStartAt;
 
@@ -326,6 +330,7 @@ class ScheduleProposalEntity {
         this.undoableUntil =
                 undo.undoableUntil() == null ? null : undo.undoableUntil().atOffset(ZoneOffset.UTC);
         this.revertedAt = undo.revertedAt() == null ? null : undo.revertedAt().atOffset(ZoneOffset.UTC);
+        this.correctedById = proposal.correctedById();
         this.proposedDescriptionEnc = SealedText.of(draft.description());
         this.proposedStartAt = draft.startAt();
         this.proposedDate = draft.date();
@@ -434,7 +439,8 @@ class ScheduleProposalEntity {
                 stepsMovedToNote,
                 readStepLines(SealedText.textOf(stepsBefore)),
                 readTargetSearch(weakCandidateIds),
-                readUndo());
+                readUndo(),
+                correctedById);
     }
 
     /** 못 읽는 사본은 없는 것으로 읽는다. 그 제안은 되돌리지 못할 뿐 목록에는 그대로 나온다. */

@@ -4,6 +4,8 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -248,6 +250,136 @@ public record ScheduleDraft(
      */
     public boolean shiftsByMinutes() {
         return timeShiftMinutes != null && startAt == null && timeOfDay == null;
+    }
+
+    /**
+     * 이 변경이 옮길 시작 시각 — {@code baseStart}(지금의 시작)에서 날짜·시각·분 이동을 계산한다. 말해 주지 않았으면 {@code null}이고,
+     * 반영하는 쪽에서 {@code null}은 "그대로 두기"라 시각이 보존된다. <b>확정 일정의 변경과 대기 중인 새 일정 초안의 고치기가 같은
+     * 규칙을 쓴다</b> — 같은 "4시로"가 두 곳에서 다른 시각이 되면 안 된다.
+     *
+     * <p><b>{@code startAt}이 이긴다</b> — 시각까지 말한 쪽이 더 구체적이다. 지시문은 다른 칸과 함께 내지 않게 하지만 모델이 지킨다는
+     * 보장은 없다.
+     *
+     * <p><b>날짜와 시각은 {@code zone}에서 읽는다.</b> 모델이 준 {@code date}·{@code timeOfDay}는 사용자가 말한 벽시계 값이라 그것을
+     * 얹을 시간대가 있어야 뜻이 정해지는데, {@code baseStart}에 붙어 있는 오프셋은 그 시간대가 아니다 — {@code start_at}은
+     * {@code timestamptz}라 순간만 저장되고 <b>읽을 때는 언제나 UTC 오프셋으로 돌아온다</b>. 그 오프셋에 벽시계를 얹으면 서울 오후
+     * 5시가 17:00Z, 즉 다음 날 새벽 2시가 된다. 실제로 그렇게 옮겨진 일정이 있었다. 확정 일정은 <b>일정 자신의 시간대</b>를 준다 —
+     * 여행 중에 잡은 일정을 프로필로 다시 매기면 시각이 조용히 옮겨진다.
+     *
+     * <p>분 이동은 시각을 못 박은 쪽({@code timeOfDay})이 이긴다. 분 이동은 벽시계가 아니라 <b>실제로 흐른 분</b>이다 — 서머타임이
+     * 바뀌는 밤에 "30분 뒤로"는 30분 뒤다. {@link ZonedDateTime}의 분 더하기가 순간 위에서 센다.
+     */
+    public OffsetDateTime startMovedFrom(OffsetDateTime baseStart, ZoneId zone) {
+        if (startAt != null) {
+            return startAt;
+        }
+        if (baseStart == null) {
+            return null;
+        }
+        ZonedDateTime base = baseStart.atZoneSameInstant(zone);
+        ZonedDateTime moved = movedDate(base);
+        if (timeOfDay != null) {
+            moved = (moved == null ? base : moved).with(timeOfDay);
+        } else if (timeShiftMinutes != null) {
+            moved = (moved == null ? base : moved).plusMinutes(timeShiftMinutes);
+        }
+        return moved == null ? null : moved.toOffsetDateTime();
+    }
+
+    /**
+     * 이 변경이 옮길 끝 시각. 끝을 말했으면 그것이고, 아니면 <b>길이를 지킨다</b> — "4시로 미뤄졌다"는 회의가 짧아졌다는 뜻이 아니다.
+     * 옮기지 않으면 새 시작이 옛 끝을 넘어서서 끝이 시작보다 앞서고, 그러면 수락 자체가 막힌다. 시작을 옮기지 않았거나 지금의 끝이
+     * 없으면 {@code null}("그대로")이다.
+     *
+     * <p>길이는 <b>실제로 흐른 시간</b>({@link Duration})으로 잰다. 한 시간짜리 회의는 서머타임이 끝나는 날로 옮겨져도 한 시간이다.
+     * 결과를 {@code zone}으로 다시 맞추는 것은 표시용이다 — 순간은 같지만 오프셋이 시작 쪽과 어긋난 채로 남으면 읽는 사람이
+     * 헷갈린다.
+     *
+     * @param movedStart {@link #startMovedFrom}의 답
+     */
+    public OffsetDateTime endMovedWith(
+            OffsetDateTime baseStart, OffsetDateTime baseEnd, ZoneId zone, OffsetDateTime movedStart) {
+        if (endAt != null) {
+            return endAt;
+        }
+        if (movedStart == null || baseStart == null || baseEnd == null) {
+            return null;
+        }
+        Duration length = Duration.between(baseStart, baseEnd);
+        return movedStart.plus(length).atZoneSameInstant(zone).toOffsetDateTime();
+    }
+
+    /**
+     * 날짜만 옮기는 두 칸. <b>절대 날짜가 상대 이동을 이긴다</b> — 둘이 함께 오면 더 구체적인 쪽이 맞다. {@code dateShiftDays}는
+     * <b>기준이 대상 자신</b>이라 여러 대상을 함께 옮겨도 서로의 간격을 지킨다. {@link ZonedDateTime}에서 세는 이유는 서머타임이다 —
+     * 사용자가 말한 것은 <b>일주일 뒤 같은 시각</b>이다.
+     */
+    private ZonedDateTime movedDate(ZonedDateTime base) {
+        if (date != null) {
+            return base.with(date);
+        }
+        if (dateShiftDays != null) {
+            return base.plusDays(dateShiftDays);
+        }
+        return null;
+    }
+
+    /**
+     * 대기 중인 새 일정 초안(이것)을 대화에서 고쳐 말한 변경({@code change}, 변경 초안)을 얹은 <b>새 일정 초안</b>. "아니 4시로"가
+     * 아직 수락하지 않은 제안을 가리키면 찾을 일정이 없다 — 초안을 고쳐 새 제안으로 내민다.
+     *
+     * <p>시각은 확정 일정의 변경과 <b>같은 규칙</b>이다({@link #startMovedFrom}, {@link #endMovedWith}): 날짜만 말하면 시각을, 시각만
+     * 말하면 날짜를 지키고, 끝을 말하지 않으면 길이를 지킨다. 새 이름·장소는 덮는다. 다른 것은 셋이다.
+     *
+     * <ul>
+     *   <li><b>종일과 시각 있는 일정 사이를 건너면 길이를 지키지 않는다</b> — 종일의 길이(하루)는 시각 있는 일정의 길이가 아니다.
+     *       종일로 가면 그날 하루이고, 시각이 생기면 끝을 말하지 않은 한 한 시간이다(추가 지시문의 규칙과 같다). 종일 초안에 시각을
+     *       말하면 종일이 풀린다 — 지시문이 {@code allDay:false}를 함께 내게 하지만 빠뜨려도 같다.
+     *   <li>종일 초안에 온 분 이동은 뺀다 — 옮길 시각이 없다(확정 일정은 {@code ALL_DAY_TIME_SHIFT}로 거절한다).
+     *   <li><b>종류는 얹지 않는다.</b> 변경의 종류는 사용자 종류의 이름이고 새 일정 초안의 성격이 아니다 — 새 일정의 종류는 수락하며
+     *       고른다.
+     * </ul>
+     */
+    public ScheduleDraft correctedBy(ScheduleDraft change, ZoneId zone) {
+        ScheduleDraft applied = isAllDay() && change.shiftsByMinutes() && !Boolean.FALSE.equals(change.allDay())
+                ? change.withoutTimeShift()
+                : change;
+        boolean allDayAfter = applied.allDay() != null
+                ? applied.allDay()
+                : isAllDay() && applied.timeOfDay() == null && applied.startAt() == null;
+        OffsetDateTime moved = applied.startMovedFrom(startAt, zone);
+        OffsetDateTime start = moved != null ? moved : startAt;
+        OffsetDateTime end;
+        if (allDayAfter != isAllDay()) {
+            if (allDayAfter) {
+                start = start.atZoneSameInstant(zone)
+                        .toLocalDate()
+                        .atStartOfDay(zone)
+                        .toOffsetDateTime();
+                end = start.atZoneSameInstant(zone).plusDays(1).toOffsetDateTime();
+            } else {
+                end = applied.endAt() != null ? applied.endAt() : start.plusHours(1);
+            }
+        } else {
+            OffsetDateTime movedEnd = applied.endMovedWith(startAt, endAt, zone, moved);
+            end = movedEnd != null ? movedEnd : endAt;
+        }
+        return new ScheduleDraft(
+                applied.newTitle() != null ? applied.newTitle() : title,
+                start,
+                null,
+                null,
+                null,
+                end,
+                allDayAfter,
+                applied.location() != null ? applied.location() : location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear);
     }
 
     /** 3단계에 더한 칸(분 이동·새 제목·종류)을 쓰는 변경인지. 그런 제안은 자동으로 반영하지 않는다. */

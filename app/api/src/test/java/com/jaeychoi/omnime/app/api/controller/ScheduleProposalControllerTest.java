@@ -853,6 +853,32 @@ class ScheduleProposalControllerTest {
                 .andExpect(jsonPath("$.code").value("ALREADY_REVERTED"));
     }
 
+    /**
+     * 대화에서 고쳐 말해 고친 제안이 생긴 옛 제안({@code CORRECTED})은 대기가 아니다 — 수락도 무시도 다른 끝난 상태와 같은 409이고, 대기
+     * 목록에 나오지 않는다. 상태를 물으면 고친 제안의 id와 함께 나온다.
+     */
+    @Test
+    void treatsACorrectedProposalAsResolved() throws Exception {
+        ScheduleProposal old = proposals.save(pending());
+        ScheduleProposal fresh = proposals.save(pending());
+        proposals.markCorrected(old.id(), USER_ID, fresh.id());
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", old.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROPOSAL_ALREADY_RESOLVED"));
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/reject", old.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROPOSAL_ALREADY_RESOLVED"));
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(fresh.id().toString()));
+        mockMvc.perform(get("/v1/schedule-proposals").param("status", "CORRECTED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("CORRECTED"))
+                .andExpect(jsonPath("$[0].correctedById").value(fresh.id().toString()));
+    }
+
     @Test
     void refusesToUndoWhatWasNotAnAppliedCancel() throws Exception {
         ScheduleProposal waiting = proposals.save(targeting(ProposalType.CANCEL, List.of(UUID.randomUUID())));

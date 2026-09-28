@@ -10,9 +10,14 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +34,9 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationServic
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
+import com.jaeychoi.omnime.domain.interpretation.conversation.ConversationWindow;
+import com.jaeychoi.omnime.domain.interpretation.earlier.BuildEarlierConversation;
+import com.jaeychoi.omnime.domain.interpretation.earlier.InMemoryEarlierConversations;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
@@ -42,6 +50,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
 import com.jaeychoi.omnime.domain.interpretation.view.FixedCalendarViewLookup;
 import com.jaeychoi.omnime.domain.interpretation.view.InMemoryCalendarViews;
+import com.jaeychoi.omnime.domain.interpretation.view.ListRequestViews;
 
 /**
  * 워커가 잡 하나를 처리하는 규칙을 고정한다 — 선점이 중복 처리를 막는 것, 일정이 없는 입력이
@@ -76,6 +85,15 @@ class RunInterpretationJobTest {
     private final InMemoryScheduleProposals savedProposals = new InMemoryScheduleProposals();
     private final FixedCalendarViewLookup calendar = new FixedCalendarViewLookup();
     private final InMemoryCalendarViews views = new InMemoryCalendarViews();
+    private final InMemoryEarlierConversations earlierItems = new InMemoryEarlierConversations();
+    /** 수락한 새 일정 제안 → 만든 일정. 시험이 채운다. */
+    private final Map<UUID, UUID> created = new HashMap<>();
+
+    private Map<UUID, UUID> createdOf(UUID userId, Collection<UUID> proposalIds) {
+        return proposalIds.stream()
+                .filter(created::containsKey)
+                .collect(Collectors.toMap(Function.identity(), created::get));
+    }
 
     @Test
     void interpretsAClaimedJobAndMarksItDone() {
@@ -553,6 +571,106 @@ class RunInterpretationJobTest {
                 .waiting());
     }
 
+    /**
+     * 대화 요청은 앞 턴을 그려 읽힌다 — 번호 표는 모델을 부르기 전에 요청에 남고, 모델이 댄 번호는 그 표로 풀린다. "아니 4시로"가 대기
+     * 중인 새 일정을 가리키면 고친 새 제안이 이 요청의 결과이고 옛 제안은 고쳐졌다고 남는다.
+     */
+    @Test
+    void readsAConversationRequestWithItsEarlierTurnsAndKeepsTheNumberTable() {
+        InterpretationJob before = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "내일 3시 회의", List.of(), List.of(), NOW.minus(Duration.ofMinutes(5))),
+                false,
+                false));
+        ScheduleProposal meeting = savedProposals.save(ScheduleProposal.pending(
+                USER_ID,
+                null,
+                com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType.CREATE,
+                List.of(),
+                List.of(),
+                ProposalReviewReason.AUTOMATION_MODE,
+                0.9,
+                false,
+                "내일 3시 회의",
+                List.of(),
+                new com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft(
+                        "회의",
+                        java.time.OffsetDateTime.parse("2026-09-01T15:00+09:00"),
+                        null,
+                        null,
+                        null,
+                        java.time.OffsetDateTime.parse("2026-09-01T16:00+09:00"),
+                        false,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null),
+                com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace.unknown()));
+        jobs.claim(before.id(), NOW);
+        jobs.finishDone(before.id(), meeting.id(), NOW);
+        InterpretationJob job = pendingJob("아니 4시로");
+        List<String> seen = new ArrayList<>();
+        ScheduleReader reader = input -> {
+            seen.add(input.earlier());
+            return new ScheduleReader.Reading(
+                    """
+                    {"events":[{"action":"UPDATE","confidence":0.95,"ref":1,"reference":{"scope":"ONE"},
+                                "changes":{"timeOfDay":"16:00"}}]}
+                    """,
+                    "test-model",
+                    "test");
+        };
+
+        runner(reader, sourceMessageId -> Optional.empty()).run(job.id());
+
+        assertThat(seen)
+                .containsExactly(
+                        """
+                        EARLIER
+                        user: "내일 3시 회의" -> [1] 회의 · 2026-09-01 15:00-16:00 · pending
+                        """);
+        assertThat(earlierItems.findByJobId(job.id()))
+                .containsExactly(new com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItem(
+                        1, com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItemKind.PROPOSAL, meeting.id()));
+        InterpretationJob finished = jobs.findById(job.id()).orElseThrow();
+        assertThat(finished.status()).isEqualTo(InterpretationJobStatus.DONE);
+        ScheduleProposal corrected =
+                savedProposals.findByIdAndUserId(meeting.id(), USER_ID).orElseThrow();
+        assertThat(corrected.status()).isEqualTo(ProposalStatus.CORRECTED);
+        assertThat(corrected.correctedById()).isEqualTo(finished.interpretationId());
+        ScheduleProposal fresh = savedProposals
+                .findByIdAndUserId(finished.interpretationId(), USER_ID)
+                .orElseThrow();
+        assertThat(fresh.proposedSchedule().startAt().toInstant())
+                .isEqualTo(
+                        java.time.OffsetDateTime.parse("2026-09-01T16:00+09:00").toInstant());
+    }
+
+    /** 메신저에서 읽은 말은 대화가 아니다 — 앞 턴 없이 읽고 번호 표도 남기지 않는다. */
+    @Test
+    void readsAMessengerJobWithoutEarlierTurns() {
+        pendingJob("앞의 대화");
+        InterpretationJob fromMessenger =
+                jobs.save(InterpretationJob.fromReceivedMessage(USER_ID, "slack", "내일 3시 회의", UUID.randomUUID(), NOW));
+        List<String> seen = new ArrayList<>();
+
+        runner(
+                        input -> {
+                            seen.add(input.earlier());
+                            return new ScheduleReader.Reading(SCHEDULE_JSON, "test-model", "test");
+                        },
+                        sourceMessageId -> Optional.empty())
+                .run(fromMessenger.id());
+
+        assertThat(seen).containsExactly("");
+        assertThat(earlierItems.findByJobId(fromMessenger.id())).isEmpty();
+    }
+
     private InterpretationJob pendingJob(String text) {
         return jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
@@ -642,7 +760,8 @@ class RunInterpretationJobTest {
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
-                new AnswerCalendarView(calendar));
+                new AnswerCalendarView(calendar),
+                this::createdOf);
         return new RunInterpretationJob(
                 jobs,
                 queue,
@@ -669,6 +788,19 @@ class RunInterpretationJobTest {
                 // 이 시험은 분석을 다루지 않는다. 분석 잡이 오면 그 자리에서 터져 드러난다.
                 null,
                 new PromoteWaitingBundle(jobs, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC)),
-                views);
+                views,
+                new BuildEarlierConversation(
+                        jobs,
+                        new ConversationWindow(
+                                jobs,
+                                userId -> ZoneId.of("Asia/Seoul"),
+                                Clock.fixed(NOW, ZoneOffset.UTC),
+                                Duration.ofHours(1)),
+                        new ListRequestProposals(jobs, savedProposals),
+                        new ListRequestViews(views, calendar),
+                        calendar,
+                        this::createdOf,
+                        userId -> ZoneId.of("Asia/Seoul")),
+                earlierItems);
     }
 }

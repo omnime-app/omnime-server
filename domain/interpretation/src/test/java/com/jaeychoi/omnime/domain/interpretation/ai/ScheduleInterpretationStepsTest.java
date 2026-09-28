@@ -11,11 +11,13 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
@@ -253,7 +255,8 @@ class ScheduleInterpretationStepsTest {
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
-                new AnswerCalendarView(new FixedCalendarViewLookup()));
+                new AnswerCalendarView(new FixedCalendarViewLookup()),
+                (userId, proposalIds) -> Map.of());
         return service.interpret(
                         USER_ID,
                         List.of(new SentMessage("입력", List.of(), NOW)),
@@ -262,7 +265,8 @@ class ScheduleInterpretationStepsTest {
                         null,
                         null,
                         acceptsStepEdits,
-                        false)
+                        false,
+                        EarlierConversation.none())
                 .proposals();
     }
 

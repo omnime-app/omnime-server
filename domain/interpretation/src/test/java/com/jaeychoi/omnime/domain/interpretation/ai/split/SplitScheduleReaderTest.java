@@ -25,6 +25,11 @@ import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsageEntry;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.RecordingAiGateway;
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierEntry;
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItem;
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItemKind;
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierTurn;
 
 /**
  * 나눠 읽는 쪽의 계약 — 무엇을 어느 지시문에 보내고, 답을 지금 지시문의 모양으로 어떻게 옮기는지. 답은 2026-09-28 시험에서
@@ -227,6 +232,116 @@ class SplitScheduleReaderTest {
         assertThat(ledger).extracting(AiUsageEntry::model).containsExactly("route-model", "view-model");
     }
 
+    private static final String EARLIER =
+            """
+            EARLIER
+            user: "10월 6일 일정 뭐 있어?" -> [1] 주간 회의 · 2026-10-06 10:00-11:00 [2] 보고서 마감 · TODO due 2026-10-06
+            """;
+
+    /**
+     * 대화의 앞 턴은 가르기와 변경 지시문에만 간다 — REFERENCE와 INPUT 사이다. 추가·보기 지시문은 보지 않는다. 가르기가 댄 번호는
+     * 변경 지시문의 INPUT 끝에 알려 준다(2026-09-28 시험과 같은 모양).
+     */
+    @Test
+    void sendsTheEarlierTurnsOnlyToTheRouterAndTheModifyPrompt() {
+        ScheduleReader reader = answering(Map.of(
+                AiTask.ROUTE,
+                """
+                {"pieces":[{"job":"MODIFY","text":"2번 11시로","messages":["m1"],"refs":[2]},
+                           {"job":"CREATE","text":"금요일 저녁 민지랑 밥","messages":["m1"]},
+                           {"job":"VIEW","text":"내일 뭐 있어","messages":["m1"]}],"none":false}
+                """,
+                AiTask.MODIFY,
+                "{\"changes\":[],\"truncated\":false}",
+                AiTask.CREATE,
+                "{\"items\":[],\"truncated\":false}",
+                AiTask.VIEW,
+                "{\"from\":\"2026-09-29\",\"to\":\"2026-09-30\"}"));
+
+        reader.read(withEarlier("2번 11시로, 금요일 저녁 민지랑 밥, 내일 뭐 있어"));
+
+        assertThat(asked)
+                .extracting(AiRequest::task)
+                .containsExactly(AiTask.ROUTE, AiTask.MODIFY, AiTask.CREATE, AiTask.VIEW);
+        assertThat(asked.get(0).text()).contains("\n" + EARLIER + "INPUT\nm1 \"2번 11시로");
+        assertThat(asked.get(0).text()).startsWith("REFERENCE\n");
+        assertThat(asked.get(1).text()).contains("\n" + EARLIER + "INPUT\n").endsWith("m1 \"2번 11시로\" (points at [2])");
+        assertThat(asked.get(2).text()).doesNotContain("EARLIER");
+        assertThat(asked.get(3).text()).doesNotContain("EARLIER");
+    }
+
+    /**
+     * 번호로 가리킨 대상은 한 건의 {@code ref}로 옮긴다 — "최근 일정"으로 바꾸지 않는다. 번호와 함께 온 이름은 조건에 남아, 번호를 풀지
+     * 못했을 때 그것으로 찾는다. 번호도 이름도 없는 "그거"만 최근 일정이다.
+     */
+    @Test
+    void carriesTheEarlierNumberInsteadOfTurningItIntoRecent() throws Exception {
+        ScheduleReader reader = answering(
+                Map.of(
+                        AiTask.ROUTE,
+                        "{\"pieces\":[{\"job\":\"MODIFY\",\"text\":\"2번 11시로\",\"messages\":[\"m1\"],\"refs\":[2]}],\"none\":false}",
+                        AiTask.MODIFY,
+                        """
+                {"changes":[{"action":"UPDATE","confidence":0.95,"target":{"ref":2},"set":{"timeOfDay":"11:00"}},
+                            {"action":"UPDATE","confidence":0.9,"target":{"ref":1,"query":"주간 회의"},"set":{"timeOfDay":"15:00"}},
+                            {"action":"CANCEL","confidence":0.9,"target":{}}],"truncated":false}
+                """));
+
+        JsonNode events =
+                JSON.readTree(reader.read(withEarlier("2번 11시로")).json()).path("events");
+
+        assertThat(events.get(0).path("ref").asInt()).isEqualTo(2);
+        assertThat(events.get(0).path("reference").has("recent")).isFalse();
+        assertThat(events.get(1).path("ref").asInt()).isEqualTo(1);
+        assertThat(events.get(1).path("reference").path("query").asText()).isEqualTo("주간 회의");
+        assertThat(events.get(2).has("ref")).isFalse();
+        assertThat(events.get(2).path("reference").path("recent").asBoolean()).isTrue();
+    }
+
+    /**
+     * 지시문의 예시와 서버가 실제로 싣는 앞 턴이 <b>같은 모양</b>이다 — 예시가 다른 모양이면 모델이 두 모양을 따로 배운다. 서버가 그린
+     * 블록이 예시 글에 그대로 들어 있어야 한다.
+     */
+    @Test
+    void promptExamplesUseTheShapeTheServerDraws() {
+        String routerExample = new EarlierConversation(List.of(new EarlierTurn(
+                        List.of("내일 치과"),
+                        List.of(new EarlierEntry(
+                                new EarlierItem(1, EarlierItemKind.PROPOSAL, UUID.randomUUID()),
+                                "치과 · 2026-09-29 all day · pending")))))
+                .block();
+        String modifyExample = new EarlierConversation(List.of(new EarlierTurn(
+                        List.of("내일 3시 치과"),
+                        List.of(new EarlierEntry(
+                                new EarlierItem(1, EarlierItemKind.PROPOSAL, UUID.randomUUID()),
+                                "치과 · 2026-09-29 15:00-16:00 · pending")))))
+                .block();
+
+        assertThat(SplitPrompts.router(null)).contains(routerExample + "m1 \"3시에\"");
+        assertThat(SplitPrompts.modify(NOW, 3, null))
+                .contains(modifyExample + "\"아니 4시로\" -> ")
+                .contains("(a stated clock time -> that hour, not the whole day)");
+    }
+
+    /** 앞 턴이 없으면 가르기가 번호를 대도 변경 지시문에 알리지 않는다 — 가리킬 표가 없다. */
+    @Test
+    void doesNotMentionRefsWithoutEarlierTurns() {
+        ScheduleReader reader = answering(Map.of(
+                AiTask.ROUTE,
+                "{\"pieces\":[{\"job\":\"MODIFY\",\"text\":\"그거 취소\",\"messages\":[\"m1\"],\"refs\":[1]}],\"none\":false}",
+                AiTask.MODIFY,
+                "{\"changes\":[],\"truncated\":false}"));
+
+        reader.read(input("그거 취소"));
+
+        assertThat(asked.get(1).text()).doesNotContain("EARLIER").endsWith("m1 \"그거 취소\"");
+    }
+
+    private ScheduleReader.Input withEarlier(String text) {
+        return new ScheduleReader.Input(
+                USER_ID, NOW, List.of(ScheduleReader.Message.sent(text, NOW)), null, List.of(), false, EARLIER);
+    }
+
     /** 2026-09-20(일) 13:05에 적은 메모 하나와 지금 보낸 글 하나. */
     private ScheduleReader.Input memosAndText(String memo, String text) {
         return new ScheduleReader.Input(
@@ -235,7 +350,8 @@ class SplitScheduleReaderTest {
                 List.of(ScheduleReader.Message.written(memo, WRITTEN), ScheduleReader.Message.sent(text, NOW)),
                 null,
                 List.of(),
-                false);
+                false,
+                "");
     }
 
     private ScheduleReader.Input input(String text) {

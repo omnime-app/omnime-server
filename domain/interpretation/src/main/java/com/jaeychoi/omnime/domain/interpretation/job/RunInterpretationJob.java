@@ -10,6 +10,9 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationServic
 import com.jaeychoi.omnime.domain.interpretation.ai.SentMessage;
 import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
+import com.jaeychoi.omnime.domain.interpretation.earlier.BuildEarlierConversation;
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversationRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
@@ -55,6 +58,10 @@ public class RunInterpretationJob {
     private final PromoteWaitingBundle promoteWaiting;
     /** 달력에 물은 말의 답. 요청마다 하나다. */
     private final CalendarViewRepository views;
+    /** 대화 요청이 읽힐 때 붙일 앞 턴(EARLIER). */
+    private final BuildEarlierConversation buildEarlier;
+    /** 모델에게 보인 앞 턴의 번호 표. 요청마다 하나다. */
+    private final EarlierConversationRepository earlierItems;
 
     public void run(UUID jobId) {
         if (!jobs.claim(jobId, clock.instant())) {
@@ -128,6 +135,7 @@ public class RunInterpretationJob {
                     analyzeSchedule.analyze(job.userId(), job.targetScheduleId(), notes, job.createdAt()));
         }
         InterpretationMessageOrigin messageOrigin = originOf(job);
+        EarlierConversation earlier = earlierOf(job);
         return interpretation.interpret(
                 job.userId(),
                 // 말마다 제 보낸 때를 기준으로 읽는다. 메모는 그 안에서 저마다 적은 때를 기준으로 읽는다.
@@ -140,7 +148,28 @@ public class RunInterpretationJob {
                 messageOrigin.room(),
                 messageOrigin.connectionId(),
                 job.acceptsStepEdits(),
-                job.acceptsRenames());
+                job.acceptsRenames(),
+                earlier);
+    }
+
+    /**
+     * 대화 요청이면 앞 턴을 그리고, 번호 표를 <b>모델을 부르기 전에</b> 남긴다 — 끝난 요청을 되짚을 때 모델이 무엇을 보고 번호를
+     * 댔는지가 남는다. 다시 돈 시도는 다시 그려 갈아 끼운다. 대화 요청이 아니면 없다.
+     *
+     * <p><b>못 그려도 해석은 그대로 간다</b> — 앞 턴은 번호로 가리킨 말을 풀어 주는 덧붙임이다. 이것 하나 때문에 잡을 재시도로 돌리면
+     * 같은 입력을 한도까지 다시 해석한다. 그때는 앞 턴 없이 읽고, 번호 없는 "그거"처럼 최근 일정으로 찾는다.
+     */
+    private EarlierConversation earlierOf(InterpretationJob job) {
+        try {
+            EarlierConversation earlier = buildEarlier.of(job);
+            if (!earlier.isEmpty()) {
+                earlierItems.save(job.id(), earlier.items());
+            }
+            return earlier;
+        } catch (RuntimeException unavailable) {
+            log.warn("earlier conversation for job {} skipped: {}", job.id(), unavailable.toString());
+            return EarlierConversation.none();
+        }
     }
 
     /**

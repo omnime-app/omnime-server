@@ -29,7 +29,7 @@ AI 해석과 제안에 대한 규칙. 확정 일정·카테고리는 [domain-rul
 
 `ScheduleReader`(`SplitScheduleReader`)가 가르기 → 추가/변경·삭제 지시문으로 읽고, 답을 `{"events":[...]}` 모양으로
 옮긴다 — 해석 서비스의 뒤쪽은 이 모양만 안다. 보기 조각은 첫 것만 보기 지시문이 찾기 조건(`view`)으로 옮기고 일정은 서버가 달력
-목록과 같은 유스케이스로 찾는다(`AnswerCalendarView`, 맞은 것이 없어도 DONE, 메신저 자동 입력은 부르지 않음). 앞 대화 번호 대신 "최근 일정"(`recent`). 여정은 종일 일정 + 코스 메모 줄.
+목록과 같은 유스케이스로 찾는다(`AnswerCalendarView`, 맞은 것이 없어도 DONE, 메신저 자동 입력은 부르지 않음). 앞 턴(EARLIER)은 대화 요청의 가르기·변경에만 싣고 번호는 [target-resolution.md](target-resolution.md)대로 푼다. 여정은 종일 일정 + 코스 메모 줄.
 **일정 분석(`ANALYZE`, `POST /v1/schedules/{id}/analysis`)은 지시문만 따로고 뒤쪽은 해석 그대로다.** 변경·하위 작업은 서버가 정한 대상
 (`ScheduleReference.scheduleId`, JSON으로 읽지 않는다)으로 못 박아 찾지 않고, 언제나 묻는다. 편집자도 부르고 수락한다(취소는 소유자만),
 같은 일정의 대기·실행 중 분석은 한도 잠금 안에서 409 `ANALYSIS_IN_PROGRESS`.

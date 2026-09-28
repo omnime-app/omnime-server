@@ -32,7 +32,17 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
         if (proposal == null || !proposal.userId().equals(userId) || proposal.status() != expected) {
             return false;
         }
-        stored.put(id, withStatus(proposal, next));
+        stored.put(id, withStatus(proposal, next, proposal.correctedById()));
+        return true;
+    }
+
+    @Override
+    public synchronized boolean markCorrected(UUID id, UUID userId, UUID correctedById) {
+        ScheduleProposal proposal = stored.get(id);
+        if (proposal == null || !proposal.userId().equals(userId) || proposal.status() != ProposalStatus.PENDING) {
+            return false;
+        }
+        stored.put(id, withStatus(proposal, ProposalStatus.CORRECTED, correctedById));
         return true;
     }
 
@@ -45,7 +55,7 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
         stored.put(id, proposal.inGroup(groupId));
     }
 
-    private static ScheduleProposal withStatus(ScheduleProposal proposal, ProposalStatus status) {
+    private static ScheduleProposal withStatus(ScheduleProposal proposal, ProposalStatus status, UUID correctedById) {
         return new ScheduleProposal(
                 proposal.id(),
                 proposal.userId(),
@@ -71,7 +81,8 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
                 proposal.stepsMovedToNote(),
                 proposal.stepsBefore(),
                 proposal.targetSearch(),
-                proposal.undo());
+                proposal.undo(),
+                correctedById);
     }
 
     @Override

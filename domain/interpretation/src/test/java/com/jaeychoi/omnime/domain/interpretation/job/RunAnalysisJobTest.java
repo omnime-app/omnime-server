@@ -73,6 +73,9 @@ class RunAnalysisJobTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 analyze,
                 new PromoteWaitingBundle(jobs, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC)),
-                new com.jaeychoi.omnime.domain.interpretation.view.InMemoryCalendarViews());
+                new com.jaeychoi.omnime.domain.interpretation.view.InMemoryCalendarViews(),
+                // 분석 잡은 대화 요청이 아니라 앞 턴을 그리지 않는다.
+                null,
+                null);
     }
 }

@@ -211,6 +211,15 @@ public interface InterpretationJobRepository {
     List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit);
 
     /**
+     * 대화의 앞 턴 — 이 사람이 {@code since} 이후, {@code beforeId}보다 먼저 만든 대화 턴({@link InterpretationJob#inConversation}) 중
+     * <b>끝난 것</b>({@link InterpretationJobStatus#terminal}). 새것부터 {@code limit}개. 대화 요청을 읽을 때 앞 턴(EARLIER)을 그리는
+     * 데 쓴다 — 붙잡혔거나 기다리거나 도는 턴은 모델이 볼 답이 없다.
+     *
+     * <p>턴을 가르는 조건은 {@link #findConversationPage}와 같고, 먼저인지는 id(UUIDv7)로 본다 — 페이지 커서와 같다.
+     */
+    List<InterpretationJob> findFinishedConversationTurns(UUID userId, Instant since, UUID beforeId, int limit);
+
+    /**
      * 이 사람이 {@code since} 이후에 만든 대화 턴({@link InterpretationJob#inConversation})의 <b>만든 때</b>, 오래된 것부터. 대화가
      * 어디서 시작하는지 정할 때 쓴다({@code ConversationWindow}). 잡과 말은 읽지 않는다 — 하루 남짓의 시각 몇십 개다.
      *

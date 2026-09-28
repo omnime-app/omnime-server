@@ -46,7 +46,9 @@ public interface AiConversationApiSpec {
                       사람도 같다). 일정이 지워졌거나 이제 볼 수 없으면 `title`이 null이다
                     - `truncated`: 답이 찾은 것이 내민 제안보다 많았다
                     - `proposals`: 이 요청이 낳은 제안 **전부**다. 상태를 가리지 않는다(확인 대기·수락·거절·밀려난 것 모두) —
-                      모양은 `GET /v1/interpretation-jobs/{id}/proposals`와 같다
+                      모양은 `GET /v1/interpretation-jobs/{id}/proposals`와 같다. 앞 턴의 대기 중인 새 일정을 고쳐 말하면("아니
+                      4시로") 고친 제안은 새 턴의 것이고, 앞 턴의 옛 제안은 `status` CORRECTED에 `correctedById`로 그것을 가리킨다 —
+                      "고쳐졌어요"로 접는다
                     - `view`: 달력에 물은 말("10월 6일 일정 뭐 있어?", "이번 주 남은 할 일", "다음 치과 언제야?")의 답. 묻지 않은
                       턴에는 null이다. 아래에 따로 적는다
 
