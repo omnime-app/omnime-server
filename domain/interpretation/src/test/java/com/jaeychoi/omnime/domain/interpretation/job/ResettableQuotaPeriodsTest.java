@@ -82,7 +82,7 @@ class ResettableQuotaPeriodsTest {
         return InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "내일 3시 회의", List.of(), List.of(), at),
+                new InterpretationMessage(null, "내일 3시 회의", List.of(), List.of(), at, null),
                 false,
                 false);
     }

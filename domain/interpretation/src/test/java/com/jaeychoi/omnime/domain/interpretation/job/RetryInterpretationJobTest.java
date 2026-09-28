@@ -61,7 +61,7 @@ class RetryInterpretationJobTest {
         InterpretationJob pending = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "분석 중", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "분석 중", List.of(), List.of(), NOW, null),
                 false,
                 false));
 
@@ -140,7 +140,7 @@ class RetryInterpretationJobTest {
         InterpretationJob original = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(clientMessageId, "원문", List.of(), List.of(), NOW),
+                new InterpretationMessage(clientMessageId, "원문", List.of(), List.of(), NOW, null),
                 false,
                 false));
         jobs.claim(original.id(), NOW);
@@ -160,15 +160,16 @@ class RetryInterpretationJobTest {
     /** 다시 보낸 것은 제공자가 아니라 사용자다. 원본 메시지에는 잡이 하나라는 제약도 있다. */
     @Test
     void 메신저에서_온_요청을_다시_보내면_직접_입력이_된다() {
-        InterpretationJob fromSlack =
-                jobs.save(InterpretationJob.fromReceivedMessage(USER_ID, "slack", "회의 3시", UUID.randomUUID(), NOW));
+        InterpretationJob fromSlack = jobs.save(RoomJobs.single(USER_ID, "slack", "회의 3시", NOW));
         jobs.claim(fromSlack.id(), NOW);
         jobs.finishNoSchedule(fromSlack.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
 
         InterpretationJob retried = retry.retry(USER_ID, fromSlack.id(), null);
 
         assertThat(retried.inputSource()).isEqualTo("text");
-        assertThat(retried.sourceMessageId()).isNull();
+        assertThat(retried.roomOrigin()).isNull();
+        assertThat(retried.messages())
+                .allSatisfy(message -> assertThat(message.post()).isNull());
         assertThat(retried.retriedFromJobId()).isEqualTo(fromSlack.id());
     }
 
@@ -221,7 +222,7 @@ class RetryInterpretationJobTest {
         InterpretationJob original = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "원문", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "원문", List.of(), List.of(), NOW, null),
                 false,
                 false));
         jobs.claim(original.id(), NOW);
@@ -293,7 +294,7 @@ class RetryInterpretationJobTest {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, text, objectKeys, List.of(), NOW),
+                new InterpretationMessage(null, text, objectKeys, List.of(), NOW, null),
                 false,
                 false));
         jobs.claim(job.id(), NOW);
@@ -315,7 +316,7 @@ class RetryInterpretationJobTest {
         InterpretationJob failed = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "내일 회의", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "내일 회의", List.of(), List.of(), NOW, null),
                 false,
                 false));
         // 끝내려면 먼저 선점해야 한다. finish*는 RUNNING인 잡만 고친다 — 실제 어댑터가 그렇다.

@@ -22,6 +22,10 @@ import java.util.UUID;
  * <p>{@code occurredAt}은 제공자가 말하는 발생 시각이고 {@code receivedAt}은 웹훅이 우리에게 닿은
  * 시각이다. 뒤엣것을 저장 시점에 다시 찍지 않고 여기 실어 나르는 이유는, 저장이 워커로 밀리면서
  * 그 사이의 대기 시간까지 "닿은 시각"에 섞이기 때문이다. 지연은 두 값의 차이로만 보인다.
+ *
+ * <p>{@code roomSpeaker}가 있으면 <b>방 단위로 한 번 받은 메시지</b>라 관문을 통과한 뒤 방 묶음에 들어간다({@link RoomSpeaker}).
+ * 연동 하나가 읽어 온 글(네이버 밴드)에는 없다 — 그 글은 지금처럼 글 하나가 곧 받는 사람 한 명의 요청 하나다. 밴드는 읽기 자체가
+ * 연동마다 돌아 "같은 방"을 여럿이 나눠 들지 않으므로 묶을 방이 없다.
  */
 public record ScreeningCandidate(
         UUID fetchedByConnectionId,
@@ -30,7 +34,8 @@ public record ScreeningCandidate(
         String externalMessageId,
         String text,
         Instant occurredAt,
-        Instant receivedAt) {
+        Instant receivedAt,
+        RoomSpeaker roomSpeaker) {
 
     public ScreeningCandidate {
         if (recipientConnectionIds == null || recipientConnectionIds.isEmpty()) {
@@ -39,8 +44,13 @@ public record ScreeningCandidate(
         recipientConnectionIds = List.copyOf(recipientConnectionIds);
     }
 
-    public static ScreeningCandidate of(
-            UUID fetchedByConnectionId, List<UUID> recipientConnectionIds, InboundMessage message, Instant receivedAt) {
+    /** 방 단위로 한 번 받은 메시지. 관문을 통과하면 방 묶음에 들어간다. */
+    public static ScreeningCandidate ofRoom(
+            String providerKey,
+            UUID fetchedByConnectionId,
+            List<UUID> recipientConnectionIds,
+            InboundMessage message,
+            Instant receivedAt) {
         InboundMessageRef ref = message.ref();
         return new ScreeningCandidate(
                 fetchedByConnectionId,
@@ -49,6 +59,12 @@ public record ScreeningCandidate(
                 ref.externalMessageId(),
                 message.text(),
                 ref.occurredAt(),
-                receivedAt);
+                receivedAt,
+                new RoomSpeaker(providerKey, ref.externalAuthorId()));
+    }
+
+    /** 방 묶음에 들어가는 메시지인지. 아니면 연동 하나가 읽어 온 글이다(네이버 밴드). */
+    public boolean bundled() {
+        return roomSpeaker != null;
     }
 }

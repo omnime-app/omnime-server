@@ -183,7 +183,8 @@ public class ReceiveIntegrationMessage {
             }
             try {
                 InboundMessage message = gateway.materialize(fresh, ref);
-                return Optional.of(ScreeningCandidate.of(
+                return Optional.of(ScreeningCandidate.ofRoom(
+                        gateway.providerKey(),
                         fresh.id(),
                         recipients.stream().map(IntegrationConnection::id).toList(),
                         message,

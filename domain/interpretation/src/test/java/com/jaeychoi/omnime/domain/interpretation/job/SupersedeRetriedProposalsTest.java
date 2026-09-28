@@ -63,7 +63,7 @@ class SupersedeRetriedProposalsTest {
         InterpretationJob original = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "원문", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "원문", List.of(), List.of(), NOW, null),
                 false,
                 false));
         jobs.claim(original.id(), NOW);

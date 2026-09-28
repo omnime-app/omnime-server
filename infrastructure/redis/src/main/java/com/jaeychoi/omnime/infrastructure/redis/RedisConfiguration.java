@@ -16,6 +16,7 @@ import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequest
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenTouchLock;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
 import com.jaeychoi.omnime.domain.integration.message.SeenMessageMemory;
+import com.jaeychoi.omnime.domain.integration.message.bundle.RoomBundleBin;
 import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipMemory;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
@@ -98,6 +99,15 @@ public class RedisConfiguration {
     RoomMembershipMemory roomMembershipMemory(
             StringRedisTemplate redisTemplate, @Value("${integration.receive.membership-cache}") Duration retention) {
         return new RedisRoomMembershipMemory(redisTemplate, retention);
+    }
+
+    /**
+     * 방 묶음 통. 아직 누구 몫으로도 저장하지 않은 남의 대화를 방이 조용해질 때까지 들고 있다 — 선별 대기열과 같은 자리이고, 글은
+     * 잠가서 든다. 수명은 규칙({@code integration.bundle})이 부를 때마다 넘긴다.
+     */
+    @Bean
+    RoomBundleBin roomBundleBin(StringRedisTemplate redisTemplate, ObjectMapper objectMapper, DataCipher cipher) {
+        return new RedisRoomBundleBin(redisTemplate, objectMapper, cipher);
     }
 
     @Bean

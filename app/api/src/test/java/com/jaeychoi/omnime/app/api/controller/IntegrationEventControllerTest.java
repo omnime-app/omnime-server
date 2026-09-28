@@ -75,7 +75,7 @@ class IntegrationEventControllerTest {
     @Test
     void handsTheRawRequestBodyToTheProviderUnchanged() throws Exception {
         connectWithRoom("room-1");
-        provider.refs = List.of(new InboundMessageRef(ACCOUNT, "room-1", "message-1", NOW));
+        provider.refs = List.of(new InboundMessageRef(ACCOUNT, "room-1", "message-1", NOW, null));
 
         mockMvc.perform(events().content(BODY)).andExpect(status().isOk());
 
@@ -114,7 +114,7 @@ class IntegrationEventControllerTest {
     @Test
     void queuesAMessageFromARoomTheUserChose() throws Exception {
         connectWithRoom("room-1");
-        provider.refs = List.of(new InboundMessageRef(ACCOUNT, "room-1", "message-1", NOW));
+        provider.refs = List.of(new InboundMessageRef(ACCOUNT, "room-1", "message-1", NOW, null));
 
         mockMvc.perform(events().content(BODY)).andExpect(status().isOk());
 
@@ -125,7 +125,7 @@ class IntegrationEventControllerTest {
     @Test
     void acceptsButDropsAMessageFromARoomTheUserDidNotChoose() throws Exception {
         connectWithRoom("room-1");
-        provider.refs = List.of(new InboundMessageRef(ACCOUNT, "room-2", "message-1", NOW));
+        provider.refs = List.of(new InboundMessageRef(ACCOUNT, "room-2", "message-1", NOW, null));
 
         mockMvc.perform(events().content(BODY)).andExpect(status().isOk());
 
@@ -139,7 +139,7 @@ class IntegrationEventControllerTest {
     @Test
     void answersTheProviderRetryWithoutFailingOrQueuingItAgain() throws Exception {
         connectWithRoom("room-1");
-        provider.refs = List.of(new InboundMessageRef(ACCOUNT, "room-1", "message-1", NOW));
+        provider.refs = List.of(new InboundMessageRef(ACCOUNT, "room-1", "message-1", NOW, null));
 
         mockMvc.perform(events().content(BODY)).andExpect(status().isOk());
         mockMvc.perform(events().content(BODY).header("X-Slack-Retry-Num", "1")).andExpect(status().isOk());

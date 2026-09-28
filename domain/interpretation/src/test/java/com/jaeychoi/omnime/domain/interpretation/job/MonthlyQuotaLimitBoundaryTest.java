@@ -194,7 +194,8 @@ class MonthlyQuotaLimitBoundaryTest {
         enqueue.enqueueUserSubmitted(
                 USER_ID, InterpretationEntryPoint.DIRECT, null, "다 썼다", List.of(), List.of(), false, false);
 
-        InterpretationJob received = enqueue.enqueueReceivedMessage(USER_ID, "slack", "내일 3시 회의요", UUID.randomUUID())
+        InterpretationJob received = enqueue.enqueueRoomPosts(
+                        USER_ID, "slack", RoomJobs.bundleOrigin(), List.of(RoomJobs.post("내일 3시 회의요", NOW)))
                 .orElseThrow();
 
         assertThat(received.status()).as("붙잡지 않는다").isEqualTo(InterpretationJobStatus.PENDING);
@@ -291,7 +292,7 @@ class MonthlyQuotaLimitBoundaryTest {
             jobs.save(InterpretationJob.userSubmitted(
                     USER_ID,
                     InterpretationEntryPoint.DIRECT,
-                    new InterpretationMessage(null, "이미 쓴 것 " + index, List.of(), List.of(), NOW),
+                    new InterpretationMessage(null, "이미 쓴 것 " + index, List.of(), List.of(), NOW, null),
                     false,
                     false));
         }
@@ -302,7 +303,7 @@ class MonthlyQuotaLimitBoundaryTest {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, text, List.of(), List.of(), NOW),
+                new InterpretationMessage(null, text, List.of(), List.of(), NOW, null),
                 false,
                 false));
         jobs.claim(job.id(), NOW);

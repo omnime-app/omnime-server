@@ -23,6 +23,32 @@ integration:
     # 메시지가 더 갈 수 있는 최대 시간이 곧 이 값이다. 짧게 잡으면 제공자 호출이 는다. 확인이 실패한 것은 기억하지 않는다.
     membership-cache: ${INTEGRATION_RECEIVE_MEMBERSHIP_CACHE:10m}
 
+  # 방 묶음. 관문을 통과한 방 메시지를 곧바로 사람마다 나누지 않고 방마다 모았다가 한 번에 읽는다 — "목요일?" "안 돼요 금요일?"
+  # "ㅇㅋ 금요일 7시"가 따로 읽히면 제안이 셋 생기고, 한 번에 읽어야 결론 하나가 보인다. 받는 사람마다 묶음 하나가 해석 요청 하나다.
+  # 통은 Redis에 있고(아직 누구 몫으로도 저장하지 않은 남의 대화) 글은 잠가서 든다. 네이버 밴드는 묶지 않는다(연동마다 읽는다).
+  # 켜고 끄는 스위치는 다른 워커와 같은 omnime.worker.enabled다.
+  bundle:
+    # 방이 이만큼 조용하면 읽는다. 대화가 한 번 멈추는 간격으로 잡았다 — 짧으면 결론 전에 끊기고, 길면 제안이 늦다(2026-09-28 결정).
+    quiet: ${INTEGRATION_BUNDLE_QUIET:3m}
+    # 쉬지 않고 이어지는 방은 이만큼 차면 조용해지기를 기다리지 않고 곧바로 읽는다. 한 번에 읽는 글이 너무 길어지지 않게.
+    max-messages: ${INTEGRATION_BUNDLE_MAX_MESSAGES:20}
+    # 통이 열린 지 이만큼 지나면 대화가 이어지고 있어도 끊어 읽는다. 제안이 이보다 늦지 않다.
+    max-age: ${INTEGRATION_BUNDLE_MAX_AGE:10m}
+    # 묶음 앞에 문맥으로 붙일 앞 말의 수 — 관문에서 떨어진 말도 든다("그럼 금요일?"처럼 짧아 떨어지기 쉬운 말). 방마다 이만큼만 든다.
+    context-messages: ${INTEGRATION_BUNDLE_CONTEXT_MESSAGES:3}
+    # 앞 말과 묶음의 문맥을 들고 있는 시간. Redis에만 두고 DB에는 남기지 않는다. 이보다 오래된 말은 문맥이 되지 않는다.
+    context-retention: ${INTEGRATION_BUNDLE_CONTEXT_RETENTION:1d}
+    # 통과 나눠 주는 중인 묶음의 수명. 안전판이다 — 읽기가 이만큼 밀리면(서버가 전부 멈췄다) 그 묶음은 사라진다. max-age와
+    # claim-lease를 합친 것보다 길어야 한다(기동에서 확인한다).
+    retention: ${INTEGRATION_BUNDLE_RETENTION:1h}
+    # 나눠 주던 서버가 이만큼 끝을 알리지 않으면 죽은 것으로 보고 다른 서버가 이어받는다. 나눠 주기(구성원 확인 + 저장)는 몇 초다.
+    # 이미 나눠 준 사람 몫은 DB 유니크가 튕기므로 이어받아도 두 번 가지 않는다.
+    claim-lease: ${INTEGRATION_BUNDLE_CLAIM_LEASE:5m}
+    # 읽을 때가 된 묶음을 찾는 주기. 조용해진 방이 읽히기까지 늦어도 이만큼이다.
+    tick: ${INTEGRATION_BUNDLE_TICK:15s}
+    # 한 회차가 집는 묶음 수의 상한. 넘친 것은 다음 회차가 이른 순으로 집는다.
+    batch-size: ${INTEGRATION_BUNDLE_BATCH_SIZE:50}
+
   # 받는 사람이 지금도 그 방의 구성원인지 묻는 주소. OAuth 흐름의 값이 아니라 integration.oauth 블록에 넣지 않는다.
   membership:
     # List Memberships — https://developer.webex.com/docs/api/v1/memberships/list-memberships (spark:memberships_read)

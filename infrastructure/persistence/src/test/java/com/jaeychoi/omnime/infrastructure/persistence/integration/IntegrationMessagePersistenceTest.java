@@ -281,7 +281,8 @@ class IntegrationMessagePersistenceTest {
                         externalMessageId,
                         "내일 3시에 회의",
                         SENT_AT,
-                        NOW),
+                        NOW,
+                        null),
                 connectionId,
                 relevanceScore);
     }

@@ -114,11 +114,11 @@ class InterpretationWaitingBundleTest {
                 InterpretationJob.userSubmitted(
                         scheduleOwner,
                         InterpretationEntryPoint.DIRECT,
-                        new InterpretationMessage(null, null, List.of("me/a.png"), List.of(), NOW),
+                        new InterpretationMessage(null, null, List.of("me/a.png"), List.of(), NOW, null),
                         false,
                         false),
                 typed(scheduleOwner, InterpretationEntryPoint.SHARE, "공유"),
-                InterpretationJob.fromReceivedMessage(scheduleOwner, "slack", "단톡방", null, NOW),
+                new MessengerRows(entityManager, transactions).newBundleJob(scheduleOwner, "단톡방", NOW),
                 InterpretationJob.analysis(scheduleOwner, scheduleId, "메모", NOW),
                 InterpretationJob.splitSteps(scheduleOwner, scheduleId, "메모", NOW));
 
@@ -314,7 +314,11 @@ class InterpretationWaitingBundleTest {
 
     private static InterpretationJob typed(UUID userId, InterpretationEntryPoint entryPoint, String text, Instant at) {
         return InterpretationJob.userSubmitted(
-                userId, entryPoint, new InterpretationMessage(null, text, List.of(), List.of(), at), false, false);
+                userId,
+                entryPoint,
+                new InterpretationMessage(null, text, List.of(), List.of(), at, null),
+                false,
+                false);
     }
 
     /** 같은 모양의 잡을 다른 사용자 것으로. 판정마다 사람을 따로 둬야 서로의 잡이 섞이지 않는다. */
@@ -324,7 +328,7 @@ class InterpretationWaitingBundleTest {
                 userId,
                 kind.inputSource(),
                 kind.messages(),
-                kind.sourceMessageId(),
+                kind.roomOrigin(),
                 kind.retriedFromJobId(),
                 kind.retryDepth(),
                 kind.status(),

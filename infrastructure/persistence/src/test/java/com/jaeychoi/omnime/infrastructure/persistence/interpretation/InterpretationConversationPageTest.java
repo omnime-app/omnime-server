@@ -89,14 +89,14 @@ class InterpretationConversationPageTest {
                 userId -> InterpretationJob.userSubmitted(
                         userId,
                         InterpretationEntryPoint.DIRECT,
-                        new InterpretationMessage(null, null, List.of("me/a.png"), List.of(), NOW),
+                        new InterpretationMessage(null, null, List.of("me/a.png"), List.of(), NOW, null),
                         false,
                         false),
                 userId -> InterpretationJob.userSubmitted(
                         userId,
                         InterpretationEntryPoint.DIRECT,
                         new InterpretationMessage(
-                                null, null, List.of(), List.of(new WrittenNote("메모", NOW.minusSeconds(60))), NOW),
+                                null, null, List.of(), List.of(new WrittenNote("메모", NOW.minusSeconds(60))), NOW, null),
                         false,
                         false),
                 userId -> typed(userId, InterpretationEntryPoint.DIRECT, "기다리는 것", NOW)
@@ -105,7 +105,7 @@ class InterpretationConversationPageTest {
                         .held(),
                 userId -> InterpretationJob.analysis(userId, scheduleId, "메모", NOW),
                 userId -> typed(userId, InterpretationEntryPoint.SHARE, "공유", NOW),
-                userId -> InterpretationJob.fromReceivedMessage(userId, "slack", "단톡방", null, NOW),
+                userId -> new MessengerRows(entityManager, transactions).newBundleJob(userId, "단톡방", NOW),
                 userId -> InterpretationJob.splitSteps(userId, scheduleId, "메모", NOW));
 
         for (Function<UUID, InterpretationJob> kind : kinds) {
@@ -194,7 +194,7 @@ class InterpretationConversationPageTest {
         jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "붙잡힘", NOW).held());
         InterpretationJob nothing =
                 finished(jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "빈손", NOW)), "NO_SCHEDULE");
-        finished(jobs.save(InterpretationJob.fromReceivedMessage(userId, "slack", "단톡방", null, NOW)), "DONE");
+        finished(jobs.save(new MessengerRows(entityManager, transactions).newBundleJob(userId, "단톡방", NOW)), "DONE");
         InterpretationJob failed =
                 finished(jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "실패", NOW)), "FAILED");
         InterpretationJob reading = jobs.save(typed(userId, InterpretationEntryPoint.DIRECT, "읽는 것", NOW));
@@ -221,7 +221,11 @@ class InterpretationConversationPageTest {
 
     private static InterpretationJob typed(UUID userId, InterpretationEntryPoint entryPoint, String text, Instant at) {
         return InterpretationJob.userSubmitted(
-                userId, entryPoint, new InterpretationMessage(null, text, List.of(), List.of(), at), false, false);
+                userId,
+                entryPoint,
+                new InterpretationMessage(null, text, List.of(), List.of(), at, null),
+                false,
+                false);
     }
 
     private UUID insertSchedule(UUID userId) {

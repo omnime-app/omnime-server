@@ -30,6 +30,8 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.domain.interpretation.job.RoomOrigin;
+import com.jaeychoi.omnime.domain.interpretation.job.RoomPost;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -150,8 +152,8 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     }
 
     /**
-     * 같은 원본 메시지의 잡은 하나뿐이다. 판정은 미리 보는 검사가 아니라 부분 유니크 인덱스가 한다 —
-     * 제공자가 같은 이벤트를 동시에 두 번 보내면 검사는 둘 다 통과한다.
+     * 같은 방 글·같은 묶음(× 연동)의 잡은 하나뿐이다. 판정은 미리 보는 검사가 아니라 부분 유니크 인덱스 둘이 한다 — 제공자가 같은
+     * 이벤트를 동시에 두 번 보내면 검사는 둘 다 통과한다.
      */
     @Override
     public Optional<InterpretationJob> saveIfAbsent(InterpretationJob job) {
@@ -217,7 +219,7 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     /**
      * 횟수 한도와 <b>같은 잠금</b> 안에서 센다. 잠금이 다르면 두 요청이 서로의 예약을 못 보고 함께 통과한다.
      *
-     * <p>처음 본 메시지인지는 <b>저장하기 전에 본다.</b> {@link #saveIfAbsent}처럼 유니크 위반을 잡아 넘기면 이 트랜잭션이
+     * <p>처음 본 글·묶음인지는 <b>저장하기 전에 본다</b>({@link #alreadyQueued}). {@link #saveIfAbsent}처럼 유니크 위반을 잡아 넘기면 이 트랜잭션이
      * 이미 깨진 채 커밋을 시도한다. 같은 메시지의 잡은 같은 사람의 것이라 이 잠금이 두 요청을 줄 세우므로, 먼저 보는
      * 검사가 여기서는 경합 없이 맞다. 그래도 걸리면 인덱스가 막는다.
      */
@@ -226,7 +228,7 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
             InterpretationJob job, Instant startsAt, Instant resetsAt, AiCostBudget budget) {
         return transactions.execute(status -> {
             jobs.lockQuota(QUOTA_LOCK_NAMESPACE, job.userId().hashCode());
-            if (job.sourceMessageId() != null && jobs.existsBySourceMessageId(job.sourceMessageId())) {
+            if (alreadyQueued(job)) {
                 return Optional.empty();
             }
             if (!withinBudget(job.userId(), startsAt, resetsAt, budget)) {
@@ -234,6 +236,26 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
             }
             return Optional.of(save(job));
         });
+    }
+
+    /**
+     * 같은 방 글이나 같은 묶음(× 연동)으로 만든 요청이 이미 있는지. 두 유니크 인덱스와 같은 판정을 먼저 본다 — 걸린 뒤에 잡으면 이
+     * 트랜잭션이 이미 깨져 있다.
+     */
+    private boolean alreadyQueued(InterpretationJob job) {
+        RoomOrigin room = job.roomOrigin();
+        if (room == null) {
+            return false;
+        }
+        if (room.bundled() && jobs.existsBySourceBundleIdAndSourceConnectionId(room.bundleId(), room.connectionId())) {
+            return true;
+        }
+        List<UUID> received = job.messages().stream()
+                .map(InterpretationMessage::post)
+                .filter(Objects::nonNull)
+                .map(RoomPost::receivedMessageId)
+                .toList();
+        return !received.isEmpty() && messages.existsBySourceMessageIdIn(received);
     }
 
     /**

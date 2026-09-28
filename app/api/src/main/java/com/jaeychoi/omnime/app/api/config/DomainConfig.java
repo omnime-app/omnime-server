@@ -155,6 +155,10 @@ import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
 import com.jaeychoi.omnime.domain.integration.message.SeenMessageMemory;
 import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
+import com.jaeychoi.omnime.domain.integration.message.bundle.ClaimRoomBundles;
+import com.jaeychoi.omnime.domain.integration.message.bundle.GatherRoomMessages;
+import com.jaeychoi.omnime.domain.integration.message.bundle.RoomBundleBin;
+import com.jaeychoi.omnime.domain.integration.message.bundle.RoomBundleRules;
 import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipGateway;
 import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipMemory;
 import com.jaeychoi.omnime.domain.integration.message.membership.VerifyRoomMembership;
@@ -214,7 +218,6 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublishe
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
-import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessageOriginLookup;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationTextLimit;
 import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
@@ -784,7 +787,6 @@ public class DomainConfig {
             InterpretationJobRepository jobs,
             InterpretationJobQueue queue,
             InterpretationImageResolver images,
-            InterpretationMessageOriginLookup messageOrigins,
             ScheduleInterpretationService scheduleInterpretationService,
             SuggestScheduleSteps suggestScheduleSteps,
             InterpretationEventPublisher events,
@@ -800,7 +802,6 @@ public class DomainConfig {
                 jobs,
                 queue,
                 images,
-                messageOrigins,
                 scheduleInterpretationService,
                 suggestScheduleSteps,
                 events,
@@ -2463,6 +2464,35 @@ public class DomainConfig {
             IntegrationConnectionRepository connections,
             VerifyRoomMembership verifyRoomMembership) {
         return new StoreScreenedMessage(receivedMessages, connections, verifyRoomMembership);
+    }
+
+    /** 방 묶음을 언제 읽는지와 얼마나 들고 있는지. 값과 그 이유는 {@code integration.bundle}에 있다. */
+    @Bean
+    RoomBundleRules roomBundleRules(
+            @Value("${integration.bundle.quiet}") Duration quiet,
+            @Value("${integration.bundle.max-messages}") int maxMessages,
+            @Value("${integration.bundle.max-age}") Duration maxAge,
+            @Value("${integration.bundle.context-messages}") int contextMessages,
+            @Value("${integration.bundle.context-retention}") Duration contextRetention,
+            @Value("${integration.bundle.retention}") Duration retention,
+            @Value("${integration.bundle.claim-lease}") Duration claimLease) {
+        return new RoomBundleRules(
+                quiet, maxMessages, maxAge, contextMessages, contextRetention, retention, claimLease);
+    }
+
+    /** 관문 바로 뒤에서 선별 워커가 부른다. 통과한 방 메시지는 통으로, 떨어진 것은 최근 말로만. */
+    @Bean
+    GatherRoomMessages gatherRoomMessages(RoomBundleBin roomBundleBin, RoomBundleRules roomBundleRules) {
+        return new GatherRoomMessages(roomBundleBin, roomBundleRules, Clock.systemUTC());
+    }
+
+    /** 읽을 때가 된 묶음을 한 번만 집는다. 나눠 주는 쪽은 묶음 워커다. */
+    @Bean
+    ClaimRoomBundles claimRoomBundles(
+            RoomBundleBin roomBundleBin,
+            RoomBundleRules roomBundleRules,
+            @Value("${integration.bundle.batch-size}") int batchSize) {
+        return new ClaimRoomBundles(roomBundleBin, roomBundleRules, Clock.systemUTC(), batchSize);
     }
 
     /**

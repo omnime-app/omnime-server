@@ -266,7 +266,7 @@ class WithdrawnUserPushE2ETest extends WithdrawE2ESupport {
             InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                     userId,
                     InterpretationEntryPoint.DIRECT,
-                    new InterpretationMessage(null, "내일 세 시에 만나자", List.of(), List.of(), Instant.now()),
+                    new InterpretationMessage(null, "내일 세 시에 만나자", List.of(), List.of(), Instant.now(), null),
                     false,
                     false));
             jobs.claim(job.id(), Instant.now());
@@ -294,7 +294,7 @@ class WithdrawnUserPushE2ETest extends WithdrawE2ESupport {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "내일 세 시에 만나자", List.of(), List.of(), Instant.now()),
+                new InterpretationMessage(null, "내일 세 시에 만나자", List.of(), List.of(), Instant.now(), null),
                 false,
                 false));
         jobs.claim(job.id(), Instant.now());

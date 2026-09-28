@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.app.api.config;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -14,8 +15,9 @@ import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
-import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessageOrigin;
-import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessageOriginLookup;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
+import com.jaeychoi.omnime.domain.interpretation.job.RoomOrigin;
+import com.jaeychoi.omnime.domain.interpretation.job.RoomPost;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
@@ -25,34 +27,20 @@ import lombok.RequiredArgsConstructor;
 /**
  * 수락된 제안이 어느 대화의 어느 메시지에서 나왔는지 되짚는다.
  *
- * <p>제안 자신은 출처를 들고 있지 않다. 아는 것은 해석 잡이고, 잡은 받아 둔 메시지를 가리키며, 그
- * 메시지가 방과 제공자 안의 메시지 id를 든다. 세 도메인에 걸친 조회라 엮는 자리는 {@code app:api}다 —
+ * <p>제안 자신은 출처를 들고 있지 않다. 아는 것은 해석 잡이고, 잡이 연동·방을 들며 말마다 받아 둔 메시지를
+ * 가리킨다. 그 메시지가 제공자 안의 메시지 id를 든다. 세 도메인에 걸친 조회라 엮는 자리는 {@code app:api}다 —
  * {@link InterpretationProvenanceLookup}이 근거 자산을 모으는 것과 같은 이유다.
  *
  * <p><b>못 찾으면 비운다.</b> 직접 넣은 입력에는 가리킬 메시지가 없고, 연동이 지워진 뒤에는 방 이름도
  * 사라진다. 어느 쪽이든 일정 확정을 막을 이유가 아니므로 출처만 비운 채 진행한다.
  */
 @RequiredArgsConstructor
-public class ProposalOriginLookup implements ProposalRequestLookup, InterpretationMessageOriginLookup {
+public class ProposalOriginLookup implements ProposalRequestLookup {
 
     private final InterpretationJobRepository jobs;
     private final ScheduleProposalRepository proposals;
     private final ReceivedMessageRepository receivedMessages;
     private final IntegrationRoomRepository rooms;
-
-    /**
-     * 해석 <b>중에</b> 이 요청이 어느 연동의 어느 방에서 왔는지. 수락 시점의 {@link #of}가 걷는
-     * 길의 앞부분만 걷는다 — 방 이름은 화면에 쓰는 값이라 여기서는 묻지 않는다. 판정은 이름이 아니라
-     * id로 한다.
-     */
-    @Override
-    public Optional<InterpretationMessageOrigin> originOf(UUID sourceMessageId) {
-        // 같은 행이 연동 id와 방 id를 함께 든다. 따로 물으면 같은 행을 두 번 읽는다.
-        return receivedMessages
-                .findById(sourceMessageId)
-                .map(message -> new InterpretationMessageOrigin(
-                        message.connectionId(), message.externalRoomId(), message.occurredAt()));
-    }
 
     ScheduleOrigin of(ScheduleProposal proposal) {
         return findJob(proposal).flatMap(this::originOf).orElseGet(ScheduleOrigin::none);
@@ -114,7 +102,8 @@ public class ProposalOriginLookup implements ProposalRequestLookup, Interpretati
     }
 
     private Optional<ScheduleOrigin> originOf(InterpretationJob job) {
-        if (job.sourceMessageId() == null) {
+        RoomOrigin room = job.roomOrigin();
+        if (room == null) {
             // 공유하기에는 가리킬 메시지가 없지만 밖에서 왔다는 것은 안다. 셋을 한 덩어리로 묶어 두면
             // 방과 메시지가 없다는 이유로 아는 것까지 함께 버린다. 앱 안 입력에는 그것조차 없다 — 음성도
             // 앱 안에서 말한 것이라 여기 남길 출처가 없다.
@@ -122,22 +111,35 @@ public class ProposalOriginLookup implements ProposalRequestLookup, Interpretati
                     ? Optional.of(new ScheduleOrigin(InterpretationSource.SHARE, null, null, null))
                     : Optional.empty();
         }
-        return receivedMessages
-                .findById(job.sourceMessageId())
-                .map(message -> new ScheduleOrigin(
-                        job.inputSource(),
-                        message.externalRoomId(),
-                        channelNameOf(message),
-                        message.externalMessageId()));
+        return Optional.of(new ScheduleOrigin(
+                job.inputSource(),
+                room.externalRoomId(),
+                channelNameOf(room),
+                lastMessageIdOf(job).orElse(null)));
+    }
+
+    /**
+     * 요청이 가리키는 메시지 — <b>마지막 말</b>이다. 방 묶음은 여러 사람이 주고받은 끝에 결론이 나므로 마지막 말이 그 결론에 가장
+     * 가깝다. 어느 말에서 나온 제안인지 말마다 가르는 것은 묶음을 조각으로 나눠 읽는 다음 단계의 일이다. 받아 둔 메시지가 지워졌으면
+     * 비운다 — 방은 여전히 안다.
+     */
+    private Optional<String> lastMessageIdOf(InterpretationJob job) {
+        return job.messages().reversed().stream()
+                .map(InterpretationMessage::post)
+                .filter(Objects::nonNull)
+                .map(RoomPost::receivedMessageId)
+                .findFirst()
+                .flatMap(receivedMessages::findById)
+                .map(ReceivedMessage::externalMessageId);
     }
 
     /**
      * 방 이름은 사용자가 고른 방에서만 온다. 제공자에게 다시 묻지 않는 이유는 수락이 외부 호출 하나를
-     * 더 기다릴 이유가 없고, 이름을 못 찾아도 어느 메시지인지는 그대로 남기 때문이다.
+     * 더 기다릴 이유가 없고, 이름을 못 찾아도 어느 방인지는 그대로 남기 때문이다.
      */
-    private String channelNameOf(ReceivedMessage message) {
-        return rooms.findAllByConnectionId(message.connectionId()).stream()
-                .filter(room -> room.externalId().equals(message.externalRoomId()))
+    private String channelNameOf(RoomOrigin room) {
+        return rooms.findAllByConnectionId(room.connectionId()).stream()
+                .filter(each -> each.externalId().equals(room.externalRoomId()))
                 .findFirst()
                 .map(IntegrationRoom::name)
                 .orElse(null);

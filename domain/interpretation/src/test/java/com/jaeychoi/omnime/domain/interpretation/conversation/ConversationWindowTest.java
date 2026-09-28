@@ -114,7 +114,7 @@ class ConversationWindowTest {
         jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.SHARE,
-                new InterpretationMessage(null, "공유", List.of(), List.of(), seoul("2026-09-27T23:30")),
+                new InterpretationMessage(null, "공유", List.of(), List.of(), seoul("2026-09-27T23:30"), null),
                 false,
                 false));
 
@@ -130,7 +130,7 @@ class ConversationWindowTest {
         jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "말", List.of(), List.of(), seoul(seoulTime)),
+                new InterpretationMessage(null, "말", List.of(), List.of(), seoul(seoulTime), null),
                 false,
                 false));
     }

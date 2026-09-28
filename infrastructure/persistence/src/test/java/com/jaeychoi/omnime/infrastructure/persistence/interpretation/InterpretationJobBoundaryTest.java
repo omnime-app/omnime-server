@@ -102,13 +102,13 @@ class InterpretationJobBoundaryTest {
         InterpretationJob newApp = jobs.save(InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "치과를 스케일링으로", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "치과를 스케일링으로", List.of(), List.of(), NOW, null),
                 true,
                 true));
         InterpretationJob oldApp = jobs.save(InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "치과를 스케일링으로", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "치과를 스케일링으로", List.of(), List.of(), NOW, null),
                 true,
                 false));
 

@@ -109,7 +109,7 @@ class ListInterpretationHistoryTest {
         jobs.save(InterpretationJob.userSubmitted(
                 UUID.randomUUID(),
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "남의 요청", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "남의 요청", List.of(), List.of(), NOW, null),
                 false,
                 false));
 
@@ -167,13 +167,13 @@ class ListInterpretationHistoryTest {
         return jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, text, keys, List.of(), at),
+                new InterpretationMessage(null, text, keys, List.of(), at, null),
                 false,
                 false));
     }
 
     private InterpretationJob enqueueFromMessenger(String providerKey, String text, Instant at) {
-        return jobs.save(InterpretationJob.fromReceivedMessage(USER_ID, providerKey, text, UUID.randomUUID(), at));
+        return jobs.save(RoomJobs.single(USER_ID, providerKey, text, at));
     }
 
     private static ScheduleProposal pending(UUID groupId) {

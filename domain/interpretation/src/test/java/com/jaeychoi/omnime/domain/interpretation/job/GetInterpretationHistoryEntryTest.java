@@ -95,7 +95,7 @@ class GetInterpretationHistoryEntryTest {
         InterpretationJob mine = jobs.save(InterpretationJob.userSubmitted(
                 UUID.randomUUID(),
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "남의 요청", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "남의 요청", List.of(), List.of(), NOW, null),
                 false,
                 false));
 
@@ -113,7 +113,7 @@ class GetInterpretationHistoryEntryTest {
         return jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, text, keys, List.of(), NOW),
+                new InterpretationMessage(null, text, keys, List.of(), NOW, null),
                 false,
                 false));
     }

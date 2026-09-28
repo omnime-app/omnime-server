@@ -241,6 +241,7 @@ class SlackInboundEventGatewayTest {
                     assertThat(ref.externalRoomId()).isEqualTo("C123ABC456");
                     assertThat(ref.externalMessageId()).isEqualTo("1355517523.000005");
                     assertThat(ref.occurredAt()).isEqualTo(Instant.ofEpochSecond(1355517523L, 5_000L));
+                    assertThat(ref.externalAuthorId()).as("쓴 사람").isEqualTo("U123ABC456");
                 });
     }
 
@@ -413,7 +414,7 @@ class SlackInboundEventGatewayTest {
      */
     @Test
     void reachesSubscribersInTheSameWorkspaceOnly() {
-        InboundMessageRef ref = new InboundMessageRef("T1:U1", "C1", "1355517523.000005", NOW);
+        InboundMessageRef ref = new InboundMessageRef("T1:U1", "C1", "1355517523.000005", NOW, null);
 
         assertThat(gateway.reaches(ref, slackConnection("T1:U2"))).isTrue();
         assertThat(gateway.reaches(ref, slackConnection("T1:U1"))).isTrue();

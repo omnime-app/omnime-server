@@ -115,6 +115,7 @@ class DiscordInboundEventGatewayTest {
                     assertThat(ref.externalRoomId()).isEqualTo(CHANNEL_ID);
                     assertThat(ref.externalMessageId()).isEqualTo(MESSAGE_ID);
                     assertThat(ref.occurredAt()).isEqualTo(Instant.parse("2026-08-30T12:00:00.250Z"));
+                    assertThat(ref.externalAuthorId()).as("쓴 사람").isEqualTo(AUTHOR_ID);
                 });
     }
 
@@ -147,7 +148,7 @@ class DiscordInboundEventGatewayTest {
     @Test
     void refusesToMaterializeACoordinateThisThreadNeverParsed() {
         InboundMessageRef never = new InboundMessageRef(
-                GUILD_ID, CHANNEL_ID, "9999999999999999999", Instant.parse("2026-08-30T12:00:00Z"));
+                GUILD_ID, CHANNEL_ID, "9999999999999999999", Instant.parse("2026-08-30T12:00:00Z"), null);
 
         assertThatThrownBy(() -> gateway.materialize(null, never)).isInstanceOf(IllegalStateException.class);
     }
@@ -279,7 +280,7 @@ class DiscordInboundEventGatewayTest {
      */
     @Test
     void reachesSubscribersOfTheSameGuildOnly() {
-        InboundMessageRef ref = new InboundMessageRef(GUILD_ID, CHANNEL_ID, MESSAGE_ID, Instant.EPOCH);
+        InboundMessageRef ref = new InboundMessageRef(GUILD_ID, CHANNEL_ID, MESSAGE_ID, Instant.EPOCH, null);
 
         assertThat(gateway.reaches(ref, discordConnection(GUILD_ID))).isTrue();
         assertThat(gateway.reaches(ref, discordConnection("another-guild"))).isFalse();

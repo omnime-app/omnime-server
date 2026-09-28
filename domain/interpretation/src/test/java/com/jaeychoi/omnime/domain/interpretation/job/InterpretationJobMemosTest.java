@@ -95,7 +95,7 @@ class InterpretationJobMemosTest {
         return InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, text, List.of(), memos, NOW),
+                new InterpretationMessage(null, text, List.of(), memos, NOW, null),
                 false,
                 false);
     }

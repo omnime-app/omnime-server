@@ -87,7 +87,7 @@ class SweepInterpretationJobsTest {
         return InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), createdAt),
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), createdAt, null),
                 false,
                 false);
     }

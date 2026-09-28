@@ -139,7 +139,7 @@ class AiConversationControllerTest {
         proposals.compareAndSetStatus(rejected.id(), OWNER, ProposalStatus.PENDING, ProposalStatus.REJECTED);
         InterpretationJob found = jobs.save(typed(OWNER, "내일 3시 회의")
                 .waiting()
-                .gathering(new InterpretationMessage(null, "장소는 강남", List.of(), List.of(), NOW.plusSeconds(5))));
+                .gathering(new InterpretationMessage(null, "장소는 강남", List.of(), List.of(), NOW.plusSeconds(5), null)));
         jobs.promote(found.id(), NOW);
         jobs.claim(found.id(), NOW);
         jobs.finishDone(found.id(), accepted.id(), NOW);
@@ -481,7 +481,7 @@ class AiConversationControllerTest {
         return InterpretationJob.userSubmitted(
                 userId,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, text, List.of(), List.of(), NOW),
+                new InterpretationMessage(null, text, List.of(), List.of(), NOW, null),
                 false,
                 false);
     }

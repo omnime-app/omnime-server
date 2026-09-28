@@ -174,7 +174,8 @@ class WebexInboundEventGatewayTest {
                         ACCOUNT,
                         "Y2lzY29zcGFyazovL3VzL1JPT00vMQ",
                         "Y2lzY29zcGFyazovL3VzL01FU1NBR0UvMQ",
-                        Instant.parse("2026-08-29T23:59:00.767Z")));
+                        Instant.parse("2026-08-29T23:59:00.767Z"),
+                        "Y2lzY29zcGFyazovL3VzL1BFT1BMRS85OQ"));
     }
 
     /** 우리가 등록한 것은 messages/created뿐이지만, 다른 것이 와도 조용히 버린다. */
@@ -309,7 +310,7 @@ class WebexInboundEventGatewayTest {
     }
 
     private static InboundMessageRef ref() {
-        return new InboundMessageRef(ACCOUNT, "room-1", "message-1", Instant.parse("2026-08-29T23:59:00Z"));
+        return new InboundMessageRef(ACCOUNT, "room-1", "message-1", Instant.parse("2026-08-29T23:59:00Z"), null);
     }
 
     /** 접두사 없는 소문자 hex. 어댑터와 따로 계산해야 서명 규약이 실제로 고정된다. */

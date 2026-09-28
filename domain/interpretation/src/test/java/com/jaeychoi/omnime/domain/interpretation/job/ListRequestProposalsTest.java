@@ -56,7 +56,7 @@ class ListRequestProposalsTest {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "잡담", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "잡담", List.of(), List.of(), NOW, null),
                 false,
                 false));
         jobs.claim(job.id(), NOW);
@@ -78,7 +78,7 @@ class ListRequestProposalsTest {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "원문", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "원문", List.of(), List.of(), NOW, null),
                 false,
                 false));
         jobs.claim(job.id(), NOW);

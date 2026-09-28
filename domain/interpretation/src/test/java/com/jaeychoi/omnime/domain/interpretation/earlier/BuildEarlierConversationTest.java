@@ -28,6 +28,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
+import com.jaeychoi.omnime.domain.interpretation.job.RoomJobs;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
@@ -244,8 +245,7 @@ class BuildEarlierConversationTest {
     /** 대화 요청이 아니면 앞 턴이 없다 — 메신저에서 읽은 말은 대화의 말이 아니다. 대화의 첫 턴도, 번호 붙일 줄이 없는 대화도 없다. */
     @Test
     void givesNothingOutsideAConversationOrWithoutNumberedLines() {
-        InterpretationJob fromMessenger =
-                jobs.save(InterpretationJob.fromReceivedMessage(USER_ID, "slack", "내일 회의", UUID.randomUUID(), NOW));
+        InterpretationJob fromMessenger = jobs.save(RoomJobs.single(USER_ID, "slack", "내일 회의", NOW));
 
         assertThat(builder().of(current("첫 말"))).isEqualTo(EarlierConversation.none());
 
@@ -272,7 +272,7 @@ class BuildEarlierConversationTest {
             int base = turn * 5;
             finished(
                     jobs.save(sent(new InterpretationMessage(
-                            null, longSaid, List.of(), List.of(), minutesAgo(30 - turn * 10)))),
+                            null, longSaid, List.of(), List.of(), minutesAgo(30 - turn * 10), null))),
                     IntStream.range(0, 5)
                             .mapToObj(index -> pendingCreate(
                                     longTitle + (base + index),
@@ -321,7 +321,7 @@ class BuildEarlierConversationTest {
     }
 
     private InterpretationJob turn(String text, Instant at) {
-        return sent(new InterpretationMessage(null, text, List.of(), List.of(), at));
+        return sent(new InterpretationMessage(null, text, List.of(), List.of(), at, null));
     }
 
     private static InterpretationJob sent(InterpretationMessage message) {

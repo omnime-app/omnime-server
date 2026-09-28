@@ -25,8 +25,8 @@ import lombok.extern.slf4j.Slf4j;
  * 알지 못하므로 엮는 일은 {@code app:api}가 한다.
  *
  * <p><b>연동 행 자체는 지우지 않는다.</b> {@code integration_connections}에는
- * {@code integration_received_messages}가 {@code ON DELETE CASCADE}로 매달려 있고, 거기에 다시
- * {@code interpretation_jobs.source_message_id}가 같은 규칙으로 매달려 있다. 행을 지우면 그
+ * {@code integration_received_messages}와 메신저에서 온 해석 요청({@code interpretation_jobs.source_connection_id})이
+ * {@code ON DELETE CASCADE}로 매달려 있다. 행을 지우면 그
  * 사용자가 남긴 해석 기록이 함께 사라지는데, 탈퇴를 삭제가 아니라 표시로 바꾼 이유가 바로 그
  * 기록을 남기는 것이었다. <b>기록을 지키려면 연동 행을 남기는 수밖에 없고, 대신 그 행이 아무것도
  * 일으키지 못하게 만든다.</b>

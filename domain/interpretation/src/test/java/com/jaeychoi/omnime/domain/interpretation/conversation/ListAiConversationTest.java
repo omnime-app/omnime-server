@@ -30,6 +30,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InvalidInterpretationHistoryCursorException;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
+import com.jaeychoi.omnime.domain.interpretation.job.RoomJobs;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DismissedProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
@@ -137,12 +138,19 @@ class ListAiConversationTest {
                 typed("글", NOW),
                 sent(
                         InterpretationEntryPoint.DIRECT,
-                        new InterpretationMessage(null, null, List.of("me/a.png"), List.of(), NOW)),
-                sent(InterpretationEntryPoint.VOICE, new InterpretationMessage(null, "말", List.of(), List.of(), NOW)),
+                        new InterpretationMessage(null, null, List.of("me/a.png"), List.of(), NOW, null)),
+                sent(
+                        InterpretationEntryPoint.VOICE,
+                        new InterpretationMessage(null, "말", List.of(), List.of(), NOW, null)),
                 sent(
                         InterpretationEntryPoint.DIRECT,
                         new InterpretationMessage(
-                                null, null, List.of(), List.of(new WrittenNote("메모", NOW.minusSeconds(600))), NOW)),
+                                null,
+                                null,
+                                List.of(),
+                                List.of(new WrittenNote("메모", NOW.minusSeconds(600))),
+                                NOW,
+                                null)),
                 typed("기다리는 것", NOW).waiting(),
                 typed("붙잡힌 것", NOW).held(),
                 InterpretationJob.analysis(USER_ID, scheduleId, "메모", NOW));
@@ -160,8 +168,10 @@ class ListAiConversationTest {
     void leavesOutSharesMessengerSplitsAndRetries() {
         InterpretationJob original = jobs.save(typed("원본", NOW));
         List<InterpretationJob> others = List.of(
-                sent(InterpretationEntryPoint.SHARE, new InterpretationMessage(null, "공유", List.of(), List.of(), NOW)),
-                InterpretationJob.fromReceivedMessage(USER_ID, "slack", "단톡방", UUID.randomUUID(), NOW),
+                sent(
+                        InterpretationEntryPoint.SHARE,
+                        new InterpretationMessage(null, "공유", List.of(), List.of(), NOW, null)),
+                RoomJobs.single(USER_ID, "slack", "단톡방", NOW),
                 InterpretationJob.splitSteps(USER_ID, UUID.randomUUID(), "메모", NOW),
                 InterpretationJob.retryOf(original, "보충", NOW));
         others.forEach(jobs::save);
@@ -177,7 +187,7 @@ class ListAiConversationTest {
     void carriesEveryMessageOfABundleInTheOrderSent() {
         InterpretationJob bundle = jobs.save(typed("내일 3시 회의", NOW)
                 .waiting()
-                .gathering(new InterpretationMessage(null, "장소는 강남", List.of(), List.of(), NOW.plusSeconds(5))));
+                .gathering(new InterpretationMessage(null, "장소는 강남", List.of(), List.of(), NOW.plusSeconds(5), null)));
 
         AiConversationTurn turn = onlyTurn();
 
@@ -355,7 +365,7 @@ class ListAiConversationTest {
         jobs.save(InterpretationJob.userSubmitted(
                 UUID.randomUUID(),
                 InterpretationEntryPoint.DIRECT,
-                new InterpretationMessage(null, "남의 말", List.of(), List.of(), NOW),
+                new InterpretationMessage(null, "남의 말", List.of(), List.of(), NOW, null),
                 false,
                 false));
 
@@ -398,7 +408,8 @@ class ListAiConversationTest {
     }
 
     private static InterpretationJob typed(String text, Instant at) {
-        return sent(InterpretationEntryPoint.DIRECT, new InterpretationMessage(null, text, List.of(), List.of(), at));
+        return sent(
+                InterpretationEntryPoint.DIRECT, new InterpretationMessage(null, text, List.of(), List.of(), at, null));
     }
 
     private static InterpretationJob sent(InterpretationEntryPoint entryPoint, InterpretationMessage message) {

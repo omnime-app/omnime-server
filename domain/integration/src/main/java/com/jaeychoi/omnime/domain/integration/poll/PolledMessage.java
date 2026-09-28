@@ -28,7 +28,15 @@ public record PolledMessage(
         Instant fetchedAt) {
 
     public ScreeningCandidate toCandidate() {
+        // 방 묶음에 넣지 않는다(말한 사람이 없다) — 받는 사람이 읽어 온 연동 하나라 나눠 들 방이 없다.
         return new ScreeningCandidate(
-                connectionId, List.of(connectionId), externalRoomId, externalMessageId, text, occurredAt, fetchedAt);
+                connectionId,
+                List.of(connectionId),
+                externalRoomId,
+                externalMessageId,
+                text,
+                occurredAt,
+                fetchedAt,
+                null);
     }
 }

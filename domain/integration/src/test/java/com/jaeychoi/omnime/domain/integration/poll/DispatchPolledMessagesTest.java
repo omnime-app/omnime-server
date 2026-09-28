@@ -40,7 +40,9 @@ class DispatchPolledMessagesTest {
                         message.externalMessageId(),
                         message.text(),
                         message.occurredAt(),
-                        NOW));
+                        NOW,
+                        null));
+        assertThat(submitted.getFirst().bundled()).as("밴드 글은 방 묶음에 들어가지 않는다").isFalse();
         assertThat(outbox.outbox).isEmpty();
     }
 

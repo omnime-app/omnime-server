@@ -67,7 +67,7 @@ final class JdbcScreeningMetricsRepository implements ScreeningMetricsRepository
      * 선별을 통과시켜 해석까지 보냈는데 일정이 없었던 비율. AI 호출 비용이 그대로 버려진 자리다.
      *
      * <p>분모는 끝난 잡(DONE + NO_SCHEDULE)뿐이다. 아직 도는 잡을 분모에 넣으면 방금 들어온 것이
-     * 많을수록 비율이 낮아 보인다.
+     * 많을수록 비율이 낮아 보인다. 메신저에서 온 잡(방 묶음·밴드 글)만 센다 — 그 잡에 담긴 것은 전부 관문을 통과한 것이다.
      */
     @Override
     public double wastedRate(MetricWindow window) {
@@ -77,8 +77,7 @@ final class JdbcScreeningMetricsRepository implements ScreeningMetricsRepository
                            count(*) FILTER (WHERE j.status = 'NO_SCHEDULE')::float8
                            / NULLIF(count(*) FILTER (WHERE j.status IN ('DONE', 'NO_SCHEDULE')), 0), 0)
                   FROM interpretation_jobs j
-                  JOIN integration_received_messages m ON m.id = j.source_message_id
-                 WHERE j.created_at >= ? AND j.created_at < ? AND m.screening_status = 'ACCEPTED'
+                 WHERE j.created_at >= ? AND j.created_at < ? AND j.source_connection_id IS NOT NULL
                 """,
                 Double.class,
                 ts(window.from()),

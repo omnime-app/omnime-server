@@ -74,7 +74,7 @@ public class EnqueueInterpretation {
             boolean acceptsStepEdits,
             boolean acceptsRenames) {
         InterpretationMessage message =
-                new InterpretationMessage(clientMessageId, text, objectKeys, memos, clock.instant());
+                new InterpretationMessage(clientMessageId, text, objectKeys, memos, clock.instant(), null);
         InterpretationJob submitted =
                 InterpretationJob.userSubmitted(userId, entryPoint, message, acceptsStepEdits, acceptsRenames);
         if (!submitted.conversational()) {
@@ -187,17 +187,21 @@ public class EnqueueInterpretation {
     }
 
     /**
-     * 연동한 메신저에서 받아 둔 메시지 하나. 이미 그 메시지로 만든 잡이 있으면 빈 값이다 — 제공자의
-     * 재전송이 같은 메시지를 두 번 해석하게 두지 않는다.
+     * 연동한 메신저 방에 올라온 글 — 방 묶음 하나 또는 밴드 글 하나. 이미 그 글·그 묶음으로 만든 잡이 있으면 빈 값이다 — 제공자의
+     * 재전송도, 나눠 주다 죽은 묶음을 다시 나눠 주는 것도 같은 글을 두 번 해석하게 두지 않는다.
+     *
+     * <p><b>부르는 쪽 트랜잭션 안에서 부를 수 있다.</b> 방 묶음을 나눠 주는 쪽은 받아 둔 메시지를 쓰는 것과 이 잡을 한 트랜잭션에
+     * 넣는다 — 그래야 둘 중 하나만 남는 일이 없다. 싣기는 그 트랜잭션이 끝난 뒤다.
+     *
+     * @param posts 방에 올라온 차례의 글. 말마다 받아 둔 메시지와 올라온 시각을 든다
      */
-    public Optional<InterpretationJob> enqueueReceivedMessage(
-            UUID userId, String providerKey, String text, UUID sourceMessageId) {
+    public Optional<InterpretationJob> enqueueRoomPosts(
+            UUID userId, String providerKey, RoomOrigin origin, List<InterpretationMessage> posts) {
         // **월 상한을 보지 않는다.** 사용자가 누른 것이 아니라 단톡방에 메시지가 온 것이다 — 여기서
         // 한도를 깎으면 앱을 열지도 않은 사람이 "다 썼다"를 만난다. 이쪽 비용은 선별 관문과 한 달 AI 비용
         // 예산의 자동 분석 몫이 맡는다 — 몫을 다 쓰면 이번 달에는 더 읽지 않는다.
         Optional<InterpretationJob> job = quota.saveReceivedIfWithinBudget(
-                userId,
-                InterpretationJob.fromReceivedMessage(userId, providerKey, text, sourceMessageId, clock.instant()));
+                userId, InterpretationJob.fromRoom(userId, providerKey, origin, posts, clock.instant()));
         job.ifPresent(saved -> afterCommit.run(() -> queue.enqueue(saved.id())));
         return job;
     }

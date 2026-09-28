@@ -16,8 +16,9 @@ public interface InterpretationJobRepository {
     InterpretationJob save(InterpretationJob job);
 
     /**
-     * 이미 같은 원본 메시지로 만들어진 잡이 있으면 아무것도 하지 않고 빈 값을 돌려준다. 판정은
-     * 애플리케이션 검사가 아니라 {@code source_message_id} 유니크 인덱스가 한다.
+     * 이미 같은 방 글이나 같은 방 묶음으로 만들어진 잡이 있으면 아무것도 하지 않고 빈 값을 돌려준다. 판정은 애플리케이션 검사가
+     * 아니라 유니크 인덱스 둘이 한다 — 받아 둔 메시지 하나는 말 하나에만({@code interpretation_job_messages.source_message_id}),
+     * 묶음 하나는 받는 사람(연동)마다 잡 하나에만({@code (source_bundle_id, source_connection_id)}) 담긴다.
      */
     Optional<InterpretationJob> saveIfAbsent(InterpretationJob job);
 
@@ -93,7 +94,8 @@ public interface InterpretationJobRepository {
     Optional<InterpretationJob> findByClientMessageId(UUID userId, UUID clientMessageId);
 
     /**
-     * 메신저에서 읽은 메시지의 잡을 <b>처음 본 것이고 한 달 AI 비용 예산이 남아 있을 때만</b> 저장한다. 횟수 한도는
+     * 메신저에서 읽은 글의 잡을 <b>처음 본 것이고 한 달 AI 비용 예산이 남아 있을 때만</b> 저장한다. 처음 본 것인지는
+     * {@link #saveIfAbsent}와 같은 두 기준(받아 둔 메시지, 묶음 × 연동)이다. 횟수 한도는
      * 보지 않는다(사용자가 누른 것이 아니다). 세는 것과 쓰는 것은 {@link #saveIfWithinQuota}와 같은 잠금 안에서 한다.
      */
     Optional<InterpretationJob> saveReceivedIfWithinBudget(
