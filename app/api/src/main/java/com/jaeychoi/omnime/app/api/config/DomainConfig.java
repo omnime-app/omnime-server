@@ -790,7 +790,8 @@ public class DomainConfig {
             PromoteWaitingBundle promoteWaitingBundle,
             CalendarViewRepository calendarViews,
             BuildEarlierConversation buildEarlierConversation,
-            EarlierConversationRepository earlierConversations) {
+            EarlierConversationRepository earlierConversations,
+            RejectScheduleProposal rejectScheduleProposal) {
         return new RunInterpretationJob(
                 jobs,
                 queue,
@@ -806,7 +807,8 @@ public class DomainConfig {
                 promoteWaitingBundle,
                 calendarViews,
                 buildEarlierConversation,
-                earlierConversations);
+                earlierConversations,
+                rejectScheduleProposal);
     }
 
     /** 재시도가 결과를 낸 뒤에 원본의 옛 답을 거둔다. 제출 시점이 아닌 이유는 그 클래스에 적어 뒀다. */
@@ -884,13 +886,15 @@ public class DomainConfig {
             InterpretationQuota interpretationQuota,
             ConversationWindow conversationWindow,
             CalendarViewRepository calendarViews,
-            CalendarViewLookup calendarViewLookup) {
+            CalendarViewLookup calendarViewLookup,
+            ScheduleProposalRepository proposals) {
         return new ListAiConversation(
                 jobs,
                 listRequestProposals,
                 interpretationQuota,
                 conversationWindow,
-                new ListRequestViews(calendarViews, calendarViewLookup));
+                new ListRequestViews(calendarViews, calendarViewLookup),
+                proposals);
     }
 
     /** 보기 답의 "더 보기" — 그 답의 조건을 다시 적용해 맞은 것 전부를 페이지로. */

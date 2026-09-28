@@ -20,6 +20,11 @@ public class InMemoryCalendarViews implements CalendarViewRepository {
     }
 
     @Override
+    public boolean answered(UUID jobId) {
+        return stored.containsKey(jobId);
+    }
+
+    @Override
     public synchronized Map<UUID, CalendarViewAnswer> findByJobIds(Collection<UUID> jobIds) {
         reads.add(List.copyOf(jobIds));
         return jobIds.stream().filter(stored::containsKey).distinct().collect(Collectors.toMap(id -> id, stored::get));

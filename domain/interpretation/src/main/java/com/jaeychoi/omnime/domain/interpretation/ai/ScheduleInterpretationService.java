@@ -5,7 +5,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -84,6 +87,10 @@ import lombok.RequiredArgsConstructor;
  * 고친 새 제안</b>을 내고 옛 제안을 {@link ProposalStatus#CORRECTED}로 둔다. 풀 수 없는 번호는 버리고 함께 온 이름·때로, 그것도
  * 없으면 "최근 일정"으로 찾는다. 번호로 정한 대상과 고친 제안은 자동으로 반영하지 않는다 — 운영에서 아직 재 보지 않은 길이다
  * (3단계 새 칸과 같은 결정).
+ *
+ * <p><b>대기 중인 새 일정 카드를 번호로 가리킨 취소("그거 넣지 마")는 그 카드를 닫는다.</b> 찾을 일정이 아직 없으니 취소 제안을 내면
+ * "찾지 못했어요"로 끝난다 — 사용자가 카드의 "무시"를 누른 것과 같게 닫고 묻지 않는다(2026-09-28 결정). 닫는 일은 요청 id를 아는 잡이
+ * 하므로 여기서는 답({@link InterpretationAnswer#dismissals()})에 싣기만 한다. 닫기만 한 요청도 빈손이 아니다.
  */
 @RequiredArgsConstructor
 public class ScheduleInterpretationService {
@@ -219,27 +226,28 @@ public class ScheduleInterpretationService {
                 null,
                 earlier);
         if (interpreted.view() == null) {
-            return InterpretationAnswer.proposing(propose(proposing, reading, interpreted));
+            Proposed proposed = propose(proposing, reading, interpreted);
+            return new InterpretationAnswer(proposed.proposals(), null, proposed.dismissals());
         }
-        List<ScheduleProposal> proposals = proposeBesideView(proposing, reading, interpreted);
+        Proposed proposed = proposeBesideView(proposing, reading, interpreted);
         // 제안을 먼저 남긴다. "회의 추가하고 내일 일정 보여줘"면 자동으로 반영된 회의도 답에 든다.
         CalendarViewAnswer view = calendarView.answer(userId, interpreted.view(), now);
-        return new InterpretationAnswer(proposals, view);
+        return new InterpretationAnswer(proposed.proposals(), view, proposed.dismissals());
     }
 
     /**
      * 달력에도 물은 요청의 제안. <b>보기의 답이 있으면 제안이 하나도 없어도 빈손이 아니다</b> — 섞어 말한 추가·변경이 제안이 되지
      * 못했으면(시각을 풀지 못함, 바꿀 것이 없음) 그 몫만 없고 답은 보기로 선다.
      */
-    private List<ScheduleProposal> proposeBesideView(
+    private Proposed proposeBesideView(
             Proposing proposing, ScheduleReader.Reading reading, InterpretedSchedules interpreted) {
         if (interpreted.events().isEmpty()) {
-            return List.of();
+            return Proposed.NOTHING;
         }
         try {
             return propose(proposing, reading, interpreted);
         } catch (NoScheduleFoundException nothingProposed) {
-            return List.of();
+            return Proposed.NOTHING;
         }
     }
 
@@ -259,22 +267,23 @@ public class ScheduleInterpretationService {
      */
     public List<ScheduleProposal> proposeAnalysis(
             UUID userId, UUID scheduleId, String notes, ScheduleReader.Reading reading) {
-        // 분석은 달력에 묻지 않는다 — 분석 지시문의 답에는 보기가 없다.
+        // 분석은 달력에 묻지 않는다 — 분석 지시문의 답에는 보기가 없다. 앞 턴이 없으니 닫을 카드도 없다.
         return propose(
-                new Proposing(
-                        userId,
-                        clock.instant().atZone(timezones.timezoneOf(userId)),
-                        null,
-                        List.of(),
-                        null,
-                        null,
-                        true,
-                        true,
-                        notes,
-                        scheduleId,
-                        EarlierConversation.none()),
-                reading,
-                parse(reading.json()));
+                        new Proposing(
+                                userId,
+                                clock.instant().atZone(timezones.timezoneOf(userId)),
+                                null,
+                                List.of(),
+                                null,
+                                null,
+                                true,
+                                true,
+                                notes,
+                                scheduleId,
+                                EarlierConversation.none()),
+                        reading,
+                        parse(reading.json()))
+                .proposals();
     }
 
     /**
@@ -297,8 +306,16 @@ public class ScheduleInterpretationService {
             UUID fixedTarget,
             EarlierConversation earlier) {}
 
-    private List<ScheduleProposal> propose(
-            Proposing request, ScheduleReader.Reading reading, InterpretedSchedules interpreted) {
+    /**
+     * 한 요청이 남긴 제안과 닫으라고 한 대기 카드. 둘 다 비면 {@link #propose}가 빈손으로 끝내므로 여기 오지 않는다(보기 곁의 빈 몫만
+     * {@link #NOTHING}이다).
+     */
+    private record Proposed(List<ScheduleProposal> proposals, List<ScheduleProposal> dismissals) {
+
+        static final Proposed NOTHING = new Proposed(List.of(), List.of());
+    }
+
+    private Proposed propose(Proposing request, ScheduleReader.Reading reading, InterpretedSchedules interpreted) {
         UUID userId = request.userId();
         ZonedDateTime now = request.now();
         List<InterpretationImage> inputImages = request.images();
@@ -321,16 +338,30 @@ public class ScheduleInterpretationService {
         // 두 겹으로 거른다. isComplete는 조치에 맞는 칸이 아예 오지 않은 응답을, describesSchedule은
         // 칸은 왔지만 쓸 값이 없는 초안을 걸러 낸다. 앞은 DB에 닿기 전이라 공짜다.
         // 앞 턴 번호를 먼저 푼다. 번호만 댄 변경은 조건이 비어 있어, 풀기 전에 거르면 "가리킨 것이 없다"로 버려진다.
-        List<Aimed> events = interpreted.events().stream()
+        List<Aimed> aimedEvents = interpreted.events().stream()
                 .limit(maxEvents)
                 .map(event -> acceptsRenames ? event : event.withoutRenames())
                 .map(event -> aim(userId, event, request.earlier()))
+                .toList();
+        // 대기 카드를 닫는 건은 제안이 되지 않는다 — 번호 말고는 조건이 없어 아래 거르기에 걸리므로 먼저 떼어 낸다. 같은 카드를 두 번
+        // 가리켜도 한 번 닫는다.
+        Map<UUID, ScheduleProposal> dismissing = new LinkedHashMap<>();
+        aimedEvents.stream()
+                .map(Aimed::dismisses)
+                .filter(Objects::nonNull)
+                .forEach(card -> dismissing.putIfAbsent(card.id(), card));
+        List<ScheduleProposal> dismissals = List.copyOf(dismissing.values());
+        List<Aimed> events = aimedEvents.stream()
+                .filter(aimed -> aimed.dismisses() == null)
                 .filter(aimed -> aimed.event().isComplete())
                 // 종류 이름은 아직 맞추기 전이라 초안에서는 "바뀌는 것"으로 세지 않는다. 맞춘 뒤에 다시 본다.
                 .filter(aimed ->
                         aimed.event().toDraft().describesSchedule(aimed.event().type())
                                 || aimed.event().toDraft().unmatchedCategory() != null)
                 .toList();
+        if (events.isEmpty() && !dismissals.isEmpty()) {
+            return new Proposed(List.of(), dismissals);
+        }
         if (events.isEmpty()) {
             // 분석은 "일정 얘기가 아니었다"가 성립하지 않는다 — 일정을 열어 놓고 부른 것이다. 내밀 것이 없었을 뿐이다.
             throw new NoScheduleFoundException(
@@ -495,11 +526,11 @@ public class ScheduleInterpretationService {
             }
             created.add(accepted);
         }
-        if (created.isEmpty()) {
+        if (created.isEmpty() && dismissals.isEmpty()) {
             throw new NoScheduleFoundException(
                     skipped == null ? InterpretationFailureReason.NOTHING_TO_CHANGE : skipped);
         }
-        return List.copyOf(created);
+        return new Proposed(List.copyOf(created), dismissals);
     }
 
     /**
@@ -508,11 +539,13 @@ public class ScheduleInterpretationService {
      * @param event 번호를 비운 한 건. 번호를 풀지 못했으면 함께 온 조건으로, 그것도 없으면 "최근 일정"으로 찾는다
      * @param pointed 번호가 가리킨 일정. 없으면 평소처럼 찾는다
      * @param corrects 번호가 가리킨 <b>대기 중인 새 일정 제안</b>. 있으면 찾지 않고 그 초안을 고친 새 제안을 낸다
+     * @param dismisses 번호로 취소한 <b>대기 중인 새 일정 제안</b>. 있으면 제안을 내지 않고 그 카드를 닫는다
      */
-    private record Aimed(InterpretedSchedule event, UUID pointed, ScheduleProposal corrects) {
+    private record Aimed(
+            InterpretedSchedule event, UUID pointed, ScheduleProposal corrects, ScheduleProposal dismisses) {
 
         static Aimed as(InterpretedSchedule event) {
-            return new Aimed(event, null, null);
+            return new Aimed(event, null, null, null);
         }
     }
 
@@ -521,7 +554,8 @@ public class ScheduleInterpretationService {
      *
      * <ul>
      *   <li>일정 → 그 일정. 고칠 수 있는지는 찾을 때 본다
-     *   <li>대기 중인 새 일정 제안 + 변경 → 그 제안을 고친다. 취소·하위 작업은 이번에 하지 않는다 — 번호를 버린다
+     *   <li>대기 중인 새 일정 제안 + 변경 → 그 제안을 고친다
+     *   <li>대기 중인 새 일정 제안 + 취소 → 그 카드를 닫는다("무시"와 같다). 하위 작업은 하지 않는다 — 번호를 버린다
      *   <li>그사이 수락된 새 일정 제안 → 만든 일정. 만든 일정이 없으면 번호를 버린다
      *   <li>없는 번호, 거절·고쳐진 제안 → 번호를 버린다
      * </ul>
@@ -536,7 +570,7 @@ public class ScheduleInterpretationService {
             return Aimed.as(unnumbered);
         }
         if (item.kind() == EarlierItemKind.SCHEDULE) {
-            return new Aimed(unnumbered, item.id(), null);
+            return new Aimed(unnumbered, item.id(), null, null);
         }
         ScheduleProposal pointed = proposals
                 .findByIdAndUserId(item.id(), userId)
@@ -546,12 +580,16 @@ public class ScheduleInterpretationService {
             return Aimed.as(unnumbered);
         }
         if (pointed.status() == ProposalStatus.PENDING) {
-            return event.type() == ProposalType.UPDATE ? new Aimed(unnumbered, null, pointed) : Aimed.as(unnumbered);
+            return switch (event.type()) {
+                case UPDATE -> new Aimed(unnumbered, null, pointed, null);
+                case CANCEL -> new Aimed(unnumbered, null, null, pointed);
+                default -> Aimed.as(unnumbered);
+            };
         }
         if (pointed.status() == ProposalStatus.ACCEPTED) {
             UUID schedule =
                     createdSchedules.createdFrom(userId, List.of(pointed.id())).get(pointed.id());
-            return schedule == null ? Aimed.as(unnumbered) : new Aimed(unnumbered, schedule, null);
+            return schedule == null ? Aimed.as(unnumbered) : new Aimed(unnumbered, schedule, null, null);
         }
         return Aimed.as(unnumbered);
     }

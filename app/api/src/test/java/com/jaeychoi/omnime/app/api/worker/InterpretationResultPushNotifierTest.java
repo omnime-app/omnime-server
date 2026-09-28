@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -26,6 +27,9 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewAnswer;
+import com.jaeychoi.omnime.domain.interpretation.view.InMemoryCalendarViews;
+import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
 import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
@@ -50,9 +54,10 @@ class InterpretationResultPushNotifierTest {
     private final List<NotificationCategory> asked = new ArrayList<>();
     private final StubJobs jobs = new StubJobs();
     private final StubSubscriber subscriber = new StubSubscriber();
+    private final InMemoryCalendarViews views = new InMemoryCalendarViews();
 
     InterpretationResultPushNotifierTest() {
-        new InterpretationResultPushNotifier(subscriber, jobs, sender()).start();
+        new InterpretationResultPushNotifier(subscriber, jobs, sender(), views).start();
     }
 
     @Test
@@ -88,12 +93,24 @@ class InterpretationResultPushNotifierTest {
      */
     @Test
     void saysItLookedWhenTheRequestOnlyAskedAboutTheCalendar() {
+        views.save(JOB_ID, emptyViewAnswer());
         completed(job("text", InterpretationJobStatus.DONE, null));
 
         assertThat(sent).singleElement().satisfies(push -> {
             assertThat(push.title()).isEqualTo("분석이 끝났어요");
             assertThat(push.body()).isEqualTo("물어보신 일정을 찾아봤어요.");
         });
+    }
+
+    /**
+     * 대화에서 "그거 넣지 마"로 카드를 닫기만 한 턴은 제안도 보기의 답도 없는 DONE이다. 사용자가 대화 안에서 직접 한 일이라 알리지
+     * 않는다 — 보기의 문구를 보내면 묻지도 않은 것을 찾아봤다고 말한다.
+     */
+    @Test
+    void staysQuietWhenTheTurnOnlyDismissedACard() {
+        completed(job("text", InterpretationJobStatus.DONE, null));
+
+        assertThat(sent).isEmpty();
     }
 
     @Test
@@ -181,6 +198,13 @@ class InterpretationResultPushNotifierTest {
         completed(job("text", InterpretationJobStatus.DONE, PROPOSAL_ID));
 
         assertThat(sent).hasSize(1);
+    }
+
+    private static CalendarViewAnswer emptyViewAnswer() {
+        return new CalendarViewAnswer(
+                new ViewConditions(LocalDate.of(2026, 10, 6), LocalDate.of(2026, 10, 7), null, null, null, false),
+                0,
+                List.of());
     }
 
     private void completed(InterpretationJob job) {

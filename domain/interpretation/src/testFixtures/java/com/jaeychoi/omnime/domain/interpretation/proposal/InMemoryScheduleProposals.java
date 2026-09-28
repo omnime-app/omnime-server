@@ -17,6 +17,8 @@ import java.util.stream.Collectors;
 public final class InMemoryScheduleProposals implements ScheduleProposalRepository {
 
     private final Map<UUID, ScheduleProposal> stored = new LinkedHashMap<>();
+    /** 닫은 제안 → 닫은 요청. 도메인 모델에 없는 칸이라 따로 든다. */
+    private final Map<UUID, UUID> dismissedBy = new LinkedHashMap<>();
 
     @Override
     public ScheduleProposal save(ScheduleProposal proposal) {
@@ -44,6 +46,38 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
         }
         stored.put(id, withStatus(proposal, ProposalStatus.CORRECTED, correctedById));
         return true;
+    }
+
+    /** 실제 어댑터처럼 대기일 때만 거절로 옮기고, 같은 자리에서 닫은 요청을 적는다. */
+    @Override
+    public synchronized boolean markDismissed(UUID id, UUID userId, UUID requestId) {
+        if (!compareAndSetStatus(id, userId, ProposalStatus.PENDING, ProposalStatus.REJECTED)) {
+            return false;
+        }
+        dismissedBy.put(id, requestId);
+        return true;
+    }
+
+    @Override
+    public synchronized Map<UUID, List<DismissedProposal>> findDismissedBy(UUID userId, Collection<UUID> requestIds) {
+        return dismissedBy.entrySet().stream()
+                .filter(entry -> requestIds.contains(entry.getValue()))
+                .map(entry -> stored.get(entry.getKey()))
+                .filter(proposal -> proposal.userId().equals(userId))
+                .sorted(Comparator.comparing(ScheduleProposal::id))
+                .collect(Collectors.groupingBy(
+                        proposal -> dismissedBy.get(proposal.id()),
+                        LinkedHashMap::new,
+                        Collectors.mapping(
+                                proposal -> new DismissedProposal(
+                                        proposal.id(),
+                                        proposal.proposedSchedule().title()),
+                                Collectors.toList())));
+    }
+
+    /** 이 제안을 닫은 요청. 닫히지 않았으면 비어 있다. */
+    public Optional<UUID> dismissedBy(UUID id) {
+        return Optional.ofNullable(dismissedBy.get(id));
     }
 
     @Override

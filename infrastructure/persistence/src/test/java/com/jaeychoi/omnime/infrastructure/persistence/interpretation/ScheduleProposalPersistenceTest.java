@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DismissedProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -241,6 +242,98 @@ class ScheduleProposalPersistenceTest {
                 .executeUpdate());
         assertThat(proposals.findByIdAndUserId(old.id(), userId).orElseThrow().correctedById())
                 .isNull();
+    }
+
+    /**
+     * 대화의 한 턴이 대기 카드를 닫으면 거절과 닫은 요청이 한 문장으로 적힌다. 대기일 때만이고(수락한 것·남의 것·이미 닫은 것은 그대로),
+     * 행 전체를 다시 쓰는 저장이 링크를 지우지 않는다. 요청 여럿이 닫은 카드는 한 번에 제목과 함께 읽히고, 요청이 지워지면 링크만 빈다.
+     */
+    @Test
+    void dismissesAPendingCardWithItsRequestAndReadsThemPerRequest() {
+        UUID dropping = insertJob(userId);
+        UUID otherTurn = insertJob(userId);
+        ScheduleProposal dentist = proposals.save(pending("치과"));
+        ScheduleProposal eyes = proposals.save(pending("안과"));
+        ScheduleProposal gym = proposals.save(pending("헬스"));
+        ScheduleProposal accepted = proposals.save(pending("회의"));
+        proposals.compareAndSetStatus(accepted.id(), userId, ProposalStatus.PENDING, ProposalStatus.ACCEPTED);
+
+        assertThat(proposals.markDismissed(dentist.id(), userId, dropping)).isTrue();
+        assertThat(proposals.markDismissed(eyes.id(), userId, dropping)).isTrue();
+        assertThat(proposals.markDismissed(gym.id(), userId, otherTurn)).isTrue();
+        assertThat(proposals.markDismissed(dentist.id(), userId, otherTurn))
+                .as("이미 닫았다")
+                .isFalse();
+        assertThat(proposals.markDismissed(accepted.id(), userId, dropping))
+                .as("그사이 수락했다")
+                .isFalse();
+        UUID stranger = insertUser();
+        assertThat(proposals.markDismissed(proposals.save(pending("남의 것")).id(), stranger, dropping))
+                .as("남의 카드는 닫지 못한다")
+                .isFalse();
+
+        assertThat(proposals
+                        .findByIdAndUserId(dentist.id(), userId)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.REJECTED);
+        assertThat(proposals
+                        .findByIdAndUserId(accepted.id(), userId)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.ACCEPTED);
+        // 거절된 행을 다시 저장해도(행 전체를 쓰는 길) 닫은 요청은 남는다.
+        proposals.save(proposals.findByIdAndUserId(dentist.id(), userId).orElseThrow());
+        assertThat(proposals.findDismissedBy(userId, List.of(dropping, otherTurn, UUID.randomUUID())))
+                .containsOnlyKeys(dropping, otherTurn)
+                .satisfies(dismissed -> {
+                    assertThat(dismissed.get(dropping))
+                            .containsExactly(
+                                    new DismissedProposal(dentist.id(), "치과"), new DismissedProposal(eyes.id(), "안과"));
+                    assertThat(dismissed.get(otherTurn)).containsExactly(new DismissedProposal(gym.id(), "헬스"));
+                });
+        assertThat(proposals.findDismissedBy(stranger, List.of(dropping))).isEmpty();
+        assertThat(proposals.findDismissedBy(userId, List.of())).isEmpty();
+
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery("DELETE FROM interpretation_jobs WHERE id = :id")
+                .setParameter("id", otherTurn)
+                .executeUpdate());
+        assertThat(proposals.findDismissedBy(userId, List.of(otherTurn))).isEmpty();
+        assertThat(proposals.findByIdAndUserId(gym.id(), userId).orElseThrow().status())
+                .as("카드는 제 턴의 답으로 남는다")
+                .isEqualTo(ProposalStatus.REJECTED);
+    }
+
+    private ScheduleProposal pending(String title) {
+        return ScheduleProposal.pending(
+                userId,
+                null,
+                ProposalType.CREATE,
+                null,
+                null,
+                null,
+                0.9,
+                false,
+                title,
+                List.of(),
+                new ScheduleDraft(
+                        title, START_AT, null, null, null, null, null, null, null, null, null, null, null, null, null),
+                InterpretationTrace.unknown());
+    }
+
+    private UUID insertJob(UUID owner) {
+        UUID id = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery(
+                        """
+                        INSERT INTO interpretation_jobs (id, user_id, input_source, status, created_at)
+                        VALUES (:id, :userId, 'text', 'RUNNING', NOW())
+                        """)
+                .setParameter("id", id)
+                .setParameter("userId", owner)
+                .executeUpdate());
+        return id;
     }
 
     private ScheduleProposal pending(InterpretationTrace trace) {

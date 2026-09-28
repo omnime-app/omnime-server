@@ -39,11 +39,13 @@ import com.jaeychoi.omnime.domain.interpretation.earlier.BuildEarlierConversatio
 import com.jaeychoi.omnime.domain.interpretation.earlier.InMemoryEarlierConversations;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DismissedProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
@@ -86,6 +88,8 @@ class RunInterpretationJobTest {
     private final FixedCalendarViewLookup calendar = new FixedCalendarViewLookup();
     private final InMemoryCalendarViews views = new InMemoryCalendarViews();
     private final InMemoryEarlierConversations earlierItems = new InMemoryEarlierConversations();
+    /** 대기 카드를 닫는 자리. 경합을 흉내 내는 시험이 갈아 끼운다. */
+    private RejectScheduleProposal rejectProposals = new RejectScheduleProposal(savedProposals);
     /** 수락한 새 일정 제안 → 만든 일정. 시험이 채운다. */
     private final Map<UUID, UUID> created = new HashMap<>();
 
@@ -651,6 +655,99 @@ class RunInterpretationJobTest {
                         java.time.OffsetDateTime.parse("2026-09-01T16:00+09:00").toInstant());
     }
 
+    /**
+     * "그거 넣지 마"가 앞 턴의 대기 카드를 가리키면 그 카드를 "무시"처럼 거절하고 이 요청이 닫았다고 적는다. 제안도 보기도 없지만 한
+     * 일이 있으니 {@code DONE}이고, 잡이 가리킬 제안은 없다. 재시도하지 않는다.
+     */
+    @Test
+    void dismissesAPendingCardAndFinishesDoneWithNothingElse() {
+        ScheduleProposal dentist = earlierPendingCard("치과");
+        InterpretationJob job = pendingJob("그거 넣지 마");
+
+        runner(answering(DISMISS_FIRST_JSON), sourceMessageId -> Optional.empty())
+                .run(job.id());
+
+        InterpretationJob finished = jobs.findById(job.id()).orElseThrow();
+        assertThat(finished.status()).isEqualTo(InterpretationJobStatus.DONE);
+        assertThat(finished.failureReason()).isNull();
+        assertThat(finished.interpretationId()).isNull();
+        assertThat(views.of(job.id())).isNull();
+        assertThat(savedProposals
+                        .findByIdAndUserId(dentist.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.REJECTED);
+        assertThat(savedProposals.dismissedBy(dentist.id())).contains(job.id());
+        assertThat(savedProposals.findDismissedBy(USER_ID, List.of(job.id())).get(job.id()))
+                .containsExactly(new DismissedProposal(dentist.id(), "치과"));
+        assertThat(published)
+                .extracting(InterpretationEvent::type)
+                .containsExactly(InterpretationEventType.INTERPRETATION_COMPLETED);
+        assertThat(queue.enqueued()).isEmpty();
+    }
+
+    /** 닫기와 추가를 섞어 말하면 둘 다 한다 — 잡은 새 제안을 가리키고 옛 카드는 이 요청이 닫았다. */
+    @Test
+    void dismissesOneCardAndProposesAnotherInTheSameTurn() {
+        ScheduleProposal dentist = earlierPendingCard("치과");
+        InterpretationJob job = pendingJob("치과는 빼고 안과 넣어줘");
+
+        runner(
+                        answering(
+                                """
+                                {"events":[{"action":"CANCEL","confidence":0.9,"ref":1,"reference":{"scope":"ONE"}},
+                                           {"confidence":0.9,"schedule":{"title":"안과","startAt":"2026-09-01T17:00:00+09:00"}}]}
+                                """),
+                        sourceMessageId -> Optional.empty())
+                .run(job.id());
+
+        InterpretationJob finished = jobs.findById(job.id()).orElseThrow();
+        assertThat(finished.status()).isEqualTo(InterpretationJobStatus.DONE);
+        assertThat(savedProposals
+                        .findByIdAndUserId(finished.interpretationId(), USER_ID)
+                        .orElseThrow()
+                        .proposedSchedule()
+                        .title())
+                .isEqualTo("안과");
+        assertThat(savedProposals
+                        .findByIdAndUserId(dentist.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.REJECTED);
+        assertThat(savedProposals.dismissedBy(dentist.id())).contains(job.id());
+    }
+
+    /**
+     * 번호를 푼 뒤 닫기 전에 사용자가 카드를 수락했으면 닫지 못한다 — 이 턴이 닫은 것이 아니고, 그것뿐이었으면 할 일이 없었던 것이라
+     * {@code NO_SCHEDULE}(바꿀 것 없음)이다. 수락한 카드는 그대로다.
+     */
+    @Test
+    void endsWithNothingToChangeWhenTheCardWasAcceptedBeforeItCouldBeDismissed() {
+        ScheduleProposal dentist = earlierPendingCard("치과");
+        InterpretationJob job = pendingJob("그거 넣지 마");
+        rejectProposals = new RejectScheduleProposal(savedProposals) {
+            @Override
+            public boolean dismiss(UUID userId, UUID proposalId, UUID requestId) {
+                savedProposals.compareAndSetStatus(proposalId, userId, ProposalStatus.PENDING, ProposalStatus.ACCEPTED);
+                return super.dismiss(userId, proposalId, requestId);
+            }
+        };
+
+        runner(answering(DISMISS_FIRST_JSON), sourceMessageId -> Optional.empty())
+                .run(job.id());
+
+        InterpretationJob finished = jobs.findById(job.id()).orElseThrow();
+        assertThat(finished.status()).isEqualTo(InterpretationJobStatus.NO_SCHEDULE);
+        assertThat(finished.failureReason()).isEqualTo(InterpretationFailureReason.NOTHING_TO_CHANGE);
+        assertThat(savedProposals
+                        .findByIdAndUserId(dentist.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.ACCEPTED);
+        assertThat(savedProposals.dismissedBy(dentist.id())).isEmpty();
+        assertThat(queue.enqueued()).as("다시 돌려도 할 일이 없다").isEmpty();
+    }
+
     /** 메신저에서 읽은 말은 대화가 아니다 — 앞 턴 없이 읽고 번호 표도 남기지 않는다. */
     @Test
     void readsAMessengerJobWithoutEarlierTurns() {
@@ -669,6 +766,57 @@ class RunInterpretationJobTest {
 
         assertThat(seen).containsExactly("");
         assertThat(earlierItems.findByJobId(fromMessenger.id())).isEmpty();
+    }
+
+    private static final String DISMISS_FIRST_JSON =
+            """
+            {"events":[{"action":"CANCEL","confidence":0.9,"ref":1,"reference":{"scope":"ONE"}}]}
+            """;
+
+    private static ScheduleReader answering(String json) {
+        return input -> new ScheduleReader.Reading(json, "test-model", "test");
+    }
+
+    /** 앞 턴에 대기 중인 새 일정 카드 하나를 남긴다 — 대화의 1번이다. */
+    private ScheduleProposal earlierPendingCard(String title) {
+        InterpretationJob before = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(
+                        null, "내일 3시 " + title, List.of(), List.of(), NOW.minus(Duration.ofMinutes(5))),
+                false,
+                false));
+        ScheduleProposal card = savedProposals.save(ScheduleProposal.pending(
+                USER_ID,
+                null,
+                com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType.CREATE,
+                List.of(),
+                List.of(),
+                ProposalReviewReason.AUTOMATION_MODE,
+                0.9,
+                false,
+                "내일 3시 " + title,
+                List.of(),
+                new com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft(
+                        title,
+                        java.time.OffsetDateTime.parse("2026-09-01T15:00+09:00"),
+                        null,
+                        null,
+                        null,
+                        java.time.OffsetDateTime.parse("2026-09-01T16:00+09:00"),
+                        false,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null),
+                com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace.unknown()));
+        jobs.claim(before.id(), NOW);
+        jobs.finishDone(before.id(), card.id(), NOW);
+        return card;
     }
 
     private InterpretationJob pendingJob(String text) {
@@ -801,6 +949,7 @@ class RunInterpretationJobTest {
                         calendar,
                         this::createdOf,
                         userId -> ZoneId.of("Asia/Seoul")),
-                earlierItems);
+                earlierItems,
+                rejectProposals);
     }
 }
