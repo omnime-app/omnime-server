@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 
@@ -49,6 +50,42 @@ public interface InterpretationJobRepository {
      * 하고, 잠금 순서(한도 → 메모)를 모든 보내기에서 같게 둔다.
      */
     void lockQuota(UUID userId);
+
+    /**
+     * 이 사람의 한도 잠금을 잡은 <b>한 트랜잭션 안에서</b> {@code work}를 한다. 부르는 쪽 트랜잭션이 있으면 그 안에서, 없으면
+     * 여기서 연다. 안에서 {@link #saveIfWithinQuota}가 같은 잠금을 다시 잡아도 막히지 않는다.
+     *
+     * <p>AI 대화의 줄 세우기가 이것을 쓴다. 기다리는 묶음에 말을 붙이는 것과 그 묶음을 올려 보내는 것이 같은 잠금 아래 줄을
+     * 서야 <b>이미 올라간 묶음에 말이 붙어 읽히지 않고 사라지는 일</b>이 없다. 워커처럼 트랜잭션 없이 부르는 자리에서도 잠금이
+     * 일을 마칠 때까지 이어져야 하므로 {@link #lockQuota}와 따로 둔다 — 그쪽은 부르는 쪽 트랜잭션에 기댄다.
+     */
+    <T> T withQuotaLock(UUID userId, Supplier<T> work);
+
+    /**
+     * 이 사람의 기다리는 묶음({@link InterpretationJobStatus#WAITING}). <b>줄에 선 차례</b>(한도를 깎은 때, 같으면 id)다 — 앞의
+     * 것이 먼저 올라가고, 새 말은 맨 뒤의 것에 붙는다. 보통 없거나 하나다.
+     */
+    List<InterpretationJob> findWaiting(UUID userId);
+
+    /**
+     * 이 사람의 대화 요청({@link InterpretationJob#conversational}) 중 대기·실행 중({@code PENDING}·{@code RUNNING})인 것이
+     * 있는지. 있으면 새 말은 기다리는 묶음으로 가고, 기다리는 묶음은 올라가지 않는다.
+     *
+     * <p>어댑터는 이 판정을 SQL로 한다 — 대화 요청을 가르는 조건이 {@link InterpretationJob#conversational}과 같아야 한다.
+     */
+    boolean hasConversationInFlight(UUID userId);
+
+    /**
+     * 기다리는 묶음 하나를 {@code PENDING}으로 올리고 {@code queuedAt}을 적는다. <b>{@code WAITING}일 때만</b> 고치므로 올렸는지를
+     * 돌려준다 — 이미 올라갔거나 지워졌으면 {@code false}다.
+     */
+    boolean promote(UUID id, Instant queuedAt);
+
+    /**
+     * 기다리는 묶음이 있는데 <b>앞에서 도는 대화 요청이 없는</b> 사람들. 앞의 요청이 끝난 뒤 올려 보내기 전에 워커가 죽으면 묶음이
+     * 영원히 기다린다 — 복구 스윕이 이것으로 되찾는다. 가장 오래 기다린 사람부터다.
+     */
+    List<UUID> findUserIdsWithIdleWaiting(int limit);
 
     /**
      * 앱이 붙인 id의 말이 든 요청. id는 사람마다 유일하다 — {@code (user_id, client_message_id)} 유니크 인덱스가 지킨다.

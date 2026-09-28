@@ -4301,7 +4301,8 @@ retryable이 true면 POST /v1/interpretation-jobs/{id}/retry로 다시 보낼 �
 해석 잡 조회
 인증: 필요 (Bearer)
 
-접수한 해석의 상태를 확인한다. status는 PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED다.
+접수한 해석의 상태를 확인한다. status는 WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD다.
+WAITING은 AI가 앞의 요청을 읽는 동안 보낸 말이 모여 기다리는 묶음이다. 앞의 것이 끝나면 저절로 PENDING이 되어 묶음째 한 번에 읽힌다.
 DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다. NO_SCHEDULE은 실패가 아니라 입력에 일정이 없었다는 뜻이라 결과가 없고 다시 시도해도 같다.
 
 파라미터:
@@ -4313,7 +4314,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 404 (없는 잡이거나 다른 사용자의 잡):
@@ -4322,7 +4323,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 
@@ -4331,7 +4332,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
 인증: 필요 (Bearer)
 
 기록 목록의 한 줄과 같은 것을 id 하나로 돌려준다. 목록을 거치지 않고 상세를 여는 길이다 — 제안 카드처럼 requestId만 들고 있는 자리에서 같은 화면을 세울 수 있어야 한다.
-GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후의 폴링용이라 상태 넷만 돌려준다.
+GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후의 폴링용이라 상태와 결과 id만 돌려준다.
 무엇이 만들어졌는지는 여기에도 싣지 않는다. GET /v1/interpretation-jobs/{id}/proposals로 따로 가져간다.
 
 파라미터:
@@ -4367,7 +4368,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
   "retriedFromRequestId": "string(uuid)",
   "retryable": "boolean",
   "scheduleCount": "integer(int64)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 404 (없는 잡이거나 다른 사용자의 잡):
@@ -4400,7 +4401,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
   "retriedFromRequestId": "string(uuid)",
   "retryable": "boolean",
   "scheduleCount": "integer(int64)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 
@@ -4599,7 +4600,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 404 (없는 잡이거나 다른 사용자의 잡):
@@ -4608,7 +4609,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 409 (아직 끝나지 않은 요청):
@@ -4617,7 +4618,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 
@@ -5362,6 +5363,14 @@ limits.voiceCharacters로 막는다) — 함께 고른 메모는 센다.
 나지도 않고, 글자 수도 다시 재지 않는다. 처음 요청이 보관함에 붙잡혔다면 다시 보낸 요청도 같은 402다.
 동시에 두 번 보내도 요청은 하나다.
 
+**AI가 앞의 요청을 읽는 중이면 줄을 선다**: 앱 안에서 보낸 말(source 없음·voice)은 한 사람씩 하나씩, 보낸 차례로
+읽힌다. 앞의 요청이 아직 대기·실행 중이면 이 말은 곧바로 읽히지 않고 기다리는 묶음에 모인다 — 응답의 status가
+WAITING이고 jobId는 그 묶음이다. 이미 기다리는 묶음이 있으면 거기 붙고(같은 jobId, 한도를 깎지 않는다), 없으면
+새 묶음이 생기며 그때 한도 한 칸을 깎는다(없으면 402로 보관함에 붙잡는다). 붙이면 묶음의 글자 수가
+limits.maxInterpretationTextLength를 넘거나 문(글·사진과 voice)이 다르면 새 묶음이 된다. 앞의 요청이 끝나면
+가장 먼저 생긴 묶음이 PENDING이 되어 묶음째 한 번에 읽힌다(모델 호출 한 번). 한가하면 기다리지 않고 곧바로
+PENDING이다. 공유하기(source=share)는 줄을 서지 않는다.
+
 요청 본문:
 ```json
 {
@@ -5379,13 +5388,13 @@ limits.voiceCharacters로 막는다) — 함께 고른 메모는 센다.
 }
 ```
 
-응답 202 (해석 접수됨):
+응답 202 (해석 접수됨(PENDING) 또는 기다리는 묶음에 모임(WAITING)):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 400 (텍스트·이미지·메모가 모두 비어 있거나 메모를 요금제의 메모 수보다 많이 골랐음):
@@ -5394,7 +5403,7 @@ limits.voiceCharacters로 막는다) — 함께 고른 메모는 센다.
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 402 (글자 수 초과(INTERPRETATION_TEXT_LIMIT) 또는 이번 달 한도를 다 써서 보관함에 붙잡음(MONTHLY_INTERPRETATION_LIMIT)):
@@ -5403,7 +5412,7 @@ limits.voiceCharacters로 막는다) — 함께 고른 메모는 센다.
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 409 (고른 메모 중 하나라도 메모장에 없음(MEMO_ALREADY_SENT). 아무것도 빼지 않았다):
@@ -5412,7 +5421,7 @@ limits.voiceCharacters로 막는다) — 함께 고른 메모는 센다.
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 
@@ -5464,6 +5473,8 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 붙잡아 둔 요청 하나를 다시 흘려보낸다. **한도가 있어야 한다** — 없는 동안 풀어 봐야
 곧바로 다시 붙잡히므로 402로 막는다. 자동으로 풀리지는 않는다: 달이 바뀌어도
 사용자가 눌러야 움직인다.
+앱 안에서 보낸 요청을 AI가 앞의 요청을 읽는 동안 풀면 status가 WAITING이다 — 한도는 지금 깎고, 앞의 것이
+끝나면 차례대로 읽힌다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -5474,7 +5485,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 402 (이번 달 한도가 남아 있지 않다):
@@ -5483,7 +5494,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 404 (그런 보류 요청이 없다):
@@ -5492,7 +5503,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 
@@ -8089,7 +8100,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 402 (이번 달 AI 일정 변환을 다 썼다 — 요청은 보관함에 붙잡아 두었다 (code MONTHLY_INTERPRETATION_LIMIT)):
@@ -8099,7 +8110,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 403 (고칠 수 없는 자리 — 보기만(`SCHEDULE_VIEW_ONLY`)·체크만(`SCHEDULE_CHECK_ONLY`) 가능하거나, 외부 캘린더에서 가져온 일정(`SCHEDULE_READ_ONLY`)):
@@ -8109,7 +8120,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 404 (볼 수 없는 일정이거나 존재하지 않음):
@@ -8119,7 +8130,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 409 (이 일정을 이미 분석하고 있다 (code ANALYSIS_IN_PROGRESS). 한도를 쓰지 않았다):
@@ -8129,7 +8140,7 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
   "notesReadLength": "integer(int32)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 
@@ -9959,7 +9970,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 400 (메모도 제목도 비어 나눌 것이 없음):
@@ -9968,7 +9979,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 402 (메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)):
@@ -9977,7 +9988,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 404 (다른 사용자의 일정이거나 존재하지 않음):
@@ -9986,7 +9997,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 422 (하위 작업이 이미 요금제 한도만큼 차 있음 — `code: TOO_MANY_SCHEDULE_STEPS`. 한도를 쓰지 않는다):
@@ -9995,7 +10006,7 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 

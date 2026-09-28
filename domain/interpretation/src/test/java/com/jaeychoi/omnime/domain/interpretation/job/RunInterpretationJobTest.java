@@ -404,6 +404,97 @@ class RunInterpretationJobTest {
         };
     }
 
+    /** 대화 요청이 끝나면 그동안 모인 묶음이 올라가 커밋 뒤 큐에 실린다. 시간 예산은 올라선 때부터 잰다. */
+    @Test
+    void promotesTheWaitingBundleOnceAConversationRequestIsDone() {
+        InterpretationJob job = pendingJob("내일 3시에 회의");
+        InterpretationJob bundle = waitingBundle("장소는 강남");
+
+        runner(SCHEDULE_JSON).run(job.id());
+
+        InterpretationJob promoted = jobs.findById(bundle.id()).orElseThrow();
+        assertThat(promoted.status()).isEqualTo(InterpretationJobStatus.PENDING);
+        assertThat(promoted.queuedAt()).isEqualTo(NOW);
+        assertThat(queue.enqueued()).containsExactly(bundle.id());
+    }
+
+    @Test
+    void promotesTheWaitingBundleWhenTheRequestFoundNoSchedule() {
+        InterpretationJob job = pendingJob("오늘 점심 뭐 먹지");
+        InterpretationJob bundle = waitingBundle("아 그리고");
+
+        runner(NOTHING_JSON).run(job.id());
+
+        assertThat(jobs.findById(bundle.id()).orElseThrow().status()).isEqualTo(InterpretationJobStatus.PENDING);
+        assertThat(queue.enqueued()).containsExactly(bundle.id());
+    }
+
+    /** 마지막 시도가 실패해 끝나도 올라간다. 되돌려 다시 싣는 동안에는 아직 앞의 것이 돌고 있으므로 기다린다. */
+    @Test
+    void promotesTheWaitingBundleOnlyAfterTheFinalFailure() {
+        InterpretationJob job = pendingJob("내일 3시에 회의");
+        InterpretationJob bundle = waitingBundle("장소는 강남");
+        RunInterpretationJob runner = failingRunner();
+
+        runner.run(job.id());
+        runner.run(job.id());
+        assertThat(jobs.findById(bundle.id()).orElseThrow().status()).isEqualTo(InterpretationJobStatus.WAITING);
+        runner.run(job.id());
+
+        assertThat(jobs.findById(job.id()).orElseThrow().status()).isEqualTo(InterpretationJobStatus.FAILED);
+        assertThat(jobs.findById(bundle.id()).orElseThrow().status()).isEqualTo(InterpretationJobStatus.PENDING);
+        assertThat(queue.enqueued()).containsExactly(job.id(), job.id(), bundle.id());
+    }
+
+    /** 가장 먼저 줄에 선 묶음 하나만 올라간다. 둘을 함께 올리면 한 사람의 대화가 다시 동시에 읽힌다. */
+    @Test
+    void promotesOnlyTheOldestWaitingBundle() {
+        InterpretationJob job = pendingJob("내일 3시에 회의");
+        InterpretationJob older = waitingBundle("먼저 모인 것");
+        InterpretationJob newer = waitingBundle("넘쳐서 새로 모인 것");
+
+        runner(SCHEDULE_JSON).run(job.id());
+
+        assertThat(jobs.findById(older.id()).orElseThrow().status()).isEqualTo(InterpretationJobStatus.PENDING);
+        assertThat(jobs.findById(newer.id()).orElseThrow().status()).isEqualTo(InterpretationJobStatus.WAITING);
+        assertThat(queue.enqueued()).containsExactly(older.id());
+    }
+
+    /** 다른 대화 요청이 아직 대기·실행 중이면 올리지 않는다 — 그것이 끝날 때 올라간다. */
+    @Test
+    void doesNotPromoteWhileAnotherConversationRequestIsInFlight() {
+        InterpretationJob job = pendingJob("내일 3시에 회의");
+        InterpretationJob stillPending = pendingJob("아직 대기 중");
+        InterpretationJob bundle = waitingBundle("장소는 강남");
+
+        runner(SCHEDULE_JSON).run(job.id());
+
+        assertThat(jobs.findById(bundle.id()).orElseThrow().status()).isEqualTo(InterpretationJobStatus.WAITING);
+        assertThat(jobs.findById(stillPending.id()).orElseThrow().status()).isEqualTo(InterpretationJobStatus.PENDING);
+        assertThat(queue.enqueued()).isEmpty();
+    }
+
+    /** 앞의 대화 요청이 끝났다는 이유로 기다리는 묶음이 올라서며 만든 사건은 없다. 앱은 묶음의 잡을 되묻는다. */
+    @Test
+    void publishesNothingExtraForAPromotion() {
+        InterpretationJob job = pendingJob("오늘 점심 뭐 먹지");
+        waitingBundle("아 그리고");
+
+        runner(NOTHING_JSON).run(job.id());
+
+        assertThat(published).extracting(InterpretationEvent::jobId).containsExactly(job.id());
+    }
+
+    private InterpretationJob waitingBundle(String text) {
+        return jobs.save(InterpretationJob.userSubmitted(
+                        USER_ID,
+                        InterpretationEntryPoint.DIRECT,
+                        new InterpretationMessage(null, text, List.of(), List.of(), NOW),
+                        false,
+                        false)
+                .waiting());
+    }
+
     private InterpretationJob pendingJob(String text) {
         return jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
@@ -517,6 +608,7 @@ class RunInterpretationJobTest {
                 MAX_ATTEMPTS,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 // 이 시험은 분석을 다루지 않는다. 분석 잡이 오면 그 자리에서 터져 드러난다.
-                null);
+                null,
+                new PromoteWaitingBundle(jobs, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC)));
     }
 }

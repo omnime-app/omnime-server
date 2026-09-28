@@ -3889,7 +3889,7 @@
     },
     "/v1/interpretation-jobs/{id}" : {
       "get" : {
-        "description" : "접수한 해석의 상태를 확인한다. status는 PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED다.\nDONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다. NO_SCHEDULE은 실패가 아니라 입력에 일정이 없었다는 뜻이라 결과가 없고 다시 시도해도 같다.\n",
+        "description" : "접수한 해석의 상태를 확인한다. status는 WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD다.\nWAITING은 AI가 앞의 요청을 읽는 동안 보낸 말이 모여 기다리는 묶음이다. 앞의 것이 끝나면 저절로 PENDING이 되어 묶음째 한 번에 읽힌다.\nDONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다. NO_SCHEDULE은 실패가 아니라 입력에 일정이 없었다는 뜻이라 결과가 없고 다시 시도해도 같다.\n",
         "operationId" : "get_5",
         "parameters" : [ {
           "in" : "path",
@@ -3928,7 +3928,7 @@
     },
     "/v1/interpretation-jobs/{id}/detail" : {
       "get" : {
-        "description" : "기록 목록의 한 줄과 같은 것을 id 하나로 돌려준다. 목록을 거치지 않고 상세를 여는 길이다 — 제안 카드처럼 requestId만 들고 있는 자리에서 같은 화면을 세울 수 있어야 한다.\nGET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후의 폴링용이라 상태 넷만 돌려준다.\n무엇이 만들어졌는지는 여기에도 싣지 않는다. GET /v1/interpretation-jobs/{id}/proposals로 따로 가져간다.\n",
+        "description" : "기록 목록의 한 줄과 같은 것을 id 하나로 돌려준다. 목록을 거치지 않고 상세를 여는 길이다 — 제안 카드처럼 requestId만 들고 있는 자리에서 같은 화면을 세울 수 있어야 한다.\nGET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후의 폴링용이라 상태와 결과 id만 돌려준다.\n무엇이 만들어졌는지는 여기에도 싣지 않는다. GET /v1/interpretation-jobs/{id}/proposals로 따로 가져간다.\n",
         "operationId" : "detail_3",
         "parameters" : [ {
           "in" : "path",
@@ -4890,7 +4890,7 @@
     },
     "/v1/schedule-interpretations" : {
       "post" : {
-        "description" : "텍스트·이미지 객체 키·메모장 메모에서 일정 초안을 추출하도록 해석 잡을 만들어 대기열에 싣는다. 셋은 각각 선택이지만 적어도 하나는 있어야 한다.\n응답은 즉시 돌아오고 해석은 워커가 뒤에서 처리한다. 결과는 GET /v1/interpretation-jobs/{id}로 조회한다.\n이미지는 읽기 주소가 아니라 POST /v1/assets/upload-url이 돌려준 objectKey로 넘긴다 — 읽기 주소는 만료되므로 재시도 시점에 이미 죽어 있을 수 있다.\n\n**memoIds**: 함께 보낼 메모장 메모(중복은 한 번으로, 최대 limits.maxMemos개). **보내면 메모장에서 빠진다** —\n한도를 다 써서 402로 붙잡혀도 마찬가지이고, 그 글은 보관함(held)의 messages[].memos에 남는다. 하나라도 메모장에 없으면\n(다른 기기에서 먼저 보냄·두 번 누름) 아무것도 빼지 않고 409 MEMO_ALREADY_SENT이며 한도도 깎지 않는다.\n메모는 적은 때(writtenAt)를 기준으로 읽힌다 — 9월 20일에 적은 \"내일\"은 9월 21일이다.\n\n**글자 수**: 적은 text와 고른 메모의 글을 합쳐(UTF-16 단위) limits.maxInterpretationTextLength를 넘으면\n402 INTERPRETATION_TEXT_LIMIT다. 메모를 빼기 전에 잰다. source=voice면 받아쓴 text는 세지 않는다(앱이\nlimits.voiceCharacters로 막는다) — 함께 고른 메모는 센다.\n\n**clientMessageId**(선택): 앱이 보내기 전에 만든 UUID. 응답을 못 받아 같은 말을 같은 id로 다시 보내면 새 요청을\n만들지 않고 처음 요청을 그대로 돌려준다(202, 같은 jobId) — 한도를 다시 깎지 않고, 이미 빠진 메모 때문에 409가\n나지도 않고, 글자 수도 다시 재지 않는다. 처음 요청이 보관함에 붙잡혔다면 다시 보낸 요청도 같은 402다.\n동시에 두 번 보내도 요청은 하나다.\n",
+        "description" : "텍스트·이미지 객체 키·메모장 메모에서 일정 초안을 추출하도록 해석 잡을 만들어 대기열에 싣는다. 셋은 각각 선택이지만 적어도 하나는 있어야 한다.\n응답은 즉시 돌아오고 해석은 워커가 뒤에서 처리한다. 결과는 GET /v1/interpretation-jobs/{id}로 조회한다.\n이미지는 읽기 주소가 아니라 POST /v1/assets/upload-url이 돌려준 objectKey로 넘긴다 — 읽기 주소는 만료되므로 재시도 시점에 이미 죽어 있을 수 있다.\n\n**memoIds**: 함께 보낼 메모장 메모(중복은 한 번으로, 최대 limits.maxMemos개). **보내면 메모장에서 빠진다** —\n한도를 다 써서 402로 붙잡혀도 마찬가지이고, 그 글은 보관함(held)의 messages[].memos에 남는다. 하나라도 메모장에 없으면\n(다른 기기에서 먼저 보냄·두 번 누름) 아무것도 빼지 않고 409 MEMO_ALREADY_SENT이며 한도도 깎지 않는다.\n메모는 적은 때(writtenAt)를 기준으로 읽힌다 — 9월 20일에 적은 \"내일\"은 9월 21일이다.\n\n**글자 수**: 적은 text와 고른 메모의 글을 합쳐(UTF-16 단위) limits.maxInterpretationTextLength를 넘으면\n402 INTERPRETATION_TEXT_LIMIT다. 메모를 빼기 전에 잰다. source=voice면 받아쓴 text는 세지 않는다(앱이\nlimits.voiceCharacters로 막는다) — 함께 고른 메모는 센다.\n\n**clientMessageId**(선택): 앱이 보내기 전에 만든 UUID. 응답을 못 받아 같은 말을 같은 id로 다시 보내면 새 요청을\n만들지 않고 처음 요청을 그대로 돌려준다(202, 같은 jobId) — 한도를 다시 깎지 않고, 이미 빠진 메모 때문에 409가\n나지도 않고, 글자 수도 다시 재지 않는다. 처음 요청이 보관함에 붙잡혔다면 다시 보낸 요청도 같은 402다.\n동시에 두 번 보내도 요청은 하나다.\n\n**AI가 앞의 요청을 읽는 중이면 줄을 선다**: 앱 안에서 보낸 말(source 없음·voice)은 한 사람씩 하나씩, 보낸 차례로\n읽힌다. 앞의 요청이 아직 대기·실행 중이면 이 말은 곧바로 읽히지 않고 기다리는 묶음에 모인다 — 응답의 status가\nWAITING이고 jobId는 그 묶음이다. 이미 기다리는 묶음이 있으면 거기 붙고(같은 jobId, 한도를 깎지 않는다), 없으면\n새 묶음이 생기며 그때 한도 한 칸을 깎는다(없으면 402로 보관함에 붙잡는다). 붙이면 묶음의 글자 수가\nlimits.maxInterpretationTextLength를 넘거나 문(글·사진과 voice)이 다르면 새 묶음이 된다. 앞의 요청이 끝나면\n가장 먼저 생긴 묶음이 PENDING이 되어 묶음째 한 번에 읽힌다(모델 호출 한 번). 한가하면 기다리지 않고 곧바로\nPENDING이다. 공유하기(source=share)는 줄을 서지 않는다.\n",
         "operationId" : "interpret",
         "requestBody" : {
           "content" : {
@@ -4911,7 +4911,7 @@
                 }
               }
             },
-            "description" : "해석 접수됨"
+            "description" : "해석 접수됨(PENDING) 또는 기다리는 묶음에 모임(WAITING)"
           },
           "400" : {
             "content" : {
@@ -5009,7 +5009,7 @@
     },
     "/v1/schedule-interpretations/held/{id}/resume" : {
       "post" : {
-        "description" : "붙잡아 둔 요청 하나를 다시 흘려보낸다. **한도가 있어야 한다** — 없는 동안 풀어 봐야\n곧바로 다시 붙잡히므로 402로 막는다. 자동으로 풀리지는 않는다: 달이 바뀌어도\n사용자가 눌러야 움직인다.\n",
+        "description" : "붙잡아 둔 요청 하나를 다시 흘려보낸다. **한도가 있어야 한다** — 없는 동안 풀어 봐야\n곧바로 다시 붙잡히므로 402로 막는다. 자동으로 풀리지는 않는다: 달이 바뀌어도\n사용자가 눌러야 움직인다.\n앱 안에서 보낸 요청을 AI가 앞의 요청을 읽는 동안 풀면 status가 WAITING이다 — 한도는 지금 깎고, 앞의 것이\n끝나면 차례대로 읽힌다.\n",
         "operationId" : "resume",
         "parameters" : [ {
           "in" : "path",
@@ -9307,7 +9307,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "PENDING", "RUNNING", "DONE", "NO_SCHEDULE", "FAILED", "HELD" ]
+            "enum" : [ "PENDING", "RUNNING", "DONE", "NO_SCHEDULE", "FAILED", "HELD", "WAITING" ]
           }
         }
       },
@@ -9328,7 +9328,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "PENDING", "RUNNING", "DONE", "NO_SCHEDULE", "FAILED", "HELD" ]
+            "enum" : [ "PENDING", "RUNNING", "DONE", "NO_SCHEDULE", "FAILED", "HELD", "WAITING" ]
           }
         }
       },
@@ -10585,7 +10585,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "PENDING", "RUNNING", "DONE", "NO_SCHEDULE", "FAILED", "HELD" ]
+            "enum" : [ "PENDING", "RUNNING", "DONE", "NO_SCHEDULE", "FAILED", "HELD", "WAITING" ]
           }
         }
       },

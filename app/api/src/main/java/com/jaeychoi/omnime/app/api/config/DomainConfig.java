@@ -210,6 +210,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationTextLimit;
 import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
+import com.jaeychoi.omnime.domain.interpretation.job.PromoteWaitingBundle;
 import com.jaeychoi.omnime.domain.interpretation.job.RetryInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.SupersedeRetriedProposals;
@@ -568,8 +569,19 @@ public class DomainConfig {
             InterpretationJobRepository jobs,
             InterpretationJobQueue queue,
             AfterCommit afterCommit,
-            InterpretationQuota interpretationQuota) {
-        return new EnqueueInterpretation(jobs, queue, afterCommit, interpretationQuota, Clock.systemUTC());
+            InterpretationQuota interpretationQuota,
+            InterpretationTextLimit interpretationTextLimit) {
+        return new EnqueueInterpretation(
+                jobs, queue, afterCommit, interpretationQuota, interpretationTextLimit, Clock.systemUTC());
+    }
+
+    /**
+     * AI 대화의 기다리는 묶음을 올려 보낸다. 대화 요청이 끝나는 자리(워커의 마무리, 스윕의 고정)와 복구 스윕이 부른다.
+     */
+    @Bean
+    PromoteWaitingBundle promoteWaitingBundle(
+            InterpretationJobRepository jobs, InterpretationJobQueue queue, AfterCommit afterCommit) {
+        return new PromoteWaitingBundle(jobs, queue, afterCommit, Clock.systemUTC());
     }
 
     /** AI 요청 한 번의 글자 수(적은 글 + 고른 메모)는 보낸 사람의 요금제로 잰다. */
@@ -704,7 +716,8 @@ public class DomainConfig {
             InterpretationEventPublisher events,
             SupersedeRetriedProposals supersedeRetriedProposals,
             @Value("${omnime.worker.max-attempts}") int maxAttempts,
-            AnalyzeSchedule analyzeSchedule) {
+            AnalyzeSchedule analyzeSchedule,
+            PromoteWaitingBundle promoteWaitingBundle) {
         return new RunInterpretationJob(
                 jobs,
                 queue,
@@ -716,7 +729,8 @@ public class DomainConfig {
                 supersedeRetriedProposals,
                 maxAttempts,
                 Clock.systemUTC(),
-                analyzeSchedule);
+                analyzeSchedule,
+                promoteWaitingBundle);
     }
 
     /** 재시도가 결과를 낸 뒤에 원본의 옛 답을 거둔다. 제출 시점이 아닌 이유는 그 클래스에 적어 뒀다. */
@@ -735,7 +749,8 @@ public class DomainConfig {
             @Value("${omnime.worker.running-timeout}") Duration runningTimeout,
             @Value("${omnime.worker.job-deadline}") Duration jobDeadline,
             @Value("${omnime.worker.max-attempts}") int maxAttempts,
-            @Value("${omnime.worker.batch-size}") int batchSize) {
+            @Value("${omnime.worker.batch-size}") int batchSize,
+            PromoteWaitingBundle promoteWaitingBundle) {
         return new SweepInterpretationJobs(
                 jobs,
                 queue,
@@ -745,7 +760,8 @@ public class DomainConfig {
                 jobDeadline,
                 maxAttempts,
                 batchSize,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                promoteWaitingBundle);
     }
 
     @Bean

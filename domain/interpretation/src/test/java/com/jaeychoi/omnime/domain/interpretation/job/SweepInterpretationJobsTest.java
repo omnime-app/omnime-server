@@ -158,6 +158,53 @@ class SweepInterpretationJobsTest {
         assertThat(published).isEmpty();
     }
 
+    /** 시간을 넘겨 고정한 대화 요청 뒤에 기다리던 묶음은 그 자리에서 올라간다. 고정만 하고 두면 묶음이 영원히 기다린다. */
+    @Test
+    void promotesTheBundleWaitingBehindAConversationRequestItExpires() {
+        InterpretationJob expired = jobs.save(job(NOW.minus(JOB_DEADLINE).minusSeconds(1)));
+        InterpretationJob bundle = jobs.save(job(NOW.minusSeconds(5)).waiting());
+
+        sweep().sweep();
+
+        assertThat(jobs.findById(expired.id()).orElseThrow().status()).isEqualTo(InterpretationJobStatus.FAILED);
+        InterpretationJob promoted = jobs.findById(bundle.id()).orElseThrow();
+        assertThat(promoted.status()).isEqualTo(InterpretationJobStatus.PENDING);
+        assertThat(promoted.queuedAt()).as("시간 예산은 올라선 때부터 잰다").isEqualTo(NOW);
+        assertThat(queue.enqueued()).containsExactly(bundle.id());
+    }
+
+    /** 워커가 끝을 적고 올려 보내기 전에 죽으면 아무도 묶음을 부르지 않는다. 스윕이 되찾는다. */
+    @Test
+    void recoversABundleLeftWaitingWithNothingAheadOfIt() {
+        InterpretationJob finished = jobs.save(job(NOW.minusSeconds(60)));
+        jobs.claim(finished.id(), NOW.minusSeconds(60));
+        jobs.finishDone(finished.id(), UUID.randomUUID(), NOW.minusSeconds(50));
+        InterpretationJob orphan = jobs.save(job(NOW.minusSeconds(55)).waiting());
+
+        sweep().sweep();
+
+        assertThat(jobs.findById(orphan.id()).orElseThrow().status()).isEqualTo(InterpretationJobStatus.PENDING);
+        assertThat(queue.enqueued()).containsExactly(orphan.id());
+    }
+
+    /**
+     * 앞의 대화 요청이 아직 돌면 기다리는 묶음을 건드리지 않는다. 묶음은 큐에 실린 적이 없으므로 오래 기다려도 유실도 시간
+     * 초과도 아니다 — 예산은 올라선 뒤부터 잰다.
+     */
+    @Test
+    void leavesABundleWaitingWhileTheRequestAheadIsStillRead() {
+        InterpretationJob running = jobs.save(job(NOW.minusSeconds(20)));
+        jobs.claim(running.id(), NOW.minusSeconds(10));
+        InterpretationJob bundle =
+                jobs.save(job(NOW.minus(JOB_DEADLINE).minusSeconds(60)).waiting());
+
+        sweep().sweep();
+
+        assertThat(jobs.findById(bundle.id()).orElseThrow().status()).isEqualTo(InterpretationJobStatus.WAITING);
+        assertThat(queue.enqueued()).isEmpty();
+        assertThat(published).isEmpty();
+    }
+
     private SweepInterpretationJobs sweep() {
         return new SweepInterpretationJobs(
                 jobs,
@@ -168,6 +215,7 @@ class SweepInterpretationJobsTest {
                 JOB_DEADLINE,
                 MAX_ATTEMPTS,
                 100,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                new PromoteWaitingBundle(jobs, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC)));
     }
 }

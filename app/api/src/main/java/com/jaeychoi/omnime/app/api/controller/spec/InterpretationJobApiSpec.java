@@ -22,7 +22,8 @@ public interface InterpretationJobApiSpec {
             summary = "해석 잡 조회",
             description =
                     """
-                    접수한 해석의 상태를 확인한다. status는 PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED다.
+                    접수한 해석의 상태를 확인한다. status는 WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD다.
+                    WAITING은 AI가 앞의 요청을 읽는 동안 보낸 말이 모여 기다리는 묶음이다. 앞의 것이 끝나면 저절로 PENDING이 되어 묶음째 한 번에 읽힌다.
                     DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다. NO_SCHEDULE은 실패가 아니라 입력에 일정이 없었다는 뜻이라 결과가 없고 다시 시도해도 같다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")
@@ -34,7 +35,7 @@ public interface InterpretationJobApiSpec {
             description =
                     """
                     기록 목록의 한 줄과 같은 것을 id 하나로 돌려준다. 목록을 거치지 않고 상세를 여는 길이다 — 제안 카드처럼 requestId만 들고 있는 자리에서 같은 화면을 세울 수 있어야 한다.
-                    GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후의 폴링용이라 상태 넷만 돌려준다.
+                    GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후의 폴링용이라 상태와 결과 id만 돌려준다.
                     무엇이 만들어졌는지는 여기에도 싣지 않는다. GET /v1/interpretation-jobs/{id}/proposals로 따로 가져간다.
                     """)
     @ApiResponse(responseCode = "200", description = "조회 성공")

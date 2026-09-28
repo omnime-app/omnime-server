@@ -120,7 +120,7 @@ public class InterpretationResultPushNotifier {
                     ? Optional.empty()
                     : Optional.of(new Copy("분석이 끝났어요", "보내신 내용에서 일정을 찾지 못했어요."));
             case FAILED -> connected ? Optional.empty() : Optional.of(new Copy("분석을 마치지 못했어요", "잠시 후 다시 시도해 주세요."));
-            case PENDING, RUNNING, HELD -> Optional.empty();
+            case PENDING, RUNNING, HELD, WAITING -> Optional.empty();
         };
     }
 
@@ -142,7 +142,7 @@ public class InterpretationResultPushNotifier {
             case DONE -> Optional.of(new Copy("분석이 끝났어요", "제안을 확인하고 반영할 것을 골라 주세요."));
             case NO_SCHEDULE -> Optional.of(new Copy("분석이 끝났어요", "이 일정에서 제안할 것을 찾지 못했어요."));
             case FAILED -> Optional.of(new Copy("분석을 마치지 못했어요", "잠시 후 다시 시도해 주세요."));
-            case PENDING, RUNNING, HELD -> Optional.empty();
+            case PENDING, RUNNING, HELD, WAITING -> Optional.empty();
         };
     }
 
@@ -151,7 +151,7 @@ public class InterpretationResultPushNotifier {
             case DONE -> Optional.of(new Copy("하위 작업으로 나눴어요", "확인하고 추가할 것을 골라 주세요."));
             case NO_SCHEDULE -> Optional.of(new Copy("나눌 것을 찾지 못했어요", "메모에서 나눌 만한 것을 찾지 못했어요."));
             case FAILED -> Optional.of(new Copy("나누지 못했어요", "잠시 후 다시 시도해 주세요."));
-            case PENDING, RUNNING, HELD -> Optional.empty();
+            case PENDING, RUNNING, HELD, WAITING -> Optional.empty();
         };
     }
 

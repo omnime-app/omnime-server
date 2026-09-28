@@ -330,6 +330,31 @@ class InterpretationResultPushNotifierTest {
         }
 
         @Override
+        public <T> T withQuotaLock(UUID userId, java.util.function.Supplier<T> work) {
+            throw unexpected();
+        }
+
+        @Override
+        public List<InterpretationJob> findWaiting(UUID userId) {
+            throw unexpected();
+        }
+
+        @Override
+        public boolean hasConversationInFlight(UUID userId) {
+            throw unexpected();
+        }
+
+        @Override
+        public boolean promote(UUID id, Instant queuedAt) {
+            throw unexpected();
+        }
+
+        @Override
+        public List<UUID> findUserIdsWithIdleWaiting(int limit) {
+            throw unexpected();
+        }
+
+        @Override
         public Optional<InterpretationJob> findByClientMessageId(UUID userId, UUID clientMessageId) {
             throw unexpected();
         }

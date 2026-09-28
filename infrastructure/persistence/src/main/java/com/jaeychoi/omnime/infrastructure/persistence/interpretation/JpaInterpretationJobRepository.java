@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -18,6 +19,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException;
 import com.jaeychoi.omnime.domain.interpretation.job.DuplicateInterpretationMessageException;
@@ -105,6 +107,39 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
     @Override
     public void lockQuota(UUID userId) {
         transactions.executeWithoutResult(status -> jobs.lockQuota(QUOTA_LOCK_NAMESPACE, userId.hashCode()));
+    }
+
+    /**
+     * 잠금과 일을 한 트랜잭션에 넣는다. 부르는 쪽 트랜잭션이 있으면 그 안에서(잠금은 그 트랜잭션이 끝날 때 풀린다), 없으면 여기서
+     * 연다 — 워커와 스윕은 트랜잭션 없이 부르므로, 따로 열지 않으면 잠금이 잡자마자 풀린다.
+     */
+    @Override
+    public <T> T withQuotaLock(UUID userId, Supplier<T> work) {
+        return transactions.execute(status -> {
+            jobs.lockQuota(QUOTA_LOCK_NAMESPACE, userId.hashCode());
+            return work.get();
+        });
+    }
+
+    @Override
+    public List<InterpretationJob> findWaiting(UUID userId) {
+        return toDomain(jobs.findWaiting(userId));
+    }
+
+    /** 대화 요청을 가르는 조건은 {@link InterpretationJob#conversational}을 SQL로 옮긴 것이다. 출처 목록은 도메인이 준다. */
+    @Override
+    public boolean hasConversationInFlight(UUID userId) {
+        return jobs.existsConversationInFlight(userId, InterpretationSource.inAppValues());
+    }
+
+    @Override
+    public boolean promote(UUID id, Instant queuedAt) {
+        return jobs.promote(id, atUtc(queuedAt)) == 1;
+    }
+
+    @Override
+    public List<UUID> findUserIdsWithIdleWaiting(int limit) {
+        return jobs.findUserIdsWithIdleWaiting(InterpretationSource.inAppValues(), limit);
     }
 
     @Override

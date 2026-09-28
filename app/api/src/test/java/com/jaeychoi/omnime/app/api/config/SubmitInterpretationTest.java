@@ -177,6 +177,45 @@ class SubmitInterpretationTest {
         assertThat(mine.id()).isNotEqualTo(stranger.id());
     }
 
+    /**
+     * 앞의 말을 읽는 동안 보낸 말은 기다리는 묶음에 붙는다. 응답을 못 받은 앱이 그 말을 같은 id로 다시 보내면 <b>그 묶음</b>을
+     * 돌려받는다 — 말이 두 번 붙지 않고, 한도도 다시 깎지 않고, 이미 빠진 메모 때문에 409가 나지도 않는다.
+     */
+    @Test
+    void resendingAMessageGatheredIntoAWaitingBundleReturnsThatBundle() {
+        SubmitInterpretation submit = submitting(1000, 60);
+        send(submit, "내일 3시 회의", List.of());
+        InterpretationJob bundle = send(submit, "장소는", List.of());
+        Memo place = memos.put(Memo.write(USER_ID, "강남역 2번 출구", NOW));
+        UUID clientMessageId = UUID.randomUUID();
+        InterpretationJob gathered = send(submit, clientMessageId, "여기서", List.of(place.id()));
+
+        InterpretationJob again = send(submit, clientMessageId, "여기서", List.of(place.id()));
+
+        assertThat(gathered.id()).isEqualTo(bundle.id());
+        assertThat(again.id()).isEqualTo(bundle.id());
+        assertThat(again.status()).isEqualTo(InterpretationJobStatus.WAITING);
+        assertThat(again.messages()).hasSize(2);
+        assertThat(again.messages().getLast().memos()).containsExactly(new WrittenNote("강남역 2번 출구", NOW));
+        assertThat(jobs.countChargedWithin(USER_ID, NOW.minusSeconds(86_400), NOW.plusSeconds(86_400)))
+                .as("요청 하나와 묶음 하나")
+                .isEqualTo(2);
+        assertThat(queue.enqueued()).hasSize(1);
+    }
+
+    /** 묶음은 한 요청이라 요금제 글자 수를 함께 쓴다. 넘치는 말은 402가 아니라 새 묶음이 된다. */
+    @Test
+    void startsANewBundleInsteadOfRefusingWhenTheBundleWouldBeTooLong() {
+        SubmitInterpretation submit = submitting(10, 60);
+        send(submit, "첫 요청", List.of());
+        InterpretationJob bundle = send(submit, "여섯글자다요", List.of());
+
+        InterpretationJob next = send(submit, "다섯글자요", List.of());
+
+        assertThat(next.id()).isNotEqualTo(bundle.id());
+        assertThat(next.status()).isEqualTo(InterpretationJobStatus.WAITING);
+    }
+
     private static InterpretationJob send(SubmitInterpretation submit, String text, List<UUID> memoIds) {
         return send(submit, null, text, memoIds);
     }
@@ -191,10 +230,12 @@ class SubmitInterpretationTest {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         InterpretationQuota quota = new InterpretationQuota(
                 jobs, new CalendarMonthQuotaPeriods(userId -> ZoneId.of("Asia/Seoul"), clock), monthlyLimit);
+        // 운영과 같이 한 요청의 글자 수와 묶음의 글자 수를 같은 한도로 잰다.
+        InterpretationTextLimit textLimit = new InterpretationTextLimit(userId -> maxTextLength);
         return new SubmitInterpretation(
                 new TakeMemos(memos, userId -> 30),
-                new EnqueueInterpretation(jobs, queue, Runnable::run, quota, clock),
-                new InterpretationTextLimit(userId -> maxTextLength),
+                new EnqueueInterpretation(jobs, queue, Runnable::run, quota, textLimit, clock),
+                textLimit,
                 TransactionOperations.withoutTransaction());
     }
 }

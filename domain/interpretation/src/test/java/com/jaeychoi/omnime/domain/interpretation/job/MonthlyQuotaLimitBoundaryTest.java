@@ -36,12 +36,13 @@ class MonthlyQuotaLimitBoundaryTest {
     /** 한 칸 남았으면 통과한다. 여기서 막히면 상한이 광고한 숫자보다 하나 작아진다. */
     @Test
     void acceptsTheRequestThatFillsTheVeryLastSlot() {
+        // 앞의 것들은 공유하기로 보낸다. 앱 안에서 보낸 말은 앞의 것이 도는 동안 한 묶음에 모여 한도 셈과 섞인다.
         InterpretationQuota quota = quotaOf(3);
         EnqueueInterpretation enqueue = enqueueWith(quota);
         enqueue.enqueueUserSubmitted(
-                USER_ID, InterpretationEntryPoint.DIRECT, null, "첫 번째", List.of(), List.of(), false, false);
+                USER_ID, InterpretationEntryPoint.SHARE, null, "첫 번째", List.of(), List.of(), false, false);
         enqueue.enqueueUserSubmitted(
-                USER_ID, InterpretationEntryPoint.DIRECT, null, "두 번째", List.of(), List.of(), false, false);
+                USER_ID, InterpretationEntryPoint.SHARE, null, "두 번째", List.of(), List.of(), false, false);
 
         InterpretationJob last = enqueue.enqueueUserSubmitted(
                 USER_ID, InterpretationEntryPoint.DIRECT, null, "세 번째", List.of(), List.of(), false, false);
@@ -240,6 +241,7 @@ class MonthlyQuotaLimitBoundaryTest {
     /** 상한은 요금제마다 다르다. 같은 날 같은 양을 써도 구독자는 통과하고 무료는 막힌다. */
     @Test
     void appliesEachUsersOwnLimitBecausePlansDiffer() {
+        // 앞의 것들은 공유하기로 보낸다. 앱 안에서 보낸 말은 앞의 것이 도는 동안 한 묶음에 모여 한도 셈과 섞인다.
         UUID subscriber = UUID.randomUUID();
         InterpretationQuota quota = new InterpretationQuota(
                 jobs,
@@ -247,9 +249,9 @@ class MonthlyQuotaLimitBoundaryTest {
                 (UserLimit) userId -> userId.equals(subscriber) ? 3 : 1);
         EnqueueInterpretation enqueue = enqueueWith(quota);
         enqueue.enqueueUserSubmitted(
-                USER_ID, InterpretationEntryPoint.DIRECT, null, "무료 첫 번째", List.of(), List.of(), false, false);
+                USER_ID, InterpretationEntryPoint.SHARE, null, "무료 첫 번째", List.of(), List.of(), false, false);
         enqueue.enqueueUserSubmitted(
-                subscriber, InterpretationEntryPoint.DIRECT, null, "구독 첫 번째", List.of(), List.of(), false, false);
+                subscriber, InterpretationEntryPoint.SHARE, null, "구독 첫 번째", List.of(), List.of(), false, false);
 
         InterpretationJob free = enqueue.enqueueUserSubmitted(
                 USER_ID, InterpretationEntryPoint.DIRECT, null, "무료 두 번째", List.of(), List.of(), false, false);
@@ -263,7 +265,13 @@ class MonthlyQuotaLimitBoundaryTest {
     }
 
     private EnqueueInterpretation enqueueWith(InterpretationQuota quota) {
-        return new EnqueueInterpretation(jobs, queue, Runnable::run, quota, Clock.fixed(NOW, ZoneOffset.UTC));
+        return new EnqueueInterpretation(
+                jobs,
+                queue,
+                Runnable::run,
+                quota,
+                new InterpretationTextLimit(anyone -> 100_000),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private RetryInterpretationJob retryWith(InterpretationQuota quota) {

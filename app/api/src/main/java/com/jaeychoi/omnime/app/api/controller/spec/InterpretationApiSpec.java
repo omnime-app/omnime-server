@@ -37,8 +37,16 @@ public interface InterpretationApiSpec {
                     만들지 않고 처음 요청을 그대로 돌려준다(202, 같은 jobId) — 한도를 다시 깎지 않고, 이미 빠진 메모 때문에 409가
                     나지도 않고, 글자 수도 다시 재지 않는다. 처음 요청이 보관함에 붙잡혔다면 다시 보낸 요청도 같은 402다.
                     동시에 두 번 보내도 요청은 하나다.
+
+                    **AI가 앞의 요청을 읽는 중이면 줄을 선다**: 앱 안에서 보낸 말(source 없음·voice)은 한 사람씩 하나씩, 보낸 차례로
+                    읽힌다. 앞의 요청이 아직 대기·실행 중이면 이 말은 곧바로 읽히지 않고 기다리는 묶음에 모인다 — 응답의 status가
+                    WAITING이고 jobId는 그 묶음이다. 이미 기다리는 묶음이 있으면 거기 붙고(같은 jobId, 한도를 깎지 않는다), 없으면
+                    새 묶음이 생기며 그때 한도 한 칸을 깎는다(없으면 402로 보관함에 붙잡는다). 붙이면 묶음의 글자 수가
+                    limits.maxInterpretationTextLength를 넘거나 문(글·사진과 voice)이 다르면 새 묶음이 된다. 앞의 요청이 끝나면
+                    가장 먼저 생긴 묶음이 PENDING이 되어 묶음째 한 번에 읽힌다(모델 호출 한 번). 한가하면 기다리지 않고 곧바로
+                    PENDING이다. 공유하기(source=share)는 줄을 서지 않는다.
                     """)
-    @ApiResponse(responseCode = "202", description = "해석 접수됨")
+    @ApiResponse(responseCode = "202", description = "해석 접수됨(PENDING) 또는 기다리는 묶음에 모임(WAITING)")
     @ApiResponse(responseCode = "400", description = "텍스트·이미지·메모가 모두 비어 있거나 메모를 요금제의 메모 수보다 많이 골랐음")
     @ApiResponse(
             responseCode = "402",
@@ -64,6 +72,8 @@ public interface InterpretationApiSpec {
                     붙잡아 둔 요청 하나를 다시 흘려보낸다. **한도가 있어야 한다** — 없는 동안 풀어 봐야
                     곧바로 다시 붙잡히므로 402로 막는다. 자동으로 풀리지는 않는다: 달이 바뀌어도
                     사용자가 눌러야 움직인다.
+                    앱 안에서 보낸 요청을 AI가 앞의 요청을 읽는 동안 풀면 status가 WAITING이다 — 한도는 지금 깎고, 앞의 것이
+                    끝나면 차례대로 읽힌다.
                     """)
     @ApiResponse(responseCode = "202", description = "다시 큐에 실렸다")
     @ApiResponse(responseCode = "402", description = "이번 달 한도가 남아 있지 않다")
