@@ -44,7 +44,8 @@ public record PlanResponse(
      * {@code MEMO_LENGTH_LIMIT}로 막고, 앱은 쓰기 전에 알린다. 개수는 새로 쓸 때만 막는다.
      *
      * <p>{@code maxInterpretationTextLength}는 AI 요청 한 번에 보낼 수 있는 글의 총 글자 수다(고른 메모와 직접 적은 글을 합친 것).
-     * 앱이 고르는 화면에서 미리 막는다. 서버의 검사는 아직 없다 — 메모를 AI에 보내는 요청이 생길 때 함께 건다.
+     * 앱이 고르는 화면에서 미리 막고, 서버도 {@code POST /v1/schedule-interpretations}에서 402 {@code INTERPRETATION_TEXT_LIMIT}로
+     * 막는다. 음성으로 받아쓴 글은 세지 않는다 — 그쪽은 {@code voiceCharacters}로 앱이 막는다.
      */
     public record Limits(
             int monthlyInterpretations,

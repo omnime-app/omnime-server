@@ -97,7 +97,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTarg
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNothingToApplyException;
 import com.jaeychoi.omnime.domain.memo.BlankMemoTextException;
 import com.jaeychoi.omnime.domain.memo.InvalidMemoCursorException;
+import com.jaeychoi.omnime.domain.memo.MemoAlreadySentException;
 import com.jaeychoi.omnime.domain.memo.MemoNotFoundException;
+import com.jaeychoi.omnime.domain.memo.TooManyMemosException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
@@ -494,8 +496,17 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
 
-    /** 공백을 걷어 내면 빈 메모이거나, 우리가 준 적 없는 커서다. 요청을 고치면 통과하므로 400이다. */
-    @ExceptionHandler({BlankMemoTextException.class, InvalidMemoCursorException.class})
+    /**
+     * AI에 보내려던 메모가 이미 메모장에 없다 — 다른 기기에서 먼저 보냈거나 두 번 눌렀다. 아무것도 빼지 않았고 한도도 깎지 않았다.
+     * 409가 여럿이라 코드로 가른다 — 앱은 메모장을 새로 고치고 "이미 보낸 메모예요"를 띄운다.
+     */
+    @ExceptionHandler(MemoAlreadySentException.class)
+    ResponseEntity<ErrorResponse> handleMemoAlreadySent(MemoAlreadySentException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "MEMO_ALREADY_SENT");
+    }
+
+    /** 공백을 걷어 내면 빈 메모이거나, 우리가 준 적 없는 커서이거나, 한 번에 보낼 수 있는 메모 수를 넘겼다. 요청을 고치면 통과하므로 400이다. */
+    @ExceptionHandler({BlankMemoTextException.class, InvalidMemoCursorException.class, TooManyMemosException.class})
     ResponseEntity<ErrorResponse> handleInvalidMemoRequest(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }

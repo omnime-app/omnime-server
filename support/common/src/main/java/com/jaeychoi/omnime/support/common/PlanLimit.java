@@ -35,5 +35,10 @@ public enum PlanLimit {
      */
     MEMO_COUNT_LIMIT,
     /** 메모장 메모 한 장의 글자 수. <b>기다린다고 풀리지 않는다</b> — 메모를 줄이거나 구독해야 한다. */
-    MEMO_LENGTH_LIMIT
+    MEMO_LENGTH_LIMIT,
+    /**
+     * AI 요청 한 번에 보내는 글의 총 글자 수 — 직접 적은 글과 함께 고른 메모를 합친 것. <b>기다린다고 풀리지 않는다</b> — 글이나
+     * 메모를 줄이거나 구독해야 한다. 음성으로 받아쓴 글은 세지 않는다(그쪽은 앱이 음성 글자 수로 막는다).
+     */
+    INTERPRETATION_TEXT_LIMIT
 }

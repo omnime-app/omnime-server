@@ -205,6 +205,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessageOriginLookup;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationTextLimit;
 import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
 import com.jaeychoi.omnime.domain.interpretation.job.RetryInterpretationJob;
@@ -231,6 +232,7 @@ import com.jaeychoi.omnime.domain.memo.GetMemo;
 import com.jaeychoi.omnime.domain.memo.ListMemos;
 import com.jaeychoi.omnime.domain.memo.MemoRepository;
 import com.jaeychoi.omnime.domain.memo.MemoText;
+import com.jaeychoi.omnime.domain.memo.TakeMemos;
 import com.jaeychoi.omnime.domain.memo.WriteMemo;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
@@ -566,6 +568,27 @@ public class DomainConfig {
             AfterCommit afterCommit,
             InterpretationQuota interpretationQuota) {
         return new EnqueueInterpretation(jobs, queue, afterCommit, interpretationQuota, Clock.systemUTC());
+    }
+
+    /** AI 요청 한 번의 글자 수(적은 글 + 고른 메모)는 보낸 사람의 요금제로 잰다. */
+    @Bean
+    InterpretationTextLimit interpretationTextLimit(ResolveUserPlan plans) {
+        return new InterpretationTextLimit(
+                (UserLimit) userId -> plans.of(userId).limits().maxInterpretationTextLength());
+    }
+
+    /**
+     * 메모장과 해석을 엮는 자리. 메모를 빼는 것과 요청을 남기는 것을 한 트랜잭션에 묶는다 — 요청 저장이 실패하면 메모가
+     * 메모장에 그대로 남는다.
+     */
+    @Bean
+    SubmitInterpretation submitInterpretation(
+            TakeMemos takeMemos,
+            EnqueueInterpretation enqueueInterpretation,
+            InterpretationTextLimit interpretationTextLimit,
+            PlatformTransactionManager transactionManager) {
+        return new SubmitInterpretation(
+                takeMemos, enqueueInterpretation, interpretationTextLimit, new TransactionTemplate(transactionManager));
     }
 
     /**
@@ -1316,6 +1339,13 @@ public class DomainConfig {
     @Bean
     DeleteMemo deleteMemo(MemoRepository memos) {
         return new DeleteMemo(memos);
+    }
+
+    /** AI에 보내며 메모장에서 빼는 메모. 한 번에 고를 수 있는 수는 가질 수 있는 메모 수와 같다. */
+    @Bean
+    TakeMemos takeMemos(MemoRepository memos, ResolveUserPlan plans) {
+        return new TakeMemos(
+                memos, (UserLimit) userId -> plans.of(userId).limits().maxMemos());
     }
 
     @Bean

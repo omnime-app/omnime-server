@@ -1,0 +1,144 @@
+package com.jaeychoi.omnime.app.api.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionOperations;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.jaeychoi.omnime.app.api.config.SubmitInterpretation;
+import com.jaeychoi.omnime.domain.interpretation.job.CalendarMonthQuotaPeriods;
+import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
+import com.jaeychoi.omnime.domain.interpretation.job.HeldInterpretations;
+import com.jaeychoi.omnime.domain.interpretation.job.InMemoryInterpretationJobs;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationTextLimit;
+import com.jaeychoi.omnime.domain.interpretation.job.RecordingInterpretationJobQueue;
+import com.jaeychoi.omnime.domain.memo.InMemoryMemoRepository;
+import com.jaeychoi.omnime.domain.memo.Memo;
+import com.jaeychoi.omnime.domain.memo.TakeMemos;
+
+/**
+ * 해석 접수의 HTTP 계약 중 메모를 함께 보내는 부분. 409·402의 {@code code}로 앱이 할 일을 가르므로 코드가 계약이다.
+ * 한도: 한 번에 20자, 이번 달 해석 {@code monthlyLimit}번.
+ */
+class InterpretationControllerTest {
+
+    private static final Instant NOW = Instant.parse("2026-09-28T03:00:00Z");
+    private static final Instant WRITTEN = Instant.parse("2026-09-20T04:05:00Z");
+    private static final UUID USER_ID = UUID.randomUUID();
+
+    private final InMemoryMemoRepository memos = new InMemoryMemoRepository();
+    private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
+    private final RecordingInterpretationJobQueue queue = new RecordingInterpretationJobQueue();
+
+    @Test
+    void acceptsARequestMadeOfMemosAndTakesThemOutOfThePad() throws Exception {
+        Memo dinner = memos.put(Memo.write(USER_ID, "내일 민지랑 저녁", WRITTEN));
+
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"memoIds\":[\"" + dinner.id() + "\",\"" + dinner.id() + "\"]}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+
+        assertThat(memos.countByUserId(USER_ID)).isZero();
+        assertThat(queue.enqueued()).hasSize(1);
+    }
+
+    @Test
+    void refusesAMemoThatIsNoLongerInThePadWith409() throws Exception {
+        Memo dinner = memos.put(Memo.write(USER_ID, "내일 민지랑 저녁", WRITTEN));
+
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"3시에\",\"memoIds\":[\"" + dinner.id() + "\",\"" + UUID.randomUUID()
+                                + "\"]}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MEMO_ALREADY_SENT"));
+
+        assertThat(memos.countByUserId(USER_ID)).isEqualTo(1);
+        assertThat(queue.enqueued()).isEmpty();
+    }
+
+    @Test
+    void refusesTextAndMemosOverThePlanLengthWith402() throws Exception {
+        Memo dinner = memos.put(Memo.write(USER_ID, "가".repeat(15), WRITTEN));
+
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"" + "나".repeat(6) + "\",\"memoIds\":[\"" + dinner.id() + "\"]}"))
+                .andExpect(status().isPaymentRequired())
+                .andExpect(jsonPath("$.code").value("INTERPRETATION_TEXT_LIMIT"))
+                .andExpect(jsonPath("$.message").value("한 번에 20자까지 보낼 수 있어요."));
+
+        assertThat(memos.countByUserId(USER_ID)).isEqualTo(1);
+    }
+
+    /** 옛 앱처럼 메모 칸 없이 보내도 그대로다. 텍스트·사진·메모가 모두 비면 400이다. */
+    @Test
+    void keepsTheOldShapeAndRefusesAnEmptyRequest() throws Exception {
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"내일 3시 치과\"}"))
+                .andExpect(status().isAccepted());
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"memoIds\":[]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    /** 한도를 다 써서 붙잡히면 402이고, 메모는 메모장이 아니라 보관함에 있다. */
+    @Test
+    void holdsTheMemosInTheHeldListWhenTheMonthIsSpent() throws Exception {
+        Memo dinner = memos.put(Memo.write(USER_ID, "내일 민지랑 저녁", WRITTEN));
+
+        as(0).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"memoIds\":[\"" + dinner.id() + "\"]}"))
+                .andExpect(status().isPaymentRequired())
+                .andExpect(jsonPath("$.code").value("MONTHLY_INTERPRETATION_LIMIT"));
+
+        assertThat(memos.countByUserId(USER_ID)).isZero();
+        as(0).perform(get("/v1/schedule-interpretations/held"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].memos[0].text").value("내일 민지랑 저녁"))
+                .andExpect(jsonPath("$.content[0].memos[0].writtenAt").value("2026-09-20T04:05:00Z"));
+    }
+
+    private MockMvc as(int monthlyLimit) {
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        InterpretationQuota quota = new InterpretationQuota(
+                jobs, new CalendarMonthQuotaPeriods(userId -> ZoneId.of("Asia/Seoul"), clock), monthlyLimit);
+        InterpretationController controller = new InterpretationController(
+                new SubmitInterpretation(
+                        new TakeMemos(memos, userId -> 30),
+                        new EnqueueInterpretation(jobs, queue, Runnable::run, quota, clock),
+                        new InterpretationTextLimit(userId -> 20),
+                        TransactionOperations.withoutTransaction()),
+                new HeldInterpretations(jobs, quota, queue, Runnable::run, clock),
+                quota);
+        return MockMvcBuilders.standaloneSetup(controller)
+                .setCustomArgumentResolvers(new FixedAccessToken(USER_ID, NOW))
+                .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
+                        .findAndRegisterModules()
+                        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
+                .setControllerAdvice(new ApiExceptionHandler())
+                .build();
+    }
+}

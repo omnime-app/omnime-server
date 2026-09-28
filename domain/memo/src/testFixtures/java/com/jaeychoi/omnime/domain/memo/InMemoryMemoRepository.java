@@ -54,6 +54,24 @@ public final class InMemoryMemoRepository implements MemoRepository {
     }
 
     @Override
+    public List<Memo> findAllByIdsAndUserId(List<UUID> ids, UUID userId) {
+        return ids.stream()
+                .map(id -> findByIdAndUserId(id, userId))
+                .flatMap(Optional::stream)
+                .toList();
+    }
+
+    @Override
+    public synchronized Optional<List<Memo>> takeAll(List<UUID> ids, UUID userId) {
+        List<Memo> found = findAllByIdsAndUserId(ids, userId);
+        if (found.size() != ids.size()) {
+            return Optional.empty();
+        }
+        found.forEach(memo -> stored.remove(memo.id()));
+        return Optional.of(found);
+    }
+
+    @Override
     public List<Memo> findPage(UUID userId, MemoCursor after, int limit) {
         return stored.values().stream()
                 .filter(memo -> memo.userId().equals(userId))
