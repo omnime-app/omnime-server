@@ -25,7 +25,9 @@ import java.time.temporal.TemporalAdjusters;
  * 말·맞장구·PREVIOUS(문맥)는 조각으로 만들지 않는다. 가르기(gemini-2.5-flash-lite)가 조각 글을 "금요일 7시 강남"처럼 줄여 "다음 주"와
  * "회식"을 잃는 일이 규칙으로도 남아서(2026-09-28 실측), 추가·변경에는 그 조각이 쓴 방 글과 PREVIOUS를 THREAD로 함께 보여 빠진
  * 날짜·이름을 거기서 채우게 한다. 실측 10세트: 지금(규칙 없음) 21/29 → 규칙 20/29 → 규칙 v2 23/29. 원문은 기획 폴더
- * {@code prompt-drafts-2026-09-28/bench5*}.
+ * {@code prompt-drafts-2026-09-28/bench5*}. 변경 쪽 THREAD 안내는 추가와 다르다 — "입력이 이름을 대지 않은 건 만들지 마라"를 변경에도 두었더니
+ * 조각 글이 "4시로 미뤄졌어요"로 줄면 THREAD의 "내일 3시 미팅"을 보고도 빈 답을 냈다(G10, 두 번 같음). 변경에는 THREAD에서 대상의
+ * 이름·때를 가져오라고 한다.
  *
  * <p><b>modify-2026-09-29b.</b> "시각을 말했으면 그 시간대" 규칙만으로는 gemini가 하루 전체를 냈다(0/4) — 예시("내일 10시 회의 2시로" →
  * 10시대)를 더하니 대화 10세트 20/20. 변경 790 → 871토큰(지시문 글 그대로 셈).
@@ -84,9 +86,14 @@ final class SplitPrompts {
                 - Never make VIEW pieces. Jokes, reactions and small talk ("ㅋㅋ", "점심 뭐 먹지") are not pieces.
                 """;
 
-    private static final String ROOM_PIECE =
+    private static final String ROOM_CREATE =
             """
                 THREAD, when present, is the group chat the input was taken from (A, B, C are people; lines without m-numbers came before). Use it only to fill in the dates, names and places the input leaves out. Never add items the input does not name.
+                """;
+
+    private static final String ROOM_MODIFY =
+            """
+                THREAD, when present, is the group chat the input was taken from (A, B, C are people; lines without m-numbers came before). The input may be cut short ("4시로 미뤄졌어요"): take the name, date and time of the item it changes from THREAD. Never change items THREAD does not tie to the input.
                 """;
 
     private static final String CREATE =
@@ -174,16 +181,12 @@ final class SplitPrompts {
     static String create(
             ZonedDateTime reference, int maxSteps, int maxDescription, int maxItems, boolean room, String hint) {
         return withDates(CREATE.formatted(maxSteps, maxDescription, maxItems), reference)
-                + roomPiece(room)
+                + (room ? ROOM_CREATE : "")
                 + hintSection(hint);
     }
 
     static String modify(ZonedDateTime reference, int maxChanges, boolean room, String hint) {
-        return withDates(MODIFY.formatted(maxChanges), reference) + roomPiece(room) + hintSection(hint);
-    }
-
-    private static String roomPiece(boolean room) {
-        return room ? ROOM_PIECE : "";
+        return withDates(MODIFY.formatted(maxChanges), reference) + (room ? ROOM_MODIFY : "") + hintSection(hint);
     }
 
     static String view(ZonedDateTime reference, String hint) {

@@ -186,6 +186,10 @@ class SplitScheduleReaderTest {
         ScheduleReader.Reading reading = reader.read(roomBundle());
 
         assertThat(asked.get(1).text()).doesNotContain("points at");
+        assertThat(asked.get(1).systemPrompt())
+                .as("줄어든 조각 글이면 THREAD에서 대상을 가져온다 — 추가처럼 막지 않는다")
+                .contains("take the name, date and time of the item it changes from THREAD")
+                .doesNotContain("Never add items the input does not name");
         JsonNode events = JSON.readTree(reading.json()).path("events");
         assertThat(events).singleElement().satisfies(named -> {
             assertThat(named.has("ref")).isFalse();
