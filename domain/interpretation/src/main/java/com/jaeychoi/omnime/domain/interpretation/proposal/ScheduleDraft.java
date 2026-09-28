@@ -525,6 +525,26 @@ public record ScheduleDraft(
     }
 
     /**
+     * 새 여정의 코스가 그대로 넣기 애매한지({@link DraftCourse#unclearWithin}). 여정의 날은 시작 날 ~ 마지막 날이고, 끝이 자정 정각이면
+     * 그 전날까지다(확정 쪽 {@code ItineraryDays}와 같은 셈). 코스가 없는 초안은 애매하지 않다. 날을 첫 날에 두기 전에 부른다.
+     */
+    public boolean courseUnclear(ZoneId zone) {
+        if (course.isEmpty() || startAt == null) {
+            return false;
+        }
+        LocalDate firstDay = startAt.atZoneSameInstant(zone).toLocalDate();
+        LocalDate lastDay = firstDay;
+        if (endAt != null) {
+            ZonedDateTime end = endAt.atZoneSameInstant(zone);
+            lastDay = end.toLocalTime().equals(LocalTime.MIDNIGHT)
+                            && end.toLocalDate().isAfter(firstDay)
+                    ? end.toLocalDate().minusDays(1)
+                    : end.toLocalDate();
+        }
+        return course.unclearWithin(firstDay, lastDay);
+    }
+
+    /**
      * 날을 대지 않은 코스를 여정의 <b>첫 날</b>(시작 시각을 {@code zone}에서 읽은 날)에 둔 사본. 제안을 만들 때 부른다 — 카드가
      * 처음부터 어느 날의 코스인지 보여 주고, 수락이 날 없는 줄을 만나지 않는다. 시작이 없으면 그대로다(그런 초안은 제안이 되지 않는다).
      */

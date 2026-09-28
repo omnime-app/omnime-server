@@ -11191,7 +11191,7 @@
           },
           "reviewReason" : {
             "type" : "string",
-            "enum" : [ "BELOW_CONFIDENCE", "AUTOMATION_MODE", "TARGET_NOT_FOUND", "TARGET_AMBIGUOUS", "TARGET_TOO_MANY", "DUPLICATE_SUSPECTED", "STEP_ROOM_SHORT", "STEPS_UNMATCHED" ]
+            "enum" : [ "BELOW_CONFIDENCE", "AUTOMATION_MODE", "TARGET_NOT_FOUND", "TARGET_AMBIGUOUS", "TARGET_TOO_MANY", "DUPLICATE_SUSPECTED", "STEP_ROOM_SHORT", "STEPS_UNMATCHED", "COURSE_UNCLEAR" ]
           },
           "scheduleId" : {
             "type" : "string",

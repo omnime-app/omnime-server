@@ -4664,7 +4664,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "requestId": "string(uuid)",
     "retryable": "boolean",
     "revertedAt": "string(date-time)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
     "sourceAssets": [
@@ -4747,7 +4747,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "requestId": "string(uuid)",
     "retryable": "boolean",
     "revertedAt": "string(date-time)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
     "sourceAssets": [
@@ -5771,7 +5771,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "requestId": "string(uuid)",
     "retryable": "boolean",
     "revertedAt": "string(date-time)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
     "sourceAssets": [
@@ -6097,7 +6097,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -6214,7 +6214,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -6331,7 +6331,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -6471,7 +6471,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -6588,7 +6588,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -6705,7 +6705,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [

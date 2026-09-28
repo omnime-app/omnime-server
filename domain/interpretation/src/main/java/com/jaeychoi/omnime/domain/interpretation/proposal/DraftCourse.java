@@ -33,6 +33,18 @@ public record DraftCourse(List<DraftCourseStop> stops, boolean truncated) {
     }
 
     /**
+     * 그대로 넣기 애매한지 — 상한을 넘어 잘랐거나, 날을 대지 않은 줄이 있거나, 여정의 날({@code firstDay}~{@code lastDay}) 밖의 줄이
+     * 있다. 날을 첫 날에 두기({@link #placedOn}) <b>전에</b> 물어야 한다 — 둔 뒤에는 모델이 댄 날인지 서버가 둔 날인지 모른다.
+     */
+    public boolean unclearWithin(LocalDate firstDay, LocalDate lastDay) {
+        return truncated
+                || stops.stream()
+                        .anyMatch(stop -> stop.day() == null
+                                || (firstDay != null && stop.day().isBefore(firstDay))
+                                || (lastDay != null && stop.day().isAfter(lastDay)));
+    }
+
+    /**
      * 날을 대지 않은 줄을 {@code firstDay}(여정의 첫 날)에, 시각 없이 둔 사본. 입력이 "안목 카페 → 초당 순두부"처럼 날 없이
      * 말했으면 여정이 시작하는 날의 코스로 읽는 것이 가장 덜 틀린다. 날을 댄 줄은 그대로다.
      */
