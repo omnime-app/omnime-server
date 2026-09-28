@@ -375,8 +375,65 @@ public class ResolveScheduleTarget {
             InterpretationOrigin origin,
             Set<UUID> excluded) {
         ScheduleTargetFinder finder = excluded.isEmpty() ? candidates : excluding(candidates, excluded);
+        if (type == ProposalType.CANCEL) {
+            finder = ownedOnly(finder);
+        }
         ScheduleTargetResolution found = find(finder, userId, type, reference, now, origin);
         return blockedAmong(userId, reference, now, found);
+    }
+
+    /**
+     * 함께하는 일정({@link ScheduleTargetCandidate#shared})을 없는 것으로 치고 찾는다. 취소가 쓴다 — 편집자도 함께하는 일정을 고칠
+     * 수는 있지만 지우기는 소유자만이라, 후보로 내밀면 넣을 수 없는 제안이 된다. 의미 벡터는 id뿐이라 그대로 두고, 그 id를
+     * 후보로 읽을 때 거른다.
+     */
+    private static ScheduleTargetFinder ownedOnly(ScheduleTargetFinder finder) {
+        return new ScheduleTargetFinder() {
+            @Override
+            public List<ScheduleTargetCandidate> findCandidates(UUID userId, ScheduleReference reference, int limit) {
+                return owned(finder.findCandidates(userId, reference, limit));
+            }
+
+            @Override
+            public List<ScheduleTargetCandidate> findTodoCandidates(
+                    UUID userId, ScheduleReference reference, int limit) {
+                return owned(finder.findTodoCandidates(userId, reference, limit));
+            }
+
+            @Override
+            public List<ScheduleTargetCandidate> findNonTodoCandidates(
+                    UUID userId, ScheduleReference reference, int limit) {
+                return owned(finder.findNonTodoCandidates(userId, reference, limit));
+            }
+
+            @Override
+            public List<ScheduleMeaningVector> findMeaningVectors(
+                    UUID userId, ScheduleReference reference, boolean todosOnly, int limit) {
+                return finder.findMeaningVectors(userId, reference, todosOnly, limit);
+            }
+
+            @Override
+            public List<ScheduleTargetCandidate> findCandidatesByIds(
+                    UUID userId, ScheduleReference reference, List<UUID> scheduleIds) {
+                return owned(finder.findCandidatesByIds(userId, reference, scheduleIds));
+            }
+
+            @Override
+            public Optional<WritableTarget> findWritable(UUID userId, ScheduleReference reference) {
+                return finder.findWritable(userId, reference)
+                        .filter(target -> !target.candidate().shared());
+            }
+
+            @Override
+            public Optional<ScheduleTargetCandidate.PointedOccurrence> occurrenceOf(
+                    UUID userId, UUID scheduleId, java.time.LocalDate date) {
+                return finder.occurrenceOf(userId, scheduleId, date);
+            }
+
+            private List<ScheduleTargetCandidate> owned(List<ScheduleTargetCandidate> found) {
+                return found.stream().filter(candidate -> !candidate.shared()).toList();
+            }
+        };
     }
 
     private static ScheduleTargetFinder excluding(ScheduleTargetFinder finder, Set<UUID> excluded) {
@@ -421,6 +478,12 @@ public class ResolveScheduleTarget {
             public Optional<WritableTarget> findWritable(UUID userId, ScheduleReference reference) {
                 return finder.findWritable(userId, reference)
                         .filter(target -> !excluded.contains(target.candidate().scheduleId()));
+            }
+
+            @Override
+            public Optional<ScheduleTargetCandidate.PointedOccurrence> occurrenceOf(
+                    UUID userId, UUID scheduleId, java.time.LocalDate date) {
+                return finder.occurrenceOf(userId, scheduleId, date);
             }
 
             private List<ScheduleTargetCandidate> without(List<ScheduleTargetCandidate> found, int limit) {

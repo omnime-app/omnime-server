@@ -193,7 +193,8 @@ class ScheduleMatchIndexerTest {
                 embeddings,
                 lazyFillLimit,
                 null,
-                new ResolveScheduleAccess(new InMemoryScheduleMembers(schedules)));
+                new ResolveScheduleAccess(new InMemoryScheduleMembers(schedules)),
+                SharedTargetSchedules.NONE);
     }
 
     private static ScheduleReference undated(String query) {
@@ -244,6 +245,11 @@ class ScheduleMatchIndexerTest {
                     .limit(query.limit())
                     .map(id -> new ScheduleMatchVector(id, 0, vectors.get(id)))
                     .toList();
+        }
+
+        @Override
+        public List<ScheduleMatchVector> findForSchedules(Collection<UUID> scheduleIds, String model) {
+            throw new UnsupportedOperationException();
         }
 
         @Override

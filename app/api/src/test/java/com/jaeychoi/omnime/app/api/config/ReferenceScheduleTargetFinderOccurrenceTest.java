@@ -52,7 +52,8 @@ class ReferenceScheduleTargetFinderOccurrenceTest {
             null,
             0,
             overrides,
-            new ResolveScheduleAccess(new InMemoryScheduleMembers(schedules)));
+            new ResolveScheduleAccess(new InMemoryScheduleMembers(schedules)),
+            SharedTargetSchedules.NONE);
 
     /** 기간을 말했으면 그 안의 회차를 고정한다. 스냅숏에 원래 날짜와 그 회차의 시각이 실린다. */
     @Test

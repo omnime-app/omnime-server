@@ -211,7 +211,7 @@ class ScheduleProposalControllerTest {
                     .collect(Collectors.toMap(
                             Schedule::id,
                             schedule -> new ChosenTargetLookup.ChosenTarget(
-                                    !schedule.isReadOnly(), todoCategory.id().equals(schedule.categoryId()))));
+                                    !schedule.isReadOnly(), todoCategory.id().equals(schedule.categoryId()), false)));
 
     /** 다시 찾기가 조회할 일정. 판정 규칙은 ResolveScheduleTargetTest가 본다. 여기서는 HTTP 경계만 본다. */
     private List<ScheduleTargetCandidate> findable = List.of();
