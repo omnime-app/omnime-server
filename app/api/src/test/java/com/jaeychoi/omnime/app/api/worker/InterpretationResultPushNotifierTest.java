@@ -82,6 +82,28 @@ class InterpretationResultPushNotifierTest {
         assertThat(asked).containsExactly(NotificationCategory.REQUESTED_ANALYSIS);
     }
 
+    /**
+     * 달력에 물은 말만 한 요청은 제안 없이 DONE이다. 맞은 일정이 없을 수도 있으니 "일정을 찾았어요"라고 하지 않고 한 일을 그대로
+     * 말한다. 찾은 요청은 지금 문구 그대로다.
+     */
+    @Test
+    void saysItLookedWhenTheRequestOnlyAskedAboutTheCalendar() {
+        completed(job("text", InterpretationJobStatus.DONE, null));
+
+        assertThat(sent).singleElement().satisfies(push -> {
+            assertThat(push.title()).isEqualTo("분석이 끝났어요");
+            assertThat(push.body()).isEqualTo("물어보신 일정을 찾아봤어요.");
+        });
+    }
+
+    @Test
+    void keepsSayingItFoundSchedulesWhenTheRequestProposedSome() {
+        completed(job("text", InterpretationJobStatus.DONE, PROPOSAL_ID));
+
+        assertThat(sent).singleElement().satisfies(push -> assertThat(push.body())
+                .isEqualTo("보내신 내용에서 일정을 찾았어요."));
+    }
+
     /** 기다리는 사람이 있는 요청은 빈손도 결과다. 아무 말이 없으면 아직 도는 줄로 읽힌다. */
     @Test
     void tellsTheUserTheirOwnRequestFoundNothing() {

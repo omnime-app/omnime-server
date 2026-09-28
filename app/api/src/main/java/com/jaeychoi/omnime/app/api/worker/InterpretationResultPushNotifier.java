@@ -112,10 +112,14 @@ public class InterpretationResultPushNotifier {
         }
         boolean connected = category == NotificationCategory.CONNECTED_SOURCE;
         return switch (job.status()) {
+                // 제안 없이 끝난 DONE은 달력에 물은 말의 답뿐이다(맞은 일정이 없어도 답이다). "일정을 찾았어요"라고 하면 0개일 때 틀린
+                // 말이 된다 — 한 일을 그대로 말하고, 결과는 AI 화면에서 본다(2026-09-28 결정).
             case DONE -> Optional.of(
                     connected
                             ? new Copy("새로운 일정을 찾았어요", "연동한 대화에서 일정을 찾았어요.")
-                            : new Copy("분석이 끝났어요", "보내신 내용에서 일정을 찾았어요."));
+                            : job.interpretationId() == null
+                                    ? new Copy("분석이 끝났어요", "물어보신 일정을 찾아봤어요.")
+                                    : new Copy("분석이 끝났어요", "보내신 내용에서 일정을 찾았어요."));
             case NO_SCHEDULE -> connected
                     ? Optional.empty()
                     : Optional.of(new Copy("분석이 끝났어요", "보내신 내용에서 일정을 찾지 못했어요."));

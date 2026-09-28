@@ -1,7 +1,10 @@
 package com.jaeychoi.omnime.app.api.controller.spec;
 
+import java.util.UUID;
+
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import com.jaeychoi.omnime.app.api.controller.AiConversationController;
 import com.jaeychoi.omnime.app.api.controller.AiConversationController.AiConversationTurnResponse;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
@@ -52,8 +55,8 @@ public interface AiConversationApiSpec {
                     그대로, 더 깎지 않는다). 보기만 물은 턴은 맞은 일정이 없어도 `status`가 DONE이고 `proposals`가 비어 있다 —
                     NO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴에 `view`와 `proposals`가 함께 있다.
                     - `from`·`to`: 서버가 **실제로 찾은** 기간. 사용자 시간대의 날짜이고 반열린 구간 [from, to)다(하루면 to는 다음 날).
-                      기간을 말하지 않았으면 오늘 하루, 최대 366일이다. 앱의 "N개 더 보기"는 AI를 다시 부르지 않고 이 기간의 달력
-                      목록(`GET /v1/schedules/occurrences`)을 열어 아래 조건으로 거른다
+                      기간을 말하지 않았으면 오늘 하루, 최대 366일이다. 앱의 "N개 더 보기"는 AI를 다시 부르지 않고
+                      `GET /v1/ai-conversation/{requestId}/view/items`로 연다 — 서버가 이 기간과 아래 조건을 다시 적용한다
                     - `kinds`: 거른 성격(PLAIN · TODO · CHALLENGE · ANNIVERSARY · ITINERARY). 빈 배열이면 전부이고 종류 없는 일정도 든다.
                       성격은 보는 사람이 보는 종류의 것이다 — 내 일정은 내 종류, 함께하는 일정은 소유자 종류
                     - `query`: 제목에 든 말(대소문자를 가리지 않는 부분 일치). 없으면 null
@@ -73,4 +76,26 @@ public interface AiConversationApiSpec {
     @ApiResponse(responseCode = "200", description = "조회 성공. 지금의 대화에 턴이 없으면 빈 content")
     @ApiResponse(responseCode = "400", description = "우리가 만든 형식이 아닌 커서")
     CursorPage<AiConversationTurnResponse> today(Jwt accessToken, String cursor);
+
+    @Operation(
+            summary = "보기 답의 \"N개 더 보기\"",
+            description =
+                    """
+                    달력에 물은 말의 답(`view`)이 찾은 조건 — 기간·성격·이름·해냈는지 — 을 **서버가 다시 적용해** 맞은 회차 전부를
+                    시각 순으로 20개씩 준다. AI를 부르지 않는다. 앱의 "N개 더 보기"는 언제나 이것을 연다 — 달력 목록 API는 기간만 받아
+                    대화의 목록과 어긋나고 받는 기간의 상한도 다르다.
+
+                    - 값은 **지금** 값이다. 답을 낸 뒤 넣거나 지운 일정도 반영된다. 그래서 첫 줄들이 대화의 `items`와 다를 수 있다
+                    - **번호(`number`)는 없다.** 번호는 대화에 보인 앞의 5줄에만 있다("2번 4시로")
+                    - "다음 ~ 언제야"(`next`)의 답이면 지금부터 처음 맞는 하나다
+                    - 줄의 칸은 대화의 `view.items`와 같다(번호만 빠진다)
+
+                    `nextCursor`를 `cursor`로 넘겨 다음 20개를 받는다. 조건을 매번 다시 적용하므로 그 사이 일정이 바뀌면 줄이 한두 칸
+                    밀릴 수 있다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공. 맞은 것이 없으면 빈 content")
+    @ApiResponse(responseCode = "400", description = "우리가 만든 형식이 아닌 커서")
+    @ApiResponse(responseCode = "404", description = "내 요청이 아니거나, 달력에 물은 답이 없는 요청")
+    CursorPage<AiConversationController.AiConversationViewMatchResponse> viewItems(
+            Jwt accessToken, UUID requestId, String cursor);
 }

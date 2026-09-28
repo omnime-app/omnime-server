@@ -235,6 +235,7 @@ import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewLookup;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewRepository;
 import com.jaeychoi.omnime.domain.interpretation.view.ListRequestViews;
+import com.jaeychoi.omnime.domain.interpretation.view.ListViewMatches;
 import com.jaeychoi.omnime.domain.memo.DeleteMemo;
 import com.jaeychoi.omnime.domain.memo.EditMemo;
 import com.jaeychoi.omnime.domain.memo.GetMemo;
@@ -852,6 +853,16 @@ public class DomainConfig {
                 interpretationQuota,
                 conversationWindow,
                 new ListRequestViews(calendarViews, calendarViewLookup));
+    }
+
+    /** 보기 답의 "더 보기" — 그 답의 조건을 다시 적용해 맞은 것 전부를 페이지로. */
+    @Bean
+    ListViewMatches listViewMatches(
+            InterpretationJobRepository jobs,
+            CalendarViewRepository calendarViews,
+            CalendarViewLookup calendarViewLookup,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ListViewMatches(jobs, calendarViews, calendarViewLookup, interpretationTimezones, Clock.systemUTC());
     }
 
     /** AI 대화의 분석 턴이 가리키는 일정의 지금 제목. 소유한 일정과 함께하는 일정을 부른 사람의 모습으로 읽는다. */

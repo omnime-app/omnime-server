@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,6 +27,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarEntry;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewReply;
+import com.jaeychoi.omnime.domain.interpretation.view.ListViewMatches;
 import com.jaeychoi.omnime.domain.interpretation.view.NumberedEntry;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewKind;
@@ -50,6 +52,7 @@ public class AiConversationController implements AiConversationApiSpec {
     private final ListAiConversation listAiConversation;
     private final RequestProposalResponses proposalResponses;
     private final AnalyzedScheduleTitles analyzedScheduleTitles;
+    private final ListViewMatches listViewMatches;
 
     @Override
     @GetMapping
@@ -74,6 +77,21 @@ public class AiConversationController implements AiConversationApiSpec {
                         turn, proposals.get(turn.request().id()), titles))
                 .toList();
         return new CursorPage<>(content, page.nextCursor(), page.hasNext());
+    }
+
+    @Override
+    @GetMapping("/{requestId}/view/items")
+    public CursorPage<AiConversationViewMatchResponse> viewItems(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID requestId,
+            @RequestParam(required = false) String cursor) {
+        CursorPage<CalendarEntry> page = listViewMatches.list(AuthenticatedUserId.of(accessToken), requestId, cursor);
+        return new CursorPage<>(
+                page.content().stream()
+                        .map(AiConversationViewMatchResponse::from)
+                        .toList(),
+                page.nextCursor(),
+                page.hasNext());
     }
 
     /**
@@ -191,6 +209,32 @@ public class AiConversationController implements AiConversationApiSpec {
             CalendarEntry entry = numbered.entry();
             return new AiConversationViewItemResponse(
                     numbered.number(),
+                    entry.scheduleId(),
+                    entry.title(),
+                    entry.startAt(),
+                    entry.endAt(),
+                    entry.allDay(),
+                    entry.kind(),
+                    entry.recurring(),
+                    entry.occurrenceDate(),
+                    entry.checkable() ? entry.completed() : null);
+        }
+    }
+
+    /** 보기 답의 "더 보기" 한 줄. 대화의 {@link AiConversationViewItemResponse}에서 번호만 빠진 모양이다. */
+    public record AiConversationViewMatchResponse(
+            UUID scheduleId,
+            String title,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            boolean allDay,
+            ViewKind categoryKind,
+            boolean recurring,
+            LocalDate occurrenceDate,
+            Boolean done) {
+
+        static AiConversationViewMatchResponse from(CalendarEntry entry) {
+            return new AiConversationViewMatchResponse(
                     entry.scheduleId(),
                     entry.title(),
                     entry.startAt(),

@@ -59,6 +59,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewAnswer;
 import com.jaeychoi.omnime.domain.interpretation.view.InMemoryCalendarViews;
 import com.jaeychoi.omnime.domain.interpretation.view.ListRequestViews;
+import com.jaeychoi.omnime.domain.interpretation.view.ListViewMatches;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewItem;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
@@ -264,6 +265,47 @@ class AiConversationControllerTest {
                 .andExpect(jsonPath("$.content[0].view.items[1].done").value(nullValue()));
     }
 
+    /**
+     * "N개 더 보기"는 답의 조건을 다시 적용해 지금 맞는 것 전부를 준다 — 이름으로 물었으면 그 이름만, 답을 낸 뒤 넣은 일정도. 번호는
+     * 없다. 남의 요청이면 404, 커서가 틀리면 400.
+     */
+    @Test
+    void listsEveryCurrentMatchOfTheViewAgainWithoutNumbers() throws Exception {
+        schedules.save(Schedule.create(OWNER, schedule("보고서")));
+        InterpretationJob asked = jobs.save(typed(OWNER, "내일 미팅 뭐 있어?"));
+        jobs.claim(asked.id(), NOW);
+        jobs.finishDone(asked.id(), null, NOW);
+        views.save(
+                asked.id(),
+                new CalendarViewAnswer(
+                        new ViewConditions(
+                                java.time.LocalDate.of(2026, 9, 29),
+                                java.time.LocalDate.of(2026, 9, 30),
+                                null,
+                                "미팅",
+                                null,
+                                false),
+                        1,
+                        List.of(new ViewItem(meeting.id(), null))));
+        Schedule later = schedules.save(Schedule.create(OWNER, schedule("주간 미팅")));
+
+        as(OWNER)
+                .perform(get("/v1/ai-conversation/{id}/view/items", asked.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[*].scheduleId")
+                        .value(org.hamcrest.Matchers.containsInAnyOrder(
+                                meeting.id().toString(), later.id().toString())))
+                .andExpect(jsonPath("$.content[0].number").doesNotExist())
+                .andExpect(jsonPath("$.hasNext").value(false));
+        as(EDITOR)
+                .perform(get("/v1/ai-conversation/{id}/view/items", asked.id()))
+                .andExpect(status().isNotFound());
+        as(OWNER)
+                .perform(get("/v1/ai-conversation/{id}/view/items", asked.id()).param("cursor", "%%%"))
+                .andExpect(status().isBadRequest());
+    }
+
     /** 함께 편집하는 사람에게도 그 사람이 보는 모습으로 그린다. 묻지 않은 턴의 view는 null이다. */
     @Test
     void drawsSharedItemsForTheMemberAndLeavesViewNullElsewhere() throws Exception {
@@ -327,20 +369,7 @@ class AiConversationControllerTest {
                 new ListRequestProposals(jobs, proposals),
                 quota,
                 new ConversationWindow(jobs, anyone -> SEOUL, CLOCK, Duration.ofHours(1)),
-                new ListRequestViews(
-                        views,
-                        new ScheduleCalendarViewLookup(
-                                new ListScheduleOccurrences(
-                                        new SchedulesWithJoined(schedules, schedules, members, java.util.Set.of()),
-                                        overrides,
-                                        ScheduleCalendarViewLookup.MAX_RANGE_DAYS),
-                                schedules,
-                                members,
-                                schedules,
-                                overrides,
-                                categories,
-                                completions,
-                                anyone -> SEOUL)));
+                new ListRequestViews(views, calendarLookup()));
         RequestProposalResponses proposalResponses = new RequestProposalResponses(
                 new InterpretationProvenanceLookup(proposals, new InMemoryAssetRepository()),
                 new ProposalTargetCandidateLookup(
@@ -356,7 +385,10 @@ class AiConversationControllerTest {
                 new ProposalCategoryRecommender(
                         new RecommendCategory(new InMemoryScheduleCategoryRepository(), anyone -> Map.of())));
         AiConversationController controller = new AiConversationController(
-                conversation, proposalResponses, new AnalyzedScheduleTitles(schedules, members, schedules));
+                conversation,
+                proposalResponses,
+                new AnalyzedScheduleTitles(schedules, members, schedules),
+                new ListViewMatches(jobs, views, calendarLookup(), anyone -> SEOUL, CLOCK));
         return MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new FixedAccessToken(userId, NOW))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
@@ -364,6 +396,21 @@ class AiConversationControllerTest {
                         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();
+    }
+
+    private ScheduleCalendarViewLookup calendarLookup() {
+        return new ScheduleCalendarViewLookup(
+                new ListScheduleOccurrences(
+                        new SchedulesWithJoined(schedules, schedules, members, java.util.Set.of()),
+                        overrides,
+                        ScheduleCalendarViewLookup.MAX_RANGE_DAYS),
+                schedules,
+                members,
+                schedules,
+                overrides,
+                categories,
+                completions,
+                anyone -> SEOUL);
     }
 
     private static InterpretationJob typed(UUID userId, String text) {
