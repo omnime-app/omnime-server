@@ -142,12 +142,26 @@ public class InterpretationController implements InterpretationApiSpec {
      * <p>{@code source}는 <b>어디서 보냈는지</b>다. 스물세 건이 쌓인 사람에게는 무엇을 보냈는지만큼
      * 어느 길로 보냈는지가 그것을 알아보는 단서가 된다 — 공유 시트로 넘긴 것과 앱에서 찍은 것은
      * 같은 문장이어도 사용자의 기억 속에서 다른 사건이다.
+     *
+     * <p>{@code memos}는 함께 보낸 메모다. <b>보낸 순간 메모장에서 빠져 여기에만 있다</b> — 붙잡아 둔 요청을 버리면 그 글도
+     * 함께 사라진다. 메모 없이 보낸 요청은 빈 배열이고, {@code text}는 직접 적은 글만이다.
      */
-    public record HeldInterpretationResponse(UUID jobId, String text, int imageCount, String source, Instant heldAt) {
+    public record HeldInterpretationResponse(
+            UUID jobId,
+            String text,
+            int imageCount,
+            String source,
+            Instant heldAt,
+            List<InterpretationMemoResponse> memos) {
 
         static HeldInterpretationResponse from(InterpretationJob job) {
             return new HeldInterpretationResponse(
-                    job.id(), job.inputText(), job.inputObjectKeys().size(), job.inputSource(), job.createdAt());
+                    job.id(),
+                    job.inputText(),
+                    job.inputObjectKeys().size(),
+                    job.inputSource(),
+                    job.createdAt(),
+                    InterpretationMemoResponse.from(job.inputMemos()));
         }
     }
 

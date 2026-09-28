@@ -52,7 +52,12 @@ public record InterpretationHistoryResponse(
         boolean retryable,
         UUID retriedFromRequestId,
         long scheduleCount,
-        OffsetDateTime requestedAt) {
+        OffsetDateTime requestedAt,
+        /**
+         * 함께 보낸 메모. 적은 차례(오래된 것이 먼저)다. 메모 없이 보낸 요청은 빈 배열이다. {@code inputText}는 직접 적은 글만이라
+         * 메모만 보낸 요청에서는 비어 있다.
+         */
+        List<InterpretationMemoResponse> memos) {
 
     static InterpretationHistoryResponse from(InterpretationHistoryEntry entry, List<Asset> inputAssets) {
         InterpretationJob request = entry.request();
@@ -68,7 +73,8 @@ public record InterpretationHistoryResponse(
                 retryableOf(entry),
                 request.retriedFromJobId(),
                 entry.scheduleCount(),
-                request.createdAt().atOffset(ZoneOffset.UTC));
+                request.createdAt().atOffset(ZoneOffset.UTC),
+                InterpretationMemoResponse.from(request.inputMemos()));
     }
 
     /**

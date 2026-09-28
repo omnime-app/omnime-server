@@ -4258,6 +4258,7 @@ retryable이 true면 POST /v1/interpretation-jobs/{id}/retry로 다시 보낼 �
       "inputAssets": "...",
       "inputSource": "...",
       "inputText": "...",
+      "memos": "...",
       "purpose": "...",
       "requestId": "...",
       "requestedAt": "...",
@@ -4282,6 +4283,7 @@ retryable이 true면 POST /v1/interpretation-jobs/{id}/retry로 다시 보낼 �
       "inputAssets": "...",
       "inputSource": "...",
       "inputText": "...",
+      "memos": "...",
       "purpose": "...",
       "requestId": "...",
       "requestedAt": "...",
@@ -4353,6 +4355,12 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
   ],
   "inputSource": "string",
   "inputText": "string",
+  "memos": [
+    {
+      "text": "...",
+      "writtenAt": "..."
+    }
+  ],
   "purpose": "INTERPRET | SPLIT_STEPS",
   "requestId": "string(uuid)",
   "requestedAt": "string(date-time)",
@@ -4378,6 +4386,12 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
   ],
   "inputSource": "string",
   "inputText": "string",
+  "memos": [
+    {
+      "text": "...",
+      "writtenAt": "..."
+    }
+  ],
   "purpose": "INTERPRET | SPLIT_STEPS",
   "requestId": "string(uuid)",
   "requestedAt": "string(date-time)",
@@ -5382,6 +5396,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "heldAt": "...",
       "imageCount": "...",
       "jobId": "...",
+      "memos": "...",
       "source": "...",
       "text": "..."
     }

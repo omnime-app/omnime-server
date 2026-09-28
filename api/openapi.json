@@ -8849,6 +8849,12 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "memos" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InterpretationMemoResponse"
+            }
+          },
           "source" : {
             "type" : "string"
           },
@@ -9191,6 +9197,12 @@
           "inputText" : {
             "type" : "string"
           },
+          "memos" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InterpretationMemoResponse"
+            }
+          },
           "purpose" : {
             "type" : "string",
             "enum" : [ "INTERPRET", "SPLIT_STEPS" ]
@@ -9238,6 +9250,18 @@
           "status" : {
             "type" : "string",
             "enum" : [ "PENDING", "RUNNING", "DONE", "NO_SCHEDULE", "FAILED", "HELD" ]
+          }
+        }
+      },
+      "InterpretationMemoResponse" : {
+        "type" : "object",
+        "properties" : {
+          "text" : {
+            "type" : "string"
+          },
+          "writtenAt" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },

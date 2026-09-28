@@ -726,6 +726,80 @@ class ScheduleInterpretationServiceTest {
         assertThat(read).extracting(input -> input.now().toInstant()).containsExactly(NOW, NOW);
     }
 
+    /**
+     * 8월 20일에 적은 "내일"은 8월 21일이다. 메모는 적은 때를 기준으로, 적은 차례로 먼저 읽히고 보낸 글이 마지막이다. 아직 오지
+     * 않은 때에 적었다는 메모(기기 시계가 앞선 경우)는 지금으로 둔다.
+     */
+    @Test
+    void readsEachMemoAtTheTimeItWasWrittenAndTheTypedTextLast() {
+        List<ScheduleReader.Input> read = new ArrayList<>();
+        Instant sept20 = Instant.parse("2026-08-20T04:05:00Z");
+        Instant sept25 = Instant.parse("2026-08-25T01:00:00Z");
+        Instant ahead = NOW.plus(java.time.Duration.ofHours(1));
+
+        assertThatThrownBy(() -> readingService(read)
+                        .interpret(
+                                USER_ID,
+                                "3시에",
+                                List.of(
+                                        new WrittenNote("금요일 저녁 약속", sept25),
+                                        new WrittenNote("내일 민지랑 저녁", sept20),
+                                        new WrittenNote("시계가 앞선 메모", ahead)),
+                                List.of(),
+                                null,
+                                null,
+                                null,
+                                false,
+                                false,
+                                null))
+                .isInstanceOf(NoScheduleFoundException.class);
+
+        assertThat(read).singleElement().satisfies(input -> {
+            assertThat(input.messages())
+                    .extracting(ScheduleReader.Message::text)
+                    .containsExactly("내일 민지랑 저녁", "금요일 저녁 약속", "시계가 앞선 메모", "3시에");
+            assertThat(input.messages())
+                    .extracting(ScheduleReader.Message::kind)
+                    .containsExactly(
+                            ScheduleReader.MessageKind.WRITTEN,
+                            ScheduleReader.MessageKind.WRITTEN,
+                            ScheduleReader.MessageKind.WRITTEN,
+                            ScheduleReader.MessageKind.SENT);
+            ScheduleReader.Message first = input.messages().getFirst();
+            assertThat(first.saidAt().toLocalDate()).isEqualTo(java.time.LocalDate.of(2026, 8, 20));
+            assertThat(first.saidAt().getZone()).isEqualTo(SEOUL);
+            assertThat(input.messages().get(2).saidAt().toInstant()).isEqualTo(NOW);
+            assertThat(input.messages().get(3).saidAt().toInstant()).isEqualTo(NOW);
+        });
+    }
+
+    /** 메모만 보내도 읽는다. 글·사진·메모가 모두 비었을 때만 읽을 것이 없다. */
+    @Test
+    void readsMemosWithoutTypedText() {
+        List<ScheduleReader.Input> read = new ArrayList<>();
+
+        assertThatThrownBy(() -> readingService(read)
+                        .interpret(
+                                USER_ID,
+                                "",
+                                List.of(new WrittenNote("내일 민지랑 저녁", NOW)),
+                                List.of(),
+                                null,
+                                null,
+                                null,
+                                false,
+                                false,
+                                null))
+                .isInstanceOf(NoScheduleFoundException.class);
+        assertThatThrownBy(() -> readingService(read)
+                        .interpret(USER_ID, "", List.of(), List.of(), null, null, null, false, false, null))
+                .isInstanceOf(InterpretationInputRequiredException.class);
+
+        assertThat(read).singleElement().satisfies(input -> assertThat(input.messages())
+                .singleElement()
+                .satisfies(message -> assertThat(message.kind()).isEqualTo(ScheduleReader.MessageKind.WRITTEN)));
+    }
+
     private ScheduleInterpretationService readingService(List<ScheduleReader.Input> read) {
         return new ScheduleInterpretationService(
                 input -> {

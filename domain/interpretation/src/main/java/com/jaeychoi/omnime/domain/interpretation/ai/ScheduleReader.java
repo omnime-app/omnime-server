@@ -4,6 +4,7 @@ import java.net.URI;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * 입력을 AI에게 읽혀 <b>해석 결과 JSON</b>을 받는 자리. 해석 서비스는 이 JSON을 읽어 대상 찾기·제안 만들기를 한다.
@@ -16,11 +17,77 @@ public interface ScheduleReader {
     Reading read(Input input);
 
     /**
-     * @param now 상대 날짜를 푸는 기준 시각(사용자 시간대) — 입력을 말한 때(메시지가 올라온 시각, 사용자가 보낸 시각)
-     * @param split 사용자가 보낸 글과, 다시 보내며 덧붙인 한 줄(HINT)
+     * @param now 직접 보낸 글과 사진의 기준 시각(사용자 시간대) — 그것을 말한 때(메시지가 올라온 시각, 사용자가 보낸 시각)
+     * @param messages 읽을 말. <b>차례대로</b> — 메모가 적은 차례로 먼저, 직접 보낸 글이 마지막이다. 말마다 제 기준 시각을 든다
+     * @param hint 다시 보내며 덧붙인 한 줄(HINT). 없으면 비어 있다
      * @param automatic 메신저에서 저절로 읽은 것인지(사용량 장부가 가른다)
      */
-    record Input(UUID userId, ZonedDateTime now, UserCorrection.Split split, List<URI> imageUrls, boolean automatic) {}
+    record Input(
+            UUID userId,
+            ZonedDateTime now,
+            List<Message> messages,
+            String hint,
+            List<URI> imageUrls,
+            boolean automatic) {
+
+        public Input {
+            messages = messages == null ? List.of() : List.copyOf(messages);
+            imageUrls = imageUrls == null ? List.of() : List.copyOf(imageUrls);
+        }
+
+        /** 보낸 글 하나(와 덧붙인 한 줄). 메모 없이 온 입력의 모양이다. */
+        public Input(
+                UUID userId, ZonedDateTime now, UserCorrection.Split split, List<URI> imageUrls, boolean automatic) {
+            this(
+                    userId,
+                    now,
+                    split.input() == null || split.input().isBlank()
+                            ? List.of()
+                            : List.of(Message.sent(split.input(), now)),
+                    split.hint(),
+                    imageUrls,
+                    automatic);
+        }
+
+        /** 말을 차례대로 이은 글. 지시문 없이 답을 돌려주는 시험용 리더가 쓴다. */
+        public String text() {
+            return messages.stream().map(Message::text).collect(Collectors.joining("\n"));
+        }
+    }
+
+    /**
+     * 읽을 말 한 마디.
+     *
+     * @param saidAt 이 말의 기준 시각(사용자 시간대). 메모는 적은 때, 보낸 글은 보낸 때다
+     */
+    record Message(String text, MessageKind kind, ZonedDateTime saidAt) {
+
+        public static Message written(String text, ZonedDateTime writtenAt) {
+            return new Message(text, MessageKind.WRITTEN, writtenAt);
+        }
+
+        public static Message sent(String text, ZonedDateTime sentAt) {
+            return new Message(text, MessageKind.SENT, sentAt);
+        }
+    }
+
+    /** 말이 어떻게 들어왔는지. 지시문의 REFERENCE 줄에 그대로 적힌다. */
+    enum MessageKind {
+        /** 메모장에 적어 두었다가 함께 보낸 메모. */
+        WRITTEN("written"),
+        /** 지금 직접 보낸 글. */
+        SENT("sent");
+
+        private final String label;
+
+        MessageKind(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+    }
 
     /**
      * @param json 해석 결과. 지금 지시문의 답과 같은 모양이다

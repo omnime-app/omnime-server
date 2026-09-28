@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
@@ -34,6 +35,7 @@ class InterpretationJobEntity {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final TypeReference<List<String>> OBJECT_KEY_LIST = new TypeReference<>() {};
+    private static final TypeReference<List<StoredMemo>> MEMO_LIST = new TypeReference<>() {};
 
     @Id
     private UUID id;
@@ -66,6 +68,14 @@ class InterpretationJobEntity {
 
     @Column(name = "input_object_keys")
     private String inputObjectKeys;
+
+    /**
+     * 함께 보낸 메모. {@code [{"text":…,"writtenAt":"…Z"}]} JSON 배열을 칸째로 잠근다 — 메모 글은 입력 글과 같은 사용자 글이다.
+     * 메모 없이 보낸 요청은 비어 있다.
+     */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "input_memos_enc")
+    private SealedText inputMemosEnc;
 
     @Column(name = "source_message_id")
     private UUID sourceMessageId;
@@ -123,6 +133,7 @@ class InterpretationJobEntity {
         this.acceptsRenames = job.acceptsRenames();
         this.inputTextEnc = SealedText.of(job.inputText());
         this.inputObjectKeys = writeObjectKeys(job.inputObjectKeys());
+        this.inputMemosEnc = SealedText.of(writeMemos(job.inputMemos()));
         this.sourceMessageId = job.sourceMessageId();
         this.retriedFromJobId = job.retriedFromJobId();
         this.retryDepth = job.retryDepth();
@@ -166,8 +177,38 @@ class InterpretationJobEntity {
                 InterpretationPurpose.of(purpose),
                 targetScheduleId,
                 acceptsStepEdits,
-                acceptsRenames);
+                acceptsRenames,
+                readMemos(SealedText.textOf(inputMemosEnc)));
     }
+
+    private static String writeMemos(List<WrittenNote> memos) {
+        if (memos == null || memos.isEmpty()) {
+            return null;
+        }
+        try {
+            return OBJECT_MAPPER.writeValueAsString(memos.stream()
+                    .map(memo -> new StoredMemo(memo.text(), memo.writtenAt().toString()))
+                    .toList());
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Interpretation job memos could not be serialized", e);
+        }
+    }
+
+    private static List<WrittenNote> readMemos(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return OBJECT_MAPPER.readValue(json, MEMO_LIST).stream()
+                    .map(memo -> new WrittenNote(memo.text(), Instant.parse(memo.writtenAt())))
+                    .toList();
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Interpretation job memos could not be read", e);
+        }
+    }
+
+    /** 잠근 칸 안의 메모 한 장. 쓴 시각은 ISO-8601 UTC 글자다 — 매퍼에 시간 모듈을 달지 않으려고. */
+    private record StoredMemo(String text, String writtenAt) {}
 
     private static String writeObjectKeys(List<String> objectKeys) {
         if (objectKeys == null || objectKeys.isEmpty()) {

@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
+import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 
 import lombok.RequiredArgsConstructor;
@@ -61,8 +62,25 @@ public class EnqueueInterpretation {
             List<String> objectKeys,
             boolean acceptsStepEdits,
             boolean acceptsRenames) {
+        return enqueueUserSubmitted(userId, entryPoint, text, objectKeys, List.of(), acceptsStepEdits, acceptsRenames);
+    }
+
+    /**
+     * 메모를 함께 보낸 입력. 메모는 부르는 쪽이 메모장에서 <b>이미 가져온</b> 사본이다.
+     *
+     * <p>한도에 걸려 붙잡아 둬도 메모는 이 잡에 남는다 — 메모장으로 돌려보내지 않는다. 보관함이 그 글을 들고 있고, 사용자는
+     * 거기서 풀거나 버린다.
+     */
+    public InterpretationJob enqueueUserSubmitted(
+            UUID userId,
+            InterpretationEntryPoint entryPoint,
+            String text,
+            List<String> objectKeys,
+            List<WrittenNote> memos,
+            boolean acceptsStepEdits,
+            boolean acceptsRenames) {
         InterpretationJob submitted = InterpretationJob.userSubmitted(
-                userId, entryPoint, text, objectKeys, clock.instant(), acceptsStepEdits, acceptsRenames);
+                userId, entryPoint, text, objectKeys, memos, clock.instant(), acceptsStepEdits, acceptsRenames);
         // **자리가 있는지 보고 저장하는 것이 아니라, 자리가 있을 때만 저장한다.** 둘을 갈라 놓으면
         // 그 사이에 끼어든 요청 수만큼 상한을 넘고, 통과한 잡은 전부 모델을 부른다.
         Optional<InterpretationJob> charged = quota.saveIfRemaining(userId, submitted);

@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
+import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationHistoryEntry;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
@@ -37,6 +38,30 @@ class InterpretationHistoryPurposeTest {
                 InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "내일 3시에 회의", List.of(), NOW);
 
         assertThat(responseOf(job).purpose()).isEqualTo(InterpretationPurpose.INTERPRET);
+    }
+
+    /** 함께 보낸 메모는 기록에도 실린다 — "메모 2개"와 그 글. 직접 적은 글은 따로다. 메모 없는 요청은 빈 배열이다. */
+    @Test
+    void carriesTheMemosSentWithTheRequest() {
+        Instant writtenAt = Instant.parse("2026-09-20T04:05:00Z");
+        InterpretationJob job = InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                "3시에",
+                List.of(),
+                List.of(new WrittenNote("내일 민지랑 저녁", writtenAt)),
+                NOW,
+                false,
+                false);
+
+        InterpretationHistoryResponse response = responseOf(job);
+
+        assertThat(response.inputText()).isEqualTo("3시에");
+        assertThat(response.memos()).containsExactly(new InterpretationMemoResponse("내일 민지랑 저녁", writtenAt));
+        assertThat(responseOf(InterpretationJob.userSubmitted(
+                                USER_ID, InterpretationEntryPoint.DIRECT, "회의", List.of(), NOW))
+                        .memos())
+                .isEmpty();
     }
 
     private InterpretationHistoryResponse responseOf(InterpretationJob job) {

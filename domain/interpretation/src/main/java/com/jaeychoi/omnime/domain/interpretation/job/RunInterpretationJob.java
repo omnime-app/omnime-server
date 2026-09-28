@@ -109,6 +109,8 @@ public class RunInterpretationJob {
         return interpretation.interpret(
                 job.userId(),
                 job.inputText(),
+                // 메모는 저마다 적은 때를 기준으로 읽는다. 아래의 말한 때는 직접 보낸 글의 것이다.
+                job.inputMemos(),
                 images.resolve(job.userId(), job.inputObjectKeys()),
                 job.source(),
                 messageOrigin.room(),
