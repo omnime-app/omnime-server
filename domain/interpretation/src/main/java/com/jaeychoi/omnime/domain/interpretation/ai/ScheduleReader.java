@@ -16,7 +16,7 @@ public interface ScheduleReader {
     Reading read(Input input);
 
     /**
-     * @param now 상대 날짜를 푸는 기준 시각(사용자 시간대)
+     * @param now 상대 날짜를 푸는 기준 시각(사용자 시간대) — 입력을 말한 때(메시지가 올라온 시각, 사용자가 보낸 시각)
      * @param split 사용자가 보낸 글과, 다시 보내며 덧붙인 한 줄(HINT)
      * @param automatic 메신저에서 저절로 읽은 것인지(사용량 장부가 가른다)
      */

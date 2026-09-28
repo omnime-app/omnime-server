@@ -50,7 +50,8 @@ public class ProposalOriginLookup implements ProposalRequestLookup, Interpretati
         // 같은 행이 연동 id와 방 id를 함께 든다. 따로 물으면 같은 행을 두 번 읽는다.
         return receivedMessages
                 .findById(sourceMessageId)
-                .map(message -> new InterpretationMessageOrigin(message.connectionId(), message.externalRoomId()));
+                .map(message -> new InterpretationMessageOrigin(
+                        message.connectionId(), message.externalRoomId(), message.occurredAt()));
     }
 
     ScheduleOrigin of(ScheduleProposal proposal) {

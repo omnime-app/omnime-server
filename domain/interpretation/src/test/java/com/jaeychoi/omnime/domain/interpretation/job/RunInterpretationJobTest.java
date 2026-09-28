@@ -26,6 +26,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
@@ -233,6 +234,50 @@ class RunInterpretationJobTest {
                 .satisfies(proposal -> assertThat(proposal.sourceAssetIds()).isEmpty());
     }
 
+    /** 보관했다 다시 보낸 요청이라도 "내일"은 처음 보낸 날로 푼다. 해석이 도는 때(NOW)가 아니다. */
+    @Test
+    void readsARequestAtTheTimeTheUserSentIt() {
+        Instant sentAt = NOW.minus(Duration.ofDays(3));
+        InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID, InterpretationEntryPoint.DIRECT, "내일 3시 치과", List.of(), sentAt));
+        List<ScheduleReader.Input> read = new ArrayList<>();
+
+        runner(recording(read), sourceMessageId -> Optional.empty()).run(job.id());
+
+        assertThat(read)
+                .singleElement()
+                .satisfies(input -> assertThat(input.now().toInstant()).isEqualTo(sentAt));
+    }
+
+    /** 큐가 밀려 늦게 돌아도 메시지 속 "내일"은 메시지가 방에 올라온 날로 푼다. */
+    @Test
+    void readsAMessageAtTheTimeItWasPosted() {
+        UUID messageId = UUID.randomUUID();
+        Instant postedAt = NOW.minus(Duration.ofHours(30));
+        InterpretationJob job =
+                jobs.save(InterpretationJob.fromReceivedMessage(USER_ID, "slack", "내일 회의", messageId, NOW));
+        List<ScheduleReader.Input> read = new ArrayList<>();
+
+        runner(
+                        recording(read),
+                        sourceMessageId ->
+                                Optional.of(new InterpretationMessageOrigin(UUID.randomUUID(), "room-1", postedAt)))
+                .run(job.id());
+
+        assertThat(read).singleElement().satisfies(input -> {
+            assertThat(input.now().toInstant()).isEqualTo(postedAt);
+            assertThat(input.now().getZone()).as("사용자 시간대로 푼다").isEqualTo(ZoneId.of("Asia/Seoul"));
+            assertThat(input.automatic()).isTrue();
+        });
+    }
+
+    private static ScheduleReader recording(List<ScheduleReader.Input> read) {
+        return input -> {
+            read.add(input);
+            return new ScheduleReader.Reading(NOTHING_JSON, "test-model", "test");
+        };
+    }
+
     private InterpretationJob pendingJob(String text) {
         return jobs.save(
                 InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, text, List.of(), NOW));
@@ -297,9 +342,13 @@ class RunInterpretationJobTest {
             5);
 
     private RunInterpretationJob runner(AiGateway aiGateway) {
+        return runner(AnsweringReader.of(aiGateway), sourceMessageId -> Optional.empty());
+    }
+
+    private RunInterpretationJob runner(ScheduleReader reader, InterpretationMessageOriginLookup origins) {
         ConfirmedScheduleCreator schedules = (proposal, categoryId) -> UUID.randomUUID();
         ScheduleInterpretationService interpretation = new ScheduleInterpretationService(
-                AnsweringReader.of(aiGateway),
+                reader,
                 savedProposals,
                 (userId, source, type, confidence, connectionId) ->
                         ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE),
@@ -323,7 +372,7 @@ class RunInterpretationJobTest {
                             .map(key -> new InterpretationImage(ASSET_ID, URI.create("https://signed.example/" + key)))
                             .toList();
                 },
-                sourceMessageId -> Optional.empty(),
+                origins,
                 interpretation,
                 // 이 시험은 해석만 다룬다. 단계 나누기가 섞이면 그 자리에서 터져 드러난다.
                 new SuggestScheduleSteps(
