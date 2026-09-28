@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -72,7 +73,8 @@ public class SuggestScheduleSteps {
         }
         int limit = Math.min(maxSteps, room);
         StepsPrompt prompt = new StepsPrompt(limit);
-        AiResponse response = aiGateway.generate(new AiRequest(prompt.text(), clamped(note), List.of()));
+        AiResponse response = aiGateway.generate(
+                new AiRequest(prompt.text(), clamped(note), List.of(), new AiCaller(userId, StepsPrompt.VERSION)));
         List<String> steps = parse(response.content()).stream().limit(limit).toList();
         if (steps.isEmpty()) {
             throw new NoScheduleFoundException(

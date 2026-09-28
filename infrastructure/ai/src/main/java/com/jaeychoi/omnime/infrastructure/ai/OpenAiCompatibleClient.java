@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.infrastructure.ai;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,7 @@ import org.springframework.web.client.RestClientResponseException;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsage;
 
 final class OpenAiCompatibleClient implements AiGateway {
 
@@ -39,7 +41,7 @@ final class OpenAiCompatibleClient implements AiGateway {
                     .body(payload(request))
                     .retrieve()
                     .body(Map.class);
-            return new AiResponse(extractContent(response), extractModel(response));
+            return new AiResponse(extractContent(response), extractModel(response), extractUsage(response));
         } catch (ResourceAccessException e) {
             throw new RetryableAiException(providerName + " connection failed", e);
         } catch (RestClientResponseException e) {
@@ -101,6 +103,37 @@ final class OpenAiCompatibleClient implements AiGateway {
     private String extractModel(Map<String, Object> response) {
         Object model = response.get("model");
         return model == null ? provider.model() : model.toString();
+    }
+
+    /**
+     * 그 호출에 든 토큰과 비용. 두 제공자 모두 {@code usage}에 토큰 수를 싣고, OpenRouter는 {@code cost}(달러
+     * 크레딧)까지 싣는다 — 따로 요청하지 않아도 모든 응답에 온다(OpenRouter 문서 <i>Usage Accounting</i>).
+     *
+     * <p><b>읽지 못해도 답은 버리지 않는다.</b> 사용량은 답의 일부가 아니라 장부에 적을 부가 정보라,
+     * 칸이 없거나 모양이 달라도 해석은 그대로 쓴다. 대신 알려지지 않은 사용량으로 남는다.
+     */
+    @SuppressWarnings("unchecked")
+    private static AiUsage extractUsage(Map<String, Object> response) {
+        if (!(response.get("usage") instanceof Map<?, ?> raw)) {
+            return AiUsage.unreported();
+        }
+        Map<String, Object> usage = (Map<String, Object>) raw;
+        Object cost = usage.get("cost");
+        return new AiUsage(
+                intOf(usage.get("prompt_tokens")),
+                intOf(usage.get("completion_tokens")),
+                intOf(nested(usage, "prompt_tokens_details", "cached_tokens")),
+                intOf(nested(usage, "completion_tokens_details", "reasoning_tokens")),
+                cost instanceof Number,
+                cost instanceof Number number ? new BigDecimal(number.toString()) : BigDecimal.ZERO);
+    }
+
+    private static Object nested(Map<String, Object> usage, String details, String field) {
+        return usage.get(details) instanceof Map<?, ?> inner ? inner.get(field) : null;
+    }
+
+    private static int intOf(Object value) {
+        return value instanceof Number number ? number.intValue() : 0;
     }
 
     private boolean isRetryable(HttpStatusCode status) {

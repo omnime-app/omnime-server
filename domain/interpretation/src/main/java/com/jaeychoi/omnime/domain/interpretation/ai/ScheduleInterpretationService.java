@@ -11,6 +11,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
@@ -190,7 +191,8 @@ public class ScheduleInterpretationService {
         ZonedDateTime now = clock.instant().atZone(timezones.timezoneOf(userId));
         SchedulePrompt prompt = new SchedulePrompt(now, maxEvents, split.hint());
         List<URI> imageUrls = inputImages.stream().map(InterpretationImage::url).toList();
-        AiResponse response = aiGateway.generate(new AiRequest(prompt.text(), split.input(), imageUrls));
+        AiResponse response = aiGateway.generate(
+                new AiRequest(prompt.text(), split.input(), imageUrls, new AiCaller(userId, SchedulePrompt.VERSION)));
         InterpretedSchedules interpreted = parse(response.content());
         // 상한은 지시문으로도 걸지만 모델이 지킨다는 보장이 없다. 넘겨 온 것은 잘라 내고, 잘랐다는
         // 사실은 모델이 스스로 신고한 것과 같은 신호로 합친다.
