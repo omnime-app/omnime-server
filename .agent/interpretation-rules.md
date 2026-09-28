@@ -18,6 +18,11 @@ AI 해석과 제안에 대한 규칙. 확정 일정·카테고리는 [domain-rul
 이 catch를 `Exception`으로 넓히지 않는다. 넓히면 설정 오류가 비용과 지연으로 바뀌고 원인이 가려진다.
 `fallbackEnabled`가 꺼져 있으면 재시도 가능한 오류여도 전파한다.
 
+## AI 사용량 장부
+
+모델을 부를 때마다 `ai_usage_records`에 한 줄(사람·지시문 판·실제 모델·토큰·비용). `RecordingAiGateway`는
+**캐시 안쪽**에 둔다 — 캐시 적중은 돈이 들지 않았다. 새 호출 자리는 `AiRequest`에 `AiCaller`를 싣는다.
+
 ## 해석 결과 계약
 
 모델은 `{"events":[…],"truncated":bool}`을 돌려주고, **한 입력이 제안 여러 건이 될 수 있다.**

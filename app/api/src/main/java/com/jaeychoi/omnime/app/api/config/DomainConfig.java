@@ -186,6 +186,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
 import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsageLedger;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.RecordingAiGateway;
 import com.jaeychoi.omnime.domain.interpretation.job.CalendarMonthQuotaPeriods;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationHistoryEntry;
@@ -443,11 +445,15 @@ public class DomainConfig {
             @Value("${interpretation.max-events}") int maxEvents,
             CancelledScheduleArchive cancelledScheduleArchive,
             UndoWindow undoWindow,
-            RecommendCategory recommendCategory) {
+            RecommendCategory recommendCategory,
+            AiUsageLedger aiUsageLedger) {
         return new ScheduleInterpretationService(
                 // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
-                // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다.
-                new CachingAiGateway(aiGateway, interpretationResponseCache),
+                // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다. 장부는 캐시 안쪽이다 —
+                // 캐시에서 꺼낸 답은 모델을 부르지 않았으므로 기록할 비용이 없다.
+                new CachingAiGateway(
+                        new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()),
+                        interpretationResponseCache),
                 proposals,
                 reviewPolicy,
                 confirmedSchedules,
@@ -575,8 +581,13 @@ public class DomainConfig {
             AiGateway aiGateway,
             ScheduleProposalRepository proposals,
             @Value("${interpretation.max-steps}") int maxSteps,
-            ScheduleStepsLookup scheduleStepsLookup) {
-        return new SuggestScheduleSteps(aiGateway, proposals, maxSteps, scheduleStepsLookup);
+            ScheduleStepsLookup scheduleStepsLookup,
+            AiUsageLedger aiUsageLedger) {
+        return new SuggestScheduleSteps(
+                new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()),
+                proposals,
+                maxSteps,
+                scheduleStepsLookup);
     }
 
     @Bean

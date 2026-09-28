@@ -5,6 +5,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.util.List;
 
@@ -16,6 +17,8 @@ import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
+import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsage;
 
 /**
  * 제공자에게 실제로 나가는 본문의 계약. 여기서 고정하는 세 가지는 전부 <b>토큰 비용</b>이다.
@@ -130,6 +133,57 @@ class OpenAiCompatibleClientTest {
         assertThat(client.generate(new AiRequest("system", "내일 3시 미팅", List.of()))
                         .model())
                 .isEqualTo("openai/gpt-4.1-mini");
+    }
+
+    /** OpenRouter는 모든 응답에 토큰 수와 비용(달러 크레딧)을 싣는다. 장부가 이것을 그대로 쓴다. */
+    @Test
+    void readsTokensAndTheReportedCost() {
+        OpenAiCompatibleClient client = client(null);
+        expectPayload()
+                .andRespond(withSuccess(
+                        """
+                        {"model":"google/gemini-2.5-flash-lite","choices":[{"message":{"content":"{}"}}],
+                         "usage":{"prompt_tokens":1904,"completion_tokens":62,"cost":0.0003640,
+                                  "prompt_tokens_details":{"cached_tokens":1024},
+                                  "completion_tokens_details":{"reasoning_tokens":0}}}
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        AiUsage usage =
+                client.generate(new AiRequest("system", "내일 3시 미팅", List.of())).usage();
+
+        assertThat(usage).isEqualTo(new AiUsage(1904, 62, 1024, 0, true, new BigDecimal("0.000364")));
+    }
+
+    /** OpenAI 직접 호출은 비용을 싣지 않는다. 0원으로 적으면 공짜로 보이니 알려지지 않은 것으로 둔다. */
+    @Test
+    void keepsTheCostUnknownWhenTheProviderDoesNotReportIt() {
+        OpenAiCompatibleClient client = client(null);
+        expectPayload()
+                .andRespond(withSuccess(
+                        """
+                        {"choices":[{"message":{"content":"{}"}}],"usage":{"prompt_tokens":1900,"completion_tokens":40}}
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        AiUsage usage =
+                client.generate(new AiRequest("system", "내일 3시 미팅", List.of())).usage();
+
+        assertThat(usage.inputTokens()).isEqualTo(1900);
+        assertThat(usage.outputTokens()).isEqualTo(40);
+        assertThat(usage.costReported()).isFalse();
+    }
+
+    /** 사용량은 답의 일부가 아니다. 칸이 없어도 답은 그대로 쓴다. */
+    @Test
+    void stillAnswersWhenThereIsNoUsage() {
+        OpenAiCompatibleClient client = client(null);
+        expectPayload().andRespond(withSuccess(completion("{}"), MediaType.APPLICATION_JSON));
+
+        AiResponse response = client.generate(new AiRequest("system", "내일 3시 미팅", List.of()));
+
+        assertThat(response.content()).isEqualTo("{}");
+        assertThat(response.usage()).isEqualTo(AiUsage.unreported());
     }
 
     private ResponseActions expectPayload() {

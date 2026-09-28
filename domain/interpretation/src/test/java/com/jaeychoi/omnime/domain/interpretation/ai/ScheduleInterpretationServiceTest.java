@@ -17,6 +17,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
@@ -691,6 +692,24 @@ class ScheduleInterpretationServiceTest {
     private static ScheduleProposal only(List<ScheduleProposal> results) {
         assertThat(results).hasSize(1);
         return results.getFirst();
+    }
+
+    /** 사용량 장부가 이 호출을 누구 몫·어느 지시문으로 적을지. 빈손으로 끝나도 부른 값은 든다. */
+    @Test
+    void saysWhoseCallItIsAndWithWhichPrompt() {
+        List<AiRequest> asked = new ArrayList<>();
+        ScheduleInterpretationService service = service(
+                request -> {
+                    asked.add(request);
+                    return new AiResponse("{\"events\":[]}", MODEL);
+                },
+                alwaysConfirm(),
+                SEOUL);
+
+        assertThatThrownBy(() -> service.interpret(USER_ID, "고마워", List.of()))
+                .isInstanceOf(NoScheduleFoundException.class);
+        assertThat(asked).singleElement().satisfies(request -> assertThat(request.caller())
+                .contains(new AiCaller(USER_ID, SchedulePrompt.VERSION)));
     }
 
     private ScheduleInterpretationService service(AiGateway gateway, ProposalReviewPolicy policy, ZoneId timezone) {

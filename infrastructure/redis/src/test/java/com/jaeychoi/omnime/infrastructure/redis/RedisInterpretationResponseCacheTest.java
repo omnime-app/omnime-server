@@ -6,6 +6,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,6 +77,20 @@ class RedisInterpretationResponseCacheTest {
         cache.put("abc", ANSWER);
 
         assertThat(cache.find("abc")).contains(ANSWER);
+    }
+
+    /**
+     * 사용량 칸이 생기기 전에 적힌 값도 그대로 읽힌다. 배포 직후 10분 동안은 캐시에 옛 모양이 남아 있다 —
+     * 못 읽으면 그만큼 모델을 다시 부를 뿐이지만, 읽히는 편이 맞다.
+     */
+    @Test
+    void readsAnAnswerStoredBeforeUsageWasRecorded() throws Exception {
+        String before = new ObjectMapper()
+                .writeValueAsString(Map.of("content", "{\"events\":[]}", "model", "openai/gpt-4.1-mini"));
+        redis.opsForValue()
+                .set("interpretation-response:abc", Base64.getEncoder().encodeToString(cipher.seal(before)));
+
+        assertThat(cache.find("abc")).contains(new AiResponse("{\"events\":[]}", "openai/gpt-4.1-mini"));
     }
 
     @Test

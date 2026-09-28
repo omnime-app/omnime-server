@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
@@ -135,6 +136,15 @@ class SuggestScheduleStepsTest {
         ScheduleProposal proposal = suggesting("{\"steps\":[\"하나\"]}").suggest(USER_ID, SCHEDULE_ID, "긴 메모");
 
         assertThat(proposal.trace().promptVersion()).isEqualTo("schedule-steps-2026-09-22");
+    }
+
+    /** 사용량 장부가 이 호출을 누구 몫·어느 지시문으로 적을지. */
+    @Test
+    void saysWhoseCallItIsAndWithWhichPrompt() {
+        suggesting("{\"steps\":[\"하나\",\"둘\"]}").suggest(USER_ID, SCHEDULE_ID, "긴 메모");
+
+        assertThat(asked).singleElement().satisfies(request -> assertThat(request.caller())
+                .contains(new AiCaller(USER_ID, StepsPrompt.VERSION)));
     }
 
     private SuggestScheduleSteps suggesting(String answer) {
