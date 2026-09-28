@@ -6036,6 +6036,305 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 }
 ```
 
+## POST /v1/schedule-proposals/{id}/accept-edited
+고쳐서 추가
+인증: 필요 (Bearer)
+
+새 일정 제안을 사용자가 고친 모양으로 수락한다(카드의 "고쳐서 추가"). 본문은 일정 만들기(POST /v1/schedules)와 같다 — 만들기 화면이 만든 그대로 보낸다(fromCalendarSync는 무시). 일정을 만들고 제안을 ACCEPTED로 바꾸는 것이 한 요청이다. 만든 일정은 제안의 원본으로 남는다(출처가 AI 요청으로 이어진다). courseStops가 있으면 여정과 코스를 한 트랜잭션으로 만들고, 코스가 여정 기간 밖이면 일정 만들기처럼 422다. 만들지 못하면 제안은 PENDING으로 남는다. 하위 작업은 일정 만들기처럼 만든 뒤 따로 붙인다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryId": "string(uuid)",
+  "color": "string",
+  "courseStops": [
+    {
+      "day": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
+  "description": "string",
+  "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
+  "fromCalendarSync": "boolean",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+응답 200 (만든 일정(schedules 하나). failures는 늘 비어 있다):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 402 (메모가 요금제 한도를 넘었다(code SCHEDULE_NOTES_LIMIT)):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 404 (다른 사용자의 제안·카테고리이거나 존재하지 않음):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 409 (이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED), 새 일정 제안이 아니다(code NOT_EDITABLE)):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 422 (코스를 여정이 아닌 종류에 실었다(code NOT_ITINERARY), 코스가 기간 밖(code COURSE_STOP_OUT_OF_RANGE), 100곳을 넘김):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+
 ## POST /v1/schedule-proposals/{id}/continue
 잘린 "전부" 취소의 남은 것 이어서 불러오기
 인증: 필요 (Bearer)
