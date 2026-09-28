@@ -71,6 +71,7 @@ class RunAnalysisJobTest {
                         jobs, new com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals()),
                 3,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                analyze);
+                analyze,
+                new PromoteWaitingBundle(jobs, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC)));
     }
 }

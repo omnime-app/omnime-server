@@ -103,6 +103,34 @@ class InterpretationControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
+    /** 앞의 말을 읽는 동안 보낸 말은 202 WAITING이고, 이어 보낸 말은 같은 묶음(jobId)에 모인다. */
+    @Test
+    void answersWaitingWithTheBundleForMessagesSentWhileThePreviousIsRead() throws Exception {
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"내일 3시 회의\"}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+
+        String bundle = as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"장소는 강남\"}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("WAITING"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String jobId = bundle.replaceAll(".*\"jobId\":\"([^\"]+)\".*", "$1");
+
+        as(60).perform(post("/v1/schedule-interpretations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"민지도 와\"}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("WAITING"))
+                .andExpect(jsonPath("$.jobId").value(jobId));
+        assertThat(queue.enqueued()).hasSize(1);
+    }
+
     /** 한도를 다 써서 붙잡히면 402이고, 메모는 메모장이 아니라 보관함에 있다. */
     @Test
     void holdsTheMemosInTheHeldListWhenTheMonthIsSpent() throws Exception {
@@ -150,7 +178,13 @@ class InterpretationControllerTest {
         InterpretationController controller = new InterpretationController(
                 new SubmitInterpretation(
                         new TakeMemos(memos, userId -> 30),
-                        new EnqueueInterpretation(jobs, queue, Runnable::run, quota, clock),
+                        new EnqueueInterpretation(
+                                jobs,
+                                queue,
+                                Runnable::run,
+                                quota,
+                                new InterpretationTextLimit(anyone -> 100_000),
+                                clock),
                         new InterpretationTextLimit(userId -> 20),
                         TransactionOperations.withoutTransaction()),
                 new HeldInterpretations(jobs, quota, queue, Runnable::run, clock),

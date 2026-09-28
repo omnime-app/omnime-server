@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +28,9 @@ public class EnqueueInterpretation {
 
     private final InterpretationQuota quota;
 
+    /** AI 대화에서 기다리는 묶음에 말을 더 붙여도 한 요청의 글자 수 안인지 본다. */
+    private final InterpretationTextLimit textLimit;
+
     private final Clock clock;
 
     /**
@@ -38,6 +42,19 @@ public class EnqueueInterpretation {
      *
      * <p>돌려주는 잡의 상태로 호출부가 갈린다. {@code HELD}면 화면이 보류를 알리고, 그 외에는
      * 평소처럼 진행한다.
+     *
+     * <p><b>AI 대화로 보낸 말은 한 사람씩 줄을 선다</b>({@link InterpretationJob#conversational}). 이 사람의 앞의 대화 요청이
+     * 아직 읽히는 중이면(대기·실행 중이거나 기다리는 묶음이 있으면) 이 말은 곧바로 큐에 가지 않는다.
+     *
+     * <ul>
+     *   <li>기다리는 묶음이 있고 이 말이 거기 들어가면(같은 문, 합친 글이 요금제 글자 수 안) <b>맨 뒤 묶음에 붙는다</b>. 한도는
+     *       깎지 않고 돌려주는 것은 그 묶음이다({@code WAITING})
+     *   <li>아니면 <b>새 묶음</b>이 된다. 묶음이 생길 때 한도를 깎는다 — 없으면 여느 때처럼 붙잡아 둔다({@code HELD})
+     * </ul>
+     *
+     * <p>줄이 비어 있으면 여느 때처럼 곧바로 싣는다 — 일부러 기다리게 하지 않는다. 판정과 저장은 이 사람의 한도 잠금 안에서 한 번에
+     * 한다({@link InterpretationJobRepository#withQuotaLock}). 올려 보내는 쪽({@link PromoteWaitingBundle})이 같은 잠금을 잡으므로
+     * 이미 올라간 묶음에 말이 붙는 일이 없다.
      *
      * <p>메모는 부르는 쪽이 메모장에서 <b>이미 가져온</b> 사본이다. 한도에 걸려 붙잡아 둬도 메모는 이 잡에 남는다 — 메모장으로
      * 돌려보내지 않는다. 보관함이 그 글을 들고 있고, 사용자는 거기서 풀거나 버린다.
@@ -56,12 +73,30 @@ public class EnqueueInterpretation {
             List<WrittenNote> memos,
             boolean acceptsStepEdits,
             boolean acceptsRenames) {
-        InterpretationJob submitted = InterpretationJob.userSubmitted(
-                userId,
-                entryPoint,
-                new InterpretationMessage(clientMessageId, text, objectKeys, memos, clock.instant()),
-                acceptsStepEdits,
-                acceptsRenames);
+        InterpretationMessage message =
+                new InterpretationMessage(clientMessageId, text, objectKeys, memos, clock.instant());
+        InterpretationJob submitted =
+                InterpretationJob.userSubmitted(userId, entryPoint, message, acceptsStepEdits, acceptsRenames);
+        if (!submitted.conversational()) {
+            return startNow(userId, submitted);
+        }
+        return jobs.withQuotaLock(userId, () -> {
+            List<InterpretationJob> waiting = jobs.findWaiting(userId);
+            if (waiting.isEmpty() && !jobs.hasConversationInFlight(userId)) {
+                return startNow(userId, submitted);
+            }
+            if (!waiting.isEmpty()) {
+                InterpretationJob newest = waiting.getLast();
+                if (fitsInto(newest, entryPoint, message)) {
+                    return jobs.save(newest.gathering(message));
+                }
+            }
+            return quota.saveIfRemaining(userId, submitted.waiting()).orElseGet(() -> jobs.save(submitted.held()));
+        });
+    }
+
+    /** 곧바로 싣는 요청. 한도가 없으면 붙잡아 둔다. */
+    private InterpretationJob startNow(UUID userId, InterpretationJob submitted) {
         // **자리가 있는지 보고 저장하는 것이 아니라, 자리가 있을 때만 저장한다.** 둘을 갈라 놓으면
         // 그 사이에 끼어든 요청 수만큼 상한을 넘고, 통과한 잡은 전부 모델을 부른다.
         Optional<InterpretationJob> charged = quota.saveIfRemaining(userId, submitted);
@@ -71,6 +106,20 @@ public class EnqueueInterpretation {
         InterpretationJob job = charged.get();
         afterCommit.run(() -> queue.enqueue(job.id()));
         return job;
+    }
+
+    /**
+     * 이 말이 그 묶음에 들어가는지 — 같은 문으로 들어왔고, 붙여도 한 요청의 글자 수 안이다. 넘으면 새 묶음을 연다. 한 번에
+     * 보낼 수 있는 글을 묶음이 넘기면 모델이 한 번에 읽는 글이 요금제가 허락한 것보다 길어진다.
+     */
+    private boolean fitsInto(
+            InterpretationJob bundle, InterpretationEntryPoint entryPoint, InterpretationMessage message) {
+        if (!bundle.gathers(entryPoint)) {
+            return false;
+        }
+        List<InterpretationMessage> gathered = new ArrayList<>(bundle.messages());
+        gathered.add(message);
+        return textLimit.admits(bundle.userId(), entryPoint, gathered);
     }
 
     /**

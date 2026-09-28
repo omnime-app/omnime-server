@@ -75,6 +75,7 @@ class InterpretationJobMemosTest {
                         new CalendarMonthQuotaPeriods(
                                 userId -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC)),
                         0),
+                new InterpretationTextLimit(anyone -> 100_000),
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
         InterpretationJob job = enqueue.enqueueUserSubmitted(

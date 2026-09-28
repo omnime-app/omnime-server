@@ -292,19 +292,88 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
             @Param("outputPerToken") BigDecimal outputPerToken);
 
     /**
-     * 받아 두었지만 아직 모델을 부르지 않은(또는 부르는 중인) 잡 수. 예산은 이것마다 최악 비용을 잡아 둔다.
+     * 받아 두었지만 아직 모델을 부르지 않은(또는 부르는 중인) 잡 수. 예산은 이것마다 최악 비용을 잡아 둔다. AI 대화의 기다리는
+     * 묶음({@code WAITING})도 곧 모델을 부르므로 센다.
      */
     @Query(
             value =
                     """
                     SELECT count(*) FROM interpretation_jobs
                     WHERE user_id = :userId
-                      AND status IN ('PENDING', 'RUNNING')
+                      AND status IN ('PENDING', 'RUNNING', 'WAITING')
                     """,
             nativeQuery = true)
     long countAwaitingModel(@Param("userId") UUID userId);
 
     boolean existsBySourceMessageId(UUID sourceMessageId);
+
+    /**
+     * 이 사람의 기다리는 묶음. 줄에 선 차례(한도를 깎은 때, 같으면 id)다 — 보관함에서 푼 묶음은 만든 때가 한참 전이라 만든 때나
+     * id로 줄을 세우면 먼저 와 기다리던 묶음을 새치기한다.
+     */
+    @Query(
+            """
+            SELECT j FROM InterpretationJobEntity j
+             WHERE j.userId = :userId AND j.status = 'WAITING'
+             ORDER BY j.chargedAt, j.id
+            """)
+    List<InterpretationJobEntity> findWaiting(@Param("userId") UUID userId);
+
+    /**
+     * 이 사람의 대화 요청이 대기·실행 중인지. <b>대화 요청의 조건은 {@code InterpretationJob#conversational}과 같다</b> — 해석이고
+     * (옛 행은 목적이 비어 있다), 다시 보낸 것이 아니고, 메신저 메시지에서 온 것이 아니고, 출처가 앱 안의 것이다.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT EXISTS (
+                        SELECT 1 FROM interpretation_jobs
+                         WHERE user_id = :userId
+                           AND status IN ('PENDING', 'RUNNING')
+                           AND (purpose IS NULL OR purpose = 'INTERPRET')
+                           AND retried_from_job_id IS NULL
+                           AND source_message_id IS NULL
+                           AND input_source IN (:inAppSources))
+                    """,
+            nativeQuery = true)
+    boolean existsConversationInFlight(
+            @Param("userId") UUID userId, @Param("inAppSources") Collection<String> inAppSources);
+
+    /** 기다리는 묶음을 올린다. {@code WAITING}일 때만 고치므로 0행이면 이미 올라갔거나 없다. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            UPDATE InterpretationJobEntity j
+               SET j.status = 'PENDING', j.queuedAt = :queuedAt
+             WHERE j.id = :id AND j.status = 'WAITING'
+            """)
+    int promote(@Param("id") UUID id, @Param("queuedAt") OffsetDateTime queuedAt);
+
+    /**
+     * 기다리는 묶음이 있는데 앞에서 도는 대화 요청이 없는 사람들. 가장 오래 기다린 사람부터다. 대화 요청의 조건은
+     * {@link #existsConversationInFlight}와 같다.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT w.user_id FROM interpretation_jobs w
+                     WHERE w.status = 'WAITING'
+                       AND NOT EXISTS (
+                           SELECT 1 FROM interpretation_jobs j
+                            WHERE j.user_id = w.user_id
+                              AND j.status IN ('PENDING', 'RUNNING')
+                              AND (j.purpose IS NULL OR j.purpose = 'INTERPRET')
+                              AND j.retried_from_job_id IS NULL
+                              AND j.source_message_id IS NULL
+                              AND j.input_source IN (:inAppSources))
+                     GROUP BY w.user_id
+                     ORDER BY min(w.charged_at)
+                     LIMIT :limit
+                    """,
+            nativeQuery = true)
+    List<UUID> findUserIdsWithIdleWaiting(
+            @Param("inAppSources") Collection<String> inAppSources, @Param("limit") int limit);
 
     /** 이 사람이 이 일정을 분석하는 잡이 대기·실행 중인지. {@code jobId}(보관함에서 푸는 잡 자신)는 빼고 본다. */
     @Query(

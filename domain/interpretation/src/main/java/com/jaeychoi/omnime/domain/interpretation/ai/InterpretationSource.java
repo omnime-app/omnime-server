@@ -64,9 +64,34 @@ public record InterpretationSource(String value) {
         return SHARE.equals(value);
     }
 
+    /** 앱 안에서 말로 넣은 것인지. 받아쓴 글은 요청 글자 수에 세지 않는다. */
+    public boolean isVoice() {
+        return VOICE.equals(value);
+    }
+
+    /**
+     * <b>앱 안에서</b> 사용자가 보낸 것인지 — 적은 글·올린 사진·말로 한 것. 공유하기와 연동 제공자는 아니다. AI 대화의 요청은
+     * 이 출처로 들어온다.
+     */
+    public boolean inApp() {
+        return inAppValues().contains(value);
+    }
+
     /** 연동 제공자 키나 그 밖의 출처. */
     public static InterpretationSource of(String value) {
         return new InterpretationSource(value);
+    }
+
+    /**
+     * {@link #inApp}인 출처 값 전부. 모달리티에서 유도하고 음성을 더한다 — {@link #userSubmittedValues}에서 공유하기만 뺀 것이다.
+     * 저장소가 AI 대화 요청을 SQL로 가를 때 이 목록을 쓴다.
+     */
+    public static List<String> inAppValues() {
+        return Stream.concat(
+                        Arrays.stream(InterpretationInputKind.values())
+                                .map(kind -> direct(kind).value()),
+                        Stream.of(VOICE))
+                .toList();
     }
 
     /**

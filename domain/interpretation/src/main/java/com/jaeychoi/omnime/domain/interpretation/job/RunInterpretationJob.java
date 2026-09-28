@@ -49,6 +49,8 @@ public class RunInterpretationJob {
     private final Clock clock;
     /** 일정 하나 분석({@code ANALYZE}). */
     private final AnalyzeSchedule analyzeSchedule;
+    /** 대화 요청이 끝나면 그동안 모인 묶음을 올려 보낸다. */
+    private final PromoteWaitingBundle promoteWaiting;
 
     public void run(UUID jobId) {
         if (!jobs.claim(jobId, clock.instant())) {
@@ -72,11 +74,13 @@ public class RunInterpretationJob {
             supersedeRetried.supersede(job);
             publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, first);
             created.forEach(proposal -> publish(job, outcomeOf(proposal), proposal.id()));
+            promoteNext(job);
         } catch (NoScheduleFoundException noSchedule) {
             // 왜 빈손이었는지를 함께 적는다. 이 자리를 지나면 원인을 다시 알아낼 방법이 없고, 사용자
             // 안내는 그 값으로 갈린다 — "일정 얘기가 아니었어요"와 "언제인지 알려주세요"는 다른 말이다.
             jobs.finishNoSchedule(jobId, noSchedule.reason(), clock.instant());
             publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, null);
+            promoteNext(job);
         } catch (VirtualMachineError fatal) {
             // 힙이나 스택이 무너진 상태에서 잡을 정리하려 드는 것은 의미가 없다. 워커 루프가 이 하나만
             // 예외로 두고 멈추므로 여기서도 그대로 올린다.
@@ -160,10 +164,32 @@ public class RunInterpretationJob {
         if (job.attempts() >= maxAttempts) {
             jobs.finishFailed(job.id(), InterpretationFailureReason.PROVIDER_FAILED, reason, clock.instant());
             publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, null);
+            promoteNext(job);
             return;
         }
         if (jobs.release(job.id(), reason)) {
             queue.enqueue(job.id());
+        }
+    }
+
+    /**
+     * 대화 요청이 끝났으면 그동안 모인 묶음을 올려 보낸다. 끝을 적었는지(0행이면 스윕이 먼저 끝냈다)와 무관하게 부른다 — 여러
+     * 번 불러도 앞에서 도는 것이 있으면 멈추므로 겹쳐도 괜찮다.
+     *
+     * <p><b>여기서 실패해도 잡은 이미 끝났다.</b> 올려 보내기가 죽었다고 이 잡을 재시도로 돌리면 끝난 해석을 다시 부른다. 남기고
+     * 넘어가면 복구 스윕이 기다리는 묶음만 남은 사람을 찾아 올린다.
+     */
+    private void promoteNext(InterpretationJob job) {
+        if (!job.conversational()) {
+            return;
+        }
+        try {
+            promoteWaiting.promote(job.userId());
+        } catch (RuntimeException unavailable) {
+            log.warn(
+                    "waiting bundle promotion after job {} deferred to the sweep: {}",
+                    job.id(),
+                    unavailable.toString());
         }
     }
 

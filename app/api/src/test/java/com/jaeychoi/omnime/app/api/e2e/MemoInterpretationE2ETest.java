@@ -136,7 +136,13 @@ class MemoInterpretationE2ETest extends WithdrawE2ESupport {
         try {
             Memo memo = write(userId, "내일 민지랑 저녁");
             EnqueueInterpretation failingAfterSave =
-                    new EnqueueInterpretation(jobs, queue, afterCommit, quota, Clock.systemUTC()) {
+                    new EnqueueInterpretation(
+                            jobs,
+                            queue,
+                            afterCommit,
+                            quota,
+                            new InterpretationTextLimit(anyone -> 100_000),
+                            Clock.systemUTC()) {
                         @Override
                         public InterpretationJob enqueueUserSubmitted(
                                 UUID user,

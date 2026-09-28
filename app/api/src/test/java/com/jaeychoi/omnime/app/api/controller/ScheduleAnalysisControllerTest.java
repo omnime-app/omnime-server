@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationTextLimit;
 import com.jaeychoi.omnime.domain.interpretation.job.RecordingInterpretationJobQueue;
 import com.jaeychoi.omnime.domain.schedule.model.ImportedScheduleContent;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
@@ -211,7 +212,13 @@ class ScheduleAnalysisControllerTest {
                 new SubmitScheduleAnalysis(
                         new ViewSchedule(access, schedules, members, new InMemoryShareLinks(schedules, members), CLOCK),
                         new ScheduleNotes(readerId -> readerId.equals(EDITOR) ? EDITOR_NOTES : OWNER_NOTES),
-                        new EnqueueInterpretation(jobs, queue, Runnable::run, quota, CLOCK)),
+                        new EnqueueInterpretation(
+                                jobs,
+                                queue,
+                                Runnable::run,
+                                quota,
+                                new InterpretationTextLimit(anyone -> 100_000),
+                                CLOCK)),
                 quota);
         return MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new FixedAccessToken(userId, NOW))

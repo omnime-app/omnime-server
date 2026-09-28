@@ -81,17 +81,29 @@ public class HeldInterpretations {
      * 그러지 않으면 달이 바뀔 때마다 쌓아 둔 보류가 한 달치를 통째로 우회한다.
      *
      * <p>큐에 싣는 것은 커밋 뒤다. 롤백된 요청이 큐에 남으면 워커가 없는 잡을 집는다.
+     *
+     * <p><b>AI 대화로 보낸 요청은 줄을 선다</b>({@link InterpretationJob#conversational}). 이 사람의 앞의 대화 요청이 아직
+     * 읽히는 중이면 푼 요청은 큐에 가지 않고 기다리는 묶음({@code WAITING})이 된다 — 한도는 지금 깎고, 앞의 것이 끝나면 차례대로
+     * 올라간다({@link PromoteWaitingBundle}). 판정과 저장은 한도 잠금 하나 안에서 한다.
      */
     public InterpretationJob resume(UUID userId, UUID jobId) {
-        InterpretationJob held = jobs.findByIdAndUserId(jobId, userId)
-                .filter(job -> job.status() == InterpretationJobStatus.HELD)
-                .orElseThrow(() -> new InterpretationJobNotFoundException(jobId));
-        // 검사와 저장이 갈라져 있으면 동시에 푼 여러 건이 남은 한 칸을 함께 통과한다. 자리가 있을
-        // 때만 쓰는 한 번의 저장으로 합친다.
-        InterpretationJob resumed =
-                quota.saveIfRemaining(userId, held.resumed(clock.instant())).orElseThrow(quota::exhausted);
-        afterCommit.run(() -> queue.enqueue(resumed.id()));
-        return resumed;
+        return jobs.withQuotaLock(userId, () -> {
+            InterpretationJob held = jobs.findByIdAndUserId(jobId, userId)
+                    .filter(job -> job.status() == InterpretationJobStatus.HELD)
+                    .orElseThrow(() -> new InterpretationJobNotFoundException(jobId));
+            boolean waits = held.conversational()
+                    && (jobs.hasConversationInFlight(userId)
+                            || !jobs.findWaiting(userId).isEmpty());
+            InterpretationJob resumed = held.resumed(clock.instant());
+            // 검사와 저장이 갈라져 있으면 동시에 푼 여러 건이 남은 한 칸을 함께 통과한다. 자리가 있을
+            // 때만 쓰는 한 번의 저장으로 합친다.
+            InterpretationJob saved = quota.saveIfRemaining(userId, waits ? resumed.waiting() : resumed)
+                    .orElseThrow(quota::exhausted);
+            if (!waits) {
+                afterCommit.run(() -> queue.enqueue(saved.id()));
+            }
+            return saved;
+        });
     }
 
     /**

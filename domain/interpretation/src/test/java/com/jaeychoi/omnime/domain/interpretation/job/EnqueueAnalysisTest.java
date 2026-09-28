@@ -96,7 +96,13 @@ class EnqueueAnalysisTest {
     }
 
     private EnqueueInterpretation enqueue(InterpretationQuota quota) {
-        return new EnqueueInterpretation(jobs, queue, Runnable::run, quota, Clock.fixed(NOW, ZoneOffset.UTC));
+        return new EnqueueInterpretation(
+                jobs,
+                queue,
+                Runnable::run,
+                quota,
+                new InterpretationTextLimit(anyone -> 100_000),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private InterpretationQuota quotaOf(int monthlyLimit) {

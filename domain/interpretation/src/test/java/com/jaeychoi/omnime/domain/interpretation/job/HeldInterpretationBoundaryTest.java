@@ -201,7 +201,8 @@ class HeldInterpretationBoundaryTest {
                         Duration.ofMinutes(30),
                         3,
                         100,
-                        Clock.fixed(justAfter, ZoneOffset.UTC))
+                        Clock.fixed(justAfter, ZoneOffset.UTC),
+                        new PromoteWaitingBundle(jobs, queue, Runnable::run, Clock.fixed(justAfter, ZoneOffset.UTC)))
                 .sweep();
 
         assertThat(jobs.findById(resumed.id()).orElseThrow().status())
@@ -227,7 +228,13 @@ class HeldInterpretationBoundaryTest {
     }
 
     private EnqueueInterpretation enqueueAt(Instant now, InterpretationQuota quota) {
-        return new EnqueueInterpretation(jobs, queue, Runnable::run, quota, Clock.fixed(now, ZoneOffset.UTC));
+        return new EnqueueInterpretation(
+                jobs,
+                queue,
+                Runnable::run,
+                quota,
+                new InterpretationTextLimit(anyone -> 100_000),
+                Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private HeldInterpretations heldAt(Instant now, InterpretationQuota quota) {

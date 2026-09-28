@@ -148,7 +148,13 @@ class HeldInterpretationPagingTest {
 
     /** 상한이 0이라 보내는 족족 붙잡힌다. 쌓아 두는 상황을 만드는 가장 짧은 길이다. */
     private EnqueueInterpretation enqueue() {
-        return new EnqueueInterpretation(jobs, queue, Runnable::run, quota(), Clock.fixed(NOW, ZoneOffset.UTC));
+        return new EnqueueInterpretation(
+                jobs,
+                queue,
+                Runnable::run,
+                quota(),
+                new InterpretationTextLimit(anyone -> 100_000),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private HeldInterpretations heldRequests() {

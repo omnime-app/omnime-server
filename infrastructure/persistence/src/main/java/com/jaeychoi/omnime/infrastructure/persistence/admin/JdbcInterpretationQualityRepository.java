@@ -34,7 +34,7 @@ final class JdbcInterpretationQualityRepository implements InterpretationQuality
                        count(*) FILTER (WHERE status = 'DONE')                  AS done,
                        count(*) FILTER (WHERE status = 'NO_SCHEDULE')           AS no_schedule,
                        count(*) FILTER (WHERE status = 'FAILED')                AS failed,
-                       count(*) FILTER (WHERE status IN ('PENDING', 'RUNNING')) AS running
+                       count(*) FILTER (WHERE status IN ('PENDING', 'RUNNING', 'WAITING')) AS running
                   FROM interpretation_jobs
                  WHERE created_at >= ? AND created_at < ?
                  GROUP BY input_source

@@ -351,7 +351,7 @@ class MessageScreeningWorkerTest {
         private final List<UUID> enqueued = new ArrayList<>();
 
         private RecordingEnqueue() {
-            super(null, null, null, null, null);
+            super(null, null, null, null, null, null);
         }
 
         @Override

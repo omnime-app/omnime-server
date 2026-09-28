@@ -21,7 +21,7 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * 시점에 {@link InterpretationImageResolver}가 발급한다.
  *
  * <p><b>입력은 말의 목록이다</b>({@link InterpretationMessage}). 한 요청이 여러 번 보낸 말을 한 묶음으로 담을 수 있고, 글·
- * 사진·메모는 그것을 보낸 말에 달려 있다.
+ * 사진·메모는 그것을 보낸 말에 달려 있다. AI 대화에서 앞의 요청을 읽는 동안 보낸 말이 그렇게 모인다({@link #conversational}).
  *
  * <p><b>모달리티를 따로 들고 있지 않다.</b> 텍스트인지 이미지인지는 객체 키 배열이 비었는지 하나로
  * 정해지고, 그 판정은 {@code inputKindOf}에만 있다. 컬럼을 하나 더 두면 두 값이 어긋날 수 있고, 어긋나면
@@ -319,6 +319,112 @@ public record InterpretationJob(
                 createdAt,
                 null,
                 null,
+                startedAt,
+                finishedAt,
+                purpose,
+                targetScheduleId,
+                acceptsStepEdits,
+                acceptsRenames);
+    }
+
+    /**
+     * AI 대화로 보낸 요청인지. <b>한 사람의 대화 요청은 하나씩, 보낸 차례로 읽힌다</b> — 앞의 것을 읽는 동안 보낸 말은 따로
+     * 읽히지 않고 기다리는 묶음({@link InterpretationJobStatus#WAITING})에 모였다가, 앞의 것이 끝나면 한 번에 간다.
+     *
+     * <p>앱 안에서 사용자가 보낸 해석(글·사진·음성, 함께 고른 메모)만이다. 나머지는 모이지도 줄을 막지도 않는다.
+     *
+     * <ul>
+     *   <li>공유하기 — 다른 앱에서 넘긴 한 건이다. 대화 중에 끼어든 것이 아니다
+     *   <li>메신저 — 사용자가 보낸 것이 아니다. 단톡방이 바쁘다고 사용자의 대화가 밀리면 안 된다
+     *   <li>분석·하위 작업 나누기 — 일정 화면의 버튼이다. 대화의 말이 아니다
+     *   <li>다시 보내기 — 끝난 요청 하나를 되묻는 것이다. 원본의 말을 옮겨 담아 이미 제 묶음이 있다
+     * </ul>
+     *
+     * <p>저장소가 같은 판정을 SQL로 한 번 더 한다({@link InterpretationJobRepository#hasConversationInFlight}). 여기를 고치면
+     * 거기도 함께 고친다.
+     */
+    public boolean conversational() {
+        return purpose == InterpretationPurpose.INTERPRET
+                && retriedFromJobId == null
+                && sourceMessageId == null
+                && source().inApp();
+    }
+
+    /**
+     * 앞의 대화 요청을 읽는 동안 보낸 말이라 <b>기다리는 묶음</b>으로 둔다. 큐에 싣지 않는다 — 앞의 것이 끝나면 올라선다.
+     *
+     * <p>한도는 이미 깎은 그대로다(묶음이 생길 때 깎는다). {@code queuedAt}은 비운다 — 시간 예산은 올라설 때부터 잰다.
+     */
+    public InterpretationJob waiting() {
+        return new InterpretationJob(
+                id,
+                userId,
+                inputSource,
+                messages,
+                sourceMessageId,
+                retriedFromJobId,
+                retryDepth,
+                InterpretationJobStatus.WAITING,
+                attempts,
+                lastError,
+                failureReason,
+                interpretationId,
+                createdAt,
+                chargedAt,
+                null,
+                startedAt,
+                finishedAt,
+                purpose,
+                targetScheduleId,
+                acceptsStepEdits,
+                acceptsRenames);
+    }
+
+    /**
+     * 이 묶음에 {@code entryPoint}로 보낸 말을 더 붙일 수 있는지 — 기다리는 묶음이고 <b>같은 문</b>으로 들어온 말이다.
+     *
+     * <p>문(앱에서 적은 것·말로 한 것)이 다르면 붙이지 않고 새 묶음을 연다. 요청 하나는 출처 하나를 들고, 자동화 모드와 글자 수
+     * 셈이 그 출처로 갈린다 — 음성에만 다른 모드를 걸 수 있고, 받아쓴 글은 글자 수에 세지 않는다. 섞으면 말 하나가 남의 모드로
+     * 처리되거나 셈이 어긋난다. 앱에서 적은 글과 사진은 같은 문이라 함께 모인다.
+     */
+    public boolean gathers(InterpretationEntryPoint entryPoint) {
+        return status == InterpretationJobStatus.WAITING
+                && (entryPoint == InterpretationEntryPoint.VOICE) == source().isVoice();
+    }
+
+    /**
+     * 기다리는 묶음에 말 하나를 더 붙인다. 한도는 깎지 않는다 — 묶음 하나가 모델 호출 한 번이다.
+     *
+     * <p>앱에서 적은 글 묶음에 사진이 붙으면 출처가 사진이 된다. 모달리티는 사진이 하나라도 있는지로 정해진다는 이 타입의 규칙
+     * 그대로다. 음성 묶음은 음성 그대로다.
+     */
+    public InterpretationJob gathering(InterpretationMessage message) {
+        if (status != InterpretationJobStatus.WAITING) {
+            throw new IllegalStateException("Only a waiting bundle gathers messages: " + status);
+        }
+        List<InterpretationMessage> gathered = new ArrayList<>(messages);
+        gathered.add(message);
+        List<String> gatheredKeys =
+                gathered.stream().flatMap(each -> each.objectKeys().stream()).toList();
+        String gatheredSource = source().isVoice()
+                ? inputSource
+                : InterpretationSource.direct(inputKindOf(gatheredKeys)).value();
+        return new InterpretationJob(
+                id,
+                userId,
+                gatheredSource,
+                gathered,
+                sourceMessageId,
+                retriedFromJobId,
+                retryDepth,
+                status,
+                attempts,
+                lastError,
+                failureReason,
+                interpretationId,
+                createdAt,
+                chargedAt,
+                queuedAt,
                 startedAt,
                 finishedAt,
                 purpose,

@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -73,7 +74,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     }
 
     @Override
-    public InterpretationJob save(InterpretationJob job) {
+    public synchronized InterpretationJob save(InterpretationJob job) {
         stored.put(job.id(), job);
         return job;
     }
@@ -152,6 +153,76 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     /** 이 대역은 한 스레드씩 줄 세우는 자리({@code synchronized})가 따로 있어 잡을 것이 없다. */
     @Override
     public void lockQuota(UUID userId) {}
+
+    /** 실제 어댑터는 사용자별 자문 잠금을 트랜잭션 끝까지 잡는다. 여기서는 {@code synchronized}가 같은 자리를 맡는다(재진입된다). */
+    @Override
+    public synchronized <T> T withQuotaLock(UUID userId, Supplier<T> work) {
+        return work.get();
+    }
+
+    /** 줄에 선 차례 — 한도를 깎은 때, 같으면 id. 어댑터의 정렬과 같다. */
+    @Override
+    public synchronized List<InterpretationJob> findWaiting(UUID userId) {
+        return stored.values().stream()
+                .filter(job -> job.userId().equals(userId))
+                .filter(job -> job.status() == InterpretationJobStatus.WAITING)
+                .sorted(Comparator.comparing(InterpretationJob::chargedAt).thenComparing(InterpretationJob::id))
+                .toList();
+    }
+
+    /** 어댑터는 SQL로 가르고, 여기는 도메인의 판정 그 자체를 쓴다. 둘이 같은지는 Postgres 시험이 본다. */
+    @Override
+    public synchronized boolean hasConversationInFlight(UUID userId) {
+        return stored.values().stream()
+                .filter(job -> job.userId().equals(userId))
+                .filter(job -> job.status().awaitingWorker())
+                .anyMatch(InterpretationJob::conversational);
+    }
+
+    @Override
+    public synchronized boolean promote(UUID id, Instant queuedAt) {
+        InterpretationJob job = stored.get(id);
+        if (job == null || job.status() != InterpretationJobStatus.WAITING) {
+            return false;
+        }
+        stored.put(
+                id,
+                new InterpretationJob(
+                        job.id(),
+                        job.userId(),
+                        job.inputSource(),
+                        job.messages(),
+                        job.sourceMessageId(),
+                        job.retriedFromJobId(),
+                        job.retryDepth(),
+                        InterpretationJobStatus.PENDING,
+                        job.attempts(),
+                        job.lastError(),
+                        job.failureReason(),
+                        job.interpretationId(),
+                        job.createdAt(),
+                        job.chargedAt(),
+                        queuedAt,
+                        job.startedAt(),
+                        job.finishedAt(),
+                        job.purpose(),
+                        job.targetScheduleId(),
+                        job.acceptsStepEdits(),
+                        job.acceptsRenames()));
+        return true;
+    }
+
+    @Override
+    public synchronized List<UUID> findUserIdsWithIdleWaiting(int limit) {
+        return stored.values().stream()
+                .filter(job -> job.status() == InterpretationJobStatus.WAITING)
+                .sorted(Comparator.comparing(InterpretationJob::chargedAt))
+                .map(InterpretationJob::userId)
+                .distinct()
+                .filter(userId -> !hasConversationInFlight(userId))
+                .limit(limit)
+                .toList();
+    }
 
     @Override
     public Optional<InterpretationJob> findByClientMessageId(UUID userId, UUID clientMessageId) {
@@ -359,7 +430,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
             Instant finishedAt,
             int limit) {
         List<InterpretationJob> found = stored.values().stream()
-                .filter(job -> !job.status().terminal())
+                .filter(job -> job.status().awaitingWorker())
                 .filter(match)
                 .sorted(Comparator.comparing(InterpretationJob::createdAt))
                 .limit(limit)
