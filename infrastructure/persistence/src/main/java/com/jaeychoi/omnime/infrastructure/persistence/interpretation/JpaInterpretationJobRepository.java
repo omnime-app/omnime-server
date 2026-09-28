@@ -6,9 +6,13 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
@@ -16,11 +20,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException;
+import com.jaeychoi.omnime.domain.interpretation.job.DuplicateInterpretationMessageException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 
 import lombok.AccessLevel;
@@ -41,11 +47,71 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
 
     private final InterpretationJobJpaRepository jobs;
 
+    /** 잡에 담긴 말. 잡과 따로 두는 이유는 {@link InterpretationJobMessageEntity}에 적어 뒀다. */
+    private final InterpretationJobMessageJpaRepository messages;
+
     private final TransactionTemplate transactions;
 
+    /**
+     * 잡을 쓰고 <b>새로 붙은 말만</b> 넣는다. 말은 한 번 쓰면 바뀌지 않으므로 이미 들어 있는 차례까지는 건너뛴다 — 보관함에서
+     * 풀 때처럼 같은 잡을 다시 저장해도 말이 두 벌이 되지 않는다.
+     *
+     * <p>잡과 말을 <b>한 트랜잭션에</b> 넣는다. 부르는 쪽 트랜잭션이 있으면 그 안에서, 없으면 여기서 연다 — 말 없이 잡만 남으면
+     * 읽을 때 "말이 하나는 있다"는 약속이 깨진다.
+     */
     @Override
     public InterpretationJob save(InterpretationJob job) {
-        return jobs.saveAndFlush(InterpretationJobEntity.from(job)).toDomain();
+        return transactions.execute(status -> {
+            InterpretationJobEntity saved = jobs.saveAndFlush(InterpretationJobEntity.from(job));
+            List<InterpretationMessage> said = job.messages();
+            int stored = Math.toIntExact(messages.countByJobId(job.id()));
+            if (stored < said.size()) {
+                messages.saveAllAndFlush(IntStream.range(stored, said.size())
+                        .mapToObj(seq -> InterpretationJobMessageEntity.of(job.id(), job.userId(), seq, said.get(seq)))
+                        .toList());
+            }
+            return saved.toDomain(said);
+        });
+    }
+
+    /** 잡 하나와 그 말. */
+    private InterpretationJob toDomain(InterpretationJobEntity job) {
+        return toDomain(List.of(job)).getFirst();
+    }
+
+    /**
+     * 잡 여럿과 그 말. <b>말은 잡 id 묶음 하나로 한 번에 읽는다</b> — 기록·보관함 한 페이지가 잡마다 따로 물으면 N+1이다.
+     *
+     * <p>말이 하나도 없는 잡은 없다(마이그레이션이 옛 잡마다 하나를 옮겼고, 저장이 잡과 말을 한 트랜잭션에 넣는다). 그런 행이
+     * 보이면 도메인이 거절한다 — 빈 요청을 조용히 그려 내지 않는다.
+     */
+    private List<InterpretationJob> toDomain(List<InterpretationJobEntity> found) {
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, List<InterpretationMessage>> said =
+                messages
+                        .findByJobIds(
+                                found.stream().map(InterpretationJobEntity::id).toList())
+                        .stream()
+                        .collect(Collectors.groupingBy(
+                                InterpretationJobMessageEntity::jobId,
+                                Collectors.mapping(InterpretationJobMessageEntity::toDomain, Collectors.toList())));
+        return found.stream()
+                .map(job -> job.toDomain(said.getOrDefault(job.id(), List.of())))
+                .toList();
+    }
+
+    @Override
+    public void lockQuota(UUID userId) {
+        transactions.executeWithoutResult(status -> jobs.lockQuota(QUOTA_LOCK_NAMESPACE, userId.hashCode()));
+    }
+
+    @Override
+    public Optional<InterpretationJob> findByClientMessageId(UUID userId, UUID clientMessageId) {
+        return messages.findByUserIdAndClientMessageId(userId, clientMessageId)
+                .flatMap(message -> jobs.findById(message.jobId()))
+                .map(this::toDomain);
     }
 
     /**
@@ -96,12 +162,19 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
             try {
                 return Optional.of(save(job));
             } catch (DataIntegrityViolationException conflict) {
-                if (job.retriedFromJobId() == null) {
-                    throw conflict;
+                if (job.retriedFromJobId() != null) {
+                    // 재시도 링크의 부분 유니크 인덱스가 막은 것이다. 미리 보는 검사는 동시에 온 여덟을
+                    // 모두 통과시키고, 그때마다 모델을 한 번 더 부른다 -- 판정은 DB가 한다.
+                    throw new InterpretationJobNotRetryableException(job.retriedFromJobId(), conflict);
                 }
-                // 재시도 링크의 부분 유니크 인덱스가 막은 것이다. 미리 보는 검사는 동시에 온 여덟을
-                // 모두 통과시키고, 그때마다 모델을 한 번 더 부른다 -- 판정은 DB가 한다.
-                throw new InterpretationJobNotRetryableException(job.retriedFromJobId(), conflict);
+                // 앱이 붙인 id의 말이 이미 있다((user_id, client_message_id) 유니크). 재시도는 옮겨 담은 말의 id를 떼므로
+                // 이 갈래는 사용자가 보낸 새 말뿐이다. 이 트랜잭션은 이미 깨졌으니 되돌린 뒤 부르는 쪽이 먼저 들어간 요청을 찾는다.
+                UUID clientMessageId = job.messages().stream()
+                        .map(InterpretationMessage::clientMessageId)
+                        .filter(Objects::nonNull)
+                        .findFirst()
+                        .orElseThrow(() -> conflict);
+                throw new DuplicateInterpretationMessageException(clientMessageId, conflict);
             }
         });
     }
@@ -152,9 +225,7 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
 
     @Override
     public List<InterpretationJob> findHeldPage(UUID userId, UUID afterId, int limit) {
-        return jobs.findHeldPage(userId, afterId, PageRequest.ofSize(limit)).stream()
-                .map(InterpretationJobEntity::toDomain)
-                .toList();
+        return toDomain(jobs.findHeldPage(userId, afterId, PageRequest.ofSize(limit)));
     }
 
     @Override
@@ -174,12 +245,12 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
 
     @Override
     public Optional<InterpretationJob> findById(UUID id) {
-        return jobs.findById(id).map(InterpretationJobEntity::toDomain);
+        return jobs.findById(id).map(this::toDomain);
     }
 
     @Override
     public Optional<InterpretationJob> findByIdAndUserId(UUID id, UUID userId) {
-        return jobs.findByIdAndUserId(id, userId).map(InterpretationJobEntity::toDomain);
+        return jobs.findByIdAndUserId(id, userId).map(this::toDomain);
     }
 
     @Override
@@ -231,7 +302,7 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
         }
         return jobs.findByUserIdAndInterpretationIdIn(userId, interpretationIds).stream()
                 .findFirst()
-                .map(InterpretationJobEntity::toDomain);
+                .map(this::toDomain);
     }
 
     /**
@@ -248,11 +319,8 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
         if (directSources.isEmpty()) {
             return List.of();
         }
-        return jobs
-                .findHistoryPage(userId, directSources, statusForOthers.name(), afterId, PageRequest.ofSize(limit))
-                .stream()
-                .map(InterpretationJobEntity::toDomain)
-                .toList();
+        return toDomain(jobs.findHistoryPage(
+                userId, directSources, statusForOthers.name(), afterId, PageRequest.ofSize(limit)));
     }
 
     @Override
@@ -303,9 +371,9 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
         if (found.isEmpty()) {
             return List.of();
         }
-        List<UUID> ids = found.stream().map(entity -> entity.toDomain().id()).toList();
-        jobs.failAll(ids, reason.name(), lastError, atUtc(finishedAt));
-        return found.stream().map(InterpretationJobEntity::toDomain).toList();
+        List<InterpretationJob> failing = toDomain(found);
+        jobs.failAll(failing.stream().map(InterpretationJob::id).toList(), reason.name(), lastError, atUtc(finishedAt));
+        return failing;
     }
 
     private static OffsetDateTime atUtc(Instant instant) {

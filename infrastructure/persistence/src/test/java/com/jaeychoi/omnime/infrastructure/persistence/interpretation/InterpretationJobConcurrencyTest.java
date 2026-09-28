@@ -36,6 +36,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
@@ -71,6 +72,9 @@ class InterpretationJobConcurrencyTest {
     private InterpretationJobJpaRepository jobJpaRepository;
 
     @Autowired
+    private InterpretationJobMessageJpaRepository messageJpaRepository;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -83,7 +87,7 @@ class InterpretationJobConcurrencyTest {
     @BeforeEach
     void setUp() {
         transactions = new TransactionTemplate(transactionManager);
-        jobs = new JpaInterpretationJobRepository(jobJpaRepository, transactions);
+        jobs = new JpaInterpretationJobRepository(jobJpaRepository, messageJpaRepository, transactions);
         userId = insertUser();
         transactions.executeWithoutResult(status -> entityManager
                 .createNativeQuery("DELETE FROM interpretation_jobs")
@@ -121,7 +125,7 @@ class InterpretationJobConcurrencyTest {
         List<Optional<InterpretationJob>> results = allAtOnce(CONCURRENT_REQUESTS, () -> {
             try {
                 return jobs.saveIfWithinQuota(
-                        InterpretationJob.retryOf(original, "다시 봐 주세요", List.of(), NOW),
+                        InterpretationJob.retryOf(original, "다시 봐 주세요", NOW),
                         CONCURRENT_REQUESTS + 1,
                         MONTH_STARTS_AT,
                         MONTH_RESETS_AT);
@@ -211,7 +215,12 @@ class InterpretationJobConcurrencyTest {
     }
 
     private InterpretationJob submitted() {
-        return InterpretationJob.userSubmitted(userId, InterpretationEntryPoint.DIRECT, "내일 3시에 회의", List.of(), NOW);
+        return InterpretationJob.userSubmitted(
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW),
+                false,
+                false);
     }
 
     /**

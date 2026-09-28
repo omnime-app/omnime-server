@@ -24,6 +24,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
@@ -190,8 +191,7 @@ class InterpretationResultPushNotifierTest {
                 JOB_ID,
                 USER_ID,
                 inputSource,
-                "내일 3시에 회의",
-                List.of(),
+                List.of(InterpretationMessage.ofText("내일 3시에 회의", NOW)),
                 null,
                 null,
                 0,
@@ -206,7 +206,9 @@ class InterpretationResultPushNotifierTest {
                 NOW,
                 NOW,
                 purpose,
-                null);
+                null,
+                false,
+                false);
     }
 
     /**
@@ -319,6 +321,16 @@ class InterpretationResultPushNotifierTest {
 
         @Override
         public long countChargedWithin(UUID userId, Instant startsAt, Instant resetsAt) {
+            throw unexpected();
+        }
+
+        @Override
+        public void lockQuota(UUID userId) {
+            throw unexpected();
+        }
+
+        @Override
+        public Optional<InterpretationJob> findByClientMessageId(UUID userId, UUID clientMessageId) {
             throw unexpected();
         }
 

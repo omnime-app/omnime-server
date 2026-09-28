@@ -4257,8 +4257,7 @@ retryable이 true면 POST /v1/interpretation-jobs/{id}/retry로 다시 보낼 �
       "hint": "...",
       "inputAssets": "...",
       "inputSource": "...",
-      "inputText": "...",
-      "memos": "...",
+      "messages": "...",
       "purpose": "...",
       "requestId": "...",
       "requestedAt": "...",
@@ -4282,8 +4281,7 @@ retryable이 true면 POST /v1/interpretation-jobs/{id}/retry로 다시 보낼 �
       "hint": "...",
       "inputAssets": "...",
       "inputSource": "...",
-      "inputText": "...",
-      "memos": "...",
+      "messages": "...",
       "purpose": "...",
       "requestId": "...",
       "requestedAt": "...",
@@ -4354,11 +4352,13 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     }
   ],
   "inputSource": "string",
-  "inputText": "string",
-  "memos": [
+  "messages": [
     {
-      "text": "...",
-      "writtenAt": "..."
+      "clientMessageId": "...",
+      "imageCount": "...",
+      "memos": "...",
+      "sentAt": "...",
+      "text": "..."
     }
   ],
   "purpose": "INTERPRET | SPLIT_STEPS | ANALYZE",
@@ -4385,11 +4385,13 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     }
   ],
   "inputSource": "string",
-  "inputText": "string",
-  "memos": [
+  "messages": [
     {
-      "text": "...",
-      "writtenAt": "..."
+      "clientMessageId": "...",
+      "imageCount": "...",
+      "memos": "...",
+      "sentAt": "...",
+      "text": "..."
     }
   ],
   "purpose": "INTERPRET | SPLIT_STEPS | ANALYZE",
@@ -4579,6 +4581,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 
 실패한 요청을 같은 입력으로 다시 보낸다. 새 잡이 만들어지므로 기록에는 실패한 요청과 다시 시도한 요청이 각각 남는다.
 FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_SCHEDULE은 다시 돌려도 같은 답이라 대상이 아니고, 메신저에서 받은 메시지는 원본 메시지마다 잡이 하나라는 제약이 있어 대상이 아니다.
+새 요청은 원본의 말(messages)을 그대로 옮겨 담고, additionalText가 있으면 그것을 다시 보낸 때에 보낸 말 하나로 뒤에 붙인다. 기록에서는 그 한 줄이 hint로 보인다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -5346,7 +5349,7 @@ UTF-16 단위). 넘으면 402 `MEMO_LENGTH_LIMIT`다.
 이미지는 읽기 주소가 아니라 POST /v1/assets/upload-url이 돌려준 objectKey로 넘긴다 — 읽기 주소는 만료되므로 재시도 시점에 이미 죽어 있을 수 있다.
 
 **memoIds**: 함께 보낼 메모장 메모(중복은 한 번으로, 최대 limits.maxMemos개). **보내면 메모장에서 빠진다** —
-한도를 다 써서 402로 붙잡혀도 마찬가지이고, 그 글은 보관함(held)의 memos에 남는다. 하나라도 메모장에 없으면
+한도를 다 써서 402로 붙잡혀도 마찬가지이고, 그 글은 보관함(held)의 messages[].memos에 남는다. 하나라도 메모장에 없으면
 (다른 기기에서 먼저 보냄·두 번 누름) 아무것도 빼지 않고 409 MEMO_ALREADY_SENT이며 한도도 깎지 않는다.
 메모는 적은 때(writtenAt)를 기준으로 읽힌다 — 9월 20일에 적은 "내일"은 9월 21일이다.
 
@@ -5354,11 +5357,17 @@ UTF-16 단위). 넘으면 402 `MEMO_LENGTH_LIMIT`다.
 402 INTERPRETATION_TEXT_LIMIT다. 메모를 빼기 전에 잰다. source=voice면 받아쓴 text는 세지 않는다(앱이
 limits.voiceCharacters로 막는다) — 함께 고른 메모는 센다.
 
+**clientMessageId**(선택): 앱이 보내기 전에 만든 UUID. 응답을 못 받아 같은 말을 같은 id로 다시 보내면 새 요청을
+만들지 않고 처음 요청을 그대로 돌려준다(202, 같은 jobId) — 한도를 다시 깎지 않고, 이미 빠진 메모 때문에 409가
+나지도 않고, 글자 수도 다시 재지 않는다. 처음 요청이 보관함에 붙잡혔다면 다시 보낸 요청도 같은 402다.
+동시에 두 번 보내도 요청은 하나다.
+
 요청 본문:
 ```json
 {
   "acceptsRenames": "boolean",
   "acceptsStepEdits": "boolean",
+  "clientMessageId": "string(uuid)",
   "memoIds": [
     "string(uuid)"
   ],
@@ -5412,6 +5421,7 @@ limits.voiceCharacters로 막는다) — 함께 고른 메모는 센다.
 인증: 필요 (Bearer)
 
 무료 한도를 다 써서 붙잡아 둔 요청. 올린 사진과 쓴 문장을 그대로 들고 있다.
+messages는 보낸 말이다 — 보낸 차례이고 말마다 text·imageCount·memos·sentAt·clientMessageId를 든다.
 resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산하면 어긋난다.
 
 파라미터:
@@ -5424,11 +5434,9 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "content": [
     {
       "heldAt": "...",
-      "imageCount": "...",
       "jobId": "...",
-      "memos": "...",
-      "source": "...",
-      "text": "..."
+      "messages": "...",
+      "source": "..."
     }
   ],
   "hasNext": "boolean",

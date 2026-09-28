@@ -251,7 +251,15 @@ class ScheduleInterpretationStepsTest {
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
-        return service.interpret(USER_ID, "입력", List.of(), null, null, null, acceptsStepEdits);
+        return service.interpret(
+                USER_ID,
+                List.of(new SentMessage("입력", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                acceptsStepEdits,
+                false);
     }
 
     /** 이름 없이 "내일 일정"만 가리킨다. 내일 일정이 하나라 그것으로 정해진다. */

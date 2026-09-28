@@ -34,6 +34,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
@@ -72,6 +73,9 @@ class AiCostBudgetBoundaryTest {
     private InterpretationJobJpaRepository jobJpaRepository;
 
     @Autowired
+    private InterpretationJobMessageJpaRepository messageJpaRepository;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -84,7 +88,7 @@ class AiCostBudgetBoundaryTest {
     @BeforeEach
     void setUp() {
         transactions = new TransactionTemplate(transactionManager);
-        jobs = new JpaInterpretationJobRepository(jobJpaRepository, transactions);
+        jobs = new JpaInterpretationJobRepository(jobJpaRepository, messageJpaRepository, transactions);
         transactions.executeWithoutResult(status -> {
             entityManager.createNativeQuery("DELETE FROM ai_usage_records").executeUpdate();
             entityManager.createNativeQuery("DELETE FROM interpretation_jobs").executeUpdate();
@@ -195,7 +199,12 @@ class AiCostBudgetBoundaryTest {
     }
 
     private InterpretationJob submitted() {
-        return InterpretationJob.userSubmitted(userId, InterpretationEntryPoint.DIRECT, "내일 3시에 회의", List.of(), NOW);
+        return InterpretationJob.userSubmitted(
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW),
+                false,
+                false);
     }
 
     private List<Optional<InterpretationJob>> allAtOnce(List<UUID> messages) throws Exception {

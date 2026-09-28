@@ -7,35 +7,22 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
-import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
-import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 
 /**
- * 해석 대기열의 한 줄.
- *
- * <p>{@code input_object_keys}는 객체 키의 JSON 배열이다. 배열의 원소로 질의할 일이 없어 별도 테이블도
- * JSONB도 쓰지 않는다 — 읽는 쪽은 언제나 잡 하나를 통째로 가져간다.
+ * 해석 대기열의 한 줄. 담긴 말(글·사진·메모)은 {@link InterpretationJobMessageEntity}에 따로 있다.
  */
 @Entity
 @Table(name = "interpretation_jobs")
 class InterpretationJobEntity {
-
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-    private static final TypeReference<List<String>> OBJECT_KEY_LIST = new TypeReference<>() {};
-    private static final TypeReference<List<StoredMemo>> MEMO_LIST = new TypeReference<>() {};
 
     @Id
     private UUID id;
@@ -61,21 +48,6 @@ class InterpretationJobEntity {
     /** 보낸 앱이 변경 제안의 새 칸(분 이동·새 제목·종류)을 그릴 줄 아는가. 이 칸이 생기기 전 행은 거짓이다. */
     @Column(name = "accepts_renames", nullable = false)
     private boolean acceptsRenames;
-
-    @Convert(converter = SealedTextConverter.class)
-    @Column(name = "input_text_enc")
-    private SealedText inputTextEnc;
-
-    @Column(name = "input_object_keys")
-    private String inputObjectKeys;
-
-    /**
-     * 함께 보낸 메모. {@code [{"text":…,"writtenAt":"…Z"}]} JSON 배열을 칸째로 잠근다 — 메모 글은 입력 글과 같은 사용자 글이다.
-     * 메모 없이 보낸 요청은 비어 있다.
-     */
-    @Convert(converter = SealedTextConverter.class)
-    @Column(name = "input_memos_enc")
-    private SealedText inputMemosEnc;
 
     @Column(name = "source_message_id")
     private UUID sourceMessageId;
@@ -131,9 +103,6 @@ class InterpretationJobEntity {
         this.targetScheduleId = job.targetScheduleId();
         this.acceptsStepEdits = job.acceptsStepEdits();
         this.acceptsRenames = job.acceptsRenames();
-        this.inputTextEnc = SealedText.of(job.inputText());
-        this.inputObjectKeys = writeObjectKeys(job.inputObjectKeys());
-        this.inputMemosEnc = SealedText.of(writeMemos(job.inputMemos()));
         this.sourceMessageId = job.sourceMessageId();
         this.retriedFromJobId = job.retriedFromJobId();
         this.retryDepth = job.retryDepth();
@@ -154,13 +123,17 @@ class InterpretationJobEntity {
         return new InterpretationJobEntity(job);
     }
 
-    InterpretationJob toDomain() {
+    UUID id() {
+        return id;
+    }
+
+    /** 말은 따로 읽어 온다 — 목록은 잡 여럿의 말을 한 번에 읽는다({@link InterpretationJobMessageJpaRepository#findByJobIds}). */
+    InterpretationJob toDomain(List<InterpretationMessage> messages) {
         return new InterpretationJob(
                 id,
                 userId,
                 inputSource,
-                SealedText.textOf(inputTextEnc),
-                readObjectKeys(inputObjectKeys),
+                messages,
                 sourceMessageId,
                 retriedFromJobId,
                 retryDepth,
@@ -177,59 +150,7 @@ class InterpretationJobEntity {
                 InterpretationPurpose.of(purpose),
                 targetScheduleId,
                 acceptsStepEdits,
-                acceptsRenames,
-                readMemos(SealedText.textOf(inputMemosEnc)));
-    }
-
-    private static String writeMemos(List<WrittenNote> memos) {
-        if (memos == null || memos.isEmpty()) {
-            return null;
-        }
-        try {
-            return OBJECT_MAPPER.writeValueAsString(memos.stream()
-                    .map(memo -> new StoredMemo(memo.text(), memo.writtenAt().toString()))
-                    .toList());
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Interpretation job memos could not be serialized", e);
-        }
-    }
-
-    private static List<WrittenNote> readMemos(String json) {
-        if (json == null || json.isBlank()) {
-            return List.of();
-        }
-        try {
-            return OBJECT_MAPPER.readValue(json, MEMO_LIST).stream()
-                    .map(memo -> new WrittenNote(memo.text(), Instant.parse(memo.writtenAt())))
-                    .toList();
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Interpretation job memos could not be read", e);
-        }
-    }
-
-    /** 잠근 칸 안의 메모 한 장. 쓴 시각은 ISO-8601 UTC 글자다 — 매퍼에 시간 모듈을 달지 않으려고. */
-    private record StoredMemo(String text, String writtenAt) {}
-
-    private static String writeObjectKeys(List<String> objectKeys) {
-        if (objectKeys == null || objectKeys.isEmpty()) {
-            return null;
-        }
-        try {
-            return OBJECT_MAPPER.writeValueAsString(objectKeys);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Interpretation job object keys could not be serialized", e);
-        }
-    }
-
-    private static List<String> readObjectKeys(String json) {
-        if (json == null || json.isBlank()) {
-            return List.of();
-        }
-        try {
-            return OBJECT_MAPPER.readValue(json, OBJECT_KEY_LIST);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Interpretation job object keys could not be read", e);
-        }
+                acceptsRenames);
     }
 
     private static OffsetDateTime atUtc(Instant instant) {

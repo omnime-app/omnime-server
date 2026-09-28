@@ -64,6 +64,7 @@ public interface InterpretationJobApiSpec {
                     """
                     실패한 요청을 같은 입력으로 다시 보낸다. 새 잡이 만들어지므로 기록에는 실패한 요청과 다시 시도한 요청이 각각 남는다.
                     FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_SCHEDULE은 다시 돌려도 같은 답이라 대상이 아니고, 메신저에서 받은 메시지는 원본 메시지마다 잡이 하나라는 제약이 있어 대상이 아니다.
+                    새 요청은 원본의 말(messages)을 그대로 옮겨 담고, additionalText가 있으면 그것을 다시 보낸 때에 보낸 말 하나로 뒤에 붙인다. 기록에서는 그 한 줄이 hint로 보인다.
                     """)
     @ApiResponse(responseCode = "200", description = "다시 접수됨")
     @ApiResponse(responseCode = "404", description = "없는 잡이거나 다른 사용자의 잡")

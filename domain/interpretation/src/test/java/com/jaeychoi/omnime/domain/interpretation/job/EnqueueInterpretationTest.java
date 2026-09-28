@@ -31,8 +31,8 @@ class EnqueueInterpretationTest {
 
     @Test
     void leavesADirectInputPendingAndOnTheQueue() {
-        InterpretationJob job =
-                enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "내일 3시에 회의", List.of());
+        InterpretationJob job = enqueue.enqueueUserSubmitted(
+                USER_ID, InterpretationEntryPoint.DIRECT, null, "내일 3시에 회의", List.of(), List.of(), false, false);
 
         assertThat(job.status()).isEqualTo(InterpretationJobStatus.PENDING);
         assertThat(job.inputSource()).isEqualTo("text");
@@ -42,11 +42,11 @@ class EnqueueInterpretationTest {
     /** 모달리티를 따로 저장하지 않는다. 객체 키가 있는지 하나로 정해진다. */
     @Test
     void callsAnInputWithObjectKeysAnImage() {
-        InterpretationJob job =
-                enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, null, List.of("me/a.png"));
+        InterpretationJob job = enqueue.enqueueUserSubmitted(
+                USER_ID, InterpretationEntryPoint.DIRECT, null, null, List.of("me/a.png"), List.of(), false, false);
 
         assertThat(job.inputSource()).isEqualTo("image");
-        assertThat(job.inputObjectKeys()).containsExactly("me/a.png");
+        assertThat(job.objectKeys()).containsExactly("me/a.png");
     }
 
     /**
@@ -60,8 +60,8 @@ class EnqueueInterpretationTest {
         EnqueueInterpretation counted =
                 new EnqueueInterpretation(jobs, queue, Runnable::run, quota, Clock.fixed(NOW, ZoneOffset.UTC));
 
-        InterpretationJob job =
-                counted.enqueueUserSubmitted(userId, InterpretationEntryPoint.VOICE, "내일 3시에 회의", List.of());
+        InterpretationJob job = counted.enqueueUserSubmitted(
+                userId, InterpretationEntryPoint.VOICE, null, "내일 3시에 회의", List.of(), List.of(), false, false);
 
         assertThat(job.status()).isEqualTo(InterpretationJobStatus.PENDING);
         assertThat(job.inputSource()).isEqualTo("voice");
@@ -71,8 +71,8 @@ class EnqueueInterpretationTest {
 
     @Test
     void refusesAnInputThatHasNeitherTextNorImages() {
-        assertThatThrownBy(
-                        () -> enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "  ", List.of()))
+        assertThatThrownBy(() -> enqueue.enqueueUserSubmitted(
+                        USER_ID, InterpretationEntryPoint.DIRECT, null, "  ", List.of(), List.of(), false, false))
                 .isInstanceOf(InterpretationInputRequiredException.class);
         assertThat(queue.enqueued()).isEmpty();
     }
@@ -110,11 +110,13 @@ class EnqueueInterpretationTest {
         EnqueueInterpretation limited =
                 new EnqueueInterpretation(jobs, queue, Runnable::run, quotaOf(2), Clock.fixed(NOW, ZoneOffset.UTC));
 
-        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "첫 번째", List.of());
-        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "두 번째", List.of());
+        limited.enqueueUserSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, null, "첫 번째", List.of(), List.of(), false, false);
+        limited.enqueueUserSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, null, "두 번째", List.of(), List.of(), false, false);
 
-        InterpretationJob third =
-                limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "세 번째", List.of());
+        InterpretationJob third = limited.enqueueUserSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, null, "세 번째", List.of(), List.of(), false, false);
 
         assertThat(third.status()).as("거절하지 않고 붙잡아 둔다 — 사용자가 이미 들인 것을 버리지 않는다").isEqualTo(InterpretationJobStatus.HELD);
         assertThat(queue.enqueued()).as("붙잡아 둔 것은 아무도 집지 않는다").doesNotContain(third.id());
@@ -131,9 +133,12 @@ class EnqueueInterpretationTest {
         EnqueueInterpretation limited =
                 new EnqueueInterpretation(jobs, queue, Runnable::run, quota, Clock.fixed(NOW, ZoneOffset.UTC));
 
-        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "다 썼다", List.of());
-        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "붙잡힌 것", List.of());
-        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "또 붙잡힌 것", List.of());
+        limited.enqueueUserSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, null, "다 썼다", List.of(), List.of(), false, false);
+        limited.enqueueUserSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, null, "붙잡힌 것", List.of(), List.of(), false, false);
+        limited.enqueueUserSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, null, "또 붙잡힌 것", List.of(), List.of(), false, false);
 
         assertThat(quota.used(userId)).isEqualTo(1);
     }
@@ -148,10 +153,12 @@ class EnqueueInterpretationTest {
         UUID userId = UUID.randomUUID();
         InterpretationQuota august = quotaOf(1);
         new EnqueueInterpretation(jobs, queue, Runnable::run, august, Clock.fixed(NOW, ZoneOffset.UTC))
-                .enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "8월에 보낸 것", List.of());
+                .enqueueUserSubmitted(
+                        userId, InterpretationEntryPoint.DIRECT, null, "8월에 보낸 것", List.of(), List.of(), false, false);
         InterpretationJob held = new EnqueueInterpretation(
                         jobs, queue, Runnable::run, august, Clock.fixed(NOW, ZoneOffset.UTC))
-                .enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "8월에 붙잡힌 것", List.of());
+                .enqueueUserSubmitted(
+                        userId, InterpretationEntryPoint.DIRECT, null, "8월에 붙잡힌 것", List.of(), List.of(), false, false);
 
         Instant september = Instant.parse("2026-09-02T00:00:00Z");
         InterpretationQuota next = new InterpretationQuota(
@@ -174,9 +181,10 @@ class EnqueueInterpretationTest {
         InterpretationQuota quota = quotaOf(1);
         EnqueueInterpretation limited =
                 new EnqueueInterpretation(jobs, queue, Runnable::run, quota, Clock.fixed(NOW, ZoneOffset.UTC));
-        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "다 썼다", List.of());
-        InterpretationJob held =
-                limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "붙잡힌 것", List.of());
+        limited.enqueueUserSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, null, "다 썼다", List.of(), List.of(), false, false);
+        InterpretationJob held = limited.enqueueUserSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, null, "붙잡힌 것", List.of(), List.of(), false, false);
         HeldInterpretations heldRequests =
                 new HeldInterpretations(jobs, quota, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -193,9 +201,10 @@ class EnqueueInterpretationTest {
         InterpretationQuota quota = quotaOf(1);
         EnqueueInterpretation limited =
                 new EnqueueInterpretation(jobs, queue, Runnable::run, quota, Clock.fixed(NOW, ZoneOffset.UTC));
-        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "다 썼다", List.of());
-        InterpretationJob held =
-                limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "버릴 것", List.of());
+        limited.enqueueUserSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, null, "다 썼다", List.of(), List.of(), false, false);
+        InterpretationJob held = limited.enqueueUserSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, null, "버릴 것", List.of(), List.of(), false, false);
         HeldInterpretations heldRequests =
                 new HeldInterpretations(jobs, quota, queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -210,8 +219,8 @@ class EnqueueInterpretationTest {
         UUID userId = UUID.randomUUID();
         EnqueueInterpretation limited =
                 new EnqueueInterpretation(jobs, queue, Runnable::run, quotaOf(0), Clock.fixed(NOW, ZoneOffset.UTC));
-        InterpretationJob held =
-                limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "내 것", List.of());
+        InterpretationJob held = limited.enqueueUserSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, null, "내 것", List.of(), List.of(), false, false);
         HeldInterpretations heldRequests =
                 new HeldInterpretations(jobs, quotaOf(100), queue, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -224,10 +233,18 @@ class EnqueueInterpretationTest {
     void countsEachUserSeparately() {
         EnqueueInterpretation limited =
                 new EnqueueInterpretation(jobs, queue, Runnable::run, quotaOf(1), Clock.fixed(NOW, ZoneOffset.UTC));
-        limited.enqueueUserSubmitted(UUID.randomUUID(), InterpretationEntryPoint.DIRECT, "남의 것", List.of());
+        limited.enqueueUserSubmitted(
+                UUID.randomUUID(), InterpretationEntryPoint.DIRECT, null, "남의 것", List.of(), List.of(), false, false);
 
         assertThatCode(() -> limited.enqueueUserSubmitted(
-                        UUID.randomUUID(), InterpretationEntryPoint.DIRECT, "내 것", List.of()))
+                        UUID.randomUUID(),
+                        InterpretationEntryPoint.DIRECT,
+                        null,
+                        "내 것",
+                        List.of(),
+                        List.of(),
+                        false,
+                        false))
                 .doesNotThrowAnyException();
     }
 
@@ -242,7 +259,8 @@ class EnqueueInterpretationTest {
                 new EnqueueInterpretation(jobs, queue, Runnable::run, quotaOf(1), Clock.fixed(NOW, ZoneOffset.UTC));
         limited.enqueueReceivedMessage(userId, "slack", "내일 3시 회의요", UUID.randomUUID());
 
-        assertThatCode(() -> limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "직접 입력", List.of()))
+        assertThatCode(() -> limited.enqueueUserSubmitted(
+                        userId, InterpretationEntryPoint.DIRECT, null, "직접 입력", List.of(), List.of(), false, false))
                 .doesNotThrowAnyException();
     }
 
@@ -252,7 +270,8 @@ class EnqueueInterpretationTest {
         UUID userId = UUID.randomUUID();
         EnqueueInterpretation limited =
                 new EnqueueInterpretation(jobs, queue, Runnable::run, quotaOf(1), Clock.fixed(NOW, ZoneOffset.UTC));
-        limited.enqueueUserSubmitted(userId, InterpretationEntryPoint.DIRECT, "다 썼다", List.of());
+        limited.enqueueUserSubmitted(
+                userId, InterpretationEntryPoint.DIRECT, null, "다 썼다", List.of(), List.of(), false, false);
 
         assertThatCode(() -> limited.enqueueReceivedMessage(userId, "slack", "내일 회의요", UUID.randomUUID()))
                 .doesNotThrowAnyException();

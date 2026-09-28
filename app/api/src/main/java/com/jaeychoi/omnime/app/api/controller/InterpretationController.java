@@ -52,6 +52,7 @@ public class InterpretationController implements InterpretationApiSpec {
         InterpretationJob job = submitInterpretation.submit(
                 userId,
                 InterpretationEntryPoint.claimed(request.source()),
+                request.clientMessageId(),
                 request.text(),
                 request.objectKeys(),
                 request.memoIds(),
@@ -65,6 +66,8 @@ public class InterpretationController implements InterpretationApiSpec {
             // <b>본문은 다른 402와 같은 오류 모양이다.</b> 여기서만 잡을 실어 보내면 클라이언트가
             // 402를 한 가지로 읽지 못하고 부른 곳마다 다르게 풀어야 한다. 앱은 방금 자기가 보낸
             // 초안을 이미 손에 들고 있으므로 잡을 되돌려 받을 이유도 없다.
+            //
+            // 같은 말을 다시 보내 붙잡혀 있던 첫 요청을 돌려받았을 때도 여기로 온다 — 다시 보낸 요청은 첫 응답과 같은 402를 받는다.
             throw new PlanLimitExceededException(PlanLimit.MONTHLY_INTERPRETATION_LIMIT, quota.exhaustedMessage());
         }
         return ResponseEntity.accepted().body(InterpretationJobResponse.from(job));
@@ -144,25 +147,15 @@ public class InterpretationController implements InterpretationApiSpec {
      * 어느 길로 보냈는지가 그것을 알아보는 단서가 된다 — 공유 시트로 넘긴 것과 앱에서 찍은 것은
      * 같은 문장이어도 사용자의 기억 속에서 다른 사건이다.
      *
-     * <p>{@code memos}는 함께 보낸 메모다. <b>보낸 순간 메모장에서 빠져 여기에만 있다</b> — 붙잡아 둔 요청을 버리면 그 글도
-     * 함께 사라진다. 메모 없이 보낸 요청은 빈 배열이고, {@code text}는 직접 적은 글만이다.
+     * <p>{@code messages}는 보낸 말이다 — 보낸 차례이고 말마다 글·사진 수·함께 보낸 메모·보낸 때를 든다. 메모는 <b>보낸 순간
+     * 메모장에서 빠져 여기에만 있다</b> — 붙잡아 둔 요청을 버리면 그 글도 함께 사라진다.
      */
     public record HeldInterpretationResponse(
-            UUID jobId,
-            String text,
-            int imageCount,
-            String source,
-            Instant heldAt,
-            List<InterpretationMemoResponse> memos) {
+            UUID jobId, String source, Instant heldAt, List<InterpretationMessageResponse> messages) {
 
         static HeldInterpretationResponse from(InterpretationJob job) {
             return new HeldInterpretationResponse(
-                    job.id(),
-                    job.inputText(),
-                    job.inputObjectKeys().size(),
-                    job.inputSource(),
-                    job.createdAt(),
-                    InterpretationMemoResponse.from(job.inputMemos()));
+                    job.id(), job.inputSource(), job.createdAt(), InterpretationMessageResponse.from(job.messages()));
         }
     }
 
@@ -198,19 +191,17 @@ public class InterpretationController implements InterpretationApiSpec {
      * {@code memoIds}는 함께 보낼 메모장 메모다. 보내면 메모장에서 빠지고 글은 이 요청이 들고 간다 — 한도에 걸려 붙잡혀도
      * 메모장으로 돌아가지 않는다. 메모만 보내도 된다(글·사진·메모 중 하나). 하나라도 메모장에 없으면 409
      * {@code MEMO_ALREADY_SENT}이고 아무것도 빼지 않는다.
+     *
+     * <p>{@code clientMessageId}는 앱이 이 말을 보내기 전에 만든 id다. 응답을 못 받아 같은 말을 같은 id로 다시 보내면 새 요청을
+     * 만들지 않고 처음 요청을 그대로 돌려준다 — 한도도 다시 깎지 않고, 이미 빠진 메모 때문에 409가 나지도 않는다. 보내지 않으면
+     * 다시 보낸 것을 가리지 않는다.
      */
     public record InterpretationRequest(
+            UUID clientMessageId,
             String text,
             List<String> objectKeys,
             String source,
             Boolean acceptsStepEdits,
             Boolean acceptsRenames,
-            List<UUID> memoIds) {
-
-        /** 메모 칸이 생기기 전의 모양. */
-        public InterpretationRequest(
-                String text, List<String> objectKeys, String source, Boolean acceptsStepEdits, Boolean acceptsRenames) {
-            this(text, objectKeys, source, acceptsStepEdits, acceptsRenames, null);
-        }
-    }
+            List<UUID> memoIds) {}
 }

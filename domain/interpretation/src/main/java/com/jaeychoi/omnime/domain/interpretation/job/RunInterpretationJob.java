@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.interpretation.ai.SentMessage;
 import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -105,34 +106,40 @@ public class RunInterpretationJob {
      * 재시도도 둘이 같다. 다른 것은 어떤 지시문으로 부르느냐뿐이다.
      */
     private List<ScheduleProposal> produce(InterpretationJob job) {
+        // 하위 작업 나누기·분석은 말 하나(나눌·분석할 메모)로 만들어진다.
+        String notes = job.messages().getFirst().text();
         if (job.purpose() == InterpretationPurpose.SPLIT_STEPS) {
-            return List.of(suggestSteps.suggest(job.userId(), job.targetScheduleId(), job.inputText()));
+            return List.of(suggestSteps.suggest(job.userId(), job.targetScheduleId(), notes));
         }
         if (job.purpose() == InterpretationPurpose.ANALYZE) {
-            return analyzeSchedule.analyze(job.userId(), job.targetScheduleId(), job.inputText(), job.createdAt());
+            return analyzeSchedule.analyze(job.userId(), job.targetScheduleId(), notes, job.createdAt());
         }
         InterpretationMessageOrigin messageOrigin = originOf(job);
         return interpretation.interpret(
                 job.userId(),
-                job.inputText(),
-                // 메모는 저마다 적은 때를 기준으로 읽는다. 아래의 말한 때는 직접 보낸 글의 것이다.
-                job.inputMemos(),
-                images.resolve(job.userId(), job.inputObjectKeys()),
+                // 말마다 제 보낸 때를 기준으로 읽는다. 메모는 그 안에서 저마다 적은 때를 기준으로 읽는다.
+                job.messages().stream()
+                        .map(message ->
+                                new SentMessage(message.text(), message.memos(), saidAt(message, messageOrigin)))
+                        .toList(),
+                images.resolve(job.userId(), job.objectKeys()),
                 job.source(),
                 messageOrigin.room(),
                 messageOrigin.connectionId(),
                 job.acceptsStepEdits(),
-                job.acceptsRenames(),
-                saidAt(job, messageOrigin));
+                job.acceptsRenames());
     }
 
     /**
-     * 입력 속 상대 날짜("내일")를 푸는 기준 시각 — <b>말한 때</b>다. 메신저 메시지는 방에 올라온 시각, 사용자가 보낸 요청은
-     * 보낸 시각(잡이 만들어진 때)이다. 해석이 도는 때로 풀면, 보관했다 다음 달에 다시 보낸 요청이나 큐가 밀린 메시지의
-     * "내일"이 엉뚱한 날이 된다. 보관함에서 다시 보내도 잡이 만들어진 때는 처음 보낸 때 그대로다.
+     * 말 속 상대 날짜("내일")를 푸는 기준 시각 — <b>말한 때</b>다. 메신저 메시지는 방에 올라온 시각, 사용자가 보낸 말은 보낸
+     * 시각이다. 해석이 도는 때로 풀면, 보관했다 다음 달에 다시 보낸 요청이나 큐가 밀린 메시지의 "내일"이 엉뚱한 날이 된다.
+     * 보관함에서 다시 보내도 말을 보낸 때는 처음 보낸 때 그대로다.
+     *
+     * <p>방에 올라온 시각은 메신저 잡에만 있고, 그 잡의 말은 하나다. 받아 둔 때(말의 보낸 때)보다 이쪽이 먼저다 — 수신이
+     * 밀려 받아 둔 때가 늦어져도 방에서 말한 때는 그대로다.
      */
-    private static Instant saidAt(InterpretationJob job, InterpretationMessageOrigin messageOrigin) {
-        return messageOrigin.occurredAt() != null ? messageOrigin.occurredAt() : job.createdAt();
+    private static Instant saidAt(InterpretationMessage message, InterpretationMessageOrigin messageOrigin) {
+        return messageOrigin.occurredAt() != null ? messageOrigin.occurredAt() : message.sentAt();
     }
 
     private InterpretationMessageOrigin originOf(InterpretationJob job) {

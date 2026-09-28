@@ -32,7 +32,7 @@ class InterpretationJobMemosTest {
     void acceptsMemosWithoutTextAndKeepsThemOldestFirst() {
         InterpretationJob job = submitted("", List.of(NEWER, OLDER));
 
-        assertThat(job.inputMemos()).containsExactly(OLDER, NEWER);
+        assertThat(job.messages().getFirst().memos()).containsExactly(OLDER, NEWER);
         assertThat(job.inputSource()).isEqualTo("text");
     }
 
@@ -46,11 +46,11 @@ class InterpretationJobMemosTest {
     void carriesTheMemosThroughHoldResumeAndRetry() {
         InterpretationJob held = submitted("3시에", List.of(OLDER)).held();
         InterpretationJob resumed = held.resumed(NOW);
-        InterpretationJob retry = InterpretationJob.retryOf(resumed, "3시에", List.of(), NOW);
+        InterpretationJob retry = InterpretationJob.retryOf(resumed, "3시에", NOW);
 
-        assertThat(held.inputMemos()).containsExactly(OLDER);
-        assertThat(resumed.inputMemos()).containsExactly(OLDER);
-        assertThat(retry.inputMemos()).containsExactly(OLDER);
+        assertThat(held.messages().getFirst().memos()).containsExactly(OLDER);
+        assertThat(resumed.messages().getFirst().memos()).containsExactly(OLDER);
+        assertThat(retry.messages().getFirst().memos()).containsExactly(OLDER);
     }
 
     /** 메모만 보낸 요청도 다시 보낼 수 있다. 덧붙인 한 줄만 글이 된다. */
@@ -58,9 +58,9 @@ class InterpretationJobMemosTest {
     void retriesAMemoOnlyRequest() {
         InterpretationJob original = submitted("", List.of(OLDER));
 
-        InterpretationJob retry = InterpretationJob.retryOf(original, null, List.of(), NOW);
+        InterpretationJob retry = InterpretationJob.retryOf(original, null, NOW);
 
-        assertThat(retry.inputMemos()).containsExactly(OLDER);
+        assertThat(retry.messages().getFirst().memos()).containsExactly(OLDER);
     }
 
     /** 한도를 다 써서 붙잡아 둔 요청도 메모를 든다. 보관함이 그 글을 보여 준다. */
@@ -78,16 +78,24 @@ class InterpretationJobMemosTest {
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
         InterpretationJob job = enqueue.enqueueUserSubmitted(
-                USER_ID, InterpretationEntryPoint.DIRECT, "", List.of(), List.of(OLDER), false, false);
+                USER_ID, InterpretationEntryPoint.DIRECT, null, "", List.of(), List.of(OLDER), false, false);
 
         assertThat(job.status()).isEqualTo(InterpretationJobStatus.HELD);
-        assertThat(jobs.findByIdAndUserId(job.id(), USER_ID).orElseThrow().inputMemos())
+        assertThat(jobs.findByIdAndUserId(job.id(), USER_ID)
+                        .orElseThrow()
+                        .messages()
+                        .getFirst()
+                        .memos())
                 .containsExactly(OLDER);
         assertThat(queue.enqueued()).isEmpty();
     }
 
     private static InterpretationJob submitted(String text, List<WrittenNote> memos) {
         return InterpretationJob.userSubmitted(
-                USER_ID, InterpretationEntryPoint.DIRECT, text, List.of(), memos, NOW, false, false);
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, text, List.of(), memos, NOW),
+                false,
+                false);
     }
 }

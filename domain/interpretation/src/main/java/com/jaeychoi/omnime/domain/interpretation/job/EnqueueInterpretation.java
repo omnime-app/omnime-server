@@ -30,7 +30,7 @@ public class EnqueueInterpretation {
     private final Clock clock;
 
     /**
-     * 사용자가 스스로 보낸 입력. 앱 안에서 쓴 것과 공유 시트로 보낸 것을 함께 받는다.
+     * 사용자가 스스로 보낸 말 하나. 앱 안에서 쓴 것과 공유 시트로 보낸 것을 함께 받는다.
      *
      * <p><b>한도를 다 썼으면 거절하지 않고 붙잡아 둔다.</b> 사용자는 사진을 찍고 올리고 제출까지
      * 마친 뒤에 여기 닿는다 — 그것을 버리면 남는 감정은 "포기해야 하나"가 아니라 "날렸다"이고,
@@ -38,49 +38,30 @@ public class EnqueueInterpretation {
      *
      * <p>돌려주는 잡의 상태로 호출부가 갈린다. {@code HELD}면 화면이 보류를 알리고, 그 외에는
      * 평소처럼 진행한다.
-     */
-    public InterpretationJob enqueueUserSubmitted(
-            UUID userId, InterpretationEntryPoint entryPoint, String text, List<String> objectKeys) {
-        return enqueueUserSubmitted(userId, entryPoint, text, objectKeys, false);
-    }
-
-    /** {@code acceptsStepEdits}: 보낸 앱이 하위 작업을 고치는 제안을 그릴 줄 안다고 밝혔다. */
-    public InterpretationJob enqueueUserSubmitted(
-            UUID userId,
-            InterpretationEntryPoint entryPoint,
-            String text,
-            List<String> objectKeys,
-            boolean acceptsStepEdits) {
-        return enqueueUserSubmitted(userId, entryPoint, text, objectKeys, acceptsStepEdits, false);
-    }
-
-    /** {@code acceptsRenames}: 보낸 앱이 변경 제안의 새 칸(분 이동·새 제목·종류)을 그릴 줄 안다고 밝혔다. 이름은 제목·종류만 가리던 때의 것이다. */
-    public InterpretationJob enqueueUserSubmitted(
-            UUID userId,
-            InterpretationEntryPoint entryPoint,
-            String text,
-            List<String> objectKeys,
-            boolean acceptsStepEdits,
-            boolean acceptsRenames) {
-        return enqueueUserSubmitted(userId, entryPoint, text, objectKeys, List.of(), acceptsStepEdits, acceptsRenames);
-    }
-
-    /**
-     * 메모를 함께 보낸 입력. 메모는 부르는 쪽이 메모장에서 <b>이미 가져온</b> 사본이다.
      *
-     * <p>한도에 걸려 붙잡아 둬도 메모는 이 잡에 남는다 — 메모장으로 돌려보내지 않는다. 보관함이 그 글을 들고 있고, 사용자는
-     * 거기서 풀거나 버린다.
+     * <p>메모는 부르는 쪽이 메모장에서 <b>이미 가져온</b> 사본이다. 한도에 걸려 붙잡아 둬도 메모는 이 잡에 남는다 — 메모장으로
+     * 돌려보내지 않는다. 보관함이 그 글을 들고 있고, 사용자는 거기서 풀거나 버린다.
+     *
+     * @param clientMessageId 앱이 이 말에 붙인 id. 없어도 된다. 같은 id의 말이 이미 있으면 저장이
+     *     {@link DuplicateInterpretationMessageException}으로 끝난다 — 먼저 {@link #beginSubmission}으로 보고 오는 것이 정상 경로다
+     * @param acceptsStepEdits 보낸 앱이 하위 작업을 고치는 제안을 그릴 줄 안다고 밝혔다
+     * @param acceptsRenames 보낸 앱이 변경 제안의 새 칸(분 이동·새 제목·종류)을 그릴 줄 안다고 밝혔다
      */
     public InterpretationJob enqueueUserSubmitted(
             UUID userId,
             InterpretationEntryPoint entryPoint,
+            UUID clientMessageId,
             String text,
             List<String> objectKeys,
             List<WrittenNote> memos,
             boolean acceptsStepEdits,
             boolean acceptsRenames) {
         InterpretationJob submitted = InterpretationJob.userSubmitted(
-                userId, entryPoint, text, objectKeys, memos, clock.instant(), acceptsStepEdits, acceptsRenames);
+                userId,
+                entryPoint,
+                new InterpretationMessage(clientMessageId, text, objectKeys, memos, clock.instant()),
+                acceptsStepEdits,
+                acceptsRenames);
         // **자리가 있는지 보고 저장하는 것이 아니라, 자리가 있을 때만 저장한다.** 둘을 갈라 놓으면
         // 그 사이에 끼어든 요청 수만큼 상한을 넘고, 통과한 잡은 전부 모델을 부른다.
         Optional<InterpretationJob> charged = quota.saveIfRemaining(userId, submitted);
@@ -90,6 +71,28 @@ public class EnqueueInterpretation {
         InterpretationJob job = charged.get();
         afterCommit.run(() -> queue.enqueue(job.id()));
         return job;
+    }
+
+    /**
+     * 앱이 붙인 id로 이미 받은 말이 있으면 그 말이 든 요청. id가 없으면 빈 값이다.
+     *
+     * <p>응답을 못 받은 앱은 같은 말을 같은 id로 다시 보낸다. 그때 새 요청을 만들면 한도가 두 번 깎이고 모델도 두 번 불린다 —
+     * 사용자는 한 번 보냈다.
+     */
+    public Optional<InterpretationJob> findSubmitted(UUID userId, UUID clientMessageId) {
+        return clientMessageId == null ? Optional.empty() : jobs.findByClientMessageId(userId, clientMessageId);
+    }
+
+    /**
+     * 보내기를 시작한다 — <b>부르는 쪽 트랜잭션 안에서</b> 이 사람의 한도 잠금을 잡고, 이미 받은 말이면 그 요청을 돌려준다.
+     *
+     * <p>잠금 뒤에 다시 보는 이유는 동시에 온 같은 말 둘이다. 둘 다 잠금 밖의 {@link #findSubmitted}를 빈손으로 지날 수 있다
+     * — 잠금이 둘을 줄 세우므로 뒤에 온 쪽은 여기서 앞의 것이 남긴 요청을 본다. id가 없어도 잠금은 잡는다: 메모를 빼기 전에
+     * 한도 잠금을 먼저 잡는 순서가 모든 보내기에서 같아야 서로를 기다리며 멈추지 않는다.
+     */
+    public Optional<InterpretationJob> beginSubmission(UUID userId, UUID clientMessageId) {
+        jobs.lockQuota(userId);
+        return findSubmitted(userId, clientMessageId);
     }
 
     /**

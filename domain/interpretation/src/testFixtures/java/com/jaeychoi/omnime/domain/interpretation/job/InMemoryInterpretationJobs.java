@@ -110,6 +110,14 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
         if (countChargedWithin(job.userId(), startsAt, resetsAt) >= limit) {
             return Optional.empty();
         }
+        for (InterpretationMessage message : job.messages()) {
+            if (message.clientMessageId() != null
+                    && findByClientMessageId(job.userId(), message.clientMessageId())
+                            .isPresent()) {
+                throw new DuplicateInterpretationMessageException(
+                        message.clientMessageId(), new IllegalStateException("client message id already taken"));
+            }
+        }
         if (job.retriedFromJobId() != null && retryLinkTaken(job.retriedFromJobId())) {
             throw new InterpretationJobNotRetryableException(
                     job.retriedFromJobId(), new IllegalStateException("retry link already taken"));
@@ -139,6 +147,19 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 .filter(existing -> originalJobId.equals(existing.retriedFromJobId()))
                 .anyMatch(existing -> existing.status() != InterpretationJobStatus.NO_SCHEDULE
                         && existing.status() != InterpretationJobStatus.FAILED);
+    }
+
+    /** 이 대역은 한 스레드씩 줄 세우는 자리({@code synchronized})가 따로 있어 잡을 것이 없다. */
+    @Override
+    public void lockQuota(UUID userId) {}
+
+    @Override
+    public Optional<InterpretationJob> findByClientMessageId(UUID userId, UUID clientMessageId) {
+        return stored.values().stream()
+                .filter(job -> job.userId().equals(userId))
+                .filter(job ->
+                        job.messages().stream().anyMatch(message -> clientMessageId.equals(message.clientMessageId())))
+                .findFirst();
     }
 
     @Override
@@ -185,8 +206,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         job.id(),
                         job.userId(),
                         job.inputSource(),
-                        job.inputText(),
-                        job.inputObjectKeys(),
+                        job.messages(),
                         job.sourceMessageId(),
                         job.retriedFromJobId(),
                         job.retryDepth(),
@@ -203,8 +223,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         job.purpose(),
                         job.targetScheduleId(),
                         job.acceptsStepEdits(),
-                        job.acceptsRenames(),
-                        job.inputMemos()));
+                        job.acceptsRenames()));
         return true;
     }
 
@@ -392,8 +411,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 job.id(),
                 job.userId(),
                 job.inputSource(),
-                job.inputText(),
-                job.inputObjectKeys(),
+                job.messages(),
                 job.sourceMessageId(),
                 job.retriedFromJobId(),
                 job.retryDepth(),
@@ -410,7 +428,6 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 job.purpose(),
                 job.targetScheduleId(),
                 job.acceptsStepEdits(),
-                job.acceptsRenames(),
-                job.inputMemos());
+                job.acceptsRenames());
     }
 }

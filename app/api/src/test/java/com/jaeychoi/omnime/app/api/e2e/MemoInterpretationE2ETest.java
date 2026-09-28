@@ -118,7 +118,7 @@ class MemoInterpretationE2ETest extends WithdrawE2ESupport {
                             .getStatusCode())
                     .isEqualTo(HttpStatus.ACCEPTED);
             byte[] sealed = jdbc.queryForObject(
-                    "SELECT input_memos_enc FROM interpretation_jobs WHERE user_id = ?", byte[].class, userId);
+                    "SELECT memos_enc FROM interpretation_job_messages WHERE user_id = ?", byte[].class, userId);
             assertThat(new String(sealed, java.nio.charset.StandardCharsets.UTF_8))
                     .doesNotContain("강남");
             assertThat(get("/v1/interpretation-jobs", bearer(token)).getBody())
@@ -141,13 +141,21 @@ class MemoInterpretationE2ETest extends WithdrawE2ESupport {
                         public InterpretationJob enqueueUserSubmitted(
                                 UUID user,
                                 InterpretationEntryPoint entryPoint,
+                                UUID clientMessageId,
                                 String text,
                                 List<String> objectKeys,
                                 List<WrittenNote> sent,
                                 boolean acceptsStepEdits,
                                 boolean acceptsRenames) {
                             super.enqueueUserSubmitted(
-                                    user, entryPoint, text, objectKeys, sent, acceptsStepEdits, acceptsRenames);
+                                    user,
+                                    entryPoint,
+                                    clientMessageId,
+                                    text,
+                                    objectKeys,
+                                    sent,
+                                    acceptsStepEdits,
+                                    acceptsRenames);
                             throw new IllegalStateException("the request could not be finished");
                         }
                     };
@@ -155,7 +163,14 @@ class MemoInterpretationE2ETest extends WithdrawE2ESupport {
                     takeMemos, failingAfterSave, textLimit, new TransactionTemplate(transactionManager));
 
             assertThatThrownBy(() -> submit.submit(
-                            userId, InterpretationEntryPoint.DIRECT, "", List.of(), List.of(memo.id()), false, false))
+                            userId,
+                            InterpretationEntryPoint.DIRECT,
+                            null,
+                            "",
+                            List.of(),
+                            List.of(memo.id()),
+                            false,
+                            false))
                     .isInstanceOf(IllegalStateException.class);
 
             assertThat(memos.findByIdAndUserId(memo.id(), userId)).contains(memo);
@@ -163,6 +178,61 @@ class MemoInterpretationE2ETest extends WithdrawE2ESupport {
         } finally {
             purge(userId);
         }
+    }
+
+    @Test
+    @DisplayName("같은 말을 같은 id로 다시 보내면 같은 요청을 돌려받는다 — 한도는 한 번, 빠진 메모 때문에 409가 나지 않는다")
+    void resendingTheSameMessageReturnsTheSameRequest() {
+        UUID userId = newUser();
+        try {
+            Memo memo = write(userId, "내일 민지랑 저녁");
+            String token = accessTokenFor(userId);
+            String body = "{\"clientMessageId\":\"" + UUID.randomUUID() + "\",\"text\":\"3시에\",\"memoIds\":[\""
+                    + memo.id() + "\"]}";
+
+            ResponseEntity<String> first = post("/v1/schedule-interpretations", bearer(token), body);
+            ResponseEntity<String> again = post("/v1/schedule-interpretations", bearer(token), body);
+
+            assertThat(first.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+            assertThat(again.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+            assertThat(jobIdOf(again)).isEqualTo(jobIdOf(first));
+            assertThat(jobCount(userId)).isEqualTo(1);
+            assertThat(quota.used(userId)).as("다시 보낸 말은 한도를 깎지 않는다").isEqualTo(1);
+        } finally {
+            purge(userId);
+        }
+    }
+
+    @Test
+    @DisplayName("같은 말을 동시에 보내도 요청은 하나이고 모두 그 요청을 돌려받는다")
+    void concurrentResendsOfTheSameMessageMakeExactlyOneRequest() throws Exception {
+        UUID userId = newUser();
+        try {
+            Memo memo = write(userId, "내일 민지랑 저녁");
+            String token = accessTokenFor(userId);
+            String body = "{\"clientMessageId\":\"" + UUID.randomUUID() + "\",\"memoIds\":[\"" + memo.id() + "\"]}";
+
+            List<ResponseEntity<String>> responses =
+                    allAtOnce(CONCURRENT_SENDS, () -> post("/v1/schedule-interpretations", bearer(token), body));
+
+            assertThat(responses)
+                    .allSatisfy(response -> assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED));
+            assertThat(responses.stream()
+                            .map(MemoInterpretationE2ETest::jobIdOf)
+                            .distinct())
+                    .hasSize(1);
+            assertThat(jobCount(userId)).isEqualTo(1);
+            assertThat(quota.used(userId)).isEqualTo(1);
+        } finally {
+            purge(userId);
+        }
+    }
+
+    private static String jobIdOf(ResponseEntity<String> response) {
+        java.util.regex.Matcher matcher =
+                java.util.regex.Pattern.compile("\"jobId\":\"([^\"]+)\"").matcher(response.getBody());
+        assertThat(matcher.find()).as(response.getBody()).isTrue();
+        return matcher.group(1);
     }
 
     private Memo write(UUID userId, String text) {

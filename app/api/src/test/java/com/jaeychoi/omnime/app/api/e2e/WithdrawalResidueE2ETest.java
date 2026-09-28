@@ -67,6 +67,7 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
             "integration_connections",
             "integration_received_messages",
             "interpretation_assets",
+            "interpretation_job_messages",
             "interpretation_jobs",
             "interpretation_target_candidates",
             "interpretation_targets",
@@ -248,6 +249,7 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                             "calendar_sync_links",
                             "inquiries",
                             "integration_connections",
+                            "interpretation_job_messages",
                             "interpretation_jobs",
                             "interpretations",
                             "memos",
@@ -393,14 +395,23 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                 """,
                 receivedMessageId,
                 connectionId);
+        UUID jobId = UUID.randomUUID();
         jdbc.update(
                 """
                 INSERT INTO interpretation_jobs
-                    (id, user_id, input_source, input_text_enc, source_message_id, status, attempts, created_at)
-                VALUES (?, ?, 'slack', '\\x01'::bytea, ?, 'DONE', 1, NOW())
+                    (id, user_id, input_source, source_message_id, status, attempts, created_at)
+                VALUES (?, ?, 'slack', ?, 'DONE', 1, NOW())
                 """,
-                UUID.randomUUID(),
+                jobId,
                 userId,
                 receivedMessageId);
+        jdbc.update(
+                """
+                INSERT INTO interpretation_job_messages (id, job_id, user_id, seq, text_enc, sent_at)
+                VALUES (?, ?, ?, 0, '\\x01'::bytea, NOW())
+                """,
+                UUID.randomUUID(),
+                jobId,
+                userId);
     }
 }

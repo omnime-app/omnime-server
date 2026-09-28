@@ -106,144 +106,78 @@ public class ScheduleInterpretationService {
             .findAndRegisterModules()
             .disable(DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE);
 
-    /** 앱에서 곧바로 들어온 입력. 출처는 모달리티에서 유도한다. */
-    public List<ScheduleProposal> interpret(UUID userId, String text, List<InterpretationImage> images) {
-        return interpret(userId, text, images, null);
-    }
-
     /**
-     * 출처를 밖에서 정한 해석. 메신저에서 온 메시지는 같은 텍스트라도 자동화 설정이 다르므로, 무엇을
-     * 넣었는지(모달리티)와 어디서 왔는지({@link InterpretationSource})를 갈라서 받는다.
+     * 요청 하나를 해석한다. 받는 것은 이렇다.
      *
-     * <p>{@code source}가 {@code null}이면 직접 입력으로 보고 모달리티에서 유도한다 — 출처를 넘기지 않는
-     * 호출부는 예전과 똑같이 동작한다. 모달리티 판정은 예나 지금이나 이미지 유무 하나다.
-     */
-    public List<ScheduleProposal> interpret(
-            UUID userId, String text, List<InterpretationImage> images, InterpretationSource source) {
-        return interpret(userId, text, images, source, null);
-    }
-
-    /**
-     * 어느 <b>방</b>에서 왔는지까지 아는 해석. 연동 메시지에서만 채워진다 — 공유하기와 앱 안 입력에는
-     * 방이 없고, 연동이라도 방을 못 풀 때가 있다.
+     * <ul>
+     *   <li>{@code messages} — 보낸 말. <b>보낸 차례</b>이고, 말마다 제 메모와 보낸 때를 든다. 모델에게는 말마다 그 메모가
+     *       적은 차례로 먼저(기준은 저마다 적은 때), 보낸 글이 그다음(기준은 그 말을 보낸 때)으로 이어진다 — 대화를 읽듯 시간
+     *       순서로 읽힌다. 9월 20일에 적은 메모의 "내일"은 9월 21일이고, 자정을 넘겨 이어 보낸 "내일"은 그다음 날이다.
+     *       <b>말한 때는 부르는 쪽이 정한다</b> — 메신저 메시지는 방에 올라온 때, 사용자가 보낸 말은 보낸 때다. 대상 찾기(기간·
+     *       지난 일정 감점)는 여전히 지금을 본다 — 말한 때 기준으로 푼 날짜와 달력의 지금은 다른 물음이다.
+     *   <li>{@code images} — 요청이 올린 사진 전부. 말의 차례대로다.
+     *   <li>{@code source} — 어디서 왔는지. 메신저에서 온 메시지는 같은 텍스트라도 자동화 설정이 다르므로, 무엇을 넣었는지
+     *       (모달리티)와 어디서 왔는지를 갈라서 받는다. 비어 있으면 직접 입력으로 보고 모달리티(이미지 유무)에서 유도한다.
+     *   <li>{@code room}·{@code connectionId} — 어느 <b>연동의 어느 방</b>에서 왔는지. 연동 메시지에서만 채워진다. 방은 대상
+     *       판정을 좁히고, 연동은 자동화 설정을 고른다 — 사용자가 워크스페이스마다 다른 반영 방식을 걸 수 있다. 출처와 갈라
+     *       받는 이유는 잡에 적혀 있는 출처와 달리 둘은 받아 둔 메시지를 되짚어야 나오고, 그 조회는 이 모듈이 할 수 없어서다.
+     *   <li>{@code acceptsStepEdits} — 하위 작업을 고치는 제안까지 받는지. <b>그 제안을 그릴 줄 아는 앱이 직접 보낸
+     *       입력</b>에서만 참이다 — 옛 앱은 모르는 제안 종류를 빈 새 일정으로 읽고 목록에서 조용히 빼서, 제안이 영원히 대기로
+     *       남는다. 메신저에서 흘러든 말이 내 하위 작업을 고치는 것도 막는다.
+     *   <li>{@code acceptsRenames} — 변경 제안의 새 칸(분 이동·새 제목·종류)까지 받는지. 거짓이면 세 칸을 빼고, 남는 것이
+     *       없으면 그 건은 제안이 되지 않는다.
+     * </ul>
      *
-     * <p>방을 출처와 갈라 받는 이유는 <b>두 값이 나는 자리가 다르기 때문이다.</b> 출처는 잡에 적혀
-     * 있지만 방은 받아 둔 메시지를 한 번 더 되짚어야 나오고, 그 조회는 이 모듈이 할 수 없다.
-     */
-    public List<ScheduleProposal> interpret(
-            UUID userId, String text, List<InterpretationImage> images, InterpretationSource source, String room) {
-        return interpret(userId, text, images, source, room, null);
-    }
-
-    /**
-     * 어느 <b>연동</b>에서 왔는지까지 아는 해석. 사용자가 워크스페이스마다 다른 반영 방식을 걸 수
-     * 있어서, 같은 제공자라도 어느 연동이냐에 따라 확인을 받을지가 갈린다.
-     *
-     * <p>방과 갈라 받는 이유는 <b>쓰는 자리가 다르기 때문이다</b> — 방은 대상 판정을 좁히고, 연동은
-     * 자동화 설정을 고른다. 같은 메시지 행에서 함께 나오지만 여기서 하는 일이 서로 다르다.
+     * <p>다시 보내며 덧붙인 한 줄({@link UserCorrection}의 표식이 붙은 글)은 말에서 갈라 지시문의 HINT 란으로 올린다. 본문에
+     * 섞인 채로는 교정으로 읽히지 않는다.
      */
     public List<ScheduleProposal> interpret(
             UUID userId,
-            String text,
-            List<InterpretationImage> images,
-            InterpretationSource source,
-            String room,
-            UUID connectionId) {
-        return interpret(userId, text, images, source, room, connectionId, false);
-    }
-
-    /**
-     * 하위 작업을 고치는 제안까지 받는 해석. {@code acceptsStepEdits}는 <b>그 제안을 그릴 줄 아는 앱이 직접
-     * 보낸 입력</b>에서만 참이다 — 옛 앱은 모르는 제안 종류를 빈 새 일정으로 읽고 목록에서 조용히 빼서,
-     * 제안이 영원히 대기로 남는다. 메신저에서 흘러든 말이 내 하위 작업을 고치는 것도 막는다.
-     */
-    public List<ScheduleProposal> interpret(
-            UUID userId,
-            String text,
-            List<InterpretationImage> images,
-            InterpretationSource source,
-            String room,
-            UUID connectionId,
-            boolean acceptsStepEdits) {
-        return interpret(userId, text, images, source, room, connectionId, acceptsStepEdits, false);
-    }
-
-    /**
-     * 변경 제안의 새 칸(분 이동·새 제목·종류)까지 받는 해석. {@code acceptsRenames}는 <b>그 칸을 그릴 줄 아는 앱이 직접
-     * 보낸 입력</b>에서만 참이다 — 옛 앱은 이 칸들을 몰라 "바뀌는 것 없음" 카드를 그린다. 거짓이면 세 칸을 빼고, 남는 것이 없으면 그
-     * 건은 제안이 되지 않는다(하위 작업 제안을 옛 앱에 보내지 않는 것과 같은 방식이다).
-     */
-    public List<ScheduleProposal> interpret(
-            UUID userId,
-            String text,
+            List<SentMessage> messages,
             List<InterpretationImage> images,
             InterpretationSource source,
             String room,
             UUID connectionId,
             boolean acceptsStepEdits,
             boolean acceptsRenames) {
-        return interpret(userId, text, images, source, room, connectionId, acceptsStepEdits, acceptsRenames, null);
-    }
-
-    /**
-     * {@code saidAt}은 입력을 <b>말한 때</b>다 — 메시지가 방에 올라온 시각, 사용자가 보낸 시각. 모델은 입력 속 "내일"을 이
-     * 시각으로 푼다. 없으면 지금이다. 대상 찾기(기간·지난 일정 감점)는 여전히 지금을 본다 — 말한 때 기준으로 푼 날짜와
-     * 달력의 지금은 다른 물음이다.
-     */
-    public List<ScheduleProposal> interpret(
-            UUID userId,
-            String text,
-            List<InterpretationImage> images,
-            InterpretationSource source,
-            String room,
-            UUID connectionId,
-            boolean acceptsStepEdits,
-            boolean acceptsRenames,
-            Instant saidAt) {
-        return interpret(
-                userId, text, List.of(), images, source, room, connectionId, acceptsStepEdits, acceptsRenames, saidAt);
-    }
-
-    /**
-     * 메모를 함께 보낸 해석. 메모는 <b>적은 때</b>를 기준으로 읽는다 — 9월 20일에 적은 "내일"은 9월 21일이다. 메모가 적은
-     * 차례로 먼저, 직접 보낸 글({@code text}, 기준은 {@code saidAt})이 마지막이다. 대화를 읽듯 시간 순서로 읽힌다.
-     */
-    public List<ScheduleProposal> interpret(
-            UUID userId,
-            String text,
-            List<WrittenNote> memos,
-            List<InterpretationImage> images,
-            InterpretationSource source,
-            String room,
-            UUID connectionId,
-            boolean acceptsStepEdits,
-            boolean acceptsRenames,
-            Instant saidAt) {
         List<InterpretationImage> inputImages = images == null ? List.of() : images;
-        List<WrittenNote> inputMemos = WrittenNote.inWrittenOrder(memos).stream()
-                .filter(memo -> memo.text() != null && !memo.text().isBlank())
-                .toList();
-        if ((text == null || text.isBlank()) && inputImages.isEmpty() && inputMemos.isEmpty()) {
-            throw new InterpretationInputRequiredException();
-        }
-
-        UserCorrection.Split split = UserCorrection.split(text);
         // 같은 "지금"을 지시문과 대상 찾기가 함께 쓴다. 따로 읽으면 자정 근처에서 모델이 푼 "오늘"과
         // 서버가 재는 "오늘"이 하루 어긋난다.
         ZonedDateTime now = clock.instant().atZone(timezones.timezoneOf(userId));
+        List<ScheduleReader.Message> said = new ArrayList<>();
+        List<String> original = new ArrayList<>();
+        String hint = null;
+        // 사진의 기준 시각은 마지막 말을 보낸 때다. 말이 하나면 그 말을 보낸 때이고, 그것이 지금까지의 모양이다.
+        ZonedDateTime lastSaid = now;
+        for (SentMessage message : messages) {
+            ZonedDateTime sentAt = referenceOf(message.sentAt(), now);
+            lastSaid = sentAt;
+            List<WrittenNote> memos = message.memos().stream()
+                    .filter(memo -> memo.text() != null && !memo.text().isBlank())
+                    .toList();
+            memos.forEach(
+                    memo -> said.add(ScheduleReader.Message.written(memo.text(), referenceOf(memo.writtenAt(), now))));
+            UserCorrection.Split split = UserCorrection.split(message.text());
+            if (split.input() != null && !split.input().isBlank()) {
+                said.add(ScheduleReader.Message.sent(split.input(), sentAt));
+            }
+            // 덧붙인 한 줄은 뒤의 것이 앞선다. 재시도는 한 번뿐이라 지금은 많아야 하나다.
+            hint = split.hint() != null ? split.hint() : hint;
+            String part = originalMessageOf(memos, message.text());
+            if (part != null && !part.isBlank()) {
+                original.add(part);
+            }
+        }
+        if (said.isEmpty() && hint == null && inputImages.isEmpty()) {
+            throw new InterpretationInputRequiredException();
+        }
+
         List<URI> imageUrls = inputImages.stream().map(InterpretationImage::url).toList();
         // 사용자가 보낸 출처가 아니면 메신저에서 저절로 읽은 것이다. 사용량 장부가 그 몫을 가른다.
         boolean automatic =
                 source != null && !InterpretationSource.userSubmittedValues().contains(source.value());
-        ZonedDateTime saidReference = referenceOf(saidAt, now);
-        List<ScheduleReader.Message> messages = new ArrayList<>();
-        inputMemos.forEach(
-                memo -> messages.add(ScheduleReader.Message.written(memo.text(), referenceOf(memo.writtenAt(), now))));
-        if (split.input() != null && !split.input().isBlank()) {
-            messages.add(ScheduleReader.Message.sent(split.input(), saidReference));
-        }
-        ScheduleReader.Reading reading = reader.read(
-                new ScheduleReader.Input(userId, saidReference, messages, split.hint(), imageUrls, automatic));
+        ScheduleReader.Reading reading =
+                reader.read(new ScheduleReader.Input(userId, lastSaid, said, hint, imageUrls, automatic));
         // 원문은 읽은 말 전부다. 메모만 보낸 요청의 제안이 빈 원문을 들면 무엇을 보고 만들었는지 되짚을 수 없다.
         return propose(
                 new Proposing(
@@ -255,7 +189,7 @@ public class ScheduleInterpretationService {
                         connectionId,
                         acceptsStepEdits,
                         acceptsRenames,
-                        originalMessageOf(inputMemos, text),
+                        original.isEmpty() ? null : String.join("\n", original),
                         null),
                 reading);
     }

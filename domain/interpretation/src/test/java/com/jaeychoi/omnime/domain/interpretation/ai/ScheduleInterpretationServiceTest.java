@@ -127,7 +127,16 @@ class ScheduleInterpretationServiceTest {
      */
     @Test
     void recordsWhichPromptProducedTheProposal() {
-        ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
+        ScheduleProposal proposal = only(automaticMode(0.4)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("내일 3시에 강남에서 미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false));
 
         assertThat(proposal.trace().promptVersion()).isEqualTo("test");
     }
@@ -138,7 +147,16 @@ class ScheduleInterpretationServiceTest {
      */
     @Test
     void keepsTheRawModelResponseAndTheModelName() {
-        ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
+        ScheduleProposal proposal = only(automaticMode(0.4)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("내일 3시에 강남에서 미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false));
 
         assertThat(proposal.trace().model()).isEqualTo(MODEL);
         assertThat(proposal.trace().rawResponse()).contains("\"title\": \"미팅\"");
@@ -155,7 +173,15 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service =
                 service(request -> new AiResponse(runaway, MODEL), alwaysConfirm(), SEOUL);
 
-        ScheduleProposal proposal = only(service.interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
+        ScheduleProposal proposal = only(service.interpret(
+                USER_ID,
+                List.of(new SentMessage("내일 3시에 강남에서 미팅", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false));
 
         assertThat(proposal.trace().rawResponse()).hasSizeLessThan(4100).endsWith("…[truncated]");
     }
@@ -166,7 +192,16 @@ class ScheduleInterpretationServiceTest {
      */
     @Test
     void keepsTheOffsetTheModelEmitted() {
-        ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "9월 1일 오전 9시 미팅", List.of()));
+        ScheduleProposal proposal = only(automaticMode(0.4)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("9월 1일 오전 9시 미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false));
 
         OffsetDateTime startAt = proposal.proposedSchedule().startAt();
         assertThat(startAt.getOffset()).isEqualTo(ZoneOffset.ofHours(9));
@@ -185,7 +220,15 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        ScheduleProposal proposal = only(service.interpret(USER_ID, "9월 1일 오전 9시 미팅", List.of()));
+        ScheduleProposal proposal = only(service.interpret(
+                USER_ID,
+                List.of(new SentMessage("9월 1일 오전 9시 미팅", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false));
 
         assertThat(proposal.proposedSchedule().title()).isEqualTo("미팅");
     }
@@ -206,7 +249,15 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        ScheduleProposal proposal = only(service.interpret(USER_ID, "9월 1일 오전 9시 미팅", List.of()));
+        ScheduleProposal proposal = only(service.interpret(
+                USER_ID,
+                List.of(new SentMessage("9월 1일 오전 9시 미팅", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false));
 
         assertThat(proposal.proposedSchedule().title()).isEqualTo("미팅");
         assertThat(proposal.groupId()).isNull();
@@ -214,8 +265,16 @@ class ScheduleInterpretationServiceTest {
 
     @Test
     void carriesTheRecurrenceTheModelFound() {
-        ScheduleProposal proposal =
-                only(recurring("WEEKLY", "\"2026-12-31T09:00:00+09:00\"").interpret(USER_ID, "매주 화요일 회의", List.of()));
+        ScheduleProposal proposal = only(recurring("WEEKLY", "\"2026-12-31T09:00:00+09:00\"")
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("매주 화요일 회의", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false));
 
         assertThat(proposal.proposedSchedule().recurrence()).isEqualTo(DraftRecurrence.WEEKLY);
         assertThat(proposal.proposedSchedule().recurrenceEndAt())
@@ -239,7 +298,15 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        List<ScheduleProposal> results = service.interpret(USER_ID, "오늘부터 오후 4시 스터디 매주", List.of());
+        List<ScheduleProposal> results = service.interpret(
+                USER_ID,
+                List.of(new SentMessage("오늘부터 오후 4시 스터디 매주", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false);
 
         assertThat(results).as("반복은 회차마다 한 건이 아니라 한 건이다").hasSize(1);
         ScheduleProposal proposal = results.getFirst();
@@ -266,7 +333,15 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        ScheduleProposal proposal = only(service.interpret(USER_ID, "매주 월수 아침 7시 수영", List.of()));
+        ScheduleProposal proposal = only(service.interpret(
+                USER_ID,
+                List.of(new SentMessage("매주 월수 아침 7시 수영", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false));
 
         assertThat(proposal.proposedSchedule().startAt()).isEqualTo(OffsetDateTime.parse("2026-09-02T07:00:00+09:00"));
     }
@@ -289,7 +364,15 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        List<ScheduleProposal> results = service.interpret(USER_ID, "매주 월수 아침 7시 운동", List.of());
+        List<ScheduleProposal> results = service.interpret(
+                USER_ID,
+                List.of(new SentMessage("매주 월수 아침 7시 운동", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false);
 
         assertThat(results).hasSize(2);
         assertThat(results)
@@ -308,8 +391,16 @@ class ScheduleInterpretationServiceTest {
      */
     @Test
     void degradesAnUnknownRecurrenceToNoneInsteadOfFailing() {
-        ScheduleProposal proposal =
-                only(recurring("FREQ=WEEKLY;BYDAY=TU", "null").interpret(USER_ID, "매주 화요일", List.of()));
+        ScheduleProposal proposal = only(recurring("FREQ=WEEKLY;BYDAY=TU", "null")
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("매주 화요일", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false));
 
         assertThat(proposal.proposedSchedule().recurrence()).isEqualTo(DraftRecurrence.NONE);
     }
@@ -320,8 +411,16 @@ class ScheduleInterpretationServiceTest {
      */
     @Test
     void dropsARecurrenceEndAtThatPrecedesTheStart() {
-        ScheduleProposal proposal =
-                only(recurring("DAILY", "\"2026-01-01T09:00:00+09:00\"").interpret(USER_ID, "매일 회의", List.of()));
+        ScheduleProposal proposal = only(recurring("DAILY", "\"2026-01-01T09:00:00+09:00\"")
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("매일 회의", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false));
 
         assertThat(proposal.proposedSchedule().recurrence()).isEqualTo(DraftRecurrence.DAILY);
         assertThat(proposal.proposedSchedule().recurrenceEndAt()).isNull();
@@ -341,7 +440,15 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(IMAGE));
+        List<ScheduleProposal> results = service.interpret(
+                USER_ID,
+                List.of(new SentMessage(null, List.of(), NOW)),
+                List.of(IMAGE),
+                null,
+                null,
+                null,
+                false,
+                false);
 
         assertThat(results)
                 .extracting(proposal -> proposal.proposedSchedule().title())
@@ -358,7 +465,16 @@ class ScheduleInterpretationServiceTest {
     /** 한 건짜리 해석은 예전 그대로다 — 묶을 것이 없으니 묶음 id가 없고, 잘린 것도 없다. */
     @Test
     void aSingleEventStillBecomesOneUngroupedProposal() {
-        List<ScheduleProposal> results = automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of());
+        List<ScheduleProposal> results = automaticMode(0.4)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("내일 3시에 강남에서 미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false);
 
         assertThat(results).hasSize(1);
         assertThat(results.getFirst().groupId()).isNull();
@@ -374,7 +490,15 @@ class ScheduleInterpretationServiceTest {
         }
         ScheduleInterpretationService service = service(gatewayReturning(events), alwaysConfirm(), SEOUL);
 
-        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(IMAGE));
+        List<ScheduleProposal> results = service.interpret(
+                USER_ID,
+                List.of(new SentMessage(null, List.of(), NOW)),
+                List.of(IMAGE),
+                null,
+                null,
+                null,
+                false,
+                false);
 
         assertThat(results).hasSize(MAX_EVENTS);
         assertThat(results).extracting(ScheduleProposal::truncated).containsOnly(true);
@@ -387,8 +511,16 @@ class ScheduleInterpretationServiceTest {
                 event("국어", "2026-09-01T09:00:00+09:00", 0.9),
                 event("수학", "2026-09-01T10:00:00+09:00", 0.9),
                 event("영어", "2026-09-01T11:00:00+09:00", 0.9));
-        List<ScheduleProposal> results =
-                service(gateway, alwaysConfirm(), SEOUL, 2).interpret(USER_ID, null, List.of(IMAGE));
+        List<ScheduleProposal> results = service(gateway, alwaysConfirm(), SEOUL, 2)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage(null, List.of(), NOW)),
+                        List.of(IMAGE),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false);
 
         assertThat(results).hasSize(2);
         assertThat(results).extracting(ScheduleProposal::truncated).containsOnly(true);
@@ -407,7 +539,15 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(IMAGE));
+        List<ScheduleProposal> results = service.interpret(
+                USER_ID,
+                List.of(new SentMessage(null, List.of(), NOW)),
+                List.of(IMAGE),
+                null,
+                null,
+                null,
+                false,
+                false);
 
         assertThat(results).singleElement().satisfies(proposal -> assertThat(proposal.truncated())
                 .isTrue());
@@ -426,7 +566,15 @@ class ScheduleInterpretationServiceTest {
                 automaticPolicy(),
                 SEOUL);
 
-        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(IMAGE));
+        List<ScheduleProposal> results = service.interpret(
+                USER_ID,
+                List.of(new SentMessage(null, List.of(), NOW)),
+                List.of(IMAGE),
+                null,
+                null,
+                null,
+                false,
+                false);
 
         assertThat(results)
                 .extracting(ScheduleProposal::status)
@@ -455,7 +603,15 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        List<ScheduleProposal> results = service.interpret(USER_ID, null, List.of(IMAGE));
+        List<ScheduleProposal> results = service.interpret(
+                USER_ID,
+                List.of(new SentMessage(null, List.of(), NOW)),
+                List.of(IMAGE),
+                null,
+                null,
+                null,
+                false,
+                false);
 
         assertThat(results)
                 .extracting(proposal -> proposal.proposedSchedule().title())
@@ -464,7 +620,16 @@ class ScheduleInterpretationServiceTest {
 
     @Test
     void aBelowThresholdResultStaysPendingEvenInAutomaticMode() {
-        ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
+        ScheduleProposal proposal = only(automaticMode(0.4)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("내일 3시에 강남에서 미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false));
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
         assertThat(proposal.type()).as("신뢰도가 낮다고 조치가 달라지지는 않는다").isEqualTo(ProposalType.CREATE);
@@ -476,7 +641,16 @@ class ScheduleInterpretationServiceTest {
 
     @Test
     void anAboveThresholdResultIsAutoAcceptedInAutomaticMode() {
-        ScheduleProposal proposal = only(automaticMode(0.92).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
+        ScheduleProposal proposal = only(automaticMode(0.92)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("내일 3시에 강남에서 미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false));
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
         assertThat(proposal.type()).isEqualTo(ProposalType.CREATE);
@@ -490,16 +664,55 @@ class ScheduleInterpretationServiceTest {
     @Test
     void manualModeLeavesEvenAConfidentResultInTheInbox() {
         ScheduleProposal proposal = only(service(gatewayReturning(0.99), alwaysConfirm(), SEOUL)
-                .interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("내일 3시에 강남에서 미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false));
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
         assertThat(proposal.type()).isEqualTo(ProposalType.CREATE);
         assertThat(created).isEmpty();
     }
 
+    /** 말이 여럿이면 원문은 말마다 (메모, 글) 차례로 줄을 바꿔 잇는다. 무엇을 보고 만든 제안인지 전부 되짚을 수 있어야 한다. */
+    @Test
+    void joinsEveryMessageIntoTheOriginalMessage() {
+        ScheduleProposal proposal = only(automaticMode(0.4)
+                .interpret(
+                        USER_ID,
+                        List.of(
+                                new SentMessage(
+                                        "내일 3시에",
+                                        List.of(new WrittenNote("팀 미팅 자료", NOW.minusSeconds(60))),
+                                        NOW.minusSeconds(30)),
+                                new SentMessage("강남에서 미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false));
+
+        assertThat(proposal.originalMessage()).isEqualTo("팀 미팅 자료\n내일 3시에\n강남에서 미팅");
+    }
+
     @Test
     void keepsTheOriginalMessageAndTheWidenedDraft() {
-        ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of()));
+        ScheduleProposal proposal = only(automaticMode(0.4)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("내일 3시에 강남에서 미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false));
 
         assertThat(proposal.originalMessage()).isEqualTo("내일 3시에 강남에서 미팅");
         assertThat(proposal.proposedSchedule().title()).isEqualTo("미팅");
@@ -513,7 +726,16 @@ class ScheduleInterpretationServiceTest {
 
     @Test
     void interpretsAnImageOnlyRequest() {
-        ScheduleProposal proposal = only(automaticMode(0.4).interpret(USER_ID, null, List.of(IMAGE)));
+        ScheduleProposal proposal = only(automaticMode(0.4)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage(null, List.of(), NOW)),
+                        List.of(IMAGE),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false));
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
         assertThat(proposal.originalMessage()).isNull();
@@ -524,7 +746,15 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service =
                 service(gatewayReturning("null", "\"2026-09-01T15:00:00+09:00\"", 0.9), alwaysConfirm(), SEOUL);
 
-        assertThatThrownBy(() -> service.interpret(USER_ID, "오늘 뭐하지", List.of()))
+        assertThatThrownBy(() -> service.interpret(
+                        USER_ID,
+                        List.of(new SentMessage("오늘 뭐하지", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false))
                 .isInstanceOf(NoScheduleFoundException.class);
         assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
                 .as("제목 없는 결과는 인박스에 쌓이지 않는다")
@@ -537,7 +767,15 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service =
                 service(gatewayReturning("\"미팅\"", "null", 0.9), alwaysConfirm(), SEOUL);
 
-        assertThatThrownBy(() -> service.interpret(USER_ID, "언젠가 미팅", List.of()))
+        assertThatThrownBy(() -> service.interpret(
+                        USER_ID,
+                        List.of(new SentMessage("언젠가 미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false))
                 .isInstanceOf(NoScheduleFoundException.class);
         assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
                 .isEmpty();
@@ -550,7 +788,15 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service =
                 service(request -> new AiResponse("{\"events\":[]}", MODEL), alwaysConfirm(), SEOUL);
 
-        assertThatThrownBy(() -> service.interpret(USER_ID, "오늘 점심 뭐 먹지", List.of()))
+        assertThatThrownBy(() -> service.interpret(
+                        USER_ID,
+                        List.of(new SentMessage("오늘 점심 뭐 먹지", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false))
                 .isInstanceOf(NoScheduleFoundException.class);
         assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
                 .isEmpty();
@@ -560,9 +806,18 @@ class ScheduleInterpretationServiceTest {
     void rejectsARequestWithNeitherTextNorImages() {
         ScheduleInterpretationService service = automaticMode(0.9);
 
-        assertThatThrownBy(() -> service.interpret(USER_ID, "   ", List.of()))
+        assertThatThrownBy(() -> service.interpret(
+                        USER_ID,
+                        List.of(new SentMessage("   ", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false))
                 .isInstanceOf(InterpretationInputRequiredException.class);
-        assertThatThrownBy(() -> service.interpret(USER_ID, null, null))
+        assertThatThrownBy(() -> service.interpret(
+                        USER_ID, List.of(new SentMessage(null, List.of(), NOW)), null, null, null, null, false, false))
                 .isInstanceOf(InterpretationInputRequiredException.class);
         assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
                 .isEmpty();
@@ -572,8 +827,26 @@ class ScheduleInterpretationServiceTest {
     void derivesTheSourceFromTheModalityWhenTheCallerDoesNotGiveOne() {
         List<InterpretationSource> seen = new ArrayList<>();
 
-        recordingSourceInto(seen).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of());
-        recordingSourceInto(seen).interpret(USER_ID, null, List.of(IMAGE));
+        recordingSourceInto(seen)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("내일 3시에 강남에서 미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false);
+        recordingSourceInto(seen)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage(null, List.of(), NOW)),
+                        List.of(IMAGE),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false);
 
         assertThat(seen)
                 .as("출처를 넘기지 않은 호출은 예전처럼 모달리티로 판정한다")
@@ -584,7 +857,16 @@ class ScheduleInterpretationServiceTest {
     void passesTheGivenSourceThroughInsteadOfTheModality() {
         List<InterpretationSource> seen = new ArrayList<>();
 
-        recordingSourceInto(seen).interpret(USER_ID, "내일 3시에 강남에서 미팅", List.of(), InterpretationSource.of("SLACK"));
+        recordingSourceInto(seen)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("내일 3시에 강남에서 미팅", List.of(), NOW)),
+                        List.of(),
+                        InterpretationSource.of("SLACK"),
+                        null,
+                        null,
+                        false,
+                        false);
 
         assertThat(seen).as("메신저에서 온 텍스트는 직접 입력한 텍스트와 다른 출처다").containsExactly(InterpretationSource.of("slack"));
     }
@@ -606,7 +888,15 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        assertThatThrownBy(() -> service.interpret(USER_ID, "고마워", List.of(), InterpretationSource.of("slack")))
+        assertThatThrownBy(() -> service.interpret(
+                        USER_ID,
+                        List.of(new SentMessage("고마워", List.of(), NOW)),
+                        List.of(),
+                        InterpretationSource.of("slack"),
+                        null,
+                        null,
+                        false,
+                        false))
                 .isInstanceOf(NoScheduleFoundException.class);
         assertThat(asked).singleElement().satisfies(request -> assertThat(request.caller())
                 .contains(new AiCaller(USER_ID, "test", true)));
@@ -637,8 +927,16 @@ class ScheduleInterpretationServiceTest {
                 },
                 MODEL);
 
-        List<ScheduleProposal> results =
-                splitService(gateway).interpret(USER_ID, "토요일 강릉, 10시 안목 카페. 금요일 팀 회식 취소", List.of());
+        List<ScheduleProposal> results = splitService(gateway)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("토요일 강릉, 10시 안목 카페. 금요일 팀 회식 취소", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false);
 
         assertThat(results)
                 .extracting(ScheduleProposal::type)
@@ -662,7 +960,16 @@ class ScheduleInterpretationServiceTest {
                 },
                 MODEL);
 
-        ScheduleProposal proposal = only(splitService(gateway).interpret(USER_ID, "금요일까지 보고서", List.of()));
+        ScheduleProposal proposal = only(splitService(gateway)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("금요일까지 보고서", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false));
 
         assertThat(proposal.proposedSchedule().kind()).isEqualTo(DraftCategoryKind.TODO);
         assertThat(proposal.proposedSchedule().startAt()).isEqualTo(OffsetDateTime.parse("2026-09-04T00:00+09:00"));
@@ -694,7 +1001,15 @@ class ScheduleInterpretationServiceTest {
         Instant saidAt = NOW.minus(java.time.Duration.ofDays(2));
 
         assertThatThrownBy(() -> readingService(read)
-                        .interpret(USER_ID, "내일 3시 치과", List.of(), null, null, null, false, false, saidAt))
+                        .interpret(
+                                USER_ID,
+                                List.of(new SentMessage("내일 3시 치과", List.of(), saidAt)),
+                                List.of(),
+                                null,
+                                null,
+                                null,
+                                false,
+                                false))
                 .isInstanceOf(NoScheduleFoundException.class);
 
         assertThat(read).singleElement().satisfies(input -> {
@@ -708,19 +1023,27 @@ class ScheduleInterpretationServiceTest {
     void fallsBackToNowWhenTheTimeIsUnknownOrAhead() {
         List<ScheduleReader.Input> read = new ArrayList<>();
 
-        assertThatThrownBy(() -> readingService(read).interpret(USER_ID, "내일 3시", List.of()))
-                .isInstanceOf(NoScheduleFoundException.class);
         assertThatThrownBy(() -> readingService(read)
                         .interpret(
                                 USER_ID,
-                                "내일 3시",
+                                List.of(new SentMessage("내일 3시", List.of(), NOW)),
                                 List.of(),
                                 null,
                                 null,
                                 null,
                                 false,
+                                false))
+                .isInstanceOf(NoScheduleFoundException.class);
+        assertThatThrownBy(() -> readingService(read)
+                        .interpret(
+                                USER_ID,
+                                List.of(new SentMessage("내일 3시", List.of(), NOW.plus(java.time.Duration.ofMinutes(5)))),
+                                List.of(),
+                                null,
+                                null,
+                                null,
                                 false,
-                                NOW.plus(java.time.Duration.ofMinutes(5))))
+                                false))
                 .isInstanceOf(NoScheduleFoundException.class);
 
         assertThat(read).extracting(input -> input.now().toInstant()).containsExactly(NOW, NOW);
@@ -740,18 +1063,19 @@ class ScheduleInterpretationServiceTest {
         assertThatThrownBy(() -> readingService(read)
                         .interpret(
                                 USER_ID,
-                                "3시에",
-                                List.of(
-                                        new WrittenNote("금요일 저녁 약속", sept25),
-                                        new WrittenNote("내일 민지랑 저녁", sept20),
-                                        new WrittenNote("시계가 앞선 메모", ahead)),
+                                List.of(new SentMessage(
+                                        "3시에",
+                                        List.of(
+                                                new WrittenNote("금요일 저녁 약속", sept25),
+                                                new WrittenNote("내일 민지랑 저녁", sept20),
+                                                new WrittenNote("시계가 앞선 메모", ahead)),
+                                        NOW)),
                                 List.of(),
                                 null,
                                 null,
                                 null,
                                 false,
-                                false,
-                                null))
+                                false))
                 .isInstanceOf(NoScheduleFoundException.class);
 
         assertThat(read).singleElement().satisfies(input -> {
@@ -781,18 +1105,24 @@ class ScheduleInterpretationServiceTest {
         assertThatThrownBy(() -> readingService(read)
                         .interpret(
                                 USER_ID,
-                                "",
-                                List.of(new WrittenNote("내일 민지랑 저녁", NOW)),
+                                List.of(new SentMessage("", List.of(new WrittenNote("내일 민지랑 저녁", NOW)), NOW)),
                                 List.of(),
                                 null,
                                 null,
                                 null,
                                 false,
-                                false,
-                                null))
+                                false))
                 .isInstanceOf(NoScheduleFoundException.class);
         assertThatThrownBy(() -> readingService(read)
-                        .interpret(USER_ID, "", List.of(), List.of(), null, null, null, false, false, null))
+                        .interpret(
+                                USER_ID,
+                                List.of(new SentMessage("", List.of(), NOW)),
+                                List.of(),
+                                null,
+                                null,
+                                null,
+                                false,
+                                false))
                 .isInstanceOf(InterpretationInputRequiredException.class);
 
         assertThat(read).singleElement().satisfies(input -> assertThat(input.messages())
@@ -862,7 +1192,15 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        assertThat(service.interpret(USER_ID, "회의는 4시로 미뤄졌고 워크샵은 취소됐어요", List.of()))
+        assertThat(service.interpret(
+                        USER_ID,
+                        List.of(new SentMessage("회의는 4시로 미뤄졌고 워크샵은 취소됐어요", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false))
                 .extracting(ScheduleProposal::type)
                 .containsExactly(ProposalType.UPDATE, ProposalType.CANCEL);
     }
@@ -881,7 +1219,15 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        assertThat(service.interpret(USER_ID, "무언가", List.of()))
+        assertThat(service.interpret(
+                        USER_ID,
+                        List.of(new SentMessage("무언가", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false))
                 .extracting(ScheduleProposal::type)
                 .containsExactly(ProposalType.CREATE, ProposalType.CREATE);
     }
@@ -901,7 +1247,8 @@ class ScheduleInterpretationServiceTest {
                 automaticPolicy(),
                 SEOUL);
 
-        List<ScheduleProposal> results = service.interpret(USER_ID, "이것저것", List.of());
+        List<ScheduleProposal> results = service.interpret(
+                USER_ID, List.of(new SentMessage("이것저것", List.of(), NOW)), List.of(), null, null, null, false, false);
 
         assertThat(results)
                 .extracting(ScheduleProposal::status)
@@ -926,12 +1273,28 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService noSchedule = service(gatewayReturning(), alwaysConfirm(), SEOUL);
         ScheduleInterpretationService noTime = service(gatewayReturning("\"미팅\"", "null", 0.9), alwaysConfirm(), SEOUL);
 
-        assertThatThrownBy(() -> noSchedule.interpret(USER_ID, "ㅋㅋㅋ", List.of()))
+        assertThatThrownBy(() -> noSchedule.interpret(
+                        USER_ID,
+                        List.of(new SentMessage("ㅋㅋㅋ", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false))
                 .isInstanceOf(NoScheduleFoundException.class)
                 .extracting(failure -> ((NoScheduleFoundException) failure).reason())
                 .isEqualTo(InterpretationFailureReason.NOT_SCHEDULE_TALK);
 
-        assertThatThrownBy(() -> noTime.interpret(USER_ID, "언젠가 미팅하자", List.of()))
+        assertThatThrownBy(() -> noTime.interpret(
+                        USER_ID,
+                        List.of(new SentMessage("언젠가 미팅하자", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false))
                 .isInstanceOf(NoScheduleFoundException.class)
                 .extracting(failure -> ((NoScheduleFoundException) failure).reason())
                 .as("일정은 읽었다. 언제인지만 못 풀었다")
@@ -947,7 +1310,15 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service = service(
                 gatewayReturning(update("회의", "2026-09-01", "{\"date\":\"2026-09-13\"}", 0.9)), alwaysConfirm(), SEOUL);
 
-        ScheduleProposal proposal = only(service.interpret(USER_ID, "회의 9월 13일로 옮겨줘", List.of()));
+        ScheduleProposal proposal = only(service.interpret(
+                USER_ID,
+                List.of(new SentMessage("회의 9월 13일로 옮겨줘", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false));
 
         assertThat(proposal.type()).isEqualTo(ProposalType.UPDATE);
         assertThat(proposal.proposedSchedule().date()).isEqualTo(LocalDate.of(2026, 9, 13));
@@ -966,7 +1337,15 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service =
                 service(gatewayReturning(update("회의", "2026-09-01", "{}", 0.9)), alwaysConfirm(), SEOUL);
 
-        assertThatThrownBy(() -> service.interpret(USER_ID, "회의 옮겨줘", List.of()))
+        assertThatThrownBy(() -> service.interpret(
+                        USER_ID,
+                        List.of(new SentMessage("회의 옮겨줘", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false))
                 .isInstanceOfSatisfying(NoScheduleFoundException.class, e -> assertThat(e.reason())
                         .isEqualTo(InterpretationFailureReason.NOTHING_TO_CHANGE));
         assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
@@ -979,7 +1358,15 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service =
                 service(gatewayReturning(cancel("워크샵", "2026-09-03", 0.9)), alwaysConfirm(), SEOUL);
 
-        ScheduleProposal proposal = only(service.interpret(USER_ID, "워크샵 취소됐어요", List.of()));
+        ScheduleProposal proposal = only(service.interpret(
+                USER_ID,
+                List.of(new SentMessage("워크샵 취소됐어요", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false));
 
         assertThat(proposal.type()).isEqualTo(ProposalType.CANCEL);
         assertThat(proposal.proposedSchedule().startAt()).isNull();
@@ -1014,7 +1401,15 @@ class ScheduleInterpretationServiceTest {
                 MAX_EVENTS,
                 onlyTheWorkshop);
 
-        ScheduleProposal proposal = only(service.interpret(USER_ID, "워크샵 취소됐어요", List.of()));
+        ScheduleProposal proposal = only(service.interpret(
+                USER_ID,
+                List.of(new SentMessage("워크샵 취소됐어요", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false));
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
         assertThat(mutated).hasSize(1);
@@ -1032,7 +1427,15 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service =
                 service(gatewayReturning(cancel("워크샵", "2026-09-03", 0.9)), alwaysConfirm(), SEOUL);
 
-        ScheduleProposal proposal = only(service.interpret(USER_ID, "워크샵 취소됐어요", List.of()));
+        ScheduleProposal proposal = only(service.interpret(
+                USER_ID,
+                List.of(new SentMessage("워크샵 취소됐어요", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false));
 
         assertThat(proposal.undo().hasCopies()).isFalse();
     }
@@ -1045,7 +1448,15 @@ class ScheduleInterpretationServiceTest {
                 alwaysConfirm(),
                 SEOUL);
 
-        assertThatThrownBy(() -> service.interpret(USER_ID, "언젠가 미팅하자", List.of()))
+        assertThatThrownBy(() -> service.interpret(
+                        USER_ID,
+                        List.of(new SentMessage("언젠가 미팅하자", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false))
                 .isInstanceOfSatisfying(NoScheduleFoundException.class, e -> assertThat(e.reason())
                         .isEqualTo(InterpretationFailureReason.TIME_UNRESOLVED));
         assertThat(proposals.findByUserIdAndStatus(USER_ID, ProposalStatus.PENDING))
@@ -1071,7 +1482,15 @@ class ScheduleInterpretationServiceTest {
                 MAX_EVENTS,
                 threeTomorrow());
 
-        ScheduleProposal proposal = only(service.interpret(USER_ID, "내일 일정 다음주로 옮겨줘", List.of()));
+        ScheduleProposal proposal = only(service.interpret(
+                USER_ID,
+                List.of(new SentMessage("내일 일정 다음주로 옮겨줘", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false));
 
         assertThat(proposal.type()).isEqualTo(ProposalType.UPDATE);
         assertThat(proposal.targetScheduleIds())
@@ -1096,7 +1515,15 @@ class ScheduleInterpretationServiceTest {
                 MAX_EVENTS,
                 onlyTomorrow(true));
 
-        ScheduleProposal proposal = only(service.interpret(USER_ID, "내일 회의 4시로 옮겨줘", List.of()));
+        ScheduleProposal proposal = only(service.interpret(
+                USER_ID,
+                List.of(new SentMessage("내일 회의 4시로 옮겨줘", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false));
 
         assertThat(proposal.targetScheduleIds()).hasSize(1);
         assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
@@ -1114,7 +1541,15 @@ class ScheduleInterpretationServiceTest {
                 MAX_EVENTS,
                 onlyTomorrow(false));
 
-        ScheduleProposal proposal = only(service.interpret(USER_ID, "내일 회의 4시로 옮겨줘", List.of()));
+        ScheduleProposal proposal = only(service.interpret(
+                USER_ID,
+                List.of(new SentMessage("내일 회의 4시로 옮겨줘", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false));
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
         assertThat(mutated).hasSize(1);
@@ -1133,7 +1568,15 @@ class ScheduleInterpretationServiceTest {
                 MAX_EVENTS,
                 onlyTomorrow(true));
 
-        ScheduleProposal proposal = only(service.interpret(USER_ID, "내일 회의 4시로 옮겨줘", List.of()));
+        ScheduleProposal proposal = only(service.interpret(
+                USER_ID,
+                List.of(new SentMessage("내일 회의 4시로 옮겨줘", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false));
 
         assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
     }
@@ -1147,7 +1590,15 @@ class ScheduleInterpretationServiceTest {
         ScheduleInterpretationService service =
                 service(gatewayReturning(cancel("워크샵", "2026-09-03", 0.9)), alwaysConfirm(), SEOUL);
 
-        ScheduleProposal proposal = only(service.interpret(USER_ID, "워크샵 취소됐어요", List.of()));
+        ScheduleProposal proposal = only(service.interpret(
+                USER_ID,
+                List.of(new SentMessage("워크샵 취소됐어요", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                false));
 
         assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.TARGET_NOT_FOUND);
         assertThat(proposal.targetSearch().reference().query()).isEqualTo("워크샵");
@@ -1158,8 +1609,16 @@ class ScheduleInterpretationServiceTest {
     /** 생성에는 찾은 것이 없다. */
     @Test
     void aCreateCarriesNoTargetSearch() {
-        ScheduleProposal proposal =
-                only(service(gatewayReturning(0.9), alwaysConfirm(), SEOUL).interpret(USER_ID, "미팅", List.of()));
+        ScheduleProposal proposal = only(service(gatewayReturning(0.9), alwaysConfirm(), SEOUL)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false));
 
         assertThat(proposal.targetSearch()).isEqualTo(TargetSearch.none());
     }

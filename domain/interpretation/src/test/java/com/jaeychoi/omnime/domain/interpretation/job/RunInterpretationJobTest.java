@@ -200,7 +200,11 @@ class RunInterpretationJobTest {
     @Test
     void resolvesImageUrlsWhenTheJobRunsRatherThanWhenItIsQueued() {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
-                USER_ID, InterpretationEntryPoint.DIRECT, null, List.of("me/a.png"), NOW));
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, null, List.of("me/a.png"), List.of(), NOW),
+                false,
+                false));
 
         runner(SCHEDULE_JSON).run(job.id());
 
@@ -214,7 +218,11 @@ class RunInterpretationJobTest {
     @Test
     void carriesTheResolvedAssetIntoTheProposalAsItsSource() {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
-                USER_ID, InterpretationEntryPoint.DIRECT, null, List.of("me/a.png"), NOW));
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, null, List.of("me/a.png"), List.of(), NOW),
+                false,
+                false));
 
         runner(SCHEDULE_JSON).run(job.id());
 
@@ -240,7 +248,11 @@ class RunInterpretationJobTest {
     void readsARequestAtTheTimeTheUserSentIt() {
         Instant sentAt = NOW.minus(Duration.ofDays(3));
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
-                USER_ID, InterpretationEntryPoint.DIRECT, "내일 3시 치과", List.of(), sentAt));
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "내일 3시 치과", List.of(), List.of(), sentAt),
+                false,
+                false));
         List<ScheduleReader.Input> read = new ArrayList<>();
 
         runner(recording(read), sourceMessageId -> Optional.empty()).run(job.id());
@@ -280,10 +292,8 @@ class RunInterpretationJobTest {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                "",
-                List.of(),
-                List.of(new WrittenNote("내일 민지랑 저녁", writtenAt)),
-                sentAt,
+                new InterpretationMessage(
+                        null, "", List.of(), List.of(new WrittenNote("내일 민지랑 저녁", writtenAt)), sentAt),
                 false,
                 false));
         List<ScheduleReader.Input> read = new ArrayList<>();
@@ -301,6 +311,92 @@ class RunInterpretationJobTest {
         });
     }
 
+    /**
+     * 말이 여럿인 요청은 <b>말마다</b> 제 메모(적은 때 기준)를 먼저, 그 말의 글(그 말을 보낸 때 기준)을 그다음으로 읽힌다.
+     * 자정을 넘겨 이어 보낸 "내일"이 앞의 말을 보낸 때로 풀리면 하루가 어긋난다. 사진은 말의 차례대로 모두 읽힌다.
+     */
+    @Test
+    void readsEachMessageAtItsOwnSentTimeWithItsMemosFirst() {
+        Instant firstSentAt = NOW.minus(Duration.ofMinutes(30));
+        Instant secondSentAt = NOW.minus(Duration.ofMinutes(5));
+        Instant writtenAt = Instant.parse("2026-08-20T04:05:00Z");
+        InterpretationJob job = jobs.save(new InterpretationJob(
+                UUID.randomUUID(),
+                USER_ID,
+                "image",
+                List.of(
+                        new InterpretationMessage(
+                                UUID.randomUUID(),
+                                "내일 3시 회의",
+                                List.of("me/1.png"),
+                                List.of(new WrittenNote("회의 자료 챙기기", writtenAt)),
+                                firstSentAt),
+                        new InterpretationMessage(null, "장소는 강남", List.of("me/2.png"), List.of(), secondSentAt)),
+                null,
+                null,
+                0,
+                InterpretationJobStatus.PENDING,
+                0,
+                null,
+                null,
+                null,
+                firstSentAt,
+                firstSentAt,
+                firstSentAt,
+                null,
+                null,
+                InterpretationPurpose.INTERPRET,
+                null,
+                false,
+                false));
+        List<ScheduleReader.Input> read = new ArrayList<>();
+
+        runner(recording(read), sourceMessageId -> Optional.empty()).run(job.id());
+
+        assertThat(read).singleElement().satisfies(input -> {
+            assertThat(input.messages())
+                    .extracting(ScheduleReader.Message::text, ScheduleReader.Message::kind, message -> message.saidAt()
+                            .toInstant())
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(
+                                    "회의 자료 챙기기", ScheduleReader.MessageKind.WRITTEN, writtenAt),
+                            org.assertj.core.groups.Tuple.tuple(
+                                    "내일 3시 회의", ScheduleReader.MessageKind.SENT, firstSentAt),
+                            org.assertj.core.groups.Tuple.tuple(
+                                    "장소는 강남", ScheduleReader.MessageKind.SENT, secondSentAt));
+            assertThat(input.now().toInstant()).as("사진의 기준은 마지막 말을 보낸 때다").isEqualTo(secondSentAt);
+            assertThat(input.imageUrls())
+                    .containsExactly(
+                            URI.create("https://signed.example/me/1.png"),
+                            URI.create("https://signed.example/me/2.png"));
+        });
+        assertThat(resolved).containsExactly(List.of("me/1.png", "me/2.png"));
+    }
+
+    /** 다시 보내며 덧붙인 한 줄은 새 말이지만 본문이 아니라 HINT 란으로 간다. 원문의 말은 처음 보낸 때로 읽힌다. */
+    @Test
+    void readsARetryCorrectionAsTheHintNotAsAMessage() {
+        Instant sentAt = NOW.minus(Duration.ofDays(3));
+        InterpretationJob original = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "회식하자", List.of(), List.of(), sentAt),
+                false,
+                false));
+        InterpretationJob retry = jobs.save(InterpretationJob.retryOf(original, "다음 주 금요일 7시야", NOW));
+        List<ScheduleReader.Input> read = new ArrayList<>();
+
+        runner(recording(read), sourceMessageId -> Optional.empty()).run(retry.id());
+
+        assertThat(read).singleElement().satisfies(input -> {
+            assertThat(input.messages()).singleElement().satisfies(message -> {
+                assertThat(message.text()).isEqualTo("회식하자");
+                assertThat(message.saidAt().toInstant()).isEqualTo(sentAt);
+            });
+            assertThat(input.hint()).isEqualTo("다음 주 금요일 7시야");
+        });
+    }
+
     private static ScheduleReader recording(List<ScheduleReader.Input> read) {
         return input -> {
             read.add(input);
@@ -309,8 +405,12 @@ class RunInterpretationJobTest {
     }
 
     private InterpretationJob pendingJob(String text) {
-        return jobs.save(
-                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, text, List.of(), NOW));
+        return jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, text, List.of(), List.of(), NOW),
+                false,
+                false));
     }
 
     private RunInterpretationJob runner(String aiResponse) {
