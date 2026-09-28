@@ -27,16 +27,16 @@ class UpdateAutomationSettingsTest {
         users.save(user);
 
         AutomationSettings updated = updateAutomationSettings.update(
-                user.id(), new AutomationSettingsUpdate(AutomationMode.AUTOMATIC, null, null));
+                user.id(), new AutomationSettingsUpdate(AutomationMode.MANUAL, null, null));
 
-        assertThat(updated.defaultMode()).isEqualTo(AutomationMode.AUTOMATIC);
+        assertThat(updated.defaultMode()).isEqualTo(AutomationMode.MANUAL);
         assertThat(updated.minimumConfidence()).as("주지 않은 필드는 기본값을 그대로 따른다").isEqualTo(0.85);
         assertThat(updated.sourceOverrides())
                 .as("기본값은 재정의를 두지 않으므로, 고른 모드가 모든 출처에 그대로 적용된다")
                 .isEmpty();
         assertThat(updated.modeFor(InputSourceKey.direct(DirectInputKind.IMAGE)))
-                .as("완전자동을 골랐으면 직접 넣은 것도 완전자동이다")
-                .isEqualTo(AutomationMode.AUTOMATIC);
+                .as("항상 확인을 골랐으면 직접 넣은 것도 항상 확인이다")
+                .isEqualTo(AutomationMode.MANUAL);
     }
 
     @Test
@@ -44,15 +44,12 @@ class UpdateAutomationSettingsTest {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
         settings.save(new AutomationSettings(
-                user.id(),
-                AutomationMode.SEMI_AUTOMATIC,
-                Map.of(InputSourceKey.of("slack"), AutomationMode.AUTOMATIC),
-                0.7));
+                user.id(), AutomationMode.MANUAL, Map.of(InputSourceKey.of("slack"), AutomationMode.AUTOMATIC), 0.7));
 
         AutomationSettings updated =
                 updateAutomationSettings.update(user.id(), new AutomationSettingsUpdate(null, null, 0.9));
 
-        assertThat(updated.defaultMode()).as("주지 않은 필드는 그대로다").isEqualTo(AutomationMode.SEMI_AUTOMATIC);
+        assertThat(updated.defaultMode()).as("주지 않은 필드는 그대로다").isEqualTo(AutomationMode.MANUAL);
         assertThat(updated.minimumConfidence()).isEqualTo(0.9);
         assertThat(updated.sourceOverrides())
                 .as("주지 않은 필드는 그대로다")
@@ -65,7 +62,7 @@ class UpdateAutomationSettingsTest {
         users.save(user);
         settings.save(new AutomationSettings(
                 user.id(),
-                AutomationMode.SEMI_AUTOMATIC,
+                AutomationMode.MANUAL,
                 Map.of(
                         InputSourceKey.of("slack"),
                         AutomationMode.AUTOMATIC,
@@ -89,8 +86,8 @@ class UpdateAutomationSettingsTest {
         users.save(user);
         settings.save(new AutomationSettings(
                 user.id(),
-                AutomationMode.SEMI_AUTOMATIC,
-                Map.of(InputSourceKey.direct(DirectInputKind.IMAGE), AutomationMode.MANUAL),
+                AutomationMode.MANUAL,
+                Map.of(InputSourceKey.direct(DirectInputKind.IMAGE), AutomationMode.AUTOMATIC),
                 0.85));
 
         Map<InputSourceKey, AutomationMode> removeImageOverride = new HashMap<>();
@@ -103,7 +100,7 @@ class UpdateAutomationSettingsTest {
                 .as("null 값의 재정의는 제거돼 기본 모드를 따른다")
                 .doesNotContainKey(InputSourceKey.direct(DirectInputKind.IMAGE));
         assertThat(updated.modeFor(InputSourceKey.direct(DirectInputKind.IMAGE)))
-                .isEqualTo(AutomationMode.SEMI_AUTOMATIC);
+                .isEqualTo(AutomationMode.MANUAL);
     }
 
     @Test
@@ -111,10 +108,7 @@ class UpdateAutomationSettingsTest {
         User user = User.create("재영", ZoneId.of("Asia/Seoul"));
         users.save(user);
         settings.save(new AutomationSettings(
-                user.id(),
-                AutomationMode.SEMI_AUTOMATIC,
-                Map.of(InputSourceKey.of("slack"), AutomationMode.MANUAL),
-                0.85));
+                user.id(), AutomationMode.MANUAL, Map.of(InputSourceKey.of("slack"), AutomationMode.MANUAL), 0.85));
 
         AutomationSettings updated = updateAutomationSettings.update(
                 user.id(),

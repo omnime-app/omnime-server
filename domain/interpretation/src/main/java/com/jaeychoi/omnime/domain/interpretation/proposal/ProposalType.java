@@ -9,7 +9,8 @@ package com.jaeychoi.omnime.domain.interpretation.proposal;
  * 서로를 대신할 수 없는 두 축이다.
  *
  * <p>{@code domain:user}의 {@code ScheduleActionType}과 값이 같다. 자동화 설정은 조치별로 판정하므로
- * ({@code SEMI_AUTOMATIC}은 생성만 자동) 두 열거형이 어긋나면 그 판정이 통째로 어긋난다.
+ * (취소는 자동 모드에서도 묻고, 변경은 생성보다 높은 확신을 넘어야 한다) 두 열거형이 어긋나면 그 판정이
+ * 통째로 어긋난다.
  */
 public enum ProposalType {
     CREATE,

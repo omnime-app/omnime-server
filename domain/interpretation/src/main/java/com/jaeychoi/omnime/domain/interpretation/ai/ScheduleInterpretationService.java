@@ -423,7 +423,7 @@ public class ScheduleInterpretationService {
                 continue;
             }
             // 조치는 모델이 답한다. 정책에 넘기는 이유는 자동화 설정이 조치별로 판정하기 때문이다 —
-            // 반자동 모드는 생성만 자동으로 넘긴다.
+            // 취소는 자동 모드에서도 묻고, 변경은 생성보다 높은 신뢰도를 넘어야 자동으로 넘어간다.
             ProposalType type = event.type();
             if (type.touchesSteps()) {
                 if (!acceptsStepEdits) {

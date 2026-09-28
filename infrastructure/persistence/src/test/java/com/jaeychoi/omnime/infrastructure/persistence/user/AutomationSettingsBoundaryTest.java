@@ -109,7 +109,7 @@ class AutomationSettingsBoundaryTest {
     /** 재정의가 하나도 없는 설정. 없음이 {@code null}로 나오면 읽는 쪽이 매번 방어해야 한다. */
     @Test
     void readsBackAnEmptyOverrideMapRatherThanNull() {
-        settings.save(new AutomationSettings(userId, AutomationMode.SEMI_AUTOMATIC, Map.of(), 0.85));
+        settings.save(new AutomationSettings(userId, AutomationMode.MANUAL, Map.of(), 0.85));
 
         assertThat(settings.findByUserId(userId))
                 .hasValueSatisfying(
@@ -124,7 +124,7 @@ class AutomationSettingsBoundaryTest {
     void clearsEveryOverrideWhenSavedWithAnEmptyMap() {
         settings.save(new AutomationSettings(
                 userId,
-                AutomationMode.SEMI_AUTOMATIC,
+                AutomationMode.MANUAL,
                 Map.of(
                         InputSourceKey.of("slack"), AutomationMode.MANUAL,
                         InputSourceKey.of("gmail"), AutomationMode.MANUAL),
@@ -144,16 +144,10 @@ class AutomationSettingsBoundaryTest {
     @Test
     void doesNotAccumulateOverridesAcrossSaves() {
         settings.save(new AutomationSettings(
-                userId,
-                AutomationMode.SEMI_AUTOMATIC,
-                Map.of(InputSourceKey.of("slack"), AutomationMode.MANUAL),
-                0.85));
+                userId, AutomationMode.MANUAL, Map.of(InputSourceKey.of("slack"), AutomationMode.MANUAL), 0.85));
 
         settings.save(new AutomationSettings(
-                userId,
-                AutomationMode.SEMI_AUTOMATIC,
-                Map.of(InputSourceKey.of("gmail"), AutomationMode.AUTOMATIC),
-                0.85));
+                userId, AutomationMode.MANUAL, Map.of(InputSourceKey.of("gmail"), AutomationMode.AUTOMATIC), 0.85));
 
         assertThat(settings.findByUserId(userId)).hasValueSatisfying(found -> assertThat(found.sourceOverrides())
                 .containsExactly(Map.entry(InputSourceKey.of("gmail"), AutomationMode.AUTOMATIC)));
@@ -164,10 +158,7 @@ class AutomationSettingsBoundaryTest {
     void leavesOtherUsersOverridesAlone() {
         UUID otherUserId = insertUser();
         settings.save(new AutomationSettings(
-                otherUserId,
-                AutomationMode.SEMI_AUTOMATIC,
-                Map.of(InputSourceKey.of("slack"), AutomationMode.MANUAL),
-                0.85));
+                otherUserId, AutomationMode.MANUAL, Map.of(InputSourceKey.of("slack"), AutomationMode.MANUAL), 0.85));
 
         settings.save(new AutomationSettings(userId, AutomationMode.AUTOMATIC, Map.of(), 0.85));
 
@@ -194,8 +185,8 @@ class AutomationSettingsBoundaryTest {
     void acceptsASourceKeyExactlyAtTheColumnLimit() {
         InputSourceKey longest = InputSourceKey.of("a".repeat(SOURCE_KEY_LIMIT));
 
-        settings.save(new AutomationSettings(
-                userId, AutomationMode.SEMI_AUTOMATIC, Map.of(longest, AutomationMode.MANUAL), 0.85));
+        settings.save(
+                new AutomationSettings(userId, AutomationMode.MANUAL, Map.of(longest, AutomationMode.MANUAL), 0.85));
 
         assertThat(settings.findByUserId(userId))
                 .hasValueSatisfying(found -> assertThat(found.sourceOverrides()).containsKey(longest));
@@ -207,7 +198,7 @@ class AutomationSettingsBoundaryTest {
         InputSourceKey tooLong = InputSourceKey.of("a".repeat(SOURCE_KEY_LIMIT + 1));
 
         assertThatThrownBy(() -> settings.save(new AutomationSettings(
-                        userId, AutomationMode.SEMI_AUTOMATIC, Map.of(tooLong, AutomationMode.MANUAL), 0.85)))
+                        userId, AutomationMode.MANUAL, Map.of(tooLong, AutomationMode.MANUAL), 0.85)))
                 .isInstanceOf(DataAccessException.class);
     }
 
@@ -242,7 +233,7 @@ class AutomationSettingsBoundaryTest {
         jdbcTemplate.update(
                 "INSERT INTO automation_settings (user_id, default_mode, minimum_confidence) VALUES (?, ?, ?)",
                 owner,
-                AutomationMode.SEMI_AUTOMATIC.name(),
+                AutomationMode.MANUAL.name(),
                 0.85);
     }
 
