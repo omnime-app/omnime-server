@@ -14,6 +14,9 @@ AI 해석과 제안에 대한 규칙. 확정 일정·카테고리는 [domain-rul
 잡 실행 제한(60초) 안에 끝나게 잡은 값이다. 시간 초과는 연결 실패와 같이 `RetryableAiException`이 된다 —
 그래서 JDK HTTP 클라이언트를 쓴다(`SimpleClientHttpRequestFactory`는 시간 초과를 응답 읽기 실패로 올린다).
 
+지시문마다 모델 목록을 둔다(`ai.tasks.<task>.models`, `AiRequest.task`). 둘 이상이면 OpenRouter `models`로 보내 앞 모델이
+실패하면 넘어가고, 답이 JSON이 아니면 클라이언트가 다음 모델로 한 번 더 부른다(사용량은 합친다).
+
 ## AI 사용량 장부
 
 모델을 부를 때마다 `ai_usage_records`에 한 줄(사람·지시문 판·실제 모델·토큰·비용). `RecordingAiGateway`는

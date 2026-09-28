@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
@@ -145,6 +146,7 @@ class SuggestScheduleStepsTest {
 
         assertThat(asked).singleElement().satisfies(request -> assertThat(request.caller())
                 .contains(new AiCaller(USER_ID, StepsPrompt.VERSION)));
+        assertThat(asked.getFirst().task()).as("지시문마다 모델이 다르다").isEqualTo(AiTask.SPLIT_STEPS);
     }
 
     private SuggestScheduleSteps suggesting(String answer) {

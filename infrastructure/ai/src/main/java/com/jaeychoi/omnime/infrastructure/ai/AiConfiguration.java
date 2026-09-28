@@ -18,7 +18,10 @@ public class AiConfiguration {
     @Bean
     AiGateway aiGateway(RestClient.Builder builder, AiProperties properties) {
         OpenAiCompatibleClient primary = new OpenAiCompatibleClient(
-                withTimeouts(builder, properties.openrouter()), properties.openrouter(), "OpenRouter");
+                withTimeouts(builder, properties.openrouter()),
+                properties.openrouter(),
+                "OpenRouter",
+                task -> properties.modelsFor(task, properties.openrouter()));
         OpenAiCompatibleClient fallback =
                 new OpenAiCompatibleClient(withTimeouts(builder, properties.openai()), properties.openai(), "OpenAI");
         return new FallbackAiGateway(primary, fallback, properties.openai().isEnabled());

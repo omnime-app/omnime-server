@@ -8,6 +8,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import java.math.BigDecimal;
 import java.net.URI;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -18,6 +19,8 @@ import org.springframework.web.client.RestClient;
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsage;
 
 /**
@@ -34,6 +37,8 @@ class OpenAiCompatibleClientTest {
     private static final String BASE_URL = "https://provider.example/v1";
     private static final String COMPLETIONS_URL = BASE_URL + "/chat/completions";
     private static final URI IMAGE = URI.create("https://assets.example/poster.png");
+    private static final String GEMINI = "google/gemini-2.5-flash-lite";
+    private static final String MINI = "openai/gpt-4.1-mini";
 
     private final RestClient.Builder builder = RestClient.builder();
     private final MockRestServiceServer server =
@@ -186,14 +191,127 @@ class OpenAiCompatibleClientTest {
         assertThat(response.usage()).isEqualTo(AiUsage.unreported());
     }
 
+    /** 목록이 둘 이상이면 OpenRouter의 models로 보낸다. 앞 모델이 실패하면 OpenRouter가 다음으로 넘긴다. */
+    @Test
+    void sendsTheModelListWhenATaskHasSeveral() {
+        OpenAiCompatibleClient client = clientWith(List.of(GEMINI, MINI));
+        expectPayload()
+                .andExpect(jsonPath("$.models[0]").value(GEMINI))
+                .andExpect(jsonPath("$.models[1]").value(MINI))
+                .andExpect(jsonPath("$.model").doesNotExist())
+                .andRespond(withSuccess(completion("{}"), MediaType.APPLICATION_JSON));
+
+        client.generate(new AiRequest("system", "내일 3시 미팅", List.of()));
+
+        server.verify();
+    }
+
+    /** 하나면 지금까지처럼 model 하나다. models는 OpenRouter의 칸이라 OpenAI 직접 호출에 보내지 않는다. */
+    @Test
+    void sendsASingleModelWhenThereIsOnlyOne() {
+        OpenAiCompatibleClient client = clientWith(List.of(MINI));
+        expectPayload()
+                .andExpect(jsonPath("$.model").value(MINI))
+                .andExpect(jsonPath("$.models").doesNotExist())
+                .andRespond(withSuccess(completion("{}"), MediaType.APPLICATION_JSON));
+
+        client.generate(new AiRequest("system", "내일 3시 미팅", List.of()));
+
+        server.verify();
+    }
+
+    /** 지시문마다 목록이 다르다. */
+    @Test
+    void picksTheListOfTheTask() {
+        OpenAiCompatibleClient client = new OpenAiCompatibleClient(
+                builder,
+                provider(null),
+                "Provider",
+                task -> task == AiTask.SPLIT_STEPS ? List.of(GEMINI) : List.of(MINI));
+        expectPayload()
+                .andExpect(jsonPath("$.model").value(GEMINI))
+                .andRespond(withSuccess(completion("{}"), MediaType.APPLICATION_JSON));
+
+        client.generate(new AiRequest(
+                "system", "초안, 검토", List.of(), new AiCaller(UUID.randomUUID(), "steps"), AiTask.SPLIT_STEPS));
+
+        server.verify();
+    }
+
+    /**
+     * 답이 JSON이 아니면 OpenRouter에게는 성공이라 넘어가지 않는다. 목록의 다음 모델로 한 번 더 부르고, 두 번 모두
+     * 청구되므로 사용량을 합친다.
+     */
+    @Test
+    void asksTheNextModelWhenTheAnswerIsNotJson() {
+        OpenAiCompatibleClient client = clientWith(List.of(GEMINI, MINI));
+        expectPayload()
+                .andExpect(jsonPath("$.models[0]").value(GEMINI))
+                .andRespond(
+                        withSuccess(answered(GEMINI, "{\"items\":[}", 900, 40, "0.0001"), MediaType.APPLICATION_JSON));
+        expectPayload()
+                .andExpect(jsonPath("$.model").value(MINI))
+                .andRespond(
+                        withSuccess(answered(MINI, "{\"items\":[]}", 900, 20, "0.0004"), MediaType.APPLICATION_JSON));
+
+        AiResponse response = client.generate(new AiRequest("system", "내일 3시 미팅", List.of()));
+
+        server.verify();
+        assertThat(response.content()).isEqualTo("{\"items\":[]}");
+        assertThat(response.model()).isEqualTo(MINI);
+        assertThat(response.usage().inputTokens()).isEqualTo(1800);
+        assertThat(response.usage().outputTokens()).isEqualTo(60);
+        assertThat(response.usage().costUsd()).as("두 번 모두 청구된다").isEqualByComparingTo("0.0005");
+    }
+
+    /** 코드펜스로 감싼 JSON은 읽는 쪽이 벗긴다. 다시 부르지 않는다. */
+    @Test
+    void doesNotAskAgainForFencedJson() {
+        OpenAiCompatibleClient client = clientWith(List.of(GEMINI, MINI));
+        expectPayload()
+                .andRespond(withSuccess(
+                        answered(GEMINI, "```json\n{}\n```", 900, 10, "0.0001"), MediaType.APPLICATION_JSON));
+
+        assertThat(client.generate(new AiRequest("system", "내일 3시 미팅", List.of()))
+                        .model())
+                .isEqualTo(GEMINI);
+        server.verify();
+    }
+
+    /** 남은 모델이 없으면 받은 대로 돌려준다. 못 읽는 것은 읽는 쪽이 빈손으로 다룬다. */
+    @Test
+    void returnsAnUnreadableAnswerWhenNoModelIsLeft() {
+        OpenAiCompatibleClient client = clientWith(List.of(MINI));
+        expectPayload().andRespond(withSuccess(completion("이건 JSON이 아니다"), MediaType.APPLICATION_JSON));
+
+        assertThat(client.generate(new AiRequest("system", "내일 3시 미팅", List.of()))
+                        .content())
+                .isEqualTo("이건 JSON이 아니다");
+        server.verify();
+    }
+
+    private OpenAiCompatibleClient clientWith(List<String> models) {
+        return new OpenAiCompatibleClient(builder, provider(null), "Provider", task -> models);
+    }
+
+    private static String answered(String model, String content, int input, int output, String cost) {
+        return """
+                {"model":"%s","choices":[{"message":{"content":%s}}],
+                 "usage":{"prompt_tokens":%d,"completion_tokens":%d,"cost":%s}}
+                """
+                .formatted(model, new TextNode(content), input, output, cost);
+    }
+
     private ResponseActions expectPayload() {
         return server.expect(requestTo(COMPLETIONS_URL));
     }
 
     private OpenAiCompatibleClient client(String imageDetail) {
-        AiProperties.Provider provider = new AiProperties.Provider(
-                BASE_URL, "key-1", "openai/gpt-4.1-mini", true, null, imageDetail, null, null);
-        return new OpenAiCompatibleClient(builder, provider, "Provider");
+        return new OpenAiCompatibleClient(builder, provider(imageDetail), "Provider");
+    }
+
+    private static AiProperties.Provider provider(String imageDetail) {
+        return new AiProperties.Provider(BASE_URL, "key-1", MINI, true, null, imageDetail, null, null);
     }
 
     /** 모델의 답은 JSON 안에 문자열로 들어 있다. 그 이스케이프는 Jackson에게 맡긴다. */

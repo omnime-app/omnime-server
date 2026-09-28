@@ -18,6 +18,14 @@ ai:
     image-detail: ${OPENAI_IMAGE_DETAIL:low}
     connect-timeout: ${OPENAI_CONNECT_TIMEOUT:5s}
     read-timeout: ${OPENAI_READ_TIMEOUT:20s}
+  # 지시문마다 쓸 모델 목록(주 제공자 OpenRouter에만). 앞이 1순위이고, 둘 이상이면 OpenRouter가 앞 모델이 실패할 때 다음으로
+  # 넘긴다. 답이 JSON이 아니어도 다음 모델로 한 번 더 부른다. 지금 두 지시문은 gpt-4.1-mini로만 재 봤으므로 그 하나다 —
+  # 새 지시문(가르기·보기·추가·변경·분석)이 들어올 때 2026-09-28 시험의 조합으로 채운다. 환경 변수는 쉼표로 적는다.
+  tasks:
+    interpret:
+      models: ${AI_INTERPRET_MODELS:${OPENROUTER_MODEL:openai/gpt-4.1-mini}}
+    split-steps:
+      models: ${AI_SPLIT_STEPS_MODELS:${OPENROUTER_MODEL:openai/gpt-4.1-mini}}
   # 선별에 쓰는 임베딩. **서버 안에서 돈다** — 제공자를 거치지 않는다. 걸러 내려는 것이 잡담인데
   # 그 잡담을 판정하겠다고 전부 외부로 보내면 저장하지 않기로 한 이유가 무너진다.
   #

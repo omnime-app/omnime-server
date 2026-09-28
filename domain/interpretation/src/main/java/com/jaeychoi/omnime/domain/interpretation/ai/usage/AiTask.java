@@ -1,0 +1,26 @@
+package com.jaeychoi.omnime.domain.interpretation.ai.usage;
+
+/**
+ * 어느 지시문으로 부르는 호출인지. <b>지시문마다 쓸 모델이 다르다</b> — 2026-09-28 시험에서 가르기는 gemini가, 새 일정 만들기는
+ * gpt-4.1-mini가 확실히 나았다. 모델 목록은 설정({@code ai.tasks.<이름>.models})이 이 값으로 고른다.
+ *
+ * <p>판 이름({@link AiCaller#prompt()})과 다르다. 판은 지시문 글이 바뀔 때마다 바뀌지만, 이것은 그 지시문이 <b>하는 일</b>이라
+ * 설정의 열쇠로 오래 간다.
+ */
+public enum AiTask {
+    /** 글·사진에서 일정을 찾는다(지금의 해석 지시문). */
+    INTERPRET("interpret"),
+    /** 메모를 하위 작업으로 나눈다. */
+    SPLIT_STEPS("split-steps");
+
+    private final String key;
+
+    AiTask(String key) {
+        this.key = key;
+    }
+
+    /** 설정에 적는 이름. */
+    public String key() {
+        return key;
+    }
+}
