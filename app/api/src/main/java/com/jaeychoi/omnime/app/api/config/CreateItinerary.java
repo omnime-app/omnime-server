@@ -51,4 +51,19 @@ public final class CreateItinerary {
             return created;
         });
     }
+
+    /**
+     * 사용자가 고쳐서 수락한 제안으로 여정과 코스를 한 트랜잭션에 만든다. 코스는 사람이 만들기 화면에서 적은 것이라 앱의 코스 입력과
+     * 같이 <b>기간 밖이면 막는다</b>(422) — AI가 읽은 날을 그대로 받아 두는 {@link #createFromProposal}과 다르다.
+     */
+    public Schedule createFromEditedProposal(
+            UUID userId, NewSchedule input, UUID proposalId, ScheduleOrigin origin, List<CourseStopDraft> courseStops) {
+        return transactionTemplate.execute(status -> {
+            Schedule created = createSchedule.createFromInterpretation(userId, input, proposalId, origin);
+            if (!courseStops.isEmpty()) {
+                addCourseStops.add(userId, created.id(), courseStops);
+            }
+            return created;
+        });
+    }
 }

@@ -1906,6 +1906,16 @@ public class DomainConfig {
     }
 
     @Bean
+    AcceptEditedProposal acceptEditedProposal(
+            AcceptScheduleProposal acceptScheduleProposal,
+            CreateSchedule createSchedule,
+            CreateItinerary createItinerary,
+            ProposalOriginLookup proposalOriginLookup) {
+        return new AcceptEditedProposal(
+                acceptScheduleProposal, createSchedule, createItinerary, proposalOriginLookup::of);
+    }
+
+    @Bean
     CreateItinerary createItinerary(
             CreateSchedule createSchedule,
             AddCourseStops addCourseStops,

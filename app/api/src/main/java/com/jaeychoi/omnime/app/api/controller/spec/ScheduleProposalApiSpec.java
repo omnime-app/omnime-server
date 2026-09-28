@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import com.jaeychoi.omnime.app.api.controller.ScheduleController;
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalController.AcceptScheduleProposalRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalController.ScheduleProposalAcceptResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalController.ScheduleProposalUndoResponse;
@@ -43,6 +44,22 @@ public interface ScheduleProposalApiSpec {
             description = "하위 작업 제안에 할 일 종류가 아닌 일정을 골랐다(code TARGET_NOT_A_TODO). 이번 회차만(THIS) 수락에서 대상 전부가 회차에"
                     + " 반영되지 못했다(code OCCURRENCE_UNKNOWN·OCCURRENCE_GONE·OCCURRENCE_CATEGORY_ONLY). 제안은 PENDING 그대로다")
     ScheduleProposalAcceptResponse accept(Jwt accessToken, UUID id, AcceptScheduleProposalRequest request);
+
+    @Operation(
+            summary = "고쳐서 추가",
+            description =
+                    "새 일정 제안을 사용자가 고친 모양으로 수락한다(카드의 \"고쳐서 추가\"). 본문은 일정 만들기(POST /v1/schedules)와 같다 — 만들기 화면이 만든 그대로 보낸다(fromCalendarSync는 무시). 일정을 만들고 제안을 ACCEPTED로 바꾸는 것이 한 요청이다. 만든 일정은 제안의 원본으로 남는다(출처가 AI 요청으로 이어진다). courseStops가 있으면 여정과 코스를 한 트랜잭션으로 만들고, 코스가 여정 기간 밖이면 일정 만들기처럼 422다. 만들지 못하면 제안은 PENDING으로 남는다. 하위 작업은 일정 만들기처럼 만든 뒤 따로 붙인다.")
+    @ApiResponse(responseCode = "200", description = "만든 일정(schedules 하나). failures는 늘 비어 있다")
+    @ApiResponse(responseCode = "402", description = "메모가 요금제 한도를 넘었다(code SCHEDULE_NOTES_LIMIT)")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 제안·카테고리이거나 존재하지 않음")
+    @ApiResponse(
+            responseCode = "409",
+            description = "이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED), 새 일정 제안이 아니다(code NOT_EDITABLE)")
+    @ApiResponse(
+            responseCode = "422",
+            description = "코스를 여정이 아닌 종류에 실었다(code NOT_ITINERARY), 코스가 기간 밖(code COURSE_STOP_OUT_OF_RANGE), 100곳을 넘김")
+    ScheduleProposalAcceptResponse acceptEdited(
+            Jwt accessToken, UUID id, ScheduleController.CreateScheduleRequest request);
 
     @Operation(
             summary = "제안으로 지운 일정 되돌리기",

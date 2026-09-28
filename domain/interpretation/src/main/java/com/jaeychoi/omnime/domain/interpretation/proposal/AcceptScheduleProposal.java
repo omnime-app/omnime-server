@@ -7,10 +7,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotEditableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalOccurrenceMismatchException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
@@ -115,6 +117,36 @@ public class AcceptScheduleProposal {
             return ScheduleProposalAcceptResult.of(createOrReopen(accepted, chosen));
         }
         return applyToEachTarget(accepted, occurrences);
+    }
+
+    /**
+     * 새 일정 제안을 <b>사용자가 고친 모양으로</b> 수락한다(카드의 "고쳐서 추가"). 무엇을 만들지는 {@code create}가 정한다 — 앱이 만들기
+     * 화면에서 저장한 값이고, 그 매핑은 일정을 아는 {@code app:api}의 몫이다. 제안은 그 값으로 만든 일정의 원본으로 남는다(출처가 AI
+     * 요청으로 이어지고 기록에는 추가한 것으로 남는다).
+     *
+     * <p>차례는 {@link #accept}와 같다 — 상태를 먼저 뒤집어 동시에 온 둘 중 하나만 지나게 하고, 만들기가 실패하면 PENDING으로
+     * 되돌린다({@link #createOrReopen}). 지금까지 앱은 일정을 따로 만든 뒤 제안을 거절로 닫아, 기록에 "무시"로 남고 둘 사이에서
+     * 실패하면 일정만 생기고 카드가 남았다.
+     */
+    public ScheduleProposalAcceptResult acceptEdited(
+            UUID userId, UUID proposalId, Function<ScheduleProposal, UUID> create) {
+        ScheduleProposal proposal = proposals
+                .findByIdAndUserId(proposalId, userId)
+                .orElseThrow(() -> new ScheduleProposalNotFoundException(proposalId));
+        if (proposal.type() != ProposalType.CREATE) {
+            throw new ScheduleProposalNotEditableException(proposalId);
+        }
+        ScheduleProposal accepted = proposal.accepted();
+        if (!proposals.compareAndSetStatus(accepted.id(), userId, ProposalStatus.PENDING, ProposalStatus.ACCEPTED)) {
+            throw new ScheduleProposalAlreadyResolvedException(accepted.id());
+        }
+        try {
+            return ScheduleProposalAcceptResult.of(create.apply(accepted));
+        } catch (RuntimeException e) {
+            proposals.compareAndSetStatus(
+                    accepted.id(), accepted.userId(), ProposalStatus.ACCEPTED, ProposalStatus.PENDING);
+            throw e;
+        }
     }
 
     /**

@@ -82,6 +82,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTa
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyRevertedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotContinuableException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotEditableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotUndoableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNothingLeftException;
@@ -701,6 +702,12 @@ public class ApiExceptionHandler {
     }
 
     /** 이어서 불러올 수 없는 제안이다(취소가 아니거나, 조건이 없거나, 거절·되돌린 제안). */
+    @ExceptionHandler(ScheduleProposalNotEditableException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalNotEditable(
+            ScheduleProposalNotEditableException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "NOT_EDITABLE");
+    }
+
     @ExceptionHandler(ScheduleProposalNotContinuableException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalNotContinuable(
             ScheduleProposalNotContinuableException e, HttpServletRequest request) {

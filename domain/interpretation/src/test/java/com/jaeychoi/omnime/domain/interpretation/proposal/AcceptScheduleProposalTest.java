@@ -133,6 +133,61 @@ class AcceptScheduleProposalTest {
             UNDO_WINDOW);
     private final RejectScheduleProposal rejectScheduleProposal = new RejectScheduleProposal(proposals);
 
+    /** 고쳐서 추가 — 만드는 것은 부른 쪽이 정하고, 제안은 그 일정의 원본으로 수락된다. */
+    @Test
+    void acceptingWithEditsCreatesWhatTheCallerMadeAndAcceptsTheProposal() {
+        ScheduleProposal proposal = proposals.save(pending(START_AT));
+        UUID made = UUID.randomUUID();
+        List<UUID> seen = new ArrayList<>();
+
+        ScheduleProposalAcceptResult result = acceptScheduleProposal.acceptEdited(USER_ID, proposal.id(), accepted -> {
+            seen.add(accepted.id());
+            return made;
+        });
+
+        assertThat(result.appliedScheduleIds()).containsExactly(made);
+        assertThat(seen).containsExactly(proposal.id());
+        assertThat(created).as("제안의 초안으로는 만들지 않는다").isEmpty();
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.ACCEPTED);
+    }
+
+    /** 만들지 못하면 제안은 대기로 돌아간다 — 다시 고쳐서 추가하거나 그냥 추가할 수 있다. */
+    @Test
+    void acceptingWithEditsReopensTheProposalWhenCreatingFails() {
+        ScheduleProposal proposal = proposals.save(pending(START_AT));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.acceptEdited(USER_ID, proposal.id(), accepted -> {
+                    throw new IllegalStateException("course out of range");
+                }))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.PENDING);
+    }
+
+    /** 이미 끝난 제안이나 새 일정이 아닌 제안은 고쳐서 추가할 수 없다. */
+    @Test
+    void acceptingWithEditsRefusesResolvedOrNonCreateProposals() {
+        ScheduleProposal done = proposals.save(pending(START_AT));
+        rejectScheduleProposal.reject(USER_ID, done.id());
+        ScheduleProposal cancel = proposals.save(pendingOf(ProposalType.CANCEL, List.of(UUID.randomUUID())));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.acceptEdited(USER_ID, done.id(), accepted -> UUID.randomUUID()))
+                .isInstanceOf(ScheduleProposalAlreadyResolvedException.class);
+        assertThatThrownBy(
+                        () -> acceptScheduleProposal.acceptEdited(USER_ID, cancel.id(), accepted -> UUID.randomUUID()))
+                .isInstanceOf(
+                        com.jaeychoi.omnime.domain.interpretation.proposal.exception
+                                .ScheduleProposalNotEditableException.class);
+    }
+
     @Test
     void acceptingCreatesAScheduleAndMarksTheProposalAccepted() {
         ScheduleProposal proposal = proposals.save(pending(START_AT));

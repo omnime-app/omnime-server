@@ -5261,6 +5261,85 @@
         "tags" : [ "ScheduleProposal" ]
       }
     },
+    "/v1/schedule-proposals/{id}/accept-edited" : {
+      "post" : {
+        "description" : "새 일정 제안을 사용자가 고친 모양으로 수락한다(카드의 \"고쳐서 추가\"). 본문은 일정 만들기(POST /v1/schedules)와 같다 — 만들기 화면이 만든 그대로 보낸다(fromCalendarSync는 무시). 일정을 만들고 제안을 ACCEPTED로 바꾸는 것이 한 요청이다. 만든 일정은 제안의 원본으로 남는다(출처가 AI 요청으로 이어진다). courseStops가 있으면 여정과 코스를 한 트랜잭션으로 만들고, 코스가 여정 기간 밖이면 일정 만들기처럼 422다. 만들지 못하면 제안은 PENDING으로 남는다. 하위 작업은 일정 만들기처럼 만든 뒤 따로 붙인다.",
+        "operationId" : "acceptEdited",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateScheduleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleProposalAcceptResponse"
+                }
+              }
+            },
+            "description" : "만든 일정(schedules 하나). failures는 늘 비어 있다"
+          },
+          "402" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleProposalAcceptResponse"
+                }
+              }
+            },
+            "description" : "메모가 요금제 한도를 넘었다(code SCHEDULE_NOTES_LIMIT)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleProposalAcceptResponse"
+                }
+              }
+            },
+            "description" : "다른 사용자의 제안·카테고리이거나 존재하지 않음"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleProposalAcceptResponse"
+                }
+              }
+            },
+            "description" : "이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED), 새 일정 제안이 아니다(code NOT_EDITABLE)"
+          },
+          "422" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduleProposalAcceptResponse"
+                }
+              }
+            },
+            "description" : "코스를 여정이 아닌 종류에 실었다(code NOT_ITINERARY), 코스가 기간 밖(code COURSE_STOP_OUT_OF_RANGE), 100곳을 넘김"
+          }
+        },
+        "summary" : "고쳐서 추가",
+        "tags" : [ "ScheduleProposal" ]
+      }
+    },
     "/v1/schedule-proposals/{id}/continue" : {
       "post" : {
         "description" : "remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조건으로 다시 찾되, 같은 묶음의 제안들이 이미 가리킨 일정은 빼고 다음 묶음(최대 5건)을 새 대기 제안으로 만든다. 새 제안은 같은 묶음(groupId)에 들고 reviewReason은 AUTOMATION_MODE다 — 자동 반영하지 않는다. AI를 부르지 않으므로 다시 보내기 횟수와 사용 한도에 세지 않는다. 본문은 없다. 돌려주는 모양은 목록 한 줄과 같다. 새 제안도 잘렸으면 그 remainingCount가 찬다.",

@@ -276,7 +276,28 @@ class ScheduleProposalControllerTest {
                     java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
             new com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences(
                     schedules,
-                    new com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides(schedules)));
+                    new com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides(schedules)),
+            // 고쳐서 추가. 코스 없는 일정만 여기서 본다 — 여정·코스를 한 트랜잭션으로 만드는 것은 CreateItinerary의 몫이다.
+            new com.jaeychoi.omnime.app.api.config.AcceptEditedProposal(
+                    new AcceptScheduleProposal(
+                            proposals,
+                            categories,
+                            confirmedSchedules,
+                            confirmedScheduleMutations,
+                            new com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup(),
+                            chosenTargets,
+                            (userId, ids) -> Map.of(),
+                            cancelledArchive,
+                            new UndoWindow(
+                                    java.time.Duration.ofDays(7),
+                                    java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC))),
+                    new com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule(
+                            schedules,
+                            com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership
+                                    .allowingAll()),
+                    null,
+                    proposal -> ScheduleOrigin.none()),
+            new com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes(ownerId -> 500));
 
     /**
      * 이 시험이 보는 것은 수락·거절의 HTTP 경계라 요청 상태는 고정값이면 충분하다. 다시 보낼 수
@@ -305,6 +326,54 @@ class ScheduleProposalControllerTest {
                     .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
+
+    /** 고쳐서 추가 — 만들기 화면이 보낸 값으로 일정을 만들고, 제안은 그 일정의 원본으로 수락된다. */
+    @Test
+    void acceptsWithEditsCreatingTheScheduleTheUserEdited() throws Exception {
+        ScheduleProposal proposal = proposals.save(pending());
+
+        mockMvc.perform(
+                        post("/v1/schedule-proposals/{id}/accept-edited", proposal.id())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                {"title":"고친 회의","startAt":"2026-09-02T10:00:00+09:00","endAt":"2026-09-02T11:00:00+09:00",
+                                 "allDay":false,"timezone":"Asia/Seoul","location":"강남"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedules[0].title").value("고친 회의"))
+                .andExpect(jsonPath("$.schedules[0].location").value("강남"))
+                .andExpect(jsonPath("$.schedules[0].source").value("AI"))
+                .andExpect(jsonPath("$.failures.length()").value(0));
+
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.ACCEPTED);
+    }
+
+    /** 메모가 요금제 한도를 넘으면 402이고 제안은 대기로 남는다 — 일정 만들기와 같은 한도다. */
+    @Test
+    void acceptWithEditsKeepsTheNotesLimit() throws Exception {
+        ScheduleProposal proposal = proposals.save(pending());
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept-edited", proposal.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"title":"회의","description":"%s","startAt":"2026-09-02T10:00:00+09:00","allDay":false,
+                                 "timezone":"Asia/Seoul"}
+                                """
+                                        .formatted("가".repeat(501))))
+                .andExpect(status().isPaymentRequired());
+
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.PENDING);
+    }
 
     /** 예전 클라이언트의 수락이다. 본문이 없어도 그대로 확정되고 카테고리만 비어 있다. */
     @Test
