@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.interpretation.ai;
 
 import java.net.URI;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -181,6 +182,24 @@ public class ScheduleInterpretationService {
             UUID connectionId,
             boolean acceptsStepEdits,
             boolean acceptsRenames) {
+        return interpret(userId, text, images, source, room, connectionId, acceptsStepEdits, acceptsRenames, null);
+    }
+
+    /**
+     * {@code saidAt}은 입력을 <b>말한 때</b>다 — 메시지가 방에 올라온 시각, 사용자가 보낸 시각. 모델은 입력 속 "내일"을 이
+     * 시각으로 푼다. 없으면 지금이다. 대상 찾기(기간·지난 일정 감점)는 여전히 지금을 본다 — 말한 때 기준으로 푼 날짜와
+     * 달력의 지금은 다른 물음이다.
+     */
+    public List<ScheduleProposal> interpret(
+            UUID userId,
+            String text,
+            List<InterpretationImage> images,
+            InterpretationSource source,
+            String room,
+            UUID connectionId,
+            boolean acceptsStepEdits,
+            boolean acceptsRenames,
+            Instant saidAt) {
         List<InterpretationImage> inputImages = images == null ? List.of() : images;
         if ((text == null || text.isBlank()) && inputImages.isEmpty()) {
             throw new InterpretationInputRequiredException();
@@ -194,8 +213,11 @@ public class ScheduleInterpretationService {
         // 사용자가 보낸 출처가 아니면 메신저에서 저절로 읽은 것이다. 사용량 장부가 그 몫을 가른다.
         boolean automatic =
                 source != null && !InterpretationSource.userSubmittedValues().contains(source.value());
+        // 말한 때가 지금보다 뒤로 오면(제공자 시계가 앞선 경우) 지금으로 둔다 — 아직 오지 않은 때를 기준으로 풀 수는 없다.
+        ZonedDateTime saidReference =
+                saidAt == null || saidAt.isAfter(now.toInstant()) ? now : saidAt.atZone(now.getZone());
         ScheduleReader.Reading reading =
-                reader.read(new ScheduleReader.Input(userId, now, split, imageUrls, automatic));
+                reader.read(new ScheduleReader.Input(userId, saidReference, split, imageUrls, automatic));
         InterpretedSchedules interpreted = parse(reading.json());
         // 상한은 지시문으로도 걸지만 모델이 지킨다는 보장이 없다. 넘겨 온 것은 잘라 내고, 잘랐다는
         // 사실은 모델이 스스로 신고한 것과 같은 신호로 합친다.

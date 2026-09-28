@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -113,11 +114,21 @@ public class RunInterpretationJob {
                 messageOrigin.room(),
                 messageOrigin.connectionId(),
                 job.acceptsStepEdits(),
-                job.acceptsRenames());
+                job.acceptsRenames(),
+                saidAt(job, messageOrigin));
+    }
+
+    /**
+     * 입력 속 상대 날짜("내일")를 푸는 기준 시각 — <b>말한 때</b>다. 메신저 메시지는 방에 올라온 시각, 사용자가 보낸 요청은
+     * 보낸 시각(잡이 만들어진 때)이다. 해석이 도는 때로 풀면, 보관했다 다음 달에 다시 보낸 요청이나 큐가 밀린 메시지의
+     * "내일"이 엉뚱한 날이 된다. 보관함에서 다시 보내도 잡이 만들어진 때는 처음 보낸 때 그대로다.
+     */
+    private static Instant saidAt(InterpretationJob job, InterpretationMessageOrigin messageOrigin) {
+        return messageOrigin.occurredAt() != null ? messageOrigin.occurredAt() : job.createdAt();
     }
 
     private InterpretationMessageOrigin originOf(InterpretationJob job) {
-        InterpretationMessageOrigin unknown = new InterpretationMessageOrigin(null, null);
+        InterpretationMessageOrigin unknown = new InterpretationMessageOrigin(null, null, null);
         if (job.sourceMessageId() == null) {
             return unknown;
         }

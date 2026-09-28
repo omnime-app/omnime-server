@@ -687,6 +687,66 @@ class ScheduleInterpretationServiceTest {
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
     }
 
+    /** 리더는 입력을 말한 때를 기준 시각으로 받는다. 대상 찾기는 여전히 지금을 본다. */
+    @Test
+    void handsTheReaderTheTimeTheInputWasSaid() {
+        List<ScheduleReader.Input> read = new ArrayList<>();
+        Instant saidAt = NOW.minus(java.time.Duration.ofDays(2));
+
+        assertThatThrownBy(() -> readingService(read)
+                        .interpret(USER_ID, "내일 3시 치과", List.of(), null, null, null, false, false, saidAt))
+                .isInstanceOf(NoScheduleFoundException.class);
+
+        assertThat(read).singleElement().satisfies(input -> {
+            assertThat(input.now().toInstant()).isEqualTo(saidAt);
+            assertThat(input.now().getZone()).isEqualTo(SEOUL);
+        });
+    }
+
+    /** 말한 때를 모르면 지금이다. 제공자 시계가 앞서 아직 오지 않은 때를 말해도 지금으로 둔다. */
+    @Test
+    void fallsBackToNowWhenTheTimeIsUnknownOrAhead() {
+        List<ScheduleReader.Input> read = new ArrayList<>();
+
+        assertThatThrownBy(() -> readingService(read).interpret(USER_ID, "내일 3시", List.of()))
+                .isInstanceOf(NoScheduleFoundException.class);
+        assertThatThrownBy(() -> readingService(read)
+                        .interpret(
+                                USER_ID,
+                                "내일 3시",
+                                List.of(),
+                                null,
+                                null,
+                                null,
+                                false,
+                                false,
+                                NOW.plus(java.time.Duration.ofMinutes(5))))
+                .isInstanceOf(NoScheduleFoundException.class);
+
+        assertThat(read).extracting(input -> input.now().toInstant()).containsExactly(NOW, NOW);
+    }
+
+    private ScheduleInterpretationService readingService(List<ScheduleReader.Input> read) {
+        return new ScheduleInterpretationService(
+                input -> {
+                    read.add(input);
+                    return new ScheduleReader.Reading("{\"events\":[]}", MODEL, "test");
+                },
+                proposals,
+                alwaysConfirm(),
+                schedules,
+                mutations,
+                NO_TARGETS,
+                NO_DUPLICATES,
+                userId -> SEOUL,
+                stepsLookup,
+                MAX_EVENTS,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                cancelledArchive,
+                new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
+                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
+    }
+
     private ScheduleInterpretationService service(AiGateway gateway, ProposalReviewPolicy policy, ZoneId timezone) {
         return service(gateway, policy, timezone, MAX_EVENTS);
     }

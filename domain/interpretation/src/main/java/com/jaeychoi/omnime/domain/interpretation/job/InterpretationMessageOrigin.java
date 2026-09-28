@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.interpretation.job;
 
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -13,5 +14,8 @@ import java.util.UUID;
  *
  * <p>둘 다 없을 수 있다. 앱 안 입력과 공유하기에는 가리킬 메시지가 없고, 연동이 끊기면 메시지도 함께
  * 지워진다. 그때는 방을 모르는 채로 대상을 찾고, 자동화는 제공자 단위 설정으로 떨어진다.
+ *
+ * <p>{@code occurredAt}은 <b>메시지가 방에 올라온 시각</b>(제공자가 알려 준 것)이다. 메시지 속 "내일"은 이 시각을 기준으로
+ * 푼다 — 큐가 밀리거나 다시 시도해 해석이 늦게 돌아도 날짜가 밀리지 않는다.
  */
-public record InterpretationMessageOrigin(UUID connectionId, String room) {}
+public record InterpretationMessageOrigin(UUID connectionId, String room, Instant occurredAt) {}
