@@ -55,7 +55,7 @@ public class ListViewMatches {
         OffsetDateTime searchFrom =
                 conditions.next() ? OffsetDateTime.now(clock.withZone(zone)) : startOf(conditions.from(), zone);
         List<CalendarEntry> matched = calendar.within(userId, searchFrom, startOf(conditions.to(), zone)).stream()
-                .filter(conditions::matches)
+                .filter(conditions.next() ? conditions::matchesNext : conditions::matches)
                 .limit(conditions.next() ? 1 : Long.MAX_VALUE)
                 .toList();
         int start = Math.min(from.offset(), matched.size());
