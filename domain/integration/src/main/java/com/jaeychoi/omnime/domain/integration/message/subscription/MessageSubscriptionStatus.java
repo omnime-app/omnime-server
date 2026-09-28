@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.integration.message;
+package com.jaeychoi.omnime.domain.integration.message.subscription;
 
 /**
  * 구독이 지금 살아 있는지.

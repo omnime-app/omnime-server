@@ -39,9 +39,9 @@ import com.jaeychoi.omnime.domain.integration.message.InboundEventVerificationFa
 import com.jaeychoi.omnime.domain.integration.message.InboundMessage;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessageRef;
 import com.jaeychoi.omnime.domain.integration.message.InboundMessageUnavailableException;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.message.RawInboundEvent;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationPropertiesFixture;
 
 /**

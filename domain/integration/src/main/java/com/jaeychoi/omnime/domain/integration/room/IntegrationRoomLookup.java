@@ -3,7 +3,7 @@ package com.jaeychoi.omnime.domain.integration.room;
 import java.util.List;
 
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionGateway;
 
 /**
  * 연동 하나가 볼 수 있는 대화방 목록을 제공자에게 묻는 포트.

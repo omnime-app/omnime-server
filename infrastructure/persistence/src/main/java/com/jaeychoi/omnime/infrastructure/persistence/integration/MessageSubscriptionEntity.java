@@ -10,8 +10,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionStatus;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionStatus;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
 

@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.integration.message;
+package com.jaeychoi.omnime.domain.integration.message.subscription;
 
 import java.util.List;
 import java.util.Optional;

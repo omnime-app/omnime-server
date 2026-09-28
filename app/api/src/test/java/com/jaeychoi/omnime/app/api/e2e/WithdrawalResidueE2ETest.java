@@ -16,8 +16,8 @@ import org.springframework.http.HttpStatus;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 

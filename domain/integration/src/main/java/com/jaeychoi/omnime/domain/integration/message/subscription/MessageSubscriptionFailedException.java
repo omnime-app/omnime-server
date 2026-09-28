@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.domain.integration.message;
+package com.jaeychoi.omnime.domain.integration.message.subscription;
 
 import com.jaeychoi.omnime.support.common.DomainException;
 

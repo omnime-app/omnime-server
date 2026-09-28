@@ -9,8 +9,8 @@ import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionGateway;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationHttpClients;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationProperties;
 

@@ -1,8 +1,10 @@
-package com.jaeychoi.omnime.domain.integration.message;
+package com.jaeychoi.omnime.domain.integration.message.subscription;
 
 import java.util.List;
 
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
+import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
+import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 
 /**
