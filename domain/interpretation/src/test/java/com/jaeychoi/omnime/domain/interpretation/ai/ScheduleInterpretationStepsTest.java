@@ -169,6 +169,17 @@ class ScheduleInterpretationStepsTest {
         assertThat(proposal.proposedSteps()).as("고를 수 있게 전부 내민다").hasSize(3);
     }
 
+    /** 자리는 <b>일정 소유자의 요금제</b>로 잰다 — 함께 편집하는 사람이 불러도 하위 작업은 소유자의 일정에 붙는다. */
+    @Test
+    void measuresRoomByTheSchedulesOwnerNotTheCaller() {
+        steps.withMaxSteps(10).withMaxStepsOn(TARGET, 3).withSteps(TARGET, lines(2));
+
+        ScheduleProposal proposal = only(interpret(stepsAnswer("{\"add\":[\"리허설\",\"발표문\"]}"), AUTOMATIC, true));
+
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.STEP_ROOM_SHORT);
+        assertThat(proposal.stepRoom()).isEqualTo(1);
+    }
+
     /** 지우는 줄만큼 자리가 난다. "빨래 지우고 리허설 추가"는 꽉 찬 목록에서도 된다. */
     @Test
     void removingMakesRoomForAdding() {

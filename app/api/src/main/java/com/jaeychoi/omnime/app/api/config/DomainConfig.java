@@ -885,6 +885,7 @@ public class DomainConfig {
             ResolveUserPlan plans,
             @Value("${schedule.steps.max-title-length}") int maxTitleLength,
             ScheduleRepository schedules,
+            ScheduleMembers scheduleMembers,
             ScheduleOccurrenceOverrides occurrenceOverrides,
             UserTimezoneResolver interpretationTimezones) {
         return new ProposalScheduleStepsLookup(
@@ -893,6 +894,7 @@ public class DomainConfig {
                 new PlanScheduleStepLimit(plans),
                 maxTitleLength,
                 schedules,
+                scheduleMembers,
                 occurrenceOverrides,
                 interpretationTimezones,
                 Clock.systemUTC());
@@ -1107,12 +1109,14 @@ public class DomainConfig {
     @Bean
     ProposalTargetCandidateLookup proposalTargetCandidateLookup(
             ScheduleRepository schedules,
+            ScheduleMembers scheduleMembers,
             ScheduleCategoryRepository categories,
             ScheduleCompletions scheduleCompletions,
             UserTimezoneResolver interpretationTimezones,
             ScheduleOccurrenceOverrides occurrenceOverrides) {
         return new ProposalTargetCandidateLookup(
                 schedules,
+                scheduleMembers,
                 categories,
                 scheduleCompletions,
                 interpretationTimezones,

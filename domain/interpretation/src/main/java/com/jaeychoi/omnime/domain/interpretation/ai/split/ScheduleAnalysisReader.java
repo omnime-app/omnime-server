@@ -30,10 +30,12 @@ import lombok.RequiredArgsConstructor;
  * 일이다.
  *
  * <ul>
- *   <li>{@code STEPS} → 하위 작업 더하기({@code STEPS} + {@code stepChanges.add})
+ *   <li>{@code STEPS} → 하위 작업 더하기({@code STEPS} + {@code stepChanges.add}). 더할 자리가 없으면(꽉 찼거나, 부른 사람이
+ *       더할 수 없는 일정) 버린다 — 지시문이 0개라고 했는데도 낸 것이다
  *   <li>{@code NEW} → 새 일정. 추가 지시문의 한 줄과 같은 모양이라 같은 옮기기를 쓴다
  *   <li>{@code EDIT} → 변경({@code UPDATE} + {@code changes}). 종류({@code kind})는 {@code category}로 — 해석이 사용자의
- *       종류로 맞춘다
+ *       종류로 맞춘다. <b>부른 사람이 바꿀 수 없는 칸(함께 편집하는 사람의 종류, 가린 장소)은 버린다</b> — 수락해도 반영되지 않는
+ *       제안을 내밀지 않는다. 남는 칸이 없으면 그 제안이 없다
  * </ul>
  *
  * <p><b>변경·하위 작업에는 대상 조건을 싣지 않는다.</b> 대상은 분석한 일정 하나이고, 그것은 해석이 서버 값으로 못 박는다
@@ -78,7 +80,7 @@ public class ScheduleAnalysisReader {
         int suggested = 0;
         for (JsonNode suggestion : answer.path("suggestions")) {
             suggested++;
-            ObjectNode event = eventOf(suggestion);
+            ObjectNode event = eventOf(suggestion, schedule);
             if (event != null) {
                 events.add(event);
             }
@@ -151,13 +153,13 @@ public class ScheduleAnalysisReader {
     }
 
     /** 제안 한 건 → 해석 모양 한 건. 모르는 종류는 버린다. */
-    private static ObjectNode eventOf(JsonNode suggestion) {
+    private static ObjectNode eventOf(JsonNode suggestion, AnalyzedSchedule schedule) {
         JsonNode confidence =
                 suggestion.path("confidence").isNumber() ? suggestion.get("confidence") : NODES.numberNode(0.8);
         return switch (suggestion.path("type").asText("").strip().toUpperCase(Locale.ROOT)) {
-            case "STEPS" -> stepsEvent(suggestion, confidence);
+            case "STEPS" -> schedule.stepRoom() > 0 ? stepsEvent(suggestion, confidence) : null;
             case "NEW" -> newEvent(suggestion, confidence);
-            case "EDIT" -> editEvent(suggestion, confidence);
+            case "EDIT" -> editEvent(suggestion, confidence, schedule);
             default -> null;
         };
     }
@@ -185,19 +187,25 @@ public class ScheduleAnalysisReader {
         return SplitScheduleReader.createEvent(item);
     }
 
-    private static ObjectNode editEvent(JsonNode suggestion, JsonNode confidence) {
+    private static ObjectNode editEvent(JsonNode suggestion, JsonNode confidence, AnalyzedSchedule schedule) {
         JsonNode set = suggestion.path("set");
         if (!set.isObject()) {
             return null;
         }
         ObjectNode changes = NODES.objectNode();
-        for (String field : List.of("startAt", "endAt", "location", "allDay", "newTitle")) {
+        for (String field : List.of("startAt", "endAt", "allDay", "newTitle")) {
             if (set.hasNonNull(field)) {
                 changes.set(field, set.get(field));
             }
         }
-        if (set.hasNonNull("kind")) {
+        if (schedule.locationEditable() && set.hasNonNull("location")) {
+            changes.set("location", set.get("location"));
+        }
+        if (schedule.kindEditable() && set.hasNonNull("kind")) {
             changes.set("category", set.get("kind"));
+        }
+        if (changes.isEmpty()) {
+            return null;
         }
         ObjectNode event = NODES.objectNode();
         event.put("action", "UPDATE");

@@ -376,8 +376,11 @@ public class ScheduleInterpretationService {
                     skipped = skipped == null ? InterpretationFailureReason.NOTHING_TO_CHANGE : skipped;
                     continue;
                 }
-                // 담을 곳이 없으면 대상을 찾을 까닭도 없다. 찾기(임베딩)보다 먼저 끊는다.
-                if (!stepsLookup.hasTodoCategory(userId)) {
+                // 담을 곳이 없으면 대상을 찾을 까닭도 없다. 찾기(임베딩)보다 먼저 끊는다. 정해 둔 대상은 찾지 않고, 그
+                // 일정이 할 일인지는 대상을 확인할 때 소유자의 종류로 본다 — 부른 사람의 카테고리와는 상관없다.
+                ScheduleReference pinned = event.targetReference();
+                boolean fixed = pinned != null && pinned.isFixed();
+                if (!fixed && !stepsLookup.hasTodoCategory(userId)) {
                     skipped = skipped == null ? InterpretationFailureReason.NO_TODO_CATEGORY : skipped;
                     continue;
                 }
@@ -542,7 +545,7 @@ public class ScheduleInterpretationService {
             throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
         }
         // 지우는 줄만큼 자리가 난다. "빨래 지우고 리허설 추가"는 꽉 찬 목록에서도 된다.
-        int room = stepsLookup.maxStepsFor(userId)
+        int room = stepsLookup.maxStepsOn(userId, target.scheduleIds().getFirst())
                 - (current.size() - matched.edits().removals().size());
         Integer stepRoom = null;
         ProposalReviewReason reason = null;

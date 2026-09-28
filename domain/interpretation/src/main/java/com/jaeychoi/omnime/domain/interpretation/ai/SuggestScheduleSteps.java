@@ -66,7 +66,7 @@ public class SuggestScheduleSteps {
     public ScheduleProposal suggest(UUID userId, UUID scheduleId, String note) {
         // **남은 자리만큼만 나누게 한다.** 일곱 줄이 있는 무료 사용자에게 열 줄을 나눠 주면 받아들이는 순간
         // 한도에 걸린다. 자리가 없으면 부르기 전에 끝낸다 — 요청 화면이 먼저 막지만 그사이 줄이 늘 수 있다.
-        int room = stepsLookup.maxStepsFor(userId)
+        int room = stepsLookup.maxStepsOn(userId, scheduleId)
                 - stepsLookup.stepsOf(userId, scheduleId).size();
         if (room <= 0) {
             throw new NoScheduleFoundException(

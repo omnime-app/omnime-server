@@ -61,7 +61,9 @@ class AnalyzeScheduleTest {
             null,
             null,
             List.of(),
-            10);
+            10,
+            true,
+            true);
 
     /** 자동 모드. 분석은 그래도 묻는다. */
     private static final ProposalReviewPolicy AUTOMATIC =
@@ -71,6 +73,7 @@ class AnalyzeScheduleTest {
     private final List<AiRequest> asked = new ArrayList<>();
     private final List<UUID> writableAsked = new ArrayList<>();
     private boolean todo = true;
+    private final InMemoryScheduleStepsLookup stepsLookup = new InMemoryScheduleStepsLookup();
     private boolean writable = true;
 
     /** 찾기(조건 조회·임베딩)를 부르면 실패한다 — 정해 둔 대상은 찾지 않는다. */
@@ -179,6 +182,22 @@ class AnalyzeScheduleTest {
         });
     }
 
+    /**
+     * 할 일인지는 <b>일정</b>이 정한다(소유자의 종류) — 부른 사람에게 할 일 카테고리가 없어도 된다. 함께 편집하는 사람이 소유자의 할 일
+     * 일정을 분석한 경우다.
+     */
+    @Test
+    void offersStepsOnATodoEvenWhenTheCallerHasNoTodoCategory() {
+        stepsLookup.withoutTodoCategory();
+
+        ScheduleProposal steps = analyze(
+                        "{\"suggestions\":[{\"type\":\"STEPS\",\"confidence\":0.8,\"steps\":[\"견적\"]}]}")
+                .getFirst();
+
+        assertThat(steps.type()).isEqualTo(ProposalType.ADD_STEPS);
+        assertThat(steps.targetScheduleIds()).containsExactly(SCHEDULE_ID);
+    }
+
     /** 하위 작업은 할 일 종류에서만 보인다. 그 일정을 비슷한 일정으로 싣고 종류를 바꾼 뒤 고르게 한다 — 평소 흐름과 같다. */
     @Test
     void offersTheScheduleToRetypeWhenItIsNotATodo() {
@@ -251,7 +270,7 @@ class AnalyzeScheduleTest {
                 new ResolveScheduleTarget(finder, new NoEmbeddings(), Duration.ofDays(7), 0.6, 0.7, 0.1, 20, 5, 5),
                 new DetectDuplicateSchedule(Duration.ofMinutes(10), (userId, reference, limit) -> List.of(), 10),
                 userId -> SEOUL,
-                new InMemoryScheduleStepsLookup(),
+                stepsLookup,
                 3,
                 clock,
                 new InMemoryCancelledScheduleArchive(),

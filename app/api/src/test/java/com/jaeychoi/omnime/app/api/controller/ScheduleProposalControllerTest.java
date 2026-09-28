@@ -77,6 +77,8 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -98,6 +100,7 @@ class ScheduleProposalControllerTest {
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
+    private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
 
     /**
      * 지운 일정의 사본. 사본은 일정 그대로 붙잡아 두고, 되살리면 새 id로 다시 저장한다. 실제 사본 뜨기·되살리기는
@@ -246,6 +249,7 @@ class ScheduleProposalControllerTest {
             new InterpretationProvenanceLookup(proposals, assets),
             new ProposalTargetCandidateLookup(
                     schedules,
+                    members,
                     scheduleCategories,
                     completions,
                     userId -> java.time.ZoneId.of("Asia/Seoul"),
@@ -1022,6 +1026,53 @@ class ScheduleProposalControllerTest {
         mockMvc.perform(get("/v1/schedule-proposals"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].targetRecurring").value(true));
+    }
+
+    /**
+     * 함께 편집하는 일정을 분석한 제안도 대상 정보를 싣는다 — 대상은 부른 사람이 볼 수 있는 일정(소유 + 함께하는 것)에서 찾는다.
+     * 함께하지 않는 남의 일정은 싣지 않는다(아래 시험).
+     */
+    @Test
+    void marksARecurringTargetTheCallerEditsWithTheOwner() throws Exception {
+        UUID ownerId = UUID.randomUUID();
+        Schedule shared = schedules.save(owned(ownerId, "주간 헬스"));
+        members.join(shared.id(), USER_ID, ScheduleRole.EDITOR);
+        proposals.save(targeting(ProposalType.UPDATE, List.of(shared.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].targetRecurring").value(true))
+                .andExpect(jsonPath("$[0].occurrenceDate").value("2026-09-01"));
+    }
+
+    @Test
+    void leavesOutAScheduleTheCallerDoesNotShare() throws Exception {
+        Schedule stranger = schedules.save(owned(UUID.randomUUID(), "남의 회의"));
+        proposals.save(targeting(ProposalType.UPDATE, List.of(stranger.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].targetRecurring").value(false));
+    }
+
+    private static Schedule owned(UUID ownerId, String title) {
+        return Schedule.createFromInterpretation(
+                ownerId,
+                new NewSchedule(
+                        title,
+                        null,
+                        START_AT,
+                        START_AT.plusHours(1),
+                        false,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        ScheduleRecurrence.WEEKLY,
+                        null),
+                UUID.randomUUID(),
+                ScheduleOrigin.none());
     }
 
     /**

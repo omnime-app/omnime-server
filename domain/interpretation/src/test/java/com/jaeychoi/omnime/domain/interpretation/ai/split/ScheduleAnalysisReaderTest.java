@@ -38,7 +38,9 @@ class ScheduleAnalysisReaderTest {
             null,
             "강남",
             List.of("견적서"),
-            4);
+            4,
+            true,
+            true);
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -70,7 +72,9 @@ class ScheduleAnalysisReaderTest {
                 null,
                 null,
                 List.of(),
-                10);
+                10,
+                true,
+                true);
 
         answering("{\"suggestions\":[]}").read(USER_ID, ASKED, report, "  ");
 
@@ -144,6 +148,44 @@ class ScheduleAnalysisReaderTest {
         assertThat(edit.path("changes").path("newTitle").asText()).isEqualTo("A사 미팅");
         assertThat(edit.path("reference").isEmpty()).isTrue();
         assertThat(root.path("truncated").asBoolean()).as("넷을 냈지만 상한은 3").isTrue();
+    }
+
+    /**
+     * 함께 편집하는 사람의 분석 — 종류는 소유자만 바꾸고 가린 장소는 바꾸지도 못한다. 그 칸은 버리고, 남는 칸이 없는 고치기는
+     * 내밀지 않는다(수락해도 반영되지 않는다). 더할 자리가 0인 일정(할 일이 아니거나 하위 작업을 가렸다)의 하위 작업도 버린다.
+     */
+    @Test
+    void dropsChangesTheCallerCannotMake() throws Exception {
+        AnalyzedSchedule shared = new AnalyzedSchedule(
+                "고객사 미팅",
+                OffsetDateTime.parse("2026-09-24T06:00:00Z"),
+                OffsetDateTime.parse("2026-09-24T07:00:00Z"),
+                false,
+                "PLAIN",
+                null,
+                null,
+                List.of(),
+                0,
+                false,
+                false);
+
+        ScheduleReader.Reading reading = answering(
+                        """
+                        {"suggestions":[
+                          {"type":"STEPS","confidence":0.8,"steps":["견적"]},
+                          {"type":"EDIT","confidence":0.9,"set":{"kind":"TODO"}},
+                          {"type":"EDIT","confidence":0.9,"set":{"startAt":"2026-09-24T14:00+09:00","kind":"TODO",
+                            "location":"판교"}}]}
+                        """)
+                .read(USER_ID, ASKED, shared, "메모");
+
+        JsonNode events = JSON.readTree(reading.json()).path("events");
+        assertThat(events).as("하위 작업과 종류만 바꾸는 고치기는 없다").hasSize(1);
+        assertThat(events.get(0).path("action").asText()).isEqualTo("UPDATE");
+        JsonNode changes = events.get(0).path("changes");
+        assertThat(changes.has("category")).isFalse();
+        assertThat(changes.has("location")).isFalse();
+        assertThat(changes.path("startAt").asText()).isEqualTo("2026-09-24T14:00+09:00");
     }
 
     private ScheduleAnalysisReader answering(String content) {
