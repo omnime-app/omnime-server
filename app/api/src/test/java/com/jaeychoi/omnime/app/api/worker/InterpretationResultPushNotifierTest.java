@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEvent;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventType;
@@ -288,6 +289,12 @@ class InterpretationResultPushNotifierTest {
 
         @Override
         public Optional<InterpretationJob> saveIfAbsent(InterpretationJob job) {
+            throw unexpected();
+        }
+
+        @Override
+        public Optional<InterpretationJob> saveReceivedIfWithinBudget(
+                InterpretationJob job, Instant startsAt, Instant resetsAt, AiCostBudget budget) {
             throw unexpected();
         }
 

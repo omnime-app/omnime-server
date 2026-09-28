@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -13,6 +14,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
@@ -92,6 +94,45 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
                 throw new InterpretationJobNotRetryableException(job.retriedFromJobId(), conflict);
             }
         });
+    }
+
+    /**
+     * 횟수 한도와 <b>같은 잠금</b> 안에서 센다. 잠금이 다르면 두 요청이 서로의 예약을 못 보고 함께 통과한다.
+     *
+     * <p>처음 본 메시지인지는 <b>저장하기 전에 본다.</b> {@link #saveIfAbsent}처럼 유니크 위반을 잡아 넘기면 이 트랜잭션이
+     * 이미 깨진 채 커밋을 시도한다. 같은 메시지의 잡은 같은 사람의 것이라 이 잠금이 두 요청을 줄 세우므로, 먼저 보는
+     * 검사가 여기서는 경합 없이 맞다. 그래도 걸리면 인덱스가 막는다.
+     */
+    @Override
+    public Optional<InterpretationJob> saveReceivedIfWithinBudget(
+            InterpretationJob job, Instant startsAt, Instant resetsAt, AiCostBudget budget) {
+        return transactions.execute(status -> {
+            jobs.lockQuota(QUOTA_LOCK_NAMESPACE, job.userId().hashCode());
+            if (job.sourceMessageId() != null && jobs.existsBySourceMessageId(job.sourceMessageId())) {
+                return Optional.empty();
+            }
+            if (!withinBudget(job.userId(), startsAt, resetsAt, budget)) {
+                return Optional.empty();
+            }
+            return Optional.of(save(job));
+        });
+    }
+
+    /**
+     * 이번 달 쓴 비용(사용자가 보낸 요청과 메신저를 합친 것) + 아직 모델을 부르지 않은 잡마다 최악 비용 + 이번 잡의 최악
+     * 비용이 한도 안인지. 사용자 요청의 대기도 자리를 잡는다 — 그 요청은 막지 않으므로 먼저 셈에 넣어 둔다.
+     */
+    private boolean withinBudget(UUID userId, Instant startsAt, Instant resetsAt, AiCostBudget budget) {
+        if (!budget.enforced()) {
+            return true;
+        }
+        BigDecimal spent = jobs.sumAiCostUsd(
+                userId,
+                startsAt.atOffset(ZoneOffset.UTC),
+                resetsAt.atOffset(ZoneOffset.UTC),
+                budget.unreportedInputUsdPerToken(),
+                budget.unreportedOutputUsdPerToken());
+        return budget.admits(spent, jobs.countAwaitingModel(userId));
     }
 
     @Override

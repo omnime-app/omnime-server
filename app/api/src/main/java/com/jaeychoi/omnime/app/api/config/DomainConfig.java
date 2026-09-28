@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneId;
@@ -186,6 +188,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
 import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudgets;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsageLedger;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.RecordingAiGateway;
 import com.jaeychoi.omnime.domain.interpretation.job.CalendarMonthQuotaPeriods;
@@ -496,9 +500,32 @@ public class DomainConfig {
      */
     @Bean
     InterpretationQuota interpretationQuota(
-            InterpretationJobRepository jobs, QuotaPeriods quotaPeriods, ResolveUserPlan plans) {
-        return new InterpretationQuota(jobs, quotaPeriods, (UserLimit)
-                userId -> plans.of(userId).limits().monthlyInterpretations());
+            InterpretationJobRepository jobs,
+            QuotaPeriods quotaPeriods,
+            ResolveUserPlan plans,
+            PlanProperties planProperties,
+            @Value("${ai.budget.enforced}") boolean budgetEnforced,
+            @Value("${ai.budget.krw-per-usd}") BigDecimal krwPerUsd,
+            @Value("${ai.budget.worst-request-usd}") BigDecimal worstRequestUsd,
+            @Value("${ai.budget.unreported-input-usd-per-million}") BigDecimal unreportedInputPerMillion,
+            @Value("${ai.budget.unreported-output-usd-per-million}") BigDecimal unreportedOutputPerMillion) {
+        BigDecimal million = BigDecimal.valueOf(1_000_000);
+        BigDecimal inputPerToken = unreportedInputPerMillion.divide(million);
+        BigDecimal outputPerToken = unreportedOutputPerMillion.divide(million);
+        // 예산은 원으로 정하고 장부는 달러로 적는다. 나눗셈을 여기서 한 번 한다.
+        AiCostBudgets budgets = userId -> new AiCostBudget(
+                budgetEnforced,
+                BigDecimal.valueOf(planProperties.monthlyAiBudgetKrw(
+                                plans.of(userId).plan()))
+                        .divide(krwPerUsd, 8, RoundingMode.DOWN),
+                worstRequestUsd,
+                inputPerToken,
+                outputPerToken);
+        return new InterpretationQuota(
+                jobs,
+                quotaPeriods,
+                (UserLimit) userId -> plans.of(userId).limits().monthlyInterpretations(),
+                budgets);
     }
 
     /**

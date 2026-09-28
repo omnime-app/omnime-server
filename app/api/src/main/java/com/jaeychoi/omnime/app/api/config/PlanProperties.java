@@ -37,7 +37,8 @@ public record PlanProperties(Limits free, Limits plus) {
             int maxActiveSharePerSchedule,
             List<ScheduleRole> shareRoles,
             boolean shareHideFields,
-            boolean shareUntilRevoked) {
+            boolean shareUntilRevoked,
+            int monthlyAiBudgetKrw) {
 
         /** 자리 이름은 여기서 열거로 받는다 — 오타 난 자리가 기동에서 드러난다. 소유자 자리는 내어 줄 수 없다. */
         public Limits {
@@ -70,6 +71,14 @@ public record PlanProperties(Limits free, Limits plus) {
                             shareHideFields,
                             shareUntilRevoked));
         }
+    }
+
+    /**
+     * 그 요금제의 한 달 AI 비용 예산(원). 앱에 내려가는 한도({@code PlanLimits})에 넣지 않는다 — 사용자가 보는 약속이
+     * 아니라 비용이 순매출의 13%를 넘지 않게 서버가 스스로 거는 상한이다.
+     */
+    int monthlyAiBudgetKrw(PlanId plan) {
+        return plan == PlanId.PLUS ? plus.monthlyAiBudgetKrw() : free.monthlyAiBudgetKrw();
     }
 
     PlanCatalog toCatalog() {

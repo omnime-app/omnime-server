@@ -191,8 +191,16 @@ public class ScheduleInterpretationService {
         ZonedDateTime now = clock.instant().atZone(timezones.timezoneOf(userId));
         SchedulePrompt prompt = new SchedulePrompt(now, maxEvents, split.hint());
         List<URI> imageUrls = inputImages.stream().map(InterpretationImage::url).toList();
-        AiResponse response = aiGateway.generate(
-                new AiRequest(prompt.text(), split.input(), imageUrls, new AiCaller(userId, SchedulePrompt.VERSION)));
+        AiResponse response = aiGateway.generate(new AiRequest(
+                prompt.text(),
+                split.input(),
+                imageUrls,
+                // 사용자가 보낸 출처가 아니면 메신저에서 저절로 읽은 것이다. 예산이 그 몫을 따로 센다.
+                new AiCaller(
+                        userId,
+                        SchedulePrompt.VERSION,
+                        source != null
+                                && !InterpretationSource.userSubmittedValues().contains(source.value()))));
         InterpretedSchedules interpreted = parse(response.content());
         // 상한은 지시문으로도 걸지만 모델이 지킨다는 보장이 없다. 넘겨 온 것은 잘라 내고, 잘랐다는
         // 사실은 모델이 스스로 신고한 것과 같은 신호로 합친다.

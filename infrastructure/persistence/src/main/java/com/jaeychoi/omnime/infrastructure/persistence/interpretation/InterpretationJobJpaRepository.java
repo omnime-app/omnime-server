@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -267,6 +268,44 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
      * <p>키는 사용자 id에서 뽑은 정수 하나다. 서로 다른 사용자가 같은 키로 겹치면 잠깐 줄을 서게
      * 될 뿐 틀린 답이 나오지는 않는다.
      */
+    /**
+     * 이번 구간에 AI에 쓴 비용(달러) — 사용자가 보낸 요청과 메신저 자동 분석을 합친 것. 제공자가 비용을 알려 주지 않은
+     * 줄(OpenAI 직접)은 토큰 수에 값을 곱해 센다.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT COALESCE(SUM(COALESCE(cost_usd,
+                               input_tokens * CAST(:inputPerToken AS NUMERIC)
+                               + output_tokens * CAST(:outputPerToken AS NUMERIC))), 0)
+                    FROM ai_usage_records
+                    WHERE user_id = :userId
+                      AND called_at >= :startsAt
+                      AND called_at < :resetsAt
+                    """,
+            nativeQuery = true)
+    BigDecimal sumAiCostUsd(
+            @Param("userId") UUID userId,
+            @Param("startsAt") OffsetDateTime startsAt,
+            @Param("resetsAt") OffsetDateTime resetsAt,
+            @Param("inputPerToken") BigDecimal inputPerToken,
+            @Param("outputPerToken") BigDecimal outputPerToken);
+
+    /**
+     * 받아 두었지만 아직 모델을 부르지 않은(또는 부르는 중인) 잡 수. 예산은 이것마다 최악 비용을 잡아 둔다.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT count(*) FROM interpretation_jobs
+                    WHERE user_id = :userId
+                      AND status IN ('PENDING', 'RUNNING')
+                    """,
+            nativeQuery = true)
+    long countAwaitingModel(@Param("userId") UUID userId);
+
+    boolean existsBySourceMessageId(UUID sourceMessageId);
+
     @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(:namespace, :key)) locked", nativeQuery = true)
     Integer lockQuota(@Param("namespace") int namespace, @Param("key") int key);
 }

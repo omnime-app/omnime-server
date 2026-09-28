@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudgets;
 import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 import com.jaeychoi.omnime.support.common.QuotaPeriod;
@@ -43,10 +44,19 @@ public class InterpretationQuota {
 
     /** 한 구간에 일으킬 수 있는 해석 수. <b>요금제마다 다르다</b> — 무료와 구독자가 다른 값을 본다. */
     private final UserLimit monthlyLimit;
+    /**
+     * 한 달 AI 비용 예산. <b>사용자가 보낸 요청에는 걸지 않는다</b> — 횟수가 남아 있으면 예산과 상관없이 쓸 수 있다는 것이
+     * 요금제의 약속이다(2026-09-28 결정). 예산은 사용자가 누르지 않은 호출(메신저 자동 분석)만 거른다.
+     */
+    private final AiCostBudgets budgets;
+
+    public InterpretationQuota(InterpretationJobRepository jobs, QuotaPeriods periods, UserLimit monthlyLimit) {
+        this(jobs, periods, monthlyLimit, AiCostBudgets.unlimited());
+    }
 
     /** 모두에게 같은 상한. 요금제를 모르는 자리(테스트)에서 쓴다. */
     public InterpretationQuota(InterpretationJobRepository jobs, QuotaPeriods periods, int monthlyLimit) {
-        this(jobs, periods, UserLimit.fixed(monthlyLimit));
+        this(jobs, periods, UserLimit.fixed(monthlyLimit), AiCostBudgets.unlimited());
     }
 
     /**
@@ -94,6 +104,16 @@ public class InterpretationQuota {
     public Optional<InterpretationJob> saveIfRemaining(UUID userId, InterpretationJob job) {
         QuotaPeriod period = periods.of(userId);
         return jobs.saveIfWithinQuota(job, monthlyLimit.of(userId), period.startsAt(), period.resetsAt());
+    }
+
+    /**
+     * 메신저에서 읽은 메시지의 잡. 횟수는 세지 않지만 <b>한 달 AI 비용 예산</b>은 본다 — 사용자가 보낸 요청과 합쳐 이번 달
+     * 쓴 비용에 이 요청의 최악 비용까지 더해 예산을 넘으면, 또는 이미 본 메시지면 빈 값이다. 빈 값은 그 메시지를 이번
+     * 달에는 읽지 않는다는 뜻이다(쌓아 두면 다음 달 초에 몰려온다).
+     */
+    public Optional<InterpretationJob> saveReceivedIfWithinBudget(UUID userId, InterpretationJob job) {
+        QuotaPeriod period = periods.of(userId);
+        return jobs.saveReceivedIfWithinBudget(job, period.startsAt(), period.resetsAt(), budgets.of(userId));
     }
 
     /** 다 썼다고 알리는 예외. 402의 문장을 만드는 곳이 하나여야 화면마다 다른 말을 하지 않는다. */
