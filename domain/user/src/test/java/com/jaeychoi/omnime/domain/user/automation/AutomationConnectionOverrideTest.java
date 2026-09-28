@@ -26,8 +26,8 @@ class AutomationConnectionOverrideTest {
     void aConnectionOverrideBeatsTheProviderOverride() {
         AutomationSettings settings = new AutomationSettings(
                 USER_ID,
-                AutomationMode.MANUAL,
-                Map.of(SLACK, AutomationMode.SEMI_AUTOMATIC),
+                AutomationMode.AUTOMATIC,
+                Map.of(SLACK, AutomationMode.MANUAL),
                 Map.of(WORK, AutomationMode.AUTOMATIC),
                 0.85);
 
@@ -39,12 +39,12 @@ class AutomationConnectionOverrideTest {
     void aConnectionWithoutItsOwnOverrideFollowsTheProvider() {
         AutomationSettings settings = new AutomationSettings(
                 USER_ID,
-                AutomationMode.MANUAL,
-                Map.of(SLACK, AutomationMode.SEMI_AUTOMATIC),
+                AutomationMode.AUTOMATIC,
+                Map.of(SLACK, AutomationMode.MANUAL),
                 Map.of(WORK, AutomationMode.AUTOMATIC),
                 0.85);
 
-        assertThat(settings.modeFor(SLACK, SIDE)).isEqualTo(AutomationMode.SEMI_AUTOMATIC);
+        assertThat(settings.modeFor(SLACK, SIDE)).isEqualTo(AutomationMode.MANUAL);
     }
 
     /** 제공자 재정의도 없으면 기본 모드다. 좁은 것부터 세 칸을 차례로 본다. */
@@ -84,8 +84,8 @@ class AutomationConnectionOverrideTest {
     void aNullModeRemovesTheConnectionOverride() {
         AutomationSettings settings = new AutomationSettings(
                 USER_ID,
-                AutomationMode.MANUAL,
-                Map.of(SLACK, AutomationMode.SEMI_AUTOMATIC),
+                AutomationMode.AUTOMATIC,
+                Map.of(SLACK, AutomationMode.MANUAL),
                 Map.of(WORK, AutomationMode.AUTOMATIC),
                 0.85);
 
@@ -94,7 +94,7 @@ class AutomationConnectionOverrideTest {
         AutomationSettings updated = settings.applying(new AutomationSettingsUpdate(null, null, removal, null));
 
         assertThat(updated.connectionOverrides()).doesNotContainKey(WORK);
-        assertThat(updated.modeFor(SLACK, WORK)).isEqualTo(AutomationMode.SEMI_AUTOMATIC);
+        assertThat(updated.modeFor(SLACK, WORK)).isEqualTo(AutomationMode.MANUAL);
     }
 
     /** 준 키만 갱신한다. 손대지 않은 연동의 설정은 그대로 남는다. */
@@ -104,13 +104,13 @@ class AutomationConnectionOverrideTest {
                 USER_ID,
                 AutomationMode.MANUAL,
                 Map.of(),
-                Map.of(WORK, AutomationMode.AUTOMATIC, SIDE, AutomationMode.SEMI_AUTOMATIC),
+                Map.of(WORK, AutomationMode.AUTOMATIC, SIDE, AutomationMode.AUTOMATIC),
                 0.85);
 
         AutomationSettings updated =
                 settings.applying(new AutomationSettingsUpdate(null, null, Map.of(WORK, AutomationMode.MANUAL), null));
 
         assertThat(updated.modeFor(SLACK, WORK)).isEqualTo(AutomationMode.MANUAL);
-        assertThat(updated.modeFor(SLACK, SIDE)).isEqualTo(AutomationMode.SEMI_AUTOMATIC);
+        assertThat(updated.modeFor(SLACK, SIDE)).isEqualTo(AutomationMode.AUTOMATIC);
     }
 }

@@ -65,32 +65,47 @@ class AutomationSettingsDefaultsTest {
                 .isFalse();
     }
 
+    /**
+     * 기본은 자동이다. 확인이 기본이면 연동을 붙여도 달력에는 아무것도 들어오지 않고 받은함에 제안만
+     * 쌓인다. 조용히 틀리는 길은 신뢰도 하한과 취소 확인이 막는다.
+     */
     @Test
-    @DisplayName("기본 모드는 항상 확인이다")
-    void everythingIsConfirmedUntilTheUserSaysOtherwise() {
+    @DisplayName("기본 모드는 자동이다")
+    void everythingIsAutomaticUntilTheUserSaysOtherwise() {
         AutomationSettings defaults = AutomationSettings.defaults(USER);
 
-        assertThat(defaults.defaultMode())
-                .as("자동으로 들어간 일정은 사용자가 생긴 줄도 모른 채 달력을 믿게 만든다")
-                .isEqualTo(AutomationMode.MANUAL);
-        assertThat(defaults.modeFor(InputSourceKey.of("slack"))).isEqualTo(AutomationMode.MANUAL);
+        assertThat(defaults.defaultMode()).isEqualTo(AutomationMode.AUTOMATIC);
+        assertThat(defaults.modeFor(InputSourceKey.of("slack"))).isEqualTo(AutomationMode.AUTOMATIC);
         assertThat(defaults.modeFor(InputSourceKey.direct(DirectInputKind.IMAGE)))
-                .isEqualTo(AutomationMode.MANUAL);
+                .isEqualTo(AutomationMode.AUTOMATIC);
+    }
+
+    /** 기본값이 자동이어도 취소는 확인을 받는다. 확신이 1.0이어도 같다. */
+    @Test
+    @DisplayName("기본값에서도 취소는 묻는다")
+    void defaultsStillAskBeforeCancelling() {
+        AutomationSettings defaults = AutomationSettings.defaults(USER);
+
+        assertThat(AutomationPolicy.requiresConfirmation(
+                        defaults, ScheduleActionType.CANCEL, 1.0, InputSourceKey.of("slack")))
+                .isTrue();
+        assertThat(AutomationPolicy.requiresConfirmation(
+                        defaults, ScheduleActionType.CREATE, 0.9, InputSourceKey.of("slack")))
+                .isFalse();
     }
 
     /**
-     * 음성은 받아쓰기가 틀릴 수 있어 가장 보수적인 쪽에서 시작해야 한다. 그것을 <b>재정의로 깔지 않고</b>
-     * 기본 모드로 받는다 — 깔아 두면 사용자가 완전자동을 골라도 음성만 확인을 받는, 앞서 걷어낸 예외가
-     * 되살아난다.
+     * 음성도 <b>재정의로 따로 깔지 않고</b> 기본 모드를 받는다 — 깔아 두면 사용자가 고른 모드와 달리
+     * 음성만 다르게 도는, 앞서 걷어낸 예외가 되살아난다.
      */
     @Test
-    @DisplayName("음성은 재정의 없이 기본 모드인 항상 확인을 따른다")
-    void voiceStartsAtAlwaysConfirmWithoutAPinnedOverride() {
+    @DisplayName("음성은 재정의 없이 기본 모드를 따른다")
+    void voiceFollowsTheDefaultModeWithoutAPinnedOverride() {
         AutomationSettings defaults = AutomationSettings.defaults(USER);
         InputSourceKey voice = InputSourceKey.appOrigin(AppOriginKind.VOICE);
 
         assertThat(voice.value()).isEqualTo("voice");
-        assertThat(defaults.modeFor(voice)).isEqualTo(AutomationMode.MANUAL);
+        assertThat(defaults.modeFor(voice)).isEqualTo(defaults.defaultMode());
         assertThat(defaults.sourceOverrides()).doesNotContainKey(voice);
     }
 
@@ -99,11 +114,11 @@ class AutomationSettingsDefaultsTest {
     void voiceCanBeConfiguredApartFromTypedText() {
         AutomationSettings settings = AutomationSettings.defaults(USER)
                 .applying(new AutomationSettingsUpdate(
-                        null, Map.of(InputSourceKey.appOrigin(AppOriginKind.VOICE), AutomationMode.AUTOMATIC), null));
+                        null, Map.of(InputSourceKey.appOrigin(AppOriginKind.VOICE), AutomationMode.MANUAL), null));
 
-        assertThat(settings.modeFor(InputSourceKey.of("VOICE"))).isEqualTo(AutomationMode.AUTOMATIC);
+        assertThat(settings.modeFor(InputSourceKey.of("VOICE"))).isEqualTo(AutomationMode.MANUAL);
         assertThat(settings.modeFor(InputSourceKey.direct(DirectInputKind.TEXT)))
                 .as("말로 한 것과 친 것은 같은 텍스트지만 설정은 따로 간다")
-                .isEqualTo(AutomationMode.MANUAL);
+                .isEqualTo(AutomationMode.AUTOMATIC);
     }
 }

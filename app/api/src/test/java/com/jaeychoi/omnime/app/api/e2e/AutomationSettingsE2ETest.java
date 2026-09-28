@@ -67,7 +67,7 @@ class AutomationSettingsE2ETest {
             ResponseEntity<String> saved = patch(
                     userId,
                     """
-                    {"defaultMode":"SEMI_AUTOMATIC",
+                    {"defaultMode":"MANUAL",
                      "sourceOverrides":{"SLACK":"AUTOMATIC","DISCORD":"MANUAL","WEBEX":null,
                                         "IMAGE":"MANUAL","TEXT":"MANUAL","SHARE":"MANUAL",
                                         "VOICE":"AUTOMATIC"},
@@ -127,6 +127,50 @@ class AutomationSettingsE2ETest {
             assertThat(defaultMode(userId))
                     .as("defaultMode까지 옛 값 그대로다. 사용자가 보기에는 '설정이 저 혼자 되돌아간' 것이다")
                     .isEqualTo("MANUAL");
+        } finally {
+            purge(userId);
+        }
+    }
+
+    /**
+     * 반자동은 걷어냈고 옛 값을 받아 주는 길은 두지 않는다. 옛 앱이 보내면 <b>400</b>이어야 한다 — 500이면
+     * 앱은 서버 장애로 보고 다시 보내고, 조용히 무시하면 사용자는 설정을 바꿨다고 믿는다. 기본 모드와
+     * 재정의 값 어느 자리로 와도 같고, 함께 보낸 것도 저장되지 않는다.
+     */
+    @Test
+    @DisplayName("SEMI_AUTOMATIC을 보내면 어느 자리든 400이고 아무것도 저장되지 않는다")
+    void theRemovedSemiAutomaticModeIsABadRequest() {
+        UUID userId = newUser();
+        try {
+            patch(
+                    userId,
+                    """
+                    {"defaultMode":"MANUAL","sourceOverrides":{"SLACK":"MANUAL"}}
+                    """);
+
+            ResponseEntity<String> asDefault =
+                    patch(userId, """
+                    {"defaultMode":"SEMI_AUTOMATIC"}
+                    """);
+            ResponseEntity<String> asOverride = patch(
+                    userId,
+                    """
+                    {"defaultMode":"AUTOMATIC","sourceOverrides":{"SLACK":"SEMI_AUTOMATIC"}}
+                    """);
+            ResponseEntity<String> asConnectionOverride = patch(
+                    userId,
+                    """
+                    {"connectionOverrides":{"%s":"SEMI_AUTOMATIC"}}
+                    """
+                            .formatted(UUID.randomUUID()));
+
+            assertThat(asDefault.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(asOverride.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(asConnectionOverride.getStatusCode())
+                    .as("본문을 읽는 단계에서 걸리므로 연동 소유 검사(404)보다 먼저다")
+                    .isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(defaultMode(userId)).isEqualTo("MANUAL");
+            assertThat(storedOverrides(userId)).containsExactly(Map.entry("slack", "MANUAL"));
         } finally {
             purge(userId);
         }

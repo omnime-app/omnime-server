@@ -98,22 +98,25 @@ class AutomationPolicyTest {
                 .isTrue();
     }
 
+    /** 확인 모드는 조치를 가리지 않는다. 생성도 변경도 취소도 묻는다. */
     @Test
-    void semiAutomaticModeAutomatesOnlyCreation() {
-        AutomationSettings settings = new AutomationSettings(USER_ID, AutomationMode.SEMI_AUTOMATIC, Map.of(), 0.85);
+    void manualModeConfirmsEveryAction() {
+        AutomationSettings settings = new AutomationSettings(USER_ID, AutomationMode.MANUAL, Map.of(), 0.5);
 
-        assertThat(AutomationPolicy.requiresConfirmation(
-                        settings, ScheduleActionType.CREATE, 0.9, InputSourceKey.of("slack")))
-                .as("생성은 자동")
-                .isFalse();
-        assertThat(AutomationPolicy.requiresConfirmation(
-                        settings, ScheduleActionType.UPDATE, 0.9, InputSourceKey.of("slack")))
-                .as("수정은 확인")
-                .isTrue();
-        assertThat(AutomationPolicy.requiresConfirmation(
-                        settings, ScheduleActionType.CANCEL, 0.9, InputSourceKey.of("slack")))
-                .as("취소는 확인")
-                .isTrue();
+        for (ScheduleActionType actionType : ScheduleActionType.values()) {
+            assertThat(AutomationPolicy.requiresConfirmation(settings, actionType, 1.0, InputSourceKey.of("slack")))
+                    .as("%s", actionType)
+                    .isTrue();
+        }
+    }
+
+    /**
+     * 모드는 둘뿐이다. 생성만 자동이던 반자동을 걷어냈다 — 그것이 가르던 "변경을 묻느냐"는 조치별 신뢰도
+     * 하한이 이미 맡고 있다. 값이 다시 늘면 이 테스트와 함께 정책의 switch도 다시 보아야 한다.
+     */
+    @Test
+    void thereAreOnlyTwoModes() {
+        assertThat(AutomationMode.values()).containsExactly(AutomationMode.AUTOMATIC, AutomationMode.MANUAL);
     }
 
     @Test

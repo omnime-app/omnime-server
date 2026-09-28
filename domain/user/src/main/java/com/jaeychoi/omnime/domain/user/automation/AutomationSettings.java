@@ -36,11 +36,14 @@ public record AutomationSettings(
     }
 
     /**
-     * 기본값. 신뢰도 0.85, 기본 모드는 <b>항상 확인(MANUAL)</b>, 출처별 재정의는 없다.
+     * 기본값. 신뢰도 0.85, 기본 모드는 <b>자동(AUTOMATIC)</b>, 출처별 재정의는 없다.
      *
-     * <p>처음 쓰는 사람에게는 확인을 받는 쪽이 기본이다. 자동으로 들어간 일정은 사용자가 그것이 생긴
-     * 줄도 모른 채 달력을 믿게 되고, 틀렸을 때 되돌리는 일은 그 일정을 발견한 뒤에야 시작된다.
-     * 자동으로 올리는 것은 AI가 자기 일을 하는 것을 본 다음에 사용자가 정할 일이다.
+     * <p>예전 기본값은 항상 확인(MANUAL)이었다. 그러면 처음 쓰는 사람은 연동을 붙이고도 달력에 아무
+     * 것도 들어오지 않고, 받은함에 쌓이는 제안을 하나하나 눌러야 했다. 2026-09-28에 자동을 기본으로
+     * 바꾸었다. 이미 저장된 기본값을 옮긴 방법은 {@code V20260928_2052__automation_two_modes.sql}에 있다.
+     *
+     * <p>자동이 기본이어도 조용히 틀리는 길은 막혀 있다. 신뢰도가 조치별 문턱
+     * ({@link #meetsMinimumConfidence})에 못 미치면 확인을 받고, 취소는 모드와 무관하게 늘 묻는다.
      *
      * <p>재정의를 미리 깔아 두지 않는 이유는 모드가 이름대로 동작해야 하기 때문이다. 앞서 직접
      * 입력(text/image)을 MANUAL로 고정해 두었는데, 그러면 사용자가 완전자동을 골라도 자기가 넣은
@@ -54,7 +57,7 @@ public record AutomationSettings(
      * <p>재정의는 사용자가 연동한 곳마다 따로 두고 싶을 때 <b>스스로</b> 만든다.
      */
     public static AutomationSettings defaults(UUID userId) {
-        return new AutomationSettings(userId, AutomationMode.MANUAL, Map.of(), 0.85);
+        return new AutomationSettings(userId, AutomationMode.AUTOMATIC, Map.of(), 0.85);
     }
 
     /**
