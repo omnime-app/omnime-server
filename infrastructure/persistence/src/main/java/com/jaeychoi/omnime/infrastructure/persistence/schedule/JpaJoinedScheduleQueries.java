@@ -26,6 +26,11 @@ final class JpaJoinedScheduleQueries implements JoinedScheduleQueries {
     private final JpaScheduleRepository schedules;
 
     @Override
+    public List<Schedule> findAllByIdIn(Collection<UUID> ids) {
+        return schedules.findAllByIdIn(ids);
+    }
+
+    @Override
     public List<Schedule> findOverlapping(Collection<UUID> ids, OffsetDateTime from, OffsetDateTime to) {
         return schedules.findOverlapping(ids, from, to);
     }

@@ -559,7 +559,7 @@ class AcceptScheduleProposalTest {
     void replacesARecentPickWithTheScheduleTheUserChose() {
         UUID recent = UUID.randomUUID();
         UUID chosen = UUID.randomUUID();
-        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false));
+        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false, false));
         ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.UPDATE, recent));
 
         ScheduleProposalAcceptResult result =
@@ -579,7 +579,7 @@ class AcceptScheduleProposalTest {
     void keepsTheCopyOfTheScheduleActuallyCancelledInsteadOfTheRecentPick() {
         UUID recent = UUID.randomUUID();
         UUID chosen = UUID.randomUUID();
-        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false));
+        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false, false));
         ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.CANCEL, recent));
 
         acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(chosen));
@@ -602,7 +602,7 @@ class AcceptScheduleProposalTest {
     void doesNotCheckTheNewlyChosenScheduleForChanges() {
         UUID recent = UUID.randomUUID();
         UUID chosen = UUID.randomUUID();
-        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false));
+        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false, false));
         currentTimes.put(recent, new TargetSnapshot(START_AT.plusHours(3), START_AT.plusHours(4), false));
         currentTimes.put(chosen, new TargetSnapshot(START_AT.plusDays(2), START_AT.plusDays(2), false));
         ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.UPDATE, recent));
@@ -617,7 +617,7 @@ class AcceptScheduleProposalTest {
     @Test
     void stillChecksTheRecentPickWhenTheUserKeepsIt() {
         UUID recent = UUID.randomUUID();
-        owned.put(recent, new ChosenTargetLookup.ChosenTarget(true, false));
+        owned.put(recent, new ChosenTargetLookup.ChosenTarget(true, false, false));
         currentTimes.put(recent, new TargetSnapshot(START_AT.plusHours(3), START_AT.plusHours(4), false));
         ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.UPDATE, recent));
 
@@ -628,12 +628,30 @@ class AcceptScheduleProposalTest {
                 .isInstanceOf(ScheduleProposalTargetChangedException.class);
     }
 
+    /** 편집자로 함께하는 일정은 바꿔 고를 수 있지만(변경), 지우기에는 고를 수 없다 — 지우기는 소유자만이다. */
+    @Test
+    void letsAnEditorPickASharedScheduleToChangeButNotToCancel() {
+        UUID recent = UUID.randomUUID();
+        UUID shared = UUID.randomUUID();
+        owned.put(shared, new ChosenTargetLookup.ChosenTarget(true, false, true));
+        ScheduleProposal change = proposals.save(pickedRecently(ProposalType.UPDATE, recent));
+        ScheduleProposal cancel = proposals.save(pickedRecently(ProposalType.CANCEL, recent));
+
+        acceptScheduleProposal.accept(USER_ID, change.id(), ScheduleAcceptChoices.ofTargets(shared));
+
+        assertThat(updated).containsExactly(shared);
+        assertThatThrownBy(() ->
+                        acceptScheduleProposal.accept(USER_ID, cancel.id(), ScheduleAcceptChoices.ofTargets(shared)))
+                .isInstanceOf(ScheduleProposalTargetNotOfferedException.class);
+        assertThat(cancelled).isEmpty();
+    }
+
     /** 바꿔 고를 때도 남의 일정·없는 일정·가져온 일정은 가르지 않고 거절한다. 짚은 대상은 그대로 대기다. */
     @Test
     void refusesToReplaceARecentPickWithAScheduleTheUserCannotWrite() {
         UUID recent = UUID.randomUUID();
         UUID imported = UUID.randomUUID();
-        owned.put(imported, new ChosenTargetLookup.ChosenTarget(false, false));
+        owned.put(imported, new ChosenTargetLookup.ChosenTarget(false, false, false));
         ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.CANCEL, recent));
 
         assertThatThrownBy(() -> acceptScheduleProposal.accept(
@@ -657,7 +675,7 @@ class AcceptScheduleProposalTest {
     void refusesToReplaceARecentPickOfAStepsProposalWithANonTodo() {
         UUID recent = UUID.randomUUID();
         UUID todo = UUID.randomUUID();
-        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, false));
+        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, false, false));
         ScheduleProposal proposal = proposals.save(ScheduleProposal.pending(
                         USER_ID,
                         null,
@@ -693,7 +711,7 @@ class AcceptScheduleProposalTest {
     @Test
     void acceptsAnOwnWritableScheduleThatWasNeverOffered() {
         UUID searched = UUID.randomUUID();
-        owned.put(searched, new ChosenTargetLookup.ChosenTarget(true, false));
+        owned.put(searched, new ChosenTargetLookup.ChosenTarget(true, false, false));
         ScheduleProposal proposal = proposals.save(proposalOf(ProposalType.UPDATE, List.of(), List.of()));
 
         ScheduleProposalAcceptResult result =
@@ -707,7 +725,7 @@ class AcceptScheduleProposalTest {
     @Test
     void refusesAnImportedScheduleOutsideTheOffer() {
         UUID imported = UUID.randomUUID();
-        owned.put(imported, new ChosenTargetLookup.ChosenTarget(false, false));
+        owned.put(imported, new ChosenTargetLookup.ChosenTarget(false, false, false));
         ScheduleProposal proposal = proposals.save(proposalOf(ProposalType.CANCEL, List.of(), List.of()));
 
         assertThatThrownBy(() -> acceptScheduleProposal.accept(
@@ -736,7 +754,7 @@ class AcceptScheduleProposalTest {
     @Test
     void refusesToPutStepsIntoAScheduleThatIsNotATodo() {
         UUID todo = UUID.randomUUID();
-        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, false));
+        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, false, false));
         ScheduleProposal proposal = proposals.save(steps(List.of())
                 .withTargetSearch(new TargetSearch(null, null, TargetNotFoundReason.NOT_A_TODO, List.of(todo))));
 
@@ -756,7 +774,7 @@ class AcceptScheduleProposalTest {
     @Test
     void putsStepsIntoAChosenTodoOutsideTheOffer() {
         UUID todo = UUID.randomUUID();
-        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, true));
+        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, true, false));
         ScheduleProposal proposal = proposals.save(steps(List.of()));
 
         acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(todo));

@@ -279,6 +279,24 @@ class ResolveScheduleTargetTest {
         assertThat(resolved.recurring()).isTrue();
     }
 
+    /** 편집자로 함께하는 일정은 고칠 수는 있지만 지울 수는 없다(소유자만). 변경은 찾고, 취소는 없는 것으로 친다. */
+    @Test
+    void changesButNeverCancelsASharedSchedule() {
+        UUID sharedMeeting = UUID.randomUUID();
+        embeddings.put("주간 회의", MEETING);
+        ScheduleTargetCandidate shared =
+                new ScheduleTargetCandidate(sharedMeeting, "주간 회의", null, START_AT, origin(null), false).asShared();
+
+        assertThat(resolver(shared)
+                        .resolve(USER_ID, ProposalType.UPDATE, dayOf("주간 회의"), NOW, origin(null))
+                        .scheduleIds())
+                .containsExactly(sharedMeeting);
+        assertThat(resolver(shared)
+                        .resolve(USER_ID, ProposalType.CANCEL, dayOf("주간 회의"), NOW, origin(null))
+                        .scheduleIds())
+                .isEmpty();
+    }
+
     /** 질의를 못 재는 채로 시각만으로 고르면 같은 날의 아무 일정이나 걸린다. */
     @Test
     void leavesItUnresolvedWhenEmbeddingIsUnavailable() {

@@ -50,6 +50,10 @@ import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
  * <p>조건이 하나도 없는 요청("발표 준비 자료 일주일 미뤄줘")도 그대로 넘긴다. 기본 기간을 만들어
  * 끼우지 않는 이유는 <b>범위를 만들어 내면 그 밖의 정답을 아예 못 찾기 때문이다</b> — 조건 없이
  * 앵커에 가까운 순으로 상한만큼 가져오면, 후보가 적을 때 먼 일정도 자연스럽게 들어온다.
+ *
+ * <p><b>편집자로 함께하는 일정도 후보다</b>({@link SharedTargetSchedules}, 2026-09-28 결정). 내 일정은 쿼리로, 함께하는 일정은
+ * 한 번에 읽어 같은 조건을 여기서 건다. 할 일인지는 소유자 종류로 보고, 가린 장소로는 거르지 않으며, 메모를 가린 일정은 뜻으로
+ * 찾지 않는다. 그런 후보에는 {@link ScheduleTargetCandidate#shared} 표시가 붙는다 — 취소가 뺀다.
  */
 final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
 
@@ -70,6 +74,8 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
      */
     private final ResolveScheduleAccess access;
 
+    private final SharedTargetSchedules shared;
+
     /** 의미 벡터 없이 가까운 것만 찾는 조회(시험). */
     ReferenceScheduleTargetFinder(
             ScheduleRepository schedules,
@@ -77,7 +83,19 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
             ScheduleCompletions completions,
             UserTimezoneResolver timezones,
             Clock clock) {
-        this(schedules, categories, completions, timezones, clock, null, null, null, 0, null, null);
+        this(
+                schedules,
+                categories,
+                completions,
+                timezones,
+                clock,
+                null,
+                null,
+                null,
+                0,
+                null,
+                null,
+                SharedTargetSchedules.NONE);
     }
 
     ReferenceScheduleTargetFinder(
@@ -91,7 +109,8 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
             EmbeddingGateway embeddings,
             int lazyFillLimit,
             ScheduleOccurrenceOverrides occurrenceOverrides,
-            ResolveScheduleAccess access) {
+            ResolveScheduleAccess access,
+            SharedTargetSchedules shared) {
         this.schedules = schedules;
         this.categories = categories;
         this.completions = completions;
@@ -103,11 +122,14 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
         this.lazyFillLimit = lazyFillLimit;
         this.occurrenceOverrides = occurrenceOverrides;
         this.access = access;
+        this.shared = shared;
     }
 
     @Override
     public List<ScheduleTargetCandidate> findCandidates(UUID userId, ScheduleReference reference, int limit) {
-        return find(userId, reference, limit, Set.of(), Set.of());
+        List<ScheduleTargetCandidate> found = new ArrayList<>(find(userId, reference, limit, Set.of(), Set.of()));
+        found.addAll(sharedMatching(userId, reference, limit, todo -> true));
+        return found;
     }
 
     /**
@@ -117,10 +139,10 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
     @Override
     public List<ScheduleTargetCandidate> findTodoCandidates(UUID userId, ScheduleReference reference, int limit) {
         Set<UUID> todoCategories = todoCategoriesOf(userId);
-        if (todoCategories.isEmpty()) {
-            return List.of();
-        }
-        return find(userId, reference, limit, todoCategories, Set.of());
+        List<ScheduleTargetCandidate> found = new ArrayList<>(
+                todoCategories.isEmpty() ? List.of() : find(userId, reference, limit, todoCategories, Set.of()));
+        found.addAll(sharedMatching(userId, reference, limit, todo -> todo));
+        return found;
     }
 
     /**
@@ -129,7 +151,10 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
      */
     @Override
     public List<ScheduleTargetCandidate> findNonTodoCandidates(UUID userId, ScheduleReference reference, int limit) {
-        return find(userId, reference, limit, Set.of(), todoCategoriesOf(userId));
+        List<ScheduleTargetCandidate> found =
+                new ArrayList<>(find(userId, reference, limit, Set.of(), todoCategoriesOf(userId)));
+        found.addAll(sharedMatching(userId, reference, limit, todo -> !todo));
+        return found;
     }
 
     /**
@@ -142,6 +167,13 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
         if (matchVectors == null) {
             return List.of();
         }
+        List<ScheduleMeaningVector> vectors = new ArrayList<>(ownedMeaningVectors(userId, reference, todosOnly, limit));
+        vectors.addAll(sharedMeaningVectors(userId, reference, todosOnly));
+        return vectors;
+    }
+
+    private List<ScheduleMeaningVector> ownedMeaningVectors(
+            UUID userId, ScheduleReference reference, boolean todosOnly, int limit) {
         Set<UUID> only = Set.of();
         if (todosOnly) {
             only = todoCategoriesOf(userId);
@@ -160,12 +192,43 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
                 Set.of(),
                 timezones.timezoneOf(userId));
         List<ScheduleMatchVector> stored = matchVectors.findForTargets(userId, query, embeddings.model());
+        return filledIn(stored, missing -> indexer.index(userId, missing));
+    }
+
+    /**
+     * 함께하는 일정의 벡터 — 소유자 일정의 것이다. 종일·할 일 조건을 걸고, <b>메모를 가린 일정은 뺀다</b>(벡터에 메모가 들어
+     * 있어 가린 글로 찾히게 된다). 빈 벡터는 소유자의 글로 뜬다.
+     */
+    private List<ScheduleMeaningVector> sharedMeaningVectors(
+            UUID userId, ScheduleReference reference, boolean todosOnly) {
+        Map<UUID, UUID> ownerOf = shared.editableBy(userId).stream()
+                .filter(target -> !target.memoHidden())
+                .filter(target -> !todosOnly || target.todo())
+                .filter(target -> reference.allDay() == null || target.seen().allDay() == reference.allDay())
+                .collect(Collectors.toMap(
+                        target -> target.seen().id(), target -> target.seen().userId()));
+        if (ownerOf.isEmpty()) {
+            return List.of();
+        }
+        List<ScheduleMatchVector> stored = matchVectors.findForSchedules(ownerOf.keySet(), embeddings.model());
+        return filledIn(stored, missing -> {
+            Map<UUID, float[]> filled = new java.util.HashMap<>();
+            missing.stream()
+                    .collect(Collectors.groupingBy(ownerOf::get))
+                    .forEach((ownerId, ids) -> filled.putAll(indexer.index(ownerId, ids)));
+            return filled;
+        });
+    }
+
+    /** 저장된 벡터에, 빈 것은 앞에서부터 {@code lazyFillLimit}건까지 그 자리에서 떠서 채운다. */
+    private List<ScheduleMeaningVector> filledIn(
+            List<ScheduleMatchVector> stored, Function<List<UUID>, Map<UUID, float[]>> fill) {
         List<UUID> missing = stored.stream()
                 .filter(ScheduleMatchVector::missing)
                 .limit(lazyFillLimit)
                 .map(ScheduleMatchVector::scheduleId)
                 .toList();
-        Map<UUID, float[]> filled = missing.isEmpty() ? Map.of() : indexer.index(userId, missing);
+        Map<UUID, float[]> filled = missing.isEmpty() ? Map.of() : fill.apply(missing);
         List<ScheduleMeaningVector> vectors = new ArrayList<>(stored.size());
         for (ScheduleMatchVector row : stored) {
             float[] vector = row.missing() ? filled.get(row.scheduleId()) : row.vector();
@@ -186,9 +249,24 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
         if (scheduleIds.isEmpty()) {
             return List.of();
         }
-        String location = reference.location() == null || reference.location().isBlank()
-                ? null
-                : reference.location().strip().toLowerCase(Locale.ROOT);
+        Map<UUID, ScheduleTargetCandidate> byId = new java.util.HashMap<>();
+        ownedByIds(userId, reference, scheduleIds).forEach(candidate -> byId.put(candidate.scheduleId(), candidate));
+        Set<UUID> asked = Set.copyOf(scheduleIds);
+        List<SharedTargetSchedules.SharedTarget> sharedAsked = shared.editableBy(userId).stream()
+                .filter(target -> asked.contains(target.seen().id()))
+                .filter(target -> !byId.containsKey(target.seen().id()))
+                .filter(target -> locatedAt(target.seen(), loweredLocation(reference)))
+                .toList();
+        sharedCandidates(userId, reference, sharedAsked)
+                .forEach(candidate -> byId.put(candidate.scheduleId(), candidate));
+        return scheduleIds.stream()
+                .map(byId::get)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+    }
+
+    private List<ScheduleTargetCandidate> ownedByIds(UUID userId, ScheduleReference reference, List<UUID> scheduleIds) {
+        String location = loweredLocation(reference);
         Map<UUID, Schedule> byId = schedules.findAllByIdInAndUserId(scheduleIds, userId).stream()
                 .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
                 .filter(schedule -> schedule.source() != ScheduleSource.IMPORTED)
@@ -237,7 +315,8 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
                 .map(Schedule::categoryId)
                 .filter(todoCategories::contains)
                 .isPresent();
-        return Optional.of(new WritableTarget(found.get(), todo));
+        return Optional.of(new WritableTarget(
+                granted.get().isOwner() ? found.get() : found.get().asShared(), todo));
     }
 
     private Optional<ScheduleAccess> accessOf(UUID userId, UUID scheduleId) {
@@ -287,6 +366,89 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
         return views.stream()
                 .map(view -> toCandidate(view, completed.contains(view.id()), pointed.get(view.id())))
                 .toList();
+    }
+
+    /**
+     * 함께하는 일정 중 조건에 맞는 것, 앵커에 가까운 순으로 {@code limit}건. 조건은 내 일정 쿼리
+     * ({@code MATCHES_TARGET_REFERENCE})와 같다 — 기간은 겹침으로 보고 살아 있는 반복 계열은 살린다. 회차 예외로 기간 안에
+     * 옮겨 온 회차까지는 보지 않는다. 장소는 이 사람이 보는 장소로 건다(가렸으면 장소로 찾히지 않는다).
+     */
+    private List<ScheduleTargetCandidate> sharedMatching(
+            UUID userId, ScheduleReference reference, int limit, java.util.function.Predicate<Boolean> kind) {
+        OffsetDateTime anchor = reference.anchor(OffsetDateTime.now(clock));
+        String location = loweredLocation(reference);
+        List<SharedTargetSchedules.SharedTarget> matching = shared.editableBy(userId).stream()
+                .filter(target -> kind.test(target.todo()))
+                .filter(target -> reference.allDay() == null || target.seen().allDay() == reference.allDay())
+                .filter(target -> locatedAt(target.seen(), location))
+                .filter(target -> within(target.seen(), reference.from(), reference.to()))
+                .sorted(java.util.Comparator.comparingLong(target -> distance(target.seen(), anchor)))
+                .limit(limit)
+                .toList();
+        return sharedCandidates(userId, reference, matching);
+    }
+
+    private List<ScheduleTargetCandidate> sharedCandidates(
+            UUID userId, ScheduleReference reference, List<SharedTargetSchedules.SharedTarget> targets) {
+        if (targets.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> todos = targets.stream()
+                .filter(SharedTargetSchedules.SharedTarget::todo)
+                .map(SharedTargetSchedules.SharedTarget::seen)
+                .filter(schedule -> schedule.recurrence() == ScheduleRecurrence.NONE)
+                .map(Schedule::id)
+                .toList();
+        Set<UUID> completed = todos.isEmpty() ? Set.of() : completions.completedAmong(todos);
+        List<Schedule> seen =
+                targets.stream().map(SharedTargetSchedules.SharedTarget::seen).toList();
+        Map<UUID, ScheduleTargetCandidate.PointedOccurrence> pointed = pointedOccurrences(
+                userId,
+                seen.stream()
+                        .filter(schedule -> schedule.recurrence() != ScheduleRecurrence.NONE)
+                        .toList(),
+                reference);
+        return seen.stream()
+                .map(schedule -> toCandidate(
+                                viewOf(schedule), completed.contains(schedule.id()), pointed.get(schedule.id()))
+                        .asShared())
+                .toList();
+    }
+
+    private static String loweredLocation(ScheduleReference reference) {
+        return reference.location() == null || reference.location().isBlank()
+                ? null
+                : reference.location().strip().toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean locatedAt(Schedule schedule, String loweredLocation) {
+        return loweredLocation == null
+                || (schedule.location() != null
+                        && schedule.location().toLowerCase(Locale.ROOT).contains(loweredLocation));
+    }
+
+    private static boolean within(Schedule schedule, OffsetDateTime from, OffsetDateTime to) {
+        if (schedule.startAt() == null) {
+            return false;
+        }
+        boolean recurring = schedule.recurrence() != ScheduleRecurrence.NONE;
+        OffsetDateTime end = schedule.endAt() != null ? schedule.endAt() : schedule.startAt();
+        boolean afterFrom = from == null
+                || !schedule.startAt().isBefore(from)
+                || end.isAfter(from)
+                || (recurring
+                        && (schedule.recurrenceEndAt() == null
+                                || !schedule.recurrenceEndAt().isBefore(from)));
+        boolean beforeTo = to == null || schedule.startAt().isBefore(to);
+        return afterFrom && beforeTo;
+    }
+
+    /** 반복 계열은 0 — 그 시작은 첫 회차라 거리로 재면 살아 있는 계열이 밀려난다(벡터 조회와 같다). */
+    private static long distance(Schedule schedule, OffsetDateTime anchor) {
+        if (schedule.recurrence() != ScheduleRecurrence.NONE) {
+            return 0;
+        }
+        return Math.abs(java.time.Duration.between(anchor, schedule.startAt()).getSeconds());
     }
 
     /** 원래 날짜가 {@code date}인 회차의 지금 모습(회차 예외 반영). "그거"가 방금 바꾼 회차를 가리킬 때 쓴다. */

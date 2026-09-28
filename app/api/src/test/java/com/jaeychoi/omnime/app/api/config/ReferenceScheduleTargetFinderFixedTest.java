@@ -56,7 +56,8 @@ class ReferenceScheduleTargetFinderFixedTest {
             null,
             0,
             new InMemoryScheduleOccurrenceOverrides(schedules),
-            new ResolveScheduleAccess(members));
+            new ResolveScheduleAccess(members),
+            new MemberSharedTargetSchedules(members, schedules));
 
     private final Schedule report = schedules.save(Schedule.create(OWNER, schedule(todo.id())));
 

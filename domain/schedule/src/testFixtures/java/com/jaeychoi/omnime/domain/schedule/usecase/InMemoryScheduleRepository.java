@@ -488,6 +488,11 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
     // 함께하는 일정(JoinedScheduleQueries). 조건은 위와 같고 거르는 자리만 일정 id다. 카테고리는 보지 않는다.
 
     @Override
+    public List<Schedule> findAllByIdIn(Collection<UUID> ids) {
+        return ids.stream().map(stored::get).filter(java.util.Objects::nonNull).toList();
+    }
+
+    @Override
     public List<Schedule> findOverlapping(Collection<UUID> ids, OffsetDateTime from, OffsetDateTime to) {
         return overlapping(among(ids), from, to);
     }

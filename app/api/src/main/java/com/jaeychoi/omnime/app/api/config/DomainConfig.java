@@ -847,14 +847,19 @@ public class DomainConfig {
     TargetTimesLookup targetTimesLookup(
             ScheduleRepository schedules,
             ScheduleOccurrenceOverrides occurrenceOverrides,
-            UserTimezoneResolver interpretationTimezones) {
-        return new ScheduleTargetTimesLookup(schedules, occurrenceOverrides, interpretationTimezones);
+            UserTimezoneResolver interpretationTimezones,
+            SharedTargetSchedules sharedTargetSchedules) {
+        return new ScheduleTargetTimesLookup(
+                schedules, occurrenceOverrides, interpretationTimezones, sharedTargetSchedules);
     }
 
     /** 사용자가 후보 밖에서 직접 고른 일정이 대상이 될 수 있는지(본인 것인지, 쓸 수 있는지, 할 일인지). */
     @Bean
-    ChosenTargetLookup chosenTargetLookup(ScheduleRepository schedules, ScheduleCategoryRepository categories) {
-        return new ProposalChosenTargetLookup(schedules, categories);
+    ChosenTargetLookup chosenTargetLookup(
+            ScheduleRepository schedules,
+            ScheduleCategoryRepository categories,
+            SharedTargetSchedules sharedTargetSchedules) {
+        return new ProposalChosenTargetLookup(schedules, categories, sharedTargetSchedules);
     }
 
     /** 저장해 둔 조건으로 대상을 다시 찾는다. AI를 부르지 않는다. */
@@ -875,6 +880,12 @@ public class DomainConfig {
             UserTimezoneResolver interpretationTimezones) {
         return new ContinueScheduleProposal(
                 proposals, resolveScheduleTarget, interpretationTimezones, Clock.systemUTC());
+    }
+
+    /** 편집자로 함께하는 일정 — AI가 이름·때로 고칠 대상과, 수락할 때 다시 읽는 대상에 더한다(2026-09-28 결정). */
+    @Bean
+    SharedTargetSchedules sharedTargetSchedules(ScheduleMembers scheduleMembers, JoinedScheduleQueries joined) {
+        return new MemberSharedTargetSchedules(scheduleMembers, joined);
     }
 
     /** 하위 작업 제안이 묻는 것(담을 곳·지금 목록·한도)을 카테고리·일정·요금제에서 읽는다. */
@@ -1008,7 +1019,8 @@ public class DomainConfig {
             EmbeddingGateway embeddings,
             @Value("${interpretation.target-matching.meaning.lazy-fill-limit}") int lazyFillLimit,
             ScheduleOccurrenceOverrides occurrenceOverrides,
-            ResolveScheduleAccess resolveScheduleAccess) {
+            ResolveScheduleAccess resolveScheduleAccess,
+            SharedTargetSchedules sharedTargetSchedules) {
         return new ReferenceScheduleTargetFinder(
                 schedules,
                 categories,
@@ -1020,7 +1032,8 @@ public class DomainConfig {
                 embeddings,
                 lazyFillLimit,
                 occurrenceOverrides,
-                resolveScheduleAccess);
+                resolveScheduleAccess,
+                sharedTargetSchedules);
     }
 
     /**

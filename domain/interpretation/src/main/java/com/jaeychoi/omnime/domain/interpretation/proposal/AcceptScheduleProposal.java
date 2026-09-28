@@ -263,9 +263,12 @@ public class AcceptScheduleProposal {
                         throw new ScheduleProposalTargetNotATodoException(proposal.id(), scheduleId);
                     });
         }
+        // 함께하는 일정은 고칠 수는 있지만 지우기는 소유자만이다. 취소에 고른 것은 없는 것으로 친다.
+        boolean cancel = proposal.type() == ProposalType.CANCEL;
         return asked.stream()
-                .filter(scheduleId ->
-                        found.containsKey(scheduleId) && found.get(scheduleId).writable())
+                .filter(scheduleId -> found.containsKey(scheduleId)
+                        && found.get(scheduleId).writable()
+                        && !(cancel && found.get(scheduleId).shared()))
                 .toList();
     }
 

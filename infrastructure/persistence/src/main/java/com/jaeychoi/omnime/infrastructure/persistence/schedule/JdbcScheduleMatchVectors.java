@@ -81,6 +81,23 @@ class JdbcScheduleMatchVectors implements ScheduleMatchVectors {
         return jdbc.query(sql.toString(), params, (rs, row) -> vectorRow(rs));
     }
 
+    @Override
+    public List<ScheduleMatchVector> findForSchedules(Collection<UUID> scheduleIds, String model) {
+        if (scheduleIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                """
+                SELECT s.id, s.version, e.embedding_enc
+                  FROM schedules s
+                  LEFT JOIN schedule_match_embeddings e ON e.schedule_id = s.id AND e.model = :model
+                 WHERE s.id IN (:ids) AND\s"""
+                        + TARGETABLE
+                        + " ORDER BY s.id",
+                new MapSqlParameterSource().addValue("ids", scheduleIds).addValue("model", model),
+                (rs, row) -> vectorRow(rs));
+    }
+
     /** 채우기({@link #findMissing})와 같은 거름을 건다 — 가져온 일정·지운 일정은 대상이 아니라 뜨지 않는다. */
     @Override
     public List<ScheduleMatchText> textsOf(UUID userId, Collection<UUID> scheduleIds) {

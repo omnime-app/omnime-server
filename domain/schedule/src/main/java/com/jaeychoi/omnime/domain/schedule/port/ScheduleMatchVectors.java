@@ -30,6 +30,12 @@ public interface ScheduleMatchVectors {
      */
     List<ScheduleMatchVector> findForTargets(UUID userId, ScheduleTargetQuery query, String model);
 
+    /**
+     * 그 일정들의 벡터(소유자와 상관없이). 대상이 될 수 없는 일정은 빠진다. 함께하는 일정을 뜻으로 찾을 때 쓴다 — 거름(종일·종류·
+     * 가린 칸)은 부르는 쪽이 이미 걸었다.
+     */
+    List<ScheduleMatchVector> findForSchedules(Collection<UUID> scheduleIds, String model);
+
     /** 이 사용자의 이 일정들의 글. 없는 것·남의 것은 빠지고, {@link #findMissing}처럼 가져온 일정·지운 일정도 빠진다. */
     List<ScheduleMatchText> textsOf(UUID userId, Collection<UUID> scheduleIds);
 
