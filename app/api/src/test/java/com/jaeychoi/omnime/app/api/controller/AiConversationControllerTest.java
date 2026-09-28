@@ -209,6 +209,39 @@ class AiConversationControllerTest {
                         .value(fresh.id().toString()));
     }
 
+    /**
+     * "그거 넣지 마"로 앞 턴의 대기 카드를 닫은 턴은 {@code dismissed}에 닫은 카드(id·제목)를 싣는다 — 제안도 보기도 없지만 DONE이다.
+     * 앞 턴은 그 제안을 {@code REJECTED}로 그대로 싣고, 닫지 않은 턴의 {@code dismissed}는 빈 배열이다.
+     */
+    @Test
+    void servesTheCardsATurnDismissed() throws Exception {
+        ScheduleProposal old = proposals.save(proposal(OWNER, null, false));
+        InterpretationJob first = jobs.save(typed(OWNER, "내일 3시 회의"));
+        jobs.claim(first.id(), NOW);
+        jobs.finishDone(first.id(), old.id(), NOW);
+        InterpretationJob second = jobs.save(typed(OWNER, "그거 넣지 마"));
+        jobs.claim(second.id(), NOW);
+        proposals.markDismissed(old.id(), OWNER, second.id());
+        jobs.finishDone(second.id(), null, NOW);
+
+        as(OWNER)
+                .perform(get("/v1/ai-conversation"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].requestId").value(second.id().toString()))
+                .andExpect(jsonPath("$.content[0].status").value("DONE"))
+                .andExpect(jsonPath("$.content[0].proposals.length()").value(0))
+                .andExpect(jsonPath("$.content[0].view").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].dismissed.length()").value(1))
+                .andExpect(jsonPath("$.content[0].dismissed[0].proposalId")
+                        .value(old.id().toString()))
+                .andExpect(jsonPath("$.content[0].dismissed[0].title")
+                        .value(old.proposedSchedule().title()))
+                .andExpect(
+                        jsonPath("$.content[1].proposals[0].id").value(old.id().toString()))
+                .andExpect(jsonPath("$.content[1].proposals[0].status").value("REJECTED"))
+                .andExpect(jsonPath("$.content[1].dismissed.length()").value(0));
+    }
+
     /** 분석 턴은 대상 일정의 제목을 부를 때 읽어 든다 — 소유자에게도, 함께 편집하는 사람에게도. */
     @Test
     void namesTheAnalyzedScheduleByItsCurrentTitleForOwnerAndSharedEditor() throws Exception {
@@ -399,7 +432,8 @@ class AiConversationControllerTest {
                 new ListRequestProposals(jobs, proposals),
                 quota,
                 new ConversationWindow(jobs, anyone -> SEOUL, CLOCK, Duration.ofHours(1)),
-                new ListRequestViews(views, calendarLookup()));
+                new ListRequestViews(views, calendarLookup()),
+                proposals);
         RequestProposalResponses proposalResponses = new RequestProposalResponses(
                 new InterpretationProvenanceLookup(proposals, new InMemoryAssetRepository()),
                 new ProposalTargetCandidateLookup(

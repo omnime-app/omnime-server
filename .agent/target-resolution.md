@@ -50,8 +50,8 @@
 ## 앞 턴 번호·"그거·방금 만든 일정"
 
 AI 대화 요청은 앞 턴(EARLIER, `BuildEarlierConversation`)을 번호로 보고 `target.ref`로 가리킨다. 번호 표(`interpretation_job_earlier`)로 푼다:
-일정 → `ScheduleReference.fixedTo`(고칠 수 없으면·함께하는 일정의 취소면 번호를 버림), 대기 중인 새 일정 + 변경 → 초안을 고친 새
-제안(옛 것 `CORRECTED`), 그사이 수락됐으면 만든 일정. 풀 수 없으면 함께 온 조건, 없으면 아래 "최근 일정". 번호로 정한 대상은 자동 반영하지 않는다.
+일정 → `ScheduleReference.fixedTo`(고칠 수 없으면·함께하는 일정의 취소면 번호를 버림), 대기 중인 새 일정 + 변경 → 고친 새 제안(옛 것 `CORRECTED`), + 취소 → 묻지 않고 카드를 닫음
+("무시"와 같은 `REJECTED` + `dismissed_by_request_id`, 닫기만 해도 `DONE`·푸시 없음), 그사이 수락됐으면 만든 일정. 풀 수 없으면 함께 온 조건, 없으면 "최근 일정". 번호로 정한 대상은 자동 반영하지 않는다.
 번호도 이름도 날짜도 없이 가리키면 모델은 `reference.recent`만 세운다(이름·날짜가 있으면 무시). 서버가 최근 기록에서
 하나를 짚는다: AI 제안이 30분 안에 만들거나 바꾼 일정(메신저면 같은 방) → 없으면 하루 안에 만들거나 고친 일정
 (`schedules.updated_at`) → 없으면 `NOTHING_THERE`. 짚은 대상은 **언제나 확인**을 받고 `targetPickedBy`

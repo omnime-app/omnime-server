@@ -26,6 +26,11 @@ final class JpaCalendarViewRepository implements CalendarViewRepository {
     }
 
     @Override
+    public boolean answered(UUID jobId) {
+        return views.existsById(jobId);
+    }
+
+    @Override
     public Map<UUID, CalendarViewAnswer> findByJobIds(Collection<UUID> jobIds) {
         if (jobIds.isEmpty()) {
             return Map.of();

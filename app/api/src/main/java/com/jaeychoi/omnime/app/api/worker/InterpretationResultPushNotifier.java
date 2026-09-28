@@ -14,7 +14,9 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscrib
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventType;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewRepository;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
@@ -51,6 +53,8 @@ public class InterpretationResultPushNotifier {
     private final InterpretationEventSubscriber events;
     private final InterpretationJobRepository jobs;
     private final SendPushNotification sendPush;
+    /** 제안 없이 끝난 DONE이 달력에 물은 말의 답인지, 대화에서 카드를 닫기만 한 것인지 가른다. */
+    private final CalendarViewRepository views;
 
     @PostConstruct
     void start() {
@@ -103,7 +107,7 @@ public class InterpretationResultPushNotifier {
      * 이미 없는데, 그 둘을 가르려면 제안 상태까지 읽어야 한다. 양쪽에 다 맞는 말을 쓰는 편이 없는
      * 할 일을 만들어 내는 것보다 낫다.
      */
-    private static Optional<Copy> copyFor(InterpretationJob job, NotificationCategory category) {
+    private Optional<Copy> copyFor(InterpretationJob job, NotificationCategory category) {
         if (job.purpose() == InterpretationPurpose.SPLIT_STEPS) {
             return splitStepsCopyFor(job);
         }
@@ -111,6 +115,15 @@ public class InterpretationResultPushNotifier {
             return analysisCopyFor(job);
         }
         boolean connected = category == NotificationCategory.CONNECTED_SOURCE;
+        // 제안도 보기의 답도 없는 DONE은 대화에서 대기 카드를 닫기만 한 턴이다("그거 넣지 마"). 사용자가 대화 안에서 직접 한 일이라
+        // 알릴 것이 없다 — 보기의 답 문구("물어보신 일정을 찾아봤어요")를 보내면 묻지도 않은 것을 찾았다고 말한다. 끝난 상태만으로는 셋을
+        // 가를 수 없어 보기의 답이 남았는지를 읽는다. 답은 잡을 끝내기 전에 남으므로 완료 사건이 나갈 때 이미 있다.
+        if (job.status() == InterpretationJobStatus.DONE
+                && job.interpretationId() == null
+                && !connected
+                && !views.answered(job.id())) {
+            return Optional.empty();
+        }
         return switch (job.status()) {
                 // 제안 없이 끝난 DONE은 달력에 물은 말의 답뿐이다(맞은 일정이 없어도 답이다). "일정을 찾았어요"라고 하면 0개일 때 틀린
                 // 말이 된다 — 한 일을 그대로 말하고, 결과는 AI 화면에서 본다(2026-09-28 결정).

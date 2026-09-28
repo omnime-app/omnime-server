@@ -107,6 +107,8 @@ public class AiConversationController implements AiConversationApiSpec {
      * @param truncated 답이 찾은 것이 내민 제안보다 많았다(요청 하나가 낼 수 있는 제안 수의 상한을 넘었다)
      * @param proposals 이 요청이 낳은 제안 전부. 상태를 가리지 않는다 — 수락·거절한 것도 대화에 남은 답이다
      * @param view 달력에 물은 말의 답. 묻지 않은 턴에는 없다
+     * @param dismissed 이 턴이 "그거 넣지 마"로 닫은 앞 턴의 대기 카드. 닫은 카드는 제 턴의 {@code proposals}에 {@code REJECTED}로
+     *     그대로 남는다. 없으면 빈 배열이다
      */
     public record AiConversationTurnResponse(
             UUID requestId,
@@ -117,7 +119,8 @@ public class AiConversationController implements AiConversationApiSpec {
             AiConversationAnalysisResponse analysis,
             boolean truncated,
             List<ScheduleProposalResponse> proposals,
-            AiConversationViewResponse view) {
+            AiConversationViewResponse view,
+            List<AiConversationDismissedResponse> dismissed) {
 
         static AiConversationTurnResponse from(
                 AiConversationTurn turn, List<ScheduleProposalResponse> proposals, Map<UUID, String> titles) {
@@ -135,9 +138,20 @@ public class AiConversationController implements AiConversationApiSpec {
                     analysis,
                     turn.truncated(),
                     proposals,
-                    turn.view() == null ? null : AiConversationViewResponse.from(turn.view()));
+                    turn.view() == null ? null : AiConversationViewResponse.from(turn.view()),
+                    turn.dismissed().stream()
+                            .map(card -> new AiConversationDismissedResponse(card.proposalId(), card.title()))
+                            .toList());
         }
     }
+
+    /**
+     * 이 턴이 닫은 대기 카드 하나 — 앱이 "‘치과’를 넣지 않았어요"를 그린다(문구는 앱이 만든다).
+     *
+     * @param proposalId 닫은 제안. 앞 턴의 {@code proposals}에 같은 id가 {@code REJECTED}로 있다(앞 턴이 이 페이지 밖일 수 있다)
+     * @param title 닫은 초안의 제목. 초안에 제목이 없었으면 비어 있다
+     */
+    public record AiConversationDismissedResponse(UUID proposalId, String title) {}
 
     /**
      * 분석한 일정. 제목은 <b>지금의</b> 제목이고 부른 사람이 보는 모습이다(함께 편집하는 사람도 같은 제목을 본다). 일정이 지워졌거나 이제

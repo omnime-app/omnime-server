@@ -198,6 +198,14 @@ class ScheduleProposalEntity {
     @Column(name = "corrected_by_id")
     private UUID correctedById;
 
+    /**
+     * 대화에서 "그거 넣지 마"로 이 카드를 닫은 요청(잡). 도메인 모델에 없는 칸이라 <b>저장으로는 쓰지 않는다</b> — 행 전체를 다시 쓰는
+     * {@code save}가 비워 버리지 않게 넣기·고치기에서 빼고, 닫는 조건부 UPDATE({@link ScheduleProposalJpaRepository#markDismissed})만
+     * 적는다. 대화 목록이 요청마다 닫은 카드를 읽는 데 쓴다.
+     */
+    @Column(name = "dismissed_by_request_id", insertable = false, updatable = false)
+    private UUID dismissedByRequestId;
+
     @Column(name = "proposed_start_at")
     private OffsetDateTime proposedStartAt;
 

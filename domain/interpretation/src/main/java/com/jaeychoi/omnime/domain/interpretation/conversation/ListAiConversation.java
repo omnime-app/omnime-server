@@ -11,7 +11,9 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DismissedProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewReply;
 import com.jaeychoi.omnime.domain.interpretation.view.ListRequestViews;
 import com.jaeychoi.omnime.support.common.CursorPage;
@@ -30,7 +32,8 @@ import lombok.RequiredArgsConstructor;
  *
  * <p><b>한 페이지의 조회 수는 턴 수와 무관하다.</b> 경계 한 번, 잡 한 번(말은 저장소가 묶어 한 번), 제안은 페이지 전체를 한 번
  * ({@link ListRequestProposals#byRequest}), 한도가 다시 차는 때는 붙잡힌 턴이 있을 때만 한 번이다. 달력에 물은 말의 답은 답 전부를
- * 한 번, 그 줄들의 지금 모습을 한 번에 읽는다({@link ListRequestViews#byRequest}).
+ * 한 번, 그 줄들의 지금 모습을 한 번에 읽는다({@link ListRequestViews#byRequest}). 턴이 닫은 대기 카드도 페이지 전체를 한 번에
+ * 읽는다({@link ScheduleProposalRepository#findDismissedBy}).
  */
 @RequiredArgsConstructor
 public class ListAiConversation {
@@ -43,6 +46,7 @@ public class ListAiConversation {
     private final InterpretationQuota quota;
     private final ConversationWindow window;
     private final ListRequestViews requestViews;
+    private final ScheduleProposalRepository proposals;
 
     public CursorPage<AiConversationTurn> today(UUID userId, String cursor) {
         UUID afterId = cursor == null
@@ -54,18 +58,21 @@ public class ListAiConversation {
         boolean hasNext = found.size() > PAGE_SIZE;
         List<InterpretationJob> page = hasNext ? found.subList(0, PAGE_SIZE) : found;
 
-        Map<UUID, List<ScheduleProposal>> proposals = requestProposals.byRequest(userId, page);
-        Map<UUID, CalendarViewReply> views = requestViews.byRequest(
-                userId, page.stream().map(InterpretationJob::id).toList());
+        Map<UUID, List<ScheduleProposal>> proposed = requestProposals.byRequest(userId, page);
+        List<UUID> requestIds = page.stream().map(InterpretationJob::id).toList();
+        Map<UUID, CalendarViewReply> views = requestViews.byRequest(userId, requestIds);
+        Map<UUID, List<DismissedProposal>> dismissed =
+                requestIds.isEmpty() ? Map.of() : proposals.findDismissedBy(userId, requestIds);
         Instant resetsAt = page.stream().anyMatch(job -> job.status() == InterpretationJobStatus.HELD)
                 ? quota.resetsAt(userId)
                 : null;
         List<AiConversationTurn> turns = page.stream()
                 .map(job -> new AiConversationTurn(
                         job,
-                        proposals.get(job.id()),
+                        proposed.get(job.id()),
                         job.status() == InterpretationJobStatus.HELD ? resetsAt : null,
-                        views.get(job.id())))
+                        views.get(job.id()),
+                        dismissed.getOrDefault(job.id(), List.of())))
                 .toList();
         String nextCursor =
                 hasNext ? new InterpretationHistoryCursor(page.getLast().id()).encode() : null;

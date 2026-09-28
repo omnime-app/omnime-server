@@ -14,6 +14,7 @@ import com.jaeychoi.omnime.domain.interpretation.earlier.BuildEarlierConversatio
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversationRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewRepository;
@@ -31,7 +32,8 @@ import lombok.extern.slf4j.Slf4j;
  * <p>결과는 셋으로 갈린다.
  *
  * <ul>
- *   <li>제안이 하나라도 남았거나 달력에 물은 말에 답했다 → {@code DONE}. 보기의 답은 맞은 일정이 없어도 답이다
+ *   <li>제안이 하나라도 남았거나, 달력에 물은 말에 답했거나, 대화에서 대기 카드를 닫았다 → {@code DONE}. 보기의 답은 맞은 일정이
+ *       없어도 답이다
  *   <li>입력에 일정이 없었다 → {@code NO_SCHEDULE}. <b>재시도하지 않는다</b> — 잡담 메시지는 실패가
  *       아니고, 다시 돌려도 같은 답이 나온다
  *   <li>그 밖의 실패 → 한도 전이면 {@code PENDING}으로 되돌려 다시 싣고, 한도에 닿았으면
@@ -62,6 +64,8 @@ public class RunInterpretationJob {
     private final BuildEarlierConversation buildEarlier;
     /** 모델에게 보인 앞 턴의 번호 표. 요청마다 하나다. */
     private final EarlierConversationRepository earlierItems;
+    /** 대화에서 "그거 넣지 마"로 가리킨 대기 카드를 닫는다. 닫은 요청 id를 아는 것은 잡이다. */
+    private final RejectScheduleProposal rejectProposals;
 
     public void run(UUID jobId) {
         if (!jobs.claim(jobId, clock.instant())) {
@@ -71,11 +75,20 @@ public class RunInterpretationJob {
 
         try {
             InterpretationAnswer answer = produce(job);
+            // 닫을 카드는 제안을 남긴 뒤, 잡을 끝내기 전에 닫는다. 카드마다 거절과 "이 요청이 닫았다"가 조건부 UPDATE 하나다. 그사이
+            // 사용자가 수락·무시한 카드는 닫히지 않고, 그것뿐이었으면 할 일이 없었던 것이라 빈손(NOTHING_TO_CHANGE)이다 — 바꾼 것이
+            // 없는데 DONE이라 하면 앱은 닫지도 않은 카드를 "넣지 않았어요"로 그린다.
+            List<ScheduleProposal> dismissed = answer.dismissals().stream()
+                    .filter(card -> rejectProposals.dismiss(job.userId(), card.id(), jobId))
+                    .toList();
+            if (answer.proposals().isEmpty() && answer.viewAnswer().isEmpty() && dismissed.isEmpty()) {
+                throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
+            }
             // 보기의 답은 잡을 끝내기 전에 남긴다. 끝낸 뒤에 남기다 죽으면 DONE인 턴에 답이 없다. 남긴 뒤 끝내지 못해 다시 돌면
             // 새로 찾은 답으로 갈아 끼운다.
             answer.viewAnswer().ifPresent(view -> views.save(jobId, view));
             // 잡은 결과 하나만 가리킬 수 있다(interpretation_id는 컬럼 하나다). 나머지는 제안마다 나가는
-            // 사건과 인박스 목록으로 닿는다 — 같은 입력에서 나온 것들은 묶음 id를 공유한다. 보기만 물었으면 비어 있다.
+            // 사건과 인박스 목록으로 닿는다 — 같은 입력에서 나온 것들은 묶음 id를 공유한다. 보기만 물었거나 닫기만 했으면 비어 있다.
             UUID first = answer.firstProposalId().orElse(null);
             if (!jobs.finishDone(jobId, first, clock.instant())) {
                 // 0행이면 이 잡은 이미 다른 곳에서 끝나 있었다 -- 스윕이 예산 초과로 고정한 경우가

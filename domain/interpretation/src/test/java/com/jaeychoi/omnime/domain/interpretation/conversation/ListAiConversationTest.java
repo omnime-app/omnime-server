@@ -30,6 +30,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
 import com.jaeychoi.omnime.domain.interpretation.job.InvalidInterpretationHistoryCursorException;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DismissedProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
@@ -76,7 +77,8 @@ class ListAiConversationTest {
             new ListRequestProposals(jobs, proposals),
             quota,
             new ConversationWindow(jobs, userId -> SEOUL, Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofHours(1)),
-            new ListRequestViews(views, calendar));
+            new ListRequestViews(views, calendar),
+            proposals);
 
     /**
      * 대화는 서울의 오늘 0시부터다 — UTC로는 전날 15:00Z라 UTC 날짜로 자르면 아홉 시간이 어긋난다. 어제 밤 9시의 말은 오늘 0시의
@@ -316,6 +318,37 @@ class ListAiConversationTest {
                 .allSatisfy(turn -> assertThat(turn.view().items()).hasSize(1));
     }
 
+    /**
+     * "그거 넣지 마"로 앞 턴의 대기 카드를 닫은 턴은 닫은 카드(id·제목)를 든다. 앞 턴은 그 제안을 거절된 모습으로 그대로 든다. 턴이 몇이든
+     * 닫은 카드는 페이지 전체를 한 번에 읽고, 닫지 않은 턴은 빈 목록이다.
+     */
+    @Test
+    void carriesTheCardsATurnDismissedReadForTheWholePageAtOnce() {
+        ScheduleProposal dentist = stored.save(proposal(null, false));
+        InterpretationJob added = typed("내일 3시 치과", NOW);
+        done(added, dentist.id());
+        InterpretationJob dropped = typed("그거 넣지 마", NOW);
+        done(dropped, null);
+        stored.markDismissed(dentist.id(), USER_ID, dropped.id());
+        done(typed("아무 말", NOW), null);
+
+        List<AiConversationTurn> turns = conversation.today(USER_ID, null).content();
+
+        assertThat(proposals.dismissedReads).isEqualTo(1);
+        AiConversationTurn dismissing = turns.stream()
+                .filter(turn -> turn.request().id().equals(dropped.id()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(dismissing.dismissed()).containsExactly(new DismissedProposal(dentist.id(), "회의"));
+        assertThat(dismissing.proposals()).isEmpty();
+        AiConversationTurn earlier = turns.stream()
+                .filter(turn -> turn.request().id().equals(added.id()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(earlier.proposals()).extracting(ScheduleProposal::status).containsExactly(ProposalStatus.REJECTED);
+        assertThat(earlier.dismissed()).isEmpty();
+    }
+
     /** 남의 대화는 보이지 않는다. */
     @Test
     void showsOnlyTheCallersOwnTurns() {
@@ -409,6 +442,7 @@ class ListAiConversationTest {
 
         private final ScheduleProposalRepository delegate;
         private int groupMemberReads;
+        private int dismissedReads;
 
         private CountingProposals(ScheduleProposalRepository delegate) {
             this.delegate = delegate;
@@ -417,6 +451,17 @@ class ListAiConversationTest {
         @Override
         public boolean markCorrected(UUID id, UUID userId, UUID correctedById) {
             return delegate.markCorrected(id, userId, correctedById);
+        }
+
+        @Override
+        public boolean markDismissed(UUID id, UUID userId, UUID requestId) {
+            return delegate.markDismissed(id, userId, requestId);
+        }
+
+        @Override
+        public Map<UUID, List<DismissedProposal>> findDismissedBy(UUID userId, Collection<UUID> requestIds) {
+            dismissedReads++;
+            return delegate.findDismissedBy(userId, requestIds);
         }
 
         @Override

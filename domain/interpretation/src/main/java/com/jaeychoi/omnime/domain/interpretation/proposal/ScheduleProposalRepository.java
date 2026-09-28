@@ -29,6 +29,19 @@ public interface ScheduleProposalRepository {
      */
     boolean markCorrected(UUID id, UUID userId, UUID correctedById);
 
+    /**
+     * 대기 중인 제안을 대화의 한 턴이 닫는다 — {@link ProposalStatus#REJECTED}로 옮기고(사용자가 "무시"를 누른 것과 같은 상태) 닫은
+     * 요청 id를 <b>같은 조건부 UPDATE 하나로</b> 적는다. 대기일 때만 옮기므로 옮겼는지를 돌려준다 — 그사이 사용자가 수락·무시했으면 그
+     * 턴이 닫은 것이 아니다. 소유자를 함께 본다.
+     */
+    boolean markDismissed(UUID id, UUID userId, UUID requestId);
+
+    /**
+     * 요청 여럿이 닫은 카드를 <b>한 번에</b>. 키는 닫은 요청 id이고 값은 만든 차례다. 닫은 것이 없는 요청은 키가 없다. 대화 한 페이지가
+     * 턴마다 따로 읽지 않게 한다.
+     */
+    Map<UUID, List<DismissedProposal>> findDismissedBy(UUID userId, Collection<UUID> requestIds);
+
     /** 소유자까지 함께 확인한다. 다른 사용자의 제안이면 빈 값이다. */
     Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId);
 

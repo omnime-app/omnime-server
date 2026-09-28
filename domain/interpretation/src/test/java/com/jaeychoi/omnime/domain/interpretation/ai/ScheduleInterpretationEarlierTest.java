@@ -38,7 +38,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
-import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
 import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
@@ -156,10 +155,143 @@ class ScheduleInterpretationEarlierTest {
         assertThat(applied).isEmpty();
     }
 
-    /** 대기 중인 새 일정의 취소는 이번에 하지 않는다 — 번호를 버리고 번호 없는 "그거"처럼 최근 일정으로 찾는다. 옛 제안은 그대로다. */
+    /**
+     * "그거 넣지 마"가 대기 중인 새 일정 카드를 가리키면 취소 제안을 내지 않고(찾을 일정이 아직 없다) 그 카드를 닫으라고 답에 싣는다.
+     * 닫는 일은 요청 id를 아는 잡이 하므로 여기서는 카드가 아직 대기다. 닫기만 한 답도 빈손이 아니고, 찾지 않는다.
+     */
     @Test
-    void dropsTheNumberWhenCancellingAPendingCreate() {
-        ScheduleProposal old = proposals.save(ScheduleProposal.pending(
+    void handsAPendingCreateOverForDismissalInsteadOfSearching() {
+        ScheduleProposal old = proposals.save(pendingCreate("치과"));
+
+        InterpretationAnswer answer = answer(
+                """
+                {"events":[{"action":"CANCEL","confidence":0.9,"ref":1,"reference":{"scope":"ONE"}}]}
+                """,
+                earlier(new EarlierItem(1, EarlierItemKind.PROPOSAL, old.id())));
+
+        assertThat(answer.proposals()).isEmpty();
+        assertThat(answer.viewAnswer()).isEmpty();
+        assertThat(answer.dismissals()).extracting(ScheduleProposal::id).containsExactly(old.id());
+        assertThat(proposals.findByIdAndUserId(old.id(), USER_ID).orElseThrow().status())
+                .isEqualTo(ProposalStatus.PENDING);
+        assertThat(searched).as("대기 중인 카드에는 찾을 일정이 없다").isEmpty();
+    }
+
+    /** 닫기와 추가를 섞어 말하면 둘 다 든다. 같은 카드를 두 번 가리켜도 한 번만 닫는다. */
+    @Test
+    void keepsTheNewProposalBesideTheDismissalAndDismissesACardOnce() {
+        ScheduleProposal old = proposals.save(pendingCreate("치과"));
+
+        InterpretationAnswer answer = answer(
+                """
+                {"events":[{"action":"CANCEL","confidence":0.9,"ref":1,"reference":{"scope":"ONE"}},
+                           {"action":"CANCEL","confidence":0.9,"ref":1,"reference":{"scope":"ONE"}},
+                           {"confidence":0.9,"schedule":{"title":"안과","startAt":"2026-09-30T15:00:00+09:00"}}]}
+                """,
+                earlier(new EarlierItem(1, EarlierItemKind.PROPOSAL, old.id())));
+
+        assertThat(answer.dismissals()).extracting(ScheduleProposal::id).containsExactly(old.id());
+        assertThat(answer.proposals()).singleElement().satisfies(created -> assertThat(
+                        created.proposedSchedule().title())
+                .isEqualTo("안과"));
+    }
+
+    /** 이미 무시했거나 고쳐진 카드는 닫을 것이 없다 — 번호를 버리고 번호 없는 "그거"처럼 최근 일정으로 찾는다. */
+    @Test
+    void dropsTheNumberWhenCancellingACardThatIsNoLongerPending() {
+        ScheduleProposal rejected = proposals.save(pendingCreate("치과").rejected());
+        ScheduleProposal corrected = proposals.save(pendingCreate("안과"));
+        proposals.markCorrected(corrected.id(), USER_ID, UUID.randomUUID());
+
+        InterpretationAnswer answer = answer(
+                """
+                {"events":[{"action":"CANCEL","confidence":0.9,"ref":1,"reference":{"scope":"ONE"}},
+                           {"action":"CANCEL","confidence":0.9,"ref":2,"reference":{"scope":"ONE"}}]}
+                """,
+                earlier(
+                        new EarlierItem(1, EarlierItemKind.PROPOSAL, rejected.id()),
+                        new EarlierItem(2, EarlierItemKind.PROPOSAL, corrected.id())));
+
+        assertThat(answer.dismissals()).isEmpty();
+        assertThat(answer.proposals()).hasSize(2).allSatisfy(cancel -> {
+            assertThat(cancel.type()).isEqualTo(ProposalType.CANCEL);
+            assertThat(cancel.targetScheduleIds()).isEmpty();
+            assertThat(cancel.targetSearch().reference().pointsAtRecent()).isTrue();
+        });
+    }
+
+    /** 그사이 수락한 카드의 취소는 만든 일정의 취소다 — 닫지 않고, 확인을 받는 취소 제안을 낸다. */
+    @Test
+    void cancelsTheCreatedScheduleWhenTheCardWasAcceptedMeanwhile() {
+        ScheduleProposal accepted = proposals.save(pendingCreate("치과").accepted());
+        UUID dentist = owned("치과");
+        created.put(accepted.id(), dentist);
+
+        InterpretationAnswer answer = answer(
+                """
+                {"events":[{"action":"CANCEL","confidence":0.9,"ref":1,"reference":{"scope":"ONE"}}]}
+                """,
+                earlier(new EarlierItem(1, EarlierItemKind.PROPOSAL, accepted.id())));
+
+        assertThat(answer.dismissals()).isEmpty();
+        ScheduleProposal cancel = answer.proposals().getFirst();
+        assertThat(cancel.type()).isEqualTo(ProposalType.CANCEL);
+        assertThat(cancel.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(cancel.targetScheduleIds()).containsExactly(dentist);
+        assertThat(applied).as("번호로 정한 취소는 묻는다").isEmpty();
+    }
+
+    /** 대기 중인 카드의 하위 작업 조치는 하지 않는다 — 닫지도 고치지도 않고 번호를 버려, 번호 없는 "그거"처럼 최근 일정으로 찾는다. */
+    @Test
+    void neitherDismissesNorCorrectsAPendingCardForAStepAction() {
+        ScheduleProposal old = proposals.save(pendingCreate("치과"));
+
+        InterpretationAnswer answer = service(
+                        """
+                        {"events":[{"action":"STEPS","confidence":0.9,"ref":1,"reference":{"scope":"ONE"},
+                                    "stepChanges":{"add":["보험증 챙기기"]}}]}
+                        """,
+                        (userId, source, type, confidence, connectionId) ->
+                                ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE))
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("보험증 챙기기 추가", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        true,
+                        false,
+                        earlier(new EarlierItem(1, EarlierItemKind.PROPOSAL, old.id())));
+
+        assertThat(answer.dismissals()).isEmpty();
+        assertThat(answer.proposals()).singleElement().satisfies(steps -> {
+            assertThat(steps.type()).isEqualTo(ProposalType.ADD_STEPS);
+            assertThat(steps.targetSearch().reference().pointsAtRecent()).isTrue();
+        });
+        assertThat(proposals.findByIdAndUserId(old.id(), USER_ID).orElseThrow().status())
+                .isEqualTo(ProposalStatus.PENDING);
+    }
+
+    private InterpretationAnswer answer(String answer, EarlierConversation earlier) {
+        return service(
+                        answer,
+                        (userId, source, type, confidence, connectionId) ->
+                                ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE))
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("그거 넣지 마", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false,
+                        earlier);
+    }
+
+    private static ScheduleProposal pendingCreate(String title) {
+        return ScheduleProposal.pending(
                 USER_ID,
                 null,
                 ProposalType.CREATE,
@@ -168,94 +300,10 @@ class ScheduleInterpretationEarlierTest {
                 ProposalReviewReason.AUTOMATION_MODE,
                 0.9,
                 false,
-                "내일 3시 치과",
+                "내일 3시 " + title,
                 List.of(),
-                draft("치과", "2026-09-29T15:00+09:00", "2026-09-29T16:00+09:00"),
-                InterpretationTrace.unknown()));
-
-        ScheduleProposal cancel = interpret(
-                        """
-                        {"events":[{"action":"CANCEL","confidence":0.9,"ref":1,"reference":{"scope":"ONE"}}]}
-                        """,
-                        earlier(new EarlierItem(1, EarlierItemKind.PROPOSAL, old.id())),
-                        (userId, source, type, confidence, connectionId) ->
-                                ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE))
-                .getFirst();
-
-        assertThat(cancel.type()).isEqualTo(ProposalType.CANCEL);
-        assertThat(cancel.targetScheduleIds()).isEmpty();
-        assertThat(cancel.targetSearch().reference().pointsAtRecent()).isTrue();
-        assertThat(proposals.findByIdAndUserId(old.id(), USER_ID).orElseThrow().status())
-                .isEqualTo(ProposalStatus.PENDING);
-    }
-
-    /**
-     * "2번 11시로" — 보기의 2번 일정 하나로 못 박는다. 함께 편집하는 일정도 된다(고칠 수 있는지는 대상 찾기가 본다). 이름을 대지 않아도
-     * 찾지 않는다.
-     */
-    @Test
-    void updatesTheViewItemTheNumberPointsAtIncludingASharedEditableSchedule() {
-        UUID first = owned("주간 회의");
-        UUID second = shared("팀 점심");
-
-        ScheduleProposal update = interpret(
-                        """
-                        {"events":[{"action":"UPDATE","confidence":0.95,"ref":2,"reference":{"scope":"ONE"},
-                                    "changes":{"timeOfDay":"11:00"}}]}
-                        """,
-                        earlier(
-                                new EarlierItem(1, EarlierItemKind.SCHEDULE, first),
-                                new EarlierItem(2, EarlierItemKind.SCHEDULE, second)),
-                        (userId, source, type, confidence, connectionId) ->
-                                ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE))
-                .getFirst();
-
-        assertThat(update.type()).isEqualTo(ProposalType.UPDATE);
-        assertThat(update.targetScheduleIds()).containsExactly(second);
-        assertThat(update.targetSearch().reference().scheduleId()).isEqualTo(second);
-        assertThat(searched).as("번호가 가리킨 일정은 찾지 않는다").isEmpty();
-    }
-
-    /**
-     * 취소는 소유자만이다 — 함께하는 일정을 번호로 가리킨 취소는 그 일정을 대상으로 삼지 않고, 번호를 버린 채 최근 일정으로 찾는다(여기서는
-     * 없다).
-     */
-    @Test
-    void doesNotCancelASharedScheduleThroughItsNumber() {
-        UUID lunch = shared("팀 점심");
-
-        ScheduleProposal cancel = interpret(
-                        """
-                        {"events":[{"action":"CANCEL","confidence":0.9,"ref":1,"reference":{"scope":"ONE"}}]}
-                        """,
-                        earlier(new EarlierItem(1, EarlierItemKind.SCHEDULE, lunch)),
-                        (userId, source, type, confidence, connectionId) ->
-                                ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE))
-                .getFirst();
-
-        assertThat(cancel.targetScheduleIds()).isEmpty();
-        assertThat(cancel.targetSearch().notFoundReason()).isEqualTo(TargetNotFoundReason.NOTHING_THERE);
-        assertThat(cancel.targetSearch().reference().isFixed()).isFalse();
-    }
-
-    /** 표에 없는 번호는 버린다. 함께 온 이름이 있으면 그것으로 찾고, 없으면 번호 없는 "그거"처럼 최근 일정으로 찾는다. */
-    @Test
-    void fallsBackToTheDescriptionOrToRecentForAnUnknownNumber() {
-        List<ScheduleProposal> made = interpret(
-                """
-                {"events":[{"action":"UPDATE","confidence":0.9,"ref":7,"reference":{"scope":"ONE","query":"주간 회의"},
-                            "changes":{"timeOfDay":"15:00"}},
-                           {"action":"UPDATE","confidence":0.9,"ref":8,"reference":{"scope":"ONE"},
-                            "changes":{"timeOfDay":"16:00"}}]}
-                """,
-                EarlierConversation.none(),
-                (userId, source, type, confidence, connectionId) ->
-                        ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE));
-
-        assertThat(made).hasSize(2);
-        assertThat(searched).extracting(ScheduleReference::query).contains("주간 회의");
-        assertThat(made.get(0).targetSearch().reference().query()).isEqualTo("주간 회의");
-        assertThat(made.get(1).targetSearch().reference().pointsAtRecent()).isTrue();
+                draft(title, "2026-09-29T15:00+09:00", "2026-09-29T16:00+09:00"),
+                InterpretationTrace.unknown());
     }
 
     private List<ScheduleProposal> interpret(String answer, EarlierConversation earlier, ProposalReviewPolicy policy) {

@@ -52,6 +52,31 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
             """)
     int markCorrected(@Param("id") UUID id, @Param("userId") UUID userId, @Param("correctedById") UUID correctedById);
 
+    /**
+     * 대화의 한 턴이 대기 카드를 닫는다. 거절과 닫은 요청을 한 문장으로 적으므로 한쪽만 남지 않고, 대기일 때만 고치므로 0행이면 그사이
+     * 사용자가 정했다.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            UPDATE ScheduleProposalEntity p
+               SET p.status = 'REJECTED', p.dismissedByRequestId = :requestId
+             WHERE p.id = :id AND p.userId = :userId AND p.status = 'PENDING'
+            """)
+    int markDismissed(@Param("id") UUID id, @Param("userId") UUID userId, @Param("requestId") UUID requestId);
+
+    /**
+     * 요청 여럿이 닫은 카드의 (닫은 요청, 제안 id, 제목) — 본문 전체가 아니라 그릴 칸만 읽는다. id가 UUIDv7이라 id 순서가 만든 차례다.
+     */
+    @Query(
+            """
+            SELECT p.dismissedByRequestId, p.id, p.proposedTitleEnc FROM ScheduleProposalEntity p
+             WHERE p.userId = :userId AND p.dismissedByRequestId IN :requestIds
+             ORDER BY p.id
+            """)
+    List<Object[]> findDismissedBy(@Param("userId") UUID userId, @Param("requestIds") Collection<UUID> requestIds);
+
     /** 묶음이 없는 제안에만 묶음을 씌운다. 조건부라 동시에 온 둘이 서로 다른 묶음을 씌우지 않는다. */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

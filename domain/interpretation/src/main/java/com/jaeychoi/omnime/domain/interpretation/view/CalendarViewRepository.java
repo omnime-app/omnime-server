@@ -12,6 +12,9 @@ public interface CalendarViewRepository {
      */
     void save(UUID jobId, CalendarViewAnswer answer);
 
+    /** 이 요청이 달력에 물은 말에 답을 남겼는지. 답을 풀지 않고 있는지만 본다. */
+    boolean answered(UUID jobId);
+
     /** 요청 여럿의 답을 <b>한 번에</b>. 답이 없는 요청은 키가 없다. */
     Map<UUID, CalendarViewAnswer> findByJobIds(Collection<UUID> jobIds);
 }
