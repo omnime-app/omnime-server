@@ -6,17 +6,13 @@ AI 해석과 제안에 대한 규칙. 확정 일정·카테고리는 [domain-rul
 
 ## AI 폴백 정책
 
-`FallbackAiGateway`는 **`RetryableAiException`에서만** 두 번째 provider로 넘어간다.
+`FallbackAiGateway`는 주 제공자(OpenRouter)가 **어떤 이유로든** 실패하면 보조(OpenAI)로 넘긴다. 예전에는
+재시도 가능한 실패만 넘겼는데, 크레딧 부족 402가 보조를 둔 채 잡을 죽였다. 넘길 때 사유를 warn으로 남긴다.
+`fallbackEnabled`가 꺼져 있으면 넘기지 않는다.
 
-| 상황 | 폴백 |
-|---|---|
-| 타임아웃, 커넥션 실패 | O |
-| HTTP 408 / 409 / 429 / 5xx | O |
-| 인증(401) / 인가(403) | X — 그대로 전파 |
-| 잘못된 요청(400), 스키마 오류 | X — 그대로 전파 |
-
-이 catch를 `Exception`으로 넓히지 않는다. 넓히면 설정 오류가 비용과 지연으로 바뀌고 원인이 가려진다.
-`fallbackEnabled`가 꺼져 있으면 재시도 가능한 오류여도 전파한다.
+제공자마다 시간 제한이 있다(연결 5초, 읽기 20초, `ai.<provider>.*-timeout`). 주·보조가 차례로 다 기다려도
+잡 실행 제한(60초) 안에 끝나게 잡은 값이다. 시간 초과는 연결 실패와 같이 `RetryableAiException`이 된다 —
+그래서 JDK HTTP 클라이언트를 쓴다(`SimpleClientHttpRequestFactory`는 시간 초과를 응답 읽기 실패로 올린다).
 
 ## AI 사용량 장부
 

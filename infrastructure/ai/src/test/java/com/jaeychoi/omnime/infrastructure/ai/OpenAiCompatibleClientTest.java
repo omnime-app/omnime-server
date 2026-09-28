@@ -191,8 +191,8 @@ class OpenAiCompatibleClientTest {
     }
 
     private OpenAiCompatibleClient client(String imageDetail) {
-        AiProperties.Provider provider =
-                new AiProperties.Provider(BASE_URL, "key-1", "openai/gpt-4.1-mini", true, null, imageDetail);
+        AiProperties.Provider provider = new AiProperties.Provider(
+                BASE_URL, "key-1", "openai/gpt-4.1-mini", true, null, imageDetail, null, null);
         return new OpenAiCompatibleClient(builder, provider, "Provider");
     }
 
