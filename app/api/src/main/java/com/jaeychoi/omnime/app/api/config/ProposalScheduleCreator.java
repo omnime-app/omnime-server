@@ -2,19 +2,27 @@ package com.jaeychoi.omnime.app.api.config;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStopDraft;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotesLimit;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
@@ -24,6 +32,11 @@ import lombok.RequiredArgsConstructor;
 /**
  * 수락된 제안을 확정 일정으로 옮긴다. {@code domain:interpretation}, {@code domain:schedule},
  * {@code domain:user}를 함께 아는 곳은 {@code app:api}뿐이라 매핑을 여기에 둔다.
+ *
+ * <p><b>코스는 여정 종류에서만 코스로 남는다.</b> 여정 종류를 골랐으면 일정과 코스를 한 트랜잭션으로 만들고
+ * ({@link CreateItinerary#createFromProposal}) — 여정 기간 밖의 날도 그대로 넣는다 — 아니면(여정 종류가 없거나, 다른 종류를
+ * 골랐거나, 고를 기회 없이 자동으로 반영되면) 코스를 버리지 않고 메모 줄로 보낸다. 하위 작업을 할 일이 아닌 종류에서 메모로
+ * 보내는 것과 같은 선이다.
  */
 @RequiredArgsConstructor
 final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
@@ -31,11 +44,18 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
     /** 메모로 보낸 하위 작업 위에 다는 줄. 해석이 메모로 보낼 때와 같다. */
     private static final String NOTE_HEADING = "—— 하위 작업";
 
+    private static final DateTimeFormatter COURSE_DAY = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN);
+    private static final DateTimeFormatter COURSE_TIME = DateTimeFormatter.ofPattern("HH:mm");
+
     private final CreateSchedule createSchedule;
     private final GetUserProfile getUserProfile;
     private final ProposalOriginLookup origins;
     private final ScheduleCategoryRepository categories;
     private final ReplaceScheduleSteps replaceScheduleSteps;
+    private final CreateItinerary createItinerary;
+    private final CourseStopLimits courseStopLimits;
+    /** 코스를 메모로 보낼 때 넘지 않을 글자 수 — 소유자의 요금제 메모 한도. 앱에서 고칠 때 막히는 길이로 만들지 않는다. */
+    private final ScheduleNotesLimit notesLimit;
 
     @Override
     public UUID createFrom(ScheduleProposal proposal, ScheduleAcceptChoices choices) {
@@ -43,10 +63,17 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
         // 고를 기회 없이 자동으로 반영되면, 줄을 버리지 않고 메모로 보낸다 — 성격을 할 일에서 딴 데로 바꿀 때
         // 하위 작업을 메모로 옮기는 것과 같은 모양이다.
         List<String> steps = proposal.proposedSteps();
-        boolean keepsSteps = !steps.isEmpty() && isTodoCategory(proposal.userId(), choices.categoryId());
+        boolean keepsSteps =
+                !steps.isEmpty() && isCategoryOf(proposal.userId(), choices.categoryId(), CategoryType.TODO);
         ScheduleDraft draft = keepsSteps || steps.isEmpty()
                 ? proposal.proposedSchedule()
                 : proposal.proposedSchedule().withNoteLines(NOTE_HEADING, steps);
+        DraftCourse course = draft.course();
+        boolean keepsCourse =
+                !course.isEmpty() && isCategoryOf(proposal.userId(), choices.categoryId(), CategoryType.ITINERARY);
+        String description = keepsCourse || course.isEmpty()
+                ? draft.description()
+                : withCourseLines(draft.description(), course, notesLimit.maxNotesFor(proposal.userId()));
         // 일정은 시간대를 필수로 갖는다. AI는 시간대를 모르므로 사용자 프로필의 시간대를 쓴다.
         ZoneId timezone = getUserProfile.byId(proposal.userId()).user().timezone();
         // 종료 시각을 찾지 못했으면 길이 0인 일정으로 만든다. 없는 사실을 지어내지 않는다.
@@ -54,7 +81,7 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
 
         NewSchedule input = new NewSchedule(
                 draft.title(),
-                draft.description(),
+                description,
                 draft.startAt(),
                 endAt,
                 draft.isAllDay(),
@@ -76,6 +103,11 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
         // 어느 메시지에서 나왔는지는 제안이 아니라 해석 잡이 안다. 여기서 되짚어 확정 일정에 남겨야
         // 사용자가 나중에 "이거 어디서 온 일정이지"에 답할 수 있다.
         ScheduleOrigin origin = origins.of(proposal);
+        if (keepsCourse) {
+            return createItinerary
+                    .createFromProposal(proposal.userId(), input, proposal.id(), origin, courseDraftsOf(course))
+                    .id();
+        }
         UUID created = createSchedule
                 .createFromInterpretation(proposal.userId(), input, proposal.id(), origin)
                 .id();
@@ -85,12 +117,68 @@ final class ProposalScheduleCreator implements ConfirmedScheduleCreator {
         return created;
     }
 
-    private boolean isTodoCategory(UUID userId, UUID categoryId) {
+    private boolean isCategoryOf(UUID userId, UUID categoryId, CategoryType type) {
         return categoryId != null
                 && categories
                         .findByIdAndUserId(categoryId, userId)
-                        .map(category -> category.type() == CategoryType.TODO)
+                        .map(category -> category.type() == type)
                         .orElse(false);
+    }
+
+    /**
+     * 확정 코스로 옮긴다. 이름·장소가 코스 한도보다 길면 <b>잘라서</b> 넣는다 — 모델이 길게 적은 이름 하나로 수락 전체가 막히면
+     * 사용자는 무엇을 고쳐야 할지 모른다. 글자는 코스 한도와 같이 코드 포인트로 센다.
+     */
+    private List<CourseStopDraft> courseDraftsOf(DraftCourse course) {
+        return course.stops().stream()
+                .map(stop -> new CourseStopDraft(
+                        stop.day(),
+                        stop.time(),
+                        cut(stop.title(), courseStopLimits.maxTitleLength()),
+                        cut(stop.location(), courseStopLimits.maxLocationLength()),
+                        null))
+                .toList();
+    }
+
+    private static String cut(String value, int max) {
+        if (value == null || value.codePointCount(0, value.length()) <= max) {
+            return value;
+        }
+        return value.substring(0, value.offsetByCodePoints(0, max)).strip();
+    }
+
+    /**
+     * 코스를 메모 끝에 한 곳 한 줄로 덧붙인다({@code 10월 3일 10:00 · 안목 카페 · 안목}). 메모가 {@code maxLength}(요금제 메모
+     * 한도, UTF-16 단위 — 메모 한도와 같은 셈)를 넘게 되는 줄부터는 싣지 않는다 — 넘친 메모는 앱에서 고치려 할 때 막힌다.
+     */
+    static String withCourseLines(String description, DraftCourse course, int maxLength) {
+        StringBuilder note = new StringBuilder(description == null ? "" : description.strip());
+        String separator = note.isEmpty() ? "" : "\n\n";
+        for (DraftCourseStop stop : course.stops()) {
+            String line = courseLine(stop);
+            if (note.length() + separator.length() + line.length() > maxLength) {
+                break;
+            }
+            note.append(separator).append(line);
+            separator = "\n";
+        }
+        return note.isEmpty() ? null : note.toString();
+    }
+
+    private static String courseLine(DraftCourseStop stop) {
+        List<String> parts = new ArrayList<>();
+        String when = stop.day() == null ? "" : COURSE_DAY.format(stop.day());
+        if (stop.time() != null) {
+            when = (when + " " + COURSE_TIME.format(stop.time())).strip();
+        }
+        if (!when.isEmpty()) {
+            parts.add(when);
+        }
+        parts.add(stop.title());
+        if (stop.location() != null) {
+            parts.add(stop.location());
+        }
+        return String.join(" · ", parts);
     }
 
     /**

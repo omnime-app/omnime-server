@@ -457,4 +457,121 @@ class ScheduleDraftTest {
                 recurrenceEndAt,
                 null);
     }
+
+    /** 날을 대지 않은 코스는 여정의 첫 날 — 시작을 사용자 시간대에서 읽은 날 — 에 시각 없이 선다(D9). 날을 댄 줄은 그대로다. */
+    @Test
+    void undatedStopsGoToTheFirstDayInTheUsersZone() {
+        ScheduleDraft trip = itinerary(
+                        OffsetDateTime.parse("2026-10-02T15:00:00Z"),
+                        new DraftCourseStop(null, LocalTime.of(10, 0), "안목 카페", "안목"),
+                        new DraftCourseStop(LocalDate.of(2026, 10, 4), null, "초당 순두부", null))
+                .withUndatedStopsOnFirstDay(ZoneId.of("Asia/Seoul"));
+
+        assertThat(trip.course().stops())
+                .containsExactly(
+                        new DraftCourseStop(LocalDate.of(2026, 10, 3), null, "안목 카페", "안목"),
+                        new DraftCourseStop(LocalDate.of(2026, 10, 4), null, "초당 순두부", null));
+    }
+
+    /** 코스는 여정에만 있다. 여정은 되풀이하지 않는다. */
+    @Test
+    void onlyAnItineraryCarriesACourseAndItNeverRepeats() {
+        DraftCourse course = new DraftCourse(List.of(new DraftCourseStop(null, null, "안목 카페", null)), true);
+        ScheduleDraft plain = new ScheduleDraft(
+                "강릉",
+                START_AT,
+                null,
+                null,
+                null,
+                null,
+                true,
+                null,
+                null,
+                null,
+                DraftCategoryKind.PLAIN,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                course);
+        ScheduleDraft trip = new ScheduleDraft(
+                "강릉",
+                START_AT,
+                null,
+                null,
+                null,
+                null,
+                true,
+                null,
+                null,
+                null,
+                DraftCategoryKind.ITINERARY,
+                DraftRecurrence.WEEKLY,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                course);
+
+        assertThat(plain.course()).isEqualTo(DraftCourse.none());
+        assertThat(trip.course().truncated()).isTrue();
+        assertThat(trip.recurrence()).isEqualTo(DraftRecurrence.NONE);
+    }
+
+    /** 대화에서 날을 고쳐 말해도 코스는 그대로 옮긴다 — 기간 밖이 된 줄도 버리지 않는다. */
+    @Test
+    void aCorrectionKeepsTheCourse() {
+        ScheduleDraft trip = itinerary(
+                OffsetDateTime.parse("2026-10-03T00:00:00+09:00"),
+                new DraftCourseStop(LocalDate.of(2026, 10, 3), LocalTime.of(10, 0), "안목 카페", "안목"));
+        ScheduleDraft moved = new ScheduleDraft(
+                null,
+                null,
+                LocalDate.of(2026, 10, 10),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+
+        ScheduleDraft corrected = trip.correctedBy(moved, ZoneId.of("Asia/Seoul"));
+
+        assertThat(corrected.startAt()).isEqualTo(OffsetDateTime.parse("2026-10-10T00:00:00+09:00"));
+        assertThat(corrected.course()).isEqualTo(trip.course());
+    }
+
+    private static ScheduleDraft itinerary(OffsetDateTime startAt, DraftCourseStop... stops) {
+        return new ScheduleDraft(
+                "강릉",
+                startAt,
+                null,
+                null,
+                null,
+                startAt.plusDays(2),
+                true,
+                null,
+                null,
+                null,
+                DraftCategoryKind.ITINERARY,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                new DraftCourse(List.of(stops), false));
+    }
 }

@@ -52,6 +52,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ChosenTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
@@ -400,6 +403,92 @@ class ScheduleProposalControllerTest {
                 .andExpect(jsonPath("$[0].proposedSchedule.recurrence").value("WEEKLY"))
                 .andExpect(jsonPath("$[0].groupId").value(groupId.toString()))
                 .andExpect(jsonPath("$[0].truncated").value(true));
+    }
+
+    /** 새 여정 제안은 코스를 날·시각·이름·장소로 내려보낸다. 시각이 없으면 비어 있고, 잘렸는지도 함께 간다. */
+    @Test
+    void showsTheCourseOfAnItineraryProposal() throws Exception {
+        OffsetDateTime start = OffsetDateTime.parse("2026-10-03T00:00:00+09:00");
+        ScheduleDraft draft = new ScheduleDraft(
+                "강릉",
+                start,
+                null,
+                null,
+                null,
+                start.plusDays(2),
+                true,
+                null,
+                null,
+                null,
+                DraftCategoryKind.ITINERARY,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                new DraftCourse(
+                        List.of(
+                                new DraftCourseStop(
+                                        java.time.LocalDate.of(2026, 10, 3),
+                                        java.time.LocalTime.of(10, 0),
+                                        "안목 카페",
+                                        "안목"),
+                                new DraftCourseStop(java.time.LocalDate.of(2026, 10, 4), null, "초당 순두부", null)),
+                        true));
+        proposals.save(ScheduleProposal.pending(
+                USER_ID,
+                null,
+                ProposalType.CREATE,
+                null,
+                null,
+                null,
+                0.9,
+                false,
+                "토요일부터 1박 2일 강릉",
+                List.of(),
+                draft,
+                InterpretationTrace.unknown()));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].proposedSchedule.kind").value("ITINERARY"))
+                .andExpect(jsonPath("$[0].proposedSchedule.courseTruncated").value(true))
+                .andExpect(
+                        jsonPath("$[0].proposedSchedule.courseStops.length()").value(2))
+                .andExpect(jsonPath("$[0].proposedSchedule.courseStops[0].day").value("2026-10-03"))
+                .andExpect(jsonPath("$[0].proposedSchedule.courseStops[0].time").value("10:00"))
+                .andExpect(
+                        jsonPath("$[0].proposedSchedule.courseStops[0].title").value("안목 카페"))
+                .andExpect(jsonPath("$[0].proposedSchedule.courseStops[0].location")
+                        .value("안목"))
+                .andExpect(jsonPath("$[0].proposedSchedule.courseStops[1].time").doesNotExist())
+                .andExpect(jsonPath("$[0].proposedSchedule.courseStops[1].location")
+                        .doesNotExist());
+    }
+
+    /** 여정이 아닌 제안의 코스는 빈 배열이고 잘리지 않았다. */
+    @Test
+    void leavesTheCourseEmptyForEveryOtherProposal() throws Exception {
+        proposals.save(ScheduleProposal.pending(
+                USER_ID,
+                null,
+                ProposalType.CREATE,
+                null,
+                null,
+                null,
+                0.9,
+                false,
+                "내일 회의",
+                List.of(),
+                new ScheduleDraft(
+                        "회의", START_AT, null, null, null, null, null, null, null, null, null, null, null, null, null),
+                InterpretationTrace.unknown()));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(jsonPath("$[0].proposedSchedule.courseStops").isEmpty())
+                .andExpect(jsonPath("$[0].proposedSchedule.courseTruncated").value(false));
     }
 
     /**

@@ -38,11 +38,31 @@ public class AddCourseStops {
 
     /** {@code ownerId}는 일정 소유자다 — 공유받은 편집자의 요청도 소유자의 일정을 고친다. */
     public List<CourseStop> add(UUID ownerId, UUID scheduleId, List<CourseStopDraft> drafts) {
+        return add(ownerId, scheduleId, drafts, false);
+    }
+
+    /**
+     * AI 제안이 담은 코스를 더한다. {@link #add}와 같되 <b>여정 기간 밖의 날도 받는다</b> — 모델이 읽은 날이 기간을 벗어났다고
+     * 그 곳을 버리거나 수락 전체를 막지 않는다. 앱은 그런 줄을 "기간 밖 코스"로 따로 보여 주고 사용자가 옮기거나 지운다. 앱의 코스
+     * 입력은 지금처럼 기간 밖이면 422다 — 사람이 적는 줄은 적는 자리에서 바로잡을 수 있다.
+     */
+    public List<CourseStop> addFromProposal(UUID ownerId, UUID scheduleId, List<CourseStopDraft> drafts) {
+        return add(ownerId, scheduleId, drafts, true);
+    }
+
+    private List<CourseStop> add(
+            UUID ownerId, UUID scheduleId, List<CourseStopDraft> drafts, boolean outOfRangeAllowed) {
         ItineraryDays days = itinerary.daysOf(ownerId, scheduleId);
         if (drafts.isEmpty()) {
             return courseStops.of(scheduleId);
         }
-        drafts.forEach(draft -> requireWithin(days, draft));
+        drafts.forEach(draft -> {
+            if (outOfRangeAllowed) {
+                requireDay(draft);
+            } else {
+                requireWithin(days, draft);
+            }
+        });
         if (courseStops.count(scheduleId) + drafts.size() > limits.maxStops()) {
             throw new TooManyCourseStopsException(limits.maxStops());
         }
@@ -66,11 +86,15 @@ public class AddCourseStops {
     }
 
     static void requireWithin(ItineraryDays days, CourseStopDraft draft) {
-        if (draft.day() == null) {
-            throw new InvalidCourseStopException("day is required");
-        }
+        requireDay(draft);
         if (!days.contains(draft.day())) {
             throw new CourseStopOutOfRangeException(draft.day());
+        }
+    }
+
+    private static void requireDay(CourseStopDraft draft) {
+        if (draft.day() == null) {
+            throw new InvalidCourseStopException("day is required");
         }
     }
 }

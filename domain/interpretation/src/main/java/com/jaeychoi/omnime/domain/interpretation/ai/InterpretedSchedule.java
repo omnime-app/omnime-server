@@ -147,7 +147,11 @@ record InterpretedSchedule(
                     DraftRecurrence.of(body.recurrence()),
                     body.recurrenceWeekdays(),
                     body.recurrenceEndAt(),
-                    body.anniversarySinceYear());
+                    body.anniversarySinceYear(),
+                    null,
+                    null,
+                    null,
+                    body.course());
         }
         InterpretedChanges edit = changes == null ? EMPTY_CHANGES : changes;
         return new ScheduleDraft(
@@ -175,8 +179,8 @@ record InterpretedSchedule(
                 edit.category());
     }
 
-    private static final InterpretedNewSchedule EMPTY_SCHEDULE =
-            new InterpretedNewSchedule(null, null, null, null, null, null, null, null, null, null, null, null);
+    private static final InterpretedNewSchedule EMPTY_SCHEDULE = new InterpretedNewSchedule(
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     /** 생성이 함께 말한 하위 작업. 생성이 아니면 비어 있다. */
     List<String> newScheduleSteps() {

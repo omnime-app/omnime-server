@@ -10,6 +10,7 @@ import java.util.UUID;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Candidate;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
@@ -20,6 +21,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -402,7 +404,15 @@ public record ScheduleProposalResponse(
             @NotNull List<Integer> recurrenceWeekdays,
             OffsetDateTime recurrenceEndAt,
             /** 기념일이 처음 있었던 해. 입력이 말하지 않았으면 비어 있고, 그때는 D-수만 보인다. */
-            Integer anniversarySinceYear) {
+            Integer anniversarySinceYear,
+            /**
+             * 새 여정({@code kind}가 {@code ITINERARY})이 함께 말한 코스, 입력이 말한 차례. 그 밖에는 <b>빈 배열</b>이다. 날을 대지 않은
+             * 곳은 여정의 첫 날에 시각 없이 선다. <b>여정 기간 밖의 날도 그대로 온다</b> — 앱은 "기간 밖 코스"로 보여 주고, 수락해도
+             * 그대로 저장된다. 수락하며 여정 종류를 고르지 않으면(여정 종류가 없거나 다른 종류를 고르면) 코스는 메모 줄로 들어간다.
+             */
+            @NotNull List<ProposedCourseStopResponse> courseStops,
+            /** 모델이 상한보다 많은 곳을 말해 앞의 것만 담았는지. 앱이 "코스가 더 있었어요"라고 알린다. */
+            boolean courseTruncated) {
 
         /** {@code newFields}가 거짓이면(옛 앱이 보낸 요청) 변경 제안의 새 칸(분 이동·새 제목·종류)을 싣지 않는다. */
         static ProposedScheduleResponse from(ProposalType type, ScheduleDraft draft, boolean newFields) {
@@ -426,7 +436,27 @@ public record ScheduleProposalResponse(
                     draft.recurrence(),
                     draft.recurrenceWeekdays(),
                     draft.recurrenceEndAt(),
-                    draft.anniversarySinceYear());
+                    draft.anniversarySinceYear(),
+                    draft.course().stops().stream()
+                            .map(ProposedCourseStopResponse::of)
+                            .toList(),
+                    draft.course().truncated());
+        }
+    }
+
+    /**
+     * 제안이 담은 코스 한 곳. 확정 코스({@code ScheduleController.CourseStopResponse})와 같은 모양이되 아직 저장한 줄이 아니라
+     * id와 메모가 없다.
+     */
+    public record ProposedCourseStopResponse(
+            @NotNull LocalDate day,
+            /** {@code HH:mm}. 없으면 그날의 "시간 미정"이다. */
+            @JsonFormat(pattern = "HH:mm") LocalTime time,
+            @NotBlank String title,
+            String location) {
+
+        static ProposedCourseStopResponse of(DraftCourseStop stop) {
+            return new ProposedCourseStopResponse(stop.day(), stop.time(), stop.title(), stop.location());
         }
     }
 

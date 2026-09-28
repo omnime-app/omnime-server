@@ -463,8 +463,11 @@ public class ScheduleInterpretationService {
             type = steps.type();
             ScheduleDraft draft = changeDraftOf(userId, type, steps.draft(), target);
             if (type == ProposalType.CREATE) {
-                // 모델이 지시문으로도 못 지킨 두 가지를 계산으로 바로잡는다. 겹침 찾기와 자동 반영보다 먼저다.
-                draft = draft.startingNoEarlierThan(now.toOffsetDateTime()).endingAfterStartWhenAllDay();
+                // 모델이 지시문으로도 못 지킨 두 가지를 계산으로 바로잡는다. 겹침 찾기와 자동 반영보다 먼저다. 날 없이 말한 코스는
+                // 여정의 첫 날에 둔다 — 카드가 처음부터 날마다 묶어 보여 준다.
+                draft = draft.startingNoEarlierThan(now.toOffsetDateTime())
+                        .endingAfterStartWhenAllDay()
+                        .withUndatedStopsOnFirstDay(now.getZone());
             }
             if (!draft.describesSchedule(type)) {
                 // 맞추지 못한 종류나 종일 일정에 온 분 이동을 빼고 나니 바꿀 것이 남지 않았다.

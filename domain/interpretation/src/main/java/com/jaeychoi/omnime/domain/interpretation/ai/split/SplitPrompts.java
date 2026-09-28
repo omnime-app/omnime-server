@@ -32,6 +32,11 @@ import java.time.temporal.TemporalAdjusters;
  * <p><b>modify-2026-09-29b.</b> "시각을 말했으면 그 시간대" 규칙만으로는 gemini가 하루 전체를 냈다(0/4) — 예시("내일 10시 회의 2시로" →
  * 10시대)를 더하니 대화 10세트 20/20. 변경 790 → 871토큰(지시문 글 그대로 셈).
  *
+ * <p><b>create-2026-09-29(여정 코스).</b> 새 여정 제안이 코스를 담게 되면서 코스 한 곳마다 날({@code day})을 받는다 — "둘째 날",
+ * "토요일"은 다른 날짜처럼 REFERENCE 표로 푼다. 곳을 말하지 않은 여행("3박 4일 제주 여행")도 코스 없는 여정이고, 입력이 말하지 않은
+ * 곳은 지어내지도 권하지도 않는다. 예시는 날이 둘인 여정으로 바꿨다(날을 대지 않은 곳은 서버가 첫 날에 둔다). 추가 801 → 877토큰
+ * (지시문 글 그대로 셈, 예시 날짜를 채운 뒤). 실제 모델로는 아직 시험하지 않았다.
+ *
  * <p>영어로 둔다. 한국어 지시문은 토큰이 약 1.6배이고, 예시 문장만 한국어다.
  *
  * <p>예시의 날짜는 기준 시각에서 계산해 넣는다. 지시문이 "기준 시각의 오프셋으로 내라"고 하므로 예시도 같은 값이어야 한다.
@@ -40,7 +45,7 @@ final class SplitPrompts {
 
     static final String ROUTER_VERSION = "router-2026-09-29";
     static final String ROOM_VERSION = "room-2026-09-29";
-    static final String CREATE_VERSION = "create-2026-09-28";
+    static final String CREATE_VERSION = "create-2026-09-29";
     static final String MODIFY_VERSION = "modify-2026-09-29b";
     static final String VIEW_VERSION = "view-2026-09-28";
 
@@ -104,14 +109,15 @@ final class SplitPrompts {
                 "dueAt":iso,"steps":[str],
                 "recurrence":"DAILY|WEEKLY|MONTHLY|YEARLY","recurrenceWeekdays":[1..7],"recurrenceEndAt":iso,
                 "sinceYear":int,
-                "stops":[{"at":"HH:mm","title":str,"place":str}]}],"truncated":bool}
+                "stops":[{"day":"YYYY-MM-DD","at":"HH:mm","title":str,"place":str}]}],"truncated":bool}
                 Omit unknown fields; never emit null. title is always required.
                 Pick kind by what the item IS. Default PLAIN.
                 PLAIN: an appointment or meeting. startAt required. No end -> endAt = startAt + 1 hour. Date without clock time -> allDay true, startAt 00:00.
                 TODO: something to finish ("제출", "마감", "~까지"). dueAt instead of startAt/endAt; omit dueAt if no deadline. If the input already breaks it into pieces, put them in steps, in order, a few words each, no dates, at most %d.
                 CHALLENGE: something repeated to build a habit ("매일", "주 3회", "30일 동안"). recurrence required; startAt is the first day; recurrenceEndAt only when the input names an end or a length.
                 ANNIVERSARY: a yearly date ("생일", "기념일"). allDay, YEARLY. sinceYear when the input says the year it began.
-                ITINERARY only when the input lists stops to visit; never invent stops. ITINERARY: an outing with several stops in order ("여행", "코스", "→"). allDay; startAt/endAt are the days it covers; stops carry the clock time, name and place of each stop.
+                ITINERARY: a trip or outing over one or more days ("여행", "코스", "3박 4일", "→"). allDay; startAt/endAt are the days it covers. A trip that names no places is still ITINERARY, with no stops.
+                stops: only places the input names, in order; never invent or suggest one. day is the stop's date, resolved like other dates ("둘째 날", "토요일"); omit it if the input does not say. at only when a clock time is given.
                 Repeating -> ONE item with recurrence; startAt is the first occurrence at or after the reference time; never one item per occurrence. WEEKLY carries recurrenceWeekdays, 1=Mon..7=Sun.
                 Spanning days -> ONE item whose startAt and endAt cross days.
                 Place words (강남, 스타벅스, 회의실 A) go to location, never into title.
@@ -120,7 +126,7 @@ final class SplitPrompts {
                 Resolve relative dates against the reference time of the message they came from. Never guess a date you cannot resolve.
                 At most %d items; set "truncated":true if there are more.
                 Examples
-                "토요일 강릉, 10시 안목 카페 → 1시 초당 순두부" -> {"items":[{"kind":"ITINERARY","confidence":0.9,"title":"강릉","startAt":"<Sat>T00:00<off>","endAt":"<Sun>T00:00<off>","allDay":true,"stops":[{"at":"10:00","title":"안목 카페","place":"안목"},{"at":"13:00","title":"초당 순두부","place":"초당"}]}],"truncated":false}
+                "토요일부터 1박 2일 강릉, 10시 안목 카페, 일요일 초당 순두부" -> {"items":[{"kind":"ITINERARY","confidence":0.9,"title":"강릉","startAt":"<Sat>T00:00<off>","endAt":"<next Mon>T00:00<off>","allDay":true,"stops":[{"day":"<Sat>","at":"10:00","title":"안목 카페","place":"안목"},{"day":"<Sun>","title":"초당 순두부","place":"초당"}]}],"truncated":false}
                 "금요일까지 보고서: 초안, 검토, 표" -> {"items":[{"kind":"TODO","confidence":0.9,"title":"보고서","dueAt":"<Fri>T23:59<off>","steps":["초안","검토","표"]}],"truncated":false}
                 """;
 

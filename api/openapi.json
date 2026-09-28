@@ -10590,6 +10590,26 @@
           }
         }
       },
+      "ProposedCourseStopResponse" : {
+        "type" : "object",
+        "properties" : {
+          "day" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "location" : {
+            "type" : "string"
+          },
+          "time" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "day", "title" ]
+      },
       "ProposedScheduleResponse" : {
         "type" : "object",
         "properties" : {
@@ -10603,6 +10623,15 @@
           "categoryId" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "courseStops" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ProposedCourseStopResponse"
+            }
+          },
+          "courseTruncated" : {
+            "type" : "boolean"
           },
           "date" : {
             "type" : "string",
@@ -10621,7 +10650,7 @@
           },
           "kind" : {
             "type" : "string",
-            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY" ]
+            "enum" : [ "PLAIN", "TODO", "CHALLENGE", "ANNIVERSARY", "ITINERARY" ]
           },
           "location" : {
             "type" : "string"
@@ -10663,7 +10692,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "kind", "recurrence", "recurrenceWeekdays" ]
+        "required" : [ "courseStops", "kind", "recurrence", "recurrenceWeekdays" ]
       },
       "PurchaseResponse" : {
         "type" : "object",

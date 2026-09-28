@@ -484,6 +484,7 @@ public class DomainConfig {
             AiUsageLedger aiUsageLedger,
             @Value("${interpretation.max-steps}") int maxSteps,
             @Value("${interpretation.split-max-description}") int splitMaxDescription,
+            @Value("${interpretation.max-course-stops}") int maxCourseStops,
             CalendarViewLookup calendarViewLookup,
             CreatedScheduleLookup createdScheduleLookup) {
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
@@ -492,7 +493,8 @@ public class DomainConfig {
         AiGateway gateway = new CachingAiGateway(
                 new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()), interpretationResponseCache);
         // 가르기 → 할 일별 지시문으로 나눠 읽는다.
-        ScheduleReader reader = new SplitScheduleReader(gateway, maxEvents, maxSteps, splitMaxDescription);
+        ScheduleReader reader =
+                new SplitScheduleReader(gateway, maxEvents, maxSteps, splitMaxDescription, maxCourseStops);
         return new ScheduleInterpretationService(
                 reader,
                 proposals,
@@ -759,12 +761,16 @@ public class DomainConfig {
             ListScheduleSteps listScheduleSteps,
             ResolveUserPlan plans,
             @Value("${interpretation.max-events}") int maxEvents,
-            @Value("${interpretation.max-steps}") int maxSteps) {
+            @Value("${interpretation.max-steps}") int maxSteps,
+            @Value("${interpretation.max-course-stops}") int maxCourseStops) {
         return new AnalyzeSchedule(
                 new ProposalAnalyzedSchedules(
                         viewSchedule, categories, listScheduleSteps, new PlanScheduleStepLimit(plans)),
                 new ScheduleAnalysisReader(
-                        new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()), maxEvents, maxSteps),
+                        new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()),
+                        maxEvents,
+                        maxSteps,
+                        maxCourseStops),
                 scheduleInterpretationService,
                 interpretationTimezones);
     }
@@ -1120,9 +1126,19 @@ public class DomainConfig {
             GetUserProfile getUserProfile,
             ProposalOriginLookup proposalOrigins,
             ScheduleCategoryRepository categories,
-            ReplaceScheduleSteps replaceScheduleSteps) {
+            ReplaceScheduleSteps replaceScheduleSteps,
+            CreateItinerary createItinerary,
+            CourseStopLimits courseStopLimits,
+            ResolveUserPlan plans) {
         return new ProposalScheduleCreator(
-                createSchedule, getUserProfile, proposalOrigins, categories, replaceScheduleSteps);
+                createSchedule,
+                getUserProfile,
+                proposalOrigins,
+                categories,
+                replaceScheduleSteps,
+                createItinerary,
+                courseStopLimits,
+                new PlanScheduleNotesLimit(plans));
     }
 
     /** {@link ConfirmedScheduleCreator}의 짝. 저쪽이 없던 일정을 만들고 이쪽이 있던 일정을 고치거나 지운다. */

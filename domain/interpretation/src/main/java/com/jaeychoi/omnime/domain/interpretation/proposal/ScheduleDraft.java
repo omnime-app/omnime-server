@@ -54,7 +54,55 @@ public record ScheduleDraft(
         Integer anniversarySinceYear,
         Integer timeShiftMinutes,
         String newTitle,
-        String unmatchedCategory) {
+        String unmatchedCategory,
+        /**
+         * 새 여정이 함께 말한 코스. 여정({@link DraftCategoryKind#ITINERARY})의 생성에만 차고 나머지는
+         * {@link DraftCourse#none()}이다. 대화에서 고쳐 말해도({@link #correctedBy}) 그대로 옮긴다 — 날을 옮겨 기간 밖이 된 줄도
+         * 버리지 않는다(앱이 "기간 밖 코스"로 보여 준다).
+         */
+        DraftCourse course) {
+
+    /** 코스 칸이 생기기 전의 모양. 여정이 아닌 초안은 모두 이것으로 만든다. */
+    public ScheduleDraft(
+            String title,
+            OffsetDateTime startAt,
+            LocalDate date,
+            Integer dateShiftDays,
+            LocalTime timeOfDay,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            String location,
+            String description,
+            UUID categoryId,
+            DraftCategoryKind kind,
+            DraftRecurrence recurrence,
+            List<Integer> recurrenceWeekdays,
+            OffsetDateTime recurrenceEndAt,
+            Integer anniversarySinceYear,
+            Integer timeShiftMinutes,
+            String newTitle,
+            String unmatchedCategory) {
+        this(
+                title,
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                timeShiftMinutes,
+                newTitle,
+                unmatchedCategory,
+                DraftCourse.none());
+    }
 
     /** 분 이동·새 제목·종류 바꾸기 칸이 생기기 전의 모양. 생성은 모두 이것으로 만든다. */
     public ScheduleDraft(
@@ -105,6 +153,12 @@ public record ScheduleDraft(
         if (kind == DraftCategoryKind.ANNIVERSARY) {
             recurrence = DraftRecurrence.YEARLY;
         }
+        // 여정은 되풀이하지 않는다 — 확정 쪽도 여정 종류로 옮기면 반복을 푼다. 코스는 여정에만 있다: 다른 성격의 초안이 코스를
+        // 들면 수락하는 쪽이 둘 곳이 없다.
+        if (kind == DraftCategoryKind.ITINERARY) {
+            recurrence = DraftRecurrence.NONE;
+        }
+        course = course == null || kind != DraftCategoryKind.ITINERARY ? DraftCourse.none() : course;
         // 반복하면서 하루를 넘겨 이어지는 일정은 둘 중 하나를 잘못 읽은 것이다. 지시문이 가르는 두
         // 모양 — 반복("매주 화요일")과 기간("9/5~9/6 워크샵") — 을 한 건이 동시에 가질 수 없다.
         // WEEKLY인데 종료가 사흘 뒤면 회차가 서로 겹쳐 달력에 계속 켜져 있는 막대로 그려진다.
@@ -189,7 +243,8 @@ public record ScheduleDraft(
                 anniversarySinceYear,
                 timeShiftMinutes,
                 newTitle,
-                unmatchedCategory);
+                unmatchedCategory,
+                course);
     }
 
     /**
@@ -215,7 +270,8 @@ public record ScheduleDraft(
                 anniversarySinceYear,
                 timeShiftMinutes,
                 newTitle,
-                matched == null ? unmatchedName : null);
+                matched == null ? unmatchedName : null,
+                course);
     }
 
     /**
@@ -241,7 +297,8 @@ public record ScheduleDraft(
                 anniversarySinceYear,
                 null,
                 newTitle,
-                unmatchedCategory);
+                unmatchedCategory,
+                course);
     }
 
     /**
@@ -379,7 +436,11 @@ public record ScheduleDraft(
                 recurrence,
                 recurrenceWeekdays,
                 recurrenceEndAt,
-                anniversarySinceYear);
+                anniversarySinceYear,
+                null,
+                null,
+                null,
+                course);
     }
 
     /** 3단계에 더한 칸(분 이동·새 제목·종류)을 쓰는 변경인지. 그런 제안은 자동으로 반영하지 않는다. */
@@ -459,7 +520,42 @@ public record ScheduleDraft(
                 anniversarySinceYear,
                 timeShiftMinutes,
                 newTitle,
-                unmatchedCategory);
+                unmatchedCategory,
+                course);
+    }
+
+    /**
+     * 날을 대지 않은 코스를 여정의 <b>첫 날</b>(시작 시각을 {@code zone}에서 읽은 날)에 둔 사본. 제안을 만들 때 부른다 — 카드가
+     * 처음부터 어느 날의 코스인지 보여 주고, 수락이 날 없는 줄을 만나지 않는다. 시작이 없으면 그대로다(그런 초안은 제안이 되지 않는다).
+     */
+    public ScheduleDraft withUndatedStopsOnFirstDay(ZoneId zone) {
+        if (course.isEmpty() || startAt == null) {
+            return this;
+        }
+        DraftCourse placed = course.placedOn(startAt.atZoneSameInstant(zone).toLocalDate());
+        if (placed == course) {
+            return this;
+        }
+        return new ScheduleDraft(
+                title,
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                timeShiftMinutes,
+                newTitle,
+                unmatchedCategory,
+                placed);
     }
 
     public static ScheduleDraft empty() {

@@ -22,8 +22,6 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader.MessageKind;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
 
-import lombok.RequiredArgsConstructor;
-
 /**
  * 일정 하나를 분석 지시문으로 읽고, 답을 <b>해석과 같은 모양</b>({@code {"events":[...]}})으로 옮긴다 — 뒤쪽의 초안·종류
  * 맞추기·하위 작업 자리 재기·서버 규칙을 그대로 쓰려고. {@link SplitScheduleReader}가 할 일별 지시문의 답을 옮기는 것과 같은
@@ -43,7 +41,6 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>모델을 한 번 부른다. 사용량은 누른 사람 몫이다({@link AiCaller}, 자동 아님).
  */
-@RequiredArgsConstructor
 public class ScheduleAnalysisReader {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -54,6 +51,19 @@ public class ScheduleAnalysisReader {
     private final int maxSuggestions;
     /** 한 번에 나누는 하위 작업 수의 상한({@code interpretation.max-steps}). 남은 자리가 더 작으면 그것이다. */
     private final int maxSteps;
+    /** 새 여정 하나에 담는 코스 수의 상한({@code interpretation.max-course-stops}). 추가 지시문과 같은 옮기기를 쓴다. */
+    private final int maxCourseStops;
+
+    public ScheduleAnalysisReader(AiGateway aiGateway, int maxSuggestions, int maxSteps, int maxCourseStops) {
+        this.aiGateway = aiGateway;
+        this.maxSuggestions = maxSuggestions;
+        this.maxSteps = maxSteps;
+        this.maxCourseStops = maxCourseStops;
+    }
+
+    public ScheduleAnalysisReader(AiGateway aiGateway, int maxSuggestions, int maxSteps) {
+        this(aiGateway, maxSuggestions, maxSteps, SplitScheduleReader.DEFAULT_MAX_COURSE_STOPS);
+    }
 
     /**
      * @param askedAt 분석을 누른 때(사용자 시간대). REFERENCE 줄이다 — 메모에 "내일"처럼 누른 날 기준의 말이 있을 수 있다
@@ -77,7 +87,7 @@ public class ScheduleAnalysisReader {
         int suggested = 0;
         for (JsonNode suggestion : answer.path("suggestions")) {
             suggested++;
-            ObjectNode event = eventOf(suggestion, schedule);
+            ObjectNode event = eventOf(suggestion, schedule, maxCourseStops);
             if (event != null) {
                 events.add(event);
             }
@@ -132,12 +142,12 @@ public class ScheduleAnalysisReader {
     }
 
     /** 제안 한 건 → 해석 모양 한 건. 모르는 종류는 버린다. */
-    private static ObjectNode eventOf(JsonNode suggestion, AnalyzedSchedule schedule) {
+    private static ObjectNode eventOf(JsonNode suggestion, AnalyzedSchedule schedule, int maxCourseStops) {
         JsonNode confidence =
                 suggestion.path("confidence").isNumber() ? suggestion.get("confidence") : NODES.numberNode(0.8);
         return switch (suggestion.path("type").asText("").strip().toUpperCase(Locale.ROOT)) {
             case "STEPS" -> schedule.stepRoom() > 0 ? stepsEvent(suggestion, confidence) : null;
-            case "NEW" -> newEvent(suggestion, confidence);
+            case "NEW" -> newEvent(suggestion, confidence, maxCourseStops);
             case "EDIT" -> editEvent(suggestion, confidence, schedule);
             default -> null;
         };
@@ -157,13 +167,13 @@ public class ScheduleAnalysisReader {
         return event;
     }
 
-    private static ObjectNode newEvent(JsonNode suggestion, JsonNode confidence) {
+    private static ObjectNode newEvent(JsonNode suggestion, JsonNode confidence, int maxCourseStops) {
         if (!suggestion.path("item").isObject()) {
             return null;
         }
         ObjectNode item = suggestion.get("item").deepCopy();
         item.set("confidence", confidence);
-        return SplitScheduleReader.createEvent(item);
+        return SplitScheduleReader.createEvent(item, maxCourseStops);
     }
 
     private static ObjectNode editEvent(JsonNode suggestion, JsonNode confidence, AnalyzedSchedule schedule) {
