@@ -465,7 +465,15 @@ class ScheduleInterpretationChangeFieldsTest {
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
                 categoryNames);
-        return service.interpret(USER_ID, "입력", List.of(), null, null, null, false, acceptsRenames);
+        return service.interpret(
+                USER_ID,
+                List.of(new SentMessage("입력", List.of(), NOW)),
+                List.of(),
+                null,
+                null,
+                null,
+                false,
+                acceptsRenames);
     }
 
     /** 가짜 조회 위의 실제 판정. 이름이 있으면 임베딩이 필요하므로 이름 그대로 1.0을 주는 가짜를 쓴다. */

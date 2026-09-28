@@ -20,8 +20,9 @@ import lombok.RequiredArgsConstructor;
  * AI를 두 번 부르게 되고, 사용자가 무엇을 고쳐 말할지 판단할 근거도 아직 없다.
  *
  * <p><b>보충 설명을 덧붙일 수 있다.</b> 같은 입력을 그대로 다시 보내면 대체로 같은 답이 온다. 사용자가
- * "이건 다음 주 회의야"처럼 한 줄 보태는 것이 재시도를 의미 있게 만든다. 원문은 고치지 않고 뒤에
- * 덧붙인다 — 메신저에서 온 원문까지 고쳐 버리면 "실제로 온 메시지"라는 기록의 의미가 흐려진다.
+ * "이건 다음 주 회의야"처럼 한 줄 보태는 것이 재시도를 의미 있게 만든다. 원문은 고치지 않고 <b>새 말 하나로</b>
+ * 뒤에 붙인다 — 메신저에서 온 원문까지 고쳐 버리면 "실제로 온 메시지"라는 기록의 의미가 흐려지고, 원문에 이어 붙이면
+ * 덧붙인 한 줄이 원문을 보낸 때를 기준으로 읽힌다.
  *
  * <p>덧붙일 때 {@link UserCorrection}의 표식을 단다. 표식 없이 이어붙이면 모델에게는 입력이 조금
  * 길어진 것일 뿐이라 같은 오독이 그대로 되풀이된다.
@@ -79,12 +80,7 @@ public class RetryInterpretationJob {
         // 여덟 번 불렀다 -- 그대로 돈이다. 판정은 재시도 링크의 부분 유니크 인덱스가 하고, 진 요청은
         // InterpretationJobNotRetryableException으로 돌아온다.
         InterpretationJob retry = quota.saveIfRemaining(
-                        userId,
-                        InterpretationJob.retryOf(
-                                original,
-                                UserCorrection.appendTo(original.inputText(), additionalText),
-                                original.inputObjectKeys(),
-                                clock.instant()))
+                        userId, InterpretationJob.retryOf(original, additionalText, clock.instant()))
                 .orElseThrow(quota::exhausted);
         // **원본을 여기서 거두지 않는다.** 재시도가 결과를 낼지 아직 모른다 — 빈손으로 끝나면
         // 사용자에게는 원본도 없고 새 제안도 없는 막다른 길만 남는다. 거두는 일은 재시도가 실제로

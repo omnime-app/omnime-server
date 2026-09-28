@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
 import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationHistoryEntry;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 
 /**
@@ -41,34 +42,96 @@ class InterpretationHistoryPurposeTest {
     /** 글·사진을 보낸 요청은 지금까지처럼 해석이다. */
     @Test
     void leavesAnOrdinaryRequestAsInterpretation() {
-        InterpretationJob job =
-                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "내일 3시에 회의", List.of(), NOW);
+        InterpretationJob job = InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW),
+                false,
+                false);
 
         assertThat(responseOf(job).purpose()).isEqualTo(InterpretationPurpose.INTERPRET);
     }
 
-    /** 함께 보낸 메모는 기록에도 실린다 — "메모 2개"와 그 글. 직접 적은 글은 따로다. 메모 없는 요청은 빈 배열이다. */
+    /** 함께 보낸 메모는 그 말에 실린다 — "메모 2개"와 그 글. 직접 적은 글은 따로다. 메모 없는 말은 빈 배열이다. */
     @Test
-    void carriesTheMemosSentWithTheRequest() {
+    void carriesTheMemosSentWithEachMessage() {
         Instant writtenAt = Instant.parse("2026-09-20T04:05:00Z");
+        UUID clientMessageId = UUID.randomUUID();
         InterpretationJob job = InterpretationJob.userSubmitted(
                 USER_ID,
                 InterpretationEntryPoint.DIRECT,
-                "3시에",
-                List.of(),
-                List.of(new WrittenNote("내일 민지랑 저녁", writtenAt)),
-                NOW,
+                new InterpretationMessage(
+                        clientMessageId,
+                        "3시에",
+                        List.of("me/a.png"),
+                        List.of(new WrittenNote("내일 민지랑 저녁", writtenAt)),
+                        NOW),
                 false,
                 false);
 
         InterpretationHistoryResponse response = responseOf(job);
 
-        assertThat(response.inputText()).isEqualTo("3시에");
-        assertThat(response.memos()).containsExactly(new InterpretationMemoResponse("내일 민지랑 저녁", writtenAt));
+        assertThat(response.messages())
+                .containsExactly(new InterpretationMessageResponse(
+                        clientMessageId,
+                        "3시에",
+                        1,
+                        List.of(new InterpretationMemoResponse("내일 민지랑 저녁", writtenAt)),
+                        NOW));
+        assertThat(response.hint()).isNull();
         assertThat(responseOf(InterpretationJob.userSubmitted(
-                                USER_ID, InterpretationEntryPoint.DIRECT, "회의", List.of(), NOW))
+                                USER_ID,
+                                InterpretationEntryPoint.DIRECT,
+                                new InterpretationMessage(null, "회의", List.of(), List.of(), NOW),
+                                false,
+                                false))
+                        .messages()
+                        .getFirst()
                         .memos())
                 .isEmpty();
+    }
+
+    /**
+     * 다시 보낸 요청은 원본의 말 뒤에 덧붙인 한 줄이 새 말로 붙는다. 기록은 그 한 줄을 표식 없이 {@code hint}로 주고, 그 말의
+     * 글은 비운다 — 표식은 모델에게 하는 말이지 사용자가 적은 글이 아니다.
+     */
+    @Test
+    void showsARetryAsTheOriginalMessagesFollowedByTheHint() {
+        InterpretationJob original = InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "회식하자", List.of(), List.of(), NOW),
+                false,
+                false);
+        Instant later = NOW.plusSeconds(3_600);
+
+        InterpretationHistoryResponse response = responseOf(InterpretationJob.retryOf(original, "다음 주 금요일 7시야", later));
+
+        assertThat(response.messages())
+                .extracting(InterpretationMessageResponse::text, InterpretationMessageResponse::sentAt)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("회식하자", NOW),
+                        org.assertj.core.groups.Tuple.tuple(null, later));
+        assertThat(response.hint()).isEqualTo("다음 주 금요일 7시야");
+    }
+
+    /** 보관함도 같은 말 목록을 준다. 사진은 말마다 개수만이다. */
+    @Test
+    void showsAHeldRequestAsItsMessages() {
+        InterpretationJob held = InterpretationJob.userSubmitted(
+                        USER_ID,
+                        InterpretationEntryPoint.SHARE,
+                        new InterpretationMessage(null, "이 시간표", List.of("me/a.png", "me/b.png"), List.of(), NOW),
+                        false,
+                        false)
+                .held();
+
+        InterpretationController.HeldInterpretationResponse response =
+                InterpretationController.HeldInterpretationResponse.from(held);
+
+        assertThat(response.source()).isEqualTo(held.inputSource());
+        assertThat(response.messages())
+                .containsExactly(new InterpretationMessageResponse(null, "이 시간표", 2, List.of(), NOW));
     }
 
     private InterpretationHistoryResponse responseOf(InterpretationJob job) {

@@ -117,8 +117,30 @@ class InterpretationControllerTest {
         assertThat(memos.countByUserId(USER_ID)).isZero();
         as(0).perform(get("/v1/schedule-interpretations/held"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].memos[0].text").value("내일 민지랑 저녁"))
-                .andExpect(jsonPath("$.content[0].memos[0].writtenAt").value("2026-09-20T04:05:00Z"));
+                .andExpect(jsonPath("$.content[0].messages[0].memos[0].text").value("내일 민지랑 저녁"))
+                .andExpect(
+                        jsonPath("$.content[0].messages[0].memos[0].writtenAt").value("2026-09-20T04:05:00Z"));
+    }
+
+    /**
+     * 붙잡힌 말을 같은 id로 다시 보내면 첫 응답과 같은 402다. 메모가 이미 빠졌다고 409가 되지 않고, 보관함에 두 벌이 쌓이지도
+     * 않는다.
+     */
+    @Test
+    void answersAResentHeldMessageWithTheSame402() throws Exception {
+        Memo dinner = memos.put(Memo.write(USER_ID, "내일 민지랑 저녁", WRITTEN));
+        String body =
+                "{\"clientMessageId\":\"" + java.util.UUID.randomUUID() + "\",\"memoIds\":[\"" + dinner.id() + "\"]}";
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            as(0).perform(post("/v1/schedule-interpretations")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isPaymentRequired())
+                    .andExpect(jsonPath("$.code").value("MONTHLY_INTERPRETATION_LIMIT"));
+        }
+
+        assertThat(jobs.countHeld(USER_ID)).isEqualTo(1);
     }
 
     private MockMvc as(int monthlyLimit) {

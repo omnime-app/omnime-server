@@ -87,7 +87,7 @@ class ScheduleAnalysisControllerTest {
         InterpretationJob job = onlyJob();
         assertThat(job.purpose()).isEqualTo(InterpretationPurpose.ANALYZE);
         assertThat(job.targetScheduleId()).isEqualTo(meeting.id());
-        assertThat(job.inputText()).isEqualTo("A사 견적 다시 보내기. 다음 미팅은 2주 뒤");
+        assertThat(job.messages().getFirst().text()).isEqualTo("A사 견적 다시 보내기. 다음 미팅은 2주 뒤");
     }
 
     /** 메모가 부른 사람의 한도보다 길면 막지 않고 앞에서부터 읽는다 — 함께 편집하는 사람은 그 사람의 한도다. */
@@ -102,7 +102,7 @@ class ScheduleAnalysisControllerTest {
                 .andExpect(jsonPath("$.notesReadLength").value(EDITOR_NOTES));
 
         InterpretationJob job = onlyJob();
-        assertThat(job.inputText()).isEqualTo("01234");
+        assertThat(job.messages().getFirst().text()).isEqualTo("01234");
         assertThat(job.userId()).as("한도와 제안은 부른 사람 것").isEqualTo(EDITOR);
     }
 
@@ -116,7 +116,7 @@ class ScheduleAnalysisControllerTest {
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.notesReadLength").value(nullValue()));
 
-        assertThat(onlyJob().inputText()).isNull();
+        assertThat(onlyJob().messages().getFirst().text()).isNull();
     }
 
     @Test

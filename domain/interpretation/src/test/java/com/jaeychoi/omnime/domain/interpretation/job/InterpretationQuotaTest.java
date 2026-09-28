@@ -79,7 +79,12 @@ class InterpretationQuotaTest {
     }
 
     private void submit(Instant at) {
-        jobs.save(InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "내일 3시 회의", List.of(), at));
+        jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "내일 3시 회의", List.of(), List.of(), at),
+                false,
+                false));
     }
 
     private static Instant seoul(int year, int month, int day) {

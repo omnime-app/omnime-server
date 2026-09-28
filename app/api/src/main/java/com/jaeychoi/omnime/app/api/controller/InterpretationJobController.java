@@ -71,7 +71,7 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
         List<InterpretationHistoryResponse> content = page.content().stream()
                 .map(entry -> InterpretationHistoryResponse.from(
                         entry,
-                        provenance.assetsOfObjectKeys(userId, entry.request().inputObjectKeys())))
+                        provenance.assetsOfObjectKeys(userId, entry.request().objectKeys())))
                 .toList();
         return new CursorPage<>(content, page.nextCursor(), page.hasNext());
     }
@@ -159,6 +159,6 @@ public class InterpretationJobController implements InterpretationJobApiSpec {
         UUID userId = AuthenticatedUserId.of(accessToken);
         InterpretationHistoryEntry entry = getInterpretationHistoryEntry.get(userId, id);
         return InterpretationHistoryResponse.from(
-                entry, provenance.assetsOfObjectKeys(userId, entry.request().inputObjectKeys()));
+                entry, provenance.assetsOfObjectKeys(userId, entry.request().objectKeys()));
     }
 }

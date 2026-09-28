@@ -52,8 +52,8 @@ class SubmitInterpretationTest {
         InterpretationJob job = send(submitting(1000, 60), "3시에", List.of(newer.id(), older.id()));
 
         assertThat(job.status()).isEqualTo(InterpretationJobStatus.PENDING);
-        assertThat(job.inputText()).isEqualTo("3시에");
-        assertThat(job.inputMemos())
+        assertThat(job.messages().getFirst().text()).isEqualTo("3시에");
+        assertThat(job.messages().getFirst().memos())
                 .containsExactly(
                         new WrittenNote("내일 민지랑 저녁", older.writtenAt()), new WrittenNote("금요일 치과", newer.writtenAt()));
         assertThat(memos.findPage(USER_ID, null, 10)).containsExactly(kept);
@@ -95,7 +95,7 @@ class SubmitInterpretationTest {
         assertThatThrownBy(() -> send(submit, "가".repeat(11), List.of()))
                 .isInstanceOf(PlanLimitExceededException.class);
         InterpretationJob voice = submit.submit(
-                USER_ID, InterpretationEntryPoint.VOICE, "가".repeat(11), List.of(), List.of(), false, false);
+                USER_ID, InterpretationEntryPoint.VOICE, null, "가".repeat(11), List.of(), List.of(), false, false);
 
         assertThat(voice.status()).isEqualTo(InterpretationJobStatus.PENDING);
     }
@@ -108,7 +108,7 @@ class SubmitInterpretationTest {
         InterpretationJob job = send(submitting(1000, 0), null, List.of(dinner.id()));
 
         assertThat(job.status()).isEqualTo(InterpretationJobStatus.HELD);
-        assertThat(job.inputMemos()).containsExactly(new WrittenNote("내일 민지랑 저녁", dinner.writtenAt()));
+        assertThat(job.messages().getFirst().memos()).containsExactly(new WrittenNote("내일 민지랑 저녁", dinner.writtenAt()));
         assertThat(memos.countByUserId(USER_ID)).isZero();
         assertThat(queue.enqueued()).isEmpty();
     }
@@ -124,8 +124,67 @@ class SubmitInterpretationTest {
         assertThat(queue.enqueued()).hasSize(1);
     }
 
+    /**
+     * 응답을 못 받은 앱이 같은 말을 같은 id로 다시 보냈다. 첫 요청이 이미 메모를 빼 갔지만 409가 아니라 <b>같은 요청</b>이고,
+     * 한도를 다시 깎지도 대기열에 다시 싣지도 않는다. 글 길이도 다시 재지 않는다.
+     */
+    @Test
+    void returnsTheSameRequestWhenTheSameMessageIsSentAgain() {
+        Memo dinner = memos.put(Memo.write(USER_ID, "내일 민지랑 저녁", NOW));
+        SubmitInterpretation submit = submitting(1000, 60);
+        UUID clientMessageId = UUID.randomUUID();
+        InterpretationJob first = send(submit, clientMessageId, "3시에", List.of(dinner.id()));
+
+        InterpretationJob again = send(submitting(1, 60), clientMessageId, "3시에", List.of(dinner.id()));
+
+        assertThat(again.id()).isEqualTo(first.id());
+        assertThat(jobs.countChargedWithin(USER_ID, NOW.minusSeconds(86_400), NOW.plusSeconds(86_400)))
+                .isEqualTo(1);
+        assertThat(queue.enqueued()).containsExactly(first.id());
+        assertThat(first.messages().getFirst().clientMessageId()).isEqualTo(clientMessageId);
+    }
+
+    /** 첫 요청이 한도에 걸려 붙잡혔다면 다시 보낸 것도 그 붙잡힌 요청이다 — 부르는 쪽이 같은 402를 낸다. */
+    @Test
+    void returnsTheHeldRequestWhenAHeldMessageIsSentAgain() {
+        UUID clientMessageId = UUID.randomUUID();
+        InterpretationJob first = send(submitting(1000, 0), clientMessageId, "3시에", List.of());
+
+        InterpretationJob again = send(submitting(1000, 60), clientMessageId, "3시에", List.of());
+
+        assertThat(first.status()).isEqualTo(InterpretationJobStatus.HELD);
+        assertThat(again.id()).isEqualTo(first.id());
+        assertThat(again.status()).isEqualTo(InterpretationJobStatus.HELD);
+    }
+
+    /** 다른 사람이 같은 id를 써도 남의 요청을 돌려받지 않는다. id는 사람마다 유일하다. */
+    @Test
+    void doesNotReturnAnotherUsersRequestForTheSameId() {
+        UUID clientMessageId = UUID.randomUUID();
+        SubmitInterpretation submit = submitting(1000, 60);
+        InterpretationJob stranger = submit.submit(
+                UUID.randomUUID(),
+                InterpretationEntryPoint.DIRECT,
+                clientMessageId,
+                "남의 말",
+                List.of(),
+                List.of(),
+                false,
+                false);
+
+        InterpretationJob mine = send(submit, clientMessageId, "내 말", List.of());
+
+        assertThat(mine.id()).isNotEqualTo(stranger.id());
+    }
+
     private static InterpretationJob send(SubmitInterpretation submit, String text, List<UUID> memoIds) {
-        return submit.submit(USER_ID, InterpretationEntryPoint.DIRECT, text, List.of(), memoIds, false, false);
+        return send(submit, null, text, memoIds);
+    }
+
+    private static InterpretationJob send(
+            SubmitInterpretation submit, UUID clientMessageId, String text, List<UUID> memoIds) {
+        return submit.submit(
+                USER_ID, InterpretationEntryPoint.DIRECT, clientMessageId, text, List.of(), memoIds, false, false);
     }
 
     private SubmitInterpretation submitting(int maxTextLength, int monthlyLimit) {

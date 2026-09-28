@@ -33,10 +33,27 @@ public interface InterpretationJobRepository {
      *
      * <p>이 잡이 <b>한도를 깎는 잡</b>이라는 전제가 있다. 연동에서 흘러들어온 것은 여기로 오지 않는다.
      *
+     * <p>앱이 붙인 id의 말이 이미 있어 저장에 실패하면 {@link DuplicateInterpretationMessageException}이다 — 잠금 안에서
+     * 먼저 보고 오므로({@link #lockQuota}) 정상 경로에서는 일어나지 않는다.
+     *
      * <p><b>분석 잡은 같은 잠금 안에서 먼저 하나를 더 본다</b> — 같은 사람이 같은 일정을 이미 분석하고 있으면(대기·실행 중,
      * 이 잡 자신은 빼고) 세기 전에 {@link AnalysisInProgressException}이다. 그래서 두 번 누른 쪽은 한도를 깎지 않는다.
      */
     Optional<InterpretationJob> saveIfWithinQuota(InterpretationJob job, int limit, Instant startsAt, Instant resetsAt);
+
+    /**
+     * 이 사람의 한도 잠금을 <b>부르는 쪽 트랜잭션이 끝날 때까지</b> 잡는다. {@link #saveIfWithinQuota}가 거는 것과 같은
+     * 잠금이고, 같은 트랜잭션 안에서 다시 잡아도 막히지 않는다.
+     *
+     * <p>보내기가 메모를 빼기 <b>전에</b> 이것을 먼저 잡는다. 같은 말을 두 번 보낸 둘을 줄 세워 뒤에 온 쪽이 앞의 것을 보게
+     * 하고, 잠금 순서(한도 → 메모)를 모든 보내기에서 같게 둔다.
+     */
+    void lockQuota(UUID userId);
+
+    /**
+     * 앱이 붙인 id의 말이 든 요청. id는 사람마다 유일하다 — {@code (user_id, client_message_id)} 유니크 인덱스가 지킨다.
+     */
+    Optional<InterpretationJob> findByClientMessageId(UUID userId, UUID clientMessageId);
 
     /**
      * 메신저에서 읽은 메시지의 잡을 <b>처음 본 것이고 한 달 AI 비용 예산이 남아 있을 때만</b> 저장한다. 횟수 한도는

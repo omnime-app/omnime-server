@@ -28,10 +28,13 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
+import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
+import com.jaeychoi.omnime.domain.interpretation.job.DuplicateInterpretationMessageException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
@@ -62,6 +65,9 @@ class InterpretationJobPersistenceTest {
     private InterpretationJobJpaRepository jobJpaRepository;
 
     @Autowired
+    private InterpretationJobMessageJpaRepository messageJpaRepository;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -73,7 +79,8 @@ class InterpretationJobPersistenceTest {
 
     @BeforeEach
     void setUp() {
-        jobs = new JpaInterpretationJobRepository(jobJpaRepository, new TransactionTemplate(transactionManager));
+        jobs = new JpaInterpretationJobRepository(
+                jobJpaRepository, messageJpaRepository, new TransactionTemplate(transactionManager));
         transactions = new TransactionTemplate(transactionManager);
         userId = insertUser();
         // 롤백이 없어(NOT_SUPPORTED) 테이블이 테스트 사이에 남는다. 스윕 질의는 "전부"를 보므로
@@ -86,20 +93,150 @@ class InterpretationJobPersistenceTest {
     @Test
     void roundTripsAJobWithItsObjectKeys() {
         InterpretationJob saved = jobs.save(InterpretationJob.userSubmitted(
-                userId, InterpretationEntryPoint.DIRECT, null, List.of("me/a.png", "me/b.jpg"), NOW));
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, null, List.of("me/a.png", "me/b.jpg"), List.of(), NOW),
+                false,
+                false));
 
         InterpretationJob found = jobs.findById(saved.id()).orElseThrow();
         assertThat(found.inputSource()).isEqualTo("image");
-        assertThat(found.inputObjectKeys()).containsExactly("me/a.png", "me/b.jpg");
+        assertThat(found.objectKeys()).containsExactly("me/a.png", "me/b.jpg");
         assertThat(found.status()).isEqualTo(InterpretationJobStatus.PENDING);
         assertThat(found.createdAt()).isEqualTo(NOW);
+    }
+
+    /**
+     * 말 여럿이 보낸 차례 그대로 돌아온다 — 글·사진·메모·보낸 때·앱이 붙인 id까지. 같은 잡을 다시 저장해도(보관함에 넣고 풀
+     * 때처럼) 말이 두 벌이 되지 않는다.
+     */
+    @Test
+    void roundTripsSeveralMessagesInTheOrderTheyWereSent() {
+        UUID clientMessageId = UUID.randomUUID();
+        InterpretationJob job = jobs.save(jobOf(List.of(
+                new InterpretationMessage(
+                        clientMessageId,
+                        "내일 3시 회의",
+                        List.of("me/1.png"),
+                        List.of(new WrittenNote("자료 챙기기", NOW.minus(Duration.ofDays(2)))),
+                        NOW),
+                new InterpretationMessage(
+                        null, "장소는 강남", List.of("me/2.png", "me/3.png"), List.of(), NOW.plusSeconds(90)),
+                new InterpretationMessage(null, null, List.of(), List.of(), NOW.plusSeconds(95)))));
+
+        jobs.save(jobs.findById(job.id()).orElseThrow().held());
+
+        InterpretationJob found = jobs.findById(job.id()).orElseThrow();
+        assertThat(found.messages()).containsExactlyElementsOf(job.messages());
+        assertThat(found.objectKeys()).containsExactly("me/1.png", "me/2.png", "me/3.png");
+        assertThat(found.status()).isEqualTo(InterpretationJobStatus.HELD);
+    }
+
+    /** 앱이 붙인 id로 그 말이 든 요청을 찾는다. id는 사람마다이다 — 남의 id로는 찾지 못한다. */
+    @Test
+    void findsTheRequestByTheIdTheAppGaveItsMessage() {
+        UUID clientMessageId = UUID.randomUUID();
+        InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(clientMessageId, "내일 3시", List.of(), List.of(), NOW),
+                false,
+                false));
+
+        assertThat(jobs.findByClientMessageId(userId, clientMessageId)).get().satisfies(found -> {
+            assertThat(found.id()).isEqualTo(job.id());
+            assertThat(found.messages().getFirst().clientMessageId()).isEqualTo(clientMessageId);
+        });
+        assertThat(jobs.findByClientMessageId(userId, UUID.randomUUID())).isEmpty();
+        assertThat(jobs.findByClientMessageId(UUID.randomUUID(), clientMessageId))
+                .isEmpty();
+    }
+
+    /**
+     * 같은 id의 말을 한도 잠금 안에서 다시 저장하려 하면 유니크 인덱스가 막고 도메인 예외로 돌아온다. 잡도 말도 남지 않는다 — 부르는
+     * 쪽은 되돌린 뒤 먼저 들어간 요청을 찾는다.
+     */
+    @Test
+    void refusesASecondRequestCarryingTheSameClientMessageId() {
+        UUID clientMessageId = UUID.randomUUID();
+        InterpretationMessage message = new InterpretationMessage(clientMessageId, "내일 3시", List.of(), List.of(), NOW);
+        InterpretationJob first =
+                InterpretationJob.userSubmitted(userId, InterpretationEntryPoint.DIRECT, message, false, false);
+        InterpretationJob second =
+                InterpretationJob.userSubmitted(userId, InterpretationEntryPoint.DIRECT, message, false, false);
+        jobs.saveIfWithinQuota(first, 10, NOW.minus(Duration.ofDays(1)), NOW.plus(Duration.ofDays(1)));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        jobs.saveIfWithinQuota(second, 10, NOW.minus(Duration.ofDays(1)), NOW.plus(Duration.ofDays(1))))
+                .isInstanceOf(DuplicateInterpretationMessageException.class);
+        assertThat(jobs.findById(second.id())).isEmpty();
+        assertThat(jobs.findByClientMessageId(userId, clientMessageId))
+                .get()
+                .extracting(InterpretationJob::id)
+                .isEqualTo(first.id());
+    }
+
+    /** 보관함 한 페이지는 잡마다 제 말을 든다. 말은 잡 id 묶음 하나로 읽지만 서로 섞이지 않는다. */
+    @Test
+    void readsEachHeldRequestWithItsOwnMessages() {
+        InterpretationJob older = jobs.save(InterpretationJob.userSubmitted(
+                        userId,
+                        InterpretationEntryPoint.DIRECT,
+                        new InterpretationMessage(null, "먼저 보낸 것", List.of(), List.of(), NOW),
+                        false,
+                        false)
+                .held());
+        InterpretationJob newer = jobs.save(InterpretationJob.userSubmitted(
+                        userId,
+                        InterpretationEntryPoint.DIRECT,
+                        new InterpretationMessage(null, "나중에 보낸 것", List.of("me/a.png"), List.of(), NOW),
+                        false,
+                        false)
+                .held());
+
+        assertThat(jobs.findHeldPage(userId, null, 10))
+                .extracting(
+                        InterpretationJob::id,
+                        found -> found.messages().getFirst().text())
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(newer.id(), "나중에 보낸 것"),
+                        org.assertj.core.groups.Tuple.tuple(older.id(), "먼저 보낸 것"));
+    }
+
+    private InterpretationJob jobOf(List<InterpretationMessage> messages) {
+        return new InterpretationJob(
+                com.jaeychoi.omnime.support.common.UuidV7.generate(),
+                userId,
+                "image",
+                messages,
+                null,
+                null,
+                0,
+                InterpretationJobStatus.PENDING,
+                0,
+                null,
+                null,
+                null,
+                NOW,
+                NOW,
+                NOW,
+                null,
+                null,
+                com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose.INTERPRET,
+                null,
+                false,
+                false);
     }
 
     /** 다른 사용자의 잡은 존재하지 않는 것과 같다. */
     @Test
     void hidesAJobThatBelongsToSomeoneElse() {
-        InterpretationJob saved = jobs.save(
-                InterpretationJob.userSubmitted(userId, InterpretationEntryPoint.DIRECT, "내일 3시에 회의", List.of(), NOW));
+        InterpretationJob saved = jobs.save(InterpretationJob.userSubmitted(
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW),
+                false,
+                false));
 
         assertThat(jobs.findByIdAndUserId(saved.id(), userId)).isPresent();
         assertThat(jobs.findByIdAndUserId(saved.id(), insertUser())).isEmpty();
@@ -111,8 +248,12 @@ class InterpretationJobPersistenceTest {
      */
     @Test
     void letsOnlyOneWorkerClaimTheSameJob() throws Exception {
-        InterpretationJob job = jobs.save(
-                InterpretationJob.userSubmitted(userId, InterpretationEntryPoint.DIRECT, "내일 3시에 회의", List.of(), NOW));
+        InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW),
+                false,
+                false));
 
         int workers = 8;
         ExecutorService pool = Executors.newFixedThreadPool(workers);
@@ -135,8 +276,12 @@ class InterpretationJobPersistenceTest {
     /** 이미 끝난 잡은 되돌아가지 않는다. */
     @Test
     void refusesToClaimOrReleaseAFinishedJob() {
-        InterpretationJob job = jobs.save(
-                InterpretationJob.userSubmitted(userId, InterpretationEntryPoint.DIRECT, "내일 3시에 회의", List.of(), NOW));
+        InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW),
+                false,
+                false));
         jobs.claim(job.id(), NOW);
         jobs.finishNoSchedule(job.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
 
@@ -148,12 +293,24 @@ class InterpretationJobPersistenceTest {
     /** 스윕이 여는 질의 둘. 아직 이른 잡은 건드리지 않는다. */
     @Test
     void findsOnlyTheJobsThatHaveBeenStuckLongEnough() {
-        InterpretationJob stale = jobs.save(
-                InterpretationJob.userSubmitted(userId, InterpretationEntryPoint.DIRECT, "오래된 것", List.of(), NOW));
+        InterpretationJob stale = jobs.save(InterpretationJob.userSubmitted(
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "오래된 것", List.of(), List.of(), NOW),
+                false,
+                false));
         InterpretationJob fresh = jobs.save(InterpretationJob.userSubmitted(
-                userId, InterpretationEntryPoint.DIRECT, "방금 것", List.of(), NOW.plusSeconds(120)));
-        InterpretationJob abandoned = jobs.save(
-                InterpretationJob.userSubmitted(userId, InterpretationEntryPoint.DIRECT, "버려진 것", List.of(), NOW));
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "방금 것", List.of(), List.of(), NOW.plusSeconds(120)),
+                false,
+                false));
+        InterpretationJob abandoned = jobs.save(InterpretationJob.userSubmitted(
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "버려진 것", List.of(), List.of(), NOW),
+                false,
+                false));
         jobs.claim(abandoned.id(), NOW);
 
         assertThat(jobs.findStalePending(NOW.plusSeconds(60), 100))
@@ -164,8 +321,12 @@ class InterpretationJobPersistenceTest {
 
     @Test
     void pinsAnExhaustedJobToFailed() {
-        InterpretationJob job = jobs.save(
-                InterpretationJob.userSubmitted(userId, InterpretationEntryPoint.DIRECT, "내일 3시에 회의", List.of(), NOW));
+        InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "내일 3시에 회의", List.of(), List.of(), NOW),
+                false,
+                false));
         for (int attempt = 0; attempt < 3; attempt++) {
             jobs.claim(job.id(), NOW);
             jobs.release(job.id(), "openrouter is down");
@@ -194,11 +355,19 @@ class InterpretationJobPersistenceTest {
     /** 직접 입력은 원본 메시지가 없다. NULL이 유니크에 걸려 두 번째 해석이 막히면 안 된다. */
     @Test
     void letsManyDirectJobsExistWithoutASourceMessage() {
-        assertThat(jobs.saveIfAbsent(
-                        InterpretationJob.userSubmitted(userId, InterpretationEntryPoint.DIRECT, "하나", List.of(), NOW)))
+        assertThat(jobs.saveIfAbsent(InterpretationJob.userSubmitted(
+                        userId,
+                        InterpretationEntryPoint.DIRECT,
+                        new InterpretationMessage(null, "하나", List.of(), List.of(), NOW),
+                        false,
+                        false)))
                 .isPresent();
-        assertThat(jobs.saveIfAbsent(
-                        InterpretationJob.userSubmitted(userId, InterpretationEntryPoint.DIRECT, "둘", List.of(), NOW)))
+        assertThat(jobs.saveIfAbsent(InterpretationJob.userSubmitted(
+                        userId,
+                        InterpretationEntryPoint.DIRECT,
+                        new InterpretationMessage(null, "둘", List.of(), List.of(), NOW),
+                        false,
+                        false)))
                 .isPresent();
     }
 

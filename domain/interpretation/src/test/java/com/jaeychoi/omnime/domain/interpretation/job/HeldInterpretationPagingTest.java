@@ -125,7 +125,9 @@ class HeldInterpretationPagingTest {
     void keepsOneUserBoxOutOfAnother() {
         hold(3);
         UUID stranger = UUID.randomUUID();
-        enqueue().enqueueUserSubmitted(stranger, InterpretationEntryPoint.DIRECT, "남의 것", List.of());
+        enqueue()
+                .enqueueUserSubmitted(
+                        stranger, InterpretationEntryPoint.DIRECT, null, "남의 것", List.of(), List.of(), false, false);
 
         CursorPage<InterpretationJob> mine = heldRequests().list(USER_ID, null, null);
 
@@ -137,7 +139,8 @@ class HeldInterpretationPagingTest {
         EnqueueInterpretation enqueue = enqueue();
         List<InterpretationJob> held = new ArrayList<>();
         for (int index = 0; index < count; index++) {
-            held.add(enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "보류 " + index, List.of()));
+            held.add(enqueue.enqueueUserSubmitted(
+                    USER_ID, InterpretationEntryPoint.DIRECT, null, "보류 " + index, List.of(), List.of(), false, false));
         }
         assertThat(held).allMatch(job -> job.status() == InterpretationJobStatus.HELD);
         return held;

@@ -28,6 +28,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -67,6 +68,9 @@ class InterpretationJobBoundaryTest {
     private InterpretationJobJpaRepository jobJpaRepository;
 
     @Autowired
+    private InterpretationJobMessageJpaRepository messageJpaRepository;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -78,7 +82,8 @@ class InterpretationJobBoundaryTest {
 
     @BeforeEach
     void setUp() {
-        jobs = new JpaInterpretationJobRepository(jobJpaRepository, new TransactionTemplate(transactionManager));
+        jobs = new JpaInterpretationJobRepository(
+                jobJpaRepository, messageJpaRepository, new TransactionTemplate(transactionManager));
         transactions = new TransactionTemplate(transactionManager);
         userId = insertUser();
         transactions.executeWithoutResult(status -> entityManager
@@ -95,9 +100,17 @@ class InterpretationJobBoundaryTest {
     @Test
     void remembersWhetherTheAppDrawsRenames() {
         InterpretationJob newApp = jobs.save(InterpretationJob.userSubmitted(
-                userId, InterpretationEntryPoint.DIRECT, "치과를 스케일링으로", List.of(), NOW, true, true));
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "치과를 스케일링으로", List.of(), List.of(), NOW),
+                true,
+                true));
         InterpretationJob oldApp = jobs.save(InterpretationJob.userSubmitted(
-                userId, InterpretationEntryPoint.DIRECT, "치과를 스케일링으로", List.of(), NOW, true));
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "치과를 스케일링으로", List.of(), List.of(), NOW),
+                true,
+                false));
 
         assertThat(jobs.findById(newApp.id()).orElseThrow().acceptsRenames()).isTrue();
         assertThat(jobs.findById(oldApp.id()).orElseThrow().acceptsRenames()).isFalse();
@@ -326,8 +339,7 @@ class InterpretationJobBoundaryTest {
                 UuidV7.generate(),
                 userId,
                 TEXT,
-                "다시 해줘",
-                List.of(),
+                List.of(InterpretationMessage.ofText("다시 해줘", NOW.plusSeconds(10))),
                 null,
                 original.id(),
                 1,
@@ -342,7 +354,9 @@ class InterpretationJobBoundaryTest {
                 null,
                 null,
                 InterpretationPurpose.INTERPRET,
-                null));
+                null,
+                false,
+                false));
     }
 
     /**
@@ -378,8 +392,7 @@ class InterpretationJobBoundaryTest {
                 id,
                 userId,
                 inputSource,
-                "내일 3시에 회의",
-                List.of(),
+                List.of(InterpretationMessage.ofText("내일 3시에 회의", createdAt)),
                 null,
                 null,
                 0,
@@ -394,15 +407,27 @@ class InterpretationJobBoundaryTest {
                 null,
                 null,
                 InterpretationPurpose.INTERPRET,
-                null));
+                null,
+                false,
+                false));
     }
 
     private void insertJob(UUID id, UUID ownerId, Instant createdAt) {
         entityManager
                 .createNativeQuery(
                         """
-                        INSERT INTO interpretation_jobs (id, user_id, input_source, input_text_enc, status, created_at)
-                        VALUES (:id, :userId, 'text', '\\x01'::bytea, 'PENDING', :createdAt)
+                        INSERT INTO interpretation_jobs (id, user_id, input_source, status, created_at)
+                        VALUES (:id, :userId, 'text', 'PENDING', :createdAt)
+                        """)
+                .setParameter("id", id)
+                .setParameter("userId", ownerId)
+                .setParameter("createdAt", createdAt.atOffset(java.time.ZoneOffset.UTC))
+                .executeUpdate();
+        entityManager
+                .createNativeQuery(
+                        """
+                        INSERT INTO interpretation_job_messages (id, job_id, user_id, seq, text_enc, sent_at)
+                        VALUES (:id, :id, :userId, 0, '\\x01'::bytea, :createdAt)
                         """)
                 .setParameter("id", id)
                 .setParameter("userId", ownerId)

@@ -33,7 +33,7 @@ class EnqueueAnalysisTest {
         assertThat(job.status()).isEqualTo(InterpretationJobStatus.PENDING);
         assertThat(job.purpose()).isEqualTo(InterpretationPurpose.ANALYZE);
         assertThat(job.targetScheduleId()).isEqualTo(SCHEDULE_ID);
-        assertThat(job.inputText()).isEqualTo("A사 견적");
+        assertThat(job.messages().getFirst().text()).isEqualTo("A사 견적");
         assertThat(job.inputSource()).isEqualTo("text");
         assertThat(queue.enqueued()).containsExactly(job.id());
         assertThat(quota.used(USER_ID)).isEqualTo(1);
@@ -45,7 +45,7 @@ class EnqueueAnalysisTest {
         InterpretationJob job = enqueue(quotaOf(10)).enqueueAnalysis(USER_ID, SCHEDULE_ID, "  ");
 
         assertThat(job.status()).isEqualTo(InterpretationJobStatus.PENDING);
-        assertThat(job.inputText()).isNull();
+        assertThat(job.messages().getFirst().text()).isNull();
     }
 
     /** 두 번 누른 쪽은 한도를 깎지 않는다. 다른 일정·다른 사람은 막지 않는다. */
@@ -92,7 +92,7 @@ class EnqueueAnalysisTest {
                 .resume(USER_ID, held.id());
         assertThat(resumed.purpose()).isEqualTo(InterpretationPurpose.ANALYZE);
         assertThat(resumed.targetScheduleId()).isEqualTo(SCHEDULE_ID);
-        assertThat(resumed.inputText()).isEqualTo("메모");
+        assertThat(resumed.messages().getFirst().text()).isEqualTo("메모");
     }
 
     private EnqueueInterpretation enqueue(InterpretationQuota quota) {
