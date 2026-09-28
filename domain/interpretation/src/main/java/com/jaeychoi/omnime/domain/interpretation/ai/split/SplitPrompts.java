@@ -43,6 +43,13 @@ import java.time.temporal.TemporalAdjusters;
  * 몇째 날(수)로 받는다. 곳 모양은 {@code stop} 한 줄로 정의해 세 목록이 함께 쓴다. 가르기는 하위 작업 줄에 코스를 얹어 한 줄만
  * 늘렸다. 가르기 512 → 544, 변경 871 → 1128토큰(o200k_base, 지시문 글 그대로 셈). 실제 모델로는 아직 시험하지 않았다.
  *
+ * <p><b>create-2026-09-29b · modify-2026-09-29d(실측 2026-09-28, 한도 50원 중 27원).</b> 운영 조합으로 20세트(여정 추가 5 · 보통 추가
+ * 회귀 3 · 변경 회귀 5 · 코스 고치기 7): 44/49 → 48/49. 코스 예시가 하나("강릉 여행")뿐이라 모델이 여정 이름을 지어내 베끼고("경포대는
+ * 첫날로" → 강릉 여행), 빼기를 바꾸기로 적고, "초당 순두부 빼줘"를 일정 취소로 읽었다 — 이름을 바꾼 예시 둘(더하기+시각, 여정 이름
+ * 없는 빼기+날 옮기기)과 "빼줘는 코스 빼기, 취소는 일정 전체"로 고쳤다. 추가는 날을 말하지 않은 곳을 모델이 날마다 나눠 적어,
+ * 날 없는 곳을 예시에 넣었다(남은 틀림: 첫 곳에 첫 날을 적기도 한다 — 날 없는 곳이 하나라도 있으면 서버가 애매함으로 묻는다).
+ * 추가 857 → 879, 변경 1128 → 1225토큰(지시문 글 그대로 셈). 원문 {@code prompt-drafts-2026-09-28/bench6*}.
+ *
  * <p>영어로 둔다. 한국어 지시문은 토큰이 약 1.6배이고, 예시 문장만 한국어다.
  *
  * <p>예시의 날짜는 기준 시각에서 계산해 넣는다. 지시문이 "기준 시각의 오프셋으로 내라"고 하므로 예시도 같은 값이어야 한다.
@@ -51,8 +58,8 @@ final class SplitPrompts {
 
     static final String ROUTER_VERSION = "router-2026-09-29b";
     static final String ROOM_VERSION = "room-2026-09-29";
-    static final String CREATE_VERSION = "create-2026-09-29";
-    static final String MODIFY_VERSION = "modify-2026-09-29c";
+    static final String CREATE_VERSION = "create-2026-09-29b";
+    static final String MODIFY_VERSION = "modify-2026-09-29d";
     static final String VIEW_VERSION = "view-2026-09-28";
 
     private static final String ROUTER =
@@ -123,7 +130,7 @@ final class SplitPrompts {
                 CHALLENGE: something repeated to build a habit ("매일", "주 3회", "30일 동안"). recurrence required; startAt is the first day; recurrenceEndAt only when the input names an end or a length.
                 ANNIVERSARY: a yearly date ("생일", "기념일"). allDay, YEARLY. sinceYear when the input says the year it began.
                 ITINERARY: a trip or outing over one or more days ("여행", "코스", "3박 4일", "→"). allDay; startAt/endAt are the days it covers. A trip that names no places is still ITINERARY, with no stops.
-                stops: only places the input names, in order; never invent or suggest one. day is the stop's date, resolved like other dates ("둘째 날", "토요일"); omit it if the input does not say. at only when a clock time is given.
+                stops: only places the input names, in order; never invent or suggest one. day is the stop's date, resolved like other dates ("둘째 날", "토요일"); omit it if the input does not say — never spread stops over the days yourself. at only when a clock time is given.
                 Repeating -> ONE item with recurrence; startAt is the first occurrence at or after the reference time; never one item per occurrence. WEEKLY carries recurrenceWeekdays, 1=Mon..7=Sun.
                 Spanning days -> ONE item whose startAt and endAt cross days.
                 Place words (강남, 스타벅스, 회의실 A) go to location, never into title.
@@ -132,7 +139,7 @@ final class SplitPrompts {
                 Resolve relative dates against the reference time of the message they came from. Never guess a date you cannot resolve.
                 At most %d items; set "truncated":true if there are more.
                 Examples
-                "토요일부터 1박 2일 강릉, 10시 안목 카페, 일요일 초당 순두부" -> {"items":[{"kind":"ITINERARY","confidence":0.9,"title":"강릉","startAt":"<Sat>T00:00<off>","endAt":"<next Mon>T00:00<off>","allDay":true,"stops":[{"day":"<Sat>","at":"10:00","title":"안목 카페","place":"안목"},{"day":"<Sun>","title":"초당 순두부","place":"초당"}]}],"truncated":false}
+                "토요일부터 1박 2일 강릉, 10시 안목 카페, 일요일 초당 순두부, 경포대도 가 볼래" -> {"items":[{"kind":"ITINERARY","confidence":0.9,"title":"강릉","startAt":"<Sat>T00:00<off>","endAt":"<next Mon>T00:00<off>","allDay":true,"stops":[{"day":"<Sat>","at":"10:00","title":"안목 카페","place":"안목"},{"day":"<Sun>","title":"초당 순두부","place":"초당"},{"title":"경포대"}]}],"truncated":false}
                 "금요일까지 보고서: 초안, 검토, 표" -> {"items":[{"kind":"TODO","confidence":0.9,"title":"보고서","dueAt":"<Fri>T23:59<off>","steps":["초안","검토","표"]}],"truncated":false}
                 """;
 
@@ -153,7 +160,7 @@ final class SplitPrompts {
                 UPDATE needs at least one field in set. Setting a clock time on an all-day item also sets allDay false. Full date and time -> startAt. Stated date -> date. Relative date -> dateShiftDays. Clock time -> timeOfDay. Relative time ("30분 뒤로") -> timeShiftMinutes. A new name -> newTitle. Another category ("공부로 옮겨") -> category, in the input's words.
                 CANCEL: the item is off ("취소", "지워", "안 해"). target only.
                 STEPS: sub-tasks (하위 작업) of the item, never the item itself. Name sub-tasks in the input's words; check and uncheck carry only the sub-task's name, never "완료" or "끝".
-                COURSE: stops (places) in a trip's course, never the trip itself: add, move, rename or drop them. target.query = the trip's name only, never from/to; no trip named -> omit target. change.stop and remove name the place in the input's words, with day/at only when said to pick it out; set holds only what changes. day is a date, or the trip's day number ("첫날" 1, "둘째 날" 2).
+                COURSE: stops (places) in a trip's course, never the trip itself: add, move, rename or drop them. target.query = the trip's name only, never from/to; no trip named -> omit target, never guess one. Dropping a place ("빼줘") is COURSE remove, not CANCEL — CANCEL is for a whole event. change.stop and remove name the place in the input's words, with day/at only when said to pick it out; set holds only what changes. day is a date, or the trip's day number ("첫날" 1, "둘째 날" 2).
                 Resolve relative dates against the reference time of the message they came from.
                 At most %d changes; set "truncated":true if there are more.
                 Examples
@@ -163,7 +170,8 @@ final class SplitPrompts {
                 "내일 10시 회의 2시로" -> {"changes":[{"action":"UPDATE","confidence":0.9,"target":{"scope":"ONE","query":"회의","from":"<tomorrow>T10:00<off>","to":"<tomorrow>T11:00<off>"},"set":{"timeOfDay":"14:00"}}],"truncated":false}
                 "PT 1시간 당기고 이름은 필라테스로" -> {"changes":[{"action":"UPDATE","confidence":0.9,"target":{"scope":"ONE","query":"PT"},"set":{"timeShiftMinutes":-60,"newTitle":"필라테스"}}],"truncated":false}
                 "내일 강남 회의 취소" -> {"changes":[{"action":"CANCEL","confidence":0.9,"target":{"scope":"ONE","query":"회의","from":"<tomorrow>T00:00<off>","to":"<+2>T00:00<off>","location":"강남"}}],"truncated":false}
-                "강릉 여행 둘째 날 3시에 경포대 추가하고 안목 카페는 11시로" -> {"changes":[{"action":"COURSE","confidence":0.9,"target":{"query":"강릉 여행"},"course":{"add":[{"day":2,"at":"15:00","title":"경포대"}],"change":[{"stop":{"title":"안목 카페"},"set":{"at":"11:00"}}]}}],"truncated":false}
+                "제주 여행 둘째 날 3시에 섭지코지 추가하고 협재 해변은 11시로" -> {"changes":[{"action":"COURSE","confidence":0.9,"target":{"query":"제주 여행"},"course":{"add":[{"day":2,"at":"15:00","title":"섭지코지"}],"change":[{"stop":{"title":"협재 해변"},"set":{"at":"11:00"}}]}}],"truncated":false}
+                "밀면집은 빼고 광안리는 첫날로" -> {"changes":[{"action":"COURSE","confidence":0.9,"course":{"remove":[{"title":"밀면집"}],"change":[{"stop":{"title":"광안리"},"set":{"day":1}}]}}],"truncated":false}
                 """;
 
     private static final String VIEW =
