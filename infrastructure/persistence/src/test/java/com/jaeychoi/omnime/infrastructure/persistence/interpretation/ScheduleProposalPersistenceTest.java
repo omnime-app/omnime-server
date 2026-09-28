@@ -207,6 +207,42 @@ class ScheduleProposalPersistenceTest {
                 });
     }
 
+    /**
+     * 고쳐 말한 대기 제안은 {@code CORRECTED}로 옮기고 고친 제안을 가리킨다. 대기일 때만 옮긴다 — 이미 수락한 제안은 그대로다. 고친
+     * 제안이 지워지면 링크만 빈다.
+     */
+    @Test
+    void marksAPendingProposalCorrectedWithTheLinkOnlyWhilePending() {
+        ScheduleProposal old = proposals.save(pending(InterpretationTrace.unknown()));
+        ScheduleProposal fresh = proposals.save(pending(InterpretationTrace.unknown()));
+        ScheduleProposal accepted = proposals.save(pending(InterpretationTrace.unknown()));
+        proposals.compareAndSetStatus(accepted.id(), userId, ProposalStatus.PENDING, ProposalStatus.ACCEPTED);
+
+        assertThat(proposals.markCorrected(old.id(), userId, fresh.id())).isTrue();
+        assertThat(proposals.markCorrected(old.id(), userId, fresh.id())).isFalse();
+        assertThat(proposals.markCorrected(accepted.id(), userId, fresh.id())).isFalse();
+
+        ScheduleProposal corrected =
+                proposals.findByIdAndUserId(old.id(), userId).orElseThrow();
+        assertThat(corrected.status()).isEqualTo(ProposalStatus.CORRECTED);
+        assertThat(corrected.correctedById()).isEqualTo(fresh.id());
+        assertThat(proposals
+                        .findByIdAndUserId(accepted.id(), userId)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.ACCEPTED);
+        assertThat(proposals.findByUserIdAndStatus(userId, ProposalStatus.PENDING))
+                .extracting(ScheduleProposal::id)
+                .containsExactly(fresh.id());
+
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery("DELETE FROM interpretations WHERE id = :id")
+                .setParameter("id", fresh.id())
+                .executeUpdate());
+        assertThat(proposals.findByIdAndUserId(old.id(), userId).orElseThrow().correctedById())
+                .isNull();
+    }
+
     private ScheduleProposal pending(InterpretationTrace trace) {
         ScheduleDraft draft = new ScheduleDraft(
                 "스터디", START_AT, null, null, null, null, null, null, null, null, null, null, null, null, null);

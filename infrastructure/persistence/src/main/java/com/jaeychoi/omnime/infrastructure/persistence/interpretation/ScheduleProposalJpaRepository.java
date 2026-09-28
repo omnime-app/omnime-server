@@ -41,6 +41,17 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
             @Param("expected") String expected,
             @Param("next") String next);
 
+    /** 대기 중인 제안을 고쳐졌다고 옮기고 고친 제안을 적는다. 대기일 때만 고치므로 0행이면 그사이 다른 상태가 됐다. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            UPDATE ScheduleProposalEntity p
+               SET p.status = 'CORRECTED', p.correctedById = :correctedById
+             WHERE p.id = :id AND p.userId = :userId AND p.status = 'PENDING'
+            """)
+    int markCorrected(@Param("id") UUID id, @Param("userId") UUID userId, @Param("correctedById") UUID correctedById);
+
     /** 묶음이 없는 제안에만 묶음을 씌운다. 조건부라 동시에 온 둘이 서로 다른 묶음을 씌우지 않는다. */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

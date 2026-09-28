@@ -2662,7 +2662,9 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
   사람도 같다). 일정이 지워졌거나 이제 볼 수 없으면 `title`이 null이다
 - `truncated`: 답이 찾은 것이 내민 제안보다 많았다
 - `proposals`: 이 요청이 낳은 제안 **전부**다. 상태를 가리지 않는다(확인 대기·수락·거절·밀려난 것 모두) —
-  모양은 `GET /v1/interpretation-jobs/{id}/proposals`와 같다
+  모양은 `GET /v1/interpretation-jobs/{id}/proposals`와 같다. 앞 턴의 대기 중인 새 일정을 고쳐 말하면("아니
+  4시로") 고친 제안은 새 턴의 것이고, 앞 턴의 옛 제안은 `status` CORRECTED에 `correctedById`로 그것을 가리킨다 —
+  "고쳐졌어요"로 접는다
 - `view`: 달력에 물은 말("10월 6일 일정 뭐 있어?", "이번 주 남은 할 일", "다음 치과 언제야?")의 답. 묻지 않은
   턴에는 null이다. 아래에 따로 적는다
 
@@ -4614,6 +4616,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     },
     "categoryNotFound": "string",
     "confidence": "number(double)",
+    "correctedById": "string(uuid)",
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
@@ -4655,7 +4658,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "sourceAssets": [
       "..."
     ],
-    "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+    "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
     "stepEdits": {
       "checks": "...",
       "removals": "...",
@@ -4694,6 +4697,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     },
     "categoryNotFound": "string",
     "confidence": "number(double)",
+    "correctedById": "string(uuid)",
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
@@ -4735,7 +4739,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "sourceAssets": [
       "..."
     ],
-    "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+    "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
     "stepEdits": {
       "checks": "...",
       "removals": "...",
@@ -5699,10 +5703,10 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 제안 목록 조회
 인증: 필요 (Bearer)
 
-해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다.
+해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다. CORRECTED는 대기 중인 새 일정 제안을 AI 대화에서 고쳐 말해 고친 제안이 새로 생긴 옛 제안이다 — correctedById가 새 제안을 가리키고, 수락·무시할 수 없으며(409 PROPOSAL_ALREADY_RESOLVED) 기본 목록(PENDING)에 나오지 않는다. 대화(GET /v1/ai-conversation)에는 상태를 가리지 않고 나온다.
 
 파라미터:
-- `status` (query, 선택): PENDING | ACCEPTED | REJECTED | REVERTED
+- `status` (query, 선택): PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED
 
 응답 200 (조회 성공):
 ```json
@@ -5715,6 +5719,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     },
     "categoryNotFound": "string",
     "confidence": "number(double)",
+    "correctedById": "string(uuid)",
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
@@ -5756,7 +5761,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "sourceAssets": [
       "..."
     ],
-    "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+    "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
     "stepEdits": {
       "checks": "...",
       "removals": "...",
@@ -6034,6 +6039,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   },
   "categoryNotFound": "string",
   "confidence": "number(double)",
+  "correctedById": "string(uuid)",
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -6083,7 +6089,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "type": "..."
     }
   ],
-  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
   "stepEdits": {
     "checks": [
       "..."
@@ -6146,6 +6152,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   },
   "categoryNotFound": "string",
   "confidence": "number(double)",
+  "correctedById": "string(uuid)",
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -6195,7 +6202,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "type": "..."
     }
   ],
-  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
   "stepEdits": {
     "checks": [
       "..."
@@ -6258,6 +6265,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   },
   "categoryNotFound": "string",
   "confidence": "number(double)",
+  "correctedById": "string(uuid)",
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -6307,7 +6315,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "type": "..."
     }
   ],
-  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
   "stepEdits": {
     "checks": [
       "..."
@@ -6393,6 +6401,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   },
   "categoryNotFound": "string",
   "confidence": "number(double)",
+  "correctedById": "string(uuid)",
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -6442,7 +6451,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "type": "..."
     }
   ],
-  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
   "stepEdits": {
     "checks": [
       "..."
@@ -6505,6 +6514,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   },
   "categoryNotFound": "string",
   "confidence": "number(double)",
+  "correctedById": "string(uuid)",
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -6554,7 +6564,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "type": "..."
     }
   ],
-  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
   "stepEdits": {
     "checks": [
       "..."
@@ -6617,6 +6627,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   },
   "categoryNotFound": "string",
   "confidence": "number(double)",
+  "correctedById": "string(uuid)",
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -6666,7 +6677,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "type": "..."
     }
   ],
-  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
   "stepEdits": {
     "checks": [
       "..."

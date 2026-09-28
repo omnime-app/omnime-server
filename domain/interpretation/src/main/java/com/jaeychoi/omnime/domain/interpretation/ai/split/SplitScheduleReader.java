@@ -41,8 +41,13 @@ import lombok.RequiredArgsConstructor;
  * 보기 조각은 한 입력에 <b>하나만</b> 읽는다 — 답 하나에 조건 하나이고, 가르기가 여럿을 내면 앞의 것이다. 메신저에서 저절로 읽은
  * 말의 보기는 부르지 않는다 — 단톡방의 "내일 뭐해?"는 남에게 물은 말이지 내 달력을 봐 달라는 부탁이 아니다.
  *
- * <p><b>이번에 하지 않는 것.</b> 앞 대화 번호(EARLIER)는 대화 화면이 생길 때 붙인다. 그때까지 "그거"처럼 이름 없이 가리키는 말은 지금 지시문과 같게
- * "최근 일정"({@code recent})으로 옮긴다. 여정의 코스는 제안이 아직 코스를 담지 못해 메모 줄로 옮긴다.
+ * <p><b>대화의 앞 턴(EARLIER)</b>은 가르기와 변경 지시문에만 싣는다 — REFERENCE와 INPUT 사이다. 번호로 가리킨 대상
+ * ({@code target.ref})은 답의 한 건에 {@code ref}로 옮기고, 번호를 무엇으로 풀지는 해석 서비스가 모델이 본 번호 표로 정한다.
+ * 가르기가 댄 번호({@code refs})는 변경 지시문의 INPUT 끝에 {@code (points at [1])}로 알려 줄 뿐이고 정하는 것은 변경 지시문이다
+ * (2026-09-28 시험과 같은 모양). 추가·보기 지시문은 앞 턴을 보지 않는다.
+ *
+ * <p>이름도 때도 번호도 없이 가리킨 말("그거")은 "최근 일정"({@code recent})으로 옮긴다. 여정의 코스는 제안이 아직 코스를 담지 못해
+ * 메모 줄로 옮긴다.
  *
  * <p>글 없이 사진만 온 요청은 가르기를 건너뛰고 곧바로 추가로 간다 — 사진을 두 번 보내지 않으려고.
  */
@@ -100,7 +105,7 @@ public class SplitScheduleReader implements ScheduleReader {
             truncated |= create(
                     calls,
                     said,
-                    new Piece("CREATE", photoLine.message().text(), List.of(photoLine.id()), false),
+                    new Piece("CREATE", photoLine.message().text(), List.of(photoLine.id()), List.of()),
                     input.imageUrls(),
                     events);
         }
@@ -118,18 +123,24 @@ public class SplitScheduleReader implements ScheduleReader {
      * INPUT에 말마다 한 줄씩이다.
      */
     private List<Piece> route(Calls calls, Said said, int photoCount) {
-        String input = reference(said.lines()) + "INPUT\n" + said.inputLines(photoCount);
+        String input = reference(said.lines()) + calls.earlier() + "INPUT\n" + said.inputLines(photoCount);
         JsonNode answer = calls.ask(
                 AiTask.ROUTE, SplitPrompts.router(calls.hint()), input, List.of(), SplitPrompts.ROUTER_VERSION);
         List<Piece> pieces = new ArrayList<>();
         for (JsonNode piece : answer.path("pieces")) {
             List<String> messages = new ArrayList<>();
             piece.path("messages").forEach(id -> messages.add(id.asText("")));
+            List<Integer> refs = new ArrayList<>();
+            piece.path("refs").forEach(ref -> {
+                if (ref.canConvertToInt()) {
+                    refs.add(ref.asInt());
+                }
+            });
             pieces.add(new Piece(
                     piece.path("job").asText(""),
                     piece.path("text").asText(said.allWords()),
                     said.known(messages),
-                    !piece.path("refs").isEmpty()));
+                    List.copyOf(refs)));
         }
         return pieces;
     }
@@ -150,10 +161,15 @@ public class SplitScheduleReader implements ScheduleReader {
         return answer.path("truncated").asBoolean(false);
     }
 
-    /** 있는 일정의 변경·취소·하위 작업. 지금 지시문의 모양으로 옮긴다. 잘렸으면 참. */
+    /**
+     * 있는 일정의 변경·취소·하위 작업. 지금 지시문의 모양으로 옮긴다. 잘렸으면 참. 앞 턴(EARLIER)을 싣고, 가르기가 번호를 댔으면 INPUT
+     * 끝에 알려 준다.
+     */
     private boolean modify(Calls calls, Said said, Piece piece, ArrayNode events) {
         List<Line> lines = said.linesOf(piece, false);
-        String input = reference(lines) + "INPUT\n" + said.pieceLine(piece, lines, 0);
+        String pointsAt =
+                piece.refs().isEmpty() || calls.earlier().isEmpty() ? "" : " (points at " + piece.refs() + ")";
+        String input = reference(lines) + calls.earlier() + "INPUT\n" + said.pieceLine(piece, lines, 0) + pointsAt;
         JsonNode answer = calls.ask(
                 AiTask.MODIFY,
                 SplitPrompts.modify(latest(lines), maxEvents, calls.hint()),
@@ -284,8 +300,9 @@ public class SplitScheduleReader implements ScheduleReader {
      * 변경·삭제 지시문의 한 줄 → 지금 지시문의 UPDATE·CANCEL·STEPS 한 건. {@code target}은 {@code reference}로,
      * {@code set}은 {@code changes}로, {@code steps}는 {@code stepChanges}로.
      *
-     * <p>앞 대화 번호가 아직 없어, 번호로 가리키거나 이름도 때도 없이 가리킨 대상("그거")은 지금 지시문과 같게 최근 일정
-     * ({@code recent})으로 옮긴다.
+     * <p><b>앞 턴의 번호({@code target.ref})는 한 건의 {@code ref}로 옮긴다</b> — 무엇을 가리키는지는 해석 서비스가 모델이 본 번호
+     * 표로 푼다. 번호와 함께 온 이름·때는 {@code reference}에 그대로 남아, 번호를 풀지 못했을 때 그것으로 찾는다. 번호도 이름도 때도
+     * 없이 가리킨 대상("그거")만 최근 일정({@code recent})으로 옮긴다.
      */
     private static ObjectNode changeEvent(JsonNode change) {
         ObjectNode reference = NODES.objectNode();
@@ -295,8 +312,9 @@ public class SplitScheduleReader implements ScheduleReader {
                 reference.set(field, target.get(field));
             }
         }
+        boolean numbered = target.path("ref").canConvertToInt();
         boolean named = reference.hasNonNull("query") || reference.hasNonNull("from");
-        if (target.hasNonNull("ref") || !named) {
+        if (!numbered && !named) {
             reference.put("recent", true);
             reference.remove(List.of("query", "from", "to"));
         }
@@ -305,6 +323,9 @@ public class SplitScheduleReader implements ScheduleReader {
         }
         ObjectNode event = NODES.objectNode();
         event.put("action", change.path("action").asText("UPDATE"));
+        if (numbered) {
+            event.put("ref", target.path("ref").asInt());
+        }
         event.set(
                 "confidence", change.path("confidence").isNumber() ? change.get("confidence") : NODES.numberNode(0.8));
         event.set("reference", reference);
@@ -362,11 +383,11 @@ public class SplitScheduleReader implements ScheduleReader {
 
     /**
      * @param messages 이 조각이 쓴 말의 번호({@code m1}…). 가르기가 말해 주지 않았거나 모르는 번호뿐이면 비어 있고, 그때는 말 전부다
-     * @param refers 앞 대화를 가리켰는지(번호). 앞 대화가 아직 없어 지금은 쓰지 않는다
+     * @param refs 가르기가 댄 앞 턴의 번호. 변경 지시문에 알려 줄 뿐이다 — 무엇을 가리키는지는 변경 지시문이 정한다
      */
-    private record Piece(String job, String text, List<String> messages, boolean refers) {
+    private record Piece(String job, String text, List<String> messages, List<Integer> refs) {
         static Piece photosOnly(Line photoLine) {
-            return new Piece("CREATE", "", List.of(photoLine.id()), false);
+            return new Piece("CREATE", "", List.of(photoLine.id()), List.of());
         }
     }
 
@@ -475,6 +496,11 @@ public class SplitScheduleReader implements ScheduleReader {
 
         private String hint() {
             return input.hint();
+        }
+
+        /** 앞 턴 블록. 없으면 빈 글이다. */
+        private String earlier() {
+            return input.earlier();
         }
 
         private JsonNode ask(AiTask task, String system, String text, List<URI> photos, String version) {

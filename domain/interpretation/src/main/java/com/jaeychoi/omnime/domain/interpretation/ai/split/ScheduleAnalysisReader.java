@@ -2,7 +2,6 @@ package com.jaeychoi.omnime.domain.interpretation.ai.split;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -17,6 +16,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiGateway;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiRequest;
 import com.jaeychoi.omnime.domain.interpretation.ai.AiResponse;
+import com.jaeychoi.omnime.domain.interpretation.ai.ItemWhen;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader.MessageKind;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCaller;
@@ -48,9 +48,6 @@ public class ScheduleAnalysisReader {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
-    private static final DateTimeFormatter DAY_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     private final AiGateway aiGateway;
     /** 한 번에 내미는 제안 수({@code interpretation.max-events}). */
@@ -129,27 +126,9 @@ public class ScheduleAnalysisReader {
         return String.join(" · ", parts);
     }
 
-    /** 사용자 시간대로 적는다. 종일은 날짜만, 같은 날이면 끝은 시각만. */
+    /** 사용자 시간대로 적는다. 대화의 앞 턴(EARLIER) 줄과 같은 모양이다({@link ItemWhen}). */
     private static String whenOf(AnalyzedSchedule schedule, ZoneId zone) {
-        if (schedule.startAt() == null) {
-            return "";
-        }
-        ZonedDateTime start = schedule.startAt().atZoneSameInstant(zone);
-        if (schedule.allDay()) {
-            ZonedDateTime lastDay = schedule.endAt() == null
-                    ? start
-                    : schedule.endAt().atZoneSameInstant(zone).minusDays(1);
-            return lastDay.toLocalDate().isAfter(start.toLocalDate())
-                    ? DAY.format(start) + ".." + DAY.format(lastDay) + " all day"
-                    : DAY.format(start) + " all day";
-        }
-        if (schedule.endAt() == null || !schedule.endAt().isAfter(schedule.startAt())) {
-            return DAY_TIME.format(start);
-        }
-        ZonedDateTime end = schedule.endAt().atZoneSameInstant(zone);
-        return end.toLocalDate().equals(start.toLocalDate())
-                ? DAY_TIME.format(start) + "-" + TIME.format(end)
-                : DAY_TIME.format(start) + " - " + DAY_TIME.format(end);
+        return new ItemWhen(schedule.startAt(), schedule.endAt(), schedule.allDay()).in(zone);
     }
 
     /** 제안 한 건 → 해석 모양 한 건. 모르는 종류는 버린다. */

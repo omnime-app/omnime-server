@@ -415,6 +415,11 @@ class ListAiConversationTest {
         }
 
         @Override
+        public boolean markCorrected(UUID id, UUID userId, UUID correctedById) {
+            return delegate.markCorrected(id, userId, correctedById);
+        }
+
+        @Override
         public List<ScheduleProposal> findGroupMembers(UUID userId, Collection<UUID> ids) {
             groupMemberReads++;
             return delegate.findGroupMembers(userId, ids);

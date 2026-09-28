@@ -147,6 +147,10 @@ public record ScheduleProposalResponse(
         /**
          * 처리 상태. <b>{@code REVERTED}는 싣지 않는다</b> — 이미 나가 있는 앱이 모르는 상태를 대기로 읽어 기록에 "대기
          * 중"을 그리기 때문이다. 되돌린 제안은 {@code REJECTED}로 나가고 {@link #revertedAt}이 찬다.
+         *
+         * <p>{@code CORRECTED}는 대기 중인 새 일정 제안을 AI 대화에서 고쳐 말해("아니 4시로") <b>고친 제안이 새로 생긴</b> 옛 제안이다.
+         * 새 제안은 {@link #correctedById}다. 수락·무시할 수 없고(409 {@code PROPOSAL_ALREADY_RESOLVED}) 대기 목록에 나오지 않으며,
+         * 대화({@code GET /v1/ai-conversation})에는 남는다 — 앱이 "고쳐졌어요"로 접는다.
          */
         ProposalStatus status,
         /** 제안으로 지운 일정을 되돌린 때. 되돌린 제안에만 있다 — 이 값이 있으면 {@code status}의 REJECTED는 "되돌림"이다. */
@@ -156,6 +160,8 @@ public record ScheduleProposalResponse(
          * 사본이 있을 때만 있다 — 기한이 지났어도 싣는다(앱이 지금과 견준다). 되돌린 뒤·반영 전·다른 조치에는 비어 있다.
          */
         Instant undoableUntil,
+        /** 이 제안을 고쳐 말해 새로 생긴 제안의 id. {@code status}가 {@code CORRECTED}일 때만 있다. */
+        UUID correctedById,
         ProposalReviewReason reviewReason,
         double confidence,
         boolean truncated,
@@ -296,6 +302,7 @@ public record ScheduleProposalResponse(
                 proposal.status() == ProposalStatus.REVERTED ? ProposalStatus.REJECTED : proposal.status(),
                 proposal.undo().revertedAt(),
                 undoableUntilOf(proposal),
+                proposal.correctedById(),
                 proposal.reviewReason(),
                 proposal.confidence(),
                 proposal.truncated(),

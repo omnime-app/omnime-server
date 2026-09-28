@@ -7,7 +7,7 @@ import java.time.temporal.TemporalAdjusters;
 
 /**
  * 나눈 지시문 넷 — 가르기, 추가, 변경·삭제, 보기. 예전의 하나로 된 해석 지시문(1,891토큰)이 할 일 넷을 모두
- * 설명하느라 길었던 것을, 할 일마다 자기 몫만 싣도록 나눴다(가르기 약 500 · 추가 약 790 · 변경·삭제 약 740토큰).
+ * 설명하느라 길었던 것을, 할 일마다 자기 몫만 싣도록 나눴다(o200k_base로 가르기 512 · 추가 801 · 변경·삭제 798 · 보기 317토큰).
  *
  * <p>보기는 달력에 물은 말을 <b>찾기 조건으로만</b> 옮긴다 — 일정은 서버가 찾고 답의 문장은 앱이 쓴다. 모델은 달력을 보지 못하므로
  * 답을 지어내게 두지 않는다. 글은 2026-09-28 초안을 gemini-2.5-flash-lite로 시험한 그대로다.
@@ -16,15 +16,19 @@ import java.time.temporal.TemporalAdjusters;
  * 원문과 시험 스크립트는 기획 폴더 {@code prompt-drafts-2026-09-28/}에 있다. <b>글을 고치면 판 이름을 올린다</b> — 사용량
  * 장부와 제안의 기록이 판으로 갈린다.
  *
+ * <p><b>2026-09-29(router·modify 판).</b> 앞 턴(EARLIER) 예시를 서버가 실제로 싣는 여러 줄 모양({@code user: "…" -> [n] …})으로
+ * 맞췄고, 변경의 {@code target}에 "지금 시각을 말했으면 하루 전체가 아니라 그 시간대"를 더했다 — "내일 10시 회의 오후 2시로"가 내일
+ * 하루 전체를 범위로 내서, 내일 회의가 둘이면 사람이 골라야 했다(실측). 가르기 506 → 512, 변경 770 → 798토큰.
+ *
  * <p>영어로 둔다. 한국어 지시문은 토큰이 약 1.6배이고, 예시 문장만 한국어다.
  *
  * <p>예시의 날짜는 기준 시각에서 계산해 넣는다. 지시문이 "기준 시각의 오프셋으로 내라"고 하므로 예시도 같은 값이어야 한다.
  */
 final class SplitPrompts {
 
-    static final String ROUTER_VERSION = "router-2026-09-28";
+    static final String ROUTER_VERSION = "router-2026-09-29";
     static final String CREATE_VERSION = "create-2026-09-28";
-    static final String MODIFY_VERSION = "modify-2026-09-28";
+    static final String MODIFY_VERSION = "modify-2026-09-29";
     static final String VIEW_VERSION = "view-2026-09-28";
 
     private static final String ROUTER =
@@ -49,7 +53,8 @@ final class SplitPrompts {
                 Examples
                 "보고서에 표 그리기 추가하고 초안은 완료로 해줘"
                 {"pieces":[{"job":"MODIFY","text":"보고서에 표 그리기 추가하고 초안은 완료로 해줘","messages":["m1"]}],"none":false}
-                EARLIER [1] 치과 · 2026-09-29 00:00 all day · pending
+                EARLIER
+                user: "내일 치과" -> [1] 치과 · 2026-09-29 all day · pending
                 m1 "3시에" m2 "그리고 금요일 저녁엔 민지랑 밥"
                 {"pieces":[{"job":"MODIFY","text":"3시에","messages":["m1"],"refs":[1]},{"job":"CREATE","text":"금요일 저녁엔 민지랑 밥","messages":["m2"]}],"none":false}
                 """;
@@ -90,7 +95,7 @@ final class SplitPrompts {
                 "set":{"startAt":iso,"date":"YYYY-MM-DD","dateShiftDays":int,"timeOfDay":"HH:mm","timeShiftMinutes":int,"endAt":iso,"location":str,"allDay":bool,"newTitle":str,"category":str},
                 "steps":{"add":[str],"rename":[{"from":str,"to":str}],"remove":[str],"check":[str],"uncheck":[str]}}],"truncated":bool}
                 Omit unknown fields; never emit null.
-                target says which item. If the input points at an item listed in EARLIER ("그거", "2번", "아니 4시로"), set target.ref to its number and nothing else in target. Otherwise describe it: query = the words that name it (never the change), from/to = a half-open range around its CURRENT time, location/allDay only when used to pick it out.
+                target says which item. If the input points at an item listed in EARLIER ("그거", "2번", "아니 4시로"), set target.ref to its number and nothing else in target. Otherwise describe it: query = the words that name it (never the change), from/to = a half-open range around its CURRENT time (a stated clock time -> that hour, not the whole day), location/allDay only when used to pick it out.
                 You never see the calendar. target describes the item as it is NOW; set is what it becomes. Never copy an existing value into set.
                 scope ALL only for "전부", "모든", "다". A repeat word inside a name ("주간 회의") names one item.
                 occurrenceScope for a repeating item only: THIS for "이번만", "이번 주 것만"; ALL for "앞으로 전부". Omit when not said.
@@ -100,7 +105,8 @@ final class SplitPrompts {
                 Resolve relative dates against the reference time of the message they came from.
                 At most %d changes; set "truncated":true if there are more.
                 Examples
-                EARLIER [1] 치과 · 2026-09-29 15:00-16:00
+                EARLIER
+                user: "내일 3시 치과" -> [1] 치과 · 2026-09-29 15:00-16:00 · pending
                 "아니 4시로" -> {"changes":[{"action":"UPDATE","confidence":0.95,"target":{"ref":1},"set":{"timeOfDay":"16:00"}}],"truncated":false}
                 "PT 1시간 당기고 이름은 필라테스로" -> {"changes":[{"action":"UPDATE","confidence":0.9,"target":{"scope":"ONE","query":"PT"},"set":{"timeShiftMinutes":-60,"newTitle":"필라테스"}}],"truncated":false}
                 "내일 강남 회의 취소" -> {"changes":[{"action":"CANCEL","confidence":0.9,"target":{"scope":"ONE","query":"회의","from":"<tomorrow>T00:00<off>","to":"<+2>T00:00<off>","location":"강남"}}],"truncated":false}

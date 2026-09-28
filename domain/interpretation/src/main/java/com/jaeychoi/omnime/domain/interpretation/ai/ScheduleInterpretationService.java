@@ -12,6 +12,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jaeychoi.omnime.domain.interpretation.earlier.CreatedScheduleLookup;
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItem;
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItemKind;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
@@ -20,6 +24,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleAcceptChoices;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
@@ -29,6 +34,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepRename;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
@@ -72,6 +78,12 @@ import lombok.RequiredArgsConstructor;
  *
  * <p><b>달력에 물은 말("10월 6일 일정 뭐 있어?")에도 답한다.</b> 모델은 찾기 조건만 만들고 일정은 서버가 달력에서 찾는다
  * ({@link AnswerCalendarView}). 보기만 물은 요청은 제안 없이 답이고({@link InterpretationAnswer}), 추가·변경을 섞어 말하면 둘 다 낸다.
+ *
+ * <p><b>대화의 앞 턴(EARLIER) 번호를 푼다.</b> "2번 11시로", "아니 4시로"의 번호는 모델이 본 번호 표({@link EarlierConversation})로
+ * 푼다 — 일정이면 그 일정 하나로 못 박고(고칠 수 있는지는 대상 찾기가 본다), 대기 중인 새 일정 제안이면 찾을 일정이 없으니 <b>초안을
+ * 고친 새 제안</b>을 내고 옛 제안을 {@link ProposalStatus#CORRECTED}로 둔다. 풀 수 없는 번호는 버리고 함께 온 이름·때로, 그것도
+ * 없으면 "최근 일정"으로 찾는다. 번호로 정한 대상과 고친 제안은 자동으로 반영하지 않는다 — 운영에서 아직 재 보지 않은 길이다
+ * (3단계 새 칸과 같은 결정).
  */
 @RequiredArgsConstructor
 public class ScheduleInterpretationService {
@@ -107,6 +119,9 @@ public class ScheduleInterpretationService {
 
     /** 달력에 물은 말의 답을 찾는다. */
     private final AnswerCalendarView calendarView;
+
+    /** 앞 턴 번호가 가리킨 새 일정 제안이 그사이 수락됐으면 만든 일정으로 푼다. */
+    private final CreatedScheduleLookup createdSchedules;
     // ADJUST_DATES_TO_CONTEXT_TIME_ZONE이 기본으로 켜져 있어, 그냥 두면 모델이 +09:00으로 준 시각을
     // 매퍼의 기본 시간대(UTC)로 옮겨 Z로 만든다. 순간은 같지만 오프셋이 사라져서 서울 09:00이
     // 사용자에게 전날 자정으로 보인다. 지시문으로 오프셋을 못 박아 놓고 파서가 지우면 소용없다.
@@ -138,6 +153,8 @@ public class ScheduleInterpretationService {
      *
      * <p>다시 보내며 덧붙인 한 줄({@link UserCorrection}의 표식이 붙은 글)은 말에서 갈라 지시문의 HINT 란으로 올린다. 본문에
      * 섞인 채로는 교정으로 읽히지 않는다.
+     *
+     * @param earlier 대화의 앞 턴. 대화 요청이 아니거나 앞 턴이 없으면 {@link EarlierConversation#none()}
      */
     public InterpretationAnswer interpret(
             UUID userId,
@@ -147,7 +164,8 @@ public class ScheduleInterpretationService {
             String room,
             UUID connectionId,
             boolean acceptsStepEdits,
-            boolean acceptsRenames) {
+            boolean acceptsRenames,
+            EarlierConversation earlier) {
         List<InterpretationImage> inputImages = images == null ? List.of() : images;
         // 같은 "지금"을 지시문과 대상 찾기가 함께 쓴다. 따로 읽으면 자정 근처에서 모델이 푼 "오늘"과
         // 서버가 재는 "오늘"이 하루 어긋난다.
@@ -184,8 +202,8 @@ public class ScheduleInterpretationService {
         // 사용자가 보낸 출처가 아니면 메신저에서 저절로 읽은 것이다. 사용량 장부가 그 몫을 가른다.
         boolean automatic =
                 source != null && !InterpretationSource.userSubmittedValues().contains(source.value());
-        ScheduleReader.Reading reading =
-                reader.read(new ScheduleReader.Input(userId, lastSaid, said, hint, imageUrls, automatic));
+        ScheduleReader.Reading reading = reader.read(
+                new ScheduleReader.Input(userId, lastSaid, said, hint, imageUrls, automatic, earlier.block()));
         InterpretedSchedules interpreted = parse(reading.json());
         // 원문은 읽은 말 전부다. 메모만 보낸 요청의 제안이 빈 원문을 들면 무엇을 보고 만들었는지 되짚을 수 없다.
         Proposing proposing = new Proposing(
@@ -198,7 +216,8 @@ public class ScheduleInterpretationService {
                 acceptsStepEdits,
                 acceptsRenames,
                 original.isEmpty() ? null : String.join("\n", original),
-                null);
+                null,
+                earlier);
         if (interpreted.view() == null) {
             return InterpretationAnswer.proposing(propose(proposing, reading, interpreted));
         }
@@ -252,7 +271,8 @@ public class ScheduleInterpretationService {
                         true,
                         true,
                         notes,
-                        scheduleId),
+                        scheduleId,
+                        EarlierConversation.none()),
                 reading,
                 parse(reading.json()));
     }
@@ -262,6 +282,7 @@ public class ScheduleInterpretationService {
      *
      * @param source 어디서 왔는지. 비어 있으면 직접 입력이고 모달리티에서 유도한다
      * @param fixedTarget 서버가 정해 둔 대상. 있으면 변경·하위 작업을 그 일정으로 못 박고 언제나 확인을 받는다
+     * @param earlier 모델이 본 앞 턴. 번호를 이 표로 푼다
      */
     private record Proposing(
             UUID userId,
@@ -273,7 +294,8 @@ public class ScheduleInterpretationService {
             boolean acceptsStepEdits,
             boolean acceptsRenames,
             String originalMessage,
-            UUID fixedTarget) {}
+            UUID fixedTarget,
+            EarlierConversation earlier) {}
 
     private List<ScheduleProposal> propose(
             Proposing request, ScheduleReader.Reading reading, InterpretedSchedules interpreted) {
@@ -298,13 +320,16 @@ public class ScheduleInterpretationService {
         boolean truncated = interpreted.truncated() || interpreted.events().size() > maxEvents;
         // 두 겹으로 거른다. isComplete는 조치에 맞는 칸이 아예 오지 않은 응답을, describesSchedule은
         // 칸은 왔지만 쓸 값이 없는 초안을 걸러 낸다. 앞은 DB에 닿기 전이라 공짜다.
-        List<InterpretedSchedule> events = interpreted.events().stream()
+        // 앞 턴 번호를 먼저 푼다. 번호만 댄 변경은 조건이 비어 있어, 풀기 전에 거르면 "가리킨 것이 없다"로 버려진다.
+        List<Aimed> events = interpreted.events().stream()
                 .limit(maxEvents)
                 .map(event -> acceptsRenames ? event : event.withoutRenames())
-                .filter(InterpretedSchedule::isComplete)
+                .map(event -> aim(userId, event, request.earlier()))
+                .filter(aimed -> aimed.event().isComplete())
                 // 종류 이름은 아직 맞추기 전이라 초안에서는 "바뀌는 것"으로 세지 않는다. 맞춘 뒤에 다시 본다.
-                .filter(event -> event.toDraft().describesSchedule(event.type())
-                        || event.toDraft().unmatchedCategory() != null)
+                .filter(aimed ->
+                        aimed.event().toDraft().describesSchedule(aimed.event().type())
+                                || aimed.event().toDraft().unmatchedCategory() != null)
                 .toList();
         if (events.isEmpty()) {
             // 분석은 "일정 얘기가 아니었다"가 성립하지 않는다 — 일정을 열어 놓고 부른 것이다. 내밀 것이 없었을 뿐이다.
@@ -334,7 +359,18 @@ public class ScheduleInterpretationService {
         List<ScheduleProposal> created = new ArrayList<>();
         // 건너뛴 까닭. 하나도 못 만들었을 때 사용자에게 할 말이 된다 — 먼저 걸린 것을 쓴다.
         InterpretationFailureReason skipped = null;
-        for (InterpretedSchedule event : events) {
+        for (Aimed aimed : events) {
+            InterpretedSchedule event = aimed.event();
+            if (aimed.corrects() != null) {
+                ScheduleProposal correction =
+                        correct(request, aimed.corrects(), event, groupId, truncated, originalMessage, trace);
+                if (correction == null) {
+                    skipped = skipped == null ? InterpretationFailureReason.TIME_UNRESOLVED : skipped;
+                    continue;
+                }
+                created.add(correction);
+                continue;
+            }
             // 조치는 모델이 답한다. 정책에 넘기는 이유는 자동화 설정이 조치별로 판정하기 때문이다 —
             // 반자동 모드는 생성만 자동으로 넘긴다.
             ProposalType type = event.type();
@@ -354,9 +390,23 @@ public class ScheduleInterpretationService {
             }
             // 변경·취소·하위 작업만 대상을 찾는다. 생성에는 가리킬 일정이 없다.
             ScheduleReference reference = event.targetReference();
-            ScheduleTargetResolution target = type == ProposalType.CREATE
-                    ? ScheduleTargetResolution.notFound()
-                    : targets.resolve(userId, type, reference, now.toOffsetDateTime(), requestOrigin);
+            ScheduleTargetResolution target;
+            if (type == ProposalType.CREATE) {
+                target = ScheduleTargetResolution.notFound();
+            } else if (aimed.pointed() != null) {
+                // 앞 턴 번호가 가리킨 일정. 고칠 수 없게 됐으면(지웠음·보기만·함께하는 일정의 취소) 번호를 버리고 함께 온 조건으로 찾는다.
+                ScheduleReference fixed = reference.fixedTo(aimed.pointed());
+                ScheduleTargetResolution pinned =
+                        targets.resolve(userId, type, fixed, now.toOffsetDateTime(), requestOrigin);
+                if (pinned.isResolved() || pinned.notFoundReason() == TargetNotFoundReason.NOT_A_TODO) {
+                    target = pinned;
+                    reference = fixed;
+                } else {
+                    target = targets.resolve(userId, type, reference, now.toOffsetDateTime(), requestOrigin);
+                }
+            } else {
+                target = targets.resolve(userId, type, reference, now.toOffsetDateTime(), requestOrigin);
+            }
             StepPlan steps;
             try {
                 steps = stepPlanOf(userId, event, type, target);
@@ -382,8 +432,10 @@ public class ScheduleInterpretationService {
             if (!review.requiresConfirmation() && usesNewFields(type, draft, target)) {
                 review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
             }
-            // 서버가 대상을 정해 둔 요청(분석)은 사용자가 눌러 부른 것이라 나오는 것을 언제나 보여 준다.
-            if (!review.requiresConfirmation() && request.fixedTarget() != null) {
+            // 서버가 대상을 정해 둔 요청(분석)은 사용자가 눌러 부른 것이라 나오는 것을 언제나 보여 준다. 앞 턴 번호로 정한 대상도
+            // 아직 운영에서 재 보지 않은 길이라 보여 준다.
+            if (!review.requiresConfirmation()
+                    && (request.fixedTarget() != null || (reference != null && reference.isFixed()))) {
                 review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
             }
             // 하위 작업의 사정(자리가 모자람, 일부를 못 찾음)은 자동화 설정보다 앞선다 — 사용자가 골라야
@@ -448,6 +500,105 @@ public class ScheduleInterpretationService {
                     skipped == null ? InterpretationFailureReason.NOTHING_TO_CHANGE : skipped);
         }
         return List.copyOf(created);
+    }
+
+    /**
+     * 한 건의 앞 턴 번호를 모델이 본 표로 푼 것.
+     *
+     * @param event 번호를 비운 한 건. 번호를 풀지 못했으면 함께 온 조건으로, 그것도 없으면 "최근 일정"으로 찾는다
+     * @param pointed 번호가 가리킨 일정. 없으면 평소처럼 찾는다
+     * @param corrects 번호가 가리킨 <b>대기 중인 새 일정 제안</b>. 있으면 찾지 않고 그 초안을 고친 새 제안을 낸다
+     */
+    private record Aimed(InterpretedSchedule event, UUID pointed, ScheduleProposal corrects) {
+
+        static Aimed as(InterpretedSchedule event) {
+            return new Aimed(event, null, null);
+        }
+    }
+
+    /**
+     * 앞 턴 번호를 푼다. 번호 표는 모델이 본 그대로다({@link EarlierConversation#item}).
+     *
+     * <ul>
+     *   <li>일정 → 그 일정. 고칠 수 있는지는 찾을 때 본다
+     *   <li>대기 중인 새 일정 제안 + 변경 → 그 제안을 고친다. 취소·하위 작업은 이번에 하지 않는다 — 번호를 버린다
+     *   <li>그사이 수락된 새 일정 제안 → 만든 일정. 만든 일정이 없으면 번호를 버린다
+     *   <li>없는 번호, 거절·고쳐진 제안 → 번호를 버린다
+     * </ul>
+     */
+    private Aimed aim(UUID userId, InterpretedSchedule event, EarlierConversation earlier) {
+        if (event.ref() == null || event.type() == ProposalType.CREATE) {
+            return Aimed.as(event);
+        }
+        InterpretedSchedule unnumbered = event.unnumbered();
+        EarlierItem item = earlier.item(event.ref()).orElse(null);
+        if (item == null) {
+            return Aimed.as(unnumbered);
+        }
+        if (item.kind() == EarlierItemKind.SCHEDULE) {
+            return new Aimed(unnumbered, item.id(), null);
+        }
+        ScheduleProposal pointed = proposals
+                .findByIdAndUserId(item.id(), userId)
+                .filter(proposal -> proposal.type() == ProposalType.CREATE)
+                .orElse(null);
+        if (pointed == null) {
+            return Aimed.as(unnumbered);
+        }
+        if (pointed.status() == ProposalStatus.PENDING) {
+            return event.type() == ProposalType.UPDATE ? new Aimed(unnumbered, null, pointed) : Aimed.as(unnumbered);
+        }
+        if (pointed.status() == ProposalStatus.ACCEPTED) {
+            UUID schedule =
+                    createdSchedules.createdFrom(userId, List.of(pointed.id())).get(pointed.id());
+            return schedule == null ? Aimed.as(unnumbered) : new Aimed(unnumbered, schedule, null);
+        }
+        return Aimed.as(unnumbered);
+    }
+
+    /**
+     * 대기 중인 새 일정 제안을 고쳐 말했다("아니 4시로"). 옛 초안에 변경을 얹은 <b>새 일정 제안</b>을 이 요청의 것으로 내고
+     * ({@link ScheduleDraft#correctedBy}, 확정 일정의 변경과 같은 시각 규칙), 옛 제안을 {@link ProposalStatus#CORRECTED}로 옮겨 새 제안을
+     * 가리키게 한다. 옛 제안의 하위 작업·근거 사진은 그대로 옮긴다 — 초안은 그것들에서 나왔다.
+     *
+     * <p>언제나 확인을 받는다. 새 제안을 먼저 남기고 옛 제안을 옮긴다 — 그사이 사용자가 옛 제안을 수락했으면 옮기지 못하고, 새 제안은
+     * 따로 남는다(이미 달력에 오른 것을 몰래 지우지 않는다). 고친 초안이 새 일정이 되지 못하면(시작이 없다) 빈손이다.
+     */
+    private ScheduleProposal correct(
+            Proposing request,
+            ScheduleProposal old,
+            InterpretedSchedule change,
+            UUID groupId,
+            boolean truncated,
+            String originalMessage,
+            InterpretationTrace trace) {
+        ZonedDateTime now = request.now();
+        ScheduleDraft draft = old.proposedSchedule()
+                .correctedBy(change.toDraft(), now.getZone())
+                .startingNoEarlierThan(now.toOffsetDateTime())
+                .endingAfterStartWhenAllDay();
+        if (!draft.describesSchedule(ProposalType.CREATE)) {
+            return null;
+        }
+        ScheduleProposal fresh = proposals.save(ScheduleProposal.pending(
+                request.userId(),
+                groupId,
+                ProposalType.CREATE,
+                List.of(),
+                List.of(),
+                ProposalReviewReason.AUTOMATION_MODE,
+                change.confidence(),
+                truncated,
+                originalMessage,
+                old.sourceAssetIds(),
+                draft,
+                trace,
+                old.proposedSteps(),
+                StepEdits.none(),
+                null,
+                old.stepsMovedToNote()));
+        proposals.markCorrected(old.id(), request.userId(), fresh.id());
+        return fresh;
     }
 
     /**

@@ -103,6 +103,11 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
     }
 
     @Override
+    public boolean markCorrected(UUID id, UUID userId, UUID correctedById) {
+        return proposals.markCorrected(id, userId, correctedById) == 1;
+    }
+
+    @Override
     public void assignGroup(UUID id, UUID userId, UUID groupId) {
         proposals.assignGroupIfAbsent(id, userId, groupId);
     }
