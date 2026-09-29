@@ -239,7 +239,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal
 import com.jaeychoi.omnime.domain.interpretation.proposal.ChosenTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
-import com.jaeychoi.omnime.domain.interpretation.proposal.ItineraryCategoryLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
@@ -498,13 +497,8 @@ public class DomainConfig {
             @Value("${interpretation.max-course-stops}") int maxCourseStops,
             CalendarViewLookup calendarViewLookup,
             CreatedScheduleLookup createdScheduleLookup,
-            ItineraryCategories itineraryCategories,
+            ScheduleCategoryRepository scheduleCategories,
             ItineraryCourses itineraryCourses) {
-        // 새 여정을 자동으로 넣을 종류 — 여정 종류가 꼭 하나일 때만.
-        ItineraryCategoryLookup itineraryCategoryLookup = userId -> {
-            java.util.Set<java.util.UUID> ids = itineraryCategories.idsFor(userId);
-            return ids.size() == 1 ? java.util.Optional.of(ids.iterator().next()) : java.util.Optional.empty();
-        };
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
         // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다. 장부는 캐시 안쪽이다 —
         // 캐시에서 꺼낸 답은 모델을 부르지 않았으므로 기록할 비용이 없다.
@@ -530,7 +524,8 @@ public class DomainConfig {
                 new ProposalCategoryNames(recommendCategory),
                 new AnswerCalendarView(calendarViewLookup),
                 createdScheduleLookup,
-                itineraryCategoryLookup,
+                // 새 일정을 자동으로 넣을 종류 — 그 성격의 종류가 꼭 하나일 때만.
+                new SoleCategoryIds(scheduleCategories),
                 itineraryCourses);
     }
 

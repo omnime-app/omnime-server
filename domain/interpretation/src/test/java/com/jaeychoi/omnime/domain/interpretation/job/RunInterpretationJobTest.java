@@ -984,7 +984,7 @@ class RunInterpretationJobTest {
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 new AnswerCalendarView(calendar),
                 this::createdOf,
-                userId -> java.util.Optional.empty());
+                (userId, kind) -> java.util.Optional.empty());
         return new RunInterpretationJob(
                 jobs,
                 queue,

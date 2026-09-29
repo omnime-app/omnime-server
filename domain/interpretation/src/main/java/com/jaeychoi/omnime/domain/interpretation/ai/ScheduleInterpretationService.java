@@ -25,7 +25,6 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreat
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
-import com.jaeychoi.omnime.domain.interpretation.proposal.ItineraryCategoryLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReview;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
@@ -36,6 +35,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.SoleCategoryLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepRename;
@@ -138,8 +138,8 @@ public class ScheduleInterpretationService {
     /** 앞 턴 번호가 가리킨 새 일정 제안이 그사이 수락됐으면 만든 일정으로 푼다. */
     private final CreatedScheduleLookup createdSchedules;
 
-    /** 새 여정을 자동으로 넣을 때의 종류 — 사용자의 여정 종류가 꼭 하나일 때만 있다. */
-    private final ItineraryCategoryLookup itineraryCategories;
+    /** 새 일정을 자동으로 넣을 때의 종류 — 그 성격의 종류가 꼭 하나일 때만 있다. */
+    private final SoleCategoryLookup soleCategories;
 
     /** 코스 고치기가 가리키는 여정과 그 코스. */
     private final ItineraryCourses courses;
@@ -162,7 +162,7 @@ public class ScheduleInterpretationService {
             CategoryNameLookup categoryNames,
             AnswerCalendarView calendarView,
             CreatedScheduleLookup createdSchedules,
-            ItineraryCategoryLookup itineraryCategories) {
+            SoleCategoryLookup soleCategories) {
         this(
                 reader,
                 proposals,
@@ -180,7 +180,7 @@ public class ScheduleInterpretationService {
                 categoryNames,
                 calendarView,
                 createdSchedules,
-                itineraryCategories,
+                soleCategories,
                 ItineraryCourses.NONE);
     }
 
@@ -559,13 +559,17 @@ public class ScheduleInterpretationService {
                     && (request.fixedTarget() != null || (reference != null && reference.isFixed()))) {
                 review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
             }
-            // 새 여정은 자동 모드면 그대로 넣되, 애매하면 묻는다 — 여정 종류가 꼭 하나가 아니거나(어느 종류로 넣을지 모른다) 코스가
-            // 애매하다(날을 말하지 않음·기간 밖·잘림). 넣을 때는 그 하나뿐인 여정 종류로 넣는다(apply).
-            if (!review.requiresConfirmation()
-                    && type == ProposalType.CREATE
-                    && draft.kind() == DraftCategoryKind.ITINERARY
-                    && (courseUnclear || itineraryCategories.soleFor(userId).isEmpty())) {
-                review = ProposalReview.requiring(ProposalReviewReason.COURSE_UNCLEAR);
+            // 새 일정은 그 성격의 종류가 꼭 하나일 때만 자동으로, 그 종류로 넣는다(apply). 없거나 여럿이면 묻는다 — 여럿일 때 이름·많이
+            // 쓴 것으로 짐작하지 않는다(2026-09-29 결정). 새 여정은 코스가 애매해도(날을 말하지 않음·기간 밖·잘림) 묻고, 둘 다면 코스
+            // 쪽 사유다. 이미 물을 까닭이 있으면 그대로 둔다 — 덮으면 카드가 왜 물었는지를 잃는다.
+            UUID soleCategory = null;
+            if (!review.requiresConfirmation() && type == ProposalType.CREATE) {
+                soleCategory = soleCategories.soleFor(userId, draft.kind()).orElse(null);
+                if (draft.kind() == DraftCategoryKind.ITINERARY && courseUnclear) {
+                    review = ProposalReview.requiring(ProposalReviewReason.COURSE_UNCLEAR);
+                } else if (soleCategory == null) {
+                    review = ProposalReview.requiring(ProposalReviewReason.CATEGORY_UNCLEAR);
+                }
             }
             // 하위 작업의 사정(자리가 모자람, 일부를 못 찾음)은 자동화 설정보다 앞선다 — 사용자가 골라야
             // 하거나 봐야 할 것이 있다. 대상을 못 정한 경우는 이미 그 사유로 묻고 있다.
@@ -618,7 +622,7 @@ public class ScheduleInterpretationService {
                             .map(targetId -> cancelledSchedules.copyOf(userId, targetId))
                             .toList()
                     : List.of();
-            apply(accepted);
+            apply(accepted, soleCategory);
             if (!copies.isEmpty()) {
                 accepted = proposals.save(accepted.withUndo(UndoRecord.of(copies, undoWindow.untilFromNow())));
             }
@@ -1089,22 +1093,19 @@ public class ScheduleInterpretationService {
     }
 
     /**
-     * 확인 없이 지나가는 제안을 반영한다. 자동 확정은 사용자가 고를 기회 없이 지나가므로 생성에
-     * 카테고리도 미리 알림도 붙이지 않는다 — 서버가 대신 골라주지 않고, 사용자는 나중에 일정을 고쳐
-     * 붙일 수 있다.
+     * 확인 없이 지나가는 제안을 반영한다. 자동 확정은 사용자가 고를 기회 없이 지나가므로 미리 알림을 붙이지 않는다.
      *
-     * <p><b>새 여정만 다르다.</b> 여정은 여정 종류여야 코스가 코스로 남으므로, 사용자의 여정 종류가 꼭 하나일 때 그것으로 넣는다 —
-     * 하나가 아니면 여기 오기 전에 묻는 쪽으로 갔다({@link ProposalReviewReason#COURSE_UNCLEAR}).
+     * <p><b>새 일정은 그 성격의 하나뿐인 종류({@code soleCategory})로 넣는다.</b> 판정할 때 읽은 것을 그대로 받는다 — 다시 읽으면
+     * 그사이 종류가 바뀌었을 때 물었어야 할 제안을 종류 없이 넣는다. 하나가 아니면 여기 오기 전에 묻는 쪽으로 갔다
+     * ({@link ProposalReviewReason#CATEGORY_UNCLEAR}). 여정은 여정 종류여야 코스가 코스로 남는다.
      */
-    private void apply(ScheduleProposal accepted) {
+    private void apply(ScheduleProposal accepted, UUID soleCategory) {
         if (accepted.type() == ProposalType.CREATE) {
-            ScheduleAcceptChoices choices = accepted.proposedSchedule().kind() == DraftCategoryKind.ITINERARY
-                    ? itineraryCategories
-                            .soleFor(accepted.userId())
-                            .map(ScheduleAcceptChoices::ofCategory)
-                            .orElse(ScheduleAcceptChoices.none())
-                    : ScheduleAcceptChoices.none();
-            schedules.createFrom(accepted, choices);
+            schedules.createFrom(
+                    accepted,
+                    soleCategory == null
+                            ? ScheduleAcceptChoices.none()
+                            : ScheduleAcceptChoices.ofCategory(soleCategory));
             return;
         }
         // 자동 확정에 오는 대상은 AI가 하나로 좁힌 것 하나뿐이다. 그래도 목록을 도는 이유는 대상이

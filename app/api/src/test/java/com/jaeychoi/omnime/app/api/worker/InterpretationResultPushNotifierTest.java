@@ -1,10 +1,12 @@
 package com.jaeychoi.omnime.app.api.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -27,6 +29,14 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
+import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
+import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewAnswer;
 import com.jaeychoi.omnime.domain.interpretation.view.InMemoryCalendarViews;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
@@ -55,9 +65,12 @@ class InterpretationResultPushNotifierTest {
     private final StubJobs jobs = new StubJobs();
     private final StubSubscriber subscriber = new StubSubscriber();
     private final InMemoryCalendarViews views = new InMemoryCalendarViews();
+    private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
 
     InterpretationResultPushNotifierTest() {
-        new InterpretationResultPushNotifier(subscriber, jobs, sender(), views).start();
+        new InterpretationResultPushNotifier(
+                        subscriber, jobs, sender(), views, new ListRequestProposals(jobs, proposals))
+                .start();
     }
 
     @Test
@@ -113,12 +126,170 @@ class InterpretationResultPushNotifierTest {
         assertThat(sent).isEmpty();
     }
 
+    /** 전부 확인을 기다리면(수동 모드 포함) 사용자가 할 일이 있다 — 고르라고 말한다. */
     @Test
-    void keepsSayingItFoundSchedulesWhenTheRequestProposedSome() {
-        completed(job("text", InterpretationJobStatus.DONE, PROPOSAL_ID));
+    void asksToPickWhenNothingWasAppliedAutomatically() {
+        requestWith(pending(ProposalType.CREATE, "치과"), pending(ProposalType.CREATE, "회식"));
 
-        assertThat(sent).singleElement().satisfies(push -> assertThat(push.body())
-                .isEqualTo("보내신 내용에서 일정을 찾았어요."));
+        assertThat(sent)
+                .extracting(PushNotification::title, PushNotification::body)
+                .containsExactly(tuple("일정을 찾았어요", "확인하고 넣을 것을 골라 주세요."));
+    }
+
+    /** 자동으로 넣은 것은 넣었다고 말한다. 이름은 받침에 맞춰 을/를을 붙인다. */
+    @Test
+    void saysItAddedTheScheduleByName() {
+        requestWith(applied(ProposalType.CREATE, "치과"));
+        requestWith(applied(ProposalType.CREATE, "회식"));
+
+        assertThat(sent)
+                .extracting(PushNotification::title, PushNotification::body)
+                .containsExactly(tuple("일정을 넣었어요", "‘치과’를 캘린더에 넣었어요."), tuple("일정을 넣었어요", "‘회식’을 캘린더에 넣었어요."));
+    }
+
+    @Test
+    void countsWhenSeveralWereAdded() {
+        requestWith(
+                applied(ProposalType.CREATE, "치과"),
+                applied(ProposalType.CREATE, "회식"),
+                applied(ProposalType.CREATE, "독서"));
+
+        assertThat(sent)
+                .extracting(PushNotification::title, PushNotification::body)
+                .containsExactly(tuple("일정을 넣었어요", "일정 3개를 캘린더에 넣었어요."));
+    }
+
+    /** 일부만 넣었으면 넣은 것과 남은 것을 함께 말한다. */
+    @Test
+    void tellsHowManyAreLeftToConfirm() {
+        requestWith(
+                applied(ProposalType.CREATE, "치과"),
+                applied(ProposalType.CREATE, "회식"),
+                pending(ProposalType.CREATE, "독서"));
+
+        assertThat(sent)
+                .extracting(PushNotification::title, PushNotification::body)
+                .containsExactly(tuple("일정을 넣었어요", "2개를 넣었고, 1개는 확인이 필요해요."));
+    }
+
+    @Test
+    void saysWhatItChangedOrRemoved() {
+        requestWith(applied(ProposalType.UPDATE, "팀 회의"));
+        requestWith(applied(ProposalType.CANCEL, "워크샵"));
+        requestWith(applied(ProposalType.ADD_STEPS, "독서"), applied(ProposalType.UPDATE, "팀 회의"));
+        requestWith(applied(ProposalType.CANCEL, "워크샵"), pending(ProposalType.CANCEL, "회식"));
+
+        assertThat(sent)
+                .extracting(PushNotification::title, PushNotification::body)
+                .containsExactly(
+                        tuple("일정을 바꿨어요", "‘팀 회의’를 바꿨어요."),
+                        tuple("일정을 지웠어요", "‘워크샵’을 지웠어요."),
+                        tuple("일정을 바꿨어요", "일정 2개를 바꿨어요."),
+                        tuple("일정을 지웠어요", "1개를 지웠고, 1개는 확인이 필요해요."));
+    }
+
+    /** 넣고·바꾸고·지운 것이 섞이면 뭉뚱그려 반영했다고 말한다. */
+    @Test
+    void saysItAppliedAMix() {
+        requestWith(
+                applied(ProposalType.CREATE, "치과"),
+                applied(ProposalType.UPDATE, "팀 회의"),
+                applied(ProposalType.CANCEL, "워크샵"));
+        requestWith(
+                applied(ProposalType.CREATE, "치과"),
+                applied(ProposalType.UPDATE, "팀 회의"),
+                pending(ProposalType.CREATE, "독서"));
+
+        assertThat(sent)
+                .extracting(PushNotification::title, PushNotification::body)
+                .containsExactly(tuple("일정을 반영했어요", "3개를 반영했어요."), tuple("일정을 반영했어요", "2개를 반영했고, 1개는 확인이 필요해요."));
+    }
+
+    /** 연동한 대화에서 자동으로 넣은 것도 넣었다고 말한다. 확인을 기다리는 것은 따로 말하지 않는다. */
+    @Test
+    void saysItAddedWhatAConnectedConversationYielded() {
+        requestFrom("slack", applied(ProposalType.CREATE, "회식"), pending(ProposalType.CREATE, "치과"));
+        requestFrom("slack", applied(ProposalType.CREATE, "회식"), applied(ProposalType.CREATE, "치과"));
+        requestFrom("slack", pending(ProposalType.CREATE, "회식"));
+
+        assertThat(sent)
+                .extracting(PushNotification::title, PushNotification::body)
+                .containsExactly(
+                        tuple("새로운 일정을 넣었어요", "연동한 대화에서 찾은 ‘회식’을 넣었어요."),
+                        tuple("새로운 일정을 넣었어요", "연동한 대화에서 일정 2개를 넣었어요."),
+                        tuple("새로운 일정을 찾았어요", "연동한 대화에서 일정을 찾았어요."));
+    }
+
+    /** 요청 하나의 제안을 저장하고 그 잡이 끝났다고 흘린다. 첫 제안이 잡이 가리키는 결과이고 나머지는 같은 묶음이다. */
+    private void requestWith(ScheduleProposal... members) {
+        requestFrom("text", members);
+    }
+
+    private void requestFrom(String inputSource, ScheduleProposal... members) {
+        UUID groupId = members.length > 1 ? UUID.randomUUID() : null;
+        List<ScheduleProposal> saved = java.util.Arrays.stream(members)
+                .map(member -> proposals.save(inGroup(member, groupId)))
+                .toList();
+        jobs.stored = job(
+                UUID.randomUUID(),
+                inputSource,
+                InterpretationJobStatus.DONE,
+                saved.getFirst().id());
+        subscriber.emit(new InterpretationEvent(
+                InterpretationEventType.INTERPRETATION_COMPLETED,
+                USER_ID,
+                jobs.stored.id(),
+                jobs.stored.interpretationId()));
+    }
+
+    private static ScheduleProposal inGroup(ScheduleProposal proposal, UUID groupId) {
+        ScheduleProposal grouped =
+                proposal(proposal.type(), proposal.proposedSchedule().title(), groupId);
+        return proposal.status() == ProposalStatus.ACCEPTED ? grouped.accepted() : grouped;
+    }
+
+    private static ScheduleProposal applied(ProposalType type, String title) {
+        return proposal(type, title, null).accepted();
+    }
+
+    private static ScheduleProposal pending(ProposalType type, String title) {
+        return proposal(type, title, null);
+    }
+
+    private static ScheduleProposal proposal(ProposalType type, String title, UUID groupId) {
+        OffsetDateTime start = OffsetDateTime.parse("2026-09-11T15:00:00+09:00");
+        return ScheduleProposal.pending(
+                USER_ID,
+                groupId,
+                type,
+                type == ProposalType.CREATE ? List.of() : List.of(UUID.randomUUID()),
+                List.of(),
+                null,
+                0.95,
+                false,
+                title,
+                List.of(),
+                new ScheduleDraft(
+                        title,
+                        start,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        DraftCategoryKind.PLAIN,
+                        null,
+                        null,
+                        null,
+                        null),
+                InterpretationTrace.unknown(),
+                type == ProposalType.ADD_STEPS ? List.of("한 장 읽기") : List.of(),
+                null,
+                null,
+                0);
     }
 
     /** 기다리는 사람이 있는 요청은 빈손도 결과다. 아무 말이 없으면 아직 도는 줄로 읽힌다. */
@@ -233,8 +404,22 @@ class InterpretationResultPushNotifierTest {
 
     private static InterpretationJob job(
             String inputSource, InterpretationJobStatus status, UUID interpretationId, InterpretationPurpose purpose) {
+        return job(JOB_ID, inputSource, status, interpretationId, purpose);
+    }
+
+    private static InterpretationJob job(
+            UUID id, String inputSource, InterpretationJobStatus status, UUID interpretationId) {
+        return job(id, inputSource, status, interpretationId, InterpretationPurpose.INTERPRET);
+    }
+
+    private static InterpretationJob job(
+            UUID id,
+            String inputSource,
+            InterpretationJobStatus status,
+            UUID interpretationId,
+            InterpretationPurpose purpose) {
         return new InterpretationJob(
-                JOB_ID,
+                id,
                 USER_ID,
                 inputSource,
                 List.of(InterpretationMessage.ofText("내일 3시에 회의", NOW)),

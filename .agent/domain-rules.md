@@ -11,6 +11,8 @@
   `MANUAL` 둘뿐이다. 신뢰도가 최소 신뢰도에 못 미치면 자동 모드여도 AI Inbox(`PENDING`)로 남긴다. 서버는 confidence를 손대지 않고
   그대로 내려보내므로 클라이언트도 같은 값으로 판단할 수 있다. **취소는 어느 모드에서도 묻는다**
   (`ScheduleActionType.appliesAutomatically`) — 잘못 지운 일정은 알아채기 어렵고, 되돌리기는 알아챈 뒤에야 쓴다.
+  **새 일정은 그 성격의 종류가 꼭 하나일 때만 자동으로 넣는다**(없거나 여럿이면 `CATEGORY_UNCLEAR`,
+  [interpretation-rules.md](interpretation-rules.md)).
 - **제안의 조치와 확인 사유는 다른 축이다.** `type`은 무엇을 하자는 제안인지(`CREATE`/`UPDATE`/
   `CANCEL`)이고 `reviewReason`은 왜 물었는지다. 비어 있으면 확인 없이 반영한 것이다. 신뢰도 미달을
   `type`에 적으면 그 제안이 원래 무엇이었는지가 사라져 취소 제안에 "추가하기"가 붙는다. `type`은

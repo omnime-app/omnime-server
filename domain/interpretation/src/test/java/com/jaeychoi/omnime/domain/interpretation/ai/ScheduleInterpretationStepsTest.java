@@ -257,7 +257,7 @@ class ScheduleInterpretationStepsTest {
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 new AnswerCalendarView(new FixedCalendarViewLookup()),
                 (userId, proposalIds) -> Map.of(),
-                userId -> java.util.Optional.empty());
+                (userId, kind) -> java.util.Optional.empty());
         return service.interpret(
                         USER_ID,
                         List.of(new SentMessage("입력", List.of(), NOW)),

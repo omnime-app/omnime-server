@@ -18,7 +18,7 @@ import lombok.RequiredArgsConstructor;
  * {@code domain:interpretation}과 {@code domain:category}를 함께 아는 곳이 {@code app:api}뿐이라 여기 둔다.
  *
  * <p><b>이름이 아니라 성격({@code TODO}·{@code CHALLENGE}…)이 오면</b> 그 성격의 종류를 새 일정 추천과 같은 규칙으로 고른다
- * (하나뿐이면 그것, 여럿이면 많이 쓴 것, 갈리면 비운다). 분석 지시문은 일정의 종류를 성격으로 보여 주고 고칠 것도 성격으로
+ * (하나뿐이면 그것, 여럿이면 많이 쓴 것 — 일반 일정은 비운다, 갈리면 비운다). 분석 지시문은 일정의 종류를 성격으로 보여 주고 고칠 것도 성격으로
  * 답한다. 같은 이름의 종류가 있으면 이름이 이긴다.
  */
 @RequiredArgsConstructor

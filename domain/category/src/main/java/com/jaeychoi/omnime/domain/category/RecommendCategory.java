@@ -18,7 +18,7 @@ import lombok.RequiredArgsConstructor;
  * 목록을 보는 일은 목록을 들고 있는 이쪽이 한다.
  *
  * <p><b>추천은 확신이 설 때만 한다.</b> 빗나간 추천은 없는 추천보다 나쁘다 — 사용자가 왜 그것이 골라져
- * 있는지 알 수 없고, 자동 모드에서는 확인 없이 그대로 들어간다. 그래서 규칙이 짧고, 갈리면 비운다.
+ * 있는지 알 수 없다. 그래서 규칙이 짧고, 갈리면 비운다.
  */
 @RequiredArgsConstructor
 public class RecommendCategory {
@@ -33,14 +33,16 @@ public class RecommendCategory {
      * <p>순서:
      *
      * <ol>
-     *   <li><b>성격이 맞는 것만 남긴다.</b> {@link CategoryType#PLAIN}은 "특별할 것 없음"이라
-     *       추천하지 않는다 — 기본이 곧 그 자리라 고를 근거가 없다.
-     *   <li><b>이름이 글에 그대로 나오면</b> 그것. 가장 굳은 신호라 자동 모드에서도 믿는다.
-     *   <li><b>남은 것이 하나뿐이면</b> 그것. 지금 대부분이 여기다 — 무료 요금제는 종류가 다섯이고
-     *       그중 넷이 가입 때 심어 준 PLAIN·TODO라, 성격으로 거르면 후보가 0이나 1이 된다.
-     *   <li>둘 이상이면 <b>일정이 많은 것</b>. 많이 쓰는 종류가 이번에도 맞을 확률이 높다.
+     *   <li><b>성격이 맞는 것만 남긴다.</b>
+     *   <li><b>남은 것이 하나뿐이면</b> 그것 — {@link CategoryType#PLAIN}도 그렇다. 자동 반영이 그 종류로 넣는 것과 같은 뿌리다
+     *       (2026-09-29 결정). 가입 때 성격마다 하나씩 심어 주므로 지금 대부분이 여기다.
+     *   <li>둘 이상인데 {@link CategoryType#PLAIN}이면 <b>비운다</b> — "특별할 것 없음"이라 이름·쓰임으로 고를 근거가 약하다.
+     *   <li><b>이름이 글에 그대로 나오면</b> 그것. 가장 굳은 신호다.
+     *   <li>아니면 <b>일정이 많은 것</b>. 많이 쓰는 종류가 이번에도 맞을 확률이 높다.
      *   <li>그래도 갈리면 <b>비운다.</b>
      * </ol>
+     *
+     * <p>여럿에서 고른 추천은 수락 화면에서 사용자가 보고 넣는다. 자동 반영은 여럿이면 넣지 않고 묻는다 — 추천을 믿고 넣지 않는다.
      */
     public Optional<ScheduleCategory> of(UUID userId, CategoryType type, List<String> texts) {
         return forUser(userId).pick(type, texts);
@@ -59,20 +61,20 @@ public class RecommendCategory {
     public record Recommendations(List<ScheduleCategory> all, Map<UUID, Long> counts) {
 
         public Optional<ScheduleCategory> pick(CategoryType type, List<String> texts) {
-            if (type == null || type == CategoryType.PLAIN) {
+            if (type == null) {
                 return Optional.empty();
             }
             List<ScheduleCategory> candidates =
                     all.stream().filter(category -> category.type() == type).toList();
-            if (candidates.isEmpty()) {
+            if (candidates.size() == 1) {
+                return Optional.of(candidates.getFirst());
+            }
+            if (candidates.isEmpty() || type == CategoryType.PLAIN) {
                 return Optional.empty();
             }
             Optional<ScheduleCategory> named = namedIn(candidates, texts);
             if (named.isPresent()) {
                 return named;
-            }
-            if (candidates.size() == 1) {
-                return Optional.of(candidates.getFirst());
             }
             return mostUsed(candidates, counts);
         }

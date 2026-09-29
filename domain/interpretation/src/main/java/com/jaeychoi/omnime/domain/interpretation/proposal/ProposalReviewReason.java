@@ -68,9 +68,9 @@ public enum ProposalReviewReason {
     STEPS_UNMATCHED,
 
     /**
-     * 새 여정인데 <b>그대로 넣기 애매하다</b> — 여정 종류가 없거나 여럿이라 어느 종류로 넣을지 모르거나, 날을 말하지 않아 첫 날에
-     * 둔 코스·여정 기간 밖의 코스가 있거나, 상한을 넘어 코스를 잘랐다. 자동 모드여도 사람이 한 번 본다(2026-09-28 결정 —
-     * "자동 모드처럼 넣되 애매하면 묻기").
+     * 새 여정인데 <b>코스가 그대로 넣기 애매하다</b> — 날을 말하지 않아 첫 날에 둔 코스·여정 기간 밖의 코스가 있거나, 상한을 넘어
+     * 코스를 잘랐다. 자동 모드여도 사람이 한 번 본다(2026-09-28 결정 — "자동 모드처럼 넣되 애매하면 묻기"). 여정 종류가 하나가
+     * 아닌 것은 {@link #CATEGORY_UNCLEAR}이고, 둘 다면 이쪽이다.
      */
     COURSE_UNCLEAR,
 
@@ -79,5 +79,12 @@ public enum ProposalReviewReason {
      * 함께 제안의 {@code courseEdits.unmatched}가 든다 — {@link #STEPS_UNMATCHED}와 같은 자리다. 코스 고치기는 이것이 아니어도 언제나
      * 묻는다({@link ProposalType#EDIT_COURSE}).
      */
-    COURSE_UNMATCHED
+    COURSE_UNMATCHED,
+
+    /**
+     * 새 일정인데 <b>어느 종류로 넣을지 모른다</b> — AI가 읽은 성격의 종류를 사용자가 하나도 없거나 여럿 가졌다. 자동으로 넣어도 됐을
+     * 제안에만 붙는다(다른 까닭으로 이미 물으면 그 까닭을 둔다). 여럿일 때 이름·많이 쓴 것으로 짐작해 넣지 않는다 — 사용자가 고른다
+     * (2026-09-29 결정). 수락 화면의 추천({@code recommendedCategoryId})은 그대로 온다.
+     */
+    CATEGORY_UNCLEAR
 }

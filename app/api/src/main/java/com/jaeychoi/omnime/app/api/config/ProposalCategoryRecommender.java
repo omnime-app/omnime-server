@@ -9,7 +9,6 @@ import org.springframework.stereotype.Component;
 
 import com.jaeychoi.omnime.domain.category.CategoryType;
 import com.jaeychoi.omnime.domain.category.RecommendCategory;
-import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
@@ -50,14 +49,9 @@ public class ProposalCategoryRecommender {
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
-    /**
-     * 두 도메인이 같은 다섯 값을 각자 들고 있다. 이름으로 옮기는 것이 성립하는 이유는 값이 같기
-     * 때문이므로, 한쪽에 값을 더할 때 다른 쪽도 함께 더해야 한다 — 그러지 않으면 여기서 죽는다.
-     * {@code DraftRecurrence} → {@code ScheduleRecurrence}와 같은 선이다.
-     */
+    /** 자동 반영이 쓰는 것과 같은 옮기기다({@link SoleCategoryIds}) — 둘이 갈리면 자동으로 넣은 종류와 권한 종류가 다르다. */
     private static CategoryType typeOf(ScheduleProposal proposal) {
-        DraftCategoryKind kind = proposal.proposedSchedule().kind();
-        return kind == null ? CategoryType.PLAIN : CategoryType.valueOf(kind.name());
+        return SoleCategoryIds.typeOf(proposal.proposedSchedule().kind());
     }
 
     /**
