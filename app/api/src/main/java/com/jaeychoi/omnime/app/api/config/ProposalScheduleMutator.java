@@ -128,13 +128,23 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             // 날짜·시각은 일정 자신의 시간대에서 읽고, 끝을 말하지 않았으면 길이를 지킨다(ScheduleDraft#startMovedFrom).
             OffsetDateTime startAt = draft.startMovedFrom(current.startAt(), current.timezone());
             OffsetDateTime endAt = draft.endMovedWith(current.startAt(), current.endAt(), current.timezone(), startAt);
+            // 종일과 시각 있는 일정 사이를 건너면 길이를 지키지 않고 종일도 함께 바꾼다(ScheduleDraft#crossedAllDay).
+            Boolean allDay = draft.allDay();
+            boolean allDayAfter = draft.allDayAfter(current.allDay());
+            if (allDayAfter != current.allDay()) {
+                ScheduleDraft.Span crossed = draft.crossedAllDay(
+                        startAt != null ? startAt : current.startAt(), allDayAfter, current.timezone());
+                startAt = crossed.startAt();
+                endAt = crossed.endAt();
+                allDay = allDayAfter;
+            }
 
             ScheduleUpdate update = new ScheduleUpdate(
                     draft.newTitle(),
                     null,
                     startAt,
                     endAt,
-                    draft.allDay(),
+                    allDay,
                     null,
                     draft.location(),
                     null,
@@ -193,6 +203,12 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             OffsetDateTime startAt = movedStart != null ? movedStart : now.startAt();
             OffsetDateTime movedEnd = draft.endMovedWith(now.startAt(), now.endAt(), current.timezone(), movedStart);
             OffsetDateTime endAt = movedEnd != null ? movedEnd : now.endAt();
+            boolean allDayAfter = draft.allDayAfter(now.allDay());
+            if (allDayAfter != now.allDay()) {
+                ScheduleDraft.Span crossed = draft.crossedAllDay(startAt, allDayAfter, current.timezone());
+                startAt = crossed.startAt();
+                endAt = crossed.endAt();
+            }
             Optional<OccurrenceOverride> existing = overrides.on(date);
             String title = draft.newTitle() != null
                     ? draft.newTitle()
@@ -200,8 +216,7 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             String location = draft.location() != null
                     ? draft.location()
                     : existing.map(OccurrenceOverride::location).orElse(null);
-            ReviseOccurrence.Change change = new ReviseOccurrence.Change(
-                    startAt, endAt, draft.allDay() != null ? draft.allDay() : now.allDay(), title, location);
+            ReviseOccurrence.Change change = new ReviseOccurrence.Change(startAt, endAt, allDayAfter, title, location);
             if (writer.owner()) {
                 reviseOccurrence.revise(proposal.userId(), targetId, date, change, zone);
             } else {

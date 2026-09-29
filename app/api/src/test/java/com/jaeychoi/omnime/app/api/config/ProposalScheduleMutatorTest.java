@@ -157,6 +157,73 @@ class ProposalScheduleMutatorTest {
         assertThat(schedules.lastSaved().location()).isEqualTo("3층 회의실");
     }
 
+    /**
+     * 종일 일정에 시각만 말하면("1시로") 종일이 풀리고 한 시간짜리가 된다. 길이(하루)를 지키면 1시~다음 날 1시가 되고, 종일도
+     * 그대로 남아 이틀에 걸친 종일로 보였다(2026-09-29 운영에서 실제로 일어남).
+     */
+    @Test
+    void aClockTimeOnAnAllDayScheduleMakesItAnHourLong() {
+        Schedule target = givenAllDay(LocalDate.of(2026, 9, 30));
+
+        mutator.update(proposal(atClock(java.time.LocalTime.of(13, 0), null)), target.id());
+
+        Schedule saved = schedules.lastSaved();
+        assertThat(saved.allDay()).isFalse();
+        assertThat(saved.startAt()).isEqualTo(OffsetDateTime.parse("2026-09-30T13:00+09:00"));
+        assertThat(saved.endAt()).isEqualTo(OffsetDateTime.parse("2026-09-30T14:00+09:00"));
+    }
+
+    /** 끝까지 말했으면 그 끝이다. */
+    @Test
+    void aClockTimeOnAnAllDayScheduleKeepsTheEndItNamed() {
+        Schedule target = givenAllDay(LocalDate.of(2026, 9, 30));
+        OffsetDateTime end = OffsetDateTime.parse("2026-09-30T15:30+09:00");
+
+        mutator.update(proposal(atClock(java.time.LocalTime.of(13, 0), end)), target.id());
+
+        assertThat(schedules.lastSaved().allDay()).isFalse();
+        assertThat(schedules.lastSaved().endAt()).isEqualTo(end);
+    }
+
+    /** 날짜만 옮기면 종일은 종일이고 하루 길이도 그대로다. */
+    @Test
+    void movingOnlyTheDateKeepsAnAllDayScheduleAllDay() {
+        Schedule target = givenAllDay(LocalDate.of(2026, 9, 30));
+
+        mutator.update(proposalMoving(null, LocalDate.of(2026, 10, 3)), target.id());
+
+        Schedule saved = schedules.lastSaved();
+        assertThat(saved.allDay()).isTrue();
+        assertThat(saved.startAt()).isEqualTo(OffsetDateTime.parse("2026-10-03T00:00+09:00"));
+        assertThat(saved.endAt()).isEqualTo(OffsetDateTime.parse("2026-10-04T00:00+09:00"));
+    }
+
+    private static ScheduleDraft atClock(java.time.LocalTime time, OffsetDateTime endAt) {
+        return new ScheduleDraft(
+                "회의", null, null, null, time, endAt, null, null, null, null, null, null, null, null, null);
+    }
+
+    /** 그날 하루 종일. 앱과 같이 그날 0시부터 다음 날 0시까지로 저장한다. */
+    private Schedule givenAllDay(LocalDate day) {
+        OffsetDateTime start =
+                day.atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).toOffsetDateTime();
+        return schedules.given(Schedule.create(
+                USER_ID,
+                new NewSchedule(
+                        "치과",
+                        null,
+                        start,
+                        start.plusDays(1),
+                        true,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        ScheduleRecurrence.NONE,
+                        null)));
+    }
+
     private static ScheduleProposal proposalMoving(OffsetDateTime startAt, LocalDate newDate) {
         return proposal(new ScheduleDraft(
                 "회의", startAt, newDate, null, null, null, null, null, null, null, null, null, null, null, null));
