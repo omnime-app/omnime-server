@@ -367,6 +367,51 @@ public record ScheduleDraft(
     }
 
     /**
+     * 이 변경 뒤에 종일인지. 말했으면 그것이고, 아니면 <b>종일 일정에 시각을 말했을 때 풀린다</b>("1시로") — 지시문이
+     * {@code allDay:false}를 함께 내게 하지만 빠뜨려도 같다. 날짜만 옮기면 종일은 종일이다.
+     */
+    public boolean allDayAfter(boolean baseAllDay) {
+        if (allDay != null) {
+            return allDay;
+        }
+        return baseAllDay && timeOfDay == null && startAt == null;
+    }
+
+    /**
+     * 종일과 시각 있는 일정 사이를 <b>건널 때</b>의 시작과 끝. 이때는 길이를 지키지 않는다 — 종일의 길이(하루)는 시각 있는
+     * 일정의 길이가 아니다. 종일로 가면 그날 하루이고, 시각이 생기면 끝을 말하지 않은 한 한 시간이다(추가 지시문의 규칙과 같다).
+     * 지키면 종일 하루(0시~다음 날 0시)에 "1시로"가 1시~다음 날 1시가 되어, 종일이 풀리지 않은 채 이틀짜리로 보였다(2026-09-29).
+     *
+     * @param start 옮긴 시작(옮기지 않았으면 지금의 시작)
+     */
+    public Span crossedAllDay(OffsetDateTime start, boolean allDayAfter, ZoneId zone) {
+        if (allDayAfter) {
+            ZonedDateTime day = start.atZoneSameInstant(zone).toLocalDate().atStartOfDay(zone);
+            return new Span(day.toOffsetDateTime(), day.plusDays(1).toOffsetDateTime());
+        }
+        return new Span(start, endAt != null ? endAt : start.plusHours(1));
+    }
+
+    /**
+     * 종일로 <b>남는</b> 변경의 시작과 끝. 종일은 그날 0시부터라 시작은 옮긴 날의 0시이고, 끝을 말하지 않았으면 길이(날 수)를 지킨다.
+     * 시각은 버린다 — 종일이라고 말하면서 시각도 함께 온 변경({@code allDay:true}와 "1시")에서 시각을 두면 종일 하루가 1시~다음 날
+     * 1시로 저장되어 이틀에 걸친 종일로 보인다(2026-09-29 운영과 같은 모양). 종일에 분 이동을 거절하는 까닭과 같다 — 옮길 시각이 없다.
+     *
+     * @param movedStart {@link #startMovedFrom}의 답
+     */
+    public Span keptAllDay(OffsetDateTime baseStart, OffsetDateTime baseEnd, OffsetDateTime movedStart, ZoneId zone) {
+        OffsetDateTime day = movedStart
+                .atZoneSameInstant(zone)
+                .toLocalDate()
+                .atStartOfDay(zone)
+                .toOffsetDateTime();
+        return new Span(day, endMovedWith(baseStart, baseEnd, zone, day));
+    }
+
+    /** 시작과 끝 한 쌍. */
+    public record Span(OffsetDateTime startAt, OffsetDateTime endAt) {}
+
+    /**
      * 날짜만 옮기는 두 칸. <b>절대 날짜가 상대 이동을 이긴다</b> — 둘이 함께 오면 더 구체적인 쪽이 맞다. {@code dateShiftDays}는
      * <b>기준이 대상 자신</b>이라 여러 대상을 함께 옮겨도 서로의 간격을 지킨다. {@link ZonedDateTime}에서 세는 이유는 서머타임이다 —
      * 사용자가 말한 것은 <b>일주일 뒤 같은 시각</b>이다.
@@ -401,22 +446,18 @@ public record ScheduleDraft(
         ScheduleDraft applied = isAllDay() && change.shiftsByMinutes() && !Boolean.FALSE.equals(change.allDay())
                 ? change.withoutTimeShift()
                 : change;
-        boolean allDayAfter = applied.allDay() != null
-                ? applied.allDay()
-                : isAllDay() && applied.timeOfDay() == null && applied.startAt() == null;
+        boolean allDayAfter = applied.allDayAfter(isAllDay());
         OffsetDateTime moved = applied.startMovedFrom(startAt, zone);
         OffsetDateTime start = moved != null ? moved : startAt;
         OffsetDateTime end;
         if (allDayAfter != isAllDay()) {
-            if (allDayAfter) {
-                start = start.atZoneSameInstant(zone)
-                        .toLocalDate()
-                        .atStartOfDay(zone)
-                        .toOffsetDateTime();
-                end = start.atZoneSameInstant(zone).plusDays(1).toOffsetDateTime();
-            } else {
-                end = applied.endAt() != null ? applied.endAt() : start.plusHours(1);
-            }
+            Span crossed = applied.crossedAllDay(start, allDayAfter, zone);
+            start = crossed.startAt();
+            end = crossed.endAt();
+        } else if (allDayAfter && moved != null) {
+            Span kept = applied.keptAllDay(startAt, endAt, moved, zone);
+            start = kept.startAt();
+            end = kept.endAt() != null ? kept.endAt() : endAt;
         } else {
             OffsetDateTime movedEnd = applied.endMovedWith(startAt, endAt, zone, moved);
             end = movedEnd != null ? movedEnd : endAt;
