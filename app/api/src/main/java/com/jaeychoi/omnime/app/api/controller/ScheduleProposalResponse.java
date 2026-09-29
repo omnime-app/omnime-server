@@ -11,6 +11,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.jaeychoi.omnime.app.api.config.ProposalChangePreview;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Candidate;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
@@ -139,6 +140,19 @@ public record ScheduleProposalResponse(
          * 기간을 말했으면 그 안의 첫 회차, 아니면 지금 이후 다음 회차로 센다(회차 예외 반영). 대상이 반복 계열일 때만 있다.
          */
         LocalDate occurrenceDate,
+        /**
+         * 대기 중인 변경({@code UPDATE}) 제안을 반영하면 <b>대상이 어떻게 되는지</b> — 서버가 반영과 같은 계산으로 센 시작·끝·종일이다.
+         * 카드의 "바뀐 뒤" 줄은 이 값을 그대로 그린다(스스로 계산하지 않는다 — 끝·종일·시간대·여정 접기가 어긋났다, 2026-09-29).
+         *
+         * <p>원소는 일정({@code scheduleId})마다, 반복 계열이면 범위({@code occurrenceScope})마다 하나다. 대상({@code targetScheduleIds})과
+         * 고를 후보·비슷한 일정 모두 있다 — 사용자가 고른 일정의 바뀐 뒤도 바로 그린다. 반복 계열은 {@code ALL}(모든 회차에 반영했을 때
+         * 가리킨 회차의 모습)과 {@code THIS}(이번 회차만)가 함께 오고, 앱은 사용자가 고른 범위의 원소를 그린다. 반복이 아니면 범위가
+         * 비어 있는 원소 하나다.
+         *
+         * <p>시각을 바꾸지 않는 변경(이름·장소만), 이미 정해진 제안, 변경이 아닌 제안에는 <b>빈 배열</b>이다. 종류만 바꾸는 변경은 여정
+         * 종류로 옮겨 하루 종일로 접힐 때만 온다. 옛 앱은 이 칸을 모른다.
+         */
+        @NotNull List<TargetAfterResponse> targetAfter,
         /**
          * "그거·방금 만든 일정"처럼 이름도 날짜도 없이 가리킨 요청에서 서버가 대상을 <b>무엇으로 골랐는지</b>.
          * {@code RECENT_AI}는 AI 제안이 방금(30분 안) 만들거나 바꾼 일정, {@code RECENT_EDIT}는 최근(하루 안)에 만들거나
@@ -357,6 +371,37 @@ public record ScheduleProposalResponse(
     public record CourseUnmatchedResponse(
             @NotNull CourseEdit.Kind kind, @NotNull CourseSaidResponse said, @NotNull CourseUnmatched.Reason reason) {}
 
+    /**
+     * 대상 하나가 한 범위로 반영된 뒤. 앱은 {@code scheduleId} + {@code occurrenceScope}(반복이 아니면 비어 있음)로 찾는다.
+     * {@code occurrenceDate}는 반복이면 이 모습이 가리키는 회차의 <b>바뀌기 전</b> 원래 날짜다 — 응답의 {@code occurrenceDate}·후보의
+     * {@code occurrenceDate}와 같은 키이고, 계열을 날짜째 옮겨도 이 값은 바뀌지 않는다(시각은 옮겨 간 회차의 것이다).
+     *
+     * <p>{@code issue}가 있으면 이 범위로는 반영되지 않거나(종일에 분 이동, 끝이 시작보다 앞, 그 회차가 없음) 그 회차가 바뀐 계열에 남지
+     * 않는다. 그때 {@code startAt}·{@code endAt}·{@code allDay}는 비어 있다. 끝은 끝을 적지 않은 종일 일정이면 비어 있을 수 있다.
+     */
+    public record TargetAfterResponse(
+            @NotNull UUID scheduleId,
+            OccurrenceScope occurrenceScope,
+            LocalDate occurrenceDate,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            ProposalChangePreview.Issue issue) {
+
+        static List<TargetAfterResponse> from(List<ProposalChangePreview.After> after) {
+            return after.stream()
+                    .map(one -> new TargetAfterResponse(
+                            one.scheduleId(),
+                            one.occurrenceScope(),
+                            one.occurrenceDate(),
+                            one.startAt(),
+                            one.endAt(),
+                            one.allDay(),
+                            one.issue()))
+                    .toList();
+        }
+    }
+
     /** 바꿀 수 없는 일정 하나. {@code provider}는 가져온 일정에만 있다. */
     public record BlockedMatchResponse(@NotNull BlockedMatch.Kind kind, @NotBlank String title, String provider) {
 
@@ -408,6 +453,7 @@ public record ScheduleProposalResponse(
                 found.targetRecurring(),
                 occurrenceScopeOf(proposal, found),
                 found.targetRecurring() ? found.targetOccurrenceDate() : null,
+                TargetAfterResponse.from(found.after()),
                 proposal.targetSearch().pickedBy(),
                 proposal.type() == ProposalType.UPDATE && newFields
                         ? proposal.proposedSchedule().unmatchedCategory()

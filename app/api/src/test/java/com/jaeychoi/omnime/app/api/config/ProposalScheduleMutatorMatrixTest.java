@@ -28,7 +28,9 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
+import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
@@ -383,7 +385,41 @@ class ProposalScheduleMutatorMatrixTest {
         assertThat(applied(given, change.draft())).as(verdict).isEqualTo(expected);
     }
 
+    /**
+     * <b>카드가 보여 주는 것이 곧 들어가는 것이다</b>(기획 ⓐ). 표의 모든 칸에서 제안 응답의 바뀐 뒤({@link ProposalChangePreview})가
+     * 수락했을 때 저장되는 값과 같고, 반영이 거절되는 칸은 바뀐 뒤도 그 까닭을 든다.
+     */
+    @ParameterizedTest(name = "{0} × {1}")
+    @MethodSource("cells")
+    void theAfterValuesAreWhatAcceptingStores(Target target, Change change, String expected, String verdict) {
+        Schedule given = given(target);
+        List<ProposalChangePreview.After> after =
+                preview.of(change.draft(), given, OccurrenceOverrides.none(), SEOUL, null);
+
+        String stored = applied(given, change.draft());
+
+        assertThat(after).hasSize(1);
+        ProposalChangePreview.After one = after.getFirst();
+        assertThat(one.scheduleId()).isEqualTo(given.id());
+        assertThat(one.occurrenceScope()).isNull();
+        assertThat(previewed(one)).isEqualTo(stored);
+    }
+
     // ---------------------------------------------------------------- 돕는 것
+
+    private final ProposalChangePreview preview = new ProposalChangePreview(ItineraryCategories.NONE);
+
+    /** 바뀐 뒤를 표의 칸과 같은 글로. 반영이 거절되면 그 예외 이름이다. */
+    static String previewed(ProposalChangePreview.After after) {
+        if (after.issue() != null) {
+            return switch (after.issue()) {
+                case ALL_DAY_TIME_SHIFT -> SHIFT_REFUSED;
+                case END_BEFORE_START -> RANGE_REFUSED;
+                default -> "거절 " + after.issue();
+            };
+        }
+        return span(after.startAt(), after.endAt(), after.allDay(), SEOUL);
+    }
 
     private String applied(Schedule target, ScheduleDraft draft) {
         try {

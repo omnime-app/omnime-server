@@ -1312,7 +1312,8 @@ public class DomainConfig {
             ScheduleCategoryRepository categories,
             ScheduleCompletions scheduleCompletions,
             UserTimezoneResolver interpretationTimezones,
-            ScheduleOccurrenceOverrides occurrenceOverrides) {
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ProposalChangePreview proposalChangePreview) {
         return new ProposalTargetCandidateLookup(
                 schedules,
                 scheduleMembers,
@@ -1320,7 +1321,14 @@ public class DomainConfig {
                 scheduleCompletions,
                 interpretationTimezones,
                 Clock.systemUTC(),
-                occurrenceOverrides);
+                occurrenceOverrides,
+                proposalChangePreview);
+    }
+
+    /** 변경 제안이 대상마다 무엇을 남길지 — 반영과 같은 계산(여정 접기 포함)으로 저장하지 않고 센다. */
+    @Bean
+    ProposalChangePreview proposalChangePreview(ItineraryCategories itineraries) {
+        return new ProposalChangePreview(itineraries);
     }
 
     @Bean

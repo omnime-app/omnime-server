@@ -1297,6 +1297,46 @@ class ScheduleProposalControllerTest {
                 .andExpect(jsonPath("$[0].occurrenceScope").value("ALL"));
     }
 
+    /**
+     * 대기 중인 변경은 대상마다 반영하면 어떻게 되는지(targetAfter)를 싣는다 — 반복이 아니면 범위 없이 하나, 반복 계열이면 모든 회차와
+     * 이번 회차만 둘이고 가리킨 회차(9/1)의 날짜가 키다. 취소에는 없다.
+     */
+    @Test
+    void showsWhatEachTargetBecomesForEachScope() throws Exception {
+        Schedule once = schedules.save(confirmed("회의"));
+        Schedule weekly = schedules.save(confirmed("주간 회의", null, ScheduleRecurrence.WEEKLY));
+        proposals.save(targeting(ProposalType.UPDATE, List.of(once.id(), weekly.id())));
+        proposals.save(targeting(ProposalType.CANCEL, List.of(once.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.type == 'CANCEL')].targetAfter[*]").isEmpty())
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter.length()")
+                        .value(3))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[0].scheduleId")
+                        .value(once.id().toString()))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[0].occurrenceScope")
+                        .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[0].startAt")
+                        .value("2026-09-01T09:00:00Z"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[0].endAt")
+                        .value("2026-09-01T10:00:00Z"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[0].allDay")
+                        .value(false))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[1].scheduleId")
+                        .value(weekly.id().toString()))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[1].occurrenceScope")
+                        .value("ALL"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[1].occurrenceDate")
+                        .value("2026-09-01"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[2].occurrenceScope")
+                        .value("THIS"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[2].occurrenceDate")
+                        .value("2026-09-01"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[2].startAt")
+                        .value("2026-09-01T09:00:00Z"));
+    }
+
     @Test
     void leavesTheOccurrenceOutForAOneOffTarget() throws Exception {
         Schedule once = schedules.save(confirmed("회의"));
