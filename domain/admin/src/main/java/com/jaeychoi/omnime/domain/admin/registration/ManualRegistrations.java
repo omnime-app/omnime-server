@@ -7,7 +7,8 @@ import com.jaeychoi.omnime.domain.admin.metrics.FunnelStep;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 
 /**
- * 직접 등록 한 묶음(일정 등록 › 직접 등록). {@code steps}는 두 단계이고 배열 순서가 화면 순서다.
+ * 직접 등록 한 묶음(일정 등록 › 직접 등록). {@code steps}는 두 단계이고 배열 순서가 화면 순서다. {@code saved}의
+ * {@code rate}는 연 사람 대비 저장한 사람이다 — 두 단계는 따로 세고 앱 버전·기기 필터는 열기에만 걸리므로 1을 넘을 수 있다.
  *
  * <ol>
  *   <li>{@code opened} — 기간 안에 만들기 화면을 연 사람과 연 횟수({@code event_form_opened}, 앱 이벤트).

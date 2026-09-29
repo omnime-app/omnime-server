@@ -41,7 +41,7 @@ public class GetManualRegistrations {
         return new ManualRegistrations(
                 window,
                 filter,
-                List.of(new FunnelStep("opened", opened.users(), opened.events()), saved),
+                FunnelStep.withRates(List.of(new FunnelStep("opened", opened.users(), opened.events()), saved)),
                 entries(
                         events.breakDownBy(OPENED, ENTRY_KEY, window, filter),
                         events.breakDownBy(SAVED_EVENT, ENTRY_KEY, window, filter)));

@@ -10,7 +10,8 @@ package com.jaeychoi.omnime.domain.admin.feature;
  *   <li>{@code calendar_accounts_connected} — 서버가 읽는 캘린더(네이버·CalDAV)를 연결한 것({@code calendar_import_accounts}).
  *   <li>{@code calendar_events_linked} — 바깥 캘린더 일정과 새로 이어진 우리 일정({@code calendar_sync_links}). 가져오기·
  *       내보내기 모두다.
- *   <li>{@code course_stops_added} — 여정에 더해진 코스({@code schedule_course_stops}). 사람은 여정의 주인.
+ *   <li>{@code course_stops_saved} — 저장된 코스 줄({@code schedule_course_stops}, 만든 때). 사람은 여정의 주인. 앱 이벤트
+ *       {@code course_stops_added}(코스를 더한 손짓)와 이름이 겹치지 않게 {@code saved}로 둔다 — 콘솔이 이름으로 항목을 찾는다.
  *   <li>{@code course_edits_registered} — 캘린더에 들어간 코스 고치기 제안({@code EDIT_COURSE}, 정해진 시각 기준).
  *   <li>{@code challenge_checks} — 챌린지 성격 일정의 체크({@code schedule_completions}). 사람은 일정의 주인.
  * </ul>
@@ -21,7 +22,7 @@ public enum ServerFeature {
     SHARE_JOINS("share_joins"),
     CALENDAR_ACCOUNTS_CONNECTED("calendar_accounts_connected"),
     CALENDAR_EVENTS_LINKED("calendar_events_linked"),
-    COURSE_STOPS_ADDED("course_stops_added"),
+    COURSE_STOPS_SAVED("course_stops_saved"),
     COURSE_EDITS_REGISTERED("course_edits_registered"),
     CHALLENGE_CHECKS("challenge_checks");
 

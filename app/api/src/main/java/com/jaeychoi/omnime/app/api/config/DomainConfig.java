@@ -54,10 +54,8 @@ import com.jaeychoi.omnime.domain.admin.inquiry.GetAdminInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.ListAdminInquiries;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
-import com.jaeychoi.omnime.domain.admin.metrics.GetOverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.GetScreeningMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
-import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeRepository;
 import com.jaeychoi.omnime.domain.admin.notice.DeleteNotice;
@@ -2721,11 +2719,6 @@ public class DomainConfig {
      * 집계를 도메인 모델 위에서 조립하면 행을 전부 끌어와 애플리케이션에서 세게 된다.
      */
     @Bean
-    GetOverviewMetrics getOverviewMetrics(OverviewMetricsRepository overviewMetrics) {
-        return new GetOverviewMetrics(overviewMetrics, Clock.systemUTC());
-    }
-
-    @Bean
     GetInterpretationQuality getInterpretationQuality(InterpretationQualityRepository qualityMetrics) {
         return new GetInterpretationQuality(qualityMetrics);
     }
@@ -2779,12 +2772,11 @@ public class DomainConfig {
     @Bean
     GetHome getHome(
             HomeMetricsRepository homeMetrics,
-            OverviewMetricsRepository overviewMetrics,
             RegistrationMetricsRepository registrationMetrics,
             AiCostRepository aiCosts,
             CostAssumptions costAssumptions,
             Clock clock) {
-        return new GetHome(homeMetrics, overviewMetrics, registrationMetrics, aiCosts, costAssumptions, clock);
+        return new GetHome(homeMetrics, registrationMetrics, aiCosts, costAssumptions, clock);
     }
 
     @Bean

@@ -51,6 +51,19 @@ class RegistrationUseCasesTest {
     }
 
     @Test
+    @DisplayName("단계의 비율은 앞 단계 사람 수 대비이고, 첫 단계와 앞 단계가 0명인 단계는 비어 있다")
+    void stepRatesAreRelativeToThePreviousStep() {
+        assertThat(FunnelStep.withRates(List.of(
+                                new FunnelStep("visited", 4, 9),
+                                new FunnelStep("requested", 2, 3),
+                                new FunnelStep("found", 0, 0),
+                                new FunnelStep("registered", 0, 0)))
+                        .stream()
+                        .map(FunnelStep::rate))
+                .containsExactly(Optional.empty(), Optional.of(0.5), Optional.of(0d), Optional.empty());
+    }
+
+    @Test
     @DisplayName("들어온 곳은 소문자 이름만 받는다")
     void rejectsAMalformedEntry() {
         assertThatThrownBy(() -> new GetAiRegistrations(recordingRepository())
@@ -97,7 +110,10 @@ class RegistrationUseCasesTest {
         ManualRegistrations manual =
                 new GetManualRegistrations(events, recordingRepository()).of(WINDOW, EventFilter.none());
 
-        assertThat(manual.steps()).containsExactly(new FunnelStep("opened", 5, 9), new FunnelStep("saved", 2, 4));
+        assertThat(manual.steps())
+                .containsExactly(
+                        new FunnelStep("opened", 5, 9, List.of(), Optional.empty()),
+                        new FunnelStep("saved", 2, 4, List.of(), Optional.of(0.4)));
         assertThat(manual.entries())
                 .containsExactly(
                         ManualEntry.of("add_button", 6, 4, 3, 3),

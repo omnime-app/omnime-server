@@ -31,6 +31,11 @@ public class GetActivation {
                 counts.matured(),
                 counts.onboardingCompleted(),
                 counts.firstRequest(),
-                counts.firstRegistration());
+                counts.firstRegistration(),
+                counts.maturedFirstRequest(),
+                counts.maturedFirstRegistration(),
+                Activation.rate(counts.onboardingCompleted(), counts.signedUp()),
+                Activation.rate(counts.maturedFirstRequest(), counts.matured()),
+                Activation.rate(counts.maturedFirstRegistration(), counts.maturedFirstRequest()));
     }
 }

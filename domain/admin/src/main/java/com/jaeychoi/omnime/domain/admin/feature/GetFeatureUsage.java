@@ -38,11 +38,16 @@ public class GetFeatureUsage {
             Item.event("calendar_sync", "calendar_import_synced"),
             Item.server("calendar_sync", ServerFeature.CALENDAR_ACCOUNTS_CONNECTED),
             Item.server("calendar_sync", ServerFeature.CALENDAR_EVENTS_LINKED),
-            Item.server("course", ServerFeature.COURSE_STOPS_ADDED),
+            Item.event("course", "course_stops_added"),
+            Item.event("course", "course_stop_edited"),
+            Item.event("course", "course_stop_deleted"),
+            Item.event("course", "course_map_opened"),
+            Item.event("course", "course_view_changed"),
+            Item.server("course", ServerFeature.COURSE_STOPS_SAVED),
             Item.server("course", ServerFeature.COURSE_EDITS_REGISTERED),
             Item.event("challenge", "challenge_stopped"),
             Item.server("challenge", ServerFeature.CHALLENGE_CHECKS),
-            // 캘린더에서 일정을 끌어 옮긴 것. 반복 일정만 가르는 속성은 아직 없어 끌기 전체를 센다.
+            // 캘린더에서 일정을 끌어 옮긴 것. 반복 끌기만의 이벤트는 앱에 없어(2026-09-29 확인) 끌기 전체를 센다.
             Item.event("recurring_drag", "event_moved"),
             Item.event("search", "search_opened"),
             Item.event("search", "search_used"),

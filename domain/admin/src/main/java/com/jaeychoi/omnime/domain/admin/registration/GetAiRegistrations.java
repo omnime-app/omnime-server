@@ -5,6 +5,7 @@ import java.util.regex.Pattern;
 
 import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.EventFilter.InvalidEventFilterException;
+import com.jaeychoi.omnime.domain.admin.metrics.FunnelStep;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 
 import lombok.RequiredArgsConstructor;
@@ -33,7 +34,7 @@ public class GetAiRegistrations {
                 counting.span().toMinutes(),
                 chosenEntry,
                 RETURN_DAYS,
-                registrations.aiFunnel(window, counting, chosenEntry, filter),
+                FunnelStep.withRates(registrations.aiFunnel(window, counting, chosenEntry, filter)),
                 registrations.entries(window, counting, filter),
                 registrations.sources(window, filter.excludeTestUsers()),
                 registrations.outcomes(window, filter.excludeTestUsers()));

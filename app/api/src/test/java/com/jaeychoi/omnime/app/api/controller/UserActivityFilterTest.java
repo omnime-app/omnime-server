@@ -52,7 +52,7 @@ class UserActivityFilterTest {
         authenticateAs(USER_ID);
 
         filter.doFilter(
-                new MockHttpServletRequest("GET", "/admin/v1/overview"),
+                new MockHttpServletRequest("GET", "/admin/v1/home"),
                 new MockHttpServletResponse(),
                 new MockFilterChain());
 
