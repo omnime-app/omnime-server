@@ -367,6 +367,244 @@ public record ScheduleDraft(
     }
 
     /**
+     * 이 변경 뒤에 종일인지. 말했으면 그것이고, 아니면 <b>종일 일정에 시각을 말했을 때 풀린다</b>("1시로") — 지시문이
+     * {@code allDay:false}를 함께 내게 하지만 빠뜨려도 같다. 날짜만 옮기면 종일은 종일이다.
+     */
+    public boolean allDayAfter(boolean baseAllDay) {
+        if (allDay != null) {
+            return allDay;
+        }
+        return baseAllDay && timeOfDay == null && startAt == null;
+    }
+
+    /**
+     * 종일과 시각 있는 일정 사이를 <b>건널 때</b>의 시작과 끝. 이때는 길이를 지키지 않는다 — 종일의 길이(하루)는 시각 있는
+     * 일정의 길이가 아니다. 종일로 가면 그날 하루이고, 시각이 생기면 끝을 말하지 않은 한 한 시간이다(추가 지시문의 규칙과 같다).
+     * 지키면 종일 하루(0시~다음 날 0시)에 "1시로"가 1시~다음 날 1시가 되어, 종일이 풀리지 않은 채 이틀짜리로 보였다(2026-09-29).
+     *
+     * @param start 옮긴 시작(옮기지 않았으면 지금의 시작)
+     */
+    public Span crossedAllDay(OffsetDateTime start, boolean allDayAfter, ZoneId zone) {
+        if (allDayAfter) {
+            ZonedDateTime day = start.atZoneSameInstant(zone).toLocalDate().atStartOfDay(zone);
+            return new Span(day.toOffsetDateTime(), day.plusDays(1).toOffsetDateTime());
+        }
+        return new Span(start, endAt != null ? endAt : start.plusHours(1));
+    }
+
+    /**
+     * 종일로 <b>남는</b> 변경의 시작과 끝. 종일은 그날 0시부터라 시작은 옮긴 날의 0시이고, 끝을 말하지 않았으면 길이(날 수)를 지킨다.
+     * 시각은 버린다 — 종일이라고 말하면서 시각도 함께 온 변경({@code allDay:true}와 "1시")에서 시각을 두면 종일 하루가 1시~다음 날
+     * 1시로 저장되어 이틀에 걸친 종일로 보인다(2026-09-29 운영과 같은 모양). 종일에 분 이동을 거절하는 까닭과 같다 — 옮길 시각이 없다.
+     *
+     * @param movedStart {@link #startMovedFrom}의 답
+     */
+    public Span keptAllDay(OffsetDateTime baseStart, OffsetDateTime baseEnd, OffsetDateTime movedStart, ZoneId zone) {
+        OffsetDateTime day = movedStart
+                .atZoneSameInstant(zone)
+                .toLocalDate()
+                .atStartOfDay(zone)
+                .toOffsetDateTime();
+        return new Span(day, endMovedWith(baseStart, baseEnd, zone, day));
+    }
+
+    /** 시작과 끝 한 쌍. */
+    public record Span(OffsetDateTime startAt, OffsetDateTime endAt) {}
+
+    /**
+     * 시작·끝·종일 한 벌 — 변경을 얹기 전(대상의 지금 모습)이거나 얹은 뒤다. 끝은 비어 있을 수 있다(끝을 적지 않은 종일 일정).
+     */
+    public record Times(OffsetDateTime startAt, OffsetDateTime endAt, boolean allDay) {
+
+        /**
+         * 끝이 시작보다 앞서는가 — 반영할 수 없는 모양이다. 시각 있는 일정은 길이 0(끝 = 시작)이 유효하지만(시각 하나를 찍어 두는
+         * 쓰임), 종일은 하루도 차지하지 않는 끝(끝 ≤ 시작)이 곧 "끝이 시작보다 앞"이다.
+         */
+        public boolean endsBeforeStart() {
+            if (endAt == null || startAt == null) {
+                return false;
+            }
+            return allDay ? !endAt.isAfter(startAt) : endAt.isBefore(startAt);
+        }
+    }
+
+    /**
+     * 이 변경을 {@code base}(대상의 지금 모습)에 얹은 뒤의 시작·끝·종일. <b>반영하는 자리와 미리 보여 주는 자리가 모두 이 계산 하나를
+     * 쓴다</b> — 확정 일정의 계열 변경, 이번 회차만, 대기 중인 새 일정 초안 고치기({@link #correctedBy}), 제안 카드에 보내는 "바뀐
+     * 뒤". 카드가 따로 계산하던 때 보이는 것과 들어가는 것이 어긋났다(2026-09-29, 종일 하루에 "1시로").
+     *
+     * <ul>
+     *   <li>날짜·시각은 {@link #startMovedFrom}, 끝을 말하지 않았으면 길이를 지킨다({@link #endMovedWith}). 여러 날에 걸친 시각 일정에
+     *       "1시로"도 길이를 지킨다(2026-09-29 결정 3).
+     *   <li>종일 일정을 풀면 길이를 지키지 않는다 — 끝을 말하지 않은 한 한 시간이다({@link #crossedAllDay}).
+     *   <li><b>종일로 가면 걸친 날 전부다</b>(결정 1·4). 하루(24시간)를 넘는 시각 일정은 시작 날부터 마지막으로 걸친 날까지 — 끝이 0시
+     *       정각이면 그날은 걸치지 않는다 — 이고, 하루 안의 일정(자정을 넘는 22시~1시 포함)은 시작 날 하루다. 옮겼으면 옮긴 날부터 같은
+     *       날 수다.
+     *   <li>종일로 남으면 시각을 버리고 그날 0시부터 날 수를 지킨다({@link #keptAllDay}).
+     *   <li><b>종일로 가거나 남는데 끝을 말했으면 그 날짜까지</b>(끝 날 포함, 다음 날 0시, 결정 7) — "10월 1일까지"의 9시는 종일의 끝이
+     *       아니다. 그러면 끝이 시작보다 앞설 수 있다({@link Times#endsBeforeStart}, 결정 8).
+     *   <li><b>종일 일정에 0시 정각의 {@code startAt}은 날짜 이동이다</b>(결정 5) — 시각({@code timeOfDay})이 없고 종일을 풀지 않았으면,
+     *       모델이 날짜를 {@code startAt}으로 낸 것이라 종일로 남고 날 수를 지킨다.
+     * </ul>
+     *
+     * <p>종일 일정에 온 분 이동은 여기서 거르지 않는다 — 반영은 거절하고({@link #refusesMinuteShiftOn}), 초안 고치기는 뺀다. 시간대는
+     * 날짜·시각을 읽을 곳이다(확정 일정은 일정 자신의 시간대).
+     */
+    public Times timesAfter(Times base, ZoneId zone) {
+        ScheduleDraft change = base.allDay() ? midnightStartAsDate(zone) : this;
+        OffsetDateTime moved = change.startMovedFrom(base.startAt(), zone);
+        OffsetDateTime start = moved != null ? moved : base.startAt();
+        boolean after = change.allDayAfter(base.allDay());
+        if (!after) {
+            if (base.allDay()) {
+                Span crossed = change.crossedAllDay(start, false, zone);
+                return new Times(crossed.startAt(), crossed.endAt(), false);
+            }
+            OffsetDateTime movedEnd = change.endMovedWith(base.startAt(), base.endAt(), zone, moved);
+            return new Times(start, movedEnd != null ? movedEnd : base.endAt(), false);
+        }
+        if (!base.allDay()) {
+            ZonedDateTime day = start.atZoneSameInstant(zone).toLocalDate().atStartOfDay(zone);
+            OffsetDateTime end = change.endAt != null
+                    ? dayAfter(change.endAt, zone)
+                    : day.plusDays(coveredDays(base, zone)).toOffsetDateTime();
+            return new Times(day.toOffsetDateTime(), end, true);
+        }
+        if (moved == null) {
+            return change.endAt == null ? base : new Times(base.startAt(), dayAfter(change.endAt, zone), true);
+        }
+        Span kept = change.keptAllDay(base.startAt(), base.endAt(), moved, zone);
+        OffsetDateTime end = change.endAt != null
+                ? dayAfter(change.endAt, zone)
+                : kept.endAt() != null ? kept.endAt() : base.endAt();
+        return new Times(kept.startAt(), end, true);
+    }
+
+    /**
+     * 종일 대상에 온 0시 정각의 {@code startAt}을 날짜({@code date})로 읽은 사본(결정 5). 시각을 함께 말했거나({@code timeOfDay}) 종일을
+     * 푼다고 했으면({@code allDay:false}) 그대로다. {@code startAt}이 다른 칸을 이기던 것과 같게 날짜 이동·분 이동은 뺀다.
+     */
+    private ScheduleDraft midnightStartAsDate(ZoneId zone) {
+        if (startAt == null
+                || timeOfDay != null
+                || Boolean.FALSE.equals(allDay)
+                || !startAt.atZoneSameInstant(zone).toLocalTime().equals(LocalTime.MIDNIGHT)) {
+            return this;
+        }
+        return new ScheduleDraft(
+                title,
+                null,
+                startAt.atZoneSameInstant(zone).toLocalDate(),
+                null,
+                null,
+                endAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                null,
+                newTitle,
+                unmatchedCategory,
+                course);
+    }
+
+    /** 종일 일정의 새 시작으로 옮길 때 몇 날인가 — 하루(24시간)를 넘는 일정은 걸친 날 수, 그 밖에는 하루. */
+    private static long coveredDays(Times base, ZoneId zone) {
+        if (base.endAt() == null || !spansMoreThanADay(base.startAt(), base.endAt())) {
+            return 1;
+        }
+        LocalDate first = base.startAt().atZoneSameInstant(zone).toLocalDate();
+        ZonedDateTime end = base.endAt().atZoneSameInstant(zone);
+        LocalDate last =
+                end.toLocalTime().equals(LocalTime.MIDNIGHT) ? end.toLocalDate().minusDays(1) : end.toLocalDate();
+        return java.time.temporal.ChronoUnit.DAYS.between(first, last) + 1;
+    }
+
+    /** 그 시각이 있는 날의 다음 날 0시 — 종일의 끝으로 읽은 "그 날짜까지". */
+    private static OffsetDateTime dayAfter(OffsetDateTime at, ZoneId zone) {
+        return at.atZoneSameInstant(zone)
+                .toLocalDate()
+                .plusDays(1)
+                .atStartOfDay(zone)
+                .toOffsetDateTime();
+    }
+
+    /**
+     * 종일인 대상({@code baseAllDay})에 이 변경을 얹으면 거절하는가 — 분 이동만 말했고 종일을 풀지 않았다. 옮길 시각이 없다
+     * ({@code ALL_DAY_TIME_SHIFT}).
+     */
+    public boolean refusesMinuteShiftOn(boolean baseAllDay) {
+        return baseAllDay && shiftsByMinutes() && !Boolean.FALSE.equals(allDay);
+    }
+
+    /** 종일 대상에 얹으면 종일이 풀리는가 — 시각을 말했거나 종일을 푼다고 했다. 0시 정각의 {@code startAt}은 날짜라 풀지 않는다(결정 5). */
+    public boolean unsetsAllDay(ZoneId zone) {
+        return !midnightStartAsDate(zone).allDayAfter(true);
+    }
+
+    /** 종일을 풀라고만 했는가 — 시작·시각·분 이동·끝 어느 것도 없다(결정 6). 몇 시로 둘지 모른다. */
+    public boolean unsetsAllDayWithoutATime() {
+        return Boolean.FALSE.equals(allDay)
+                && startAt == null
+                && timeOfDay == null
+                && timeShiftMinutes == null
+                && endAt == null;
+    }
+
+    /** 날짜를 못 박는가 — 절대 날짜나 날짜+시각. 여러 대상·반복 회차를 모두 같은 날로 몬다. */
+    public boolean fixesADate() {
+        return date != null || startAt != null;
+    }
+
+    /**
+     * 종일로 남기는 사본 — 시각({@code timeOfDay})·분 이동을 버리고, {@code startAt}은 그 날짜로 읽고, 종일을 푼다는 말도 버린다. 기념일에
+     * 시각을 말한 변경을 반영할 때 쓴다(결정 13): 날짜를 말했으면 그 날짜로 옮기고 종일은 지킨다. 날짜는 {@code zone}에서 읽는다.
+     */
+    public ScheduleDraft keepingAllDay(ZoneId zone) {
+        return new ScheduleDraft(
+                title,
+                null,
+                startAt != null ? startAt.atZoneSameInstant(zone).toLocalDate() : date,
+                startAt != null ? null : dateShiftDays,
+                null,
+                endAt,
+                Boolean.FALSE.equals(allDay) ? null : allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                null,
+                newTitle,
+                unmatchedCategory,
+                course);
+    }
+
+    /** 반복 계열의 회차 하나에 둘 수 있는 변경(시각·이름·장소)이 있는가. 종류는 회차마다 둘 수 없다. */
+    public boolean changesTimeOrText() {
+        return touchesTime() || newTitle != null || location != null;
+    }
+
+    /** 시작·끝·종일 중 무엇이든 바꾸는 칸이 있는가. 없으면 대상의 시각은 그대로다(종류를 여정으로 옮겨 접히는 것은 빼고). */
+    public boolean touchesTime() {
+        return startAt != null
+                || date != null
+                || dateShiftDays != null
+                || timeOfDay != null
+                || timeShiftMinutes != null
+                || endAt != null
+                || allDay != null;
+    }
+
+    /**
      * 날짜만 옮기는 두 칸. <b>절대 날짜가 상대 이동을 이긴다</b> — 둘이 함께 오면 더 구체적인 쪽이 맞다. {@code dateShiftDays}는
      * <b>기준이 대상 자신</b>이라 여러 대상을 함께 옮겨도 서로의 간격을 지킨다. {@link ZonedDateTime}에서 세는 이유는 서머타임이다 —
      * 사용자가 말한 것은 <b>일주일 뒤 같은 시각</b>이다.
@@ -398,37 +636,16 @@ public record ScheduleDraft(
      * </ul>
      */
     public ScheduleDraft correctedBy(ScheduleDraft change, ZoneId zone) {
-        ScheduleDraft applied = isAllDay() && change.shiftsByMinutes() && !Boolean.FALSE.equals(change.allDay())
-                ? change.withoutTimeShift()
-                : change;
-        boolean allDayAfter = applied.allDay() != null
-                ? applied.allDay()
-                : isAllDay() && applied.timeOfDay() == null && applied.startAt() == null;
-        OffsetDateTime moved = applied.startMovedFrom(startAt, zone);
-        OffsetDateTime start = moved != null ? moved : startAt;
-        OffsetDateTime end;
-        if (allDayAfter != isAllDay()) {
-            if (allDayAfter) {
-                start = start.atZoneSameInstant(zone)
-                        .toLocalDate()
-                        .atStartOfDay(zone)
-                        .toOffsetDateTime();
-                end = start.atZoneSameInstant(zone).plusDays(1).toOffsetDateTime();
-            } else {
-                end = applied.endAt() != null ? applied.endAt() : start.plusHours(1);
-            }
-        } else {
-            OffsetDateTime movedEnd = applied.endMovedWith(startAt, endAt, zone, moved);
-            end = movedEnd != null ? movedEnd : endAt;
-        }
+        ScheduleDraft applied = change.refusesMinuteShiftOn(isAllDay()) ? change.withoutTimeShift() : change;
+        Times after = applied.timesAfter(new Times(startAt, endAt, isAllDay()), zone);
         return new ScheduleDraft(
                 applied.newTitle() != null ? applied.newTitle() : title,
-                start,
+                after.startAt(),
                 null,
                 null,
                 null,
-                end,
-                allDayAfter,
+                after.endAt(),
+                after.allDay(),
                 applied.location() != null ? applied.location() : location,
                 description,
                 categoryId,

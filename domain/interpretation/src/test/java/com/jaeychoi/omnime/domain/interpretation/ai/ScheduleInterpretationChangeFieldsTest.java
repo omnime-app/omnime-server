@@ -22,6 +22,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
@@ -32,8 +33,10 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChangeCheck;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
@@ -451,13 +454,89 @@ class ScheduleInterpretationChangeFieldsTest {
         assertThat(proposal.targetSearch().reference().occurrenceScope()).isEqualTo(OccurrenceScope.THIS);
     }
 
+    // ── 변경이 대상에서 애매함(CHANGE_UNCLEAR) ───────────────────────────────────
+
+    /** 자동으로 넣어도 됐을 변경이 대상에서 애매하면 묻고, 까닭을 찾은 사정과 함께 남긴다. */
+    @Test
+    void anUnclearChangeOnAnOtherwiseAutomaticProposalIsAskedWithItsReason() {
+        List<Object> asked = new ArrayList<>();
+        changeCheck = (userId, change, targetIds, snapshots, said) -> {
+            asked.add(targetIds);
+            return Optional.of(ChangeUnclearReason.NO_TIME_GIVEN);
+        };
+
+        ScheduleProposal proposal = only(interpret(update(TOMORROW_RANGE, "{\"allDay\":false}"), true));
+
+        assertThat(asked).containsExactly(List.of(TARGET));
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.CHANGE_UNCLEAR);
+        assertThat(proposal.targetSearch().changeUnclearReason()).isEqualTo(ChangeUnclearReason.NO_TIME_GIVEN);
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(applied).isEmpty();
+    }
+
+    /** 반복 대상은 언제나 일반 확인(AUTOMATION_MODE)이라 그것은 덮는다 — 그래야 까닭을 카드가 말한다. 모델이 읽은 범위가 넘어간다. */
+    @Test
+    void anUnclearChangeReplacesTheGenericAskOfARecurringTarget() {
+        candidates = List.of(new ScheduleTargetCandidate(
+                TARGET,
+                "주간 회의",
+                null,
+                OffsetDateTime.parse("2026-09-01T10:00:00+09:00"),
+                InterpretationOrigin.direct(),
+                true));
+        List<OccurrenceScope> said = new ArrayList<>();
+        changeCheck = (userId, change, targetIds, snapshots, scope) -> {
+            said.add(scope);
+            return Optional.of(ChangeUnclearReason.SERIES_DATE_FIXED);
+        };
+
+        ScheduleProposal proposal = only(interpret(
+                "{\"events\":[{\"action\":\"UPDATE\",\"confidence\":0.95,"
+                        + "\"reference\":{\"scope\":\"ONE\"," + TOMORROW_RANGE + ",\"occurrenceScope\":\"ALL\"},"
+                        + "\"changes\":{\"date\":\"2026-10-05\"}}]}",
+                true));
+
+        assertThat(said).containsExactly(OccurrenceScope.ALL);
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.CHANGE_UNCLEAR);
+        assertThat(proposal.targetSearch().changeUnclearReason()).isEqualTo(ChangeUnclearReason.SERIES_DATE_FIXED);
+    }
+
+    /** 더 구체적인 까닭(여기서는 신뢰도 미달)은 덮지 않는다 — 애매함은 보지도 않는다. */
+    @Test
+    void aStrongerReasonIsNotOverwritten() {
+        reviewPolicy = (userId, source, type, confidence, connectionId) ->
+                ProposalReview.requiring(ProposalReviewReason.BELOW_CONFIDENCE);
+        changeCheck = (userId, change, targetIds, snapshots, said) -> {
+            throw new AssertionError("묻는 까닭이 이미 있으면 보지 않는다");
+        };
+
+        ScheduleProposal proposal = only(interpret(update(TOMORROW_RANGE, "{\"allDay\":false}"), true));
+
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
+        assertThat(proposal.targetSearch().changeUnclearReason()).isNull();
+    }
+
+    /** 애매하지 않으면 지금처럼 자동으로 넣는다. */
+    @Test
+    void aClearChangeStillGoesThroughAutomatically() {
+        changeCheck = (userId, change, targetIds, snapshots, said) -> Optional.empty();
+
+        ScheduleProposal proposal = only(interpret(update(TOMORROW_RANGE, "{\"timeOfDay\":\"15:00\"}"), true));
+
+        assertThat(proposal.reviewReason()).isNull();
+        assertThat(applied).containsExactly(TARGET);
+    }
+
     // ── 돕는 것 ────────────────────────────────────────────────────────────────
+
+    private ProposalReviewPolicy reviewPolicy = AUTOMATIC;
+    private TargetChangeCheck changeCheck = TargetChangeCheck.NONE;
 
     private List<ScheduleProposal> interpret(String answer, boolean acceptsRenames) {
         ScheduleInterpretationService service = new ScheduleInterpretationService(
                 AnsweringReader.of(request -> new AiResponse(answer, "test-model")),
                 proposals,
-                AUTOMATIC,
+                reviewPolicy,
                 creator,
                 mutations,
                 resolver(),
@@ -471,7 +550,9 @@ class ScheduleInterpretationChangeFieldsTest {
                 categoryNames,
                 new AnswerCalendarView(new FixedCalendarViewLookup()),
                 (userId, proposalIds) -> Map.of(),
-                (userId, kind) -> java.util.Optional.empty());
+                (userId, kind) -> java.util.Optional.empty(),
+                ItineraryCourses.NONE,
+                changeCheck);
         return service.interpret(
                         USER_ID,
                         List.of(new SentMessage("입력", List.of(), NOW)),

@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.domain.schedule.occurrence;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -99,6 +100,10 @@ public record OccurrenceOverrides(List<OccurrenceOverride> all) {
      *
      * <p>고아를 남기지 않는 까닭: 월요일 회의를 수요일로 옮긴 계열에서 "이번 주 것만 화요일로" 해 둔 예외는 키(월요일)가
      * 더는 회차가 아니다. 남기면 규칙에 없는 회차가 떠돌고, 앱과 서버가 그것을 다르게 그리기 쉽다.
+     *
+     * <p><b>계열을 날짜째 옮겼으면 예외도 같은 날 수만큼 옮긴 뒤에 본다</b>({@link #seriesDayShift}, 2026-09-29 결정 9). "매주 회의
+     * 이틀 뒤로"는 월요일 회차 전부가 수요일로 가는 말이라, 월요일에 걸어 둔 지움·옮김·이름이 사라지면 사용자가 정한 것이 말없이
+     * 없어진다. 옮긴 회차의 시각도 같은 날 수만큼 간다(벽시계 그대로).
      */
     public OccurrenceOverrides reconciled(Schedule before, Schedule after, ZoneId zone) {
         if (all.isEmpty() || sameRule(before, after)) {
@@ -109,7 +114,7 @@ public record OccurrenceOverrides(List<OccurrenceOverride> all) {
         }
         ScheduleOccurrences rule = ScheduleOccurrences.of(after, zone);
         List<OccurrenceOverride> kept = new ArrayList<>();
-        for (OccurrenceOverride override : all) {
+        for (OccurrenceOverride override : followingShift(before, after, zone).all) {
             if (!rule.startsOn(override.date())) {
                 continue;
             }
@@ -124,10 +129,56 @@ public record OccurrenceOverrides(List<OccurrenceOverride> all) {
 
     /** 새 규칙에서 사라질 예외 수. 새 앱이 저장 전에 "따로 바꾼 회차 N개가 원래대로 돌아가요"를 보여 줄 수 있다. */
     public int droppedBy(Schedule before, Schedule after, ZoneId zone) {
+        return dropped(before, after, zone).size();
+    }
+
+    /**
+     * 새 규칙에서 사라질 예외(지금 모습, 원래 날짜 순). 계열을 날짜째 옮겨 함께 옮겨 가는 예외는 사라지는 것이 아니다 — 옮긴 키로
+     * 견준다.
+     */
+    public List<OccurrenceOverride> dropped(Schedule before, Schedule after, ZoneId zone) {
         OccurrenceOverrides next = reconciled(before, after, zone);
-        return (int) all.stream()
-                .filter(override -> next.on(override.date()).isEmpty())
-                .count();
+        long days = sameRule(before, after) ? 0 : seriesDayShift(before, after, zone);
+        return all.stream()
+                .filter(override -> next.on(override.date().plusDays(days)).isEmpty())
+                .toList();
+    }
+
+    /** 계열을 날짜째 옮겼으면 예외를 같은 날 수만큼 옮긴 모양, 아니면 그대로. */
+    private OccurrenceOverrides followingShift(Schedule before, Schedule after, ZoneId zone) {
+        long days = seriesDayShift(before, after, zone);
+        if (days == 0) {
+            return this;
+        }
+        return of(all.stream().map(override -> override.shiftedBy(days, zone)).toList());
+    }
+
+    /**
+     * 계열이 <b>날짜째 옮겨졌으면</b> 그 날 수, 아니면 0. 날은 {@code zone}(사용자 시간대 — 회차 키의 날)에서 센다.
+     *
+     * <p>주기가 같고 시작 날이 N일 옮겨졌을 때다. 요일을 적은 매주는 요일 목록도 N일 옮겨졌어야 한다
+     * ({@link Schedule#weekdaysShiftedBy}) — 시작만 옮기고 요일은 그대로인 수정은 요일을 바꾼 것이 아니다. <b>매일은 옮기지
+     * 않는다</b> — 시작을 옮겨도 같은 날들이 그대로 회차라 예외가 제자리에서 맞다. 매주를 7일의 배수로 옮긴 것도 같다.
+     */
+    public static long seriesDayShift(Schedule before, Schedule after, ZoneId zone) {
+        if (before.recurrence() != after.recurrence()
+                || after.recurrence() == ScheduleRecurrence.NONE
+                || after.recurrence() == ScheduleRecurrence.DAILY
+                || before.startAt() == null
+                || after.startAt() == null) {
+            return 0;
+        }
+        long days = ChronoUnit.DAYS.between(
+                before.startAt().atZoneSameInstant(zone).toLocalDate(),
+                after.startAt().atZoneSameInstant(zone).toLocalDate());
+        if (days == 0) {
+            return 0;
+        }
+        if (after.recurrence() == ScheduleRecurrence.WEEKLY
+                && (days % 7 == 0 || !after.recurrenceWeekdays().equals(before.weekdaysShiftedBy(days)))) {
+            return 0;
+        }
+        return days;
     }
 
     /**

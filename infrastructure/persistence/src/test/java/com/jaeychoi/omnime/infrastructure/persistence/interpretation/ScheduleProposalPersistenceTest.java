@@ -30,6 +30,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DismissedProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
@@ -918,6 +919,51 @@ class ScheduleProposalPersistenceTest {
         assertThat(new String(sealed, java.nio.charset.StandardCharsets.UTF_8))
                 .as("새 제목은 평문으로 남지 않는다")
                 .doesNotContain("스케일링");
+    }
+
+    /** 변경이 대상에서 애매한 까닭(CHANGE_UNCLEAR의 changeUnclearReason)이 찾은 사정과 함께 오간다. */
+    @Test
+    void roundTripsWhyAChangeWasUnclear() {
+        UUID target = insertSchedule("주간 회의");
+        TargetSearch search = new TargetSearch(
+                        new ScheduleReference(ReferenceScope.ONE, "회의", null, null, null, null, null, null),
+                        InterpretationOrigin.direct(),
+                        null,
+                        List.of())
+                .withChangeUnclear(ChangeUnclearReason.SERIES_DATE_FIXED);
+        ScheduleProposal saved = proposals.save(ScheduleProposal.pending(
+                        userId,
+                        null,
+                        ProposalType.UPDATE,
+                        List.of(target),
+                        List.of(),
+                        ProposalReviewReason.CHANGE_UNCLEAR,
+                        0.9,
+                        false,
+                        "회의 10월 5일로",
+                        List.of(),
+                        new ScheduleDraft(
+                                "회의",
+                                null,
+                                java.time.LocalDate.of(2026, 10, 5),
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null),
+                        InterpretationTrace.unknown())
+                .withTargetSearch(search));
+
+        ScheduleProposal found = proposals.findByIdAndUserId(saved.id(), userId).orElseThrow();
+        assertThat(found.reviewReason()).isEqualTo(ProposalReviewReason.CHANGE_UNCLEAR);
+        assertThat(found.targetSearch().changeUnclearReason()).isEqualTo(ChangeUnclearReason.SERIES_DATE_FIXED);
     }
 
     /** 이 칸들이 생기기 전의 행은 전부 비어 있는 것으로 읽힌다. */

@@ -39,16 +39,45 @@ public record TargetSearch(
         BlockedMatch blockedMatch,
         Map<UUID, TargetSnapshot> snapshots,
         int remainingCount,
-        TargetPickedBy pickedBy) {
+        TargetPickedBy pickedBy,
+        /**
+         * 정해진 대상에서 변경이 왜 애매한지. {@link ProposalReviewReason#CHANGE_UNCLEAR}일 때만 있다 — 찾은 대상의 모양에서 나온 판정이라
+         * 찾은 사정과 함께 둔다. 다시 찾으면 비워진다(다시 찾은 대상은 어차피 반영하지 않고 묻는다).
+         */
+        ChangeUnclearReason changeUnclearReason) {
 
     private static final TargetSearch NONE =
-            new TargetSearch(null, null, null, List.of(), false, null, Map.of(), 0, null);
+            new TargetSearch(null, null, null, List.of(), false, null, Map.of(), 0, null, null);
 
     public TargetSearch {
         origin = origin == null ? InterpretationOrigin.direct() : origin;
         weakCandidateIds = weakCandidateIds == null ? List.of() : List.copyOf(weakCandidateIds);
         snapshots = snapshots == null ? Map.of() : Map.copyOf(snapshots);
         remainingCount = Math.max(0, remainingCount);
+    }
+
+    /** 변경의 애매함을 적기 전의 모양. */
+    public TargetSearch(
+            ScheduleReference reference,
+            InterpretationOrigin origin,
+            TargetNotFoundReason notFoundReason,
+            List<UUID> weakCandidateIds,
+            boolean searchWidened,
+            BlockedMatch blockedMatch,
+            Map<UUID, TargetSnapshot> snapshots,
+            int remainingCount,
+            TargetPickedBy pickedBy) {
+        this(
+                reference,
+                origin,
+                notFoundReason,
+                weakCandidateIds,
+                searchWidened,
+                blockedMatch,
+                snapshots,
+                remainingCount,
+                pickedBy,
+                null);
     }
 
     /** 최근 일정으로 고르기가 생기기 전의 모양. */
@@ -136,6 +165,22 @@ public record TargetSearch(
                 blockedMatch,
                 snapshots,
                 remainingCount,
-                pickedBy);
+                pickedBy,
+                changeUnclearReason);
+    }
+
+    /** 변경이 정해진 대상에서 애매한 까닭을 적은 사본. */
+    public TargetSearch withChangeUnclear(ChangeUnclearReason reason) {
+        return new TargetSearch(
+                reference,
+                origin,
+                notFoundReason,
+                weakCandidateIds,
+                searchWidened,
+                blockedMatch,
+                snapshots,
+                remainingCount,
+                pickedBy,
+                reason);
     }
 }

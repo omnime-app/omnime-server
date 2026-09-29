@@ -65,9 +65,9 @@ AI 해석과 제안에 대한 규칙. 확정 일정·카테고리는 [domain-rul
   제목을 덮는다. `category`는 종류 **이름**이고 서버가 새 일정 종류 추천과 같은 규칙으로 맞춘다(못 맞추면 그
   항목만 빼고 `categoryNotFound`). **분 이동·새 제목·종류 세 칸은 요청의 `acceptsRenames`가 참일 때만** 받는다
   (이름은 옛것, 뜻은 새 칸 전부. 옛 앱은 빼고 남는 것이 없으면 `NOTHING_TO_CHANGE`). "최근 일정"·회차 범위는 가리지 않는다.
-  분 이동은 `timeOfDay`와 함께 오면 `timeOfDay`가 이기고, 종일 일정에는 반영하지 않는다(`ALL_DAY_TIME_SHIFT`).
+  분 이동은 `timeOfDay`와 함께 오면 `timeOfDay`가 이기고, 종일 일정에는 반영하지 않는다(`ALL_DAY_TIME_SHIFT`). 계산은 [domain-rules.md](domain-rules.md).
 - **3단계 칸(분 이동·새 제목·종류·"최근 일정")을 쓴 제안은 자동 반영하지 않는다**(2026-09-24 결정). 운영 기록으로
-  재기 전까지다. `reference.occurrenceScope`(THIS|ALL)는 카드의 기본 선택이고, 반영 범위는 수락 본문의 `occurrenceScope`가 정한다(없으면 계열 전체).
+  재기 전까지다. `reference.occurrenceScope`(THIS|ALL)는 카드의 기본 선택이고, 반영 범위는 수락 본문의 `occurrenceScope`가 정한다(없으면 계열 전체, 반복에 날짜를 못 박은 `SERIES_DATE_FIXED`만 이번 회차).
 - **시간을 바꾸는 축이 넷인 이유는 사용자가 아는 것이 네 가지이기 때문이다.** 날짜+시각(`startAt`),
   절대 날짜(`date`), 상대 이동(`dateShiftDays`), 시각만(`timeOfDay`). 빈 칸은 "모른다"가 아니라
   **"안 바뀐다"**이고, 그 값을 아는 것은 반영 시점에 읽는 대상 일정이다. 상대 이동은 대상마다 제

@@ -182,13 +182,18 @@ public class AcceptScheduleProposal {
      * 대상마다 반영할 회차. 수락 본문이 이번 회차만({@code THIS})을 고르지 않았으면(옛 앱 포함) 모두 계열이다. 하위 작업
      * 제안에는 회차 범위가 서지 않는다.
      *
+     * <p><b>반복 계열에 날짜를 못 박은 변경({@link ChangeUnclearReason#SERIES_DATE_FIXED})은 본문에 범위가 없으면 이번 회차만이다</b>
+     * (2026-09-29 결정 11) — 계열 전체로 옮기면 그 앞 회차가 사라진다. 옛 앱도 이 길이다. {@code ALL}을 보내면 계열 전체다.
+     *
      * <p>날짜는 찾을 때 고정한 것 → 앱이 보낸 것 → (둘 다 없으면) 제안 조건의 기간 안 첫 회차, 없으면 지금 이후 다음
      * 회차({@link ConfirmedScheduleMutator#occurrenceFor}) 차례다. 앱이 보낸 날짜가 언제나 이긴다(고정한 날짜와 다르면 거절).
      */
     private Map<UUID, ConfirmedScheduleMutator.Occurrence> occurrencesOf(
             ScheduleProposal proposal, ScheduleAcceptChoices chosen) {
         Map<UUID, ConfirmedScheduleMutator.Occurrence> occurrences = new HashMap<>();
-        boolean thisOnly = chosen.thisOccurrenceOnly()
+        boolean seriesDateFixed = proposal.reviewReason() == ProposalReviewReason.CHANGE_UNCLEAR
+                && proposal.targetSearch().changeUnclearReason() == ChangeUnclearReason.SERIES_DATE_FIXED;
+        boolean thisOnly = (chosen.thisOccurrenceOnly() || (chosen.occurrenceScope() == null && seriesDateFixed))
                 && (proposal.type() == ProposalType.UPDATE || proposal.type() == ProposalType.CANCEL);
         for (UUID targetId : proposal.targetScheduleIds()) {
             if (!thisOnly) {

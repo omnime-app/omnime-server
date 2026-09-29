@@ -27,7 +27,6 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceNotFoundException;
-import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
@@ -121,29 +120,9 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
         try {
             Writer writer = writerOf(proposal, targetId);
             Schedule current = getSchedule.byIdForUser(writer.ownerId(), targetId);
-            ScheduleDraft draft = proposal.proposedSchedule();
-            if (current.allDay() && draft.shiftsByMinutes() && !Boolean.FALSE.equals(draft.allDay())) {
-                throw new AllDayTimeShiftException(targetId);
-            }
-            // 날짜·시각은 일정 자신의 시간대에서 읽고, 끝을 말하지 않았으면 길이를 지킨다(ScheduleDraft#startMovedFrom).
-            OffsetDateTime startAt = draft.startMovedFrom(current.startAt(), current.timezone());
-            OffsetDateTime endAt = draft.endMovedWith(current.startAt(), current.endAt(), current.timezone(), startAt);
-
-            ScheduleUpdate update = new ScheduleUpdate(
-                    draft.newTitle(),
-                    null,
-                    startAt,
-                    endAt,
-                    draft.allDay(),
-                    null,
-                    draft.location(),
-                    null,
-                    draft.categoryId(),
-                    false,
-                    null,
-                    null,
-                    null,
-                    false);
+            // 날짜·시각·끝·종일은 미리 보기와 같은 계산이다(ProposalScheduleChange, ScheduleDraft#timesAfter).
+            ScheduleUpdate update = new ProposalScheduleChange(current, proposal.proposedSchedule())
+                    .seriesUpdate(timezones.timezoneOf(writer.ownerId()));
             if (!writer.owner()) {
                 // 앱의 수정과 같은 길 — 종류(그 사람의 분류)와 가린 칸은 빼고 소유자의 일정에 적고, 마지막 수정을 남긴다.
                 return updateShared.update(proposal.userId(), targetId, update).id();
@@ -175,7 +154,7 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             }
             LocalDate date = requireDate(targetId, occurrence);
             ScheduleDraft draft = proposal.proposedSchedule();
-            if (!changesTimeOrText(draft)) {
+            if (!draft.changesTimeOrText()) {
                 if (draft.categoryId() != null) {
                     throw new OccurrenceTargetException(targetId, OccurrenceTargetException.Kind.CATEGORY_ONLY);
                 }
@@ -186,22 +165,8 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             ScheduleOccurrence now = ScheduleOccurrences.of(current, zone, overrides)
                     .occurrenceOn(date)
                     .orElseThrow(() -> new OccurrenceTargetException(targetId, OccurrenceTargetException.Kind.GONE));
-            if (now.allDay() && draft.shiftsByMinutes() && !Boolean.FALSE.equals(draft.allDay())) {
-                throw new AllDayTimeShiftException(targetId);
-            }
-            OffsetDateTime movedStart = draft.startMovedFrom(now.startAt(), current.timezone());
-            OffsetDateTime startAt = movedStart != null ? movedStart : now.startAt();
-            OffsetDateTime movedEnd = draft.endMovedWith(now.startAt(), now.endAt(), current.timezone(), movedStart);
-            OffsetDateTime endAt = movedEnd != null ? movedEnd : now.endAt();
-            Optional<OccurrenceOverride> existing = overrides.on(date);
-            String title = draft.newTitle() != null
-                    ? draft.newTitle()
-                    : existing.map(OccurrenceOverride::title).orElse(null);
-            String location = draft.location() != null
-                    ? draft.location()
-                    : existing.map(OccurrenceOverride::location).orElse(null);
-            ReviseOccurrence.Change change = new ReviseOccurrence.Change(
-                    startAt, endAt, draft.allDay() != null ? draft.allDay() : now.allDay(), title, location);
+            ReviseOccurrence.Change change =
+                    new ProposalScheduleChange(current, draft).occurrenceChange(now, overrides.on(date));
             if (writer.owner()) {
                 reviseOccurrence.revise(proposal.userId(), targetId, date, change, zone);
             } else {
@@ -277,19 +242,6 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             throw new OccurrenceTargetException(targetId, OccurrenceTargetException.Kind.UNKNOWN);
         }
         return occurrence.date();
-    }
-
-    /** 회차에 둘 수 있는 변경(시각·이름·장소)이 있는가. 종류는 회차마다 둘 수 없다. */
-    private static boolean changesTimeOrText(ScheduleDraft draft) {
-        return draft.startAt() != null
-                || draft.date() != null
-                || draft.dateShiftDays() != null
-                || draft.timeOfDay() != null
-                || draft.timeShiftMinutes() != null
-                || draft.endAt() != null
-                || draft.allDay() != null
-                || draft.newTitle() != null
-                || draft.location() != null;
     }
 
     /**

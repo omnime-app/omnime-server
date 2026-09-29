@@ -22,6 +22,9 @@ import com.jaeychoi.omnime.domain.category.ScheduleCategory;
 import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
@@ -29,6 +32,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
+import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
@@ -61,6 +65,28 @@ public class ProposalTargetCandidateLookup {
     private final UserTimezoneResolver timezones;
     private final Clock clock;
     private final ScheduleOccurrenceOverrides occurrenceOverrides;
+    /** 대기 중인 변경 제안이 대상마다 무엇을 남길지({@code targetAfter}). */
+    private final ProposalChangePreview changePreview;
+
+    /** 바뀐 뒤를 여정 종류 없이 세는 조립(시험). */
+    public ProposalTargetCandidateLookup(
+            ScheduleRepository schedules,
+            ScheduleMembers members,
+            ScheduleCategoryRepository categories,
+            ScheduleCompletions completions,
+            UserTimezoneResolver timezones,
+            Clock clock,
+            ScheduleOccurrenceOverrides occurrenceOverrides) {
+        this(
+                schedules,
+                members,
+                categories,
+                completions,
+                timezones,
+                clock,
+                occurrenceOverrides,
+                new ProposalChangePreview(ItineraryCategories.NONE));
+    }
 
     /** 키는 제안 id다. 가리키거나 내민 일정이 하나도 없는 제안은 키가 없다 — {@link Targets#NONE}으로 읽는다. */
     public Map<UUID, Targets> targetsByProposal(UUID userId, Collection<ScheduleProposal> proposals) {
@@ -78,6 +104,7 @@ public class ProposalTargetCandidateLookup {
                 .filter(ProposalTargetCandidateLookup::recurring)
                 .map(Schedule::id)
                 .toList());
+        Map<UUID, ZoneId> ownerZones = new HashMap<>();
         return proposals.stream()
                 .filter(proposal -> idsOf(proposal).findAny().isPresent())
                 .collect(Collectors.toMap(
@@ -101,7 +128,48 @@ public class ProposalTargetCandidateLookup {
                                         .map(byId::get)
                                         .filter(Objects::nonNull)
                                         .anyMatch(ProposalTargetCandidateLookup::recurring),
-                                occurrenceDateOf(proposal, byId, windowOf(proposal, zone), overrides))));
+                                occurrenceDateOf(proposal, byId, windowOf(proposal, zone), overrides),
+                                afterOf(userId, proposal, byId, windowOf(proposal, zone), overrides, ownerZones))));
+    }
+
+    /**
+     * 대기 중인 변경 제안의 <b>바뀐 뒤</b> — 대상·고를 후보·비슷한 일정마다, 반복이면 범위마다({@link ProposalChangePreview}). 반영과 같은
+     * 계산이다. 이미 정해진 제안(수락·거절)에는 없다 — 지금 값에 한 번 더 얹은 모습은 아무 뜻이 없다.
+     *
+     * <p>가리킨 회차는 대상이면 찾을 때 고정한 날짜(없으면 {@link #occurrenceDateOf}와 같은 규칙), 후보면 후보가 보여 주는 회차다. 날은
+     * 소유자의 시간대로 센다(반영과 같다). 함께 편집하는 사람의 제안은 종류를 빼고 센다 — 그 사람의 수락은 종류를 적지 않는다.
+     */
+    private List<ProposalChangePreview.After> afterOf(
+            UUID userId,
+            ScheduleProposal proposal,
+            Map<UUID, Schedule> byId,
+            OccurrenceWindow window,
+            Map<UUID, OccurrenceOverrides> overrides,
+            Map<UUID, ZoneId> ownerZones) {
+        if (proposal.type() != ProposalType.UPDATE || proposal.status() != ProposalStatus.PENDING) {
+            return List.of();
+        }
+        List<ProposalChangePreview.After> after = new ArrayList<>();
+        idsOf(proposal).distinct().map(byId::get).filter(Objects::nonNull).forEach(schedule -> {
+            OccurrenceOverrides existing = overrides.getOrDefault(schedule.id(), OccurrenceOverrides.none());
+            LocalDate pointed = recurring(schedule) ? pointedOccurrenceOf(proposal, schedule, window, existing) : null;
+            ScheduleDraft draft = schedule.userId().equals(userId)
+                    ? proposal.proposedSchedule()
+                    : proposal.proposedSchedule().withCategory(null, null);
+            ZoneId zone = ownerZones.computeIfAbsent(schedule.userId(), timezones::timezoneOf);
+            after.addAll(changePreview.of(draft, schedule, existing, zone, pointed));
+        });
+        return after;
+    }
+
+    /** 반복 대상의 가리킨 회차 — 찾을 때 고정한 날짜, 없으면 후보 시각과 같은 규칙으로 지금 센 회차. */
+    private static LocalDate pointedOccurrenceOf(
+            ScheduleProposal proposal, Schedule schedule, OccurrenceWindow window, OccurrenceOverrides overrides) {
+        TargetSnapshot pinned = proposal.targetSearch().snapshots().get(schedule.id());
+        if (pinned != null && pinned.occurrenceDate() != null) {
+            return pinned.occurrenceDate();
+        }
+        return Candidate.of(schedule, null, false, window, overrides).occurrenceDate();
     }
 
     /**
@@ -231,17 +299,31 @@ public class ProposalTargetCandidateLookup {
      * @param weakCandidates 문턱에 못 미친 비슷한 일정. 못 찾았을 때만 차 있다
      * @param targetRecurring 정해진 대상 중 반복 계열이 있는지. 바꾸면 모든 회차가 함께 바뀐다
      * @param targetOccurrenceDate 그 반복 대상에서 가리킨 회차의 날짜. 반복 대상이 없으면 비어 있다
+     * @param after 대기 중인 변경 제안이 대상·후보마다 남길 모습. 그 밖에는 비어 있다
      */
     public record Targets(
             List<Candidate> candidates,
             List<Candidate> weakCandidates,
             boolean targetRecurring,
-            LocalDate targetOccurrenceDate) {
+            LocalDate targetOccurrenceDate,
+            List<ProposalChangePreview.After> after) {
 
-        public static final Targets NONE = new Targets(List.of(), List.of(), false, null);
+        public static final Targets NONE = new Targets(List.of(), List.of(), false, null, List.of());
+
+        public Targets {
+            after = after == null ? List.of() : List.copyOf(after);
+        }
 
         public Targets(List<Candidate> candidates, List<Candidate> weakCandidates, boolean targetRecurring) {
-            this(candidates, weakCandidates, targetRecurring, null);
+            this(candidates, weakCandidates, targetRecurring, null, List.of());
+        }
+
+        public Targets(
+                List<Candidate> candidates,
+                List<Candidate> weakCandidates,
+                boolean targetRecurring,
+                LocalDate targetOccurrenceDate) {
+            this(candidates, weakCandidates, targetRecurring, targetOccurrenceDate, List.of());
         }
     }
 

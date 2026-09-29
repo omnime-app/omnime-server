@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -51,6 +52,9 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
     private final Map<UUID, Schedule> stored = new ConcurrentHashMap<>();
 
     private final List<Schedule> saved = new ArrayList<>();
+
+    /** 계열 저장을 따라가는 일({@link #followUpdatesWith}). */
+    private BiConsumer<Schedule, Schedule> afterUpdate = (before, after) -> {};
 
     /**
      * 코드가 저장한 일정을 저장한 차례대로. 같은 일정을 두 번 저장하면 두 번 들어간다 — 무엇이 언제
@@ -192,7 +196,19 @@ public final class InMemoryScheduleRepository implements ScheduleRepository, Joi
      */
     @Override
     public Optional<Schedule> update(UUID id, UUID userId, UnaryOperator<Schedule> mutation) {
-        return findByIdAndUserId(id, userId).map(current -> save(mutation.apply(current)));
+        return findByIdAndUserId(id, userId).map(current -> {
+            Schedule updated = save(mutation.apply(current));
+            afterUpdate.accept(current, updated);
+            return updated;
+        });
+    }
+
+    /**
+     * 계열 저장을 따라가는 일(회차 예외 정리). 실제 어댑터는 저장과 같은 트랜잭션에서 한다. 기본은 아무것도 하지 않는다 — 시험이
+     * {@code InMemoryScheduleOccurrenceOverrides#reconcile}을 걸면 그대로 따라간다.
+     */
+    public void followUpdatesWith(BiConsumer<Schedule, Schedule> follower) {
+        this.afterUpdate = follower;
     }
 
     @Override

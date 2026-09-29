@@ -1297,6 +1297,95 @@ class ScheduleProposalControllerTest {
                 .andExpect(jsonPath("$[0].occurrenceScope").value("ALL"));
     }
 
+    /**
+     * 대기 중인 변경은 대상마다 반영하면 어떻게 되는지(targetAfter)를 싣는다 — 반복이 아니면 범위 없이 하나, 반복 계열이면 모든 회차와
+     * 이번 회차만 둘이고 가리킨 회차(9/1)의 날짜가 키다. 취소에는 없다.
+     */
+    @Test
+    void showsWhatEachTargetBecomesForEachScope() throws Exception {
+        Schedule once = schedules.save(confirmed("회의"));
+        Schedule weekly = schedules.save(confirmed("주간 회의", null, ScheduleRecurrence.WEEKLY));
+        proposals.save(targeting(ProposalType.UPDATE, List.of(once.id(), weekly.id())));
+        proposals.save(targeting(ProposalType.CANCEL, List.of(once.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.type == 'CANCEL')].targetAfter[*]").isEmpty())
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter.length()")
+                        .value(3))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[0].scheduleId")
+                        .value(once.id().toString()))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[0].occurrenceScope")
+                        .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[0].startAt")
+                        .value("2026-09-01T09:00:00Z"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[0].endAt")
+                        .value("2026-09-01T10:00:00Z"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[0].allDay")
+                        .value(false))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[1].scheduleId")
+                        .value(weekly.id().toString()))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[1].occurrenceScope")
+                        .value("ALL"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[1].occurrenceDate")
+                        .value("2026-09-01"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[2].occurrenceScope")
+                        .value("THIS"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[2].occurrenceDate")
+                        .value("2026-09-01"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].targetAfter[2].startAt")
+                        .value("2026-09-01T09:00:00Z"));
+    }
+
+    /**
+     * 변경이 대상에서 애매해 물은 제안은 까닭(changeUnclearReason)을 싣는다. 반복 계열에 날짜를 못 박았으면 모델이 전부라고 읽었어도
+     * 카드의 기본 범위는 이번 회차만이다 — 범위 없이 수락하면 그렇게 반영된다. 다른 까닭의 제안에는 없다.
+     */
+    @Test
+    void saysWhyAChangeWasUnclearAndDefaultsAFixedSeriesDateToThisOccurrence() throws Exception {
+        Schedule weekly = schedules.save(confirmed("주간 회의", null, ScheduleRecurrence.WEEKLY));
+        ScheduleProposal unclear = targeting(ProposalType.UPDATE, List.of(weekly.id()));
+        proposals.save(ScheduleProposal.pending(
+                        USER_ID,
+                        null,
+                        ProposalType.UPDATE,
+                        List.of(weekly.id()),
+                        List.of(),
+                        ProposalReviewReason.CHANGE_UNCLEAR,
+                        0.9,
+                        false,
+                        "주간 회의 전부 10월 5일로",
+                        List.of(),
+                        unclear.proposedSchedule(),
+                        InterpretationTrace.unknown())
+                .withTargetSearch(new TargetSearch(
+                                new ScheduleReference(
+                                        ReferenceScope.ONE,
+                                        "주간 회의",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope.ALL),
+                                InterpretationOrigin.direct(),
+                                null,
+                                List.of())
+                        .withChangeUnclear(
+                                com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason
+                                        .SERIES_DATE_FIXED)));
+        proposals.save(targeting(ProposalType.CANCEL, List.of(weekly.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].reviewReason").value("CHANGE_UNCLEAR"))
+                .andExpect(
+                        jsonPath("$[?(@.type == 'UPDATE')].changeUnclearReason").value("SERIES_DATE_FIXED"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].occurrenceScope").value("THIS"))
+                .andExpect(jsonPath("$[?(@.type == 'CANCEL')].changeUnclearReason")
+                        .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())));
+    }
+
     @Test
     void leavesTheOccurrenceOutForAOneOffTarget() throws Exception {
         Schedule once = schedules.save(confirmed("회의"));
