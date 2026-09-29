@@ -65,22 +65,19 @@ class AutomationSettingsDefaultsTest {
                 .isFalse();
     }
 
-    /**
-     * 기본은 자동이다. 확인이 기본이면 연동을 붙여도 달력에는 아무것도 들어오지 않고 받은함에 제안만
-     * 쌓인다. 조용히 틀리는 길은 신뢰도 하한과 취소 확인이 막는다.
-     */
+    /** 기본은 확인이다 — AI가 찾은 것은 카드로 먼저 보이고 넣기를 눌러야 들어간다(2026-09-29). */
     @Test
-    @DisplayName("기본 모드는 자동이다")
-    void everythingIsAutomaticUntilTheUserSaysOtherwise() {
+    @DisplayName("기본 모드는 확인이다")
+    void everythingAsksUntilTheUserChoosesAutomatic() {
         AutomationSettings defaults = AutomationSettings.defaults(USER);
 
-        assertThat(defaults.defaultMode()).isEqualTo(AutomationMode.AUTOMATIC);
-        assertThat(defaults.modeFor(InputSourceKey.of("slack"))).isEqualTo(AutomationMode.AUTOMATIC);
+        assertThat(defaults.defaultMode()).isEqualTo(AutomationMode.MANUAL);
+        assertThat(defaults.modeFor(InputSourceKey.of("slack"))).isEqualTo(AutomationMode.MANUAL);
         assertThat(defaults.modeFor(InputSourceKey.direct(DirectInputKind.IMAGE)))
-                .isEqualTo(AutomationMode.AUTOMATIC);
+                .isEqualTo(AutomationMode.MANUAL);
     }
 
-    /** 기본값이 자동이어도 취소는 확인을 받는다. 확신이 1.0이어도 같다. */
+    /** 기본값에서도 취소는 확인을 받는다. 확신이 1.0이어도 같다. */
     @Test
     @DisplayName("기본값에서도 취소는 묻는다")
     void defaultsStillAskBeforeCancelling() {
@@ -91,7 +88,8 @@ class AutomationSettingsDefaultsTest {
                 .isTrue();
         assertThat(AutomationPolicy.requiresConfirmation(
                         defaults, ScheduleActionType.CREATE, 0.9, InputSourceKey.of("slack")))
-                .isFalse();
+                .as("확인이 기본이라 확신이 높은 생성도 묻는다")
+                .isTrue();
     }
 
     /**
@@ -114,11 +112,11 @@ class AutomationSettingsDefaultsTest {
     void voiceCanBeConfiguredApartFromTypedText() {
         AutomationSettings settings = AutomationSettings.defaults(USER)
                 .applying(new AutomationSettingsUpdate(
-                        null, Map.of(InputSourceKey.appOrigin(AppOriginKind.VOICE), AutomationMode.MANUAL), null));
+                        null, Map.of(InputSourceKey.appOrigin(AppOriginKind.VOICE), AutomationMode.AUTOMATIC), null));
 
-        assertThat(settings.modeFor(InputSourceKey.of("VOICE"))).isEqualTo(AutomationMode.MANUAL);
+        assertThat(settings.modeFor(InputSourceKey.of("VOICE"))).isEqualTo(AutomationMode.AUTOMATIC);
         assertThat(settings.modeFor(InputSourceKey.direct(DirectInputKind.TEXT)))
                 .as("말로 한 것과 친 것은 같은 텍스트지만 설정은 따로 간다")
-                .isEqualTo(AutomationMode.AUTOMATIC);
+                .isEqualTo(AutomationMode.MANUAL);
     }
 }
