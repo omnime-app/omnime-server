@@ -414,7 +414,19 @@ public record ScheduleDraft(
     /**
      * 시작·끝·종일 한 벌 — 변경을 얹기 전(대상의 지금 모습)이거나 얹은 뒤다. 끝은 비어 있을 수 있다(끝을 적지 않은 종일 일정).
      */
-    public record Times(OffsetDateTime startAt, OffsetDateTime endAt, boolean allDay) {}
+    public record Times(OffsetDateTime startAt, OffsetDateTime endAt, boolean allDay) {
+
+        /**
+         * 끝이 시작보다 앞서는가 — 반영할 수 없는 모양이다. 시각 있는 일정은 길이 0(끝 = 시작)이 유효하지만(시각 하나를 찍어 두는
+         * 쓰임), 종일은 하루도 차지하지 않는 끝(끝 ≤ 시작)이 곧 "끝이 시작보다 앞"이다.
+         */
+        public boolean endsBeforeStart() {
+            if (endAt == null || startAt == null) {
+                return false;
+            }
+            return allDay ? !endAt.isAfter(startAt) : endAt.isBefore(startAt);
+        }
+    }
 
     /**
      * 이 변경을 {@code base}(대상의 지금 모습)에 얹은 뒤의 시작·끝·종일. <b>반영하는 자리와 미리 보여 주는 자리가 모두 이 계산 하나를
@@ -422,28 +434,104 @@ public record ScheduleDraft(
      * 뒤". 카드가 따로 계산하던 때 보이는 것과 들어가는 것이 어긋났다(2026-09-29, 종일 하루에 "1시로").
      *
      * <ul>
-     *   <li>날짜·시각은 {@link #startMovedFrom}, 끝을 말하지 않았으면 길이를 지킨다({@link #endMovedWith}).
-     *   <li>종일과 시각 있는 일정 사이를 건너면 길이를 지키지 않는다({@link #crossedAllDay}).
-     *   <li>종일로 남으면 시각을 버리고 그날 0시부터다({@link #keptAllDay}).
+     *   <li>날짜·시각은 {@link #startMovedFrom}, 끝을 말하지 않았으면 길이를 지킨다({@link #endMovedWith}). 여러 날에 걸친 시각 일정에
+     *       "1시로"도 길이를 지킨다(2026-09-29 결정 3).
+     *   <li>종일 일정을 풀면 길이를 지키지 않는다 — 끝을 말하지 않은 한 한 시간이다({@link #crossedAllDay}).
+     *   <li><b>종일로 가면 걸친 날 전부다</b>(결정 1·4). 하루(24시간)를 넘는 시각 일정은 시작 날부터 마지막으로 걸친 날까지 — 끝이 0시
+     *       정각이면 그날은 걸치지 않는다 — 이고, 하루 안의 일정(자정을 넘는 22시~1시 포함)은 시작 날 하루다. 옮겼으면 옮긴 날부터 같은
+     *       날 수다.
+     *   <li>종일로 남으면 시각을 버리고 그날 0시부터 날 수를 지킨다({@link #keptAllDay}).
+     *   <li><b>종일로 가거나 남는데 끝을 말했으면 그 날짜까지</b>(끝 날 포함, 다음 날 0시, 결정 7) — "10월 1일까지"의 9시는 종일의 끝이
+     *       아니다. 그러면 끝이 시작보다 앞설 수 있다({@link Times#endsBeforeStart}, 결정 8).
+     *   <li><b>종일 일정에 0시 정각의 {@code startAt}은 날짜 이동이다</b>(결정 5) — 시각({@code timeOfDay})이 없고 종일을 풀지 않았으면,
+     *       모델이 날짜를 {@code startAt}으로 낸 것이라 종일로 남고 날 수를 지킨다.
      * </ul>
      *
      * <p>종일 일정에 온 분 이동은 여기서 거르지 않는다 — 반영은 거절하고({@link #refusesMinuteShiftOn}), 초안 고치기는 뺀다. 시간대는
      * 날짜·시각을 읽을 곳이다(확정 일정은 일정 자신의 시간대).
      */
     public Times timesAfter(Times base, ZoneId zone) {
-        OffsetDateTime moved = startMovedFrom(base.startAt(), zone);
+        ScheduleDraft change = base.allDay() ? midnightStartAsDate(zone) : this;
+        OffsetDateTime moved = change.startMovedFrom(base.startAt(), zone);
         OffsetDateTime start = moved != null ? moved : base.startAt();
-        boolean after = allDayAfter(base.allDay());
-        if (after != base.allDay()) {
-            Span crossed = crossedAllDay(start, after, zone);
-            return new Times(crossed.startAt(), crossed.endAt(), after);
+        boolean after = change.allDayAfter(base.allDay());
+        if (!after) {
+            if (base.allDay()) {
+                Span crossed = change.crossedAllDay(start, false, zone);
+                return new Times(crossed.startAt(), crossed.endAt(), false);
+            }
+            OffsetDateTime movedEnd = change.endMovedWith(base.startAt(), base.endAt(), zone, moved);
+            return new Times(start, movedEnd != null ? movedEnd : base.endAt(), false);
         }
-        if (after && moved != null) {
-            Span kept = keptAllDay(base.startAt(), base.endAt(), moved, zone);
-            return new Times(kept.startAt(), kept.endAt() != null ? kept.endAt() : base.endAt(), true);
+        if (!base.allDay()) {
+            ZonedDateTime day = start.atZoneSameInstant(zone).toLocalDate().atStartOfDay(zone);
+            OffsetDateTime end = change.endAt != null
+                    ? dayAfter(change.endAt, zone)
+                    : day.plusDays(coveredDays(base, zone)).toOffsetDateTime();
+            return new Times(day.toOffsetDateTime(), end, true);
         }
-        OffsetDateTime movedEnd = endMovedWith(base.startAt(), base.endAt(), zone, moved);
-        return new Times(start, movedEnd != null ? movedEnd : base.endAt(), after);
+        if (moved == null) {
+            return change.endAt == null ? base : new Times(base.startAt(), dayAfter(change.endAt, zone), true);
+        }
+        Span kept = change.keptAllDay(base.startAt(), base.endAt(), moved, zone);
+        OffsetDateTime end = change.endAt != null
+                ? dayAfter(change.endAt, zone)
+                : kept.endAt() != null ? kept.endAt() : base.endAt();
+        return new Times(kept.startAt(), end, true);
+    }
+
+    /**
+     * 종일 대상에 온 0시 정각의 {@code startAt}을 날짜({@code date})로 읽은 사본(결정 5). 시각을 함께 말했거나({@code timeOfDay}) 종일을
+     * 푼다고 했으면({@code allDay:false}) 그대로다. {@code startAt}이 다른 칸을 이기던 것과 같게 날짜 이동·분 이동은 뺀다.
+     */
+    private ScheduleDraft midnightStartAsDate(ZoneId zone) {
+        if (startAt == null
+                || timeOfDay != null
+                || Boolean.FALSE.equals(allDay)
+                || !startAt.atZoneSameInstant(zone).toLocalTime().equals(LocalTime.MIDNIGHT)) {
+            return this;
+        }
+        return new ScheduleDraft(
+                title,
+                null,
+                startAt.atZoneSameInstant(zone).toLocalDate(),
+                null,
+                null,
+                endAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                null,
+                newTitle,
+                unmatchedCategory,
+                course);
+    }
+
+    /** 종일 일정의 새 시작으로 옮길 때 몇 날인가 — 하루(24시간)를 넘는 일정은 걸친 날 수, 그 밖에는 하루. */
+    private static long coveredDays(Times base, ZoneId zone) {
+        if (base.endAt() == null || !spansMoreThanADay(base.startAt(), base.endAt())) {
+            return 1;
+        }
+        LocalDate first = base.startAt().atZoneSameInstant(zone).toLocalDate();
+        ZonedDateTime end = base.endAt().atZoneSameInstant(zone);
+        LocalDate last =
+                end.toLocalTime().equals(LocalTime.MIDNIGHT) ? end.toLocalDate().minusDays(1) : end.toLocalDate();
+        return java.time.temporal.ChronoUnit.DAYS.between(first, last) + 1;
+    }
+
+    /** 그 시각이 있는 날의 다음 날 0시 — 종일의 끝으로 읽은 "그 날짜까지". */
+    private static OffsetDateTime dayAfter(OffsetDateTime at, ZoneId zone) {
+        return at.atZoneSameInstant(zone)
+                .toLocalDate()
+                .plusDays(1)
+                .atStartOfDay(zone)
+                .toOffsetDateTime();
     }
 
     /**

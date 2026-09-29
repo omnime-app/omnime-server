@@ -39,14 +39,15 @@ import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
  * <b>반복하지 않는 일정</b>에 수락한 변경이 무엇으로 저장되는지 — 대상 모양 다섯 × 변경 모양 스물을 모두 돌린다. 제안은 맞았는데 서버가
  * 다르게 옮긴 일(2026-09-29, 종일 하루에 "1시로"가 이틀짜리 종일이 됐다)이 다시 나지 않게, 모든 칸의 결과를 한 표로 고정한다.
  *
- * <p>칸마다 둘째 값이 <b>판정</b>이다.
+ * <p>칸마다 둘째 값이 <b>판정</b>이다. 규칙이 말하지 않던 칸은 2026-09-29 기획(일정 변경 규칙 정하기)에서 모두 정했다.
  *
  * <ul>
- *   <li>{@code 규칙} — 코드·문서에 적힌 규칙에서 나오는 값이다(날짜만 → 시각·길이를 지킨다, 시각만 → 날짜를 지킨다, 끝을 말하지 않으면
- *       길이를 지킨다, 종일↔시각 있는 일정을 건너면 길이를 지키지 않는다 — 종일로 가면 그날 하루, 시각이 생기면 끝을 말하지 않은 한 한
- *       시간, 종일 일정의 분 이동은 {@code allDay:false} 없이는 거절).
- *   <li>{@code 정해지지 않음} — 규칙이 이 모양을 말하지 않는다. 지금 동작을 적어 둘 뿐 옳다고 정한 것이 아니다. 기획 결정이 나면 이
- *       칸을 고친다.
+ *   <li>{@code 규칙} — 날짜만 → 시각·길이를 지킨다, 시각만 → 날짜를 지킨다(여러 날 일정도, 결정 3), 끝을 말하지 않으면 길이를
+ *       지킨다, 종일을 풀면 끝을 말하지 않은 한 한 시간, 종일로 가면 걸친 날 전부(결정 1, 하루 안이면 시작 날 — 결정 4), 종일로
+ *       남으면 시각을 버리고 날 수를 지킨다, 종일에 0시 정각 {@code startAt}은 날짜 이동(결정 5), 종일에 끝만 → 그 날짜까지(결정
+ *       7), 종일 일정의 분 이동은 {@code allDay:false} 없이는 거절.
+ *   <li>{@code 묻는다 …} — 제안 때 {@code CHANGE_UNCLEAR}로 붙잡는 모양(뒤는 {@code changeUnclearReason})이고, 값은 사용자가 그래도
+ *       수락했을 때 저장되는 것이다(결정 2·6·8).
  * </ul>
  *
  * <p>결과는 <b>일정 자신의 시간대(서울) 벽시계</b>로 적는다 — {@code "09-30 13:00~09-30 14:00"}, 종일이면 뒤에 {@code 종일}, 거절이면
@@ -59,7 +60,12 @@ class ProposalScheduleMutatorMatrixTest {
     private static final DateTimeFormatter CELL = DateTimeFormatter.ofPattern("MM-dd HH:mm");
 
     private static final String RULE = "규칙";
-    private static final String UNDECIDED = "정해지지 않음";
+    /** 끝이 시작보다 앞선다(결정 8) — 제안 때 {@code END_BEFORE_START}로 묻고, 수락해도 반영하지 않는다. */
+    private static final String END_BEFORE = "묻는다 END_BEFORE_START";
+    /** 종일 일정을 시각 없이 푼다(결정 6) — 제안 때 {@code NO_TIME_GIVEN}으로 묻는다. */
+    private static final String NO_TIME = "묻는다 NO_TIME_GIVEN";
+    /** 여러 날 종일에 시각을 말했다(결정 2) — 제안 때 {@code MULTI_DAY_ALL_DAY_TIME}으로 묻는다. */
+    private static final String MULTI_DAY_TIME = "묻는다 MULTI_DAY_ALL_DAY_TIME";
 
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
@@ -246,13 +252,13 @@ class ProposalScheduleMutatorMatrixTest {
                     cell(Change.START_AT_MIDNIGHT, "10-05 00:00~10-05 01:00", RULE),
                     cell(Change.START_AND_END, "10-05 15:00~10-05 17:30", RULE),
                     cell(Change.END, "09-30 10:00~10-01 09:00", RULE),
-                    cell(Change.END_BEFORE_START, RANGE_REFUSED, UNDECIDED),
+                    cell(Change.END_BEFORE_START, RANGE_REFUSED, END_BEFORE),
                     cell(Change.ALL_DAY_ON, "09-30 00:00~10-01 00:00 종일", RULE),
                     cell(Change.ALL_DAY_OFF, "09-30 10:00~09-30 11:00", RULE),
                     cell(Change.ALL_DAY_OFF_CLOCK, "09-30 13:00~09-30 14:00", RULE),
                     cell(Change.ALL_DAY_OFF_PLUS_60_MIN, "09-30 11:00~09-30 12:00", RULE),
                     cell(Change.ALL_DAY_ON_DATE, "10-05 00:00~10-06 00:00 종일", RULE),
-                    cell(Change.ALL_DAY_ON_CLOCK, "09-30 00:00~10-01 00:00 종일", UNDECIDED),
+                    cell(Change.ALL_DAY_ON_CLOCK, "09-30 00:00~10-01 00:00 종일", RULE),
                     cell(Change.DATE_CLOCK, "10-05 13:00~10-05 14:00", RULE),
                     cell(Change.CLOCK_END, "09-30 13:00~09-30 15:30", RULE),
                     cell(Change.PLUS_2_DAYS_CLOCK, "10-02 13:00~10-02 14:00", RULE)),
@@ -269,14 +275,14 @@ class ProposalScheduleMutatorMatrixTest {
                     cell(Change.START_AT_MIDNIGHT, "10-05 00:00~10-05 03:00", RULE),
                     cell(Change.START_AND_END, "10-05 15:00~10-05 17:30", RULE),
                     cell(Change.END, "09-30 22:00~10-01 09:00", RULE),
-                    cell(Change.END_BEFORE_START, RANGE_REFUSED, UNDECIDED),
-                    // 시작한 날 하루 — 자정 뒤 한 시간(10/1)은 빠진다. "그날 하루" 규칙이 자정을 넘는 일정을 따로 말하지 않는다.
-                    cell(Change.ALL_DAY_ON, "09-30 00:00~10-01 00:00 종일", UNDECIDED),
+                    cell(Change.END_BEFORE_START, RANGE_REFUSED, END_BEFORE),
+                    // 결정 4 — 하루(24시간) 안의 일정은 자정을 넘어도 시작한 날 하루다. 자정 뒤 한 시간(10/1)은 빠진다.
+                    cell(Change.ALL_DAY_ON, "09-30 00:00~10-01 00:00 종일", RULE),
                     cell(Change.ALL_DAY_OFF, "09-30 22:00~10-01 01:00", RULE),
                     cell(Change.ALL_DAY_OFF_CLOCK, "09-30 13:00~09-30 16:00", RULE),
                     cell(Change.ALL_DAY_OFF_PLUS_60_MIN, "09-30 23:00~10-01 02:00", RULE),
                     cell(Change.ALL_DAY_ON_DATE, "10-05 00:00~10-06 00:00 종일", RULE),
-                    cell(Change.ALL_DAY_ON_CLOCK, "09-30 00:00~10-01 00:00 종일", UNDECIDED),
+                    cell(Change.ALL_DAY_ON_CLOCK, "09-30 00:00~10-01 00:00 종일", RULE),
                     cell(Change.DATE_CLOCK, "10-05 13:00~10-05 16:00", RULE),
                     cell(Change.CLOCK_END, "09-30 13:00~09-30 15:30", RULE),
                     cell(Change.PLUS_2_DAYS_CLOCK, "10-02 13:00~10-02 16:00", RULE)),
@@ -285,8 +291,8 @@ class ProposalScheduleMutatorMatrixTest {
                     cell(Change.DATE, "10-05 10:00~10-07 18:00", RULE),
                     cell(Change.PLUS_2_DAYS, "10-02 10:00~10-04 18:00", RULE),
                     cell(Change.MINUS_1_DAY, "09-29 10:00~10-01 18:00", RULE),
-                    // 시작 시각만 1시로, 길이(56시간)를 지켜 끝도 세 시간 밀린다. 여러 날 일정의 "1시로"가 시작만인지 규칙이 없다.
-                    cell(Change.CLOCK, "09-30 13:00~10-02 21:00", UNDECIDED),
+                    // 결정 3 — 시작 시각만 1시로, 길이(56시간)를 지켜 끝도 세 시간 밀린다(시각 있는 일정의 "길이를 지킨다").
+                    cell(Change.CLOCK, "09-30 13:00~10-02 21:00", RULE),
                     cell(Change.PLUS_30_MIN, "09-30 10:30~10-02 18:30", RULE),
                     cell(Change.MINUS_90_MIN, "09-30 08:30~10-02 16:30", RULE),
                     cell(Change.PLUS_180_MIN, "09-30 13:00~10-02 21:00", RULE),
@@ -294,17 +300,17 @@ class ProposalScheduleMutatorMatrixTest {
                     cell(Change.START_AT_MIDNIGHT, "10-05 00:00~10-07 08:00", RULE),
                     cell(Change.START_AND_END, "10-05 15:00~10-05 17:30", RULE),
                     cell(Change.END, "09-30 10:00~10-01 09:00", RULE),
-                    cell(Change.END_BEFORE_START, RANGE_REFUSED, UNDECIDED),
-                    // 사흘에 걸친 일정이 시작한 날 하루 종일로 줄어든다. 여러 날 종일(9/30~10/2)이 되어야 하는지 규칙이 없다.
-                    cell(Change.ALL_DAY_ON, "09-30 00:00~10-01 00:00 종일", UNDECIDED),
+                    cell(Change.END_BEFORE_START, RANGE_REFUSED, END_BEFORE),
+                    // 결정 1 — 걸친 날(9/30~10/2) 전부 종일. 고치기 전에는 시작한 날 하루로 줄었다.
+                    cell(Change.ALL_DAY_ON, "09-30 00:00~10-03 00:00 종일", RULE),
                     cell(Change.ALL_DAY_OFF, "09-30 10:00~10-02 18:00", RULE),
-                    cell(Change.ALL_DAY_OFF_CLOCK, "09-30 13:00~10-02 21:00", UNDECIDED),
+                    cell(Change.ALL_DAY_OFF_CLOCK, "09-30 13:00~10-02 21:00", RULE),
                     cell(Change.ALL_DAY_OFF_PLUS_60_MIN, "09-30 11:00~10-02 19:00", RULE),
-                    cell(Change.ALL_DAY_ON_DATE, "10-05 00:00~10-06 00:00 종일", UNDECIDED),
-                    cell(Change.ALL_DAY_ON_CLOCK, "09-30 00:00~10-01 00:00 종일", UNDECIDED),
-                    cell(Change.DATE_CLOCK, "10-05 13:00~10-07 21:00", UNDECIDED),
+                    cell(Change.ALL_DAY_ON_DATE, "10-05 00:00~10-08 00:00 종일", RULE),
+                    cell(Change.ALL_DAY_ON_CLOCK, "09-30 00:00~10-03 00:00 종일", RULE),
+                    cell(Change.DATE_CLOCK, "10-05 13:00~10-07 21:00", RULE),
                     cell(Change.CLOCK_END, "09-30 13:00~09-30 15:30", RULE),
-                    cell(Change.PLUS_2_DAYS_CLOCK, "10-02 13:00~10-04 21:00", UNDECIDED)),
+                    cell(Change.PLUS_2_DAYS_CLOCK, "10-02 13:00~10-04 21:00", RULE)),
             Target.ALL_DAY,
             Map.ofEntries(
                     cell(Change.DATE, "10-05 00:00~10-06 00:00 종일", RULE),
@@ -316,15 +322,15 @@ class ProposalScheduleMutatorMatrixTest {
                     cell(Change.MINUS_90_MIN, SHIFT_REFUSED, RULE),
                     cell(Change.PLUS_180_MIN, SHIFT_REFUSED, RULE),
                     cell(Change.START, "10-05 15:00~10-05 16:00", RULE),
-                    // 0시 startAt도 "시각을 말했다"로 읽혀 종일이 풀리고 0시~1시가 된다. 모델이 날짜를 startAt으로 내면 이렇게 된다.
-                    cell(Change.START_AT_MIDNIGHT, "10-05 00:00~10-05 01:00", UNDECIDED),
+                    // 결정 5 — 0시 정각 startAt은 날짜 이동(모델이 날짜를 startAt으로 낸 모양)이다. 고치기 전에는 0시~1시 시각 일정이 됐다.
+                    cell(Change.START_AT_MIDNIGHT, "10-05 00:00~10-06 00:00 종일", RULE),
                     cell(Change.START_AND_END, "10-05 15:00~10-05 17:30", RULE),
-                    // 종일인 채 끝만 오전 9시 — 종일의 끝이 0시가 아니다. 종일 일정의 끝을 바꾸는 규칙이 없다.
-                    cell(Change.END, "09-30 00:00~10-01 09:00 종일", UNDECIDED),
-                    cell(Change.END_BEFORE_START, RANGE_REFUSED, UNDECIDED),
+                    // 결정 7 — 끝만 말하면 그 날짜까지(끝 날 포함) 종일이다. 고치기 전에는 끝이 오전 9시인 종일이었다.
+                    cell(Change.END, "09-30 00:00~10-02 00:00 종일", RULE),
+                    cell(Change.END_BEFORE_START, RANGE_REFUSED, END_BEFORE),
                     cell(Change.ALL_DAY_ON, "09-30 00:00~10-01 00:00 종일", RULE),
-                    // 시각 없이 종일만 풀면 0시~1시. "시각이 생기면 한 시간"을 0시에 적용한 값이다.
-                    cell(Change.ALL_DAY_OFF, "09-30 00:00~09-30 01:00", UNDECIDED),
+                    // 결정 6 — 시각 없이 종일만 풀면 몇 시인지 모른다. 제안 때 묻고, 수락하면 지금처럼 0시~1시다.
+                    cell(Change.ALL_DAY_OFF, "09-30 00:00~09-30 01:00", NO_TIME),
                     cell(Change.ALL_DAY_OFF_CLOCK, "09-30 13:00~09-30 14:00", RULE),
                     cell(Change.ALL_DAY_OFF_PLUS_60_MIN, "09-30 01:00~09-30 02:00", RULE),
                     cell(Change.ALL_DAY_ON_DATE, "10-05 00:00~10-06 00:00 종일", RULE),
@@ -337,25 +343,25 @@ class ProposalScheduleMutatorMatrixTest {
                     cell(Change.DATE, "10-05 00:00~10-08 00:00 종일", RULE),
                     cell(Change.PLUS_2_DAYS, "10-02 00:00~10-05 00:00 종일", RULE),
                     cell(Change.MINUS_1_DAY, "09-29 00:00~10-02 00:00 종일", RULE),
-                    // 사흘 종일이 첫날 한 시간짜리가 된다. 여러 날 종일에 시각을 말했을 때의 규칙이 없다.
-                    cell(Change.CLOCK, "09-30 13:00~09-30 14:00", UNDECIDED),
+                    // 결정 2 — 사흘 종일에 시각을 말하면 첫날만인지 기간을 지킬지 모른다. 제안 때 묻고, 수락하면 첫날 한 시간이다.
+                    cell(Change.CLOCK, "09-30 13:00~09-30 14:00", MULTI_DAY_TIME),
                     cell(Change.PLUS_30_MIN, SHIFT_REFUSED, RULE),
                     cell(Change.MINUS_90_MIN, SHIFT_REFUSED, RULE),
                     cell(Change.PLUS_180_MIN, SHIFT_REFUSED, RULE),
-                    cell(Change.START, "10-05 15:00~10-05 16:00", UNDECIDED),
-                    cell(Change.START_AT_MIDNIGHT, "10-05 00:00~10-05 01:00", UNDECIDED),
+                    cell(Change.START, "10-05 15:00~10-05 16:00", MULTI_DAY_TIME),
+                    cell(Change.START_AT_MIDNIGHT, "10-05 00:00~10-08 00:00 종일", RULE),
                     cell(Change.START_AND_END, "10-05 15:00~10-05 17:30", RULE),
-                    cell(Change.END, "09-30 00:00~10-01 09:00 종일", UNDECIDED),
-                    cell(Change.END_BEFORE_START, RANGE_REFUSED, UNDECIDED),
+                    cell(Change.END, "09-30 00:00~10-02 00:00 종일", RULE),
+                    cell(Change.END_BEFORE_START, RANGE_REFUSED, END_BEFORE),
                     cell(Change.ALL_DAY_ON, "09-30 00:00~10-03 00:00 종일", RULE),
-                    cell(Change.ALL_DAY_OFF, "09-30 00:00~09-30 01:00", UNDECIDED),
-                    cell(Change.ALL_DAY_OFF_CLOCK, "09-30 13:00~09-30 14:00", UNDECIDED),
-                    cell(Change.ALL_DAY_OFF_PLUS_60_MIN, "09-30 01:00~09-30 02:00", UNDECIDED),
+                    cell(Change.ALL_DAY_OFF, "09-30 00:00~09-30 01:00", NO_TIME),
+                    cell(Change.ALL_DAY_OFF_CLOCK, "09-30 13:00~09-30 14:00", MULTI_DAY_TIME),
+                    cell(Change.ALL_DAY_OFF_PLUS_60_MIN, "09-30 01:00~09-30 02:00", MULTI_DAY_TIME),
                     cell(Change.ALL_DAY_ON_DATE, "10-05 00:00~10-08 00:00 종일", RULE),
                     cell(Change.ALL_DAY_ON_CLOCK, "09-30 00:00~10-03 00:00 종일", RULE),
-                    cell(Change.DATE_CLOCK, "10-05 13:00~10-05 14:00", UNDECIDED),
+                    cell(Change.DATE_CLOCK, "10-05 13:00~10-05 14:00", MULTI_DAY_TIME),
                     cell(Change.CLOCK_END, "09-30 13:00~09-30 15:30", RULE),
-                    cell(Change.PLUS_2_DAYS_CLOCK, "10-02 13:00~10-02 14:00", UNDECIDED)));
+                    cell(Change.PLUS_2_DAYS_CLOCK, "10-02 13:00~10-02 14:00", MULTI_DAY_TIME)));
 
     static Stream<Arguments> cells() {
         List<Arguments> all = new ArrayList<>();

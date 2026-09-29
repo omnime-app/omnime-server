@@ -96,11 +96,11 @@ class ProposalScheduleMutatorShapesTest {
     }
 
     /**
-     * undecided: 따로 옮겨 둔 회차(9/28 → 9/29 14~16시)는 계열의 "1시로"를 따르지 않고 제자리에 남는다. 앱의 "모든 회차" 수정과 같은지,
-     * 옮긴 회차도 따라가야 하는지 규칙이 없다.
+     * 따로 옮겨 둔 회차(9/28 → 9/29 14~16시)는 계열의 "1시로"를 따르지 않고 제자리에 남는다 — 따로 옮긴 것은 사용자가 정한 것이다(결정
+     * 10, 앱의 "모든 회차" 수정과 같다).
      */
     @Test
-    void undecidedSeriesClockLeavesAnIndividuallyMovedOccurrenceWhereItWas() {
+    void seriesClockLeavesAnIndividuallyMovedOccurrenceWhereItWas() {
         Schedule weekly = weeklyTimed();
         moveThisOccurrenceToTuesdayAfternoon(weekly);
 
@@ -165,9 +165,9 @@ class ProposalScheduleMutatorShapesTest {
         assertThat(occurrence(weekly, THIS)).isEqualTo("09-28 00:00~09-29 00:00 종일");
     }
 
-    /** undecided: 매주 종일 계열에 "1시로" — 계열 전체가 1시~2시 시각 있는 매주가 된다. */
+    /** 매주 종일 계열에 "1시로" — 계열 전체가 1시~2시 시각 있는 매주가 된다(결정 13, 반복 종일은 규칙대로 시간 일정). */
     @Test
-    void undecidedSeriesClockOnAWeeklyAllDaySeries() {
+    void seriesClockOnAWeeklyAllDaySeries() {
         Schedule weekly = weeklyAllDay();
 
         mutator.update(proposal(OWNER, Change.CLOCK.draft()), weekly.id(), all());
@@ -176,9 +176,9 @@ class ProposalScheduleMutatorShapesTest {
         assertThat(occurrence(weekly, THIS)).isEqualTo("09-28 13:00~09-28 14:00");
     }
 
-    /** undecided: 매일 종일 계열에 "1시로" — 매일 1시~2시가 된다. */
+    /** 매일 종일 계열에 "1시로" — 매일 1시~2시가 된다(결정 13). */
     @Test
-    void undecidedSeriesClockOnADailyAllDaySeries() {
+    void seriesClockOnADailyAllDaySeries() {
         Schedule daily = schedules.given(Schedule.create(OWNER, input(ScheduleRecurrence.DAILY, true, List.of())));
 
         mutator.update(proposal(OWNER, Change.CLOCK.draft()), daily.id(), all());
