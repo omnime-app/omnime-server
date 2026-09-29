@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.app.api.controller;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.asset.Asset;
@@ -20,7 +21,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
  * 연동에서 왔으면 제공자 키({@code slack} …)다. 앱이 모르는 키가 올 수 있으므로 문자열로 내려보낸다 —
  * 제공자가 늘 때마다 앱이 먼저 나가야 한다면 그건 계약이 잘못된 것이다.
  *
- * <p><b>제안 본문은 싣지 않는다.</b> 목록이 보여주는 것은 근거({@code inputText} {@code inputAssets})와
+ * <p><b>제안 본문은 싣지 않는다.</b> 목록이 보여주는 것은 근거({@code messages} {@code inputAssets})와
  * "일정 몇 건"({@code scheduleCount})까지이고, 무엇이 만들어졌는지는 사용자가 그 요청을 열었을 때
  * {@code GET /v1/interpretation-jobs/{id}/proposals}로 따로 가져간다. 열어 보지도 않을 것을 페이지마다
  * 실어 보내면 상세로 나눈 의미가 없다.
@@ -44,10 +45,14 @@ public record InterpretationHistoryResponse(
         InterpretationJobStatus status,
         /** 빈손으로 끝난 이유. 안내 문구는 이 값을 보고 클라이언트가 만든다. 성공한 요청에는 없다. */
         InterpretationFailureReason failureReason,
-        /** 사용자가 보낸 입력. 다시 보내며 덧붙인 한 줄은 {@code hint}로 갈라 둔다. */
-        String inputText,
+        /**
+         * 보낸 말. 보낸 차례이고 말마다 글·사진 수·함께 보낸 메모·보낸 때를 든다. 다시 보내며 덧붙인 한 줄은 표식을 떼고
+         * {@code hint}로 갈라 둔다.
+         */
+        List<InterpretationMessageResponse> messages,
         /** 다시 보내며 덧붙인 한 줄. 처음 보낸 요청에는 없다. */
         String hint,
+        /** 요청이 올린 사진 전부. 말의 차례대로다. */
         List<SourceAssetResponse> inputAssets,
         boolean retryable,
         UUID retriedFromRequestId,
@@ -62,13 +67,22 @@ public record InterpretationHistoryResponse(
                 request.purpose(),
                 request.status(),
                 request.failureReason(),
-                UserCorrection.split(request.inputText()).input(),
-                UserCorrection.split(request.inputText()).hint(),
+                InterpretationMessageResponse.from(request.messages()),
+                hintOf(request),
                 SourceAssetResponse.from(inputAssets),
                 retryableOf(entry),
                 request.retriedFromJobId(),
                 entry.scheduleCount(),
                 request.createdAt().atOffset(ZoneOffset.UTC));
+    }
+
+    /** 다시 보내며 덧붙인 한 줄. 재시도는 한 번뿐이라 많아야 하나이고, 있으면 마지막 말에 있다. */
+    private static String hintOf(InterpretationJob request) {
+        return request.messages().reversed().stream()
+                .map(message -> UserCorrection.split(message.text()).hint())
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
     }
 
     /**

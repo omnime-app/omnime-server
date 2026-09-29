@@ -1,10 +1,14 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,24 +30,32 @@ import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.BootstrapAdmin;
 import com.jaeychoi.omnime.domain.admin.RecordAdminAction;
 import com.jaeychoi.omnime.domain.admin.SignInAdmin;
+import com.jaeychoi.omnime.domain.admin.activity.ActivityTimelineRepository;
+import com.jaeychoi.omnime.domain.admin.activity.GetUserActivity;
 import com.jaeychoi.omnime.domain.admin.billing.GrantUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.RevokeUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.UserEntitlementGrants;
+import com.jaeychoi.omnime.domain.admin.cost.AiBudgets;
+import com.jaeychoi.omnime.domain.admin.cost.AiCostRepository;
+import com.jaeychoi.omnime.domain.admin.cost.CostAssumptions;
+import com.jaeychoi.omnime.domain.admin.cost.GetAiCost;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
 import com.jaeychoi.omnime.domain.admin.directory.ListAdminUsers;
-import com.jaeychoi.omnime.domain.admin.feature.GetFeatureActions;
+import com.jaeychoi.omnime.domain.admin.feature.FeatureUsageRepository;
+import com.jaeychoi.omnime.domain.admin.feature.GetFeatureUsage;
+import com.jaeychoi.omnime.domain.admin.growth.ActivationRepository;
+import com.jaeychoi.omnime.domain.admin.growth.GetActivation;
+import com.jaeychoi.omnime.domain.admin.home.GetHome;
+import com.jaeychoi.omnime.domain.admin.home.HomeMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AnswerInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.GetAdminInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.ListAdminInquiries;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
-import com.jaeychoi.omnime.domain.admin.metrics.GetFunnel;
 import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
-import com.jaeychoi.omnime.domain.admin.metrics.GetOverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.GetScreeningMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
-import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeRepository;
 import com.jaeychoi.omnime.domain.admin.notice.DeleteNotice;
@@ -51,12 +63,10 @@ import com.jaeychoi.omnime.domain.admin.notice.EditNotice;
 import com.jaeychoi.omnime.domain.admin.notice.GetAdminNotice;
 import com.jaeychoi.omnime.domain.admin.notice.ListAdminNotices;
 import com.jaeychoi.omnime.domain.admin.notice.WriteNotice;
-import com.jaeychoi.omnime.domain.admin.onboarding.GetOnboardingFunnel;
-import com.jaeychoi.omnime.domain.admin.onboarding.OnboardingFollowUpRepository;
-import com.jaeychoi.omnime.domain.admin.usage.GetImportOutcomes;
+import com.jaeychoi.omnime.domain.admin.registration.GetAiRegistrations;
+import com.jaeychoi.omnime.domain.admin.registration.GetManualRegistrations;
+import com.jaeychoi.omnime.domain.admin.registration.RegistrationMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.usage.GetRetention;
-import com.jaeychoi.omnime.domain.admin.usage.GetTabActions;
-import com.jaeychoi.omnime.domain.admin.usage.GetTabUsage;
 import com.jaeychoi.omnime.domain.admin.usage.GetUsage;
 import com.jaeychoi.omnime.domain.admin.usage.UsageMetricsRepository;
 import com.jaeychoi.omnime.domain.analytics.AnalyticsEventRepository;
@@ -75,6 +85,7 @@ import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
 import com.jaeychoi.omnime.domain.billing.GetUserBillingOverview;
 import com.jaeychoi.omnime.domain.billing.PlanCatalog;
+import com.jaeychoi.omnime.domain.billing.PlanId;
 import com.jaeychoi.omnime.domain.billing.PlanLimits;
 import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
 import com.jaeychoi.omnime.domain.billing.grant.EntitlementGrantRepository;
@@ -149,11 +160,19 @@ import com.jaeychoi.omnime.domain.integration.connection.RefreshIntegrationConne
 import com.jaeychoi.omnime.domain.integration.connection.TouchIntegrationConnections;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningGateway;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionGateway;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
+import com.jaeychoi.omnime.domain.integration.message.SeenMessageMemory;
 import com.jaeychoi.omnime.domain.integration.message.StoreScreenedMessage;
+import com.jaeychoi.omnime.domain.integration.message.bundle.ClaimRoomBundles;
+import com.jaeychoi.omnime.domain.integration.message.bundle.GatherRoomMessages;
+import com.jaeychoi.omnime.domain.integration.message.bundle.RoomBundleBin;
+import com.jaeychoi.omnime.domain.integration.message.bundle.RoomBundleRules;
+import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipGateway;
+import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipMemory;
+import com.jaeychoi.omnime.domain.integration.message.membership.VerifyRoomMembership;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionGateway;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.poll.DispatchPolledMessages;
 import com.jaeychoi.omnime.domain.integration.poll.IntegrationPollCadence;
 import com.jaeychoi.omnime.domain.integration.poll.PollDueRooms;
@@ -182,10 +201,22 @@ import com.jaeychoi.omnime.domain.interpretation.ai.RelevanceAnchorRepository;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveProposalTargetAgain;
 import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
+import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
-import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.ScheduleAnalysisReader;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.SplitScheduleReader;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudgets;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiUsageLedger;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.RecordingAiGateway;
+import com.jaeychoi.omnime.domain.interpretation.conversation.ConversationWindow;
+import com.jaeychoi.omnime.domain.interpretation.conversation.ListAiConversation;
+import com.jaeychoi.omnime.domain.interpretation.earlier.BuildEarlierConversation;
+import com.jaeychoi.omnime.domain.interpretation.earlier.CreatedScheduleLookup;
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversationRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.CalendarMonthQuotaPeriods;
 import com.jaeychoi.omnime.domain.interpretation.job.EnqueueInterpretation;
 import com.jaeychoi.omnime.domain.interpretation.job.GetInterpretationHistoryEntry;
@@ -195,10 +226,11 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublishe
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationImageResolver;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
-import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessageOriginLookup;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationQuota;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationTextLimit;
 import com.jaeychoi.omnime.domain.interpretation.job.ListInterpretationHistory;
 import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
+import com.jaeychoi.omnime.domain.interpretation.job.PromoteWaitingBundle;
 import com.jaeychoi.omnime.domain.interpretation.job.RetryInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.SupersedeRetriedProposals;
@@ -207,6 +239,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.AcceptScheduleProposal
 import com.jaeychoi.omnime.domain.interpretation.proposal.ChosenTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ItineraryCategoryLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ListScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewPolicy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
@@ -214,9 +247,23 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleCategoryChecke
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleStepsLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetTimesLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
+import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewLookup;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewRepository;
+import com.jaeychoi.omnime.domain.interpretation.view.ListRequestViews;
+import com.jaeychoi.omnime.domain.interpretation.view.ListViewMatches;
+import com.jaeychoi.omnime.domain.memo.DeleteMemo;
+import com.jaeychoi.omnime.domain.memo.EditMemo;
+import com.jaeychoi.omnime.domain.memo.GetMemo;
+import com.jaeychoi.omnime.domain.memo.ListMemos;
+import com.jaeychoi.omnime.domain.memo.MemoRepository;
+import com.jaeychoi.omnime.domain.memo.MemoText;
+import com.jaeychoi.omnime.domain.memo.TakeMemos;
+import com.jaeychoi.omnime.domain.memo.WriteMemo;
 import com.jaeychoi.omnime.domain.notice.GetNotice;
 import com.jaeychoi.omnime.domain.notice.ListNotices;
 import com.jaeychoi.omnime.domain.notice.NoticeRepository;
@@ -238,6 +285,7 @@ import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.DeleteCourseStop;
 import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
+import com.jaeychoi.omnime.domain.schedule.course.ReviseCourse;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.PreviewSeriesEdit;
@@ -443,11 +491,30 @@ public class DomainConfig {
             @Value("${interpretation.max-events}") int maxEvents,
             CancelledScheduleArchive cancelledScheduleArchive,
             UndoWindow undoWindow,
-            RecommendCategory recommendCategory) {
+            RecommendCategory recommendCategory,
+            AiUsageLedger aiUsageLedger,
+            @Value("${interpretation.max-steps}") int maxSteps,
+            @Value("${interpretation.split-max-description}") int splitMaxDescription,
+            @Value("${interpretation.max-course-stops}") int maxCourseStops,
+            CalendarViewLookup calendarViewLookup,
+            CreatedScheduleLookup createdScheduleLookup,
+            ItineraryCategories itineraryCategories,
+            ItineraryCourses itineraryCourses) {
+        // 새 여정을 자동으로 넣을 종류 — 여정 종류가 꼭 하나일 때만.
+        ItineraryCategoryLookup itineraryCategoryLookup = userId -> {
+            java.util.Set<java.util.UUID> ids = itineraryCategories.idsFor(userId);
+            return ids.size() == 1 ? java.util.Optional.of(ids.iterator().next()) : java.util.Optional.empty();
+        };
+        // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
+        // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다. 장부는 캐시 안쪽이다 —
+        // 캐시에서 꺼낸 답은 모델을 부르지 않았으므로 기록할 비용이 없다.
+        AiGateway gateway = new CachingAiGateway(
+                new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()), interpretationResponseCache);
+        // 가르기 → 할 일별 지시문으로 나눠 읽는다.
+        ScheduleReader reader =
+                new SplitScheduleReader(gateway, maxEvents, maxSteps, splitMaxDescription, maxCourseStops);
         return new ScheduleInterpretationService(
-                // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
-                // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다.
-                new CachingAiGateway(aiGateway, interpretationResponseCache),
+                reader,
                 proposals,
                 reviewPolicy,
                 confirmedSchedules,
@@ -460,7 +527,67 @@ public class DomainConfig {
                 Clock.systemUTC(),
                 cancelledScheduleArchive,
                 undoWindow,
-                new ProposalCategoryNames(recommendCategory));
+                new ProposalCategoryNames(recommendCategory),
+                new AnswerCalendarView(calendarViewLookup),
+                createdScheduleLookup,
+                itineraryCategoryLookup,
+                itineraryCourses);
+    }
+
+    /** 수락한 새 일정 제안이 만든 일정. 링크는 일정 쪽에만 있다. */
+    @Bean
+    CreatedScheduleLookup createdScheduleLookup(ScheduleRepository schedules) {
+        return new ProposalCreatedSchedules(schedules);
+    }
+
+    /**
+     * 대화 요청이 읽힐 때 붙일 앞 턴(EARLIER). 대화 화면과 같은 경계·같은 제안 목록·같은 보기 그리기를 쓴다 — 모델이 보는 번호가 대화에
+     * 보인 번호와 같아야 한다.
+     */
+    @Bean
+    BuildEarlierConversation buildEarlierConversation(
+            InterpretationJobRepository jobs,
+            ConversationWindow conversationWindow,
+            ListRequestProposals listRequestProposals,
+            CalendarViewRepository calendarViews,
+            CalendarViewLookup calendarViewLookup,
+            CreatedScheduleLookup createdScheduleLookup,
+            UserTimezoneResolver interpretationTimezones) {
+        return new BuildEarlierConversation(
+                jobs,
+                conversationWindow,
+                listRequestProposals,
+                new ListRequestViews(calendarViews, calendarViewLookup),
+                calendarViewLookup,
+                createdScheduleLookup,
+                interpretationTimezones);
+    }
+
+    /**
+     * 대화의 보기("10월 6일 일정 뭐 있어?")가 보는 달력. 앱의 달력 회차 목록과 같은 유스케이스·같은 저장소(함께하는 일정 포함)로
+     * 읽고, 기간의 상한만 보기의 것이다.
+     */
+    @Bean
+    CalendarViewLookup calendarViewLookup(
+            ScheduleRepository schedules,
+            JoinedScheduleQueries joined,
+            ScheduleMembers scheduleMembers,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ScheduleCategoryRepository categories,
+            ScheduleCompletions scheduleCompletions,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ScheduleCalendarViewLookup(
+                new ListScheduleOccurrences(
+                        withJoined(schedules, joined, scheduleMembers),
+                        occurrenceOverrides,
+                        ScheduleCalendarViewLookup.MAX_RANGE_DAYS),
+                schedules,
+                scheduleMembers,
+                joined,
+                occurrenceOverrides,
+                categories,
+                scheduleCompletions,
+                interpretationTimezones);
     }
 
     /**
@@ -490,9 +617,32 @@ public class DomainConfig {
      */
     @Bean
     InterpretationQuota interpretationQuota(
-            InterpretationJobRepository jobs, QuotaPeriods quotaPeriods, ResolveUserPlan plans) {
-        return new InterpretationQuota(jobs, quotaPeriods, (UserLimit)
-                userId -> plans.of(userId).limits().monthlyInterpretations());
+            InterpretationJobRepository jobs,
+            QuotaPeriods quotaPeriods,
+            ResolveUserPlan plans,
+            PlanProperties planProperties,
+            @Value("${ai.budget.enforced}") boolean budgetEnforced,
+            @Value("${ai.budget.krw-per-usd}") BigDecimal krwPerUsd,
+            @Value("${ai.budget.worst-request-usd}") BigDecimal worstRequestUsd,
+            @Value("${ai.budget.unreported-input-usd-per-million}") BigDecimal unreportedInputPerMillion,
+            @Value("${ai.budget.unreported-output-usd-per-million}") BigDecimal unreportedOutputPerMillion) {
+        BigDecimal million = BigDecimal.valueOf(1_000_000);
+        BigDecimal inputPerToken = unreportedInputPerMillion.divide(million);
+        BigDecimal outputPerToken = unreportedOutputPerMillion.divide(million);
+        // 예산은 원으로 정하고 장부는 달러로 적는다. 나눗셈을 여기서 한 번 한다.
+        AiCostBudgets budgets = userId -> new AiCostBudget(
+                budgetEnforced,
+                BigDecimal.valueOf(planProperties.monthlyAiBudgetKrw(
+                                plans.of(userId).plan()))
+                        .divide(krwPerUsd, 8, RoundingMode.DOWN),
+                worstRequestUsd,
+                inputPerToken,
+                outputPerToken);
+        return new InterpretationQuota(
+                jobs,
+                quotaPeriods,
+                (UserLimit) userId -> plans.of(userId).limits().monthlyInterpretations(),
+                budgets);
     }
 
     /**
@@ -518,8 +668,40 @@ public class DomainConfig {
             InterpretationJobRepository jobs,
             InterpretationJobQueue queue,
             AfterCommit afterCommit,
-            InterpretationQuota interpretationQuota) {
-        return new EnqueueInterpretation(jobs, queue, afterCommit, interpretationQuota, Clock.systemUTC());
+            InterpretationQuota interpretationQuota,
+            InterpretationTextLimit interpretationTextLimit) {
+        return new EnqueueInterpretation(
+                jobs, queue, afterCommit, interpretationQuota, interpretationTextLimit, Clock.systemUTC());
+    }
+
+    /**
+     * AI 대화의 기다리는 묶음을 올려 보낸다. 대화 요청이 끝나는 자리(워커의 마무리, 스윕의 고정)와 복구 스윕이 부른다.
+     */
+    @Bean
+    PromoteWaitingBundle promoteWaitingBundle(
+            InterpretationJobRepository jobs, InterpretationJobQueue queue, AfterCommit afterCommit) {
+        return new PromoteWaitingBundle(jobs, queue, afterCommit, Clock.systemUTC());
+    }
+
+    /** AI 요청 한 번의 글자 수(적은 글 + 고른 메모)는 보낸 사람의 요금제로 잰다. */
+    @Bean
+    InterpretationTextLimit interpretationTextLimit(ResolveUserPlan plans) {
+        return new InterpretationTextLimit(
+                (UserLimit) userId -> plans.of(userId).limits().maxInterpretationTextLength());
+    }
+
+    /**
+     * 메모장과 해석을 엮는 자리. 메모를 빼는 것과 요청을 남기는 것을 한 트랜잭션에 묶는다 — 요청 저장이 실패하면 메모가
+     * 메모장에 그대로 남는다.
+     */
+    @Bean
+    SubmitInterpretation submitInterpretation(
+            TakeMemos takeMemos,
+            EnqueueInterpretation enqueueInterpretation,
+            InterpretationTextLimit interpretationTextLimit,
+            PlatformTransactionManager transactionManager) {
+        return new SubmitInterpretation(
+                takeMemos, enqueueInterpretation, interpretationTextLimit, new TransactionTemplate(transactionManager));
     }
 
     /**
@@ -567,18 +749,45 @@ public class DomainConfig {
     }
 
     /**
+     * 일정 하나 분석(✦ AI 분석). 읽는 지시문은 따로이고 제안으로 만드는 것은 해석의 뒤쪽 그대로다. 장부는
+     * 캐시 없이 건다 — 같은 일정을 다시 분석하는 것은 메모가 바뀌었기 때문이다.
+     */
+    @Bean
+    AnalyzeSchedule analyzeSchedule(
+            AiGateway aiGateway,
+            AiUsageLedger aiUsageLedger,
+            ScheduleInterpretationService scheduleInterpretationService,
+            UserTimezoneResolver interpretationTimezones,
+            ViewSchedule viewSchedule,
+            ScheduleCategoryRepository categories,
+            ListScheduleSteps listScheduleSteps,
+            ResolveUserPlan plans,
+            @Value("${interpretation.max-events}") int maxEvents,
+            @Value("${interpretation.max-steps}") int maxSteps,
+            @Value("${interpretation.max-course-stops}") int maxCourseStops) {
+        return new AnalyzeSchedule(
+                new ProposalAnalyzedSchedules(
+                        viewSchedule, categories, listScheduleSteps, new PlanScheduleStepLimit(plans)),
+                new ScheduleAnalysisReader(
+                        new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()),
+                        maxEvents,
+                        maxSteps,
+                        maxCourseStops),
+                scheduleInterpretationService,
+                interpretationTimezones);
+    }
+
+    /** 분석 요청을 받는 자리. 일정의 자리·메모 한도·해석 잡을 엮는다. */
+    @Bean
+    SubmitScheduleAnalysis submitScheduleAnalysis(
+            ViewSchedule viewSchedule, ScheduleNotes scheduleNotes, EnqueueInterpretation enqueueInterpretation) {
+        return new SubmitScheduleAnalysis(viewSchedule, scheduleNotes, enqueueInterpretation);
+    }
+
+    /**
      * {@code domain:interpretation}과 {@code domain:asset}을 엮는 또 하나의 지점 — 이쪽은 읽는 방향이다.
      * 제안은 자산 id만 들고 있고, 보여 줄 메타데이터는 자산 쪽에 있다.
      */
-    @Bean
-    SuggestScheduleSteps suggestScheduleSteps(
-            AiGateway aiGateway,
-            ScheduleProposalRepository proposals,
-            @Value("${interpretation.max-steps}") int maxSteps,
-            ScheduleStepsLookup scheduleStepsLookup) {
-        return new SuggestScheduleSteps(aiGateway, proposals, maxSteps, scheduleStepsLookup);
-    }
-
     @Bean
     InterpretationProvenanceLookup interpretationProvenanceLookup(
             ScheduleProposalRepository proposals, AssetRepository assets) {
@@ -590,23 +799,33 @@ public class DomainConfig {
             InterpretationJobRepository jobs,
             InterpretationJobQueue queue,
             InterpretationImageResolver images,
-            InterpretationMessageOriginLookup messageOrigins,
             ScheduleInterpretationService scheduleInterpretationService,
-            SuggestScheduleSteps suggestScheduleSteps,
             InterpretationEventPublisher events,
             SupersedeRetriedProposals supersedeRetriedProposals,
-            @Value("${omnime.worker.max-attempts}") int maxAttempts) {
+            @Value("${omnime.worker.max-attempts}") int maxAttempts,
+            AnalyzeSchedule analyzeSchedule,
+            PromoteWaitingBundle promoteWaitingBundle,
+            CalendarViewRepository calendarViews,
+            BuildEarlierConversation buildEarlierConversation,
+            EarlierConversationRepository earlierConversations,
+            RejectScheduleProposal rejectScheduleProposal,
+            ClaimRoomBundles claimRoomBundles) {
         return new RunInterpretationJob(
                 jobs,
                 queue,
                 images,
-                messageOrigins,
                 scheduleInterpretationService,
-                suggestScheduleSteps,
                 events,
                 supersedeRetriedProposals,
                 maxAttempts,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                analyzeSchedule,
+                promoteWaitingBundle,
+                calendarViews,
+                buildEarlierConversation,
+                earlierConversations,
+                rejectScheduleProposal,
+                new RoomBundleContextLookup(claimRoomBundles));
     }
 
     /** 재시도가 결과를 낸 뒤에 원본의 옛 답을 거둔다. 제출 시점이 아닌 이유는 그 클래스에 적어 뒀다. */
@@ -625,7 +844,8 @@ public class DomainConfig {
             @Value("${omnime.worker.running-timeout}") Duration runningTimeout,
             @Value("${omnime.worker.job-deadline}") Duration jobDeadline,
             @Value("${omnime.worker.max-attempts}") int maxAttempts,
-            @Value("${omnime.worker.batch-size}") int batchSize) {
+            @Value("${omnime.worker.batch-size}") int batchSize,
+            PromoteWaitingBundle promoteWaitingBundle) {
         return new SweepInterpretationJobs(
                 jobs,
                 queue,
@@ -635,7 +855,8 @@ public class DomainConfig {
                 jobDeadline,
                 maxAttempts,
                 batchSize,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                promoteWaitingBundle);
     }
 
     @Bean
@@ -663,6 +884,53 @@ public class DomainConfig {
         return new ListInterpretationHistory(jobs, proposals);
     }
 
+    /**
+     * 지금의 AI 대화가 시작하는 때. 오늘 0시(사용자 시간대)부터이고, 자정을 넘겨 이어진 대화는 앞의 턴과의 간격이 설정값 안인
+     * 동안 앞으로 늘린다. 해석과 같은 시간대 빈을 받는다.
+     */
+    @Bean
+    ConversationWindow conversationWindow(
+            InterpretationJobRepository jobs,
+            UserTimezoneResolver interpretationTimezones,
+            @Value("${ai.conversation.continuation-gap}") Duration continuationGap) {
+        return new ConversationWindow(jobs, interpretationTimezones, Clock.systemUTC(), continuationGap);
+    }
+
+    @Bean
+    ListAiConversation listAiConversation(
+            InterpretationJobRepository jobs,
+            ListRequestProposals listRequestProposals,
+            InterpretationQuota interpretationQuota,
+            ConversationWindow conversationWindow,
+            CalendarViewRepository calendarViews,
+            CalendarViewLookup calendarViewLookup,
+            ScheduleProposalRepository proposals) {
+        return new ListAiConversation(
+                jobs,
+                listRequestProposals,
+                interpretationQuota,
+                conversationWindow,
+                new ListRequestViews(calendarViews, calendarViewLookup),
+                proposals);
+    }
+
+    /** 보기 답의 "더 보기" — 그 답의 조건을 다시 적용해 맞은 것 전부를 페이지로. */
+    @Bean
+    ListViewMatches listViewMatches(
+            InterpretationJobRepository jobs,
+            CalendarViewRepository calendarViews,
+            CalendarViewLookup calendarViewLookup,
+            UserTimezoneResolver interpretationTimezones) {
+        return new ListViewMatches(jobs, calendarViews, calendarViewLookup, interpretationTimezones, Clock.systemUTC());
+    }
+
+    /** AI 대화의 분석 턴이 가리키는 일정의 지금 제목. 소유한 일정과 함께하는 일정을 부른 사람의 모습으로 읽는다. */
+    @Bean
+    AnalyzedScheduleTitles analyzedScheduleTitles(
+            ScheduleRepository schedules, ScheduleMembers scheduleMembers, JoinedScheduleQueries joined) {
+        return new AnalyzedScheduleTitles(schedules, scheduleMembers, joined);
+    }
+
     @Bean
     GetInterpretationHistoryEntry getInterpretationHistoryEntry(
             InterpretationJobRepository jobs, ScheduleProposalRepository proposals) {
@@ -679,7 +947,8 @@ public class DomainConfig {
             ChosenTargetLookup chosenTargetLookup,
             TargetTimesLookup targetTimesLookup,
             CancelledScheduleArchive cancelledScheduleArchive,
-            UndoWindow undoWindow) {
+            UndoWindow undoWindow,
+            ItineraryCourses itineraryCourses) {
         return new AcceptScheduleProposal(
                 proposals,
                 scheduleCategories,
@@ -689,7 +958,8 @@ public class DomainConfig {
                 chosenTargetLookup,
                 targetTimesLookup,
                 cancelledScheduleArchive,
-                undoWindow);
+                undoWindow,
+                itineraryCourses);
     }
 
     /** 제안으로 지울 일정의 사본을 뜨고, 되돌릴 때 그것으로 다시 만든다. */
@@ -737,14 +1007,19 @@ public class DomainConfig {
     TargetTimesLookup targetTimesLookup(
             ScheduleRepository schedules,
             ScheduleOccurrenceOverrides occurrenceOverrides,
-            UserTimezoneResolver interpretationTimezones) {
-        return new ScheduleTargetTimesLookup(schedules, occurrenceOverrides, interpretationTimezones);
+            UserTimezoneResolver interpretationTimezones,
+            SharedTargetSchedules sharedTargetSchedules) {
+        return new ScheduleTargetTimesLookup(
+                schedules, occurrenceOverrides, interpretationTimezones, sharedTargetSchedules);
     }
 
     /** 사용자가 후보 밖에서 직접 고른 일정이 대상이 될 수 있는지(본인 것인지, 쓸 수 있는지, 할 일인지). */
     @Bean
-    ChosenTargetLookup chosenTargetLookup(ScheduleRepository schedules, ScheduleCategoryRepository categories) {
-        return new ProposalChosenTargetLookup(schedules, categories);
+    ChosenTargetLookup chosenTargetLookup(
+            ScheduleRepository schedules,
+            ScheduleCategoryRepository categories,
+            SharedTargetSchedules sharedTargetSchedules) {
+        return new ProposalChosenTargetLookup(schedules, categories, sharedTargetSchedules);
     }
 
     /** 저장해 둔 조건으로 대상을 다시 찾는다. AI를 부르지 않는다. */
@@ -767,6 +1042,12 @@ public class DomainConfig {
                 proposals, resolveScheduleTarget, interpretationTimezones, Clock.systemUTC());
     }
 
+    /** 편집자로 함께하는 일정 — AI가 이름·때로 고칠 대상과, 수락할 때 다시 읽는 대상에 더한다(2026-09-28 결정). */
+    @Bean
+    SharedTargetSchedules sharedTargetSchedules(ScheduleMembers scheduleMembers, JoinedScheduleQueries joined) {
+        return new MemberSharedTargetSchedules(scheduleMembers, joined);
+    }
+
     /** 하위 작업 제안이 묻는 것(담을 곳·지금 목록·한도)을 카테고리·일정·요금제에서 읽는다. */
     @Bean
     ScheduleStepsLookup scheduleStepsLookup(
@@ -775,6 +1056,7 @@ public class DomainConfig {
             ResolveUserPlan plans,
             @Value("${schedule.steps.max-title-length}") int maxTitleLength,
             ScheduleRepository schedules,
+            ScheduleMembers scheduleMembers,
             ScheduleOccurrenceOverrides occurrenceOverrides,
             UserTimezoneResolver interpretationTimezones) {
         return new ProposalScheduleStepsLookup(
@@ -783,6 +1065,7 @@ public class DomainConfig {
                 new PlanScheduleStepLimit(plans),
                 maxTitleLength,
                 schedules,
+                scheduleMembers,
                 occurrenceOverrides,
                 interpretationTimezones,
                 Clock.systemUTC());
@@ -849,9 +1132,19 @@ public class DomainConfig {
             GetUserProfile getUserProfile,
             ProposalOriginLookup proposalOrigins,
             ScheduleCategoryRepository categories,
-            ReplaceScheduleSteps replaceScheduleSteps) {
+            ReplaceScheduleSteps replaceScheduleSteps,
+            CreateItinerary createItinerary,
+            CourseStopLimits courseStopLimits,
+            ResolveUserPlan plans) {
         return new ProposalScheduleCreator(
-                createSchedule, getUserProfile, proposalOrigins, categories, replaceScheduleSteps);
+                createSchedule,
+                getUserProfile,
+                proposalOrigins,
+                categories,
+                replaceScheduleSteps,
+                createItinerary,
+                courseStopLimits,
+                new PlanScheduleNotesLimit(plans));
     }
 
     /** {@link ConfirmedScheduleCreator}의 짝. 저쪽이 없던 일정을 만들고 이쪽이 있던 일정을 고치거나 지운다. */
@@ -865,7 +1158,14 @@ public class DomainConfig {
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ReviseOccurrence reviseOccurrence,
             CancelOccurrence cancelOccurrence,
-            UserTimezoneResolver interpretationTimezones) {
+            UserTimezoneResolver interpretationTimezones,
+            ResolveScheduleAccess resolveScheduleAccess,
+            UpdateSharedSchedule updateSharedSchedule,
+            EditSharedSchedule editSharedSchedule,
+            ItineraryCourses itineraryCourses,
+            ReviseCourse reviseCourse,
+            CourseStopLimits courseStopLimits,
+            PlatformTransactionManager transactionManager) {
         return new ProposalScheduleMutator(
                 getSchedule,
                 updateSchedule,
@@ -876,7 +1176,27 @@ public class DomainConfig {
                 reviseOccurrence,
                 cancelOccurrence,
                 interpretationTimezones,
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                resolveScheduleAccess,
+                updateSharedSchedule,
+                editSharedSchedule,
+                new ProposalCourseEditor(
+                        resolveScheduleAccess,
+                        itineraryCourses,
+                        reviseCourse,
+                        editSharedSchedule,
+                        courseStopLimits,
+                        new TransactionTemplate(transactionManager)));
+    }
+
+    /** 코스 고치기 제안이 묻는 여정과 코스. 함께 편집하는 여정도 든다. */
+    @Bean
+    ItineraryCourses itineraryCourses(
+            ScheduleRepository schedules,
+            ScheduleMembers scheduleMembers,
+            ItineraryCategories itineraryCategories,
+            CourseStops courseStops) {
+        return new ProposalItineraryCourses(schedules, scheduleMembers, itineraryCategories, courseStops);
     }
 
     @Bean
@@ -889,7 +1209,9 @@ public class DomainConfig {
             ScheduleMatchIndexer scheduleMatchIndexer,
             EmbeddingGateway embeddings,
             @Value("${interpretation.target-matching.meaning.lazy-fill-limit}") int lazyFillLimit,
-            ScheduleOccurrenceOverrides occurrenceOverrides) {
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ResolveScheduleAccess resolveScheduleAccess,
+            SharedTargetSchedules sharedTargetSchedules) {
         return new ReferenceScheduleTargetFinder(
                 schedules,
                 categories,
@@ -900,7 +1222,9 @@ public class DomainConfig {
                 scheduleMatchIndexer,
                 embeddings,
                 lazyFillLimit,
-                occurrenceOverrides);
+                occurrenceOverrides,
+                resolveScheduleAccess,
+                sharedTargetSchedules);
     }
 
     /**
@@ -989,12 +1313,14 @@ public class DomainConfig {
     @Bean
     ProposalTargetCandidateLookup proposalTargetCandidateLookup(
             ScheduleRepository schedules,
+            ScheduleMembers scheduleMembers,
             ScheduleCategoryRepository categories,
             ScheduleCompletions scheduleCompletions,
             UserTimezoneResolver interpretationTimezones,
             ScheduleOccurrenceOverrides occurrenceOverrides) {
         return new ProposalTargetCandidateLookup(
                 schedules,
+                scheduleMembers,
                 categories,
                 scheduleCompletions,
                 interpretationTimezones,
@@ -1232,6 +1558,46 @@ public class DomainConfig {
     @Bean
     SubmitInquiry submitInquiry(InquiryRepository inquiries) {
         return new SubmitInquiry(inquiries);
+    }
+
+    /** 메모 한 장의 글자 수는 쓴 사람의 요금제로 잰다. 쓰기와 고치기가 같은 값을 본다. */
+    @Bean
+    MemoText memoText(ResolveUserPlan plans) {
+        return new MemoText((UserLimit) userId -> plans.of(userId).limits().maxMemoLength());
+    }
+
+    /** 메모 수도 요금제가 정한다. 새로 쓸 때만 본다 — 이미 한도보다 많이 가진 사람의 메모는 그대로 둔다. */
+    @Bean
+    WriteMemo writeMemo(MemoRepository memos, MemoText memoText, ResolveUserPlan plans) {
+        return new WriteMemo(
+                memos, memoText, (UserLimit) userId -> plans.of(userId).limits().maxMemos(), Clock.systemUTC());
+    }
+
+    @Bean
+    EditMemo editMemo(MemoRepository memos, MemoText memoText) {
+        return new EditMemo(memos, memoText, Clock.systemUTC());
+    }
+
+    @Bean
+    GetMemo getMemo(MemoRepository memos) {
+        return new GetMemo(memos);
+    }
+
+    @Bean
+    ListMemos listMemos(MemoRepository memos) {
+        return new ListMemos(memos);
+    }
+
+    @Bean
+    DeleteMemo deleteMemo(MemoRepository memos) {
+        return new DeleteMemo(memos);
+    }
+
+    /** AI에 보내며 메모장에서 빼는 메모. 한 번에 고를 수 있는 수는 가질 수 있는 메모 수와 같다. */
+    @Bean
+    TakeMemos takeMemos(MemoRepository memos, ResolveUserPlan plans) {
+        return new TakeMemos(
+                memos, (UserLimit) userId -> plans.of(userId).limits().maxMemos());
     }
 
     @Bean
@@ -1552,10 +1918,31 @@ public class DomainConfig {
         return new ChangeCourseStop(schedules, itineraries, courseStops, limits);
     }
 
+    /** AI 제안 "코스 고치기"의 반영. 더하기·바꾸기·빼기를 한 번에, 기간 밖의 날도 받는다. */
+    @Bean
+    ReviseCourse reviseCourse(
+            ScheduleRepository schedules,
+            ItineraryCategories itineraries,
+            CourseStops courseStops,
+            CourseStopLimits limits,
+            Clock clock) {
+        return new ReviseCourse(schedules, itineraries, courseStops, limits, clock);
+    }
+
     @Bean
     DeleteCourseStop deleteCourseStop(
             ScheduleRepository schedules, ItineraryCategories itineraries, CourseStops courseStops) {
         return new DeleteCourseStop(schedules, itineraries, courseStops);
+    }
+
+    @Bean
+    AcceptEditedProposal acceptEditedProposal(
+            AcceptScheduleProposal acceptScheduleProposal,
+            CreateSchedule createSchedule,
+            CreateItinerary createItinerary,
+            ProposalOriginLookup proposalOriginLookup) {
+        return new AcceptEditedProposal(
+                acceptScheduleProposal, createSchedule, createItinerary, proposalOriginLookup::of);
     }
 
     @Bean
@@ -2107,14 +2494,14 @@ public class DomainConfig {
     ReceiveIntegrationMessage receiveIntegrationMessage(
             ObjectProvider<InboundEventGateway> inboundEventGateways,
             IntegrationConnectionRepository connections,
-            IntegrationRoomRepository rooms,
             RefreshIntegrationConnection refreshIntegrationConnection,
+            SeenMessageMemory seenMessageMemory,
             MessageScreeningGateway messageScreeningGateway) {
         return new ReceiveIntegrationMessage(
                 inboundEventGateways.stream().toList(),
                 connections,
-                rooms,
                 refreshIntegrationConnection,
+                seenMessageMemory,
                 messageScreeningGateway,
                 Clock.systemUTC());
     }
@@ -2139,8 +2526,52 @@ public class DomainConfig {
      */
     @Bean
     StoreScreenedMessage storeScreenedMessage(
-            ReceivedMessageRepository receivedMessages, IntegrationConnectionRepository connections) {
-        return new StoreScreenedMessage(receivedMessages, connections);
+            ReceivedMessageRepository receivedMessages,
+            IntegrationConnectionRepository connections,
+            VerifyRoomMembership verifyRoomMembership) {
+        return new StoreScreenedMessage(receivedMessages, connections, verifyRoomMembership);
+    }
+
+    /** 방 묶음을 언제 읽는지와 얼마나 들고 있는지. 값과 그 이유는 {@code integration.bundle}에 있다. */
+    @Bean
+    RoomBundleRules roomBundleRules(
+            @Value("${integration.bundle.quiet}") Duration quiet,
+            @Value("${integration.bundle.max-messages}") int maxMessages,
+            @Value("${integration.bundle.max-age}") Duration maxAge,
+            @Value("${integration.bundle.context-messages}") int contextMessages,
+            @Value("${integration.bundle.context-retention}") Duration contextRetention,
+            @Value("${integration.bundle.retention}") Duration retention,
+            @Value("${integration.bundle.claim-lease}") Duration claimLease) {
+        return new RoomBundleRules(
+                quiet, maxMessages, maxAge, contextMessages, contextRetention, retention, claimLease);
+    }
+
+    /** 관문 바로 뒤에서 선별 워커가 부른다. 통과한 방 메시지는 통으로, 떨어진 것은 최근 말로만. */
+    @Bean
+    GatherRoomMessages gatherRoomMessages(RoomBundleBin roomBundleBin, RoomBundleRules roomBundleRules) {
+        return new GatherRoomMessages(roomBundleBin, roomBundleRules, Clock.systemUTC());
+    }
+
+    /** 읽을 때가 된 묶음을 한 번만 집는다. 나눠 주는 쪽은 묶음 워커다. */
+    @Bean
+    ClaimRoomBundles claimRoomBundles(
+            RoomBundleBin roomBundleBin,
+            RoomBundleRules roomBundleRules,
+            @Value("${integration.bundle.batch-size}") int batchSize) {
+        return new ClaimRoomBundles(roomBundleBin, roomBundleRules, Clock.systemUTC(), batchSize);
+    }
+
+    /**
+     * 받는 사람이 지금도 그 방에 있는지 확인한다. 제공자별 어댑터가 올라와 있는 제공자만 확인할 수 있고, 어댑터가
+     * 없는 제공자의 받는 사람은 본문을 읽어 온 연동 말고는 빠진다(닫힌 쪽으로 실패한다).
+     */
+    @Bean
+    VerifyRoomMembership verifyRoomMembership(
+            ObjectProvider<RoomMembershipGateway> roomMembershipGateways,
+            RoomMembershipMemory roomMembershipMemory,
+            RefreshIntegrationConnection refreshIntegrationConnection) {
+        return new VerifyRoomMembership(
+                roomMembershipGateways.stream().toList(), roomMembershipMemory, refreshIntegrationConnection);
     }
 
     /**
@@ -2288,21 +2719,6 @@ public class DomainConfig {
      * 집계를 도메인 모델 위에서 조립하면 행을 전부 끌어와 애플리케이션에서 세게 된다.
      */
     @Bean
-    GetFunnel getFunnel(FunnelRepository funnel) {
-        return new GetFunnel(funnel);
-    }
-
-    @Bean
-    GetOnboardingFunnel getOnboardingFunnel(FunnelRepository funnel, OnboardingFollowUpRepository followUps) {
-        return new GetOnboardingFunnel(funnel, followUps);
-    }
-
-    @Bean
-    GetOverviewMetrics getOverviewMetrics(OverviewMetricsRepository overviewMetrics) {
-        return new GetOverviewMetrics(overviewMetrics, Clock.systemUTC());
-    }
-
-    @Bean
     GetInterpretationQuality getInterpretationQuality(InterpretationQualityRepository qualityMetrics) {
         return new GetInterpretationQuality(qualityMetrics);
     }
@@ -2322,26 +2738,77 @@ public class DomainConfig {
         return new GetRetention(usageMetrics, clock);
     }
 
+    /**
+     * 비용 화면의 설정 값. 환율은 예산 계산({@link #interpretationQuota})과 같은 값을 쓴다 — 둘이 다르면 "예산 선에 닿은 사람"이
+     * 실제 예산과 어긋난다.
+     */
     @Bean
-    GetTabUsage getTabUsage(UsageMetricsRepository usageMetrics, FunnelRepository funnel) {
-        return new GetTabUsage(usageMetrics, funnel);
+    CostAssumptions costAssumptions(
+            @Value("${ai.budget.krw-per-usd}") BigDecimal krwPerUsd,
+            @Value("${admin.metrics.assumed-monthly-revenue-krw}") long assumedMonthlyRevenueKrw,
+            @Value("${admin.metrics.ai-cost-share-limit}") double aiCostShareLimit) {
+        return new CostAssumptions(krwPerUsd, assumedMonthlyRevenueKrw, aiCostShareLimit);
     }
 
-    /** 탭 행동은 퍼널 독립 모드와 같은 방법으로 센다. 같은 이벤트를 두 질의가 다르게 세지 않게 포트를 공유한다. */
+    /** {@code domain:admin}은 요금제를 모른다. 사람마다의 예산은 결제 도메인과 요금제 설정을 여기서 엮어 넘긴다. */
     @Bean
-    GetTabActions getTabActions(FunnelRepository funnel) {
-        return new GetTabActions(funnel);
+    AiBudgets aiBudgets(ResolveUserPlan plans, PlanProperties planProperties) {
+        return new AiBudgets() {
+            @Override
+            public long monthlyBudgetKrw(UUID userId) {
+                return planProperties.monthlyAiBudgetKrw(plans.of(userId).plan());
+            }
+
+            @Override
+            public long lowestMonthlyBudgetKrw() {
+                return Arrays.stream(PlanId.values())
+                        .mapToLong(planProperties::monthlyAiBudgetKrw)
+                        .min()
+                        .orElse(0);
+            }
+        };
     }
 
-    /** 기능별 행동도 탭 행동과 같은 포트로 센다. 같은 이벤트가 두 화면에서 다른 숫자로 보이지 않게 한다. */
     @Bean
-    GetFeatureActions getFeatureActions(FunnelRepository funnel) {
-        return new GetFeatureActions(funnel);
+    GetHome getHome(
+            HomeMetricsRepository homeMetrics,
+            RegistrationMetricsRepository registrationMetrics,
+            AiCostRepository aiCosts,
+            CostAssumptions costAssumptions,
+            Clock clock) {
+        return new GetHome(homeMetrics, registrationMetrics, aiCosts, costAssumptions, clock);
     }
 
     @Bean
-    GetImportOutcomes getImportOutcomes(UsageMetricsRepository usageMetrics, FunnelRepository funnel) {
-        return new GetImportOutcomes(usageMetrics, funnel);
+    GetAiRegistrations getAiRegistrations(RegistrationMetricsRepository registrationMetrics) {
+        return new GetAiRegistrations(registrationMetrics);
+    }
+
+    /** 여는 것은 이벤트라 퍼널과 같은 포트로 센다. 같은 이벤트가 두 화면에서 다른 숫자로 보이지 않게 한다. */
+    @Bean
+    GetManualRegistrations getManualRegistrations(
+            FunnelRepository funnel, RegistrationMetricsRepository registrationMetrics) {
+        return new GetManualRegistrations(funnel, registrationMetrics);
+    }
+
+    @Bean
+    GetActivation getActivation(ActivationRepository activations, Clock clock) {
+        return new GetActivation(activations, clock);
+    }
+
+    @Bean
+    GetAiCost getAiCost(AiCostRepository aiCosts, AiBudgets aiBudgets, CostAssumptions costAssumptions) {
+        return new GetAiCost(aiCosts, aiBudgets, costAssumptions);
+    }
+
+    @Bean
+    GetFeatureUsage getFeatureUsage(FunnelRepository funnel, FeatureUsageRepository featureUsage) {
+        return new GetFeatureUsage(funnel, featureUsage);
+    }
+
+    @Bean
+    GetUserActivity getUserActivity(ActivityTimelineRepository activityTimeline) {
+        return new GetUserActivity(activityTimeline);
     }
 
     /** 컨트롤러가 기간 기본값을 만들 때 쓴다. 시각의 출처를 한 곳으로 모은다. */

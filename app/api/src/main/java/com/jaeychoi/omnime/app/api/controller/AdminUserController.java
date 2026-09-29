@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jaeychoi.omnime.app.api.controller.spec.AdminUserApiSpec;
 import com.jaeychoi.omnime.domain.admin.AdminRole;
 import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
+import com.jaeychoi.omnime.domain.admin.activity.GetUserActivity;
+import com.jaeychoi.omnime.domain.admin.activity.UserActivity;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserCounts;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDetail;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserIdentity;
@@ -57,6 +59,7 @@ public class AdminUserController implements AdminUserApiSpec {
     private final GetAdminUser getAdminUser;
     private final ResetUserUsage resetUserUsage;
     private final GetInterpretationUsage getInterpretationUsage;
+    private final GetUserActivity getUserActivity;
 
     @Override
     @GetMapping
@@ -85,6 +88,22 @@ public class AdminUserController implements AdminUserApiSpec {
 
         AdminUserDetail detail = getAdminUser.byId(adminId, id, ClientIp.of(request));
         return AdminUserDetailResponse.from(detail, usageOf(id));
+    }
+
+    /**
+     * 최근 활동. 요청·등록·거절·설정을 새것부터 한 줄로 섞는다. 사용자가 쓴 글은 싣지 않으므로 감사 로그를 남기지 않는다 — 개인정보를
+     * 여는 것은 상세({@link #detail})다.
+     */
+    @Override
+    @GetMapping("/{id}/activity")
+    public CursorPage<UserActivity> activity(
+            @AuthenticationPrincipal Jwt admin,
+            @PathVariable UUID id,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer size) {
+        authorize.require(adminId(admin), AdminRole.VIEWER);
+
+        return getUserActivity.of(id, cursor, size);
     }
 
     /**

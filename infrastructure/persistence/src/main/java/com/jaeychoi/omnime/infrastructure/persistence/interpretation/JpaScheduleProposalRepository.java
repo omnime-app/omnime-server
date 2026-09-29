@@ -9,10 +9,12 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.DismissedProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
+import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -100,6 +102,35 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
     @Override
     public boolean compareAndSetStatus(UUID id, UUID userId, ProposalStatus expected, ProposalStatus next) {
         return proposals.compareAndSetStatus(id, userId, expected.name(), next.name()) == 1;
+    }
+
+    @Override
+    public boolean acceptEdited(UUID id, UUID userId) {
+        return proposals.acceptEdited(id, userId) == 1;
+    }
+
+    @Override
+    public boolean markCorrected(UUID id, UUID userId, UUID correctedById) {
+        return proposals.markCorrected(id, userId, correctedById) == 1;
+    }
+
+    @Override
+    public boolean markDismissed(UUID id, UUID userId, UUID requestId) {
+        return proposals.markDismissed(id, userId, requestId) == 1;
+    }
+
+    @Override
+    public Map<UUID, List<DismissedProposal>> findDismissedBy(UUID userId, Collection<UUID> requestIds) {
+        if (requestIds.isEmpty()) {
+            return Map.of();
+        }
+        return proposals.findDismissedBy(userId, requestIds).stream()
+                .collect(Collectors.groupingBy(
+                        row -> (UUID) row[0],
+                        LinkedHashMap::new,
+                        Collectors.mapping(
+                                row -> new DismissedProposal((UUID) row[1], SealedText.textOf((SealedText) row[2])),
+                                Collectors.toList())));
     }
 
     @Override

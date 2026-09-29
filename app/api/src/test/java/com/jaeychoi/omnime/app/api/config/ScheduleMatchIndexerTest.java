@@ -31,6 +31,8 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleMatchVectors;
+import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 
 /**
@@ -190,7 +192,9 @@ class ScheduleMatchIndexerTest {
                 new ScheduleMatchIndexer(stored, embeddings, Runnable::run),
                 embeddings,
                 lazyFillLimit,
-                null);
+                null,
+                new ResolveScheduleAccess(new InMemoryScheduleMembers(schedules)),
+                SharedTargetSchedules.NONE);
     }
 
     private static ScheduleReference undated(String query) {
@@ -241,6 +245,11 @@ class ScheduleMatchIndexerTest {
                     .limit(query.limit())
                     .map(id -> new ScheduleMatchVector(id, 0, vectors.get(id)))
                     .toList();
+        }
+
+        @Override
+        public List<ScheduleMatchVector> findForSchedules(Collection<UUID> scheduleIds, String model) {
+            throw new UnsupportedOperationException();
         }
 
         @Override

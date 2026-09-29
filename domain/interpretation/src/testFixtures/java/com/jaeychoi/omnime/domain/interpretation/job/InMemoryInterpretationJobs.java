@@ -7,10 +7,13 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
 /**
@@ -72,17 +75,41 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     }
 
     @Override
-    public InterpretationJob save(InterpretationJob job) {
+    public synchronized InterpretationJob save(InterpretationJob job) {
         stored.put(job.id(), job);
         return job;
     }
 
+    /** 비용은 이 대역이 모른다(사용량 장부가 없다). 예산 판정은 Postgres 경계 시험이 맡는다. */
+    @Override
+    public synchronized Optional<InterpretationJob> saveReceivedIfWithinBudget(
+            InterpretationJob job, Instant startsAt, Instant resetsAt, AiCostBudget budget) {
+        return saveIfAbsent(job);
+    }
+
     @Override
     public Optional<InterpretationJob> saveIfAbsent(InterpretationJob job) {
-        boolean duplicate = job.sourceMessageId() != null
-                && stored.values().stream()
-                        .anyMatch(existing -> job.sourceMessageId().equals(existing.sourceMessageId()));
-        return duplicate ? Optional.empty() : Optional.of(save(job));
+        return stored.values().stream().anyMatch(existing -> sameRoomSource(existing, job))
+                ? Optional.empty()
+                : Optional.of(save(job));
+    }
+
+    /** 실제 저장소의 유니크 인덱스 둘 — 받아 둔 메시지는 말 하나에만, 묶음은 연동마다 잡 하나에만. */
+    private static boolean sameRoomSource(InterpretationJob existing, InterpretationJob job) {
+        if (job.roomOrigin() == null || existing.roomOrigin() == null) {
+            return false;
+        }
+        boolean sameBundle = job.roomOrigin().bundled()
+                && job.roomOrigin().bundleId().equals(existing.roomOrigin().bundleId())
+                && job.roomOrigin().connectionId().equals(existing.roomOrigin().connectionId());
+        return sameBundle
+                || existing.messages().stream()
+                        .map(InterpretationMessage::post)
+                        .filter(Objects::nonNull)
+                        .anyMatch(post -> job.messages().stream()
+                                .map(InterpretationMessage::post)
+                                .filter(Objects::nonNull)
+                                .anyMatch(other -> other.receivedMessageId().equals(post.receivedMessageId())));
     }
 
     /**
@@ -96,14 +123,38 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
     @Override
     public synchronized Optional<InterpretationJob> saveIfWithinQuota(
             InterpretationJob job, int limit, Instant startsAt, Instant resetsAt) {
+        if (analysisInProgress(job)) {
+            throw new AnalysisInProgressException(job.targetScheduleId());
+        }
         if (countChargedWithin(job.userId(), startsAt, resetsAt) >= limit) {
             return Optional.empty();
+        }
+        for (InterpretationMessage message : job.messages()) {
+            if (message.clientMessageId() != null
+                    && findByClientMessageId(job.userId(), message.clientMessageId())
+                            .isPresent()) {
+                throw new DuplicateInterpretationMessageException(
+                        message.clientMessageId(), new IllegalStateException("client message id already taken"));
+            }
         }
         if (job.retriedFromJobId() != null && retryLinkTaken(job.retriedFromJobId())) {
             throw new InterpretationJobNotRetryableException(
                     job.retriedFromJobId(), new IllegalStateException("retry link already taken"));
         }
         return Optional.of(save(job));
+    }
+
+    /** 어댑터와 같은 조건 — 같은 사람·같은 일정의 분석이 대기·실행 중이다. 이 잡 자신(보관함에서 푸는 잡)은 빼고 본다. */
+    private boolean analysisInProgress(InterpretationJob job) {
+        return job.purpose() == InterpretationPurpose.ANALYZE
+                && stored.values().stream()
+                        .filter(existing -> !existing.id().equals(job.id()))
+                        .filter(existing -> existing.userId().equals(job.userId()))
+                        .filter(existing -> existing.purpose() == InterpretationPurpose.ANALYZE)
+                        .filter(existing -> job.targetScheduleId() != null
+                                && job.targetScheduleId().equals(existing.targetScheduleId()))
+                        .anyMatch(existing -> existing.status() == InterpretationJobStatus.PENDING
+                                || existing.status() == InterpretationJobStatus.RUNNING);
     }
 
     /**
@@ -115,6 +166,89 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 .filter(existing -> originalJobId.equals(existing.retriedFromJobId()))
                 .anyMatch(existing -> existing.status() != InterpretationJobStatus.NO_SCHEDULE
                         && existing.status() != InterpretationJobStatus.FAILED);
+    }
+
+    /** 이 대역은 한 스레드씩 줄 세우는 자리({@code synchronized})가 따로 있어 잡을 것이 없다. */
+    @Override
+    public void lockQuota(UUID userId) {}
+
+    /** 실제 어댑터는 사용자별 자문 잠금을 트랜잭션 끝까지 잡는다. 여기서는 {@code synchronized}가 같은 자리를 맡는다(재진입된다). */
+    @Override
+    public synchronized <T> T withQuotaLock(UUID userId, Supplier<T> work) {
+        return work.get();
+    }
+
+    /** 줄에 선 차례 — 한도를 깎은 때, 같으면 id. 어댑터의 정렬과 같다. */
+    @Override
+    public synchronized List<InterpretationJob> findWaiting(UUID userId) {
+        return stored.values().stream()
+                .filter(job -> job.userId().equals(userId))
+                .filter(job -> job.status() == InterpretationJobStatus.WAITING)
+                .sorted(Comparator.comparing(InterpretationJob::chargedAt).thenComparing(InterpretationJob::id))
+                .toList();
+    }
+
+    /** 어댑터는 SQL로 가르고, 여기는 도메인의 판정 그 자체를 쓴다. 둘이 같은지는 Postgres 시험이 본다. */
+    @Override
+    public synchronized boolean hasConversationInFlight(UUID userId) {
+        return stored.values().stream()
+                .filter(job -> job.userId().equals(userId))
+                .filter(job -> job.status().awaitingWorker())
+                .anyMatch(InterpretationJob::conversational);
+    }
+
+    @Override
+    public synchronized boolean promote(UUID id, Instant queuedAt) {
+        InterpretationJob job = stored.get(id);
+        if (job == null || job.status() != InterpretationJobStatus.WAITING) {
+            return false;
+        }
+        stored.put(
+                id,
+                new InterpretationJob(
+                        job.id(),
+                        job.userId(),
+                        job.inputSource(),
+                        job.messages(),
+                        job.roomOrigin(),
+                        job.retriedFromJobId(),
+                        job.retryDepth(),
+                        InterpretationJobStatus.PENDING,
+                        job.attempts(),
+                        job.lastError(),
+                        job.failureReason(),
+                        job.interpretationId(),
+                        job.createdAt(),
+                        job.chargedAt(),
+                        queuedAt,
+                        job.startedAt(),
+                        job.finishedAt(),
+                        job.purpose(),
+                        job.targetScheduleId(),
+                        job.acceptsStepEdits(),
+                        job.acceptsRenames()));
+        return true;
+    }
+
+    @Override
+    public synchronized List<UUID> findUserIdsWithIdleWaiting(int limit) {
+        return stored.values().stream()
+                .filter(job -> job.status() == InterpretationJobStatus.WAITING)
+                .sorted(Comparator.comparing(InterpretationJob::chargedAt))
+                .map(InterpretationJob::userId)
+                .distinct()
+                .filter(userId -> !hasConversationInFlight(userId))
+                .limit(limit)
+                .toList();
+    }
+
+    @Override
+    public Optional<InterpretationJob> findByClientMessageId(UUID userId, UUID clientMessageId) {
+        return stored.values().stream()
+                .filter(job -> job.userId().equals(userId))
+                .filter(job ->
+                        job.messages().stream().anyMatch(message -> clientMessageId.equals(message.clientMessageId())))
+                .findFirst();
     }
 
     @Override
@@ -161,9 +295,8 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         job.id(),
                         job.userId(),
                         job.inputSource(),
-                        job.inputText(),
-                        job.inputObjectKeys(),
-                        job.sourceMessageId(),
+                        job.messages(),
+                        job.roomOrigin(),
                         job.retriedFromJobId(),
                         job.retryDepth(),
                         InterpretationJobStatus.DONE,
@@ -176,8 +309,10 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         job.queuedAt(),
                         job.startedAt(),
                         finishedAt,
-                        InterpretationPurpose.INTERPRET,
-                        null));
+                        job.purpose(),
+                        job.targetScheduleId(),
+                        job.acceptsStepEdits(),
+                        job.acceptsRenames()));
         return true;
     }
 
@@ -233,6 +368,43 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                         && job.interpretationId() != null
                         && interpretationIds.contains(job.interpretationId()))
                 .findFirst();
+    }
+
+    /** 어댑터는 SQL로 가르고, 여기는 도메인의 판정 그 자체를 쓴다. 둘이 같은지는 Postgres 시험이 본다. */
+    @Override
+    public List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit) {
+        return stored.values().stream()
+                .filter(job -> job.userId().equals(userId))
+                .filter(InterpretationJob::inConversation)
+                .filter(job -> !job.createdAt().isBefore(since))
+                .filter(job -> afterId == null || UuidV7.compare(job.id(), afterId) < 0)
+                .sorted((left, right) -> UuidV7.compare(right.id(), left.id()))
+                .limit(limit)
+                .toList();
+    }
+
+    @Override
+    public List<InterpretationJob> findFinishedConversationTurns(UUID userId, Instant since, UUID beforeId, int limit) {
+        return stored.values().stream()
+                .filter(job -> job.userId().equals(userId))
+                .filter(InterpretationJob::inConversation)
+                .filter(job -> job.status().terminal())
+                .filter(job -> !job.createdAt().isBefore(since))
+                .filter(job -> UuidV7.compare(job.id(), beforeId) < 0)
+                .sorted((left, right) -> UuidV7.compare(right.id(), left.id()))
+                .limit(limit)
+                .toList();
+    }
+
+    @Override
+    public List<Instant> findConversationTimes(UUID userId, Instant since) {
+        return stored.values().stream()
+                .filter(job -> job.userId().equals(userId))
+                .filter(InterpretationJob::inConversation)
+                .map(InterpretationJob::createdAt)
+                .filter(createdAt -> !createdAt.isBefore(since))
+                .sorted()
+                .toList();
     }
 
     /** 실제 어댑터의 질의와 같은 규칙이다 — 직접 입력은 전부, 그 밖의 출처는 그 상태인 것만. */
@@ -313,7 +485,7 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
             Instant finishedAt,
             int limit) {
         List<InterpretationJob> found = stored.values().stream()
-                .filter(job -> !job.status().terminal())
+                .filter(job -> job.status().awaitingWorker())
                 .filter(match)
                 .sorted(Comparator.comparing(InterpretationJob::createdAt))
                 .limit(limit)
@@ -365,9 +537,8 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 job.id(),
                 job.userId(),
                 job.inputSource(),
-                job.inputText(),
-                job.inputObjectKeys(),
-                job.sourceMessageId(),
+                job.messages(),
+                job.roomOrigin(),
                 job.retriedFromJobId(),
                 job.retryDepth(),
                 status,
@@ -380,7 +551,9 @@ public final class InMemoryInterpretationJobs implements InterpretationJobReposi
                 job.queuedAt(),
                 startedAt,
                 finishedAt,
-                InterpretationPurpose.INTERPRET,
-                null);
+                job.purpose(),
+                job.targetScheduleId(),
+                job.acceptsStepEdits(),
+                job.acceptsRenames());
     }
 }

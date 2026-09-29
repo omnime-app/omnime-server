@@ -1,0 +1,72 @@
+package com.jaeychoi.omnime.domain.interpretation.job;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
+
+/**
+ * 요청에 담긴 말 한 번 — 사용자가 <b>한 번 보낸 것</b>. 적은 글·올린 사진·함께 고른 메모와 그것을 보낸 때를 든다.
+ *
+ * <p><b>요청 하나가 말 여러 번을 담는다.</b> AI가 앞의 요청을 읽는 동안 사용자가 이어 보낸 말은 새 요청이 아니라 기다리는
+ * 묶음에 붙는다 — 대화처럼 "아 그리고 장소는 강남" 같은 덧붙임이 따로 해석되면 앞뒤가 끊겨 반쪽짜리 제안 둘이 된다. 그래서
+ * 잡은 말 목록을 보낸 차례로 들고, 해석은 그것을 대화를 읽듯 차례로 읽는다.
+ *
+ * <p>{@code sentAt}이 말마다 따로 있는 까닭은 상대 날짜다. 밤 11시 59분에 보낸 "내일"과 자정을 넘겨 이어 보낸 "내일"은 다른
+ * 날이다. 메모는 여기에 더해 저마다 <b>적은 때</b>를 든다({@link WrittenNote}).
+ *
+ * <p>{@code clientMessageId}는 앱이 보내기 전에 만든 id다. 응답을 못 받은 앱이 같은 말을 다시 보내도 요청이 두 번 생기지
+ * 않게 하는 열쇠이고, 앱이 만들지 않은 말(메신저·재시도·분석)에는 없다.
+ *
+ * <p>{@code post}는 이 말이 <b>메신저 방에 올라온 글</b>일 때만 있다({@link RoomPost}) — 받아 둔 메시지와 말한 사람의 가명.
+ * 그때 {@code sentAt}은 <b>방에 올라온 시각</b>(제공자가 알려 준 것)이다. 받아 둔 때로 두면 수신이나 묶음이 밀린 만큼 "내일"이
+ * 늦게 읽힌다. 방 묶음은 여러 사람의 말을 담으므로 말마다 제 올라온 시각을 든다.
+ *
+ * @param text 직접 적은 글. 비어 있을 수 있다 — 사진만, 메모만 보내는 흐름이 있다
+ * @param objectKeys 올린 사진의 객체 키. 올린 차례다
+ * @param memos 함께 보낸 메모. 적은 차례(오래된 것이 먼저)다
+ * @param post 메신저 방에 올라온 글의 표식. 사용자가 보낸 말에는 없다
+ */
+public record InterpretationMessage(
+        UUID clientMessageId,
+        String text,
+        List<String> objectKeys,
+        List<WrittenNote> memos,
+        Instant sentAt,
+        RoomPost post) {
+
+    public InterpretationMessage {
+        objectKeys = objectKeys == null ? List.of() : List.copyOf(objectKeys);
+        memos = WrittenNote.inWrittenOrder(memos);
+        Objects.requireNonNull(sentAt, "sentAt");
+    }
+
+    /** 글 한 줄뿐인 말. 앱이 만든 id가 없는 자리(메신저·분석·재시도의 덧붙임)에서 쓴다. */
+    public static InterpretationMessage ofText(String text, Instant sentAt) {
+        return new InterpretationMessage(null, text, List.of(), List.of(), sentAt, null);
+    }
+
+    /** 메신저 방에 올라온 글 하나. {@code postedAt}은 방에 올라온 시각이다. */
+    public static InterpretationMessage posted(String text, Instant postedAt, RoomPost post) {
+        return new InterpretationMessage(
+                null, text, List.of(), List.of(), postedAt, Objects.requireNonNull(post, "post"));
+    }
+
+    /**
+     * 다시 보낸 요청이 원본의 말을 옮겨 담은 사본 — 앱이 붙인 id와 방 글의 표식을 뗀다.
+     *
+     * <p>앱이 붙인 id는 <b>처음 보낸 그 한 번</b>을 가리키고, 사람마다 유일해야 같은 말을 다시 보낸 앱에게 원본 요청을 돌려줄 수
+     * 있다. 방 글의 표식도 같다 — 받아 둔 메시지 하나는 요청 하나에만 담기고(유니크), 다시 보낸 것은 제공자가 아니라 사용자다.
+     * 글과 올라온 시각은 그대로라 "내일"은 여전히 방에서 말한 때를 기준으로 읽힌다.
+     */
+    public InterpretationMessage resent() {
+        return new InterpretationMessage(null, text, objectKeys, memos, sentAt, null);
+    }
+
+    /** 글·사진·메모가 모두 비었다 — 읽을 것이 없다. */
+    public boolean isEmpty() {
+        return (text == null || text.isBlank()) && objectKeys.isEmpty() && memos.isEmpty();
+    }
+}

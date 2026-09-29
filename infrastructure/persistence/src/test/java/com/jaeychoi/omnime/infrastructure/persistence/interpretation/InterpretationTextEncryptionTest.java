@@ -15,11 +15,15 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationEntryPoint;
+import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
@@ -51,6 +55,12 @@ class InterpretationTextEncryptionTest {
 
     @Autowired
     private InterpretationJobJpaRepository jobs;
+
+    @Autowired
+    private InterpretationJobMessageJpaRepository messages;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -99,12 +109,48 @@ class InterpretationTextEncryptionTest {
                 .isEqualTo(1);
     }
 
+    /** 요청의 글은 말마다 따로 잠긴다. 잡에는 글 칸이 없다. */
     @Test
     void aJobKeepsNoPlainInputWhenSaved() {
         UUID id = insertPlainJob("내일 3시 강남에서 미팅");
 
-        assertThat(rawOf("interpretation_jobs", "input_text_enc", id)).doesNotContain("강남");
-        assertThat(jobs.findById(id).orElseThrow().toDomain().inputText()).isEqualTo("내일 3시 강남에서 미팅");
+        assertThat(rawOfMessage("text_enc", id)).doesNotContain("강남");
+        assertThat(messagesOf(id)).extracting(InterpretationMessage::text).containsExactly("내일 3시 강남에서 미팅");
+    }
+
+    /** 함께 보낸 메모도 잠근다. 칸 안은 JSON 배열이고, 읽으면 글과 쓴 시각이 그대로 돌아온다. */
+    @Test
+    void aJobKeepsItsMemosSealedAndReadsThemBack() {
+        java.time.Instant writtenAt = java.time.Instant.parse("2026-09-20T04:05:00.123456Z");
+        InterpretationJob job = save(InterpretationJob.userSubmitted(
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(
+                        null,
+                        "",
+                        List.of(),
+                        List.of(new WrittenNote("내일 강남에서 민지랑 저녁", writtenAt)),
+                        java.time.Instant.now(),
+                        null),
+                false,
+                false));
+
+        assertThat(rawOfMessage("memos_enc", job.id())).doesNotContain("강남").doesNotContain("writtenAt");
+        assertThat(messagesOf(job.id()).getFirst().memos())
+                .containsExactly(new WrittenNote("내일 강남에서 민지랑 저녁", writtenAt));
+    }
+
+    /** 메모 없이 보낸 말은 칸이 비어 있다. */
+    @Test
+    void aJobWithoutMemosLeavesTheColumnEmpty() {
+        UUID id = insertPlainJob("내일 3시 강남에서 미팅");
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT memos_enc IS NULL FROM interpretation_job_messages WHERE job_id = ?",
+                        Boolean.class,
+                        id))
+                .isTrue();
+        assertThat(messagesOf(id).getFirst().memos()).isEmpty();
     }
 
     /** <b>저장 경로가 잠근다.</b> 평문 칸이 없어진 뒤로는 그것이 유일한 길이다. */
@@ -145,10 +191,34 @@ class InterpretationTextEncryptionTest {
     }
 
     private UUID insertPlainJob(String inputText) {
-        InterpretationJob job = InterpretationJob.userSubmitted(
-                userId, InterpretationEntryPoint.DIRECT, inputText, List.of(), java.time.Instant.now());
-        jobs.saveAndFlush(InterpretationJobEntity.from(job));
-        return job.id();
+        return save(InterpretationJob.userSubmitted(
+                        userId,
+                        InterpretationEntryPoint.DIRECT,
+                        new InterpretationMessage(null, inputText, List.of(), List.of(), java.time.Instant.now(), null),
+                        false,
+                        false))
+                .id();
+    }
+
+    /** 실제 어댑터로 쓴다 — 잡과 말을 함께 넣는 것이 그쪽 일이다. */
+    private InterpretationJob save(InterpretationJob job) {
+        return new JpaInterpretationJobRepository(jobs, messages, new TransactionTemplate(transactionManager))
+                .save(job);
+    }
+
+    private List<InterpretationMessage> messagesOf(UUID jobId) {
+        return messages.findByJobIds(List.of(jobId)).stream()
+                .map(InterpretationJobMessageEntity::toDomain)
+                .toList();
+    }
+
+    private String rawOfMessage(String column, UUID jobId) {
+        byte[] sealed = jdbc.queryForObject(
+                "SELECT " + column + " FROM interpretation_job_messages WHERE job_id = ?", byte[].class, jobId);
+        assertThat(sealed)
+                .as("interpretation_job_messages." + column + " 가 비어 있다")
+                .isNotNull();
+        return new String(sealed, StandardCharsets.UTF_8);
     }
 
     private String rawOf(String table, String column, UUID id) {

@@ -25,8 +25,8 @@ import com.jaeychoi.omnime.domain.user.automation.InMemoryAutomationSettings;
  * 서로 다른 사실이고, 임계값을 실사용 위에서 다시 그으려면 어느 쪽이 몇 건을 붙잡고 있었는지가 남아야
  * 한다.
  *
- * <p>조치를 함께 넘기는 것도 여기서 고정한다. 예전에는 이 어댑터가 {@code CREATE}를 박아 넘겨, 반자동
- * 모드의 "변경·취소는 확인" 규칙이 동작할 수 없었다.
+ * <p>조치를 함께 넘기는 것도 여기서 고정한다. 예전에는 이 어댑터가 {@code CREATE}를 박아 넘겨, 조치별
+ * 규칙(취소는 늘 확인, 변경은 더 높은 하한)이 동작할 수 없었다.
  */
 class AutomationProposalReviewPolicyTest {
 
@@ -69,32 +69,33 @@ class AutomationProposalReviewPolicyTest {
     }
 
     /**
-     * 반자동은 생성만 자동으로 넘긴다. 이 테스트가 깨지면 조치가 정책까지 닿지 않고 있다는 뜻이다 —
+     * 같은 확신이라도 조치에 따라 판정이 갈린다. 이 테스트가 깨지면 조치가 정책까지 닿지 않고 있다는 뜻이다 —
      * 예전에 어댑터가 {@code CREATE}를 박아 넘기던 상태로 돌아간 것이다.
      */
     @Test
-    void carriesTheActionSoSemiAutomaticStillConfirmsMutations() {
-        AutomationProposalReviewPolicy policy = policyFor(settings(AutomationMode.SEMI_AUTOMATIC, 0.85));
+    void carriesTheActionSoTheSameConfidenceIsJudgedPerAction() {
+        AutomationProposalReviewPolicy policy = policyFor(settings(AutomationMode.AUTOMATIC, 0.85));
 
-        assertThat(policy.review(USER_ID, SLACK, ProposalType.CREATE, 0.95, null)
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.CREATE, 0.88, null)
                         .reason())
                 .isNull();
-        assertThat(policy.review(USER_ID, SLACK, ProposalType.UPDATE, 0.95, null)
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.UPDATE, 0.88, null)
                         .reason())
-                .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
-        assertThat(policy.review(USER_ID, SLACK, ProposalType.CANCEL, 0.95, null)
+                .as("변경의 하한 0.9 아래")
+                .isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
+        assertThat(policy.review(USER_ID, SLACK, ProposalType.CANCEL, 0.99, null)
                         .reason())
                 .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
     }
 
     /**
      * 말로 한 하위 작업 고치기는 있는 일정을 고치는 것이라 <b>변경의 규칙</b>을 따른다 — 자동 모드에서 변경의
-     * 하한(0.9)을 넘으면 바로 반영하고, 반자동은 묻는다. 자동화 설정에 고를 것을 늘리지 않는다.
+     * 하한(0.9)을 넘으면 바로 반영하고, 확인 모드는 묻는다. 자동화 설정에 고를 것을 늘리지 않는다.
      */
     @Test
     void stepEditsFollowTheUpdateRule() {
         AutomationProposalReviewPolicy automatic = policyFor(settings(AutomationMode.AUTOMATIC, 0.85));
-        AutomationProposalReviewPolicy semi = policyFor(settings(AutomationMode.SEMI_AUTOMATIC, 0.85));
+        AutomationProposalReviewPolicy manual = policyFor(settings(AutomationMode.MANUAL, 0.85));
 
         assertThat(automatic
                         .review(USER_ID, SLACK, ProposalType.ADD_STEPS, 0.95, null)
@@ -105,9 +106,14 @@ class AutomationProposalReviewPolicyTest {
                         .reason())
                 .as("변경의 하한 0.9 아래")
                 .isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
-        assertThat(semi.review(USER_ID, SLACK, ProposalType.EDIT_STEPS, 0.95, null)
+        assertThat(manual.review(USER_ID, SLACK, ProposalType.EDIT_STEPS, 0.95, null)
                         .reason())
                 .isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
+        // 코스 고치기도 변경의 문턱을 쓴다. 자동 모드여도 반영하지 않는 것은 해석이 따로 정한다(D12).
+        assertThat(automatic
+                        .review(USER_ID, SLACK, ProposalType.EDIT_COURSE, 0.87, null)
+                        .reason())
+                .isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
     }
 
     /**

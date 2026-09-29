@@ -22,6 +22,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventType;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.SweepInterpretationJobs;
 import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
 import com.jaeychoi.omnime.domain.notification.PushProvider;
@@ -263,7 +264,11 @@ class WithdrawnUserPushE2ETest extends WithdrawE2ESupport {
 
             // 사용자가 보냈고 워커가 집어 갔다. 아직 끝나지 않았다.
             InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
-                    userId, InterpretationEntryPoint.DIRECT, "내일 세 시에 만나자", List.of(), Instant.now()));
+                    userId,
+                    InterpretationEntryPoint.DIRECT,
+                    new InterpretationMessage(null, "내일 세 시에 만나자", List.of(), List.of(), Instant.now(), null),
+                    false,
+                    false));
             jobs.claim(job.id(), Instant.now());
             // 시간 예산(기본 5분)을 넘긴 상태. 운영에서는 그냥 기다리면 이렇게 된다.
             jdbc.update("UPDATE interpretation_jobs SET queued_at = NOW() - INTERVAL '1 hour' WHERE id = ?", job.id());
@@ -287,7 +292,11 @@ class WithdrawnUserPushE2ETest extends WithdrawE2ESupport {
      */
     private UUID saveFinishedJob(UUID userId) {
         InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
-                userId, InterpretationEntryPoint.DIRECT, "내일 세 시에 만나자", List.of(), Instant.now()));
+                userId,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "내일 세 시에 만나자", List.of(), List.of(), Instant.now(), null),
+                false,
+                false));
         jobs.claim(job.id(), Instant.now());
         jobs.finishNoSchedule(job.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, Instant.now());
         return job.id();

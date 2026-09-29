@@ -4,7 +4,9 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +31,8 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverride
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleMembers;
 
 import lombok.RequiredArgsConstructor;
 
@@ -40,6 +44,10 @@ import lombok.RequiredArgsConstructor;
  * <p>목록 전체분을 <b>한 번에</b> 읽는다. 일정은 조회 하나, 카테고리는 사용자 목록 하나다. 후보마다 한 건씩
  * 읽으면 인박스 한 번이 N+1이 된다.
  *
+ * <p><b>부른 사람이 볼 수 있는 일정</b>(소유한 것 + 함께하는 것)에서 찾는다 — 함께 편집하는 일정을 분석한 제안도 대상 정보(반복인지,
+ * 어느 회차인지)를 싣는다. 종류는 <b>소유자의 종류</b>다. 함께하는 사람의 종류 칸은 그 사람의 분류일 뿐 일정의 동작을 정하지 않고,
+ * 종류는 소유자만 바꾼다. 싣는 것은 제목·시각·종류뿐이라 가린 칸(메모·장소·하위 작업)은 나가지 않는다.
+ *
  * <p>지워진 일정은 결과에서 빠질 뿐 오류가 아니다. 링크에 {@code ON DELETE CASCADE}가 걸려 있어 보통은
  * 링크부터 사라지지만, 사이에 지워진 경우까지 목록을 실패시킬 이유는 없다.
  */
@@ -47,6 +55,7 @@ import lombok.RequiredArgsConstructor;
 public class ProposalTargetCandidateLookup {
 
     private final ScheduleRepository schedules;
+    private final ScheduleMembers members;
     private final ScheduleCategoryRepository categories;
     private final ScheduleCompletions completions;
     private final UserTimezoneResolver timezones;
@@ -61,10 +70,8 @@ public class ProposalTargetCandidateLookup {
         if (scheduleIds.isEmpty()) {
             return Map.of();
         }
-        Map<UUID, Schedule> byId = schedules.findAllByIdInAndUserId(scheduleIds, userId).stream()
-                .collect(Collectors.toMap(Schedule::id, Function.identity()));
-        Map<UUID, CategoryType> kinds = categories.findAllByUserId(userId).stream()
-                .collect(Collectors.toMap(ScheduleCategory::id, ScheduleCategory::type));
+        Map<UUID, Schedule> byId = visibleTo(userId, scheduleIds);
+        Map<UUID, CategoryType> kinds = kindsOf(userId, byId.values());
         Set<UUID> completed = completedTodos(byId.values(), kinds);
         ZoneId zone = timezones.timezoneOf(userId);
         Map<UUID, OccurrenceOverrides> overrides = occurrenceOverrides.of(byId.values().stream()
@@ -123,6 +130,42 @@ public class ProposalTargetCandidateLookup {
                 .orElse(null);
     }
 
+    /**
+     * 부른 사람이 볼 수 있는 일정. 소유한 것은 한 번에 읽고, 남은 것만 함께하는지 보고 소유자별로 읽는다 — 남는 것은 보통 분석한
+     * 공유 일정 하나다.
+     */
+    private Map<UUID, Schedule> visibleTo(UUID userId, Collection<UUID> scheduleIds) {
+        Map<UUID, Schedule> byId = schedules.findAllByIdInAndUserId(scheduleIds, userId).stream()
+                .collect(Collectors.toMap(Schedule::id, Function.identity()));
+        Map<UUID, List<UUID>> sharedByOwner = scheduleIds.stream()
+                .filter(id -> !byId.containsKey(id))
+                .flatMap(id -> members.accessOf(id, userId).stream())
+                .collect(Collectors.groupingBy(
+                        ScheduleAccess::ownerId, Collectors.mapping(ScheduleAccess::scheduleId, Collectors.toList())));
+        sharedByOwner.forEach((ownerId, ids) ->
+                schedules.findAllByIdInAndUserId(ids, ownerId).forEach(schedule -> byId.put(schedule.id(), schedule)));
+        return byId;
+    }
+
+    /** 일정마다 소유자 종류의 성격. 종류가 없는 일정은 결과에 없다. */
+    private Map<UUID, CategoryType> kindsOf(UUID userId, Collection<Schedule> found) {
+        Map<UUID, CategoryType> own = categories.findAllByUserId(userId).stream()
+                .collect(Collectors.toMap(ScheduleCategory::id, ScheduleCategory::type));
+        Map<UUID, CategoryType> kinds = new HashMap<>();
+        List<UUID> shared = new ArrayList<>();
+        for (Schedule schedule : found) {
+            if (!schedule.userId().equals(userId)) {
+                shared.add(schedule.id());
+            } else if (schedule.categoryId() != null && own.containsKey(schedule.categoryId())) {
+                kinds.put(schedule.id(), own.get(schedule.categoryId()));
+            }
+        }
+        if (!shared.isEmpty()) {
+            members.ownerCategoryTypesOf(shared).forEach((id, type) -> kinds.put(id, CategoryType.valueOf(type)));
+        }
+        return kinds;
+    }
+
     private static Stream<UUID> idsOf(ScheduleProposal proposal) {
         return Stream.of(
                         proposal.targetCandidateIds(),
@@ -144,7 +187,7 @@ public class ProposalTargetCandidateLookup {
                 .filter(Objects::nonNull)
                 .map(schedule -> Candidate.of(
                         schedule,
-                        schedule.categoryId() == null ? null : kinds.get(schedule.categoryId()),
+                        kinds.get(schedule.id()),
                         completed.contains(schedule.id()),
                         window,
                         overrides.get(schedule.id())))
@@ -171,8 +214,7 @@ public class ProposalTargetCandidateLookup {
     private Set<UUID> completedTodos(Collection<Schedule> found, Map<UUID, CategoryType> kinds) {
         List<UUID> todos = found.stream()
                 .filter(schedule -> !recurring(schedule))
-                .filter(schedule ->
-                        schedule.categoryId() != null && kinds.get(schedule.categoryId()) == CategoryType.TODO)
+                .filter(schedule -> kinds.get(schedule.id()) == CategoryType.TODO)
                 .map(Schedule::id)
                 .toList();
         return todos.isEmpty() ? Set.of() : completions.completedAmong(todos);

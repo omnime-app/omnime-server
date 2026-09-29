@@ -30,8 +30,10 @@ class InterpretationPersistenceConfiguration {
      */
     @Bean
     InterpretationJobRepository interpretationJobRepository(
-            InterpretationJobJpaRepository jobs, TransactionTemplate transactionTemplate) {
-        return new JpaInterpretationJobRepository(jobs, transactionTemplate);
+            InterpretationJobJpaRepository jobs,
+            InterpretationJobMessageJpaRepository messages,
+            TransactionTemplate transactionTemplate) {
+        return new JpaInterpretationJobRepository(jobs, messages, transactionTemplate);
     }
 
     @Bean

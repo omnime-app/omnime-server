@@ -18,14 +18,14 @@ class DeleteCategoryTest {
     void aSeededCategoryIsDeletedLikeAnyOther() {
         UUID userId = UUID.randomUUID();
         seedDefaultCategories.seed(userId);
-        ScheduleCategory meeting = categories
-                .findByUserIdAndBuiltInKey(userId, BuiltInCategory.MEETING)
+        ScheduleCategory schedule = categories
+                .findByUserIdAndBuiltInKey(userId, BuiltInCategory.SCHEDULE)
                 .orElseThrow();
 
-        deleteCategory.delete(userId, meeting.id());
+        deleteCategory.delete(userId, schedule.id());
 
-        assertThat(categories.findByIdAndUserId(meeting.id(), userId)).isEmpty();
-        assertThat(categories.findAllByUserId(userId)).hasSize(3);
+        assertThat(categories.findByIdAndUserId(schedule.id(), userId)).isEmpty();
+        assertThat(categories.findAllByUserId(userId)).hasSize(4);
     }
 
     @Test
@@ -49,7 +49,7 @@ class DeleteCategoryTest {
         // 그 카테고리를 쓰던 일정은 무카테고리가 된다. 다른 카테고리로 옮기지 않으므로
         // 여기서 확인할 것은 삭제뿐이다.
         assertThat(categories.findByIdAndUserId(custom.id(), userId)).isEmpty();
-        assertThat(categories.findAllByUserId(userId)).hasSize(4);
+        assertThat(categories.findAllByUserId(userId)).hasSize(5);
     }
 
     @Test

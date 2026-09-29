@@ -1,23 +1,37 @@
 package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
+import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException;
+import com.jaeychoi.omnime.domain.interpretation.job.DuplicateInterpretationMessageException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.domain.interpretation.job.RoomOrigin;
+import com.jaeychoi.omnime.domain.interpretation.job.RoomPost;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -37,16 +51,109 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
 
     private final InterpretationJobJpaRepository jobs;
 
+    /** 잡에 담긴 말. 잡과 따로 두는 이유는 {@link InterpretationJobMessageEntity}에 적어 뒀다. */
+    private final InterpretationJobMessageJpaRepository messages;
+
     private final TransactionTemplate transactions;
 
+    /**
+     * 잡을 쓰고 <b>새로 붙은 말만</b> 넣는다. 말은 한 번 쓰면 바뀌지 않으므로 이미 들어 있는 차례까지는 건너뛴다 — 보관함에서
+     * 풀 때처럼 같은 잡을 다시 저장해도 말이 두 벌이 되지 않는다.
+     *
+     * <p>잡과 말을 <b>한 트랜잭션에</b> 넣는다. 부르는 쪽 트랜잭션이 있으면 그 안에서, 없으면 여기서 연다 — 말 없이 잡만 남으면
+     * 읽을 때 "말이 하나는 있다"는 약속이 깨진다.
+     */
     @Override
     public InterpretationJob save(InterpretationJob job) {
-        return jobs.saveAndFlush(InterpretationJobEntity.from(job)).toDomain();
+        return transactions.execute(status -> {
+            InterpretationJobEntity saved = jobs.saveAndFlush(InterpretationJobEntity.from(job));
+            List<InterpretationMessage> said = job.messages();
+            int stored = Math.toIntExact(messages.countByJobId(job.id()));
+            if (stored < said.size()) {
+                messages.saveAllAndFlush(IntStream.range(stored, said.size())
+                        .mapToObj(seq -> InterpretationJobMessageEntity.of(job.id(), job.userId(), seq, said.get(seq)))
+                        .toList());
+            }
+            return saved.toDomain(said);
+        });
+    }
+
+    /** 잡 하나와 그 말. */
+    private InterpretationJob toDomain(InterpretationJobEntity job) {
+        return toDomain(List.of(job)).getFirst();
     }
 
     /**
-     * 같은 원본 메시지의 잡은 하나뿐이다. 판정은 미리 보는 검사가 아니라 부분 유니크 인덱스가 한다 —
-     * 제공자가 같은 이벤트를 동시에 두 번 보내면 검사는 둘 다 통과한다.
+     * 잡 여럿과 그 말. <b>말은 잡 id 묶음 하나로 한 번에 읽는다</b> — 기록·보관함 한 페이지가 잡마다 따로 물으면 N+1이다.
+     *
+     * <p>말이 하나도 없는 잡은 없다(마이그레이션이 옛 잡마다 하나를 옮겼고, 저장이 잡과 말을 한 트랜잭션에 넣는다). 그런 행이
+     * 보이면 도메인이 거절한다 — 빈 요청을 조용히 그려 내지 않는다.
+     */
+    private List<InterpretationJob> toDomain(List<InterpretationJobEntity> found) {
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, List<InterpretationMessage>> said =
+                messages
+                        .findByJobIds(
+                                found.stream().map(InterpretationJobEntity::id).toList())
+                        .stream()
+                        .collect(Collectors.groupingBy(
+                                InterpretationJobMessageEntity::jobId,
+                                Collectors.mapping(InterpretationJobMessageEntity::toDomain, Collectors.toList())));
+        return found.stream()
+                .map(job -> job.toDomain(said.getOrDefault(job.id(), List.of())))
+                .toList();
+    }
+
+    @Override
+    public void lockQuota(UUID userId) {
+        transactions.executeWithoutResult(status -> jobs.lockQuota(QUOTA_LOCK_NAMESPACE, userId.hashCode()));
+    }
+
+    /**
+     * 잠금과 일을 한 트랜잭션에 넣는다. 부르는 쪽 트랜잭션이 있으면 그 안에서(잠금은 그 트랜잭션이 끝날 때 풀린다), 없으면 여기서
+     * 연다 — 워커와 스윕은 트랜잭션 없이 부르므로, 따로 열지 않으면 잠금이 잡자마자 풀린다.
+     */
+    @Override
+    public <T> T withQuotaLock(UUID userId, Supplier<T> work) {
+        return transactions.execute(status -> {
+            jobs.lockQuota(QUOTA_LOCK_NAMESPACE, userId.hashCode());
+            return work.get();
+        });
+    }
+
+    @Override
+    public List<InterpretationJob> findWaiting(UUID userId) {
+        return toDomain(jobs.findWaiting(userId));
+    }
+
+    /** 대화 요청을 가르는 조건은 {@link InterpretationJob#conversational}을 SQL로 옮긴 것이다. 출처 목록은 도메인이 준다. */
+    @Override
+    public boolean hasConversationInFlight(UUID userId) {
+        return jobs.existsConversationInFlight(userId, InterpretationSource.inAppValues());
+    }
+
+    @Override
+    public boolean promote(UUID id, Instant queuedAt) {
+        return jobs.promote(id, atUtc(queuedAt)) == 1;
+    }
+
+    @Override
+    public List<UUID> findUserIdsWithIdleWaiting(int limit) {
+        return jobs.findUserIdsWithIdleWaiting(InterpretationSource.inAppValues(), limit);
+    }
+
+    @Override
+    public Optional<InterpretationJob> findByClientMessageId(UUID userId, UUID clientMessageId) {
+        return messages.findByUserIdAndClientMessageId(userId, clientMessageId)
+                .flatMap(message -> jobs.findById(message.jobId()))
+                .map(this::toDomain);
+    }
+
+    /**
+     * 같은 방 글·같은 묶음(× 연동)의 잡은 하나뿐이다. 판정은 미리 보는 검사가 아니라 부분 유니크 인덱스 둘이 한다 — 제공자가 같은
+     * 이벤트를 동시에 두 번 보내면 검사는 둘 다 통과한다.
      */
     @Override
     public Optional<InterpretationJob> saveIfAbsent(InterpretationJob job) {
@@ -78,20 +185,94 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
             InterpretationJob job, int limit, Instant startsAt, Instant resetsAt) {
         return transactions.execute(status -> {
             jobs.lockQuota(QUOTA_LOCK_NAMESPACE, job.userId().hashCode());
+            // 같은 일정의 분석이 이미 돌고 있으면 세기 전에 끝낸다 — 두 번 누른 쪽이 한도를 깎지 않게. 같은 사람의 요청은
+            // 이 잠금이 줄 세우므로 먼저 보는 검사가 여기서는 경합 없이 맞다(부분 유니크 인덱스를 쓰지 않은 까닭은
+            // 보관함에서 푸는 잡이 그 인덱스에 걸려 풀리지 않게 되기 때문이다).
+            if (job.purpose() == InterpretationPurpose.ANALYZE
+                    && job.targetScheduleId() != null
+                    && jobs.existsActiveAnalysis(job.userId(), job.targetScheduleId(), job.id())) {
+                throw new AnalysisInProgressException(job.targetScheduleId());
+            }
             if (countChargedWithin(job.userId(), startsAt, resetsAt) >= limit) {
                 return Optional.empty();
             }
             try {
                 return Optional.of(save(job));
             } catch (DataIntegrityViolationException conflict) {
-                if (job.retriedFromJobId() == null) {
-                    throw conflict;
+                if (job.retriedFromJobId() != null) {
+                    // 재시도 링크의 부분 유니크 인덱스가 막은 것이다. 미리 보는 검사는 동시에 온 여덟을
+                    // 모두 통과시키고, 그때마다 모델을 한 번 더 부른다 -- 판정은 DB가 한다.
+                    throw new InterpretationJobNotRetryableException(job.retriedFromJobId(), conflict);
                 }
-                // 재시도 링크의 부분 유니크 인덱스가 막은 것이다. 미리 보는 검사는 동시에 온 여덟을
-                // 모두 통과시키고, 그때마다 모델을 한 번 더 부른다 -- 판정은 DB가 한다.
-                throw new InterpretationJobNotRetryableException(job.retriedFromJobId(), conflict);
+                // 앱이 붙인 id의 말이 이미 있다((user_id, client_message_id) 유니크). 재시도는 옮겨 담은 말의 id를 떼므로
+                // 이 갈래는 사용자가 보낸 새 말뿐이다. 이 트랜잭션은 이미 깨졌으니 되돌린 뒤 부르는 쪽이 먼저 들어간 요청을 찾는다.
+                UUID clientMessageId = job.messages().stream()
+                        .map(InterpretationMessage::clientMessageId)
+                        .filter(Objects::nonNull)
+                        .findFirst()
+                        .orElseThrow(() -> conflict);
+                throw new DuplicateInterpretationMessageException(clientMessageId, conflict);
             }
         });
+    }
+
+    /**
+     * 횟수 한도와 <b>같은 잠금</b> 안에서 센다. 잠금이 다르면 두 요청이 서로의 예약을 못 보고 함께 통과한다.
+     *
+     * <p>처음 본 글·묶음인지는 <b>저장하기 전에 본다</b>({@link #alreadyQueued}). {@link #saveIfAbsent}처럼 유니크 위반을 잡아 넘기면 이 트랜잭션이
+     * 이미 깨진 채 커밋을 시도한다. 같은 메시지의 잡은 같은 사람의 것이라 이 잠금이 두 요청을 줄 세우므로, 먼저 보는
+     * 검사가 여기서는 경합 없이 맞다. 그래도 걸리면 인덱스가 막는다.
+     */
+    @Override
+    public Optional<InterpretationJob> saveReceivedIfWithinBudget(
+            InterpretationJob job, Instant startsAt, Instant resetsAt, AiCostBudget budget) {
+        return transactions.execute(status -> {
+            jobs.lockQuota(QUOTA_LOCK_NAMESPACE, job.userId().hashCode());
+            if (alreadyQueued(job)) {
+                return Optional.empty();
+            }
+            if (!withinBudget(job.userId(), startsAt, resetsAt, budget)) {
+                return Optional.empty();
+            }
+            return Optional.of(save(job));
+        });
+    }
+
+    /**
+     * 같은 방 글이나 같은 묶음(× 연동)으로 만든 요청이 이미 있는지. 두 유니크 인덱스와 같은 판정을 먼저 본다 — 걸린 뒤에 잡으면 이
+     * 트랜잭션이 이미 깨져 있다.
+     */
+    private boolean alreadyQueued(InterpretationJob job) {
+        RoomOrigin room = job.roomOrigin();
+        if (room == null) {
+            return false;
+        }
+        if (room.bundled() && jobs.existsBySourceBundleIdAndSourceConnectionId(room.bundleId(), room.connectionId())) {
+            return true;
+        }
+        List<UUID> received = job.messages().stream()
+                .map(InterpretationMessage::post)
+                .filter(Objects::nonNull)
+                .map(RoomPost::receivedMessageId)
+                .toList();
+        return !received.isEmpty() && messages.existsBySourceMessageIdIn(received);
+    }
+
+    /**
+     * 이번 달 쓴 비용(사용자가 보낸 요청과 메신저를 합친 것) + 아직 모델을 부르지 않은 잡마다 최악 비용 + 이번 잡의 최악
+     * 비용이 한도 안인지. 사용자 요청의 대기도 자리를 잡는다 — 그 요청은 막지 않으므로 먼저 셈에 넣어 둔다.
+     */
+    private boolean withinBudget(UUID userId, Instant startsAt, Instant resetsAt, AiCostBudget budget) {
+        if (!budget.enforced()) {
+            return true;
+        }
+        BigDecimal spent = jobs.sumAiCostUsd(
+                userId,
+                startsAt.atOffset(ZoneOffset.UTC),
+                resetsAt.atOffset(ZoneOffset.UTC),
+                budget.unreportedInputUsdPerToken(),
+                budget.unreportedOutputUsdPerToken());
+        return budget.admits(spent, jobs.countAwaitingModel(userId));
     }
 
     @Override
@@ -101,9 +282,7 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
 
     @Override
     public List<InterpretationJob> findHeldPage(UUID userId, UUID afterId, int limit) {
-        return jobs.findHeldPage(userId, afterId, PageRequest.ofSize(limit)).stream()
-                .map(InterpretationJobEntity::toDomain)
-                .toList();
+        return toDomain(jobs.findHeldPage(userId, afterId, PageRequest.ofSize(limit)));
     }
 
     @Override
@@ -123,12 +302,12 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
 
     @Override
     public Optional<InterpretationJob> findById(UUID id) {
-        return jobs.findById(id).map(InterpretationJobEntity::toDomain);
+        return jobs.findById(id).map(this::toDomain);
     }
 
     @Override
     public Optional<InterpretationJob> findByIdAndUserId(UUID id, UUID userId) {
-        return jobs.findByIdAndUserId(id, userId).map(InterpretationJobEntity::toDomain);
+        return jobs.findByIdAndUserId(id, userId).map(this::toDomain);
     }
 
     @Override
@@ -180,7 +359,30 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
         }
         return jobs.findByUserIdAndInterpretationIdIn(userId, interpretationIds).stream()
                 .findFirst()
-                .map(InterpretationJobEntity::toDomain);
+                .map(this::toDomain);
+    }
+
+    /**
+     * 대화 턴을 가르는 조건은 {@link InterpretationJob#inConversation}을 SQL로 옮긴 것이다. 출처 목록은 도메인이 준다. 말은 페이지의
+     * 잡 id 묶음 하나로 한 번에 읽는다.
+     */
+    @Override
+    public List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit) {
+        return toDomain(jobs.findConversationPage(
+                userId, atUtc(since), InterpretationSource.inAppValues(), afterId, PageRequest.ofSize(limit)));
+    }
+
+    @Override
+    public List<InterpretationJob> findFinishedConversationTurns(UUID userId, Instant since, UUID beforeId, int limit) {
+        return toDomain(jobs.findFinishedConversationTurns(
+                userId, atUtc(since), InterpretationSource.inAppValues(), beforeId, PageRequest.ofSize(limit)));
+    }
+
+    @Override
+    public List<Instant> findConversationTimes(UUID userId, Instant since) {
+        return jobs.findConversationTimes(userId, atUtc(since), InterpretationSource.inAppValues()).stream()
+                .map(OffsetDateTime::toInstant)
+                .toList();
     }
 
     /**
@@ -197,11 +399,8 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
         if (directSources.isEmpty()) {
             return List.of();
         }
-        return jobs
-                .findHistoryPage(userId, directSources, statusForOthers.name(), afterId, PageRequest.ofSize(limit))
-                .stream()
-                .map(InterpretationJobEntity::toDomain)
-                .toList();
+        return toDomain(jobs.findHistoryPage(
+                userId, directSources, statusForOthers.name(), afterId, PageRequest.ofSize(limit)));
     }
 
     @Override
@@ -252,9 +451,9 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
         if (found.isEmpty()) {
             return List.of();
         }
-        List<UUID> ids = found.stream().map(entity -> entity.toDomain().id()).toList();
-        jobs.failAll(ids, reason.name(), lastError, atUtc(finishedAt));
-        return found.stream().map(InterpretationJobEntity::toDomain).toList();
+        List<InterpretationJob> failing = toDomain(found);
+        jobs.failAll(failing.stream().map(InterpretationJob::id).toList(), reason.name(), lastError, atUtc(finishedAt));
+        return failing;
     }
 
     private static OffsetDateTime atUtc(Instant instant) {

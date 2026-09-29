@@ -91,37 +91,6 @@ class ShareLinkControllerTest {
                 .andExpect(jsonPath("$.code").value("SHARE_LINK_LIMIT"));
     }
 
-    /** 공유 버튼은 여러 번 눌러도 같은 링크다. 권한을 바꿔도 주소는 그대로다. */
-    @Test
-    void sharesTheSameLinkOnEveryTapAndChangesItsRoleInPlace() throws Exception {
-        String first = shareUrl();
-        String again = shareUrl();
-        String linkId =
-                links.liveLinksOf(meeting.id(), NOW).getFirst().link().id().toString();
-
-        as(OWNER)
-                .perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
-                                "/v1/schedules/{id}/share-links/{linkId}", meeting.id(), linkId)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"role\": \"EDITOR\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.role").value("EDITOR"))
-                .andExpect(jsonPath("$.url").value(first));
-
-        org.assertj.core.api.Assertions.assertThat(again).isEqualTo(first);
-    }
-
-    private String shareUrl() throws Exception {
-        String response = as(OWNER)
-                .perform(post("/v1/schedules/{id}/share", meeting.id()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.role").value("VIEWER"))
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
-        return new ObjectMapper().readTree(response).get("url").asText();
-    }
-
     @Test
     void refusesADurationAndARoleThatCannotBeHandedOut() throws Exception {
         createLink(OWNER, "{\"role\": \"EDITOR\", \"duration\": \"P7D\"}")

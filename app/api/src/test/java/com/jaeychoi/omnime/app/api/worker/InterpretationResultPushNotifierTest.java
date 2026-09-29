@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -16,6 +17,7 @@ import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEvent;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventType;
@@ -23,7 +25,11 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewAnswer;
+import com.jaeychoi.omnime.domain.interpretation.view.InMemoryCalendarViews;
+import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
 import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
@@ -48,9 +54,10 @@ class InterpretationResultPushNotifierTest {
     private final List<NotificationCategory> asked = new ArrayList<>();
     private final StubJobs jobs = new StubJobs();
     private final StubSubscriber subscriber = new StubSubscriber();
+    private final InMemoryCalendarViews views = new InMemoryCalendarViews();
 
     InterpretationResultPushNotifierTest() {
-        new InterpretationResultPushNotifier(subscriber, jobs, sender()).start();
+        new InterpretationResultPushNotifier(subscriber, jobs, sender(), views).start();
     }
 
     @Test
@@ -78,6 +85,40 @@ class InterpretationResultPushNotifierTest {
         completed(job("text", InterpretationJobStatus.DONE, PROPOSAL_ID));
 
         assertThat(asked).containsExactly(NotificationCategory.REQUESTED_ANALYSIS);
+    }
+
+    /**
+     * 달력에 물은 말만 한 요청은 제안 없이 DONE이다. 맞은 일정이 없을 수도 있으니 "일정을 찾았어요"라고 하지 않고 한 일을 그대로
+     * 말한다. 찾은 요청은 지금 문구 그대로다.
+     */
+    @Test
+    void saysItLookedWhenTheRequestOnlyAskedAboutTheCalendar() {
+        views.save(JOB_ID, emptyViewAnswer());
+        completed(job("text", InterpretationJobStatus.DONE, null));
+
+        assertThat(sent).singleElement().satisfies(push -> {
+            assertThat(push.title()).isEqualTo("분석이 끝났어요");
+            assertThat(push.body()).isEqualTo("물어보신 일정을 찾아봤어요.");
+        });
+    }
+
+    /**
+     * 대화에서 "그거 넣지 마"로 카드를 닫기만 한 턴은 제안도 보기의 답도 없는 DONE이다. 사용자가 대화 안에서 직접 한 일이라 알리지
+     * 않는다 — 보기의 문구를 보내면 묻지도 않은 것을 찾아봤다고 말한다.
+     */
+    @Test
+    void staysQuietWhenTheTurnOnlyDismissedACard() {
+        completed(job("text", InterpretationJobStatus.DONE, null));
+
+        assertThat(sent).isEmpty();
+    }
+
+    @Test
+    void keepsSayingItFoundSchedulesWhenTheRequestProposedSome() {
+        completed(job("text", InterpretationJobStatus.DONE, PROPOSAL_ID));
+
+        assertThat(sent).singleElement().satisfies(push -> assertThat(push.body())
+                .isEqualTo("보내신 내용에서 일정을 찾았어요."));
     }
 
     /** 기다리는 사람이 있는 요청은 빈손도 결과다. 아무 말이 없으면 아직 도는 줄로 읽힌다. */
@@ -159,6 +200,13 @@ class InterpretationResultPushNotifierTest {
         assertThat(sent).hasSize(1);
     }
 
+    private static CalendarViewAnswer emptyViewAnswer() {
+        return new CalendarViewAnswer(
+                new ViewConditions(LocalDate.of(2026, 10, 6), LocalDate.of(2026, 10, 7), null, null, null, false),
+                0,
+                List.of());
+    }
+
     private void completed(InterpretationJob job) {
         jobs.stored = job;
         subscriber.emit(event(InterpretationEventType.INTERPRETATION_COMPLETED, job.interpretationId()));
@@ -189,8 +237,7 @@ class InterpretationResultPushNotifierTest {
                 JOB_ID,
                 USER_ID,
                 inputSource,
-                "내일 3시에 회의",
-                List.of(),
+                List.of(InterpretationMessage.ofText("내일 3시에 회의", NOW)),
                 null,
                 null,
                 0,
@@ -205,30 +252,28 @@ class InterpretationResultPushNotifierTest {
                 NOW,
                 NOW,
                 purpose,
-                null);
+                null,
+                false,
+                false);
     }
 
-    /**
-     * 사용자가 부탁한 것은 "메모를 나눠 달라"이지 "일정을 찾아 달라"가 아니다. 해석 잡의 문구를 그대로
-     * 쓰면 하위 작업을 부탁하고 "일정을 찾았어요"를 받는다.
-     */
+    /** 일정 분석도 한 일을 그대로 말한다 — 부탁한 것은 "이 일정을 봐 달라"다. */
     @Test
-    void saysItSplitTheNoteWhenThatIsWhatTheJobDid() {
-        completed(job("text", InterpretationJobStatus.DONE, PROPOSAL_ID, InterpretationPurpose.SPLIT_STEPS));
+    void saysItAnalyzedTheScheduleWhenThatIsWhatTheJobDid() {
+        completed(job("text", InterpretationJobStatus.DONE, PROPOSAL_ID, InterpretationPurpose.ANALYZE));
 
         assertThat(sent).singleElement().satisfies(push -> {
-            assertThat(push.title()).isEqualTo("하위 작업으로 나눴어요");
-            assertThat(push.body()).doesNotContain("일정을 찾");
+            assertThat(push.title()).isEqualTo("분석이 끝났어요");
+            assertThat(push.body()).doesNotContain("일정을 찾았");
         });
     }
 
-    /** 빈손으로 끝난 것도 알린다 — 사용자가 버튼을 누르고 기다리고 있다. */
     @Test
-    void tellsTheUserWhenThereWasNothingToSplit() {
-        completed(job("text", InterpretationJobStatus.NO_SCHEDULE, null, InterpretationPurpose.SPLIT_STEPS));
+    void tellsTheUserWhenTheAnalysisHadNothingToSuggest() {
+        completed(job("text", InterpretationJobStatus.NO_SCHEDULE, null, InterpretationPurpose.ANALYZE));
 
-        assertThat(sent).singleElement().satisfies(push -> assertThat(push.title())
-                .isEqualTo("나눌 것을 찾지 못했어요"));
+        assertThat(sent).singleElement().satisfies(push -> assertThat(push.body())
+                .isEqualTo("이 일정에서 제안할 것을 찾지 못했어요."));
     }
 
     /** 구독한 리스너를 붙잡아 두고 시험이 직접 사건을 흘려 넣는다. 구독 배선까지 함께 지나간다. */
@@ -292,7 +337,48 @@ class InterpretationResultPushNotifierTest {
         }
 
         @Override
+        public Optional<InterpretationJob> saveReceivedIfWithinBudget(
+                InterpretationJob job, Instant startsAt, Instant resetsAt, AiCostBudget budget) {
+            throw unexpected();
+        }
+
+        @Override
         public long countChargedWithin(UUID userId, Instant startsAt, Instant resetsAt) {
+            throw unexpected();
+        }
+
+        @Override
+        public void lockQuota(UUID userId) {
+            throw unexpected();
+        }
+
+        @Override
+        public <T> T withQuotaLock(UUID userId, java.util.function.Supplier<T> work) {
+            throw unexpected();
+        }
+
+        @Override
+        public List<InterpretationJob> findWaiting(UUID userId) {
+            throw unexpected();
+        }
+
+        @Override
+        public boolean hasConversationInFlight(UUID userId) {
+            throw unexpected();
+        }
+
+        @Override
+        public boolean promote(UUID id, Instant queuedAt) {
+            throw unexpected();
+        }
+
+        @Override
+        public List<UUID> findUserIdsWithIdleWaiting(int limit) {
+            throw unexpected();
+        }
+
+        @Override
+        public Optional<InterpretationJob> findByClientMessageId(UUID userId, UUID clientMessageId) {
             throw unexpected();
         }
 
@@ -349,6 +435,22 @@ class InterpretationResultPushNotifierTest {
 
         @Override
         public boolean finishFailed(UUID id, InterpretationFailureReason reason, String lastError, Instant finishedAt) {
+            throw unexpected();
+        }
+
+        @Override
+        public List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit) {
+            throw unexpected();
+        }
+
+        @Override
+        public List<Instant> findConversationTimes(UUID userId, Instant since) {
+            throw unexpected();
+        }
+
+        @Override
+        public List<InterpretationJob> findFinishedConversationTurns(
+                UUID userId, Instant since, UUID beforeId, int limit) {
             throw unexpected();
         }
 

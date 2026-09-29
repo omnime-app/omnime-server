@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -272,7 +273,16 @@ class ReceivedMessageBoundaryTest {
     private ReceivedMessage message(
             String externalRoomId, String externalMessageId, String body, Float relevanceScore, Instant occurredAt) {
         return ReceivedMessage.accepted(
-                new ScreeningCandidate(connectionId, externalRoomId, externalMessageId, body, occurredAt, NOW),
+                new ScreeningCandidate(
+                        connectionId,
+                        List.of(connectionId),
+                        externalRoomId,
+                        externalMessageId,
+                        body,
+                        occurredAt,
+                        NOW,
+                        null),
+                connectionId,
                 relevanceScore);
     }
 

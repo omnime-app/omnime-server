@@ -41,6 +41,58 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
             @Param("expected") String expected,
             @Param("next") String next);
 
+    /**
+     * 대기 중인 제안을 고쳐서 수락한 것으로 옮긴다. {@code accepted_edited}는 엔티티에 없는 칸이라(도메인 모델에 없다) 네이티브로
+     * 적는다 — 엔티티를 저장하는 길이 이 칸을 모르므로 덮어쓰지도 않는다. 정해진 시각은 트리거가 찍는다.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            value =
+                    """
+                    UPDATE interpretations
+                       SET status = 'ACCEPTED', accepted_edited = TRUE
+                     WHERE id = :id AND user_id = :userId AND status = 'PENDING'
+                    """,
+            nativeQuery = true)
+    int acceptEdited(@Param("id") UUID id, @Param("userId") UUID userId);
+
+    /** 대기 중인 제안을 고쳐졌다고 옮기고 고친 제안을 적는다. 대기일 때만 고치므로 0행이면 그사이 다른 상태가 됐다. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            UPDATE ScheduleProposalEntity p
+               SET p.status = 'CORRECTED', p.correctedById = :correctedById
+             WHERE p.id = :id AND p.userId = :userId AND p.status = 'PENDING'
+            """)
+    int markCorrected(@Param("id") UUID id, @Param("userId") UUID userId, @Param("correctedById") UUID correctedById);
+
+    /**
+     * 대화의 한 턴이 대기 카드를 닫는다. 거절과 닫은 요청을 한 문장으로 적으므로 한쪽만 남지 않고, 대기일 때만 고치므로 0행이면 그사이
+     * 사용자가 정했다.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            UPDATE ScheduleProposalEntity p
+               SET p.status = 'REJECTED', p.dismissedByRequestId = :requestId
+             WHERE p.id = :id AND p.userId = :userId AND p.status = 'PENDING'
+            """)
+    int markDismissed(@Param("id") UUID id, @Param("userId") UUID userId, @Param("requestId") UUID requestId);
+
+    /**
+     * 요청 여럿이 닫은 카드의 (닫은 요청, 제안 id, 제목) — 본문 전체가 아니라 그릴 칸만 읽는다. id가 UUIDv7이라 id 순서가 만든 차례다.
+     */
+    @Query(
+            """
+            SELECT p.dismissedByRequestId, p.id, p.proposedTitleEnc FROM ScheduleProposalEntity p
+             WHERE p.userId = :userId AND p.dismissedByRequestId IN :requestIds
+             ORDER BY p.id
+            """)
+    List<Object[]> findDismissedBy(@Param("userId") UUID userId, @Param("requestIds") Collection<UUID> requestIds);
+
     /** 묶음이 없는 제안에만 묶음을 씌운다. 조건부라 동시에 온 둘이 서로 다른 묶음을 씌우지 않는다. */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

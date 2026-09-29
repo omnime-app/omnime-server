@@ -4,11 +4,18 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationAnswer;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
-import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
+import com.jaeychoi.omnime.domain.interpretation.ai.SentMessage;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
+import com.jaeychoi.omnime.domain.interpretation.earlier.BuildEarlierConversation;
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversationRepository;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.RejectScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,7 +30,8 @@ import lombok.extern.slf4j.Slf4j;
  * <p>결과는 셋으로 갈린다.
  *
  * <ul>
- *   <li>제안이 하나라도 남았다 → {@code DONE}
+ *   <li>제안이 하나라도 남았거나, 달력에 물은 말에 답했거나, 대화에서 대기 카드를 닫았다 → {@code DONE}. 보기의 답은 맞은 일정이
+ *       없어도 답이다
  *   <li>입력에 일정이 없었다 → {@code NO_SCHEDULE}. <b>재시도하지 않는다</b> — 잡담 메시지는 실패가
  *       아니고, 다시 돌려도 같은 답이 나온다
  *   <li>그 밖의 실패 → 한도 전이면 {@code PENDING}으로 되돌려 다시 싣고, 한도에 닿았으면
@@ -37,13 +45,25 @@ public class RunInterpretationJob {
     private final InterpretationJobRepository jobs;
     private final InterpretationJobQueue queue;
     private final InterpretationImageResolver images;
-    private final InterpretationMessageOriginLookup messageOrigins;
     private final ScheduleInterpretationService interpretation;
-    private final SuggestScheduleSteps suggestSteps;
     private final InterpretationEventPublisher events;
     private final SupersedeRetriedProposals supersedeRetried;
     private final int maxAttempts;
     private final Clock clock;
+    /** 일정 하나 분석({@code ANALYZE}). */
+    private final AnalyzeSchedule analyzeSchedule;
+    /** 대화 요청이 끝나면 그동안 모인 묶음을 올려 보낸다. */
+    private final PromoteWaitingBundle promoteWaiting;
+    /** 달력에 물은 말의 답. 요청마다 하나다. */
+    private final CalendarViewRepository views;
+    /** 대화 요청이 읽힐 때 붙일 앞 턴(EARLIER). */
+    private final BuildEarlierConversation buildEarlier;
+    /** 모델에게 보인 앞 턴의 번호 표. 요청마다 하나다. */
+    private final EarlierConversationRepository earlierItems;
+    /** 대화에서 "그거 넣지 마"로 가리킨 대기 카드를 닫는다. 닫은 요청 id를 아는 것은 잡이다. */
+    private final RejectScheduleProposal rejectProposals;
+    /** 방 묶음 앞의 말(PREVIOUS). */
+    private final RoomContextLookup roomContext;
 
     public void run(UUID jobId) {
         if (!jobs.claim(jobId, clock.instant())) {
@@ -52,10 +72,22 @@ public class RunInterpretationJob {
         InterpretationJob job = jobs.findById(jobId).orElseThrow(() -> new InterpretationJobNotFoundException(jobId));
 
         try {
-            List<ScheduleProposal> created = produce(job);
+            InterpretationAnswer answer = produce(job);
+            // 닫을 카드는 제안을 남긴 뒤, 잡을 끝내기 전에 닫는다. 카드마다 거절과 "이 요청이 닫았다"가 조건부 UPDATE 하나다. 그사이
+            // 사용자가 수락·무시한 카드는 닫히지 않고, 그것뿐이었으면 할 일이 없었던 것이라 빈손(NOTHING_TO_CHANGE)이다 — 바꾼 것이
+            // 없는데 DONE이라 하면 앱은 닫지도 않은 카드를 "넣지 않았어요"로 그린다.
+            List<ScheduleProposal> dismissed = answer.dismissals().stream()
+                    .filter(card -> rejectProposals.dismiss(job.userId(), card.id(), jobId))
+                    .toList();
+            if (answer.proposals().isEmpty() && answer.viewAnswer().isEmpty() && dismissed.isEmpty()) {
+                throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
+            }
+            // 보기의 답은 잡을 끝내기 전에 남긴다. 끝낸 뒤에 남기다 죽으면 DONE인 턴에 답이 없다. 남긴 뒤 끝내지 못해 다시 돌면
+            // 새로 찾은 답으로 갈아 끼운다.
+            answer.viewAnswer().ifPresent(view -> views.save(jobId, view));
             // 잡은 결과 하나만 가리킬 수 있다(interpretation_id는 컬럼 하나다). 나머지는 제안마다 나가는
-            // 사건과 인박스 목록으로 닿는다 — 같은 입력에서 나온 것들은 묶음 id를 공유한다.
-            UUID first = created.getFirst().id();
+            // 사건과 인박스 목록으로 닿는다 — 같은 입력에서 나온 것들은 묶음 id를 공유한다. 보기만 물었거나 닫기만 했으면 비어 있다.
+            UUID first = answer.firstProposalId().orElse(null);
             if (!jobs.finishDone(jobId, first, clock.instant())) {
                 // 0행이면 이 잡은 이미 다른 곳에서 끝나 있었다 -- 스윕이 예산 초과로 고정한 경우가
                 // 그것이다. **제안은 이미 저장돼 인박스에 보이므로 없던 일이 되지는 않지만**, 기록은
@@ -66,12 +98,14 @@ public class RunInterpretationJob {
             // 지나지 않으므로 원본이 인박스에 그대로 남는다.
             supersedeRetried.supersede(job);
             publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, first);
-            created.forEach(proposal -> publish(job, outcomeOf(proposal), proposal.id()));
+            answer.proposals().forEach(proposal -> publish(job, outcomeOf(proposal), proposal.id()));
+            promoteNext(job);
         } catch (NoScheduleFoundException noSchedule) {
             // 왜 빈손이었는지를 함께 적는다. 이 자리를 지나면 원인을 다시 알아낼 방법이 없고, 사용자
             // 안내는 그 값으로 갈린다 — "일정 얘기가 아니었어요"와 "언제인지 알려주세요"는 다른 말이다.
             jobs.finishNoSchedule(jobId, noSchedule.reason(), clock.instant());
             publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, null);
+            promoteNext(job);
         } catch (VirtualMachineError fatal) {
             // 힙이나 스택이 무너진 상태에서 잡을 정리하려 드는 것은 의미가 없다. 워커 루프가 이 하나만
             // 예외로 두고 멈추므로 여기서도 그대로 올린다.
@@ -89,43 +123,73 @@ public class RunInterpretationJob {
     }
 
     /**
-     * 이 잡이 <b>어느 연동의 어느 방</b>에서 왔는지. <b>못 풀어도 해석은 그대로 간다</b> — 방은
-     * 대상 판정을 좁히는 가산점이고, 연동은 자동화 설정을 고르는 키다. 둘 다 없으면 방을 모르는
-     * 채로 찾고 제공자 단위 설정을 쓴다.
-     *
-     * <p>조회가 죽어도 마찬가지다. 이것 하나 때문에 잡이 실패해 재시도로 넘어가면, 같은 입력을
-     * 한도까지 다시 해석하면서 AI 비용만 쓴다.
-     */
-    /**
-     * 이 잡이 낳을 제안. <b>여기가 목적이 갈리는 유일한 자리다</b> — 앞의 선점도, 뒤의 마무리·사건·
+     * 이 잡이 낳을 답(제안, 그리고 달력에 물었으면 그 답). <b>여기가 목적이 갈리는 유일한 자리다</b> — 앞의 선점도, 뒤의 마무리·사건·
      * 재시도도 둘이 같다. 다른 것은 어떤 지시문으로 부르느냐뿐이다.
      */
-    private List<ScheduleProposal> produce(InterpretationJob job) {
-        if (job.purpose() == InterpretationPurpose.SPLIT_STEPS) {
-            return List.of(suggestSteps.suggest(job.userId(), job.targetScheduleId(), job.inputText()));
+    private InterpretationAnswer produce(InterpretationJob job) {
+        if (job.purpose() == InterpretationPurpose.ANALYZE) {
+            // 분석은 말 하나(분석할 메모)로 만들어진다.
+            String notes = job.messages().getFirst().text();
+            return InterpretationAnswer.proposing(
+                    analyzeSchedule.analyze(job.userId(), job.targetScheduleId(), notes, job.createdAt()));
         }
-        InterpretationMessageOrigin messageOrigin = originOf(job);
+        // 메신저에서 온 요청은 어느 연동의 어느 방인지를 잡이 직접 든다. 방은 대상 판정을 좁히는 가산점이고, 연동은 자동화 설정을
+        // 고르는 키다. 사용자가 보낸 요청에는 없다 — 방을 모르는 채로 찾고, 자동화는 입력 출처 단위 설정을 쓴다.
+        RoomOrigin room = job.roomOrigin();
+        EarlierConversation earlier = earlierOf(job);
         return interpretation.interpret(
                 job.userId(),
-                job.inputText(),
-                images.resolve(job.userId(), job.inputObjectKeys()),
+                // 말마다 제 말한 때를 기준으로 읽는다. 메모는 그 안에서 저마다 적은 때를 기준으로 읽는다.
+                job.messages().stream()
+                        .map(message -> new SentMessage(
+                                message.text(),
+                                message.memos(),
+                                message.sentAt(),
+                                message.post() == null ? null : message.post().speaker()))
+                        .toList(),
+                images.resolve(job.userId(), job.objectKeys()),
                 job.source(),
-                messageOrigin.room(),
-                messageOrigin.connectionId(),
+                room == null ? null : room.externalRoomId(),
+                room == null ? null : room.connectionId(),
                 job.acceptsStepEdits(),
-                job.acceptsRenames());
+                job.acceptsRenames(),
+                earlier,
+                previousOf(room));
     }
 
-    private InterpretationMessageOrigin originOf(InterpretationJob job) {
-        InterpretationMessageOrigin unknown = new InterpretationMessageOrigin(null, null);
-        if (job.sourceMessageId() == null) {
-            return unknown;
+    /**
+     * 방 묶음 앞의 말. <b>못 읽어도 해석은 그대로 간다</b> — 앞 턴과 같은 까닭이다. 문맥 하나 때문에 잡을 재시도로 돌리면 같은 묶음을
+     * 한도까지 다시 해석한다.
+     */
+    private List<SentMessage> previousOf(RoomOrigin room) {
+        if (room == null || !room.bundled()) {
+            return List.of();
         }
         try {
-            return messageOrigins.originOf(job.sourceMessageId()).orElse(unknown);
+            return roomContext.previousOf(room.bundleId());
         } catch (RuntimeException unavailable) {
-            log.warn("interpretation message origin lookup skipped: {}", unavailable.toString());
-            return unknown;
+            log.warn("room context for bundle {} skipped: {}", room.bundleId(), unavailable.toString());
+            return List.of();
+        }
+    }
+
+    /**
+     * 대화 요청이면 앞 턴을 그리고, 번호 표를 <b>모델을 부르기 전에</b> 남긴다 — 끝난 요청을 되짚을 때 모델이 무엇을 보고 번호를
+     * 댔는지가 남는다. 다시 돈 시도는 다시 그려 갈아 끼운다. 대화 요청이 아니면 없다.
+     *
+     * <p><b>못 그려도 해석은 그대로 간다</b> — 앞 턴은 번호로 가리킨 말을 풀어 주는 덧붙임이다. 이것 하나 때문에 잡을 재시도로 돌리면
+     * 같은 입력을 한도까지 다시 해석한다. 그때는 앞 턴 없이 읽고, 번호 없는 "그거"처럼 최근 일정으로 찾는다.
+     */
+    private EarlierConversation earlierOf(InterpretationJob job) {
+        try {
+            EarlierConversation earlier = buildEarlier.of(job);
+            if (!earlier.isEmpty()) {
+                earlierItems.save(job.id(), earlier.items());
+            }
+            return earlier;
+        } catch (RuntimeException unavailable) {
+            log.warn("earlier conversation for job {} skipped: {}", job.id(), unavailable.toString());
+            return EarlierConversation.none();
         }
     }
 
@@ -134,10 +198,32 @@ public class RunInterpretationJob {
         if (job.attempts() >= maxAttempts) {
             jobs.finishFailed(job.id(), InterpretationFailureReason.PROVIDER_FAILED, reason, clock.instant());
             publish(job, InterpretationEventType.INTERPRETATION_COMPLETED, null);
+            promoteNext(job);
             return;
         }
         if (jobs.release(job.id(), reason)) {
             queue.enqueue(job.id());
+        }
+    }
+
+    /**
+     * 대화 요청이 끝났으면 그동안 모인 묶음을 올려 보낸다. 끝을 적었는지(0행이면 스윕이 먼저 끝냈다)와 무관하게 부른다 — 여러
+     * 번 불러도 앞에서 도는 것이 있으면 멈추므로 겹쳐도 괜찮다.
+     *
+     * <p><b>여기서 실패해도 잡은 이미 끝났다.</b> 올려 보내기가 죽었다고 이 잡을 재시도로 돌리면 끝난 해석을 다시 부른다. 남기고
+     * 넘어가면 복구 스윕이 기다리는 묶음만 남은 사람을 찾아 올린다.
+     */
+    private void promoteNext(InterpretationJob job) {
+        if (!job.conversational()) {
+            return;
+        }
+        try {
+            promoteWaiting.promote(job.userId());
+        } catch (RuntimeException unavailable) {
+            log.warn(
+                    "waiting bundle promotion after job {} deferred to the sweep: {}",
+                    job.id(),
+                    unavailable.toString());
         }
     }
 

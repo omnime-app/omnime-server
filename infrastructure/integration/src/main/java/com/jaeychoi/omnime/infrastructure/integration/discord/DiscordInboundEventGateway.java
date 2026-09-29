@@ -109,6 +109,15 @@ final class DiscordInboundEventGateway implements InboundEventGateway {
         return List.of(ref.get());
     }
 
+    /**
+     * 같은 길드의 연동만 참이다. Discord 연동은 길드 단위이고(봇이 길드마다 들어간다), 이벤트가 가리키는
+     * 계정이 그 길드 id다 — 예전에 이 길드의 연동을 전부 찾아 고른 방으로 거르던 것과 같은 사람들이다.
+     */
+    @Override
+    public boolean reaches(InboundMessageRef ref, IntegrationConnection subscriber) {
+        return ref.externalAccountId().equals(subscriber.externalAccountId());
+    }
+
     /** 본문은 프레임에 이미 실려 왔다. 제공자를 다시 부르지 않으므로 연결도 토큰도 쓰지 않는다. */
     @Override
     public InboundMessage materialize(IntegrationConnection connection, InboundMessageRef ref) {

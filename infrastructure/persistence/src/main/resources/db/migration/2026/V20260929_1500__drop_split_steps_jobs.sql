@@ -1,0 +1,12 @@
+-- "AI로 정리하기"(POST /v1/schedules/{id}/steps/suggestions)를 지웠다. 앱이 더 부르지 않는다.
+-- 코드에서 잡의 목적 SPLIT_STEPS가 없어져, 쌓여 있는 행을 그대로 두면 읽는 쪽(InterpretationPurpose.of)이 모르는 값을
+-- INTERPRET으로 읽는다. 끝난 행은 기록에 "해석"으로 잘못 보이고, 대기·붙잡힌 행은 워커가 메모를 일정 글로 해석해 버린다.
+--
+-- 다른 목적으로 옮길 자리가 없어(ANALYZE로 바꾸면 AI 대화에 없던 턴이 생긴다) 잡 행을 지운다.
+-- - 그 잡이 낸 제안(interpretations, ADD_STEPS)은 남는다. 잡이 제안을 가리키는 방향이라 제안은 그대로 인박스에서
+--   수락·무시할 수 있다.
+-- - 잡에 딸린 말·보기의 답·앞 턴(interpretation_job_messages·_views·_earlier)은 ON DELETE CASCADE로 함께 지워지고,
+--   이 잡을 가리키던 다시 보내기·닫은 요청 칸(retried_from_job_id·dismissed_by_request_id)은 비워진다.
+-- - 큐에 남은 id는 워커가 선점하려다 행이 없어 그냥 지나간다.
+-- - 이번 달 한도는 잡 행으로 세므로, 이 기능에 쓴 횟수만큼 돌아온다.
+DELETE FROM interpretation_jobs WHERE purpose = 'SPLIT_STEPS';

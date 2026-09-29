@@ -24,6 +24,8 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 
 /**
@@ -49,7 +51,9 @@ class ReferenceScheduleTargetFinderOccurrenceTest {
             null,
             null,
             0,
-            overrides);
+            overrides,
+            new ResolveScheduleAccess(new InMemoryScheduleMembers(schedules)),
+            SharedTargetSchedules.NONE);
 
     /** 기간을 말했으면 그 안의 회차를 고정한다. 스냅숏에 원래 날짜와 그 회차의 시각이 실린다. */
     @Test

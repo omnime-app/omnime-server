@@ -74,6 +74,20 @@ class CourseStopsTest {
         assertThat(stops.of(trip.id())).isEmpty();
     }
 
+    /** AI 제안이 담은 코스는 기간 밖의 날도 받는다 — 앱이 "기간 밖 코스"로 보여 준다. 한도와 여정인지는 그대로 본다. */
+    @Test
+    void aProposalsCourseMayFallOutsideTheTrip() {
+        Schedule trip = trip();
+
+        List<CourseStop> added = add.addFromProposal(
+                USER, trip.id(), List.of(draft(DAY1, "11:00", "새별오름"), draft(LocalDate.of(2026, 10, 7), null, "우도")));
+
+        assertThat(added).extracting(CourseStop::title).containsExactly("새별오름", "우도");
+        assertThatThrownBy(() ->
+                        add.addFromProposal(USER, trip.id(), List.of(draft(DAY1, null, "하나"), draft(DAY1, null, "둘"))))
+                .isInstanceOf(TooManyCourseStopsException.class);
+    }
+
     @Test
     void anotherKindOfScheduleCannotHoldStops() {
         Schedule meeting = schedules.save(Schedule.create(USER, schedule(UUID.randomUUID())));

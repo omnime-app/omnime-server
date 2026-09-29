@@ -43,7 +43,7 @@ class GetInterpretationHistoryEntryTest {
         InterpretationHistoryEntry found = entry.get(USER_ID, jobId);
 
         assertThat(found.request().id()).isEqualTo(jobId);
-        assertThat(found.request().inputText()).isEqualTo("오늘 밤 11시 점검");
+        assertThat(found.request().messages().getFirst().text()).isEqualTo("오늘 밤 11시 점검");
         assertThat(found.request().inputSource()).isNotBlank();
     }
 
@@ -77,7 +77,7 @@ class GetInterpretationHistoryEntryTest {
         jobs.claim(jobId, NOW);
         jobs.finishFailed(jobId, InterpretationFailureReason.PROVIDER_FAILED, "AiGatewayException: 502", NOW);
         jobs.save(InterpretationJob.retryOf(
-                jobs.findByIdAndUserId(jobId, USER_ID).orElseThrow(), "사진", List.of(), NOW.plusSeconds(1)));
+                jobs.findByIdAndUserId(jobId, USER_ID).orElseThrow(), "사진", NOW.plusSeconds(1)));
 
         assertThat(entry.get(USER_ID, jobId).alreadyRetried()).isTrue();
     }
@@ -93,7 +93,11 @@ class GetInterpretationHistoryEntryTest {
     @Test
     void 남의_요청은_없는_것과_같다() {
         InterpretationJob mine = jobs.save(InterpretationJob.userSubmitted(
-                UUID.randomUUID(), InterpretationEntryPoint.DIRECT, "남의 요청", List.of(), NOW));
+                UUID.randomUUID(),
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "남의 요청", List.of(), List.of(), NOW, null),
+                false,
+                false));
 
         assertThatThrownBy(() -> entry.get(USER_ID, mine.id())).isInstanceOf(InterpretationJobNotFoundException.class);
     }
@@ -106,7 +110,12 @@ class GetInterpretationHistoryEntryTest {
 
     private InterpretationJob enqueueDirect(String text) {
         List<String> keys = text == null ? List.of("uploads/a.jpg") : List.of();
-        return jobs.save(InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, text, keys, NOW));
+        return jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, text, keys, List.of(), NOW, null),
+                false,
+                false));
     }
 
     private static ScheduleProposal pending(UUID groupId) {

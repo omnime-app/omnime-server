@@ -6,6 +6,9 @@ ai:
     model: ${OPENROUTER_MODEL:openai/gpt-4.1-mini}
     max-output-tokens: ${OPENROUTER_MAX_OUTPUT_TOKENS:512}
     image-detail: ${OPENROUTER_IMAGE_DETAIL:low}
+    # 주·보조가 차례로 다 기다려도 잡 실행 제한(worker.running-timeout 60s) 안에 끝나게 잡는다.
+    connect-timeout: ${OPENROUTER_CONNECT_TIMEOUT:5s}
+    read-timeout: ${OPENROUTER_READ_TIMEOUT:20s}
   openai:
     enabled: ${OPENAI_FALLBACK_ENABLED:true}
     base-url: https://api.openai.com/v1
@@ -13,6 +16,47 @@ ai:
     model: ${OPENAI_FALLBACK_MODEL:gpt-4.1-mini}
     max-output-tokens: ${OPENAI_MAX_OUTPUT_TOKENS:512}
     image-detail: ${OPENAI_IMAGE_DETAIL:low}
+    connect-timeout: ${OPENAI_CONNECT_TIMEOUT:5s}
+    read-timeout: ${OPENAI_READ_TIMEOUT:20s}
+  # 지시문마다 쓸 모델 목록(주 제공자 OpenRouter에만). 앞이 1순위이고, 둘 이상이면 OpenRouter가 앞 모델이 실패할 때 다음으로
+  # 넘긴다. 답이 JSON이 아니어도 다음 모델로 한 번 더 부른다. 환경 변수는 쉼표로 적는다.
+  tasks:
+    # 일정을 읽는 지시문 셋. 모델은 2026-09-28 시험의 조합이다 — 가르기·변경은
+    # gemini가, 추가(사진 포함)는 gpt-4.1-mini가 나았다(15세트 96%, 서버 규칙까지 98%). 2순위는 서로 다른 쪽.
+    route:
+      models: ${AI_ROUTE_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
+      max-output-tokens: ${AI_ROUTE_MAX_OUTPUT_TOKENS:200}
+    create:
+      models: ${AI_CREATE_MODELS:openai/gpt-4.1-mini,google/gemini-2.5-flash-lite}
+      max-output-tokens: ${AI_CREATE_MAX_OUTPUT_TOKENS:800}
+    modify:
+      models: ${AI_MODIFY_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
+      max-output-tokens: ${AI_MODIFY_MAX_OUTPUT_TOKENS:500}
+    # 달력에 물은 말을 찾기 조건으로 옮긴다(보기). 답은 조건 JSON 한 줄이라 짧다. 초안을 gemini-2.5-flash-lite로 시험했다.
+    view:
+      models: ${AI_VIEW_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
+      max-output-tokens: ${AI_VIEW_MAX_OUTPUT_TOKENS:150}
+    # 일정 하나 분석(✦ AI 분석). 2026-09-28 시험에서 두 모델 모두 맞혔다(2/2). 가르기·변경과 같은 순서다.
+    analyze:
+      models: ${AI_ANALYZE_MODELS:google/gemini-2.5-flash-lite,openai/gpt-4.1-mini}
+      max-output-tokens: ${AI_ANALYZE_MAX_OUTPUT_TOKENS:500}
+  # AI 대화의 경계. 대화는 사용자 시간대의 오늘 0시부터인데, 자정 앞의 턴이 다음 턴과 이 간격 안이면 한 대화로 보고 그 턴까지
+  # 늘린다(어제 0시보다 앞으로는 가지 않는다). 23:50에 보낸 말에 00:05에 덧붙였는데 0시에서 자르면 앞의 말이 화면에서 사라진다.
+  conversation:
+    continuation-gap: ${AI_CONVERSATION_CONTINUATION_GAP:1h}
+  # 한 달 AI 비용 예산의 계산 값. 사람마다의 예산(원)은 요금제 설정(plans.*.monthly-ai-budget-krw)에 있다.
+  budget:
+    # **지금은 끈다**(2026-09-28 결정). 초기에는 메신저 분석도 제한 없이 돌리고, 사용량 장부(ai_usage_records)에서 비용이
+    # 과해지는 것이 보이면 이 값을 켠다 — 배포 없이 환경 변수로. 꺼져 있어도 장부는 그대로 쌓인다.
+    enforced: ${AI_BUDGET_ENFORCED:false}
+    # 예산을 원으로 정하고 장부는 달러로 적으므로 옮기는 값. 환율이 크게 움직이면 올린다 — 높게 잡을수록 보수적이다.
+    krw-per-usd: ${AI_BUDGET_KRW_PER_USD:1400}
+    # 요청 하나의 최악 비용(달러) — 글자 3,000자·사진 3장·앞 대화·출력 상한을 모두 채운 값(12.9원, 2026-09-28 실측
+    # 토큰으로 계산). 예산은 아직 돌지 않은 요청마다 이만큼을 잡아 둔다. 지시문이 길어지면 함께 올린다.
+    worst-request-usd: ${AI_BUDGET_WORST_REQUEST_USD:0.0093}
+    # 제공자가 비용을 알려 주지 않은 호출(OpenAI 직접)을 셀 때 쓰는 값(100만 토큰당 달러). 보조 모델의 값이다.
+    unreported-input-usd-per-million: ${AI_BUDGET_UNREPORTED_INPUT:0.40}
+    unreported-output-usd-per-million: ${AI_BUDGET_UNREPORTED_OUTPUT:1.60}
   # 선별에 쓰는 임베딩. **서버 안에서 돈다** — 제공자를 거치지 않는다. 걸러 내려는 것이 잡담인데
   # 그 잡담을 판정하겠다고 전부 외부로 보내면 저장하지 않기로 한 이유가 무너진다.
   #

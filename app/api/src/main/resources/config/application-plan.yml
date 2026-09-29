@@ -20,21 +20,29 @@ plans:
     # 이 값을 읽어 듣는 시간과 받아쓰는 글자를 자른다.
     voice-seconds: ${PLAN_FREE_VOICE_SECONDS:15}
     voice-characters: ${PLAN_FREE_VOICE_CHARACTERS:1000}
-    # 가질 수 있는 일정 종류 수. **가입 때 심어 준 기본 넷(회의·마감·할 일·개인)도 이 수에 든다** —
+    # 가질 수 있는 일정 종류 수. **가입 때 심어 준 기본 다섯(일정·할 일·챌린지·기념일·여행)도 이 수에 든다** —
     # 이름·색·성격을 바꿀 수 있어 그 사람의 종류이고, 목록에 다섯 줄이 보이는데 더 만들어지면 세는 규칙이
-    # 화면과 어긋난다(2026-09-22 사용자 교정). 그래서 기본 넷을 그대로 둔 무료 사용자가 새로 만들 수 있는
-    # 것은 하나뿐이다 — 좁다고 판단되면 이 값을 올린다. 연동 수·방 수와 같은 종류라 기다린다고 풀리지
+    # 화면과 어긋난다(2026-09-22 사용자 교정). 그래서 기본 다섯을 그대로 둔 무료 사용자가 새로 만들 수 있는
+    # 것은 둘이다 — 기본이 넷에서 다섯으로 늘 때 5에서 7로 올렸다(2026-09-29). 연동 수·방 수와 같은 종류라 기다린다고 풀리지
     # 않는다. 이미 이보다 많이 만든 사람은 그대로 두고, 새로 저장할 때만 막는다. 지우라고 요구하지
     # 않는다 — 달력은 지난 일정에도 그 종류가 붙어 있어 과거까지 함께 망가진다.
-    max-categories: ${PLAN_FREE_MAX_CATEGORIES:5}
+    max-categories: ${PLAN_FREE_MAX_CATEGORIES:7}
     # 한 일정이 담을 수 있는 하위 작업 수. 앱이 이 값을 받아 "＋ 하위 작업 추가"를 거둔다. 이미 이보다 많이
     # 가진 일정(한도가 생기기 전에 적었거나, 구독이 끝났거나)은 자르지 않고 늘리는 것만 막는다.
-    # AI로 나누기 한 번의 상한(interpretation.max-steps)과 같다.
+    # AI 분석이 한 번에 더하는 상한(interpretation.max-steps)과 같다.
     max-steps-per-schedule: ${PLAN_FREE_MAX_STEPS_PER_SCHEDULE:10}
-    # 일정 메모에 적을 수 있는 글자 수. 늘 일정 소유자의 요금제로 잰다. 앱이 이 값을 받아 넘으면 빨갛게 알리고 저장·AI로 나누기를
+    # 일정 메모에 적을 수 있는 글자 수. 늘 일정 소유자의 요금제로 잰다. 앱이 이 값을 받아 넘으면 빨갛게 알리고 저장·AI 분석을
     # 막는다. **캘린더 동기화로 들어온 메모는 이보다 길어도 받는다** — 애플 캘린더의 긴 메모를 거절하면 그 일정의 동기화가 매번
     # 같은 자리에서 멈춘다. 그런 메모도 AI에 넘길 때는 이 값으로 막는다. 한도와 별개로 저장 상한 20,000자는 코드(ScheduleNotes)에 있다.
     max-notes-length: ${PLAN_FREE_MAX_NOTES_LENGTH:500}
+    # 메모장에 가질 수 있는 메모 수. 새로 쓸 때만 막는다(402 MEMO_COUNT_LIMIT) — 구독이 끝나 이미 이보다 많이 가진 사람의
+    # 메모는 그대로 두고 읽기·고치기·지우기도 막지 않는다. 기다린다고 풀리지 않는다.
+    max-memos: ${PLAN_FREE_MAX_MEMOS:30}
+    # 메모장 메모 한 장의 글자 수(402 MEMO_LENGTH_LIMIT). 일정 메모와 같이 UTF-16 단위로 센다.
+    max-memo-length: ${PLAN_FREE_MAX_MEMO_LENGTH:500}
+    # AI 요청 한 번에 보내는 글의 총 글자 수 — 고른 메모와 직접 적은 글을 합친 것. 앱이 이 값을 받아 고르는 화면에서
+    # 미리 막는다. 서버의 검사는 메모를 AI에 보내는 요청과 함께 뒤따르는 변경에서 건다.
+    max-interpretation-text-length: ${PLAN_FREE_MAX_INTERPRETATION_TEXT_LENGTH:1000}
     ad-free: false
     # 붙여 둔 네이버 예약을 다시 가져오기까지의 간격. 예약은 대개 하루 이상 앞서 잡히고 한 번 잡은 예약이
     # 몇 분 안에 달라지는 일은 드물어, 무료는 한 시간에 한 번이면 놓치는 것이 없다. 여러 사람의 CalDAV를
@@ -55,7 +63,7 @@ plans:
     # 일정 하나에 동시에 켜 둘 수 있는 공유(QR·링크) 수. 2인 이유는 보낼 곳 두 군데(가족은 편집·친구는 보기)까지는
     # 무료로 되게 하려는 것이다 — 링크를 여러 개 두는 까닭은 보내는 곳이 다르기 때문이다(공유 링크 옵션 2026-09-26).
     max-active-share-per-schedule: ${PLAN_FREE_MAX_ACTIVE_SHARE_PER_SCHEDULE:2}
-    # 링크가 내어 줄 수 있는 자리(사람 자리 바꾸기도 같은 목록). VIEWER는 늘 있어야 한다 — 공유 버튼의 기본값이다.
+    # 링크가 내어 줄 수 있는 자리(사람 자리 바꾸기도 같은 목록). VIEWER는 늘 있어야 한다 — 새 링크의 기본값이다.
     # CHECKER(체크만 가능)는 1.9.0 앱이 풀지 못하는 값이라, 최소 버전을 올리기 전에는 무료에 넣지 않는다.
     share-roles: ${PLAN_FREE_SHARE_ROLES:VIEWER,EDITOR}
     # 링크마다 가릴 칸(메모·장소·하위 작업)을 고를 수 있는가.
@@ -63,6 +71,12 @@ plans:
     # 끄기 전까지 켜 두는 링크를 만들 수 있는가. 1.9.0 앱은 끝 시각이 없는 링크를 풀지 못한다 — 위와 같은 이유로 무료에
     # 켜지 않는다.
     share-until-revoked: ${PLAN_FREE_SHARE_UNTIL_REVOKED:false}
+    # 한 달 AI 비용 예산(원). 사용자에게 보이는 한도가 아니라 AI 비용이 매출의 13%를 넘지 않게 서버가 스스로 거는 상한이다
+    # (2026-09-28 결정). **사용자가 보낸 요청은 막지 않는다** — 횟수(monthly-interpretations)가 남아 있으면 언제나 쓴다. 이
+    # 예산이 거르는 것은 사용자가 누르지 않은 메신저 자동 분석이다. 사용자가 쓴 비용도 합계에 들어가므로 많이 쓴 달에는
+    # 메신저가 먼저 멈춘다. 무료는 매출이 없어 따로 정했다(무료 20회를 보통으로 쓰면 약 26원). 광고가 붙으면 다시 잡는다.
+    # **지금은 걸지 않는다** — ai.budget.enforced가 꺼져 있다. 메신저 비용이 과해지면 켠다.
+    monthly-ai-budget-krw: ${PLAN_FREE_MONTHLY_AI_BUDGET_KRW:60}
   # 구독자. **숫자는 가안이다** — Plus가 사람들에게 정말 끌리는 항목인지 다시 보고 정한다.
   plus:
     monthly-interpretations: ${PLAN_PLUS_MONTHLY_INTERPRETATIONS:300}
@@ -73,6 +87,9 @@ plans:
     max-categories: ${PLAN_PLUS_MAX_CATEGORIES:30}
     max-steps-per-schedule: ${PLAN_PLUS_MAX_STEPS_PER_SCHEDULE:20}
     max-notes-length: ${PLAN_PLUS_MAX_NOTES_LENGTH:1500}
+    max-memos: ${PLAN_PLUS_MAX_MEMOS:100}
+    max-memo-length: ${PLAN_PLUS_MAX_MEMO_LENGTH:1500}
+    max-interpretation-text-length: ${PLAN_PLUS_MAX_INTERPRETATION_TEXT_LENGTH:3000}
     ad-free: true
     calendar-import-interval: ${PLAN_PLUS_CALENDAR_IMPORT_INTERVAL:10m}
     integration-poll-interval: ${PLAN_PLUS_INTEGRATION_POLL_INTERVAL:30m}
@@ -84,3 +101,6 @@ plans:
     share-roles: ${PLAN_PLUS_SHARE_ROLES:VIEWER,EDITOR,CHECKER}
     share-hide-fields: ${PLAN_PLUS_SHARE_HIDE_FIELDS:true}
     share-until-revoked: ${PLAN_PLUS_SHARE_UNTIL_REVOKED:true}
+    # 6,900원에서 부가세(10%)와 애플 수수료(소규모 사업자 15%)를 뺀 5,332원의 13%. 보통 사용(300회)은 약 390원이라 메신저에
+    # 약 300원이 남는다.
+    monthly-ai-budget-krw: ${PLAN_PLUS_MONTHLY_AI_BUDGET_KRW:693}

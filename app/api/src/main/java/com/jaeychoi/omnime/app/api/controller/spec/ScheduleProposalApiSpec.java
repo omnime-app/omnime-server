@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import com.jaeychoi.omnime.app.api.controller.ScheduleController;
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalController.AcceptScheduleProposalRequest;
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalController.ScheduleProposalAcceptResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleProposalController.ScheduleProposalUndoResponse;
@@ -22,7 +23,7 @@ public interface ScheduleProposalApiSpec {
     @Operation(
             summary = "제안 목록 조회",
             description =
-                    "해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다.")
+                    "해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다. CORRECTED는 대기 중인 새 일정 제안을 AI 대화에서 고쳐 말해 고친 제안이 새로 생긴 옛 제안이다 — correctedById가 새 제안을 가리키고, 수락·무시할 수 없으며(409 PROPOSAL_ALREADY_RESOLVED) 기본 목록(PENDING)에 나오지 않는다. 대화(GET /v1/ai-conversation)에는 상태를 가리지 않고 나온다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     List<ScheduleProposalResponse> list(Jwt accessToken, ProposalStatus status);
 
@@ -43,6 +44,22 @@ public interface ScheduleProposalApiSpec {
             description = "하위 작업 제안에 할 일 종류가 아닌 일정을 골랐다(code TARGET_NOT_A_TODO). 이번 회차만(THIS) 수락에서 대상 전부가 회차에"
                     + " 반영되지 못했다(code OCCURRENCE_UNKNOWN·OCCURRENCE_GONE·OCCURRENCE_CATEGORY_ONLY). 제안은 PENDING 그대로다")
     ScheduleProposalAcceptResponse accept(Jwt accessToken, UUID id, AcceptScheduleProposalRequest request);
+
+    @Operation(
+            summary = "고쳐서 추가",
+            description =
+                    "새 일정 제안을 사용자가 고친 모양으로 수락한다(카드의 \"고쳐서 추가\"). 본문은 일정 만들기(POST /v1/schedules)와 같다 — 만들기 화면이 만든 그대로 보낸다(fromCalendarSync는 무시). 일정을 만들고 제안을 ACCEPTED로 바꾸는 것이 한 요청이다. 만든 일정은 제안의 원본으로 남는다(출처가 AI 요청으로 이어진다). courseStops가 있으면 여정과 코스를 한 트랜잭션으로 만들고, 코스가 여정 기간 밖이면 일정 만들기처럼 422다. 만들지 못하면 제안은 PENDING으로 남는다. 하위 작업은 일정 만들기처럼 만든 뒤 따로 붙인다.")
+    @ApiResponse(responseCode = "200", description = "만든 일정(schedules 하나). failures는 늘 비어 있다")
+    @ApiResponse(responseCode = "402", description = "메모가 요금제 한도를 넘었다(code SCHEDULE_NOTES_LIMIT)")
+    @ApiResponse(responseCode = "404", description = "다른 사용자의 제안·카테고리이거나 존재하지 않음")
+    @ApiResponse(
+            responseCode = "409",
+            description = "이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED), 새 일정 제안이 아니다(code NOT_EDITABLE)")
+    @ApiResponse(
+            responseCode = "422",
+            description = "코스를 여정이 아닌 종류에 실었다(code NOT_ITINERARY), 코스가 기간 밖(code COURSE_STOP_OUT_OF_RANGE), 100곳을 넘김")
+    ScheduleProposalAcceptResponse acceptEdited(
+            Jwt accessToken, UUID id, ScheduleController.CreateScheduleRequest request);
 
     @Operation(
             summary = "제안으로 지운 일정 되돌리기",

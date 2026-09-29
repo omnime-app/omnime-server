@@ -20,7 +20,12 @@ public class SchedulePermissionDeniedException extends DomainException {
         /** 소유자만 할 수 있는 일(사람·링크 관리)이다. */
         OWNER_ONLY,
         /** 소유자가 이 사람에게 가린 칸(하위 작업)을 건드리려 했다. */
-        HIDDEN_FIELD
+        HIDDEN_FIELD,
+        /**
+         * 외부 캘린더에서 가져온 일정이라 아무도 고칠 수 없다(원본이 이긴다). 고치는 요청 자체는 409 {@code SCHEDULE_READ_ONLY}로
+         * 거절하지만, 고치자는 제안을 만들 일(AI 분석)은 부르기 전에 여기서 막는다.
+         */
+        READ_ONLY
     }
 
     public SchedulePermissionDeniedException(UUID scheduleId, Reason reason) {

@@ -70,17 +70,20 @@ import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotAva
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderNotFoundException;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomsUnavailableException;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredException;
+import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
 import com.jaeychoi.omnime.domain.interpretation.job.InvalidInterpretationHistoryCursorException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChange;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.CourseEditsNothingToApplyException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyRevertedException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotContinuableException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotEditableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotUndoableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNothingLeftException;
@@ -95,6 +98,12 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProp
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalUndoExpiredException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.StepEditsNothingToApplyException;
+import com.jaeychoi.omnime.domain.interpretation.view.InvalidViewMatchCursorException;
+import com.jaeychoi.omnime.domain.memo.BlankMemoTextException;
+import com.jaeychoi.omnime.domain.memo.InvalidMemoCursorException;
+import com.jaeychoi.omnime.domain.memo.MemoAlreadySentException;
+import com.jaeychoi.omnime.domain.memo.MemoNotFoundException;
+import com.jaeychoi.omnime.domain.memo.TooManyMemosException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
@@ -473,6 +482,12 @@ public class ApiExceptionHandler {
     }
 
     /** 이미 성공했거나 아직 끝나지 않았거나, 사용자가 직접 보낸 요청이 아니다. */
+    /** 같은 일정을 이미 분석하고 있다. 한도를 깎지 않았다 — 앱은 "이미 분석하고 있어요"를 띄우고 결과를 기다린다. */
+    @ExceptionHandler(AnalysisInProgressException.class)
+    ResponseEntity<ErrorResponse> handleAnalysisInProgress(AnalysisInProgressException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "이 일정을 이미 분석하고 있어요.", request, "ANALYSIS_IN_PROGRESS");
+    }
+
     @ExceptionHandler(InterpretationJobNotRetryableException.class)
     ResponseEntity<ErrorResponse> handleInterpretationJobNotRetryable(
             InterpretationJobNotRetryableException e, HttpServletRequest request) {
@@ -482,6 +497,33 @@ public class ApiExceptionHandler {
     @ExceptionHandler(InvalidInterpretationHistoryCursorException.class)
     ResponseEntity<ErrorResponse> handleInvalidInterpretationHistoryCursor(
             InvalidInterpretationHistoryCursorException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    @ExceptionHandler(InvalidViewMatchCursorException.class)
+    ResponseEntity<ErrorResponse> handleInvalidViewMatchCursor(
+            InvalidViewMatchCursorException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, request);
+    }
+
+    /** 다른 사용자의 메모를 가리킨 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
+    @ExceptionHandler(MemoNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleMemoNotFound(MemoNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /**
+     * AI에 보내려던 메모가 이미 메모장에 없다 — 다른 기기에서 먼저 보냈거나 두 번 눌렀다. 아무것도 빼지 않았고 한도도 깎지 않았다.
+     * 409가 여럿이라 코드로 가른다 — 앱은 메모장을 새로 고치고 "이미 보낸 메모예요"를 띄운다.
+     */
+    @ExceptionHandler(MemoAlreadySentException.class)
+    ResponseEntity<ErrorResponse> handleMemoAlreadySent(MemoAlreadySentException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "MEMO_ALREADY_SENT");
+    }
+
+    /** 공백을 걷어 내면 빈 메모이거나, 우리가 준 적 없는 커서이거나, 한 번에 보낼 수 있는 메모 수를 넘겼다. 요청을 고치면 통과하므로 400이다. */
+    @ExceptionHandler({BlankMemoTextException.class, InvalidMemoCursorException.class, TooManyMemosException.class})
+    ResponseEntity<ErrorResponse> handleInvalidMemoRequest(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
@@ -531,6 +573,16 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleStepEditsNothingToApply(
             StepEditsNothingToApplyException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "STEPS_CHANGED");
+    }
+
+    /**
+     * 고치려던 코스의 곳이 지금 코스에 하나도 없고 더할 곳도 없다. 제안이 기다리는 동안 그 곳이 지워졌거나, 고른 여정의 코스에 말한
+     * 곳이 없다. 하위 작업과 같은 409이고 코드로 가른다 — 앱은 "그 곳이 이미 코스에 없어요"를 띄운다.
+     */
+    @ExceptionHandler(CourseEditsNothingToApplyException.class)
+    ResponseEntity<ErrorResponse> handleCourseEditsNothingToApply(
+            CourseEditsNothingToApplyException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "COURSE_CHANGED");
     }
 
     /** 제안이 내놓지 않은 하위 작업을 골라 보냈다. 대상 고르기와 같은 409다. */
@@ -661,6 +713,12 @@ public class ApiExceptionHandler {
     }
 
     /** 이어서 불러올 수 없는 제안이다(취소가 아니거나, 조건이 없거나, 거절·되돌린 제안). */
+    @ExceptionHandler(ScheduleProposalNotEditableException.class)
+    ResponseEntity<ErrorResponse> handleScheduleProposalNotEditable(
+            ScheduleProposalNotEditableException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "NOT_EDITABLE");
+    }
+
     @ExceptionHandler(ScheduleProposalNotContinuableException.class)
     ResponseEntity<ErrorResponse> handleScheduleProposalNotContinuable(
             ScheduleProposalNotContinuableException e, HttpServletRequest request) {
@@ -778,6 +836,7 @@ public class ApiExceptionHandler {
                     case CHECK_ONLY -> "SCHEDULE_CHECK_ONLY";
                     case OWNER_ONLY -> "SCHEDULE_OWNER_ONLY";
                     case HIDDEN_FIELD -> "SCHEDULE_FIELD_HIDDEN";
+                    case READ_ONLY -> "SCHEDULE_READ_ONLY";
                 };
         return respond(HttpStatus.FORBIDDEN, e, e.getMessage(), request, code);
     }

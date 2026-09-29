@@ -1,7 +1,9 @@
 package com.jaeychoi.omnime.domain.interpretation.ai;
 
 import java.time.OffsetDateTime;
+import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 
 /**
@@ -28,6 +30,9 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
  *     고른다 — 다른 일정의 제목을 모델에게 보내지 않는다. 이름이나 날짜가 함께 오면 그쪽이 이긴다({@link
  *     #pointsAtRecent()})
  * @param occurrenceScope 반복 일정이면 이번 회차만인지 전부인지(3-7). 말하지 않았으면 비어 있다
+ * @param scheduleId <b>서버가 정해 둔 대상</b>. 있으면 찾지 않고 그 일정 하나다(쓸 수 있는지는 확인한다). 사용자가 일정을 열어
+ *     놓고 부른 분석이 그렇고, 앞 대화 번호(EARLIER)로 가리킨 말도 같은 길을 쓴다. <b>모델의 답에서는 절대 오지 않는다</b> —
+ *     JSON으로 읽지 않으므로({@link JsonIgnore}) 모델이 적어 보내도 남의 일정을 가리키게 할 수 없다
  */
 public record ScheduleReference(
         ReferenceScope scope,
@@ -37,7 +42,8 @@ public record ScheduleReference(
         String location,
         Boolean allDay,
         @JsonDeserialize(using = LenientFields.Flag.class) Boolean recent,
-        @JsonDeserialize(using = LenientFields.Scope.class) OccurrenceScope occurrenceScope) {
+        @JsonDeserialize(using = LenientFields.Scope.class) OccurrenceScope occurrenceScope,
+        @JsonIgnore UUID scheduleId) {
 
     public ScheduleReference {
         scope = scope == null ? ReferenceScope.ONE : scope;
@@ -52,6 +58,51 @@ public record ScheduleReference(
         if (scope == ReferenceScope.ALL && from == null && to == null && query != null) {
             scope = ReferenceScope.ONE;
         }
+    }
+
+    /** 정해 둔 대상이 없는 조건 — 모델이 읽어 낸 말로 찾는다. */
+    public ScheduleReference(
+            ReferenceScope scope,
+            String query,
+            OffsetDateTime from,
+            OffsetDateTime to,
+            String location,
+            Boolean allDay,
+            Boolean recent,
+            OccurrenceScope occurrenceScope) {
+        this(scope, query, from, to, location, allDay, recent, occurrenceScope, null);
+    }
+
+    /**
+     * 서버가 정해 둔 일정 하나를 가리키는 조건. 찾을 말도 기간도 없다 — 대상 찾기는 이 일정을 이 사람이 고칠 수 있는지만
+     * 본다.
+     */
+    public static ScheduleReference fixed(UUID scheduleId) {
+        return new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, null, null, scheduleId);
+    }
+
+    /**
+     * 이 조건의 회차 범위({@code occurrenceScope})는 지닌 채 서버가 정한 일정 하나로 못 박은 조건. 앞 턴 번호(EARLIER)로 가리킨 말이
+     * 쓴다 — "2번 이번만 11시로"의 "이번만"은 번호가 가리킨 일정에도 그대로다.
+     */
+    public ScheduleReference fixedTo(UUID pointed) {
+        return new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, null, occurrenceScope, pointed);
+    }
+
+    /**
+     * 대상을 가리키지 못하는 조건이면 "최근 일정"으로 바꾼 사본, 가리키면 그대로. 앞 턴 번호를 풀지 못했는데 이름·때도 없을 때 쓴다 —
+     * 번호 없는 "그거"와 같은 길이다.
+     */
+    public ScheduleReference orRecent() {
+        if (describesTarget()) {
+            return this;
+        }
+        return new ScheduleReference(ReferenceScope.ONE, null, null, null, location, allDay, true, occurrenceScope);
+    }
+
+    /** 서버가 대상을 정해 두었는가. 그렇다면 찾지 않는다. */
+    public boolean isFixed() {
+        return scheduleId != null;
     }
 
     /** "최근 일정"·회차 범위 칸이 생기기 전의 모양. */
@@ -83,7 +134,7 @@ public record ScheduleReference(
      * 조회해 봐야 알 수 있으므로 여기서 버리지 않는다.
      */
     public boolean describesTarget() {
-        if (pointsAtRecent()) {
+        if (isFixed() || pointsAtRecent()) {
             return true;
         }
         if (hasRange()) {
@@ -109,7 +160,8 @@ public record ScheduleReference(
                 location,
                 allDay,
                 recent,
-                occurrenceScope);
+                occurrenceScope,
+                scheduleId);
     }
 
     /**

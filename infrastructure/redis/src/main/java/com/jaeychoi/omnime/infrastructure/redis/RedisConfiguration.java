@@ -15,6 +15,9 @@ import com.jaeychoi.omnime.domain.asset.AssetReadUrlCache;
 import com.jaeychoi.omnime.domain.integration.authorization.AuthorizationRequestStore;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationTokenTouchLock;
 import com.jaeychoi.omnime.domain.integration.message.MessageScreeningQueue;
+import com.jaeychoi.omnime.domain.integration.message.SeenMessageMemory;
+import com.jaeychoi.omnime.domain.integration.message.bundle.RoomBundleBin;
+import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipMemory;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationResponseCache;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
@@ -79,6 +82,32 @@ public class RedisConfiguration {
     @Bean
     InterpretationJobQueue interpretationJobQueue(StringRedisTemplate redisTemplate) {
         return new RedisInterpretationJobQueue(redisTemplate);
+    }
+
+    /**
+     * 이미 받은 메시지의 기억. 수명이 곧 정책이라(하루) 관계형 테이블이 아니라 여기 둔다 — 남의 대화의
+     * 좌표를 DB에 쌓지 않고, 청소 코드도 필요 없다.
+     */
+    @Bean
+    SeenMessageMemory seenMessageMemory(
+            StringRedisTemplate redisTemplate, @Value("${integration.receive.seen-retention}") Duration retention) {
+        return new RedisSeenMessageMemory(redisTemplate, retention);
+    }
+
+    /** 받는 사람이 지금도 그 방에 있는지의 답. 수명(10분)이 곧 방을 나간 사람에게 더 갈 수 있는 최대 시간이다. */
+    @Bean
+    RoomMembershipMemory roomMembershipMemory(
+            StringRedisTemplate redisTemplate, @Value("${integration.receive.membership-cache}") Duration retention) {
+        return new RedisRoomMembershipMemory(redisTemplate, retention);
+    }
+
+    /**
+     * 방 묶음 통. 아직 누구 몫으로도 저장하지 않은 남의 대화를 방이 조용해질 때까지 들고 있다 — 선별 대기열과 같은 자리이고, 글은
+     * 잠가서 든다. 수명은 규칙({@code integration.bundle})이 부를 때마다 넘긴다.
+     */
+    @Bean
+    RoomBundleBin roomBundleBin(StringRedisTemplate redisTemplate, ObjectMapper objectMapper, DataCipher cipher) {
+        return new RedisRoomBundleBin(redisTemplate, objectMapper, cipher);
     }
 
     @Bean

@@ -37,8 +37,8 @@ import lombok.RequiredArgsConstructor;
  * 것이며, 그 사람에게 가린 메모·장소는 비어 있다. 글자 검색도 가린 칸에서는 찾지 않는다. 종류는 소유자만 정하므로 밀린 일은
  * <b>소유자 종류의 성격</b>으로 고르고, 종류로 거르는 검색에는 함께하는 일정이 들지 않는다.
  *
- * <p>목록이 아닌 메서드는 소유자 기준 그대로 넘긴다. 쓰기와 AI 대상 찾기가 멤버의 일정에 닿지 않게 하는 것은 이 저장소를 목록
- * 유스케이스에만 주는 것으로 지킨다.
+ * <p>목록이 아닌 메서드는 소유자 기준 그대로 넘긴다. 쓰기가 멤버의 일정에 닿지 않게 하는 것은 이 저장소를 목록 유스케이스에만 주는
+ * 것으로 지킨다. AI 대상 찾기는 이 저장소를 쓰지 않고, 편집자로 함께하는 일정만 따로 더한다({@code SharedTargetSchedules}).
  */
 @RequiredArgsConstructor
 public class SchedulesWithJoined implements ScheduleRepository {

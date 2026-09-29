@@ -133,6 +133,65 @@ class AcceptScheduleProposalTest {
             UNDO_WINDOW);
     private final RejectScheduleProposal rejectScheduleProposal = new RejectScheduleProposal(proposals);
 
+    /** 고쳐서 추가 — 만드는 것은 부른 쪽이 정하고, 제안은 그 일정의 원본으로 수락된다. */
+    @Test
+    void acceptingWithEditsCreatesWhatTheCallerMadeAndAcceptsTheProposal() {
+        ScheduleProposal proposal = proposals.save(pending(START_AT));
+        UUID made = UUID.randomUUID();
+        List<UUID> seen = new ArrayList<>();
+
+        ScheduleProposalAcceptResult result = acceptScheduleProposal.acceptEdited(USER_ID, proposal.id(), accepted -> {
+            seen.add(accepted.id());
+            return made;
+        });
+
+        assertThat(result.appliedScheduleIds()).containsExactly(made);
+        assertThat(seen).containsExactly(proposal.id());
+        assertThat(created).as("제안의 초안으로는 만들지 않는다").isEmpty();
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.ACCEPTED);
+        assertThat(proposals.wasAcceptedEdited(proposal.id()))
+                .as("운영 지표가 고쳐서 등록으로 센다")
+                .isTrue();
+    }
+
+    /** 만들지 못하면 제안은 대기로 돌아간다 — 다시 고쳐서 추가하거나 그냥 추가할 수 있다. */
+    @Test
+    void acceptingWithEditsReopensTheProposalWhenCreatingFails() {
+        ScheduleProposal proposal = proposals.save(pending(START_AT));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.acceptEdited(USER_ID, proposal.id(), accepted -> {
+                    throw new IllegalStateException("course out of range");
+                }))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.PENDING);
+        assertThat(proposals.wasAcceptedEdited(proposal.id())).isFalse();
+    }
+
+    /** 이미 끝난 제안이나 새 일정이 아닌 제안은 고쳐서 추가할 수 없다. */
+    @Test
+    void acceptingWithEditsRefusesResolvedOrNonCreateProposals() {
+        ScheduleProposal done = proposals.save(pending(START_AT));
+        rejectScheduleProposal.reject(USER_ID, done.id());
+        ScheduleProposal cancel = proposals.save(pendingOf(ProposalType.CANCEL, List.of(UUID.randomUUID())));
+
+        assertThatThrownBy(() -> acceptScheduleProposal.acceptEdited(USER_ID, done.id(), accepted -> UUID.randomUUID()))
+                .isInstanceOf(ScheduleProposalAlreadyResolvedException.class);
+        assertThatThrownBy(
+                        () -> acceptScheduleProposal.acceptEdited(USER_ID, cancel.id(), accepted -> UUID.randomUUID()))
+                .isInstanceOf(
+                        com.jaeychoi.omnime.domain.interpretation.proposal.exception
+                                .ScheduleProposalNotEditableException.class);
+    }
+
     @Test
     void acceptingCreatesAScheduleAndMarksTheProposalAccepted() {
         ScheduleProposal proposal = proposals.save(pending(START_AT));
@@ -559,7 +618,7 @@ class AcceptScheduleProposalTest {
     void replacesARecentPickWithTheScheduleTheUserChose() {
         UUID recent = UUID.randomUUID();
         UUID chosen = UUID.randomUUID();
-        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false));
+        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false, false));
         ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.UPDATE, recent));
 
         ScheduleProposalAcceptResult result =
@@ -579,7 +638,7 @@ class AcceptScheduleProposalTest {
     void keepsTheCopyOfTheScheduleActuallyCancelledInsteadOfTheRecentPick() {
         UUID recent = UUID.randomUUID();
         UUID chosen = UUID.randomUUID();
-        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false));
+        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false, false));
         ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.CANCEL, recent));
 
         acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(chosen));
@@ -602,7 +661,7 @@ class AcceptScheduleProposalTest {
     void doesNotCheckTheNewlyChosenScheduleForChanges() {
         UUID recent = UUID.randomUUID();
         UUID chosen = UUID.randomUUID();
-        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false));
+        owned.put(chosen, new ChosenTargetLookup.ChosenTarget(true, false, false));
         currentTimes.put(recent, new TargetSnapshot(START_AT.plusHours(3), START_AT.plusHours(4), false));
         currentTimes.put(chosen, new TargetSnapshot(START_AT.plusDays(2), START_AT.plusDays(2), false));
         ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.UPDATE, recent));
@@ -617,7 +676,7 @@ class AcceptScheduleProposalTest {
     @Test
     void stillChecksTheRecentPickWhenTheUserKeepsIt() {
         UUID recent = UUID.randomUUID();
-        owned.put(recent, new ChosenTargetLookup.ChosenTarget(true, false));
+        owned.put(recent, new ChosenTargetLookup.ChosenTarget(true, false, false));
         currentTimes.put(recent, new TargetSnapshot(START_AT.plusHours(3), START_AT.plusHours(4), false));
         ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.UPDATE, recent));
 
@@ -628,12 +687,30 @@ class AcceptScheduleProposalTest {
                 .isInstanceOf(ScheduleProposalTargetChangedException.class);
     }
 
+    /** 편집자로 함께하는 일정은 바꿔 고를 수 있지만(변경), 지우기에는 고를 수 없다 — 지우기는 소유자만이다. */
+    @Test
+    void letsAnEditorPickASharedScheduleToChangeButNotToCancel() {
+        UUID recent = UUID.randomUUID();
+        UUID shared = UUID.randomUUID();
+        owned.put(shared, new ChosenTargetLookup.ChosenTarget(true, false, true));
+        ScheduleProposal change = proposals.save(pickedRecently(ProposalType.UPDATE, recent));
+        ScheduleProposal cancel = proposals.save(pickedRecently(ProposalType.CANCEL, recent));
+
+        acceptScheduleProposal.accept(USER_ID, change.id(), ScheduleAcceptChoices.ofTargets(shared));
+
+        assertThat(updated).containsExactly(shared);
+        assertThatThrownBy(() ->
+                        acceptScheduleProposal.accept(USER_ID, cancel.id(), ScheduleAcceptChoices.ofTargets(shared)))
+                .isInstanceOf(ScheduleProposalTargetNotOfferedException.class);
+        assertThat(cancelled).isEmpty();
+    }
+
     /** 바꿔 고를 때도 남의 일정·없는 일정·가져온 일정은 가르지 않고 거절한다. 짚은 대상은 그대로 대기다. */
     @Test
     void refusesToReplaceARecentPickWithAScheduleTheUserCannotWrite() {
         UUID recent = UUID.randomUUID();
         UUID imported = UUID.randomUUID();
-        owned.put(imported, new ChosenTargetLookup.ChosenTarget(false, false));
+        owned.put(imported, new ChosenTargetLookup.ChosenTarget(false, false, false));
         ScheduleProposal proposal = proposals.save(pickedRecently(ProposalType.CANCEL, recent));
 
         assertThatThrownBy(() -> acceptScheduleProposal.accept(
@@ -657,7 +734,7 @@ class AcceptScheduleProposalTest {
     void refusesToReplaceARecentPickOfAStepsProposalWithANonTodo() {
         UUID recent = UUID.randomUUID();
         UUID todo = UUID.randomUUID();
-        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, false));
+        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, false, false));
         ScheduleProposal proposal = proposals.save(ScheduleProposal.pending(
                         USER_ID,
                         null,
@@ -693,7 +770,7 @@ class AcceptScheduleProposalTest {
     @Test
     void acceptsAnOwnWritableScheduleThatWasNeverOffered() {
         UUID searched = UUID.randomUUID();
-        owned.put(searched, new ChosenTargetLookup.ChosenTarget(true, false));
+        owned.put(searched, new ChosenTargetLookup.ChosenTarget(true, false, false));
         ScheduleProposal proposal = proposals.save(proposalOf(ProposalType.UPDATE, List.of(), List.of()));
 
         ScheduleProposalAcceptResult result =
@@ -707,7 +784,7 @@ class AcceptScheduleProposalTest {
     @Test
     void refusesAnImportedScheduleOutsideTheOffer() {
         UUID imported = UUID.randomUUID();
-        owned.put(imported, new ChosenTargetLookup.ChosenTarget(false, false));
+        owned.put(imported, new ChosenTargetLookup.ChosenTarget(false, false, false));
         ScheduleProposal proposal = proposals.save(proposalOf(ProposalType.CANCEL, List.of(), List.of()));
 
         assertThatThrownBy(() -> acceptScheduleProposal.accept(
@@ -736,7 +813,7 @@ class AcceptScheduleProposalTest {
     @Test
     void refusesToPutStepsIntoAScheduleThatIsNotATodo() {
         UUID todo = UUID.randomUUID();
-        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, false));
+        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, false, false));
         ScheduleProposal proposal = proposals.save(steps(List.of())
                 .withTargetSearch(new TargetSearch(null, null, TargetNotFoundReason.NOT_A_TODO, List.of(todo))));
 
@@ -756,7 +833,7 @@ class AcceptScheduleProposalTest {
     @Test
     void putsStepsIntoAChosenTodoOutsideTheOffer() {
         UUID todo = UUID.randomUUID();
-        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, true));
+        owned.put(todo, new ChosenTargetLookup.ChosenTarget(true, true, false));
         ScheduleProposal proposal = proposals.save(steps(List.of()));
 
         acceptScheduleProposal.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.ofTargets(todo));

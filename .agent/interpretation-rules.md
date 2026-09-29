@@ -6,17 +6,37 @@ AI 해석과 제안에 대한 규칙. 확정 일정·카테고리는 [domain-rul
 
 ## AI 폴백 정책
 
-`FallbackAiGateway`는 **`RetryableAiException`에서만** 두 번째 provider로 넘어간다.
+`FallbackAiGateway`는 주 제공자(OpenRouter)가 **어떤 이유로든** 실패하면 보조(OpenAI)로 넘긴다. 예전에는
+재시도 가능한 실패만 넘겼는데, 크레딧 부족 402가 보조를 둔 채 잡을 죽였다. 넘길 때 사유를 warn으로 남긴다.
+`fallbackEnabled`가 꺼져 있으면 넘기지 않는다.
 
-| 상황 | 폴백 |
-|---|---|
-| 타임아웃, 커넥션 실패 | O |
-| HTTP 408 / 409 / 429 / 5xx | O |
-| 인증(401) / 인가(403) | X — 그대로 전파 |
-| 잘못된 요청(400), 스키마 오류 | X — 그대로 전파 |
+제공자마다 시간 제한이 있다(연결 5초, 읽기 20초, `ai.<provider>.*-timeout`). 주·보조가 차례로 다 기다려도
+잡 실행 제한(60초) 안에 끝나게 잡은 값이다. 시간 초과는 연결 실패와 같이 `RetryableAiException`이 된다 —
+그래서 JDK HTTP 클라이언트를 쓴다(`SimpleClientHttpRequestFactory`는 시간 초과를 응답 읽기 실패로 올린다).
 
-이 catch를 `Exception`으로 넓히지 않는다. 넓히면 설정 오류가 비용과 지연으로 바뀌고 원인이 가려진다.
-`fallbackEnabled`가 꺼져 있으면 재시도 가능한 오류여도 전파한다.
+지시문마다 모델 목록을 둔다(`ai.tasks.<task>.models`, `AiRequest.task`). 둘 이상이면 OpenRouter `models`로 보내 앞 모델이
+실패하면 넘어가고, 답이 JSON이 아니면 클라이언트가 다음 모델로 한 번 더 부른다(사용량은 합친다).
+
+## AI 사용량 장부
+
+모델을 부를 때마다 `ai_usage_records`에 한 줄(사람·지시문 판·실제 모델·토큰·비용). `RecordingAiGateway`는
+**캐시 안쪽**에 둔다 — 캐시 적중은 돈이 들지 않았다. 새 호출 자리는 `AiRequest`에 `AiCaller`를 싣는다.
+**한 달 AI 비용 예산**(`plans.*.monthly-ai-budget-krw`)은 **메신저 자동 분석만** 거른다. 사용자가 보낸 요청은 횟수만
+본다(횟수가 남으면 언제나 쓴다). 메신저 잡은 횟수 한도와 같은 잠금 안에서 "이번 달 쓴 비용 + 대기 잡마다 최악 비용
++ 새 잡의 최악 비용 ≤ 예산"일 때만 저장된다. **지금은 꺼져 있다**(`ai.budget.enforced`) — 비용이 과해지면 켠다.
+
+## 읽는 방식
+
+`ScheduleReader`(`SplitScheduleReader`)가 가르기 → 추가/변경·삭제 지시문으로 읽고, 답을 `{"events":[...]}` 모양으로
+옮긴다 — 해석 서비스의 뒤쪽은 이 모양만 안다. 보기 조각은 첫 것만 보기 지시문이 찾기 조건(`view`)으로 옮기고 일정은 서버가 달력
+목록과 같은 유스케이스로 찾는다(`AnswerCalendarView`, 맞은 것이 없어도 DONE, 메신저 자동 입력은 부르지 않음). 앞 턴(EARLIER)은 대화 요청의 가르기·변경에만 싣고 번호는 [target-resolution.md](target-resolution.md)대로 푼다. 여정은 종일 여정 + 코스(`courseStops`, 날 없는 곳은 첫 날, 기간 밖 날도 그대로, `max-course-stops`를 넘으면 `courseTruncated`)이고, 여정 종류로 수락하면 한 트랜잭션에 코스로, 아니면(자동 반영 포함) 메모 줄로 간다. 있는 여정의 **코스 고치기**(`EDIT_COURSE`, 모델의 `COURSE`)는 언제나 묻는다 — 여정은 이름·앞 턴 번호로, 이름이 없으면 그 곳을 가진 진행 중·다가올 여정으로 찾고(여럿이면 고르기), 곳은 이름 + 말한 날·시각으로 맞춰 못 맞춘 줄은 `courseEdits.unmatched`(`COURSE_UNMATCHED`)로 남기며, 수락은 그 순간의 코스에 한 트랜잭션으로 반영한다(기간 밖 날 허용).
+**일정 분석(`ANALYZE`, `POST /v1/schedules/{id}/analysis`)은 지시문만 따로고 뒤쪽은 해석 그대로다.** 변경·하위 작업은 서버가 정한 대상
+(`ScheduleReference.scheduleId`, JSON으로 읽지 않는다)으로 못 박아 찾지 않고, 언제나 묻는다. 편집자도 부르고 수락한다(취소는 소유자만),
+같은 일정의 대기·실행 중 분석은 한도 잠금 안에서 409 `ANALYSIS_IN_PROGRESS`.
+
+**메모장 메모를 함께 보내면 먼저 뺀다(claim-first).** 메모 빼기와 잡 저장은 한 트랜잭션이고 하나라도 없으면 409 `MEMO_ALREADY_SENT`,
+붙잡혀도(HELD) 메모는 잡에 남는다. 말은 메모가 적은 차례(오래된 것 먼저), 직접 보낸 글이 마지막이고 **말마다 제 기준 시각**
+(`m1 written …`/`m2 sent …`)으로 읽는다. 적은 글 + 메모 합계는 요금제 글자 수(402 `INTERPRETATION_TEXT_LIMIT`, 음성 글은 제외).
 
 ## 해석 결과 계약
 

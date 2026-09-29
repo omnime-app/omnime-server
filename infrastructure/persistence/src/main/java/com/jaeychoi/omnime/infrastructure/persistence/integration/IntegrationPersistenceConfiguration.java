@@ -10,8 +10,8 @@ import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncIdentityRepos
 import com.jaeychoi.omnime.domain.integration.calendar.CalendarSyncLinkRepository;
 import com.jaeychoi.omnime.domain.integration.calendar.disconnect.CalendarSyncStateRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.message.ReceivedMessageRepository;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.provider.IntegrationProviderRepository;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;

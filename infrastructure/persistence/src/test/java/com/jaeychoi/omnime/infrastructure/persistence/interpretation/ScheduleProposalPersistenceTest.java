@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,10 @@ import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DismissedProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -36,10 +41,17 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposalRepository;
+import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSearch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetSnapshot;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdit;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdits;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopLine;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopSet;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopWords;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseUnmatched;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.CancelledSchedule;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoRecord;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
@@ -164,6 +176,121 @@ class ScheduleProposalPersistenceTest {
                 });
     }
 
+    /** 새 여정의 코스와 잘렸는지가 봉인한 칸을 거쳐 그대로 돌아온다. 시각·장소 없는 줄은 없는 채로다. */
+    @Test
+    void roundTripsTheCourseOfAnItinerary() {
+        OffsetDateTime start = OffsetDateTime.parse("2026-10-03T00:00:00+09:00");
+        DraftCourse course = new DraftCourse(
+                List.of(
+                        new DraftCourseStop(LocalDate.of(2026, 10, 3), LocalTime.of(10, 0), "안목 카페", "안목"),
+                        new DraftCourseStop(LocalDate.of(2026, 10, 7), null, "우도", null)),
+                true);
+        ScheduleDraft draft = new ScheduleDraft(
+                "강릉",
+                start,
+                null,
+                null,
+                null,
+                start.plusDays(2),
+                true,
+                null,
+                null,
+                null,
+                DraftCategoryKind.ITINERARY,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                course);
+        ScheduleProposal trip = proposals.save(ScheduleProposal.pending(
+                userId,
+                null,
+                ProposalType.CREATE,
+                null,
+                null,
+                null,
+                0.9,
+                false,
+                "토요일부터 1박 2일 강릉",
+                List.of(),
+                draft,
+                InterpretationTrace.unknown()));
+        ScheduleProposal plain = proposals.save(pending(InterpretationTrace.unknown()));
+
+        ScheduleDraft found =
+                proposals.findByIdAndUserId(trip.id(), userId).orElseThrow().proposedSchedule();
+        assertThat(found.kind()).isEqualTo(DraftCategoryKind.ITINERARY);
+        assertThat(found.course()).isEqualTo(course);
+        assertThat(proposals
+                        .findByIdAndUserId(plain.id(), userId)
+                        .orElseThrow()
+                        .proposedSchedule()
+                        .course())
+                .isEqualTo(DraftCourse.none());
+    }
+
+    /**
+     * 코스 고치기의 줄(가리킨 말·얹을 칸·맞춘 줄 id·그때 값), 건너뛴 줄과 까닭, 반영하기 직전의 코스가 봉인한 칸을 거쳐 그대로 돌아온다.
+     * 몇째 날로만 말한 칸(여정을 고르기 전)도 그대로다.
+     */
+    @Test
+    void roundTripsACourseEdit() {
+        UUID trip = insertSchedule("강릉 여행");
+        UUID cafe = UUID.randomUUID();
+        CourseEdits edits = new CourseEdits(
+                List.of(
+                        CourseEdit.add(new CourseStopSet(null, 2, LocalTime.of(15, 0), "경포대", null)),
+                        new CourseEdit(
+                                CourseEdit.Kind.CHANGE,
+                                new CourseStopWords("안목 카페", LocalDate.of(2026, 10, 3), null, null),
+                                new CourseStopSet(null, null, LocalTime.of(11, 0), null, "안목해변"),
+                                cafe,
+                                new DraftCourseStop(LocalDate.of(2026, 10, 3), LocalTime.of(10, 0), "안목 카페", "안목")),
+                        CourseEdit.remove(new CourseStopWords("초당 순두부", null, 2, null))),
+                List.of(new CourseUnmatched(
+                        CourseEdit.Kind.REMOVE,
+                        new CourseStopWords("카페", null, null, LocalTime.of(15, 0)),
+                        CourseUnmatched.Reason.MANY)),
+                List.of(new CourseStopLine(cafe, LocalDate.of(2026, 10, 3), LocalTime.of(10, 0), "안목 카페", "안목")));
+        ScheduleProposal saved = proposals.save(ScheduleProposal.pending(
+                        userId,
+                        null,
+                        ProposalType.EDIT_COURSE,
+                        List.of(trip),
+                        List.of(),
+                        ProposalReviewReason.COURSE_UNMATCHED,
+                        0.9,
+                        false,
+                        "강릉 여행 코스 고쳐줘",
+                        List.of(),
+                        ScheduleDraft.empty(),
+                        InterpretationTrace.unknown(),
+                        List.of(),
+                        StepEdits.none(),
+                        null,
+                        0,
+                        edits)
+                .accepted());
+
+        ScheduleProposal found = proposals.findByIdAndUserId(saved.id(), userId).orElseThrow();
+
+        assertThat(found.type()).isEqualTo(ProposalType.EDIT_COURSE);
+        assertThat(found.reviewReason()).isEqualTo(ProposalReviewReason.COURSE_UNMATCHED);
+        assertThat(found.courseEdits()).isEqualTo(edits);
+        assertThat(proposals
+                        .findByIdAndUserId(
+                                proposals
+                                        .save(pending(InterpretationTrace.unknown()))
+                                        .id(),
+                                userId)
+                        .orElseThrow()
+                        .courseEdits())
+                .isEqualTo(CourseEdits.none());
+    }
+
     /**
      * 날짜만 말한 변경은 시작 시각이 비어 있고 옮겨 갈 날짜만 든다. <b>그 날짜가 저장돼야</b> 수락
      * 시점에 무엇을 하려던 제안인지 알 수 있다 — 시각은 대상 일정이 알고 있지만 날짜는 여기밖에 없다.
@@ -205,6 +332,134 @@ class ScheduleProposalPersistenceTest {
                     assertThat(found.date()).isEqualTo(LocalDate.of(2026, 9, 13));
                     assertThat(found.startAt()).isNull();
                 });
+    }
+
+    /**
+     * 고쳐 말한 대기 제안은 {@code CORRECTED}로 옮기고 고친 제안을 가리킨다. 대기일 때만 옮긴다 — 이미 수락한 제안은 그대로다. 고친
+     * 제안이 지워지면 링크만 빈다.
+     */
+    @Test
+    void marksAPendingProposalCorrectedWithTheLinkOnlyWhilePending() {
+        ScheduleProposal old = proposals.save(pending(InterpretationTrace.unknown()));
+        ScheduleProposal fresh = proposals.save(pending(InterpretationTrace.unknown()));
+        ScheduleProposal accepted = proposals.save(pending(InterpretationTrace.unknown()));
+        proposals.compareAndSetStatus(accepted.id(), userId, ProposalStatus.PENDING, ProposalStatus.ACCEPTED);
+
+        assertThat(proposals.markCorrected(old.id(), userId, fresh.id())).isTrue();
+        assertThat(proposals.markCorrected(old.id(), userId, fresh.id())).isFalse();
+        assertThat(proposals.markCorrected(accepted.id(), userId, fresh.id())).isFalse();
+
+        ScheduleProposal corrected =
+                proposals.findByIdAndUserId(old.id(), userId).orElseThrow();
+        assertThat(corrected.status()).isEqualTo(ProposalStatus.CORRECTED);
+        assertThat(corrected.correctedById()).isEqualTo(fresh.id());
+        assertThat(proposals
+                        .findByIdAndUserId(accepted.id(), userId)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.ACCEPTED);
+        assertThat(proposals.findByUserIdAndStatus(userId, ProposalStatus.PENDING))
+                .extracting(ScheduleProposal::id)
+                .containsExactly(fresh.id());
+
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery("DELETE FROM interpretations WHERE id = :id")
+                .setParameter("id", fresh.id())
+                .executeUpdate());
+        assertThat(proposals.findByIdAndUserId(old.id(), userId).orElseThrow().correctedById())
+                .isNull();
+    }
+
+    /**
+     * 대화의 한 턴이 대기 카드를 닫으면 거절과 닫은 요청이 한 문장으로 적힌다. 대기일 때만이고(수락한 것·남의 것·이미 닫은 것은 그대로),
+     * 행 전체를 다시 쓰는 저장이 링크를 지우지 않는다. 요청 여럿이 닫은 카드는 한 번에 제목과 함께 읽히고, 요청이 지워지면 링크만 빈다.
+     */
+    @Test
+    void dismissesAPendingCardWithItsRequestAndReadsThemPerRequest() {
+        UUID dropping = insertJob(userId);
+        UUID otherTurn = insertJob(userId);
+        ScheduleProposal dentist = proposals.save(pending("치과"));
+        ScheduleProposal eyes = proposals.save(pending("안과"));
+        ScheduleProposal gym = proposals.save(pending("헬스"));
+        ScheduleProposal accepted = proposals.save(pending("회의"));
+        proposals.compareAndSetStatus(accepted.id(), userId, ProposalStatus.PENDING, ProposalStatus.ACCEPTED);
+
+        assertThat(proposals.markDismissed(dentist.id(), userId, dropping)).isTrue();
+        assertThat(proposals.markDismissed(eyes.id(), userId, dropping)).isTrue();
+        assertThat(proposals.markDismissed(gym.id(), userId, otherTurn)).isTrue();
+        assertThat(proposals.markDismissed(dentist.id(), userId, otherTurn))
+                .as("이미 닫았다")
+                .isFalse();
+        assertThat(proposals.markDismissed(accepted.id(), userId, dropping))
+                .as("그사이 수락했다")
+                .isFalse();
+        UUID stranger = insertUser();
+        assertThat(proposals.markDismissed(proposals.save(pending("남의 것")).id(), stranger, dropping))
+                .as("남의 카드는 닫지 못한다")
+                .isFalse();
+
+        assertThat(proposals
+                        .findByIdAndUserId(dentist.id(), userId)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.REJECTED);
+        assertThat(proposals
+                        .findByIdAndUserId(accepted.id(), userId)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.ACCEPTED);
+        // 거절된 행을 다시 저장해도(행 전체를 쓰는 길) 닫은 요청은 남는다.
+        proposals.save(proposals.findByIdAndUserId(dentist.id(), userId).orElseThrow());
+        assertThat(proposals.findDismissedBy(userId, List.of(dropping, otherTurn, UUID.randomUUID())))
+                .containsOnlyKeys(dropping, otherTurn)
+                .satisfies(dismissed -> {
+                    assertThat(dismissed.get(dropping))
+                            .containsExactly(
+                                    new DismissedProposal(dentist.id(), "치과"), new DismissedProposal(eyes.id(), "안과"));
+                    assertThat(dismissed.get(otherTurn)).containsExactly(new DismissedProposal(gym.id(), "헬스"));
+                });
+        assertThat(proposals.findDismissedBy(stranger, List.of(dropping))).isEmpty();
+        assertThat(proposals.findDismissedBy(userId, List.of())).isEmpty();
+
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery("DELETE FROM interpretation_jobs WHERE id = :id")
+                .setParameter("id", otherTurn)
+                .executeUpdate());
+        assertThat(proposals.findDismissedBy(userId, List.of(otherTurn))).isEmpty();
+        assertThat(proposals.findByIdAndUserId(gym.id(), userId).orElseThrow().status())
+                .as("카드는 제 턴의 답으로 남는다")
+                .isEqualTo(ProposalStatus.REJECTED);
+    }
+
+    private ScheduleProposal pending(String title) {
+        return ScheduleProposal.pending(
+                userId,
+                null,
+                ProposalType.CREATE,
+                null,
+                null,
+                null,
+                0.9,
+                false,
+                title,
+                List.of(),
+                new ScheduleDraft(
+                        title, START_AT, null, null, null, null, null, null, null, null, null, null, null, null, null),
+                InterpretationTrace.unknown());
+    }
+
+    private UUID insertJob(UUID owner) {
+        UUID id = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> entityManager
+                .createNativeQuery(
+                        """
+                        INSERT INTO interpretation_jobs (id, user_id, input_source, status, created_at)
+                        VALUES (:id, :userId, 'text', 'RUNNING', NOW())
+                        """)
+                .setParameter("id", id)
+                .setParameter("userId", owner)
+                .executeUpdate());
+        return id;
     }
 
     private ScheduleProposal pending(InterpretationTrace trace) {
@@ -521,6 +776,24 @@ class ScheduleProposalPersistenceTest {
                 .singleElement()
                 .extracting(ScheduleProposal::targetSearch)
                 .isEqualTo(search);
+    }
+
+    /** 서버가 정해 둔 대상(분석한 일정)도 조건과 함께 오간다 — 다시 찾기가 찾지 않고 같은 일정을 보려면 있어야 한다. */
+    @Test
+    void roundTripsAFixedTarget() {
+        UUID target = insertSchedule("고객사 미팅");
+        TargetSearch search = new TargetSearch(ScheduleReference.fixed(target), null, null, List.of());
+
+        ScheduleProposal saved =
+                proposals.save(mutation(List.of(target), List.of()).withTargetSearch(search));
+
+        ScheduleReference found = proposals
+                .findByIdAndUserId(saved.id(), userId)
+                .orElseThrow()
+                .targetSearch()
+                .reference();
+        assertThat(found.scheduleId()).isEqualTo(target);
+        assertThat(found.isFixed()).isTrue();
     }
 
     /**

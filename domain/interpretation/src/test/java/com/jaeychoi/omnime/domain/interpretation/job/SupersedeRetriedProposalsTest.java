@@ -37,7 +37,7 @@ class SupersedeRetriedProposalsTest {
         ScheduleProposal pending = proposals.save(pendingProposal());
         ScheduleProposal accepted = proposals.save(pendingProposal().accepted());
         InterpretationJob original = finishedOriginal(pending.id());
-        InterpretationJob retry = jobs.save(InterpretationJob.retryOf(original, "원문 치과요", List.of(), NOW));
+        InterpretationJob retry = jobs.save(InterpretationJob.retryOf(original, "원문 치과요", NOW));
 
         supersede.supersede(retry);
 
@@ -60,8 +60,12 @@ class SupersedeRetriedProposalsTest {
     }
 
     private InterpretationJob finishedOriginal(UUID interpretationId) {
-        InterpretationJob original = jobs.save(
-                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "원문", List.of(), NOW));
+        InterpretationJob original = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "원문", List.of(), List.of(), NOW, null),
+                false,
+                false));
         jobs.claim(original.id(), NOW);
         jobs.finishDone(original.id(), interpretationId, NOW);
         return jobs.findById(original.id()).orElseThrow();

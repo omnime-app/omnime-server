@@ -36,13 +36,16 @@ class MonthlyQuotaLimitBoundaryTest {
     /** 한 칸 남았으면 통과한다. 여기서 막히면 상한이 광고한 숫자보다 하나 작아진다. */
     @Test
     void acceptsTheRequestThatFillsTheVeryLastSlot() {
+        // 앞의 것들은 공유하기로 보낸다. 앱 안에서 보낸 말은 앞의 것이 도는 동안 한 묶음에 모여 한도 셈과 섞인다.
         InterpretationQuota quota = quotaOf(3);
         EnqueueInterpretation enqueue = enqueueWith(quota);
-        enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "첫 번째", List.of());
-        enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "두 번째", List.of());
+        enqueue.enqueueUserSubmitted(
+                USER_ID, InterpretationEntryPoint.SHARE, null, "첫 번째", List.of(), List.of(), false, false);
+        enqueue.enqueueUserSubmitted(
+                USER_ID, InterpretationEntryPoint.SHARE, null, "두 번째", List.of(), List.of(), false, false);
 
-        InterpretationJob last =
-                enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "세 번째", List.of());
+        InterpretationJob last = enqueue.enqueueUserSubmitted(
+                USER_ID, InterpretationEntryPoint.DIRECT, null, "세 번째", List.of(), List.of(), false, false);
 
         assertThat(last.status()).as("상한이 3이면 세 번째까지는 통과한다").isEqualTo(InterpretationJobStatus.PENDING);
         assertThat(queue.enqueued()).contains(last.id());
@@ -54,10 +57,11 @@ class MonthlyQuotaLimitBoundaryTest {
     void holdsTheFirstRequestPastTheLimitWithoutQueueingIt() {
         InterpretationQuota quota = quotaOf(1);
         EnqueueInterpretation enqueue = enqueueWith(quota);
-        enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "다 썼다", List.of());
+        enqueue.enqueueUserSubmitted(
+                USER_ID, InterpretationEntryPoint.DIRECT, null, "다 썼다", List.of(), List.of(), false, false);
 
-        InterpretationJob held =
-                enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "한 건 더", List.of());
+        InterpretationJob held = enqueue.enqueueUserSubmitted(
+                USER_ID, InterpretationEntryPoint.DIRECT, null, "한 건 더", List.of(), List.of(), false, false);
 
         assertThat(held.status()).isEqualTo(InterpretationJobStatus.HELD);
         assertThat(held.chargedAt()).as("붙잡힌 것은 아직 아무것도 깎지 않았다").isNull();
@@ -77,7 +81,15 @@ class MonthlyQuotaLimitBoundaryTest {
         assertThat(quota.used(USER_ID)).isEqualTo(3);
         assertThat(quota.hasRemaining(USER_ID)).isFalse();
         assertThat(enqueueWith(quota)
-                        .enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "한 건 더", List.of())
+                        .enqueueUserSubmitted(
+                                USER_ID,
+                                InterpretationEntryPoint.DIRECT,
+                                null,
+                                "한 건 더",
+                                List.of(),
+                                List.of(),
+                                false,
+                                false)
                         .status())
                 .as("넘긴 상태에서도 새 요청은 붙잡힌다")
                 .isEqualTo(InterpretationJobStatus.HELD);
@@ -89,10 +101,18 @@ class MonthlyQuotaLimitBoundaryTest {
         InterpretationQuota quota = quotaOf(0);
 
         InterpretationJob held = enqueueWith(quota)
-                .enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "처음이자 마지막", List.of("me/a.png"));
+                .enqueueUserSubmitted(
+                        USER_ID,
+                        InterpretationEntryPoint.DIRECT,
+                        null,
+                        "처음이자 마지막",
+                        List.of("me/a.png"),
+                        List.of(),
+                        false,
+                        false);
 
         assertThat(held.status()).isEqualTo(InterpretationJobStatus.HELD);
-        assertThat(held.inputObjectKeys()).as("사용자가 이미 올린 것은 버리지 않는다").containsExactly("me/a.png");
+        assertThat(held.objectKeys()).as("사용자가 이미 올린 것은 버리지 않는다").containsExactly("me/a.png");
         assertThat(queue.enqueued()).isEmpty();
         assertThat(quota.used(USER_ID)).isZero();
     }
@@ -151,8 +171,9 @@ class MonthlyQuotaLimitBoundaryTest {
     @Test
     void doesNotChargeAgainWhenTheWorkerRetriesTheSameRow() {
         InterpretationQuota quota = quotaOf(1);
-        InterpretationJob job =
-                enqueueWith(quota).enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "원문", List.of());
+        InterpretationJob job = enqueueWith(quota)
+                .enqueueUserSubmitted(
+                        USER_ID, InterpretationEntryPoint.DIRECT, null, "원문", List.of(), List.of(), false, false);
 
         jobs.claim(job.id(), NOW);
         jobs.release(job.id(), "provider timed out");
@@ -170,9 +191,11 @@ class MonthlyQuotaLimitBoundaryTest {
     void doesNotCountMessengerInputEvenWhenTheUserIsExactlyAtTheLimit() {
         InterpretationQuota quota = quotaOf(1);
         EnqueueInterpretation enqueue = enqueueWith(quota);
-        enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "다 썼다", List.of());
+        enqueue.enqueueUserSubmitted(
+                USER_ID, InterpretationEntryPoint.DIRECT, null, "다 썼다", List.of(), List.of(), false, false);
 
-        InterpretationJob received = enqueue.enqueueReceivedMessage(USER_ID, "slack", "내일 3시 회의요", UUID.randomUUID())
+        InterpretationJob received = enqueue.enqueueRoomPosts(
+                        USER_ID, "slack", RoomJobs.bundleOrigin(), List.of(RoomJobs.post("내일 3시 회의요", NOW)))
                 .orElseThrow();
 
         assertThat(received.status()).as("붙잡지 않는다").isEqualTo(InterpretationJobStatus.PENDING);
@@ -187,11 +210,13 @@ class MonthlyQuotaLimitBoundaryTest {
         InterpretationQuota quota = quotaOf(1);
         EnqueueInterpretation enqueue = enqueueWith(quota);
         UUID otherUserId = UUID.randomUUID();
-        enqueue.enqueueUserSubmitted(otherUserId, InterpretationEntryPoint.DIRECT, "남의 것", List.of());
-        enqueue.enqueueUserSubmitted(otherUserId, InterpretationEntryPoint.DIRECT, "남이 붙잡힌 것", List.of());
+        enqueue.enqueueUserSubmitted(
+                otherUserId, InterpretationEntryPoint.DIRECT, null, "남의 것", List.of(), List.of(), false, false);
+        enqueue.enqueueUserSubmitted(
+                otherUserId, InterpretationEntryPoint.DIRECT, null, "남이 붙잡힌 것", List.of(), List.of(), false, false);
 
-        InterpretationJob mine =
-                enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "내 것", List.of());
+        InterpretationJob mine = enqueue.enqueueUserSubmitted(
+                USER_ID, InterpretationEntryPoint.DIRECT, null, "내 것", List.of(), List.of(), false, false);
 
         assertThat(mine.status()).isEqualTo(InterpretationJobStatus.PENDING);
         assertThat(quota.used(USER_ID)).as("남의 사용량이 내 칸에 섞이지 않는다").isEqualTo(1);
@@ -206,8 +231,8 @@ class MonthlyQuotaLimitBoundaryTest {
     void stillRefusesAnEmptyInputInsteadOfHoldingIt() {
         EnqueueInterpretation enqueue = enqueueWith(quotaOf(0));
 
-        assertThatThrownBy(
-                        () -> enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "  ", List.of()))
+        assertThatThrownBy(() -> enqueue.enqueueUserSubmitted(
+                        USER_ID, InterpretationEntryPoint.DIRECT, null, "  ", List.of(), List.of(), false, false))
                 .isInstanceOf(InterpretationInputRequiredException.class);
         assertThat(jobs.findHeldPage(USER_ID, null, 100))
                 .as("빈 요청은 보관함에도 남지 않는다")
@@ -217,19 +242,22 @@ class MonthlyQuotaLimitBoundaryTest {
     /** 상한은 요금제마다 다르다. 같은 날 같은 양을 써도 구독자는 통과하고 무료는 막힌다. */
     @Test
     void appliesEachUsersOwnLimitBecausePlansDiffer() {
+        // 앞의 것들은 공유하기로 보낸다. 앱 안에서 보낸 말은 앞의 것이 도는 동안 한 묶음에 모여 한도 셈과 섞인다.
         UUID subscriber = UUID.randomUUID();
         InterpretationQuota quota = new InterpretationQuota(
                 jobs,
                 new CalendarMonthQuotaPeriods(userId -> ZoneId.of("Asia/Seoul"), Clock.fixed(NOW, ZoneOffset.UTC)),
                 (UserLimit) userId -> userId.equals(subscriber) ? 3 : 1);
         EnqueueInterpretation enqueue = enqueueWith(quota);
-        enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "무료 첫 번째", List.of());
-        enqueue.enqueueUserSubmitted(subscriber, InterpretationEntryPoint.DIRECT, "구독 첫 번째", List.of());
+        enqueue.enqueueUserSubmitted(
+                USER_ID, InterpretationEntryPoint.SHARE, null, "무료 첫 번째", List.of(), List.of(), false, false);
+        enqueue.enqueueUserSubmitted(
+                subscriber, InterpretationEntryPoint.SHARE, null, "구독 첫 번째", List.of(), List.of(), false, false);
 
-        InterpretationJob free =
-                enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "무료 두 번째", List.of());
-        InterpretationJob paid =
-                enqueue.enqueueUserSubmitted(subscriber, InterpretationEntryPoint.DIRECT, "구독 두 번째", List.of());
+        InterpretationJob free = enqueue.enqueueUserSubmitted(
+                USER_ID, InterpretationEntryPoint.DIRECT, null, "무료 두 번째", List.of(), List.of(), false, false);
+        InterpretationJob paid = enqueue.enqueueUserSubmitted(
+                subscriber, InterpretationEntryPoint.DIRECT, null, "구독 두 번째", List.of(), List.of(), false, false);
 
         assertThat(free.status()).isEqualTo(InterpretationJobStatus.HELD);
         assertThat(paid.status()).isEqualTo(InterpretationJobStatus.PENDING);
@@ -238,7 +266,13 @@ class MonthlyQuotaLimitBoundaryTest {
     }
 
     private EnqueueInterpretation enqueueWith(InterpretationQuota quota) {
-        return new EnqueueInterpretation(jobs, queue, Runnable::run, quota, Clock.fixed(NOW, ZoneOffset.UTC));
+        return new EnqueueInterpretation(
+                jobs,
+                queue,
+                Runnable::run,
+                quota,
+                new InterpretationTextLimit(anyone -> 100_000),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private RetryInterpretationJob retryWith(InterpretationQuota quota) {
@@ -256,14 +290,22 @@ class MonthlyQuotaLimitBoundaryTest {
     private void chargeDirectly(int count) {
         for (int index = 0; index < count; index++) {
             jobs.save(InterpretationJob.userSubmitted(
-                    USER_ID, InterpretationEntryPoint.DIRECT, "이미 쓴 것 " + index, List.of(), NOW));
+                    USER_ID,
+                    InterpretationEntryPoint.DIRECT,
+                    new InterpretationMessage(null, "이미 쓴 것 " + index, List.of(), List.of(), NOW, null),
+                    false,
+                    false));
         }
     }
 
     /** 다시 보낼 수 있는 상태의 원본 하나. 한 칸을 깎은 채로 남는다. */
     private InterpretationJob finished(String text) {
-        InterpretationJob job = jobs.save(
-                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, text, List.of(), NOW));
+        InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, text, List.of(), List.of(), NOW, null),
+                false,
+                false));
         jobs.claim(job.id(), NOW);
         jobs.finishNoSchedule(job.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
         return jobs.findById(job.id()).orElseThrow();

@@ -107,7 +107,11 @@ class ListInterpretationHistoryTest {
     @Test
     void 다른_사용자의_요청은_보이지_않는다() {
         jobs.save(InterpretationJob.userSubmitted(
-                UUID.randomUUID(), InterpretationEntryPoint.DIRECT, "남의 요청", List.of(), NOW));
+                UUID.randomUUID(),
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "남의 요청", List.of(), List.of(), NOW, null),
+                false,
+                false));
 
         assertThat(history.list(USER_ID, null).content()).isEmpty();
     }
@@ -160,11 +164,16 @@ class ListInterpretationHistoryTest {
 
     private InterpretationJob enqueueDirect(String text, Instant at) {
         List<String> keys = text == null ? List.of("uploads/a.jpg") : List.of();
-        return jobs.save(InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, text, keys, at));
+        return jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, text, keys, List.of(), at, null),
+                false,
+                false));
     }
 
     private InterpretationJob enqueueFromMessenger(String providerKey, String text, Instant at) {
-        return jobs.save(InterpretationJob.fromReceivedMessage(USER_ID, providerKey, text, UUID.randomUUID(), at));
+        return jobs.save(RoomJobs.single(USER_ID, providerKey, text, at));
     }
 
     private static ScheduleProposal pending(UUID groupId) {

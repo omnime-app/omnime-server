@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
+
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 
 /** 해석 잡의 진실. Redis가 통째로 사라져도 여기 남은 {@code status}만으로 전부 복구된다. */
 public interface InterpretationJobRepository {
@@ -13,8 +16,9 @@ public interface InterpretationJobRepository {
     InterpretationJob save(InterpretationJob job);
 
     /**
-     * 이미 같은 원본 메시지로 만들어진 잡이 있으면 아무것도 하지 않고 빈 값을 돌려준다. 판정은
-     * 애플리케이션 검사가 아니라 {@code source_message_id} 유니크 인덱스가 한다.
+     * 이미 같은 방 글이나 같은 방 묶음으로 만들어진 잡이 있으면 아무것도 하지 않고 빈 값을 돌려준다. 판정은 애플리케이션 검사가
+     * 아니라 유니크 인덱스 둘이 한다 — 받아 둔 메시지 하나는 말 하나에만({@code interpretation_job_messages.source_message_id}),
+     * 묶음 하나는 받는 사람(연동)마다 잡 하나에만({@code (source_bundle_id, source_connection_id)}) 담긴다.
      */
     Optional<InterpretationJob> saveIfAbsent(InterpretationJob job);
 
@@ -30,8 +34,72 @@ public interface InterpretationJobRepository {
      * 구간은 결제일에 걸린다 -- 어댑터가 그 차이를 알 필요는 없다.
      *
      * <p>이 잡이 <b>한도를 깎는 잡</b>이라는 전제가 있다. 연동에서 흘러들어온 것은 여기로 오지 않는다.
+     *
+     * <p>앱이 붙인 id의 말이 이미 있어 저장에 실패하면 {@link DuplicateInterpretationMessageException}이다 — 잠금 안에서
+     * 먼저 보고 오므로({@link #lockQuota}) 정상 경로에서는 일어나지 않는다.
+     *
+     * <p><b>분석 잡은 같은 잠금 안에서 먼저 하나를 더 본다</b> — 같은 사람이 같은 일정을 이미 분석하고 있으면(대기·실행 중,
+     * 이 잡 자신은 빼고) 세기 전에 {@link AnalysisInProgressException}이다. 그래서 두 번 누른 쪽은 한도를 깎지 않는다.
      */
     Optional<InterpretationJob> saveIfWithinQuota(InterpretationJob job, int limit, Instant startsAt, Instant resetsAt);
+
+    /**
+     * 이 사람의 한도 잠금을 <b>부르는 쪽 트랜잭션이 끝날 때까지</b> 잡는다. {@link #saveIfWithinQuota}가 거는 것과 같은
+     * 잠금이고, 같은 트랜잭션 안에서 다시 잡아도 막히지 않는다.
+     *
+     * <p>보내기가 메모를 빼기 <b>전에</b> 이것을 먼저 잡는다. 같은 말을 두 번 보낸 둘을 줄 세워 뒤에 온 쪽이 앞의 것을 보게
+     * 하고, 잠금 순서(한도 → 메모)를 모든 보내기에서 같게 둔다.
+     */
+    void lockQuota(UUID userId);
+
+    /**
+     * 이 사람의 한도 잠금을 잡은 <b>한 트랜잭션 안에서</b> {@code work}를 한다. 부르는 쪽 트랜잭션이 있으면 그 안에서, 없으면
+     * 여기서 연다. 안에서 {@link #saveIfWithinQuota}가 같은 잠금을 다시 잡아도 막히지 않는다.
+     *
+     * <p>AI 대화의 줄 세우기가 이것을 쓴다. 기다리는 묶음에 말을 붙이는 것과 그 묶음을 올려 보내는 것이 같은 잠금 아래 줄을
+     * 서야 <b>이미 올라간 묶음에 말이 붙어 읽히지 않고 사라지는 일</b>이 없다. 워커처럼 트랜잭션 없이 부르는 자리에서도 잠금이
+     * 일을 마칠 때까지 이어져야 하므로 {@link #lockQuota}와 따로 둔다 — 그쪽은 부르는 쪽 트랜잭션에 기댄다.
+     */
+    <T> T withQuotaLock(UUID userId, Supplier<T> work);
+
+    /**
+     * 이 사람의 기다리는 묶음({@link InterpretationJobStatus#WAITING}). <b>줄에 선 차례</b>(한도를 깎은 때, 같으면 id)다 — 앞의
+     * 것이 먼저 올라가고, 새 말은 맨 뒤의 것에 붙는다. 보통 없거나 하나다.
+     */
+    List<InterpretationJob> findWaiting(UUID userId);
+
+    /**
+     * 이 사람의 대화 요청({@link InterpretationJob#conversational}) 중 대기·실행 중({@code PENDING}·{@code RUNNING})인 것이
+     * 있는지. 있으면 새 말은 기다리는 묶음으로 가고, 기다리는 묶음은 올라가지 않는다.
+     *
+     * <p>어댑터는 이 판정을 SQL로 한다 — 대화 요청을 가르는 조건이 {@link InterpretationJob#conversational}과 같아야 한다.
+     */
+    boolean hasConversationInFlight(UUID userId);
+
+    /**
+     * 기다리는 묶음 하나를 {@code PENDING}으로 올리고 {@code queuedAt}을 적는다. <b>{@code WAITING}일 때만</b> 고치므로 올렸는지를
+     * 돌려준다 — 이미 올라갔거나 지워졌으면 {@code false}다.
+     */
+    boolean promote(UUID id, Instant queuedAt);
+
+    /**
+     * 기다리는 묶음이 있는데 <b>앞에서 도는 대화 요청이 없는</b> 사람들. 앞의 요청이 끝난 뒤 올려 보내기 전에 워커가 죽으면 묶음이
+     * 영원히 기다린다 — 복구 스윕이 이것으로 되찾는다. 가장 오래 기다린 사람부터다.
+     */
+    List<UUID> findUserIdsWithIdleWaiting(int limit);
+
+    /**
+     * 앱이 붙인 id의 말이 든 요청. id는 사람마다 유일하다 — {@code (user_id, client_message_id)} 유니크 인덱스가 지킨다.
+     */
+    Optional<InterpretationJob> findByClientMessageId(UUID userId, UUID clientMessageId);
+
+    /**
+     * 메신저에서 읽은 글의 잡을 <b>처음 본 것이고 한 달 AI 비용 예산이 남아 있을 때만</b> 저장한다. 처음 본 것인지는
+     * {@link #saveIfAbsent}와 같은 두 기준(받아 둔 메시지, 묶음 × 연동)이다. 횟수 한도는
+     * 보지 않는다(사용자가 누른 것이 아니다). 세는 것과 쓰는 것은 {@link #saveIfWithinQuota}와 같은 잠금 안에서 한다.
+     */
+    Optional<InterpretationJob> saveReceivedIfWithinBudget(
+            InterpretationJob job, Instant startsAt, Instant resetsAt, AiCostBudget budget);
 
     /**
      * 이 사용자가 {@code since} 이후 <b>스스로 일으킨</b> 해석 수. 무료 상한을 세는 자리다.
@@ -134,6 +202,32 @@ public interface InterpretationJobRepository {
             InterpretationJobStatus statusForOthers,
             UUID afterId,
             int limit);
+
+    /**
+     * AI 대화 한 페이지 — 이 사람이 {@code since} 이후에 만든 대화 턴({@link InterpretationJob#inConversation}). 새것부터.
+     *
+     * <p>어댑터는 이 판정을 SQL로 한다 — 턴을 가르는 조건이 {@link InterpretationJob#inConversation}과 같아야 한다.
+     *
+     * <p>{@code afterId}가 {@code null}이면 첫 페이지다. 정렬과 커서가 id인 이유는 {@link #findHistoryPage}와 같다.
+     */
+    List<InterpretationJob> findConversationPage(UUID userId, Instant since, UUID afterId, int limit);
+
+    /**
+     * 대화의 앞 턴 — 이 사람이 {@code since} 이후, {@code beforeId}보다 먼저 만든 대화 턴({@link InterpretationJob#inConversation}) 중
+     * <b>끝난 것</b>({@link InterpretationJobStatus#terminal}). 새것부터 {@code limit}개. 대화 요청을 읽을 때 앞 턴(EARLIER)을 그리는
+     * 데 쓴다 — 붙잡혔거나 기다리거나 도는 턴은 모델이 볼 답이 없다.
+     *
+     * <p>턴을 가르는 조건은 {@link #findConversationPage}와 같고, 먼저인지는 id(UUIDv7)로 본다 — 페이지 커서와 같다.
+     */
+    List<InterpretationJob> findFinishedConversationTurns(UUID userId, Instant since, UUID beforeId, int limit);
+
+    /**
+     * 이 사람이 {@code since} 이후에 만든 대화 턴({@link InterpretationJob#inConversation})의 <b>만든 때</b>, 오래된 것부터. 대화가
+     * 어디서 시작하는지 정할 때 쓴다({@code ConversationWindow}). 잡과 말은 읽지 않는다 — 하루 남짓의 시각 몇십 개다.
+     *
+     * <p>턴을 가르는 조건은 {@link #findConversationPage}와 같다.
+     */
+    List<Instant> findConversationTimes(UUID userId, Instant since);
 
     /**
      * 그 해석들 중 하나를 결과로 가리키는 잡. 확정된 일정이 어느 메시지에서 나왔는지 되짚을 때 쓴다.

@@ -101,11 +101,23 @@ class ResumableHeldRequestsTest {
 
     /** 상한이 0인 접수로 쌓는다. 보내는 족족 붙잡히므로 보관함을 만드는 가장 짧은 길이다. */
     private void hold(UUID userId, int count) {
-        EnqueueInterpretation enqueue =
-                new EnqueueInterpretation(jobs, queue, Runnable::run, quota(0), Clock.fixed(NOW, ZoneOffset.UTC));
+        EnqueueInterpretation enqueue = new EnqueueInterpretation(
+                jobs,
+                queue,
+                Runnable::run,
+                quota(0),
+                new InterpretationTextLimit(anyone -> 100_000),
+                Clock.fixed(NOW, ZoneOffset.UTC));
         for (int index = 0; index < count; index++) {
             InterpretationJob job = enqueue.enqueueUserSubmitted(
-                    userId, InterpretationEntryPoint.DIRECT, "보류 " + index, java.util.List.of());
+                    userId,
+                    InterpretationEntryPoint.DIRECT,
+                    null,
+                    "보류 " + index,
+                    java.util.List.of(),
+                    java.util.List.of(),
+                    false,
+                    false);
             assertThat(job.status()).isEqualTo(InterpretationJobStatus.HELD);
         }
     }

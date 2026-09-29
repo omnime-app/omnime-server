@@ -21,4 +21,7 @@ public interface InterpretationQualityRepository {
     double truncatedRate(MetricWindow window);
 
     List<ModelOutcome> outcomesByModel(MetricWindow window);
+
+    /** 기간 안에 만들어진 제안을 조치({@code interpretations.type})별로. 제안이 많은 조치부터. */
+    List<ProposalKindOutcome> outcomesByKind(MetricWindow window);
 }

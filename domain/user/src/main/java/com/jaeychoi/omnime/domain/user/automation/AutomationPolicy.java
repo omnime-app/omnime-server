@@ -46,7 +46,6 @@ public final class AutomationPolicy {
         return switch (mode) {
             case AUTOMATIC -> false;
             case MANUAL -> true;
-            case SEMI_AUTOMATIC -> actionType != ScheduleActionType.CREATE;
         };
     }
 }

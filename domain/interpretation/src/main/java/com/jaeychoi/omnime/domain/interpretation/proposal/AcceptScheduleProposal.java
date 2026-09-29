@@ -7,10 +7,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourse;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.OccurrenceTargetException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalAlreadyResolvedException;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotEditableException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalOccurrenceMismatchException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleProposalTargetChangedException;
@@ -56,6 +60,32 @@ public class AcceptScheduleProposal {
     private final TargetTimesLookup targetTimes;
     private final CancelledScheduleArchive cancelledSchedules;
     private final UndoWindow undoWindow;
+    /** 코스 고치기를 반영하기 직전의 코스를 읽는다. 되돌리기의 재료다. */
+    private final ItineraryCourses courses;
+
+    /** 코스를 모르는 조립(시험). 코스 고치기를 반영하기 직전의 코스를 남기지 못한다. */
+    public AcceptScheduleProposal(
+            ScheduleProposalRepository proposals,
+            ScheduleCategoryChecker categories,
+            ConfirmedScheduleCreator schedules,
+            ConfirmedScheduleMutator mutations,
+            ScheduleStepsLookup steps,
+            ChosenTargetLookup chosenTargets,
+            TargetTimesLookup targetTimes,
+            CancelledScheduleArchive cancelledSchedules,
+            UndoWindow undoWindow) {
+        this(
+                proposals,
+                categories,
+                schedules,
+                mutations,
+                steps,
+                chosenTargets,
+                targetTimes,
+                cancelledSchedules,
+                undoWindow,
+                ItineraryCourses.NONE);
+    }
 
     /**
      * {@code choices}는 사용자가 이 화면에서 고른 카테고리와 미리 알림이다. 아무것도 고르지 않은
@@ -115,6 +145,37 @@ public class AcceptScheduleProposal {
             return ScheduleProposalAcceptResult.of(createOrReopen(accepted, chosen));
         }
         return applyToEachTarget(accepted, occurrences);
+    }
+
+    /**
+     * 새 일정 제안을 <b>사용자가 고친 모양으로</b> 수락한다(카드의 "고쳐서 추가"). 무엇을 만들지는 {@code create}가 정한다 — 앱이 만들기
+     * 화면에서 저장한 값이고, 그 매핑은 일정을 아는 {@code app:api}의 몫이다. 제안은 그 값으로 만든 일정의 원본으로 남는다(출처가 AI
+     * 요청으로 이어지고 기록에는 추가한 것으로 남는다).
+     *
+     * <p>차례는 {@link #accept}와 같다 — 상태를 먼저 뒤집어 동시에 온 둘 중 하나만 지나게 하고, 만들기가 실패하면 PENDING으로
+     * 되돌린다({@link #createOrReopen}). 지금까지 앱은 일정을 따로 만든 뒤 제안을 거절로 닫아, 기록에 "무시"로 남고 둘 사이에서
+     * 실패하면 일정만 생기고 카드가 남았다.
+     */
+    public ScheduleProposalAcceptResult acceptEdited(
+            UUID userId, UUID proposalId, Function<ScheduleProposal, UUID> create) {
+        ScheduleProposal proposal = proposals
+                .findByIdAndUserId(proposalId, userId)
+                .orElseThrow(() -> new ScheduleProposalNotFoundException(proposalId));
+        if (proposal.type() != ProposalType.CREATE) {
+            throw new ScheduleProposalNotEditableException(proposalId);
+        }
+        ScheduleProposal accepted = proposal.accepted();
+        // 고쳐서 넣었다는 사실을 수락과 한 문장으로 적는다. 운영 지표의 "고쳐서 등록"이 이것을 센다.
+        if (!proposals.acceptEdited(accepted.id(), userId)) {
+            throw new ScheduleProposalAlreadyResolvedException(accepted.id());
+        }
+        try {
+            return ScheduleProposalAcceptResult.of(create.apply(accepted));
+        } catch (RuntimeException e) {
+            proposals.compareAndSetStatus(
+                    accepted.id(), accepted.userId(), ProposalStatus.ACCEPTED, ProposalStatus.PENDING);
+            throw e;
+        }
     }
 
     /**
@@ -197,6 +258,13 @@ public class AcceptScheduleProposal {
                 if (accepted.type().touchesSteps()) {
                     accepted = accepted.withStepsBefore(steps.stepsOf(accepted.userId(), targetId));
                 }
+                // 코스도 같다 — 뺀 곳과 바꾸기 전의 날·시각은 반영한 뒤에는 어디에도 없다.
+                if (accepted.type().touchesCourse()) {
+                    accepted = accepted.withCourseEdits(accepted.courseEdits()
+                            .withBefore(courses.courseOf(accepted.userId(), targetId)
+                                    .map(ItineraryCourse::stops)
+                                    .orElse(List.of())));
+                }
                 // 지우기 직전의 사본을 뜬다. 지운 뒤에는 어디에도 없다. 지우기가 실패하면 버린다. 이번 회차만 지우면 그
                 // 회차의 예외가 어땠는지만 남긴다.
                 ConfirmedScheduleMutator.Occurrence occurrence =
@@ -263,9 +331,12 @@ public class AcceptScheduleProposal {
                         throw new ScheduleProposalTargetNotATodoException(proposal.id(), scheduleId);
                     });
         }
+        // 함께하는 일정은 고칠 수는 있지만 지우기는 소유자만이다. 취소에 고른 것은 없는 것으로 친다.
+        boolean cancel = proposal.type() == ProposalType.CANCEL;
         return asked.stream()
-                .filter(scheduleId ->
-                        found.containsKey(scheduleId) && found.get(scheduleId).writable())
+                .filter(scheduleId -> found.containsKey(scheduleId)
+                        && found.get(scheduleId).writable()
+                        && !(cancel && found.get(scheduleId).shared()))
                 .toList();
     }
 
@@ -347,6 +418,7 @@ public class AcceptScheduleProposal {
                     : mutations.cancel(accepted, targetId);
             case ADD_STEPS -> mutations.addSteps(accepted, targetId);
             case EDIT_STEPS -> mutations.editSteps(accepted, targetId);
+            case EDIT_COURSE -> mutations.editCourse(accepted, targetId);
         };
     }
 

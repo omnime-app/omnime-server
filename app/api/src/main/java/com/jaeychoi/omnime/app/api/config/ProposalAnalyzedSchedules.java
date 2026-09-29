@@ -1,0 +1,99 @@
+package com.jaeychoi.omnime.app.api.config;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.category.CategoryType;
+import com.jaeychoi.omnime.domain.category.ScheduleCategory;
+import com.jaeychoi.omnime.domain.category.ScheduleCategoryRepository;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzedSchedule;
+import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzedScheduleLookup;
+import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleStatus;
+import com.jaeychoi.omnime.domain.schedule.sharing.HiddenField;
+import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.ViewedSchedule;
+import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepLimit;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 분석할 일정을 <b>부른 사람이 보는 모습으로</b> 읽는다 — 함께 편집하는 사람에게 가린 칸(장소·하위 작업)은 모델에게도 가지
+ * 않는다. {@code domain:interpretation}과 {@code domain:schedule}·{@code domain:category}를 함께 아는 곳이 여기뿐이다.
+ *
+ * <p>종류의 성격은 소유자의 것이다(함께하는 사람의 종류 칸은 그 사람의 분류다). 남은 하위 작업 자리는 소유자의 요금제로 잰다 —
+ * 채우는 일정이 소유자의 것이다. 종류는 소유자만 바꾸고, 가린 칸은 바꾸지도 못한다 — 그런 고치기와, 종류를 바꿔야 담을 수 있는 하위 작업은
+ * 내밀지 않게 알린다.
+ */
+@RequiredArgsConstructor
+final class ProposalAnalyzedSchedules implements AnalyzedScheduleLookup {
+
+    private final ViewSchedule viewSchedule;
+    private final ScheduleCategoryRepository categories;
+    private final ListScheduleSteps listScheduleSteps;
+    private final ScheduleStepLimit stepLimit;
+
+    @Override
+    public Optional<AnalyzedSchedule> find(UUID userId, UUID scheduleId) {
+        ViewedSchedule viewed;
+        try {
+            viewed = viewSchedule.view(userId, scheduleId);
+        } catch (ScheduleNotFoundException gone) {
+            return Optional.empty();
+        }
+        Schedule schedule = viewed.schedule();
+        if (!viewed.access().role().canEdit() || schedule.status() != ScheduleStatus.ACTIVE || schedule.isReadOnly()) {
+            return Optional.empty();
+        }
+        UUID ownerId = viewed.access().ownerId();
+        List<ScheduleStep> steps = listScheduleSteps.forSchedule(scheduleId);
+        List<String> visible = viewed.hidden().applyToSteps(steps).stream()
+                .map(ScheduleStep::title)
+                .toList();
+        return Optional.of(new AnalyzedSchedule(
+                schedule.title(),
+                schedule.startAt(),
+                schedule.endAt(),
+                schedule.allDay(),
+                kindOf(viewed, ownerId),
+                schedule.recurrence() == ScheduleRecurrence.NONE
+                        ? null
+                        : schedule.recurrence().name(),
+                schedule.location(),
+                visible,
+                stepsWritable(viewed, ownerId) ? stepLimit.maxStepsFor(ownerId) - steps.size() : 0,
+                viewed.access().isOwner(),
+                !viewed.hidden().hides(HiddenField.LOCATION)));
+    }
+
+    /**
+     * 부른 사람이 이 일정에 하위 작업을 더할 수 있는가. 가린 사람은 안 된다. 할 일이 아닌 일정이면 소유자만 된다 — 소유자에게는
+     * "종류를 할 일로 바꾼 뒤 고르기"를 내밀지만, 종류는 소유자만 바꾼다.
+     */
+    private boolean stepsWritable(ViewedSchedule viewed, UUID ownerId) {
+        if (viewed.access().isOwner()) {
+            return true;
+        }
+        return !viewed.hidden().hides(HiddenField.STEPS)
+                && CategoryType.TODO.name().equals(kindOf(viewed, ownerId));
+    }
+
+    private String kindOf(ViewedSchedule viewed, UUID ownerId) {
+        if (!viewed.access().isOwner()) {
+            return viewed.ownerCategoryType();
+        }
+        UUID categoryId = viewed.schedule().categoryId();
+        return categoryId == null
+                ? null
+                : categories
+                        .findByIdAndUserId(categoryId, ownerId)
+                        .map(ScheduleCategory::type)
+                        .map(Enum::name)
+                        .orElse(null);
+    }
+}

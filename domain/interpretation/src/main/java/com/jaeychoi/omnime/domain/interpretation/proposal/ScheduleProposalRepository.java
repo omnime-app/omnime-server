@@ -23,6 +23,34 @@ public interface ScheduleProposalRepository {
      */
     boolean compareAndSetStatus(UUID id, UUID userId, ProposalStatus expected, ProposalStatus next);
 
+    /**
+     * 대기 중인 제안을 <b>고쳐서 수락한 것으로</b> 옮긴다 — {@link ProposalStatus#ACCEPTED}로 옮기고 "고쳐서 넣었다"를 같은 조건부
+     * UPDATE 하나로 적는다. {@link #compareAndSetStatus}와 같은 계약이라 대기일 때만 옮기고 옮겼는지를 돌려준다.
+     *
+     * <p>상태로 가르지 않는 이유는 이미 나가 있는 앱이 모르는 상태를 대기로 읽기 때문이다({@link ProposalStatus}). 이 사실은 앱이
+     * 아니라 운영 지표(등록 결과의 "고쳐서 등록")가 읽는다. 수락을 되돌려 대기로 돌아가면 함께 지워진다.
+     */
+    boolean acceptEdited(UUID id, UUID userId);
+
+    /**
+     * 대기 중인 제안을 {@link ProposalStatus#CORRECTED}로 옮기고 고친 제안의 id를 적는다. <b>대기일 때만</b> 옮기므로 옮겼는지를
+     * 돌려준다 — {@link #compareAndSetStatus}와 같은 조건부 UPDATE다. 그사이 사용자가 수락했으면 옮기지 않는다.
+     */
+    boolean markCorrected(UUID id, UUID userId, UUID correctedById);
+
+    /**
+     * 대기 중인 제안을 대화의 한 턴이 닫는다 — {@link ProposalStatus#REJECTED}로 옮기고(사용자가 "무시"를 누른 것과 같은 상태) 닫은
+     * 요청 id를 <b>같은 조건부 UPDATE 하나로</b> 적는다. 대기일 때만 옮기므로 옮겼는지를 돌려준다 — 그사이 사용자가 수락·무시했으면 그
+     * 턴이 닫은 것이 아니다. 소유자를 함께 본다.
+     */
+    boolean markDismissed(UUID id, UUID userId, UUID requestId);
+
+    /**
+     * 요청 여럿이 닫은 카드를 <b>한 번에</b>. 키는 닫은 요청 id이고 값은 만든 차례다. 닫은 것이 없는 요청은 키가 없다. 대화 한 페이지가
+     * 턴마다 따로 읽지 않게 한다.
+     */
+    Map<UUID, List<DismissedProposal>> findDismissedBy(UUID userId, Collection<UUID> requestIds);
+
     /** 소유자까지 함께 확인한다. 다른 사용자의 제안이면 빈 값이다. */
     Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId);
 

@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.infrastructure.persistence.interpretation;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -85,6 +86,77 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
                AND j.status NOT IN ('NO_SCHEDULE', 'FAILED')
             """)
     List<UUID> findAlreadyRetried(@Param("userId") UUID userId, @Param("jobIds") Collection<UUID> jobIds);
+
+    /**
+     * AI 대화 한 페이지 — {@code since} 이후에 만든 대화 턴, 새것부터. <b>턴의 조건은 {@code InterpretationJob#inConversation}과
+     * 같다</b> — 다시 보낸 것이 아니고, 메신저 메시지에서 온 것이 아니고, 분석이거나 앱 안에서 보낸 해석(옛 행은 목적이 비어
+     * 있다)이다.
+     *
+     * <p>앞의 두 조건을 맨 바깥에 둔 것은 {@code idx_interpretation_jobs_conversation}의 부분 조건과 같게 하려는 것이다 — 그래야
+     * 계획기가 그 인덱스로 이 사람의 오늘 행만 짚는다.
+     */
+    @Query(
+            """
+            SELECT j FROM InterpretationJobEntity j
+             WHERE j.userId = :userId
+               AND j.createdAt >= :since
+               AND j.sourceConnectionId IS NULL
+               AND j.retriedFromJobId IS NULL
+               AND (j.purpose = 'ANALYZE'
+                    OR ((j.purpose IS NULL OR j.purpose = 'INTERPRET') AND j.inputSource IN :inAppSources))
+               AND (:afterId IS NULL OR j.id < :afterId)
+             ORDER BY j.id DESC
+            """)
+    List<InterpretationJobEntity> findConversationPage(
+            @Param("userId") UUID userId,
+            @Param("since") OffsetDateTime since,
+            @Param("inAppSources") Collection<String> inAppSources,
+            @Param("afterId") UUID afterId,
+            Pageable page);
+
+    /**
+     * 대화의 앞 턴 — {@code since} 이후, {@code beforeId}보다 먼저 만든 대화 턴 중 끝난 것(DONE·NO_SCHEDULE·FAILED), 새것부터. 턴의
+     * 조건은 {@link #findConversationPage}와 같고 같은 인덱스로 이 사람의 오늘 행만 짚는다.
+     */
+    @Query(
+            """
+            SELECT j FROM InterpretationJobEntity j
+             WHERE j.userId = :userId
+               AND j.createdAt >= :since
+               AND j.sourceConnectionId IS NULL
+               AND j.retriedFromJobId IS NULL
+               AND (j.purpose = 'ANALYZE'
+                    OR ((j.purpose IS NULL OR j.purpose = 'INTERPRET') AND j.inputSource IN :inAppSources))
+               AND j.status IN ('DONE', 'NO_SCHEDULE', 'FAILED')
+               AND j.id < :beforeId
+             ORDER BY j.id DESC
+            """)
+    List<InterpretationJobEntity> findFinishedConversationTurns(
+            @Param("userId") UUID userId,
+            @Param("since") OffsetDateTime since,
+            @Param("inAppSources") Collection<String> inAppSources,
+            @Param("beforeId") UUID beforeId,
+            Pageable page);
+
+    /**
+     * {@code since} 이후에 만든 대화 턴의 만든 때, 오래된 것부터. 턴의 조건은 {@link #findConversationPage}와 같다 — 대화가 어디서
+     * 시작하는지 정하는 데만 쓰므로 시각 하나만 읽는다. 같은 인덱스로 이 사람의 이틀치만 짚는다.
+     */
+    @Query(
+            """
+            SELECT j.createdAt FROM InterpretationJobEntity j
+             WHERE j.userId = :userId
+               AND j.createdAt >= :since
+               AND j.sourceConnectionId IS NULL
+               AND j.retriedFromJobId IS NULL
+               AND (j.purpose = 'ANALYZE'
+                    OR ((j.purpose IS NULL OR j.purpose = 'INTERPRET') AND j.inputSource IN :inAppSources))
+             ORDER BY j.createdAt
+            """)
+    List<OffsetDateTime> findConversationTimes(
+            @Param("userId") UUID userId,
+            @Param("since") OffsetDateTime since,
+            @Param("inAppSources") Collection<String> inAppSources);
 
     /**
      * 기록 한 페이지. 직접 넣은 요청은 결과와 무관하게, 그 밖의 출처는 그 상태인 것만 나온다.
@@ -267,6 +339,130 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
      * <p>키는 사용자 id에서 뽑은 정수 하나다. 서로 다른 사용자가 같은 키로 겹치면 잠깐 줄을 서게
      * 될 뿐 틀린 답이 나오지는 않는다.
      */
+    /**
+     * 이번 구간에 AI에 쓴 비용(달러) — 사용자가 보낸 요청과 메신저 자동 분석을 합친 것. 제공자가 비용을 알려 주지 않은
+     * 줄(OpenAI 직접)은 토큰 수에 값을 곱해 센다.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT COALESCE(SUM(COALESCE(cost_usd,
+                               input_tokens * CAST(:inputPerToken AS NUMERIC)
+                               + output_tokens * CAST(:outputPerToken AS NUMERIC))), 0)
+                    FROM ai_usage_records
+                    WHERE user_id = :userId
+                      AND called_at >= :startsAt
+                      AND called_at < :resetsAt
+                    """,
+            nativeQuery = true)
+    BigDecimal sumAiCostUsd(
+            @Param("userId") UUID userId,
+            @Param("startsAt") OffsetDateTime startsAt,
+            @Param("resetsAt") OffsetDateTime resetsAt,
+            @Param("inputPerToken") BigDecimal inputPerToken,
+            @Param("outputPerToken") BigDecimal outputPerToken);
+
+    /**
+     * 받아 두었지만 아직 모델을 부르지 않은(또는 부르는 중인) 잡 수. 예산은 이것마다 최악 비용을 잡아 둔다. AI 대화의 기다리는
+     * 묶음({@code WAITING})도 곧 모델을 부르므로 센다.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT count(*) FROM interpretation_jobs
+                    WHERE user_id = :userId
+                      AND status IN ('PENDING', 'RUNNING', 'WAITING')
+                    """,
+            nativeQuery = true)
+    long countAwaitingModel(@Param("userId") UUID userId);
+
+    /** 이 묶음으로 이 연동 몫의 요청이 이미 있는지. {@code ux_interpretation_jobs_source_bundle}과 같은 판정이다. */
+    boolean existsBySourceBundleIdAndSourceConnectionId(UUID sourceBundleId, UUID sourceConnectionId);
+
+    /**
+     * 이 사람의 기다리는 묶음. 줄에 선 차례(한도를 깎은 때, 같으면 id)다 — 보관함에서 푼 묶음은 만든 때가 한참 전이라 만든 때나
+     * id로 줄을 세우면 먼저 와 기다리던 묶음을 새치기한다.
+     */
+    @Query(
+            """
+            SELECT j FROM InterpretationJobEntity j
+             WHERE j.userId = :userId AND j.status = 'WAITING'
+             ORDER BY j.chargedAt, j.id
+            """)
+    List<InterpretationJobEntity> findWaiting(@Param("userId") UUID userId);
+
+    /**
+     * 이 사람의 대화 요청이 대기·실행 중인지. <b>대화 요청의 조건은 {@code InterpretationJob#conversational}과 같다</b> — 해석이고
+     * (옛 행은 목적이 비어 있다), 다시 보낸 것이 아니고, 메신저 메시지에서 온 것이 아니고, 출처가 앱 안의 것이다.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT EXISTS (
+                        SELECT 1 FROM interpretation_jobs
+                         WHERE user_id = :userId
+                           AND status IN ('PENDING', 'RUNNING')
+                           AND (purpose IS NULL OR purpose = 'INTERPRET')
+                           AND retried_from_job_id IS NULL
+                           AND source_connection_id IS NULL
+                           AND input_source IN (:inAppSources))
+                    """,
+            nativeQuery = true)
+    boolean existsConversationInFlight(
+            @Param("userId") UUID userId, @Param("inAppSources") Collection<String> inAppSources);
+
+    /** 기다리는 묶음을 올린다. {@code WAITING}일 때만 고치므로 0행이면 이미 올라갔거나 없다. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            """
+            UPDATE InterpretationJobEntity j
+               SET j.status = 'PENDING', j.queuedAt = :queuedAt
+             WHERE j.id = :id AND j.status = 'WAITING'
+            """)
+    int promote(@Param("id") UUID id, @Param("queuedAt") OffsetDateTime queuedAt);
+
+    /**
+     * 기다리는 묶음이 있는데 앞에서 도는 대화 요청이 없는 사람들. 가장 오래 기다린 사람부터다. 대화 요청의 조건은
+     * {@link #existsConversationInFlight}와 같다.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT w.user_id FROM interpretation_jobs w
+                     WHERE w.status = 'WAITING'
+                       AND NOT EXISTS (
+                           SELECT 1 FROM interpretation_jobs j
+                            WHERE j.user_id = w.user_id
+                              AND j.status IN ('PENDING', 'RUNNING')
+                              AND (j.purpose IS NULL OR j.purpose = 'INTERPRET')
+                              AND j.retried_from_job_id IS NULL
+                              AND j.source_connection_id IS NULL
+                              AND j.input_source IN (:inAppSources))
+                     GROUP BY w.user_id
+                     ORDER BY min(w.charged_at)
+                     LIMIT :limit
+                    """,
+            nativeQuery = true)
+    List<UUID> findUserIdsWithIdleWaiting(
+            @Param("inAppSources") Collection<String> inAppSources, @Param("limit") int limit);
+
+    /** 이 사람이 이 일정을 분석하는 잡이 대기·실행 중인지. {@code jobId}(보관함에서 푸는 잡 자신)는 빼고 본다. */
+    @Query(
+            value =
+                    """
+                    SELECT EXISTS (
+                        SELECT 1 FROM interpretation_jobs
+                         WHERE user_id = :userId
+                           AND purpose = 'ANALYZE'
+                           AND target_schedule_id = :scheduleId
+                           AND status IN ('PENDING', 'RUNNING')
+                           AND id <> :jobId)
+                    """,
+            nativeQuery = true)
+    boolean existsActiveAnalysis(
+            @Param("userId") UUID userId, @Param("scheduleId") UUID scheduleId, @Param("jobId") UUID jobId);
+
     @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(:namespace, :key)) locked", nativeQuery = true)
     Integer lockQuota(@Param("namespace") int namespace, @Param("key") int key);
 }

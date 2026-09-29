@@ -35,4 +35,19 @@ public class RejectScheduleProposal {
             throw new ScheduleProposalAlreadyResolvedException(proposalId);
         }
     }
+
+    /**
+     * 대화에서 "그거 넣지 마"로 대기 카드를 닫는다. 결과는 사용자가 "무시"를 누른 것과 같은 {@link ProposalStatus#REJECTED}이고, 어느
+     * 요청(턴)이 닫았는지를 함께 적는다 — 대화 화면이 그 턴에 "넣지 않았어요"를 그린다.
+     *
+     * <p>{@link #reject}와 달리 <b>이미 정해진 카드에 409를 주지 않는다.</b> 사용자가 누른 것이 아니라 해석이 가리킨 것이라, 그사이
+     * 수락·무시했으면 닫지 않고 거짓을 돌려줄 뿐이다 — 그 카드는 이 턴이 닫은 것이 아니다. 거절과 링크는 조건부 UPDATE 하나라 한쪽만
+     * 남지 않는다.
+     *
+     * @param requestId 닫은 요청(잡) id
+     * @return 이 요청이 실제로 닫았는지
+     */
+    public boolean dismiss(UUID userId, UUID proposalId, UUID requestId) {
+        return proposals.markDismissed(proposalId, userId, requestId);
+    }
 }

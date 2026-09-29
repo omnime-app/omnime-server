@@ -58,8 +58,12 @@ class RetryInterpretationJobTest {
 
     @Test
     void 아직_끝나지_않은_요청은_다시_보내지_않는다() {
-        InterpretationJob pending = jobs.save(
-                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "분석 중", List.of(), NOW));
+        InterpretationJob pending = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "분석 중", List.of(), List.of(), NOW, null),
+                false,
+                false));
 
         assertThatThrownBy(() -> retry.retry(USER_ID, pending.id(), null))
                 .isInstanceOf(InterpretationJobNotRetryableException.class);
@@ -87,41 +91,85 @@ class RetryInterpretationJobTest {
                 .isEqualTo(InterpretationJobStatus.FAILED);
     }
 
+    /**
+     * 덧붙인 한 줄은 원문에 이어 붙지 않고 <b>새 말</b>이 된다. 보낸 때가 다시 보낸 때라야 사흘 뒤에 적은 "내일"이 사흘 뒤의
+     * 다음 날로 읽힌다. 원문의 말은 처음 보낸 때를 그대로 든다.
+     */
     @Test
-    void 보충_설명은_원문_뒤에_덧붙는다() {
+    void 보충_설명은_다시_보낸_때의_새_말로_뒤에_붙는다() {
         InterpretationJob original = finished(InterpretationJobStatus.DONE, "회식하자", List.of());
+        Instant threeDaysLater = NOW.plus(java.time.Duration.ofDays(3));
+        RetryInterpretationJob later = new RetryInterpretationJob(
+                jobs, queue, Runnable::run, quotaOf(1000), Clock.fixed(threeDaysLater, ZoneOffset.UTC));
 
-        InterpretationJob retried = retry.retry(USER_ID, original.id(), "다음 주 금요일 7시야");
+        InterpretationJob retried = later.retry(USER_ID, original.id(), "다음 주 금요일 7시야");
 
-        assertThat(retried.inputText())
-                .contains("회식하자")
-                .contains("다음 주 금요일 7시야")
-                .contains("USER CORRECTION:");
+        assertThat(retried.messages())
+                .extracting(InterpretationMessage::text, InterpretationMessage::sentAt)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("회식하자", NOW),
+                        org.assertj.core.groups.Tuple.tuple("USER CORRECTION: 다음 주 금요일 7시야", threeDaysLater));
     }
 
-    /** 사진만 올린 요청에는 덧붙일 원문이 없다. 설명만으로도 다시 읽게 해야 한다. */
+    /** 사진만 올린 요청에는 글이 없다. 설명만으로도 다시 읽게 해야 하고, 사진은 원본의 말에 그대로 있다. */
     @Test
-    void 원문이_없는_사진_요청에는_보충_설명만_남는다() {
+    void 원문이_없는_사진_요청에는_보충_설명이_새_말로_붙는다() {
         InterpretationJob original = finished(InterpretationJobStatus.NO_SCHEDULE, null, List.of("uploads/a.jpg"));
 
         InterpretationJob retried = retry.retry(USER_ID, original.id(), "9월 시간표야");
 
-        assertThat(retried.inputText()).isEqualTo("USER CORRECTION: 9월 시간표야");
-        assertThat(retried.inputObjectKeys()).containsExactly("uploads/a.jpg");
+        assertThat(retried.messages()).hasSize(2);
+        assertThat(retried.messages().getLast().text()).isEqualTo("USER CORRECTION: 9월 시간표야");
+        assertThat(retried.objectKeys()).containsExactly("uploads/a.jpg");
+    }
+
+    /** 설명 없이 다시 보내면 원본의 말을 그대로 다시 읽는다. 빈 말을 덧붙이지 않는다. */
+    @Test
+    void 설명_없이_다시_보내면_원본의_말만_옮긴다() {
+        InterpretationJob original = finished(InterpretationJobStatus.FAILED, "원문", List.of());
+
+        InterpretationJob retried = retry.retry(USER_ID, original.id(), "  ");
+
+        assertThat(retried.messages()).containsExactlyElementsOf(original.messages());
+    }
+
+    /** 앱이 붙인 id는 처음 보낸 그 한 번을 가리킨다. 옮겨 오면 같은 말을 다시 보낸 앱이 재시도를 돌려받는다. */
+    @Test
+    void 다시_보낸_요청은_앱이_붙인_id를_옮겨_오지_않는다() {
+        UUID clientMessageId = UUID.randomUUID();
+        InterpretationJob original = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(clientMessageId, "원문", List.of(), List.of(), NOW, null),
+                false,
+                false));
+        jobs.claim(original.id(), NOW);
+        jobs.finishNoSchedule(original.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
+
+        InterpretationJob retried = retry.retry(USER_ID, original.id(), null);
+
+        assertThat(retried.messages())
+                .extracting(InterpretationMessage::clientMessageId)
+                .containsOnlyNulls();
+        assertThat(jobs.findByClientMessageId(USER_ID, clientMessageId))
+                .get()
+                .extracting(InterpretationJob::id)
+                .isEqualTo(original.id());
     }
 
     /** 다시 보낸 것은 제공자가 아니라 사용자다. 원본 메시지에는 잡이 하나라는 제약도 있다. */
     @Test
     void 메신저에서_온_요청을_다시_보내면_직접_입력이_된다() {
-        InterpretationJob fromSlack =
-                jobs.save(InterpretationJob.fromReceivedMessage(USER_ID, "slack", "회의 3시", UUID.randomUUID(), NOW));
+        InterpretationJob fromSlack = jobs.save(RoomJobs.single(USER_ID, "slack", "회의 3시", NOW));
         jobs.claim(fromSlack.id(), NOW);
         jobs.finishNoSchedule(fromSlack.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);
 
         InterpretationJob retried = retry.retry(USER_ID, fromSlack.id(), null);
 
         assertThat(retried.inputSource()).isEqualTo("text");
-        assertThat(retried.sourceMessageId()).isNull();
+        assertThat(retried.roomOrigin()).isNull();
+        assertThat(retried.messages())
+                .allSatisfy(message -> assertThat(message.post()).isNull());
         assertThat(retried.retriedFromJobId()).isEqualTo(fromSlack.id());
     }
 
@@ -171,8 +219,12 @@ class RetryInterpretationJobTest {
      */
     @Test
     void 다시_보내는_동안에는_원본의_제안이_그대로_남는다() {
-        InterpretationJob original = jobs.save(
-                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "원문", List.of(), NOW));
+        InterpretationJob original = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "원문", List.of(), List.of(), NOW, null),
+                false,
+                false));
         jobs.claim(original.id(), NOW);
         ScheduleProposal pending = proposals.save(pendingProposal());
         jobs.finishDone(original.id(), pending.id(), NOW);
@@ -239,8 +291,12 @@ class RetryInterpretationJobTest {
     }
 
     private InterpretationJob finished(InterpretationJobStatus status, String text, List<String> objectKeys) {
-        InterpretationJob job = jobs.save(
-                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, text, objectKeys, NOW));
+        InterpretationJob job = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, text, objectKeys, List.of(), NOW, null),
+                false,
+                false));
         jobs.claim(job.id(), NOW);
         switch (status) {
             case DONE -> jobs.finishDone(job.id(), UUID.randomUUID(), NOW);
@@ -257,8 +313,12 @@ class RetryInterpretationJobTest {
      */
     @Test
     void refusesToRetryOnceTheMonthlyQuotaIsUsedUp() {
-        InterpretationJob failed = jobs.save(
-                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "내일 회의", List.of(), NOW));
+        InterpretationJob failed = jobs.save(InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "내일 회의", List.of(), List.of(), NOW, null),
+                false,
+                false));
         // 끝내려면 먼저 선점해야 한다. finish*는 RUNNING인 잡만 고친다 — 실제 어댑터가 그렇다.
         jobs.claim(failed.id(), NOW);
         jobs.finishNoSchedule(failed.id(), InterpretationFailureReason.NOT_SCHEDULE_TALK, NOW);

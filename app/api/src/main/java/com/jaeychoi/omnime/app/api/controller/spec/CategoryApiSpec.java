@@ -26,7 +26,7 @@ public interface CategoryApiSpec {
             summary = "카테고리 목록 조회",
             description =
                     """
-                    사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 4개를 포함하며, 그것은 builtIn=true로 표시된다.
+                    사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 5개(성격마다 하나)를 포함하며, 그것은 builtIn=true로 표시된다.
                     scheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한도에 막혔을 때 무엇을 지울지 정하는 값이라
                     0이면 지워도 잃을 것이 없다는 뜻이다.
                     """)
@@ -40,7 +40,7 @@ public interface CategoryApiSpec {
                     카테고리를 만든다. 색은 #RRGGBB 헥스다.
                     type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는지를 정한다
                     (PLAIN/TODO/CHALLENGE/ANNIVERSARY). **보내지 않으면 PLAIN이다.**
-                    개수 상한은 요금제가 정하고, 가입 시 만들어진 4개는 세지 않는다.
+                    개수 상한은 요금제가 정하고, 가입 시 만들어진 5개도 센다.
                     """)
     @ApiResponse(responseCode = "201", description = "생성 성공")
     @ApiResponse(responseCode = "400", description = "색이 #RRGGBB 형식이 아님")

@@ -4,6 +4,8 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -52,7 +54,55 @@ public record ScheduleDraft(
         Integer anniversarySinceYear,
         Integer timeShiftMinutes,
         String newTitle,
-        String unmatchedCategory) {
+        String unmatchedCategory,
+        /**
+         * 새 여정이 함께 말한 코스. 여정({@link DraftCategoryKind#ITINERARY})의 생성에만 차고 나머지는
+         * {@link DraftCourse#none()}이다. 대화에서 고쳐 말해도({@link #correctedBy}) 그대로 옮긴다 — 날을 옮겨 기간 밖이 된 줄도
+         * 버리지 않는다(앱이 "기간 밖 코스"로 보여 준다).
+         */
+        DraftCourse course) {
+
+    /** 코스 칸이 생기기 전의 모양. 여정이 아닌 초안은 모두 이것으로 만든다. */
+    public ScheduleDraft(
+            String title,
+            OffsetDateTime startAt,
+            LocalDate date,
+            Integer dateShiftDays,
+            LocalTime timeOfDay,
+            OffsetDateTime endAt,
+            Boolean allDay,
+            String location,
+            String description,
+            UUID categoryId,
+            DraftCategoryKind kind,
+            DraftRecurrence recurrence,
+            List<Integer> recurrenceWeekdays,
+            OffsetDateTime recurrenceEndAt,
+            Integer anniversarySinceYear,
+            Integer timeShiftMinutes,
+            String newTitle,
+            String unmatchedCategory) {
+        this(
+                title,
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                timeShiftMinutes,
+                newTitle,
+                unmatchedCategory,
+                DraftCourse.none());
+    }
 
     /** 분 이동·새 제목·종류 바꾸기 칸이 생기기 전의 모양. 생성은 모두 이것으로 만든다. */
     public ScheduleDraft(
@@ -103,6 +153,12 @@ public record ScheduleDraft(
         if (kind == DraftCategoryKind.ANNIVERSARY) {
             recurrence = DraftRecurrence.YEARLY;
         }
+        // 여정은 되풀이하지 않는다 — 확정 쪽도 여정 종류로 옮기면 반복을 푼다. 코스는 여정에만 있다: 다른 성격의 초안이 코스를
+        // 들면 수락하는 쪽이 둘 곳이 없다.
+        if (kind == DraftCategoryKind.ITINERARY) {
+            recurrence = DraftRecurrence.NONE;
+        }
+        course = course == null || kind != DraftCategoryKind.ITINERARY ? DraftCourse.none() : course;
         // 반복하면서 하루를 넘겨 이어지는 일정은 둘 중 하나를 잘못 읽은 것이다. 지시문이 가르는 두
         // 모양 — 반복("매주 화요일")과 기간("9/5~9/6 워크샵") — 을 한 건이 동시에 가질 수 없다.
         // WEEKLY인데 종료가 사흘 뒤면 회차가 서로 겹쳐 달력에 계속 켜져 있는 막대로 그려진다.
@@ -187,7 +243,8 @@ public record ScheduleDraft(
                 anniversarySinceYear,
                 timeShiftMinutes,
                 newTitle,
-                unmatchedCategory);
+                unmatchedCategory,
+                course);
     }
 
     /**
@@ -213,7 +270,8 @@ public record ScheduleDraft(
                 anniversarySinceYear,
                 timeShiftMinutes,
                 newTitle,
-                matched == null ? unmatchedName : null);
+                matched == null ? unmatchedName : null,
+                course);
     }
 
     /**
@@ -239,7 +297,8 @@ public record ScheduleDraft(
                 anniversarySinceYear,
                 null,
                 newTitle,
-                unmatchedCategory);
+                unmatchedCategory,
+                course);
     }
 
     /**
@@ -250,9 +309,305 @@ public record ScheduleDraft(
         return timeShiftMinutes != null && startAt == null && timeOfDay == null;
     }
 
+    /**
+     * 이 변경이 옮길 시작 시각 — {@code baseStart}(지금의 시작)에서 날짜·시각·분 이동을 계산한다. 말해 주지 않았으면 {@code null}이고,
+     * 반영하는 쪽에서 {@code null}은 "그대로 두기"라 시각이 보존된다. <b>확정 일정의 변경과 대기 중인 새 일정 초안의 고치기가 같은
+     * 규칙을 쓴다</b> — 같은 "4시로"가 두 곳에서 다른 시각이 되면 안 된다.
+     *
+     * <p><b>{@code startAt}이 이긴다</b> — 시각까지 말한 쪽이 더 구체적이다. 지시문은 다른 칸과 함께 내지 않게 하지만 모델이 지킨다는
+     * 보장은 없다.
+     *
+     * <p><b>날짜와 시각은 {@code zone}에서 읽는다.</b> 모델이 준 {@code date}·{@code timeOfDay}는 사용자가 말한 벽시계 값이라 그것을
+     * 얹을 시간대가 있어야 뜻이 정해지는데, {@code baseStart}에 붙어 있는 오프셋은 그 시간대가 아니다 — {@code start_at}은
+     * {@code timestamptz}라 순간만 저장되고 <b>읽을 때는 언제나 UTC 오프셋으로 돌아온다</b>. 그 오프셋에 벽시계를 얹으면 서울 오후
+     * 5시가 17:00Z, 즉 다음 날 새벽 2시가 된다. 실제로 그렇게 옮겨진 일정이 있었다. 확정 일정은 <b>일정 자신의 시간대</b>를 준다 —
+     * 여행 중에 잡은 일정을 프로필로 다시 매기면 시각이 조용히 옮겨진다.
+     *
+     * <p>분 이동은 시각을 못 박은 쪽({@code timeOfDay})이 이긴다. 분 이동은 벽시계가 아니라 <b>실제로 흐른 분</b>이다 — 서머타임이
+     * 바뀌는 밤에 "30분 뒤로"는 30분 뒤다. {@link ZonedDateTime}의 분 더하기가 순간 위에서 센다.
+     */
+    public OffsetDateTime startMovedFrom(OffsetDateTime baseStart, ZoneId zone) {
+        if (startAt != null) {
+            return startAt;
+        }
+        if (baseStart == null) {
+            return null;
+        }
+        ZonedDateTime base = baseStart.atZoneSameInstant(zone);
+        ZonedDateTime moved = movedDate(base);
+        if (timeOfDay != null) {
+            moved = (moved == null ? base : moved).with(timeOfDay);
+        } else if (timeShiftMinutes != null) {
+            moved = (moved == null ? base : moved).plusMinutes(timeShiftMinutes);
+        }
+        return moved == null ? null : moved.toOffsetDateTime();
+    }
+
+    /**
+     * 이 변경이 옮길 끝 시각. 끝을 말했으면 그것이고, 아니면 <b>길이를 지킨다</b> — "4시로 미뤄졌다"는 회의가 짧아졌다는 뜻이 아니다.
+     * 옮기지 않으면 새 시작이 옛 끝을 넘어서서 끝이 시작보다 앞서고, 그러면 수락 자체가 막힌다. 시작을 옮기지 않았거나 지금의 끝이
+     * 없으면 {@code null}("그대로")이다.
+     *
+     * <p>길이는 <b>실제로 흐른 시간</b>({@link Duration})으로 잰다. 한 시간짜리 회의는 서머타임이 끝나는 날로 옮겨져도 한 시간이다.
+     * 결과를 {@code zone}으로 다시 맞추는 것은 표시용이다 — 순간은 같지만 오프셋이 시작 쪽과 어긋난 채로 남으면 읽는 사람이
+     * 헷갈린다.
+     *
+     * @param movedStart {@link #startMovedFrom}의 답
+     */
+    public OffsetDateTime endMovedWith(
+            OffsetDateTime baseStart, OffsetDateTime baseEnd, ZoneId zone, OffsetDateTime movedStart) {
+        if (endAt != null) {
+            return endAt;
+        }
+        if (movedStart == null || baseStart == null || baseEnd == null) {
+            return null;
+        }
+        Duration length = Duration.between(baseStart, baseEnd);
+        return movedStart.plus(length).atZoneSameInstant(zone).toOffsetDateTime();
+    }
+
+    /**
+     * 날짜만 옮기는 두 칸. <b>절대 날짜가 상대 이동을 이긴다</b> — 둘이 함께 오면 더 구체적인 쪽이 맞다. {@code dateShiftDays}는
+     * <b>기준이 대상 자신</b>이라 여러 대상을 함께 옮겨도 서로의 간격을 지킨다. {@link ZonedDateTime}에서 세는 이유는 서머타임이다 —
+     * 사용자가 말한 것은 <b>일주일 뒤 같은 시각</b>이다.
+     */
+    private ZonedDateTime movedDate(ZonedDateTime base) {
+        if (date != null) {
+            return base.with(date);
+        }
+        if (dateShiftDays != null) {
+            return base.plusDays(dateShiftDays);
+        }
+        return null;
+    }
+
+    /**
+     * 대기 중인 새 일정 초안(이것)을 대화에서 고쳐 말한 변경({@code change}, 변경 초안)을 얹은 <b>새 일정 초안</b>. "아니 4시로"가
+     * 아직 수락하지 않은 제안을 가리키면 찾을 일정이 없다 — 초안을 고쳐 새 제안으로 내민다.
+     *
+     * <p>시각은 확정 일정의 변경과 <b>같은 규칙</b>이다({@link #startMovedFrom}, {@link #endMovedWith}): 날짜만 말하면 시각을, 시각만
+     * 말하면 날짜를 지키고, 끝을 말하지 않으면 길이를 지킨다. 새 이름·장소는 덮는다. 다른 것은 셋이다.
+     *
+     * <ul>
+     *   <li><b>종일과 시각 있는 일정 사이를 건너면 길이를 지키지 않는다</b> — 종일의 길이(하루)는 시각 있는 일정의 길이가 아니다.
+     *       종일로 가면 그날 하루이고, 시각이 생기면 끝을 말하지 않은 한 한 시간이다(추가 지시문의 규칙과 같다). 종일 초안에 시각을
+     *       말하면 종일이 풀린다 — 지시문이 {@code allDay:false}를 함께 내게 하지만 빠뜨려도 같다.
+     *   <li>종일 초안에 온 분 이동은 뺀다 — 옮길 시각이 없다(확정 일정은 {@code ALL_DAY_TIME_SHIFT}로 거절한다).
+     *   <li><b>종류는 얹지 않는다.</b> 변경의 종류는 사용자 종류의 이름이고 새 일정 초안의 성격이 아니다 — 새 일정의 종류는 수락하며
+     *       고른다.
+     * </ul>
+     */
+    public ScheduleDraft correctedBy(ScheduleDraft change, ZoneId zone) {
+        ScheduleDraft applied = isAllDay() && change.shiftsByMinutes() && !Boolean.FALSE.equals(change.allDay())
+                ? change.withoutTimeShift()
+                : change;
+        boolean allDayAfter = applied.allDay() != null
+                ? applied.allDay()
+                : isAllDay() && applied.timeOfDay() == null && applied.startAt() == null;
+        OffsetDateTime moved = applied.startMovedFrom(startAt, zone);
+        OffsetDateTime start = moved != null ? moved : startAt;
+        OffsetDateTime end;
+        if (allDayAfter != isAllDay()) {
+            if (allDayAfter) {
+                start = start.atZoneSameInstant(zone)
+                        .toLocalDate()
+                        .atStartOfDay(zone)
+                        .toOffsetDateTime();
+                end = start.atZoneSameInstant(zone).plusDays(1).toOffsetDateTime();
+            } else {
+                end = applied.endAt() != null ? applied.endAt() : start.plusHours(1);
+            }
+        } else {
+            OffsetDateTime movedEnd = applied.endMovedWith(startAt, endAt, zone, moved);
+            end = movedEnd != null ? movedEnd : endAt;
+        }
+        return new ScheduleDraft(
+                applied.newTitle() != null ? applied.newTitle() : title,
+                start,
+                null,
+                null,
+                null,
+                end,
+                allDayAfter,
+                applied.location() != null ? applied.location() : location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                null,
+                null,
+                null,
+                course);
+    }
+
     /** 3단계에 더한 칸(분 이동·새 제목·종류)을 쓰는 변경인지. 그런 제안은 자동으로 반영하지 않는다. */
     public boolean usesNewChangeFields() {
         return timeShiftMinutes != null || newTitle != null || categoryId != null;
+    }
+
+    /**
+     * 되풀이하는 새 일정의 첫 회차를 {@code reference} 이후로 옮긴 사본. 모델은 "매주 월수 아침 7시"를
+     * 오늘(월) 오전 10시에 받아도 첫 회차를 <b>이미 지난 오늘 7시</b>로 적는다 — 지시문에 "지금 이후 첫 회차"를
+     * 적어도 지키지 않았고(2026-09-28 시험, 모든 모델), 시간표 사진에서도 같았다. 요일과 시각이 있으니 계산으로
+     * 정확히 옮길 수 있는 일이라 모델에게 맡기지 않는다.
+     *
+     * <p><b>날짜만 준 것은 날짜로 잰다.</b> 종일이거나 00:00에 시작하면 "오늘부터 매일"의 오늘은 지난 것이
+     * 아니다 — 시각으로 재면 오늘 0시가 지났다며 내일로 밀린다(시험 중 실제로 그랬다).
+     *
+     * <p>매일·매주만 옮긴다. 매달·매해는 날짜가 곧 뜻이라("매달 25일", "생일") 옮기면 다른 날이 된다.
+     */
+    public ScheduleDraft startingNoEarlierThan(OffsetDateTime reference) {
+        if (startAt == null || (recurrence != DraftRecurrence.DAILY && recurrence != DraftRecurrence.WEEKLY)) {
+            return this;
+        }
+        OffsetDateTime now = reference.withOffsetSameInstant(startAt.getOffset());
+        boolean dateOnly = isAllDay() || startAt.toLocalTime().equals(LocalTime.MIDNIGHT);
+        OffsetDateTime first = startAt;
+        for (int day = 0; day <= 7 && (isBefore(first, now, dateOnly) || !fallsOnRepeatDay(first, startAt)); day++) {
+            first = first.plusDays(1);
+        }
+        if (first.equals(startAt)) {
+            return this;
+        }
+        Duration shift = Duration.between(startAt, first);
+        return withTimes(first, endAt == null ? null : endAt.plus(shift));
+    }
+
+    /**
+     * 종일 일정의 끝이 시작보다 늦지 않으면 끝을 이튿날 0시로 둔 사본. 종일의 끝은 "그다음 날 0시"(반열린 구간)인데
+     * 모델이 끝을 시작과 같게 적어 0일짜리 일정이 되는 일이 있었다(2026-09-28 시험, 여정 "토요일 강릉").
+     */
+    public ScheduleDraft endingAfterStartWhenAllDay() {
+        if (!isAllDay() || startAt == null || endAt == null || endAt.isAfter(startAt)) {
+            return this;
+        }
+        return withTimes(startAt, startAt.plusDays(1));
+    }
+
+    private static boolean isBefore(OffsetDateTime at, OffsetDateTime now, boolean dateOnly) {
+        return dateOnly ? at.toLocalDate().isBefore(now.toLocalDate()) : at.isBefore(now);
+    }
+
+    /** 요일을 말하지 않은 매주는 처음 받은 시작 요일이 곧 반복 요일이다. */
+    private boolean fallsOnRepeatDay(OffsetDateTime at, OffsetDateTime given) {
+        if (recurrence != DraftRecurrence.WEEKLY) {
+            return true;
+        }
+        return recurrenceWeekdays.isEmpty()
+                ? at.getDayOfWeek() == given.getDayOfWeek()
+                : recurrenceWeekdays.contains(at.getDayOfWeek().getValue());
+    }
+
+    private ScheduleDraft withTimes(OffsetDateTime newStartAt, OffsetDateTime newEndAt) {
+        return new ScheduleDraft(
+                title,
+                newStartAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                newEndAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                timeShiftMinutes,
+                newTitle,
+                unmatchedCategory,
+                course);
+    }
+
+    /**
+     * 새 여정의 코스가 그대로 넣기 애매한지({@link DraftCourse#unclearWithin}). 여정의 날은 시작 날 ~ 마지막 날이고, 끝이 자정 정각이면
+     * 그 전날까지다(확정 쪽 {@code ItineraryDays}와 같은 셈). 코스가 없는 초안은 애매하지 않다. 날을 첫 날에 두기 전에 부른다.
+     */
+    public boolean courseUnclear(ZoneId zone) {
+        if (course.isEmpty() || startAt == null) {
+            return false;
+        }
+        LocalDate firstDay = startAt.atZoneSameInstant(zone).toLocalDate();
+        LocalDate lastDay = firstDay;
+        if (endAt != null) {
+            ZonedDateTime end = endAt.atZoneSameInstant(zone);
+            lastDay = end.toLocalTime().equals(LocalTime.MIDNIGHT)
+                            && end.toLocalDate().isAfter(firstDay)
+                    ? end.toLocalDate().minusDays(1)
+                    : end.toLocalDate();
+        }
+        return course.unclearWithin(firstDay, lastDay);
+    }
+
+    /**
+     * 날을 대지 않은 코스를 여정의 <b>첫 날</b>(시작 시각을 {@code zone}에서 읽은 날)에 둔 사본. 제안을 만들 때 부른다 — 카드가
+     * 처음부터 어느 날의 코스인지 보여 주고, 수락이 날 없는 줄을 만나지 않는다. 시작이 없으면 그대로다(그런 초안은 제안이 되지 않는다).
+     */
+    public ScheduleDraft withUndatedStopsOnFirstDay(ZoneId zone) {
+        if (course.isEmpty() || startAt == null) {
+            return this;
+        }
+        DraftCourse placed = course.placedOn(startAt.atZoneSameInstant(zone).toLocalDate());
+        if (placed == course) {
+            return this;
+        }
+        return new ScheduleDraft(
+                title,
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                timeShiftMinutes,
+                newTitle,
+                unmatchedCategory,
+                placed);
+    }
+
+    /**
+     * 코스를 갈아 끼운 사본. 대기 중인 새 여정 제안의 코스를 대화에서 고쳐 말했을 때 쓴다("경포대는 빼줘") — 일정의 나머지 칸은
+     * 그대로다.
+     */
+    public ScheduleDraft withCourse(DraftCourse next) {
+        return new ScheduleDraft(
+                title,
+                startAt,
+                date,
+                dateShiftDays,
+                timeOfDay,
+                endAt,
+                allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                timeShiftMinutes,
+                newTitle,
+                unmatchedCategory,
+                next);
+    }
+
+    /** 여정의 첫 날 — 시작 시각을 {@code zone}에서 읽은 날. 시작이 없으면 비어 있다. */
+    public LocalDate firstDayIn(ZoneId zone) {
+        return startAt == null ? null : startAt.atZoneSameInstant(zone).toLocalDate();
     }
 
     public static ScheduleDraft empty() {
@@ -276,7 +631,8 @@ public record ScheduleDraft(
      *   <li>{@code CREATE} — 제목과 시작 시각. 만들 일정의 시작을 모르면 만들 수 없다.
      *   <li>{@code UPDATE} — <b>바꿀 것 하나.</b> 제목은 요구하지 않는다 — 대상을 가리키는 일은
      *       {@code ScheduleReference}가 하고, "내일 일정 전부 미뤄줘"에는 댈 이름이 없다.
-     *   <li>{@code ADD_STEPS}·{@code EDIT_STEPS} — 언제나 성립한다. 하위 작업은 초안이 아니라 제안이 들고 있다.
+     *   <li>{@code ADD_STEPS}·{@code EDIT_STEPS}·{@code EDIT_COURSE} — 언제나 성립한다. 하위 작업·코스 고치기는 초안이 아니라 제안이
+     *       들고 있다.
      *   <li>{@code CANCEL} — 언제나 성립한다. 지우는 조치라 바꿀 값이 있을 자리 자체가 없고,
      *       대상을 가리킬 수 있는지는 {@code ScheduleReference}가 이미 판정했다.
      * </ul>
@@ -288,7 +644,7 @@ public record ScheduleDraft(
             case CANCEL -> true;
                 // 하위 작업은 초안이 아니라 제안이 든다. 여기서 볼 것이 없고, 볼 것이 없다는 사실이
                 // 곧 성립이다 — 나눌 것이 있는지는 제안 자신이 판정한다.
-            case ADD_STEPS, EDIT_STEPS -> true;
+            case ADD_STEPS, EDIT_STEPS, EDIT_COURSE -> true;
         };
     }
 

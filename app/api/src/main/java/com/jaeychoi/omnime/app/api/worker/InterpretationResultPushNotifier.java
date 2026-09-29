@@ -14,7 +14,9 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscrib
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventType;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewRepository;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
@@ -51,6 +53,8 @@ public class InterpretationResultPushNotifier {
     private final InterpretationEventSubscriber events;
     private final InterpretationJobRepository jobs;
     private final SendPushNotification sendPush;
+    /** 제안 없이 끝난 DONE이 달력에 물은 말의 답인지, 대화에서 카드를 닫기만 한 것인지 가른다. */
+    private final CalendarViewRepository views;
 
     @PostConstruct
     void start() {
@@ -103,39 +107,52 @@ public class InterpretationResultPushNotifier {
      * 이미 없는데, 그 둘을 가르려면 제안 상태까지 읽어야 한다. 양쪽에 다 맞는 말을 쓰는 편이 없는
      * 할 일을 만들어 내는 것보다 낫다.
      */
-    private static Optional<Copy> copyFor(InterpretationJob job, NotificationCategory category) {
-        if (job.purpose() == InterpretationPurpose.SPLIT_STEPS) {
-            return splitStepsCopyFor(job);
+    private Optional<Copy> copyFor(InterpretationJob job, NotificationCategory category) {
+        if (job.purpose() == InterpretationPurpose.ANALYZE) {
+            return analysisCopyFor(job);
         }
         boolean connected = category == NotificationCategory.CONNECTED_SOURCE;
+        // 제안도 보기의 답도 없는 DONE은 대화에서 대기 카드를 닫기만 한 턴이다("그거 넣지 마"). 사용자가 대화 안에서 직접 한 일이라
+        // 알릴 것이 없다 — 보기의 답 문구("물어보신 일정을 찾아봤어요")를 보내면 묻지도 않은 것을 찾았다고 말한다. 끝난 상태만으로는 셋을
+        // 가를 수 없어 보기의 답이 남았는지를 읽는다. 답은 잡을 끝내기 전에 남으므로 완료 사건이 나갈 때 이미 있다.
+        if (job.status() == InterpretationJobStatus.DONE
+                && job.interpretationId() == null
+                && !connected
+                && !views.answered(job.id())) {
+            return Optional.empty();
+        }
         return switch (job.status()) {
+                // 제안 없이 끝난 DONE은 달력에 물은 말의 답뿐이다(맞은 일정이 없어도 답이다). "일정을 찾았어요"라고 하면 0개일 때 틀린
+                // 말이 된다 — 한 일을 그대로 말하고, 결과는 AI 화면에서 본다(2026-09-28 결정).
             case DONE -> Optional.of(
                     connected
                             ? new Copy("새로운 일정을 찾았어요", "연동한 대화에서 일정을 찾았어요.")
-                            : new Copy("분석이 끝났어요", "보내신 내용에서 일정을 찾았어요."));
+                            : job.interpretationId() == null
+                                    ? new Copy("분석이 끝났어요", "물어보신 일정을 찾아봤어요.")
+                                    : new Copy("분석이 끝났어요", "보내신 내용에서 일정을 찾았어요."));
             case NO_SCHEDULE -> connected
                     ? Optional.empty()
                     : Optional.of(new Copy("분석이 끝났어요", "보내신 내용에서 일정을 찾지 못했어요."));
             case FAILED -> connected ? Optional.empty() : Optional.of(new Copy("분석을 마치지 못했어요", "잠시 후 다시 시도해 주세요."));
-            case PENDING, RUNNING, HELD -> Optional.empty();
+            case PENDING, RUNNING, HELD, WAITING -> Optional.empty();
         };
     }
 
     /**
-     * 하위 작업으로 나눈 잡의 알림.
+     * 일정 하나를 분석한 잡의 알림.
      *
-     * <p><b>한 일을 그대로 말한다.</b> 사용자가 부탁한 것은 "메모를 나눠 달라"이지 "일정을 찾아
-     * 달라"가 아닌데, 해석 잡의 문구를 그대로 쓰면 "보내신 내용에서 일정을 찾았어요"가 뜬다. 무엇을
-     * 부탁했는지와 무엇을 받았는지가 어긋나면 사용자는 엉뚱한 것이 만들어진 줄 안다.
+     * <p><b>한 일을 그대로 말한다.</b> 사용자가 부탁한 것은 "이 일정을 봐 달라"이지 "일정을 찾아 달라"가 아닌데, 해석 잡의
+     * 문구를 그대로 쓰면 "보내신 내용에서 일정을 찾았어요"가 뜬다. 무엇을 부탁했는지와 무엇을 받았는지가 어긋나면 사용자는 엉뚱한
+     * 것이 만들어진 줄 안다.
      *
      * <p>연동에서 흘러들어오는 일이 없다 — 이 잡은 사용자가 일정을 열어 눌러야만 생긴다.
      */
-    private static Optional<Copy> splitStepsCopyFor(InterpretationJob job) {
+    private static Optional<Copy> analysisCopyFor(InterpretationJob job) {
         return switch (job.status()) {
-            case DONE -> Optional.of(new Copy("하위 작업으로 나눴어요", "확인하고 추가할 것을 골라 주세요."));
-            case NO_SCHEDULE -> Optional.of(new Copy("나눌 것을 찾지 못했어요", "메모에서 나눌 만한 것을 찾지 못했어요."));
-            case FAILED -> Optional.of(new Copy("나누지 못했어요", "잠시 후 다시 시도해 주세요."));
-            case PENDING, RUNNING, HELD -> Optional.empty();
+            case DONE -> Optional.of(new Copy("분석이 끝났어요", "제안을 확인하고 반영할 것을 골라 주세요."));
+            case NO_SCHEDULE -> Optional.of(new Copy("분석이 끝났어요", "이 일정에서 제안할 것을 찾지 못했어요."));
+            case FAILED -> Optional.of(new Copy("분석을 마치지 못했어요", "잠시 후 다시 시도해 주세요."));
+            case PENDING, RUNNING, HELD, WAITING -> Optional.empty();
         };
     }
 

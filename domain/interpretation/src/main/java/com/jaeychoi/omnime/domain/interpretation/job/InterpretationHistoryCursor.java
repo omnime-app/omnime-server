@@ -5,7 +5,8 @@ import java.util.Base64;
 import java.util.UUID;
 
 /**
- * AI 요청 기록의 불투명 커서. 잡 id 하나를 감싼다.
+ * AI 요청 기록의 불투명 커서. 잡 id 하나를 감싼다. AI 대화({@code ListAiConversation})도 같은 모양이라 이것을 쓴다 — 둘 다 잡을
+ * id 내림차순으로 자른다.
  *
  * <p>{@code (created_at, id)} 튜플이 아니라 id만으로 충분한 이유는 잡 id가 UUIDv7이기 때문이다 — 앞
  * 48비트가 생성 시각이라 값 자체가 시간순이고, 유일하므로 같은 값을 가진 두 행이 없다. 시각 컬럼으로

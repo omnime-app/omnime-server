@@ -52,6 +52,9 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ChosenTargetLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
@@ -77,6 +80,8 @@ import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleOrigin;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -98,6 +103,7 @@ class ScheduleProposalControllerTest {
     private final InMemoryScheduleProposals proposals = new InMemoryScheduleProposals();
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
+    private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
 
     /**
      * 지운 일정의 사본. 사본은 일정 그대로 붙잡아 두고, 되살리면 새 id로 다시 저장한다. 실제 사본 뜨기·되살리기는
@@ -208,7 +214,7 @@ class ScheduleProposalControllerTest {
                     .collect(Collectors.toMap(
                             Schedule::id,
                             schedule -> new ChosenTargetLookup.ChosenTarget(
-                                    !schedule.isReadOnly(), todoCategory.id().equals(schedule.categoryId()))));
+                                    !schedule.isReadOnly(), todoCategory.id().equals(schedule.categoryId()), false)));
 
     /** 다시 찾기가 조회할 일정. 판정 규칙은 ResolveScheduleTargetTest가 본다. 여기서는 HTTP 경계만 본다. */
     private List<ScheduleTargetCandidate> findable = List.of();
@@ -246,6 +252,7 @@ class ScheduleProposalControllerTest {
             new InterpretationProvenanceLookup(proposals, assets),
             new ProposalTargetCandidateLookup(
                     schedules,
+                    members,
                     scheduleCategories,
                     completions,
                     userId -> java.time.ZoneId.of("Asia/Seoul"),
@@ -269,7 +276,28 @@ class ScheduleProposalControllerTest {
                     java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
             new com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences(
                     schedules,
-                    new com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides(schedules)));
+                    new com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides(schedules)),
+            // 고쳐서 추가. 코스 없는 일정만 여기서 본다 — 여정·코스를 한 트랜잭션으로 만드는 것은 CreateItinerary의 몫이다.
+            new com.jaeychoi.omnime.app.api.config.AcceptEditedProposal(
+                    new AcceptScheduleProposal(
+                            proposals,
+                            categories,
+                            confirmedSchedules,
+                            confirmedScheduleMutations,
+                            new com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleStepsLookup(),
+                            chosenTargets,
+                            (userId, ids) -> Map.of(),
+                            cancelledArchive,
+                            new UndoWindow(
+                                    java.time.Duration.ofDays(7),
+                                    java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC))),
+                    new com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule(
+                            schedules,
+                            com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership
+                                    .allowingAll()),
+                    null,
+                    proposal -> ScheduleOrigin.none()),
+            new com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes(ownerId -> 500));
 
     /**
      * 이 시험이 보는 것은 수락·거절의 HTTP 경계라 요청 상태는 고정값이면 충분하다. 다시 보낼 수
@@ -298,6 +326,54 @@ class ScheduleProposalControllerTest {
                     .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
+
+    /** 고쳐서 추가 — 만들기 화면이 보낸 값으로 일정을 만들고, 제안은 그 일정의 원본으로 수락된다. */
+    @Test
+    void acceptsWithEditsCreatingTheScheduleTheUserEdited() throws Exception {
+        ScheduleProposal proposal = proposals.save(pending());
+
+        mockMvc.perform(
+                        post("/v1/schedule-proposals/{id}/accept-edited", proposal.id())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                {"title":"고친 회의","startAt":"2026-09-02T10:00:00+09:00","endAt":"2026-09-02T11:00:00+09:00",
+                                 "allDay":false,"timezone":"Asia/Seoul","location":"강남"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedules[0].title").value("고친 회의"))
+                .andExpect(jsonPath("$.schedules[0].location").value("강남"))
+                .andExpect(jsonPath("$.schedules[0].source").value("AI"))
+                .andExpect(jsonPath("$.failures.length()").value(0));
+
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.ACCEPTED);
+    }
+
+    /** 메모가 요금제 한도를 넘으면 402이고 제안은 대기로 남는다 — 일정 만들기와 같은 한도다. */
+    @Test
+    void acceptWithEditsKeepsTheNotesLimit() throws Exception {
+        ScheduleProposal proposal = proposals.save(pending());
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept-edited", proposal.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"title":"회의","description":"%s","startAt":"2026-09-02T10:00:00+09:00","allDay":false,
+                                 "timezone":"Asia/Seoul"}
+                                """
+                                        .formatted("가".repeat(501))))
+                .andExpect(status().isPaymentRequired());
+
+        assertThat(proposals
+                        .findByIdAndUserId(proposal.id(), USER_ID)
+                        .orElseThrow()
+                        .status())
+                .isEqualTo(ProposalStatus.PENDING);
+    }
 
     /** 예전 클라이언트의 수락이다. 본문이 없어도 그대로 확정되고 카테고리만 비어 있다. */
     @Test
@@ -396,6 +472,92 @@ class ScheduleProposalControllerTest {
                 .andExpect(jsonPath("$[0].proposedSchedule.recurrence").value("WEEKLY"))
                 .andExpect(jsonPath("$[0].groupId").value(groupId.toString()))
                 .andExpect(jsonPath("$[0].truncated").value(true));
+    }
+
+    /** 새 여정 제안은 코스를 날·시각·이름·장소로 내려보낸다. 시각이 없으면 비어 있고, 잘렸는지도 함께 간다. */
+    @Test
+    void showsTheCourseOfAnItineraryProposal() throws Exception {
+        OffsetDateTime start = OffsetDateTime.parse("2026-10-03T00:00:00+09:00");
+        ScheduleDraft draft = new ScheduleDraft(
+                "강릉",
+                start,
+                null,
+                null,
+                null,
+                start.plusDays(2),
+                true,
+                null,
+                null,
+                null,
+                DraftCategoryKind.ITINERARY,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                new DraftCourse(
+                        List.of(
+                                new DraftCourseStop(
+                                        java.time.LocalDate.of(2026, 10, 3),
+                                        java.time.LocalTime.of(10, 0),
+                                        "안목 카페",
+                                        "안목"),
+                                new DraftCourseStop(java.time.LocalDate.of(2026, 10, 4), null, "초당 순두부", null)),
+                        true));
+        proposals.save(ScheduleProposal.pending(
+                USER_ID,
+                null,
+                ProposalType.CREATE,
+                null,
+                null,
+                null,
+                0.9,
+                false,
+                "토요일부터 1박 2일 강릉",
+                List.of(),
+                draft,
+                InterpretationTrace.unknown()));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].proposedSchedule.kind").value("ITINERARY"))
+                .andExpect(jsonPath("$[0].proposedSchedule.courseTruncated").value(true))
+                .andExpect(
+                        jsonPath("$[0].proposedSchedule.courseStops.length()").value(2))
+                .andExpect(jsonPath("$[0].proposedSchedule.courseStops[0].day").value("2026-10-03"))
+                .andExpect(jsonPath("$[0].proposedSchedule.courseStops[0].time").value("10:00"))
+                .andExpect(
+                        jsonPath("$[0].proposedSchedule.courseStops[0].title").value("안목 카페"))
+                .andExpect(jsonPath("$[0].proposedSchedule.courseStops[0].location")
+                        .value("안목"))
+                .andExpect(jsonPath("$[0].proposedSchedule.courseStops[1].time").doesNotExist())
+                .andExpect(jsonPath("$[0].proposedSchedule.courseStops[1].location")
+                        .doesNotExist());
+    }
+
+    /** 여정이 아닌 제안의 코스는 빈 배열이고 잘리지 않았다. */
+    @Test
+    void leavesTheCourseEmptyForEveryOtherProposal() throws Exception {
+        proposals.save(ScheduleProposal.pending(
+                USER_ID,
+                null,
+                ProposalType.CREATE,
+                null,
+                null,
+                null,
+                0.9,
+                false,
+                "내일 회의",
+                List.of(),
+                new ScheduleDraft(
+                        "회의", START_AT, null, null, null, null, null, null, null, null, null, null, null, null, null),
+                InterpretationTrace.unknown()));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(jsonPath("$[0].proposedSchedule.courseStops").isEmpty())
+                .andExpect(jsonPath("$[0].proposedSchedule.courseTruncated").value(false));
     }
 
     /**
@@ -849,6 +1011,32 @@ class ScheduleProposalControllerTest {
                 .andExpect(jsonPath("$.code").value("ALREADY_REVERTED"));
     }
 
+    /**
+     * 대화에서 고쳐 말해 고친 제안이 생긴 옛 제안({@code CORRECTED})은 대기가 아니다 — 수락도 무시도 다른 끝난 상태와 같은 409이고, 대기
+     * 목록에 나오지 않는다. 상태를 물으면 고친 제안의 id와 함께 나온다.
+     */
+    @Test
+    void treatsACorrectedProposalAsResolved() throws Exception {
+        ScheduleProposal old = proposals.save(pending());
+        ScheduleProposal fresh = proposals.save(pending());
+        proposals.markCorrected(old.id(), USER_ID, fresh.id());
+
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/accept", old.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROPOSAL_ALREADY_RESOLVED"));
+        mockMvc.perform(post("/v1/schedule-proposals/{id}/reject", old.id()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROPOSAL_ALREADY_RESOLVED"));
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(fresh.id().toString()));
+        mockMvc.perform(get("/v1/schedule-proposals").param("status", "CORRECTED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("CORRECTED"))
+                .andExpect(jsonPath("$[0].correctedById").value(fresh.id().toString()));
+    }
+
     @Test
     void refusesToUndoWhatWasNotAnAppliedCancel() throws Exception {
         ScheduleProposal waiting = proposals.save(targeting(ProposalType.CANCEL, List.of(UUID.randomUUID())));
@@ -1022,6 +1210,53 @@ class ScheduleProposalControllerTest {
         mockMvc.perform(get("/v1/schedule-proposals"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].targetRecurring").value(true));
+    }
+
+    /**
+     * 함께 편집하는 일정을 분석한 제안도 대상 정보를 싣는다 — 대상은 부른 사람이 볼 수 있는 일정(소유 + 함께하는 것)에서 찾는다.
+     * 함께하지 않는 남의 일정은 싣지 않는다(아래 시험).
+     */
+    @Test
+    void marksARecurringTargetTheCallerEditsWithTheOwner() throws Exception {
+        UUID ownerId = UUID.randomUUID();
+        Schedule shared = schedules.save(owned(ownerId, "주간 헬스"));
+        members.join(shared.id(), USER_ID, ScheduleRole.EDITOR);
+        proposals.save(targeting(ProposalType.UPDATE, List.of(shared.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].targetRecurring").value(true))
+                .andExpect(jsonPath("$[0].occurrenceDate").value("2026-09-01"));
+    }
+
+    @Test
+    void leavesOutAScheduleTheCallerDoesNotShare() throws Exception {
+        Schedule stranger = schedules.save(owned(UUID.randomUUID(), "남의 회의"));
+        proposals.save(targeting(ProposalType.UPDATE, List.of(stranger.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].targetRecurring").value(false));
+    }
+
+    private static Schedule owned(UUID ownerId, String title) {
+        return Schedule.createFromInterpretation(
+                ownerId,
+                new NewSchedule(
+                        title,
+                        null,
+                        START_AT,
+                        START_AT.plusHours(1),
+                        false,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        ScheduleRecurrence.WEEKLY,
+                        null),
+                UUID.randomUUID(),
+                ScheduleOrigin.none());
     }
 
     /**

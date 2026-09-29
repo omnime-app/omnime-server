@@ -125,7 +125,9 @@ class HeldInterpretationPagingTest {
     void keepsOneUserBoxOutOfAnother() {
         hold(3);
         UUID stranger = UUID.randomUUID();
-        enqueue().enqueueUserSubmitted(stranger, InterpretationEntryPoint.DIRECT, "남의 것", List.of());
+        enqueue()
+                .enqueueUserSubmitted(
+                        stranger, InterpretationEntryPoint.DIRECT, null, "남의 것", List.of(), List.of(), false, false);
 
         CursorPage<InterpretationJob> mine = heldRequests().list(USER_ID, null, null);
 
@@ -137,7 +139,8 @@ class HeldInterpretationPagingTest {
         EnqueueInterpretation enqueue = enqueue();
         List<InterpretationJob> held = new ArrayList<>();
         for (int index = 0; index < count; index++) {
-            held.add(enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "보류 " + index, List.of()));
+            held.add(enqueue.enqueueUserSubmitted(
+                    USER_ID, InterpretationEntryPoint.DIRECT, null, "보류 " + index, List.of(), List.of(), false, false));
         }
         assertThat(held).allMatch(job -> job.status() == InterpretationJobStatus.HELD);
         return held;
@@ -145,7 +148,13 @@ class HeldInterpretationPagingTest {
 
     /** 상한이 0이라 보내는 족족 붙잡힌다. 쌓아 두는 상황을 만드는 가장 짧은 길이다. */
     private EnqueueInterpretation enqueue() {
-        return new EnqueueInterpretation(jobs, queue, Runnable::run, quota(), Clock.fixed(NOW, ZoneOffset.UTC));
+        return new EnqueueInterpretation(
+                jobs,
+                queue,
+                Runnable::run,
+                quota(),
+                new InterpretationTextLimit(anyone -> 100_000),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private HeldInterpretations heldRequests() {

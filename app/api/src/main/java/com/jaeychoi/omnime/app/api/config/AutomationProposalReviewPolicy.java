@@ -37,9 +37,6 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
     @Override
     public ProposalReview review(
             UUID userId, InterpretationSource source, ProposalType type, double confidence, UUID connectionId) {
-        // 여기 오는 하위 작업 제안은 **말·글로 사용자가 직접 한 것**뿐이다. "AI로 정리하기" 버튼이 낳는 것은
-        // 이 정책을 거치지 않고 늘 확인으로 저장된다(SuggestScheduleSteps) — 모델이 지은 줄이 손으로 적은
-        // 목록 위에 조용히 얹히면 안 되기 때문이다.
         AutomationSettings settings = getAutomationSettings.settingsFor(userId);
         ScheduleActionType actionType = actionTypeOf(type);
         if (!settings.meetsMinimumConfidence(actionType, confidence)) {
@@ -65,7 +62,8 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
             case CANCEL -> ScheduleActionType.CANCEL;
                 // 자동화 설정은 생성·변경·취소 셋으로만 갈린다. 하위 작업을 고치는 것은 있는 일정을 고치는
                 // 것이라 변경의 규칙(자동 모드 + 확신 0.9 이상)을 따른다 — 고를 것을 하나 더 늘리지 않는다.
-            case ADD_STEPS, EDIT_STEPS -> ScheduleActionType.UPDATE;
+                // 코스 고치기도 있는 일정을 고치는 것이라 변경의 확신 문턱을 쓴다. 자동 모드여도 반영하지 않는 것은 해석이 정한다.
+            case ADD_STEPS, EDIT_STEPS, EDIT_COURSE -> ScheduleActionType.UPDATE;
         };
     }
 }

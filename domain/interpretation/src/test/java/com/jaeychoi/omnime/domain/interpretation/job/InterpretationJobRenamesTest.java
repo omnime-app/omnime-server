@@ -18,8 +18,12 @@ class InterpretationJobRenamesTest {
 
     @Test
     void anOldAppDoesNotAcceptRenames() {
-        InterpretationJob job =
-                InterpretationJob.userSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "입력", List.of(), NOW, true);
+        InterpretationJob job = InterpretationJob.userSubmitted(
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "입력", List.of(), List.of(), NOW, null),
+                true,
+                false);
 
         assertThat(job.acceptsStepEdits()).isTrue();
         assertThat(job.acceptsRenames()).isFalse();
@@ -28,17 +32,19 @@ class InterpretationJobRenamesTest {
     @Test
     void theFlagSurvivesARetryAndAHold() {
         InterpretationJob job = InterpretationJob.userSubmitted(
-                USER_ID, InterpretationEntryPoint.DIRECT, "입력", List.of(), NOW, false, true);
+                USER_ID,
+                InterpretationEntryPoint.DIRECT,
+                new InterpretationMessage(null, "입력", List.of(), List.of(), NOW, null),
+                false,
+                true);
 
-        assertThat(InterpretationJob.retryOf(job, "다시", List.of(), NOW).acceptsRenames())
-                .isTrue();
+        assertThat(InterpretationJob.retryOf(job, "다시", NOW).acceptsRenames()).isTrue();
         assertThat(job.held().resumed(NOW).acceptsRenames()).isTrue();
     }
 
     @Test
     void aMessengerMessageNeverAcceptsRenames() {
-        assertThat(InterpretationJob.fromReceivedMessage(USER_ID, "slack", "입력", UUID.randomUUID(), NOW)
-                        .acceptsRenames())
+        assertThat(RoomJobs.single(USER_ID, "slack", "입력", NOW).acceptsRenames())
                 .isFalse();
     }
 }

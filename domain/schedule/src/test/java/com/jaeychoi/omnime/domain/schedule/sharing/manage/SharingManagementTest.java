@@ -106,7 +106,7 @@ class SharingManagementTest {
      */
     @Test
     void stopsSharingDeletingEveryLinkAndFreesTheSlotForAnotherSchedule() {
-        IssuedShareLink issued = create.share(OWNER, meeting.id());
+        IssuedShareLink issued = create.create(OWNER, meeting.id(), null, null);
         Schedule dinner = schedules.save(Schedule.create(OWNER, meeting("저녁")));
 
         stop.stop(OWNER, meeting.id());
@@ -120,7 +120,7 @@ class SharingManagementTest {
         assertThat(schedules.findById(meeting.id()))
                 .as("the owner's schedule stays")
                 .isPresent();
-        assertThat(create.share(OWNER, dinner.id())).isNotNull();
+        assertThat(create.create(OWNER, dinner.id(), null, null)).isNotNull();
         assertThatThrownBy(() -> stop.stop(FRIEND, meeting.id()))
                 .as("a removed member no longer sees it")
                 .isInstanceOf(ScheduleNotFoundException.class);

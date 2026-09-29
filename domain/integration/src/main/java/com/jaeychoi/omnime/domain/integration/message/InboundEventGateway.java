@@ -40,6 +40,22 @@ public interface InboundEventGateway {
      */
     List<InboundMessageRef> parse(RawInboundEvent event);
 
-    /** 좌표에 본문을 채운다. 이벤트에 본문이 함께 온 제공자는 아무것도 더 부르지 않는다. */
+    /**
+     * 이 좌표의 방을 고른 연동이 정말 그 방을 가리키는지. 방 id가 제공자 전체에서 유일하지 않을 수 있어,
+     * 방 id만 같다고 다른 워크스페이스·서버의 연동에게 메시지를 나눠 주면 안 된다.
+     *
+     * <p>{@code ref.externalAccountId()}는 이 이벤트가 우리에게 오게 만든 연동 계정이다. 그 계정이 사는
+     * 공간(Slack 워크스페이스, Discord 길드)과 같은 공간의 연동만 참이다. 방 id가 제공자 전체에서 유일한
+     * 제공자(Webex)는 언제나 참이다.
+     */
+    boolean reaches(InboundMessageRef ref, IntegrationConnection subscriber);
+
+    /**
+     * 좌표에 본문을 채운다. 이벤트에 본문이 함께 온 제공자는 아무것도 더 부르지 않는다. 같은 방을 여러
+     * 사람이 골랐어도 호출자는 한 번만 부른다 — 그중 한 사람의 연결로.
+     *
+     * @throws InboundMessageDeniedException 이 연동의 토큰으로는 읽을 수 없다. 다른 구독자로 다시 부를 수 있다
+     * @throws InboundMessageUnavailableException 누구의 토큰으로도 본문을 얻을 수 없다
+     */
     InboundMessage materialize(IntegrationConnection connection, InboundMessageRef ref);
 }

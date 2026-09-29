@@ -65,32 +65,45 @@ class AutomationSettingsDefaultsTest {
                 .isFalse();
     }
 
+    /** 기본은 확인이다 — AI가 찾은 것은 카드로 먼저 보이고 넣기를 눌러야 들어간다(2026-09-29). */
     @Test
-    @DisplayName("기본 모드는 항상 확인이다")
-    void everythingIsConfirmedUntilTheUserSaysOtherwise() {
+    @DisplayName("기본 모드는 확인이다")
+    void everythingAsksUntilTheUserChoosesAutomatic() {
         AutomationSettings defaults = AutomationSettings.defaults(USER);
 
-        assertThat(defaults.defaultMode())
-                .as("자동으로 들어간 일정은 사용자가 생긴 줄도 모른 채 달력을 믿게 만든다")
-                .isEqualTo(AutomationMode.MANUAL);
+        assertThat(defaults.defaultMode()).isEqualTo(AutomationMode.MANUAL);
         assertThat(defaults.modeFor(InputSourceKey.of("slack"))).isEqualTo(AutomationMode.MANUAL);
         assertThat(defaults.modeFor(InputSourceKey.direct(DirectInputKind.IMAGE)))
                 .isEqualTo(AutomationMode.MANUAL);
     }
 
+    /** 기본값에서도 취소는 확인을 받는다. 확신이 1.0이어도 같다. */
+    @Test
+    @DisplayName("기본값에서도 취소는 묻는다")
+    void defaultsStillAskBeforeCancelling() {
+        AutomationSettings defaults = AutomationSettings.defaults(USER);
+
+        assertThat(AutomationPolicy.requiresConfirmation(
+                        defaults, ScheduleActionType.CANCEL, 1.0, InputSourceKey.of("slack")))
+                .isTrue();
+        assertThat(AutomationPolicy.requiresConfirmation(
+                        defaults, ScheduleActionType.CREATE, 0.9, InputSourceKey.of("slack")))
+                .as("확인이 기본이라 확신이 높은 생성도 묻는다")
+                .isTrue();
+    }
+
     /**
-     * 음성은 받아쓰기가 틀릴 수 있어 가장 보수적인 쪽에서 시작해야 한다. 그것을 <b>재정의로 깔지 않고</b>
-     * 기본 모드로 받는다 — 깔아 두면 사용자가 완전자동을 골라도 음성만 확인을 받는, 앞서 걷어낸 예외가
-     * 되살아난다.
+     * 음성도 <b>재정의로 따로 깔지 않고</b> 기본 모드를 받는다 — 깔아 두면 사용자가 고른 모드와 달리
+     * 음성만 다르게 도는, 앞서 걷어낸 예외가 되살아난다.
      */
     @Test
-    @DisplayName("음성은 재정의 없이 기본 모드인 항상 확인을 따른다")
-    void voiceStartsAtAlwaysConfirmWithoutAPinnedOverride() {
+    @DisplayName("음성은 재정의 없이 기본 모드를 따른다")
+    void voiceFollowsTheDefaultModeWithoutAPinnedOverride() {
         AutomationSettings defaults = AutomationSettings.defaults(USER);
         InputSourceKey voice = InputSourceKey.appOrigin(AppOriginKind.VOICE);
 
         assertThat(voice.value()).isEqualTo("voice");
-        assertThat(defaults.modeFor(voice)).isEqualTo(AutomationMode.MANUAL);
+        assertThat(defaults.modeFor(voice)).isEqualTo(defaults.defaultMode());
         assertThat(defaults.sourceOverrides()).doesNotContainKey(voice);
     }
 

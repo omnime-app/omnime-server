@@ -32,13 +32,20 @@ public record PlanResponse(
      *
      * <p>{@code maxCategories}는 서버가 막지만 앱도 함께 안다 — 만들려다 막히기 <b>전에</b> 몇 개까지인지
      * 보여야 한다. 402를 받고서야 알게 하면 이름과 색을 다 고른 뒤에 안 된다고 말하는 것이 된다.
-     * <b>심어 준 기본 넷도 이 수에 든다</b> — 목록에 보이는 줄 수가 곧 쓴 수다.
+     * <b>심어 준 기본 다섯도 이 수에 든다</b> — 목록에 보이는 줄 수가 곧 쓴 수다.
      *
      * <p>{@code maxStepsPerSchedule}도 같은 이유로 앱이 안다. 줄을 적다 저장에서 막히기 전에 "＋ 하위 작업
      * 추가"를 거둔다.
      *
      * <p>{@code maxNotesLength}는 메모 글자 수다. 캘린더 동기화로 들어온 메모는 이보다 길 수 있다 — 앱은 넘은 메모를 빨갛게
-     * 알리고 저장과 AI로 나누기를 막는다. 서버도 사용자의 저장과 AI 요청은 402 {@code SCHEDULE_NOTES_LIMIT}로 막는다.
+     * 알리고 저장과 AI 분석을 막는다. 서버도 사용자의 저장과 AI 요청은 402 {@code SCHEDULE_NOTES_LIMIT}로 막는다.
+     *
+     * <p>{@code maxMemos}·{@code maxMemoLength}는 메모장의 메모 수와 한 장의 글자 수다. 서버가 402 {@code MEMO_COUNT_LIMIT}·
+     * {@code MEMO_LENGTH_LIMIT}로 막고, 앱은 쓰기 전에 알린다. 개수는 새로 쓸 때만 막는다.
+     *
+     * <p>{@code maxInterpretationTextLength}는 AI 요청 한 번에 보낼 수 있는 글의 총 글자 수다(고른 메모와 직접 적은 글을 합친 것).
+     * 앱이 고르는 화면에서 미리 막고, 서버도 {@code POST /v1/schedule-interpretations}에서 402 {@code INTERPRETATION_TEXT_LIMIT}로
+     * 막는다. 음성으로 받아쓴 글은 세지 않는다 — 그쪽은 {@code voiceCharacters}로 앱이 막는다.
      */
     public record Limits(
             int monthlyInterpretations,
@@ -48,7 +55,10 @@ public record PlanResponse(
             int voiceCharacters,
             int maxCategories,
             int maxStepsPerSchedule,
-            int maxNotesLength) {
+            int maxNotesLength,
+            int maxMemos,
+            int maxMemoLength,
+            int maxInterpretationTextLength) {
 
         static Limits from(PlanLimits limits) {
             return new Limits(
@@ -59,7 +69,10 @@ public record PlanResponse(
                     limits.voiceCharacters(),
                     limits.maxCategories(),
                     limits.maxStepsPerSchedule(),
-                    limits.maxNotesLength());
+                    limits.maxNotesLength(),
+                    limits.maxMemos(),
+                    limits.maxMemoLength(),
+                    limits.maxInterpretationTextLength());
         }
     }
 }

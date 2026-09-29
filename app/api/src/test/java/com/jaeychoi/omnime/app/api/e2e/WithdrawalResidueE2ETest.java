@@ -16,8 +16,8 @@ import org.springframework.http.HttpStatus;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnection;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionRepository;
 import com.jaeychoi.omnime.domain.integration.connection.IntegrationConnectionStatus;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscription;
-import com.jaeychoi.omnime.domain.integration.message.MessageSubscriptionRepository;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscription;
+import com.jaeychoi.omnime.domain.integration.message.subscription.MessageSubscriptionRepository;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoom;
 import com.jaeychoi.omnime.domain.integration.room.IntegrationRoomRepository;
 
@@ -67,10 +67,14 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
             "integration_connections",
             "integration_received_messages",
             "interpretation_assets",
+            "interpretation_job_messages",
             "interpretation_jobs",
             "interpretation_target_candidates",
             "interpretation_targets",
             "interpretations",
+            // 메모장. 사용자가 적은 계획이라 일정과 같은 쪽이다 — 유예 안에 돌아오면 그대로 있어야 하고, 보관 기간이 끝나면
+            // 사용자 행과 함께 지워진다(ON DELETE CASCADE).
+            "memos",
             "notification_settings",
             "push_deliveries",
             "schedule_categories",
@@ -245,8 +249,10 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                             "calendar_sync_links",
                             "inquiries",
                             "integration_connections",
+                            "interpretation_job_messages",
                             "interpretation_jobs",
                             "interpretations",
+                            "memos",
                             "notification_settings",
                             "push_deliveries",
                             "push_device_tokens",
@@ -325,6 +331,10 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                 UUID.randomUUID(),
                 userId);
         jdbc.update(
+                "INSERT INTO memos (id, user_id, text_enc, written_at) VALUES (?, ?, '\\x01'::bytea, NOW())",
+                UUID.randomUUID(),
+                userId);
+        jdbc.update(
                 "INSERT INTO analytics_events (id, client_event_id, user_id, name, occurred_at) VALUES (?, ?, ?, 'add_button_expanded', NOW())",
                 UUID.randomUUID(),
                 UUID.randomUUID(),
@@ -385,13 +395,26 @@ class WithdrawalResidueE2ETest extends WithdrawE2ESupport {
                 """,
                 receivedMessageId,
                 connectionId);
+        UUID jobId = UUID.randomUUID();
         jdbc.update(
                 """
                 INSERT INTO interpretation_jobs
-                    (id, user_id, input_source, input_text_enc, source_message_id, status, attempts, created_at)
-                VALUES (?, ?, 'slack', '\\x01'::bytea, ?, 'DONE', 1, NOW())
+                    (id, user_id, input_source, source_connection_id, source_room_id, source_bundle_id,
+                     status, attempts, created_at)
+                VALUES (?, ?, 'slack', ?, 'room-1', ?, 'DONE', 1, NOW())
+                """,
+                jobId,
+                userId,
+                connectionId,
+                UUID.randomUUID());
+        jdbc.update(
+                """
+                INSERT INTO interpretation_job_messages
+                    (id, job_id, user_id, seq, text_enc, sent_at, source_message_id, speaker)
+                VALUES (?, ?, ?, 0, '\\x01'::bytea, NOW(), ?, 'A')
                 """,
                 UUID.randomUUID(),
+                jobId,
                 userId,
                 receivedMessageId);
     }

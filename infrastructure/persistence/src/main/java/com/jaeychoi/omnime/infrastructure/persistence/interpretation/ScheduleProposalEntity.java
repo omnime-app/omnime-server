@@ -27,6 +27,8 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
@@ -194,6 +196,18 @@ class ScheduleProposalEntity {
     @Column(name = "reverted_at")
     private OffsetDateTime revertedAt;
 
+    /** 고쳐 말해 새로 생긴 제안. {@code CORRECTED}인 제안에만 있다. */
+    @Column(name = "corrected_by_id")
+    private UUID correctedById;
+
+    /**
+     * 대화에서 "그거 넣지 마"로 이 카드를 닫은 요청(잡). 도메인 모델에 없는 칸이라 <b>저장으로는 쓰지 않는다</b> — 행 전체를 다시 쓰는
+     * {@code save}가 비워 버리지 않게 넣기·고치기에서 빼고, 닫는 조건부 UPDATE({@link ScheduleProposalJpaRepository#markDismissed})만
+     * 적는다. 대화 목록이 요청마다 닫은 카드를 읽는 데 쓴다.
+     */
+    @Column(name = "dismissed_by_request_id", insertable = false, updatable = false)
+    private UUID dismissedByRequestId;
+
     @Column(name = "proposed_start_at")
     private OffsetDateTime proposedStartAt;
 
@@ -281,6 +295,28 @@ class ScheduleProposalEntity {
     @Column(name = "proposed_recurrence_end_at")
     private OffsetDateTime proposedRecurrenceEndAt;
 
+    /** 새 여정의 코스 — {@link StoredCourseStop} 목록 JSON. 사용자가 말한 곳이라 봉인한다. 여정 제안에만 있다. */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "proposed_course_enc")
+    private SealedText proposedCourse;
+
+    /** 모델이 상한보다 많은 곳을 말해 앞의 것만 남겼는지. */
+    @Column(name = "proposed_course_truncated", nullable = false)
+    private boolean proposedCourseTruncated;
+
+    /**
+     * 있는 여정의 코스를 어떻게 고칠지 — 고칠 줄과 찾지 못해 건너뛴 줄({@link StoredCourseEdits}). 사용자가 말한 곳이라 봉인한다.
+     * 코스 고치기 제안과, 대기 중인 새 여정을 대화에서 고친 제안에만 있다.
+     */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "course_edits_enc")
+    private SealedText courseEdits;
+
+    /** 코스 고치기를 반영하기 직전의 코스. 되돌리기의 재료다. */
+    @Convert(converter = SealedTextConverter.class)
+    @Column(name = "course_before_enc")
+    private SealedText courseBefore;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -326,6 +362,7 @@ class ScheduleProposalEntity {
         this.undoableUntil =
                 undo.undoableUntil() == null ? null : undo.undoableUntil().atOffset(ZoneOffset.UTC);
         this.revertedAt = undo.revertedAt() == null ? null : undo.revertedAt().atOffset(ZoneOffset.UTC);
+        this.correctedById = proposal.correctedById();
         this.proposedDescriptionEnc = SealedText.of(draft.description());
         this.proposedStartAt = draft.startAt();
         this.proposedDate = draft.date();
@@ -343,6 +380,14 @@ class ScheduleProposalEntity {
         this.proposedRecurrenceWeekdays = joinWeekdays(draft.recurrenceWeekdays());
         this.proposedRecurrenceEndAt = draft.recurrenceEndAt();
         this.proposedAnniversarySinceYear = draft.anniversarySinceYear();
+        this.proposedCourse = draft.course().isEmpty()
+                ? null
+                : SealedText.of(toJson(StoredCourseStop.of(draft.course().stops())));
+        this.proposedCourseTruncated = draft.course().truncated();
+        String edits = StoredCourseEdits.edits(proposal.courseEdits());
+        this.courseEdits = edits == null ? null : SealedText.of(edits);
+        String before = StoredCourseEdits.before(proposal.courseEdits());
+        this.courseBefore = before == null ? null : SealedText.of(before);
     }
 
     static ScheduleProposalEntity from(ScheduleProposal proposal) {
@@ -426,7 +471,9 @@ class ScheduleProposalEntity {
                         proposedAnniversarySinceYear,
                         proposedTimeShiftMinutes,
                         SealedText.textOf(proposedNewTitleEnc),
-                        SealedText.textOf(proposedCategoryMissEnc)),
+                        SealedText.textOf(proposedCategoryMissEnc),
+                        new DraftCourse(
+                                StoredCourseStop.read(SealedText.textOf(proposedCourse)), proposedCourseTruncated)),
                 splitSteps(SealedText.textOf(proposedSteps)),
                 new InterpretationTrace(promptVersion, model, SealedText.textOf(resultEnc)),
                 readStepEdits(SealedText.textOf(stepEdits)),
@@ -434,7 +481,9 @@ class ScheduleProposalEntity {
                 stepsMovedToNote,
                 readStepLines(SealedText.textOf(stepsBefore)),
                 readTargetSearch(weakCandidateIds),
-                readUndo());
+                readUndo(),
+                correctedById,
+                StoredCourseEdits.read(SealedText.textOf(courseEdits), SealedText.textOf(courseBefore)));
     }
 
     /** 못 읽는 사본은 없는 것으로 읽는다. 그 제안은 되돌리지 못할 뿐 목록에는 그대로 나온다. */
@@ -554,6 +603,42 @@ class ScheduleProposalEntity {
         }
     }
 
+    /**
+     * 저장하는 코스 한 줄의 모양. 날과 시각은 글이다({@code 2026-10-03}, {@code 10:00}) — 매퍼에 시간 모듈을 붙이지 않는다.
+     * 도메인 레코드를 그대로 쓰지 않는 이유는 {@link StoredReference}와 같다.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record StoredCourseStop(String day, String time, String title, String location) {
+
+        static List<StoredCourseStop> of(List<DraftCourseStop> stops) {
+            return stops.stream()
+                    .map(stop -> new StoredCourseStop(
+                            stop.day() == null ? null : stop.day().toString(),
+                            stop.time() == null ? null : stop.time().toString(),
+                            stop.title(),
+                            stop.location()))
+                    .toList();
+        }
+
+        /** 못 읽는 값은 빈 코스로 읽는다. 코스 한 칸 때문에 제안 목록 조회를 500으로 만들지 않는다. */
+        static List<DraftCourseStop> read(String json) {
+            if (json == null || json.isBlank()) {
+                return List.of();
+            }
+            try {
+                return STEPS_JSON.readValue(json, new TypeReference<List<StoredCourseStop>>() {}).stream()
+                        .map(stop -> new DraftCourseStop(
+                                stop.day() == null ? null : LocalDate.parse(stop.day()),
+                                stop.time() == null ? null : LocalTime.parse(stop.time()),
+                                stop.title(),
+                                stop.location()))
+                        .toList();
+            } catch (JsonProcessingException | java.time.DateTimeException e) {
+                return List.of();
+            }
+        }
+    }
+
     /** 못 읽는 값은 없는 것으로 읽는다. 알림 한 줄 때문에 목록 조회를 500으로 만들지 않는다. */
     private static BlockedMatch readBlockedMatch(String json) {
         if (json == null || json.isBlank()) {
@@ -622,7 +707,9 @@ class ScheduleProposalEntity {
             /** "그거·방금 만든 일정"으로 가리켰는지. 다시 찾기도 같은 길(최근 기록)로 가야 한다. 옛 행에는 없다. */
             Boolean recent,
             /** 반복 일정이면 이번 회차만인지 전부인지. 옛 행과 말하지 않은 제안에는 없다. */
-            String occurrenceScope) {
+            String occurrenceScope,
+            /** 서버가 정해 둔 대상(분석한 일정). 다시 찾기도 찾지 않고 이 일정을 본다. 옛 행과 찾아서 정한 제안에는 없다. */
+            UUID scheduleId) {
 
         static StoredReference of(ScheduleReference reference, InterpretationOrigin origin) {
             return new StoredReference(
@@ -637,7 +724,8 @@ class ScheduleProposalEntity {
                     reference.recent(),
                     reference.occurrenceScope() == null
                             ? null
-                            : reference.occurrenceScope().name());
+                            : reference.occurrenceScope().name(),
+                    reference.scheduleId());
         }
 
         ScheduleReference reference() {
@@ -649,7 +737,8 @@ class ScheduleProposalEntity {
                     location,
                     allDay,
                     recent,
-                    OccurrenceScope.of(occurrenceScope));
+                    OccurrenceScope.of(occurrenceScope),
+                    scheduleId);
         }
 
         InterpretationOrigin origin() {

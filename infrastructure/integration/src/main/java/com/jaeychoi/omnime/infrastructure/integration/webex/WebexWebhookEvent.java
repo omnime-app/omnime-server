@@ -23,8 +23,12 @@ record WebexWebhookEvent(String id, String resource, String event, String create
     private static final String MESSAGES = "messages";
     private static final String CREATED = "created";
 
+    /**
+     * {@code personId}는 메시지를 쓴 사람이다. 방 묶음 안에서 같은 사람인지 가리는 데만 쓰고, 없으면 비운 채로 받는다 — 쓴
+     * 사람을 몰라도 메시지는 읽을 수 있다.
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Data(String id, String roomId, Instant created) {}
+    record Data(String id, String roomId, String personId, Instant created) {}
 
     /** 우리가 다루는 것은 새 메시지뿐이다. 수정·삭제 알림은 받지도 않지만 와도 버린다. */
     boolean isNewMessage() {

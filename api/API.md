@@ -7,6 +7,108 @@ OpenAPI 3.1.0 · 버전 v1
 
 인증이 필요한 엔드포인트는 `Authorization: Bearer <accessToken>` 를 요구한다.
 
+## GET /admin/v1/ai/cost
+AI › 비용
+인증: 필요 (Bearer)
+
+원천은 사용량 장부(ai_usage_records). totalKrw·userInitiatedKrw(사람이 누른 요청)·automaticKrw(메신저 자동)는
+원 정수, costPerRequestKrw(합계 ÷ 기간 안 해석 잡 수)·costPerActiveUserKrw(합계 ÷ 활성 사용자)는 소수 한 자리다.
+usersOverBudget은 기간 안 비용이 제 요금제의 한 달 예산 이상인 사람(기간을 한 달로 줄 때 뜻이 맞는다).
+assumedRevenueKrw는 Plus 가정 매출(설정 admin.metrics.assumed-monthly-revenue-krw), costLineKrw는 그
+revenueShareLimit(13%) 선, revenueShare는 합계 ÷ 가정 매출(가정 매출이 0이면 비어 있다). daily는 UTC 날마다의
+[date, costKrw, cumulativeKrw], byPromptModel은 지시문 판 × 모델별 [prompt, model, calls, costKrw]다.
+unpricedCalls는 제공자가 비용을 알려 주지 않아 0으로 센 부름 수다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "activeUsers": "integer(int64)",
+  "assumedRevenueKrw": "integer(int64)",
+  "automaticKrw": "integer(int64)",
+  "automaticShare": "number(double)",
+  "byPromptModel": [
+    {
+      "calls": "...",
+      "costKrw": "...",
+      "model": "...",
+      "prompt": "..."
+    }
+  ],
+  "calls": "integer(int64)",
+  "costLineKrw": "integer(int64)",
+  "costPerActiveUserKrw": "number(double)",
+  "costPerRequestKrw": "number(double)",
+  "daily": [
+    {
+      "costKrw": "...",
+      "cumulativeKrw": "...",
+      "date": "..."
+    }
+  ],
+  "excludeTestUsers": "boolean",
+  "krwPerUsd": "number",
+  "requests": "integer(int64)",
+  "revenueShare": "number(double)",
+  "revenueShareLimit": "number(double)",
+  "totalKrw": "integer(int64)",
+  "unpricedCalls": "integer(int64)",
+  "userInitiatedKrw": "integer(int64)",
+  "userInitiatedShare": "number(double)",
+  "usersOverBudget": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간이 규칙을 벗어남):
+```json
+{
+  "activeUsers": "integer(int64)",
+  "assumedRevenueKrw": "integer(int64)",
+  "automaticKrw": "integer(int64)",
+  "automaticShare": "number(double)",
+  "byPromptModel": [
+    {
+      "calls": "...",
+      "costKrw": "...",
+      "model": "...",
+      "prompt": "..."
+    }
+  ],
+  "calls": "integer(int64)",
+  "costLineKrw": "integer(int64)",
+  "costPerActiveUserKrw": "number(double)",
+  "costPerRequestKrw": "number(double)",
+  "daily": [
+    {
+      "costKrw": "...",
+      "cumulativeKrw": "...",
+      "date": "..."
+    }
+  ],
+  "excludeTestUsers": "boolean",
+  "krwPerUsd": "number",
+  "requests": "integer(int64)",
+  "revenueShare": "number(double)",
+  "revenueShareLimit": "number(double)",
+  "totalKrw": "integer(int64)",
+  "unpricedCalls": "integer(int64)",
+  "userInitiatedKrw": "integer(int64)",
+  "userInitiatedShare": "number(double)",
+  "usersOverBudget": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
 ## GET /admin/v1/app-versions
 버전 정책 전체
 인증: 필요 (Bearer)
@@ -164,22 +266,20 @@ OPERATOR 이상. 곧바로 적용된다 — 앱은 켤 때와 앞으로 돌아�
 
 응답 204: 쿠키를 걷었다
 
-## GET /admin/v1/events/feature-actions
-기능별 행동
+## GET /admin/v1/features
+기능 › 기능 사용
 인증: 필요 (Bearer)
 
-기능 묶음(groups)마다 행동 이벤트의 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해.
-묶음은 schedule_type(일정 성격)·steps(하위 작업)·proposals(제안)·upcoming(예정)·
-entry(들어오는 길)·settings(설정·연결)·update(업데이트) 순서이고, groups와 actions의 순서가
-화면 순서다. 세는 방법은 탭별 행동과 같다(퍼널 독립 모드). 속성 값은 저장된 그대로 쪼갠다 —
-proposal_accepted.kind에는 옛 값 addSteps와 새 값 add_steps가 함께 있을 수 있다.
-필터는 탭별 행동과 같다.
+묶음 memo·share·calendar_sync·course·challenge·recurring_drag·search·widget·tabs 순서로, 항목마다
+[label, source, count, users]를 준다. course 묶음에는 앱 이벤트 course_stops_added·course_stop_edited·
+course_stop_deleted·course_map_opened·course_view_changed가 함께 있다. source=event면 label이 앱 이벤트 이름이고 count는 이벤트 수, source=server면
+서버 기록 항목(memo_requests·share_links_created·share_joins·calendar_accounts_connected·calendar_events_linked·
+course_stops_saved·course_edits_registered·challenge_checks)이다. groups와 items의 순서가 화면 순서다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
 - `to` (query, 선택): string(date-time)
 - `appVersion` (query, 선택): string
-- `minAppVersion` (query, 선택): string
 - `deviceClass` (query, 선택): string
 - `excludeTestUsers` (query, 선택): boolean
 
@@ -194,8 +294,8 @@ proposal_accepted.kind에는 옛 값 addSteps와 새 값 add_steps가 함께 있
   },
   "groups": [
     {
-      "actions": "...",
-      "group": "..."
+      "group": "...",
+      "items": "..."
     }
   ],
   "window": {
@@ -215,8 +315,8 @@ proposal_accepted.kind에는 옛 값 addSteps와 새 값 add_steps가 함께 있
   },
   "groups": [
     {
-      "actions": "...",
-      "group": "..."
+      "group": "...",
+      "items": "..."
     }
   ],
   "window": {
@@ -226,498 +326,209 @@ proposal_accepted.kind에는 옛 값 addSteps와 새 값 add_steps가 함께 있
 }
 ```
 
-## GET /admin/v1/events/funnel
-입력 퍼널
+## GET /admin/v1/growth/activation
+성장 › 활성화
 인증: 필요 (Bearer)
 
-추가 버튼을 누른 사람이 일정을 넣기까지 어디서 떨어지는지. 단계마다 사람 수와 이벤트 수를
-함께 돌려준다 — 같은 사람이 스무 번 누른 것과 스무 명이 한 번씩 누른 것은 다른 이야기다.
-steps의 배열 순서가 곧 화면 순서이고, 좁아지는 길만 단계로 둔다.
-input_completed 단계는 import_submitted 또는 manual_event_created이고, 이벤트별 수는 parts에 있다.
-mode=independent(기본)는 단계마다 따로 세고, mode=same_session은 같은 세션에서 앞 단계 뒤에
-온 사람만 센다(session_id가 없는 이벤트는 빠진다).
-appVersion은 정확히 그 버전, minAppVersion은 그 이상(자리마다 숫자 비교),
-deviceClass는 기기 종류(phone·pad)가 그것인 이벤트만(값을 보내기 전 빌드는 빠진다),
-excludeTestUsers=true는 users.is_test 계정을 뺀다.
-breakdowns는 서버가 정한 축(갈래 선택·입력 출처·직접 만들기 진입점·제안 종류)으로 쪼갠 것이다.
-2026-09-05 이전 이벤트는 계측 도입 전이라 불완전하다.
-from/to를 주지 않으면 최근 24시간이다.
+기간 안에 가입한 사람(signedUp)의 코호트. onboardingCompleted는 그중 onboarding_completed를 보낸 사람(시각
+무관), firstRequest7d는 가입 뒤 7일 안에 사용자가 보낸 요청이 있는 사람, firstRegistration7d는 가입 뒤 7일 안에
+일정을 캘린더에 등록한 사람(손으로 만든 일정 또는 캘린더에 들어간 AI 제안)이다. matured는 가입 뒤 7일이 이미
+지난 사람이고 maturedFirstRequest7d·maturedFirstRegistration7d는 그중 첫 요청을 한 사람, 첫 요청과 첫 등록을 모두 한
+사람이다. 비율(분모가 0이면 null): onboardingCompletedRate = onboardingCompleted / signedUp,
+firstRequest7dRate = maturedFirstRequest7d / matured, firstRegistration7dRate = maturedFirstRegistration7d /
+maturedFirstRequest7d. 7일 단계는 7일이 지난 사람만 분모로 삼는다 — 아직 기회가 남은 사람을 넣으면 최근 코호트가
+늘 낮아 보인다. 앱 버전·기기 필터는 온보딩 이벤트에만 걸린다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
 - `to` (query, 선택): string(date-time)
-- `mode` (query, 선택): string
 - `appVersion` (query, 선택): string
-- `minAppVersion` (query, 선택): string
 - `deviceClass` (query, 선택): string
 - `excludeTestUsers` (query, 선택): boolean
 
 응답 200 (조회 성공):
 ```json
 {
-  "breakdowns": [
-    {
-      "key": "...",
-      "name": "...",
-      "values": "..."
-    }
-  ],
   "filter": {
     "appVersion": "string",
     "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
-  "mode": "INDEPENDENT | SAME_SESSION",
-  "steps": [
-    {
-      "events": "...",
-      "name": "...",
-      "parts": "...",
-      "users": "..."
-    }
-  ],
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-응답 400 (기간이 규칙을 벗어났거나 mode·minAppVersion·deviceClass 형식이 틀림):
-```json
-{
-  "breakdowns": [
-    {
-      "key": "...",
-      "name": "...",
-      "values": "..."
-    }
-  ],
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
-  },
-  "mode": "INDEPENDENT | SAME_SESSION",
-  "steps": [
-    {
-      "events": "...",
-      "name": "...",
-      "parts": "...",
-      "users": "..."
-    }
-  ],
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-
-## GET /admin/v1/events/onboarding-funnel
-온보딩 퍼널
-인증: 필요 (Bearer)
-
-온보딩이 사람을 실제 사용까지 데려가는지. 두 갈래로 나눠 돌려준다 — 체험을 건너뛴 사람도
-온보딩을 끝낼 수 있어서 한 줄에 세우면 뒤 단계가 앞 단계의 일부가 아니게 된다.
-trial은 onboarding_started → onboarding_trial_shared(공유 시트에서 Omnime을 고름) →
-onboarding_trial_accepted(체험 제안을 추가함)다.
-completion은 onboarding_started → onboarding_completed → first_import_after_onboarding이다.
-마지막 단계는 기간 안에 온보딩을 처음 끝낸 시각부터 followUpDays일 안에 import_submitted를
-보낸 사람이며, 기간 끝을 넘은 가져오기도 센다. 필터는 완료 이벤트 쪽에만 건다.
-breakdowns는 장면별 도달(onboarding_scene_viewed.scene)과 건너뛴 묶음(onboarding_skipped.chapter)이다.
-mode·appVersion·minAppVersion·deviceClass·excludeTestUsers는 입력 퍼널과 같다.
-from/to를 주지 않으면 최근 24시간이다.
-
-파라미터:
-- `from` (query, 선택): string(date-time)
-- `to` (query, 선택): string(date-time)
-- `mode` (query, 선택): string
-- `appVersion` (query, 선택): string
-- `minAppVersion` (query, 선택): string
-- `deviceClass` (query, 선택): string
-- `excludeTestUsers` (query, 선택): boolean
-
-응답 200 (조회 성공):
-```json
-{
-  "breakdowns": [
-    {
-      "key": "...",
-      "name": "...",
-      "values": "..."
-    }
-  ],
-  "completion": [
-    {
-      "events": "...",
-      "name": "...",
-      "parts": "...",
-      "users": "..."
-    }
-  ],
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
-  },
+  "firstRegistration7d": "integer(int64)",
+  "firstRegistration7dRate": "number(double)",
+  "firstRequest7d": "integer(int64)",
+  "firstRequest7dRate": "number(double)",
   "followUpDays": "integer(int64)",
-  "mode": "INDEPENDENT | SAME_SESSION",
-  "trial": [
-    {
-      "events": "...",
-      "name": "...",
-      "parts": "...",
-      "users": "..."
-    }
-  ],
+  "matured": "integer(int64)",
+  "maturedFirstRegistration7d": "integer(int64)",
+  "maturedFirstRequest7d": "integer(int64)",
+  "onboardingCompleted": "integer(int64)",
+  "onboardingCompletedRate": "number(double)",
+  "signedUp": "integer(int64)",
   "window": {
     "from": "string(date-time)",
     "to": "string(date-time)"
   }
 }
 ```
-응답 400 (기간이 규칙을 벗어났거나 mode·minAppVersion·deviceClass 형식이 틀림):
+응답 400 (기간 또는 필터가 규칙을 벗어남):
 ```json
 {
-  "breakdowns": [
-    {
-      "key": "...",
-      "name": "...",
-      "values": "..."
-    }
-  ],
-  "completion": [
-    {
-      "events": "...",
-      "name": "...",
-      "parts": "...",
-      "users": "..."
-    }
-  ],
   "filter": {
     "appVersion": "string",
     "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
+  "firstRegistration7d": "integer(int64)",
+  "firstRegistration7dRate": "number(double)",
+  "firstRequest7d": "integer(int64)",
+  "firstRequest7dRate": "number(double)",
   "followUpDays": "integer(int64)",
-  "mode": "INDEPENDENT | SAME_SESSION",
-  "trial": [
+  "matured": "integer(int64)",
+  "maturedFirstRegistration7d": "integer(int64)",
+  "maturedFirstRequest7d": "integer(int64)",
+  "onboardingCompleted": "integer(int64)",
+  "onboardingCompletedRate": "number(double)",
+  "signedUp": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/home
+홈 › 한눈에
+인증: 필요 (Bearer)
+
+"오늘 괜찮은가"에 답하는 한 묶음. signups·activeUsers·requesters·requests·registrations는 직전 같은 길이
+구간(previous)과 함께 준다. requesters/requests는 사용자가 보낸 요청(메신저 자동·다시 보내기 제외)의 사람 수와
+요청 수, registrations는 기간 안에 만들어진 AI 제안 가운데 캘린더에 들어간 수(눌러서·자동·고쳐서, 메신저 자동
+포함)이고 registrationRate는 그 비율이다. aiCost는 monthFrom(주지 않으면 to가 든 UTC 달의 1일)부터 to까지의 AI
+비용과 Plus 가정 매출·13% 선·비율이다. stuckRunning(10분 넘게 끝나지 않은 잡)·overduePending(5분 넘게 시작하지
+못한 잡)·openInquiries는 지금 값이다. byHour는 UTC 정시별 [요청, 캘린더 등록], aiFunnel은 AI로 등록의 앞 네
+단계를 window=session으로 센 것이다. 단계마다 rate(앞 단계 사람 수 대비, 첫 단계·앞 단계 0명이면 null)가 붙는다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `monthFrom` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "activeUsers": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "aiCost": {
+    "assumedRevenueKrw": "integer(int64)",
+    "costKrw": "integer(int64)",
+    "costLineKrw": "integer(int64)",
+    "monthFrom": "string(date-time)",
+    "revenueShare": "number(double)",
+    "revenueShareLimit": "number(double)"
+  },
+  "aiFunnel": [
     {
       "events": "...",
       "name": "...",
       "parts": "...",
+      "rate": "...",
       "users": "..."
     }
   ],
+  "byHour": [
+    {
+      "hour": "...",
+      "registrations": "...",
+      "requests": "..."
+    }
+  ],
+  "generatedAt": "string(date-time)",
+  "openInquiries": "integer(int64)",
+  "overduePending": "integer(int64)",
+  "registrationRate": "number(double)",
+  "registrations": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "requesters": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "requests": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "signups": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "stuckRunning": "integer(int64)",
   "window": {
     "from": "string(date-time)",
     "to": "string(date-time)"
   }
 }
 ```
-
-## GET /admin/v1/events/tab-actions
-탭별 행동
-인증: 필요 (Bearer)
-
-행동 이벤트마다 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해. tab은 그 행동이 주로
-일어나는 자리(calendar·inbox·settings)이고, 여러 탭에서 일어나는 것은 common이다.
-검색(search_used)은 모든 탭 머리줄에 있어 common이고 from_tab으로 어느 탭에서 했는지 쪼갠다.
-actions의 순서가 화면 순서다.
-
-파라미터:
-- `from` (query, 선택): string(date-time)
-- `to` (query, 선택): string(date-time)
-- `appVersion` (query, 선택): string
-- `minAppVersion` (query, 선택): string
-- `deviceClass` (query, 선택): string
-- `excludeTestUsers` (query, 선택): boolean
-
-응답 200 (조회 성공):
+응답 400 (기간 또는 필터가 규칙을 벗어남):
 ```json
 {
-  "actions": [
+  "activeUsers": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "aiCost": {
+    "assumedRevenueKrw": "integer(int64)",
+    "costKrw": "integer(int64)",
+    "costLineKrw": "integer(int64)",
+    "monthFrom": "string(date-time)",
+    "revenueShare": "number(double)",
+    "revenueShareLimit": "number(double)"
+  },
+  "aiFunnel": [
     {
-      "breakdowns": "...",
       "events": "...",
       "name": "...",
-      "tab": "...",
+      "parts": "...",
+      "rate": "...",
       "users": "..."
     }
   ],
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
+  "byHour": [
+    {
+      "hour": "...",
+      "registrations": "...",
+      "requests": "..."
+    }
+  ],
+  "generatedAt": "string(date-time)",
+  "openInquiries": "integer(int64)",
+  "overduePending": "integer(int64)",
+  "registrationRate": "number(double)",
+  "registrations": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
   },
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-응답 400 (기간 또는 필터가 규칙을 벗어남):
-```json
-{
-  "actions": [
-    {
-      "breakdowns": "...",
-      "events": "...",
-      "name": "...",
-      "tab": "...",
-      "users": "..."
-    }
-  ],
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
+  "requesters": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
   },
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-
-## GET /admin/v1/events/tabs
-탭 사용
-인증: 필요 (Bearer)
-
-tab_viewed 기준 탭별 조회 수·고유 사용자, 머문 시간(다음 tab_viewed의 prev_seconds를
-prev_tab에 붙여 평균·중앙값, timedViews가 표본 수), 그리고 app_foregrounded 바로 다음
-tab_viewed의 탭(firstTabs), tab_viewed를 화면 모양(layout: narrow·wide)으로 쪼갠 것(layouts,
-layout을 보내기 전 빌드는 빠진다). 이벤트 기반이라 계측된 빌드만 센다.
-
-파라미터:
-- `from` (query, 선택): string(date-time)
-- `to` (query, 선택): string(date-time)
-- `appVersion` (query, 선택): string
-- `minAppVersion` (query, 선택): string
-- `deviceClass` (query, 선택): string
-- `excludeTestUsers` (query, 선택): boolean
-
-응답 200 (조회 성공):
-```json
-{
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
+  "requests": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
   },
-  "firstTabs": [
-    {
-      "events": "...",
-      "users": "...",
-      "value": "..."
-    }
-  ],
-  "layouts": [
-    {
-      "events": "...",
-      "users": "...",
-      "value": "..."
-    }
-  ],
-  "tabs": [
-    {
-      "avgSeconds": "...",
-      "medianSeconds": "...",
-      "tab": "...",
-      "timedViews": "...",
-      "users": "...",
-      "views": "..."
-    }
-  ],
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-응답 400 (기간 또는 필터가 규칙을 벗어남):
-```json
-{
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
+  "signups": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
   },
-  "firstTabs": [
-    {
-      "events": "...",
-      "users": "...",
-      "value": "..."
-    }
-  ],
-  "layouts": [
-    {
-      "events": "...",
-      "users": "...",
-      "value": "..."
-    }
-  ],
-  "tabs": [
-    {
-      "avgSeconds": "...",
-      "medianSeconds": "...",
-      "tab": "...",
-      "timedViews": "...",
-      "users": "...",
-      "views": "..."
-    }
-  ],
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-
-## GET /admin/v1/imports/outcomes
-가져오기 결과
-인증: 필요 (Bearer)
-
-bySource는 interpretation_jobs의 입력 출처 × 상태(모든 빌드, 서버 이력). submitted·failed·
-failures는 앱 이벤트(import_submitted, import_submit_failed의 source × reason)다.
-submitFailureRate = (실패 이벤트 − 다시 보내기 실패) / 제출 이벤트다 — 앱이 import_submitted를
-보내기 전에 남기므로 실패한 제출도 제출에 이미 들어 있다. failureRateBySource는 같은 비율을
-입력 출처(source)별로 준다(submitted·failed·failureRate, 제출이 0이면 0).
-다시 보내기(source=retry)의 실패는 짝이 되는 제출이 없어 비율에서 빼고 retryFailed에 따로 센다.
-failed는 다시 보내기까지 포함한 실패 이벤트 전체다. 앱 버전 필터는 이벤트 쪽에만 걸린다.
-
-파라미터:
-- `from` (query, 선택): string(date-time)
-- `to` (query, 선택): string(date-time)
-- `appVersion` (query, 선택): string
-- `minAppVersion` (query, 선택): string
-- `deviceClass` (query, 선택): string
-- `excludeTestUsers` (query, 선택): boolean
-
-응답 200 (조회 성공):
-```json
-{
-  "bySource": [
-    {
-      "inputSource": "...",
-      "jobs": "...",
-      "statuses": "...",
-      "users": "..."
-    }
-  ],
-  "failed": {
-    "events": "integer(int64)",
-    "name": "string",
-    "parts": [
-      "..."
-    ],
-    "users": "integer(int64)"
-  },
-  "failureRateBySource": [
-    {
-      "failed": "...",
-      "failureRate": "...",
-      "source": "...",
-      "submitted": "..."
-    }
-  ],
-  "failures": [
-    {
-      "events": "...",
-      "reason": "...",
-      "source": "...",
-      "users": "..."
-    }
-  ],
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
-  },
-  "retryFailed": {
-    "events": "integer(int64)",
-    "users": "integer(int64)",
-    "value": "string"
-  },
-  "submitFailureRate": "number(double)",
-  "submitted": {
-    "events": "integer(int64)",
-    "name": "string",
-    "parts": [
-      "..."
-    ],
-    "users": "integer(int64)"
-  },
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-응답 400 (기간 또는 필터가 규칙을 벗어남):
-```json
-{
-  "bySource": [
-    {
-      "inputSource": "...",
-      "jobs": "...",
-      "statuses": "...",
-      "users": "..."
-    }
-  ],
-  "failed": {
-    "events": "integer(int64)",
-    "name": "string",
-    "parts": [
-      "..."
-    ],
-    "users": "integer(int64)"
-  },
-  "failureRateBySource": [
-    {
-      "failed": "...",
-      "failureRate": "...",
-      "source": "...",
-      "submitted": "..."
-    }
-  ],
-  "failures": [
-    {
-      "events": "...",
-      "reason": "...",
-      "source": "...",
-      "users": "..."
-    }
-  ],
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
-  },
-  "retryFailed": {
-    "events": "integer(int64)",
-    "users": "integer(int64)",
-    "value": "string"
-  },
-  "submitFailureRate": "number(double)",
-  "submitted": {
-    "events": "integer(int64)",
-    "name": "string",
-    "parts": [
-      "..."
-    ],
-    "users": "integer(int64)"
-  },
+  "stuckRunning": "integer(int64)",
   "window": {
     "from": "string(date-time)",
     "to": "string(date-time)"
@@ -952,6 +763,9 @@ OPERATOR 이상만 답할 수 있다. 감사 로그(ANSWER_INQUIRY)를 남긴다
 입력 출처별 결과 분포, confidence 히스토그램(0.1 간격 열 칸), 검토 사유,
 처리 시간 p50/p95, 재시도율, 잘림 비율, 모델·프롬프트 버전별 성적.
 NO_SCHEDULE은 FAILED와 나눠 센다 — 잡담에 일정이 없는 것은 실패가 아니다.
+byKind는 기간 안에 만들어진 제안의 조치(CREATE·UPDATE·CANCEL·ADD_STEPS·EDIT_STEPS·EDIT_COURSE)별
+[total, registered, rejected, pending, registeredRate, rejectedRate]다 — 고쳐져 바뀐 제안과 다시 보내기가 거둔
+제안은 뺀다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
@@ -960,6 +774,17 @@ NO_SCHEDULE은 FAILED와 나눠 센다 — 잡담에 일정이 없는 것은 실
 응답 200 (조회 성공):
 ```json
 {
+  "byKind": [
+    {
+      "kind": "...",
+      "pending": "...",
+      "registered": "...",
+      "registeredRate": "...",
+      "rejected": "...",
+      "rejectedRate": "...",
+      "total": "..."
+    }
+  ],
   "byModel": [
     {
       "averageConfidence": "...",
@@ -1004,6 +829,17 @@ NO_SCHEDULE은 FAILED와 나눠 센다 — 잡담에 일정이 없는 것은 실
 응답 400 (기간이 규칙을 벗어남):
 ```json
 {
+  "byKind": [
+    {
+      "kind": "...",
+      "pending": "...",
+      "registered": "...",
+      "registeredRate": "...",
+      "rejected": "...",
+      "rejectedRate": "...",
+      "total": "..."
+    }
+  ],
   "byModel": [
     {
       "averageConfidence": "...",
@@ -1292,78 +1128,237 @@ OPERATOR 이상만 지울 수 있다.
 응답 403: 정지된 계정이거나 등급이 모자람(VIEWER는 지울 수 없다)
 응답 404: 그런 공지가 없다
 
-## GET /admin/v1/overview
-운영 요약
+## GET /admin/v1/registrations/ai
+일정 등록 › AI로 등록
 인증: 필요 (Bearer)
 
-"지금 정상인가"에 답하는 한 묶음. 가입·일정 생성은 직전 같은 길이 구간과 함께 돌려준다.
-밀린 잡(stuckPending, stuckRunning)은 기간과 무관하게 지금 값이다.
-from/to를 주지 않으면 최근 24시간이다.
+steps는 visited(ai_opened, 앱 이벤트) → requested → found → registered → returned이고 ②~⑤는 서버 기록이다.
+단계마다 users(사람 수)·events(건수)·rate(앞 단계 사람 수 대비 이 단계 사람 수, 첫 단계와 앞 단계가 0명이면 null)를
+준다. requested는 방문에 이어 사용자가 보낸 요청(글·사진·음성·공유·메모·
+AI 분석, 메신저 자동과 다시 보내기 제외)이 있는 사람이다. window=session(기본)은 AI 화면을 연 뒤 30분 안의 요청,
+window=7d는 기간 안 첫 방문 뒤 7일 안의 요청을 그 방문의 요청으로 센다. found는 그 요청 가운데 제안을 하나 이상
+남긴 것(다시 보내기가 남긴 것 포함), registered는 그 제안 가운데 캘린더에 들어간 것(수락·자동 반영·고쳐서 추가),
+returned는 첫 요청 뒤 7일 안에 다른 요청을 또 보낸 사람이다. entry를 주면 그 들어온 곳의 방문만 센다.
+entries는 들어온 곳별 [visits, visitors, requesters, requestRate]다. sources는 기간 안의 모든 요청을 보낸 방식
+(text·image·voice·share·memo·analysis·messenger)별로 결과(found·noSchedule·failed·held·answered·inProgress)와
+등록률(registered/proposals)로 나눈 것이고 messenger는 사용자 퍼널에 들어가지 않는다. outcomes는 사용자가 보낸
+요청이 남긴 제안의 등록 결과 [tapped, automatic, edited, rejected, pending]다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
 - `to` (query, 선택): string(date-time)
+- `window` (query, 선택): string
+- `entry` (query, 선택): string
+- `appVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
 
 응답 200 (조회 성공):
 ```json
 {
-  "generatedAt": "string(date-time)",
-  "jobsByHour": [
+  "counting": "string",
+  "countingMinutes": "integer(int64)",
+  "entries": [
     {
-      "count": "...",
-      "label": "..."
+      "entry": "...",
+      "requestRate": "...",
+      "requesters": "...",
+      "visitors": "...",
+      "visits": "..."
     }
   ],
-  "jobsByStatus": [
+  "entry": "string",
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "outcomes": {
+    "automatic": "integer(int64)",
+    "edited": "integer(int64)",
+    "pending": "integer(int64)",
+    "rejected": "integer(int64)",
+    "tapped": "integer(int64)",
+    "total": "integer(int64)"
+  },
+  "returnDays": "integer(int64)",
+  "sources": [
     {
-      "count": "...",
-      "label": "..."
+      "answered": "...",
+      "failed": "...",
+      "failedRate": "...",
+      "found": "...",
+      "foundRate": "...",
+      "held": "...",
+      "inProgress": "...",
+      "noSchedule": "...",
+      "noScheduleRate": "...",
+      "proposals": "...",
+      "registered": "...",
+      "registrationRate": "...",
+      "requests": "...",
+      "source": "...",
+      "users": "..."
     }
   ],
-  "openInquiries": "integer(int64)",
-  "schedulesCreated": {
-    "current": "integer(int64)",
-    "previous": "integer(int64)"
-  },
-  "signups": {
-    "current": "integer(int64)",
-    "previous": "integer(int64)"
-  },
-  "stuckPending": "integer(int64)",
-  "stuckRunning": "integer(int64)",
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "rate": "...",
+      "users": "..."
+    }
+  ],
   "window": {
     "from": "string(date-time)",
     "to": "string(date-time)"
   }
 }
 ```
-응답 400 (from이 to보다 뒤이거나 기간이 92일을 넘음):
+응답 400 (기간·window·entry·필터가 규칙을 벗어남):
 ```json
 {
-  "generatedAt": "string(date-time)",
-  "jobsByHour": [
+  "counting": "string",
+  "countingMinutes": "integer(int64)",
+  "entries": [
     {
-      "count": "...",
-      "label": "..."
+      "entry": "...",
+      "requestRate": "...",
+      "requesters": "...",
+      "visitors": "...",
+      "visits": "..."
     }
   ],
-  "jobsByStatus": [
+  "entry": "string",
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "outcomes": {
+    "automatic": "integer(int64)",
+    "edited": "integer(int64)",
+    "pending": "integer(int64)",
+    "rejected": "integer(int64)",
+    "tapped": "integer(int64)",
+    "total": "integer(int64)"
+  },
+  "returnDays": "integer(int64)",
+  "sources": [
     {
-      "count": "...",
-      "label": "..."
+      "answered": "...",
+      "failed": "...",
+      "failedRate": "...",
+      "found": "...",
+      "foundRate": "...",
+      "held": "...",
+      "inProgress": "...",
+      "noSchedule": "...",
+      "noScheduleRate": "...",
+      "proposals": "...",
+      "registered": "...",
+      "registrationRate": "...",
+      "requests": "...",
+      "source": "...",
+      "users": "..."
     }
   ],
-  "openInquiries": "integer(int64)",
-  "schedulesCreated": {
-    "current": "integer(int64)",
-    "previous": "integer(int64)"
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "rate": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/registrations/manual
+일정 등록 › 직접 등록
+인증: 필요 (Bearer)
+
+steps는 opened(event_form_opened, 앱 이벤트) → saved(손으로 만든 일정 schedules.source=MANUAL, 서버 기록)다.
+서버 기록에는 들어온 곳이 없어 두 단계는 따로 센다. saved의 rate는 연 사람 대비 저장한 사람이라 1을 넘을 수 있다. entries는 들어온 곳(entry)별 [opens, openers, saves, savers,
+saveRate]이고 저장 쪽은 manual_event_created 이벤트의 entry다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "entries": [
+    {
+      "entry": "...",
+      "openers": "...",
+      "opens": "...",
+      "saveRate": "...",
+      "savers": "...",
+      "saves": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
   },
-  "signups": {
-    "current": "integer(int64)",
-    "previous": "integer(int64)"
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "rate": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간 또는 필터가 규칙을 벗어남):
+```json
+{
+  "entries": [
+    {
+      "entry": "...",
+      "openers": "...",
+      "opens": "...",
+      "saveRate": "...",
+      "savers": "...",
+      "saves": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
   },
-  "stuckPending": "integer(int64)",
-  "stuckRunning": "integer(int64)",
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "rate": "...",
+      "users": "..."
+    }
+  ],
   "window": {
     "from": "string(date-time)",
     "to": "string(date-time)"
@@ -1860,12 +1855,10 @@ id는 바꾸지 않고 나머지를 보낸 값으로 덮는다. 내리려면 pub
 사용량
 인증: 필요 (Bearer)
 
-UTC 날짜별 DAU, 그날로 끝나는 7일 WAU·30일 MAU, WAU/MAU, 참여 사용자.
-활성은 인증된 API 요청(user_daily_activity)이라 앱 버전과 무관하다. 참여는
-engagedEvents(import_submitted·manual_event_created·proposal_accepted·event_edited) 이벤트라
-계측된 빌드만 센다. summary는 기간 안의 활성 사용자와 그중 참여한 사용자다.
-활성 표 도입 전 날짜는 이벤트 수신일로 채운 과소 집계이고, 2026-09-05 이전은 불완전하다.
-excludeTestUsers=true는 users.is_test 계정을 뺀다.
+UTC 날짜별 DAU, 그날로 끝나는 7일 WAU·30일 MAU, WAU/MAU, 참여 사용자. 활성은 인증된 API 요청
+(user_daily_activity)이다. **참여는 그날 일정을 캘린더에 등록한 사람이다**(서버 기록) — 손으로 만든 일정(만든 때)
+또는 캘린더에 들어간 AI 제안(정해진 때, 메신저 자동 포함). summary는 기간 안의 활성 사용자와 그중 같은 기간에
+등록한 사용자다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
@@ -1884,9 +1877,6 @@ excludeTestUsers=true는 users.is_test 계정을 뺀다.
       "wau": "...",
       "wauOverMau": "..."
     }
-  ],
-  "engagedEvents": [
-    "string"
   ],
   "summary": {
     "activeUsers": "integer(int64)",
@@ -1912,9 +1902,6 @@ excludeTestUsers=true는 users.is_test 계정을 뺀다.
       "wauOverMau": "..."
     }
   ],
-  "engagedEvents": [
-    "string"
-  ],
   "summary": {
     "activeUsers": "integer(int64)",
     "engagedRate": "number(double)",
@@ -1935,7 +1922,6 @@ excludeTestUsers=true는 users.is_test 계정을 뺀다.
 D1/D7/D30을 준다. DN은 가입일(UTC) + N일 그 하루에 활성(인증된 API 요청)이었는지다 —
 N일 안에 한 번이라도 온 것이 아니다. eligible은 그 날(UTC)이 이미 끝난 사람 수이고
 rate = retained / eligible이다. 아직 그 날이 끝나지 않은 사람은 분모에도 분자에도 없다.
-2026-09-05 이전 활성은 불완전하다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
@@ -2182,6 +2168,91 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
     "resetsAt": "string(date-time)",
     "used": "integer(int64)"
   }
+}
+```
+
+## GET /admin/v1/users/{id}/activity
+회원 최근 활동
+인증: 필요 (Bearer)
+
+요청(request)·캘린더 등록(registration)·거절(rejection)·설정(setting)을 새것부터 한 줄로 섞는다. 줄마다
+[at, kind, summary, subject, detail]이고 summary는 한 줄 요약("요청 · 사진 → 일정 2개 발견 → 2개 등록")이다.
+요청은 보낸 방식(subject)과 결과(detail: found·no_schedule·failed·held·answered·in_progress), 등록은 조치(subject:
+CREATE·UPDATE…·MANUAL)와 방식(detail: tapped·automatic·edited·manual), 설정은 automation(마지막으로 바꾼 한 번,
+detail=모드)·calendar_import·integration(detail=제공자)이다. 사용자가 쓴 글은 싣지 않는다.
+cursor는 앞 페이지의 nextCursor이고 읽을 수 없으면 첫 페이지다. 한 페이지는 기본 20건, 최대 50건이다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `cursor` (query, 선택): string
+- `size` (query, 선택): integer(int32)
+
+응답 200 (조회 성공):
+```json
+{
+  "content": [
+    {
+      "at": "...",
+      "detail": "...",
+      "kind": "...",
+      "subject": "...",
+      "summary": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400 (size가 1보다 작음):
+```json
+{
+  "content": [
+    {
+      "at": "...",
+      "detail": "...",
+      "kind": "...",
+      "subject": "...",
+      "summary": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 403 (정지된 계정이거나 등급이 모자람):
+```json
+{
+  "content": [
+    {
+      "at": "...",
+      "detail": "...",
+      "kind": "...",
+      "subject": "...",
+      "summary": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 404 (그런 회원이 없다. 탈퇴한 회원도 여기로 온다):
+```json
+{
+  "content": [
+    {
+      "at": "...",
+      "detail": "...",
+      "kind": "...",
+      "subject": "...",
+      "summary": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
 }
 ```
 
@@ -2631,6 +2702,206 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
 }
 ```
 
+## GET /v1/ai-conversation
+지금의 AI 대화
+인증: 필요 (Bearer)
+
+지금의 AI 대화를 **새 턴부터** 돌려준다. 대화 표는 따로 없고 **요청 하나가 한 턴**이다.
+
+**어디서부터가 지금의 대화인가** (부를 때마다 사용자 시간대(`timezone`)로 새로 잰다)
+- 기본은 오늘 0시부터다.
+- 자정을 넘겨 이어진 대화는 한 대화다: 오늘의 첫 턴(오늘 턴이 없으면 지금)과 **1시간 안**에 보낸 어제의 턴이 있으면
+  그 턴부터이고, 그 앞의 턴도 같은 식으로 1시간 안이면 계속 이어 붙인다. 간격이 1시간 이상인 곳에서 끊긴다.
+- 어제 0시보다 앞으로는 가지 않는다.
+- 예(서울): 23:50·00:05 → 둘 다. 23:50만 있고 00:10에 열면 → 23:50. 22:00만 있고 00:10에 열면 → 빈 목록.
+  21:00·23:30·00:20 → 23:30과 00:20.
+- 간격(1시간)은 서버 설정(`ai.conversation.continuation-gap`)이다.
+
+지난 대화 목록은 없다. 지난 요청은 기록(`GET /v1/interpretation-jobs`)에 있다.
+
+**턴이 되는 요청**: AI 화면에서 보낸 글·사진·음성·함께 고른 메모(기다리는 묶음 `WAITING`과 한도로 붙잡힌
+`HELD`도 든다)와 일정 화면의 ✦ AI 분석(`POST /v1/schedules/{id}/analysis`).
+**턴이 아닌 요청**: 공유하기, 연동 메신저, 다시 보내기(기록 화면의 일이다).
+
+한 턴에는 보낸 말(`messages`, 보낸 차례)과 그 답이 있다. 답의 **문장은 싣지 않는다** — "3개를 찾았어요"·
+"두 말을 함께 보고"·"일정을 찾지 못했어요"는 앱이 `status`·`failureReason`·말 수·제안 수·`truncated`로 만든다.
+
+- `status`: WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD
+- `failureReason`: 제안 없이 끝난 이유(NO_SCHEDULE · FAILED일 때). 그 밖에는 null
+- `resetsAt`: 한도가 다시 차는 때. `HELD`일 때만 있고 보관함 목록(`GET /v1/schedule-interpretations/held`)의 값과 같다
+- `analysis`: ✦ AI 분석 턴에만 있다. `title`은 그 일정의 **지금** 제목이고 부른 사람이 보는 모습이다(함께 편집하는
+  사람도 같다). 일정이 지워졌거나 이제 볼 수 없으면 `title`이 null이다
+- `truncated`: 답이 찾은 것이 내민 제안보다 많았다
+- `proposals`: 이 요청이 낳은 제안 **전부**다. 상태를 가리지 않는다(확인 대기·수락·거절·밀려난 것 모두) —
+  모양은 `GET /v1/interpretation-jobs/{id}/proposals`와 같다. 앞 턴의 대기 중인 새 일정을 고쳐 말하면("아니
+  4시로") 고친 제안은 새 턴의 것이고, 앞 턴의 옛 제안은 `status` CORRECTED에 `correctedById`로 그것을 가리킨다 —
+  "고쳐졌어요"로 접는다
+- `view`: 달력에 물은 말("10월 6일 일정 뭐 있어?", "이번 주 남은 할 일", "다음 치과 언제야?")의 답. 묻지 않은
+  턴에는 null이다. 아래에 따로 적는다
+- `dismissed`: 이 턴이 닫은 앞 턴의 **대기 중인 새 일정 카드** `[{proposalId, title}]`. 없으면 빈 배열이다.
+  "그거 넣지 마"·"치과는 취소"가 앞 턴 번호로 아직 넣지 않은 카드를 가리키면, 사용자가 그 카드의 "무시"를 누른
+  것과 같게 **묻지 않고 바로** 닫는다 — 앞 턴의 그 제안은 `status` REJECTED로 그대로 남고, 이 턴에 "‘치과’를
+  넣지 않았어요"를 그린다(`title`은 닫은 초안의 제목, 없으면 null). 닫기만 한 턴도 `status`가 DONE이고
+  `proposals`·`view`가 비어 있다 — NO_SCHEDULE이 아니다. 닫기와 추가·변경을 섞어 말하면 함께 든다.
+  그사이 그 카드를 수락했으면 닫지 않고 만들어진 일정의 취소 제안(확인 대기)을 내고, 이미 무시·고쳐진 카드면
+  번호를 버리고 이름·때로 찾는다. 닫을 카드가 그사이 정해져 아무것도 하지 않았으면 NO_SCHEDULE(NOTHING_TO_CHANGE)이다.
+  닫기만 한 턴은 결과 푸시를 보내지 않는다(대화 안에서 사용자가 한 일이다)
+
+**달력에 물은 말의 답(`view`)**. AI는 물은 말을 **찾기 조건**으로만 옮기고, 일정은 서버가 달력에서 찾는다.
+문장("10월 6일(월) 일정은 3개예요", "비어 있어요")은 앱이 이 값으로 쓴다. 보기도 AI 사용 한 번이다(요청의 한도
+그대로, 더 깎지 않는다). 보기만 물은 턴은 맞은 일정이 없어도 `status`가 DONE이고 `proposals`가 비어 있다 —
+NO_SCHEDULE이 아니다. 보기와 추가·변경을 섞어 말하면 한 턴에 `view`와 `proposals`가 함께 있다.
+- `from`·`to`: 서버가 **실제로 찾은** 기간. 사용자 시간대의 날짜이고 반열린 구간 [from, to)다(하루면 to는 다음 날).
+  기간을 말하지 않았으면 오늘 하루, 최대 366일이다. 앱의 "N개 더 보기"는 AI를 다시 부르지 않고
+  `GET /v1/ai-conversation/{requestId}/view/items`로 연다 — 서버가 이 기간과 아래 조건을 다시 적용한다
+- `kinds`: 거른 성격(PLAIN · TODO · CHALLENGE · ANNIVERSARY · ITINERARY). 빈 배열이면 전부이고 종류 없는 일정도 든다.
+  성격은 보는 사람이 보는 종류의 것이다 — 내 일정은 내 종류, 함께하는 일정은 소유자 종류
+- `query`: 제목에 든 말(대소문자를 가리지 않는 부분 일치). 없으면 null
+- `status`: OPEN(남은 것) · DONE(끝낸 것) · null. 값이 있으면 체크가 붙는 성격(TODO · CHALLENGE)만 든다
+- `next`: "다음 ~ 언제야" — 지금부터 366일 안에서 처음 맞는 회차 하나다(지금 진행 중인 회차도 든다). `total`은 1이나 0
+- `total`: 맞은 회차 전부의 수. `items`보다 많으면 "N개 더 보기"
+- `items`: 앞의 **5개**, 회차 시작 순. 내 일정과 함께하는 일정(보기만 하는 자리도)이 들고, 반복 일정은 회차마다
+  한 줄이다 — 달력과 같다. 값은 **지금** 값이다(부른 사람이 보는 모습, 옮긴 회차는 옮긴 시각, 이 회차만 바꾼
+  이름). `number`는 답을 낸 때의 차례(1부터)이고 **줄의 일정이 지워지거나 이제 볼 수 없거나 그 회차가 지워지면
+  그 줄만 빠지고 남은 줄의 번호는 그대로다** — "2번 4시로"가 계속 같은 일정을 가리킨다.
+  `occurrenceDate`는 회차가 여럿인 일정(반복·며칠째 기념일)의 **원래 날짜**(완료·편집의 키)이고 그 밖에는 null.
+  `endAt`은 끝이 없는 일정이면 null. `categoryKind`는 보는 사람이 보는 성격(없으면 null).
+  `done`은 TODO · CHALLENGE에서만 true/false(달력의 체크와 같은 완료 기록)이고 그 밖에는 null
+
+한 페이지는 10턴이다. `nextCursor`를 `cursor`로 넘겨 더 오래된 턴을 받는다. 총 개수는 세지 않는다.
+
+파라미터:
+- `cursor` (query, 선택): string
+
+응답 200 (조회 성공. 지금의 대화에 턴이 없으면 빈 content):
+```json
+{
+  "content": [
+    {
+      "analysis": "...",
+      "dismissed": "...",
+      "failureReason": "...",
+      "messages": "...",
+      "proposals": "...",
+      "requestId": "...",
+      "resetsAt": "...",
+      "status": "...",
+      "truncated": "...",
+      "view": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400 (우리가 만든 형식이 아닌 커서):
+```json
+{
+  "content": [
+    {
+      "analysis": "...",
+      "dismissed": "...",
+      "failureReason": "...",
+      "messages": "...",
+      "proposals": "...",
+      "requestId": "...",
+      "resetsAt": "...",
+      "status": "...",
+      "truncated": "...",
+      "view": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+
+## GET /v1/ai-conversation/{requestId}/view/items
+보기 답의 "N개 더 보기"
+인증: 필요 (Bearer)
+
+달력에 물은 말의 답(`view`)이 찾은 조건 — 기간·성격·이름·해냈는지 — 을 **서버가 다시 적용해** 맞은 회차 전부를
+시각 순으로 20개씩 준다. AI를 부르지 않는다. 앱의 "N개 더 보기"는 언제나 이것을 연다 — 달력 목록 API는 기간만 받아
+대화의 목록과 어긋나고 받는 기간의 상한도 다르다.
+
+- 값은 **지금** 값이다. 답을 낸 뒤 넣거나 지운 일정도 반영된다. 그래서 첫 줄들이 대화의 `items`와 다를 수 있다
+- **번호(`number`)는 없다.** 번호는 대화에 보인 앞의 5줄에만 있다("2번 4시로")
+- "다음 ~ 언제야"(`next`)의 답이면 지금부터 처음 맞는 하나다
+- 줄의 칸은 대화의 `view.items`와 같다(번호만 빠진다)
+
+`nextCursor`를 `cursor`로 넘겨 다음 20개를 받는다. 조건을 매번 다시 적용하므로 그 사이 일정이 바뀌면 줄이 한두 칸
+밀릴 수 있다.
+
+파라미터:
+- `requestId` (path, 필수): string(uuid)
+- `cursor` (query, 선택): string
+
+응답 200 (조회 성공. 맞은 것이 없으면 빈 content):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "categoryKind": "...",
+      "done": "...",
+      "endAt": "...",
+      "occurrenceDate": "...",
+      "recurring": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400 (우리가 만든 형식이 아닌 커서):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "categoryKind": "...",
+      "done": "...",
+      "endAt": "...",
+      "occurrenceDate": "...",
+      "recurring": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 404 (내 요청이 아니거나, 달력에 물은 답이 없는 요청):
+```json
+{
+  "content": [
+    {
+      "allDay": "...",
+      "categoryKind": "...",
+      "done": "...",
+      "endAt": "...",
+      "occurrenceDate": "...",
+      "recurring": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+
 ## GET /v1/app-versions/{platform}
 앱 버전 정책
 인증: 불필요 (공개)
@@ -2952,6 +3223,9 @@ App Store 거래 등록
   "limits": {
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
+    "maxInterpretationTextLength": "integer(int32)",
+    "maxMemoLength": "integer(int32)",
+    "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
@@ -2972,6 +3246,9 @@ App Store 거래 등록
   "limits": {
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
+    "maxInterpretationTextLength": "integer(int32)",
+    "maxMemoLength": "integer(int32)",
+    "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
@@ -2992,6 +3269,9 @@ App Store 거래 등록
   "limits": {
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
+    "maxInterpretationTextLength": "integer(int32)",
+    "maxMemoLength": "integer(int32)",
+    "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
@@ -3471,7 +3751,7 @@ App Store 거래 등록
 카테고리 목록 조회
 인증: 필요 (Bearer)
 
-사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 4개를 포함하며, 그것은 builtIn=true로 표시된다.
+사용자의 카테고리를 정렬 순서대로 돌려준다. 가입 시 만들어진 5개(성격마다 하나)를 포함하며, 그것은 builtIn=true로 표시된다.
 scheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한도에 막혔을 때 무엇을 지울지 정하는 값이라
 0이면 지워도 잃을 것이 없다는 뜻이다.
 
@@ -3497,7 +3777,7 @@ scheduleCount는 그 카테고리를 쓰는 살아 있는 일정 수다 — 한�
 카테고리를 만든다. 색은 #RRGGBB 헥스다.
 type은 이 카테고리로 지정한 일정이 앱에서 어떻게 동작하는지를 정한다
 (PLAIN/TODO/CHALLENGE/ANNIVERSARY). **보내지 않으면 PLAIN이다.**
-개수 상한은 요금제가 정하고, 가입 시 만들어진 4개는 세지 않는다.
+개수 상한은 요금제가 정하고, 가입 시 만들어진 5개도 센다.
 
 요청 본문:
 ```json
@@ -4248,7 +4528,7 @@ retryable이 true면 POST /v1/interpretation-jobs/{id}/retry로 다시 보낼 �
       "hint": "...",
       "inputAssets": "...",
       "inputSource": "...",
-      "inputText": "...",
+      "messages": "...",
       "purpose": "...",
       "requestId": "...",
       "requestedAt": "...",
@@ -4272,7 +4552,7 @@ retryable이 true면 POST /v1/interpretation-jobs/{id}/retry로 다시 보낼 �
       "hint": "...",
       "inputAssets": "...",
       "inputSource": "...",
-      "inputText": "...",
+      "messages": "...",
       "purpose": "...",
       "requestId": "...",
       "requestedAt": "...",
@@ -4292,7 +4572,8 @@ retryable이 true면 POST /v1/interpretation-jobs/{id}/retry로 다시 보낼 �
 해석 잡 조회
 인증: 필요 (Bearer)
 
-접수한 해석의 상태를 확인한다. status는 PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED다.
+접수한 해석의 상태를 확인한다. status는 WAITING · PENDING · RUNNING · DONE · NO_SCHEDULE · FAILED · HELD다.
+WAITING은 AI가 앞의 요청을 읽는 동안 보낸 말이 모여 기다리는 묶음이다. 앞의 것이 끝나면 저절로 PENDING이 되어 묶음째 한 번에 읽힌다.
 DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다. NO_SCHEDULE은 실패가 아니라 입력에 일정이 없었다는 뜻이라 결과가 없고 다시 시도해도 같다.
 
 파라미터:
@@ -4304,7 +4585,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 404 (없는 잡이거나 다른 사용자의 잡):
@@ -4313,7 +4594,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 
@@ -4322,7 +4603,7 @@ DONE이면 interpretationId가 채워지고 그 값으로 AI 제안을 읽는다
 인증: 필요 (Bearer)
 
 기록 목록의 한 줄과 같은 것을 id 하나로 돌려준다. 목록을 거치지 않고 상세를 여는 길이다 — 제안 카드처럼 requestId만 들고 있는 자리에서 같은 화면을 세울 수 있어야 한다.
-GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후의 폴링용이라 상태 넷만 돌려준다.
+GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후의 폴링용이라 상태와 결과 id만 돌려준다.
 무엇이 만들어졌는지는 여기에도 싣지 않는다. GET /v1/interpretation-jobs/{id}/proposals로 따로 가져간다.
 
 파라미터:
@@ -4343,14 +4624,22 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     }
   ],
   "inputSource": "string",
-  "inputText": "string",
-  "purpose": "INTERPRET | SPLIT_STEPS",
+  "messages": [
+    {
+      "clientMessageId": "...",
+      "imageCount": "...",
+      "memos": "...",
+      "sentAt": "...",
+      "text": "..."
+    }
+  ],
+  "purpose": "INTERPRET | ANALYZE",
   "requestId": "string(uuid)",
   "requestedAt": "string(date-time)",
   "retriedFromRequestId": "string(uuid)",
   "retryable": "boolean",
   "scheduleCount": "integer(int64)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 404 (없는 잡이거나 다른 사용자의 잡):
@@ -4368,14 +4657,22 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     }
   ],
   "inputSource": "string",
-  "inputText": "string",
-  "purpose": "INTERPRET | SPLIT_STEPS",
+  "messages": [
+    {
+      "clientMessageId": "...",
+      "imageCount": "...",
+      "memos": "...",
+      "sentAt": "...",
+      "text": "..."
+    }
+  ],
+  "purpose": "INTERPRET | ANALYZE",
   "requestId": "string(uuid)",
   "requestedAt": "string(date-time)",
   "retriedFromRequestId": "string(uuid)",
   "retryable": "boolean",
   "scheduleCount": "integer(int64)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 
@@ -4400,6 +4697,13 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     },
     "categoryNotFound": "string",
     "confidence": "number(double)",
+    "correctedById": "string(uuid)",
+    "courseEdits": {
+      "added": "...",
+      "changed": "...",
+      "removed": "...",
+      "unmatched": "..."
+    },
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
@@ -4411,6 +4715,8 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "allDay": "...",
       "anniversarySinceYear": "...",
       "categoryId": "...",
+      "courseStops": "...",
+      "courseTruncated": "...",
       "date": "...",
       "dateShiftDays": "...",
       "description": "...",
@@ -4435,13 +4741,13 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "requestId": "string(uuid)",
     "retryable": "boolean",
     "revertedAt": "string(date-time)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
     "sourceAssets": [
       "..."
     ],
-    "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+    "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
     "stepEdits": {
       "checks": "...",
       "removals": "...",
@@ -4460,7 +4766,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [
@@ -4480,6 +4786,13 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     },
     "categoryNotFound": "string",
     "confidence": "number(double)",
+    "correctedById": "string(uuid)",
+    "courseEdits": {
+      "added": "...",
+      "changed": "...",
+      "removed": "...",
+      "unmatched": "..."
+    },
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
@@ -4491,6 +4804,8 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "allDay": "...",
       "anniversarySinceYear": "...",
       "categoryId": "...",
+      "courseStops": "...",
+      "courseTruncated": "...",
       "date": "...",
       "dateShiftDays": "...",
       "description": "...",
@@ -4515,13 +4830,13 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
     "requestId": "string(uuid)",
     "retryable": "boolean",
     "revertedAt": "string(date-time)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
     "sourceAssets": [
       "..."
     ],
-    "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+    "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
     "stepEdits": {
       "checks": "...",
       "removals": "...",
@@ -4540,7 +4855,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [
@@ -4556,6 +4871,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
 
 실패한 요청을 같은 입력으로 다시 보낸다. 새 잡이 만들어지므로 기록에는 실패한 요청과 다시 시도한 요청이 각각 남는다.
 FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_SCHEDULE은 다시 돌려도 같은 답이라 대상이 아니고, 메신저에서 받은 메시지는 원본 메시지마다 잡이 하나라는 제약이 있어 대상이 아니다.
+새 요청은 원본의 말(messages)을 그대로 옮겨 담고, additionalText가 있으면 그것을 다시 보낸 때에 보낸 말 하나로 뒤에 붙인다. 기록에서는 그 한 줄이 hint로 보인다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -4573,7 +4889,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 404 (없는 잡이거나 다른 사용자의 잡):
@@ -4582,7 +4898,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 409 (아직 끝나지 않은 요청):
@@ -4591,7 +4907,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 
@@ -4627,15 +4943,15 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 자동화 설정 조회
 인증: 필요 (Bearer)
 
-입력 소스별·연동별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값으로 만들어 돌려준다.
+입력 소스별·연동별 자동 처리 모드와 최소 신뢰도를 조회한다. 설정이 없으면 기본값(defaultMode AUTOMATIC, 재정의 없음)으로 만들어 돌려준다.
 connectionOverrides의 키는 연동 id다 — 앱은 연동 목록과 이 값을 맞대어 줄마다 지금 설정을 그린다.
-AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어느 모드에서도 묻는다(reviewReason AUTOMATION_MODE). SEMI_AUTOMATIC은 생성만 자동이다.
+AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어느 모드에서도 묻는다(reviewReason AUTOMATION_MODE). MANUAL은 전부 확인이다.
 
 응답 200 (조회 성공):
 ```json
 {
   "connectionOverrides": {},
-  "defaultMode": "AUTOMATIC | SEMI_AUTOMATIC | MANUAL",
+  "defaultMode": "AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
 }
@@ -4648,12 +4964,13 @@ AUTOMATIC은 생성·변경을 확인 없이 반영하고 취소(삭제)는 어�
 준 필드만 바꾼다. sourceOverrides와 connectionOverrides는 준 키만 갱신하고, 값이 null이면 그 재정의를 제거해 한 단계 위 설정을 따르게 한다.
 모드는 연동 → 소스 → 기본 순으로 좁은 것이 이긴다. 같은 제공자를 여러 계정 연동할 수 있어(Slack 워크스페이스, Discord 서버) 소스 키 하나로는 그 둘을 가를 수 없다.
 connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값이 null인 항목은 재정의 제거라 그 검사를 건너뛴다 — 이미 끊긴 연동의 설정도 지울 수 있어야 한다.
+모드는 AUTOMATIC·MANUAL 둘뿐이다. 그 밖의 값(옛 SEMI_AUTOMATIC 포함)은 400이다.
 
 요청 본문:
 ```json
 {
   "connectionOverrides": {},
-  "defaultMode": "AUTOMATIC | SEMI_AUTOMATIC | MANUAL",
+  "defaultMode": "AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
 }
@@ -4663,7 +4980,16 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 ```json
 {
   "connectionOverrides": {},
-  "defaultMode": "AUTOMATIC | SEMI_AUTOMATIC | MANUAL",
+  "defaultMode": "AUTOMATIC | MANUAL",
+  "minimumConfidence": "number(double)",
+  "sourceOverrides": {}
+}
+```
+응답 400 (모드가 AUTOMATIC·MANUAL이 아니거나, 모르는 출처 키다):
+```json
+{
+  "connectionOverrides": {},
+  "defaultMode": "AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
 }
@@ -4672,7 +4998,7 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 ```json
 {
   "connectionOverrides": {},
-  "defaultMode": "AUTOMATIC | SEMI_AUTOMATIC | MANUAL",
+  "defaultMode": "AUTOMATIC | MANUAL",
   "minimumConfidence": "number(double)",
   "sourceOverrides": {}
 }
@@ -4872,6 +5198,9 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "limits": {
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
+    "maxInterpretationTextLength": "integer(int32)",
+    "maxMemoLength": "integer(int32)",
+    "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
@@ -5035,6 +5364,198 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
 }
 ```
 
+## GET /v1/memos
+메모 목록
+인증: 필요 (Bearer)
+
+쓴 시각(writtenAt)이 늦은 것부터. 고친 메모는 고친 시각으로 바뀌어 맨 위로 온다.
+다음 페이지는 받은 nextCursor를 그대로 돌려준다. 커서는 마지막 줄의 쓴 시각과 id를 들고 있어, 넘기는 사이에
+메모를 고쳐도 뒤 페이지가 겹치거나 빠지지 않는다(고친 메모는 처음부터 다시 읽을 때 맨 위에 보인다).
+totalElements는 첫 페이지에만 있고 뒷 페이지에서는 null이다.
+
+파라미터:
+- `cursor` (query, 선택): string
+- `size` (query, 선택): integer(int32)
+
+응답 200 (조회 성공):
+```json
+{
+  "content": [
+    {
+      "id": "...",
+      "text": "...",
+      "writtenAt": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400 (size가 1..50 밖이거나 커서가 틀림):
+```json
+{
+  "content": [
+    {
+      "id": "...",
+      "text": "...",
+      "writtenAt": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+
+## POST /v1/memos
+메모 쓰기
+인증: 필요 (Bearer)
+
+앞뒤 공백을 걷어 내고 저장한다. 걷어 내고 남는 것이 없으면 400이다.
+**글자 수는 요금제로 막는다**(`/me/plan`의 `limits.maxMemoLength` — 무료 500·Plus 1,500, Java 문자열 길이 즉
+UTF-16 단위). 넘으면 402 `MEMO_LENGTH_LIMIT`다.
+**메모 수도 요금제로 막는다**(`limits.maxMemos` — 무료 30·Plus 100). 다 차면 402 `MEMO_COUNT_LIMIT`다. 기다린다고
+풀리지 않는다 — 메모를 지우거나 구독해야 한다. 구독이 끝나 이미 한도보다 많이 가진 메모는 그대로 두고 새로 쓰는
+것만 막는다.
+
+요청 본문:
+```json
+{
+  "text": "string"
+}
+```
+
+응답 201 (저장됨):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+응답 400 (빈 메모):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+응답 402 (요금제 한도를 넘음 (code MEMO_LENGTH_LIMIT 또는 MEMO_COUNT_LIMIT)):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+
+## POST /v1/memos/delete
+메모 여러 장 한꺼번에 지우기
+인증: 필요 (Bearer)
+
+메모장 목록에서 고른 메모를 한 번에 지운다. **이미 없는 메모(다른 기기에서 보냈거나 지운 것)와 다른 사용자의 메모는
+건너뛴다** — 하나 때문에 나머지를 못 지우지 않는다. 한 번에 100개까지. 한도와 무관하다.
+
+요청 본문:
+```json
+{
+  "ids": [
+    "string(uuid)"
+  ]
+}
+```
+
+응답 204: 지웠다(건너뛴 것이 있어도)
+응답 400: 100개보다 많이 골랐다
+
+## GET /v1/memos/{id}
+메모 한 장
+인증: 필요 (Bearer)
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+응답 404 (그런 메모가 없음 (다른 사용자의 메모도 이것이다)):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+
+## PATCH /v1/memos/{id}
+메모 고치기
+인증: 필요 (Bearer)
+
+글을 바꾸고 **쓴 시각(writtenAt)을 지금으로 바꾼다** — 고친 메모는 그때 새로 쓴 것으로 본다. 목록 맨 위로 온다.
+글 규칙은 쓰기와 같다(빈 메모 400, 글자 수 402 `MEMO_LENGTH_LIMIT`). 메모 수 한도는 보지 않는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "text": "string"
+}
+```
+
+응답 200 (고친 메모):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+응답 400 (빈 메모):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+응답 402 (글자 수가 요금제 한도를 넘음 (code MEMO_LENGTH_LIMIT)):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+응답 404 (그런 메모가 없음 (다른 사용자의 메모도 이것이다)):
+```json
+{
+  "id": "string(uuid)",
+  "text": "string",
+  "writtenAt": "string(date-time)"
+}
+```
+
+## DELETE /v1/memos/{id}
+메모 지우기
+인증: 필요 (Bearer)
+
+한도와 무관하게 언제나 지울 수 있다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 204: 지웠다
+응답 404: 그런 메모가 없음 (이미 지웠거나 다른 사용자의 메모)
+
 ## GET /v1/notices
 공지사항 목록 조회
 인증: 불필요 (공개)
@@ -5142,15 +5663,41 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
 일정 해석 접수
 인증: 필요 (Bearer)
 
-텍스트와 이미지 객체 키에서 일정 초안을 추출하도록 해석 잡을 만들어 대기열에 싣는다. 텍스트와 이미지는 각각 선택이지만 적어도 하나는 있어야 한다.
+텍스트·이미지 객체 키·메모장 메모에서 일정 초안을 추출하도록 해석 잡을 만들어 대기열에 싣는다. 셋은 각각 선택이지만 적어도 하나는 있어야 한다.
 응답은 즉시 돌아오고 해석은 워커가 뒤에서 처리한다. 결과는 GET /v1/interpretation-jobs/{id}로 조회한다.
 이미지는 읽기 주소가 아니라 POST /v1/assets/upload-url이 돌려준 objectKey로 넘긴다 — 읽기 주소는 만료되므로 재시도 시점에 이미 죽어 있을 수 있다.
+
+**memoIds**: 함께 보낼 메모장 메모(중복은 한 번으로, 최대 limits.maxMemos개). **보내면 메모장에서 빠진다** —
+한도를 다 써서 402로 붙잡혀도 마찬가지이고, 그 글은 보관함(held)의 messages[].memos에 남는다. 하나라도 메모장에 없으면
+(다른 기기에서 먼저 보냄·두 번 누름) 아무것도 빼지 않고 409 MEMO_ALREADY_SENT이며 한도도 깎지 않는다.
+메모는 적은 때(writtenAt)를 기준으로 읽힌다 — 9월 20일에 적은 "내일"은 9월 21일이다.
+
+**글자 수**: 적은 text와 고른 메모의 글을 합쳐(UTF-16 단위) limits.maxInterpretationTextLength를 넘으면
+402 INTERPRETATION_TEXT_LIMIT다. 메모를 빼기 전에 잰다. source=voice면 받아쓴 text는 세지 않는다(앱이
+limits.voiceCharacters로 막는다) — 함께 고른 메모는 센다.
+
+**clientMessageId**(선택): 앱이 보내기 전에 만든 UUID. 응답을 못 받아 같은 말을 같은 id로 다시 보내면 새 요청을
+만들지 않고 처음 요청을 그대로 돌려준다(202, 같은 jobId) — 한도를 다시 깎지 않고, 이미 빠진 메모 때문에 409가
+나지도 않고, 글자 수도 다시 재지 않는다. 처음 요청이 보관함에 붙잡혔다면 다시 보낸 요청도 같은 402다.
+동시에 두 번 보내도 요청은 하나다.
+
+**AI가 앞의 요청을 읽는 중이면 줄을 선다**: 앱 안에서 보낸 말(source 없음·voice)은 한 사람씩 하나씩, 보낸 차례로
+읽힌다. 앞의 요청이 아직 대기·실행 중이면 이 말은 곧바로 읽히지 않고 기다리는 묶음에 모인다 — 응답의 status가
+WAITING이고 jobId는 그 묶음이다. 이미 기다리는 묶음이 있으면 거기 붙고(같은 jobId, 한도를 깎지 않는다), 없으면
+새 묶음이 생기며 그때 한도 한 칸을 깎는다(없으면 402로 보관함에 붙잡는다). 붙이면 묶음의 글자 수가
+limits.maxInterpretationTextLength를 넘거나 문(글·사진과 voice)이 다르면 새 묶음이 된다. 앞의 요청이 끝나면
+가장 먼저 생긴 묶음이 PENDING이 되어 묶음째 한 번에 읽힌다(모델 호출 한 번). 한가하면 기다리지 않고 곧바로
+PENDING이다. 공유하기(source=share)는 줄을 서지 않는다.
 
 요청 본문:
 ```json
 {
   "acceptsRenames": "boolean",
   "acceptsStepEdits": "boolean",
+  "clientMessageId": "string(uuid)",
+  "memoIds": [
+    "string(uuid)"
+  ],
   "objectKeys": [
     "string"
   ],
@@ -5159,22 +5706,40 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
 }
 ```
 
-응답 202 (해석 접수됨):
+응답 202 (해석 접수됨(PENDING) 또는 기다리는 묶음에 모임(WAITING)):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
-응답 400 (텍스트와 이미지가 모두 비어 있음):
+응답 400 (텍스트·이미지·메모가 모두 비어 있거나 메모를 요금제의 메모 수보다 많이 골랐음):
 ```json
 {
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
+}
+```
+응답 402 (글자 수 초과(INTERPRETATION_TEXT_LIMIT) 또는 이번 달 한도를 다 써서 보관함에 붙잡음(MONTHLY_INTERPRETATION_LIMIT)):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
+}
+```
+응답 409 (고른 메모 중 하나라도 메모장에 없음(MEMO_ALREADY_SENT). 아무것도 빼지 않았다):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 
@@ -5183,6 +5748,7 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
 인증: 필요 (Bearer)
 
 무료 한도를 다 써서 붙잡아 둔 요청. 올린 사진과 쓴 문장을 그대로 들고 있다.
+messages는 보낸 말이다 — 보낸 차례이고 말마다 text·imageCount·memos·sentAt·clientMessageId를 든다.
 resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산하면 어긋난다.
 
 파라미터:
@@ -5195,10 +5761,9 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "content": [
     {
       "heldAt": "...",
-      "imageCount": "...",
       "jobId": "...",
-      "source": "...",
-      "text": "..."
+      "messages": "...",
+      "source": "..."
     }
   ],
   "hasNext": "boolean",
@@ -5226,6 +5791,8 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 붙잡아 둔 요청 하나를 다시 흘려보낸다. **한도가 있어야 한다** — 없는 동안 풀어 봐야
 곧바로 다시 붙잡히므로 402로 막는다. 자동으로 풀리지는 않는다: 달이 바뀌어도
 사용자가 눌러야 움직인다.
+앱 안에서 보낸 요청을 AI가 앞의 요청을 읽는 동안 풀면 status가 WAITING이다 — 한도는 지금 깎고, 앞의 것이
+끝나면 차례대로 읽힌다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -5236,7 +5803,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 402 (이번 달 한도가 남아 있지 않다):
@@ -5245,7 +5812,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 응답 404 (그런 보류 요청이 없다):
@@ -5254,7 +5821,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
   "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
   "interpretationId": "string(uuid)",
   "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
 }
 ```
 
@@ -5262,10 +5829,10 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 제안 목록 조회
 인증: 필요 (Bearer)
 
-해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다.
+해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다. CORRECTED는 대기 중인 새 일정 제안을 AI 대화에서 고쳐 말해 고친 제안이 새로 생긴 옛 제안이다 — correctedById가 새 제안을 가리키고, 수락·무시할 수 없으며(409 PROPOSAL_ALREADY_RESOLVED) 기본 목록(PENDING)에 나오지 않는다. 대화(GET /v1/ai-conversation)에는 상태를 가리지 않고 나온다.
 
 파라미터:
-- `status` (query, 선택): PENDING | ACCEPTED | REJECTED | REVERTED
+- `status` (query, 선택): PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED
 
 응답 200 (조회 성공):
 ```json
@@ -5278,6 +5845,13 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     },
     "categoryNotFound": "string",
     "confidence": "number(double)",
+    "correctedById": "string(uuid)",
+    "courseEdits": {
+      "added": "...",
+      "changed": "...",
+      "removed": "...",
+      "unmatched": "..."
+    },
     "groupId": "string(uuid)",
     "hint": "string",
     "id": "string(uuid)",
@@ -5289,6 +5863,8 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "allDay": "...",
       "anniversarySinceYear": "...",
       "categoryId": "...",
+      "courseStops": "...",
+      "courseTruncated": "...",
       "date": "...",
       "dateShiftDays": "...",
       "description": "...",
@@ -5313,13 +5889,13 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
     "requestId": "string(uuid)",
     "retryable": "boolean",
     "revertedAt": "string(date-time)",
-    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+    "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
     "scheduleId": "string(uuid)",
     "searchWidened": "boolean",
     "sourceAssets": [
       "..."
     ],
-    "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+    "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
     "stepEdits": {
       "checks": "...",
       "removals": "...",
@@ -5338,7 +5914,7 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
       "string(uuid)"
     ],
     "truncated": "boolean",
-    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+    "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
     "undoableUntil": "string(date-time)",
     "userCorrection": "string",
     "weakCandidates": [
@@ -5578,6 +6154,305 @@ resetsAt은 사용자 시간대 기준 다음 달 1일이다 — 앱이 계산�
 }
 ```
 
+## POST /v1/schedule-proposals/{id}/accept-edited
+고쳐서 추가
+인증: 필요 (Bearer)
+
+새 일정 제안을 사용자가 고친 모양으로 수락한다(카드의 "고쳐서 추가"). 본문은 일정 만들기(POST /v1/schedules)와 같다 — 만들기 화면이 만든 그대로 보낸다(fromCalendarSync는 무시). 일정을 만들고 제안을 ACCEPTED로 바꾸는 것이 한 요청이다. 만든 일정은 제안의 원본으로 남는다(출처가 AI 요청으로 이어진다). courseStops가 있으면 여정과 코스를 한 트랜잭션으로 만들고, 코스가 여정 기간 밖이면 일정 만들기처럼 422다. 만들지 못하면 제안은 PENDING으로 남는다. 하위 작업은 일정 만들기처럼 만든 뒤 따로 붙인다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "allDay": "boolean",
+  "anniversarySinceYear": "integer(int32)",
+  "categoryId": "string(uuid)",
+  "color": "string",
+  "courseStops": [
+    {
+      "day": "...",
+      "location": "...",
+      "memo": "...",
+      "time": "...",
+      "title": "..."
+    }
+  ],
+  "description": "string",
+  "endAt": "string(date-time)",
+  "externalCalendarEventId": "string",
+  "externalCalendarProvider": "string",
+  "fromCalendarSync": "boolean",
+  "location": "string",
+  "milestoneDays": [
+    "integer(int32)"
+  ],
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "reminderMinutesBeforeList": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string",
+  "title": "string"
+}
+```
+
+응답 200 (만든 일정(schedules 하나). failures는 늘 비어 있다):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 402 (메모가 요금제 한도를 넘었다(code SCHEDULE_NOTES_LIMIT)):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 404 (다른 사용자의 제안·카테고리이거나 존재하지 않음):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 409 (이미 수락하거나 거절한 제안(code PROPOSAL_ALREADY_RESOLVED), 새 일정 제안이 아니다(code NOT_EDITABLE)):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+응답 422 (코스를 여정이 아닌 종류에 실었다(code NOT_ITINERARY), 코스가 기간 밖(code COURSE_STOP_OUT_OF_RANGE), 100곳을 넘김):
+```json
+{
+  "failures": [
+    {
+      "reason": "...",
+      "scheduleId": "..."
+    }
+  ],
+  "schedules": [
+    {
+      "allDay": "...",
+      "anniversarySinceYear": "...",
+      "categoryId": "...",
+      "color": "...",
+      "completedDates": "...",
+      "completedTotal": "...",
+      "courseStops": "...",
+      "description": "...",
+      "endAt": "...",
+      "externalCalendarEventId": "...",
+      "externalCalendarProvider": "...",
+      "id": "...",
+      "interpretationId": "...",
+      "lastEdit": "...",
+      "location": "...",
+      "milestoneDays": "...",
+      "occurrenceOverrides": "...",
+      "readOnly": "...",
+      "recurrence": "...",
+      "recurrenceEndAt": "...",
+      "recurrenceWeekdays": "...",
+      "reminderMinutesBeforeList": "...",
+      "sharing": "...",
+      "source": "...",
+      "sourceAssets": "...",
+      "sourceChannelName": "...",
+      "sourceExternalMessageId": "...",
+      "sourceMessage": "...",
+      "sourcePlatform": "...",
+      "startAt": "...",
+      "status": "...",
+      "steps": "...",
+      "timezone": "...",
+      "title": "...",
+      "version": "..."
+    }
+  ]
+}
+```
+
 ## POST /v1/schedule-proposals/{id}/continue
 잘린 "전부" 취소의 남은 것 이어서 불러오기
 인증: 필요 (Bearer)
@@ -5597,6 +6472,21 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   },
   "categoryNotFound": "string",
   "confidence": "number(double)",
+  "correctedById": "string(uuid)",
+  "courseEdits": {
+    "added": [
+      "..."
+    ],
+    "changed": [
+      "..."
+    ],
+    "removed": [
+      "..."
+    ],
+    "unmatched": [
+      "..."
+    ]
+  },
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -5608,11 +6498,15 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "allDay": "boolean",
     "anniversarySinceYear": "integer(int32)",
     "categoryId": "string(uuid)",
+    "courseStops": [
+      "..."
+    ],
+    "courseTruncated": "boolean",
     "date": "string(date)",
     "dateShiftDays": "integer(int32)",
     "description": "string",
     "endAt": "string(date-time)",
-    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY",
+    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY",
     "location": "string",
     "newCategoryId": "string(uuid)",
     "newTitle": "string",
@@ -5634,7 +6528,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -5646,7 +6540,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "type": "..."
     }
   ],
-  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
   "stepEdits": {
     "checks": [
       "..."
@@ -5682,7 +6576,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "string(uuid)"
   ],
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -5709,6 +6603,21 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   },
   "categoryNotFound": "string",
   "confidence": "number(double)",
+  "correctedById": "string(uuid)",
+  "courseEdits": {
+    "added": [
+      "..."
+    ],
+    "changed": [
+      "..."
+    ],
+    "removed": [
+      "..."
+    ],
+    "unmatched": [
+      "..."
+    ]
+  },
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -5720,11 +6629,15 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "allDay": "boolean",
     "anniversarySinceYear": "integer(int32)",
     "categoryId": "string(uuid)",
+    "courseStops": [
+      "..."
+    ],
+    "courseTruncated": "boolean",
     "date": "string(date)",
     "dateShiftDays": "integer(int32)",
     "description": "string",
     "endAt": "string(date-time)",
-    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY",
+    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY",
     "location": "string",
     "newCategoryId": "string(uuid)",
     "newTitle": "string",
@@ -5746,7 +6659,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -5758,7 +6671,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "type": "..."
     }
   ],
-  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
   "stepEdits": {
     "checks": [
       "..."
@@ -5794,7 +6707,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "string(uuid)"
   ],
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -5821,6 +6734,21 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   },
   "categoryNotFound": "string",
   "confidence": "number(double)",
+  "correctedById": "string(uuid)",
+  "courseEdits": {
+    "added": [
+      "..."
+    ],
+    "changed": [
+      "..."
+    ],
+    "removed": [
+      "..."
+    ],
+    "unmatched": [
+      "..."
+    ]
+  },
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -5832,11 +6760,15 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "allDay": "boolean",
     "anniversarySinceYear": "integer(int32)",
     "categoryId": "string(uuid)",
+    "courseStops": [
+      "..."
+    ],
+    "courseTruncated": "boolean",
     "date": "string(date)",
     "dateShiftDays": "integer(int32)",
     "description": "string",
     "endAt": "string(date-time)",
-    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY",
+    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY",
     "location": "string",
     "newCategoryId": "string(uuid)",
     "newTitle": "string",
@@ -5858,7 +6790,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -5870,7 +6802,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "type": "..."
     }
   ],
-  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
   "stepEdits": {
     "checks": [
       "..."
@@ -5906,7 +6838,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "string(uuid)"
   ],
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -5956,6 +6888,21 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   },
   "categoryNotFound": "string",
   "confidence": "number(double)",
+  "correctedById": "string(uuid)",
+  "courseEdits": {
+    "added": [
+      "..."
+    ],
+    "changed": [
+      "..."
+    ],
+    "removed": [
+      "..."
+    ],
+    "unmatched": [
+      "..."
+    ]
+  },
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -5967,11 +6914,15 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "allDay": "boolean",
     "anniversarySinceYear": "integer(int32)",
     "categoryId": "string(uuid)",
+    "courseStops": [
+      "..."
+    ],
+    "courseTruncated": "boolean",
     "date": "string(date)",
     "dateShiftDays": "integer(int32)",
     "description": "string",
     "endAt": "string(date-time)",
-    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY",
+    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY",
     "location": "string",
     "newCategoryId": "string(uuid)",
     "newTitle": "string",
@@ -5993,7 +6944,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -6005,7 +6956,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "type": "..."
     }
   ],
-  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
   "stepEdits": {
     "checks": [
       "..."
@@ -6041,7 +6992,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "string(uuid)"
   ],
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -6068,6 +7019,21 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   },
   "categoryNotFound": "string",
   "confidence": "number(double)",
+  "correctedById": "string(uuid)",
+  "courseEdits": {
+    "added": [
+      "..."
+    ],
+    "changed": [
+      "..."
+    ],
+    "removed": [
+      "..."
+    ],
+    "unmatched": [
+      "..."
+    ]
+  },
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -6079,11 +7045,15 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "allDay": "boolean",
     "anniversarySinceYear": "integer(int32)",
     "categoryId": "string(uuid)",
+    "courseStops": [
+      "..."
+    ],
+    "courseTruncated": "boolean",
     "date": "string(date)",
     "dateShiftDays": "integer(int32)",
     "description": "string",
     "endAt": "string(date-time)",
-    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY",
+    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY",
     "location": "string",
     "newCategoryId": "string(uuid)",
     "newTitle": "string",
@@ -6105,7 +7075,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -6117,7 +7087,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "type": "..."
     }
   ],
-  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
   "stepEdits": {
     "checks": [
       "..."
@@ -6153,7 +7123,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "string(uuid)"
   ],
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -6180,6 +7150,21 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   },
   "categoryNotFound": "string",
   "confidence": "number(double)",
+  "correctedById": "string(uuid)",
+  "courseEdits": {
+    "added": [
+      "..."
+    ],
+    "changed": [
+      "..."
+    ],
+    "removed": [
+      "..."
+    ],
+    "unmatched": [
+      "..."
+    ]
+  },
   "groupId": "string(uuid)",
   "hint": "string",
   "id": "string(uuid)",
@@ -6191,11 +7176,15 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "allDay": "boolean",
     "anniversarySinceYear": "integer(int32)",
     "categoryId": "string(uuid)",
+    "courseStops": [
+      "..."
+    ],
+    "courseTruncated": "boolean",
     "date": "string(date)",
     "dateShiftDays": "integer(int32)",
     "description": "string",
     "endAt": "string(date-time)",
-    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY",
+    "kind": "PLAIN | TODO | CHALLENGE | ANNIVERSARY | ITINERARY",
     "location": "string",
     "newCategoryId": "string(uuid)",
     "newTitle": "string",
@@ -6217,7 +7206,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
   "requestId": "string(uuid)",
   "retryable": "boolean",
   "revertedAt": "string(date-time)",
-  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED",
+  "reviewReason": "BELOW_CONFIDENCE | AUTOMATION_MODE | TARGET_NOT_FOUND | TARGET_AMBIGUOUS | TARGET_TOO_MANY | DUPLICATE_SUSPECTED | STEP_ROOM_SHORT | STEPS_UNMATCHED | COURSE_UNCLEAR | COURSE_UNMATCHED",
   "scheduleId": "string(uuid)",
   "searchWidened": "boolean",
   "sourceAssets": [
@@ -6229,7 +7218,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
       "type": "..."
     }
   ],
-  "status": "PENDING | ACCEPTED | REJECTED | REVERTED",
+  "status": "PENDING | ACCEPTED | REJECTED | REVERTED | CORRECTED",
   "stepEdits": {
     "checks": [
       "..."
@@ -6265,7 +7254,7 @@ remainingCount가 있는 취소 제안(대기·수락 모두)의 저장된 조�
     "string(uuid)"
   ],
   "truncated": "boolean",
-  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS",
+  "type": "CREATE | UPDATE | CANCEL | ADD_STEPS | EDIT_STEPS | EDIT_COURSE",
   "undoableUntil": "string(date-time)",
   "userCorrection": "string",
   "weakCandidates": [
@@ -7816,6 +8805,84 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 응답 404: 다른 사용자의 일정이거나 존재하지 않음
 응답 409: readOnly 일정이라 지울 수 없음 (code SCHEDULE_READ_ONLY)
 
+## POST /v1/schedules/{id}/analysis
+일정 하나를 AI로 분석하기
+인증: 필요 (Bearer)
+
+일정의 제목·시각·종류·장소·하위 작업과 메모를 읽어 쓸 만한 것을 **제안으로** 내민다(✦ AI 분석).
+
+- 메모 속 할 일 → 이 일정의 하위 작업 더하기(`ADD_STEPS`)
+- 메모가 말하는 다른 일정("다음 미팅은 2주 뒤") → 새 일정(`CREATE`). 상대 날짜는 **이 일정의 날짜**로 푼다
+- 메모와 어긋나는 제목·시각·장소·종류 → 이 일정 변경(`UPDATE`)
+
+변경·하위 작업의 대상은 언제나 **이 일정 하나**다(찾지 않는다). 결과는 자동 모드여도 반영하지 않고 인박스의
+확인 대기 제안으로 온다(`reviewReason: AUTOMATION_MODE`). 끝나면 SSE `interpretation.completed`가 나가고
+기록의 `purpose`는 `ANALYZE`다. 내밀 것이 없었으면 `NO_SCHEDULE` + `failureReason: NOTHING_TO_CHANGE`다.
+
+**고칠 수 있는 사람만 부른다** — 소유자이거나 함께 편집하는 사람(`EDITOR`). 한도는 **부른 사람** 것이고
+제안도 부른 사람에게 간다. 함께 편집하는 사람은 그 제안을 수락할 수 있다(수락할 때 편집 자리를 다시 본다).
+
+**메모가 비어 있어도 된다** — 제목만으로 분석한다. 메모가 **부른 사람의** 요금제 글자 수
+(`limits.maxNotesLength`)보다 길면 막지 않고 앞에서부터 그만큼만 읽고, 읽은 글자 수를 `notesReadLength`에
+싣는다(통째로 읽었으면 null). 그 사람에게 가린 메모·장소·하위 작업은 읽지 않는다.
+
+같은 사람이 같은 일정을 이미 분석하고 있으면(대기·실행 중) 409 `ANALYSIS_IN_PROGRESS`이고 한도를 쓰지
+않는다. 한도를 다 썼으면 요청은 보관함에 붙잡아 두고 402(`MONTHLY_INTERPRETATION_LIMIT`)다 — 글·사진 보내기와 같다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 202 (맡겼다. notesReadLength가 있으면 메모 앞부분만 읽었다):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "notesReadLength": "integer(int32)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
+}
+```
+응답 402 (이번 달 AI 일정 변환을 다 썼다 — 요청은 보관함에 붙잡아 두었다 (code MONTHLY_INTERPRETATION_LIMIT)):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "notesReadLength": "integer(int32)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
+}
+```
+응답 403 (고칠 수 없는 자리 — 보기만(`SCHEDULE_VIEW_ONLY`)·체크만(`SCHEDULE_CHECK_ONLY`) 가능하거나, 외부 캘린더에서 가져온 일정(`SCHEDULE_READ_ONLY`)):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "notesReadLength": "integer(int32)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
+}
+```
+응답 404 (볼 수 없는 일정이거나 존재하지 않음):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "notesReadLength": "integer(int32)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
+}
+```
+응답 409 (이 일정을 이미 분석하고 있다 (code ANALYSIS_IN_PROGRESS). 한도를 쓰지 않았다):
+```json
+{
+  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
+  "interpretationId": "string(uuid)",
+  "jobId": "string(uuid)",
+  "notesReadLength": "integer(int32)",
+  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
+}
+```
+
 ## PUT /v1/schedules/{id}/completions/{date}
 회차 완료 체크
 인증: 필요 (Bearer)
@@ -9094,101 +10161,11 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 }
 ```
 
-## POST /v1/schedules/{id}/share
-공유 버튼
-인증: 필요 (Bearer)
-
-소유자만. 켜진 링크가 있으면 그것(가장 최근에 만든 것)을, 없으면 기본값 — 보기만 가능 · limits.shareDurations 첫 값 · 인원 없음(일정 한도까지) · 이름 없음 · 전부 보여 줌 — 으로 만들어 돌려준다. 여러 번 불러도 링크가 늘지 않는다. 공유 중인 일정 수가 다 찼으면 402 — 앱은 멈출 일정을 고르게 한다.
-
-파라미터:
-- `id` (path, 필수): string(uuid)
-
-응답 200 (켜진 링크 또는 새 링크. url을 QR·보내기에 쓴다):
-```json
-{
-  "createdAt": "string(date-time)",
-  "expiresAt": "string(date-time)",
-  "hiddenFields": [
-    "MEMO | LOCATION | STEPS"
-  ],
-  "id": "string(uuid)",
-  "joined": "integer(int32)",
-  "label": "string",
-  "role": "string",
-  "seats": "integer(int32)",
-  "url": "string"
-}
-```
-응답 402 (공유 중인 일정 수를 넘음 (code SHARED_SCHEDULE_LIMIT)):
-```json
-{
-  "createdAt": "string(date-time)",
-  "expiresAt": "string(date-time)",
-  "hiddenFields": [
-    "MEMO | LOCATION | STEPS"
-  ],
-  "id": "string(uuid)",
-  "joined": "integer(int32)",
-  "label": "string",
-  "role": "string",
-  "seats": "integer(int32)",
-  "url": "string"
-}
-```
-응답 403 (소유자가 아님 (code SCHEDULE_OWNER_ONLY)):
-```json
-{
-  "createdAt": "string(date-time)",
-  "expiresAt": "string(date-time)",
-  "hiddenFields": [
-    "MEMO | LOCATION | STEPS"
-  ],
-  "id": "string(uuid)",
-  "joined": "integer(int32)",
-  "label": "string",
-  "role": "string",
-  "seats": "integer(int32)",
-  "url": "string"
-}
-```
-응답 404 (다른 사용자의 일정이거나 존재하지 않음):
-```json
-{
-  "createdAt": "string(date-time)",
-  "expiresAt": "string(date-time)",
-  "hiddenFields": [
-    "MEMO | LOCATION | STEPS"
-  ],
-  "id": "string(uuid)",
-  "joined": "integer(int32)",
-  "label": "string",
-  "role": "string",
-  "seats": "integer(int32)",
-  "url": "string"
-}
-```
-응답 409 (외부 캘린더에서 가져온 일정 (code SCHEDULE_READ_ONLY)):
-```json
-{
-  "createdAt": "string(date-time)",
-  "expiresAt": "string(date-time)",
-  "hiddenFields": [
-    "MEMO | LOCATION | STEPS"
-  ],
-  "id": "string(uuid)",
-  "joined": "integer(int32)",
-  "label": "string",
-  "role": "string",
-  "seats": "integer(int32)",
-  "url": "string"
-}
-```
-
 ## POST /v1/schedules/{id}/share-links
 초대 링크 만들기
 인증: 필요 (Bearer)
 
-소유자만. 비운 칸은 공유 버튼의 기본값과 같다. role은 limits.shareRoles 중 하나(비우면 VIEWER). duration은 limits.shareDurations 중 하나(비우면 첫 값), untilRevoked=true면 끄기 전까지(limits.untilRevoked일 때만, duration과 함께 보내면 400). seats는 1부터 남은 자리(limits.membersPerSchedule − 함께하는 사람 수)까지. label은 보낸 곳의 이름(앞뒤 공백을 떼고 30자까지). hiddenFields는 MEMO·LOCATION·STEPS 중에서(limits.hideFields일 때만). 한도는 소유자 기준이다.
+소유자만. 비운 칸은 기본값 — 보기만 가능 · limits.shareDurations 첫 값 · 인원 없음(일정 한도까지) · 이름 없음 · 전부 보여 줌 — 이다. role은 limits.shareRoles 중 하나(비우면 VIEWER). duration은 limits.shareDurations 중 하나(비우면 첫 값), untilRevoked=true면 끄기 전까지(limits.untilRevoked일 때만, duration과 함께 보내면 400). seats는 1부터 남은 자리(limits.membersPerSchedule − 함께하는 사람 수)까지. label은 보낸 곳의 이름(앞뒤 공백을 떼고 30자까지). hiddenFields는 MEMO·LOCATION·STEPS 중에서(limits.hideFields일 때만). 한도는 소유자 기준이다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -9613,73 +10590,6 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
     "title": "string"
   }
 ]
-```
-
-## POST /v1/schedules/{id}/steps/suggestions
-메모를 하위 작업으로 나눠 달라고 맡기기
-인증: 필요 (Bearer)
-
-일정의 메모(없으면 제목)를 읽어 하위 작업으로 나눠 달라고 AI에 맡긴다.
-
-**바로 채우지 않는다.** 결과는 인박스에 `ADD_STEPS` 제안으로 오고, 수락해야
-채워진다 — 손으로 적어 둔 것 위에 모델이 지은 줄이 조용히 얹히면 안 된다.
-수락하면 이미 있는 하위 작업 **뒤에 붙는다**(덮지 않는다). **남은 자리만큼만 나눈다.**
-
-**해석 한도를 함께 쓴다.** 잡 한 건이라 세는 방식이 보내기와 같고, 다 썼으면
-거절이 아니라 보관함에 붙잡아 둔다(`status: HELD`).
-
-끝나면 SSE `interpretation.completed`가 나간다 — 해석과 같은 사건이다.
-
-**메모가 요금제 한도(`limits.maxNotesLength`)보다 길면 맡기지 않는다**(402 `SCHEDULE_NOTES_LIMIT`, 해석 한도를
-쓰지 않는다). 캘린더 동기화로 들어온 긴 메모가 그렇다.
-
-파라미터:
-- `id` (path, 필수): string(uuid)
-
-응답 202 (맡겼다. status가 HELD면 한도를 다 써 붙잡아 둔 것):
-```json
-{
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
-  "interpretationId": "string(uuid)",
-  "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
-}
-```
-응답 400 (메모도 제목도 비어 나눌 것이 없음):
-```json
-{
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
-  "interpretationId": "string(uuid)",
-  "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
-}
-```
-응답 402 (메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)):
-```json
-{
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
-  "interpretationId": "string(uuid)",
-  "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
-}
-```
-응답 404 (다른 사용자의 일정이거나 존재하지 않음):
-```json
-{
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
-  "interpretationId": "string(uuid)",
-  "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
-}
-```
-응답 422 (하위 작업이 이미 요금제 한도만큼 차 있음 — `code: TOO_MANY_SCHEDULE_STEPS`. 한도를 쓰지 않는다):
-```json
-{
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
-  "interpretationId": "string(uuid)",
-  "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD"
-}
 ```
 
 ## PATCH /v1/schedules/{id}/steps/{stepId}

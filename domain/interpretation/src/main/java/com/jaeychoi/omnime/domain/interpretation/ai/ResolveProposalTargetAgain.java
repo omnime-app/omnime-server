@@ -49,7 +49,10 @@ public class ResolveProposalTargetAgain {
             throw new ScheduleProposalTargetAlreadyChosenException(proposalId);
         }
         TargetSearch previous = proposal.targetSearch();
-        if (proposal.type() == ProposalType.CREATE || !previous.canSearchAgain()) {
+        // 코스 고치기는 여정만 찾는다(CourseTargets). 여기의 다시 찾기는 여정이 아닌 일정까지 대상으로 정하므로 받지 않는다.
+        if (proposal.type() == ProposalType.CREATE
+                || proposal.type() == ProposalType.EDIT_COURSE
+                || !previous.canSearchAgain()) {
             throw new ScheduleProposalTargetNotSearchableException(proposalId);
         }
 

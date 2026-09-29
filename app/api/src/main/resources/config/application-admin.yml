@@ -1,0 +1,9 @@
+# 관리 콘솔의 지표가 기대는 값. 관리 계정·세션은 application-security.yml의 admin 아래에 있다.
+admin:
+  metrics:
+    # Plus 가정 매출(한 달, 원) — 요금 × 사람 수로 운영자가 정해 둔다(2026-09-29 결정 Q4). AI › 비용과 한눈에가 매출 비율과
+    # ai-cost-share-limit 선을 이 값으로 그린다. 실제 결제가 쌓이기 전의 가정이라 저장소가 정하지 않는다: 0은 "정하지 않음"이고,
+    # 그때 화면은 비율을 비워 둔다. 달러→원 환율은 예산 계산과 같은 ai.budget.krw-per-usd를 쓴다.
+    assumed-monthly-revenue-krw: ${ADMIN_ASSUMED_MONTHLY_REVENUE_KRW:0}
+    # AI 비용이 넘지 않게 잡은 매출 비율. 요금제의 한 달 AI 예산(plans.*.monthly-ai-budget-krw)도 이 비율로 정했다(2026-09-28).
+    ai-cost-share-limit: ${ADMIN_AI_COST_SHARE_LIMIT:0.13}

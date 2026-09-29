@@ -11,11 +11,13 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
@@ -32,6 +34,8 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.StepRename;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.InMemoryCancelledScheduleArchive;
 import com.jaeychoi.omnime.domain.interpretation.proposal.undo.UndoWindow;
+import com.jaeychoi.omnime.domain.interpretation.view.AnswerCalendarView;
+import com.jaeychoi.omnime.domain.interpretation.view.FixedCalendarViewLookup;
 
 /**
  * 말·글로 하위 작업을 더하고 고치는 해석. 대상 찾기와 모델은 가짜이고, 보는 것은 <b>모델의 답이 어떤 제안이
@@ -169,6 +173,17 @@ class ScheduleInterpretationStepsTest {
         assertThat(proposal.proposedSteps()).as("고를 수 있게 전부 내민다").hasSize(3);
     }
 
+    /** 자리는 <b>일정 소유자의 요금제</b>로 잰다 — 함께 편집하는 사람이 불러도 하위 작업은 소유자의 일정에 붙는다. */
+    @Test
+    void measuresRoomByTheSchedulesOwnerNotTheCaller() {
+        steps.withMaxSteps(10).withMaxStepsOn(TARGET, 3).withSteps(TARGET, lines(2));
+
+        ScheduleProposal proposal = only(interpret(stepsAnswer("{\"add\":[\"리허설\",\"발표문\"]}"), AUTOMATIC, true));
+
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.STEP_ROOM_SHORT);
+        assertThat(proposal.stepRoom()).isEqualTo(1);
+    }
+
     /** 지우는 줄만큼 자리가 난다. "빨래 지우고 리허설 추가"는 꽉 찬 목록에서도 된다. */
     @Test
     void removingMakesRoomForAdding() {
@@ -226,7 +241,7 @@ class ScheduleInterpretationStepsTest {
 
     private List<ScheduleProposal> interpret(String answer, ProposalReviewPolicy policy, boolean acceptsStepEdits) {
         ScheduleInterpretationService service = new ScheduleInterpretationService(
-                request -> new AiResponse(answer, "test-model"),
+                AnsweringReader.of(request -> new AiResponse(answer, "test-model")),
                 proposals,
                 policy,
                 creator,
@@ -239,8 +254,22 @@ class ScheduleInterpretationStepsTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new InMemoryCancelledScheduleArchive(),
                 new UndoWindow(java.time.Duration.ofDays(7), Clock.fixed(NOW, ZoneOffset.UTC)),
-                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE);
-        return service.interpret(USER_ID, "입력", List.of(), null, null, null, acceptsStepEdits);
+                com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
+                new AnswerCalendarView(new FixedCalendarViewLookup()),
+                (userId, proposalIds) -> Map.of(),
+                userId -> java.util.Optional.empty());
+        return service.interpret(
+                        USER_ID,
+                        List.of(new SentMessage("입력", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        acceptsStepEdits,
+                        false,
+                        EarlierConversation.none(),
+                        List.of())
+                .proposals();
     }
 
     /** 이름 없이 "내일 일정"만 가리킨다. 내일 일정이 하나라 그것으로 정해진다. */

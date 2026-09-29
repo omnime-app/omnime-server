@@ -2,13 +2,17 @@ package com.jaeychoi.omnime.infrastructure.integration.discord;
 
 import java.security.SecureRandom;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.integration.message.InboundEventGateway;
 import com.jaeychoi.omnime.domain.integration.message.ReceiveIntegrationMessage;
+import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipGateway;
+import com.jaeychoi.omnime.infrastructure.integration.IntegrationHttpClients;
 import com.jaeychoi.omnime.infrastructure.integration.IntegrationProperties;
 
 /**
@@ -44,6 +48,18 @@ class DiscordConfiguration {
     @Bean
     DiscordFrameOrigin discordFrameOrigin() {
         return new DiscordFrameOrigin(new SecureRandom());
+    }
+
+    /**
+     * 받는 사람이 지금도 그 채널을 볼 수 있는지 묻는다. 주소는 API 바탕 주소
+     * {@code integration.membership.discord-api-url} 하나이고 경로는 어댑터가 붙인다 — 부르는 곳이 셋이다.
+     */
+    @Bean
+    RoomMembershipGateway discordRoomMembershipGateway(
+            RestClient.Builder builder,
+            IntegrationProperties properties,
+            @Value("${integration.membership.discord-api-url}") String apiUrl) {
+        return new DiscordRoomMembershipGateway(IntegrationHttpClients.create(builder), properties, apiUrl);
     }
 
     @Bean

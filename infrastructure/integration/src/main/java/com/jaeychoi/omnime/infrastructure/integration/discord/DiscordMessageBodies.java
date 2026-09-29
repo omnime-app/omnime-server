@@ -32,8 +32,8 @@ final class DiscordMessageBodies {
     }
 
     /**
-     * 읽어도 지우지 않는다. 같은 좌표를 여러 연동이 나눠 가질 수 있어서, 첫 연동이 읽는 순간 지우면 같은
-     * 길드를 붙인 두 번째 사용자에게는 본문이 없다.
+     * 읽어도 지우지 않는다. 비우는 것은 {@link #discard()} 한 곳이다 — 읽는 자리마다 지우면 이벤트 하나를
+     * 처리하는 도중에 본문이 사라지는 순서를 따로 따져야 한다.
      */
     Optional<String> of(InboundMessageRef ref) {
         return Optional.ofNullable(carried.get().get(ref));

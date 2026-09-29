@@ -7,33 +7,23 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
+import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
-import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedText;
-import com.jaeychoi.omnime.infrastructure.persistence.crypto.SealedTextConverter;
+import com.jaeychoi.omnime.domain.interpretation.job.RoomOrigin;
 
 /**
- * 해석 대기열의 한 줄.
- *
- * <p>{@code input_object_keys}는 객체 키의 JSON 배열이다. 배열의 원소로 질의할 일이 없어 별도 테이블도
- * JSONB도 쓰지 않는다 — 읽는 쪽은 언제나 잡 하나를 통째로 가져간다.
+ * 해석 대기열의 한 줄. 담긴 말(글·사진·메모)은 {@link InterpretationJobMessageEntity}에 따로 있다.
  */
 @Entity
 @Table(name = "interpretation_jobs")
 class InterpretationJobEntity {
-
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-    private static final TypeReference<List<String>> OBJECT_KEY_LIST = new TypeReference<>() {};
 
     @Id
     private UUID id;
@@ -48,7 +38,7 @@ class InterpretationJobEntity {
     @Column(name = "purpose")
     private String purpose;
 
-    /** 하위 작업을 나눌 대상. SPLIT_STEPS에만 있다. */
+    /** 분석할 대상. ANALYZE에만 있다. */
     @Column(name = "target_schedule_id")
     private UUID targetScheduleId;
 
@@ -60,15 +50,17 @@ class InterpretationJobEntity {
     @Column(name = "accepts_renames", nullable = false)
     private boolean acceptsRenames;
 
-    @Convert(converter = SealedTextConverter.class)
-    @Column(name = "input_text_enc")
-    private SealedText inputTextEnc;
+    /** 메신저에서 온 요청의 연동. 연동이 지워지면 요청도 지워진다. 사용자가 보낸 요청에는 없다. */
+    @Column(name = "source_connection_id")
+    private UUID sourceConnectionId;
 
-    @Column(name = "input_object_keys")
-    private String inputObjectKeys;
+    /** 메신저에서 온 요청의 방. 연동과 함께 있거나 함께 없다. */
+    @Column(name = "source_room_id")
+    private String sourceRoomId;
 
-    @Column(name = "source_message_id")
-    private UUID sourceMessageId;
+    /** 방 묶음. 묶지 않는 글(네이버 밴드)과 사용자가 보낸 요청에는 없다. */
+    @Column(name = "source_bundle_id")
+    private UUID sourceBundleId;
 
     /** 무엇의 재시도인지. 재시도가 아니면 비어 있다. */
     @Column(name = "retried_from_job_id")
@@ -121,9 +113,10 @@ class InterpretationJobEntity {
         this.targetScheduleId = job.targetScheduleId();
         this.acceptsStepEdits = job.acceptsStepEdits();
         this.acceptsRenames = job.acceptsRenames();
-        this.inputTextEnc = SealedText.of(job.inputText());
-        this.inputObjectKeys = writeObjectKeys(job.inputObjectKeys());
-        this.sourceMessageId = job.sourceMessageId();
+        RoomOrigin room = job.roomOrigin();
+        this.sourceConnectionId = room == null ? null : room.connectionId();
+        this.sourceRoomId = room == null ? null : room.externalRoomId();
+        this.sourceBundleId = room == null ? null : room.bundleId();
         this.retriedFromJobId = job.retriedFromJobId();
         this.retryDepth = job.retryDepth();
         this.status = job.status().name();
@@ -143,14 +136,18 @@ class InterpretationJobEntity {
         return new InterpretationJobEntity(job);
     }
 
-    InterpretationJob toDomain() {
+    UUID id() {
+        return id;
+    }
+
+    /** 말은 따로 읽어 온다 — 목록은 잡 여럿의 말을 한 번에 읽는다({@link InterpretationJobMessageJpaRepository#findByJobIds}). */
+    InterpretationJob toDomain(List<InterpretationMessage> messages) {
         return new InterpretationJob(
                 id,
                 userId,
                 inputSource,
-                SealedText.textOf(inputTextEnc),
-                readObjectKeys(inputObjectKeys),
-                sourceMessageId,
+                messages,
+                sourceConnectionId == null ? null : new RoomOrigin(sourceConnectionId, sourceRoomId, sourceBundleId),
                 retriedFromJobId,
                 retryDepth,
                 InterpretationJobStatus.valueOf(status),
@@ -167,28 +164,6 @@ class InterpretationJobEntity {
                 targetScheduleId,
                 acceptsStepEdits,
                 acceptsRenames);
-    }
-
-    private static String writeObjectKeys(List<String> objectKeys) {
-        if (objectKeys == null || objectKeys.isEmpty()) {
-            return null;
-        }
-        try {
-            return OBJECT_MAPPER.writeValueAsString(objectKeys);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Interpretation job object keys could not be serialized", e);
-        }
-    }
-
-    private static List<String> readObjectKeys(String json) {
-        if (json == null || json.isBlank()) {
-            return List.of();
-        }
-        try {
-            return OBJECT_MAPPER.readValue(json, OBJECT_KEY_LIST);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Interpretation job object keys could not be read", e);
-        }
     }
 
     private static OffsetDateTime atUtc(Instant instant) {

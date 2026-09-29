@@ -30,18 +30,15 @@ class CategoryTypeTest {
         assertThat(created.type()).isEqualTo(CategoryType.CHALLENGE);
     }
 
+    /** 성격마다 하나를 심는다 — 챌린지·기념일·여정도 처음부터 보여야 있는 줄 안다. */
     @Test
-    void seedsDeadlineAndTaskAsTodoSoTheFeatureIsNotInvisible() {
+    void seedsOneCategoryPerTypeSoNoTypeIsInvisible() {
         UUID userId = UUID.randomUUID();
         new SeedDefaultCategories(categories).seed(userId);
 
         assertThat(categories.findAllByUserId(userId))
-                .extracting(ScheduleCategory::name, ScheduleCategory::type)
-                .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple("회의", CategoryType.PLAIN),
-                        org.assertj.core.groups.Tuple.tuple("마감", CategoryType.TODO),
-                        org.assertj.core.groups.Tuple.tuple("할 일", CategoryType.TODO),
-                        org.assertj.core.groups.Tuple.tuple("개인", CategoryType.PLAIN));
+                .extracting(ScheduleCategory::type)
+                .containsExactlyInAnyOrder(CategoryType.values());
     }
 
     @Test
@@ -72,18 +69,19 @@ class CategoryTypeTest {
     }
 
     /**
-     * 심어 준 넷도 이름·색·성격을 바꿀 수 있어 그 사람의 종류다. 목록에 다섯 줄이 보이는데 더
+     * 심어 준 다섯도 이름·색·성격을 바꿀 수 있어 그 사람의 종류다. 목록에 일곱 줄이 보이는데 더
      * 만들어지면 세는 규칙이 화면과 어긋난다.
      */
     @Test
-    void countsTheSeededFourAgainstTheLimit() {
+    void countsTheSeededFiveAgainstTheLimit() {
         UUID userId = UUID.randomUUID();
         new SeedDefaultCategories(categories).seed(userId);
-        CreateCategory createCategory = new CreateCategory(categories, user -> 5);
+        CreateCategory createCategory = new CreateCategory(categories, user -> 7);
 
-        createCategory.create(userId, new NewCategory("여행", "#1AA6AD", null));
+        createCategory.create(userId, new NewCategory("운동", "#1AA6AD", null));
+        createCategory.create(userId, new NewCategory("공부", "#2C90DB", null));
 
-        assertThat(categories.findAllByUserId(userId)).hasSize(5);
+        assertThat(categories.findAllByUserId(userId)).hasSize(7);
         assertThatThrownBy(() -> createCategory.create(userId, new NewCategory("독서", "#E85999", null)))
                 .isInstanceOf(CategoryLimitExceededException.class);
     }

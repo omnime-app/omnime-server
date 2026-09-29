@@ -67,13 +67,6 @@ public class ShareLinkController implements ShareLinkApiSpec {
     private final AcceptShareLink acceptShareLink;
     private final SharingProperties sharing;
 
-    /** 공유 버튼. 켜진 링크가 있으면 그것을, 없으면 기본값으로 만들어 돌려준다 — 여러 번 눌러도 링크가 늘지 않는다. */
-    @Override
-    @PostMapping("/v1/schedules/{id}/share")
-    public ShareLinkResponse share(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
-        return ShareLinkResponse.from(createShareLink.share(AuthenticatedUserId.of(accessToken), id), sharing);
-    }
-
     @Override
     @PostMapping("/v1/schedules/{id}/share-links")
     public ResponseEntity<ShareLinkResponse> create(
@@ -140,7 +133,7 @@ public class ShareLinkController implements ShareLinkApiSpec {
     }
 
     /**
-     * 새 링크. 비운 칸은 공유 버튼의 기본값과 같다(보기만 · 첫 기간 · 남은 자리 전부 · 이름 없음 · 전부 보여 줌).
+     * 새 링크. 비운 칸은 기본값이다(보기만 · 첫 기간 · 남은 자리 전부 · 이름 없음 · 전부 보여 줌).
      *
      * @param role 비우면 보기만 가능(VIEWER). {@code CHECKER}는 {@code limits.shareRoles}에 있을 때만
      * @param duration ISO-8601 기간(예: {@code PT1H}). 비우면 기본 기간(공유 화면의 {@code limits.shareDurations} 첫 값).

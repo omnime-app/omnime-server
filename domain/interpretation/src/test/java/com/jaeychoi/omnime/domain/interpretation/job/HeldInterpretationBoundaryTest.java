@@ -85,9 +85,10 @@ class HeldInterpretationBoundaryTest {
         Instant newYear = seoul(2027, 1, 1);
         InterpretationQuota decemberQuota = quotaAt(december, 1);
         EnqueueInterpretation enqueue = enqueueAt(december, decemberQuota);
-        enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "12월에 쓴 것", List.of());
-        InterpretationJob held =
-                enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "12월에 붙잡힌 것", List.of());
+        enqueue.enqueueUserSubmitted(
+                USER_ID, InterpretationEntryPoint.DIRECT, null, "12월에 쓴 것", List.of(), List.of(), false, false);
+        InterpretationJob held = enqueue.enqueueUserSubmitted(
+                USER_ID, InterpretationEntryPoint.DIRECT, null, "12월에 붙잡힌 것", List.of(), List.of(), false, false);
         assertThat(decemberQuota.resetsAt(USER_ID)).isEqualTo(newYear);
 
         InterpretationQuota januaryQuota = quotaAt(newYear, 1);
@@ -200,7 +201,8 @@ class HeldInterpretationBoundaryTest {
                         Duration.ofMinutes(30),
                         3,
                         100,
-                        Clock.fixed(justAfter, ZoneOffset.UTC))
+                        Clock.fixed(justAfter, ZoneOffset.UTC),
+                        new PromoteWaitingBundle(jobs, queue, Runnable::run, Clock.fixed(justAfter, ZoneOffset.UTC)))
                 .sweep();
 
         assertThat(jobs.findById(resumed.id()).orElseThrow().status())
@@ -216,8 +218,8 @@ class HeldInterpretationBoundaryTest {
         EnqueueInterpretation enqueue = enqueueAt(AUGUST, quotaAt(AUGUST, charged));
         List<InterpretationJob> stockpiled = new ArrayList<>();
         for (int index = 0; index < charged + held; index++) {
-            InterpretationJob job =
-                    enqueue.enqueueUserSubmitted(USER_ID, InterpretationEntryPoint.DIRECT, "8월 " + index, List.of());
+            InterpretationJob job = enqueue.enqueueUserSubmitted(
+                    USER_ID, InterpretationEntryPoint.DIRECT, null, "8월 " + index, List.of(), List.of(), false, false);
             if (job.status() == InterpretationJobStatus.HELD) {
                 stockpiled.add(job);
             }
@@ -226,7 +228,13 @@ class HeldInterpretationBoundaryTest {
     }
 
     private EnqueueInterpretation enqueueAt(Instant now, InterpretationQuota quota) {
-        return new EnqueueInterpretation(jobs, queue, Runnable::run, quota, Clock.fixed(now, ZoneOffset.UTC));
+        return new EnqueueInterpretation(
+                jobs,
+                queue,
+                Runnable::run,
+                quota,
+                new InterpretationTextLimit(anyone -> 100_000),
+                Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private HeldInterpretations heldAt(Instant now, InterpretationQuota quota) {

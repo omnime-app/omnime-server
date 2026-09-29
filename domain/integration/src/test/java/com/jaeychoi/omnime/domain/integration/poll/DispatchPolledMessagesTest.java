@@ -21,8 +21,12 @@ class DispatchPolledMessagesTest {
     private final InMemoryPolledRooms outbox = new InMemoryPolledRooms();
     private final List<ScreeningCandidate> submitted = new ArrayList<>();
 
+    /**
+     * 밴드는 읽어 온 연동 한 사람 몫이다. 읽기가 연동마다 자기 간격·자기 지문으로 돌아 "한 번 받기"가
+     * 성립하지 않고, 남이 읽어 온 글을 나눠 받으면 연결하기 전의 글을 가져오지 않는다는 규칙이 깨진다.
+     */
     @Test
-    void submitsPendingMessagesAsScreeningCandidatesAndDeletesThem() {
+    void submitsPendingMessagesAsScreeningCandidatesForTheConnectionThatReadThemAndDeletesThem() {
         PolledMessage message = put("p1#0123456789abcdef", "운동회 날짜가 바뀌었어요", NOW);
 
         int sent = dispatcher(submitted::add).dispatch();
@@ -31,11 +35,14 @@ class DispatchPolledMessagesTest {
         assertThat(submitted)
                 .containsExactly(new ScreeningCandidate(
                         CONNECTION_ID,
+                        List.of(CONNECTION_ID),
                         "band-1",
                         message.externalMessageId(),
                         message.text(),
                         message.occurredAt(),
-                        NOW));
+                        NOW,
+                        null));
+        assertThat(submitted.getFirst().bundled()).as("밴드 글은 방 묶음에 들어가지 않는다").isFalse();
         assertThat(outbox.outbox).isEmpty();
     }
 

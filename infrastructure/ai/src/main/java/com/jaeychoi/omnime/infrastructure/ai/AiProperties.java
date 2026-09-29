@@ -1,9 +1,53 @@
 package com.jaeychoi.omnime.infrastructure.ai;
 
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiTask;
+
 @ConfigurationProperties(prefix = "ai")
-public record AiProperties(String primary, Provider openrouter, Provider openai, Embedding embedding) {
+public record AiProperties(
+        String primary, Provider openrouter, Provider openai, Embedding embedding, Map<String, Task> tasks) {
+
+    /**
+     * 지시문마다 쓸 모델 목록. <b>주 제공자(OpenRouter)에만 쓴다</b> — 목록이 둘 이상이면 {@code models}로 보내 앞 모델이
+     * 실패하면 OpenRouter가 다음으로 넘긴다(문서 <i>Model Fallbacks</i>). 보조 제공자(OpenAI 직접)는 자기 모델 하나다.
+     * 목록이 없는 지시문은 {@code openrouter.model} 하나를 쓴다.
+     */
+    public record Task(List<String> models, Integer maxOutputTokens) {
+        public Task {
+            models = models == null
+                    ? List.of()
+                    : models.stream()
+                            .filter(model -> model != null && !model.isBlank())
+                            .map(String::strip)
+                            .toList();
+        }
+    }
+
+    public AiProperties {
+        tasks = tasks == null ? Map.of() : Map.copyOf(tasks);
+    }
+
+    /**
+     * 이 지시문의 답 최대 길이. 지시문마다 답의 크기가 다르다 — 가르기는 조각 몇 개(200), 추가는 여정 코스까지 셋(800).
+     * 적지 않았으면 제공자의 값.
+     */
+    public int maxOutputTokensFor(AiTask task, Provider provider) {
+        Task configured = tasks.get(task.key());
+        return configured == null || configured.maxOutputTokens() == null || configured.maxOutputTokens() <= 0
+                ? provider.maxOutputTokensOrDefault()
+                : configured.maxOutputTokens();
+    }
+
+    /** 이 지시문의 모델 목록. 적지 않았으면 제공자의 모델 하나. */
+    public List<String> modelsFor(AiTask task, Provider provider) {
+        Task configured = tasks.get(task.key());
+        return configured == null || configured.models().isEmpty() ? List.of(provider.model()) : configured.models();
+    }
 
     /**
      * 선별에 쓰는 임베딩. 해석 모델과 따로 두는 이유는 부르는 자리도 고르는 기준도 다르기 때문이다 —
@@ -53,7 +97,36 @@ public record AiProperties(String primary, Provider openrouter, Provider openai,
     }
 
     public record Provider(
-            String baseUrl, String apiKey, String model, Boolean enabled, Integer maxOutputTokens, String imageDetail) {
+            String baseUrl,
+            String apiKey,
+            String model,
+            Boolean enabled,
+            Integer maxOutputTokens,
+            String imageDetail,
+            Duration connectTimeout,
+            Duration readTimeout) {
+
+        /** 연결까지. 제공자가 살아 있으면 1초 안에 닿는다 — 이보다 오래 걸리면 보조로 넘기는 편이 빠르다. */
+        private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(5);
+
+        /**
+         * 답이 올 때까지. <b>주 제공자와 보조 제공자가 차례로 다 기다려도 잡의 실행 제한(60초) 안에 끝나야</b>
+         * 한다 — 20초씩이면 40초다. 넘으면 워커가 잡을 죽은 것으로 보고 다시 줄 세워 같은 호출을 한 번 더 낸다.
+         * 사진을 읽는 가장 느린 호출도 실측 6.4초였다(2026-09-28).
+         */
+        private static final Duration DEFAULT_READ_TIMEOUT = Duration.ofSeconds(20);
+
+        public Duration connectTimeoutOrDefault() {
+            return connectTimeout == null || connectTimeout.isZero() || connectTimeout.isNegative()
+                    ? DEFAULT_CONNECT_TIMEOUT
+                    : connectTimeout;
+        }
+
+        public Duration readTimeoutOrDefault() {
+            return readTimeout == null || readTimeout.isZero() || readTimeout.isNegative()
+                    ? DEFAULT_READ_TIMEOUT
+                    : readTimeout;
+        }
 
         /**
          * 요청에 실을 출력 상한. <b>쓰는 양이 아니라 예약하는 양이다.</b> 보내지 않으면 제공자가 모델

@@ -113,6 +113,23 @@ class ScheduleMatchVectorsTest {
     }
 
     /** 잠근 칸에 벡터가 그대로 보이면 제목을 잠근 뜻이 반쯤 사라진다. */
+    /** 함께하는 일정을 뜻으로 찾을 때 — 소유자와 상관없이 그 일정들의 벡터를, 없으면 빈 줄로. */
+    @Test
+    void readsTheVectorsOfGivenSchedulesWhoeverOwnsThem() {
+        UUID stored = save("PT 수업", NOW);
+        UUID empty = save("필라테스", NOW.plusDays(1));
+        float[] vector = {0.25f, -0.5f, 1f};
+        vectors.store(
+                stored, vectors.textsOf(userId, List.of(stored)).getFirst().version(), MODEL, vector);
+
+        assertThat(vectors.findForSchedules(List.of(stored, empty), MODEL))
+                .extracting(ScheduleMatchVector::scheduleId, ScheduleMatchVector::missing)
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple(stored, false),
+                        org.assertj.core.groups.Tuple.tuple(empty, true));
+        assertThat(vectors.findForSchedules(List.of(), MODEL)).isEmpty();
+    }
+
     @Test
     void theStoredVectorIsSealed() {
         UUID id = save("PT 수업", NOW);

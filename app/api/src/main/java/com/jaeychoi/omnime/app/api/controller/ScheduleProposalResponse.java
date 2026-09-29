@@ -10,6 +10,7 @@ import java.util.UUID;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.jaeychoi.omnime.app.api.config.ProposalRequestState;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Candidate;
 import com.jaeychoi.omnime.app.api.config.ProposalTargetCandidateLookup.Targets;
@@ -20,6 +21,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
@@ -29,6 +31,11 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetPickedBy;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdit;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdits;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopSet;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseStopWords;
+import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseUnmatched;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 
 /**
@@ -147,6 +154,10 @@ public record ScheduleProposalResponse(
         /**
          * 처리 상태. <b>{@code REVERTED}는 싣지 않는다</b> — 이미 나가 있는 앱이 모르는 상태를 대기로 읽어 기록에 "대기
          * 중"을 그리기 때문이다. 되돌린 제안은 {@code REJECTED}로 나가고 {@link #revertedAt}이 찬다.
+         *
+         * <p>{@code CORRECTED}는 대기 중인 새 일정 제안을 AI 대화에서 고쳐 말해("아니 4시로") <b>고친 제안이 새로 생긴</b> 옛 제안이다.
+         * 새 제안은 {@link #correctedById}다. 수락·무시할 수 없고(409 {@code PROPOSAL_ALREADY_RESOLVED}) 대기 목록에 나오지 않으며,
+         * 대화({@code GET /v1/ai-conversation})에는 남는다 — 앱이 "고쳐졌어요"로 접는다.
          */
         ProposalStatus status,
         /** 제안으로 지운 일정을 되돌린 때. 되돌린 제안에만 있다 — 이 값이 있으면 {@code status}의 REJECTED는 "되돌림"이다. */
@@ -156,6 +167,8 @@ public record ScheduleProposalResponse(
          * 사본이 있을 때만 있다 — 기한이 지났어도 싣는다(앱이 지금과 견준다). 되돌린 뒤·반영 전·다른 조치에는 비어 있다.
          */
         Instant undoableUntil,
+        /** 이 제안을 고쳐 말해 새로 생긴 제안의 id. {@code status}가 {@code CORRECTED}일 때만 있다. */
+        UUID correctedById,
         ProposalReviewReason reviewReason,
         double confidence,
         boolean truncated,
@@ -216,6 +229,13 @@ public record ScheduleProposalResponse(
         Integer stepRoom,
         /** 한도를 넘거나 담을 곳이 없어 메모로 보낸 줄 수. 카드가 "n개는 메모에 적어 둘게요"라고 알린다. */
         int stepsMovedToNote,
+        /**
+         * 여정의 코스를 어떻게 고칠지. {@link ProposalType#EDIT_COURSE}에 차 있다 — 카드가 "＋ 더한 곳", "→ 바꾼 곳(전 → 후)",
+         * "－ 뺀 곳"과, 찾지 못해 건너뛴 줄("‘카페’가 둘이라 고르지 못했어요", "‘경포대’를 찾지 못했어요")을 그린다. 대기 중인 새 여정을
+         * 대화에서 고친 생성 제안이면 건너뛴 줄만 있다(고친 코스는 {@code proposedSchedule.courseStops}다). 그 밖에는 네 목록 모두
+         * 빈 배열이다.
+         */
+        @NotNull CourseEditsResponse courseEdits,
         ProposedScheduleResponse proposedSchedule) {
 
     /** 이름 바꾸기·지우기·체크·체크 풀기. 비었으면 네 목록 모두 빈 배열이다. */
@@ -237,6 +257,105 @@ public record ScheduleProposalResponse(
     }
 
     public record StepRenameResponse(String from, String to) {}
+
+    /**
+     * 코스 고치기. 목록마다 사용자가 말한 차례다.
+     *
+     * <p><b>여정이 정해지기 전</b>({@code reviewReason}이 {@code TARGET_*})에는 곳을 아직 코스에 맞추지 않았다 — {@code stopId}·
+     * {@code before}·{@code after}가 비고 {@code said}·{@code set}만 있다. 사용자가 여정을 고르면 수락하는 순간 그 코스에서 찾는다.
+     * 여정이 정해졌으면 맞춘 줄마다 {@code before}·{@code after}가 있고, 못 맞춘 줄은 {@code unmatched}로 빠져 있다.
+     */
+    public record CourseEditsResponse(
+            /** 더할 곳. 날을 말하지 않았으면 여정의 첫 날, 시각 없음. 기간 밖의 날도 온다(앱이 "기간 밖 코스"로 보여 준다). */
+            @NotNull List<CourseStopEditResponse> added,
+            @NotNull List<CourseChangeResponse> changed,
+            @NotNull List<CourseRemovalResponse> removed,
+            /** 찾지 못해 건너뛴 줄. 있으면 {@code reviewReason}이 {@code COURSE_UNMATCHED}다. */
+            @NotNull List<CourseUnmatchedResponse> unmatched) {
+
+        static CourseEditsResponse from(CourseEdits edits) {
+            return new CourseEditsResponse(
+                    edits.lines().stream()
+                            .filter(line -> line.kind() == CourseEdit.Kind.ADD)
+                            .map(line -> CourseStopEditResponse.of(line.set()))
+                            .toList(),
+                    edits.lines().stream()
+                            .filter(line -> line.kind() == CourseEdit.Kind.CHANGE)
+                            .map(line -> new CourseChangeResponse(
+                                    line.stopId(),
+                                    CourseSaidResponse.of(line.said()),
+                                    CourseStopEditResponse.of(line.set()),
+                                    CourseStopEditResponse.of(line.before()),
+                                    CourseStopEditResponse.of(line.after())))
+                            .toList(),
+                    edits.lines().stream()
+                            .filter(line -> line.kind() == CourseEdit.Kind.REMOVE)
+                            .map(line -> new CourseRemovalResponse(
+                                    line.stopId(),
+                                    CourseSaidResponse.of(line.said()),
+                                    CourseStopEditResponse.of(line.before())))
+                            .toList(),
+                    edits.unmatched().stream()
+                            .map(missed -> new CourseUnmatchedResponse(
+                                    missed.kind(), CourseSaidResponse.of(missed.said()), missed.reason()))
+                            .toList());
+        }
+    }
+
+    /**
+     * 코스의 곳 하나, 또는 바꿀 칸. 바꿀 칸({@code set})에서 빈 칸은 "안 바뀐다"이다. {@code tripDay}는 여정의 몇째 날(1이 첫 날)로,
+     * 여정을 정하기 전이라 날짜로 풀지 못했을 때만 있다.
+     */
+    public record CourseStopEditResponse(
+            LocalDate day,
+            Integer tripDay,
+            /** {@code HH:mm}. 없으면 그날의 "시간 미정"(또는 바꾸지 않음)이다. */
+            @JsonFormat(pattern = "HH:mm") LocalTime time,
+            String title,
+            String location) {
+
+        static CourseStopEditResponse of(CourseStopSet set) {
+            return set == null
+                    ? null
+                    : new CourseStopEditResponse(set.day(), set.tripDay(), set.time(), set.title(), set.location());
+        }
+
+        static CourseStopEditResponse of(DraftCourseStop stop) {
+            return stop == null
+                    ? null
+                    : new CourseStopEditResponse(stop.day(), null, stop.time(), stop.title(), stop.location());
+        }
+    }
+
+    /** 사용자가 곳을 가리킨 말 — 이름과, 말했으면 날·시각. 카드가 "‘{title}’"로 인용한다. */
+    public record CourseSaidResponse(
+            @NotBlank String title, LocalDate day, Integer tripDay, @JsonFormat(pattern = "HH:mm") LocalTime time) {
+
+        static CourseSaidResponse of(CourseStopWords said) {
+            return said == null ? null : new CourseSaidResponse(said.title(), said.day(), said.tripDay(), said.time());
+        }
+    }
+
+    /**
+     * 바꿀 곳. {@code stopId}·{@code before}·{@code after}는 코스에서 찾아 맞췄을 때만 있다 — {@code before} → {@code after}가 카드의
+     * "→" 줄이다. {@code set}은 바꾸는 칸만이다.
+     */
+    public record CourseChangeResponse(
+            UUID stopId,
+            @NotNull CourseSaidResponse said,
+            @NotNull CourseStopEditResponse set,
+            CourseStopEditResponse before,
+            CourseStopEditResponse after) {}
+
+    /** 뺄 곳. {@code stopId}·{@code before}는 코스에서 찾아 맞췄을 때만 있다. */
+    public record CourseRemovalResponse(UUID stopId, @NotNull CourseSaidResponse said, CourseStopEditResponse before) {}
+
+    /**
+     * 찾지 못해 건너뛴 줄. {@code reason}이 {@code NOT_FOUND}면 "‘{title}’을 찾지 못했어요", {@code MANY}면 "‘{title}’이 둘 이상이라
+     * 고르지 못했어요"다.
+     */
+    public record CourseUnmatchedResponse(
+            @NotNull CourseEdit.Kind kind, @NotNull CourseSaidResponse said, @NotNull CourseUnmatched.Reason reason) {}
 
     /** 바꿀 수 없는 일정 하나. {@code provider}는 가져온 일정에만 있다. */
     public record BlockedMatchResponse(@NotNull BlockedMatch.Kind kind, @NotBlank String title, String provider) {
@@ -296,6 +415,7 @@ public record ScheduleProposalResponse(
                 proposal.status() == ProposalStatus.REVERTED ? ProposalStatus.REJECTED : proposal.status(),
                 proposal.undo().revertedAt(),
                 undoableUntilOf(proposal),
+                proposal.correctedById(),
                 proposal.reviewReason(),
                 proposal.confidence(),
                 proposal.truncated(),
@@ -313,6 +433,7 @@ public record ScheduleProposalResponse(
                 StepEditsResponse.from(proposal.stepEdits()),
                 proposal.stepRoom(),
                 proposal.stepsMovedToNote(),
+                CourseEditsResponse.from(proposal.courseEdits()),
                 ProposedScheduleResponse.from(proposal.type(), proposal.proposedSchedule(), newFields));
     }
 
@@ -395,7 +516,15 @@ public record ScheduleProposalResponse(
             @NotNull List<Integer> recurrenceWeekdays,
             OffsetDateTime recurrenceEndAt,
             /** 기념일이 처음 있었던 해. 입력이 말하지 않았으면 비어 있고, 그때는 D-수만 보인다. */
-            Integer anniversarySinceYear) {
+            Integer anniversarySinceYear,
+            /**
+             * 새 여정({@code kind}가 {@code ITINERARY})이 함께 말한 코스, 입력이 말한 차례. 그 밖에는 <b>빈 배열</b>이다. 날을 대지 않은
+             * 곳은 여정의 첫 날에 시각 없이 선다. <b>여정 기간 밖의 날도 그대로 온다</b> — 앱은 "기간 밖 코스"로 보여 주고, 수락해도
+             * 그대로 저장된다. 수락하며 여정 종류를 고르지 않으면(여정 종류가 없거나 다른 종류를 고르면) 코스는 메모 줄로 들어간다.
+             */
+            @NotNull List<ProposedCourseStopResponse> courseStops,
+            /** 모델이 상한보다 많은 곳을 말해 앞의 것만 담았는지. 앱이 "코스가 더 있었어요"라고 알린다. */
+            boolean courseTruncated) {
 
         /** {@code newFields}가 거짓이면(옛 앱이 보낸 요청) 변경 제안의 새 칸(분 이동·새 제목·종류)을 싣지 않는다. */
         static ProposedScheduleResponse from(ProposalType type, ScheduleDraft draft, boolean newFields) {
@@ -419,7 +548,27 @@ public record ScheduleProposalResponse(
                     draft.recurrence(),
                     draft.recurrenceWeekdays(),
                     draft.recurrenceEndAt(),
-                    draft.anniversarySinceYear());
+                    draft.anniversarySinceYear(),
+                    draft.course().stops().stream()
+                            .map(ProposedCourseStopResponse::of)
+                            .toList(),
+                    draft.course().truncated());
+        }
+    }
+
+    /**
+     * 제안이 담은 코스 한 곳. 확정 코스({@code ScheduleController.CourseStopResponse})와 같은 모양이되 아직 저장한 줄이 아니라
+     * id와 메모가 없다.
+     */
+    public record ProposedCourseStopResponse(
+            @NotNull LocalDate day,
+            /** {@code HH:mm}. 없으면 그날의 "시간 미정"이다. */
+            @JsonFormat(pattern = "HH:mm") LocalTime time,
+            @NotBlank String title,
+            String location) {
+
+        static ProposedCourseStopResponse of(DraftCourseStop stop) {
+            return new ProposedCourseStopResponse(stop.day(), stop.time(), stop.title(), stop.location());
         }
     }
 
