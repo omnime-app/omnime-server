@@ -25,7 +25,7 @@ class UpdateCategoryTest {
 
         assertThat(updated.name()).isEqualTo("업무 회의");
         assertThat(updated.color()).isEqualTo("#E64545");
-        assertThat(updated.builtInKey()).isEqualTo(BuiltInCategory.MEETING);
+        assertThat(updated.builtInKey()).isEqualTo(BuiltInCategory.SCHEDULE);
     }
 
     @Test
@@ -54,7 +54,7 @@ class UpdateCategoryTest {
         UUID userId = UUID.randomUUID();
         ScheduleCategory meeting = seedAndFindMeeting(userId);
 
-        assertThatThrownBy(() -> updateCategory.update(userId, meeting.id(), new CategoryUpdate("마감", null, null)))
+        assertThatThrownBy(() -> updateCategory.update(userId, meeting.id(), new CategoryUpdate("할 일", null, null)))
                 .isInstanceOf(CategoryNameAlreadyExistsException.class);
     }
 
@@ -71,7 +71,7 @@ class UpdateCategoryTest {
     private ScheduleCategory seedAndFindMeeting(UUID userId) {
         seedDefaultCategories.seed(userId);
         return categories
-                .findByUserIdAndBuiltInKey(userId, BuiltInCategory.MEETING)
+                .findByUserIdAndBuiltInKey(userId, BuiltInCategory.SCHEDULE)
                 .orElseThrow();
     }
 }

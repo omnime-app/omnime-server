@@ -182,7 +182,7 @@ public class CategoryController implements CategoryApiSpec {
     }
 
     /**
-     * @param builtIn 가입 때 심어 준 넷인지. 동작은 사용자가 만든 것과 같고, <b>한도를 셀 때만</b> 갈린다 —
+     * @param builtIn 가입 때 심어 준 다섯인지. 동작은 사용자가 만든 것과 같고, <b>한도를 셀 때만</b> 갈린다 —
      *     앱이 "5개 중 3개"를 세려면 어느 것이 심어 준 것인지 알아야 한다
      */
     public record CategoryResponse(

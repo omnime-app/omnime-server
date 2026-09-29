@@ -13,23 +13,31 @@ class SeedDefaultCategoriesTest {
     private final SeedDefaultCategories seedDefaultCategories = new SeedDefaultCategories(categories);
 
     @Test
-    void createsTheFourBuiltInCategoriesInOrder() {
+    void createsOneBuiltInCategoryPerTypeInOrder() {
         UUID userId = UUID.randomUUID();
 
         seedDefaultCategories.seed(userId);
 
         List<ScheduleCategory> seeded = categories.findAllByUserId(userId);
 
-        assertThat(seeded).hasSize(4);
+        assertThat(seeded).hasSize(5);
         assertThat(seeded).allMatch(ScheduleCategory::isBuiltIn);
         assertThat(seeded.stream().map(ScheduleCategory::builtInKey))
                 .containsExactly(
-                        BuiltInCategory.MEETING,
-                        BuiltInCategory.DEADLINE,
-                        BuiltInCategory.TASK,
-                        BuiltInCategory.PERSONAL);
-        assertThat(seeded.stream().map(ScheduleCategory::name)).containsExactly("회의", "마감", "할 일", "개인");
+                        BuiltInCategory.SCHEDULE,
+                        BuiltInCategory.TODO,
+                        BuiltInCategory.CHALLENGE,
+                        BuiltInCategory.ANNIVERSARY,
+                        BuiltInCategory.TRIP);
+        assertThat(seeded.stream().map(ScheduleCategory::name)).containsExactly("일정", "할 일", "챌린지", "기념일", "여행");
         assertThat(seeded.stream().map(ScheduleCategory::color))
-                .containsExactly("#6366F2", "#F2941A", "#21B273", "#637387");
+                .containsExactly("#6366F2", "#21B273", "#F2941A", "#E85999", "#1AA6AD");
+        assertThat(seeded.stream().map(ScheduleCategory::type))
+                .containsExactly(
+                        CategoryType.PLAIN,
+                        CategoryType.TODO,
+                        CategoryType.CHALLENGE,
+                        CategoryType.ANNIVERSARY,
+                        CategoryType.ITINERARY);
     }
 }

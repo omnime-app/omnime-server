@@ -15,7 +15,7 @@ class ListCategoriesTest {
     @Test
     void tellsHowManySchedulesUseEachCategory() {
         UUID userId = UUID.randomUUID();
-        ScheduleCategory meeting = categories.save(ScheduleCategory.createBuiltIn(userId, BuiltInCategory.MEETING, 0));
+        ScheduleCategory meeting = categories.save(ScheduleCategory.createBuiltIn(userId, BuiltInCategory.SCHEDULE, 0));
         ScheduleCategory travel =
                 categories.save(ScheduleCategory.createUserCategory(userId, "여행", "#1AA6AD", CategoryType.PLAIN, 1));
 
@@ -32,7 +32,7 @@ class ListCategoriesTest {
     @Test
     void readsAMissingCountAsZero() {
         UUID userId = UUID.randomUUID();
-        categories.save(ScheduleCategory.createBuiltIn(userId, BuiltInCategory.PERSONAL, 0));
+        categories.save(ScheduleCategory.createBuiltIn(userId, BuiltInCategory.TRIP, 0));
 
         ListCategories listCategories = new ListCategories(categories, user -> Map.of());
 
