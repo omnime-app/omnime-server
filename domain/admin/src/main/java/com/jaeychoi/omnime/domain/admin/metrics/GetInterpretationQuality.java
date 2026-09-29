@@ -16,6 +16,7 @@ public class GetInterpretationQuality {
                 metrics.latency(window),
                 metrics.retryRate(window),
                 metrics.truncatedRate(window),
-                metrics.outcomesByModel(window));
+                metrics.outcomesByModel(window),
+                metrics.outcomesByKind(window));
     }
 }

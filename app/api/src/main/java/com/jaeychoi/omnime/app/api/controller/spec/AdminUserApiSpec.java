@@ -9,6 +9,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import com.jaeychoi.omnime.app.api.controller.AdminUserController.AdminUserDetailResponse;
 import com.jaeychoi.omnime.app.api.controller.AdminUserController.AdminUserSummaryResponse;
 import com.jaeychoi.omnime.app.api.controller.AdminUserController.AdminUserUsageResponse;
+import com.jaeychoi.omnime.domain.admin.activity.UserActivity;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -45,6 +46,23 @@ public interface AdminUserApiSpec {
     @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
     @ApiResponse(responseCode = "404", description = "그런 회원이 없다. 탈퇴한 회원도 여기로 온다")
     AdminUserDetailResponse detail(Jwt admin, UUID id, HttpServletRequest request);
+
+    @Operation(
+            summary = "회원 최근 활동",
+            description =
+                    """
+                    요청(request)·캘린더 등록(registration)·거절(rejection)·설정(setting)을 새것부터 한 줄로 섞는다. 줄마다
+                    [at, kind, summary, subject, detail]이고 summary는 한 줄 요약("요청 · 사진 → 일정 2개 발견 → 2개 등록")이다.
+                    요청은 보낸 방식(subject)과 결과(detail: found·no_schedule·failed·held·answered·in_progress), 등록은 조치(subject:
+                    CREATE·UPDATE…·MANUAL)와 방식(detail: tapped·automatic·edited·manual), 설정은 automation(마지막으로 바꾼 한 번,
+                    detail=모드)·calendar_import·integration(detail=제공자)이다. 사용자가 쓴 글은 싣지 않는다.
+                    cursor는 앞 페이지의 nextCursor이고 읽을 수 없으면 첫 페이지다. 한 페이지는 기본 20건, 최대 50건이다.
+                    """)
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "size가 1보다 작음")
+    @ApiResponse(responseCode = "403", description = "정지된 계정이거나 등급이 모자람")
+    @ApiResponse(responseCode = "404", description = "그런 회원이 없다. 탈퇴한 회원도 여기로 온다")
+    CursorPage<UserActivity> activity(Jwt admin, UUID id, String cursor, Integer size);
 
     @Operation(
             summary = "회원 이번 달 사용량 초기화",

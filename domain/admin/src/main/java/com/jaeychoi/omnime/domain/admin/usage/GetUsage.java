@@ -2,7 +2,6 @@ package com.jaeychoi.omnime.domain.admin.usage;
 
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.List;
 
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 
@@ -11,15 +10,12 @@ import lombok.RequiredArgsConstructor;
 /**
  * DAU/WAU/MAU와 활성 대비 참여.
  *
- * <p><b>활성은 인증된 API 요청</b>({@code user_daily_activity})이라 앱 버전과 무관하다. <b>참여는 이벤트</b>라
- * 계측된 빌드만 센다. 두 출처가 다르다는 것을 응답의 이름이 그대로 말한다.
+ * <p><b>활성은 인증된 API 요청</b>({@code user_daily_activity})이고 <b>참여는 일정을 캘린더에 등록한 것</b>이다(2026-09-29
+ * 새 어드민). 둘 다 서버 기록이라 앱 버전과 무관하다 — 예전에는 참여를 앱 이벤트로 세어 계측된 빌드만 잡혔다. 등록의 뜻은
+ * {@link ActiveUsersDay}에 있다.
  */
 @RequiredArgsConstructor
 public class GetUsage {
-
-    /** 앱을 연 것이 아니라 일정을 넣었거나 제안을 처리했거나 일정을 고친 것. */
-    public static final List<String> ENGAGED_EVENTS =
-            List.of("import_submitted", "manual_event_created", "proposal_accepted", "event_edited");
 
     private final UsageMetricsRepository metrics;
 
@@ -28,7 +24,6 @@ public class GetUsage {
         LocalDate lastDay = lastDay(window);
         return new Usage(
                 window,
-                ENGAGED_EVENTS,
                 metrics.activeUsersByDay(firstDay, lastDay, excludeTestUsers),
                 metrics.activeVersusEngaged(firstDay, lastDay, excludeTestUsers));
     }

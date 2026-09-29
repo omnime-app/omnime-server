@@ -11,4 +11,5 @@ public record InterpretationQuality(
         LatencyPercentiles latency,
         double retryRate,
         double truncatedRate,
-        List<ModelOutcome> byModel) {}
+        List<ModelOutcome> byModel,
+        List<ProposalKindOutcome> byKind) {}

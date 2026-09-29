@@ -3,10 +3,12 @@ package com.jaeychoi.omnime.domain.interpretation.proposal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -19,6 +21,8 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
     private final Map<UUID, ScheduleProposal> stored = new LinkedHashMap<>();
     /** 닫은 제안 → 닫은 요청. 도메인 모델에 없는 칸이라 따로 든다. */
     private final Map<UUID, UUID> dismissedBy = new LinkedHashMap<>();
+    /** 고쳐서 수락한 제안. 도메인 모델에 없는 칸이라 따로 든다. 대기로 돌아가면 빠진다. */
+    private final Set<UUID> acceptedEdited = new HashSet<>();
 
     @Override
     public ScheduleProposal save(ScheduleProposal proposal) {
@@ -35,7 +39,24 @@ public final class InMemoryScheduleProposals implements ScheduleProposalReposito
             return false;
         }
         stored.put(id, withStatus(proposal, next, proposal.correctedById()));
+        if (next == ProposalStatus.PENDING) {
+            acceptedEdited.remove(id);
+        }
         return true;
+    }
+
+    @Override
+    public synchronized boolean acceptEdited(UUID id, UUID userId) {
+        if (!compareAndSetStatus(id, userId, ProposalStatus.PENDING, ProposalStatus.ACCEPTED)) {
+            return false;
+        }
+        acceptedEdited.add(id);
+        return true;
+    }
+
+    /** 고쳐서 수락한 것으로 적혀 있는지. 실제 어댑터에서는 {@code interpretations.accepted_edited}다. */
+    public synchronized boolean wasAcceptedEdited(UUID id) {
+        return acceptedEdited.contains(id);
     }
 
     @Override

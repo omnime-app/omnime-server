@@ -104,6 +104,61 @@
     "name" : "Admin Theme"
   } ],
   "paths" : {
+    "/admin/v1/ai/cost" : {
+      "get" : {
+        "description" : "원천은 사용량 장부(ai_usage_records). totalKrw·userInitiatedKrw(사람이 누른 요청)·automaticKrw(메신저 자동)는\n원 정수, costPerRequestKrw(합계 ÷ 기간 안 해석 잡 수)·costPerActiveUserKrw(합계 ÷ 활성 사용자)는 소수 한 자리다.\nusersOverBudget은 기간 안 비용이 제 요금제의 한 달 예산 이상인 사람(기간을 한 달로 줄 때 뜻이 맞는다).\nassumedRevenueKrw는 Plus 가정 매출(설정 admin.metrics.assumed-monthly-revenue-krw), costLineKrw는 그\nrevenueShareLimit(13%) 선, revenueShare는 합계 ÷ 가정 매출(가정 매출이 0이면 비어 있다). daily는 UTC 날마다의\n[date, costKrw, cumulativeKrw], byPromptModel은 지시문 판 × 모델별 [prompt, model, calls, costKrw]다.\nunpricedCalls는 제공자가 비용을 알려 주지 않아 0으로 센 부름 수다.\n",
+        "operationId" : "aiCost",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "excludeTestUsers",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : true
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiCost"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiCost"
+                }
+              }
+            },
+            "description" : "기간이 규칙을 벗어남"
+          }
+        },
+        "summary" : "AI › 비용",
+        "tags" : [ "Admin" ]
+      }
+    },
     "/admin/v1/app-versions" : {
       "get" : {
         "description" : "플랫폼마다 최소·최신 버전과 마지막으로 바꾼 때. VIEWER 이상.",
@@ -305,10 +360,10 @@
         "tags" : [ "Admin" ]
       }
     },
-    "/admin/v1/events/feature-actions" : {
+    "/admin/v1/features" : {
       "get" : {
-        "description" : "기능 묶음(groups)마다 행동 이벤트의 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해.\n묶음은 schedule_type(일정 성격)·steps(하위 작업)·proposals(제안)·upcoming(예정)·\nentry(들어오는 길)·settings(설정·연결)·update(업데이트) 순서이고, groups와 actions의 순서가\n화면 순서다. 세는 방법은 탭별 행동과 같다(퍼널 독립 모드). 속성 값은 저장된 그대로 쪼갠다 —\nproposal_accepted.kind에는 옛 값 addSteps와 새 값 add_steps가 함께 있을 수 있다.\n필터는 탭별 행동과 같다.\n",
-        "operationId" : "featureActions",
+        "description" : "묶음 memo·share·calendar_sync·course·challenge·recurring_drag·search·widget·tabs 순서로, 항목마다\n[label, source, count, users]를 준다. source=event면 label이 앱 이벤트 이름이고 count는 이벤트 수, source=server면\n서버 기록 항목(memo_requests·share_links_created·share_joins·calendar_accounts_connected·calendar_events_linked·\ncourse_stops_added·course_edits_registered·challenge_checks)이다. groups와 items의 순서가 화면 순서다.\n",
+        "operationId" : "features",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -334,13 +389,6 @@
           }
         }, {
           "in" : "query",
-          "name" : "minAppVersion",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
           "name" : "deviceClass",
           "required" : false,
           "schema" : {
@@ -352,7 +400,7 @@
           "required" : false,
           "schema" : {
             "type" : "boolean",
-            "default" : false
+            "default" : true
           }
         } ],
         "responses" : {
@@ -360,7 +408,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/FeatureActions"
+                  "$ref" : "#/components/schemas/FeatureUsage"
                 }
               }
             },
@@ -370,187 +418,21 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/FeatureActions"
+                  "$ref" : "#/components/schemas/FeatureUsage"
                 }
               }
             },
             "description" : "기간 또는 필터가 규칙을 벗어남"
           }
         },
-        "summary" : "기능별 행동",
+        "summary" : "기능 › 기능 사용",
         "tags" : [ "Admin" ]
       }
     },
-    "/admin/v1/events/funnel" : {
+    "/admin/v1/growth/activation" : {
       "get" : {
-        "description" : "추가 버튼을 누른 사람이 일정을 넣기까지 어디서 떨어지는지. 단계마다 사람 수와 이벤트 수를\n함께 돌려준다 — 같은 사람이 스무 번 누른 것과 스무 명이 한 번씩 누른 것은 다른 이야기다.\nsteps의 배열 순서가 곧 화면 순서이고, 좁아지는 길만 단계로 둔다.\ninput_completed 단계는 import_submitted 또는 manual_event_created이고, 이벤트별 수는 parts에 있다.\nmode=independent(기본)는 단계마다 따로 세고, mode=same_session은 같은 세션에서 앞 단계 뒤에\n온 사람만 센다(session_id가 없는 이벤트는 빠진다).\nappVersion은 정확히 그 버전, minAppVersion은 그 이상(자리마다 숫자 비교),\ndeviceClass는 기기 종류(phone·pad)가 그것인 이벤트만(값을 보내기 전 빌드는 빠진다),\nexcludeTestUsers=true는 users.is_test 계정을 뺀다.\nbreakdowns는 서버가 정한 축(갈래 선택·입력 출처·직접 만들기 진입점·제안 종류)으로 쪼갠 것이다.\n2026-09-05 이전 이벤트는 계측 도입 전이라 불완전하다.\nfrom/to를 주지 않으면 최근 24시간이다.\n",
-        "operationId" : "funnel",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "from",
-          "required" : false,
-          "schema" : {
-            "type" : "string",
-            "format" : "date-time"
-          }
-        }, {
-          "in" : "query",
-          "name" : "to",
-          "required" : false,
-          "schema" : {
-            "type" : "string",
-            "format" : "date-time"
-          }
-        }, {
-          "in" : "query",
-          "name" : "mode",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "appVersion",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "minAppVersion",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "deviceClass",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "excludeTestUsers",
-          "required" : false,
-          "schema" : {
-            "type" : "boolean",
-            "default" : false
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/Funnel"
-                }
-              }
-            },
-            "description" : "조회 성공"
-          },
-          "400" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/Funnel"
-                }
-              }
-            },
-            "description" : "기간이 규칙을 벗어났거나 mode·minAppVersion·deviceClass 형식이 틀림"
-          }
-        },
-        "summary" : "입력 퍼널",
-        "tags" : [ "Admin" ]
-      }
-    },
-    "/admin/v1/events/onboarding-funnel" : {
-      "get" : {
-        "description" : "온보딩이 사람을 실제 사용까지 데려가는지. 두 갈래로 나눠 돌려준다 — 체험을 건너뛴 사람도\n온보딩을 끝낼 수 있어서 한 줄에 세우면 뒤 단계가 앞 단계의 일부가 아니게 된다.\ntrial은 onboarding_started → onboarding_trial_shared(공유 시트에서 Omnime을 고름) →\nonboarding_trial_accepted(체험 제안을 추가함)다.\ncompletion은 onboarding_started → onboarding_completed → first_import_after_onboarding이다.\n마지막 단계는 기간 안에 온보딩을 처음 끝낸 시각부터 followUpDays일 안에 import_submitted를\n보낸 사람이며, 기간 끝을 넘은 가져오기도 센다. 필터는 완료 이벤트 쪽에만 건다.\nbreakdowns는 장면별 도달(onboarding_scene_viewed.scene)과 건너뛴 묶음(onboarding_skipped.chapter)이다.\nmode·appVersion·minAppVersion·deviceClass·excludeTestUsers는 입력 퍼널과 같다.\nfrom/to를 주지 않으면 최근 24시간이다.\n",
-        "operationId" : "onboardingFunnel",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "from",
-          "required" : false,
-          "schema" : {
-            "type" : "string",
-            "format" : "date-time"
-          }
-        }, {
-          "in" : "query",
-          "name" : "to",
-          "required" : false,
-          "schema" : {
-            "type" : "string",
-            "format" : "date-time"
-          }
-        }, {
-          "in" : "query",
-          "name" : "mode",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "appVersion",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "minAppVersion",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "deviceClass",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "excludeTestUsers",
-          "required" : false,
-          "schema" : {
-            "type" : "boolean",
-            "default" : false
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/OnboardingFunnel"
-                }
-              }
-            },
-            "description" : "조회 성공"
-          },
-          "400" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/OnboardingFunnel"
-                }
-              }
-            },
-            "description" : "기간이 규칙을 벗어났거나 mode·minAppVersion·deviceClass 형식이 틀림"
-          }
-        },
-        "summary" : "온보딩 퍼널",
-        "tags" : [ "Admin" ]
-      }
-    },
-    "/admin/v1/events/tab-actions" : {
-      "get" : {
-        "description" : "행동 이벤트마다 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해. tab은 그 행동이 주로\n일어나는 자리(calendar·inbox·settings)이고, 여러 탭에서 일어나는 것은 common이다.\n검색(search_used)은 모든 탭 머리줄에 있어 common이고 from_tab으로 어느 탭에서 했는지 쪼갠다.\nactions의 순서가 화면 순서다.\n",
-        "operationId" : "tabActions",
+        "description" : "기간 안에 가입한 사람(signedUp)의 코호트. onboardingCompleted는 그중 onboarding_completed를 보낸 사람(시각\n무관), firstRequest7d는 가입 뒤 7일 안에 사용자가 보낸 요청이 있는 사람, firstRegistration7d는 가입 뒤 7일 안에\n일정을 캘린더에 등록한 사람(손으로 만든 일정 또는 캘린더에 들어간 AI 제안)이다. matured는 가입 뒤 7일이 이미\n지난 사람이다. 앱 버전·기기 필터는 온보딩 이벤트에만 걸린다.\n",
+        "operationId" : "activation",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -576,13 +458,6 @@
           }
         }, {
           "in" : "query",
-          "name" : "minAppVersion",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
           "name" : "deviceClass",
           "required" : false,
           "schema" : {
@@ -594,7 +469,7 @@
           "required" : false,
           "schema" : {
             "type" : "boolean",
-            "default" : false
+            "default" : true
           }
         } ],
         "responses" : {
@@ -602,7 +477,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/TabActions"
+                  "$ref" : "#/components/schemas/Activation"
                 }
               }
             },
@@ -612,21 +487,21 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/TabActions"
+                  "$ref" : "#/components/schemas/Activation"
                 }
               }
             },
             "description" : "기간 또는 필터가 규칙을 벗어남"
           }
         },
-        "summary" : "탭별 행동",
+        "summary" : "성장 › 활성화",
         "tags" : [ "Admin" ]
       }
     },
-    "/admin/v1/events/tabs" : {
+    "/admin/v1/home" : {
       "get" : {
-        "description" : "tab_viewed 기준 탭별 조회 수·고유 사용자, 머문 시간(다음 tab_viewed의 prev_seconds를\nprev_tab에 붙여 평균·중앙값, timedViews가 표본 수), 그리고 app_foregrounded 바로 다음\ntab_viewed의 탭(firstTabs), tab_viewed를 화면 모양(layout: narrow·wide)으로 쪼갠 것(layouts,\nlayout을 보내기 전 빌드는 빠진다). 이벤트 기반이라 계측된 빌드만 센다.\n",
-        "operationId" : "tabUsage",
+        "description" : "\"오늘 괜찮은가\"에 답하는 한 묶음. signups·activeUsers·requesters·requests·registrations는 직전 같은 길이\n구간(previous)과 함께 준다. requesters/requests는 사용자가 보낸 요청(메신저 자동·다시 보내기 제외)의 사람 수와\n요청 수, registrations는 기간 안에 만들어진 AI 제안 가운데 캘린더에 들어간 수(눌러서·자동·고쳐서, 메신저 자동\n포함)이고 registrationRate는 그 비율이다. aiCost는 monthFrom(주지 않으면 to가 든 UTC 달의 1일)부터 to까지의 AI\n비용과 Plus 가정 매출·13% 선·비율이다. stuckRunning(10분 넘게 끝나지 않은 잡)·overduePending(5분 넘게 시작하지\n못한 잡)·openInquiries는 지금 값이다. byHour는 UTC 정시별 [요청, 캘린더 등록], aiFunnel은 AI로 등록의 앞 네\n단계를 window=session으로 센 것이다.\n",
+        "operationId" : "home",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -645,14 +520,15 @@
           }
         }, {
           "in" : "query",
-          "name" : "appVersion",
+          "name" : "monthFrom",
           "required" : false,
           "schema" : {
-            "type" : "string"
+            "type" : "string",
+            "format" : "date-time"
           }
         }, {
           "in" : "query",
-          "name" : "minAppVersion",
+          "name" : "appVersion",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -670,7 +546,7 @@
           "required" : false,
           "schema" : {
             "type" : "boolean",
-            "default" : false
+            "default" : true
           }
         } ],
         "responses" : {
@@ -678,7 +554,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/TabUsage"
+                  "$ref" : "#/components/schemas/Home"
                 }
               }
             },
@@ -688,90 +564,14 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/TabUsage"
+                  "$ref" : "#/components/schemas/Home"
                 }
               }
             },
             "description" : "기간 또는 필터가 규칙을 벗어남"
           }
         },
-        "summary" : "탭 사용",
-        "tags" : [ "Admin" ]
-      }
-    },
-    "/admin/v1/imports/outcomes" : {
-      "get" : {
-        "description" : "bySource는 interpretation_jobs의 입력 출처 × 상태(모든 빌드, 서버 이력). submitted·failed·\nfailures는 앱 이벤트(import_submitted, import_submit_failed의 source × reason)다.\nsubmitFailureRate = (실패 이벤트 − 다시 보내기 실패) / 제출 이벤트다 — 앱이 import_submitted를\n보내기 전에 남기므로 실패한 제출도 제출에 이미 들어 있다. failureRateBySource는 같은 비율을\n입력 출처(source)별로 준다(submitted·failed·failureRate, 제출이 0이면 0).\n다시 보내기(source=retry)의 실패는 짝이 되는 제출이 없어 비율에서 빼고 retryFailed에 따로 센다.\nfailed는 다시 보내기까지 포함한 실패 이벤트 전체다. 앱 버전 필터는 이벤트 쪽에만 걸린다.\n",
-        "operationId" : "importOutcomes",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "from",
-          "required" : false,
-          "schema" : {
-            "type" : "string",
-            "format" : "date-time"
-          }
-        }, {
-          "in" : "query",
-          "name" : "to",
-          "required" : false,
-          "schema" : {
-            "type" : "string",
-            "format" : "date-time"
-          }
-        }, {
-          "in" : "query",
-          "name" : "appVersion",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "minAppVersion",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "deviceClass",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "in" : "query",
-          "name" : "excludeTestUsers",
-          "required" : false,
-          "schema" : {
-            "type" : "boolean",
-            "default" : false
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ImportOutcomes"
-                }
-              }
-            },
-            "description" : "조회 성공"
-          },
-          "400" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ImportOutcomes"
-                }
-              }
-            },
-            "description" : "기간 또는 필터가 규칙을 벗어남"
-          }
-        },
-        "summary" : "가져오기 결과",
+        "summary" : "홈 › 한눈에",
         "tags" : [ "Admin" ]
       }
     },
@@ -949,7 +749,7 @@
     },
     "/admin/v1/interpretation/quality" : {
       "get" : {
-        "description" : "입력 출처별 결과 분포, confidence 히스토그램(0.1 간격 열 칸), 검토 사유,\n처리 시간 p50/p95, 재시도율, 잘림 비율, 모델·프롬프트 버전별 성적.\nNO_SCHEDULE은 FAILED와 나눠 센다 — 잡담에 일정이 없는 것은 실패가 아니다.\n",
+        "description" : "입력 출처별 결과 분포, confidence 히스토그램(0.1 간격 열 칸), 검토 사유,\n처리 시간 p50/p95, 재시도율, 잘림 비율, 모델·프롬프트 버전별 성적.\nNO_SCHEDULE은 FAILED와 나눠 센다 — 잡담에 일정이 없는 것은 실패가 아니다.\nbyKind는 기간 안에 만들어진 제안의 조치(CREATE·UPDATE·CANCEL·ADD_STEPS·EDIT_STEPS·EDIT_COURSE)별\n[total, registered, rejected, pending, registeredRate, rejectedRate]다 — 고쳐져 바뀐 제안과 다시 보내기가 거둔\n제안은 뺀다.\n",
         "operationId" : "interpretationQuality",
         "parameters" : [ {
           "in" : "query",
@@ -1245,7 +1045,7 @@
     },
     "/admin/v1/overview" : {
       "get" : {
-        "description" : "\"지금 정상인가\"에 답하는 한 묶음. 가입·일정 생성은 직전 같은 길이 구간과 함께 돌려준다.\n밀린 잡(stuckPending, stuckRunning)은 기간과 무관하게 지금 값이다.\nfrom/to를 주지 않으면 최근 24시간이다.\n",
+        "description" : "옛 콘솔의 첫 화면. 새 콘솔은 /admin/v1/home을 쓴다. 가입·일정 생성은 직전 같은 길이 구간과 함께 돌려준다.\n밀린 잡(stuckPending, stuckRunning)은 기간과 무관하게 지금 값이다.\n",
         "operationId" : "overview_1",
         "parameters" : [ {
           "in" : "query",
@@ -1286,7 +1086,159 @@
             "description" : "from이 to보다 뒤이거나 기간이 92일을 넘음"
           }
         },
-        "summary" : "운영 요약",
+        "summary" : "운영 요약(옛 콘솔)",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/registrations/ai" : {
+      "get" : {
+        "description" : "steps는 visited(ai_opened, 앱 이벤트) → requested → found → registered → returned이고 ②~⑤는 서버 기록이다.\n단계마다 users(사람 수)와 events(건수)를 준다. requested는 방문에 이어 사용자가 보낸 요청(글·사진·음성·공유·메모·\nAI 분석, 메신저 자동과 다시 보내기 제외)이 있는 사람이다. window=session(기본)은 AI 화면을 연 뒤 30분 안의 요청,\nwindow=7d는 기간 안 첫 방문 뒤 7일 안의 요청을 그 방문의 요청으로 센다. found는 그 요청 가운데 제안을 하나 이상\n남긴 것(다시 보내기가 남긴 것 포함), registered는 그 제안 가운데 캘린더에 들어간 것(수락·자동 반영·고쳐서 추가),\nreturned는 첫 요청 뒤 7일 안에 다른 요청을 또 보낸 사람이다. entry를 주면 그 들어온 곳의 방문만 센다.\nentries는 들어온 곳별 [visits, visitors, requesters, requestRate]다. sources는 기간 안의 모든 요청을 보낸 방식\n(text·image·voice·share·memo·analysis·messenger)별로 결과(found·noSchedule·failed·held·answered·inProgress)와\n등록률(registered/proposals)로 나눈 것이고 messenger는 사용자 퍼널에 들어가지 않는다. outcomes는 사용자가 보낸\n요청이 남긴 제안의 등록 결과 [tapped, automatic, edited, rejected, pending]다.\n",
+        "operationId" : "aiRegistrations",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "window",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "entry",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "appVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "deviceClass",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "excludeTestUsers",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : true
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiRegistrations"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiRegistrations"
+                }
+              }
+            },
+            "description" : "기간·window·entry·필터가 규칙을 벗어남"
+          }
+        },
+        "summary" : "일정 등록 › AI로 등록",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/registrations/manual" : {
+      "get" : {
+        "description" : "steps는 opened(event_form_opened, 앱 이벤트) → saved(손으로 만든 일정 schedules.source=MANUAL, 서버 기록)다.\n서버 기록에는 들어온 곳이 없어 두 단계는 따로 센다. entries는 들어온 곳(entry)별 [opens, openers, saves, savers,\nsaveRate]이고 저장 쪽은 manual_event_created 이벤트의 entry다.\n",
+        "operationId" : "manualRegistrations",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "appVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "deviceClass",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "excludeTestUsers",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : true
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ManualRegistrations"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ManualRegistrations"
+                }
+              }
+            },
+            "description" : "기간 또는 필터가 규칙을 벗어남"
+          }
+        },
+        "summary" : "일정 등록 › 직접 등록",
         "tags" : [ "Admin" ]
       }
     },
@@ -1521,7 +1473,7 @@
     },
     "/admin/v1/usage/active-users" : {
       "get" : {
-        "description" : "UTC 날짜별 DAU, 그날로 끝나는 7일 WAU·30일 MAU, WAU/MAU, 참여 사용자.\n활성은 인증된 API 요청(user_daily_activity)이라 앱 버전과 무관하다. 참여는\nengagedEvents(import_submitted·manual_event_created·proposal_accepted·event_edited) 이벤트라\n계측된 빌드만 센다. summary는 기간 안의 활성 사용자와 그중 참여한 사용자다.\n활성 표 도입 전 날짜는 이벤트 수신일로 채운 과소 집계이고, 2026-09-05 이전은 불완전하다.\nexcludeTestUsers=true는 users.is_test 계정을 뺀다.\n",
+        "description" : "UTC 날짜별 DAU, 그날로 끝나는 7일 WAU·30일 MAU, WAU/MAU, 참여 사용자. 활성은 인증된 API 요청\n(user_daily_activity)이다. **참여는 그날 일정을 캘린더에 등록한 사람이다**(서버 기록) — 손으로 만든 일정(만든 때)\n또는 캘린더에 들어간 AI 제안(정해진 때, 메신저 자동 포함). summary는 기간 안의 활성 사용자와 그중 같은 기간에\n등록한 사용자다.\n",
         "operationId" : "activeUsers",
         "parameters" : [ {
           "in" : "query",
@@ -1545,7 +1497,7 @@
           "required" : false,
           "schema" : {
             "type" : "boolean",
-            "default" : false
+            "default" : true
           }
         } ],
         "responses" : {
@@ -1576,7 +1528,7 @@
     },
     "/admin/v1/usage/retention" : {
       "get" : {
-        "description" : "[from, to)에 가입한 사용자를 UTC 주(월요일 시작, from은 그 주 월요일로 당긴다)로 묶어\nD1/D7/D30을 준다. DN은 가입일(UTC) + N일 그 하루에 활성(인증된 API 요청)이었는지다 —\nN일 안에 한 번이라도 온 것이 아니다. eligible은 그 날(UTC)이 이미 끝난 사람 수이고\nrate = retained / eligible이다. 아직 그 날이 끝나지 않은 사람은 분모에도 분자에도 없다.\n2026-09-05 이전 활성은 불완전하다.\n",
+        "description" : "[from, to)에 가입한 사용자를 UTC 주(월요일 시작, from은 그 주 월요일로 당긴다)로 묶어\nD1/D7/D30을 준다. DN은 가입일(UTC) + N일 그 하루에 활성(인증된 API 요청)이었는지다 —\nN일 안에 한 번이라도 온 것이 아니다. eligible은 그 날(UTC)이 이미 끝난 사람 수이고\nrate = retained / eligible이다. 아직 그 날이 끝나지 않은 사람은 분모에도 분자에도 없다.\n",
         "operationId" : "retention",
         "parameters" : [ {
           "in" : "query",
@@ -1600,7 +1552,7 @@
           "required" : false,
           "schema" : {
             "type" : "boolean",
-            "default" : false
+            "default" : true
           }
         } ],
         "responses" : {
@@ -1728,6 +1680,80 @@
           }
         },
         "summary" : "회원 상세",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/users/{id}/activity" : {
+      "get" : {
+        "description" : "요청(request)·캘린더 등록(registration)·거절(rejection)·설정(setting)을 새것부터 한 줄로 섞는다. 줄마다\n[at, kind, summary, subject, detail]이고 summary는 한 줄 요약(\"요청 · 사진 → 일정 2개 발견 → 2개 등록\")이다.\n요청은 보낸 방식(subject)과 결과(detail: found·no_schedule·failed·held·answered·in_progress), 등록은 조치(subject:\nCREATE·UPDATE…·MANUAL)와 방식(detail: tapped·automatic·edited·manual), 설정은 automation(마지막으로 바꾼 한 번,\ndetail=모드)·calendar_import·integration(detail=제공자)이다. 사용자가 쓴 글은 싣지 않는다.\ncursor는 앞 페이지의 nextCursor이고 읽을 수 없으면 첫 페이지다. 한 페이지는 기본 20건, 최대 50건이다.\n",
+        "operationId" : "activity",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageUserActivity"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageUserActivity"
+                }
+              }
+            },
+            "description" : "size가 1보다 작음"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageUserActivity"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageUserActivity"
+                }
+              }
+            },
+            "description" : "그런 회원이 없다. 탈퇴한 회원도 여기로 온다"
+          }
+        },
+        "summary" : "회원 최근 활동",
         "tags" : [ "Admin" ]
       }
     },
@@ -7411,6 +7437,41 @@
           }
         }
       },
+      "Activation" : {
+        "type" : "object",
+        "properties" : {
+          "filter" : {
+            "$ref" : "#/components/schemas/EventFilter"
+          },
+          "firstRegistration7d" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "firstRequest7d" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "followUpDays" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "matured" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "onboardingCompleted" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "signedUp" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "window" : {
+            "$ref" : "#/components/schemas/MetricWindow"
+          }
+        }
+      },
       "ActiveUsersDay" : {
         "type" : "object",
         "properties" : {
@@ -8052,6 +8113,142 @@
           "total" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "AiCost" : {
+        "type" : "object",
+        "properties" : {
+          "activeUsers" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "assumedRevenueKrw" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "automaticKrw" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "automaticShare" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "byPromptModel" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PromptModelCost"
+            }
+          },
+          "calls" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "costLineKrw" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "costPerActiveUserKrw" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "costPerRequestKrw" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "daily" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DailyCost"
+            }
+          },
+          "excludeTestUsers" : {
+            "type" : "boolean"
+          },
+          "krwPerUsd" : {
+            "type" : "number"
+          },
+          "requests" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "revenueShare" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "revenueShareLimit" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "totalKrw" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "unpricedCalls" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "userInitiatedKrw" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "userInitiatedShare" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "usersOverBudget" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "window" : {
+            "$ref" : "#/components/schemas/MetricWindow"
+          }
+        }
+      },
+      "AiRegistrations" : {
+        "type" : "object",
+        "properties" : {
+          "counting" : {
+            "type" : "string"
+          },
+          "countingMinutes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "entries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EntryConversion"
+            }
+          },
+          "entry" : {
+            "type" : "string"
+          },
+          "filter" : {
+            "$ref" : "#/components/schemas/EventFilter"
+          },
+          "outcomes" : {
+            "$ref" : "#/components/schemas/RegistrationOutcomes"
+          },
+          "returnDays" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "sources" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RequestSourceOutcome"
+            }
+          },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FunnelStep"
+            }
+          },
+          "window" : {
+            "$ref" : "#/components/schemas/MetricWindow"
           }
         }
       },
@@ -9047,6 +9244,44 @@
           }
         }
       },
+      "CursorPageUserActivity" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UserActivity"
+            }
+          },
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "DailyCost" : {
+        "type" : "object",
+        "properties" : {
+          "costKrw" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "cumulativeKrw" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "date" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }
+      },
       "EditShareLinkRequest" : {
         "type" : "object",
         "properties" : {
@@ -9078,6 +9313,30 @@
           },
           "untilRevoked" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "EntryConversion" : {
+        "type" : "object",
+        "properties" : {
+          "entry" : {
+            "type" : "string"
+          },
+          "requestRate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "requesters" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "visitors" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "visits" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -9169,20 +9428,31 @@
           }
         }
       },
-      "FeatureAction" : {
+      "FeatureGroup" : {
         "type" : "object",
         "properties" : {
-          "breakdowns" : {
+          "group" : {
+            "type" : "string"
+          },
+          "items" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/FunnelBreakdown"
+              "$ref" : "#/components/schemas/FeatureItem"
             }
-          },
-          "events" : {
+          }
+        }
+      },
+      "FeatureItem" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
             "type" : "integer",
             "format" : "int64"
           },
-          "name" : {
+          "label" : {
+            "type" : "string"
+          },
+          "source" : {
             "type" : "string"
           },
           "users" : {
@@ -9191,21 +9461,7 @@
           }
         }
       },
-      "FeatureActionGroup" : {
-        "type" : "object",
-        "properties" : {
-          "actions" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/FeatureAction"
-            }
-          },
-          "group" : {
-            "type" : "string"
-          }
-        }
-      },
-      "FeatureActions" : {
+      "FeatureUsage" : {
         "type" : "object",
         "properties" : {
           "filter" : {
@@ -9214,55 +9470,11 @@
           "groups" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/FeatureActionGroup"
+              "$ref" : "#/components/schemas/FeatureGroup"
             }
           },
           "window" : {
             "$ref" : "#/components/schemas/MetricWindow"
-          }
-        }
-      },
-      "Funnel" : {
-        "type" : "object",
-        "properties" : {
-          "breakdowns" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/FunnelBreakdown"
-            }
-          },
-          "filter" : {
-            "$ref" : "#/components/schemas/EventFilter"
-          },
-          "mode" : {
-            "type" : "string",
-            "enum" : [ "INDEPENDENT", "SAME_SESSION" ]
-          },
-          "steps" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/FunnelStep"
-            }
-          },
-          "window" : {
-            "$ref" : "#/components/schemas/MetricWindow"
-          }
-        }
-      },
-      "FunnelBreakdown" : {
-        "type" : "object",
-        "properties" : {
-          "key" : {
-            "type" : "string"
-          },
-          "name" : {
-            "type" : "string"
-          },
-          "values" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/FunnelValueCount"
-            }
           }
         }
       },
@@ -9435,6 +9647,110 @@
           }
         }
       },
+      "Home" : {
+        "type" : "object",
+        "properties" : {
+          "activeUsers" : {
+            "$ref" : "#/components/schemas/CountDelta"
+          },
+          "aiCost" : {
+            "$ref" : "#/components/schemas/HomeAiCost"
+          },
+          "aiFunnel" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FunnelStep"
+            }
+          },
+          "byHour" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/HourlyActivity"
+            }
+          },
+          "generatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "openInquiries" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "overduePending" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "registrationRate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "registrations" : {
+            "$ref" : "#/components/schemas/CountDelta"
+          },
+          "requesters" : {
+            "$ref" : "#/components/schemas/CountDelta"
+          },
+          "requests" : {
+            "$ref" : "#/components/schemas/CountDelta"
+          },
+          "signups" : {
+            "$ref" : "#/components/schemas/CountDelta"
+          },
+          "stuckRunning" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "window" : {
+            "$ref" : "#/components/schemas/MetricWindow"
+          }
+        }
+      },
+      "HomeAiCost" : {
+        "type" : "object",
+        "properties" : {
+          "assumedRevenueKrw" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "costKrw" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "costLineKrw" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "monthFrom" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "revenueShare" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "revenueShareLimit" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "HourlyActivity" : {
+        "type" : "object",
+        "properties" : {
+          "hour" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "registrations" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "requests" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "IdentityResponse" : {
         "type" : "object",
         "properties" : {
@@ -9447,70 +9763,6 @@
           },
           "provider" : {
             "type" : "string"
-          }
-        }
-      },
-      "ImportOutcomes" : {
-        "type" : "object",
-        "properties" : {
-          "bySource" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/ImportSourceOutcome"
-            }
-          },
-          "failed" : {
-            "$ref" : "#/components/schemas/FunnelStep"
-          },
-          "failureRateBySource" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/SourceFailureRate"
-            }
-          },
-          "failures" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/SubmitFailure"
-            }
-          },
-          "filter" : {
-            "$ref" : "#/components/schemas/EventFilter"
-          },
-          "retryFailed" : {
-            "$ref" : "#/components/schemas/FunnelValueCount"
-          },
-          "submitFailureRate" : {
-            "type" : "number",
-            "format" : "double"
-          },
-          "submitted" : {
-            "$ref" : "#/components/schemas/FunnelStep"
-          },
-          "window" : {
-            "$ref" : "#/components/schemas/MetricWindow"
-          }
-        }
-      },
-      "ImportSourceOutcome" : {
-        "type" : "object",
-        "properties" : {
-          "inputSource" : {
-            "type" : "string"
-          },
-          "jobs" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "statuses" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/LabelCount"
-            }
-          },
-          "users" : {
-            "type" : "integer",
-            "format" : "int64"
           }
         }
       },
@@ -9804,6 +10056,12 @@
       "InterpretationQuality" : {
         "type" : "object",
         "properties" : {
+          "byKind" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ProposalKindOutcome"
+            }
+          },
           "byModel" : {
             "type" : "array",
             "items" : {
@@ -10034,6 +10292,57 @@
           }
         },
         "required" : [ "externalEventId", "remoteVersion", "scheduleId" ]
+      },
+      "ManualEntry" : {
+        "type" : "object",
+        "properties" : {
+          "entry" : {
+            "type" : "string"
+          },
+          "openers" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "opens" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "saveRate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "savers" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "saves" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ManualRegistrations" : {
+        "type" : "object",
+        "properties" : {
+          "entries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ManualEntry"
+            }
+          },
+          "filter" : {
+            "$ref" : "#/components/schemas/EventFilter"
+          },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FunnelStep"
+            }
+          },
+          "window" : {
+            "$ref" : "#/components/schemas/MetricWindow"
+          }
+        }
       },
       "MeResponse" : {
         "type" : "object",
@@ -10480,43 +10789,6 @@
           }
         }
       },
-      "OnboardingFunnel" : {
-        "type" : "object",
-        "properties" : {
-          "breakdowns" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/FunnelBreakdown"
-            }
-          },
-          "completion" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/FunnelStep"
-            }
-          },
-          "filter" : {
-            "$ref" : "#/components/schemas/EventFilter"
-          },
-          "followUpDays" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "mode" : {
-            "type" : "string",
-            "enum" : [ "INDEPENDENT", "SAME_SESSION" ]
-          },
-          "trial" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/FunnelStep"
-            }
-          },
-          "window" : {
-            "$ref" : "#/components/schemas/MetricWindow"
-          }
-        }
-      },
       "OverdueScheduleResponse" : {
         "type" : "object",
         "properties" : {
@@ -10704,6 +10976,57 @@
             "items" : {
               "$ref" : "#/components/schemas/ProductResponse"
             }
+          }
+        }
+      },
+      "PromptModelCost" : {
+        "type" : "object",
+        "properties" : {
+          "calls" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "costKrw" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "model" : {
+            "type" : "string"
+          },
+          "prompt" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ProposalKindOutcome" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          },
+          "pending" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "registered" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "registeredRate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "rejected" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "rejectedRate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -10913,6 +11236,35 @@
         },
         "required" : [ "platform", "provider", "token" ]
       },
+      "RegistrationOutcomes" : {
+        "type" : "object",
+        "properties" : {
+          "automatic" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "edited" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pending" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "rejected" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "tapped" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "ReplaceStepsRequest" : {
         "type" : "object",
         "properties" : {
@@ -10926,6 +11278,70 @@
           }
         },
         "required" : [ "titles" ]
+      },
+      "RequestSourceOutcome" : {
+        "type" : "object",
+        "properties" : {
+          "answered" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "failed" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "failedRate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "found" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "foundRate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "held" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "inProgress" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "noSchedule" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "noScheduleRate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "proposals" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "registered" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "registrationRate" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "requests" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "users" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
       },
       "RestoreRequest" : {
         "type" : "object",
@@ -12036,26 +12452,6 @@
           }
         }
       },
-      "SourceFailureRate" : {
-        "type" : "object",
-        "properties" : {
-          "failed" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "failureRate" : {
-            "type" : "number",
-            "format" : "double"
-          },
-          "source" : {
-            "type" : "string"
-          },
-          "submitted" : {
-            "type" : "integer",
-            "format" : "int64"
-          }
-        }
-      },
       "SourceOutcome" : {
         "type" : "object",
         "properties" : {
@@ -12145,25 +12541,6 @@
           }
         }
       },
-      "SubmitFailure" : {
-        "type" : "object",
-        "properties" : {
-          "events" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "reason" : {
-            "type" : "string"
-          },
-          "source" : {
-            "type" : "string"
-          },
-          "users" : {
-            "type" : "integer",
-            "format" : "int64"
-          }
-        }
-      },
       "SubscriptionResponse" : {
         "type" : "object",
         "properties" : {
@@ -12208,105 +12585,6 @@
           },
           "shared" : {
             "type" : "boolean"
-          }
-        }
-      },
-      "TabAction" : {
-        "type" : "object",
-        "properties" : {
-          "breakdowns" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/FunnelBreakdown"
-            }
-          },
-          "events" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "name" : {
-            "type" : "string"
-          },
-          "tab" : {
-            "type" : "string"
-          },
-          "users" : {
-            "type" : "integer",
-            "format" : "int64"
-          }
-        }
-      },
-      "TabActions" : {
-        "type" : "object",
-        "properties" : {
-          "actions" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/TabAction"
-            }
-          },
-          "filter" : {
-            "$ref" : "#/components/schemas/EventFilter"
-          },
-          "window" : {
-            "$ref" : "#/components/schemas/MetricWindow"
-          }
-        }
-      },
-      "TabStat" : {
-        "type" : "object",
-        "properties" : {
-          "avgSeconds" : {
-            "type" : "number",
-            "format" : "double"
-          },
-          "medianSeconds" : {
-            "type" : "number",
-            "format" : "double"
-          },
-          "tab" : {
-            "type" : "string"
-          },
-          "timedViews" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "users" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "views" : {
-            "type" : "integer",
-            "format" : "int64"
-          }
-        }
-      },
-      "TabUsage" : {
-        "type" : "object",
-        "properties" : {
-          "filter" : {
-            "$ref" : "#/components/schemas/EventFilter"
-          },
-          "firstTabs" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/FunnelValueCount"
-            }
-          },
-          "layouts" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/FunnelValueCount"
-            }
-          },
-          "tabs" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/TabStat"
-            }
-          },
-          "window" : {
-            "$ref" : "#/components/schemas/MetricWindow"
           }
         }
       },
@@ -12680,12 +12958,6 @@
               "$ref" : "#/components/schemas/ActiveUsersDay"
             }
           },
-          "engagedEvents" : {
-            "type" : "array",
-            "items" : {
-              "type" : "string"
-            }
-          },
           "summary" : {
             "$ref" : "#/components/schemas/ActiveVersusEngaged"
           },
@@ -12705,6 +12977,27 @@
           },
           "monthlyInterpretations" : {
             "$ref" : "#/components/schemas/MonthlyInterpretationUsage"
+          }
+        }
+      },
+      "UserActivity" : {
+        "type" : "object",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "subject" : {
+            "type" : "string"
+          },
+          "summary" : {
+            "type" : "string"
           }
         }
       }

@@ -105,6 +105,11 @@ final class JpaScheduleProposalRepository implements ScheduleProposalRepository 
     }
 
     @Override
+    public boolean acceptEdited(UUID id, UUID userId) {
+        return proposals.acceptEdited(id, userId) == 1;
+    }
+
+    @Override
     public boolean markCorrected(UUID id, UUID userId, UUID correctedById) {
         return proposals.markCorrected(id, userId, correctedById) == 1;
     }
