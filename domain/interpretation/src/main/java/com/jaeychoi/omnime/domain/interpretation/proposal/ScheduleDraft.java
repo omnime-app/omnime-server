@@ -542,6 +542,52 @@ public record ScheduleDraft(
         return baseAllDay && shiftsByMinutes() && !Boolean.FALSE.equals(allDay);
     }
 
+    /** 종일 대상에 얹으면 종일이 풀리는가 — 시각을 말했거나 종일을 푼다고 했다. 0시 정각의 {@code startAt}은 날짜라 풀지 않는다(결정 5). */
+    public boolean unsetsAllDay(ZoneId zone) {
+        return !midnightStartAsDate(zone).allDayAfter(true);
+    }
+
+    /** 종일을 풀라고만 했는가 — 시작·시각·분 이동·끝 어느 것도 없다(결정 6). 몇 시로 둘지 모른다. */
+    public boolean unsetsAllDayWithoutATime() {
+        return Boolean.FALSE.equals(allDay)
+                && startAt == null
+                && timeOfDay == null
+                && timeShiftMinutes == null
+                && endAt == null;
+    }
+
+    /** 날짜를 못 박는가 — 절대 날짜나 날짜+시각. 여러 대상·반복 회차를 모두 같은 날로 몬다. */
+    public boolean fixesADate() {
+        return date != null || startAt != null;
+    }
+
+    /**
+     * 종일로 남기는 사본 — 시각({@code timeOfDay})·분 이동을 버리고, {@code startAt}은 그 날짜로 읽고, 종일을 푼다는 말도 버린다. 기념일에
+     * 시각을 말한 변경을 반영할 때 쓴다(결정 13): 날짜를 말했으면 그 날짜로 옮기고 종일은 지킨다. 날짜는 {@code zone}에서 읽는다.
+     */
+    public ScheduleDraft keepingAllDay(ZoneId zone) {
+        return new ScheduleDraft(
+                title,
+                null,
+                startAt != null ? startAt.atZoneSameInstant(zone).toLocalDate() : date,
+                startAt != null ? null : dateShiftDays,
+                null,
+                endAt,
+                Boolean.FALSE.equals(allDay) ? null : allDay,
+                location,
+                description,
+                categoryId,
+                kind,
+                recurrence,
+                recurrenceWeekdays,
+                recurrenceEndAt,
+                anniversarySinceYear,
+                null,
+                newTitle,
+                unmatchedCategory,
+                course);
+    }
+
     /** 반복 계열의 회차 하나에 둘 수 있는 변경(시각·이름·장소)이 있는가. 종류는 회차마다 둘 수 없다. */
     public boolean changesTimeOrText() {
         return touchesTime() || newTitle != null || location != null;

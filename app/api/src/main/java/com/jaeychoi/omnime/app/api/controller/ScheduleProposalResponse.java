@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserCorrection;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
@@ -107,6 +108,15 @@ public record ScheduleProposalResponse(
          * 가른다. 없으면(옛 제안이거나, 조건이 아무것도 가리키지 못한 경우) 고르기로 보낸다.
          */
         TargetNotFoundReason notFoundReason,
+        /**
+         * 변경이 대상에서 왜 애매한지. {@code reviewReason}이 {@code CHANGE_UNCLEAR}일 때만 있다(그 밖에는 비어 있다). 옛 앱은
+         * {@code reviewReason}만 보고 일반 확인 카드를 그리고, 새 앱이 이것으로 문구를 가른다 — {@code END_BEFORE_START}(끝이 시작보다 앞,
+         * 수락해도 반영되지 않음) · {@code SERIES_DATE_FIXED}(반복 계열에 날짜를 못 박음, 범위를 보내지 않으면 이번 회차만 반영) ·
+         * {@code OCCURRENCE_COLLIDES}(옮길 날에 같은 계열의 회차가 이미 있음) · {@code ANNIVERSARY_TIME}(기념일에 시각, 종일로 남김) ·
+         * {@code MULTI_DAY_ALL_DAY_TIME}(여러 날 종일에 시각, 첫날 한 시간) · {@code NO_TIME_GIVEN}(시각 없이 종일 풀기, 0시부터 한 시간).
+         * 수락하면 무엇이 되는지는 {@code targetAfter}가 보여 준다.
+         */
+        ChangeUnclearReason changeUnclearReason,
         /**
          * 비슷한 일정({@code weakCandidates})을 <b>말한 기간 밖</b>에서 찾았는지. 말한 기간에는 아무것도 없어 앞뒤로
          * 며칠 넓혀 봤다는 뜻이고, 그때 {@code notFoundReason}은 {@code NO_CLOSE_MATCH}다 — 앱은 "그날은 없고 가까운
@@ -445,6 +455,9 @@ public record ScheduleProposalResponse(
                 proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
                         ? proposal.targetSearch().notFoundReason()
                         : null,
+                proposal.reviewReason() == ProposalReviewReason.CHANGE_UNCLEAR
+                        ? proposal.targetSearch().changeUnclearReason()
+                        : null,
                 proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
                         && proposal.targetSearch().searchWidened(),
                 proposal.reviewReason() == ProposalReviewReason.TARGET_NOT_FOUND
@@ -483,11 +496,18 @@ public record ScheduleProposalResponse(
                 ProposedScheduleResponse.from(proposal.type(), proposal.proposedSchedule(), newFields));
     }
 
-    /** 반복 대상이면 말한 범위, 말하지 않았으면 이번 회차만. 반복 대상이 아니면 비어 있다. */
+    /**
+     * 반복 대상이면 말한 범위, 말하지 않았으면 이번 회차만. 반복 대상이 아니면 비어 있다. 반복 계열에 날짜를 못 박은 변경
+     * ({@code SERIES_DATE_FIXED})은 이번 회차만이다 — 범위 없이 수락하면 그렇게 반영된다.
+     */
     private static OccurrenceScope occurrenceScopeOf(ScheduleProposal proposal, Targets found) {
         if (!found.targetRecurring()
                 || (proposal.type() != ProposalType.UPDATE && proposal.type() != ProposalType.CANCEL)) {
             return null;
+        }
+        if (proposal.reviewReason() == ProposalReviewReason.CHANGE_UNCLEAR
+                && proposal.targetSearch().changeUnclearReason() == ChangeUnclearReason.SERIES_DATE_FIXED) {
+            return OccurrenceScope.THIS;
         }
         ScheduleReference reference = proposal.targetSearch().reference();
         OccurrenceScope said = reference == null ? null : reference.occurrenceScope();

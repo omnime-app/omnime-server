@@ -10,6 +10,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -17,6 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
@@ -405,9 +407,23 @@ class ProposalScheduleMutatorMatrixTest {
         assertThat(previewed(one)).isEqualTo(stored);
     }
 
+    /** 제안 때 묻는 칸은 표가 "묻는다"라고 적은 칸뿐이고, 까닭({@code changeUnclearReason})도 표와 같다. */
+    @ParameterizedTest(name = "{0} × {1} → {3}")
+    @MethodSource("cells")
+    void theProposalAsksExactlyWhereTheTableSaysSo(Target target, Change change, String expected, String verdict) {
+        Schedule given = given(target);
+
+        Optional<ChangeUnclearReason> asked =
+                check.unclearOf(USER_ID, change.draft(), List.of(given.id()), Map.of(), null);
+
+        assertThat(asked.map(reason -> "묻는다 " + reason.name()).orElse(RULE)).isEqualTo(verdict);
+    }
+
     // ---------------------------------------------------------------- 돕는 것
 
     private final ProposalChangePreview preview = new ProposalChangePreview(ItineraryCategories.NONE);
+    private final ProposalChangeCheck check =
+            new ProposalChangeCheck(sharing.access(), new GetSchedule(schedules), overrides, userId -> SEOUL, preview);
 
     /** 바뀐 뒤를 표의 칸과 같은 글로. 반영이 거절되면 그 예외 이름이다. */
     static String previewed(ProposalChangePreview.After after) {

@@ -21,6 +21,7 @@ import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItem;
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierItemKind;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleCreator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
@@ -39,6 +40,7 @@ import com.jaeychoi.omnime.domain.interpretation.proposal.SoleCategoryLookup;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepLine;
 import com.jaeychoi.omnime.domain.interpretation.proposal.StepRename;
+import com.jaeychoi.omnime.domain.interpretation.proposal.TargetChangeCheck;
 import com.jaeychoi.omnime.domain.interpretation.proposal.TargetNotFoundReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.CourseEdits;
 import com.jaeychoi.omnime.domain.interpretation.proposal.course.ItineraryCourses;
@@ -143,6 +145,51 @@ public class ScheduleInterpretationService {
 
     /** 코스 고치기가 가리키는 여정과 그 코스. */
     private final ItineraryCourses courses;
+
+    /** 정해진 대상에서 변경이 애매한지(2026-09-29 결정) — 대상의 모양은 일정 도메인이 안다. */
+    private final TargetChangeCheck changeCheck;
+
+    /** 변경의 애매함을 보지 않는 조립(시험). */
+    public ScheduleInterpretationService(
+            ScheduleReader reader,
+            ScheduleProposalRepository proposals,
+            ProposalReviewPolicy reviewPolicy,
+            ConfirmedScheduleCreator schedules,
+            ConfirmedScheduleMutator mutations,
+            ResolveScheduleTarget targets,
+            DetectDuplicateSchedule duplicates,
+            UserTimezoneResolver timezones,
+            ScheduleStepsLookup stepsLookup,
+            int maxEvents,
+            Clock clock,
+            CancelledScheduleArchive cancelledSchedules,
+            UndoWindow undoWindow,
+            CategoryNameLookup categoryNames,
+            AnswerCalendarView calendarView,
+            CreatedScheduleLookup createdSchedules,
+            SoleCategoryLookup soleCategories,
+            ItineraryCourses courses) {
+        this(
+                reader,
+                proposals,
+                reviewPolicy,
+                schedules,
+                mutations,
+                targets,
+                duplicates,
+                timezones,
+                stepsLookup,
+                maxEvents,
+                clock,
+                cancelledSchedules,
+                undoWindow,
+                categoryNames,
+                calendarView,
+                createdSchedules,
+                soleCategories,
+                courses,
+                TargetChangeCheck.NONE);
+    }
 
     /** 코스를 모르는 조립(시험). 코스 고치기는 대상 여정을 찾지 못한다. */
     public ScheduleInterpretationService(
@@ -559,6 +606,25 @@ public class ScheduleInterpretationService {
                     && (request.fixedTarget() != null || (reference != null && reference.isFixed()))) {
                 review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
             }
+            // 변경이 정해진 대상에서 애매하면(여러 날 종일에 시각, 시각 없이 종일 풀기, 끝이 시작보다 앞, 반복에 날짜 못 박기, 회차
+            // 겹침, 기념일에 시각 — 2026-09-29 결정) 자동으로 넣지 않고 묻는다. 물을 까닭이 없거나 자동화 설정의 일반 확인뿐일 때만이다 —
+            // 더 구체적인 까닭(신뢰도·대상 찾기)을 덮으면 카드가 왜 물었는지를 잃는다. 반복 대상은 늘 일반 확인이라 그것은 덮는다.
+            ChangeUnclearReason changeUnclear = null;
+            if (type == ProposalType.UPDATE
+                    && target.isResolved()
+                    && (!review.requiresConfirmation() || review.reason() == ProposalReviewReason.AUTOMATION_MODE)) {
+                changeUnclear = changeCheck
+                        .unclearOf(
+                                userId,
+                                draft,
+                                target.scheduleIds(),
+                                target.snapshots(),
+                                reference == null ? null : reference.occurrenceScope())
+                        .orElse(null);
+                if (changeUnclear != null) {
+                    review = ProposalReview.requiring(ProposalReviewReason.CHANGE_UNCLEAR);
+                }
+            }
             // 새 일정은 그 성격의 종류가 꼭 하나일 때만 자동으로, 그 종류로 넣는다(apply). 없거나 여럿이면 묻는다 — 여럿일 때 이름·많이
             // 쓴 것으로 짐작하지 않는다(2026-09-29 결정). 새 여정은 코스가 애매해도(날을 말하지 않음·기간 밖·잘림) 묻고, 둘 다면 코스
             // 쪽 사유다. 이미 물을 까닭이 있으면 그대로 둔다 — 덮으면 카드가 왜 물었는지를 잃는다.
@@ -603,6 +669,9 @@ public class ScheduleInterpretationService {
             // 찾으려면 조건과 출처가 제안에 있어야 한다. 생성에는 찾은 것이 없다.
             if (type != ProposalType.CREATE && reference != null) {
                 proposal = proposal.withTargetSearch(target.searchOf(reference, requestOrigin));
+            }
+            if (changeUnclear != null) {
+                proposal = proposal.withTargetSearch(proposal.targetSearch().withChangeUnclear(changeUnclear));
             }
             if (review.requiresConfirmation()) {
                 created.add(proposals.save(proposal));

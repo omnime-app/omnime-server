@@ -498,7 +498,11 @@ public class DomainConfig {
             CalendarViewLookup calendarViewLookup,
             CreatedScheduleLookup createdScheduleLookup,
             ScheduleCategoryRepository scheduleCategories,
-            ItineraryCourses itineraryCourses) {
+            ItineraryCourses itineraryCourses,
+            ResolveScheduleAccess resolveScheduleAccess,
+            GetSchedule getSchedule,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ProposalChangePreview proposalChangePreview) {
         // 감싸는 자리를 어댑터가 아니라 여기 두는 이유는, 같은 문장을 두 번 묻지 않는 것이
         // 제공자의 성질이 아니라 이 파이프라인의 결정이기 때문이다. 장부는 캐시 안쪽이다 —
         // 캐시에서 꺼낸 답은 모델을 부르지 않았으므로 기록할 비용이 없다.
@@ -526,7 +530,14 @@ public class DomainConfig {
                 createdScheduleLookup,
                 // 새 일정을 자동으로 넣을 종류 — 그 성격의 종류가 꼭 하나일 때만.
                 new SoleCategoryIds(scheduleCategories),
-                itineraryCourses);
+                itineraryCourses,
+                // 정해진 대상에서 변경이 애매한지 — 반영과 같은 계산(미리 보기)으로 본다.
+                new ProposalChangeCheck(
+                        resolveScheduleAccess,
+                        getSchedule,
+                        occurrenceOverrides,
+                        interpretationTimezones,
+                        proposalChangePreview));
     }
 
     /** 수락한 새 일정 제안이 만든 일정. 링크는 일정 쪽에만 있다. */

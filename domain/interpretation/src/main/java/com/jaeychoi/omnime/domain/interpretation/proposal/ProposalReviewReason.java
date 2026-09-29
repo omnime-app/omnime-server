@@ -86,5 +86,13 @@ public enum ProposalReviewReason {
      * 제안에만 붙는다(다른 까닭으로 이미 물으면 그 까닭을 둔다). 여럿일 때 이름·많이 쓴 것으로 짐작해 넣지 않는다 — 사용자가 고른다
      * (2026-09-29 결정). 수락 화면의 추천({@code recommendedCategoryId})은 그대로 온다.
      */
-    CATEGORY_UNCLEAR
+    CATEGORY_UNCLEAR,
+
+    /**
+     * 변경인데 <b>대상의 모양 때문에 무엇을 바라는지 애매하다</b> — 여러 날 종일에 시각, 시각 없이 종일 풀기, 끝이 시작보다 앞, 반복
+     * 계열에 날짜 못 박기, 이번 회차를 다른 회차 날로, 기념일에 시각(2026-09-29 결정). 까닭은 제안의 {@code changeUnclearReason}
+     * ({@link ChangeUnclearReason})이 든다. 자동으로 넣어도 됐거나 자동화 설정의 일반 확인({@link #AUTOMATION_MODE})뿐인 제안에만 붙는다 —
+     * 더 구체적인 까닭(신뢰도·대상 찾기 등)은 덮지 않는다({@link #CATEGORY_UNCLEAR}와 같은 원칙).
+     */
+    CHANGE_UNCLEAR
 }

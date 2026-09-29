@@ -1337,6 +1337,55 @@ class ScheduleProposalControllerTest {
                         .value("2026-09-01T09:00:00Z"));
     }
 
+    /**
+     * 변경이 대상에서 애매해 물은 제안은 까닭(changeUnclearReason)을 싣는다. 반복 계열에 날짜를 못 박았으면 모델이 전부라고 읽었어도
+     * 카드의 기본 범위는 이번 회차만이다 — 범위 없이 수락하면 그렇게 반영된다. 다른 까닭의 제안에는 없다.
+     */
+    @Test
+    void saysWhyAChangeWasUnclearAndDefaultsAFixedSeriesDateToThisOccurrence() throws Exception {
+        Schedule weekly = schedules.save(confirmed("주간 회의", null, ScheduleRecurrence.WEEKLY));
+        ScheduleProposal unclear = targeting(ProposalType.UPDATE, List.of(weekly.id()));
+        proposals.save(ScheduleProposal.pending(
+                        USER_ID,
+                        null,
+                        ProposalType.UPDATE,
+                        List.of(weekly.id()),
+                        List.of(),
+                        ProposalReviewReason.CHANGE_UNCLEAR,
+                        0.9,
+                        false,
+                        "주간 회의 전부 10월 5일로",
+                        List.of(),
+                        unclear.proposedSchedule(),
+                        InterpretationTrace.unknown())
+                .withTargetSearch(new TargetSearch(
+                                new ScheduleReference(
+                                        ReferenceScope.ONE,
+                                        "주간 회의",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope.ALL),
+                                InterpretationOrigin.direct(),
+                                null,
+                                List.of())
+                        .withChangeUnclear(
+                                com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason
+                                        .SERIES_DATE_FIXED)));
+        proposals.save(targeting(ProposalType.CANCEL, List.of(weekly.id())));
+
+        mockMvc.perform(get("/v1/schedule-proposals"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].reviewReason").value("CHANGE_UNCLEAR"))
+                .andExpect(
+                        jsonPath("$[?(@.type == 'UPDATE')].changeUnclearReason").value("SERIES_DATE_FIXED"))
+                .andExpect(jsonPath("$[?(@.type == 'UPDATE')].occurrenceScope").value("THIS"))
+                .andExpect(jsonPath("$[?(@.type == 'CANCEL')].changeUnclearReason")
+                        .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())));
+    }
+
     @Test
     void leavesTheOccurrenceOutForAOneOffTarget() throws Exception {
         Schedule once = schedules.save(confirmed("회의"));

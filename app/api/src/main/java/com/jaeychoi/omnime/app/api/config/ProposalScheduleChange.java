@@ -25,6 +25,19 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 record ProposalScheduleChange(Schedule current, ScheduleDraft draft) {
 
     /**
+     * <b>기념일(해마다 도는 종일 일정)에 시각을 말한 변경은 종일로 남긴다</b>(2026-09-29 결정 13) — 시각은 버리고, 날짜를 말했으면 그 날짜로
+     * 옮긴다({@link ScheduleDraft#keepingAllDay}). 제안 때 {@code ANNIVERSARY_TIME}으로 묻고, 수락하면 이 모양이다. 다른 반복 종일(매일·매주)은
+     * 규칙대로 시각 일정이 된다.
+     */
+    ProposalScheduleChange {
+        if (current.recurrence() == ScheduleRecurrence.YEARLY
+                && current.allDay()
+                && draft.unsetsAllDay(current.timezone())) {
+            draft = draft.keepingAllDay(current.timezone());
+        }
+    }
+
+    /**
      * 계열(그 일정)에 적을 수정. <b>바뀐 값만 얹는다</b> — 시각은 계산한 뒤의 값 그대로이고(같으면 같은 값), 제목·장소·종류는 말했을
      * 때만 온다. 설명은 넘기지 않는다.
      *
