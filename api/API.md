@@ -271,9 +271,10 @@ OPERATOR 이상. 곧바로 적용된다 — 앱은 켤 때와 앞으로 돌아�
 인증: 필요 (Bearer)
 
 묶음 memo·share·calendar_sync·course·challenge·recurring_drag·search·widget·tabs 순서로, 항목마다
-[label, source, count, users]를 준다. source=event면 label이 앱 이벤트 이름이고 count는 이벤트 수, source=server면
+[label, source, count, users]를 준다. course 묶음에는 앱 이벤트 course_stops_added·course_stop_edited·
+course_stop_deleted·course_map_opened·course_view_changed가 함께 있다. source=event면 label이 앱 이벤트 이름이고 count는 이벤트 수, source=server면
 서버 기록 항목(memo_requests·share_links_created·share_joins·calendar_accounts_connected·calendar_events_linked·
-course_stops_added·course_edits_registered·challenge_checks)이다. groups와 items의 순서가 화면 순서다.
+course_stops_saved·course_edits_registered·challenge_checks)이다. groups와 items의 순서가 화면 순서다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
@@ -332,7 +333,11 @@ course_stops_added·course_edits_registered·challenge_checks)이다. groups와 
 기간 안에 가입한 사람(signedUp)의 코호트. onboardingCompleted는 그중 onboarding_completed를 보낸 사람(시각
 무관), firstRequest7d는 가입 뒤 7일 안에 사용자가 보낸 요청이 있는 사람, firstRegistration7d는 가입 뒤 7일 안에
 일정을 캘린더에 등록한 사람(손으로 만든 일정 또는 캘린더에 들어간 AI 제안)이다. matured는 가입 뒤 7일이 이미
-지난 사람이다. 앱 버전·기기 필터는 온보딩 이벤트에만 걸린다.
+지난 사람이고 maturedFirstRequest7d·maturedFirstRegistration7d는 그중 첫 요청을 한 사람, 첫 요청과 첫 등록을 모두 한
+사람이다. 비율(분모가 0이면 null): onboardingCompletedRate = onboardingCompleted / signedUp,
+firstRequest7dRate = maturedFirstRequest7d / matured, firstRegistration7dRate = maturedFirstRegistration7d /
+maturedFirstRequest7d. 7일 단계는 7일이 지난 사람만 분모로 삼는다 — 아직 기회가 남은 사람을 넣으면 최근 코호트가
+늘 낮아 보인다. 앱 버전·기기 필터는 온보딩 이벤트에만 걸린다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
@@ -351,10 +356,15 @@ course_stops_added·course_edits_registered·challenge_checks)이다. groups와 
     "minAppVersion": "string"
   },
   "firstRegistration7d": "integer(int64)",
+  "firstRegistration7dRate": "number(double)",
   "firstRequest7d": "integer(int64)",
+  "firstRequest7dRate": "number(double)",
   "followUpDays": "integer(int64)",
   "matured": "integer(int64)",
+  "maturedFirstRegistration7d": "integer(int64)",
+  "maturedFirstRequest7d": "integer(int64)",
   "onboardingCompleted": "integer(int64)",
+  "onboardingCompletedRate": "number(double)",
   "signedUp": "integer(int64)",
   "window": {
     "from": "string(date-time)",
@@ -372,10 +382,15 @@ course_stops_added·course_edits_registered·challenge_checks)이다. groups와 
     "minAppVersion": "string"
   },
   "firstRegistration7d": "integer(int64)",
+  "firstRegistration7dRate": "number(double)",
   "firstRequest7d": "integer(int64)",
+  "firstRequest7dRate": "number(double)",
   "followUpDays": "integer(int64)",
   "matured": "integer(int64)",
+  "maturedFirstRegistration7d": "integer(int64)",
+  "maturedFirstRequest7d": "integer(int64)",
   "onboardingCompleted": "integer(int64)",
+  "onboardingCompletedRate": "number(double)",
   "signedUp": "integer(int64)",
   "window": {
     "from": "string(date-time)",
@@ -394,7 +409,7 @@ course_stops_added·course_edits_registered·challenge_checks)이다. groups와 
 포함)이고 registrationRate는 그 비율이다. aiCost는 monthFrom(주지 않으면 to가 든 UTC 달의 1일)부터 to까지의 AI
 비용과 Plus 가정 매출·13% 선·비율이다. stuckRunning(10분 넘게 끝나지 않은 잡)·overduePending(5분 넘게 시작하지
 못한 잡)·openInquiries는 지금 값이다. byHour는 UTC 정시별 [요청, 캘린더 등록], aiFunnel은 AI로 등록의 앞 네
-단계를 window=session으로 센 것이다.
+단계를 window=session으로 센 것이다. 단계마다 rate(앞 단계 사람 수 대비, 첫 단계·앞 단계 0명이면 null)가 붙는다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
@@ -424,6 +439,7 @@ course_stops_added·course_edits_registered·challenge_checks)이다. groups와 
       "events": "...",
       "name": "...",
       "parts": "...",
+      "rate": "...",
       "users": "..."
     }
   ],
@@ -481,6 +497,7 @@ course_stops_added·course_edits_registered·challenge_checks)이다. groups와 
       "events": "...",
       "name": "...",
       "parts": "...",
+      "rate": "...",
       "users": "..."
     }
   ],
@@ -1111,90 +1128,13 @@ OPERATOR 이상만 지울 수 있다.
 응답 403: 정지된 계정이거나 등급이 모자람(VIEWER는 지울 수 없다)
 응답 404: 그런 공지가 없다
 
-## GET /admin/v1/overview
-운영 요약(옛 콘솔)
-인증: 필요 (Bearer)
-
-옛 콘솔의 첫 화면. 새 콘솔은 /admin/v1/home을 쓴다. 가입·일정 생성은 직전 같은 길이 구간과 함께 돌려준다.
-밀린 잡(stuckPending, stuckRunning)은 기간과 무관하게 지금 값이다.
-
-파라미터:
-- `from` (query, 선택): string(date-time)
-- `to` (query, 선택): string(date-time)
-
-응답 200 (조회 성공):
-```json
-{
-  "generatedAt": "string(date-time)",
-  "jobsByHour": [
-    {
-      "count": "...",
-      "label": "..."
-    }
-  ],
-  "jobsByStatus": [
-    {
-      "count": "...",
-      "label": "..."
-    }
-  ],
-  "openInquiries": "integer(int64)",
-  "schedulesCreated": {
-    "current": "integer(int64)",
-    "previous": "integer(int64)"
-  },
-  "signups": {
-    "current": "integer(int64)",
-    "previous": "integer(int64)"
-  },
-  "stuckPending": "integer(int64)",
-  "stuckRunning": "integer(int64)",
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-응답 400 (from이 to보다 뒤이거나 기간이 92일을 넘음):
-```json
-{
-  "generatedAt": "string(date-time)",
-  "jobsByHour": [
-    {
-      "count": "...",
-      "label": "..."
-    }
-  ],
-  "jobsByStatus": [
-    {
-      "count": "...",
-      "label": "..."
-    }
-  ],
-  "openInquiries": "integer(int64)",
-  "schedulesCreated": {
-    "current": "integer(int64)",
-    "previous": "integer(int64)"
-  },
-  "signups": {
-    "current": "integer(int64)",
-    "previous": "integer(int64)"
-  },
-  "stuckPending": "integer(int64)",
-  "stuckRunning": "integer(int64)",
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-
 ## GET /admin/v1/registrations/ai
 일정 등록 › AI로 등록
 인증: 필요 (Bearer)
 
 steps는 visited(ai_opened, 앱 이벤트) → requested → found → registered → returned이고 ②~⑤는 서버 기록이다.
-단계마다 users(사람 수)와 events(건수)를 준다. requested는 방문에 이어 사용자가 보낸 요청(글·사진·음성·공유·메모·
+단계마다 users(사람 수)·events(건수)·rate(앞 단계 사람 수 대비 이 단계 사람 수, 첫 단계와 앞 단계가 0명이면 null)를
+준다. requested는 방문에 이어 사용자가 보낸 요청(글·사진·음성·공유·메모·
 AI 분석, 메신저 자동과 다시 보내기 제외)이 있는 사람이다. window=session(기본)은 AI 화면을 연 뒤 30분 안의 요청,
 window=7d는 기간 안 첫 방문 뒤 7일 안의 요청을 그 방문의 요청으로 센다. found는 그 요청 가운데 제안을 하나 이상
 남긴 것(다시 보내기가 남긴 것 포함), registered는 그 제안 가운데 캘린더에 들어간 것(수락·자동 반영·고쳐서 추가),
@@ -1267,6 +1207,7 @@ entries는 들어온 곳별 [visits, visitors, requesters, requestRate]다. sour
       "events": "...",
       "name": "...",
       "parts": "...",
+      "rate": "...",
       "users": "..."
     }
   ],
@@ -1330,6 +1271,7 @@ entries는 들어온 곳별 [visits, visitors, requesters, requestRate]다. sour
       "events": "...",
       "name": "...",
       "parts": "...",
+      "rate": "...",
       "users": "..."
     }
   ],
@@ -1345,7 +1287,7 @@ entries는 들어온 곳별 [visits, visitors, requesters, requestRate]다. sour
 인증: 필요 (Bearer)
 
 steps는 opened(event_form_opened, 앱 이벤트) → saved(손으로 만든 일정 schedules.source=MANUAL, 서버 기록)다.
-서버 기록에는 들어온 곳이 없어 두 단계는 따로 센다. entries는 들어온 곳(entry)별 [opens, openers, saves, savers,
+서버 기록에는 들어온 곳이 없어 두 단계는 따로 센다. saved의 rate는 연 사람 대비 저장한 사람이라 1을 넘을 수 있다. entries는 들어온 곳(entry)별 [opens, openers, saves, savers,
 saveRate]이고 저장 쪽은 manual_event_created 이벤트의 entry다.
 
 파라미터:
@@ -1379,6 +1321,7 @@ saveRate]이고 저장 쪽은 manual_event_created 이벤트의 entry다.
       "events": "...",
       "name": "...",
       "parts": "...",
+      "rate": "...",
       "users": "..."
     }
   ],
@@ -1412,6 +1355,7 @@ saveRate]이고 저장 쪽은 manual_event_created 이벤트의 entry다.
       "events": "...",
       "name": "...",
       "parts": "...",
+      "rate": "...",
       "users": "..."
     }
   ],
