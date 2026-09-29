@@ -7,6 +7,108 @@ OpenAPI 3.1.0 · 버전 v1
 
 인증이 필요한 엔드포인트는 `Authorization: Bearer <accessToken>` 를 요구한다.
 
+## GET /admin/v1/ai/cost
+AI › 비용
+인증: 필요 (Bearer)
+
+원천은 사용량 장부(ai_usage_records). totalKrw·userInitiatedKrw(사람이 누른 요청)·automaticKrw(메신저 자동)는
+원 정수, costPerRequestKrw(합계 ÷ 기간 안 해석 잡 수)·costPerActiveUserKrw(합계 ÷ 활성 사용자)는 소수 한 자리다.
+usersOverBudget은 기간 안 비용이 제 요금제의 한 달 예산 이상인 사람(기간을 한 달로 줄 때 뜻이 맞는다).
+assumedRevenueKrw는 Plus 가정 매출(설정 admin.metrics.assumed-monthly-revenue-krw), costLineKrw는 그
+revenueShareLimit(13%) 선, revenueShare는 합계 ÷ 가정 매출(가정 매출이 0이면 비어 있다). daily는 UTC 날마다의
+[date, costKrw, cumulativeKrw], byPromptModel은 지시문 판 × 모델별 [prompt, model, calls, costKrw]다.
+unpricedCalls는 제공자가 비용을 알려 주지 않아 0으로 센 부름 수다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "activeUsers": "integer(int64)",
+  "assumedRevenueKrw": "integer(int64)",
+  "automaticKrw": "integer(int64)",
+  "automaticShare": "number(double)",
+  "byPromptModel": [
+    {
+      "calls": "...",
+      "costKrw": "...",
+      "model": "...",
+      "prompt": "..."
+    }
+  ],
+  "calls": "integer(int64)",
+  "costLineKrw": "integer(int64)",
+  "costPerActiveUserKrw": "number(double)",
+  "costPerRequestKrw": "number(double)",
+  "daily": [
+    {
+      "costKrw": "...",
+      "cumulativeKrw": "...",
+      "date": "..."
+    }
+  ],
+  "excludeTestUsers": "boolean",
+  "krwPerUsd": "number",
+  "requests": "integer(int64)",
+  "revenueShare": "number(double)",
+  "revenueShareLimit": "number(double)",
+  "totalKrw": "integer(int64)",
+  "unpricedCalls": "integer(int64)",
+  "userInitiatedKrw": "integer(int64)",
+  "userInitiatedShare": "number(double)",
+  "usersOverBudget": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간이 규칙을 벗어남):
+```json
+{
+  "activeUsers": "integer(int64)",
+  "assumedRevenueKrw": "integer(int64)",
+  "automaticKrw": "integer(int64)",
+  "automaticShare": "number(double)",
+  "byPromptModel": [
+    {
+      "calls": "...",
+      "costKrw": "...",
+      "model": "...",
+      "prompt": "..."
+    }
+  ],
+  "calls": "integer(int64)",
+  "costLineKrw": "integer(int64)",
+  "costPerActiveUserKrw": "number(double)",
+  "costPerRequestKrw": "number(double)",
+  "daily": [
+    {
+      "costKrw": "...",
+      "cumulativeKrw": "...",
+      "date": "..."
+    }
+  ],
+  "excludeTestUsers": "boolean",
+  "krwPerUsd": "number",
+  "requests": "integer(int64)",
+  "revenueShare": "number(double)",
+  "revenueShareLimit": "number(double)",
+  "totalKrw": "integer(int64)",
+  "unpricedCalls": "integer(int64)",
+  "userInitiatedKrw": "integer(int64)",
+  "userInitiatedShare": "number(double)",
+  "usersOverBudget": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
 ## GET /admin/v1/app-versions
 버전 정책 전체
 인증: 필요 (Bearer)
@@ -164,22 +266,19 @@ OPERATOR 이상. 곧바로 적용된다 — 앱은 켤 때와 앞으로 돌아�
 
 응답 204: 쿠키를 걷었다
 
-## GET /admin/v1/events/feature-actions
-기능별 행동
+## GET /admin/v1/features
+기능 › 기능 사용
 인증: 필요 (Bearer)
 
-기능 묶음(groups)마다 행동 이벤트의 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해.
-묶음은 schedule_type(일정 성격)·steps(하위 작업)·proposals(제안)·upcoming(예정)·
-entry(들어오는 길)·settings(설정·연결)·update(업데이트) 순서이고, groups와 actions의 순서가
-화면 순서다. 세는 방법은 탭별 행동과 같다(퍼널 독립 모드). 속성 값은 저장된 그대로 쪼갠다 —
-proposal_accepted.kind에는 옛 값 addSteps와 새 값 add_steps가 함께 있을 수 있다.
-필터는 탭별 행동과 같다.
+묶음 memo·share·calendar_sync·course·challenge·recurring_drag·search·widget·tabs 순서로, 항목마다
+[label, source, count, users]를 준다. source=event면 label이 앱 이벤트 이름이고 count는 이벤트 수, source=server면
+서버 기록 항목(memo_requests·share_links_created·share_joins·calendar_accounts_connected·calendar_events_linked·
+course_stops_added·course_edits_registered·challenge_checks)이다. groups와 items의 순서가 화면 순서다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
 - `to` (query, 선택): string(date-time)
 - `appVersion` (query, 선택): string
-- `minAppVersion` (query, 선택): string
 - `deviceClass` (query, 선택): string
 - `excludeTestUsers` (query, 선택): boolean
 
@@ -194,8 +293,8 @@ proposal_accepted.kind에는 옛 값 addSteps와 새 값 add_steps가 함께 있
   },
   "groups": [
     {
-      "actions": "...",
-      "group": "..."
+      "group": "...",
+      "items": "..."
     }
   ],
   "window": {
@@ -215,8 +314,8 @@ proposal_accepted.kind에는 옛 값 addSteps와 새 값 add_steps가 함께 있
   },
   "groups": [
     {
-      "actions": "...",
-      "group": "..."
+      "group": "...",
+      "items": "..."
     }
   ],
   "window": {
@@ -226,186 +325,101 @@ proposal_accepted.kind에는 옛 값 addSteps와 새 값 add_steps가 함께 있
 }
 ```
 
-## GET /admin/v1/events/funnel
-입력 퍼널
+## GET /admin/v1/growth/activation
+성장 › 활성화
 인증: 필요 (Bearer)
 
-추가 버튼을 누른 사람이 일정을 넣기까지 어디서 떨어지는지. 단계마다 사람 수와 이벤트 수를
-함께 돌려준다 — 같은 사람이 스무 번 누른 것과 스무 명이 한 번씩 누른 것은 다른 이야기다.
-steps의 배열 순서가 곧 화면 순서이고, 좁아지는 길만 단계로 둔다.
-input_completed 단계는 import_submitted 또는 manual_event_created이고, 이벤트별 수는 parts에 있다.
-mode=independent(기본)는 단계마다 따로 세고, mode=same_session은 같은 세션에서 앞 단계 뒤에
-온 사람만 센다(session_id가 없는 이벤트는 빠진다).
-appVersion은 정확히 그 버전, minAppVersion은 그 이상(자리마다 숫자 비교),
-deviceClass는 기기 종류(phone·pad)가 그것인 이벤트만(값을 보내기 전 빌드는 빠진다),
-excludeTestUsers=true는 users.is_test 계정을 뺀다.
-breakdowns는 서버가 정한 축(갈래 선택·입력 출처·직접 만들기 진입점·제안 종류)으로 쪼갠 것이다.
-2026-09-05 이전 이벤트는 계측 도입 전이라 불완전하다.
-from/to를 주지 않으면 최근 24시간이다.
+기간 안에 가입한 사람(signedUp)의 코호트. onboardingCompleted는 그중 onboarding_completed를 보낸 사람(시각
+무관), firstRequest7d는 가입 뒤 7일 안에 사용자가 보낸 요청이 있는 사람, firstRegistration7d는 가입 뒤 7일 안에
+일정을 캘린더에 등록한 사람(손으로 만든 일정 또는 캘린더에 들어간 AI 제안)이다. matured는 가입 뒤 7일이 이미
+지난 사람이다. 앱 버전·기기 필터는 온보딩 이벤트에만 걸린다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
 - `to` (query, 선택): string(date-time)
-- `mode` (query, 선택): string
 - `appVersion` (query, 선택): string
-- `minAppVersion` (query, 선택): string
 - `deviceClass` (query, 선택): string
 - `excludeTestUsers` (query, 선택): boolean
 
 응답 200 (조회 성공):
 ```json
 {
-  "breakdowns": [
-    {
-      "key": "...",
-      "name": "...",
-      "values": "..."
-    }
-  ],
   "filter": {
     "appVersion": "string",
     "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
-  "mode": "INDEPENDENT | SAME_SESSION",
-  "steps": [
-    {
-      "events": "...",
-      "name": "...",
-      "parts": "...",
-      "users": "..."
-    }
-  ],
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-응답 400 (기간이 규칙을 벗어났거나 mode·minAppVersion·deviceClass 형식이 틀림):
-```json
-{
-  "breakdowns": [
-    {
-      "key": "...",
-      "name": "...",
-      "values": "..."
-    }
-  ],
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
-  },
-  "mode": "INDEPENDENT | SAME_SESSION",
-  "steps": [
-    {
-      "events": "...",
-      "name": "...",
-      "parts": "...",
-      "users": "..."
-    }
-  ],
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-
-## GET /admin/v1/events/onboarding-funnel
-온보딩 퍼널
-인증: 필요 (Bearer)
-
-온보딩이 사람을 실제 사용까지 데려가는지. 두 갈래로 나눠 돌려준다 — 체험을 건너뛴 사람도
-온보딩을 끝낼 수 있어서 한 줄에 세우면 뒤 단계가 앞 단계의 일부가 아니게 된다.
-trial은 onboarding_started → onboarding_trial_shared(공유 시트에서 Omnime을 고름) →
-onboarding_trial_accepted(체험 제안을 추가함)다.
-completion은 onboarding_started → onboarding_completed → first_import_after_onboarding이다.
-마지막 단계는 기간 안에 온보딩을 처음 끝낸 시각부터 followUpDays일 안에 import_submitted를
-보낸 사람이며, 기간 끝을 넘은 가져오기도 센다. 필터는 완료 이벤트 쪽에만 건다.
-breakdowns는 장면별 도달(onboarding_scene_viewed.scene)과 건너뛴 묶음(onboarding_skipped.chapter)이다.
-mode·appVersion·minAppVersion·deviceClass·excludeTestUsers는 입력 퍼널과 같다.
-from/to를 주지 않으면 최근 24시간이다.
-
-파라미터:
-- `from` (query, 선택): string(date-time)
-- `to` (query, 선택): string(date-time)
-- `mode` (query, 선택): string
-- `appVersion` (query, 선택): string
-- `minAppVersion` (query, 선택): string
-- `deviceClass` (query, 선택): string
-- `excludeTestUsers` (query, 선택): boolean
-
-응답 200 (조회 성공):
-```json
-{
-  "breakdowns": [
-    {
-      "key": "...",
-      "name": "...",
-      "values": "..."
-    }
-  ],
-  "completion": [
-    {
-      "events": "...",
-      "name": "...",
-      "parts": "...",
-      "users": "..."
-    }
-  ],
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
-  },
+  "firstRegistration7d": "integer(int64)",
+  "firstRequest7d": "integer(int64)",
   "followUpDays": "integer(int64)",
-  "mode": "INDEPENDENT | SAME_SESSION",
-  "trial": [
-    {
-      "events": "...",
-      "name": "...",
-      "parts": "...",
-      "users": "..."
-    }
-  ],
+  "matured": "integer(int64)",
+  "onboardingCompleted": "integer(int64)",
+  "signedUp": "integer(int64)",
   "window": {
     "from": "string(date-time)",
     "to": "string(date-time)"
   }
 }
 ```
-응답 400 (기간이 규칙을 벗어났거나 mode·minAppVersion·deviceClass 형식이 틀림):
+응답 400 (기간 또는 필터가 규칙을 벗어남):
 ```json
 {
-  "breakdowns": [
-    {
-      "key": "...",
-      "name": "...",
-      "values": "..."
-    }
-  ],
-  "completion": [
-    {
-      "events": "...",
-      "name": "...",
-      "parts": "...",
-      "users": "..."
-    }
-  ],
   "filter": {
     "appVersion": "string",
     "deviceClass": "string",
     "excludeTestUsers": "boolean",
     "minAppVersion": "string"
   },
+  "firstRegistration7d": "integer(int64)",
+  "firstRequest7d": "integer(int64)",
   "followUpDays": "integer(int64)",
-  "mode": "INDEPENDENT | SAME_SESSION",
-  "trial": [
+  "matured": "integer(int64)",
+  "onboardingCompleted": "integer(int64)",
+  "signedUp": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/home
+홈 › 한눈에
+인증: 필요 (Bearer)
+
+"오늘 괜찮은가"에 답하는 한 묶음. signups·activeUsers·requesters·requests·registrations는 직전 같은 길이
+구간(previous)과 함께 준다. requesters/requests는 사용자가 보낸 요청(메신저 자동·다시 보내기 제외)의 사람 수와
+요청 수, registrations는 기간 안에 만들어진 AI 제안 가운데 캘린더에 들어간 수(눌러서·자동·고쳐서, 메신저 자동
+포함)이고 registrationRate는 그 비율이다. aiCost는 monthFrom(주지 않으면 to가 든 UTC 달의 1일)부터 to까지의 AI
+비용과 Plus 가정 매출·13% 선·비율이다. stuckRunning(10분 넘게 끝나지 않은 잡)·overduePending(5분 넘게 시작하지
+못한 잡)·openInquiries는 지금 값이다. byHour는 UTC 정시별 [요청, 캘린더 등록], aiFunnel은 AI로 등록의 앞 네
+단계를 window=session으로 센 것이다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `monthFrom` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "activeUsers": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "aiCost": {
+    "assumedRevenueKrw": "integer(int64)",
+    "costKrw": "integer(int64)",
+    "costLineKrw": "integer(int64)",
+    "monthFrom": "string(date-time)",
+    "revenueShare": "number(double)",
+    "revenueShareLimit": "number(double)"
+  },
+  "aiFunnel": [
     {
       "events": "...",
       "name": "...",
@@ -413,311 +427,91 @@ from/to를 주지 않으면 최근 24시간이다.
       "users": "..."
     }
   ],
+  "byHour": [
+    {
+      "hour": "...",
+      "registrations": "...",
+      "requests": "..."
+    }
+  ],
+  "generatedAt": "string(date-time)",
+  "openInquiries": "integer(int64)",
+  "overduePending": "integer(int64)",
+  "registrationRate": "number(double)",
+  "registrations": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "requesters": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "requests": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "signups": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "stuckRunning": "integer(int64)",
   "window": {
     "from": "string(date-time)",
     "to": "string(date-time)"
   }
 }
 ```
-
-## GET /admin/v1/events/tab-actions
-탭별 행동
-인증: 필요 (Bearer)
-
-행동 이벤트마다 고유 사용자·이벤트 수와 서버가 정한 속성 키 분해. tab은 그 행동이 주로
-일어나는 자리(calendar·inbox·settings)이고, 여러 탭에서 일어나는 것은 common이다.
-검색(search_used)은 모든 탭 머리줄에 있어 common이고 from_tab으로 어느 탭에서 했는지 쪼갠다.
-actions의 순서가 화면 순서다.
-
-파라미터:
-- `from` (query, 선택): string(date-time)
-- `to` (query, 선택): string(date-time)
-- `appVersion` (query, 선택): string
-- `minAppVersion` (query, 선택): string
-- `deviceClass` (query, 선택): string
-- `excludeTestUsers` (query, 선택): boolean
-
-응답 200 (조회 성공):
+응답 400 (기간 또는 필터가 규칙을 벗어남):
 ```json
 {
-  "actions": [
+  "activeUsers": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
+  },
+  "aiCost": {
+    "assumedRevenueKrw": "integer(int64)",
+    "costKrw": "integer(int64)",
+    "costLineKrw": "integer(int64)",
+    "monthFrom": "string(date-time)",
+    "revenueShare": "number(double)",
+    "revenueShareLimit": "number(double)"
+  },
+  "aiFunnel": [
     {
-      "breakdowns": "...",
       "events": "...",
       "name": "...",
-      "tab": "...",
+      "parts": "...",
       "users": "..."
     }
   ],
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
+  "byHour": [
+    {
+      "hour": "...",
+      "registrations": "...",
+      "requests": "..."
+    }
+  ],
+  "generatedAt": "string(date-time)",
+  "openInquiries": "integer(int64)",
+  "overduePending": "integer(int64)",
+  "registrationRate": "number(double)",
+  "registrations": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
   },
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-응답 400 (기간 또는 필터가 규칙을 벗어남):
-```json
-{
-  "actions": [
-    {
-      "breakdowns": "...",
-      "events": "...",
-      "name": "...",
-      "tab": "...",
-      "users": "..."
-    }
-  ],
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
+  "requesters": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
   },
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-
-## GET /admin/v1/events/tabs
-탭 사용
-인증: 필요 (Bearer)
-
-tab_viewed 기준 탭별 조회 수·고유 사용자, 머문 시간(다음 tab_viewed의 prev_seconds를
-prev_tab에 붙여 평균·중앙값, timedViews가 표본 수), 그리고 app_foregrounded 바로 다음
-tab_viewed의 탭(firstTabs), tab_viewed를 화면 모양(layout: narrow·wide)으로 쪼갠 것(layouts,
-layout을 보내기 전 빌드는 빠진다). 이벤트 기반이라 계측된 빌드만 센다.
-
-파라미터:
-- `from` (query, 선택): string(date-time)
-- `to` (query, 선택): string(date-time)
-- `appVersion` (query, 선택): string
-- `minAppVersion` (query, 선택): string
-- `deviceClass` (query, 선택): string
-- `excludeTestUsers` (query, 선택): boolean
-
-응답 200 (조회 성공):
-```json
-{
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
+  "requests": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
   },
-  "firstTabs": [
-    {
-      "events": "...",
-      "users": "...",
-      "value": "..."
-    }
-  ],
-  "layouts": [
-    {
-      "events": "...",
-      "users": "...",
-      "value": "..."
-    }
-  ],
-  "tabs": [
-    {
-      "avgSeconds": "...",
-      "medianSeconds": "...",
-      "tab": "...",
-      "timedViews": "...",
-      "users": "...",
-      "views": "..."
-    }
-  ],
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-응답 400 (기간 또는 필터가 규칙을 벗어남):
-```json
-{
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
+  "signups": {
+    "current": "integer(int64)",
+    "previous": "integer(int64)"
   },
-  "firstTabs": [
-    {
-      "events": "...",
-      "users": "...",
-      "value": "..."
-    }
-  ],
-  "layouts": [
-    {
-      "events": "...",
-      "users": "...",
-      "value": "..."
-    }
-  ],
-  "tabs": [
-    {
-      "avgSeconds": "...",
-      "medianSeconds": "...",
-      "tab": "...",
-      "timedViews": "...",
-      "users": "...",
-      "views": "..."
-    }
-  ],
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-
-## GET /admin/v1/imports/outcomes
-가져오기 결과
-인증: 필요 (Bearer)
-
-bySource는 interpretation_jobs의 입력 출처 × 상태(모든 빌드, 서버 이력). submitted·failed·
-failures는 앱 이벤트(import_submitted, import_submit_failed의 source × reason)다.
-submitFailureRate = (실패 이벤트 − 다시 보내기 실패) / 제출 이벤트다 — 앱이 import_submitted를
-보내기 전에 남기므로 실패한 제출도 제출에 이미 들어 있다. failureRateBySource는 같은 비율을
-입력 출처(source)별로 준다(submitted·failed·failureRate, 제출이 0이면 0).
-다시 보내기(source=retry)의 실패는 짝이 되는 제출이 없어 비율에서 빼고 retryFailed에 따로 센다.
-failed는 다시 보내기까지 포함한 실패 이벤트 전체다. 앱 버전 필터는 이벤트 쪽에만 걸린다.
-
-파라미터:
-- `from` (query, 선택): string(date-time)
-- `to` (query, 선택): string(date-time)
-- `appVersion` (query, 선택): string
-- `minAppVersion` (query, 선택): string
-- `deviceClass` (query, 선택): string
-- `excludeTestUsers` (query, 선택): boolean
-
-응답 200 (조회 성공):
-```json
-{
-  "bySource": [
-    {
-      "inputSource": "...",
-      "jobs": "...",
-      "statuses": "...",
-      "users": "..."
-    }
-  ],
-  "failed": {
-    "events": "integer(int64)",
-    "name": "string",
-    "parts": [
-      "..."
-    ],
-    "users": "integer(int64)"
-  },
-  "failureRateBySource": [
-    {
-      "failed": "...",
-      "failureRate": "...",
-      "source": "...",
-      "submitted": "..."
-    }
-  ],
-  "failures": [
-    {
-      "events": "...",
-      "reason": "...",
-      "source": "...",
-      "users": "..."
-    }
-  ],
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
-  },
-  "retryFailed": {
-    "events": "integer(int64)",
-    "users": "integer(int64)",
-    "value": "string"
-  },
-  "submitFailureRate": "number(double)",
-  "submitted": {
-    "events": "integer(int64)",
-    "name": "string",
-    "parts": [
-      "..."
-    ],
-    "users": "integer(int64)"
-  },
-  "window": {
-    "from": "string(date-time)",
-    "to": "string(date-time)"
-  }
-}
-```
-응답 400 (기간 또는 필터가 규칙을 벗어남):
-```json
-{
-  "bySource": [
-    {
-      "inputSource": "...",
-      "jobs": "...",
-      "statuses": "...",
-      "users": "..."
-    }
-  ],
-  "failed": {
-    "events": "integer(int64)",
-    "name": "string",
-    "parts": [
-      "..."
-    ],
-    "users": "integer(int64)"
-  },
-  "failureRateBySource": [
-    {
-      "failed": "...",
-      "failureRate": "...",
-      "source": "...",
-      "submitted": "..."
-    }
-  ],
-  "failures": [
-    {
-      "events": "...",
-      "reason": "...",
-      "source": "...",
-      "users": "..."
-    }
-  ],
-  "filter": {
-    "appVersion": "string",
-    "deviceClass": "string",
-    "excludeTestUsers": "boolean",
-    "minAppVersion": "string"
-  },
-  "retryFailed": {
-    "events": "integer(int64)",
-    "users": "integer(int64)",
-    "value": "string"
-  },
-  "submitFailureRate": "number(double)",
-  "submitted": {
-    "events": "integer(int64)",
-    "name": "string",
-    "parts": [
-      "..."
-    ],
-    "users": "integer(int64)"
-  },
+  "stuckRunning": "integer(int64)",
   "window": {
     "from": "string(date-time)",
     "to": "string(date-time)"
@@ -952,6 +746,9 @@ OPERATOR 이상만 답할 수 있다. 감사 로그(ANSWER_INQUIRY)를 남긴다
 입력 출처별 결과 분포, confidence 히스토그램(0.1 간격 열 칸), 검토 사유,
 처리 시간 p50/p95, 재시도율, 잘림 비율, 모델·프롬프트 버전별 성적.
 NO_SCHEDULE은 FAILED와 나눠 센다 — 잡담에 일정이 없는 것은 실패가 아니다.
+byKind는 기간 안에 만들어진 제안의 조치(CREATE·UPDATE·CANCEL·ADD_STEPS·EDIT_STEPS·EDIT_COURSE)별
+[total, registered, rejected, pending, registeredRate, rejectedRate]다 — 고쳐져 바뀐 제안과 다시 보내기가 거둔
+제안은 뺀다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
@@ -960,6 +757,17 @@ NO_SCHEDULE은 FAILED와 나눠 센다 — 잡담에 일정이 없는 것은 실
 응답 200 (조회 성공):
 ```json
 {
+  "byKind": [
+    {
+      "kind": "...",
+      "pending": "...",
+      "registered": "...",
+      "registeredRate": "...",
+      "rejected": "...",
+      "rejectedRate": "...",
+      "total": "..."
+    }
+  ],
   "byModel": [
     {
       "averageConfidence": "...",
@@ -1004,6 +812,17 @@ NO_SCHEDULE은 FAILED와 나눠 센다 — 잡담에 일정이 없는 것은 실
 응답 400 (기간이 규칙을 벗어남):
 ```json
 {
+  "byKind": [
+    {
+      "kind": "...",
+      "pending": "...",
+      "registered": "...",
+      "registeredRate": "...",
+      "rejected": "...",
+      "rejectedRate": "...",
+      "total": "..."
+    }
+  ],
   "byModel": [
     {
       "averageConfidence": "...",
@@ -1293,12 +1112,11 @@ OPERATOR 이상만 지울 수 있다.
 응답 404: 그런 공지가 없다
 
 ## GET /admin/v1/overview
-운영 요약
+운영 요약(옛 콘솔)
 인증: 필요 (Bearer)
 
-"지금 정상인가"에 답하는 한 묶음. 가입·일정 생성은 직전 같은 길이 구간과 함께 돌려준다.
+옛 콘솔의 첫 화면. 새 콘솔은 /admin/v1/home을 쓴다. 가입·일정 생성은 직전 같은 길이 구간과 함께 돌려준다.
 밀린 잡(stuckPending, stuckRunning)은 기간과 무관하게 지금 값이다.
-from/to를 주지 않으면 최근 24시간이다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
@@ -1364,6 +1182,239 @@ from/to를 주지 않으면 최근 24시간이다.
   },
   "stuckPending": "integer(int64)",
   "stuckRunning": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/registrations/ai
+일정 등록 › AI로 등록
+인증: 필요 (Bearer)
+
+steps는 visited(ai_opened, 앱 이벤트) → requested → found → registered → returned이고 ②~⑤는 서버 기록이다.
+단계마다 users(사람 수)와 events(건수)를 준다. requested는 방문에 이어 사용자가 보낸 요청(글·사진·음성·공유·메모·
+AI 분석, 메신저 자동과 다시 보내기 제외)이 있는 사람이다. window=session(기본)은 AI 화면을 연 뒤 30분 안의 요청,
+window=7d는 기간 안 첫 방문 뒤 7일 안의 요청을 그 방문의 요청으로 센다. found는 그 요청 가운데 제안을 하나 이상
+남긴 것(다시 보내기가 남긴 것 포함), registered는 그 제안 가운데 캘린더에 들어간 것(수락·자동 반영·고쳐서 추가),
+returned는 첫 요청 뒤 7일 안에 다른 요청을 또 보낸 사람이다. entry를 주면 그 들어온 곳의 방문만 센다.
+entries는 들어온 곳별 [visits, visitors, requesters, requestRate]다. sources는 기간 안의 모든 요청을 보낸 방식
+(text·image·voice·share·memo·analysis·messenger)별로 결과(found·noSchedule·failed·held·answered·inProgress)와
+등록률(registered/proposals)로 나눈 것이고 messenger는 사용자 퍼널에 들어가지 않는다. outcomes는 사용자가 보낸
+요청이 남긴 제안의 등록 결과 [tapped, automatic, edited, rejected, pending]다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `window` (query, 선택): string
+- `entry` (query, 선택): string
+- `appVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "counting": "string",
+  "countingMinutes": "integer(int64)",
+  "entries": [
+    {
+      "entry": "...",
+      "requestRate": "...",
+      "requesters": "...",
+      "visitors": "...",
+      "visits": "..."
+    }
+  ],
+  "entry": "string",
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "outcomes": {
+    "automatic": "integer(int64)",
+    "edited": "integer(int64)",
+    "pending": "integer(int64)",
+    "rejected": "integer(int64)",
+    "tapped": "integer(int64)",
+    "total": "integer(int64)"
+  },
+  "returnDays": "integer(int64)",
+  "sources": [
+    {
+      "answered": "...",
+      "failed": "...",
+      "failedRate": "...",
+      "found": "...",
+      "foundRate": "...",
+      "held": "...",
+      "inProgress": "...",
+      "noSchedule": "...",
+      "noScheduleRate": "...",
+      "proposals": "...",
+      "registered": "...",
+      "registrationRate": "...",
+      "requests": "...",
+      "source": "...",
+      "users": "..."
+    }
+  ],
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간·window·entry·필터가 규칙을 벗어남):
+```json
+{
+  "counting": "string",
+  "countingMinutes": "integer(int64)",
+  "entries": [
+    {
+      "entry": "...",
+      "requestRate": "...",
+      "requesters": "...",
+      "visitors": "...",
+      "visits": "..."
+    }
+  ],
+  "entry": "string",
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "outcomes": {
+    "automatic": "integer(int64)",
+    "edited": "integer(int64)",
+    "pending": "integer(int64)",
+    "rejected": "integer(int64)",
+    "tapped": "integer(int64)",
+    "total": "integer(int64)"
+  },
+  "returnDays": "integer(int64)",
+  "sources": [
+    {
+      "answered": "...",
+      "failed": "...",
+      "failedRate": "...",
+      "found": "...",
+      "foundRate": "...",
+      "held": "...",
+      "inProgress": "...",
+      "noSchedule": "...",
+      "noScheduleRate": "...",
+      "proposals": "...",
+      "registered": "...",
+      "registrationRate": "...",
+      "requests": "...",
+      "source": "...",
+      "users": "..."
+    }
+  ],
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/registrations/manual
+일정 등록 › 직접 등록
+인증: 필요 (Bearer)
+
+steps는 opened(event_form_opened, 앱 이벤트) → saved(손으로 만든 일정 schedules.source=MANUAL, 서버 기록)다.
+서버 기록에는 들어온 곳이 없어 두 단계는 따로 센다. entries는 들어온 곳(entry)별 [opens, openers, saves, savers,
+saveRate]이고 저장 쪽은 manual_event_created 이벤트의 entry다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "entries": [
+    {
+      "entry": "...",
+      "openers": "...",
+      "opens": "...",
+      "saveRate": "...",
+      "savers": "...",
+      "saves": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간 또는 필터가 규칙을 벗어남):
+```json
+{
+  "entries": [
+    {
+      "entry": "...",
+      "openers": "...",
+      "opens": "...",
+      "saveRate": "...",
+      "savers": "...",
+      "saves": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "users": "..."
+    }
+  ],
   "window": {
     "from": "string(date-time)",
     "to": "string(date-time)"
@@ -1860,12 +1911,10 @@ id는 바꾸지 않고 나머지를 보낸 값으로 덮는다. 내리려면 pub
 사용량
 인증: 필요 (Bearer)
 
-UTC 날짜별 DAU, 그날로 끝나는 7일 WAU·30일 MAU, WAU/MAU, 참여 사용자.
-활성은 인증된 API 요청(user_daily_activity)이라 앱 버전과 무관하다. 참여는
-engagedEvents(import_submitted·manual_event_created·proposal_accepted·event_edited) 이벤트라
-계측된 빌드만 센다. summary는 기간 안의 활성 사용자와 그중 참여한 사용자다.
-활성 표 도입 전 날짜는 이벤트 수신일로 채운 과소 집계이고, 2026-09-05 이전은 불완전하다.
-excludeTestUsers=true는 users.is_test 계정을 뺀다.
+UTC 날짜별 DAU, 그날로 끝나는 7일 WAU·30일 MAU, WAU/MAU, 참여 사용자. 활성은 인증된 API 요청
+(user_daily_activity)이다. **참여는 그날 일정을 캘린더에 등록한 사람이다**(서버 기록) — 손으로 만든 일정(만든 때)
+또는 캘린더에 들어간 AI 제안(정해진 때, 메신저 자동 포함). summary는 기간 안의 활성 사용자와 그중 같은 기간에
+등록한 사용자다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
@@ -1884,9 +1933,6 @@ excludeTestUsers=true는 users.is_test 계정을 뺀다.
       "wau": "...",
       "wauOverMau": "..."
     }
-  ],
-  "engagedEvents": [
-    "string"
   ],
   "summary": {
     "activeUsers": "integer(int64)",
@@ -1912,9 +1958,6 @@ excludeTestUsers=true는 users.is_test 계정을 뺀다.
       "wauOverMau": "..."
     }
   ],
-  "engagedEvents": [
-    "string"
-  ],
   "summary": {
     "activeUsers": "integer(int64)",
     "engagedRate": "number(double)",
@@ -1935,7 +1978,6 @@ excludeTestUsers=true는 users.is_test 계정을 뺀다.
 D1/D7/D30을 준다. DN은 가입일(UTC) + N일 그 하루에 활성(인증된 API 요청)이었는지다 —
 N일 안에 한 번이라도 온 것이 아니다. eligible은 그 날(UTC)이 이미 끝난 사람 수이고
 rate = retained / eligible이다. 아직 그 날이 끝나지 않은 사람은 분모에도 분자에도 없다.
-2026-09-05 이전 활성은 불완전하다.
 
 파라미터:
 - `from` (query, 선택): string(date-time)
@@ -2182,6 +2224,91 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
     "resetsAt": "string(date-time)",
     "used": "integer(int64)"
   }
+}
+```
+
+## GET /admin/v1/users/{id}/activity
+회원 최근 활동
+인증: 필요 (Bearer)
+
+요청(request)·캘린더 등록(registration)·거절(rejection)·설정(setting)을 새것부터 한 줄로 섞는다. 줄마다
+[at, kind, summary, subject, detail]이고 summary는 한 줄 요약("요청 · 사진 → 일정 2개 발견 → 2개 등록")이다.
+요청은 보낸 방식(subject)과 결과(detail: found·no_schedule·failed·held·answered·in_progress), 등록은 조치(subject:
+CREATE·UPDATE…·MANUAL)와 방식(detail: tapped·automatic·edited·manual), 설정은 automation(마지막으로 바꾼 한 번,
+detail=모드)·calendar_import·integration(detail=제공자)이다. 사용자가 쓴 글은 싣지 않는다.
+cursor는 앞 페이지의 nextCursor이고 읽을 수 없으면 첫 페이지다. 한 페이지는 기본 20건, 최대 50건이다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `cursor` (query, 선택): string
+- `size` (query, 선택): integer(int32)
+
+응답 200 (조회 성공):
+```json
+{
+  "content": [
+    {
+      "at": "...",
+      "detail": "...",
+      "kind": "...",
+      "subject": "...",
+      "summary": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400 (size가 1보다 작음):
+```json
+{
+  "content": [
+    {
+      "at": "...",
+      "detail": "...",
+      "kind": "...",
+      "subject": "...",
+      "summary": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 403 (정지된 계정이거나 등급이 모자람):
+```json
+{
+  "content": [
+    {
+      "at": "...",
+      "detail": "...",
+      "kind": "...",
+      "subject": "...",
+      "summary": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 404 (그런 회원이 없다. 탈퇴한 회원도 여기로 온다):
+```json
+{
+  "content": [
+    {
+      "at": "...",
+      "detail": "...",
+      "kind": "...",
+      "subject": "...",
+      "summary": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
 }
 ```
 
