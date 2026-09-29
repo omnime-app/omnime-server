@@ -15,7 +15,7 @@ import java.util.List;
  * @param maxRoomsPerIntegration 연동 하나가 고를 수 있는 대화방 수
  * @param voiceSeconds 음성 입력 한 번의 최대 길이(초)
  * @param voiceCharacters 음성 한 번에 받아쓰는 최대 글자 수
- * @param maxCategories 가질 수 있는 일정 종류 수(가입 때 심어 준 기본 넷도 이 수에 든다)
+ * @param maxCategories 가질 수 있는 일정 종류 수(가입 때 심어 준 기본 다섯도 이 수에 든다)
  * @param maxStepsPerSchedule 한 일정이 담을 수 있는 하위 작업 수
  * @param maxNotesLength 일정 메모에 적을 수 있는 글자 수. 캘린더 동기화로 들어온 메모는 이보다 길어도 받는다
  * @param maxMemos 메모장에 가질 수 있는 메모 수. 새로 쓸 때만 막는다

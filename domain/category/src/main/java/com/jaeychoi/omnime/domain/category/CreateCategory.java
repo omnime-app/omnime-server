@@ -47,7 +47,7 @@ public class CreateCategory {
     }
 
     /**
-     * <b>가지고 있는 전부를 센다.</b> 심어 준 넷도 이름·색·성격을 바꿀 수 있어 그 사람의 종류이고,
+     * <b>가지고 있는 전부를 센다.</b> 심어 준 다섯도 이름·색·성격을 바꿀 수 있어 그 사람의 종류이고,
      * 목록에 다섯 줄이 보이는데 더 만들어지면 세는 규칙이 화면과 어긋난다.
      */
     private void requireRoom(UUID userId, List<ScheduleCategory> existing) {
