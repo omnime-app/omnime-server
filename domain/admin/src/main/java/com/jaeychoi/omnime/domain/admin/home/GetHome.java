@@ -14,7 +14,6 @@ import com.jaeychoi.omnime.domain.admin.metrics.CountDelta;
 import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelStep;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
-import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationCounting;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationMetricsRepository;
 
@@ -38,7 +37,6 @@ public class GetHome {
     private static final int FUNNEL_STEPS = 4;
 
     private final HomeMetricsRepository home;
-    private final OverviewMetricsRepository overview;
     private final RegistrationMetricsRepository registrations;
     private final AiCostRepository costs;
     private final CostAssumptions assumptions;
@@ -68,11 +66,11 @@ public class GetHome {
                 new CountDelta(proposals.registered(), previousProposals.registered()),
                 proposals.registrationRate(),
                 aiCost(window, monthFrom, excludeTestUsers),
-                overview.countRunningStartedBefore(now.minus(RUNNING_OVERDUE)),
-                overview.countPendingOlderThan(now.minus(PENDING_OVERDUE)),
-                overview.countOpenInquiries(),
+                home.countRunningStartedBefore(now.minus(RUNNING_OVERDUE)),
+                home.countPendingOlderThan(now.minus(PENDING_OVERDUE)),
+                home.countOpenInquiries(),
                 home.byHour(window, excludeTestUsers),
-                List.copyOf(funnel));
+                FunnelStep.withRates(funnel));
     }
 
     private HomeAiCost aiCost(MetricWindow window, Instant monthFrom, boolean excludeTestUsers) {

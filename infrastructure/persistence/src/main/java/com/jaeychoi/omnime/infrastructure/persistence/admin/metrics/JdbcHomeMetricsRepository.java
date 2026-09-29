@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.admin.metrics;
 import static com.jaeychoi.omnime.infrastructure.persistence.admin.metrics.JdbcFunnelRepository.ts;
 
 import java.sql.Date;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -96,6 +97,28 @@ final class JdbcHomeMetricsRepository implements HomeMetricsRepository {
                 parameters(window),
                 (rs, i) -> new HourlyActivity(
                         rs.getTimestamp("h").toInstant(), rs.getLong("requests"), rs.getLong("registrations")));
+    }
+
+    @Override
+    public long countPendingOlderThan(Instant threshold) {
+        return count(
+                "SELECT count(*) FROM interpretation_jobs WHERE status = 'PENDING' AND created_at < :threshold",
+                new MapSqlParameterSource("threshold", ts(threshold)));
+    }
+
+    @Override
+    public long countRunningStartedBefore(Instant threshold) {
+        return count(
+                "SELECT count(*) FROM interpretation_jobs WHERE status = 'RUNNING' AND started_at < :threshold",
+                new MapSqlParameterSource("threshold", ts(threshold)));
+    }
+
+    /**
+     * {@code InquiryStatus}에 아직 RECEIVED 하나뿐이라 접수된 것이 곧 미답변이다. 답변 상태가 생기면 이 질의를 함께 고친다.
+     */
+    @Override
+    public long countOpenInquiries() {
+        return count("SELECT count(*) FROM inquiries WHERE status = 'RECEIVED'", new MapSqlParameterSource());
     }
 
     private long count(String sql, MapSqlParameterSource parameters) {

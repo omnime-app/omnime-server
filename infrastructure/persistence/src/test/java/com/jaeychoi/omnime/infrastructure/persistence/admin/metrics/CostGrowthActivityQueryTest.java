@@ -111,7 +111,9 @@ class CostGrowthActivityQueryTest {
         ActivationRepository.Counts counts = new JdbcActivationRepository(jdbc)
                 .count(window, Duration.ofDays(7), T.plus(Duration.ofDays(10)), EventFilter.none());
 
-        assertThat(counts).isEqualTo(new ActivationRepository.Counts(2, 2, 1, 1, 2));
+        assertThat(counts)
+                .as("7일 안에 요청하고 등록까지 한 사람은 onboarded 하나 — late는 7일 안에 요청하지 않았다")
+                .isEqualTo(new ActivationRepository.Counts(2, 2, 1, 1, 2, 1, 1));
     }
 
     @Test

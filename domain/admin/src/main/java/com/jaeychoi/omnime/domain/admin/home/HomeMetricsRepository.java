@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.admin.home;
 
+import java.time.Instant;
 import java.util.List;
 
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
@@ -18,6 +19,15 @@ public interface HomeMetricsRepository {
     ProposalTally proposals(MetricWindow window, boolean excludeTestUsers);
 
     List<HourlyActivity> byHour(MetricWindow window, boolean excludeTestUsers);
+
+    /** 아직 시작하지 못한 잡. 큐가 죽었거나 워커가 없다는 뜻이다. 기간과 무관하다. */
+    long countPendingOlderThan(Instant threshold);
+
+    /** 시작했는데 끝나지 않은 잡. 워커가 물고 죽었다는 뜻이다. 기간과 무관하다. */
+    long countRunningStartedBefore(Instant threshold);
+
+    /** 답하지 않은 문의. 기간과 무관하다 — 밀린 것은 지금 밀린 것이다. */
+    long countOpenInquiries();
 
     record Tally(long users, long count) {}
 

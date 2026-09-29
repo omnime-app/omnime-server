@@ -11,7 +11,6 @@ import com.jaeychoi.omnime.domain.admin.growth.ActivationRepository;
 import com.jaeychoi.omnime.domain.admin.home.HomeMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
-import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.usage.UsageMetricsRepository;
@@ -27,11 +26,6 @@ class AdminMetricsPersistenceConfiguration {
     @Bean
     FunnelRepository funnelRepository(JdbcTemplate jdbc) {
         return new JdbcFunnelRepository(jdbc);
-    }
-
-    @Bean
-    OverviewMetricsRepository overviewMetricsRepository(JdbcTemplate jdbc) {
-        return new JdbcOverviewMetricsRepository(jdbc);
     }
 
     @Bean

@@ -22,7 +22,7 @@ import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
  *       못한 잡(밀린 작업). {@code openInquiries} — 답하지 않은 문의. 셋 다 기간과 무관한 지금 값이다.
  *   <li>{@code byHour} — 시간대별 요청과 캘린더 등록.
  *   <li>{@code aiFunnel} — "AI로 등록"의 앞 네 단계(visited → requested → found → registered)를 한 번 쓸 때({@code session})
- *       기준으로 센 것.
+ *       기준으로 센 것. 단계마다 앞 단계 사람 수에 대한 {@code rate}가 붙는다.
  * </ul>
  *
  * <p>시험 계정 빼기는 멈춘·밀린 작업과 문의를 뺀 전부에 걸린다. 앱 버전·기기 필터는 방문(앱 이벤트)에만 걸린다.

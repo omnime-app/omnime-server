@@ -32,23 +32,31 @@ final class JdbcActivationRepository implements ActivationRepository {
     public Counts count(MetricWindow window, Duration followUp, Instant now, EventFilter filter) {
         EventFilterClause clause = EventFilterClause.of(filter, "e");
         String within = " < c.created_at + make_interval(secs => :followSeconds)";
+        // 사람마다 네 가지 여부를 먼저 정하고 한 번에 센다. 7일이 지난 사람만의 수는 같은 여부에 matured를 겹친 것이다.
         String sql = "WITH cohort AS (SELECT u.id, u.created_at FROM users u"
                 + " WHERE u.created_at >= :from AND u.created_at < :to"
                 + (filter.excludeTestUsers() ? " AND NOT u.is_test" : "")
-                + ")"
-                + " SELECT count(*) AS signed_up,"
-                + " count(*) FILTER (WHERE c.created_at + make_interval(secs => :followSeconds) <= :now) AS matured,"
-                + " count(*) FILTER (WHERE EXISTS (SELECT 1 FROM analytics_events e"
-                + " WHERE e.user_id = c.id AND e.name = 'onboarding_completed'" + clause.sql() + ")) AS onboarded,"
-                + " count(*) FILTER (WHERE EXISTS (SELECT 1 FROM interpretation_jobs j WHERE j.user_id = c.id AND "
+                + "), flags AS (SELECT"
+                + " c.created_at + make_interval(secs => :followSeconds) <= :now AS matured,"
+                + " EXISTS (SELECT 1 FROM analytics_events e"
+                + " WHERE e.user_id = c.id AND e.name = 'onboarding_completed'" + clause.sql() + ") AS onboarded,"
+                + " EXISTS (SELECT 1 FROM interpretation_jobs j WHERE j.user_id = c.id AND "
                 + JOB.userRequest()
-                + " AND j.created_at >= c.created_at AND j.created_at" + within + ")) AS first_request,"
-                + " count(*) FILTER (WHERE EXISTS (SELECT 1 FROM schedules s WHERE s.user_id = c.id"
+                + " AND j.created_at >= c.created_at AND j.created_at" + within + ") AS requested,"
+                + " (EXISTS (SELECT 1 FROM schedules s WHERE s.user_id = c.id"
                 + " AND s.source = 'MANUAL' AND s.created_at >= c.created_at AND s.created_at" + within + ")"
                 + " OR EXISTS (SELECT 1 FROM interpretations p WHERE p.user_id = c.id AND " + PROPOSAL.registered()
                 + " AND " + PROPOSAL.resolvedAt() + " >= c.created_at AND " + PROPOSAL.resolvedAt() + within
-                + ")) AS first_registration"
-                + " FROM cohort c";
+                + ")) AS registered"
+                + " FROM cohort c)"
+                + " SELECT count(*) AS signed_up,"
+                + " count(*) FILTER (WHERE matured) AS matured,"
+                + " count(*) FILTER (WHERE onboarded) AS onboarded,"
+                + " count(*) FILTER (WHERE requested) AS first_request,"
+                + " count(*) FILTER (WHERE registered) AS first_registration,"
+                + " count(*) FILTER (WHERE matured AND requested) AS matured_first_request,"
+                + " count(*) FILTER (WHERE matured AND requested AND registered) AS matured_first_registration"
+                + " FROM flags";
         return jdbc.queryForObject(
                 sql,
                 new MapSqlParameterSource()
@@ -63,6 +71,8 @@ final class JdbcActivationRepository implements ActivationRepository {
                         rs.getLong("matured"),
                         rs.getLong("onboarded"),
                         rs.getLong("first_request"),
-                        rs.getLong("first_registration")));
+                        rs.getLong("first_registration"),
+                        rs.getLong("matured_first_request"),
+                        rs.getLong("matured_first_registration")));
     }
 }

@@ -18,9 +18,7 @@ import com.jaeychoi.omnime.domain.admin.cost.CostAssumptions;
 import com.jaeychoi.omnime.domain.admin.metrics.CountDelta;
 import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelStep;
-import com.jaeychoi.omnime.domain.admin.metrics.LabelCount;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
-import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.registration.EntryConversion;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationCounting;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationMetricsRepository;
@@ -94,22 +92,6 @@ class GetHomeTest {
             public List<HourlyActivity> byHour(MetricWindow window, boolean excludeTestUsers) {
                 return List.of();
             }
-        };
-        OverviewMetricsRepository overview = new OverviewMetricsRepository() {
-            @Override
-            public long countSignups(MetricWindow window) {
-                return 0;
-            }
-
-            @Override
-            public long countSchedulesCreated(MetricWindow window) {
-                return 0;
-            }
-
-            @Override
-            public List<LabelCount> countJobsByStatus(MetricWindow window) {
-                return List.of();
-            }
 
             @Override
             public long countPendingOlderThan(Instant threshold) {
@@ -124,11 +106,6 @@ class GetHomeTest {
             @Override
             public long countOpenInquiries() {
                 return 3;
-            }
-
-            @Override
-            public List<LabelCount> countJobsByHour(MetricWindow window) {
-                return List.of();
             }
         };
         RegistrationMetricsRepository registrations = new RegistrationMetricsRepository() {
@@ -199,7 +176,6 @@ class GetHomeTest {
         };
         return new GetHome(
                 home,
-                overview,
                 registrations,
                 costs,
                 new CostAssumptions(new BigDecimal("1400"), 0, 0.13),

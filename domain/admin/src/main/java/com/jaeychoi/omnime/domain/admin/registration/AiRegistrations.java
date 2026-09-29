@@ -10,7 +10,8 @@ import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 /**
  * "AI로 등록" 한 묶음(일정 등록 › AI로 등록).
  *
- * <p>{@code steps}는 다섯 단계이고 배열 순서가 화면 순서다. 단계마다 사람 수({@code users})와 건수({@code events})를 든다.
+ * <p>{@code steps}는 다섯 단계이고 배열 순서가 화면 순서다. 단계마다 사람 수({@code users})와 건수({@code events}), 앞 단계
+ * 사람 수에 대한 비율({@code rate}, 첫 단계와 앞 단계가 0명이면 {@code null})을 든다.
  *
  * <ol>
  *   <li>{@code visited} — 기간 안에 AI 화면을 연 사람({@code ai_opened}, 앱 이벤트). 건수는 연 횟수다. 앱 버전·기기 필터와

@@ -20,11 +20,9 @@ import com.jaeychoi.omnime.domain.admin.home.GetHome;
 import com.jaeychoi.omnime.domain.admin.home.Home;
 import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
-import com.jaeychoi.omnime.domain.admin.metrics.GetOverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.GetScreeningMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
-import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetrics;
 import com.jaeychoi.omnime.domain.admin.registration.AiRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.GetAiRegistrations;
@@ -65,7 +63,6 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
     private final GetInterpretationQuality getInterpretationQuality;
     private final GetScreeningMetrics getScreeningMetrics;
     private final GetFeatureUsage getFeatureUsage;
-    private final GetOverviewMetrics getOverviewMetrics;
     private final Clock clock;
 
     @Override
@@ -171,14 +168,6 @@ public class AdminMetricsController implements AdminMetricsApiSpec {
             @RequestParam(required = false) String deviceClass,
             @RequestParam(defaultValue = "true") boolean excludeTestUsers) {
         return getFeatureUsage.of(window(from, to), filter(appVersion, deviceClass, excludeTestUsers));
-    }
-
-    @Override
-    @GetMapping("/overview")
-    public OverviewMetrics overview(
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
-        return getOverviewMetrics.of(window(from, to));
     }
 
     /** 1.10.0부터 이벤트를 새로 쌓았으므로(2026-09-29) 최소 버전 필터는 두지 않는다. */

@@ -58,27 +58,6 @@ class AdminMetricsQueryTest {
     private final MetricWindow window = new MetricWindow(NOW.minus(Duration.ofDays(1)), NOW);
 
     @Test
-    @DisplayName("요약 질의가 전부 실제 스키마에서 돈다")
-    void overviewQueriesRun() {
-        JdbcOverviewMetricsRepository metrics = new JdbcOverviewMetricsRepository(jdbc);
-
-        assertThatCode(() -> {
-                    metrics.countSignups(window);
-                    metrics.countSchedulesCreated(window);
-                    metrics.countJobsByStatus(window);
-                    metrics.countPendingOlderThan(NOW);
-                    metrics.countRunningStartedBefore(NOW);
-                    metrics.countOpenInquiries();
-                    metrics.countJobsByHour(window);
-                })
-                .doesNotThrowAnyException();
-
-        // 빈 스키마에서는 0이어야 한다. NULL이 새어 나오면 화면이 "데이터 없음"이 아니라 깨진다.
-        assertThat(metrics.countSignups(window)).isZero();
-        assertThat(metrics.countOpenInquiries()).isZero();
-    }
-
-    @Test
     @DisplayName("해석 품질 질의가 전부 실제 스키마에서 돈다")
     void qualityQueriesRun() {
         JdbcInterpretationQualityRepository metrics = new JdbcInterpretationQualityRepository(jdbc);
@@ -139,6 +118,9 @@ class AdminMetricsQueryTest {
                     home.userRequests(window, true);
                     home.proposals(window, true);
                     home.byHour(window, true);
+                    home.countPendingOlderThan(NOW);
+                    home.countRunningStartedBefore(NOW);
+                    home.countOpenInquiries();
                     costs.totals(window, true);
                     costs.daily(window, true);
                     costs.byPromptModel(window, true);
@@ -160,6 +142,9 @@ class AdminMetricsQueryTest {
         assertThat(registrations.aiFunnel(window, RegistrationCounting.SESSION, Optional.empty(), filter))
                 .extracting(FunnelStep::name)
                 .containsExactly("visited", "requested", "found", "registered", "returned");
+        // 빈 스키마에서는 0이어야 한다. NULL이 새어 나오면 화면이 "데이터 없음"이 아니라 깨진다.
+        assertThat(home.countSignups(window, true)).isZero();
+        assertThat(home.countOpenInquiries()).isZero();
         assertThat(costs.totals(window, true).automaticUsd()).isEqualByComparingTo(BigDecimal.ZERO);
     }
 }
