@@ -1,6 +1,6 @@
-package com.jaeychoi.omnime.infrastructure.persistence.admin;
+package com.jaeychoi.omnime.infrastructure.persistence.admin.metrics;
 
-import static com.jaeychoi.omnime.infrastructure.persistence.admin.JdbcOverviewMetricsRepository.ts;
+import static com.jaeychoi.omnime.infrastructure.persistence.admin.metrics.JdbcOverviewMetricsRepository.ts;
 
 import java.util.List;
 

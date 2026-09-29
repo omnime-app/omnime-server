@@ -1,6 +1,6 @@
-package com.jaeychoi.omnime.infrastructure.persistence.admin;
+package com.jaeychoi.omnime.infrastructure.persistence.admin.metrics;
 
-import static com.jaeychoi.omnime.infrastructure.persistence.admin.JdbcFunnelRepository.ts;
+import static com.jaeychoi.omnime.infrastructure.persistence.admin.metrics.JdbcFunnelRepository.ts;
 
 import java.sql.Date;
 import java.time.Instant;

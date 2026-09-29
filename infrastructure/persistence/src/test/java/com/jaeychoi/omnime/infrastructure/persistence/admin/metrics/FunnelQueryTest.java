@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.infrastructure.persistence.admin;
+package com.jaeychoi.omnime.infrastructure.persistence.admin.metrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.infrastructure.persistence.admin;
+package com.jaeychoi.omnime.infrastructure.persistence.admin.metrics;
 
 import java.util.HashMap;
 import java.util.Map;

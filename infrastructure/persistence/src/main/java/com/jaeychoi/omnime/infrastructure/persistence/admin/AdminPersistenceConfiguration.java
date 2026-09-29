@@ -8,13 +8,7 @@ import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
 import com.jaeychoi.omnime.domain.admin.AdminRepository;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
-import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
-import com.jaeychoi.omnime.domain.admin.metrics.InterpretationQualityRepository;
-import com.jaeychoi.omnime.domain.admin.metrics.OverviewMetricsRepository;
-import com.jaeychoi.omnime.domain.admin.metrics.ScreeningMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeRepository;
-import com.jaeychoi.omnime.domain.admin.onboarding.OnboardingFollowUpRepository;
-import com.jaeychoi.omnime.domain.admin.usage.UsageMetricsRepository;
 
 /** {@code domain:admin}이 선언한 포트의 JPA 어댑터를 배선한다. */
 @Configuration
@@ -54,35 +48,5 @@ class AdminPersistenceConfiguration {
     @Bean
     AdminNoticeRepository adminNoticeRepository(JdbcTemplate jdbc) {
         return new JdbcAdminNoticeRepository(jdbc);
-    }
-
-    @Bean
-    FunnelRepository funnelRepository(JdbcTemplate jdbc) {
-        return new JdbcFunnelRepository(jdbc);
-    }
-
-    @Bean
-    OnboardingFollowUpRepository onboardingFollowUpRepository(JdbcTemplate jdbc) {
-        return new JdbcOnboardingFollowUpRepository(jdbc);
-    }
-
-    @Bean
-    OverviewMetricsRepository overviewMetricsRepository(JdbcTemplate jdbc) {
-        return new JdbcOverviewMetricsRepository(jdbc);
-    }
-
-    @Bean
-    InterpretationQualityRepository interpretationQualityRepository(JdbcTemplate jdbc) {
-        return new JdbcInterpretationQualityRepository(jdbc);
-    }
-
-    @Bean
-    ScreeningMetricsRepository screeningMetricsRepository(JdbcTemplate jdbc) {
-        return new JdbcScreeningMetricsRepository(jdbc);
-    }
-
-    @Bean
-    UsageMetricsRepository usageMetricsRepository(JdbcTemplate jdbc) {
-        return new JdbcUsageMetricsRepository(jdbc);
     }
 }
