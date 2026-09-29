@@ -1,8 +1,11 @@
 package com.jaeychoi.omnime.app.api.worker;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import jakarta.annotation.PostConstruct;
 
@@ -16,6 +19,10 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
+import com.jaeychoi.omnime.domain.interpretation.job.ListRequestProposals;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalStatus;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewRepository;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
@@ -34,8 +41,8 @@ import lombok.extern.slf4j.Slf4j;
  * 신호이지 사람을 부르는 소식이 아니다. 완료 사건은 성공·빈손·실패 어느 길로 끝나도 잡당 정확히 한 번
  * 나가므로, 무엇을 한 통으로 볼지가 여기서 저절로 정해진다.
  *
- * <p>사건에는 본문이 없어서 잡을 다시 읽는다. 무엇이라고 알릴지는 <b>끝난 상태</b>가 정하고, 그 값은
- * 발행 직전에 이미 저장돼 있다.
+ * <p>사건에는 본문이 없어서 잡을 다시 읽는다. 무엇이라고 알릴지는 <b>끝난 상태</b>가 정하고, 제안을 냈으면
+ * <b>그 제안이 자동으로 들어갔는지</b>도 본다. 둘 다 발행 직전에 이미 저장돼 있다.
  *
  * <p><b>연동에서 흘러들어온 잡담은 알리지 않는다.</b> 메신저를 물리면 빈손으로 끝나는 잡이 대다수라,
  * 그것까지 보내면 사용자는 하루 종일 "일정을 찾지 못했어요"를 받는다. 사용자가 스스로 보낸 요청은
@@ -55,6 +62,8 @@ public class InterpretationResultPushNotifier {
     private final SendPushNotification sendPush;
     /** 제안 없이 끝난 DONE이 달력에 물은 말의 답인지, 대화에서 카드를 닫기만 한 것인지 가른다. */
     private final CalendarViewRepository views;
+    /** 제안을 낸 요청이 무엇을 자동으로 반영했고 무엇이 확인을 기다리는지. 대화·기록과 같은 묶음으로 읽는다. */
+    private final ListRequestProposals requestProposals;
 
     @PostConstruct
     void start() {
@@ -103,9 +112,9 @@ public class InterpretationResultPushNotifier {
     /**
      * 무엇이라고 알릴지. <b>비어 있으면 알리지 않는다.</b>
      *
-     * <p>찾은 것이 있을 때 "확인해 주세요"라고 쓰지 않는다. 자동 확정이 켜져 있으면 사용자가 할 일이
-     * 이미 없는데, 그 둘을 가르려면 제안 상태까지 읽어야 한다. 양쪽에 다 맞는 말을 쓰는 편이 없는
-     * 할 일을 만들어 내는 것보다 낫다.
+     * <p>찾은 것이 있으면 <b>한 일을 그대로 말한다</b>(2026-09-29 결정). 보내기 직전에 그 요청의 제안을 읽어 자동으로 반영한 것과
+     * 확인을 기다리는 것을 센다 — 자동으로 넣은 것을 "분석이 끝났어요"로 알리면 할 일이 남은 알림처럼 읽히고, 눌러 들어가면 제안
+     * 모음이 비어 있다. 제안은 잡을 끝내기 전에 저장되므로 완료 사건이 나갈 때 이미 있다.
      */
     private Optional<Copy> copyFor(InterpretationJob job, NotificationCategory category) {
         if (job.purpose() == InterpretationPurpose.ANALYZE) {
@@ -125,17 +134,88 @@ public class InterpretationResultPushNotifier {
                 // 제안 없이 끝난 DONE은 달력에 물은 말의 답뿐이다(맞은 일정이 없어도 답이다). "일정을 찾았어요"라고 하면 0개일 때 틀린
                 // 말이 된다 — 한 일을 그대로 말하고, 결과는 AI 화면에서 본다(2026-09-28 결정).
             case DONE -> Optional.of(
-                    connected
-                            ? new Copy("새로운 일정을 찾았어요", "연동한 대화에서 일정을 찾았어요.")
-                            : job.interpretationId() == null
-                                    ? new Copy("분석이 끝났어요", "물어보신 일정을 찾아봤어요.")
-                                    : new Copy("분석이 끝났어요", "보내신 내용에서 일정을 찾았어요."));
+                    job.interpretationId() == null && !connected
+                            ? new Copy("분석이 끝났어요", "물어보신 일정을 찾아봤어요.")
+                            : proposedCopyFor(job, connected));
             case NO_SCHEDULE -> connected
                     ? Optional.empty()
                     : Optional.of(new Copy("분석이 끝났어요", "보내신 내용에서 일정을 찾지 못했어요."));
             case FAILED -> connected ? Optional.empty() : Optional.of(new Copy("분석을 마치지 못했어요", "잠시 후 다시 시도해 주세요."));
             case PENDING, RUNNING, HELD, WAITING -> Optional.empty();
         };
+    }
+
+    /**
+     * 제안을 낸 요청의 알림. 자동으로 반영한 것({@code ACCEPTED})과 확인을 기다리는 것({@code PENDING})을 세고, 반영한 것의 조치로
+     * 말을 고른다. 이름은 대화의 접힌 줄과 같이 제안 초안의 제목이다(변경·취소면 가리키던 이름). 이름이 없으면 개수로 말한다.
+     *
+     * <p>연동한 대화는 확인을 기다리는 것을 따로 말하지 않는다 — 사용자가 보낸 것이 아니라 기다리는 사람이 없다.
+     */
+    private Copy proposedCopyFor(InterpretationJob job, boolean connected) {
+        List<ScheduleProposal> proposals =
+                requestProposals.byRequest(job.userId(), List.of(job)).getOrDefault(job.id(), List.of());
+        List<ScheduleProposal> applied = proposals.stream()
+                .filter(proposal -> proposal.status() == ProposalStatus.ACCEPTED)
+                .toList();
+        long pending = proposals.stream()
+                .filter(proposal -> proposal.status() == ProposalStatus.PENDING)
+                .count();
+        if (applied.isEmpty()) {
+            return connected
+                    ? new Copy("새로운 일정을 찾았어요", "연동한 대화에서 일정을 찾았어요.")
+                    : new Copy("일정을 찾았어요", "확인하고 넣을 것을 골라 주세요.");
+        }
+        Applied done = Applied.of(applied);
+        QuotedTitle title = applied.size() == 1
+                ? new QuotedTitle(applied.getFirst().proposedSchedule().title())
+                : new QuotedTitle(null);
+        String what = title.isBlank() ? "일정 " + applied.size() + "개를" : title.withObjectParticle();
+        if (connected) {
+            if (done == Applied.PUT) {
+                return new Copy(
+                        "새로운 일정을 넣었어요",
+                        title.isBlank() ? "연동한 대화에서 " + what + " 넣었어요." : "연동한 대화에서 찾은 " + what + " 넣었어요.");
+            }
+            return new Copy(done.title, "연동한 대화에서 " + what + " " + done.past + "어요.");
+        }
+        if (pending > 0) {
+            return new Copy(done.title, applied.size() + "개를 " + done.past + "고, " + pending + "개는 확인이 필요해요.");
+        }
+        if (done == Applied.MIXED) {
+            return new Copy(done.title, applied.size() + "개를 반영했어요.");
+        }
+        return new Copy(done.title, what + (done == Applied.PUT ? " 캘린더에 " : " ") + done.past + "어요.");
+    }
+
+    /** 자동으로 반영한 것이 한 일. 섞였으면 뭉뚱그려 "반영했다"고 말한다. */
+    private enum Applied {
+        PUT("일정을 넣었어요", "넣었"),
+        CHANGED("일정을 바꿨어요", "바꿨"),
+        REMOVED("일정을 지웠어요", "지웠"),
+        MIXED("일정을 반영했어요", "반영했");
+
+        private final String title;
+        private final String past;
+
+        Applied(String title, String past) {
+            this.title = title;
+            this.past = past;
+        }
+
+        static Applied of(List<ScheduleProposal> applied) {
+            Set<Applied> kinds =
+                    applied.stream().map(proposal -> of(proposal.type())).collect(Collectors.toSet());
+            return kinds.size() == 1 ? kinds.iterator().next() : MIXED;
+        }
+
+        /** 하위 작업·코스를 고친 것은 있는 일정을 바꾼 것이다. */
+        private static Applied of(ProposalType type) {
+            return switch (type) {
+                case CREATE -> PUT;
+                case UPDATE, ADD_STEPS, EDIT_STEPS, EDIT_COURSE -> CHANGED;
+                case CANCEL -> REMOVED;
+            };
+        }
     }
 
     /**

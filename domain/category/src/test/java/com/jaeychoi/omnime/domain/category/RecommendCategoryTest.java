@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 추천은 <b>확신이 설 때만</b> 한다. 빗나간 추천은 없는 추천보다 나쁘다 — 사용자는 왜 그것이 골라져
- * 있는지 알 수 없고, 자동 모드에서는 확인 없이 그대로 들어간다.
+ * 있는지 알 수 없다.
  */
 class RecommendCategoryTest {
 
@@ -32,7 +32,7 @@ class RecommendCategoryTest {
                 .contains(exercise);
     }
 
-    /** 이름이 글에 그대로 나오면 가장 굳은 신호다. 자동 모드에서도 믿는 유일한 규칙이다. */
+    /** 이름이 글에 그대로 나오면 가장 굳은 신호다. */
     @Test
     void aNameSpelledOutInTheInputWins() {
         save("운동", CategoryType.CHALLENGE);
@@ -99,10 +99,21 @@ class RecommendCategoryTest {
                 .isEmpty();
     }
 
-    /** 기본이 곧 "특별할 것 없음"이라 고를 근거가 없다. 서버는 PLAIN을 "추천하지 않음"으로 읽는다. */
+    /** 일반 일정도 그 종류가 하나뿐이면 그것이다 — 자동 반영이 그 종류로 넣는 것과 같은 뿌리다(2026-09-29). */
     @Test
-    void neverRecommendsForThePlainKind() {
-        save("회의", CategoryType.PLAIN);
+    void recommendsTheOnlyPlainCategory() {
+        ScheduleCategory meeting = save("회의", CategoryType.PLAIN);
+        save("운동", CategoryType.CHALLENGE);
+
+        assertThat(recommend.of(USER_ID, CategoryType.PLAIN, List.of("내일 약속"))).contains(meeting);
+    }
+
+    /** 일반 일정이 여럿이면 "특별할 것 없음"이라 고를 근거가 약하다 — 이름이 나오거나 많이 써도 비운다. */
+    @Test
+    void leavesSeveralPlainCategoriesEmpty() {
+        ScheduleCategory meeting = save("회의", CategoryType.PLAIN);
+        save("약속", CategoryType.PLAIN);
+        counts.put(meeting.id(), 30L);
 
         assertThat(recommend.of(USER_ID, CategoryType.PLAIN, List.of("내일 회의"))).isEmpty();
     }

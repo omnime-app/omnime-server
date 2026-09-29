@@ -481,7 +481,7 @@ public record ScheduleProposalResponse(
      *
      * <p><b>{@code kind}는 카테고리가 아니라 성격이다.</b> 모델은 사용자의 카테고리 목록을 보지 못하므로
      * {@code categoryId}는 여기서 언제나 비어 있고, 이 성격에 맞는 카테고리를 고르는 일은 목록을 들고
-     * 있는 쪽이 한다. {@code PLAIN}은 "특별할 것 없음"이자 "추천하지 않음"이다.
+     * 있는 쪽이 한다. {@code PLAIN}은 "특별할 것 없음"이라 그 종류가 하나뿐일 때만 추천한다.
      */
     public record ProposedScheduleResponse(
             String title,

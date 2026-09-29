@@ -45,7 +45,25 @@ class ProposalCategoryRecommenderTest {
         assertThat(recommender.byProposal(USER_ID, List.of(itinerary()))).isEmpty();
     }
 
+    /** 일반 일정도 그 종류가 하나뿐이면 권한다 — 자동으로 넣을 때 그 종류로 넣는 것과 같은 뿌리다. 여럿이면 권하지 않는다. */
+    @Test
+    void aPlainProposalRecommendsTheSolePlainCategoryOnly() {
+        ScheduleCategory meeting =
+                categories.save(ScheduleCategory.createUserCategory(USER_ID, "약속", "#6366F2", CategoryType.PLAIN, 0));
+        ScheduleProposal proposal = proposal(DraftCategoryKind.PLAIN);
+
+        assertThat(recommender.byProposal(USER_ID, List.of(proposal))).containsEntry(proposal.id(), meeting.id());
+
+        categories.save(ScheduleCategory.createUserCategory(USER_ID, "업무", "#F59E0B", CategoryType.PLAIN, 1));
+
+        assertThat(recommender.byProposal(USER_ID, List.of(proposal))).isEmpty();
+    }
+
     private static ScheduleProposal itinerary() {
+        return proposal(DraftCategoryKind.ITINERARY);
+    }
+
+    private static ScheduleProposal proposal(DraftCategoryKind kind) {
         OffsetDateTime start = OffsetDateTime.parse("2026-10-03T00:00:00+09:00");
         return ScheduleProposal.pending(
                 USER_ID,
@@ -69,7 +87,7 @@ class ProposalCategoryRecommenderTest {
                         null,
                         null,
                         null,
-                        DraftCategoryKind.ITINERARY,
+                        kind,
                         null,
                         null,
                         null,

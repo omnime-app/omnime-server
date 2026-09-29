@@ -371,7 +371,7 @@ class ScheduleInterpretationCourseTest {
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 new AnswerCalendarView(new FixedCalendarViewLookup()),
                 (userId, proposalIds) -> Map.of(),
-                userId -> Optional.empty(),
+                (userId, kind) -> Optional.empty(),
                 courses);
     }
 

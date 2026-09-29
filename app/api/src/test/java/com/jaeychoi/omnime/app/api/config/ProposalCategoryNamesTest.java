@@ -33,14 +33,23 @@ class ProposalCategoryNamesTest {
         assertThat(names.categoryNamed(USER_ID, "업무")).as("이름은 그대로 맞춘다").contains(work.id());
     }
 
-    /** 같은 이름의 종류가 있으면 이름이 이긴다. 평범한 일정 성격은 추천하지 않는 것과 같이 비운다. */
+    /** 같은 이름의 종류가 있으면 이름이 이긴다. 평범한 일정 성격은 여럿이면 추천과 같이 비운다. */
     @Test
-    void preferANameAndLeavesThePlainKindEmpty() {
+    void preferANameAndLeavesSeveralPlainKindsEmpty() {
         ScheduleCategory named = categories.save(category("todo", CategoryType.PLAIN));
+        categories.save(category("업무", CategoryType.PLAIN));
         categories.save(category("해야 할 것", CategoryType.TODO));
 
         assertThat(names.categoryNamed(USER_ID, "TODO")).contains(named.id());
         assertThat(names.categoryNamed(USER_ID, "PLAIN")).isEmpty();
+    }
+
+    /** 평범한 일정 성격도 그 종류가 하나뿐이면 그것이다 — 새 일정 추천과 같은 규칙이다. */
+    @Test
+    void picksTheOnlyPlainCategory() {
+        ScheduleCategory plain = categories.save(category("일정", CategoryType.PLAIN));
+
+        assertThat(names.categoryNamed(USER_ID, "PLAIN")).contains(plain.id());
     }
 
     private static ScheduleCategory category(String name, CategoryType type) {

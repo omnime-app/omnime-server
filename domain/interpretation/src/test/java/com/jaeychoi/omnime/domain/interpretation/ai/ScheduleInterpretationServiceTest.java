@@ -125,6 +125,16 @@ class ScheduleInterpretationServiceTest {
         createdCategoryIds.add(choices.categoryId());
         return UUID.randomUUID();
     };
+    /** 새 일정을 자동으로 넣을 종류. 기본은 어느 성격이든 꼭 하나다 — 시험이 신경 쓰는 경우만 바꾼다. */
+    private static final UUID SOLE_CATEGORY = UUID.fromString("0192a0b0-0000-7000-8000-00000000c0de");
+
+    private final List<DraftCategoryKind> askedKinds = new ArrayList<>();
+    private java.util.Optional<UUID> soleCategory = java.util.Optional.of(SOLE_CATEGORY);
+    private final com.jaeychoi.omnime.domain.interpretation.proposal.SoleCategoryLookup soleCategories =
+            (userId, kind) -> {
+                askedKinds.add(kind);
+                return soleCategory;
+            };
 
     /**
      * 저장된 제안은 자기를 만든 지시문을 알고 있어야 한다. 지시문이 바뀌면 같은 입력이 달리 읽힌다. 판 이름은 읽은 쪽이
@@ -724,9 +734,69 @@ class ScheduleInterpretationServiceTest {
         assertThat(proposal.type()).isEqualTo(ProposalType.CREATE);
         assertThat(proposal.reviewReason()).as("물을 이유가 없었으므로 비어 있다").isNull();
         assertThat(created).containsExactly(proposal);
-        assertThat(createdCategoryIds)
-                .as("자동 확정은 사용자가 카테고리를 고를 기회가 없으므로 무카테고리다")
-                .containsExactly((UUID) null);
+        assertThat(createdCategoryIds).as("그 성격의 종류가 꼭 하나라 그 종류로 넣는다").containsExactly(SOLE_CATEGORY);
+        assertThat(askedKinds).as("AI가 읽은 성격으로 묻는다").containsExactly(DraftCategoryKind.PLAIN);
+    }
+
+    /** 그 성격의 종류가 없거나 여럿이면 어느 종류로 넣을지 모른다 — 자동 모드여도 묻는다. 여럿에서 짐작해 고르지 않는다. */
+    @Test
+    void anAutomaticScheduleIsAskedWhenTheCategoryIsNotCertain() {
+        soleCategory = java.util.Optional.empty();
+
+        ScheduleProposal proposal = only(automaticMode(0.92)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("내일 3시에 강남에서 미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false,
+                        EarlierConversation.none(),
+                        List.of())
+                .proposals());
+
+        assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.CATEGORY_UNCLEAR);
+        assertThat(created).isEmpty();
+    }
+
+    /** 이미 물을 까닭이 있으면 그 까닭을 둔다 — 덮으면 카드가 왜 물었는지를 잃는다. 종류는 묻지도 않는다. */
+    @Test
+    void anUncertainCategoryDoesNotOverrideAnotherReason() {
+        soleCategory = java.util.Optional.empty();
+
+        ScheduleProposal belowConfidence = only(automaticMode(0.4)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("내일 3시에 강남에서 미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false,
+                        EarlierConversation.none(),
+                        List.of())
+                .proposals());
+        ScheduleProposal manual = only(service(gatewayReturning(0.99), alwaysConfirm(), SEOUL)
+                .interpret(
+                        USER_ID,
+                        List.of(new SentMessage("내일 3시에 강남에서 미팅", List.of(), NOW)),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false,
+                        EarlierConversation.none(),
+                        List.of())
+                .proposals());
+
+        assertThat(belowConfidence.reviewReason()).isEqualTo(ProposalReviewReason.BELOW_CONFIDENCE);
+        assertThat(manual.reviewReason()).isEqualTo(ProposalReviewReason.AUTOMATION_MODE);
+        assertThat(askedKinds).isEmpty();
     }
 
     @Test
@@ -1115,29 +1185,38 @@ class ScheduleInterpretationServiceTest {
                         .proposals());
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.PENDING);
-        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.COURSE_UNCLEAR);
+        assertThat(proposal.reviewReason()).isEqualTo(ProposalReviewReason.CATEGORY_UNCLEAR);
         assertThat(created).isEmpty();
     }
 
-    /** 날을 말하지 않은 곳(첫 날에 둔다)이나 기간 밖의 곳이 있으면 애매하다 — 여정 종류가 하나여도 묻는다. */
+    /**
+     * 날을 말하지 않은 곳(첫 날에 둔다)이나 기간 밖의 곳이 있으면 애매하다 — 여정 종류가 하나여도 묻는다. 여정 종류까지 하나가
+     * 아니어도 사유는 코스 쪽이다.
+     */
     @Test
     void anAutomaticTripIsAskedWhenItsCourseIsUnclear() {
-        for (String stops : List.of("[{\"title\":\"안목 카페\"}]", "[{\"day\":\"2026-09-09\",\"title\":\"경포대\"}]")) {
-            ScheduleProposal proposal = only(tripService(stops, java.util.Optional.of(UUID.randomUUID()))
-                    .interpret(
-                            USER_ID,
-                            List.of(new SentMessage("토요일 강릉", List.of(), NOW)),
-                            List.of(),
-                            null,
-                            null,
-                            null,
-                            false,
-                            false,
-                            EarlierConversation.none(),
-                            List.of())
-                    .proposals());
+        List<java.util.Optional<UUID>> soles =
+                List.of(java.util.Optional.of(UUID.randomUUID()), java.util.Optional.empty());
+        for (java.util.Optional<UUID> sole : soles) {
+            for (String stops : List.of("[{\"title\":\"안목 카페\"}]", "[{\"day\":\"2026-09-09\",\"title\":\"경포대\"}]")) {
+                ScheduleProposal proposal = only(tripService(stops, sole)
+                        .interpret(
+                                USER_ID,
+                                List.of(new SentMessage("토요일 강릉", List.of(), NOW)),
+                                List.of(),
+                                null,
+                                null,
+                                null,
+                                false,
+                                false,
+                                EarlierConversation.none(),
+                                List.of())
+                        .proposals());
 
-            assertThat(proposal.reviewReason()).as(stops).isEqualTo(ProposalReviewReason.COURSE_UNCLEAR);
+                assertThat(proposal.reviewReason())
+                        .as(stops + " / " + sole)
+                        .isEqualTo(ProposalReviewReason.COURSE_UNCLEAR);
+            }
         }
         assertThat(created).isEmpty();
     }
@@ -1157,7 +1236,7 @@ class ScheduleInterpretationServiceTest {
                 gateway,
                 30,
                 (userId, source, type, confidence, connectionId) -> ProposalReview.automatic(),
-                userId -> soleItinerary);
+                (userId, kind) -> soleItinerary);
     }
 
     /** 상한보다 많은 곳은 앞의 것만 담고 제안에 잘렸다고 남긴다(D7). */
@@ -1231,14 +1310,14 @@ class ScheduleInterpretationServiceTest {
     }
 
     private ScheduleInterpretationService splitService(AiGateway gateway, int maxCourseStops) {
-        return splitService(gateway, maxCourseStops, alwaysConfirm(), userId -> java.util.Optional.empty());
+        return splitService(gateway, maxCourseStops, alwaysConfirm(), (userId, kind) -> java.util.Optional.empty());
     }
 
     private ScheduleInterpretationService splitService(
             AiGateway gateway,
             int maxCourseStops,
             ProposalReviewPolicy policy,
-            com.jaeychoi.omnime.domain.interpretation.proposal.ItineraryCategoryLookup itineraryCategories) {
+            com.jaeychoi.omnime.domain.interpretation.proposal.SoleCategoryLookup soleCategories) {
         return new ScheduleInterpretationService(
                 new SplitScheduleReader(gateway, MAX_EVENTS, 10, 500, maxCourseStops),
                 proposals,
@@ -1256,7 +1335,7 @@ class ScheduleInterpretationServiceTest {
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 new AnswerCalendarView(new FixedCalendarViewLookup()),
                 (userId, proposalIds) -> Map.of(),
-                itineraryCategories);
+                soleCategories);
     }
 
     /** 리더는 입력을 말한 때를 기준 시각으로 받는다. 대상 찾기는 여전히 지금을 본다. */
@@ -1434,7 +1513,7 @@ class ScheduleInterpretationServiceTest {
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 new AnswerCalendarView(new FixedCalendarViewLookup()),
                 (userId, proposalIds) -> Map.of(),
-                userId -> java.util.Optional.empty());
+                (userId, kind) -> java.util.Optional.empty());
     }
 
     private ScheduleInterpretationService service(AiGateway gateway, ProposalReviewPolicy policy, ZoneId timezone) {
@@ -1469,7 +1548,7 @@ class ScheduleInterpretationServiceTest {
                 com.jaeychoi.omnime.domain.interpretation.proposal.CategoryNameLookup.NONE,
                 new AnswerCalendarView(new FixedCalendarViewLookup()),
                 (userId, proposalIds) -> Map.of(),
-                userId -> java.util.Optional.empty());
+                soleCategories);
     }
 
     @Test
@@ -1698,6 +1777,8 @@ class ScheduleInterpretationServiceTest {
      */
     @Test
     void keepsACopyOfWhatAnAutomaticCancelDeleted() {
+        // 있는 일정을 고치는 제안은 종류를 새로 정하지 않는다 — 종류가 애매해도 지금처럼 반영한다.
+        soleCategory = java.util.Optional.empty();
         UUID workshop = UUID.randomUUID();
         ResolveScheduleTarget onlyTheWorkshop = new ResolveScheduleTarget(
                 (userId, reference, limit) -> List.of(new ScheduleTargetCandidate(
@@ -1737,6 +1818,7 @@ class ScheduleInterpretationServiceTest {
 
         assertThat(proposal.status()).isEqualTo(ProposalStatus.ACCEPTED);
         assertThat(mutated).hasSize(1);
+        assertThat(askedKinds).isEmpty();
         ScheduleProposal stored =
                 proposals.findByIdAndUserId(proposal.id(), USER_ID).orElseThrow();
         assertThat(stored.undo().cancelled())
