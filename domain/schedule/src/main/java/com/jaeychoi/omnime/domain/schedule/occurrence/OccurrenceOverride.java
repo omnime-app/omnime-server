@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.schedule.occurrence;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -103,6 +104,25 @@ public record OccurrenceOverride(
 
     private static boolean sameInstant(OffsetDateTime left, OffsetDateTime right) {
         return left == null ? right == null : right != null && left.isEqual(right);
+    }
+
+    /**
+     * 같은 날 수만큼 옮긴 예외 — 계열을 날짜째 옮길 때 예외가 따라간다({@link OccurrenceOverrides#reconciled}). 키(원래 날짜)와, 옮긴
+     * 회차면 그 시각도 {@code zone}의 벽시계 그대로 옮긴다. 지움·이름·장소는 그대로다.
+     */
+    public OccurrenceOverride shiftedBy(long days, ZoneId zone) {
+        return new OccurrenceOverride(
+                date.plusDays(days),
+                cancelled,
+                shifted(startAt, days, zone),
+                shifted(endAt, days, zone),
+                allDay,
+                title,
+                location);
+    }
+
+    private static OffsetDateTime shifted(OffsetDateTime at, long days, ZoneId zone) {
+        return at == null ? null : at.atZoneSameInstant(zone).plusDays(days).toOffsetDateTime();
     }
 
     /** 다른 시각으로 옮긴 회차인가. */

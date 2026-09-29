@@ -26,6 +26,7 @@ import com.jaeychoi.omnime.domain.interpretation.ai.OccurrenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ReferenceScope;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReference;
 import com.jaeychoi.omnime.domain.interpretation.proposal.BlockedMatch;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ChangeUnclearReason;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourse;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCourseStop;
@@ -183,6 +184,10 @@ class ScheduleProposalEntity {
     /** "그거·방금 만든 일정"으로 가리킨 제안에서 서버가 무엇을 보고 대상을 골랐는지. 그 밖에는 비어 있다. */
     @Column(name = "target_picked_by")
     private String targetPickedBy;
+
+    /** 변경이 정해진 대상에서 왜 애매한지. {@code review_reason}이 {@code CHANGE_UNCLEAR}일 때만 있다. */
+    @Column(name = "change_unclear_reason")
+    private String changeUnclearReason;
 
     /** 제안으로 지운 일정의 전체 사본들. 되돌리기의 재료다. 사용자가 쓴 글이라 봉인한다. */
     @Convert(converter = SealedTextConverter.class)
@@ -357,6 +362,9 @@ class ScheduleProposalEntity {
         this.targetRemainingCount = search.remainingCount();
         this.targetPickedBy =
                 search.pickedBy() == null ? null : search.pickedBy().name();
+        this.changeUnclearReason = search.changeUnclearReason() == null
+                ? null
+                : search.changeUnclearReason().name();
         UndoRecord undo = proposal.undo();
         this.cancelledCopies = undo.hasCopies() ? SealedText.of(toJson(undo.cancelled())) : null;
         this.undoableUntil =
@@ -512,6 +520,7 @@ class ScheduleProposalEntity {
         BlockedMatch blocked = readBlockedMatch(SealedText.textOf(targetBlockedMatch));
         Map<UUID, TargetSnapshot> snapshots = StoredSnapshot.read(targetSnapshots);
         TargetPickedBy pickedBy = TargetPickedBy.of(targetPickedBy);
+        ChangeUnclearReason unclear = readChangeUnclearReason(changeUnclearReason);
         if (stored == null
                 && reason == null
                 && weakCandidateIds.isEmpty()
@@ -519,7 +528,8 @@ class ScheduleProposalEntity {
                 && blocked == null
                 && snapshots.isEmpty()
                 && targetRemainingCount == 0
-                && pickedBy == null) {
+                && pickedBy == null
+                && unclear == null) {
             return TargetSearch.none();
         }
         return new TargetSearch(
@@ -531,7 +541,20 @@ class ScheduleProposalEntity {
                 blocked,
                 snapshots,
                 targetRemainingCount,
-                pickedBy);
+                pickedBy,
+                unclear);
+    }
+
+    /** 모르는 값(뒤에 생긴 까닭을 옛 서버가 읽는 경우)은 비운다 — 칸 하나로 제안 전체를 못 읽게 두지 않는다. */
+    private static ChangeUnclearReason readChangeUnclearReason(String stored) {
+        if (stored == null) {
+            return null;
+        }
+        try {
+            return ChangeUnclearReason.valueOf(stored);
+        } catch (IllegalArgumentException unknown) {
+            return null;
+        }
     }
 
     /**

@@ -91,10 +91,16 @@ final class JpaScheduleOccurrenceOverrides
             return;
         }
         OccurrenceOverrides next = current.reconciled(before, after, zoneOf(userId, after));
+        // 계열을 날짜째 옮기면 예외의 키가 바뀐다(OccurrenceOverrides#seriesDayShift). 없어진 키를 먼저 지우고 새 키를 쓴다 —
+        // 월·수를 수·금으로 옮기면 수요일 키가 지워질 것과 새로 쓸 것 둘 다다.
         for (OccurrenceOverride override : current.all()) {
-            Optional<OccurrenceOverride> kept = next.on(override.date());
-            if (!OccurrenceOverride.same(kept, Optional.of(override))) {
-                store(after.id(), userId, override.date(), kept);
+            if (next.on(override.date()).isEmpty()) {
+                store(after.id(), userId, override.date(), Optional.empty());
+            }
+        }
+        for (OccurrenceOverride override : next.all()) {
+            if (!OccurrenceOverride.same(current.on(override.date()), Optional.of(override))) {
+                store(after.id(), userId, override.date(), Optional.of(override));
             }
         }
     }

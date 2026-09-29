@@ -305,6 +305,62 @@ class AcceptOccurrenceScopeTest {
     }
 
     /** 찾을 때 9/28 회차를 고정한 제안. */
+    /**
+     * 반복 계열에 날짜를 못 박은 변경({@code SERIES_DATE_FIXED}, 결정 11)은 범위 없이 수락하면 이번 회차만이다 — 옛 앱도 이 길이라 계열
+     * 전체가 옮겨져 앞 회차가 사라지는 일이 없다.
+     */
+    @Test
+    void aFixedDateOnASeriesWithoutAScopeChangesOnlyThePinnedOccurrence() {
+        ScheduleProposal proposal = proposals.save(seriesDateFixed());
+
+        accept.accept(USER_ID, proposal.id(), ScheduleAcceptChoices.none());
+
+        assertThat(applied).containsExactly("update " + PINNED);
+    }
+
+    /** 앱이 모든 회차를 골라 보내면 계열 전체다. */
+    @Test
+    void aFixedDateOnASeriesWithAnAllScopeChangesTheSeries() {
+        ScheduleProposal proposal = proposals.save(seriesDateFixed());
+
+        accept.accept(USER_ID, proposal.id(), scope(OccurrenceScope.ALL, Map.of()));
+
+        assertThat(applied).containsExactly("update SERIES");
+    }
+
+    private ScheduleProposal seriesDateFixed() {
+        ScheduleProposal pinned = pinned(ProposalType.UPDATE);
+        return ScheduleProposal.pending(
+                        USER_ID,
+                        null,
+                        ProposalType.UPDATE,
+                        List.of(TARGET),
+                        List.of(),
+                        ProposalReviewReason.CHANGE_UNCLEAR,
+                        0.92,
+                        false,
+                        "회의 10월 5일로",
+                        List.of(),
+                        new ScheduleDraft(
+                                "회의",
+                                null,
+                                LocalDate.of(2026, 10, 5),
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null),
+                        InterpretationTrace.unknown())
+                .withTargetSearch(pinned.targetSearch().withChangeUnclear(ChangeUnclearReason.SERIES_DATE_FIXED));
+    }
+
     private static ScheduleProposal pinned(ProposalType type) {
         return withSnapshot(
                 type,

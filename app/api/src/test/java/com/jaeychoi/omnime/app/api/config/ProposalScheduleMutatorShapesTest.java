@@ -43,7 +43,8 @@ import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 /**
  * {@link ProposalScheduleMutatorMatrixTest}의 표 밖 모양 — 반복 계열(모든 회차 / 이번 회차만), 기념일, 여러 칸을 함께 바꾸는 변경, 여러
  * 대상, 함께 편집하는 사람, 다른 시간대의 일정. 결과는 서울 벽시계로 적고({@code "09-28 13:00~09-28 14:00"}, 종일이면 {@code 종일}),
- * 메서드 이름의 {@code undecided}는 <b>규칙이 말하지 않는 모양</b>이다 — 지금 동작을 적어 둘 뿐 정한 것이 아니다.
+ * 규칙이 말하지 않던 모양은 2026-09-29 기획에서 모두 정했다(주석의 "결정 N"). 제안 때 묻는 모양은 {@code ProposalChangeCheckTest}가
+ * 본다.
  *
  * <p>반복 계열은 9/21(월) 첫 회차의 매주다. 회차는 9/21, 9/28, 10/5 … 이고, "이번 회차만"은 9/28 회차를 바꾼다.
  */
@@ -60,6 +61,12 @@ class ProposalScheduleMutatorShapesTest {
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
     private final ScheduleSharingParts sharing = ScheduleSharingParts.over(schedules);
+
+    {
+        // 계열 저장이 회차 예외를 정리하는 일 — 실제 저장소는 저장과 같은 트랜잭션에서 한다.
+        schedules.followUpdatesWith((before, after) -> overrides.reconcile(before, after, SEOUL));
+    }
+
     private final ProposalScheduleMutator mutator = mutatorWith(new UpdateSchedule(
             schedules, InMemoryScheduleCategoryOwnership.allowingAll(), userId -> Set.of(TRIP_CATEGORY)));
 
@@ -96,11 +103,11 @@ class ProposalScheduleMutatorShapesTest {
     }
 
     /**
-     * undecided: 따로 옮겨 둔 회차(9/28 → 9/29 14~16시)는 계열의 "1시로"를 따르지 않고 제자리에 남는다. 앱의 "모든 회차" 수정과 같은지,
-     * 옮긴 회차도 따라가야 하는지 규칙이 없다.
+     * 따로 옮겨 둔 회차(9/28 → 9/29 14~16시)는 계열의 "1시로"를 따르지 않고 제자리에 남는다 — 따로 옮긴 것은 사용자가 정한 것이다(결정
+     * 10, 앱의 "모든 회차" 수정과 같다).
      */
     @Test
-    void undecidedSeriesClockLeavesAnIndividuallyMovedOccurrenceWhereItWas() {
+    void seriesClockLeavesAnIndividuallyMovedOccurrenceWhereItWas() {
         Schedule weekly = weeklyTimed();
         moveThisOccurrenceToTuesdayAfternoon(weekly);
 
@@ -111,11 +118,11 @@ class ProposalScheduleMutatorShapesTest {
     }
 
     /**
-     * undecided: 계열을 "이틀 미뤄"는 첫 회차(월)를 수요일로 옮기고, 요일을 적지 않은 매주는 시작 요일을 따르므로 모든 회차가 수요일이
-     * 된다. 계열 전체를 요일째 옮기는 뜻인지 규칙이 없다.
+     * 계열을 "이틀 미뤄"는 첫 회차(월)를 수요일로 옮기고, 요일을 적지 않은 매주는 시작 요일을 따르므로 모든 회차가 수요일이 된다
+     * (결정 9 — 계열 전체가 요일째 옮겨 간다).
      */
     @Test
-    void undecidedSeriesDayShiftMovesTheWeekdayOfEveryOccurrence() {
+    void seriesDayShiftMovesTheWeekdayOfEveryOccurrence() {
         Schedule weekly = weeklyTimed();
 
         mutator.update(proposal(OWNER, Change.PLUS_2_DAYS.draft()), weekly.id(), all());
@@ -126,32 +133,69 @@ class ProposalScheduleMutatorShapesTest {
     }
 
     /**
-     * undecided: 요일을 적어 둔 매주(월)는 첫 회차를 수요일로 옮겨도 요일 목록이 그대로라 회차는 계속 월요일이다 — 첫 회차만 수요일로
-     * 가고 나머지는 그대로다.
+     * 요일을 적어 둔 매주(월)를 "이틀 미뤄"면 요일 목록도 이틀 옮긴다(월 → 수, 결정 9). 고치기 전에는 첫 회차만 수요일로 가고 나머지는
+     * 월요일에 남았다.
      */
     @Test
-    void undecidedSeriesDayShiftKeepsAnExplicitWeekdayList() {
+    void seriesDayShiftAlsoShiftsAnExplicitWeekdayList() {
         Schedule weekly = schedules.given(Schedule.create(OWNER, weeklyInput(false, List.of(1))));
 
         mutator.update(proposal(OWNER, Change.PLUS_2_DAYS.draft()), weekly.id(), all());
 
         assertThat(series(weekly)).isEqualTo("09-23 10:00~09-23 11:00");
-        assertThat(occurrence(weekly, THIS)).isEqualTo("09-28 10:00~09-28 11:00");
-        assertThat(occurrence(weekly, THIS.plusDays(2))).isEqualTo("없음");
+        assertThat(saved(weekly).recurrenceWeekdays()).containsExactly(3);
+        assertThat(occurrence(weekly, THIS)).isEqualTo("없음");
+        assertThat(occurrence(weekly, THIS.plusDays(2))).isEqualTo("09-30 10:00~09-30 11:00");
+    }
+
+    /** 월·수 매주를 "이틀 미뤄" — 수·금이 된다. 요일마다 제 날에서 이틀이다(차례는 다시 맞춘다). */
+    @Test
+    void seriesDayShiftMovesEveryListedWeekday() {
+        Schedule weekly = schedules.given(Schedule.create(OWNER, weeklyInput(false, List.of(1, 3))));
+
+        mutator.update(proposal(OWNER, Change.PLUS_2_DAYS.draft()), weekly.id(), all());
+
+        assertThat(saved(weekly).recurrenceWeekdays()).containsExactly(3, 5);
+        assertThat(onDays(weekly, THIS, THIS.plusDays(7)))
+                .containsExactly("09-30 10:00~09-30 11:00", "10-02 10:00~10-02 11:00");
     }
 
     /**
-     * undecided: 계열을 요일째 옮기면 9/28(월) 회차에 걸어 둔 예외(9/29로 옮김)는 더 이상 회차가 아닌 날의 것이 된다. 옮긴 회차가
-     * 사라지는지·남는지를 적어 둔다.
+     * 계열을 요일째 옮기면 9/28(월) 회차에 걸어 둔 예외(9/29 14~16시로 옮김)도 같은 날 수만큼 따라간다 — 키는 9/30(수), 옮긴 시각은
+     * 10/1 14~16시(결정 9). 고치기 전에는 키가 더는 회차가 아니라 예외가 사라지고 그 회차가 원래 자리로 돌아왔다.
      */
     @Test
-    void undecidedSeriesDayShiftStrandsAnOverrideOnTheOldWeekday() {
+    void seriesDayShiftTakesAnIndividuallyMovedOccurrenceAlong() {
         Schedule weekly = weeklyTimed();
         moveThisOccurrenceToTuesdayAfternoon(weekly);
 
         mutator.update(proposal(OWNER, Change.PLUS_2_DAYS.draft()), weekly.id(), all());
 
-        assertThat(onDays(weekly, THIS, THIS.plusDays(3))).containsExactly("09-30 10:00~09-30 11:00");
+        assertThat(occurrence(weekly, THIS.plusDays(2))).isEqualTo("10-01 14:00~10-01 16:00");
+        assertThat(onDays(weekly, THIS, THIS.plusDays(4))).containsExactly("10-01 14:00~10-01 16:00");
+    }
+
+    /** 지운 회차도 따라간다 — 9/28을 지워 둔 매주를 이틀 미루면 9/30이 지워진 회차다. */
+    @Test
+    void seriesDayShiftTakesACancelledOccurrenceAlong() {
+        Schedule weekly = weeklyTimed();
+        overrides.given(weekly.id(), OccurrenceOverride.cancelled(THIS));
+
+        mutator.update(proposal(OWNER, Change.PLUS_2_DAYS.draft()), weekly.id(), all());
+
+        assertThat(occurrence(weekly, THIS.plusDays(2))).isEqualTo("없음");
+        assertThat(occurrence(weekly, NEXT.plusDays(2))).isEqualTo("10-07 10:00~10-07 11:00");
+    }
+
+    /** 매일 계열은 시작을 옮겨도 같은 날들이 회차라 예외가 제자리에 남는다 — 따라 옮기면 9/28에 옮겨 둔 것이 9/30의 것이 된다. */
+    @Test
+    void aDailySeriesDayShiftLeavesOverridesInPlace() {
+        Schedule daily = schedules.given(Schedule.create(OWNER, input(ScheduleRecurrence.DAILY, false, List.of())));
+        moveThisOccurrenceToTuesdayAfternoon(daily);
+
+        mutator.update(proposal(OWNER, Change.PLUS_2_DAYS.draft()), daily.id(), all());
+
+        assertThat(occurrence(daily, THIS)).isEqualTo("09-29 14:00~09-29 16:00");
     }
 
     /** 계열을 "종일로" — 모든 회차가 그날 하루 종일이다. 규칙(종일로 가면 그날 하루). */
@@ -165,9 +209,9 @@ class ProposalScheduleMutatorShapesTest {
         assertThat(occurrence(weekly, THIS)).isEqualTo("09-28 00:00~09-29 00:00 종일");
     }
 
-    /** undecided: 매주 종일 계열에 "1시로" — 계열 전체가 1시~2시 시각 있는 매주가 된다. */
+    /** 매주 종일 계열에 "1시로" — 계열 전체가 1시~2시 시각 있는 매주가 된다(결정 13, 반복 종일은 규칙대로 시간 일정). */
     @Test
-    void undecidedSeriesClockOnAWeeklyAllDaySeries() {
+    void seriesClockOnAWeeklyAllDaySeries() {
         Schedule weekly = weeklyAllDay();
 
         mutator.update(proposal(OWNER, Change.CLOCK.draft()), weekly.id(), all());
@@ -176,9 +220,9 @@ class ProposalScheduleMutatorShapesTest {
         assertThat(occurrence(weekly, THIS)).isEqualTo("09-28 13:00~09-28 14:00");
     }
 
-    /** undecided: 매일 종일 계열에 "1시로" — 매일 1시~2시가 된다. */
+    /** 매일 종일 계열에 "1시로" — 매일 1시~2시가 된다(결정 13). */
     @Test
-    void undecidedSeriesClockOnADailyAllDaySeries() {
+    void seriesClockOnADailyAllDaySeries() {
         Schedule daily = schedules.given(Schedule.create(OWNER, input(ScheduleRecurrence.DAILY, true, List.of())));
 
         mutator.update(proposal(OWNER, Change.CLOCK.draft()), daily.id(), all());
@@ -187,11 +231,12 @@ class ProposalScheduleMutatorShapesTest {
     }
 
     /**
-     * undecided: 매일 계열에 "10월 5일로"(모든 회차) — 계열의 시작이 10/5로 가서 그 앞의 회차가 모두 사라진다. 반복 계열에 절대 날짜를
-     * 모든 회차로 받는 뜻이 없다.
+     * 매일 계열에 "10월 5일로"를 <b>모든 회차로</b> 반영하면 계열의 시작이 10/5로 가서 그 앞의 회차가 모두 사라진다. 그래서 반복 계열에
+     * 날짜를 못 박은 변경은 제안 때 묻고({@code SERIES_DATE_FIXED}, 결정 11), 범위를 보내지 않은 수락은 이번 회차만이다
+     * ({@code AcceptOccurrenceScopeTest}). 여기는 사용자가 모든 회차를 고른 경우다.
      */
     @Test
-    void undecidedSeriesDateOnADailySeriesDropsEarlierOccurrences() {
+    void anAllScopeDateOnADailySeriesMovesTheSeriesStart() {
         Schedule daily = schedules.given(Schedule.create(OWNER, input(ScheduleRecurrence.DAILY, true, List.of())));
 
         mutator.update(proposal(OWNER, Change.DATE.draft()), daily.id(), all());
@@ -231,16 +276,31 @@ class ProposalScheduleMutatorShapesTest {
         assertThat(saved.recurrence()).isEqualTo(ScheduleRecurrence.YEARLY);
     }
 
-    /** undecided: 기념일에 "1시로" — 해마다 1시~2시 시각 있는 일정이 된다. 기념일에 시각을 붙이는 규칙이 없다. */
+    /**
+     * 기념일(해마다 종일)에 "1시로" — 시각은 버리고 종일로 남는다(결정 13, 제안 때 {@code ANNIVERSARY_TIME}으로 묻는다). 고치기 전에는
+     * 해마다 1시~2시 시각 있는 일정이 됐다.
+     */
     @Test
-    void undecidedAnniversaryClockMakesItTimed() {
+    void anAnniversaryClockKeepsItAllDay() {
         Schedule birthday = schedules.given(Schedule.create(OWNER, input(ScheduleRecurrence.YEARLY, true, List.of())));
 
         mutator.update(proposal(OWNER, Change.CLOCK.draft()), birthday.id(), all());
 
         Schedule saved = saved(birthday);
-        assertThat(cellOf(saved, SEOUL)).isEqualTo("09-21 13:00~09-21 14:00");
+        assertThat(cellOf(saved, SEOUL)).isEqualTo("09-21 00:00~09-22 00:00 종일");
         assertThat(saved.recurrence()).isEqualTo(ScheduleRecurrence.YEARLY);
+    }
+
+    /** 기념일에 "25일 1시로" — 날짜는 옮기고 시각은 버린다(결정 13). */
+    @Test
+    void anAnniversaryDateAndClockMovesTheDayAndKeepsItAllDay() {
+        Schedule birthday = schedules.given(Schedule.create(OWNER, input(ScheduleRecurrence.YEARLY, true, List.of())));
+        Fields fields = new Fields();
+        fields.startAt = OffsetDateTime.parse("2026-09-25T13:00+09:00");
+
+        mutator.update(proposal(OWNER, fields.draft()), birthday.id(), all());
+
+        assertThat(cellOf(saved(birthday), SEOUL)).isEqualTo("09-25 00:00~09-26 00:00 종일");
     }
 
     /**
@@ -356,9 +416,9 @@ class ProposalScheduleMutatorShapesTest {
         assertThat(occurrence(weekly, THIS)).isEqualTo("09-30 00:00~10-01 00:00 종일");
     }
 
-    /** undecided: 종일 회차를 시각 없이 "종일 말고" — 0시~1시. */
+    /** 종일 회차를 시각 없이 "종일 말고" — 0시~1시. 몇 시인지 몰라 제안 때 묻는다({@code NO_TIME_GIVEN}, 결정 6). */
     @Test
-    void undecidedThisOnlyAllDayOffWithoutAClock() {
+    void thisOnlyAllDayOffWithoutAClockStartsAtMidnightForAnHour() {
         Schedule weekly = weeklyAllDay();
 
         mutator.update(proposal(OWNER, Change.ALL_DAY_OFF.draft()), weekly.id(), thisOne());
@@ -366,9 +426,12 @@ class ProposalScheduleMutatorShapesTest {
         assertThat(occurrence(weekly, THIS)).isEqualTo("09-28 00:00~09-28 01:00");
     }
 
-    /** undecided: 이번 회차를 다음 회차의 날(10/5)로 옮기면 그날 같은 시각에 두 회차가 겹친다. 막는 규칙이 없다. */
+    /**
+     * 이번 회차를 다음 회차의 날(10/5)로 옮기면 그날 같은 시각에 두 회차가 겹친다. 막지는 않고 제안 때 알린다
+     * ({@code OCCURRENCE_COLLIDES}, 결정 12).
+     */
     @Test
-    void undecidedThisOnlyDateOntoAnotherOccurrencesDay() {
+    void thisOnlyDateOntoAnotherOccurrencesDayDoublesThatDay() {
         Schedule weekly = weeklyTimed();
 
         mutator.update(proposal(OWNER, Change.DATE.draft()), weekly.id(), thisOne());
@@ -452,8 +515,8 @@ class ProposalScheduleMutatorShapesTest {
     }
 
     /**
-     * 여정 종류로 옮기면서 "1시로" — 여정은 하루 종일이라(Schedule#asItinerary) 시각은 버려지고 그날 종일이다. 규칙(여정 규칙)이지만
-     * 카드는 "오전 10:00 → 오후 1:00"을 보여 준다.
+     * 여정 종류로 옮기면서 "1시로" — 여정은 하루 종일이라(Schedule#asItinerary) 시각은 버려지고 그날 종일이다. 규칙(여정 규칙). 카드는
+     * 서버가 같은 계산으로 보낸 바뀐 뒤({@code targetAfter})를 그대로 그린다.
      */
     @Test
     void anItineraryCategoryFoldsAClockChangeIntoAWholeDay() {
@@ -535,7 +598,7 @@ class ProposalScheduleMutatorShapesTest {
 
     /**
      * 뉴욕 시간대로 잡은 일정(뉴욕 9/30 12:00 = 서울 10/1 01:00)을 서울 사용자가 "1시로" — <b>일정 자신의 시간대</b>의 1시(뉴욕 13:00)다
-     * (ScheduleDraft#startMovedFrom). 카드는 기기 시간대(서울)로 계산해 "10/1 오후 1:00"을 보여 준다 — 서로 다르다.
+     * (ScheduleDraft#startMovedFrom, 결정 14). 카드는 기기 시간대로 계산하지 않고 바뀐 뒤({@code targetAfter})를 그린다.
      */
     @Test
     void aClockOnAnotherZonesScheduleIsReadInThatZone() {
@@ -562,7 +625,7 @@ class ProposalScheduleMutatorShapesTest {
         assertThat(cellOf(saved(noonInNewYork), SEOUL)).isEqualTo("10-01 02:00~10-01 03:00");
     }
 
-    /** 같은 일정에 "10월 5일로" — 뉴욕의 10/5 12:00. 카드(서울)는 10/5 01:00 서울(= 뉴욕 10/4)로 계산한다. */
+    /** 같은 일정에 "10월 5일로" — 뉴욕의 10/5 12:00(결정 14). */
     @Test
     void aDateOnAnotherZonesScheduleIsReadInThatZone() {
         ZoneId newYork = ZoneId.of("America/New_York");
