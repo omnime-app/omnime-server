@@ -491,6 +491,11 @@ class ListAiConversationTest {
         }
 
         @Override
+        public boolean acceptEdited(UUID id, UUID userId) {
+            return delegate.acceptEdited(id, userId);
+        }
+
+        @Override
         public Optional<ScheduleProposal> findByIdAndUserId(UUID id, UUID userId) {
             return delegate.findByIdAndUserId(id, userId);
         }

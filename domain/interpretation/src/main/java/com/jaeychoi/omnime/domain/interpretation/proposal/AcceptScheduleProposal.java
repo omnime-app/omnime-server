@@ -165,7 +165,8 @@ public class AcceptScheduleProposal {
             throw new ScheduleProposalNotEditableException(proposalId);
         }
         ScheduleProposal accepted = proposal.accepted();
-        if (!proposals.compareAndSetStatus(accepted.id(), userId, ProposalStatus.PENDING, ProposalStatus.ACCEPTED)) {
+        // 고쳐서 넣었다는 사실을 수락과 한 문장으로 적는다. 운영 지표의 "고쳐서 등록"이 이것을 센다.
+        if (!proposals.acceptEdited(accepted.id(), userId)) {
             throw new ScheduleProposalAlreadyResolvedException(accepted.id());
         }
         try {

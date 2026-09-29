@@ -24,6 +24,15 @@ public interface ScheduleProposalRepository {
     boolean compareAndSetStatus(UUID id, UUID userId, ProposalStatus expected, ProposalStatus next);
 
     /**
+     * 대기 중인 제안을 <b>고쳐서 수락한 것으로</b> 옮긴다 — {@link ProposalStatus#ACCEPTED}로 옮기고 "고쳐서 넣었다"를 같은 조건부
+     * UPDATE 하나로 적는다. {@link #compareAndSetStatus}와 같은 계약이라 대기일 때만 옮기고 옮겼는지를 돌려준다.
+     *
+     * <p>상태로 가르지 않는 이유는 이미 나가 있는 앱이 모르는 상태를 대기로 읽기 때문이다({@link ProposalStatus}). 이 사실은 앱이
+     * 아니라 운영 지표(등록 결과의 "고쳐서 등록")가 읽는다. 수락을 되돌려 대기로 돌아가면 함께 지워진다.
+     */
+    boolean acceptEdited(UUID id, UUID userId);
+
+    /**
      * 대기 중인 제안을 {@link ProposalStatus#CORRECTED}로 옮기고 고친 제안의 id를 적는다. <b>대기일 때만</b> 옮기므로 옮겼는지를
      * 돌려준다 — {@link #compareAndSetStatus}와 같은 조건부 UPDATE다. 그사이 사용자가 수락했으면 옮기지 않는다.
      */

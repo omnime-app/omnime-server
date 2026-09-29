@@ -41,6 +41,22 @@ interface ScheduleProposalJpaRepository extends JpaRepository<ScheduleProposalEn
             @Param("expected") String expected,
             @Param("next") String next);
 
+    /**
+     * 대기 중인 제안을 고쳐서 수락한 것으로 옮긴다. {@code accepted_edited}는 엔티티에 없는 칸이라(도메인 모델에 없다) 네이티브로
+     * 적는다 — 엔티티를 저장하는 길이 이 칸을 모르므로 덮어쓰지도 않는다. 정해진 시각은 트리거가 찍는다.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            value =
+                    """
+                    UPDATE interpretations
+                       SET status = 'ACCEPTED', accepted_edited = TRUE
+                     WHERE id = :id AND user_id = :userId AND status = 'PENDING'
+                    """,
+            nativeQuery = true)
+    int acceptEdited(@Param("id") UUID id, @Param("userId") UUID userId);
+
     /** 대기 중인 제안을 고쳐졌다고 옮기고 고친 제안을 적는다. 대기일 때만 고치므로 0행이면 그사이 다른 상태가 됐다. */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

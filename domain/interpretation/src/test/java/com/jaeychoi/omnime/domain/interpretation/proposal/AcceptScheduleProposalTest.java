@@ -153,6 +153,9 @@ class AcceptScheduleProposalTest {
                         .orElseThrow()
                         .status())
                 .isEqualTo(ProposalStatus.ACCEPTED);
+        assertThat(proposals.wasAcceptedEdited(proposal.id()))
+                .as("운영 지표가 고쳐서 등록으로 센다")
+                .isTrue();
     }
 
     /** 만들지 못하면 제안은 대기로 돌아간다 — 다시 고쳐서 추가하거나 그냥 추가할 수 있다. */
@@ -170,6 +173,7 @@ class AcceptScheduleProposalTest {
                         .orElseThrow()
                         .status())
                 .isEqualTo(ProposalStatus.PENDING);
+        assertThat(proposals.wasAcceptedEdited(proposal.id())).isFalse();
     }
 
     /** 이미 끝난 제안이나 새 일정이 아닌 제안은 고쳐서 추가할 수 없다. */
