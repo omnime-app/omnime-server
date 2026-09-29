@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -42,5 +44,31 @@ class GetAndDeleteMemoTest {
 
         assertThat(memos.findByIdAndUserId(memo.id(), userId)).isEmpty();
         assertThatThrownBy(() -> deleteMemo.delete(userId, memo.id())).isInstanceOf(MemoNotFoundException.class);
+    }
+
+    /** 다른 기기에서 먼저 보냈거나 지운 메모 때문에 나머지를 못 지우면 목록에 남은 것을 다시 골라야 한다. */
+    @Test
+    void deletesTheChosenMemosAndSkipsOnesAlreadyGone() {
+        Memo first = memos.put(Memo.write(userId, "하나", WRITTEN));
+        Memo second = memos.put(Memo.write(userId, "둘", WRITTEN));
+        Memo kept = memos.put(Memo.write(userId, "남길 것", WRITTEN));
+        Memo someoneElses = memos.put(Memo.write(UUID.randomUUID(), "남의 메모", WRITTEN));
+
+        int deleted = deleteMemo.deleteAll(
+                userId, List.of(first.id(), second.id(), second.id(), UUID.randomUUID(), someoneElses.id()));
+
+        assertThat(deleted).isEqualTo(2);
+        assertThat(memos.findByIdAndUserId(kept.id(), userId)).contains(kept);
+        assertThat(memos.countByUserId(someoneElses.userId())).isEqualTo(1);
+    }
+
+    @Test
+    void refusesMoreThanAHundredAtOnce() {
+        List<UUID> tooMany = Collections.nCopies(DeleteMemo.MAX_AT_ONCE + 1, 0).stream()
+                .map(ignored -> UUID.randomUUID())
+                .toList();
+
+        assertThatThrownBy(() -> deleteMemo.deleteAll(userId, tooMany)).isInstanceOf(TooManyMemosException.class);
+        assertThat(deleteMemo.deleteAll(userId, List.of())).isZero();
     }
 }

@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import com.jaeychoi.omnime.app.api.controller.MemoController.MemoDeleteRequest;
 import com.jaeychoi.omnime.app.api.controller.MemoController.MemoEditRequest;
 import com.jaeychoi.omnime.app.api.controller.MemoController.MemoPageResponse;
 import com.jaeychoi.omnime.app.api.controller.MemoController.MemoResponse;
@@ -72,4 +73,15 @@ public interface MemoApiSpec {
     @ApiResponse(responseCode = "204", description = "지웠다")
     @ApiResponse(responseCode = "404", description = "그런 메모가 없음 (이미 지웠거나 다른 사용자의 메모)")
     ResponseEntity<Void> delete(Jwt accessToken, UUID id);
+
+    @Operation(
+            summary = "메모 여러 장 한꺼번에 지우기",
+            description =
+                    """
+                    메모장 목록에서 고른 메모를 한 번에 지운다. **이미 없는 메모(다른 기기에서 보냈거나 지운 것)와 다른 사용자의 메모는
+                    건너뛴다** — 하나 때문에 나머지를 못 지우지 않는다. 한 번에 100개까지. 한도와 무관하다.
+                    """)
+    @ApiResponse(responseCode = "204", description = "지웠다(건너뛴 것이 있어도)")
+    @ApiResponse(responseCode = "400", description = "100개보다 많이 골랐다")
+    ResponseEntity<Void> deleteAll(Jwt accessToken, MemoDeleteRequest request);
 }
