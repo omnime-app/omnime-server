@@ -54,6 +54,11 @@ public final class InMemoryMemoRepository implements MemoRepository {
     }
 
     @Override
+    public synchronized int deleteAllByIdsAndUserId(List<UUID> ids, UUID userId) {
+        return (int) ids.stream().filter(id -> deleteByIdAndUserId(id, userId)).count();
+    }
+
+    @Override
     public List<Memo> findAllByIdsAndUserId(List<UUID> ids, UUID userId) {
         return ids.stream()
                 .map(id -> findByIdAndUserId(id, userId))

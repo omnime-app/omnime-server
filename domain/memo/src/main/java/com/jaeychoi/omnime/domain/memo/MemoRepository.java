@@ -37,6 +37,9 @@ public interface MemoRepository {
     /** @return 지웠으면 참. 그 사람의 메모가 없으면 거짓이다 */
     boolean deleteByIdAndUserId(UUID id, UUID userId);
 
+    /** 그 사람의 메모 중 {@code ids}에 있는 것을 지운다. 없거나 남의 것인 id는 건너뛴다. @return 지운 수 */
+    int deleteAllByIdsAndUserId(List<UUID> ids, UUID userId);
+
     /**
      * 쓴 시각이 늦은 차례({@code writtenAt DESC, id DESC})로 {@code after} 다음부터 {@code limit}개. {@code after}가 없으면
      * 처음부터다.

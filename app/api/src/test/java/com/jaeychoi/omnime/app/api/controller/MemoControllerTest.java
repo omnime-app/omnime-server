@@ -169,6 +169,22 @@ class MemoControllerTest {
         assertThat(memos.findByIdAndUserId(someoneElses.id(), PLUS)).contains(someoneElses);
     }
 
+    @Test
+    void deletesTheChosenMemosAtOnceAndSkipsMissingOnes() throws Exception {
+        Memo first = memos.put(Memo.write(FREE, "하나", NOW));
+        Memo second = memos.put(Memo.write(FREE, "둘", NOW));
+        Memo someoneElses = memos.put(Memo.write(PLUS, "남의 메모", NOW));
+
+        as(FREE).perform(post("/v1/memos/delete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ids\": [\"" + first.id() + "\", \"" + second.id() + "\", \"" + UUID.randomUUID()
+                                + "\", \"" + someoneElses.id() + "\"]}"))
+                .andExpect(status().isNoContent());
+
+        assertThat(memos.countByUserId(FREE)).isZero();
+        assertThat(memos.countByUserId(PLUS)).isEqualTo(1);
+    }
+
     private MockMvc as(UUID userId) {
         return MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new FixedAccessToken(userId, NOW))

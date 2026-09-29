@@ -88,6 +88,14 @@ public class MemoController implements MemoApiSpec {
         return ResponseEntity.noContent().build();
     }
 
+    @Override
+    @PostMapping("/delete")
+    public ResponseEntity<Void> deleteAll(
+            @AuthenticationPrincipal Jwt accessToken, @RequestBody MemoDeleteRequest request) {
+        deleteMemo.deleteAll(AuthenticatedUserId.of(accessToken), request.ids() == null ? List.of() : request.ids());
+        return ResponseEntity.noContent().build();
+    }
+
     /**
      * 이름을 {@code Request}로 두지 않는다 — springdoc은 중첩 record를 단순 이름으로 스키마에 올려 같은 이름이 둘이면 하나가
      * 덮인다({@link InquiryController.InquirySubmitRequest} 참고). 비었는지와 길이는 도메인이 본다(400·402) — 길이 한도가
@@ -96,6 +104,9 @@ public class MemoController implements MemoApiSpec {
     public record MemoWriteRequest(String text) {}
 
     public record MemoEditRequest(String text) {}
+
+    /** @param ids 지울 메모. 이미 없는 것은 건너뛴다 */
+    public record MemoDeleteRequest(List<UUID> ids) {}
 
     /** @param writtenAt 쓴 시각. 고치면 고친 시각으로 바뀐다 — 목록 차례가 이것이다 */
     public record MemoResponse(UUID id, String text, Instant writtenAt) {

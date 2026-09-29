@@ -71,6 +71,15 @@ final class JpaMemoRepository implements MemoRepository {
     }
 
     @Override
+    public int deleteAllByIdsAndUserId(List<UUID> ids, UUID userId) {
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        Integer deleted = transactions.execute(status -> memos.deleteOwnedIn(ids, userId));
+        return deleted == null ? 0 : deleted;
+    }
+
+    @Override
     public List<Memo> findAllByIdsAndUserId(List<UUID> ids, UUID userId) {
         if (ids.isEmpty()) {
             return List.of();
