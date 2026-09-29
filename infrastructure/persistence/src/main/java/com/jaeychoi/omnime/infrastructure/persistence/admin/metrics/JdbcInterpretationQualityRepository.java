@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.admin.metrics.LabelCount;
 import com.jaeychoi.omnime.domain.admin.metrics.LatencyPercentiles;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.metrics.ModelOutcome;
+import com.jaeychoi.omnime.domain.admin.metrics.ProposalKindOutcome;
 import com.jaeychoi.omnime.domain.admin.metrics.SourceOutcome;
 
 import lombok.AccessLevel;
@@ -144,6 +145,27 @@ final class JdbcInterpretationQualityRepository implements InterpretationQuality
                         rs.getString("prompt_version"),
                         rs.getLong("n"),
                         rs.getDouble("avg_confidence")),
+                ts(window.from()),
+                ts(window.to()));
+    }
+
+    /**
+     * 기간 안에 만들어진 제안을 조치별로. 등록·거절·대기의 뜻은 AI로 등록의 등록 결과와 같다({@link ProposalSql}) — 두 화면이
+     * 같은 제안을 다르게 세면 숫자가 어긋난다.
+     */
+    @Override
+    public List<ProposalKindOutcome> outcomesByKind(MetricWindow window) {
+        ProposalSql p = new ProposalSql("p");
+        return jdbc.query(
+                "SELECT p.type,"
+                        + " count(*) FILTER (WHERE " + p.registered() + ") AS registered,"
+                        + " count(*) FILTER (WHERE " + p.rejected() + ") AS rejected,"
+                        + " count(*) FILTER (WHERE " + p.pending() + ") AS pending"
+                        + " FROM interpretations p"
+                        + " WHERE p.created_at >= ? AND p.created_at < ? AND " + p.counted()
+                        + " GROUP BY p.type ORDER BY count(*) DESC, p.type",
+                (rs, i) -> ProposalKindOutcome.of(
+                        rs.getString("type"), rs.getLong("registered"), rs.getLong("rejected"), rs.getLong("pending")),
                 ts(window.from()),
                 ts(window.to()));
     }

@@ -3,8 +3,11 @@ package com.jaeychoi.omnime.infrastructure.persistence.admin.metrics;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,7 +20,12 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.admin.activity.ActivityTimelineRepository;
+import com.jaeychoi.omnime.domain.admin.feature.ServerFeature;
+import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
+import com.jaeychoi.omnime.domain.admin.metrics.FunnelStep;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
+import com.jaeychoi.omnime.domain.admin.registration.RegistrationCounting;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
 
 /**
@@ -80,6 +88,7 @@ class AdminMetricsQueryTest {
                     metrics.confidenceHistogram(window);
                     metrics.reviewReasons(window);
                     metrics.outcomesByModel(window);
+                    metrics.outcomesByKind(window);
                 })
                 .doesNotThrowAnyException();
 
@@ -102,5 +111,55 @@ class AdminMetricsQueryTest {
                 .doesNotThrowAnyException();
 
         assertThat(metrics.wastedRate(window)).isZero();
+    }
+
+    /** 새 어드민의 질의는 CTE·재귀·FILTER를 겹쳐 쓴다. 빈 스키마에서 전부 한 번씩 돌려 컬럼과 문법을 잡는다. */
+    @Test
+    @DisplayName("새 어드민 질의가 전부 실제 스키마에서 돈다")
+    void newAdminQueriesRun() {
+        JdbcRegistrationMetricsRepository registrations = new JdbcRegistrationMetricsRepository(jdbc);
+        JdbcHomeMetricsRepository home = new JdbcHomeMetricsRepository(jdbc);
+        JdbcAiCostRepository costs = new JdbcAiCostRepository(jdbc);
+        JdbcActivationRepository activations = new JdbcActivationRepository(jdbc);
+        JdbcFeatureUsageRepository features = new JdbcFeatureUsageRepository(jdbc);
+        JdbcActivityTimelineRepository timeline = new JdbcActivityTimelineRepository(jdbc);
+        EventFilter filter = EventFilter.of("1.10.0", null, "phone", true);
+
+        assertThatCode(() -> {
+                    for (RegistrationCounting counting : RegistrationCounting.values()) {
+                        registrations.aiFunnel(window, counting, Optional.empty(), filter);
+                        registrations.aiFunnel(window, counting, Optional.of("widget"), filter);
+                        registrations.entries(window, counting, filter);
+                    }
+                    registrations.sources(window, true);
+                    registrations.outcomes(window, true);
+                    registrations.manualSchedules("saved", window, true);
+                    home.countSignups(window, true);
+                    home.countActiveUsers(window, true);
+                    home.userRequests(window, true);
+                    home.proposals(window, true);
+                    home.byHour(window, true);
+                    costs.totals(window, true);
+                    costs.daily(window, true);
+                    costs.byPromptModel(window, true);
+                    costs.usersAtLeast(window, BigDecimal.ZERO, true);
+                    costs.countRequests(window, true);
+                    costs.countActiveUsers(window, true);
+                    activations.count(window, Duration.ofDays(7), NOW, filter);
+                    for (ServerFeature feature : ServerFeature.values()) {
+                        features.count(feature, window, true);
+                    }
+                    UUID nobody = UUID.randomUUID();
+                    timeline.userExists(nobody);
+                    timeline.findBefore(nobody, Optional.empty(), 20);
+                    timeline.findBefore(
+                            nobody, Optional.of(new ActivityTimelineRepository.Position(NOW, "q:" + nobody)), 20);
+                })
+                .doesNotThrowAnyException();
+
+        assertThat(registrations.aiFunnel(window, RegistrationCounting.SESSION, Optional.empty(), filter))
+                .extracting(FunnelStep::name)
+                .containsExactly("visited", "requested", "found", "registered", "returned");
+        assertThat(costs.totals(window, true).automaticUsd()).isEqualByComparingTo(BigDecimal.ZERO);
     }
 }

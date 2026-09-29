@@ -5,8 +5,10 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,19 +30,29 @@ import com.jaeychoi.omnime.domain.admin.AuthorizeAdminAccess;
 import com.jaeychoi.omnime.domain.admin.BootstrapAdmin;
 import com.jaeychoi.omnime.domain.admin.RecordAdminAction;
 import com.jaeychoi.omnime.domain.admin.SignInAdmin;
+import com.jaeychoi.omnime.domain.admin.activity.ActivityTimelineRepository;
+import com.jaeychoi.omnime.domain.admin.activity.GetUserActivity;
 import com.jaeychoi.omnime.domain.admin.billing.GrantUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.RevokeUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.UserEntitlementGrants;
+import com.jaeychoi.omnime.domain.admin.cost.AiBudgets;
+import com.jaeychoi.omnime.domain.admin.cost.AiCostRepository;
+import com.jaeychoi.omnime.domain.admin.cost.CostAssumptions;
+import com.jaeychoi.omnime.domain.admin.cost.GetAiCost;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
 import com.jaeychoi.omnime.domain.admin.directory.ListAdminUsers;
-import com.jaeychoi.omnime.domain.admin.feature.GetFeatureActions;
+import com.jaeychoi.omnime.domain.admin.feature.FeatureUsageRepository;
+import com.jaeychoi.omnime.domain.admin.feature.GetFeatureUsage;
+import com.jaeychoi.omnime.domain.admin.growth.ActivationRepository;
+import com.jaeychoi.omnime.domain.admin.growth.GetActivation;
+import com.jaeychoi.omnime.domain.admin.home.GetHome;
+import com.jaeychoi.omnime.domain.admin.home.HomeMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AnswerInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.GetAdminInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.ListAdminInquiries;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
-import com.jaeychoi.omnime.domain.admin.metrics.GetFunnel;
 import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.GetOverviewMetrics;
 import com.jaeychoi.omnime.domain.admin.metrics.GetScreeningMetrics;
@@ -53,12 +65,10 @@ import com.jaeychoi.omnime.domain.admin.notice.EditNotice;
 import com.jaeychoi.omnime.domain.admin.notice.GetAdminNotice;
 import com.jaeychoi.omnime.domain.admin.notice.ListAdminNotices;
 import com.jaeychoi.omnime.domain.admin.notice.WriteNotice;
-import com.jaeychoi.omnime.domain.admin.onboarding.GetOnboardingFunnel;
-import com.jaeychoi.omnime.domain.admin.onboarding.OnboardingFollowUpRepository;
-import com.jaeychoi.omnime.domain.admin.usage.GetImportOutcomes;
+import com.jaeychoi.omnime.domain.admin.registration.GetAiRegistrations;
+import com.jaeychoi.omnime.domain.admin.registration.GetManualRegistrations;
+import com.jaeychoi.omnime.domain.admin.registration.RegistrationMetricsRepository;
 import com.jaeychoi.omnime.domain.admin.usage.GetRetention;
-import com.jaeychoi.omnime.domain.admin.usage.GetTabActions;
-import com.jaeychoi.omnime.domain.admin.usage.GetTabUsage;
 import com.jaeychoi.omnime.domain.admin.usage.GetUsage;
 import com.jaeychoi.omnime.domain.admin.usage.UsageMetricsRepository;
 import com.jaeychoi.omnime.domain.analytics.AnalyticsEventRepository;
@@ -77,6 +87,7 @@ import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.RequestAssetUpload;
 import com.jaeychoi.omnime.domain.billing.GetUserBillingOverview;
 import com.jaeychoi.omnime.domain.billing.PlanCatalog;
+import com.jaeychoi.omnime.domain.billing.PlanId;
 import com.jaeychoi.omnime.domain.billing.PlanLimits;
 import com.jaeychoi.omnime.domain.billing.ResolveUserPlan;
 import com.jaeychoi.omnime.domain.billing.grant.EntitlementGrantRepository;
@@ -2710,16 +2721,6 @@ public class DomainConfig {
      * 집계를 도메인 모델 위에서 조립하면 행을 전부 끌어와 애플리케이션에서 세게 된다.
      */
     @Bean
-    GetFunnel getFunnel(FunnelRepository funnel) {
-        return new GetFunnel(funnel);
-    }
-
-    @Bean
-    GetOnboardingFunnel getOnboardingFunnel(FunnelRepository funnel, OnboardingFollowUpRepository followUps) {
-        return new GetOnboardingFunnel(funnel, followUps);
-    }
-
-    @Bean
     GetOverviewMetrics getOverviewMetrics(OverviewMetricsRepository overviewMetrics) {
         return new GetOverviewMetrics(overviewMetrics, Clock.systemUTC());
     }
@@ -2744,26 +2745,78 @@ public class DomainConfig {
         return new GetRetention(usageMetrics, clock);
     }
 
+    /**
+     * 비용 화면의 설정 값. 환율은 예산 계산({@link #interpretationQuota})과 같은 값을 쓴다 — 둘이 다르면 "예산 선에 닿은 사람"이
+     * 실제 예산과 어긋난다.
+     */
     @Bean
-    GetTabUsage getTabUsage(UsageMetricsRepository usageMetrics, FunnelRepository funnel) {
-        return new GetTabUsage(usageMetrics, funnel);
+    CostAssumptions costAssumptions(
+            @Value("${ai.budget.krw-per-usd}") BigDecimal krwPerUsd,
+            @Value("${admin.metrics.assumed-monthly-revenue-krw}") long assumedMonthlyRevenueKrw,
+            @Value("${admin.metrics.ai-cost-share-limit}") double aiCostShareLimit) {
+        return new CostAssumptions(krwPerUsd, assumedMonthlyRevenueKrw, aiCostShareLimit);
     }
 
-    /** 탭 행동은 퍼널 독립 모드와 같은 방법으로 센다. 같은 이벤트를 두 질의가 다르게 세지 않게 포트를 공유한다. */
+    /** {@code domain:admin}은 요금제를 모른다. 사람마다의 예산은 결제 도메인과 요금제 설정을 여기서 엮어 넘긴다. */
     @Bean
-    GetTabActions getTabActions(FunnelRepository funnel) {
-        return new GetTabActions(funnel);
+    AiBudgets aiBudgets(ResolveUserPlan plans, PlanProperties planProperties) {
+        return new AiBudgets() {
+            @Override
+            public long monthlyBudgetKrw(UUID userId) {
+                return planProperties.monthlyAiBudgetKrw(plans.of(userId).plan());
+            }
+
+            @Override
+            public long lowestMonthlyBudgetKrw() {
+                return Arrays.stream(PlanId.values())
+                        .mapToLong(planProperties::monthlyAiBudgetKrw)
+                        .min()
+                        .orElse(0);
+            }
+        };
     }
 
-    /** 기능별 행동도 탭 행동과 같은 포트로 센다. 같은 이벤트가 두 화면에서 다른 숫자로 보이지 않게 한다. */
     @Bean
-    GetFeatureActions getFeatureActions(FunnelRepository funnel) {
-        return new GetFeatureActions(funnel);
+    GetHome getHome(
+            HomeMetricsRepository homeMetrics,
+            OverviewMetricsRepository overviewMetrics,
+            RegistrationMetricsRepository registrationMetrics,
+            AiCostRepository aiCosts,
+            CostAssumptions costAssumptions,
+            Clock clock) {
+        return new GetHome(homeMetrics, overviewMetrics, registrationMetrics, aiCosts, costAssumptions, clock);
     }
 
     @Bean
-    GetImportOutcomes getImportOutcomes(UsageMetricsRepository usageMetrics, FunnelRepository funnel) {
-        return new GetImportOutcomes(usageMetrics, funnel);
+    GetAiRegistrations getAiRegistrations(RegistrationMetricsRepository registrationMetrics) {
+        return new GetAiRegistrations(registrationMetrics);
+    }
+
+    /** 여는 것은 이벤트라 퍼널과 같은 포트로 센다. 같은 이벤트가 두 화면에서 다른 숫자로 보이지 않게 한다. */
+    @Bean
+    GetManualRegistrations getManualRegistrations(
+            FunnelRepository funnel, RegistrationMetricsRepository registrationMetrics) {
+        return new GetManualRegistrations(funnel, registrationMetrics);
+    }
+
+    @Bean
+    GetActivation getActivation(ActivationRepository activations, Clock clock) {
+        return new GetActivation(activations, clock);
+    }
+
+    @Bean
+    GetAiCost getAiCost(AiCostRepository aiCosts, AiBudgets aiBudgets, CostAssumptions costAssumptions) {
+        return new GetAiCost(aiCosts, aiBudgets, costAssumptions);
+    }
+
+    @Bean
+    GetFeatureUsage getFeatureUsage(FunnelRepository funnel, FeatureUsageRepository featureUsage) {
+        return new GetFeatureUsage(funnel, featureUsage);
+    }
+
+    @Bean
+    GetUserActivity getUserActivity(ActivityTimelineRepository activityTimeline) {
+        return new GetUserActivity(activityTimeline);
     }
 
     /** 컨트롤러가 기간 기본값을 만들 때 쓴다. 시각의 출처를 한 곳으로 모은다. */
