@@ -412,6 +412,65 @@ public record ScheduleDraft(
     public record Span(OffsetDateTime startAt, OffsetDateTime endAt) {}
 
     /**
+     * 시작·끝·종일 한 벌 — 변경을 얹기 전(대상의 지금 모습)이거나 얹은 뒤다. 끝은 비어 있을 수 있다(끝을 적지 않은 종일 일정).
+     */
+    public record Times(OffsetDateTime startAt, OffsetDateTime endAt, boolean allDay) {}
+
+    /**
+     * 이 변경을 {@code base}(대상의 지금 모습)에 얹은 뒤의 시작·끝·종일. <b>반영하는 자리와 미리 보여 주는 자리가 모두 이 계산 하나를
+     * 쓴다</b> — 확정 일정의 계열 변경, 이번 회차만, 대기 중인 새 일정 초안 고치기({@link #correctedBy}), 제안 카드에 보내는 "바뀐
+     * 뒤". 카드가 따로 계산하던 때 보이는 것과 들어가는 것이 어긋났다(2026-09-29, 종일 하루에 "1시로").
+     *
+     * <ul>
+     *   <li>날짜·시각은 {@link #startMovedFrom}, 끝을 말하지 않았으면 길이를 지킨다({@link #endMovedWith}).
+     *   <li>종일과 시각 있는 일정 사이를 건너면 길이를 지키지 않는다({@link #crossedAllDay}).
+     *   <li>종일로 남으면 시각을 버리고 그날 0시부터다({@link #keptAllDay}).
+     * </ul>
+     *
+     * <p>종일 일정에 온 분 이동은 여기서 거르지 않는다 — 반영은 거절하고({@link #refusesMinuteShiftOn}), 초안 고치기는 뺀다. 시간대는
+     * 날짜·시각을 읽을 곳이다(확정 일정은 일정 자신의 시간대).
+     */
+    public Times timesAfter(Times base, ZoneId zone) {
+        OffsetDateTime moved = startMovedFrom(base.startAt(), zone);
+        OffsetDateTime start = moved != null ? moved : base.startAt();
+        boolean after = allDayAfter(base.allDay());
+        if (after != base.allDay()) {
+            Span crossed = crossedAllDay(start, after, zone);
+            return new Times(crossed.startAt(), crossed.endAt(), after);
+        }
+        if (after && moved != null) {
+            Span kept = keptAllDay(base.startAt(), base.endAt(), moved, zone);
+            return new Times(kept.startAt(), kept.endAt() != null ? kept.endAt() : base.endAt(), true);
+        }
+        OffsetDateTime movedEnd = endMovedWith(base.startAt(), base.endAt(), zone, moved);
+        return new Times(start, movedEnd != null ? movedEnd : base.endAt(), after);
+    }
+
+    /**
+     * 종일인 대상({@code baseAllDay})에 이 변경을 얹으면 거절하는가 — 분 이동만 말했고 종일을 풀지 않았다. 옮길 시각이 없다
+     * ({@code ALL_DAY_TIME_SHIFT}).
+     */
+    public boolean refusesMinuteShiftOn(boolean baseAllDay) {
+        return baseAllDay && shiftsByMinutes() && !Boolean.FALSE.equals(allDay);
+    }
+
+    /** 반복 계열의 회차 하나에 둘 수 있는 변경(시각·이름·장소)이 있는가. 종류는 회차마다 둘 수 없다. */
+    public boolean changesTimeOrText() {
+        return touchesTime() || newTitle != null || location != null;
+    }
+
+    /** 시작·끝·종일 중 무엇이든 바꾸는 칸이 있는가. 없으면 대상의 시각은 그대로다(종류를 여정으로 옮겨 접히는 것은 빼고). */
+    public boolean touchesTime() {
+        return startAt != null
+                || date != null
+                || dateShiftDays != null
+                || timeOfDay != null
+                || timeShiftMinutes != null
+                || endAt != null
+                || allDay != null;
+    }
+
+    /**
      * 날짜만 옮기는 두 칸. <b>절대 날짜가 상대 이동을 이긴다</b> — 둘이 함께 오면 더 구체적인 쪽이 맞다. {@code dateShiftDays}는
      * <b>기준이 대상 자신</b>이라 여러 대상을 함께 옮겨도 서로의 간격을 지킨다. {@link ZonedDateTime}에서 세는 이유는 서머타임이다 —
      * 사용자가 말한 것은 <b>일주일 뒤 같은 시각</b>이다.
@@ -443,33 +502,16 @@ public record ScheduleDraft(
      * </ul>
      */
     public ScheduleDraft correctedBy(ScheduleDraft change, ZoneId zone) {
-        ScheduleDraft applied = isAllDay() && change.shiftsByMinutes() && !Boolean.FALSE.equals(change.allDay())
-                ? change.withoutTimeShift()
-                : change;
-        boolean allDayAfter = applied.allDayAfter(isAllDay());
-        OffsetDateTime moved = applied.startMovedFrom(startAt, zone);
-        OffsetDateTime start = moved != null ? moved : startAt;
-        OffsetDateTime end;
-        if (allDayAfter != isAllDay()) {
-            Span crossed = applied.crossedAllDay(start, allDayAfter, zone);
-            start = crossed.startAt();
-            end = crossed.endAt();
-        } else if (allDayAfter && moved != null) {
-            Span kept = applied.keptAllDay(startAt, endAt, moved, zone);
-            start = kept.startAt();
-            end = kept.endAt() != null ? kept.endAt() : endAt;
-        } else {
-            OffsetDateTime movedEnd = applied.endMovedWith(startAt, endAt, zone, moved);
-            end = movedEnd != null ? movedEnd : endAt;
-        }
+        ScheduleDraft applied = change.refusesMinuteShiftOn(isAllDay()) ? change.withoutTimeShift() : change;
+        Times after = applied.timesAfter(new Times(startAt, endAt, isAllDay()), zone);
         return new ScheduleDraft(
                 applied.newTitle() != null ? applied.newTitle() : title,
-                start,
+                after.startAt(),
                 null,
                 null,
                 null,
-                end,
-                allDayAfter,
+                after.endAt(),
+                after.allDay(),
                 applied.location() != null ? applied.location() : location,
                 description,
                 categoryId,
