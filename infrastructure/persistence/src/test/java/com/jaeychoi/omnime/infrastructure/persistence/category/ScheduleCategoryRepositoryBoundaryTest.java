@@ -188,9 +188,9 @@ class ScheduleCategoryRepositoryBoundaryTest {
     @Test
     void neverFindsAnotherUsersBuiltInCategory() {
         UUID otherUserId = insertUser();
-        categories.save(ScheduleCategory.createBuiltIn(otherUserId, BuiltInCategory.MEETING, 0));
+        categories.save(ScheduleCategory.createBuiltIn(otherUserId, BuiltInCategory.SCHEDULE, 0));
 
-        assertThat(categories.findByUserIdAndBuiltInKey(userId, BuiltInCategory.MEETING))
+        assertThat(categories.findByUserIdAndBuiltInKey(userId, BuiltInCategory.SCHEDULE))
                 .isEmpty();
     }
 
@@ -201,9 +201,9 @@ class ScheduleCategoryRepositoryBoundaryTest {
     @Test
     void neverMatchesAUserCategoryWhenLookingUpABuiltInKey() {
         categories.save(ScheduleCategory.createUserCategory(
-                userId, BuiltInCategory.MEETING.defaultName(), INDIGO, CategoryType.PLAIN, 0));
+                userId, BuiltInCategory.SCHEDULE.defaultName(), INDIGO, CategoryType.PLAIN, 0));
 
-        assertThat(categories.findByUserIdAndBuiltInKey(userId, BuiltInCategory.MEETING))
+        assertThat(categories.findByUserIdAndBuiltInKey(userId, BuiltInCategory.SCHEDULE))
                 .as("built_in_key가 비어 있으면 기본 카테고리가 아니다")
                 .isEmpty();
     }
@@ -288,13 +288,13 @@ class ScheduleCategoryRepositoryBoundaryTest {
     /** 기본 카테고리는 이름·색을 바꿀 수 있지만 {@code builtInKey}와 자리는 그대로다. */
     @Test
     void leavesTheBuiltInKeyAndSortOrderUntouchedOnUpdate() {
-        ScheduleCategory builtIn = categories.save(ScheduleCategory.createBuiltIn(userId, BuiltInCategory.TASK, 7));
+        ScheduleCategory builtIn = categories.save(ScheduleCategory.createBuiltIn(userId, BuiltInCategory.TODO, 7));
 
         ScheduleCategory renamed = categories.save(builtIn.applying(new CategoryUpdate("업무", "#21B273", null)));
 
         assertThat(renamed.name()).isEqualTo("업무");
         assertThat(renamed.color()).isEqualTo("#21B273");
-        assertThat(renamed.builtInKey()).isEqualTo(BuiltInCategory.TASK);
+        assertThat(renamed.builtInKey()).isEqualTo(BuiltInCategory.TODO);
         assertThat(renamed.sortOrder()).isEqualTo(7);
         assertThat(categories.countByUserId(userId)).as("수정이지 생성이 아니다").isEqualTo(1);
     }
@@ -341,16 +341,16 @@ class ScheduleCategoryRepositoryBoundaryTest {
     /** 모든 필드가 한 번은 왕복해야 한다. 매핑이 빠진 컬럼은 조용히 {@code null}이 되어 화면에서 값만 사라진다. */
     @Test
     void roundTripsEveryFieldThroughSaveAndFind() {
-        ScheduleCategory saved = categories.save(ScheduleCategory.createBuiltIn(userId, BuiltInCategory.DEADLINE, 3));
+        ScheduleCategory saved = categories.save(ScheduleCategory.createBuiltIn(userId, BuiltInCategory.CHALLENGE, 3));
 
         ScheduleCategory found =
                 categories.findByIdAndUserId(saved.id(), userId).orElseThrow();
 
         assertThat(found.id()).isEqualTo(saved.id());
         assertThat(found.userId()).isEqualTo(userId);
-        assertThat(found.name()).isEqualTo(BuiltInCategory.DEADLINE.defaultName());
-        assertThat(found.color()).isEqualTo(BuiltInCategory.DEADLINE.defaultColor());
-        assertThat(found.builtInKey()).isEqualTo(BuiltInCategory.DEADLINE);
+        assertThat(found.name()).isEqualTo(BuiltInCategory.CHALLENGE.defaultName());
+        assertThat(found.color()).isEqualTo(BuiltInCategory.CHALLENGE.defaultColor());
+        assertThat(found.builtInKey()).isEqualTo(BuiltInCategory.CHALLENGE);
         assertThat(found.sortOrder()).isEqualTo(3);
         assertThat(found.isBuiltIn()).isTrue();
     }
@@ -432,10 +432,10 @@ class ScheduleCategoryRepositoryBoundaryTest {
     /** 반대로 키가 있는 행은 사용자당 하나뿐이다. 가입 시드가 두 번 돌아도 기본 카테고리는 늘지 않는다. */
     @Test
     void rejectsASecondCategoryWithTheSameBuiltInKey() {
-        categories.save(ScheduleCategory.createBuiltIn(userId, BuiltInCategory.PERSONAL, 0));
+        categories.save(ScheduleCategory.createBuiltIn(userId, BuiltInCategory.TRIP, 0));
 
         assertThatThrownBy(() -> categories.save(new ScheduleCategory(
-                        UUID.randomUUID(), userId, "개인2", INDIGO, CategoryType.PLAIN, BuiltInCategory.PERSONAL, 1)))
+                        UUID.randomUUID(), userId, "여행2", INDIGO, CategoryType.PLAIN, BuiltInCategory.TRIP, 1)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
