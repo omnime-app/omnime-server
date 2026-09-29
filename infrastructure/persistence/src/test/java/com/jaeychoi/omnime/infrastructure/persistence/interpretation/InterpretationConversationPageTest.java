@@ -77,7 +77,7 @@ class InterpretationConversationPageTest {
 
     /**
      * 도메인의 {@code inConversation()}과 두 SQL이 같은 잡을 턴으로 본다. 글·사진·음성·메모·기다리는 묶음·붙잡힌 것·분석은 턴이고,
-     * 공유하기·메신저·하위 작업 나누기·다시 보내기는 아니다.
+     * 공유하기·메신저·다시 보내기는 아니다.
      */
     @Test
     void agreesWithTheDomainOnWhichJobsAreTurns() {
@@ -105,8 +105,7 @@ class InterpretationConversationPageTest {
                         .held(),
                 userId -> InterpretationJob.analysis(userId, scheduleId, "메모", NOW),
                 userId -> typed(userId, InterpretationEntryPoint.SHARE, "공유", NOW),
-                userId -> new MessengerRows(entityManager, transactions).newBundleJob(userId, "단톡방", NOW),
-                userId -> InterpretationJob.splitSteps(userId, scheduleId, "메모", NOW));
+                userId -> new MessengerRows(entityManager, transactions).newBundleJob(userId, "단톡방", NOW));
 
         for (Function<UUID, InterpretationJob> kind : kinds) {
             UUID userId = insertUser();

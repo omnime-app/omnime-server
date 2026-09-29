@@ -38,7 +38,7 @@ class InterpretationJobEntity {
     @Column(name = "purpose")
     private String purpose;
 
-    /** 하위 작업을 나눌 대상. SPLIT_STEPS에만 있다. */
+    /** 분석할 대상. ANALYZE에만 있다. */
     @Column(name = "target_schedule_id")
     private UUID targetScheduleId;
 

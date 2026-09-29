@@ -49,7 +49,6 @@ import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherEvents;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
-import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
@@ -83,7 +82,6 @@ class ScheduleCourseStopsControllerTest {
 
     private final ScheduleController controller = new ScheduleController(
             null,
-            new GetSchedule(schedules),
             null,
             new ListSchedulesInRange(schedules),
             null,
@@ -104,7 +102,6 @@ class ScheduleCourseStopsControllerTest {
             null,
             null,
             new ListScheduleSteps(steps, checks),
-            null,
             null,
             new ListCourseStops(courseStops),
             new AddCourseStops(schedules, itineraries, courseStops, limits, CLOCK),

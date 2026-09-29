@@ -34,7 +34,7 @@ public record InterpretationAnswer(
         }
     }
 
-    /** 제안만 낸 답(하위 작업 나누기·분석·일정만 말한 요청). */
+    /** 제안만 낸 답(분석·일정만 말한 요청). */
     public static InterpretationAnswer proposing(List<ScheduleProposal> proposals) {
         return new InterpretationAnswer(proposals, null, List.of());
     }

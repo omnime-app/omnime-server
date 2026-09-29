@@ -55,7 +55,6 @@ import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
-import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
@@ -92,7 +91,6 @@ class ScheduleSharingControllerTest {
 
     private final ScheduleController controller = new ScheduleController(
             null,
-            new GetSchedule(schedules),
             new ListSchedules(visible, CLOCK),
             new ListSchedulesInRange(visible),
             new SearchSchedules(visible, CLOCK),
@@ -130,7 +128,6 @@ class ScheduleSharingControllerTest {
             null,
             null,
             new ListScheduleSteps(new InMemoryScheduleSteps(), new InMemoryScheduleStepChecks()),
-            null,
             new ListOverdueSchedules(visible, userId -> Set.of()),
             new ListCourseStops(new InMemoryCourseStops()),
             null,

@@ -224,16 +224,13 @@ class OpenAiCompatibleClientTest {
     @Test
     void picksTheListOfTheTask() {
         OpenAiCompatibleClient client = new OpenAiCompatibleClient(
-                builder,
-                provider(null),
-                "Provider",
-                task -> task == AiTask.SPLIT_STEPS ? List.of(GEMINI) : List.of(MINI));
+                builder, provider(null), "Provider", task -> task == AiTask.ROUTE ? List.of(GEMINI) : List.of(MINI));
         expectPayload()
                 .andExpect(jsonPath("$.model").value(GEMINI))
                 .andRespond(withSuccess(completion("{}"), MediaType.APPLICATION_JSON));
 
-        client.generate(new AiRequest(
-                "system", "초안, 검토", List.of(), new AiCaller(UUID.randomUUID(), "steps"), AiTask.SPLIT_STEPS));
+        client.generate(
+                new AiRequest("system", "초안, 검토", List.of(), new AiCaller(UUID.randomUUID(), "route"), AiTask.ROUTE));
 
         server.verify();
     }

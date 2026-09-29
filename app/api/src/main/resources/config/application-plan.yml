@@ -29,9 +29,9 @@ plans:
     max-categories: ${PLAN_FREE_MAX_CATEGORIES:7}
     # 한 일정이 담을 수 있는 하위 작업 수. 앱이 이 값을 받아 "＋ 하위 작업 추가"를 거둔다. 이미 이보다 많이
     # 가진 일정(한도가 생기기 전에 적었거나, 구독이 끝났거나)은 자르지 않고 늘리는 것만 막는다.
-    # AI로 나누기 한 번의 상한(interpretation.max-steps)과 같다.
+    # AI 분석이 한 번에 더하는 상한(interpretation.max-steps)과 같다.
     max-steps-per-schedule: ${PLAN_FREE_MAX_STEPS_PER_SCHEDULE:10}
-    # 일정 메모에 적을 수 있는 글자 수. 늘 일정 소유자의 요금제로 잰다. 앱이 이 값을 받아 넘으면 빨갛게 알리고 저장·AI로 나누기를
+    # 일정 메모에 적을 수 있는 글자 수. 늘 일정 소유자의 요금제로 잰다. 앱이 이 값을 받아 넘으면 빨갛게 알리고 저장·AI 분석을
     # 막는다. **캘린더 동기화로 들어온 메모는 이보다 길어도 받는다** — 애플 캘린더의 긴 메모를 거절하면 그 일정의 동기화가 매번
     # 같은 자리에서 멈춘다. 그런 메모도 AI에 넘길 때는 이 값으로 막는다. 한도와 별개로 저장 상한 20,000자는 코드(ScheduleNotes)에 있다.
     max-notes-length: ${PLAN_FREE_MAX_NOTES_LENGTH:500}
@@ -63,7 +63,7 @@ plans:
     # 일정 하나에 동시에 켜 둘 수 있는 공유(QR·링크) 수. 2인 이유는 보낼 곳 두 군데(가족은 편집·친구는 보기)까지는
     # 무료로 되게 하려는 것이다 — 링크를 여러 개 두는 까닭은 보내는 곳이 다르기 때문이다(공유 링크 옵션 2026-09-26).
     max-active-share-per-schedule: ${PLAN_FREE_MAX_ACTIVE_SHARE_PER_SCHEDULE:2}
-    # 링크가 내어 줄 수 있는 자리(사람 자리 바꾸기도 같은 목록). VIEWER는 늘 있어야 한다 — 공유 버튼의 기본값이다.
+    # 링크가 내어 줄 수 있는 자리(사람 자리 바꾸기도 같은 목록). VIEWER는 늘 있어야 한다 — 새 링크의 기본값이다.
     # CHECKER(체크만 가능)는 1.9.0 앱이 풀지 못하는 값이라, 최소 버전을 올리기 전에는 무료에 넣지 않는다.
     share-roles: ${PLAN_FREE_SHARE_ROLES:VIEWER,EDITOR}
     # 링크마다 가릴 칸(메모·장소·하위 작업)을 고를 수 있는가.

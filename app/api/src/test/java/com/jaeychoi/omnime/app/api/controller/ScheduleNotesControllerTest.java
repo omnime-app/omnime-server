@@ -45,7 +45,6 @@ import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
-import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
@@ -76,7 +75,6 @@ class ScheduleNotesControllerTest {
 
     private final ScheduleController controller = new ScheduleController(
             new CreateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
-            new GetSchedule(schedules),
             null,
             null,
             null,
@@ -97,7 +95,6 @@ class ScheduleNotesControllerTest {
             null,
             null,
             new ListScheduleSteps(new InMemoryScheduleSteps(), new InMemoryScheduleStepChecks()),
-            null,
             null,
             new ListCourseStops(new InMemoryCourseStops()),
             null,
@@ -196,16 +193,6 @@ class ScheduleNotesControllerTest {
         as(PLUS).perform(patch("/v1/schedules/{id}", meeting.id())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"description\": \"%s\"}".formatted("가".repeat(501))))
-                .andExpect(status().isPaymentRequired())
-                .andExpect(jsonPath("$.code").value("SCHEDULE_NOTES_LIMIT"));
-    }
-
-    /** 한도보다 긴 메모는 저장되어 있어도 모델에게 넘기지 않는다. 잡을 만들기 전에 막는다. */
-    @Test
-    void refusesToSplitANoteOverThePlanBeforeCallingTheModel() throws Exception {
-        Schedule meeting = schedules.save(Schedule.create(FREE.id(), meeting("가".repeat(501))));
-
-        as(FREE).perform(post("/v1/schedules/{id}/steps/suggestions", meeting.id()))
                 .andExpect(status().isPaymentRequired())
                 .andExpect(jsonPath("$.code").value("SCHEDULE_NOTES_LIMIT"));
     }

@@ -163,16 +163,15 @@ class ListAiConversationTest {
                         turns.stream().map(InterpretationJob::id).toList());
     }
 
-    /** 공유하기·메신저·하위 작업 나누기·다시 보내기는 기록 화면의 것이다. */
+    /** 공유하기·메신저·다시 보내기는 기록 화면의 것이다. */
     @Test
-    void leavesOutSharesMessengerSplitsAndRetries() {
+    void leavesOutSharesMessengerAndRetries() {
         InterpretationJob original = jobs.save(typed("원본", NOW));
         List<InterpretationJob> others = List.of(
                 sent(
                         InterpretationEntryPoint.SHARE,
                         new InterpretationMessage(null, "공유", List.of(), List.of(), NOW, null)),
                 RoomJobs.single(USER_ID, "slack", "단톡방", NOW),
-                InterpretationJob.splitSteps(USER_ID, UUID.randomUUID(), "메모", NOW),
                 InterpretationJob.retryOf(original, "보충", NOW));
         others.forEach(jobs::save);
 

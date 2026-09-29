@@ -59,7 +59,6 @@ import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
-import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
@@ -103,7 +102,6 @@ class ShareLinkOptionsControllerTest {
 
     private final ScheduleController controller = new ScheduleController(
             null,
-            new GetSchedule(schedules),
             new ListSchedules(visible, CLOCK),
             new ListSchedulesInRange(visible),
             new SearchSchedules(visible, CLOCK),
@@ -135,7 +133,6 @@ class ShareLinkOptionsControllerTest {
             replace,
             new SetScheduleStepDone(schedules, steps, checks, overrides, CLOCK),
             new ListScheduleSteps(steps, checks),
-            null,
             null,
             new ListCourseStops(new InMemoryCourseStops()),
             null,

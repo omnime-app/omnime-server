@@ -19,7 +19,6 @@ public interface ScheduleAnalysisApiSpec {
             description =
                     """
                     일정의 제목·시각·종류·장소·하위 작업과 메모를 읽어 쓸 만한 것을 **제안으로** 내민다(✦ AI 분석).
-                    `POST /v1/schedules/{id}/steps/suggestions`(AI로 정리하기)를 대신한다.
 
                     - 메모 속 할 일 → 이 일정의 하위 작업 더하기(`ADD_STEPS`)
                     - 메모가 말하는 다른 일정("다음 미팅은 2주 뒤") → 새 일정(`CREATE`). 상대 날짜는 **이 일정의 날짜**로 푼다

@@ -2650,7 +2650,7 @@ usage는 이번 달 AI 일정 변환 사용량으로, 앱의 사용량 화면과
 
 **턴이 되는 요청**: AI 화면에서 보낸 글·사진·음성·함께 고른 메모(기다리는 묶음 `WAITING`과 한도로 붙잡힌
 `HELD`도 든다)와 일정 화면의 ✦ AI 분석(`POST /v1/schedules/{id}/analysis`).
-**턴이 아닌 요청**: 공유하기, 연동 메신저, 하위 작업 나누기, 다시 보내기(기록 화면의 일이다).
+**턴이 아닌 요청**: 공유하기, 연동 메신저, 다시 보내기(기록 화면의 일이다).
 
 한 턴에는 보낸 말(`messages`, 보낸 차례)과 그 답이 있다. 답의 **문장은 싣지 않는다** — "3개를 찾았어요"·
 "두 말을 함께 보고"·"일정을 찾지 못했어요"는 앱이 `status`·`failureReason`·말 수·제안 수·`truncated`로 만든다.
@@ -4562,7 +4562,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "text": "..."
     }
   ],
-  "purpose": "INTERPRET | SPLIT_STEPS | ANALYZE",
+  "purpose": "INTERPRET | ANALYZE",
   "requestId": "string(uuid)",
   "requestedAt": "string(date-time)",
   "retriedFromRequestId": "string(uuid)",
@@ -4595,7 +4595,7 @@ GET /v1/interpretation-jobs/{id}와 다른 것이다. 그쪽은 업로드 직후
       "text": "..."
     }
   ],
-  "purpose": "INTERPRET | SPLIT_STEPS | ANALYZE",
+  "purpose": "INTERPRET | ANALYZE",
   "requestId": "string(uuid)",
   "requestedAt": "string(date-time)",
   "retriedFromRequestId": "string(uuid)",
@@ -5379,6 +5379,25 @@ UTF-16 단위). 넘으면 402 `MEMO_LENGTH_LIMIT`다.
   "writtenAt": "string(date-time)"
 }
 ```
+
+## POST /v1/memos/delete
+메모 여러 장 한꺼번에 지우기
+인증: 필요 (Bearer)
+
+메모장 목록에서 고른 메모를 한 번에 지운다. **이미 없는 메모(다른 기기에서 보냈거나 지운 것)와 다른 사용자의 메모는
+건너뛴다** — 하나 때문에 나머지를 못 지우지 않는다. 한 번에 100개까지. 한도와 무관하다.
+
+요청 본문:
+```json
+{
+  "ids": [
+    "string(uuid)"
+  ]
+}
+```
+
+응답 204: 지웠다(건너뛴 것이 있어도)
+응답 400: 100개보다 많이 골랐다
 
 ## GET /v1/memos/{id}
 메모 한 장
@@ -8720,7 +8739,6 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
 인증: 필요 (Bearer)
 
 일정의 제목·시각·종류·장소·하위 작업과 메모를 읽어 쓸 만한 것을 **제안으로** 내민다(✦ AI 분석).
-`POST /v1/schedules/{id}/steps/suggestions`(AI로 정리하기)를 대신한다.
 
 - 메모 속 할 일 → 이 일정의 하위 작업 더하기(`ADD_STEPS`)
 - 메모가 말하는 다른 일정("다음 미팅은 2주 뒤") → 새 일정(`CREATE`). 상대 날짜는 **이 일정의 날짜**로 푼다
@@ -10072,101 +10090,11 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
 }
 ```
 
-## POST /v1/schedules/{id}/share
-공유 버튼
-인증: 필요 (Bearer)
-
-소유자만. 켜진 링크가 있으면 그것(가장 최근에 만든 것)을, 없으면 기본값 — 보기만 가능 · limits.shareDurations 첫 값 · 인원 없음(일정 한도까지) · 이름 없음 · 전부 보여 줌 — 으로 만들어 돌려준다. 여러 번 불러도 링크가 늘지 않는다. 공유 중인 일정 수가 다 찼으면 402 — 앱은 멈출 일정을 고르게 한다.
-
-파라미터:
-- `id` (path, 필수): string(uuid)
-
-응답 200 (켜진 링크 또는 새 링크. url을 QR·보내기에 쓴다):
-```json
-{
-  "createdAt": "string(date-time)",
-  "expiresAt": "string(date-time)",
-  "hiddenFields": [
-    "MEMO | LOCATION | STEPS"
-  ],
-  "id": "string(uuid)",
-  "joined": "integer(int32)",
-  "label": "string",
-  "role": "string",
-  "seats": "integer(int32)",
-  "url": "string"
-}
-```
-응답 402 (공유 중인 일정 수를 넘음 (code SHARED_SCHEDULE_LIMIT)):
-```json
-{
-  "createdAt": "string(date-time)",
-  "expiresAt": "string(date-time)",
-  "hiddenFields": [
-    "MEMO | LOCATION | STEPS"
-  ],
-  "id": "string(uuid)",
-  "joined": "integer(int32)",
-  "label": "string",
-  "role": "string",
-  "seats": "integer(int32)",
-  "url": "string"
-}
-```
-응답 403 (소유자가 아님 (code SCHEDULE_OWNER_ONLY)):
-```json
-{
-  "createdAt": "string(date-time)",
-  "expiresAt": "string(date-time)",
-  "hiddenFields": [
-    "MEMO | LOCATION | STEPS"
-  ],
-  "id": "string(uuid)",
-  "joined": "integer(int32)",
-  "label": "string",
-  "role": "string",
-  "seats": "integer(int32)",
-  "url": "string"
-}
-```
-응답 404 (다른 사용자의 일정이거나 존재하지 않음):
-```json
-{
-  "createdAt": "string(date-time)",
-  "expiresAt": "string(date-time)",
-  "hiddenFields": [
-    "MEMO | LOCATION | STEPS"
-  ],
-  "id": "string(uuid)",
-  "joined": "integer(int32)",
-  "label": "string",
-  "role": "string",
-  "seats": "integer(int32)",
-  "url": "string"
-}
-```
-응답 409 (외부 캘린더에서 가져온 일정 (code SCHEDULE_READ_ONLY)):
-```json
-{
-  "createdAt": "string(date-time)",
-  "expiresAt": "string(date-time)",
-  "hiddenFields": [
-    "MEMO | LOCATION | STEPS"
-  ],
-  "id": "string(uuid)",
-  "joined": "integer(int32)",
-  "label": "string",
-  "role": "string",
-  "seats": "integer(int32)",
-  "url": "string"
-}
-```
-
 ## POST /v1/schedules/{id}/share-links
 초대 링크 만들기
 인증: 필요 (Bearer)
 
-소유자만. 비운 칸은 공유 버튼의 기본값과 같다. role은 limits.shareRoles 중 하나(비우면 VIEWER). duration은 limits.shareDurations 중 하나(비우면 첫 값), untilRevoked=true면 끄기 전까지(limits.untilRevoked일 때만, duration과 함께 보내면 400). seats는 1부터 남은 자리(limits.membersPerSchedule − 함께하는 사람 수)까지. label은 보낸 곳의 이름(앞뒤 공백을 떼고 30자까지). hiddenFields는 MEMO·LOCATION·STEPS 중에서(limits.hideFields일 때만). 한도는 소유자 기준이다.
+소유자만. 비운 칸은 기본값 — 보기만 가능 · limits.shareDurations 첫 값 · 인원 없음(일정 한도까지) · 이름 없음 · 전부 보여 줌 — 이다. role은 limits.shareRoles 중 하나(비우면 VIEWER). duration은 limits.shareDurations 중 하나(비우면 첫 값), untilRevoked=true면 끄기 전까지(limits.untilRevoked일 때만, duration과 함께 보내면 400). seats는 1부터 남은 자리(limits.membersPerSchedule − 함께하는 사람 수)까지. label은 보낸 곳의 이름(앞뒤 공백을 떼고 30자까지). hiddenFields는 MEMO·LOCATION·STEPS 중에서(limits.hideFields일 때만). 한도는 소유자 기준이다.
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -10591,73 +10519,6 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
     "title": "string"
   }
 ]
-```
-
-## POST /v1/schedules/{id}/steps/suggestions
-메모를 하위 작업으로 나눠 달라고 맡기기
-인증: 필요 (Bearer)
-
-일정의 메모(없으면 제목)를 읽어 하위 작업으로 나눠 달라고 AI에 맡긴다.
-
-**바로 채우지 않는다.** 결과는 인박스에 `ADD_STEPS` 제안으로 오고, 수락해야
-채워진다 — 손으로 적어 둔 것 위에 모델이 지은 줄이 조용히 얹히면 안 된다.
-수락하면 이미 있는 하위 작업 **뒤에 붙는다**(덮지 않는다). **남은 자리만큼만 나눈다.**
-
-**해석 한도를 함께 쓴다.** 잡 한 건이라 세는 방식이 보내기와 같고, 다 썼으면
-거절이 아니라 보관함에 붙잡아 둔다(`status: HELD`).
-
-끝나면 SSE `interpretation.completed`가 나간다 — 해석과 같은 사건이다.
-
-**메모가 요금제 한도(`limits.maxNotesLength`)보다 길면 맡기지 않는다**(402 `SCHEDULE_NOTES_LIMIT`, 해석 한도를
-쓰지 않는다). 캘린더 동기화로 들어온 긴 메모가 그렇다.
-
-파라미터:
-- `id` (path, 필수): string(uuid)
-
-응답 202 (맡겼다. status가 HELD면 한도를 다 써 붙잡아 둔 것):
-```json
-{
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
-  "interpretationId": "string(uuid)",
-  "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
-}
-```
-응답 400 (메모도 제목도 비어 나눌 것이 없음):
-```json
-{
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
-  "interpretationId": "string(uuid)",
-  "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
-}
-```
-응답 402 (메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)):
-```json
-{
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
-  "interpretationId": "string(uuid)",
-  "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
-}
-```
-응답 404 (다른 사용자의 일정이거나 존재하지 않음):
-```json
-{
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
-  "interpretationId": "string(uuid)",
-  "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
-}
-```
-응답 422 (하위 작업이 이미 요금제 한도만큼 차 있음 — `code: TOO_MANY_SCHEDULE_STEPS`. 한도를 쓰지 않는다):
-```json
-{
-  "failureReason": "NOT_SCHEDULE_TALK | TIME_UNRESOLVED | NOTHING_TO_CHANGE | NO_TODO_CATEGORY | STEPS_FULL | PROVIDER_FAILED | TIMED_OUT",
-  "interpretationId": "string(uuid)",
-  "jobId": "string(uuid)",
-  "status": "PENDING | RUNNING | DONE | NO_SCHEDULE | FAILED | HELD | WAITING"
-}
 ```
 
 ## PATCH /v1/schedules/{id}/steps/{stepId}

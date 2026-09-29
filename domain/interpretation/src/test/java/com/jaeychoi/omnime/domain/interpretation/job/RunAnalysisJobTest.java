@@ -64,7 +64,6 @@ class RunAnalysisJobTest {
                 queue,
                 (userId, objectKeys) -> List.of(),
                 null,
-                null,
                 published::add,
                 new SupersedeRetriedProposals(
                         jobs, new com.jaeychoi.omnime.domain.interpretation.proposal.InMemoryScheduleProposals()),

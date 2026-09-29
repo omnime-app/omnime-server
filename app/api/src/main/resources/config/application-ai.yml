@@ -21,8 +21,6 @@ ai:
   # 지시문마다 쓸 모델 목록(주 제공자 OpenRouter에만). 앞이 1순위이고, 둘 이상이면 OpenRouter가 앞 모델이 실패할 때 다음으로
   # 넘긴다. 답이 JSON이 아니어도 다음 모델로 한 번 더 부른다. 환경 변수는 쉼표로 적는다.
   tasks:
-    split-steps:
-      models: ${AI_SPLIT_STEPS_MODELS:openai/gpt-4.1-mini}
     # 일정을 읽는 지시문 셋. 모델은 2026-09-28 시험의 조합이다 — 가르기·변경은
     # gemini가, 추가(사진 포함)는 gpt-4.1-mini가 나았다(15세트 96%, 서버 규칙까지 98%). 2순위는 서로 다른 쪽.
     route:

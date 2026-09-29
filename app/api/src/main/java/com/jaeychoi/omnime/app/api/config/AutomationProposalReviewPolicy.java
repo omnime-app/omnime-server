@@ -37,9 +37,6 @@ final class AutomationProposalReviewPolicy implements ProposalReviewPolicy {
     @Override
     public ProposalReview review(
             UUID userId, InterpretationSource source, ProposalType type, double confidence, UUID connectionId) {
-        // 여기 오는 하위 작업 제안은 **말·글로 사용자가 직접 한 것**뿐이다. "AI로 정리하기" 버튼이 낳는 것은
-        // 이 정책을 거치지 않고 늘 확인으로 저장된다(SuggestScheduleSteps) — 모델이 지은 줄이 손으로 적은
-        // 목록 위에 조용히 얹히면 안 되기 때문이다.
         AutomationSettings settings = getAutomationSettings.settingsFor(userId);
         ScheduleActionType actionType = actionTypeOf(type);
         if (!settings.meetsMinimumConfidence(actionType, confidence)) {

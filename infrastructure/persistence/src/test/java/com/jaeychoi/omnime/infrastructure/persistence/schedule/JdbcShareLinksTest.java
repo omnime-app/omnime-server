@@ -174,28 +174,6 @@ class JdbcShareLinksTest {
                 .hasSize(1);
     }
 
-    /** 공유 버튼을 두 기기로 동시에 눌러도 링크는 하나다. 권한을 바꿔도 같은 링크다. */
-    @Test
-    void makesOneLinkWhenTheShareButtonIsTappedTwiceAtOnceAndChangesItsRoleInPlace() throws Exception {
-        Schedule meeting = meeting();
-        CreateShareLink create = create(allowance(3));
-
-        List<Object> results =
-                together(List.of(() -> create.share(owner, meeting.id()), () -> create.share(owner, meeting.id())));
-
-        assertThat(results)
-                .extracting(result -> ((IssuedShareLink) result).token())
-                .containsOnly(((IssuedShareLink) results.getFirst()).token());
-        IssuedShareLink issued = (IssuedShareLink) results.getFirst();
-        IssuedShareLink changed = new EditShareLink(access, links, ownerId -> allowance(3), clock)
-                .changeRole(owner, meeting.id(), issued.link().id(), ScheduleRole.EDITOR);
-        assertThat(changed.token()).isEqualTo(issued.token());
-        assertThat(links.findByTokenHash(ShareLinkTokens.hash(issued.token()))
-                        .orElseThrow()
-                        .role())
-                .isEqualTo(ScheduleRole.EDITOR);
-    }
-
     /** 토큰은 해시와 암호문으로만 남고, 소유자에게는 풀어서 다시 보여 준다. */
     @Test
     void keepsNoPlainTokenButShowsItBackToTheOwner() {

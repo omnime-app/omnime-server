@@ -7,7 +7,6 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationAnswer;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.SentMessage;
-import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
 import com.jaeychoi.omnime.domain.interpretation.earlier.BuildEarlierConversation;
 import com.jaeychoi.omnime.domain.interpretation.earlier.EarlierConversation;
@@ -47,7 +46,6 @@ public class RunInterpretationJob {
     private final InterpretationJobQueue queue;
     private final InterpretationImageResolver images;
     private final ScheduleInterpretationService interpretation;
-    private final SuggestScheduleSteps suggestSteps;
     private final InterpretationEventPublisher events;
     private final SupersedeRetriedProposals supersedeRetried;
     private final int maxAttempts;
@@ -129,13 +127,9 @@ public class RunInterpretationJob {
      * 재시도도 둘이 같다. 다른 것은 어떤 지시문으로 부르느냐뿐이다.
      */
     private InterpretationAnswer produce(InterpretationJob job) {
-        // 하위 작업 나누기·분석은 말 하나(나눌·분석할 메모)로 만들어진다.
-        String notes = job.messages().getFirst().text();
-        if (job.purpose() == InterpretationPurpose.SPLIT_STEPS) {
-            return InterpretationAnswer.proposing(
-                    List.of(suggestSteps.suggest(job.userId(), job.targetScheduleId(), notes)));
-        }
         if (job.purpose() == InterpretationPurpose.ANALYZE) {
+            // 분석은 말 하나(분석할 메모)로 만들어진다.
+            String notes = job.messages().getFirst().text();
             return InterpretationAnswer.proposing(
                     analyzeSchedule.analyze(job.userId(), job.targetScheduleId(), notes, job.createdAt()));
         }

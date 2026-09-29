@@ -70,32 +70,6 @@ class ShareLinkTest {
         assertThat(links.findByTokenHash(ShareLinkTokens.hash(issued.token()))).contains(issued.link());
     }
 
-    /** 공유 버튼은 보기만 가능 · 기본 기간으로 만들고, 다시 눌러도 같은 링크를 보여 준다. 끝나면 새로 만든다. */
-    @Test
-    void sharesWithViewOnlyByDefaultAndShowsTheSameLinkUntilItEnds() {
-        IssuedShareLink first = create.share(OWNER, meeting.id());
-        IssuedShareLink again = create.share(OWNER, meeting.id());
-
-        assertThat(first.link().role()).isEqualTo(ScheduleRole.VIEWER);
-        assertThat(first.link().expiresAt()).isEqualTo(NOW.plus(HOUR));
-        assertThat(again.token()).isEqualTo(first.token());
-        assertThat(links.liveLinksOf(meeting.id(), NOW)).hasSize(1);
-
-        clock.advance(HOUR);
-        assertThat(create.share(OWNER, meeting.id()).token()).isNotEqualTo(first.token());
-    }
-
-    @Test
-    void refusesTheShareButtonOnceTheSharedSchedulesAreFull() {
-        allowance = new SharingAllowance(1, 3, List.of(HOUR), 1);
-        create.share(OWNER, meeting.id());
-        Schedule other = schedules.save(Schedule.create(OWNER, meeting("저녁")));
-
-        assertThatThrownBy(() -> create.share(OWNER, other.id()))
-                .isInstanceOfSatisfying(PlanLimitExceededException.class, e -> assertThat(e.limit())
-                        .isEqualTo(PlanLimit.SHARED_SCHEDULE_LIMIT));
-    }
-
     @Test
     void handsOutViewOnlyWhenNoRoleIsGiven() {
         assertThat(create.create(OWNER, meeting.id(), null, null).link().role()).isEqualTo(ScheduleRole.VIEWER);
@@ -104,7 +78,7 @@ class ShareLinkTest {
     /** 켜진 링크의 권한만 바뀐다. 주소는 그대로이고, 이미 들어온 사람의 자리는 그대로다. */
     @Test
     void changesALiveLinksRoleKeepingItsAddressAndThePeopleAlreadyIn() {
-        IssuedShareLink issued = create.share(OWNER, meeting.id());
+        IssuedShareLink issued = create.create(OWNER, meeting.id(), null, null);
         accept.accept(FRIEND, issued.token());
 
         IssuedShareLink changed =
@@ -126,12 +100,12 @@ class ShareLinkTest {
     }
 
     /**
-     * 공유 버튼이 기본값으로 만든 링크의 인원을 고친다. 이 링크로 들어와 함께하는 사람보다 적게는 못 하고, 그 수 + 남은 자리까지다.
+     * 기본값으로 만든 링크의 인원을 고친다. 이 링크로 들어와 함께하는 사람보다 적게는 못 하고, 그 수 + 남은 자리까지다.
      * 제한을 풀면 일정 한도까지 받는다.
      */
     @Test
     void changesALinksSeatsButNeverBelowThePeopleAlreadyInThroughIt() {
-        IssuedShareLink issued = create.share(OWNER, meeting.id());
+        IssuedShareLink issued = create.create(OWNER, meeting.id(), null, null);
         accept.accept(FRIEND, issued.token());
         accept.accept(SECOND, issued.token());
         UUID linkId = issued.link().id();
@@ -156,7 +130,7 @@ class ShareLinkTest {
     void changesALinksDurationCountingFromNow() {
         Duration day = Duration.ofDays(1);
         allowance = new SharingAllowance(1, 3, List.of(HOUR, day), 1);
-        IssuedShareLink issued = create.share(OWNER, meeting.id());
+        IssuedShareLink issued = create.create(OWNER, meeting.id(), null, null);
         clock.advance(Duration.ofMinutes(30));
 
         ShareLinkChange toDay = new ShareLinkChange(null, null, null, null, false, day, false);
@@ -363,21 +337,10 @@ class ShareLinkTest {
         assertThatThrownBy(() -> sharing.get(SECOND, meeting.id())).isInstanceOf(ScheduleNotFoundException.class);
     }
 
-    /** 켜진 링크가 여럿이면 공유 버튼은 가장 최근에 만든 것을 보여 준다. */
-    @Test
-    void sharesTheNewestLiveLinkWhenSeveralAreOn() {
-        allowance = plus(3);
-        create.create(OWNER, meeting.id(), ScheduleRole.EDITOR, null);
-        clock.advance(Duration.ofMinutes(1));
-        IssuedShareLink newest = create.create(OWNER, meeting.id(), ScheduleRole.VIEWER, null);
-
-        assertThat(create.share(OWNER, meeting.id()).token()).isEqualTo(newest.token());
-    }
-
     /** 무료는 체크만 가능·가림·무기한을 만들지도, 링크나 사람을 그 자리로 바꾸지도 못한다. */
     @Test
     void refusesTheOptionsTheOwnersPlanDoesNotAllow() {
-        IssuedShareLink issued = create.share(OWNER, meeting.id());
+        IssuedShareLink issued = create.create(OWNER, meeting.id(), null, null);
         members.join(meeting.id(), FRIEND, ScheduleRole.VIEWER);
 
         assertThatThrownBy(() -> create.create(OWNER, meeting.id(), ScheduleRole.CHECKER, null))
