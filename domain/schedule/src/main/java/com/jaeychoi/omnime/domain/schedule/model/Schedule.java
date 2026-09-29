@@ -329,6 +329,18 @@ public record Schedule(
     }
 
     /**
+     * 요일 목록을 {@code days}일 옮긴 모양(1=월..7=일, 차례대로). 매주 계열을 날짜째 옮기면 요일도 함께 간다 — "매주 월·수 회의 이틀
+     * 뒤로"는 수·금이다(2026-09-29 결정 9). 요일을 적지 않은 계열(시작 요일이 곧 반복 요일)은 빈 목록 그대로다.
+     */
+    public List<Integer> weekdaysShiftedBy(long days) {
+        int shift = (int) Math.floorMod(days, 7L);
+        return recurrenceWeekdays.stream()
+                .map(day -> (day - 1 + shift) % 7 + 1)
+                .sorted()
+                .toList();
+    }
+
+    /**
      * 여정의 모양으로 접는다 — <b>하루 종일, 반복 없음</b>(2026-09-27 결정). 여정은 날짜로만 잡고 시각은
      * 안에 든 코스가 가진다.
      *

@@ -267,6 +267,54 @@ class ScheduleOccurrenceOverridesPersistenceTest {
     }
 
     /**
+     * 월·수 계열을 이틀 미뤄 수·금으로 옮기면(시작과 요일을 함께, 결정 9) 예외도 이틀씩 따라간다 — 월요일 지움은 수요일, 수요일 옮김은
+     * 금요일 키로. 수요일 키는 지울 것과 새로 쓸 것이 겹치는 자리다.
+     */
+    @Test
+    void aSeriesDayShiftCarriesOverridesAlong() {
+        Schedule weekly = schedules.save(weeklyMeeting(List.of(1, 3)));
+        OccurrenceOverride monday = OccurrenceOverride.cancelled(LocalDate.of(2026, 9, 28));
+        OccurrenceOverride wednesday = OccurrenceOverride.of(
+                LocalDate.of(2026, 9, 30),
+                at("2026-09-30T14:00:00+09:00"),
+                at("2026-09-30T15:00:00+09:00"),
+                false,
+                null,
+                null);
+        overrides.write(weekly.id(), userId, monday.date(), (schedule, current) -> Optional.of(monday));
+        overrides.write(weekly.id(), userId, wednesday.date(), (schedule, current) -> Optional.of(wednesday));
+
+        schedules.update(
+                weekly.id(),
+                userId,
+                series -> series.applying(new ScheduleUpdate(
+                        null,
+                        null,
+                        at("2026-09-23T10:00:00+09:00"),
+                        at("2026-09-23T11:00:00+09:00"),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false,
+                        null,
+                        null,
+                        List.of(3, 5),
+                        null,
+                        false,
+                        null,
+                        false)));
+
+        List<OccurrenceOverride> after = overrides.of(weekly.id()).all();
+        assertThat(after)
+                .extracting(OccurrenceOverride::date)
+                .containsExactly(LocalDate.of(2026, 9, 30), LocalDate.of(2026, 10, 2));
+        assertThat(after.get(0).cancelled()).isTrue();
+        assertThat(after.get(1).startAt()).isEqualTo(at("2026-10-02T14:00:00+09:00"));
+    }
+
+    /**
      * OVR-17, 저장 길. 종류 성격을 바꾸며 반복을 끄는 길(ScheduleCategoryTypeChangePlan)은 수정이 아니라 저장을 부른다 — 그
      * 길도 예외를 정리한다.
      */

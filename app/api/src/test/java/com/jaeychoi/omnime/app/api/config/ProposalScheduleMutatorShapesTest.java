@@ -60,6 +60,12 @@ class ProposalScheduleMutatorShapesTest {
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
     private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
     private final ScheduleSharingParts sharing = ScheduleSharingParts.over(schedules);
+
+    {
+        // 계열 저장이 회차 예외를 정리하는 일 — 실제 저장소는 저장과 같은 트랜잭션에서 한다.
+        schedules.followUpdatesWith((before, after) -> overrides.reconcile(before, after, SEOUL));
+    }
+
     private final ProposalScheduleMutator mutator = mutatorWith(new UpdateSchedule(
             schedules, InMemoryScheduleCategoryOwnership.allowingAll(), userId -> Set.of(TRIP_CATEGORY)));
 
@@ -111,11 +117,11 @@ class ProposalScheduleMutatorShapesTest {
     }
 
     /**
-     * undecided: 계열을 "이틀 미뤄"는 첫 회차(월)를 수요일로 옮기고, 요일을 적지 않은 매주는 시작 요일을 따르므로 모든 회차가 수요일이
-     * 된다. 계열 전체를 요일째 옮기는 뜻인지 규칙이 없다.
+     * 계열을 "이틀 미뤄"는 첫 회차(월)를 수요일로 옮기고, 요일을 적지 않은 매주는 시작 요일을 따르므로 모든 회차가 수요일이 된다
+     * (결정 9 — 계열 전체가 요일째 옮겨 간다).
      */
     @Test
-    void undecidedSeriesDayShiftMovesTheWeekdayOfEveryOccurrence() {
+    void seriesDayShiftMovesTheWeekdayOfEveryOccurrence() {
         Schedule weekly = weeklyTimed();
 
         mutator.update(proposal(OWNER, Change.PLUS_2_DAYS.draft()), weekly.id(), all());
@@ -126,32 +132,69 @@ class ProposalScheduleMutatorShapesTest {
     }
 
     /**
-     * undecided: 요일을 적어 둔 매주(월)는 첫 회차를 수요일로 옮겨도 요일 목록이 그대로라 회차는 계속 월요일이다 — 첫 회차만 수요일로
-     * 가고 나머지는 그대로다.
+     * 요일을 적어 둔 매주(월)를 "이틀 미뤄"면 요일 목록도 이틀 옮긴다(월 → 수, 결정 9). 고치기 전에는 첫 회차만 수요일로 가고 나머지는
+     * 월요일에 남았다.
      */
     @Test
-    void undecidedSeriesDayShiftKeepsAnExplicitWeekdayList() {
+    void seriesDayShiftAlsoShiftsAnExplicitWeekdayList() {
         Schedule weekly = schedules.given(Schedule.create(OWNER, weeklyInput(false, List.of(1))));
 
         mutator.update(proposal(OWNER, Change.PLUS_2_DAYS.draft()), weekly.id(), all());
 
         assertThat(series(weekly)).isEqualTo("09-23 10:00~09-23 11:00");
-        assertThat(occurrence(weekly, THIS)).isEqualTo("09-28 10:00~09-28 11:00");
-        assertThat(occurrence(weekly, THIS.plusDays(2))).isEqualTo("없음");
+        assertThat(saved(weekly).recurrenceWeekdays()).containsExactly(3);
+        assertThat(occurrence(weekly, THIS)).isEqualTo("없음");
+        assertThat(occurrence(weekly, THIS.plusDays(2))).isEqualTo("09-30 10:00~09-30 11:00");
+    }
+
+    /** 월·수 매주를 "이틀 미뤄" — 수·금이 된다. 요일마다 제 날에서 이틀이다(차례는 다시 맞춘다). */
+    @Test
+    void seriesDayShiftMovesEveryListedWeekday() {
+        Schedule weekly = schedules.given(Schedule.create(OWNER, weeklyInput(false, List.of(1, 3))));
+
+        mutator.update(proposal(OWNER, Change.PLUS_2_DAYS.draft()), weekly.id(), all());
+
+        assertThat(saved(weekly).recurrenceWeekdays()).containsExactly(3, 5);
+        assertThat(onDays(weekly, THIS, THIS.plusDays(7)))
+                .containsExactly("09-30 10:00~09-30 11:00", "10-02 10:00~10-02 11:00");
     }
 
     /**
-     * undecided: 계열을 요일째 옮기면 9/28(월) 회차에 걸어 둔 예외(9/29로 옮김)는 더 이상 회차가 아닌 날의 것이 된다. 옮긴 회차가
-     * 사라지는지·남는지를 적어 둔다.
+     * 계열을 요일째 옮기면 9/28(월) 회차에 걸어 둔 예외(9/29 14~16시로 옮김)도 같은 날 수만큼 따라간다 — 키는 9/30(수), 옮긴 시각은
+     * 10/1 14~16시(결정 9). 고치기 전에는 키가 더는 회차가 아니라 예외가 사라지고 그 회차가 원래 자리로 돌아왔다.
      */
     @Test
-    void undecidedSeriesDayShiftStrandsAnOverrideOnTheOldWeekday() {
+    void seriesDayShiftTakesAnIndividuallyMovedOccurrenceAlong() {
         Schedule weekly = weeklyTimed();
         moveThisOccurrenceToTuesdayAfternoon(weekly);
 
         mutator.update(proposal(OWNER, Change.PLUS_2_DAYS.draft()), weekly.id(), all());
 
-        assertThat(onDays(weekly, THIS, THIS.plusDays(3))).containsExactly("09-30 10:00~09-30 11:00");
+        assertThat(occurrence(weekly, THIS.plusDays(2))).isEqualTo("10-01 14:00~10-01 16:00");
+        assertThat(onDays(weekly, THIS, THIS.plusDays(4))).containsExactly("10-01 14:00~10-01 16:00");
+    }
+
+    /** 지운 회차도 따라간다 — 9/28을 지워 둔 매주를 이틀 미루면 9/30이 지워진 회차다. */
+    @Test
+    void seriesDayShiftTakesACancelledOccurrenceAlong() {
+        Schedule weekly = weeklyTimed();
+        overrides.given(weekly.id(), OccurrenceOverride.cancelled(THIS));
+
+        mutator.update(proposal(OWNER, Change.PLUS_2_DAYS.draft()), weekly.id(), all());
+
+        assertThat(occurrence(weekly, THIS.plusDays(2))).isEqualTo("없음");
+        assertThat(occurrence(weekly, NEXT.plusDays(2))).isEqualTo("10-07 10:00~10-07 11:00");
+    }
+
+    /** 매일 계열은 시작을 옮겨도 같은 날들이 회차라 예외가 제자리에 남는다 — 따라 옮기면 9/28에 옮겨 둔 것이 9/30의 것이 된다. */
+    @Test
+    void aDailySeriesDayShiftLeavesOverridesInPlace() {
+        Schedule daily = schedules.given(Schedule.create(OWNER, input(ScheduleRecurrence.DAILY, false, List.of())));
+        moveThisOccurrenceToTuesdayAfternoon(daily);
+
+        mutator.update(proposal(OWNER, Change.PLUS_2_DAYS.draft()), daily.id(), all());
+
+        assertThat(occurrence(daily, THIS)).isEqualTo("09-29 14:00~09-29 16:00");
     }
 
     /** 계열을 "종일로" — 모든 회차가 그날 하루 종일이다. 규칙(종일로 가면 그날 하루). */

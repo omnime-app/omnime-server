@@ -1,11 +1,15 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
 import com.jaeychoi.omnime.domain.interpretation.proposal.exception.AllDayTimeShiftException;
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleTimeRangeException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
@@ -24,10 +28,14 @@ record ProposalScheduleChange(Schedule current, ScheduleDraft draft) {
      * 계열(그 일정)에 적을 수정. <b>바뀐 값만 얹는다</b> — 시각은 계산한 뒤의 값 그대로이고(같으면 같은 값), 제목·장소·종류는 말했을
      * 때만 온다. 설명은 넘기지 않는다.
      *
+     * <p><b>매주 계열을 날짜째 옮기면 요일 목록도 같은 날 수만큼 옮긴다</b>(2026-09-29 결정 9) — "매주 월 회의 이틀 뒤로"가 첫 회차만
+     * 수요일로 가고 나머지는 월요일에 남았다. 날은 {@code occurrenceZone}(회차 키를 세는 사용자 시간대)에서 센다. 따로 옮기거나 지운
+     * 회차는 저장소가 계열 저장과 같은 트랜잭션에서 같은 날 수만큼 옮긴다({@code OccurrenceOverrides#reconciled}).
+     *
      * @throws AllDayTimeShiftException 종일 일정에 분 이동만 왔다
      * @throws InvalidScheduleTimeRangeException 끝이 시작보다 앞선다({@link ScheduleDraft.Times#endsBeforeStart})
      */
-    ScheduleUpdate seriesUpdate() {
+    ScheduleUpdate seriesUpdate(ZoneId occurrenceZone) {
         if (draft.refusesMinuteShiftOn(current.allDay())) {
             throw new AllDayTimeShiftException(current.id());
         }
@@ -48,8 +56,24 @@ record ProposalScheduleChange(Schedule current, ScheduleDraft draft) {
                 false,
                 null,
                 null,
+                shiftedWeekdays(after, occurrenceZone),
+                null,
+                false,
                 null,
                 false);
+    }
+
+    /** 옮긴 요일 목록. 매주가 아니거나, 요일을 적지 않았거나, 날짜가 그대로(또는 7일의 배수)면 {@code null}("그대로")이다. */
+    private List<Integer> shiftedWeekdays(ScheduleDraft.Times after, ZoneId occurrenceZone) {
+        if (current.recurrence() != ScheduleRecurrence.WEEKLY
+                || current.recurrenceWeekdays().isEmpty()
+                || current.startAt() == null) {
+            return null;
+        }
+        long days = ChronoUnit.DAYS.between(
+                current.startAt().atZoneSameInstant(occurrenceZone).toLocalDate(),
+                after.startAt().atZoneSameInstant(occurrenceZone).toLocalDate());
+        return days % 7 == 0 ? null : current.weekdaysShiftedBy(days);
     }
 
     /**

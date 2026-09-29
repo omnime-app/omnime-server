@@ -28,10 +28,7 @@ public class PreviewSeriesEdit {
                 .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
         Schedule after = current.applying(update);
         OccurrenceOverrides existing = overrides.of(scheduleId);
-        OccurrenceOverrides kept = existing.reconciled(current, after, zone);
-        return new Impact(existing.all().stream()
-                .filter(override -> kept.on(override.date()).isEmpty())
-                .toList());
+        return new Impact(existing.dropped(current, after, zone));
     }
 
     /** @param dropped 저장하면 사라질 예외(원래 날짜 순). 비었으면 아무것도 원래대로 돌아가지 않는다 */

@@ -121,7 +121,8 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
             Writer writer = writerOf(proposal, targetId);
             Schedule current = getSchedule.byIdForUser(writer.ownerId(), targetId);
             // 날짜·시각·끝·종일은 미리 보기와 같은 계산이다(ProposalScheduleChange, ScheduleDraft#timesAfter).
-            ScheduleUpdate update = new ProposalScheduleChange(current, proposal.proposedSchedule()).seriesUpdate();
+            ScheduleUpdate update = new ProposalScheduleChange(current, proposal.proposedSchedule())
+                    .seriesUpdate(timezones.timezoneOf(writer.ownerId()));
             if (!writer.owner()) {
                 // 앱의 수정과 같은 길 — 종류(그 사람의 분류)와 가린 칸은 빼고 소유자의 일정에 적고, 마지막 수정을 남긴다.
                 return updateShared.update(proposal.userId(), targetId, update).id();
