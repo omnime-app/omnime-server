@@ -137,6 +137,12 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
                 startAt = crossed.startAt();
                 endAt = crossed.endAt();
                 allDay = allDayAfter;
+            } else if (allDayAfter && startAt != null) {
+                // 종일로 남으면 시각은 버리고 그날 0시부터다(ScheduleDraft#keptAllDay).
+                ScheduleDraft.Span kept =
+                        draft.keptAllDay(current.startAt(), current.endAt(), startAt, current.timezone());
+                startAt = kept.startAt();
+                endAt = kept.endAt();
             }
 
             ScheduleUpdate update = new ScheduleUpdate(
@@ -208,6 +214,10 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
                 ScheduleDraft.Span crossed = draft.crossedAllDay(startAt, allDayAfter, current.timezone());
                 startAt = crossed.startAt();
                 endAt = crossed.endAt();
+            } else if (allDayAfter && movedStart != null) {
+                ScheduleDraft.Span kept = draft.keptAllDay(now.startAt(), now.endAt(), movedStart, current.timezone());
+                startAt = kept.startAt();
+                endAt = kept.endAt() != null ? kept.endAt() : now.endAt();
             }
             Optional<OccurrenceOverride> existing = overrides.on(date);
             String title = draft.newTitle() != null

@@ -392,6 +392,22 @@ public record ScheduleDraft(
         return new Span(start, endAt != null ? endAt : start.plusHours(1));
     }
 
+    /**
+     * 종일로 <b>남는</b> 변경의 시작과 끝. 종일은 그날 0시부터라 시작은 옮긴 날의 0시이고, 끝을 말하지 않았으면 길이(날 수)를 지킨다.
+     * 시각은 버린다 — 종일이라고 말하면서 시각도 함께 온 변경({@code allDay:true}와 "1시")에서 시각을 두면 종일 하루가 1시~다음 날
+     * 1시로 저장되어 이틀에 걸친 종일로 보인다(2026-09-29 운영과 같은 모양). 종일에 분 이동을 거절하는 까닭과 같다 — 옮길 시각이 없다.
+     *
+     * @param movedStart {@link #startMovedFrom}의 답
+     */
+    public Span keptAllDay(OffsetDateTime baseStart, OffsetDateTime baseEnd, OffsetDateTime movedStart, ZoneId zone) {
+        OffsetDateTime day = movedStart
+                .atZoneSameInstant(zone)
+                .toLocalDate()
+                .atStartOfDay(zone)
+                .toOffsetDateTime();
+        return new Span(day, endMovedWith(baseStart, baseEnd, zone, day));
+    }
+
     /** 시작과 끝 한 쌍. */
     public record Span(OffsetDateTime startAt, OffsetDateTime endAt) {}
 
@@ -438,6 +454,10 @@ public record ScheduleDraft(
             Span crossed = applied.crossedAllDay(start, allDayAfter, zone);
             start = crossed.startAt();
             end = crossed.endAt();
+        } else if (allDayAfter && moved != null) {
+            Span kept = applied.keptAllDay(startAt, endAt, moved, zone);
+            start = kept.startAt();
+            end = kept.endAt() != null ? kept.endAt() : endAt;
         } else {
             OffsetDateTime movedEnd = applied.endMovedWith(startAt, endAt, zone, moved);
             end = movedEnd != null ? movedEnd : endAt;

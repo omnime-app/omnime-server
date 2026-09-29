@@ -395,6 +395,26 @@ class ScheduleDraftTest {
         assertThat(shifted.title()).isEqualTo("스케일링");
     }
 
+    /**
+     * 종일이라면서 시각도 온 고치기({@code allDay:true}와 "3시")는 종일로 남고 시각을 버린다 — 두면 종일 하루가 3시~다음 날 3시로
+     * 이틀에 걸친 종일이 된다. 날짜는 따른다.
+     */
+    @Test
+    void anAllDayCorrectionThatAlsoNamesAClockTimeStaysOnWholeDays() {
+        ScheduleDraft allDay = created(
+                "치과",
+                OffsetDateTime.parse("2026-09-29T00:00+09:00"),
+                OffsetDateTime.parse("2026-09-30T00:00+09:00"),
+                true);
+
+        ScheduleDraft corrected =
+                allDay.correctedBy(change(LocalDate.of(2026, 10, 2), LocalTime.of(15, 0), null, true, null), SEOUL);
+
+        assertThat(corrected.isAllDay()).isTrue();
+        assertThat(corrected.startAt()).isEqualTo(OffsetDateTime.parse("2026-10-02T00:00+09:00"));
+        assertThat(corrected.endAt()).isEqualTo(OffsetDateTime.parse("2026-10-03T00:00+09:00"));
+    }
+
     private static ScheduleDraft created(String title, OffsetDateTime start, OffsetDateTime end, boolean allDay) {
         return new ScheduleDraft(
                 title,
