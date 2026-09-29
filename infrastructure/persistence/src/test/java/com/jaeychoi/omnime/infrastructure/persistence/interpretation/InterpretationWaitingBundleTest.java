@@ -119,8 +119,7 @@ class InterpretationWaitingBundleTest {
                         false),
                 typed(scheduleOwner, InterpretationEntryPoint.SHARE, "공유"),
                 new MessengerRows(entityManager, transactions).newBundleJob(scheduleOwner, "단톡방", NOW),
-                InterpretationJob.analysis(scheduleOwner, scheduleId, "메모", NOW),
-                InterpretationJob.splitSteps(scheduleOwner, scheduleId, "메모", NOW));
+                InterpretationJob.analysis(scheduleOwner, scheduleId, "메모", NOW));
 
         for (InterpretationJob kind : kinds) {
             UUID userId = insertUser();

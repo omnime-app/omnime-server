@@ -8,8 +8,6 @@ package com.jaeychoi.omnime.domain.interpretation.ai.usage;
  * 설정의 열쇠로 오래 간다.
  */
 public enum AiTask {
-    /** 메모를 하위 작업으로 나눈다. */
-    SPLIT_STEPS("split-steps"),
     /** 말을 할 일별 조각으로 자른다(가르기). */
     ROUTE("route"),
     /** 새 일정을 성격에 맞게 만든다. */

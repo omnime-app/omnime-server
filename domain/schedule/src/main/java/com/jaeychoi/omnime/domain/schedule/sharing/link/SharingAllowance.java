@@ -19,7 +19,7 @@ import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
  * @param membersPerSchedule 일정 하나에 함께할 수 있는 사람 수(소유자 제외)
  * @param shareDurations 공유(QR·링크)를 만들 때 고를 수 있는 기간. 첫 값이 기본이다
  * @param activeSharePerSchedule 일정 하나에 동시에 켜 둘 수 있는 공유(QR·링크) 수
- * @param shareRoles 링크가 내어 줄 수 있는 자리. 보기만(VIEWER)은 늘 있다 — 공유 버튼의 기본값이다
+ * @param shareRoles 링크가 내어 줄 수 있는 자리. 보기만(VIEWER)은 늘 있다 — 새 링크의 기본값이다
  * @param hideFields 링크마다 가릴 칸(메모·장소·하위 작업)을 고를 수 있는가
  * @param untilRevoked 끄기 전까지 켜 두는 링크를 만들 수 있는가
  */

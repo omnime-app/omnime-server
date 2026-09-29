@@ -33,7 +33,7 @@ public interface LockedSharing {
 
     Optional<ShareLink> link(UUID linkId);
 
-    /** 켜진 링크, 만든 순. 토큰을 풀어 함께 준다 — 공유 버튼이 켜진 링크를 다시 보여 줄 때 쓴다. */
+    /** 켜진 링크, 만든 순. 토큰을 풀어 함께 준다 — 고친 링크를 다시 보여 줄 때 쓴다. */
     List<IssuedShareLink> liveLinks(Instant now);
 
     /**

@@ -38,7 +38,7 @@ public record PlanResponse(
      * 추가"를 거둔다.
      *
      * <p>{@code maxNotesLength}는 메모 글자 수다. 캘린더 동기화로 들어온 메모는 이보다 길 수 있다 — 앱은 넘은 메모를 빨갛게
-     * 알리고 저장과 AI로 나누기를 막는다. 서버도 사용자의 저장과 AI 요청은 402 {@code SCHEDULE_NOTES_LIMIT}로 막는다.
+     * 알리고 저장과 AI 분석을 막는다. 서버도 사용자의 저장과 AI 요청은 402 {@code SCHEDULE_NOTES_LIMIT}로 막는다.
      *
      * <p>{@code maxMemos}·{@code maxMemoLength}는 메모장의 메모 수와 한 장의 글자 수다. 서버가 402 {@code MEMO_COUNT_LIMIT}·
      * {@code MEMO_LENGTH_LIMIT}로 막고, 앱은 쓰기 전에 알린다. 개수는 새로 쓸 때만 막는다.

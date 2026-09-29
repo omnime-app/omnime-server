@@ -44,7 +44,6 @@ import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
-import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
@@ -77,7 +76,6 @@ class ScheduleStepChecksControllerTest {
 
     private final ScheduleController controller = new ScheduleController(
             null,
-            new GetSchedule(schedules),
             null,
             new ListSchedulesInRange(schedules),
             null,
@@ -98,7 +96,6 @@ class ScheduleStepChecksControllerTest {
             replace,
             new SetScheduleStepDone(schedules, steps, checks, overrides, CLOCK),
             new ListScheduleSteps(steps, checks),
-            null,
             null,
             new ListCourseStops(new InMemoryCourseStops()),
             null,

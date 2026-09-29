@@ -19,7 +19,7 @@ import lombok.extern.slf4j.Slf4j;
  * 일정 하나를 분석해 제안으로 남긴다(✦ AI 분석). 워커가 {@code ANALYZE} 잡마다 부른다.
  *
  * <p>읽는 것은 분석 지시문({@link ScheduleAnalysisReader})이고, 제안으로 만드는 것은 해석의 뒤쪽 그대로다
- * ({@link ScheduleInterpretationService#proposeAnalysis}) — 대상만 이 일정으로 못 박는다. 하위 작업 나누기처럼 따로 된 길을
+ * ({@link ScheduleInterpretationService#proposeAnalysis}) — 대상만 이 일정으로 못 박는다. 따로 된 길을
  * 두지 않은 까닭은 새 일정·변경까지 내밀기 때문이다: 초안·종류 맞추기·겹침 찾기·반복 첫 회차 바로잡기를 두 벌 두면 한쪽만
  * 고쳐진다.
  *

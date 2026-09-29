@@ -195,7 +195,6 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationServic
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleTargetFinder;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScreenMessageRelevance;
-import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.AnalyzeSchedule;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.ScheduleAnalysisReader;
@@ -741,25 +740,7 @@ public class DomainConfig {
     }
 
     /**
-     * {@code domain:interpretation}과 {@code domain:asset}을 엮는 또 하나의 지점 — 이쪽은 읽는 방향이다.
-     * 제안은 자산 id만 들고 있고, 보여 줄 메타데이터는 자산 쪽에 있다.
-     */
-    @Bean
-    SuggestScheduleSteps suggestScheduleSteps(
-            AiGateway aiGateway,
-            ScheduleProposalRepository proposals,
-            @Value("${interpretation.max-steps}") int maxSteps,
-            ScheduleStepsLookup scheduleStepsLookup,
-            AiUsageLedger aiUsageLedger) {
-        return new SuggestScheduleSteps(
-                new RecordingAiGateway(aiGateway, aiUsageLedger, Clock.systemUTC()),
-                proposals,
-                maxSteps,
-                scheduleStepsLookup);
-    }
-
-    /**
-     * 일정 하나 분석(✦ AI 분석). 읽는 지시문은 따로이고 제안으로 만드는 것은 해석의 뒤쪽 그대로다. 장부는 하위 작업 나누기와 같이
+     * 일정 하나 분석(✦ AI 분석). 읽는 지시문은 따로이고 제안으로 만드는 것은 해석의 뒤쪽 그대로다. 장부는
      * 캐시 없이 건다 — 같은 일정을 다시 분석하는 것은 메모가 바뀌었기 때문이다.
      */
     @Bean
@@ -794,6 +775,10 @@ public class DomainConfig {
         return new SubmitScheduleAnalysis(viewSchedule, scheduleNotes, enqueueInterpretation);
     }
 
+    /**
+     * {@code domain:interpretation}과 {@code domain:asset}을 엮는 또 하나의 지점 — 이쪽은 읽는 방향이다.
+     * 제안은 자산 id만 들고 있고, 보여 줄 메타데이터는 자산 쪽에 있다.
+     */
     @Bean
     InterpretationProvenanceLookup interpretationProvenanceLookup(
             ScheduleProposalRepository proposals, AssetRepository assets) {
@@ -806,7 +791,6 @@ public class DomainConfig {
             InterpretationJobQueue queue,
             InterpretationImageResolver images,
             ScheduleInterpretationService scheduleInterpretationService,
-            SuggestScheduleSteps suggestScheduleSteps,
             InterpretationEventPublisher events,
             SupersedeRetriedProposals supersedeRetriedProposals,
             @Value("${omnime.worker.max-attempts}") int maxAttempts,
@@ -822,7 +806,6 @@ public class DomainConfig {
                 queue,
                 images,
                 scheduleInterpretationService,
-                suggestScheduleSteps,
                 events,
                 supersedeRetriedProposals,
                 maxAttempts,

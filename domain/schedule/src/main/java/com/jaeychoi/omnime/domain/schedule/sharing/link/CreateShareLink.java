@@ -3,7 +3,6 @@ package com.jaeychoi.omnime.domain.schedule.sharing.link;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.ReadOnlyScheduleException;
@@ -18,8 +17,7 @@ import com.jaeychoi.omnime.support.common.UuidV7;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 초대 링크를 만든다 — 공유 버튼({@link #share})과 설정의 새 링크({@link #create}). 소유자만 — 편집 가능한 사람도 사람을
- * 들이지는 못한다.
+ * 초대 링크를 만든다({@link #create}). 소유자만 — 편집 가능한 사람도 사람을 들이지는 못한다.
  *
  * <p>한도는 <b>잠근 뒤에</b> 센다. 같은 일정에서 두 기기가 동시에 링크를 만들거나, 두 일정에서 동시에 첫 링크를 만들어
  * 공유 중인 일정 수를 넘지 않게 — 일정 행 잠금과 소유자 단위 잠금이 둘을 줄 세운다.
@@ -34,37 +32,6 @@ public class CreateShareLink {
     private final ShareLinks links;
     private final SharingAllowances allowances;
     private final Clock clock;
-
-    /**
-     * 공유 버튼. <b>켜진 링크가 있으면 그것을</b>(가장 최근에 만든 것), 없으면 기본값 — 보기만 가능 · 고를 수 있는 기간의 첫 값 ·
-     * 남은 자리 전부 · 이름 없음 · 전부 보여 줌 — 으로 만들어 돌려준다. 누를 때마다 새 링크가 생기면 먼저 보낸 QR이 헛것이 되고, 켜 둘 수 있는 링크가 1개면 두 번째부터 막힌다.
-     *
-     * @throws PlanLimitExceededException 공유 중인 일정 수가 다 찼다(402). 앱은 멈출 일정을 고르게 한다
-     */
-    public IssuedShareLink share(UUID userId, UUID scheduleId) {
-        ScheduleAccess granted = access.of(userId, scheduleId).requireOwner();
-        SharingAllowance allowance = allowances.of(granted.ownerId());
-        Instant now = clock.instant();
-        return links.locked(scheduleId, locked -> {
-                    List<IssuedShareLink> live = locked.liveLinks(now);
-                    if (!live.isEmpty()) {
-                        return live.getLast();
-                    }
-                    return issue(
-                            locked,
-                            new ShareLink(
-                                    UuidV7.generate(now),
-                                    locked.scheduleId(),
-                                    ScheduleRole.VIEWER,
-                                    userId,
-                                    now,
-                                    now.plus(allowance.defaultDuration()),
-                                    null),
-                            allowance,
-                            now);
-                })
-                .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
-    }
 
     /**
      * 설정에서 새 링크를 만든다 — 권한과 기간만(옛 앱).

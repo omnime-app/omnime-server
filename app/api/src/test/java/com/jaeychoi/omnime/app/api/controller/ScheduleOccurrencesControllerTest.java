@@ -65,7 +65,6 @@ class ScheduleOccurrencesControllerTest {
     private final ScheduleController controller = new ScheduleController(
             null,
             null,
-            null,
             new ListSchedulesInRange(schedules),
             null,
             access,
@@ -85,7 +84,6 @@ class ScheduleOccurrencesControllerTest {
             null,
             null,
             new ListScheduleSteps(new InMemoryScheduleSteps(), new InMemoryScheduleStepChecks()),
-            null,
             null,
             new ListCourseStops(new InMemoryCourseStops()),
             null,

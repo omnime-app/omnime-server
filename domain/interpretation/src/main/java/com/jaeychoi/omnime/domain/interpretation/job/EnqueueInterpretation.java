@@ -145,28 +145,7 @@ public class EnqueueInterpretation {
     }
 
     /**
-     * 이미 있는 일정의 메모를 하위 작업으로 나눠 달라는 요청.
-     *
-     * <p><b>보내기와 같은 자리를 지난다.</b> 잡 행이 생기므로 한도가 지금 방식 그대로 세어지고,
-     * 다 썼으면 거절이 아니라 붙잡아 둔다 — 사용자가 버튼을 눌러 놓고 "다음 달에 다시"를 듣는 것과
-     * 아무것도 못 받는 것은 다르다.
-     *
-     * <p>대상 일정이 이 사용자의 것인지는 <b>부르는 쪽이 이미 확인했다.</b> 여기서 다시 보면
-     * {@code domain:interpretation}이 일정 도메인을 알아야 한다.
-     */
-    public InterpretationJob enqueueStepSuggestion(UUID userId, UUID scheduleId, String note) {
-        InterpretationJob submitted = InterpretationJob.splitSteps(userId, scheduleId, note, clock.instant());
-        Optional<InterpretationJob> charged = quota.saveIfRemaining(userId, submitted);
-        if (charged.isEmpty()) {
-            return jobs.save(submitted.held());
-        }
-        InterpretationJob job = charged.get();
-        afterCommit.run(() -> queue.enqueue(job.id()));
-        return job;
-    }
-
-    /**
-     * 이미 있는 일정 하나를 분석해 달라는 요청. 하위 작업 나누기와 같은 자리를 지난다 — 한도를 세고, 다 썼으면 붙잡아 둔다.
+     * 이미 있는 일정 하나를 분석해 달라는 요청. 보내기와 같은 자리를 지난다 — 한도를 세고, 다 썼으면 붙잡아 둔다.
      *
      * <p><b>같은 일정을 이미 분석하고 있으면</b>(대기·실행 중) 한도를 깎지 않고 {@link AnalysisInProgressException}이다.
      * 판정은 한도를 세는 잠금 안에서 한다({@link InterpretationJobRepository#saveIfWithinQuota}).

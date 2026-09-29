@@ -46,7 +46,7 @@ public class ScheduleNotes {
     }
 
     /**
-     * 소유자의 요금제 한도 안인지. AI로 나누기처럼 메모를 모델에게 넘기기 전에도 부른다.
+     * 소유자의 요금제 한도 안인지. 메모를 받지 않고 한도만 볼 때 부른다.
      *
      * @throws PlanLimitExceededException 메모가 소유자의 요금제 한도를 넘는다(402)
      */

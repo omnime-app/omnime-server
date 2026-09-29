@@ -21,20 +21,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public interface ShareLinkApiSpec {
 
     @Operation(
-            summary = "공유 버튼",
-            description = "소유자만. 켜진 링크가 있으면 그것(가장 최근에 만든 것)을, 없으면 기본값 — 보기만 가능 · limits.shareDurations"
-                    + " 첫 값 · 인원 없음(일정 한도까지) · 이름 없음 · 전부 보여 줌 — 으로 만들어 돌려준다. 여러 번 불러도 링크가 늘지"
-                    + " 않는다. 공유 중인 일정 수가 다 찼으면 402 — 앱은 멈출 일정을 고르게 한다.")
-    @ApiResponse(responseCode = "200", description = "켜진 링크 또는 새 링크. url을 QR·보내기에 쓴다")
-    @ApiResponse(responseCode = "402", description = "공유 중인 일정 수를 넘음 (code SHARED_SCHEDULE_LIMIT)")
-    @ApiResponse(responseCode = "403", description = "소유자가 아님 (code SCHEDULE_OWNER_ONLY)")
-    @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
-    @ApiResponse(responseCode = "409", description = "외부 캘린더에서 가져온 일정 (code SCHEDULE_READ_ONLY)")
-    ShareLinkResponse share(Jwt accessToken, UUID id);
-
-    @Operation(
             summary = "초대 링크 만들기",
-            description = "소유자만. 비운 칸은 공유 버튼의 기본값과 같다. role은 limits.shareRoles 중 하나(비우면 VIEWER)."
+            description = "소유자만. 비운 칸은 기본값 — 보기만 가능 · limits.shareDurations 첫 값 · 인원 없음(일정 한도까지) · 이름 없음 ·"
+                    + " 전부 보여 줌 — 이다. role은 limits.shareRoles 중 하나(비우면 VIEWER)."
                     + " duration은 limits.shareDurations 중 하나(비우면 첫 값), untilRevoked=true면 끄기 전까지(limits.untilRevoked일 때만,"
                     + " duration과 함께 보내면 400). seats는 1부터 남은 자리(limits.membersPerSchedule − 함께하는 사람 수)까지."
                     + " label은 보낸 곳의 이름(앞뒤 공백을 떼고 30자까지). hiddenFields는 MEMO·LOCATION·STEPS 중에서(limits.hideFields일"

@@ -6,7 +6,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 
 /**
- * 설정의 "＋ 새 링크"가 고르는 것. 비운 칸은 공유 버튼의 기본값과 같다 — 보기만 · 첫 기간 · 남은 자리 전부 · 이름 없음 · 전부
+ * 설정의 "＋ 새 링크"가 고르는 것. 비운 칸은 기본값이다 — 보기만 · 첫 기간 · 남은 자리 전부 · 이름 없음 · 전부
  * 보여 줌.
  *
  * @param role 비어 있으면 보기만 가능

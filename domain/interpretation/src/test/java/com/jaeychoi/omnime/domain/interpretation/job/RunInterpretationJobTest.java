@@ -34,7 +34,6 @@ import com.jaeychoi.omnime.domain.interpretation.ai.ResolveScheduleTarget;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleInterpretationService;
 import com.jaeychoi.omnime.domain.interpretation.ai.ScheduleReader;
 import com.jaeychoi.omnime.domain.interpretation.ai.SentMessage;
-import com.jaeychoi.omnime.domain.interpretation.ai.SuggestScheduleSteps;
 import com.jaeychoi.omnime.domain.interpretation.ai.WrittenNote;
 import com.jaeychoi.omnime.domain.interpretation.conversation.ConversationWindow;
 import com.jaeychoi.omnime.domain.interpretation.earlier.BuildEarlierConversation;
@@ -996,14 +995,6 @@ class RunInterpretationJobTest {
                             .toList();
                 },
                 interpretation,
-                // 이 시험은 해석만 다룬다. 단계 나누기가 섞이면 그 자리에서 터져 드러난다.
-                new SuggestScheduleSteps(
-                        request -> {
-                            throw new AssertionError("이 시험은 하위 작업을 나누지 않는다");
-                        },
-                        new InMemoryScheduleProposals(),
-                        10,
-                        new InMemoryScheduleStepsLookup()),
                 published::add,
                 new SupersedeRetriedProposals(jobs, new InMemoryScheduleProposals()),
                 MAX_ATTEMPTS,

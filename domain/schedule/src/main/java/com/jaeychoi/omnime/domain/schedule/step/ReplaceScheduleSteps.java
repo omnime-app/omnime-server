@@ -145,18 +145,6 @@ public class ReplaceScheduleSteps {
                 .toList();
     }
 
-    /**
-     * 한 줄이라도 더 넣을 자리가 있는지. 없으면 {@link TooManyScheduleStepsException}. "AI로 정리하기"처럼
-     * 나눈 뒤에야 넣는 일은 <b>부르기 전에</b> 여기서 막는다 — 나눠 놓고 받아들이는 순간 막히면 해석 한도만
-     * 쓴다.
-     */
-    public void requireRoom(UUID userId, UUID scheduleId) {
-        int maxSteps = stepLimit.maxStepsFor(userId);
-        if (steps.of(scheduleId).size() >= maxSteps) {
-            throw new TooManyScheduleStepsException(maxSteps);
-        }
-    }
-
     /** 바꿀 줄 하나 — 제목과 해낸 여부. */
     public record Entry(String title, boolean done) {}
 

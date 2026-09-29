@@ -125,7 +125,7 @@ class JdbcMySharingTest {
         save("혼자", MONDAY);
         join(later, friend, "EDITOR");
         join(past, friend, "VIEWER");
-        create.share(owner, linkOnly.id());
+        create.create(owner, linkOnly.id(), null, null);
 
         MySharingPage first = list.list(owner, ListMySharing.Side.OWNED, null, 2);
         MySharingPage second = list.list(owner, ListMySharing.Side.OWNED, first.nextCursor(), 2);
@@ -163,7 +163,7 @@ class JdbcMySharingTest {
         Schedule meeting = save("주간 회의", MONDAY);
         Schedule dinner = save("저녁", MONDAY.plusDays(1));
         join(meeting, friend, "EDITOR");
-        create.share(owner, meeting.id());
+        create.create(owner, meeting.id(), null, null);
         create.create(owner, dinner.id(), new ShareLinkOptions(null, null, true, null, null, null));
 
         assertThat(list.summary(owner)).isEqualTo(new SharingSummary(2, 0, 2, 1));
@@ -181,10 +181,10 @@ class JdbcMySharingTest {
         Schedule mine = save("내 일정", MONDAY);
         Schedule revoked = save("끈 링크", MONDAY);
         join(mine, friend, "EDITOR");
-        create.share(owner, mine.id());
-        create.share(owner, revoked.id());
+        create.create(owner, mine.id(), null, null);
+        create.create(owner, revoked.id(), null, null);
         list.revokeAllLinks(owner);
-        create.share(owner, mine.id());
+        create.create(owner, mine.id(), null, null);
         UUID other = user("수진");
         Schedule theirs = schedules.save(Schedule.create(other, input("수진 일정", MONDAY)));
         join(theirs, owner, "VIEWER");

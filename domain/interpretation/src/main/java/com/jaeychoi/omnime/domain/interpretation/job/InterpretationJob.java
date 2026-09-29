@@ -76,8 +76,7 @@ public record InterpretationJob(
          */
         InterpretationPurpose purpose,
         /**
-         * 하위 작업을 나눌·분석할 대상 일정. {@link InterpretationPurpose#SPLIT_STEPS}와 {@link InterpretationPurpose#ANALYZE}에만
-         * 있다.
+         * 분석할 대상 일정. {@link InterpretationPurpose#ANALYZE}에만 있다.
          *
          * <p>해석에는 없다 — 그쪽은 대상을 <b>모델이 읽어낸 말</b>로 찾고, 그 찾기가
          * {@code ScheduleTargetFinder}의 일이다. 여기서는 사용자가 그 일정을 열어 놓고 눌렀으므로
@@ -102,33 +101,6 @@ public record InterpretationJob(
         }
         messages = List.copyOf(messages);
         purpose = purpose == null ? InterpretationPurpose.INTERPRET : purpose;
-    }
-
-    /**
-     * 이미 있는 일정의 메모를 하위 작업으로 나눠 달라는 요청.
-     *
-     * <p><b>동기 호출이 아니라 잡인 이유</b>는 한도 때문이다. 한도는 {@code interpretation_jobs}의
-     * 행 수로 세는데, 동기로 부르면 그 행이 생기지 않아 셀 방법이 없다. 잡으로 두면 지금 있는
-     * 절차가 그대로 먹고 — 초과가 0인 자리에서 판정된다 — 재시도·시간 예산·완료 알림도 따라온다.
-     *
-     * <p>출처는 <b>직접 입력</b>이다. 메신저에서 흘러든 것이 아니라 사용자가 버튼을 눌러 부른 것이다. 나눌 메모는 말 하나의
-     * 글로 든다.
-     */
-    public static InterpretationJob splitSteps(UUID userId, UUID scheduleId, String text, Instant now) {
-        if (text == null || text.isBlank()) {
-            throw new InterpretationInputRequiredException();
-        }
-        return pending(
-                        userId,
-                        InterpretationSource.userSubmitted(
-                                InterpretationEntryPoint.DIRECT, InterpretationInputKind.TEXT),
-                        List.of(InterpretationMessage.ofText(text, now)),
-                        null,
-                        null,
-                        0,
-                        now,
-                        now)
-                .withPurpose(InterpretationPurpose.SPLIT_STEPS, scheduleId);
     }
 
     /**
@@ -335,7 +307,7 @@ public record InterpretationJob(
      * <ul>
      *   <li>공유하기 — 다른 앱에서 넘긴 한 건이다. 대화 중에 끼어든 것이 아니다
      *   <li>메신저 — 사용자가 보낸 것이 아니다. 단톡방이 바쁘다고 사용자의 대화가 밀리면 안 된다
-     *   <li>분석·하위 작업 나누기 — 일정 화면의 버튼이다. 대화의 말이 아니다
+     *   <li>분석 — 일정 화면의 버튼이다. 대화의 말이 아니다
      *   <li>다시 보내기 — 끝난 요청 하나를 되묻는 것이다. 원본의 말을 옮겨 담아 이미 제 묶음이 있다
      * </ul>
      *
@@ -354,11 +326,10 @@ public record InterpretationJob(
      * ({@link #conversational}: 글·사진·음성·함께 고른 메모. 기다리는 묶음과 붙잡힌 것도 든다)과 일정 화면의 "AI 분석" 버튼
      * ({@link InterpretationPurpose#ANALYZE})이다. 분석은 줄을 서지 않지만 그 답이 대화 화면에 온다.
      *
-     * <p>빠지는 것은 {@link #conversational}에서 빠지는 것과 같고, 하위 작업 나누기가 더 빠진다.
+     * <p>빠지는 것은 {@link #conversational}에서 빠지는 것과 같다.
      *
      * <ul>
      *   <li>공유하기·메신저 — 대화 화면에서 보낸 것이 아니다. 기록 화면에 남는다
-     *   <li>하위 작업 나누기 — 일정 화면 안에서 끝나는 버튼이다
      *   <li>다시 보내기 — 기록 화면에서 끝난 요청 하나를 되묻는 것이다. 원본은 이미 제 턴으로 보인다
      * </ul>
      *
@@ -483,7 +454,7 @@ public record InterpretationJob(
                 now,
                 null,
                 null,
-                // 무엇을 하는 잡인지는 풀어도 같다. 비우면 붙잡혀 있던 하위 작업 나누기·분석이 메모를 일정 글로 읽는 해석이 된다.
+                // 무엇을 하는 잡인지는 풀어도 같다. 비우면 붙잡혀 있던 분석이 메모를 일정 글로 읽는 해석이 된다.
                 purpose,
                 targetScheduleId,
                 // 보관함에서 풀어도 보낸 앱은 같다.

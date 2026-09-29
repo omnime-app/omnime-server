@@ -6,8 +6,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 
 /**
- * 켜진 링크에서 고칠 수 있는 것. 비운 칸은 그대로 둔다. 공유 버튼이 링크를 기본값으로 곧바로 만들므로 만들 때 고르는 것은 전부 여기서
- * 고친다(2026-09-26 결정).
+ * 켜진 링크에서 고칠 수 있는 것. 비운 칸은 그대로 둔다. 만들 때 고르는 것은 전부 여기서도 고친다(2026-09-26 결정).
  *
  * @param role 비어 있으면 그대로
  * @param label 비어 있으면 그대로, 빈 글이면 이름을 지운다
