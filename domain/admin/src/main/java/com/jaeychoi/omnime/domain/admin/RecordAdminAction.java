@@ -22,4 +22,10 @@ public class RecordAdminAction {
     public void record(UUID adminId, AdminAuditAction action, String targetType, UUID targetId, String ip) {
         logs.append(AdminAuditLog.of(adminId, action, targetType, targetId, ip, clock.instant()));
     }
+
+    /** 대상 id만으로는 답할 수 없는 사실을 함께 남긴다. 무엇을 넣을지는 {@link AdminAuditLog}에 적어 두었다. */
+    public void record(
+            UUID adminId, AdminAuditAction action, String targetType, UUID targetId, String ip, String detail) {
+        logs.append(AdminAuditLog.of(adminId, action, targetType, targetId, ip, clock.instant(), detail));
+    }
 }

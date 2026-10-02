@@ -35,6 +35,8 @@ import com.jaeychoi.omnime.domain.admin.directory.AdminUserNotFoundException;
 import com.jaeychoi.omnime.domain.admin.feature.BehaviorFeatureNotFoundException;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryNotFoundException;
 import com.jaeychoi.omnime.domain.admin.inquiry.InquiryAlreadyAnsweredException;
+import com.jaeychoi.omnime.domain.admin.marketing.InvalidMarketingPushException;
+import com.jaeychoi.omnime.domain.admin.marketing.MarketingPushRejectedException;
 import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
 import com.jaeychoi.omnime.domain.admin.metrics.MetricWindow;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeNotFoundException;
@@ -355,6 +357,33 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleNoticeEditIsEmpty(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
+
+    /** 광고성 푸시의 문구나 열쇠가 틀렸다. 고쳐서 다시 보내면 통과하므로 400이고, 어느 칸인지는 code로 가른다. */
+    @ExceptionHandler(InvalidMarketingPushException.class)
+    ResponseEntity<ErrorResponse> handleInvalidMarketingPush(
+            InvalidMarketingPushException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, e, e.getMessage(), request, e.code());
+    }
+
+    /**
+     * 광고성 푸시가 지금 상태와 부딪혔다 — 야간({@code QUIET_HOURS}), 받을 사람 없음({@code NO_RECIPIENTS}), 확인한 수가
+     * 지금과 다름({@code AUDIENCE_CHANGED}). 마지막 것은 지금 수를 {@code details}에 싣는다 — 화면은 그 수로 확인 창을
+     * 다시 띄운다.
+     */
+    @ExceptionHandler(MarketingPushRejectedException.class)
+    ResponseEntity<ErrorResponse> handleMarketingPushRejected(
+            MarketingPushRejectedException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response = respond(
+                HttpStatus.CONFLICT, e, e.getMessage(), request, e.reason().name());
+        if (e.reason() != MarketingPushRejectedException.Reason.AUDIENCE_CHANGED) {
+            return response;
+        }
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody().withDetails(List.of(new AudienceChangedDetail(e.currentRecipients()))));
+    }
+
+    /** 지금 센 받는 사람 수. */
+    public record AudienceChangedDetail(long recipients) {}
 
     /**
      * 이미 답한 문의다. 요청이 잘못된 것이 아니라 지금 상태와 부딪힌 것이므로 400이 아니라 409다 —
@@ -1248,7 +1277,8 @@ public class ApiExceptionHandler {
             String message,
             String code,
             /**
-             * 코드가 무엇을 가리키는지의 세부. 지금은 {@code TARGET_CHANGED}만 채운다({@link TargetChangeDetail} 목록).
+             * 코드가 무엇을 가리키는지의 세부. 지금은 {@code TARGET_CHANGED}({@link TargetChangeDetail} 목록)와
+             * {@code AUDIENCE_CHANGED}({@link AudienceChangedDetail} 하나)만 채운다.
              * 비면 응답에서 빠진다 — 이미 나가 있는 앱이 받던 오류 모양은 그대로다.
              */
             List<?> details) {

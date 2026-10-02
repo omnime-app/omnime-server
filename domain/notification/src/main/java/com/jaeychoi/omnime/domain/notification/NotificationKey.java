@@ -87,6 +87,14 @@ public record NotificationKey(String value) {
     }
 
     /**
+     * 광고성 푸시 캠페인 한 번의 한 통. <b>캠페인이 단위다</b> — 같은 캠페인은 한 사람에게 한 번이고, 다음 캠페인은
+     * 다시 나간다. 보내던 서버가 죽어 다른 서버가 같은 사람을 다시 가져가도 여기서 막힌다.
+     */
+    public static NotificationKey marketingCampaign(UUID campaignId) {
+        return new NotificationKey(join(NotificationCategory.MARKETING, campaignId.toString()));
+    }
+
+    /**
      * 갈래 접두사를 붙이는 자리는 여기 하나다. 팩터리마다 이어 붙이면 어느 하나에서 접두사가 빠져도
      * 컴파일은 그대로 된다.
      *

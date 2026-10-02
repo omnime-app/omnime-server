@@ -58,6 +58,14 @@ import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AnswerInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.GetAdminInquiry;
 import com.jaeychoi.omnime.domain.admin.inquiry.ListAdminInquiries;
+import com.jaeychoi.omnime.domain.admin.marketing.DeliverMarketingPushes;
+import com.jaeychoi.omnime.domain.admin.marketing.FindMarketingRecipients;
+import com.jaeychoi.omnime.domain.admin.marketing.GetMarketingAudience;
+import com.jaeychoi.omnime.domain.admin.marketing.ListMarketingCampaigns;
+import com.jaeychoi.omnime.domain.admin.marketing.MarketingAudienceRepository;
+import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaignRepository;
+import com.jaeychoi.omnime.domain.admin.marketing.QuietHours;
+import com.jaeychoi.omnime.domain.admin.marketing.RequestMarketingPush;
 import com.jaeychoi.omnime.domain.admin.metrics.FunnelRepository;
 import com.jaeychoi.omnime.domain.admin.metrics.GetInterpretationQuality;
 import com.jaeychoi.omnime.domain.admin.metrics.GetScreeningMetrics;
@@ -2730,6 +2738,59 @@ public class DomainConfig {
     @Bean
     DeleteNotice deleteNotice(AdminNoticeRepository adminNotices, RecordAdminAction recordAdminAction) {
         return new DeleteNotice(adminNotices, recordAdminAction);
+    }
+
+    /**
+     * 광고성 푸시의 받는 사람. 동의 판정은 발송 경로의 {@link PushRecipientPolicy}({@code MARKETING} 갈래)를 그대로
+     * 묻는다 — 화면이 세는 수와 실제로 나가는 곳이 같은 규칙 하나를 쓴다. 시각은 {@link Clock} 빈에서 온다. 야간
+     * 잠금이 시각에 매여 있어 시험이 시계를 바꿔 끼울 수 있어야 한다.
+     */
+    @Bean
+    FindMarketingRecipients findMarketingRecipients(
+            MarketingAudienceRepository marketingAudience, PushRecipientPolicy pushRecipients) {
+        return new FindMarketingRecipients(
+                marketingAudience, new PolicyMarketingConsent(pushRecipients), QuietHours.STANDARD);
+    }
+
+    @Bean
+    GetMarketingAudience getMarketingAudience(FindMarketingRecipients findMarketingRecipients, Clock clock) {
+        return new GetMarketingAudience(findMarketingRecipients, QuietHours.STANDARD, clock);
+    }
+
+    /** 접수만 한다. 사용자에게 광고가 나가는 경로라 감사 기록을 남긴다. */
+    @Bean
+    RequestMarketingPush requestMarketingPush(
+            MarketingCampaignRepository marketingCampaigns,
+            FindMarketingRecipients findMarketingRecipients,
+            RecordAdminAction recordAdminAction,
+            Clock clock) {
+        return new RequestMarketingPush(
+                marketingCampaigns, findMarketingRecipients, QuietHours.STANDARD, recordAdminAction, clock);
+    }
+
+    @Bean
+    ListMarketingCampaigns listMarketingCampaigns(MarketingCampaignRepository marketingCampaigns) {
+        return new ListMarketingCampaigns(marketingCampaigns);
+    }
+
+    /**
+     * 실제 발송. 기존 발송 입구를 {@code MARKETING} 갈래로 지나므로 수신 동의·기기·중복 방지가 다른 알림과 같다. 워커가
+     * 꺼진 프로세스에도 빈은 있다 — 워커만 이것을 부른다.
+     */
+    @Bean
+    DeliverMarketingPushes deliverMarketingPushes(
+            MarketingCampaignRepository marketingCampaigns,
+            SendPushNotification sendPushNotification,
+            Clock clock,
+            @Value("${admin.marketing-push.batch-size}") int batchSize,
+            @Value("${admin.marketing-push.claim-timeout}") Duration claimTimeout) {
+        return new DeliverMarketingPushes(
+                marketingCampaigns,
+                new NotificationMarketingPushSender(sendPushNotification),
+                QuietHours.STANDARD,
+                clock,
+                batchSize,
+                claimTimeout);
     }
 
     @Bean

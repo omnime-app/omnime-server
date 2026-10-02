@@ -41,6 +41,9 @@ class AdminAuditLogEntity {
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
+    @Column(length = 255)
+    private String detail;
+
     protected AdminAuditLogEntity() {}
 
     static AdminAuditLogEntity from(AdminAuditLog log) {
@@ -52,6 +55,7 @@ class AdminAuditLogEntity {
         entity.targetId = log.targetId();
         entity.ip = log.ip();
         entity.createdAt = log.createdAt().atOffset(ZoneOffset.UTC);
+        entity.detail = log.detail();
         return entity;
     }
 }
