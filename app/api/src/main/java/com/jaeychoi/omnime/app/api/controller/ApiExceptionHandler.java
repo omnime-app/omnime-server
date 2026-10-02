@@ -32,6 +32,7 @@ import com.jaeychoi.omnime.domain.admin.AdminAccessDeniedException;
 import com.jaeychoi.omnime.domain.admin.InvalidAdminCredentialsException;
 import com.jaeychoi.omnime.domain.admin.billing.AdminEntitlementGrantNotFoundException;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserNotFoundException;
+import com.jaeychoi.omnime.domain.admin.feature.BehaviorFeatureNotFoundException;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryNotFoundException;
 import com.jaeychoi.omnime.domain.admin.inquiry.InquiryAlreadyAnsweredException;
 import com.jaeychoi.omnime.domain.admin.metrics.EventFilter;
@@ -307,6 +308,12 @@ public class ApiExceptionHandler {
     /** 탈퇴한 회원도 여기로 온다. 행이 통째로 지워지므로 "나갔다"와 "없었다"가 구분되지 않는다. */
     @ExceptionHandler(AdminUserNotFoundException.class)
     ResponseEntity<ErrorResponse> handleAdminUserNotFound(RuntimeException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, request);
+    }
+
+    /** 기능 선택에 그런 항목이 없다. 항목은 서버가 정한 목록이다. */
+    @ExceptionHandler(BehaviorFeatureNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleBehaviorFeatureNotFound(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
 

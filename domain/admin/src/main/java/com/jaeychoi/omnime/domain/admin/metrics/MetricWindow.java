@@ -2,6 +2,9 @@ package com.jaeychoi.omnime.domain.admin.metrics;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
 
 import com.jaeychoi.omnime.support.common.DomainException;
 
@@ -34,6 +37,16 @@ public record MetricWindow(Instant from, Instant to) {
 
     public Duration span() {
         return Duration.between(from, to);
+    }
+
+    /**
+     * 기간이 걸친 UTC 날짜들, 오래된 것부터. 끝 시각은 들지 않으므로 자정에 끝나는 기간에 다음 날이 붙지 않는다. 하루 단위
+     * 계열이 빈 날을 0으로 채울 때 쓴다 — 빠진 날이 있으면 화면의 선이 그날을 건너뛰어 이어진다.
+     */
+    public List<LocalDate> utcDays() {
+        LocalDate first = LocalDate.ofInstant(from, ZoneOffset.UTC);
+        LocalDate last = LocalDate.ofInstant(to.minusNanos(1), ZoneOffset.UTC);
+        return first.datesUntil(last.plusDays(1)).toList();
     }
 
     /** 같은 길이만큼 뒤로 민 구간. */

@@ -32,6 +32,9 @@ import com.jaeychoi.omnime.domain.admin.RecordAdminAction;
 import com.jaeychoi.omnime.domain.admin.SignInAdmin;
 import com.jaeychoi.omnime.domain.admin.activity.ActivityTimelineRepository;
 import com.jaeychoi.omnime.domain.admin.activity.GetUserActivity;
+import com.jaeychoi.omnime.domain.admin.behavior.BehaviorEventRepository;
+import com.jaeychoi.omnime.domain.admin.behavior.GetAiSendFunnel;
+import com.jaeychoi.omnime.domain.admin.behavior.GetOnboardingFunnel;
 import com.jaeychoi.omnime.domain.admin.billing.GrantUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.RevokeUserEntitlement;
 import com.jaeychoi.omnime.domain.admin.billing.UserEntitlementGrants;
@@ -42,7 +45,10 @@ import com.jaeychoi.omnime.domain.admin.cost.GetAiCost;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.directory.GetAdminUser;
 import com.jaeychoi.omnime.domain.admin.directory.ListAdminUsers;
+import com.jaeychoi.omnime.domain.admin.feature.FeatureTrendRepository;
 import com.jaeychoi.omnime.domain.admin.feature.FeatureUsageRepository;
+import com.jaeychoi.omnime.domain.admin.feature.GetBehaviorFeature;
+import com.jaeychoi.omnime.domain.admin.feature.GetBehaviorFeatures;
 import com.jaeychoi.omnime.domain.admin.feature.GetFeatureUsage;
 import com.jaeychoi.omnime.domain.admin.growth.ActivationRepository;
 import com.jaeychoi.omnime.domain.admin.growth.GetActivation;
@@ -66,6 +72,10 @@ import com.jaeychoi.omnime.domain.admin.notice.WriteNotice;
 import com.jaeychoi.omnime.domain.admin.registration.GetAiRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.GetManualRegistrations;
 import com.jaeychoi.omnime.domain.admin.registration.RegistrationMetricsRepository;
+import com.jaeychoi.omnime.domain.admin.screentime.GetScreenTime;
+import com.jaeychoi.omnime.domain.admin.screentime.ScreenTimeRepository;
+import com.jaeychoi.omnime.domain.admin.settings.GetBehaviorSettings;
+import com.jaeychoi.omnime.domain.admin.settings.SettingsBehaviorRepository;
 import com.jaeychoi.omnime.domain.admin.usage.GetRetention;
 import com.jaeychoi.omnime.domain.admin.usage.GetUsage;
 import com.jaeychoi.omnime.domain.admin.usage.UsageMetricsRepository;
@@ -2818,6 +2828,40 @@ public class DomainConfig {
     @Bean
     GetFeatureUsage getFeatureUsage(FunnelRepository funnel, FeatureUsageRepository featureUsage) {
         return new GetFeatureUsage(funnel, featureUsage);
+    }
+
+    @Bean
+    GetBehaviorFeatures getBehaviorFeatures(
+            FunnelRepository funnel, FeatureUsageRepository featureUsage, BehaviorEventRepository behaviorEvents) {
+        return new GetBehaviorFeatures(funnel, featureUsage, behaviorEvents);
+    }
+
+    @Bean
+    GetBehaviorFeature getBehaviorFeature(
+            FunnelRepository funnel, FeatureUsageRepository featureUsage, FeatureTrendRepository featureTrend) {
+        return new GetBehaviorFeature(funnel, featureUsage, featureTrend);
+    }
+
+    @Bean
+    GetScreenTime getScreenTime(ScreenTimeRepository screenTime, BehaviorEventRepository behaviorEvents) {
+        return new GetScreenTime(screenTime, behaviorEvents);
+    }
+
+    @Bean
+    GetBehaviorSettings getBehaviorSettings(
+            SettingsBehaviorRepository settingsBehavior, BehaviorEventRepository behaviorEvents) {
+        return new GetBehaviorSettings(settingsBehavior, behaviorEvents);
+    }
+
+    @Bean
+    GetOnboardingFunnel getOnboardingFunnel(BehaviorEventRepository behaviorEvents) {
+        return new GetOnboardingFunnel(behaviorEvents);
+    }
+
+    /** 열고 보내기는 퍼널과 같은 포트로 센다. 같은 이벤트가 두 화면에서 다른 숫자로 보이지 않게 한다. */
+    @Bean
+    GetAiSendFunnel getAiSendFunnel(FunnelRepository funnel, BehaviorEventRepository behaviorEvents) {
+        return new GetAiSendFunnel(funnel, behaviorEvents);
     }
 
     @Bean
