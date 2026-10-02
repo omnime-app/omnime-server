@@ -16,6 +16,9 @@ import java.util.UUID;
  */
 public interface PushGateway {
 
-    /** 보낼 기기가 없으면 아무 일도 하지 않는다. 제공자 장애로 실패해도 호출자를 깨우지 않는다. */
-    void send(UUID userId, PushNotification notification);
+    /**
+     * 보낼 기기가 없으면 아무 일도 하지 않고 {@link PushDelivery#NONE}을 돌려준다. 제공자 장애로 실패해도 호출자를
+     * 깨우지 않는다 — 실패는 돌려주는 수에만 드러난다.
+     */
+    PushDelivery send(UUID userId, PushNotification notification);
 }

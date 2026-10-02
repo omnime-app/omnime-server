@@ -43,6 +43,7 @@ import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
 import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
+import com.jaeychoi.omnime.domain.notification.PushDelivery;
 import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.PushGateway;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
@@ -389,7 +390,10 @@ class InterpretationResultPushNotifierTest {
 
     private SendPushNotification sender() {
         PushRecipientPolicy recordingPolicy = (userId, category) -> asked.add(category);
-        PushGateway gateway = (userId, notification) -> sent.add(notification);
+        PushGateway gateway = (userId, notification) -> {
+            sent.add(notification);
+            return PushDelivery.NONE;
+        };
         return new SendPushNotification(
                 new InMemoryActiveUsers().with(USER_ID),
                 recordingPolicy,

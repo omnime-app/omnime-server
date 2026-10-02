@@ -42,19 +42,22 @@ public class SendPushNotification {
     private final PushGateway push;
     private final Clock clock;
 
-    public void send(
+    /** 대부분의 트리거는 돌려주는 값을 보지 않는다. 몇 명에게 닿았는지를 세어야 하는 발송만 읽는다. */
+    public PushSendOutcome send(
             UUID userId, NotificationCategory category, NotificationKey deliveryKey, PushNotification notification) {
         if (!users.isActive(userId)) {
-            return;
+            return PushSendOutcome.SKIPPED;
         }
         if (!recipients.acceptsPush(userId, category)) {
-            return;
+            return PushSendOutcome.SKIPPED;
         }
         if (!deliveries.claim(userId, deliveryKey, clock.instant())) {
-            return;
+            return PushSendOutcome.SKIPPED;
         }
         try {
-            push.send(userId, notification);
+            return push.send(userId, notification).delivered()
+                    ? PushSendOutcome.DELIVERED
+                    : PushSendOutcome.UNDELIVERED;
         } catch (RuntimeException notSent) {
             // **보내지 못했으면 표를 놓는다.** 그러지 않으면 이 알림은 영영 가지 못한다 — 다음
             // 시도가 방금 자기가 남긴 표에 막힌다. 되돌린 뒤 예외를 그대로 올려 부르는 쪽이 알게 한다.

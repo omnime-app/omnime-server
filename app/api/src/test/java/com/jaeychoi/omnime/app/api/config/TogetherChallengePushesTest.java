@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
+import com.jaeychoi.omnime.domain.notification.PushDelivery;
 import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
@@ -72,7 +73,10 @@ class TogetherChallengePushesTest {
                 active,
                 (userId, category) -> true,
                 new Ledger(),
-                (userId, notification) -> sent.add(userId + " " + notification.title() + " " + notification.body()),
+                (userId, notification) -> {
+                    sent.add(userId + " " + notification.title() + " " + notification.body());
+                    return PushDelivery.NONE;
+                },
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

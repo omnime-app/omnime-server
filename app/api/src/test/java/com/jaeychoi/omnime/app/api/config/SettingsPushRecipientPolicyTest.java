@@ -25,10 +25,18 @@ class SettingsPushRecipientPolicyTest {
 
     /** 설정 행은 최초 조회 때 생긴다. 아직 없다고 알림을 막으면 가입 직후가 통째로 조용해진다. */
     @Test
-    void treatsAUserWithoutSettingsAsAcceptingEverything() {
+    void treatsAUserWithoutSettingsAsAcceptingEveryCategoryButMarketing() {
         for (NotificationCategory category : NotificationCategory.values()) {
-            assertThat(policy.acceptsPush(userId, category)).isTrue();
+            if (category != NotificationCategory.MARKETING) {
+                assertThat(policy.acceptsPush(userId, category)).isTrue();
+            }
         }
+    }
+
+    /** 행이 없다는 것은 동의한 적이 없다는 것이다. 광고성 정보는 동의가 먼저다. */
+    @Test
+    void refusesMarketingPushToAUserWhoNeverStoredSettings() {
+        assertThat(policy.acceptsPush(userId, NotificationCategory.MARKETING)).isFalse();
     }
 
     @Test

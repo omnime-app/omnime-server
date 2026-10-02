@@ -90,7 +90,13 @@ public class GetFeatureUsage {
                         .toList());
     }
 
-    private record Item(String group, String event, ServerFeature feature) {
+    /** 이 화면의 항목을 정의 순서대로. 다른 화면이 같은 항목을 이어 쓸 때 부른다 — 두 화면이 목록을 따로 들면 한쪽만 늘어난다. */
+    static List<Item> items() {
+        return ITEMS;
+    }
+
+    /** 항목 하나. {@code feature}가 비어 있으면 앱 이벤트 {@code event}를 센다. */
+    record Item(String group, String event, ServerFeature feature) {
 
         static Item event(String group, String event) {
             return new Item(group, event, null);

@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaeychoi.omnime.domain.notification.DeviceToken;
 import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
+import com.jaeychoi.omnime.domain.notification.PushDelivery;
 import com.jaeychoi.omnime.domain.notification.PushGateway;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
 import com.jaeychoi.omnime.domain.notification.PushProvider;
@@ -78,18 +79,25 @@ final class ApnsPushGateway implements PushGateway {
      * 둔 이유이고, 한 대의 실패로 나머지를 포기하면 그 이유가 무의미해진다.
      */
     @Override
-    public void send(UUID userId, PushNotification notification) {
+    public PushDelivery send(UUID userId, PushNotification notification) {
         List<DeviceToken> devices = deviceTokens.findAllByUserIdAndProvider(userId, PushProvider.APNS);
         if (devices.isEmpty()) {
-            return;
+            return PushDelivery.NONE;
         }
         String payload = payloadOf(notification);
-        devices.forEach(device -> deliver(device, payload));
+        int accepted = 0;
+        for (DeviceToken device : devices) {
+            if (deliver(device, payload)) {
+                accepted++;
+            }
+        }
+        return new PushDelivery(devices.size(), accepted);
     }
 
-    private void deliver(DeviceToken device, String payload) {
+    /** APNs가 받았으면 {@code true}. 거절과 연결 실패는 둘 다 {@code false}이고 이유는 로그에만 남는다. */
+    private boolean deliver(DeviceToken device, String payload) {
         try {
-            restClient
+            return restClient
                     .post()
                     .uri(URI.create(hostOf(device) + "/3/device/" + device.token()))
                     .header(HttpHeaders.AUTHORIZATION, "bearer " + providerToken.value())
@@ -98,23 +106,22 @@ final class ApnsPushGateway implements PushGateway {
                     .header("apns-priority", IMMEDIATE_PRIORITY)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(payload)
-                    .exchange((request, response) -> {
-                        handle(device, response.getStatusCode(), response.bodyTo(String.class));
-                        return null;
-                    });
+                    .exchange((request, response) ->
+                            handle(device, response.getStatusCode(), response.bodyTo(String.class)));
         } catch (RestClientException e) {
             // 메시지에는 요청 URI가 들어 있고 URI에는 기기 토큰이 들어 있다. 타입만 남긴다.
             log.warn(
                     "APNs delivery failed for device {}: {}",
                     device.id(),
                     e.getClass().getSimpleName());
+            return false;
         }
     }
 
-    private void handle(DeviceToken device, HttpStatusCode status, String body) {
+    private boolean handle(DeviceToken device, HttpStatusCode status, String body) {
         if (status.is2xxSuccessful()) {
             log.debug("APNs accepted a notification for device {}", device.id());
-            return;
+            return true;
         }
 
         String reason = reasonOf(body);
@@ -127,12 +134,13 @@ final class ApnsPushGateway implements PushGateway {
                     "APNs rejected device {} as no longer valid ({}); the registration was removed",
                     device.id(),
                     reason);
-            return;
+            return false;
         }
         if (EXPIRED_PROVIDER_TOKEN.equals(reason)) {
             providerToken.invalidate();
         }
         log.warn("APNs refused a notification for device {}: {} {}", device.id(), status.value(), reason);
+        return false;
     }
 
     /** 오류 본문은 {@code {"reason":"..."}}이다. 못 읽어도 상태 코드만으로 판단을 이어 간다. */

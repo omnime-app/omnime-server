@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,14 @@ class MetricWindowTest {
 
         assertThat(previous.to()).isEqualTo(window.from());
         assertThat(previous.span()).isEqualTo(window.span());
+    }
+
+    @Test
+    @DisplayName("기간의 UTC 날짜는 끝 시각을 넣지 않는다 — 자정에 끝나면 다음 날이 붙지 않는다")
+    void utcDaysExcludeTheEndInstant() {
+        assertThat(new MetricWindow(Instant.parse("2026-10-01T15:00:00Z"), Instant.parse("2026-10-03T00:00:00Z"))
+                        .utcDays())
+                .containsExactly(LocalDate.parse("2026-10-01"), LocalDate.parse("2026-10-02"));
     }
 
     @Test

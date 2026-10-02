@@ -3,11 +3,15 @@ package com.jaeychoi.omnime.infrastructure.persistence.admin;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.admin.AdminAuditLogRepository;
 import com.jaeychoi.omnime.domain.admin.AdminRepository;
 import com.jaeychoi.omnime.domain.admin.directory.AdminUserDirectoryRepository;
 import com.jaeychoi.omnime.domain.admin.inquiry.AdminInquiryRepository;
+import com.jaeychoi.omnime.domain.admin.marketing.MarketingAudienceRepository;
+import com.jaeychoi.omnime.domain.admin.marketing.MarketingCampaignRepository;
 import com.jaeychoi.omnime.domain.admin.notice.AdminNoticeRepository;
 
 /** {@code domain:admin}이 선언한 포트의 JPA 어댑터를 배선한다. */
@@ -48,5 +52,21 @@ class AdminPersistenceConfiguration {
     @Bean
     AdminNoticeRepository adminNoticeRepository(JdbcTemplate jdbc) {
         return new JdbcAdminNoticeRepository(jdbc);
+    }
+
+    /**
+     * 광고성 푸시의 후보. 사용자·수신 설정·기기 세 표를 가로지르는 읽기라 {@code domain:admin}의 포트로 두고 SQL로
+     * 답한다 — 도메인 모듈끼리는 서로를 모른다.
+     */
+    @Bean
+    MarketingAudienceRepository marketingAudienceRepository(JdbcTemplate jdbc) {
+        return new JdbcMarketingAudienceRepository(jdbc);
+    }
+
+    /** 캠페인과 받는 사람을 함께 쓰는 자리가 있어 트랜잭션을 명시적으로 받는다. 어댑터는 {@code final}이다. */
+    @Bean
+    MarketingCampaignRepository marketingCampaignRepository(
+            JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+        return new JdbcMarketingCampaignRepository(jdbc, new TransactionTemplate(transactionManager));
     }
 }

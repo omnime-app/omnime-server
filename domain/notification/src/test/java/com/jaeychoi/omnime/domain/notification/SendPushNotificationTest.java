@@ -26,7 +26,10 @@ class SendPushNotificationTest {
             NotificationKey.eventReminder(UUID.randomUUID(), Instant.parse("2026-09-11T15:00:00Z"), 10);
 
     private final List<UUID> delivered = new ArrayList<>();
-    private final PushGateway gateway = (userId, notification) -> delivered.add(userId);
+    private final PushGateway gateway = (userId, notification) -> {
+        delivered.add(userId);
+        return new PushDelivery(1, 1);
+    };
     private final InMemoryLedger ledger = new InMemoryLedger();
     private final InMemoryActiveUsers activeUsers = new InMemoryActiveUsers();
 
@@ -135,6 +138,30 @@ class SendPushNotificationTest {
                 .isTrue();
     }
 
+    /** 몇 명에게 닿았는지를 세는 발송이 읽는 값. 보내지 않은 것과 보냈는데 닿지 않은 것이 갈린다. */
+    @Test
+    void tellsWhetherThePushWasDeliveredSkippedOrUndelivered() {
+        UUID userId = activeUser();
+        UUID optedOut = activeUser();
+        SendPushNotification send = sender((recipient, category) -> !recipient.equals(optedOut));
+        SendPushNotification noDevice = new SendPushNotification(
+                activeUsers,
+                (recipient, category) -> true,
+                ledger,
+                (recipient, notification) -> PushDelivery.NONE,
+                Clock.fixed(Instant.parse("2026-09-10T00:00:00Z"), ZoneOffset.UTC));
+
+        assertThat(send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification()))
+                .isEqualTo(PushSendOutcome.DELIVERED);
+        assertThat(send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification()))
+                .as("같은 알림의 두 번째")
+                .isEqualTo(PushSendOutcome.SKIPPED);
+        assertThat(send.send(optedOut, NotificationCategory.EVENT_REMINDER, KEY, notification()))
+                .isEqualTo(PushSendOutcome.SKIPPED);
+        assertThat(noDevice.send(userId, NotificationCategory.EVENT_REMINDER, ANOTHER_KEY, notification()))
+                .isEqualTo(PushSendOutcome.UNDELIVERED);
+    }
+
     private UUID activeUser() {
         UUID userId = UUID.randomUUID();
         activeUsers.with(userId);
@@ -172,6 +199,7 @@ class SendPushNotificationTest {
                 throw new IllegalStateException("gateway is down");
             }
             sent.add(recipient);
+            return new PushDelivery(1, 1);
         };
         SendPushNotification send = new SendPushNotification(
                 activeUsers,
