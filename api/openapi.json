@@ -162,7 +162,7 @@
     "/admin/v1/app-versions" : {
       "get" : {
         "description" : "플랫폼마다 최소·최신 버전과 마지막으로 바꾼 때. VIEWER 이상.",
-        "operationId" : "list_11",
+        "operationId" : "list_12",
         "responses" : {
           "200" : {
             "content" : {
@@ -1069,7 +1069,7 @@
     "/admin/v1/inquiries" : {
       "get" : {
         "description" : "**본문이 실리지 않는다.** 목록은 \"무엇이 밀려 있나\"까지만 답한다 — 목록을 여는 것만으로\n전 문의의 내용이 브라우저에 내려오면 열람 기록이 아무것도 증명하지 못한다.\n연락처도 없다. 목록에서 답할 일이 없으므로 필요하지 않다.\nstatus로 미답변(RECEIVED)만 좁혀 볼 수 있고, 값을 주지 않으면 전부다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 기본은 30건이다.\n이 조회는 감사 로그를 남기지 않는다 — 페이지를 넘길 때마다 쌓이면 열람 기록이 묻힌다.\n",
-        "operationId" : "list_10",
+        "operationId" : "list_11",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -1282,6 +1282,150 @@
           }
         },
         "summary" : "해석 품질",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/marketing-pushes" : {
+      "get" : {
+        "description" : "새것부터 커서로 넘긴다. 한 페이지 최대 50건, 기본 20건. totalElements를 늘 채운다.\ntitle·body는 입력한 그대로, finalTitle·finalBody는 실제로 나간 문구다.\nstatus는 SENDING(아직 보내는 중) · DONE · FAILED(모두 시도했는데 한 사람에게도 닿지 않음).\ndelivered는 APNs가 받은 사람 수(사용자가 봤는지는 아님), failed는 어느 기기도 받지 않은 사람,\nskipped는 접수 뒤 동의를 끄거나 자기 시간대가 야간이 되어 보내지 않은 사람이다.\nrequestedByEmail은 가린 값이다. VIEWER 이상. 기록은 지우지 않는다.\n",
+        "operationId" : "list_5",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageMarketingPushResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageMarketingPushResponse"
+                }
+              }
+            },
+            "description" : "size가 1보다 작음"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CursorPageMarketingPushResponse"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람"
+          }
+        },
+        "summary" : "광고성 푸시 보낸 기록",
+        "tags" : [ "Admin" ]
+      },
+      "post" : {
+        "description" : "**접수만 하고 202로 돌아온다.** 실제 발송은 서버가 뒤에서 나눠 한다(보낸 기록의 status로 본다).\n제목 앞에 \"(광고) \", 본문 끝에 \"\\n수신거부: 설정 › 알림\"을 서버가 붙인다 — 지울 수 없다.\ntest=true면 동의한 시험 계정에게만, false면 시험 계정을 뺀 동의한 사람에게 보낸다.\nconfirmCount는 운영자가 확인한 받는 사람 수로, 지금 센 수(시험이면 testRecipients)와 같아야 한다.\n**같은 idempotencyKey로 다시 보내면 처음 접수한 캠페인을 돌려주고 다시 보내지 않는다** — 그때는 야간·\n수 확인을 다시 하지 않는다. 누르면 앱이 열리기만 한다(payload type=marketing, campaignId).\nOPERATOR 이상. 감사 로그(SEND_MARKETING_PUSH, detail에 test·targeted)를 남긴다.\n400 code: TITLE_BLANK · TITLE_TOO_LONG · BODY_BLANK · BODY_TOO_LONG · IDEMPOTENCY_KEY_BLANK ·\nIDEMPOTENCY_KEY_TOO_LONG. 409 code: QUIET_HOURS(Asia/Seoul 21:00~08:00) · NO_RECIPIENTS ·\nAUDIENCE_CHANGED(details[0].recipients에 지금 수).\n",
+        "operationId" : "send",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MarketingPushSendRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MarketingPushAcceptedResponse"
+                }
+              }
+            },
+            "description" : "접수됨. id와 status(SENDING)"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MarketingPushAcceptedResponse"
+                }
+              }
+            },
+            "description" : "제목·본문·열쇠가 비었거나 김. code로 가른다"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MarketingPushAcceptedResponse"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람(VIEWER는 보낼 수 없다)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MarketingPushAcceptedResponse"
+                }
+              }
+            },
+            "description" : "야간이거나 받을 사람이 없거나 받는 사람 수가 바뀜. code로 가른다"
+          }
+        },
+        "summary" : "광고성 푸시 보내기",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/marketing-pushes/audience" : {
+      "get" : {
+        "description" : "지금 보내면 받을 사람 수와 시험 계정 수. **사람 목록은 주지 않는다** — 대상은 서버가 정한다.\nrecipients는 수신 동의 + 마케팅 푸시 켬 + APNs 기기 있음 + 시험 계정 아님 + 자기 시간대가 야간\n(21:00~08:00) 아님. testRecipients는 같은 조건의 시험 계정(users.is_test)이다 — 동의하지 않은 시험\n계정은 세지 않는다. sendableNow는 Asia/Seoul 기준 야간이면 false다. 입력 상한(제목 40자·본문 120자,\n코드 포인트 기준)도 함께 준다. VIEWER 이상.\n",
+        "operationId" : "audience",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MarketingAudienceResponse"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MarketingAudienceResponse"
+                }
+              }
+            },
+            "description" : "정지된 계정이거나 등급이 모자람"
+          }
+        },
+        "summary" : "광고성 푸시 받는 사람 수",
         "tags" : [ "Admin" ]
       }
     },
@@ -2028,7 +2172,7 @@
     "/admin/v1/users" : {
       "get" : {
         "description" : "닉네임으로만 좁힌다. 이메일로 찾지 않는 이유는 검색어 자체가 원문 유출 경로가 되기 때문이다.\n이메일은 서버가 가려서 내려보내고(ja****@gmail.com), 원문을 주는 경로는 없다.\nlastActiveAt은 앱이 보낸 계측 이벤트를 서버가 마지막으로 받은 시각이다. 동기화·자동 모드로 바뀐 일정은 활동이 아니다.\n한 페이지는 최대 50건이며 그보다 큰 size는 잘린다. 내보내기 경로는 없다.\n",
-        "operationId" : "list_9",
+        "operationId" : "list_10",
         "parameters" : [ {
           "in" : "query",
           "name" : "q",
@@ -3839,7 +3983,7 @@
     "/v1/holidays" : {
       "get" : {
         "description" : "그 해의 공휴일을 통째로 돌려준다. 사용자가 고칠 수 없는 불변 데이터라 조회만 있다.\n\n`coverage`가 이 답을 어디까지 믿을 수 있는지 말한다.\n- `CONFIRMED` — 출처가 그 해를 확인했다. 음력·대체·임시공휴일·선거일이 모두 들어 있다.\n- `PARTIAL` — 양력 고정까지만 안다. 설날과 추석이 빠져 있으므로 그대로 그리면 안 된다.\n- `UNKNOWN` — 그 해를 모른다. 목록은 비어 있다.\n",
-        "operationId" : "list_8",
+        "operationId" : "list_9",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -5362,7 +5506,7 @@
     "/v1/notices" : {
       "get" : {
         "description" : "발행된 공지를 고정 우선, 발행일 최신순으로 페이지네이션해 돌려준다.",
-        "operationId" : "list_7",
+        "operationId" : "list_8",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -5659,7 +5803,7 @@
     "/v1/schedule-proposals" : {
       "get" : {
         "description" : "해당 상태의 제안을 최신순으로 전부 반환한다. status를 주지 않으면 PENDING이다. 응답의 status에는 REVERTED가 실리지 않는다 — 되돌린 제안은 REJECTED로 나가고 revertedAt이 찬다(옛 앱이 모르는 상태를 대기로 읽기 때문이다). status=REVERTED로 물으면 되돌린 제안들이 그 모양으로 나간다. CORRECTED는 대기 중인 새 일정 제안을 AI 대화에서 고쳐 말해 고친 제안이 새로 생긴 옛 제안이다 — correctedById가 새 제안을 가리키고, 수락·무시할 수 없으며(409 PROPOSAL_ALREADY_RESOLVED) 기본 목록(PENDING)에 나오지 않는다. 대화(GET /v1/ai-conversation)에는 상태를 가리지 않고 나온다. 대기 중인 변경(UPDATE) 제안은 targetAfter에 대상·고를 후보·비슷한 일정마다 반영한 뒤의 시작·끝·종일을 싣는다 — 서버가 반영과 같은 계산(일정 자신의 시간대, 종일 건너기, 여정 접기, 회차 예외)으로 센 값이라 카드는 이것을 그대로 그린다. 반복 계열은 occurrenceScope ALL(모든 회차에 반영했을 때 가리킨 회차의 모습)과 THIS(이번 회차만) 두 원소이고 occurrenceDate(바뀌기 전 원래 날짜)가 그 회차의 키다. 반영할 수 없으면 시각 대신 issue(ALL_DAY_TIME_SHIFT·END_BEFORE_START·OCCURRENCE_GONE·NOT_APPLICABLE)가 찬다. reviewReason CHANGE_UNCLEAR는 변경이 대상의 모양 때문에 애매해 물은 제안이고 까닭은 changeUnclearReason(END_BEFORE_START·SERIES_DATE_FIXED·OCCURRENCE_COLLIDES·ANNIVERSARY_TIME·MULTI_DAY_ALL_DAY_TIME·NO_TIME_GIVEN)이다 — 옛 앱은 일반 확인으로 그린다.",
-        "operationId" : "list_6",
+        "operationId" : "list_7",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -7779,7 +7923,7 @@
     "/v1/themes" : {
       "get" : {
         "description" : "앱의 기본 테마를 뺀 테마들을 보여 줄 순서대로 돌려준다. 글자 대비 기준을 넘지 못한 테마는 빠진다. 색은 모두 #RRGGBB. formatVersion이 앱이 아는 것보다 높으면 앱은 이 목록을 쓰지 않는다.",
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "parameters" : [ {
           "description" : "가진 목록의 ETag(따옴표 포함)",
           "in" : "header",
@@ -9913,6 +10057,27 @@
           }
         }
       },
+      "CursorPageMarketingPushResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MarketingPushResponse"
+            }
+          },
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "CursorPageUserActivity" : {
         "type" : "object",
         "properties" : {
@@ -11046,6 +11211,119 @@
           }
         }
       },
+      "MarketingAudienceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bodyMaxLength" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "quietHours" : {
+            "$ref" : "#/components/schemas/QuietHoursResponse"
+          },
+          "recipients" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "sendableNow" : {
+            "type" : "boolean"
+          },
+          "testRecipients" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "titleMaxLength" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "MarketingPushAcceptedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "SENDING", "DONE", "FAILED" ]
+          }
+        }
+      },
+      "MarketingPushResponse" : {
+        "type" : "object",
+        "properties" : {
+          "body" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "delivered" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "failed" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "finalBody" : {
+            "type" : "string"
+          },
+          "finalTitle" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "requestedByEmail" : {
+            "type" : "string"
+          },
+          "skipped" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "SENDING", "DONE", "FAILED" ]
+          },
+          "targeted" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "test" : {
+            "type" : "boolean"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MarketingPushSendRequest" : {
+        "type" : "object",
+        "properties" : {
+          "body" : {
+            "type" : "string"
+          },
+          "confirmCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "idempotencyKey" : {
+            "type" : "string"
+          },
+          "test" : {
+            "type" : "boolean"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "confirmCount", "test" ]
+      },
       "MeResponse" : {
         "type" : "object",
         "properties" : {
@@ -11904,6 +12182,20 @@
             "format" : "date-time"
           },
           "transactionId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "QuietHoursResponse" : {
+        "type" : "object",
+        "properties" : {
+          "end" : {
+            "type" : "string"
+          },
+          "start" : {
+            "type" : "string"
+          },
+          "zone" : {
             "type" : "string"
           }
         }
