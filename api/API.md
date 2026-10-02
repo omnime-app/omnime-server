@@ -266,6 +266,749 @@ OPERATOR 이상. 곧바로 적용된다 — 앱은 켤 때와 앞으로 돌아�
 
 응답 204: 쿠키를 걷었다
 
+## GET /admin/v1/behavior/features
+사용 행동 › 기능 선택
+인증: 필요 (Bearer)
+
+기능 사용(/features)의 항목 전부와 AI 열기·요청 보내기·직접 등록·제안 받아들이기/거절·음성·일정 종류 만들기·설정 등을
+한 줄로 늘어놓고 users가 많은 순으로 준다. key는 앱 이벤트 이름(source=event, count는 이벤트 수)이거나 서버 기록
+항목(source=server)이다. userShare = users / activeUsers(앱 이벤트를 보낸 사람, 0명이면 0). 서버 기록 항목에는
+앱 버전·기기가 걸리지 않는다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "activeUsers": "integer(int64)",
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "items": [
+    {
+      "count": "...",
+      "group": "...",
+      "key": "...",
+      "source": "...",
+      "userShare": "...",
+      "users": "..."
+    }
+  ],
+  "measuredSince": "string(date-time)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간 또는 필터가 규칙을 벗어남):
+```json
+{
+  "activeUsers": "integer(int64)",
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "items": [
+    {
+      "count": "...",
+      "group": "...",
+      "key": "...",
+      "source": "...",
+      "userShare": "...",
+      "users": "..."
+    }
+  ],
+  "measuredSince": "string(date-time)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 403 (VIEWER 등급이 아니거나 정지된 계정):
+```json
+{
+  "activeUsers": "integer(int64)",
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "items": [
+    {
+      "count": "...",
+      "group": "...",
+      "key": "...",
+      "source": "...",
+      "userShare": "...",
+      "users": "..."
+    }
+  ],
+  "measuredSince": "string(date-time)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/behavior/features/{key}
+사용 행동 › 기능 선택 › 항목 하나
+인증: 필요 (Bearer)
+
+합계(users·count), daily(기간의 모든 날, 빈 날은 0), breakdowns(서버가 정한 속성만, 예: ai_opened.entry·
+import_submitted.source·settings_item_opened.item). 서버 기록 항목은 breakdowns가 비어 있다.
+
+파라미터:
+- `key` (path, 필수): string
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "breakdowns": [
+    {
+      "prop": "...",
+      "values": "..."
+    }
+  ],
+  "count": "integer(int64)",
+  "daily": [
+    {
+      "count": "...",
+      "day": "...",
+      "users": "..."
+    }
+  ],
+  "key": "string",
+  "users": "integer(int64)"
+}
+```
+응답 400 (기간 또는 필터가 규칙을 벗어남):
+```json
+{
+  "breakdowns": [
+    {
+      "prop": "...",
+      "values": "..."
+    }
+  ],
+  "count": "integer(int64)",
+  "daily": [
+    {
+      "count": "...",
+      "day": "...",
+      "users": "..."
+    }
+  ],
+  "key": "string",
+  "users": "integer(int64)"
+}
+```
+응답 403 (VIEWER 등급이 아니거나 정지된 계정):
+```json
+{
+  "breakdowns": [
+    {
+      "prop": "...",
+      "values": "..."
+    }
+  ],
+  "count": "integer(int64)",
+  "daily": [
+    {
+      "count": "...",
+      "day": "...",
+      "users": "..."
+    }
+  ],
+  "key": "string",
+  "users": "integer(int64)"
+}
+```
+응답 404 (기능 선택 목록에 없는 key):
+```json
+{
+  "breakdowns": [
+    {
+      "prop": "...",
+      "values": "..."
+    }
+  ],
+  "count": "integer(int64)",
+  "daily": [
+    {
+      "count": "...",
+      "day": "...",
+      "users": "..."
+    }
+  ],
+  "key": "string",
+  "users": "integer(int64)"
+}
+```
+
+## GET /admin/v1/behavior/funnels/ai-send
+사용 행동 › 이탈 지점 › AI 열고 보내기
+인증: 필요 (Bearer)
+
+steps는 opened(ai_opened) → sent(같은 세션에서 연 뒤의 import_submitted). abandonedEntries는 ai_closed.sent=false를
+들어온 곳(entry)별로 센 것이다(많은 순).
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "abandonedEntries": [
+    {
+      "count": "...",
+      "entry": "...",
+      "users": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "rate": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간 또는 필터가 규칙을 벗어남):
+```json
+{
+  "abandonedEntries": [
+    {
+      "count": "...",
+      "entry": "...",
+      "users": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "rate": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 403 (VIEWER 등급이 아니거나 정지된 계정):
+```json
+{
+  "abandonedEntries": [
+    {
+      "count": "...",
+      "entry": "...",
+      "users": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "rate": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/behavior/funnels/onboarding
+사용 행동 › 이탈 지점 › 온보딩
+인증: 필요 (Bearer)
+
+steps는 started(onboarding_started) → calendar → assistant → types(onboarding_scene_viewed.scene) →
+completed(onboarding_completed). 단계마다 앞 단계를 모두 거친 사람만 센다(순서는 묻지 않는다 — 시작과 첫 장면이
+같은 순간에 실린다). FunnelStep은 기존 모양(name, users, events, parts, rate)이다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "rate": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간 또는 필터가 규칙을 벗어남):
+```json
+{
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "rate": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 403 (VIEWER 등급이 아니거나 정지된 계정):
+```json
+{
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "steps": [
+    {
+      "events": "...",
+      "name": "...",
+      "parts": "...",
+      "rate": "...",
+      "users": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/behavior/screen-time
+사용 행동 › 화면 머문 시간
+인증: 필요 (Bearer)
+
+한 번 사용은 app_backgrounded 하나(foreground_seconds). summary는 activeUsers(앱 이벤트를 보낸 사람)·
+avgDailyForegroundSeconds(앞에 있던 초 합 ÷ 사람·하루)·medianSessionSeconds·avgSessionsPerUserDay·
+avgTabMovesPerSession(app_start를 뺀 tab_viewed ÷ 한 번 사용)이다. tabs는 upcoming·calendar·settings·ai 순서로
+늘 넷이다. 탭은 tab_viewed의 prev_tab·prev_seconds, ai는 같은 세션의 ai_opened → 다음 ai_closed(30분 넘으면
+버림)로 잰다. share는 네 자리 totalSeconds 합에 대한 몫이고, AI 화면은 탭을 덮으므로 AI 시간이 아래 탭에도 들어
+있다. sessionLengthHistogram은 0·10·30·60·180·300·600초 칸 전부, daily는 기간의 모든 날 × 네 자리,
+transitions의 share는 from에서 나간 이동 가운데 몫이다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "daily": [
+    {
+      "day": "...",
+      "seconds": "...",
+      "tab": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "measuredSince": "string(date-time)",
+  "sessionLengthHistogram": [
+    {
+      "lowerBoundSeconds": "...",
+      "sessions": "..."
+    }
+  ],
+  "summary": {
+    "activeUsers": "integer(int64)",
+    "avgDailyForegroundSeconds": "number(double)",
+    "avgSessionsPerUserDay": "number(double)",
+    "avgTabMovesPerSession": "number(double)",
+    "medianSessionSeconds": "number(double)"
+  },
+  "tabs": [
+    {
+      "medianSeconds": "...",
+      "share": "...",
+      "tab": "...",
+      "totalSeconds": "...",
+      "users": "...",
+      "visits": "..."
+    }
+  ],
+  "transitions": [
+    {
+      "from": "...",
+      "moves": "...",
+      "share": "...",
+      "to": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간 또는 필터가 규칙을 벗어남):
+```json
+{
+  "daily": [
+    {
+      "day": "...",
+      "seconds": "...",
+      "tab": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "measuredSince": "string(date-time)",
+  "sessionLengthHistogram": [
+    {
+      "lowerBoundSeconds": "...",
+      "sessions": "..."
+    }
+  ],
+  "summary": {
+    "activeUsers": "integer(int64)",
+    "avgDailyForegroundSeconds": "number(double)",
+    "avgSessionsPerUserDay": "number(double)",
+    "avgTabMovesPerSession": "number(double)",
+    "medianSessionSeconds": "number(double)"
+  },
+  "tabs": [
+    {
+      "medianSeconds": "...",
+      "share": "...",
+      "tab": "...",
+      "totalSeconds": "...",
+      "users": "...",
+      "visits": "..."
+    }
+  ],
+  "transitions": [
+    {
+      "from": "...",
+      "moves": "...",
+      "share": "...",
+      "to": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 403 (VIEWER 등급이 아니거나 정지된 계정):
+```json
+{
+  "daily": [
+    {
+      "day": "...",
+      "seconds": "...",
+      "tab": "..."
+    }
+  ],
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "measuredSince": "string(date-time)",
+  "sessionLengthHistogram": [
+    {
+      "lowerBoundSeconds": "...",
+      "sessions": "..."
+    }
+  ],
+  "summary": {
+    "activeUsers": "integer(int64)",
+    "avgDailyForegroundSeconds": "number(double)",
+    "avgSessionsPerUserDay": "number(double)",
+    "avgTabMovesPerSession": "number(double)",
+    "medianSessionSeconds": "number(double)"
+  },
+  "tabs": [
+    {
+      "medianSeconds": "...",
+      "share": "...",
+      "tab": "...",
+      "totalSeconds": "...",
+      "users": "...",
+      "visits": "..."
+    }
+  ],
+  "transitions": [
+    {
+      "from": "...",
+      "moves": "...",
+      "share": "...",
+      "to": "..."
+    }
+  ],
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
+## GET /admin/v1/behavior/settings
+사용 행동 › 설정 선택
+인증: 필요 (Bearer)
+
+settingsVisitors는 설정 탭을 봤거나 설정 항목에 들어간 사람, changers는 changed에 든 사람이다. opened는
+settings_item_opened.item별, changed는 appearance_changed.changed를 쉼표로 나눈 키와 timezone·calendar_sync(연결
+성공·끊기)다. current.themes는 사람마다 기간 안 마지막 app_foregrounded.theme, automationModes와 notifications는
+기간과 무관한 지금 값이다(자동화는 화면만 열어도 기본값이 저장된다). inquiries는 기간 안에 들어온 문의의 종류별 수다.
+
+파라미터:
+- `from` (query, 선택): string(date-time)
+- `to` (query, 선택): string(date-time)
+- `appVersion` (query, 선택): string
+- `deviceClass` (query, 선택): string
+- `excludeTestUsers` (query, 선택): boolean
+
+응답 200 (조회 성공):
+```json
+{
+  "activeUsers": "integer(int64)",
+  "changed": [
+    {
+      "count": "...",
+      "key": "...",
+      "users": "..."
+    }
+  ],
+  "changers": "integer(int64)",
+  "current": {
+    "automationModes": [
+      "..."
+    ],
+    "notifications": [
+      "..."
+    ],
+    "themes": [
+      "..."
+    ]
+  },
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "inquiries": [
+    {
+      "category": "...",
+      "count": "..."
+    }
+  ],
+  "measuredSince": "string(date-time)",
+  "opened": [
+    {
+      "count": "...",
+      "item": "...",
+      "users": "..."
+    }
+  ],
+  "settingsVisitors": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 400 (기간 또는 필터가 규칙을 벗어남):
+```json
+{
+  "activeUsers": "integer(int64)",
+  "changed": [
+    {
+      "count": "...",
+      "key": "...",
+      "users": "..."
+    }
+  ],
+  "changers": "integer(int64)",
+  "current": {
+    "automationModes": [
+      "..."
+    ],
+    "notifications": [
+      "..."
+    ],
+    "themes": [
+      "..."
+    ]
+  },
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "inquiries": [
+    {
+      "category": "...",
+      "count": "..."
+    }
+  ],
+  "measuredSince": "string(date-time)",
+  "opened": [
+    {
+      "count": "...",
+      "item": "...",
+      "users": "..."
+    }
+  ],
+  "settingsVisitors": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+응답 403 (VIEWER 등급이 아니거나 정지된 계정):
+```json
+{
+  "activeUsers": "integer(int64)",
+  "changed": [
+    {
+      "count": "...",
+      "key": "...",
+      "users": "..."
+    }
+  ],
+  "changers": "integer(int64)",
+  "current": {
+    "automationModes": [
+      "..."
+    ],
+    "notifications": [
+      "..."
+    ],
+    "themes": [
+      "..."
+    ]
+  },
+  "filter": {
+    "appVersion": "string",
+    "deviceClass": "string",
+    "excludeTestUsers": "boolean",
+    "minAppVersion": "string"
+  },
+  "inquiries": [
+    {
+      "category": "...",
+      "count": "..."
+    }
+  ],
+  "measuredSince": "string(date-time)",
+  "opened": [
+    {
+      "count": "...",
+      "item": "...",
+      "users": "..."
+    }
+  ],
+  "settingsVisitors": "integer(int64)",
+  "window": {
+    "from": "string(date-time)",
+    "to": "string(date-time)"
+  }
+}
+```
+
 ## GET /admin/v1/features
 기능 › 기능 사용
 인증: 필요 (Bearer)

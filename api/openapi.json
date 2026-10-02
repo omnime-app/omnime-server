@@ -360,6 +360,497 @@
         "tags" : [ "Admin" ]
       }
     },
+    "/admin/v1/behavior/features" : {
+      "get" : {
+        "description" : "기능 사용(/features)의 항목 전부와 AI 열기·요청 보내기·직접 등록·제안 받아들이기/거절·음성·일정 종류 만들기·설정 등을\n한 줄로 늘어놓고 users가 많은 순으로 준다. key는 앱 이벤트 이름(source=event, count는 이벤트 수)이거나 서버 기록\n항목(source=server)이다. userShare = users / activeUsers(앱 이벤트를 보낸 사람, 0명이면 0). 서버 기록 항목에는\n앱 버전·기기가 걸리지 않는다.\n",
+        "operationId" : "features_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "appVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "deviceClass",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "excludeTestUsers",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : true
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BehaviorFeatures"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BehaviorFeatures"
+                }
+              }
+            },
+            "description" : "기간 또는 필터가 규칙을 벗어남"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BehaviorFeatures"
+                }
+              }
+            },
+            "description" : "VIEWER 등급이 아니거나 정지된 계정"
+          }
+        },
+        "summary" : "사용 행동 › 기능 선택",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/behavior/features/{key}" : {
+      "get" : {
+        "description" : "합계(users·count), daily(기간의 모든 날, 빈 날은 0), breakdowns(서버가 정한 속성만, 예: ai_opened.entry·\nimport_submitted.source·settings_item_opened.item). 서버 기록 항목은 breakdowns가 비어 있다.\n",
+        "operationId" : "feature",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "appVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "deviceClass",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "excludeTestUsers",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : true
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BehaviorFeatureDetail"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BehaviorFeatureDetail"
+                }
+              }
+            },
+            "description" : "기간 또는 필터가 규칙을 벗어남"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BehaviorFeatureDetail"
+                }
+              }
+            },
+            "description" : "VIEWER 등급이 아니거나 정지된 계정"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BehaviorFeatureDetail"
+                }
+              }
+            },
+            "description" : "기능 선택 목록에 없는 key"
+          }
+        },
+        "summary" : "사용 행동 › 기능 선택 › 항목 하나",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/behavior/funnels/ai-send" : {
+      "get" : {
+        "description" : "steps는 opened(ai_opened) → sent(같은 세션에서 연 뒤의 import_submitted). abandonedEntries는 ai_closed.sent=false를\n들어온 곳(entry)별로 센 것이다(많은 순).\n",
+        "operationId" : "aiSendFunnel",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "appVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "deviceClass",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "excludeTestUsers",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : true
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiSendFunnel"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiSendFunnel"
+                }
+              }
+            },
+            "description" : "기간 또는 필터가 규칙을 벗어남"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AiSendFunnel"
+                }
+              }
+            },
+            "description" : "VIEWER 등급이 아니거나 정지된 계정"
+          }
+        },
+        "summary" : "사용 행동 › 이탈 지점 › AI 열고 보내기",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/behavior/funnels/onboarding" : {
+      "get" : {
+        "description" : "steps는 started(onboarding_started) → calendar → assistant → types(onboarding_scene_viewed.scene) →\ncompleted(onboarding_completed). 단계마다 앞 단계를 모두 거친 사람만 센다(순서는 묻지 않는다 — 시작과 첫 장면이\n같은 순간에 실린다). FunnelStep은 기존 모양(name, users, events, parts, rate)이다.\n",
+        "operationId" : "onboardingFunnel",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "appVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "deviceClass",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "excludeTestUsers",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : true
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OnboardingFunnel"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OnboardingFunnel"
+                }
+              }
+            },
+            "description" : "기간 또는 필터가 규칙을 벗어남"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OnboardingFunnel"
+                }
+              }
+            },
+            "description" : "VIEWER 등급이 아니거나 정지된 계정"
+          }
+        },
+        "summary" : "사용 행동 › 이탈 지점 › 온보딩",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/behavior/screen-time" : {
+      "get" : {
+        "description" : "한 번 사용은 app_backgrounded 하나(foreground_seconds). summary는 activeUsers(앱 이벤트를 보낸 사람)·\navgDailyForegroundSeconds(앞에 있던 초 합 ÷ 사람·하루)·medianSessionSeconds·avgSessionsPerUserDay·\navgTabMovesPerSession(app_start를 뺀 tab_viewed ÷ 한 번 사용)이다. tabs는 upcoming·calendar·settings·ai 순서로\n늘 넷이다. 탭은 tab_viewed의 prev_tab·prev_seconds, ai는 같은 세션의 ai_opened → 다음 ai_closed(30분 넘으면\n버림)로 잰다. share는 네 자리 totalSeconds 합에 대한 몫이고, AI 화면은 탭을 덮으므로 AI 시간이 아래 탭에도 들어\n있다. sessionLengthHistogram은 0·10·30·60·180·300·600초 칸 전부, daily는 기간의 모든 날 × 네 자리,\ntransitions의 share는 from에서 나간 이동 가운데 몫이다.\n",
+        "operationId" : "screenTime",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "appVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "deviceClass",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "excludeTestUsers",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : true
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScreenTime"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScreenTime"
+                }
+              }
+            },
+            "description" : "기간 또는 필터가 규칙을 벗어남"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScreenTime"
+                }
+              }
+            },
+            "description" : "VIEWER 등급이 아니거나 정지된 계정"
+          }
+        },
+        "summary" : "사용 행동 › 화면 머문 시간",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/admin/v1/behavior/settings" : {
+      "get" : {
+        "description" : "settingsVisitors는 설정 탭을 봤거나 설정 항목에 들어간 사람, changers는 changed에 든 사람이다. opened는\nsettings_item_opened.item별, changed는 appearance_changed.changed를 쉼표로 나눈 키와 timezone·calendar_sync(연결\n성공·끊기)다. current.themes는 사람마다 기간 안 마지막 app_foregrounded.theme, automationModes와 notifications는\n기간과 무관한 지금 값이다(자동화는 화면만 열어도 기본값이 저장된다). inquiries는 기간 안에 들어온 문의의 종류별 수다.\n",
+        "operationId" : "settings",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "appVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "deviceClass",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "excludeTestUsers",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : true
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BehaviorSettings"
+                }
+              }
+            },
+            "description" : "조회 성공"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BehaviorSettings"
+                }
+              }
+            },
+            "description" : "기간 또는 필터가 규칙을 벗어남"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BehaviorSettings"
+                }
+              }
+            },
+            "description" : "VIEWER 등급이 아니거나 정지된 계정"
+          }
+        },
+        "summary" : "사용 행동 › 설정 선택",
+        "tags" : [ "Admin" ]
+      }
+    },
     "/admin/v1/features" : {
       "get" : {
         "description" : "묶음 memo·share·calendar_sync·course·challenge·recurring_drag·search·widget·tabs 순서로, 항목마다\n[label, source, count, users]를 준다. course 묶음에는 앱 이벤트 course_stops_added·course_stop_edited·\ncourse_stop_deleted·course_map_opened·course_view_changed가 함께 있다. source=event면 label이 앱 이벤트 이름이고 count는 이벤트 수, source=server면\n서버 기록 항목(memo_requests·share_links_created·share_joins·calendar_accounts_connected·calendar_events_linked·\ncourse_stops_saved·course_edits_registered·challenge_checks)이다. groups와 items의 순서가 화면 순서다.\n",
@@ -7328,6 +7819,22 @@
   },
   "components" : {
     "schemas" : {
+      "AbandonedEntry" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "entry" : {
+            "type" : "string"
+          },
+          "users" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "AcceptScheduleProposalRequest" : {
         "type" : "object",
         "properties" : {
@@ -8225,6 +8732,29 @@
           }
         }
       },
+      "AiSendFunnel" : {
+        "type" : "object",
+        "properties" : {
+          "abandonedEntries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AbandonedEntry"
+            }
+          },
+          "filter" : {
+            "$ref" : "#/components/schemas/EventFilter"
+          },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FunnelStep"
+            }
+          },
+          "window" : {
+            "$ref" : "#/components/schemas/MetricWindow"
+          }
+        }
+      },
       "AnswerRequest" : {
         "type" : "object",
         "properties" : {
@@ -8343,6 +8873,133 @@
               "type" : "string",
               "enum" : [ "AUTOMATIC", "MANUAL" ]
             }
+          }
+        }
+      },
+      "BehaviorFeatureDetail" : {
+        "type" : "object",
+        "properties" : {
+          "breakdowns" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PropBreakdown"
+            }
+          },
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "daily" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FeatureDay"
+            }
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "users" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "BehaviorFeatureItem" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "group" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "userShare" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "users" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "BehaviorFeatures" : {
+        "type" : "object",
+        "properties" : {
+          "activeUsers" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "filter" : {
+            "$ref" : "#/components/schemas/EventFilter"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BehaviorFeatureItem"
+            }
+          },
+          "measuredSince" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "window" : {
+            "$ref" : "#/components/schemas/MetricWindow"
+          }
+        }
+      },
+      "BehaviorSettings" : {
+        "type" : "object",
+        "properties" : {
+          "activeUsers" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "changed" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ChangedSetting"
+            }
+          },
+          "changers" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "current" : {
+            "$ref" : "#/components/schemas/CurrentSettings"
+          },
+          "filter" : {
+            "$ref" : "#/components/schemas/EventFilter"
+          },
+          "inquiries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InquiryCount"
+            }
+          },
+          "measuredSince" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "opened" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OpenedSettingsItem"
+            }
+          },
+          "settingsVisitors" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "window" : {
+            "$ref" : "#/components/schemas/MetricWindow"
           }
         }
       },
@@ -8600,6 +9257,22 @@
           }
         },
         "required" : [ "type" ]
+      },
+      "ChangedSetting" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "users" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
       },
       "ColorThemeBody" : {
         "type" : "object",
@@ -9112,6 +9785,29 @@
           }
         }
       },
+      "CurrentSettings" : {
+        "type" : "object",
+        "properties" : {
+          "automationModes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ValueUsers"
+            }
+          },
+          "notifications" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/NotificationPreference"
+            }
+          },
+          "themes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ValueUsers"
+            }
+          }
+        }
+      },
       "CursorPageAdminInquirySummaryResponse" : {
         "type" : "object",
         "properties" : {
@@ -9398,6 +10094,23 @@
           "scheduleId" : {
             "type" : "string",
             "format" : "uuid"
+          }
+        }
+      },
+      "FeatureDay" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "day" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "users" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -9740,6 +10453,18 @@
           },
           "provider" : {
             "type" : "string"
+          }
+        }
+      },
+      "InquiryCount" : {
+        "type" : "object",
+        "properties" : {
+          "category" : {
+            "type" : "string"
+          },
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -10631,6 +11356,22 @@
         },
         "required" : [ "content", "publishedAt", "title" ]
       },
+      "NotificationPreference" : {
+        "type" : "object",
+        "properties" : {
+          "enabledUsers" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "users" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "NotificationResponse" : {
         "type" : "object",
         "properties" : {
@@ -10763,6 +11504,39 @@
           },
           "title" : {
             "type" : "string"
+          }
+        }
+      },
+      "OnboardingFunnel" : {
+        "type" : "object",
+        "properties" : {
+          "filter" : {
+            "$ref" : "#/components/schemas/EventFilter"
+          },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FunnelStep"
+            }
+          },
+          "window" : {
+            "$ref" : "#/components/schemas/MetricWindow"
+          }
+        }
+      },
+      "OpenedSettingsItem" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "item" : {
+            "type" : "string"
+          },
+          "users" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -10929,6 +11703,36 @@
             "type" : "string"
           },
           "prompt" : {
+            "type" : "string"
+          }
+        }
+      },
+      "PropBreakdown" : {
+        "type" : "object",
+        "properties" : {
+          "prop" : {
+            "type" : "string"
+          },
+          "values" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PropValueCount"
+            }
+          }
+        }
+      },
+      "PropValueCount" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "users" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "value" : {
             "type" : "string"
           }
         }
@@ -12075,6 +12879,73 @@
           }
         }
       },
+      "ScreenTime" : {
+        "type" : "object",
+        "properties" : {
+          "daily" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TabDay"
+            }
+          },
+          "filter" : {
+            "$ref" : "#/components/schemas/EventFilter"
+          },
+          "measuredSince" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "sessionLengthHistogram" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SessionLengthBucket"
+            }
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/ScreenTimeSummary"
+          },
+          "tabs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TabTime"
+            }
+          },
+          "transitions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TabTransition"
+            }
+          },
+          "window" : {
+            "$ref" : "#/components/schemas/MetricWindow"
+          }
+        }
+      },
+      "ScreenTimeSummary" : {
+        "type" : "object",
+        "properties" : {
+          "activeUsers" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "avgDailyForegroundSeconds" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "avgSessionsPerUserDay" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "avgTabMovesPerSession" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "medianSessionSeconds" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
       "ScreeningMetrics" : {
         "type" : "object",
         "properties" : {
@@ -12134,6 +13005,19 @@
           "droppedCount" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "SessionLengthBucket" : {
+        "type" : "object",
+        "properties" : {
+          "lowerBoundSeconds" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sessions" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -12530,6 +13414,69 @@
           },
           "shared" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "TabDay" : {
+        "type" : "object",
+        "properties" : {
+          "day" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "seconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "tab" : {
+            "type" : "string"
+          }
+        }
+      },
+      "TabTime" : {
+        "type" : "object",
+        "properties" : {
+          "medianSeconds" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "share" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "tab" : {
+            "type" : "string"
+          },
+          "totalSeconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "users" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "visits" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "TabTransition" : {
+        "type" : "object",
+        "properties" : {
+          "from" : {
+            "type" : "string"
+          },
+          "moves" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "share" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "to" : {
+            "type" : "string"
           }
         }
       },
@@ -12975,6 +13922,18 @@
             "type" : "string"
           },
           "summary" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ValueUsers" : {
+        "type" : "object",
+        "properties" : {
+          "users" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "value" : {
             "type" : "string"
           }
         }

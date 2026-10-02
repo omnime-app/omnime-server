@@ -57,6 +57,44 @@ record AdminRows(JdbcTemplate jdbc) {
                 props);
     }
 
+    /** 세션과 받은 시각까지 정한 앱 이벤트. 받은 시각을 주지 않으면 지금이다. */
+    void event(UUID userId, String name, Instant occurredAt, String props, UUID sessionId, Instant receivedAt) {
+        jdbc.update(
+                """
+                INSERT INTO analytics_events
+                    (id, client_event_id, user_id, name, occurred_at, props, session_id, received_at)
+                VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, COALESCE(?, NOW()))
+                """,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                userId,
+                name,
+                Timestamp.from(occurredAt),
+                props,
+                sessionId,
+                receivedAt == null ? null : Timestamp.from(receivedAt));
+    }
+
+    void notifications(UUID userId, boolean pushEnabled, boolean marketingPushEnabled) {
+        jdbc.update(
+                "INSERT INTO notification_settings (user_id, push_enabled, marketing_push_enabled) VALUES (?, ?, ?)",
+                userId,
+                pushEnabled,
+                marketingPushEnabled);
+    }
+
+    void inquiry(UUID userId, String category, Instant createdAt) {
+        jdbc.update(
+                """
+                INSERT INTO inquiries (id, user_id, category, title, content, created_at)
+                VALUES (?, ?, ?, '제목', '내용', ?)
+                """,
+                UUID.randomUUID(),
+                userId,
+                category,
+                Timestamp.from(createdAt));
+    }
+
     /** 해석 요청 하나. {@code proposal}이 있으면 잡이 그 제안을 가리킨다(묶음의 첫 제안). */
     UUID job(UUID userId, String inputSource, String status, Instant createdAt, UUID proposal) {
         return job(userId, inputSource, status, createdAt, proposal, null, null);
