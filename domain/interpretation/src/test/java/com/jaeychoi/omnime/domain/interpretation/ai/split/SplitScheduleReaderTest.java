@@ -132,6 +132,57 @@ class SplitScheduleReaderTest {
         assertThat(schedule.path("courseTruncated").asBoolean()).isTrue();
     }
 
+    /** 여는 날과 마감을 둘 다 말한 할 일은 시작 날 ~ 마감 날의 종일 기간이다. 끝(마감 날 다음 자정)이 마감이다. */
+    @Test
+    void aTodoWithAnOpeningDayBecomesAnAllDayPeriod() throws Exception {
+        JsonNode schedule = SplitScheduleReader.createEvent(
+                        JSON.readTree(
+                                """
+                                {"kind":"TODO","title":"토스 지원","startAt":"2026-10-01T00:00+09:00","dueAt":"2026-10-15T23:59+09:00"}
+                                """),
+                        30)
+                .path("schedule");
+
+        assertThat(schedule.path("startAt").asText()).isEqualTo("2026-10-01T00:00+09:00");
+        assertThat(schedule.path("endAt").asText()).isEqualTo("2026-10-16T00:00+09:00");
+        assertThat(schedule.path("allDay").asBoolean()).isTrue();
+        assertThat(schedule.has("description")).isFalse();
+    }
+
+    /** 마감에 시각이 있으면 기간은 그대로 종일이고 시각은 메모 끝에 남긴다. */
+    @Test
+    void aPeriodTodoKeepsTheDeadlineClockTimeInTheDescription() throws Exception {
+        JsonNode schedule = SplitScheduleReader.createEvent(
+                        JSON.readTree(
+                                """
+                                {"kind":"TODO","title":"역량테스트 접수","description":"온라인 접수",
+                                 "startAt":"2026-10-05T00:00+09:00","dueAt":"2026-10-09T17:00+09:00"}
+                                """),
+                        30)
+                .path("schedule");
+
+        assertThat(schedule.path("startAt").asText()).isEqualTo("2026-10-05T00:00+09:00");
+        assertThat(schedule.path("endAt").asText()).isEqualTo("2026-10-10T00:00+09:00");
+        assertThat(schedule.path("allDay").asBoolean()).isTrue();
+        assertThat(schedule.path("description").asText()).isEqualTo("온라인 접수\n17:00 마감");
+    }
+
+    /** 여는 날이 마감 날과 같거나 뒤면 기간이 아니다 — 지금처럼 마감 하루다. */
+    @Test
+    void anOpeningDayNotBeforeTheDeadlineIsIgnored() throws Exception {
+        JsonNode schedule = SplitScheduleReader.createEvent(
+                        JSON.readTree(
+                                """
+                                {"kind":"TODO","title":"견적서","startAt":"2026-10-02T09:00+09:00","dueAt":"2026-10-02T18:00+09:00"}
+                                """),
+                        30)
+                .path("schedule");
+
+        assertThat(schedule.path("startAt").asText()).isEqualTo("2026-10-02T18:00+09:00");
+        assertThat(schedule.has("endAt")).isFalse();
+        assertThat(schedule.has("allDay")).isFalse();
+    }
+
     /** 곳을 말하지 않은 여행도 여정이다 — 코스만 없다. 여정이 아닌 건의 코스는 옮기지 않는다. */
     @Test
     void aTripWithoutStopsIsStillAnItineraryAndOtherKindsCarryNoCourse() throws Exception {

@@ -50,6 +50,14 @@ import java.time.temporal.TemporalAdjusters;
  * 날 없는 곳을 예시에 넣었다(남은 틀림: 첫 곳에 첫 날을 적기도 한다 — 날 없는 곳이 하나라도 있으면 서버가 애매함으로 묻는다).
  * 추가 857 → 879, 변경 1128 → 1225토큰(지시문 글 그대로 셈). 원문 {@code prompt-drafts-2026-09-28/bench6*}.
  *
+ * <p><b>create-2026-10-02(할 일의 여는 날 · 종류 경계).</b> "모집 기간 10.01 ~ 10.15 23:59까지"가 마감 하루로만 잡혔다 — 할 일은
+ * 마감 하나만 쓰라고 시켜서 여는 날을 버렸다. 여는 날을 말하면 {@code startAt}도 받는다(서버가 종일 기간으로 옮긴다). 같은 날
+ * 종류별 엣지 50건(gpt-4.1-mini)으로 경계를 함께 다듬었다: 여는 날만 있는 일·며칠 열리는 행사는 기본, 내 일이 아닌 "~까지"는 할 일
+ * 아님, 말하지 않은 반복·간격 반복("격일")은 붙이지 않음, "하루 세 번"은 매일, 100일·생일 파티·생신 식사는 기본, 기념일은 다음
+ * 날짜(2월 29일 → 다음 윤년)·N주년에서 시작 연도, 날을 말하지 않은 약속·여행은 만들지 않음, 하위 작업은 이름만. 고치기 전 36/50 →
+ * 49/50 · 48/50(같은 지시문 두 번). 남은 틀림: 음력 날짜를 양력으로 바꾼다(규칙·예시로도 안 고쳐짐, 메모의 "음력 M월 D일"은 남는다),
+ * 날짜 없는 여행을 오늘로 잡을 때가 있다. 추가 899 → 1390토큰(o200k_base). 원문은 기획 폴더 {@code 2026-10-02/todo-period-bench/}.
+ *
  * <p>영어로 둔다. 한국어 지시문은 토큰이 약 1.6배이고, 예시 문장만 한국어다.
  *
  * <p>예시의 날짜는 기준 시각에서 계산해 넣는다. 지시문이 "기준 시각의 오프셋으로 내라"고 하므로 예시도 같은 값이어야 한다.
@@ -58,7 +66,7 @@ final class SplitPrompts {
 
     static final String ROUTER_VERSION = "router-2026-09-29b";
     static final String ROOM_VERSION = "room-2026-09-29";
-    static final String CREATE_VERSION = "create-2026-09-29b";
+    static final String CREATE_VERSION = "create-2026-10-02";
     static final String MODIFY_VERSION = "modify-2026-09-29d";
     static final String VIEW_VERSION = "view-2026-09-28";
 
@@ -125,22 +133,24 @@ final class SplitPrompts {
                 "stops":[{"day":"YYYY-MM-DD","at":"HH:mm","title":str,"place":str}]}],"truncated":bool}
                 Omit unknown fields; never emit null. title is always required.
                 Pick kind by what the item IS. Default PLAIN.
-                PLAIN: an appointment or meeting. startAt required. No end -> endAt = startAt + 1 hour. Date without clock time -> allDay true, startAt 00:00.
-                TODO: something to finish ("제출", "마감", "~까지"). dueAt instead of startAt/endAt; omit dueAt if no deadline. If the input already breaks it into pieces, put them in steps, in order, a few words each, no dates, at most %d.
-                CHALLENGE: something repeated to build a habit ("매일", "주 3회", "30일 동안"). recurrence required; startAt is the first day; recurrenceEndAt only when the input names an end or a length.
-                ANNIVERSARY: a yearly date ("생일", "기념일"). allDay, YEARLY. sinceYear when the input says the year it began.
-                ITINERARY: a trip or outing over one or more days ("여행", "코스", "3박 4일", "→"). allDay; startAt/endAt are the days it covers. A trip that names no places is still ITINERARY, with no stops.
+                PLAIN: an appointment, a meeting, or an event that runs for days (축제, 전시). Something that only begins on a day, with no deadline ("~부터 시작", "접수 시작"), is PLAIN on that day. startAt required. No end -> endAt = startAt + 1 hour. Date without clock time -> allDay true, startAt 00:00.
+                TODO: something the user has to finish ("제출", "마감", "~까지"). dueAt is the deadline; omit it if none. startAt only when the input says when it opens or begins ("10.01 ~ 10.15", "모집 기간", "~부터"); never endAt. If the input already breaks it into pieces, put them in steps, in order, a few words each, names only ("월요일 초안" -> "초안"), at most %d.
+                CHALLENGE: something repeated to build a habit ("매일", "주 3회", "30일 동안"). Only when the input says it repeats; never invent a repeat. An interval repeat ("격일", "이틀마다") -> no recurrence, say it in description. "하루 세 번" is DAILY; "평일", "주말 빼고" are WEEKLY 1-5. recurrence required; startAt is the first day; recurrenceEndAt only when the input names an end or a length.
+                ANNIVERSARY: a date that comes back every year ("생일", "기념일"). allDay, YEARLY. startAt is its next date (2월 29일 -> the next leap year). sinceYear only when the input gives that year or it follows ("10주년" -> 10 years back), never the current year. A one-time count ("100일", "D+") is PLAIN. A party or meal for it ("생일 파티", "생신 식사") is PLAIN at its time. Lunar ("음력"): never convert; startAt takes the month and day as written, and description says "음력 M월 D일".
+                ITINERARY: a trip or outing the user goes on, over one or more days ("여행", "코스", "3박 4일", "→", "보러 내려가"). An event that merely runs for days is PLAIN. allDay; startAt/endAt are the days it covers. A trip that names no places is still ITINERARY, with no stops. startAt only from a date the input names; none -> no item, never today ("첫날", "둘째 날" alone are not dates).
                 stops: only places the input names, in order; never invent or suggest one. day is the stop's date, resolved like other dates ("둘째 날", "토요일"); omit it if the input does not say — never spread stops over the days yourself. at only when a clock time is given.
                 Repeating -> ONE item with recurrence; startAt is the first occurrence at or after the reference time; never one item per occurrence. WEEKLY carries recurrenceWeekdays, 1=Mon..7=Sun.
                 Spanning days -> ONE item whose startAt and endAt cross days.
-                Place words (강남, 스타벅스, 회의실 A) go to location, never into title.
+                Place words (강남, 스타벅스, 회의실 A) go to location, never into title; location holds only a place, never an occasion ("생신", "회식").
                 description: only details the input gives that fit no other field, at most %d characters.
                 Photos: read every event the picture shows (invitations, timetables, booking screens). A timetable row that repeats weekly is ONE WEEKLY item.
-                Resolve relative dates against the reference time of the message they came from. Never guess a date you cannot resolve.
+                Resolve relative dates against the reference time of the message they came from. Every day the input names ("어제", "2월 29일", a lunar date) is a date. Never guess a day the input does not name: an appointment or trip with no day at all ("다음 주 중에", "3박 4일" alone) -> no item, never today.
                 At most %d items; set "truncated":true if there are more.
                 Examples
                 "토요일부터 1박 2일 강릉, 10시 안목 카페, 일요일 초당 순두부, 경포대도 가 볼래" -> {"items":[{"kind":"ITINERARY","confidence":0.9,"title":"강릉","startAt":"<Sat>T00:00<off>","endAt":"<next Mon>T00:00<off>","allDay":true,"stops":[{"day":"<Sat>","at":"10:00","title":"안목 카페","place":"안목"},{"day":"<Sun>","title":"초당 순두부","place":"초당"},{"title":"경포대"}]}],"truncated":false}
                 "금요일까지 보고서: 초안, 검토, 표" -> {"items":[{"kind":"TODO","confidence":0.9,"title":"보고서","dueAt":"<Fri>T23:59<off>","steps":["초안","검토","표"]}],"truncated":false}
+                "제주 3박 4일: 첫날 협재, 둘째 날 우도" -> {"items":[],"truncated":false}
+                "지원서 접수 내일부터 다음 주 월요일까지" -> {"items":[{"kind":"TODO","confidence":0.9,"title":"지원서 접수","startAt":"<tomorrow>T00:00<off>","dueAt":"<next Mon>T23:59<off>"}],"truncated":false}
                 """;
 
     private static final String MODIFY =
