@@ -50,16 +50,34 @@ import java.time.temporal.TemporalAdjusters;
  * 날 없는 곳을 예시에 넣었다(남은 틀림: 첫 곳에 첫 날을 적기도 한다 — 날 없는 곳이 하나라도 있으면 서버가 애매함으로 묻는다).
  * 추가 857 → 879, 변경 1128 → 1225토큰(지시문 글 그대로 셈). 원문 {@code prompt-drafts-2026-09-28/bench6*}.
  *
+ * <p><b>create-2026-10-02(할 일의 여는 날 · 종류 경계).</b> "모집 기간 10.01 ~ 10.15 23:59까지"가 마감 하루로만 잡혔다 — 할 일은
+ * 마감 하나만 쓰라고 시켜서 여는 날을 버렸다. 여는 날을 말하면 {@code startAt}도 받는다(서버가 종일 기간으로 옮긴다). 같은 날
+ * 종류별 엣지 50건(gpt-4.1-mini)으로 경계를 함께 다듬었다: 여는 날만 있는 일·며칠 열리는 행사는 기본, 내 일이 아닌 "~까지"는 할 일
+ * 아님, 말하지 않은 반복·간격 반복("격일")은 붙이지 않음, "하루 세 번"은 매일, 100일·생일 파티·생신 식사는 기본, 기념일은 다음
+ * 날짜(2월 29일 → 다음 윤년)·N주년에서 시작 연도, 날을 말하지 않은 약속·여행은 만들지 않음, 하위 작업은 이름만. 고치기 전 36/50 →
+ * 49/50 · 48/50(같은 지시문 두 번). 남은 틀림: 음력 날짜를 양력으로 바꾼다(규칙·예시로도 안 고쳐짐, 메모의 "음력 M월 D일"은 남는다),
+ * 날짜 없는 여행을 오늘로 잡을 때가 있다. 추가 899 → 1390토큰(o200k_base). 원문은 기획 폴더 {@code 2026-10-02/todo-period-bench/}.
+ *
+ * <p><b>router-2026-10-02 · modify-2026-10-02(변경·삭제 엣지 50건, gemini-2.5-flash-lite).</b> 가르기 → 변경을 운영처럼 이어 불러 쟀다.
+ * 옮겨 갈 날("내일로", "다음 주 월요일로")을 며칠 밀기로 읽어 날짜가 틀렸다 — 그 날은 {@code date}, 양만 말한 것("하루 미뤄")만
+ * {@code dateShiftDays}로 갈랐다. 반복의 "~만 / 앞으로"는 {@code target.occurrenceScope}(scope 아님)라고 못 박고, "할까·고민 중"은
+ * 바꾸지 않으며, 하위 작업은 끝냄 → check · "빼줘" → remove · 대상은 할 일 이름만 · 할 일 전체 끝은 변경 없음, 코스는 할 일의 하위 작업이
+ * 아니다. 가르기에는 이름과 바꿀 것을 함께 말한 있는 일정은 MODIFY, "취소하고 대신"은 두 조각, 정하지 않은 말은 조각 없음을 더했다.
+ * 39/50 → 45/50(두 번 같음). 예시("앞으로 전부")·문구 덧붙이기는 다른 경우를 흔들어 뺐다 — flash-lite는 규칙 한 줄에 이웃 규칙이 흔들린다.
+ * 모델이 target 밖에 적는 occurrenceScope와 하위 작업만 든 UPDATE는 서버가 받아 준다({@code SplitScheduleReader.changeEvent}). 남은 틀림:
+ * "건강검진 오전 9시로"를 새 일정으로 가름, "다음 주 요가만"을 앞으로 전부로, "이번만 빠질게"를 뜻 없는 UPDATE로, 한 여행의 두 코스
+ * 고치기를 둘로 나누며 곳 이름을 여행 이름에 둠, 있는 시각을 set에 베낌(값이 같아 해는 없다). 가르기 544 → 619, 변경 1225 → 1390토큰.
+ *
  * <p>영어로 둔다. 한국어 지시문은 토큰이 약 1.6배이고, 예시 문장만 한국어다.
  *
  * <p>예시의 날짜는 기준 시각에서 계산해 넣는다. 지시문이 "기준 시각의 오프셋으로 내라"고 하므로 예시도 같은 값이어야 한다.
  */
 final class SplitPrompts {
 
-    static final String ROUTER_VERSION = "router-2026-09-29b";
+    static final String ROUTER_VERSION = "router-2026-10-02";
     static final String ROOM_VERSION = "room-2026-09-29";
-    static final String CREATE_VERSION = "create-2026-09-29b";
-    static final String MODIFY_VERSION = "modify-2026-09-29d";
+    static final String CREATE_VERSION = "create-2026-10-02";
+    static final String MODIFY_VERSION = "modify-2026-10-02";
     static final String VIEW_VERSION = "view-2026-09-28";
 
     private static final String ROUTER =
@@ -77,8 +95,10 @@ final class SplitPrompts {
                 - A reply that corrects a suggestion still pending in EARLIER is MODIFY with that ref.
                 - Adding, renaming or checking sub-tasks of an existing item ("보고서에 표 그리기 추가", "초안은 완료로"), or adding, moving or dropping stops of an existing trip ("강릉 여행에 경포대 추가", "초당 순두부 빼줘"), is MODIFY, never CREATE.
                 - Several changes to the same item stay in ONE piece.
+                - An item the user already has, named with a change ("주간 회의 이름 스프린트 리뷰로", "치과 4시로"), is MODIFY.
+                - A replacement ("점심 취소하고 대신 은행") is two pieces: MODIFY for the old, CREATE for the new.
                 - Photos go with the CREATE piece unless the words say otherwise.
-                - Small talk, thanks, questions about the app -> no piece.
+                - Small talk, thanks, questions about the app, undecided thoughts ("취소할까 고민 중") -> no piece.
                 - At most 3 pieces, in the order the user said them.
                 - Nothing to do at all -> {"pieces":[],"none":true}.
                 Examples
@@ -125,22 +145,24 @@ final class SplitPrompts {
                 "stops":[{"day":"YYYY-MM-DD","at":"HH:mm","title":str,"place":str}]}],"truncated":bool}
                 Omit unknown fields; never emit null. title is always required.
                 Pick kind by what the item IS. Default PLAIN.
-                PLAIN: an appointment or meeting. startAt required. No end -> endAt = startAt + 1 hour. Date without clock time -> allDay true, startAt 00:00.
-                TODO: something to finish ("제출", "마감", "~까지"). dueAt instead of startAt/endAt; omit dueAt if no deadline. If the input already breaks it into pieces, put them in steps, in order, a few words each, no dates, at most %d.
-                CHALLENGE: something repeated to build a habit ("매일", "주 3회", "30일 동안"). recurrence required; startAt is the first day; recurrenceEndAt only when the input names an end or a length.
-                ANNIVERSARY: a yearly date ("생일", "기념일"). allDay, YEARLY. sinceYear when the input says the year it began.
-                ITINERARY: a trip or outing over one or more days ("여행", "코스", "3박 4일", "→"). allDay; startAt/endAt are the days it covers. A trip that names no places is still ITINERARY, with no stops.
+                PLAIN: an appointment, a meeting, or an event that runs for days (축제, 전시). Something that only begins on a day, with no deadline ("~부터 시작", "접수 시작"), is PLAIN on that day. startAt required. No end -> endAt = startAt + 1 hour. Date without clock time -> allDay true, startAt 00:00.
+                TODO: something the user has to finish ("제출", "마감", "~까지"). dueAt is the deadline; omit it if none. startAt only when the input says when it opens or begins ("10.01 ~ 10.15", "모집 기간", "~부터"); never endAt. If the input already breaks it into pieces, put them in steps, in order, a few words each, names only ("월요일 초안" -> "초안"), at most %d.
+                CHALLENGE: something repeated to build a habit ("매일", "주 3회", "30일 동안"). Only when the input says it repeats; never invent a repeat. An interval repeat ("격일", "이틀마다") -> no recurrence, say it in description. "하루 세 번" is DAILY; "평일", "주말 빼고" are WEEKLY 1-5. recurrence required; startAt is the first day; recurrenceEndAt only when the input names an end or a length.
+                ANNIVERSARY: a date that comes back every year ("생일", "기념일"). allDay, YEARLY. startAt is its next date (2월 29일 -> the next leap year). sinceYear only when the input gives that year or it follows ("10주년" -> 10 years back), never the current year. A one-time count ("100일", "D+") is PLAIN. A party or meal for it ("생일 파티", "생신 식사") is PLAIN at its time. Lunar ("음력"): never convert; startAt takes the month and day as written, and description says "음력 M월 D일".
+                ITINERARY: a trip or outing the user goes on, over one or more days ("여행", "코스", "3박 4일", "→", "보러 내려가"). An event that merely runs for days is PLAIN. allDay; startAt/endAt are the days it covers. A trip that names no places is still ITINERARY, with no stops. startAt only from a date the input names; none -> no item, never today ("첫날", "둘째 날" alone are not dates).
                 stops: only places the input names, in order; never invent or suggest one. day is the stop's date, resolved like other dates ("둘째 날", "토요일"); omit it if the input does not say — never spread stops over the days yourself. at only when a clock time is given.
                 Repeating -> ONE item with recurrence; startAt is the first occurrence at or after the reference time; never one item per occurrence. WEEKLY carries recurrenceWeekdays, 1=Mon..7=Sun.
                 Spanning days -> ONE item whose startAt and endAt cross days.
-                Place words (강남, 스타벅스, 회의실 A) go to location, never into title.
+                Place words (강남, 스타벅스, 회의실 A) go to location, never into title; location holds only a place, never an occasion ("생신", "회식").
                 description: only details the input gives that fit no other field, at most %d characters.
                 Photos: read every event the picture shows (invitations, timetables, booking screens). A timetable row that repeats weekly is ONE WEEKLY item.
-                Resolve relative dates against the reference time of the message they came from. Never guess a date you cannot resolve.
+                Resolve relative dates against the reference time of the message they came from. Every day the input names ("어제", "2월 29일", a lunar date) is a date. Never guess a day the input does not name: an appointment or trip with no day at all ("다음 주 중에", "3박 4일" alone) -> no item, never today.
                 At most %d items; set "truncated":true if there are more.
                 Examples
                 "토요일부터 1박 2일 강릉, 10시 안목 카페, 일요일 초당 순두부, 경포대도 가 볼래" -> {"items":[{"kind":"ITINERARY","confidence":0.9,"title":"강릉","startAt":"<Sat>T00:00<off>","endAt":"<next Mon>T00:00<off>","allDay":true,"stops":[{"day":"<Sat>","at":"10:00","title":"안목 카페","place":"안목"},{"day":"<Sun>","title":"초당 순두부","place":"초당"},{"title":"경포대"}]}],"truncated":false}
                 "금요일까지 보고서: 초안, 검토, 표" -> {"items":[{"kind":"TODO","confidence":0.9,"title":"보고서","dueAt":"<Fri>T23:59<off>","steps":["초안","검토","표"]}],"truncated":false}
+                "제주 3박 4일: 첫날 협재, 둘째 날 우도" -> {"items":[],"truncated":false}
+                "지원서 접수 내일부터 다음 주 월요일까지" -> {"items":[{"kind":"TODO","confidence":0.9,"title":"지원서 접수","startAt":"<tomorrow>T00:00<off>","dueAt":"<next Mon>T23:59<off>"}],"truncated":false}
                 """;
 
     private static final String MODIFY =
@@ -154,13 +176,13 @@ final class SplitPrompts {
                 stop = {"day":"YYYY-MM-DD"|int,"at":"HH:mm","title":str,"place":str}
                 Omit unknown fields; never emit null.
                 target says which item. If the input points at an item listed in EARLIER ("그거", "2번", "아니 4시로"), set target.ref to its number and nothing else in target. Otherwise describe it: query = the words that name it (never the change), from/to = a half-open range around its CURRENT time (a stated clock time -> that hour, not the whole day), location/allDay only when used to pick it out.
-                You never see the calendar. target describes the item as it is NOW; set is what it becomes. Never copy an existing value into set.
+                You never see the calendar. target describes the item as it is NOW; set is what it becomes. Never copy an existing value into set. Only changes the user decided: "할까", "고민 중" or a question -> no change.
                 scope ALL only for "전부", "모든", "다". A repeat word inside a name ("주간 회의") names one item.
-                occurrenceScope for a repeating item only: THIS for "이번만", "이번 주 것만"; ALL for "앞으로 전부". Omit when not said.
-                UPDATE needs at least one field in set. Setting a clock time on an all-day item also sets allDay false. Full date and time -> startAt. Stated date -> date. Relative date -> dateShiftDays. Clock time -> timeOfDay. Relative time ("30분 뒤로") -> timeShiftMinutes. A new name -> newTitle. Another category ("공부로 옮겨") -> category, in the input's words.
+                target.occurrenceScope for a repeating item only: THIS for "이번만", "다음 주 것만", "~만"; ALL for "앞으로", "앞으로 전부" (that is occurrenceScope, not scope). Omit when not said.
+                UPDATE needs at least one field in set. Setting a clock time on an all-day item also sets allDay false. Full date and time -> startAt. The day it moves to ("내일로", "목요일로", "다음 주 월요일로", "10월 9일로") -> date, resolved like other dates. A shift by an amount ("하루 미뤄", "이틀 당겨") -> dateShiftDays. Clock time -> timeOfDay. Relative time ("30분 뒤로") -> timeShiftMinutes. A new name -> newTitle. Another category ("공부로 옮겨") -> category, in the input's words.
                 CANCEL: the item is off ("취소", "지워", "안 해"). target only.
-                STEPS: sub-tasks (하위 작업) of the item, never the item itself. Name sub-tasks in the input's words; check and uncheck carry only the sub-task's name, never "완료" or "끝".
-                COURSE: stops (places) in a trip's course, never the trip itself: add, move, rename or drop them. target.query = the trip's name only, never from/to; no trip named -> omit target, never guess one. Dropping a place ("빼줘") is COURSE remove, not CANCEL — CANCEL is for a whole event. change.stop and remove name the place in the input's words, with day/at only when said to pick it out; set holds only what changes. day is a date, or the trip's day number ("첫날" 1, "둘째 날" 2).
+                STEPS: sub-tasks (하위 작업) of a to-do, never the item itself. A sub-task done ("초안 끝났어") -> check; dropped ("리허설 빼줘") -> remove. target.query = the to-do's name only ("보고서"), never a sub-task. Name sub-tasks exactly as said, without "하위 작업"; check and uncheck carry only the sub-task's name, never "완료" or "끝". The whole to-do done ("보고서 다 끝냈어") -> no change.
+                COURSE: stops (places) in a trip's course, never the trip itself and never a to-do's sub-tasks: add, move, rename or drop them. target.query = the trip's name only, never from/to; no trip named -> omit target, never guess one. Dropping a place ("빼줘") is COURSE remove, not CANCEL — CANCEL is for a whole event. change.stop and remove name the place in the input's words, with day/at only when said to pick it out; set holds only what changes. day is a date, or the trip's day number ("첫날" 1, "둘째 날" 2).
                 Resolve relative dates against the reference time of the message they came from.
                 At most %d changes; set "truncated":true if there are more.
                 Examples
