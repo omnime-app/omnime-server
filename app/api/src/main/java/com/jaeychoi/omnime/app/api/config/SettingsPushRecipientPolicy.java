@@ -13,8 +13,9 @@ import lombok.RequiredArgsConstructor;
  * {@code domain:notification}과 {@code domain:user}를 엮는 유일한 지점. 수신 설정은 사용자 것이고
  * 발송은 그 모듈을 알지 못한다.
  *
- * <p>설정 행이 아직 없으면 받는 것으로 본다 — {@link NotificationSettings#defaults}가 켜짐이고, 여기서
- * 행을 만들지 않는 이유는 발송 경로가 읽기만으로 끝나야 하기 때문이다.
+ * <p>설정 행이 아직 없으면 {@link NotificationSettings#defaults}로 판정한다 — 갈래는 모두 켜짐이라 받지만,
+ * <b>광고성 정보는 동의 시각이 비어 있어 받지 않는다.</b> 행이 없다고 전부 받는 것으로 보면 동의한 적이 없는
+ * 사람에게 광고가 나간다. 여기서 행을 만들지 않는 이유는 발송 경로가 읽기만으로 끝나야 하기 때문이다.
  */
 @RequiredArgsConstructor
 final class SettingsPushRecipientPolicy implements PushRecipientPolicy {
@@ -23,9 +24,9 @@ final class SettingsPushRecipientPolicy implements PushRecipientPolicy {
 
     @Override
     public boolean acceptsPush(UUID userId, NotificationCategory category) {
-        return settings.findByUserId(userId)
-                .map(stored -> accepts(stored, category))
-                .orElse(true);
+        NotificationSettings stored =
+                settings.findByUserId(userId).orElseGet(() -> NotificationSettings.defaults(userId));
+        return accepts(stored, category);
     }
 
     /**
