@@ -36,8 +36,8 @@ final class JdbcFeatureUsageRepository implements FeatureUsageRepository {
                 (rs, i) -> new FeatureItem(feature.label(), FeatureItem.SERVER, rs.getLong("n"), rs.getLong("users")));
     }
 
-    /** {@code SELECT … WHERE <조건>}까지. 기간과 시험 계정 조건은 뒤에 붙는다. */
-    private static String sql(ServerFeature feature) {
+    /** {@code SELECT … WHERE <조건>}까지. 기간과 시험 계정 조건은 뒤에 붙는다. 하루별 계열({@link JdbcFeatureTrendRepository})도 쓴다. */
+    static String sql(ServerFeature feature) {
         return switch (feature) {
             case MEMO_REQUESTS -> "SELECT count(*) AS n, count(DISTINCT j.user_id) AS users FROM interpretation_jobs j WHERE "
                     + JOB.userRequest()
@@ -59,7 +59,7 @@ final class JdbcFeatureUsageRepository implements FeatureUsageRepository {
         };
     }
 
-    private static String at(ServerFeature feature) {
+    static String at(ServerFeature feature) {
         return switch (feature) {
             case MEMO_REQUESTS -> "j.created_at";
             case SHARE_LINKS_CREATED -> "l.created_at";
@@ -72,7 +72,7 @@ final class JdbcFeatureUsageRepository implements FeatureUsageRepository {
         };
     }
 
-    private static String userColumn(ServerFeature feature) {
+    static String userColumn(ServerFeature feature) {
         return switch (feature) {
             case MEMO_REQUESTS -> "j.user_id";
             case SHARE_LINKS_CREATED -> "l.created_by";
