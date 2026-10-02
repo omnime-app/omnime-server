@@ -522,6 +522,10 @@ public class SplitScheduleReader implements ScheduleReader {
                 reference.set(field, target.get(field));
             }
         }
+        // 반복의 "이번만·앞으로"를 target 밖(변경 한 줄 바로 아래)에 적는 모델이 있다(gemini, 2026-10-02 실측). 버리면 반복 전체가 바뀐다.
+        if (!reference.hasNonNull("occurrenceScope") && change.hasNonNull("occurrenceScope")) {
+            reference.set("occurrenceScope", change.get("occurrenceScope"));
+        }
         boolean numbered = withEarlier && target.path("ref").canConvertToInt();
         boolean named = reference.hasNonNull("query") || reference.hasNonNull("from");
         boolean course = COURSE.equalsIgnoreCase(change.path("action").asText(""));
@@ -540,7 +544,14 @@ public class SplitScheduleReader implements ScheduleReader {
             reference.put("scope", "ONE");
         }
         ObjectNode event = NODES.objectNode();
-        event.put("action", change.path("action").asText("UPDATE"));
+        String action = change.path("action").asText("UPDATE");
+        // 하위 작업만 바꾸면서 UPDATE라고 적는 모델이 있다(gemini, 2026-10-02 실측). 바꿀 칸이 없으면 하위 작업 변경이다.
+        if ("UPDATE".equals(action)
+                && change.path("set").isEmpty()
+                && change.path("steps").isObject()) {
+            action = "STEPS";
+        }
+        event.put("action", action);
         if (numbered) {
             event.put("ref", target.path("ref").asInt());
         }

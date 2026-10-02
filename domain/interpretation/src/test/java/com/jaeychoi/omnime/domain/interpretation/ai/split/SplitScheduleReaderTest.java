@@ -132,6 +132,33 @@ class SplitScheduleReaderTest {
         assertThat(schedule.path("courseTruncated").asBoolean()).isTrue();
     }
 
+    /** 모델이 "이번만·앞으로"를 target 밖에 적어도, 하위 작업만 바꾸며 UPDATE라고 적어도 뜻대로 읽는다(gemini 실측). */
+    @Test
+    void readsMisplacedOccurrenceScopeAndStepOnlyUpdates() throws Exception {
+        ScheduleReader reader = answering(
+                Map.of(
+                        AiTask.ROUTE,
+                        """
+                {"pieces":[{"job":"MODIFY","text":"영어 스터디 앞으로 전부 지우고 보고서 초안 체크 풀어줘","messages":["m1"]}],"none":false}
+                """,
+                        AiTask.MODIFY,
+                        """
+                {"changes":[{"action":"CANCEL","confidence":0.9,"target":{"scope":"ONE","query":"영어 스터디"},"occurrenceScope":"ALL"},
+                            {"action":"UPDATE","confidence":0.9,"target":{"scope":"ONE","query":"보고서"},"steps":{"uncheck":["초안"]}}],
+                 "truncated":false}
+                """));
+
+        JsonNode events = JSON.readTree(
+                        reader.read(input("영어 스터디 앞으로 전부 지우고 보고서 초안 체크 풀어줘")).json())
+                .path("events");
+
+        assertThat(events.get(0).path("reference").path("occurrenceScope").asText())
+                .isEqualTo("ALL");
+        assertThat(events.get(1).path("action").asText()).isEqualTo("STEPS");
+        assertThat(events.get(1).path("stepChanges").path("uncheck").get(0).asText())
+                .isEqualTo("초안");
+    }
+
     /** 여는 날과 마감을 둘 다 말한 할 일은 시작 날 ~ 마감 날의 종일 기간이다. 끝(마감 날 다음 자정)이 마감이다. */
     @Test
     void aTodoWithAnOpeningDayBecomesAnAllDayPeriod() throws Exception {
