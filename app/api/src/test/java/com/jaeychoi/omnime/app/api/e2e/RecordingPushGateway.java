@@ -6,6 +6,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.jaeychoi.omnime.domain.notification.DeviceToken;
 import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
+import com.jaeychoi.omnime.domain.notification.PushDelivery;
 import com.jaeychoi.omnime.domain.notification.PushGateway;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
 import com.jaeychoi.omnime.domain.notification.PushProvider;
@@ -28,11 +29,12 @@ final class RecordingPushGateway implements PushGateway {
     }
 
     @Override
-    public void send(UUID userId, PushNotification notification) {
+    public PushDelivery send(UUID userId, PushNotification notification) {
         List<String> tokens = deviceTokens.findAllByUserIdAndProvider(userId, PushProvider.APNS).stream()
                 .map(DeviceToken::token)
                 .toList();
         deliveries.add(new Delivery(userId, notification, tokens));
+        return new PushDelivery(tokens.size(), tokens.size());
     }
 
     List<Delivery> deliveriesTo(UUID userId) {

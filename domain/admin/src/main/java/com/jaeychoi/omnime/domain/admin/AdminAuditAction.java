@@ -39,5 +39,10 @@ public enum AdminAuditAction {
     /** 컬러 테마를 고쳤다(색·이름·순서·유료 여부·내리기). 그 테마를 쓰던 사람의 화면이 바뀐다. */
     EDIT_COLOR_THEME,
     /** 앱 버전 정책(최소·최신)을 바꿨다. 최소를 올리면 그보다 낮은 앱이 모두 막힌다. */
-    EDIT_APP_VERSION_POLICY
+    EDIT_APP_VERSION_POLICY,
+    /**
+     * 광고성 푸시를 보냈다(시험 포함). 사용자에게 광고가 나가는 경로라 누가 언제 몇 명에게 보냈는지가 남아야 한다 —
+     * 대상은 캠페인 id, 시험 여부와 받는 사람 수는 detail에 남는다.
+     */
+    SEND_MARKETING_PUSH
 }

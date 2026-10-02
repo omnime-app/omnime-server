@@ -80,4 +80,15 @@ class NotificationKeyTest {
     void refusesABlankKey() {
         assertThatThrownBy(() -> new NotificationKey(" ")).isInstanceOf(IllegalArgumentException.class);
     }
+
+    /** 같은 캠페인은 한 사람에게 한 통이고 다음 캠페인은 다시 나간다. 다른 갈래와 이름 공간이 겹치지 않는다. */
+    @Test
+    void keysAMarketingPushByItsCampaign() {
+        UUID campaign = UUID.fromString("01928a7b-0000-7000-8000-000000000001");
+
+        assertThat(NotificationKey.marketingCampaign(campaign).value())
+                .isEqualTo("marketing:01928a7b-0000-7000-8000-000000000001");
+        assertThat(NotificationKey.marketingCampaign(campaign))
+                .isNotEqualTo(NotificationKey.marketingCampaign(UUID.randomUUID()));
+    }
 }

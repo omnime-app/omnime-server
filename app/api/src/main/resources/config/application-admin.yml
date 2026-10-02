@@ -7,3 +7,13 @@ admin:
     assumed-monthly-revenue-krw: ${ADMIN_ASSUMED_MONTHLY_REVENUE_KRW:0}
     # AI 비용이 넘지 않게 잡은 매출 비율. 요금제의 한 달 AI 예산(plans.*.monthly-ai-budget-krw)도 이 비율로 정했다(2026-09-28).
     ai-cost-share-limit: ${ADMIN_AI_COST_SHARE_LIMIT:0.13}
+  # 광고성 푸시(운영 › 푸시 보내기). 보내기 요청은 받는 사람을 적어 두기만 하고, 워커가 이 간격으로 묶음씩 보낸다.
+  marketing-push:
+    # 한 번에 가져가는 받는 사람 수. 한 사람마다 APNs를 부르므로 한 묶음은 수십 초 안에 끝나는 크기로 둔다.
+    batch-size: ${ADMIN_MARKETING_PUSH_BATCH_SIZE:100}
+    # 한 회차에 도는 묶음 수의 상한. 남은 사람은 다음 회차가 이어 간다.
+    batches-per-run: ${ADMIN_MARKETING_PUSH_BATCHES_PER_RUN:10}
+    deliver-interval: ${ADMIN_MARKETING_PUSH_DELIVER_INTERVAL:5s}
+    # 가져간 채 이만큼 결과가 없으면(가져간 서버가 죽음) 다른 회차가 다시 가져간다. 묶음 하나가 끝나는 시간보다
+    # 넉넉해야 한다 — 짧으면 아직 보내는 중인 사람을 다른 서버가 가져가 원장에서 헛걸음한다.
+    claim-timeout: ${ADMIN_MARKETING_PUSH_CLAIM_TIMEOUT:10m}

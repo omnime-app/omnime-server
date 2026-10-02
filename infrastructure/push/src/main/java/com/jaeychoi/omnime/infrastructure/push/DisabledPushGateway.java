@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.infrastructure.push;
 
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.notification.PushDelivery;
 import com.jaeychoi.omnime.domain.notification.PushGateway;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
 
@@ -20,7 +21,8 @@ import lombok.extern.slf4j.Slf4j;
 final class DisabledPushGateway implements PushGateway {
 
     @Override
-    public void send(UUID userId, PushNotification notification) {
+    public PushDelivery send(UUID userId, PushNotification notification) {
         log.info("APNs is not configured; dropped a push notification for user {}", userId);
+        return PushDelivery.NONE;
     }
 }

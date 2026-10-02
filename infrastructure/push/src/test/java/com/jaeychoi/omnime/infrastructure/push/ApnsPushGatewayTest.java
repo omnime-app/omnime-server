@@ -26,6 +26,7 @@ import org.springframework.web.client.RestClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.notification.DevicePlatform;
 import com.jaeychoi.omnime.domain.notification.DeviceToken;
+import com.jaeychoi.omnime.domain.notification.PushDelivery;
 import com.jaeychoi.omnime.domain.notification.PushEnvironment;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
 import com.jaeychoi.omnime.domain.notification.PushProvider;
@@ -172,18 +173,35 @@ class ApnsPushGatewayTest {
         server.expect(requestTo("https://api.push.apple.com/3/device/" + PRODUCTION_TOKEN))
                 .andRespond(withSuccess());
 
-        gateway.send(USER_ID, PushNotification.of("제목", "본문"));
+        PushDelivery delivery = gateway.send(USER_ID, PushNotification.of("제목", "본문"));
 
         server.verify();
+        assertThat(delivery).isEqualTo(new PushDelivery(2, 1));
+    }
+
+    /** 광고성 푸시의 "도착"은 APNs가 받은 수다. 거절과 제공자 장애는 받지 않은 것으로 센다. */
+    @Test
+    void countsOnlyTheDevicesApnsAccepted() {
+        deviceTokens.add(device(SANDBOX_TOKEN, PushEnvironment.SANDBOX));
+        server.expect(requestTo("https://api.sandbox.push.apple.com/3/device/" + SANDBOX_TOKEN))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"reason\":\"ServiceUnavailable\"}"));
+
+        PushDelivery delivery = gateway.send(USER_ID, PushNotification.of("제목", "본문"));
+
+        assertThat(delivery.delivered()).isFalse();
+        assertThat(delivery).isEqualTo(new PushDelivery(1, 0));
     }
 
     @Test
     void doesNotCallApnsWhenTheUserHasNoDevice() {
         server.expect(ExpectedCount.never(), requestTo(Matchers.startsWith("https://api")));
 
-        gateway.send(USER_ID, PushNotification.of("제목", "본문"));
+        PushDelivery delivery = gateway.send(USER_ID, PushNotification.of("제목", "본문"));
 
         server.verify();
+        assertThat(delivery).isEqualTo(PushDelivery.NONE);
     }
 
     private static DeviceToken device(String token, PushEnvironment environment) {

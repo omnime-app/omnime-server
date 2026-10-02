@@ -1625,6 +1625,193 @@ byKind는 기간 안에 만들어진 제안의 조치(CREATE·UPDATE·CANCEL·AD
 }
 ```
 
+## GET /admin/v1/marketing-pushes
+광고성 푸시 보낸 기록
+인증: 필요 (Bearer)
+
+새것부터 커서로 넘긴다. 한 페이지 최대 50건, 기본 20건. totalElements를 늘 채운다.
+title·body는 입력한 그대로, finalTitle·finalBody는 실제로 나간 문구다.
+status는 SENDING(아직 보내는 중) · DONE · FAILED(모두 시도했는데 한 사람에게도 닿지 않음).
+delivered는 APNs가 받은 사람 수(사용자가 봤는지는 아님), failed는 어느 기기도 받지 않은 사람,
+skipped는 접수 뒤 동의를 끄거나 자기 시간대가 야간이 되어 보내지 않은 사람이다.
+requestedByEmail은 가린 값이다. VIEWER 이상. 기록은 지우지 않는다.
+
+파라미터:
+- `cursor` (query, 선택): string
+- `size` (query, 선택): integer(int32)
+
+응답 200 (조회 성공):
+```json
+{
+  "content": [
+    {
+      "body": "...",
+      "createdAt": "...",
+      "delivered": "...",
+      "failed": "...",
+      "finalBody": "...",
+      "finalTitle": "...",
+      "id": "...",
+      "requestedByEmail": "...",
+      "skipped": "...",
+      "status": "...",
+      "targeted": "...",
+      "test": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 400 (size가 1보다 작음):
+```json
+{
+  "content": [
+    {
+      "body": "...",
+      "createdAt": "...",
+      "delivered": "...",
+      "failed": "...",
+      "finalBody": "...",
+      "finalTitle": "...",
+      "id": "...",
+      "requestedByEmail": "...",
+      "skipped": "...",
+      "status": "...",
+      "targeted": "...",
+      "test": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+응답 403 (정지된 계정이거나 등급이 모자람):
+```json
+{
+  "content": [
+    {
+      "body": "...",
+      "createdAt": "...",
+      "delivered": "...",
+      "failed": "...",
+      "finalBody": "...",
+      "finalTitle": "...",
+      "id": "...",
+      "requestedByEmail": "...",
+      "skipped": "...",
+      "status": "...",
+      "targeted": "...",
+      "test": "...",
+      "title": "..."
+    }
+  ],
+  "hasNext": "boolean",
+  "nextCursor": "string",
+  "totalElements": "integer(int64)"
+}
+```
+
+## POST /admin/v1/marketing-pushes
+광고성 푸시 보내기
+인증: 필요 (Bearer)
+
+**접수만 하고 202로 돌아온다.** 실제 발송은 서버가 뒤에서 나눠 한다(보낸 기록의 status로 본다).
+제목 앞에 "(광고) ", 본문 끝에 "\n수신거부: 설정 › 알림"을 서버가 붙인다 — 지울 수 없다.
+test=true면 동의한 시험 계정에게만, false면 시험 계정을 뺀 동의한 사람에게 보낸다.
+confirmCount는 운영자가 확인한 받는 사람 수로, 지금 센 수(시험이면 testRecipients)와 같아야 한다.
+**같은 idempotencyKey로 다시 보내면 처음 접수한 캠페인을 돌려주고 다시 보내지 않는다** — 그때는 야간·
+수 확인을 다시 하지 않는다. 누르면 앱이 열리기만 한다(payload type=marketing, campaignId).
+OPERATOR 이상. 감사 로그(SEND_MARKETING_PUSH, detail에 test·targeted)를 남긴다.
+400 code: TITLE_BLANK · TITLE_TOO_LONG · BODY_BLANK · BODY_TOO_LONG · IDEMPOTENCY_KEY_BLANK ·
+IDEMPOTENCY_KEY_TOO_LONG. 409 code: QUIET_HOURS(Asia/Seoul 21:00~08:00) · NO_RECIPIENTS ·
+AUDIENCE_CHANGED(details[0].recipients에 지금 수).
+
+요청 본문:
+```json
+{
+  "body": "string",
+  "confirmCount": "integer(int64)",
+  "idempotencyKey": "string",
+  "test": "boolean",
+  "title": "string"
+}
+```
+
+응답 202 (접수됨. id와 status(SENDING)):
+```json
+{
+  "id": "string(uuid)",
+  "status": "SENDING | DONE | FAILED"
+}
+```
+응답 400 (제목·본문·열쇠가 비었거나 김. code로 가른다):
+```json
+{
+  "id": "string(uuid)",
+  "status": "SENDING | DONE | FAILED"
+}
+```
+응답 403 (정지된 계정이거나 등급이 모자람(VIEWER는 보낼 수 없다)):
+```json
+{
+  "id": "string(uuid)",
+  "status": "SENDING | DONE | FAILED"
+}
+```
+응답 409 (야간이거나 받을 사람이 없거나 받는 사람 수가 바뀜. code로 가른다):
+```json
+{
+  "id": "string(uuid)",
+  "status": "SENDING | DONE | FAILED"
+}
+```
+
+## GET /admin/v1/marketing-pushes/audience
+광고성 푸시 받는 사람 수
+인증: 필요 (Bearer)
+
+지금 보내면 받을 사람 수와 시험 계정 수. **사람 목록은 주지 않는다** — 대상은 서버가 정한다.
+recipients는 수신 동의 + 마케팅 푸시 켬 + APNs 기기 있음 + 시험 계정 아님 + 자기 시간대가 야간
+(21:00~08:00) 아님. testRecipients는 같은 조건의 시험 계정(users.is_test)이다 — 동의하지 않은 시험
+계정은 세지 않는다. sendableNow는 Asia/Seoul 기준 야간이면 false다. 입력 상한(제목 40자·본문 120자,
+코드 포인트 기준)도 함께 준다. VIEWER 이상.
+
+응답 200 (조회 성공):
+```json
+{
+  "bodyMaxLength": "integer(int32)",
+  "quietHours": {
+    "end": "string",
+    "start": "string",
+    "zone": "string"
+  },
+  "recipients": "integer(int64)",
+  "sendableNow": "boolean",
+  "testRecipients": "integer(int64)",
+  "titleMaxLength": "integer(int32)"
+}
+```
+응답 403 (정지된 계정이거나 등급이 모자람):
+```json
+{
+  "bodyMaxLength": "integer(int32)",
+  "quietHours": {
+    "end": "string",
+    "start": "string",
+    "zone": "string"
+  },
+  "recipients": "integer(int64)",
+  "sendableNow": "boolean",
+  "testRecipients": "integer(int64)",
+  "titleMaxLength": "integer(int32)"
+}
+```
+
 ## GET /admin/v1/notices
 공지 목록
 인증: 필요 (Bearer)
