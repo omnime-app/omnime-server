@@ -362,6 +362,8 @@ public class SplitScheduleReader implements ScheduleReader {
      *
      * <ul>
      *   <li>할 일의 마감({@code dueAt})은 지금처럼 시작 칸에 둔다. 23:59나 0시면 날짜만 준 것이라 종일로.
+     *   <li>할 일이 여는 날({@code startAt})도 말했고 그날이 마감 날보다 앞이면 <b>시작 날 ~ 마감 날의 종일 기간</b>이다 — 끝이
+     *       마감이다. 하루 종일은 일정 하나에 하나뿐이라 마감 시각은 메모 끝에 "17:00 마감"으로 남긴다(2026-10-02 결정).
      *   <li>시작 연도({@code sinceYear})는 {@code anniversarySinceYear}로.
      *   <li>여정은 종일로 두고 코스({@code stops})를 {@code courseStops}로 옮긴다 — {@code day}·{@code at}·{@code title}·
      *       {@code place}가 {@code day}·{@code time}·{@code title}·{@code location}이 된다. 이름이 없으면 장소를 이름으로 쓰고, 둘 다
@@ -391,7 +393,9 @@ public class SplitScheduleReader implements ScheduleReader {
             schedule.set("anniversarySinceYear", item.get("sinceYear"));
         }
         if ("TODO".equals(kind) && item.hasNonNull("dueAt")) {
-            dueAtToStart(item.get("dueAt").asText(), schedule);
+            if (!todoPeriod(item.path("startAt").asText(null), item.get("dueAt").asText(), schedule)) {
+                dueAtToStart(item.get("dueAt").asText(), schedule);
+            }
         }
         if ("ITINERARY".equals(kind)) {
             schedule.put("allDay", true);
@@ -403,6 +407,39 @@ public class SplitScheduleReader implements ScheduleReader {
         event.set("confidence", item.path("confidence").isNumber() ? item.get("confidence") : NODES.numberNode(0.8));
         event.set("schedule", schedule);
         return event;
+    }
+
+    /** 여는 날이 마감 날보다 앞이면 종일 기간으로 옮기고 참. 아니면(없음·같은 날·뒤·못 읽음) 손대지 않고 거짓. */
+    private static boolean todoPeriod(String startAt, String dueAt, ObjectNode schedule) {
+        if (startAt == null) {
+            return false;
+        }
+        try {
+            LocalDate opens = OffsetDateTime.parse(startAt).toLocalDate();
+            OffsetDateTime due = OffsetDateTime.parse(dueAt);
+            if (!opens.isBefore(due.toLocalDate())) {
+                return false;
+            }
+            schedule.put(
+                    "startAt", opens.atStartOfDay().atOffset(due.getOffset()).toString());
+            schedule.put(
+                    "endAt",
+                    due.toLocalDate()
+                            .plusDays(1)
+                            .atStartOfDay()
+                            .atOffset(due.getOffset())
+                            .toString());
+            schedule.put("allDay", true);
+            LocalTime time = due.toLocalTime().withSecond(0).withNano(0);
+            if (!time.equals(LocalTime.of(23, 59)) && !time.equals(LocalTime.MIDNIGHT)) {
+                String said = schedule.path("description").asText("");
+                String deadline = time + " 마감";
+                schedule.put("description", said.isBlank() ? deadline : said + "\n" + deadline);
+            }
+            return true;
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
     }
 
     private static void dueAtToStart(String dueAt, ObjectNode schedule) {
@@ -485,6 +522,10 @@ public class SplitScheduleReader implements ScheduleReader {
                 reference.set(field, target.get(field));
             }
         }
+        // 반복의 "이번만·앞으로"를 target 밖(변경 한 줄 바로 아래)에 적는 모델이 있다(gemini, 2026-10-02 실측). 버리면 반복 전체가 바뀐다.
+        if (!reference.hasNonNull("occurrenceScope") && change.hasNonNull("occurrenceScope")) {
+            reference.set("occurrenceScope", change.get("occurrenceScope"));
+        }
         boolean numbered = withEarlier && target.path("ref").canConvertToInt();
         boolean named = reference.hasNonNull("query") || reference.hasNonNull("from");
         boolean course = COURSE.equalsIgnoreCase(change.path("action").asText(""));
@@ -503,7 +544,14 @@ public class SplitScheduleReader implements ScheduleReader {
             reference.put("scope", "ONE");
         }
         ObjectNode event = NODES.objectNode();
-        event.put("action", change.path("action").asText("UPDATE"));
+        String action = change.path("action").asText("UPDATE");
+        // 하위 작업만 바꾸면서 UPDATE라고 적는 모델이 있다(gemini, 2026-10-02 실측). 바꿀 칸이 없으면 하위 작업 변경이다.
+        if ("UPDATE".equals(action)
+                && change.path("set").isEmpty()
+                && change.path("steps").isObject()) {
+            action = "STEPS";
+        }
+        event.put("action", action);
         if (numbered) {
             event.put("ref", target.path("ref").asInt());
         }
