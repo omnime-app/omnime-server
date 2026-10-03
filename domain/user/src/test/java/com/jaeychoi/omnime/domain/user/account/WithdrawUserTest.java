@@ -37,8 +37,8 @@ class WithdrawUserTest {
             userId -> new AccessToken("access-for-" + userId, Instant.parse("2026-01-01T00:30:00Z"));
     private final TokenPairIssuer tokenPairs = new TokenPairIssuer(tokenIssuer, refreshTokens);
     private final RecordingTeardown teardown = new RecordingTeardown();
-    private final WithdrawUser withdrawUser =
-            new WithdrawUser(users, refreshTokens, List.of(teardown), IMMEDIATELY, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final WithdrawUser withdrawUser = new WithdrawUser(
+            users, refreshTokens, List.of(), List.of(teardown), IMMEDIATELY, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void deletesTheAccountAndRevokesEverySessionItHad() {
@@ -91,7 +91,12 @@ class WithdrawUserTest {
         RecordingTeardown another = new RecordingTeardown();
 
         new WithdrawUser(
-                        users, refreshTokens, List.of(teardown, another), IMMEDIATELY, Clock.fixed(NOW, ZoneOffset.UTC))
+                        users,
+                        refreshTokens,
+                        List.of(),
+                        List.of(teardown, another),
+                        IMMEDIATELY,
+                        Clock.fixed(NOW, ZoneOffset.UTC))
                 .withdraw(user.id());
 
         assertThat(teardown.tornDown).containsExactly(user.id());
@@ -111,7 +116,13 @@ class WithdrawUserTest {
                 .as("정리가 도는 시점에는 이미 탈퇴 표시가 남아 있어야 한다")
                 .isEmpty();
 
-        new WithdrawUser(users, refreshTokens, List.of(observing), IMMEDIATELY, Clock.fixed(NOW, ZoneOffset.UTC))
+        new WithdrawUser(
+                        users,
+                        refreshTokens,
+                        List.of(),
+                        List.of(observing),
+                        IMMEDIATELY,
+                        Clock.fixed(NOW, ZoneOffset.UTC))
                 .withdraw(user.id());
 
         assertThat(observing.tornDown).containsExactly(user.id());
@@ -130,11 +141,47 @@ class WithdrawUserTest {
         };
 
         new WithdrawUser(
-                        users, refreshTokens, List.of(failing, teardown), IMMEDIATELY, Clock.fixed(NOW, ZoneOffset.UTC))
+                        users,
+                        refreshTokens,
+                        List.of(),
+                        List.of(failing, teardown),
+                        IMMEDIATELY,
+                        Clock.fixed(NOW, ZoneOffset.UTC))
                 .withdraw(user.id());
 
         assertThat(teardown.tornDown).as("앞선 정리가 실패해도 다음 관심사는 자기 것을 놓아야 한다").containsExactly(user.id());
         assertThat(users.findById(user.id())).as("탈퇴 자체는 성공으로 끝난다").isEmpty();
+    }
+
+    /**
+     * <b>막는 일은 표시 전에 한다.</b> 모임에 남아 있는 사람이 탈퇴하면 아무것도 바뀌지 않아야 한다 — 표시도, 정리도, 세션
+     * 폐기도. 정리는 실패해도 넘어가는 구조라 막는 일을 거기에 둘 수 없다.
+     */
+    @Test
+    void leavesEverythingAsItWasWhenABlockerRefuses() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.register(user, SocialIdentity.of(user.id(), identity()));
+        IssuedTokens tokens = tokenPairs.issueNewSession(user.id());
+        WithdrawalBlock team = new WithdrawalBlock(UUID.randomUUID(), "주말 등산", "OWNER", "ACTIVE", 3);
+        WithdrawalBlocker nothing = userId -> List.of();
+        WithdrawalBlocker teams = userId -> List.of(team);
+        List<Runnable> deferred = new ArrayList<>();
+
+        assertThatThrownBy(() -> new WithdrawUser(
+                                users,
+                                refreshTokens,
+                                List.of(nothing, teams),
+                                List.of(teardown),
+                                deferred::add,
+                                Clock.fixed(NOW, ZoneOffset.UTC))
+                        .withdraw(user.id()))
+                .isInstanceOfSatisfying(WithdrawalBlockedException.class, blocked -> assertThat(blocked.blocks())
+                        .containsExactly(team));
+
+        assertThat(users.findById(user.id())).as("탈퇴 표시를 남기지 않는다").isPresent();
+        assertThat(teardown.tornDown).as("정리를 돌리지 않는다").isEmpty();
+        assertThat(deferred).as("세션 폐기를 걸어 두지 않는다").isEmpty();
+        assertThat(refreshTokens.find(tokens.refreshToken().value())).isPresent();
     }
 
     private static VerifiedIdentity identity() {
@@ -156,7 +203,13 @@ class WithdrawUserTest {
         IssuedTokens tokens = tokenPairs.issueNewSession(user.id());
         List<Runnable> deferred = new ArrayList<>();
 
-        new WithdrawUser(users, refreshTokens, List.of(teardown), deferred::add, Clock.fixed(NOW, ZoneOffset.UTC))
+        new WithdrawUser(
+                        users,
+                        refreshTokens,
+                        List.of(),
+                        List.of(teardown),
+                        deferred::add,
+                        Clock.fixed(NOW, ZoneOffset.UTC))
                 .withdraw(user.id());
 
         assertThat(users.findById(user.id())).as("탈퇴 표시는 곧바로 남는다").isEmpty();

@@ -16,3 +16,13 @@ team:
     code-attempts:
       max-failures: ${TEAM_INVITE_CODE_MAX_FAILURES:10}
       window: ${TEAM_INVITE_CODE_ATTEMPT_WINDOW:10m}
+  # 시간이 모임을 움직이는 정기 작업(TeamLifecycleWorker) — 곧 끝남 알림, 끝나는 날(끝남·삭제 대기), 삭제 대기 7일 뒤 완전 삭제.
+  # 켜고 끄는 스위치는 다른 워커와 같은 omnime.worker.enabled다. 여러 대가 떠 있어도 Redis 잠금으로 한 회차에 한 대만 돈다.
+  lifecycle:
+    # 끝나는 날은 날짜 단위라 몇 분 늦어도 티가 나지 않는다. 짧게 잡을수록 빈 회차만 는다.
+    interval: ${TEAM_LIFECYCLE_INTERVAL:5m}
+    # 한 회차에 단계마다 이만큼씩. 모임마다 트랜잭션 하나라 남은 것은 다음 회차가 이어 받는다.
+    batch-size: ${TEAM_LIFECYCLE_BATCH_SIZE:100}
+    # 끝나는 날보다 이만큼 앞서 팀원 모두에게 "곧 종료돼요"를 보낸다. 끝나는 날마다 한 번이다. 기간이 끝나 저절로 삭제될 때는
+    # 따로 알리지 않으므로(10/03 사용자) 이 알림이 마지막 안내다.
+    ending-notice-lead: ${TEAM_LIFECYCLE_ENDING_NOTICE_LEAD:3d}

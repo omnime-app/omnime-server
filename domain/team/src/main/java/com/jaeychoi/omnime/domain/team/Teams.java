@@ -1,5 +1,7 @@
 package com.jaeychoi.omnime.domain.team;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +38,18 @@ public interface Teams {
 
     /** 이 사람의 모임 수({@link TeamState#teamCountOf}). 잠그지 않고 센다 — 보여 주기만 하고 막는 데 쓰지 않는다. */
     int teamCountOf(UUID userId);
+
+    /**
+     * 곧 끝남을 알릴 진행 중인 모임 — 끝나는 날이 {@code now}보다 뒤이고 {@code now + lead} 안이며, 그 끝나는 날로는 아직 알리지
+     * 않았다({@link LockedTeam#markEndingNoticed}). 끝나는 날 차례로 {@code limit}개까지. 잠그지 않는다.
+     */
+    List<UUID> endingNoticeDue(Instant now, Duration lead, int limit);
+
+    /** 끝나는 날이 되었거나 지난 진행 중인 모임, 끝나는 날 차례로 {@code limit}개까지. 잠그지 않는다. */
+    List<UUID> endDue(Instant now, int limit);
+
+    /** 완전 삭제할 시각이 되었거나 지난 삭제 대기 모임, 그 시각 차례로 {@code limit}개까지. 잠그지 않는다. */
+    List<UUID> purgeDue(Instant now, int limit);
 
     /** 이 사용자를 잠그고 한 트랜잭션에서 일한다. 모임을 만들 때 쓴다. */
     <T> T lockedUser(UUID userId, Function<LockedUser, T> work);

@@ -88,7 +88,7 @@ class TeamControllerTest {
             assets,
             new GetAssetReadUrl(assets, new StubAssetStorage(), new InMemoryAssetReadUrlCache()),
             people,
-            new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", "unused")));
+            new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", "unused"), null));
 
     private final GetTeam getTeam = new GetTeam(teams, allowances);
     private final GetTeamInvite getTeamInvite = new GetTeamInvite(teams, allowances, CLOCK);

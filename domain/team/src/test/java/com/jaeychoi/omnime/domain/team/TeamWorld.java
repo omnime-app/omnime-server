@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.team.join.InviteKey;
 import com.jaeychoi.omnime.domain.team.join.JoinTeam;
 import com.jaeychoi.omnime.domain.team.join.JoinedTeam;
 import com.jaeychoi.omnime.domain.team.join.ResolveTeamInvite;
+import com.jaeychoi.omnime.domain.team.lifecycle.AdvanceTeamLifecycle;
 import com.jaeychoi.omnime.domain.team.manage.CreateTeam;
 import com.jaeychoi.omnime.domain.team.manage.CreatedTeam;
 import com.jaeychoi.omnime.domain.team.manage.DeleteTeam;
@@ -66,6 +67,8 @@ final class TeamWorld {
     final CancelJoinRequest cancel = new CancelJoinRequest(teams, clock);
     final GetTeam get = new GetTeam(teams, allowances);
     final ListMyTeams mine = new ListMyTeams(teams, allowances);
+    final AdvanceTeamLifecycle lifecycle =
+            new AdvanceTeamLifecycle(teams, schedules, events, Duration.ofDays(3), clock);
 
     CreatedTeam team(UUID owner, JoinPolicy joinPolicy) {
         return create.create(owner, TeamFixtures.draft(joinPolicy));
@@ -79,7 +82,7 @@ final class TeamWorld {
         return join.join(userId, InviteKey.token(token));
     }
 
-    /** 끝남으로 바꾼다 — 끝나는 날 작업은 다음 PR이다. */
+    /** 끝나는 날을 거치지 않고 바로 끝남으로 바꾼다. 끝나는 날 작업 자체는 {@code TeamLifecycleTest}가 본다. */
     void archive(UUID teamId) {
         Team team = teams.team(teamId);
         teams.put(new Team(

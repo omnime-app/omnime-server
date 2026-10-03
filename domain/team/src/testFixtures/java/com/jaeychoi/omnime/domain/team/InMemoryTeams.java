@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.team;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -13,6 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import com.jaeychoi.omnime.domain.team.invite.InviteDenialReason;
 import com.jaeychoi.omnime.domain.team.invite.InviteSecrets;
@@ -36,6 +38,8 @@ public final class InMemoryTeams implements Teams {
     private Map<UUID, StoredInvite> invites = new HashMap<>();
     private Map<UUID, TeamJoinRequest> requests = new LinkedHashMap<>();
     private Map<Denial, InviteDenialReason> denials = new HashMap<>();
+    private Map<UUID, Instant> endingNoticed = new HashMap<>();
+    private Runnable beforeNextLock = () -> {};
 
     @Override
     public synchronized Optional<TeamState> read(UUID teamId) {
@@ -109,7 +113,28 @@ public final class InMemoryTeams implements Teams {
     }
 
     @Override
+    public synchronized List<UUID> endingNoticeDue(Instant now, Duration lead, int limit) {
+        return due(
+                team -> team.endingSoonAt(now, lead) && !team.endsAt().equals(endingNoticed.get(team.id())),
+                Comparator.comparing(Team::endsAt),
+                limit);
+    }
+
+    @Override
+    public synchronized List<UUID> endDue(Instant now, int limit) {
+        return due(team -> team.endReachedAt(now), Comparator.comparing(Team::endsAt), limit);
+    }
+
+    @Override
+    public synchronized List<UUID> purgeDue(Instant now, int limit) {
+        return due(team -> team.purgeDueAt(now), Comparator.comparing(Team::purgeAt), limit);
+    }
+
+    @Override
     public synchronized <T> Optional<T> locked(UUID teamId, Collection<UUID> userIds, Function<LockedTeam, T> work) {
+        Runnable change = beforeNextLock;
+        beforeNextLock = () -> {};
+        change.run();
         if (!teams.containsKey(teamId)) {
             return Optional.empty();
         }
@@ -126,6 +151,14 @@ public final class InMemoryTeams implements Teams {
     /** 모임 칸을 바로 바꾼다 — 끝남·삭제 대기 같은, 아직 유스케이스가 없는 상태를 만들 때 쓴다. */
     public synchronized void put(Team team) {
         teams.put(team.id(), team);
+    }
+
+    /**
+     * 다음 잠금이 모임을 읽기 직전에 한 번 돈다. 찾을 때와 잠글 때 사이에 누가 모임을 바꾼 상황 — 잠근 뒤 다시 읽어 건너뛰는지 — 을
+     * 만들 때 쓴다.
+     */
+    public synchronized void beforeNextLock(Runnable change) {
+        beforeNextLock = change;
     }
 
     public synchronized List<TeamMember> members(UUID teamId) {
@@ -160,6 +193,7 @@ public final class InMemoryTeams implements Teams {
         Map<UUID, StoredInvite> invitesBefore = new HashMap<>(invites);
         Map<UUID, TeamJoinRequest> requestsBefore = new LinkedHashMap<>(requests);
         Map<Denial, InviteDenialReason> denialsBefore = new HashMap<>(denials);
+        Map<UUID, Instant> endingNoticedBefore = new HashMap<>(endingNoticed);
         try {
             return work.run();
         } catch (RuntimeException failure) {
@@ -168,8 +202,18 @@ public final class InMemoryTeams implements Teams {
             invites = invitesBefore;
             requests = requestsBefore;
             denials = denialsBefore;
+            endingNoticed = endingNoticedBefore;
             throw failure;
         }
+    }
+
+    private List<UUID> due(Predicate<Team> condition, Comparator<Team> order, int limit) {
+        return teams.values().stream()
+                .filter(condition)
+                .sorted(order)
+                .limit(limit)
+                .map(Team::id)
+                .toList();
     }
 
     private int countOf(UUID userId) {
@@ -438,6 +482,21 @@ public final class InMemoryTeams implements Teams {
         @Override
         public boolean inviteCodeTaken(byte[] codeDigest) {
             return codeTaken(codeDigest);
+        }
+
+        @Override
+        public boolean markEndingNoticed(Instant endsAt) {
+            return !endsAt.equals(endingNoticed.put(teamId, endsAt));
+        }
+
+        @Override
+        public void delete() {
+            teams.remove(teamId);
+            members.remove(teamId);
+            invites.remove(teamId);
+            requests.values().removeIf(request -> request.teamId().equals(teamId));
+            denials.keySet().removeIf(denial -> denial.teamId().equals(teamId));
+            endingNoticed.remove(teamId);
         }
     }
 }

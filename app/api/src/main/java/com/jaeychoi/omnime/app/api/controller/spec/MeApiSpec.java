@@ -61,7 +61,13 @@ public interface MeApiSpec {
                     복구할 수 있고(POST /v1/auth/restore), 그동안 같은 소셜 계정으로 새로 가입할 수 없다.
                     30일이 지나면 계정 정보(소셜 신원·이메일·닉네임)와 연동 정보, 알림·자동화 설정이 지워진다.
                     일정·메시지 기록은 계정과 분리해 탈퇴 후 3년간 보관한 뒤 계정과 함께 모두 지운다.
+                    진행·끝난 모임에 팀장·팀원으로 있으면 탈퇴할 수 없다(409) — 나가거나, 팀장은 넘기거나 모임을 삭제한 뒤에
+                    탈퇴한다. 삭제 대기 중인 모임은 막지 않는다. 기다리던 가입 신청은 탈퇴하면 취소된다.
                     """)
     @ApiResponse(responseCode = "204", description = "탈퇴 성공")
+    @ApiResponse(
+            responseCode = "409",
+            description = "모임에 남아 있음 (code WITHDRAWAL_BLOCKED_BY_TEAMS, details[{teamId, name, role, status,"
+                    + " memberCount}]). 아무것도 바뀌지 않는다")
     ResponseEntity<Void> withdraw(Jwt accessToken);
 }

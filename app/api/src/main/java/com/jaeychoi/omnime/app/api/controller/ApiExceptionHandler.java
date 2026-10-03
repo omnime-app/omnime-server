@@ -175,6 +175,7 @@ import com.jaeychoi.omnime.domain.user.account.InvalidNicknameException;
 import com.jaeychoi.omnime.domain.user.account.NicknameAlreadyTakenException;
 import com.jaeychoi.omnime.domain.user.account.UnknownTimezoneException;
 import com.jaeychoi.omnime.domain.user.account.UserNotFoundException;
+import com.jaeychoi.omnime.domain.user.account.WithdrawalBlockedException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidAccessTokenSubjectException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidRefreshTokenException;
 import com.jaeychoi.omnime.domain.user.auth.exception.InvalidSignupTokenException;
@@ -1121,6 +1122,33 @@ public class ApiExceptionHandler {
                                 .toList()));
     }
 
+    /**
+     * 모임에 남아 있어 탈퇴할 수 없다. 막는 모임들을 {@code details}에 싣는다 — 화면이 모임마다 "나가기"나 "팀장 넘기기·삭제"로
+     * 안내한다.
+     */
+    @ExceptionHandler(WithdrawalBlockedException.class)
+    ResponseEntity<ErrorResponse> handleWithdrawalBlocked(WithdrawalBlockedException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.CONFLICT, e, "모임에 있으면 탈퇴할 수 없어요.", request, "WITHDRAWAL_BLOCKED_BY_TEAMS");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(e.blocks().stream()
+                                .map(block -> new WithdrawalBlockingTeamDetail(
+                                        block.groupId(),
+                                        block.name(),
+                                        block.role(),
+                                        block.status(),
+                                        block.memberCount()))
+                                .toList()));
+    }
+
+    /**
+     * @param role {@code OWNER}·{@code MEMBER}
+     * @param status {@code ACTIVE}·{@code ARCHIVED}
+     * @param memberCount 팀장을 포함한 팀원 수
+     */
+    public record WithdrawalBlockingTeamDetail(UUID teamId, String name, String role, String status, int memberCount) {}
+
     /** @param mine 내가 만든 일정인가 */
     public record UpcomingTeamScheduleDetail(
             UUID scheduleId, String title, OffsetDateTime startAt, UUID creatorId, boolean mine) {}
@@ -1471,7 +1499,8 @@ public class ApiExceptionHandler {
             /**
              * 코드가 무엇을 가리키는지의 세부. {@code TARGET_CHANGED}({@link TargetChangeDetail} 목록),
              * {@code AUDIENCE_CHANGED}({@link AudienceChangedDetail} 하나), 그리고 모임의 409 셋
-             * ({@code TEAM_ENDS_BEFORE_SCHEDULES}·{@code TEAM_HAS_UPCOMING_SCHEDULES}·{@code TEAM_MANAGER_REQUIRED})이 채운다.
+             * ({@code TEAM_ENDS_BEFORE_SCHEDULES}·{@code TEAM_HAS_UPCOMING_SCHEDULES}·{@code TEAM_MANAGER_REQUIRED}), 탈퇴의
+             * {@code WITHDRAWAL_BLOCKED_BY_TEAMS}({@link WithdrawalBlockingTeamDetail} 목록)가 채운다.
              * 비면 응답에서 빠진다 — 이미 나가 있는 앱이 받던 오류 모양은 그대로다.
              */
             List<?> details) {
