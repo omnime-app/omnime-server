@@ -20,6 +20,7 @@ spring:
       - classpath:config/application-schedule.yml
       - classpath:config/application-interpretation.yml
       - classpath:config/application-plan.yml
+      - classpath:config/application-team.yml
       - classpath:config/application-billing.yml
       - classpath:config/application-push.yml
       - classpath:config/application-holiday.yml

@@ -149,6 +149,25 @@ import com.jaeychoi.omnime.domain.schedule.step.InvalidScheduleStepTitleExceptio
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepTitleTooLongException;
 import com.jaeychoi.omnime.domain.schedule.step.TooManyScheduleStepsException;
+import com.jaeychoi.omnime.domain.team.InvalidTeamException;
+import com.jaeychoi.omnime.domain.team.TeamChangedException;
+import com.jaeychoi.omnime.domain.team.TeamDraft;
+import com.jaeychoi.omnime.domain.team.TeamEndedException;
+import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
+import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
+import com.jaeychoi.omnime.domain.team.invite.TeamInviteCodeAttemptsException;
+import com.jaeychoi.omnime.domain.team.invite.TeamInviteDeniedException;
+import com.jaeychoi.omnime.domain.team.invite.TeamInviteGoneException;
+import com.jaeychoi.omnime.domain.team.invite.TeamInviteNotFoundException;
+import com.jaeychoi.omnime.domain.team.join.TeamFullException;
+import com.jaeychoi.omnime.domain.team.join.TeamJoinRequestDecidedException;
+import com.jaeychoi.omnime.domain.team.join.TeamJoinRequestNotFoundException;
+import com.jaeychoi.omnime.domain.team.manage.OwnerCannotLeaveTeamException;
+import com.jaeychoi.omnime.domain.team.manage.TeamEndsBeforeSchedulesException;
+import com.jaeychoi.omnime.domain.team.manage.TeamHasUpcomingSchedulesException;
+import com.jaeychoi.omnime.domain.team.manage.TeamManagerRequiredException;
+import com.jaeychoi.omnime.domain.team.manage.TeamMemberNotFoundException;
+import com.jaeychoi.omnime.domain.team.manage.TeamNotRestorableException;
 import com.jaeychoi.omnime.domain.theme.manage.ColorThemeAlreadyExistsException;
 import com.jaeychoi.omnime.domain.theme.manage.ColorThemeNotFoundException;
 import com.jaeychoi.omnime.domain.theme.manage.UnreadableColorThemeException;
@@ -954,6 +973,179 @@ public class ApiExceptionHandler {
         };
     }
 
+    // ---- 모임 ----
+
+    /** 팀원이 아니거나 삭제 대기 중인 모임의 팀원이다. 있는지도 알려 주지 않는다(일정과 같다). */
+    @ExceptionHandler(TeamNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleTeamNotFound(TeamNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "모임을 찾지 못했어요.", request, "TEAM_NOT_FOUND");
+    }
+
+    @ExceptionHandler(TeamOwnerOnlyException.class)
+    ResponseEntity<ErrorResponse> handleTeamOwnerOnly(TeamOwnerOnlyException e, HttpServletRequest request) {
+        return respond(HttpStatus.FORBIDDEN, e, "팀장만 할 수 있어요.", request, "TEAM_OWNER_ONLY");
+    }
+
+    @ExceptionHandler(TeamMemberNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleTeamMemberNotFound(TeamMemberNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "이 모임의 팀원이 아니에요.", request, "TEAM_MEMBER_NOT_FOUND");
+    }
+
+    /** 모임 칸이나 요청이 규칙에 맞지 않는다. 화면이 칸마다 다르게 알리도록 까닭을 코드로 가른다. */
+    @ExceptionHandler(InvalidTeamException.class)
+    ResponseEntity<ErrorResponse> handleInvalidTeam(InvalidTeamException e, HttpServletRequest request) {
+        return switch (e.reason()) {
+            case NAME_BLANK -> respond(HttpStatus.BAD_REQUEST, e, "모임 이름을 적어 주세요.", request, "TEAM_NAME_BLANK");
+            case NAME_TOO_LONG -> respond(
+                    HttpStatus.BAD_REQUEST,
+                    e,
+                    "모임 이름은 " + TeamDraft.MAX_NAME_LENGTH + "자까지 적을 수 있어요.",
+                    request,
+                    "TEAM_NAME_TOO_LONG");
+            case DESCRIPTION_TOO_LONG -> respond(
+                    HttpStatus.BAD_REQUEST,
+                    e,
+                    "모임 설명은 " + TeamDraft.MAX_DESCRIPTION_LENGTH + "자까지 적을 수 있어요.",
+                    request,
+                    "TEAM_DESCRIPTION_TOO_LONG");
+            case COLOR_INVALID -> respond(HttpStatus.BAD_REQUEST, e, "모임 색을 골라 주세요.", request, "TEAM_COLOR_INVALID");
+            case END_INCOMPLETE -> respond(
+                    HttpStatus.BAD_REQUEST, e, "끝나는 날과 끝나면 할 일을 함께 골라 주세요.", request, "TEAM_END_INCOMPLETE");
+            case ENDS_IN_PAST -> respond(
+                    HttpStatus.BAD_REQUEST, e, "끝나는 날은 오늘 이후로 골라 주세요.", request, "TEAM_ENDS_IN_PAST");
+            case TARGET_IS_OWNER -> respond(
+                    HttpStatus.BAD_REQUEST, e, "팀장 자신은 고를 수 없어요.", request, "TEAM_TARGET_IS_OWNER");
+        };
+    }
+
+    /** 고치려던 사이 모임이 바뀌었다. 앱은 새로 읽고 다시 고친다. */
+    @ExceptionHandler(TeamChangedException.class)
+    ResponseEntity<ErrorResponse> handleTeamChanged(TeamChangedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "그사이 모임이 바뀌었어요. 다시 불러와 주세요.", request, "TEAM_CHANGED");
+    }
+
+    /** 끝났거나 삭제 대기인 모임이라 할 수 없는 일(들어가기·신청·고치기·새 초대·신청 받기). */
+    @ExceptionHandler(TeamEndedException.class)
+    ResponseEntity<ErrorResponse> handleTeamEnded(TeamEndedException e, HttpServletRequest request) {
+        return respond(HttpStatus.GONE, e, "끝난 모임이에요.", request, "TEAM_ENDED");
+    }
+
+    /** 그런 토큰·코드가 없다. 새 초대로 바뀐 옛 토큰·코드도 여기다 — 있었는지 알려 주지 않는다. */
+    @ExceptionHandler(TeamInviteNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleTeamInviteNotFound(TeamInviteNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "코드를 찾지 못했어요. 다시 확인해 주세요.", request, "TEAM_INVITE_NOT_FOUND");
+    }
+
+    /** 초대가 있었지만 꺼졌거나 기간이 지났다. 앱은 같은 문구를 보인다 — 할 일(팀장에게 새 초대 받기)이 같다. */
+    @ExceptionHandler(TeamInviteGoneException.class)
+    ResponseEntity<ErrorResponse> handleTeamInviteGone(TeamInviteGoneException e, HttpServletRequest request) {
+        return respond(HttpStatus.GONE, e, "초대가 끝났어요. 팀장에게 새 초대를 받아 주세요.", request, "TEAM_INVITE_GONE");
+    }
+
+    @ExceptionHandler(TeamInviteDeniedException.class)
+    ResponseEntity<ErrorResponse> handleTeamInviteDenied(TeamInviteDeniedException e, HttpServletRequest request) {
+        return respond(HttpStatus.FORBIDDEN, e, "이 초대로는 들어갈 수 없어요.", request, "TEAM_INVITE_DENIED");
+    }
+
+    /** 팀원 자리가 다 찼다. 요금제 한도(402)가 아니다 — 막힌 사람은 들어오려는 사람이고 그 사람이 할 수 있는 일은 없다. */
+    @ExceptionHandler(TeamFullException.class)
+    ResponseEntity<ErrorResponse> handleTeamFull(TeamFullException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "모임이 꽉 찼어요.", request, "TEAM_FULL");
+    }
+
+    /** 초대 코드를 너무 많이 틀렸다. 6자리 코드를 마구 넣어 맞히는 것을 막는다. */
+    @ExceptionHandler(TeamInviteCodeAttemptsException.class)
+    ResponseEntity<ErrorResponse> handleTeamInviteCodeAttempts(
+            TeamInviteCodeAttemptsException e, HttpServletRequest request) {
+        return respond(HttpStatus.TOO_MANY_REQUESTS, e, "잠시 뒤에 다시 시도해 주세요.", request, "TEAM_INVITE_CODE_ATTEMPTS");
+    }
+
+    @ExceptionHandler(TeamJoinRequestNotFoundException.class)
+    ResponseEntity<ErrorResponse> handleTeamJoinRequestNotFound(
+            TeamJoinRequestNotFoundException e, HttpServletRequest request) {
+        return respond(HttpStatus.NOT_FOUND, e, "가입 신청을 찾지 못했어요.", request, "TEAM_JOIN_REQUEST_NOT_FOUND");
+    }
+
+    /** 이미 받았거나 거절했거나 취소한 신청. 앱은 목록을 새로 읽는다. */
+    @ExceptionHandler(TeamJoinRequestDecidedException.class)
+    ResponseEntity<ErrorResponse> handleTeamJoinRequestDecided(
+            TeamJoinRequestDecidedException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "이미 처리된 가입 신청이에요.", request, "TEAM_JOIN_REQUEST_DECIDED");
+    }
+
+    @ExceptionHandler(TeamNotRestorableException.class)
+    ResponseEntity<ErrorResponse> handleTeamNotRestorable(TeamNotRestorableException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "되살릴 수 있는 기간이 지났어요.", request, "TEAM_NOT_RESTORABLE");
+    }
+
+    /** 팀원이 남은 팀장. 팀장을 넘기거나 모임을 삭제해야 한다. */
+    @ExceptionHandler(OwnerCannotLeaveTeamException.class)
+    ResponseEntity<ErrorResponse> handleOwnerCannotLeaveTeam(
+            OwnerCannotLeaveTeamException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "팀장은 팀장을 넘기거나 모임을 삭제해야 나갈 수 있어요.", request, "TEAM_OWNER_CANNOT_LEAVE");
+    }
+
+    /** 끝나는 날이 앞으로 일정보다 앞이다. 가장 늦게 끝나는 일정의 끝을 {@code details}에 싣는다. */
+    @ExceptionHandler(TeamEndsBeforeSchedulesException.class)
+    ResponseEntity<ErrorResponse> handleTeamEndsBeforeSchedules(
+            TeamEndsBeforeSchedulesException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.CONFLICT, e, "앞으로 일정이 끝나기 전에는 모임을 끝낼 수 없어요.", request, "TEAM_ENDS_BEFORE_SCHEDULES");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(List.of(
+                                new TeamScheduleEndDetail(e.latestScheduleEnd().atOffset(java.time.ZoneOffset.UTC)))));
+    }
+
+    /** 가장 늦게 끝나는 앞으로 일정의 끝. 끝나는 날을 이보다 앞당길 수 없다. */
+    public record TeamScheduleEndDetail(OffsetDateTime latestScheduleEnd) {}
+
+    /** 앞으로 일정이 있어 모임을 삭제할 수 없다. 그 일정들을 {@code details}에 싣는다 — 화면이 목록을 보여 준다. */
+    @ExceptionHandler(TeamHasUpcomingSchedulesException.class)
+    ResponseEntity<ErrorResponse> handleTeamHasUpcomingSchedules(
+            TeamHasUpcomingSchedulesException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.CONFLICT, e, "앞으로 일정이 있어 모임을 삭제할 수 없어요.", request, "TEAM_HAS_UPCOMING_SCHEDULES");
+        String me = request.getUserPrincipal() == null
+                ? null
+                : request.getUserPrincipal().getName();
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(e.schedules().stream()
+                                .map(schedule -> new UpcomingTeamScheduleDetail(
+                                        schedule.scheduleId(),
+                                        schedule.title(),
+                                        schedule.startAt().atOffset(java.time.ZoneOffset.UTC),
+                                        schedule.creatorId(),
+                                        schedule.creatorId().toString().equals(me)))
+                                .toList()));
+    }
+
+    /** @param mine 내가 만든 일정인가 */
+    public record UpcomingTeamScheduleDetail(
+            UUID scheduleId, String title, OffsetDateTime startAt, UUID creatorId, boolean mine) {}
+
+    /** 나가기 전에 관리자를 골라야 하는 일정과 그 후보를 {@code details}에 싣는다. */
+    @ExceptionHandler(TeamManagerRequiredException.class)
+    ResponseEntity<ErrorResponse> handleTeamManagerRequired(
+            TeamManagerRequiredException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response =
+                respond(HttpStatus.CONFLICT, e, "일정마다 새 관리자를 골라 주세요.", request, "TEAM_MANAGER_REQUIRED");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(e.handovers().stream()
+                                .map(handover -> new TeamScheduleHandoverDetail(
+                                        handover.scheduleId(),
+                                        handover.title(),
+                                        handover.startAt().atOffset(java.time.ZoneOffset.UTC),
+                                        handover.candidates()))
+                                .toList()));
+    }
+
+    /** @param candidates 관리자로 고를 수 있는 사람(그 일정의 참여자) */
+    public record TeamScheduleHandoverDetail(
+            UUID scheduleId, String title, OffsetDateTime startAt, List<UUID> candidates) {}
+
     @ExceptionHandler(ReadOnlyScheduleException.class)
     ResponseEntity<ErrorResponse> handleReadOnlySchedule(ReadOnlyScheduleException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e, e.getMessage(), request, "SCHEDULE_READ_ONLY");
@@ -1277,8 +1469,9 @@ public class ApiExceptionHandler {
             String message,
             String code,
             /**
-             * 코드가 무엇을 가리키는지의 세부. 지금은 {@code TARGET_CHANGED}({@link TargetChangeDetail} 목록)와
-             * {@code AUDIENCE_CHANGED}({@link AudienceChangedDetail} 하나)만 채운다.
+             * 코드가 무엇을 가리키는지의 세부. {@code TARGET_CHANGED}({@link TargetChangeDetail} 목록),
+             * {@code AUDIENCE_CHANGED}({@link AudienceChangedDetail} 하나), 그리고 모임의 409 셋
+             * ({@code TEAM_ENDS_BEFORE_SCHEDULES}·{@code TEAM_HAS_UPCOMING_SCHEDULES}·{@code TEAM_MANAGER_REQUIRED})이 채운다.
              * 비면 응답에서 빠진다 — 이미 나가 있는 앱이 받던 오류 모양은 그대로다.
              */
             List<?> details) {

@@ -25,15 +25,16 @@ public class DeclineJoinRequest {
     /**
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)
      * @throws TeamOwnerOnlyException 팀장이 아니다(403)
-     * @throws TeamJoinRequestNotFoundException 이 모임에 기다리는 그 신청이 없다(404)
+     * @throws TeamJoinRequestNotFoundException 이 모임에 그 신청이 없다(404)
+     * @throws TeamJoinRequestDecidedException 그 신청이 이미 정해졌다(409)
      */
     public void decline(UUID userId, UUID teamId, UUID requestId) {
         Instant now = clock.instant();
         teams.locked(teamId, List.of(), locked -> {
                     locked.requireOwner(userId);
                     TeamJoinRequest request = locked.request(requestId)
-                            .filter(TeamJoinRequest::isPending)
-                            .orElseThrow(() -> new TeamJoinRequestNotFoundException(requestId));
+                            .orElseThrow(() -> new TeamJoinRequestNotFoundException(requestId))
+                            .requirePending();
                     locked.decide(requestId, JoinRequestStatus.DECLINED, userId, now);
                     locked.deny(request.userId(), request.inviteGeneration(), InviteDenialReason.DECLINED, now);
                     locked.invite()

@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.asset;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,20 @@ public class GetAssetReadUrl {
 
     public AssetReadUrl byIdForUser(UUID userId, UUID assetId) {
         Asset asset = assets.findByIdAndUserId(assetId, userId).orElseThrow(() -> new AssetNotFoundException(assetId));
+        return readUrlOf(asset);
+    }
+
+    /**
+     * 소유자를 보지 않고 읽기 주소를 낸다. <b>읽는 사람이 그 자산을 볼 자격을 부르는 쪽이 이미 확인한 자리에서만 쓴다</b> — 모임
+     * 사진은 팀장이 올렸지만 팀원 모두가 본다. 팀원인지는 모임 쪽이 가린 뒤에 여기를 부른다.
+     *
+     * @return 자산이 지워졌으면(올린 사람의 탈퇴 등) 비어 있다 — 사진 하나 때문에 화면 전체가 실패하지 않게
+     */
+    public Optional<AssetReadUrl> byIdWithoutOwnerCheck(UUID assetId) {
+        return assets.findById(assetId).map(this::readUrlOf);
+    }
+
+    private AssetReadUrl readUrlOf(Asset asset) {
         PresignedRead read = readUrls.find(asset.objectKey())
                 .orElseGet(() -> readUrls.putIfAbsent(
                         asset.objectKey(),

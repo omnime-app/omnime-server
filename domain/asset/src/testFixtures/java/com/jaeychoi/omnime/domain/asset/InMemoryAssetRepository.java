@@ -18,6 +18,11 @@ public final class InMemoryAssetRepository implements AssetRepository {
     }
 
     @Override
+    public Optional<Asset> findById(UUID id) {
+        return Optional.ofNullable(stored.get(id));
+    }
+
+    @Override
     public Optional<Asset> findByIdAndUserId(UUID id, UUID userId) {
         return Optional.ofNullable(stored.get(id))
                 .filter(asset -> asset.ownerId().equals(userId));

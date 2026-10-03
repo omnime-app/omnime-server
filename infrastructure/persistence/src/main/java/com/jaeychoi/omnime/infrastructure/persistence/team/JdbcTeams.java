@@ -103,6 +103,38 @@ final class JdbcTeams implements Teams {
     }
 
     @Override
+    public List<TeamState> teamsOf(UUID userId) {
+        return jdbc
+                .query(
+                        """
+                        SELECT t.* FROM teams t JOIN team_members m ON m.team_id = t.id
+                         WHERE m.user_id = :userId
+                         ORDER BY m.joined_at, t.id
+                        """,
+                        new MapSqlParameterSource("userId", userId),
+                        (rs, rowNum) -> teamRow(rs))
+                .stream()
+                .map(team -> (TeamState) new State(team))
+                .toList();
+    }
+
+    @Override
+    public List<TeamJoinRequest> pendingRequestsBy(UUID userId) {
+        return jdbc.query(
+                """
+                SELECT * FROM team_join_requests WHERE user_id = :userId AND status = 'PENDING'
+                 ORDER BY created_at, id
+                """,
+                new MapSqlParameterSource("userId", userId),
+                (rs, rowNum) -> requestRow(rs));
+    }
+
+    @Override
+    public int teamCountOf(UUID userId) {
+        return countTeamsOf(userId);
+    }
+
+    @Override
     public <T> T lockedUser(UUID userId, Function<LockedUser, T> work) {
         return transactions.execute(status -> {
             lockUser(userId);

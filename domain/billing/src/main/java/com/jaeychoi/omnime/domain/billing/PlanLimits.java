@@ -25,6 +25,8 @@ import java.util.List;
  * @param calendarImportInterval 붙여 둔 외부 캘린더(네이버 예약)를 다시 가져오기까지의 간격
  * @param integrationPollInterval 푸시가 없는 연동(네이버 밴드)의 고른 방을 다시 읽기까지의 간격
  * @param sharing 일정 공유의 상한. 늘 <b>공유하는 사람(소유자)</b>의 요금제로 잰다
+ * @param maxTeams 함께할 수 있는 모임 수(팀장·팀원인 진행·끝난 모임 + 기다리는 가입 신청). 내 요금제로 잰다
+ * @param maxMembersPerTeam 모임 하나의 팀원 수(팀장 포함). 늘 <b>팀장</b>의 요금제로 잰다
  */
 public record PlanLimits(
         int monthlyInterpretations,
@@ -41,7 +43,9 @@ public record PlanLimits(
         boolean adFree,
         Duration calendarImportInterval,
         Duration integrationPollInterval,
-        Sharing sharing) {
+        Sharing sharing,
+        int maxTeams,
+        int maxMembersPerTeam) {
 
     /**
      * 일정 공유의 상한. <b>앱은 요금제를 모른다</b> — 이 숫자는 그 일정의 공유 화면 응답에만 실려 나간다.
@@ -113,6 +117,8 @@ public record PlanLimits(
         if (sharing == null) {
             throw new IllegalArgumentException("sharing must not be null");
         }
+        requirePositive(maxTeams, "maxTeams");
+        requirePositive(maxMembersPerTeam, "maxMembersPerTeam");
     }
 
     /** 0이면 워커가 같은 계정을 쉬지 않고 두들긴다. 제공자 쪽에서 막히는 것은 그다음이다. */

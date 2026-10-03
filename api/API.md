@@ -4154,11 +4154,13 @@ App Store 거래 등록
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxInterpretationTextLength": "integer(int32)",
+    "maxMembersPerTeam": "integer(int32)",
     "maxMemoLength": "integer(int32)",
     "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
+    "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
     "voiceCharacters": "integer(int32)",
     "voiceSeconds": "integer(int32)"
@@ -4177,11 +4179,13 @@ App Store 거래 등록
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxInterpretationTextLength": "integer(int32)",
+    "maxMembersPerTeam": "integer(int32)",
     "maxMemoLength": "integer(int32)",
     "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
+    "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
     "voiceCharacters": "integer(int32)",
     "voiceSeconds": "integer(int32)"
@@ -4200,11 +4204,13 @@ App Store 거래 등록
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxInterpretationTextLength": "integer(int32)",
+    "maxMembersPerTeam": "integer(int32)",
     "maxMemoLength": "integer(int32)",
     "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
+    "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
     "voiceCharacters": "integer(int32)",
     "voiceSeconds": "integer(int32)"
@@ -6137,11 +6143,13 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
     "maxCategories": "integer(int32)",
     "maxIntegrations": "integer(int32)",
     "maxInterpretationTextLength": "integer(int32)",
+    "maxMembersPerTeam": "integer(int32)",
     "maxMemoLength": "integer(int32)",
     "maxMemos": "integer(int32)",
     "maxNotesLength": "integer(int32)",
     "maxRoomsPerIntegration": "integer(int32)",
     "maxStepsPerSchedule": "integer(int32)",
+    "maxTeams": "integer(int32)",
     "monthlyInterpretations": "integer(int32)",
     "voiceCharacters": "integer(int32)",
     "voiceSeconds": "integer(int32)"
@@ -11766,6 +11774,1197 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
   "startAt": "string(date-time)",
   "timezone": "string",
   "title": "string"
+}
+```
+
+## POST /v1/team-invites/join
+초대로 들어가기
+인증: 필요 (Bearer)
+
+token 또는 code 중 하나만. 모임이 AUTO면 바로 들어오고(JOINED), APPROVAL이면 가입 신청을 남긴다(REQUESTED, requestId). 이미 팀원이면 ALREADY_MEMBER, 신청 중이면 ALREADY_REQUESTED — 둘 다 200이고 아무것도 바뀌지 않는다. 마지막 자리에 여럿이 동시에 와도 한 명만 들어간다.
+
+요청 본문:
+```json
+{
+  "code": "string",
+  "token": "string"
+}
+```
+
+응답 200 (들어왔거나 신청했다):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+응답 400 (token과 code를 둘 다 보냈거나 둘 다 비움):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+응답 402 (내 모임 수가 한도 (code TEAM_LIMIT)):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+응답 403 (이 초대로는 들어갈 수 없음 (code TEAM_INVITE_DENIED)):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+응답 404 (그런 토큰·코드가 없음 (code TEAM_INVITE_NOT_FOUND)):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+응답 409 (팀원 자리가 다 참 (code TEAM_FULL)):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+응답 410 (초대가 꺼졌거나 기간 지남 (code TEAM_INVITE_GONE) · 끝났거나 삭제 대기인 모임 (code TEAM_ENDED)):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+응답 429 (코드를 너무 많이 틀림 (code TEAM_INVITE_CODE_ATTEMPTS)):
+```json
+{
+  "outcome": "string",
+  "requestId": "string(uuid)",
+  "teamId": "string(uuid)"
+}
+```
+
+## POST /v1/team-invites/resolve
+초대 열기(미리보기)
+인증: 필요 (Bearer)
+
+token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아무것도 바꾸지 않는다. 들어갈 수 없어도 200이고 blockedReason으로 알린다 — INVITE_GONE(꺼졌거나 기간 지남) · TEAM_ENDED · DENIED(이 초대로는 못 들어옴) · TEAM_FULL · TEAM_LIMIT(내 모임 수). 이미 팀원이면 myState=MEMBER, 신청 중이면 PENDING. 틀린 코드는 사용자마다 10분에 10번까지 세고 넘으면 429(토큰은 세지 않는다).
+
+요청 본문:
+```json
+{
+  "code": "string",
+  "token": "string"
+}
+```
+
+응답 200 (미리보기):
+```json
+{
+  "blockedReason": "string",
+  "description": "string",
+  "endsAt": "string(date-time)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "memberCount": "integer(int32)",
+  "myState": "string",
+  "name": "string",
+  "ownerName": "string",
+  "teamId": "string(uuid)"
+}
+```
+응답 400 (token과 code를 둘 다 보냈거나 둘 다 비움):
+```json
+{
+  "blockedReason": "string",
+  "description": "string",
+  "endsAt": "string(date-time)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "memberCount": "integer(int32)",
+  "myState": "string",
+  "name": "string",
+  "ownerName": "string",
+  "teamId": "string(uuid)"
+}
+```
+응답 404 (그런 토큰·코드가 없음 — 새 초대로 바뀐 옛 토큰·코드도 (code TEAM_INVITE_NOT_FOUND)):
+```json
+{
+  "blockedReason": "string",
+  "description": "string",
+  "endsAt": "string(date-time)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "memberCount": "integer(int32)",
+  "myState": "string",
+  "name": "string",
+  "ownerName": "string",
+  "teamId": "string(uuid)"
+}
+```
+응답 429 (코드를 너무 많이 틀림 (code TEAM_INVITE_CODE_ATTEMPTS)):
+```json
+{
+  "blockedReason": "string",
+  "description": "string",
+  "endsAt": "string(date-time)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "memberCount": "integer(int32)",
+  "myState": "string",
+  "name": "string",
+  "ownerName": "string",
+  "teamId": "string(uuid)"
+}
+```
+
+## DELETE /v1/team-join-requests/{requestId}
+가입 신청 취소
+인증: 필요 (Bearer)
+
+신청한 본인만. 다시 신청할 수 있다.
+
+파라미터:
+- `requestId` (path, 필수): string(uuid)
+
+응답 204: 취소했다
+응답 404: 내 신청이 아님 (code TEAM_JOIN_REQUEST_NOT_FOUND)
+응답 409: 이미 정해진 신청 (code TEAM_JOIN_REQUEST_DECIDED)
+
+## GET /v1/teams
+내 모임 목록
+인증: 필요 (Bearer)
+
+내가 팀장·팀원인 모임(들어온 차례) + 내가 남긴 기다리는 가입 신청 + {maxTeams, used}. 삭제 대기 중인 모임은 팀장에게만 보이고 그 줄에 purgeAt(완전 삭제 시각)이 있다. used는 진행·끝난 모임과 진행 중인 모임에 남긴 신청을 센다.
+
+응답 200 (조회 성공):
+```json
+{
+  "limits": {
+    "maxTeams": "integer(int32)",
+    "used": "integer(int32)"
+  },
+  "requests": [
+    {
+      "color": "...",
+      "createdAt": "...",
+      "imageUrl": "...",
+      "imageUrlExpiresAt": "...",
+      "name": "...",
+      "requestId": "...",
+      "teamId": "..."
+    }
+  ],
+  "teams": [
+    {
+      "color": "...",
+      "endsAt": "...",
+      "id": "...",
+      "imageUrl": "...",
+      "imageUrlExpiresAt": "...",
+      "memberCount": "...",
+      "myRole": "...",
+      "name": "...",
+      "pendingRequestCount": "...",
+      "purgeAt": "...",
+      "status": "..."
+    }
+  ]
+}
+```
+
+## POST /v1/teams
+모임 만들기
+인증: 필요 (Bearer)
+
+만든 사람이 팀장이 되고 초대 하나(7일)를 바로 만든다. 이름은 앞뒤 공백을 떼고 20자, 설명은 100자까지(이모지 하나를 한 글자로 센다). color는 필수. visibility는 비우면 PRIVATE(지금은 저장만 한다), joinPolicy는 비우면 APPROVAL. endsAt·endPolicy는 함께 보내거나 함께 비운다. imageObjectKey는 POST /v1/assets/upload-url이 준 objectKey(내 사진만). 내 모임 수(신청 중 포함)가 한도면 402.
+
+요청 본문:
+```json
+{
+  "color": "string",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "imageObjectKey": "string",
+  "joinPolicy": "AUTO | APPROVAL",
+  "name": "string",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+
+응답 201 (만들었다. 모임 상세와 초대(url·code)):
+```json
+{
+  "invite": {
+    "code": "string",
+    "expiresAt": "string(date-time)",
+    "issuedAt": "string(date-time)",
+    "joinedCount": "integer(int32)",
+    "live": "boolean",
+    "seatsLeft": "integer(int32)",
+    "url": "string"
+  },
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+응답 400 (칸이 규칙에 맞지 않음 (code TEAM_NAME_BLANK · TEAM_NAME_TOO_LONG · TEAM_DESCRIPTION_TOO_LONG · TEAM_COLOR_INVALID · TEAM_END_INCOMPLETE · TEAM_ENDS_IN_PAST)):
+```json
+{
+  "invite": {
+    "code": "string",
+    "expiresAt": "string(date-time)",
+    "issuedAt": "string(date-time)",
+    "joinedCount": "integer(int32)",
+    "live": "boolean",
+    "seatsLeft": "integer(int32)",
+    "url": "string"
+  },
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+응답 402 (내 모임 수가 한도 (code TEAM_LIMIT)):
+```json
+{
+  "invite": {
+    "code": "string",
+    "expiresAt": "string(date-time)",
+    "issuedAt": "string(date-time)",
+    "joinedCount": "integer(int32)",
+    "live": "boolean",
+    "seatsLeft": "integer(int32)",
+    "url": "string"
+  },
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+응답 404 (내 사진이 아니거나 없는 objectKey):
+```json
+{
+  "invite": {
+    "code": "string",
+    "expiresAt": "string(date-time)",
+    "issuedAt": "string(date-time)",
+    "joinedCount": "integer(int32)",
+    "live": "boolean",
+    "seatsLeft": "integer(int32)",
+    "url": "string"
+  },
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+
+## GET /v1/teams/{id}
+모임 상세
+인증: 필요 (Bearer)
+
+팀원이면 누구나. 삭제 대기 중인 모임은 팀장만. pendingRequestCount는 팀장에게만 있다. imageUrl은 서버가 만든 만료 주소다(imageUrlExpiresAt까지).
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 404 (팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+
+## PATCH /v1/teams/{id}
+모임 고치기
+인증: 필요 (Bearer)
+
+팀장만. version 필수. 비운 칸은 그대로 — 설명은 빈 글로, 사진·끝나는 날은 clearImage·clearEnd로 지운다. 끝나는 날을 앞으로 일정보다 앞당길 수 없다. joinPolicy를 APPROVAL에서 AUTO로 바꾸며 acceptPendingRequests=true면 기다리던 신청을 신청한 차례로 자리가 되는 만큼 받는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "acceptPendingRequests": "boolean",
+  "clearEnd": "boolean",
+  "clearImage": "boolean",
+  "color": "string",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "imageObjectKey": "string",
+  "joinPolicy": "AUTO | APPROVAL",
+  "name": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+
+응답 200 (고친 모임):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 400 (칸이 규칙에 맞지 않음 (code TEAM_* — 만들기와 같다)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 403 (팀장이 아님 (code TEAM_OWNER_ONLY)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 404 (팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND) · 내 사진이 아님):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 409 (그 사이 바뀜 (code TEAM_CHANGED) · 끝나는 날이 앞으로 일정보다 앞 (code TEAM_ENDS_BEFORE_SCHEDULES, details[{latestScheduleEnd}])):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 410 (끝났거나 삭제 대기인 모임 (code TEAM_ENDED)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+
+## DELETE /v1/teams/{id}
+모임 삭제
+인증: 필요 (Bearer)
+
+팀장만. 바로 지우지 않고 삭제 대기(PENDING_DELETE)로 보낸다 — purgeAt(7일 뒤)까지 되살릴 수 있다. 기다리던 가입 신청은 거절로 닫힌다. 앞으로 일정이 있으면 409.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (삭제 대기가 된 모임(purgeAt 포함)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 403 (팀장이 아님 (code TEAM_OWNER_ONLY)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 404 (팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 409 (앞으로 일정이 있음 (code TEAM_HAS_UPCOMING_SCHEDULES, details[{scheduleId, title, startAt, creatorId, mine}])):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+응답 410 (이미 삭제 대기 (code TEAM_ENDED)):
+```json
+{
+  "color": "string",
+  "createdAt": "string(date-time)",
+  "description": "string",
+  "endPolicy": "ARCHIVE | DELETE",
+  "endsAt": "string(date-time)",
+  "id": "string(uuid)",
+  "imageUrl": "string",
+  "imageUrlExpiresAt": "string(date-time)",
+  "joinPolicy": "AUTO | APPROVAL",
+  "maxMembers": "integer(int32)",
+  "memberCount": "integer(int32)",
+  "myRole": "string",
+  "name": "string",
+  "pendingRequestCount": "integer(int32)",
+  "purgeAt": "string(date-time)",
+  "status": "string",
+  "version": "integer(int64)",
+  "visibility": "PRIVATE | PUBLIC"
+}
+```
+
+## GET /v1/teams/{id}/invite
+초대 보기
+인증: 필요 (Bearer)
+
+팀장만. 모임마다 초대는 하나, 기간은 7일 고정이다. 꺼졌거나 기간이 지났거나 진행 중인 모임이 아니면 live=false이고 url·code가 비어 있다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+{
+  "code": "string",
+  "expiresAt": "string(date-time)",
+  "issuedAt": "string(date-time)",
+  "joinedCount": "integer(int32)",
+  "live": "boolean",
+  "seatsLeft": "integer(int32)",
+  "url": "string"
+}
+```
+응답 403 (팀장이 아님 (code TEAM_OWNER_ONLY)):
+```json
+{
+  "code": "string",
+  "expiresAt": "string(date-time)",
+  "issuedAt": "string(date-time)",
+  "joinedCount": "integer(int32)",
+  "live": "boolean",
+  "seatsLeft": "integer(int32)",
+  "url": "string"
+}
+```
+응답 404 (팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "code": "string",
+  "expiresAt": "string(date-time)",
+  "issuedAt": "string(date-time)",
+  "joinedCount": "integer(int32)",
+  "live": "boolean",
+  "seatsLeft": "integer(int32)",
+  "url": "string"
+}
+```
+
+## POST /v1/teams/{id}/invite
+새 초대 만들기
+인증: 필요 (Bearer)
+
+팀장만. 같은 자리에서 토큰·코드를 새로 뽑고 기간을 다시 7일로 둔다 — 이전 링크·QR·코드는 그 순간 쓸 수 없다(열면 404). 꺼져 있던 초대도 이것으로 다시 켠다. 지금 초대로 못 들어오던 사람(내보내짐·거절됨)도 새 초대로는 들어올 수 있다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (새 초대):
+```json
+{
+  "code": "string",
+  "expiresAt": "string(date-time)",
+  "issuedAt": "string(date-time)",
+  "joinedCount": "integer(int32)",
+  "live": "boolean",
+  "seatsLeft": "integer(int32)",
+  "url": "string"
+}
+```
+응답 403 (팀장이 아님 (code TEAM_OWNER_ONLY)):
+```json
+{
+  "code": "string",
+  "expiresAt": "string(date-time)",
+  "issuedAt": "string(date-time)",
+  "joinedCount": "integer(int32)",
+  "live": "boolean",
+  "seatsLeft": "integer(int32)",
+  "url": "string"
+}
+```
+응답 404 (팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "code": "string",
+  "expiresAt": "string(date-time)",
+  "issuedAt": "string(date-time)",
+  "joinedCount": "integer(int32)",
+  "live": "boolean",
+  "seatsLeft": "integer(int32)",
+  "url": "string"
+}
+```
+응답 410 (진행 중인 모임이 아님 (code TEAM_ENDED)):
+```json
+{
+  "code": "string",
+  "expiresAt": "string(date-time)",
+  "issuedAt": "string(date-time)",
+  "joinedCount": "integer(int32)",
+  "live": "boolean",
+  "seatsLeft": "integer(int32)",
+  "url": "string"
+}
+```
+
+## DELETE /v1/teams/{id}/invite
+초대 끄기
+인증: 필요 (Bearer)
+
+팀장만. 이미 꺼졌어도 204다. 이미 들어온 사람은 그대로다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 204: 껐다
+응답 403: 팀장이 아님 (code TEAM_OWNER_ONLY)
+응답 404: 팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)
+
+## GET /v1/teams/{id}/join-requests
+가입 신청 목록
+인증: 필요 (Bearer)
+
+팀장만. 기다리는 신청, 신청한 차례.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "createdAt": "string(date-time)",
+    "name": "string",
+    "requestId": "string(uuid)",
+    "userId": "string(uuid)"
+  }
+]
+```
+응답 403 (팀장이 아님 (code TEAM_OWNER_ONLY)):
+```json
+[
+  {
+    "createdAt": "string(date-time)",
+    "name": "string",
+    "requestId": "string(uuid)",
+    "userId": "string(uuid)"
+  }
+]
+```
+응답 404 (팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+[
+  {
+    "createdAt": "string(date-time)",
+    "name": "string",
+    "requestId": "string(uuid)",
+    "userId": "string(uuid)"
+  }
+]
+```
+
+## POST /v1/teams/{id}/join-requests/{requestId}/accept
+가입 신청 받기
+인증: 필요 (Bearer)
+
+팀장만. 신청한 사람이 팀원이 된다. 자리가 다 찼으면 409이고 신청은 기다리는 채로 남는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `requestId` (path, 필수): string(uuid)
+
+응답 204: 받았다
+응답 403: 팀장이 아님 (code TEAM_OWNER_ONLY)
+응답 404: 팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND) · 이 모임에 그 신청이 없음 (code TEAM_JOIN_REQUEST_NOT_FOUND)
+응답 409: 팀원 자리가 다 참 (code TEAM_FULL) · 이미 정해진 신청 (code TEAM_JOIN_REQUEST_DECIDED)
+응답 410: 진행 중인 모임이 아님 (code TEAM_ENDED)
+
+## POST /v1/teams/{id}/join-requests/{requestId}/decline
+가입 신청 거절
+인증: 필요 (Bearer)
+
+팀장만. 신청한 사람은 지금 초대로는 다시 들어올 수 없다(팀장이 새 초대를 만들면 그것으로는 들어올 수 있다).
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `requestId` (path, 필수): string(uuid)
+
+응답 204: 거절했다
+응답 403: 팀장이 아님 (code TEAM_OWNER_ONLY)
+응답 404: 팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND) · 이 모임에 그 신청이 없음 (code TEAM_JOIN_REQUEST_NOT_FOUND)
+응답 409: 이미 정해진 신청 (code TEAM_JOIN_REQUEST_DECIDED)
+
+## POST /v1/teams/{id}/leave
+모임 나가기
+인증: 필요 (Bearer)
+
+팀원은 내가 만든 앞으로 일정마다 새 관리자를 managers로 고른다(고를 일정이 없으면 본문 없이). 빠졌거나 후보가 아니면 409 + 고를 일정·후보. 팀원이 남은 팀장은 나갈 수 없다(팀장을 넘기거나 삭제). 혼자 남은 팀장이 나가면 삭제와 같다 (teamDeleted=true, 7일 안에 되살릴 수 있다).
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "managers": [
+    {
+      "scheduleId": "...",
+      "userId": "..."
+    }
+  ]
+}
+```
+
+응답 200 (나갔다):
+```json
+{
+  "teamDeleted": "boolean"
+}
+```
+응답 404 (팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "teamDeleted": "boolean"
+}
+```
+응답 409 (팀원이 남은 팀장 (code TEAM_OWNER_CANNOT_LEAVE) · 관리자를 골라야 함 (code TEAM_MANAGER_REQUIRED, details[{scheduleId, title, startAt, candidates}])):
+```json
+{
+  "teamDeleted": "boolean"
+}
+```
+응답 410 (이미 삭제 대기인 모임의 팀장 (code TEAM_ENDED)):
+```json
+{
+  "teamDeleted": "boolean"
+}
+```
+
+## GET /v1/teams/{id}/members
+팀원 목록
+인증: 필요 (Bearer)
+
+팀원이면 누구나. 팀장 먼저, 그다음 들어온 차례. 탈퇴·익명화된 사람은 name이 비어 있다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (조회 성공):
+```json
+[
+  {
+    "isMe": "boolean",
+    "joinedAt": "string(date-time)",
+    "name": "string",
+    "role": "string",
+    "userId": "string(uuid)"
+  }
+]
+```
+응답 404 (팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+[
+  {
+    "isMe": "boolean",
+    "joinedAt": "string(date-time)",
+    "name": "string",
+    "role": "string",
+    "userId": "string(uuid)"
+  }
+]
+```
+
+## DELETE /v1/teams/{id}/members/{userId}
+팀원 내보내기
+인증: 필요 (Bearer)
+
+팀장만. 그 사람이 만든 일정은 일정마다 가장 먼저 참여한 사람에게 넘어가고, 그 사람은 지금 초대로는 다시 들어올 수 없다(팀장이 새 초대를 만들면 그것으로는 들어올 수 있다).
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+- `userId` (path, 필수): string(uuid)
+
+응답 204: 내보냈다
+응답 400: 팀장 자신을 고름 (code TEAM_TARGET_IS_OWNER)
+응답 403: 팀장이 아님 (code TEAM_OWNER_ONLY)
+응답 404: 팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND) · 그 사람이 팀원이 아님 (code TEAM_MEMBER_NOT_FOUND)
+응답 410: 삭제 대기인 모임 (code TEAM_ENDED)
+
+## PUT /v1/teams/{id}/owner
+팀장 넘기기
+인증: 필요 (Bearer)
+
+팀장만. 두 사람의 자리를 한 번에 바꾼다 — 나는 팀원이 된다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "userId": "string(uuid)"
+}
+```
+
+응답 204: 넘겼다
+응답 400: 나 자신에게 넘김 (code TEAM_TARGET_IS_OWNER)
+응답 403: 팀장이 아님 (code TEAM_OWNER_ONLY)
+응답 404: 팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND) · 넘겨받을 사람이 팀원이 아님 (code TEAM_MEMBER_NOT_FOUND)
+응답 410: 삭제 대기인 모임 (code TEAM_ENDED)
+
+## POST /v1/teams/{id}/restore
+모임 되살리기
+인증: 필요 (Bearer)
+
+팀장만. 삭제 대기에서 7일 안이면 직전 상태(진행 또는 끝남)로 되돌린다. 그 사이 모임 수가 한도가 된 팀원은 빼고 되살린다(excludedMembers) — 초대로 다시 들어올 수 있다. 팀장 본인이 한도면 402.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (되살린 모임과 돌아오지 못한 팀원):
+```json
+{
+  "excludedMembers": [
+    {
+      "name": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+응답 402 (팀장의 모임 수가 한도 (code TEAM_LIMIT)):
+```json
+{
+  "excludedMembers": [
+    {
+      "name": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+응답 403 (팀장이 아님 (code TEAM_OWNER_ONLY)):
+```json
+{
+  "excludedMembers": [
+    {
+      "name": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+응답 404 (팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "excludedMembers": [
+    {
+      "name": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
+}
+```
+응답 409 (삭제 대기가 아니거나 7일이 지남 (code TEAM_NOT_RESTORABLE)):
+```json
+{
+  "excludedMembers": [
+    {
+      "name": "...",
+      "userId": "..."
+    }
+  ],
+  "team": {
+    "color": "string",
+    "createdAt": "string(date-time)",
+    "description": "string",
+    "endPolicy": "ARCHIVE | DELETE",
+    "endsAt": "string(date-time)",
+    "id": "string(uuid)",
+    "imageUrl": "string",
+    "imageUrlExpiresAt": "string(date-time)",
+    "joinPolicy": "AUTO | APPROVAL",
+    "maxMembers": "integer(int32)",
+    "memberCount": "integer(int32)",
+    "myRole": "string",
+    "name": "string",
+    "pendingRequestCount": "integer(int32)",
+    "purgeAt": "string(date-time)",
+    "status": "string",
+    "version": "integer(int64)",
+    "visibility": "PRIVATE | PUBLIC"
+  }
 }
 ```
 

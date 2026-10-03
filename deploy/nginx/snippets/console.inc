@@ -90,7 +90,7 @@ location = /404.html {
 }
 
 # 유니버설 링크 설정 파일(omnime-landing의 public/.well-known/apple-app-site-association). 아이폰이 앱을 깔거나
-# 고칠 때 이 주소를 읽어 "omnime.p-e.kr/s/…는 앱이 연다"를 안다. **확장자가 없어 기본이 octet-stream이라** 애플이
+# 고칠 때 이 주소를 읽어 "omnime.p-e.kr/s/…·/t/…는 앱이 연다"를 안다. **확장자가 없어 기본이 octet-stream이라** 애플이
 # 읽는 JSON으로 박는다. 리다이렉트가 끼면 애플이 읽지 않으므로 그 파일만 준다. ACME 챌린지(edge.inc)와는 경로가 다르다.
 location = /.well-known/apple-app-site-association {
     root /srv/omnime-landing/current;
@@ -107,6 +107,16 @@ location = /.well-known/apple-app-site-association {
 location ^~ /s/ {
     root /srv/omnime-landing/current;
     try_files /s/index.html =404;
+    access_log off;
+    expires 5m;
+}
+
+# 모임 초대 링크 https://omnime.p-e.kr/t/{토큰}. /s/와 같다 — 앱이 있으면 앱이 열고, 없을 때만 설치 안내 한
+# 장(omnime-landing의 public/t/index.html)을 준다. 주소에 토큰이 있어 접근 로그에 남기지 않는다. 안내 페이지가
+# 아직 올라가지 않았으면 404지만, 이 자리가 없으면 위의 `location /`가 받아 토큰을 접근 로그에 남긴다.
+location ^~ /t/ {
+    root /srv/omnime-landing/current;
+    try_files /t/index.html =404;
     access_log off;
     expires 5m;
 }

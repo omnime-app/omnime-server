@@ -21,6 +21,17 @@ class GetAssetReadUrlTest {
 
     private final UUID owner = UUID.randomUUID();
 
+    /** 모임 사진처럼 볼 자격을 부르는 쪽이 이미 가린 자리. 지워진 자산은 실패가 아니라 없음이다. */
+    @Test
+    void handsOutTheUrlWithoutTheOwnerCheckAndNothingForADeletedAsset() {
+        Asset asset = assets.save(uploaded(owner));
+
+        assertThat(getAssetReadUrl.byIdWithoutOwnerCheck(asset.id()))
+                .hasValueSatisfying(
+                        readUrl -> assertThat(readUrl.url().toString()).contains(asset.objectKey()));
+        assertThat(getAssetReadUrl.byIdWithoutOwnerCheck(UUID.randomUUID())).isEmpty();
+    }
+
     @Test
     void handsOutTheUrlWithTheMomentItDies() {
         Asset asset = assets.save(uploaded(owner));

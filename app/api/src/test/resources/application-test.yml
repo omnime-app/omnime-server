@@ -51,3 +51,8 @@ interpretation:
   target-matching:
     meaning:
       index-on-save: false
+
+# 시험용 초대 코드 열쇠다. 운영 열쇠는 Secret Manager에서 온다.
+team:
+  invite:
+    code-secret: b21uaW1lLXRlc3QtdGVhbS1pbnZpdGUtY29kZS1rZXkh

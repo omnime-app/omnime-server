@@ -29,4 +29,12 @@ public record TeamJoinRequest(
     public boolean isPending() {
         return status == JoinRequestStatus.PENDING;
     }
+
+    /** @throws TeamJoinRequestDecidedException 이미 정해졌다(409) */
+    public TeamJoinRequest requirePending() {
+        if (!isPending()) {
+            throw new TeamJoinRequestDecidedException(id, status);
+        }
+        return this;
+    }
 }

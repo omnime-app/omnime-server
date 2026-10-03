@@ -16,19 +16,21 @@ public class CancelJoinRequest {
     private final Teams teams;
     private final Clock clock;
 
-    /** @throws TeamJoinRequestNotFoundException 내 기다리는 신청이 아니다(404) */
+    /**
+     * @throws TeamJoinRequestNotFoundException 내 신청이 아니다(404)
+     * @throws TeamJoinRequestDecidedException 그 신청이 이미 정해졌다(409)
+     */
     public void cancel(UUID userId, UUID requestId) {
         TeamJoinRequest found = teams.findRequest(requestId)
                 .filter(request -> request.userId().equals(userId))
                 .orElseThrow(() -> new TeamJoinRequestNotFoundException(requestId));
         Instant now = clock.instant();
-        boolean canceled = teams.locked(
-                        found.teamId(),
-                        List.of(userId),
-                        locked -> locked.decide(requestId, JoinRequestStatus.CANCELED, userId, now))
-                .orElse(false);
-        if (!canceled) {
-            throw new TeamJoinRequestNotFoundException(requestId);
-        }
+        teams.locked(found.teamId(), List.of(userId), locked -> {
+                    TeamJoinRequest request = locked.request(requestId)
+                            .orElseThrow(() -> new TeamJoinRequestNotFoundException(requestId))
+                            .requirePending();
+                    return locked.decide(request.id(), JoinRequestStatus.CANCELED, userId, now);
+                })
+                .orElseThrow(() -> new TeamJoinRequestNotFoundException(requestId));
     }
 }

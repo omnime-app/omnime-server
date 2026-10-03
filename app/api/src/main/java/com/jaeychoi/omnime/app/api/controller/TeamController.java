@@ -1,0 +1,457 @@
+package com.jaeychoi.omnime.app.api.controller;
+
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.jaeychoi.omnime.app.api.controller.TeamInviteController.TeamInviteResponse;
+import com.jaeychoi.omnime.app.api.controller.spec.TeamApiSpec;
+import com.jaeychoi.omnime.domain.asset.AssetReadUrl;
+import com.jaeychoi.omnime.domain.team.EndPolicy;
+import com.jaeychoi.omnime.domain.team.JoinPolicy;
+import com.jaeychoi.omnime.domain.team.Team;
+import com.jaeychoi.omnime.domain.team.TeamDraft;
+import com.jaeychoi.omnime.domain.team.TeamMember;
+import com.jaeychoi.omnime.domain.team.TeamVisibility;
+import com.jaeychoi.omnime.domain.team.invite.GetTeamInvite;
+import com.jaeychoi.omnime.domain.team.manage.CreateTeam;
+import com.jaeychoi.omnime.domain.team.manage.CreatedTeam;
+import com.jaeychoi.omnime.domain.team.manage.DeleteTeam;
+import com.jaeychoi.omnime.domain.team.manage.EditTeam;
+import com.jaeychoi.omnime.domain.team.manage.KickTeamMember;
+import com.jaeychoi.omnime.domain.team.manage.LeaveTeam;
+import com.jaeychoi.omnime.domain.team.manage.LeftTeam;
+import com.jaeychoi.omnime.domain.team.manage.ListTeamMembers;
+import com.jaeychoi.omnime.domain.team.manage.RestoreTeam;
+import com.jaeychoi.omnime.domain.team.manage.RestoredTeam;
+import com.jaeychoi.omnime.domain.team.manage.TransferTeamOwnership;
+import com.jaeychoi.omnime.domain.team.view.GetTeam;
+import com.jaeychoi.omnime.domain.team.view.ListMyTeams;
+import com.jaeychoi.omnime.domain.team.view.MyTeams;
+import com.jaeychoi.omnime.domain.team.view.PendingTeamJoin;
+import com.jaeychoi.omnime.domain.team.view.TeamDetail;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 모임 — 만들기·목록·상세·고치기·삭제·되살리기·나가기, 팀원 목록·내보내기·팀장 넘기기.
+ *
+ * <p>팀원이 아니면 모임 자원은 404다(있는지도 알려 주지 않는다). 팀장만 하는 일을 팀원이 하면 403 {@code TEAM_OWNER_ONLY}.
+ */
+@RequiredArgsConstructor
+@RestController
+public class TeamController implements TeamApiSpec {
+
+    private final CreateTeam createTeam;
+    private final ListMyTeams listMyTeams;
+    private final GetTeam getTeam;
+    private final EditTeam editTeam;
+    private final DeleteTeam deleteTeam;
+    private final RestoreTeam restoreTeam;
+    private final LeaveTeam leaveTeam;
+    private final ListTeamMembers listTeamMembers;
+    private final KickTeamMember kickTeamMember;
+    private final TransferTeamOwnership transferTeamOwnership;
+    private final GetTeamInvite getTeamInvite;
+    private final TeamLookups lookups;
+
+    @Override
+    @PostMapping("/v1/teams")
+    public ResponseEntity<CreateTeamResponse> create(
+            @AuthenticationPrincipal Jwt accessToken, @Valid @RequestBody CreateTeamRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        UUID imageAssetId =
+                request.imageObjectKey() == null ? null : lookups.imageAssetIdOf(userId, request.imageObjectKey());
+        CreatedTeam created = createTeam.create(userId, request.toDraft(imageAssetId));
+        UUID teamId = created.team().id();
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new CreateTeamResponse(
+                        TeamResponse.from(getTeam.get(userId, teamId), lookups),
+                        TeamInviteResponse.from(getTeamInvite.get(userId, teamId), lookups)));
+    }
+
+    @Override
+    @GetMapping("/v1/teams")
+    public MyTeamsResponse list(@AuthenticationPrincipal Jwt accessToken) {
+        return MyTeamsResponse.from(listMyTeams.list(AuthenticatedUserId.of(accessToken)), lookups);
+    }
+
+    @Override
+    @GetMapping("/v1/teams/{id}")
+    public TeamResponse get(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        return TeamResponse.from(getTeam.get(AuthenticatedUserId.of(accessToken), id), lookups);
+    }
+
+    @Override
+    @PatchMapping("/v1/teams/{id}")
+    public TeamResponse edit(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody EditTeamRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        Team current = getTeam.get(userId, id).team();
+        UUID imageAssetId =
+                request.imageObjectKey() == null ? null : lookups.imageAssetIdOf(userId, request.imageObjectKey());
+        editTeam.edit(
+                userId,
+                id,
+                request.version(),
+                request.toDraft(current, imageAssetId),
+                Boolean.TRUE.equals(request.acceptPendingRequests()));
+        return TeamResponse.from(getTeam.get(userId, id), lookups);
+    }
+
+    @Override
+    @DeleteMapping("/v1/teams/{id}")
+    public TeamResponse delete(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        deleteTeam.delete(userId, id);
+        return TeamResponse.from(getTeam.get(userId, id), lookups);
+    }
+
+    @Override
+    @PostMapping("/v1/teams/{id}/restore")
+    public RestoreTeamResponse restore(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        RestoredTeam restored = restoreTeam.restore(userId, id);
+        Map<UUID, String> names = lookups.namesOf(restored.excludedMemberIds());
+        return new RestoreTeamResponse(
+                TeamResponse.from(getTeam.get(userId, id), lookups),
+                restored.excludedMemberIds().stream()
+                        .map(member -> new ExcludedMemberResponse(member, names.get(member)))
+                        .toList());
+    }
+
+    @Override
+    @PostMapping("/v1/teams/{id}/leave")
+    public LeaveTeamResponse leave(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody(required = false) LeaveTeamRequest request) {
+        LeftTeam left = leaveTeam.leave(
+                AuthenticatedUserId.of(accessToken), id, request == null ? Map.of() : request.managerBySchedule());
+        return new LeaveTeamResponse(left.teamDeleted());
+    }
+
+    @Override
+    @GetMapping("/v1/teams/{id}/members")
+    public List<TeamMemberResponse> members(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        List<TeamMember> members = listTeamMembers.list(userId, id);
+        Map<UUID, String> names =
+                lookups.namesOf(members.stream().map(TeamMember::userId).toList());
+        return members.stream()
+                .map(member -> TeamMemberResponse.from(member, names, userId))
+                .toList();
+    }
+
+    @Override
+    @DeleteMapping("/v1/teams/{id}/members/{userId}")
+    public ResponseEntity<Void> kick(
+            @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id, @PathVariable UUID userId) {
+        kickTeamMember.kick(AuthenticatedUserId.of(accessToken), id, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    @PutMapping("/v1/teams/{id}/owner")
+    public ResponseEntity<Void> transferOwnership(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody TransferOwnershipRequest request) {
+        transferTeamOwnership.transfer(AuthenticatedUserId.of(accessToken), id, request.userId());
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 새 모임. 이름은 앞뒤 공백을 떼고 20자까지, 설명은 100자까지(글자 수는 이모지 하나를 한 글자로 센다).
+     *
+     * @param imageObjectKey 대표 사진 — {@code POST /v1/assets/upload-url}이 준 {@code objectKey}. 내 사진이 아니면 404
+     * @param color 모임 색({@code #RRGGBB} 등, 16자까지). 캘린더의 모임 칩과 모임 일정 색이 된다
+     * @param visibility 비우면 {@code PRIVATE}. 지금은 저장만 하고 어디에도 쓰지 않는다
+     * @param joinPolicy 비우면 {@code APPROVAL}(팀장이 받으면)
+     * @param endsAt 끝나는 날. {@code endPolicy}와 함께 보내거나 함께 비운다. 지금보다 뒤여야 한다
+     * @param endPolicy 끝나면 {@code ARCHIVE}(보기만) 또는 {@code DELETE}(삭제 대기)
+     */
+    public record CreateTeamRequest(
+            @NotBlank @Size(max = 200) String name,
+            @Size(max = 1000) String description,
+            @Size(max = 512) String imageObjectKey,
+            @NotBlank @Size(max = 16) String color,
+            TeamVisibility visibility,
+            JoinPolicy joinPolicy,
+            OffsetDateTime endsAt,
+            EndPolicy endPolicy) {
+
+        TeamDraft toDraft(UUID imageAssetId) {
+            return new TeamDraft(
+                    name,
+                    description,
+                    imageAssetId,
+                    color,
+                    visibility,
+                    joinPolicy,
+                    endsAt == null ? null : endsAt.toInstant(),
+                    endPolicy);
+        }
+    }
+
+    /**
+     * 모임 고치기(팀장만). 부분 수정이라 비운 칸({@code null})은 그대로 둔다. 비우는 수정은 {@code null}로 나타낼 수 없어 따로 받는다
+     * — 설명은 빈 글({@code ""})을, 사진과 끝나는 날은 {@code clearImage}·{@code clearEnd}를 보낸다.
+     *
+     * @param version 앱이 읽은 모임의 {@code version}(상세 응답). 그 사이 바뀌었으면 409 {@code TEAM_CHANGED}
+     * @param imageObjectKey 새 사진의 {@code objectKey}. {@code clearImage}가 참이면 무시한다
+     * @param endsAt 새 끝나는 날. {@code endPolicy}만 바꿀 때는 지금 값을 함께 보내지 않아도 된다
+     * @param acceptPendingRequests 들어오는 방식을 {@code APPROVAL}에서 {@code AUTO}로 바꾸며 참이면 기다리던 가입 신청을 신청한
+     *     차례로 자리가 되는 만큼 받는다
+     */
+    public record EditTeamRequest(
+            @NotNull Long version,
+            @Size(max = 200) String name,
+            @Size(max = 1000) String description,
+            @Size(max = 512) String imageObjectKey,
+            boolean clearImage,
+            @Size(max = 16) String color,
+            TeamVisibility visibility,
+            JoinPolicy joinPolicy,
+            OffsetDateTime endsAt,
+            EndPolicy endPolicy,
+            boolean clearEnd,
+            Boolean acceptPendingRequests) {
+
+        TeamDraft toDraft(Team current, UUID newImageAssetId) {
+            UUID image = clearImage ? null : newImageAssetId != null ? newImageAssetId : current.imageAssetId();
+            Instant ends = clearEnd ? null : endsAt != null ? endsAt.toInstant() : current.endsAt();
+            EndPolicy policy = clearEnd ? null : endPolicy != null ? endPolicy : current.endPolicy();
+            return new TeamDraft(
+                    name != null ? name : current.name(),
+                    description != null ? description : current.description(),
+                    image,
+                    color != null ? color : current.color(),
+                    visibility != null ? visibility : current.visibility(),
+                    joinPolicy != null ? joinPolicy : current.joinPolicy(),
+                    ends,
+                    policy);
+        }
+    }
+
+    /**
+     * @param managers 내가 만든 앞으로 일정마다 고른 새 관리자. 고를 일정이 없으면 비우거나 본문 없이 보낸다. 빠졌거나 후보가 아니면
+     *     409 {@code TEAM_MANAGER_REQUIRED}
+     */
+    public record LeaveTeamRequest(@Size(max = 500) List<@NotNull @Valid ManagerChoice> managers) {
+
+        Map<UUID, UUID> managerBySchedule() {
+            Map<UUID, UUID> chosen = new HashMap<>();
+            if (managers != null) {
+                managers.forEach(choice -> chosen.put(choice.scheduleId(), choice.userId()));
+            }
+            return chosen;
+        }
+    }
+
+    public record ManagerChoice(@NotNull UUID scheduleId, @NotNull UUID userId) {}
+
+    /** @param userId 새 팀장. 이 모임의 팀원이어야 한다 */
+    public record TransferOwnershipRequest(@NotNull UUID userId) {}
+
+    /**
+     * 모임 상세.
+     *
+     * @param imageUrl 대표 사진의 만료 주소. 사진이 없으면 비어 있다. {@code imageUrlExpiresAt}까지만 쓴다
+     * @param status {@code ACTIVE}(진행)·{@code ARCHIVED}(끝남, 보기만)·{@code PENDING_DELETE}(삭제 대기, 팀장에게만 보인다)
+     * @param purgeAt 삭제 대기면 완전히 지워지는 때(이때까지 되살릴 수 있다). 아니면 비어 있다
+     * @param myRole {@code OWNER} 또는 {@code MEMBER}
+     * @param memberCount 팀원 수(팀장 포함)
+     * @param maxMembers 팀원 자리(팀장 포함). 팀장의 요금제로 잰다
+     * @param pendingRequestCount 기다리는 가입 신청 수. 팀장에게만 있고 팀원에게는 비어 있다
+     * @param version 고칠 때 그대로 돌려보낸다
+     */
+    public record TeamResponse(
+            UUID id,
+            String name,
+            String description,
+            String imageUrl,
+            OffsetDateTime imageUrlExpiresAt,
+            String color,
+            TeamVisibility visibility,
+            JoinPolicy joinPolicy,
+            OffsetDateTime endsAt,
+            EndPolicy endPolicy,
+            String status,
+            OffsetDateTime purgeAt,
+            String myRole,
+            int memberCount,
+            int maxMembers,
+            Integer pendingRequestCount,
+            OffsetDateTime createdAt,
+            long version) {
+
+        static TeamResponse from(TeamDetail detail, TeamLookups lookups) {
+            Team team = detail.team();
+            Optional<AssetReadUrl> image = lookups.imageOf(team.imageAssetId());
+            return new TeamResponse(
+                    team.id(),
+                    team.name(),
+                    team.description(),
+                    image.map(url -> url.url().toString()).orElse(null),
+                    image.map(url -> utc(url.expiresAt())).orElse(null),
+                    team.color(),
+                    team.visibility(),
+                    team.joinPolicy(),
+                    utc(team.endsAt()),
+                    team.endPolicy(),
+                    team.status().name(),
+                    utc(team.purgeAt()),
+                    detail.myRole().name(),
+                    detail.memberCount(),
+                    detail.maxMembers(),
+                    detail.isOwner() ? detail.pendingRequestCount() : null,
+                    utc(team.createdAt()),
+                    team.version());
+        }
+    }
+
+    /** 만든 모임과 함께 만든 첫 초대(7일). */
+    public record CreateTeamResponse(TeamResponse team, TeamInviteResponse invite) {}
+
+    /**
+     * 모임 화면.
+     *
+     * @param teams 내 모임. 삭제 대기 중인 모임은 내가 팀장일 때만 있고 그 줄에 {@code purgeAt}이 있다
+     * @param requests 내가 남긴 기다리는 가입 신청
+     * @param limits 내 모임 수와 한도 — 신청 중인 것도 센다
+     */
+    public record MyTeamsResponse(
+            List<TeamSummaryResponse> teams, List<MyJoinRequestResponse> requests, TeamLimitsResponse limits) {
+
+        static MyTeamsResponse from(MyTeams mine, TeamLookups lookups) {
+            return new MyTeamsResponse(
+                    mine.teams().stream()
+                            .map(detail -> TeamSummaryResponse.from(detail, lookups))
+                            .toList(),
+                    mine.requests().stream()
+                            .map(pending -> MyJoinRequestResponse.from(pending, lookups))
+                            .toList(),
+                    new TeamLimitsResponse(mine.maxTeams(), mine.used()));
+        }
+    }
+
+    /** 목록의 한 줄. 설명·공개 여부·끝나면은 상세에만 있다. */
+    public record TeamSummaryResponse(
+            UUID id,
+            String name,
+            String imageUrl,
+            OffsetDateTime imageUrlExpiresAt,
+            String color,
+            String status,
+            OffsetDateTime endsAt,
+            OffsetDateTime purgeAt,
+            String myRole,
+            int memberCount,
+            Integer pendingRequestCount) {
+
+        static TeamSummaryResponse from(TeamDetail detail, TeamLookups lookups) {
+            Team team = detail.team();
+            Optional<AssetReadUrl> image = lookups.imageOf(team.imageAssetId());
+            return new TeamSummaryResponse(
+                    team.id(),
+                    team.name(),
+                    image.map(url -> url.url().toString()).orElse(null),
+                    image.map(url -> utc(url.expiresAt())).orElse(null),
+                    team.color(),
+                    team.status().name(),
+                    utc(team.endsAt()),
+                    utc(team.purgeAt()),
+                    detail.myRole().name(),
+                    detail.memberCount(),
+                    detail.isOwner() ? detail.pendingRequestCount() : null);
+        }
+    }
+
+    /** 내가 남긴 가입 신청 하나. 취소는 {@code DELETE /v1/team-join-requests/{requestId}}. */
+    public record MyJoinRequestResponse(
+            UUID requestId,
+            UUID teamId,
+            String name,
+            String imageUrl,
+            OffsetDateTime imageUrlExpiresAt,
+            String color,
+            OffsetDateTime createdAt) {
+
+        static MyJoinRequestResponse from(PendingTeamJoin pending, TeamLookups lookups) {
+            Team team = pending.team();
+            Optional<AssetReadUrl> image = lookups.imageOf(team.imageAssetId());
+            return new MyJoinRequestResponse(
+                    pending.request().id(),
+                    team.id(),
+                    team.name(),
+                    image.map(url -> url.url().toString()).orElse(null),
+                    image.map(url -> utc(url.expiresAt())).orElse(null),
+                    team.color(),
+                    utc(pending.request().createdAt()));
+        }
+    }
+
+    /**
+     * @param maxTeams 함께할 수 있는 모임 수(내 요금제)
+     * @param used 지금 내 모임 수 — 진행·끝난 모임 + 진행 중인 모임에 남긴 신청. 삭제 대기는 세지 않는다
+     */
+    public record TeamLimitsResponse(int maxTeams, int used) {}
+
+    /**
+     * @param name 닉네임. 탈퇴·익명화된 사람이면 비어 있다
+     * @param role {@code OWNER} 또는 {@code MEMBER}
+     * @param isMe 나인가
+     */
+    public record TeamMemberResponse(UUID userId, String name, String role, OffsetDateTime joinedAt, boolean isMe) {
+
+        static TeamMemberResponse from(TeamMember member, Map<UUID, String> names, UUID me) {
+            return new TeamMemberResponse(
+                    member.userId(),
+                    names.get(member.userId()),
+                    member.role().name(),
+                    utc(member.joinedAt()),
+                    member.userId().equals(me));
+        }
+    }
+
+    /** @param name 닉네임. 익명화된 사람이면 비어 있다 */
+    public record ExcludedMemberResponse(UUID userId, String name) {}
+
+    /**
+     * @param excludedMembers 되살리면 모임 수 한도를 넘게 되어 돌아오지 못한 팀원. 초대로 다시 들어올 수 있다
+     */
+    public record RestoreTeamResponse(TeamResponse team, List<ExcludedMemberResponse> excludedMembers) {}
+
+    /** @param teamDeleted 혼자 남은 팀장이 나가 모임이 삭제 대기가 되었다(7일 안에 되살릴 수 있다) */
+    public record LeaveTeamResponse(boolean teamDeleted) {}
+
+    static OffsetDateTime utc(Instant instant) {
+        return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
+    }
+}

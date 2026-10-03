@@ -46,6 +46,9 @@ public record PlanResponse(
      * <p>{@code maxInterpretationTextLength}는 AI 요청 한 번에 보낼 수 있는 글의 총 글자 수다(고른 메모와 직접 적은 글을 합친 것).
      * 앱이 고르는 화면에서 미리 막고, 서버도 {@code POST /v1/schedule-interpretations}에서 402 {@code INTERPRETATION_TEXT_LIMIT}로
      * 막는다. 음성으로 받아쓴 글은 세지 않는다 — 그쪽은 {@code voiceCharacters}로 앱이 막는다.
+     *
+     * <p>{@code maxTeams}는 함께할 수 있는 모임 수(내 요금제), {@code maxMembersPerTeam}은 내가 팀장인 모임 하나의 팀원 수(팀장
+     * 포함)다. 다른 사람이 팀장인 모임의 자리는 그 팀장의 요금제를 따르므로 모임 상세의 {@code maxMembers}를 본다.
      */
     public record Limits(
             int monthlyInterpretations,
@@ -58,7 +61,9 @@ public record PlanResponse(
             int maxNotesLength,
             int maxMemos,
             int maxMemoLength,
-            int maxInterpretationTextLength) {
+            int maxInterpretationTextLength,
+            int maxTeams,
+            int maxMembersPerTeam) {
 
         static Limits from(PlanLimits limits) {
             return new Limits(
@@ -72,7 +77,9 @@ public record PlanResponse(
                     limits.maxNotesLength(),
                     limits.maxMemos(),
                     limits.maxMemoLength(),
-                    limits.maxInterpretationTextLength());
+                    limits.maxInterpretationTextLength(),
+                    limits.maxTeams(),
+                    limits.maxMembersPerTeam());
         }
     }
 }
