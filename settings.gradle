@@ -33,6 +33,7 @@ include(
         'domain:holiday',
         'domain:billing',
         'domain:memo',
+        'domain:team',
         'infrastructure:persistence',
         'infrastructure:ai',
         'infrastructure:redis',

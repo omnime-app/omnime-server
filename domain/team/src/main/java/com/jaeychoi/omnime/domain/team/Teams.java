@@ -1,0 +1,40 @@
+package com.jaeychoi.omnime.domain.team;
+
+import java.util.Collection;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+
+import com.jaeychoi.omnime.domain.team.invite.TeamInvite;
+import com.jaeychoi.omnime.domain.team.join.TeamJoinRequest;
+
+/**
+ * 모임 저장소. 모임·팀원·초대·가입 신청·못 들어오는 사람을 한 곳에서 다룬다 — 자리 세기와 넣기가 한 트랜잭션이어야 동시에
+ * 들어오는 사람이 한도를 넘지 않는다.
+ *
+ * <p><b>잠금 순서는 사용자 → 모임 하나다.</b> 내 모임 수를 세고 늘리는 일은 사용자 잠금이, 팀원 수·상태·팀장·초대를 바꾸는 일은
+ * 모임 잠금이 줄 세운다. 둘 다 필요하면 늘 사용자를 먼저(그것도 id 차례로) 잠근다. 이 순서 하나만 지키면 서로 기다리다 멈추는
+ * 일이 없다.
+ */
+public interface Teams {
+
+    /** 잠그지 않고 읽는다. 모임이 없으면 비어 있다. */
+    Optional<TeamState> read(UUID teamId);
+
+    Optional<TeamInvite> findInviteByTokenHash(byte[] tokenHash);
+
+    Optional<TeamInvite> findInviteByCodeDigest(byte[] codeDigest);
+
+    Optional<TeamJoinRequest> findRequest(UUID requestId);
+
+    /** 이 사용자를 잠그고 한 트랜잭션에서 일한다. 모임을 만들 때 쓴다. */
+    <T> T lockedUser(UUID userId, Function<LockedUser, T> work);
+
+    /**
+     * {@code userIds}를 id 차례로 잠그고, 그다음 모임 행을 잠근 뒤 한 트랜잭션에서 일한다. 잠근 뒤에 모임을 다시 읽는다. 모임이
+     * 없으면 빈 값이다.
+     *
+     * <p>{@link LockedTeam#teamCountOf}는 여기서 잠근 사람에게만 부른다.
+     */
+    <T> Optional<T> locked(UUID teamId, Collection<UUID> userIds, Function<LockedTeam, T> work);
+}
