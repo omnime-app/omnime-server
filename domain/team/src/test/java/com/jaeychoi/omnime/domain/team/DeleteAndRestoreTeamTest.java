@@ -1,0 +1,131 @@
+package com.jaeychoi.omnime.domain.team;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+
+import com.jaeychoi.omnime.domain.team.join.JoinRequestStatus;
+import com.jaeychoi.omnime.domain.team.manage.RestoredTeam;
+import com.jaeychoi.omnime.domain.team.manage.TeamHasUpcomingSchedulesException;
+import com.jaeychoi.omnime.domain.team.manage.TeamNotRestorableException;
+import com.jaeychoi.omnime.domain.team.schedule.RecordingTeamSchedules.Detached;
+import com.jaeychoi.omnime.domain.team.schedule.ScheduleManagers;
+import com.jaeychoi.omnime.domain.team.schedule.UpcomingTeamSchedule;
+import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
+
+class DeleteAndRestoreTeamTest {
+
+    private final TeamWorld world = new TeamWorld();
+    private final UUID owner = UUID.randomUUID();
+    private final UUID member = UUID.randomUUID();
+
+    @Test
+    void refusesToDeleteWhileUpcomingSchedulesRemain() {
+        UUID team = world.team(owner, JoinPolicy.AUTO).team().id();
+        UpcomingTeamSchedule retro = new UpcomingTeamSchedule(UUID.randomUUID(), "회고", Instant.now(), owner);
+        world.schedules.upcoming(team, retro);
+
+        assertThatThrownBy(() -> world.delete.delete(owner, team))
+                .isInstanceOfSatisfying(
+                        TeamHasUpcomingSchedulesException.class,
+                        failure -> assertThat(failure.schedules()).containsExactly(retro));
+        assertThat(world.teams.team(team).status()).isEqualTo(TeamStatus.ACTIVE);
+    }
+
+    @Test
+    void deletingHidesTheTeamFromMembersDeclinesRequestsAndStopsCountingIt() {
+        UUID team = world.team(owner, JoinPolicy.APPROVAL).team().id();
+        UUID applicant = UUID.randomUUID();
+        UUID request = world.joinWithToken(applicant, team).requestId();
+        world.accept.accept(owner, team, request);
+        world.joinWithToken(member, team);
+
+        Team deleted = world.delete.delete(owner, team);
+
+        assertThat(deleted.status()).isEqualTo(TeamStatus.PENDING_DELETE);
+        assertThat(deleted.purgeAt()).isEqualTo(world.clock.instant().plus(Duration.ofDays(7)));
+        assertThat(world.teams.requests(team))
+                .extracting(r -> r.status())
+                .containsExactly(JoinRequestStatus.ACCEPTED, JoinRequestStatus.DECLINED);
+        assertThat(world.schedules.calls()).containsExactly("hide:" + team);
+        assertThat(world.teams.teamCountOf(owner)).isZero();
+        assertThat(world.teams.teamCountOf(applicant)).isZero();
+        assertThatThrownBy(() -> world.members.list(applicant, team)).isInstanceOf(TeamNotFoundException.class);
+        assertThat(world.members.list(owner, team)).hasSize(2);
+    }
+
+    @Test
+    void restoresToActiveWithinSevenDaysAndShowsTheSchedulesAgain() {
+        UUID team = world.team(owner, JoinPolicy.AUTO).team().id();
+        world.joinWithToken(member, team);
+        world.delete.delete(owner, team);
+        world.clock.advance(Duration.ofDays(7).minusSeconds(1));
+
+        RestoredTeam restored = world.restore.restore(owner, team);
+
+        assertThat(restored.team().status()).isEqualTo(TeamStatus.ACTIVE);
+        assertThat(restored.team().purgeAt()).isNull();
+        assertThat(restored.excludedMemberIds()).isEmpty();
+        assertThat(world.teams.teamCountOf(member)).isEqualTo(1);
+        assertThat(world.schedules.calls()).containsExactly("hide:" + team, "unhide:" + team);
+    }
+
+    @Test
+    void refusesToRestoreOnceSevenDaysHavePassedOrForAMember() {
+        UUID team = world.team(owner, JoinPolicy.AUTO).team().id();
+        world.joinWithToken(member, team);
+        world.delete.delete(owner, team);
+
+        assertThatThrownBy(() -> world.restore.restore(member, team)).isInstanceOf(TeamNotFoundException.class);
+
+        world.clock.advance(Duration.ofDays(7));
+        assertThatThrownBy(() -> world.restore.restore(owner, team)).isInstanceOf(TeamNotRestorableException.class);
+    }
+
+    @Test
+    void restoresAnArchivedTeamBackToArchived() {
+        UUID team = world.team(owner, JoinPolicy.AUTO).team().id();
+        world.archive(team);
+        world.delete.delete(owner, team);
+
+        assertThat(world.restore.restore(owner, team).team().status()).isEqualTo(TeamStatus.ARCHIVED);
+    }
+
+    /** 삭제 대기 동안 다른 모임에 들어가 한도가 찬 팀원은 돌아오지 않는다 — 나간 것처럼 정리되고 못 들어오는 사람으로 적지 않는다. */
+    @Test
+    void leavesOutMembersWhoWouldExceedTheirOwnLimitWithoutDenyingThem() {
+        UUID team = world.team(owner, JoinPolicy.AUTO).team().id();
+        UUID stays = UUID.randomUUID();
+        world.joinWithToken(member, team);
+        world.joinWithToken(stays, team);
+        world.limits.put(member, new TeamAllowance(1, 10));
+        world.delete.delete(owner, team);
+        world.joinWithToken(
+                member, world.team(UUID.randomUUID(), JoinPolicy.AUTO).team().id());
+
+        RestoredTeam restored = world.restore.restore(owner, team);
+
+        assertThat(restored.excludedMemberIds()).containsExactly(member);
+        assertThat(world.teams.members(team)).extracting(TeamMember::userId).containsExactly(owner, stays);
+        assertThat(world.schedules.detached())
+                .containsExactly(new Detached(team, member, ScheduleManagers.automatic()));
+        assertThat(world.teams.denial(team, member, 1)).isEmpty();
+        assertThat(world.teams.teamCountOf(member)).isEqualTo(1);
+    }
+
+    @Test
+    void refusesToRestoreWhenTheOwnerIsAtTheLimit() {
+        world.limits.put(owner, new TeamAllowance(1, 10));
+        UUID team = world.team(owner, JoinPolicy.AUTO).team().id();
+        world.delete.delete(owner, team);
+        world.team(owner, JoinPolicy.AUTO);
+
+        assertThatThrownBy(() -> world.restore.restore(owner, team)).isInstanceOf(PlanLimitExceededException.class);
+        assertThat(world.teams.team(team).status()).isEqualTo(TeamStatus.PENDING_DELETE);
+    }
+}

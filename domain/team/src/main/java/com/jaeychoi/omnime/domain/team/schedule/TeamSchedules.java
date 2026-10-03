@@ -1,0 +1,70 @@
+package com.jaeychoi.omnime.domain.team.schedule;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * 모임 일정 쪽에 묻고 시키는 창구. 모임 일정은 {@code domain:schedule}의 것이라 이 모듈이 직접 볼 수 없다 — 일정 쪽 유스케이스로
+ * 채운 구현을 {@code app:api}가 꽂는다. 그전까지는 {@link #NONE}을 꽂는다.
+ *
+ * <p>바꾸는 창구({@link #detach}·{@link #hide}·{@link #unhide}·{@link #purge})는 모임을 잠근 트랜잭션 안에서 부른다 — 팀원 줄을
+ * 지우는 일과 일정 정리가 함께 커밋되거나 함께 되돌아가야 한다.
+ */
+public interface TeamSchedules {
+
+    /** 일정이 하나도 없는 것으로 답하고 아무것도 하지 않는다. 모임 일정이 들어오기 전까지 쓴다. */
+    TeamSchedules NONE = new TeamSchedules() {
+        @Override
+        public List<UpcomingTeamSchedule> upcomingOf(UUID teamId) {
+            return List.of();
+        }
+
+        @Override
+        public Optional<Instant> latestUpcomingEndOf(UUID teamId) {
+            return Optional.empty();
+        }
+
+        @Override
+        public List<ScheduleHandover> handoverNeededBy(UUID teamId, UUID userId) {
+            return List.of();
+        }
+
+        @Override
+        public void detach(UUID teamId, UUID userId, ScheduleManagers managers) {}
+
+        @Override
+        public void hide(UUID teamId) {}
+
+        @Override
+        public void unhide(UUID teamId) {}
+
+        @Override
+        public void purge(UUID teamId) {}
+    };
+
+    /** 앞으로 일정. 있으면 모임을 삭제할 수 없다. */
+    List<UpcomingTeamSchedule> upcomingOf(UUID teamId);
+
+    /** 앞으로 일정 중 가장 늦게 끝나는 때. 끝나는 날을 이보다 앞당길 수 없다. */
+    Optional<Instant> latestUpcomingEndOf(UUID teamId);
+
+    /** 이 사람이 만든 앞으로 일정 중 나가기 전에 관리자를 골라야 하는 것과 그 후보. */
+    List<ScheduleHandover> handoverNeededBy(UUID teamId, UUID userId);
+
+    /**
+     * 이 사람을 모임 일정에서 떼어 낸다 — 만든 일정은 관리자에게 넘기고, 참여자 없는 앞으로 일정은 지우고, 이 모임 일정의 이
+     * 사람 멤버 줄을 모두 지운다.
+     */
+    void detach(UUID teamId, UUID userId, ScheduleManagers managers);
+
+    /** 삭제 대기 동안 모임 일정을 캘린더에서 뺀다(행은 지우지 않는다 — 되살릴 수 있게). */
+    void hide(UUID teamId);
+
+    /** 되살린 모임의 일정을 캘린더에 다시 보인다. */
+    void unhide(UUID teamId);
+
+    /** 완전 삭제 — 모임 일정을 모두 지운다. */
+    void purge(UUID teamId);
+}
