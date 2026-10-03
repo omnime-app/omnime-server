@@ -34,6 +34,7 @@ class NotificationSettingsWithdrawalTeardownTest {
         assertThat(stored.eventReminderEnabled()).isFalse();
         assertThat(stored.heldRequestEnabled()).isFalse();
         assertThat(stored.marketingPushEnabled()).isFalse();
+        assertThat(stored.teamEnabled()).isFalse();
     }
 
     /**

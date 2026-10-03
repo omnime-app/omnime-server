@@ -101,6 +101,24 @@ class NotificationSettingsSchemaTest {
         }
     }
 
+    /** 모임 갈래도 켠 채로 붙는다. 꺼진 채로 붙으면 모임 알림이 처음부터 아무에게도 가지 않는다. */
+    @Test
+    void addsTheTeamCategorySwitchedOnForExistingRows() throws SQLException {
+        String schema = "team_notifications";
+        migrate(schema, MigrationVersion.fromVersion("20261004.0004"));
+
+        UUID existing;
+        try (Connection connection = connect(schema)) {
+            existing = insertCategorylessSettings(connection, true);
+        }
+
+        migrate(schema, MigrationVersion.LATEST);
+
+        try (Connection connection = connect(schema)) {
+            assertThat(flagOf(connection, existing, "team_enabled")).isTrue();
+        }
+    }
+
     private static UUID insertCategorylessSettings(Connection connection, boolean pushEnabled) throws SQLException {
         UUID userId = UUID.randomUUID();
         try (PreparedStatement statement =

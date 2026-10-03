@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
 import com.jaeychoi.omnime.domain.team.Teams;
@@ -20,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 public class DeclineJoinRequest {
 
     private final Teams teams;
+    private final TeamEvents events;
     private final Clock clock;
 
     /**
@@ -40,6 +42,7 @@ public class DeclineJoinRequest {
                     locked.invite()
                             .ifPresent(invite -> locked.deny(
                                     request.userId(), invite.generation(), InviteDenialReason.DECLINED, now));
+                    events.joinDeclined(locked.team(), request);
                     return request;
                 })
                 .orElseThrow(() -> new TeamNotFoundException(teamId));

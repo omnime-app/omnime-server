@@ -18,6 +18,21 @@ class NotificationKeyTest {
     private static final UUID SCHEDULE_ID = UUID.fromString("0f5d5b7a-1b2c-4d3e-8f90-a1b2c3d4e5f6");
     private static final Instant OCCURRENCE = Instant.parse("2026-09-10T06:00:00Z");
 
+    /** 모임 알림은 일이 일어난 시각까지 키다 — 같은 사람이 두 번 내보내지면 두 번째도 나가고, 같은 일은 한 번이다. */
+    @Test
+    void separatesTeamNoticesByWhatHappenedAndWhen() {
+        UUID team = UUID.fromString("01960000-0000-7000-8000-000000000001");
+
+        assertThat(NotificationKey.team(team, "member_removed", OCCURRENCE).value())
+                .isEqualTo("team:" + team + ":member_removed:2026-09-10T06:00:00Z");
+        assertThat(NotificationKey.team(team, "member_removed", Instant.parse("2026-09-10T06:00:00.5Z")))
+                .isEqualTo(NotificationKey.team(team, "member_removed", OCCURRENCE));
+        assertThat(NotificationKey.team(team, "member_removed", OCCURRENCE.plusSeconds(60)))
+                .isNotEqualTo(NotificationKey.team(team, "member_removed", OCCURRENCE));
+        assertThat(NotificationKey.teamJoinRequest(team, "approved").value())
+                .isEqualTo("team:request:" + team + ":approved");
+    }
+
     @Test
     void buildsTheSameKeyForTheSameNotification() {
         assertThat(NotificationKey.eventReminder(SCHEDULE_ID, OCCURRENCE, 10))

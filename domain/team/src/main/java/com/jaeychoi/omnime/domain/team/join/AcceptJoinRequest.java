@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
 import com.jaeychoi.omnime.domain.team.TeamEndedException;
+import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamMember;
 import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
@@ -23,6 +24,7 @@ public class AcceptJoinRequest {
 
     private final Teams teams;
     private final TeamAllowances allowances;
+    private final TeamEvents events;
     private final Clock clock;
 
     /**
@@ -50,7 +52,7 @@ public class AcceptJoinRequest {
                     }
                     locked.decide(requestId, JoinRequestStatus.ACCEPTED, userId, now);
                     locked.addMember(TeamMember.joined(teamId, request.userId(), request.inviteGeneration(), now));
-                    return new TeamJoinRequest(
+                    TeamJoinRequest accepted = new TeamJoinRequest(
                             request.id(),
                             teamId,
                             request.userId(),
@@ -59,6 +61,8 @@ public class AcceptJoinRequest {
                             request.createdAt(),
                             now,
                             userId);
+                    events.joinApproved(locked.team(), accepted);
+                    return accepted;
                 })
                 .orElseThrow(() -> new TeamNotFoundException(teamId));
     }

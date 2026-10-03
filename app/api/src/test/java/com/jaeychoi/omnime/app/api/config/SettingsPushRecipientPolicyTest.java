@@ -63,6 +63,20 @@ class SettingsPushRecipientPolicyTest {
                 .isFalse();
     }
 
+    /** 모임 갈래를 끄면 모임 알림만 멈춘다. 마스터가 꺼져 있으면 켜 둔 모임 갈래도 소용없다. */
+    @Test
+    void answersTheTeamCategoryFromItsOwnSwitchUnderTheMaster() {
+        settings.save(new NotificationSettings(userId, true, true, true, true, true, true, null, true, false));
+
+        assertThat(policy.acceptsPush(userId, NotificationCategory.TEAM)).isFalse();
+        assertThat(policy.acceptsPush(userId, NotificationCategory.SHARED_CHALLENGE))
+                .isTrue();
+
+        settings.save(new NotificationSettings(userId, false, true, true, true, true, true, null, true, true));
+
+        assertThat(policy.acceptsPush(userId, NotificationCategory.TEAM)).isFalse();
+    }
+
     /**
      * 광고성 정보만 조건이 둘이다. 동의 없이 나가면 스위치가 켜져 있었다는 것은 변명이 되지 않는다 —
      * 동의는 채널과 무관한 의사표시고, 스위치는 그중 푸시로도 받을지일 뿐이다.

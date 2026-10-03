@@ -95,6 +95,25 @@ public record NotificationKey(String value) {
     }
 
     /**
+     * 모임 가입 신청 하나의 한 가지 소식. {@code what}은 {@code requested}·{@code approved}·{@code declined}다. <b>신청이
+     * 단위다</b> — 거절된 뒤 새 초대로 다시 신청하면 새 신청이라 다시 나간다.
+     */
+    public static NotificationKey teamJoinRequest(UUID requestId, String what) {
+        return new NotificationKey(join(NotificationCategory.TEAM, "request", requestId.toString(), what));
+    }
+
+    /**
+     * 모임 하나에 일어난 한 가지 일의 한 통. {@code what}은 {@code member_joined}·{@code member_removed}·{@code
+     * owner_changed}·{@code deleted}·{@code restored}·{@code restore_excluded}·{@code ending}이다.
+     *
+     * <p>{@code at}은 그 일이 일어난 시각이고, 곧 끝남 알림만 <b>끝나는 시각</b>이다. 시각이 들어가야 내보내졌다 새 초대로 다시
+     * 들어와 또 내보내진 사람에게 두 번째 알림이 나가고, 끝나는 날을 바꾸면 곧 끝남 알림이 다시 나간다.
+     */
+    public static NotificationKey team(UUID teamId, String what, Instant at) {
+        return new NotificationKey(join(NotificationCategory.TEAM, teamId.toString(), what, utcSeconds(at)));
+    }
+
+    /**
      * 갈래 접두사를 붙이는 자리는 여기 하나다. 팩터리마다 이어 붙이면 어느 하나에서 접두사가 빠져도
      * 컴파일은 그대로 된다.
      *

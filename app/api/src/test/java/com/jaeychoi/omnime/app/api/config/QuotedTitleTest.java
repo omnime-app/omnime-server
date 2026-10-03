@@ -1,4 +1,4 @@
-package com.jaeychoi.omnime.app.api.worker;
+package com.jaeychoi.omnime.app.api.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -22,6 +22,15 @@ class QuotedTitleTest {
         assertThat(new QuotedTitle("스터디 3").withObjectParticle()).isEqualTo("‘스터디 3’을");
         assertThat(new QuotedTitle("스터디 2").withObjectParticle()).isEqualTo("‘스터디 2’를");
         assertThat(new QuotedTitle("Standup").withObjectParticle()).isEqualTo("‘Standup’를");
+    }
+
+    /** 모임 이름 뒤의 이/가도 같은 규칙이다 — "「스터디」이"처럼 한쪽으로 굳히면 절반이 틀린 말이 된다. */
+    @Test
+    void picksTheSubjectParticleInsideCornerBrackets() {
+        assertThat(new QuotedTitle("제주 여행 모임").bracketedWithSubjectParticle()).isEqualTo("「제주 여행 모임」이");
+        assertThat(new QuotedTitle("스터디").bracketedWithSubjectParticle()).isEqualTo("「스터디」가");
+        assertThat(new QuotedTitle("2026 동기 3").bracketedWithSubjectParticle()).isEqualTo("「2026 동기 3」이");
+        assertThat(new QuotedTitle("Omnime").bracketed()).isEqualTo("「Omnime」");
     }
 
     @Test

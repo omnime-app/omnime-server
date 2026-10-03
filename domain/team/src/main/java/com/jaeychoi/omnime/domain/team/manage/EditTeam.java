@@ -16,6 +16,7 @@ import com.jaeychoi.omnime.domain.team.TeamAllowances;
 import com.jaeychoi.omnime.domain.team.TeamChangedException;
 import com.jaeychoi.omnime.domain.team.TeamDraft;
 import com.jaeychoi.omnime.domain.team.TeamEndedException;
+import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamMember;
 import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
@@ -32,7 +33,7 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>들어오는 방식을 "팀장이 받으면"에서 "바로"로 바꾸며 {@code acceptPending}이면 기다리던 신청을 신청한 차례로 자리가 되는
  * 만큼 받는다. 받는 신청자를 잠가야 하므로(사용자 → 모임) 신청자 목록을 먼저 읽고 잠근다 — 그 사이 새로 들어온 신청은 이번에
- * 받지 않고 남긴다.
+ * 받지 않고 남긴다. 받은 신청자마다 {@link TeamEvents#joinApproved}를 알린다.
  */
 @RequiredArgsConstructor
 public class EditTeam {
@@ -40,6 +41,7 @@ public class EditTeam {
     private final Teams teams;
     private final TeamAllowances allowances;
     private final TeamSchedules schedules;
+    private final TeamEvents events;
     private final Clock clock;
 
     /**
@@ -74,7 +76,7 @@ public class EditTeam {
                     Team edited = team.edited(draft, now);
                     locked.save(edited);
                     List<UUID> accepted = opensTheDoor(team, draft, acceptPending)
-                            ? acceptWaiting(locked, requesters, userId, now)
+                            ? acceptWaiting(locked, edited, requesters, userId, now)
                             : List.of();
                     return new EditedTeam(edited, accepted);
                 })
@@ -86,7 +88,8 @@ public class EditTeam {
     }
 
     /** 잠근 신청자의 기다리는 신청을 신청한 차례로 자리가 되는 만큼 받는다. */
-    private List<UUID> acceptWaiting(LockedTeam locked, List<UUID> lockedRequesters, UUID ownerId, Instant now) {
+    private List<UUID> acceptWaiting(
+            LockedTeam locked, Team edited, List<UUID> lockedRequesters, UUID ownerId, Instant now) {
         int seats = allowances.of(locked.ownerId()).maxMembersPerTeam();
         List<UUID> accepted = new ArrayList<>();
         for (TeamJoinRequest request : locked.pendingRequests()) {
@@ -100,6 +103,7 @@ public class EditTeam {
                 locked.addMember(
                         TeamMember.joined(locked.team().id(), request.userId(), request.inviteGeneration(), now));
                 accepted.add(request.userId());
+                events.joinApproved(edited, request);
             }
         }
         return accepted;

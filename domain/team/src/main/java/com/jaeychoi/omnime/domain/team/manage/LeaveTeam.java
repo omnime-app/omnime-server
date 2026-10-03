@@ -9,9 +9,11 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.team.Team;
 import com.jaeychoi.omnime.domain.team.TeamEndedException;
+import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamRole;
 import com.jaeychoi.omnime.domain.team.Teams;
+import com.jaeychoi.omnime.domain.team.join.TeamJoinRequest;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleHandover;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleManagers;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
@@ -26,6 +28,7 @@ import lombok.RequiredArgsConstructor;
  *       막는다. 고른 대로 일정을 넘기고 팀원 줄을 지운다.
  *   <li><b>팀원이 남은 팀장</b> — 나갈 수 없다. 팀장을 넘기거나 모임을 삭제한다.
  *   <li><b>혼자 남은 팀장</b> — 모임 삭제와 같다. 다만 앞으로 일정을 보지 않는다(혼자인 모임의 일정은 함께할 사람이 없다).
+ *       닫힌 가입 신청의 신청자에게만 알린다 — 삭제를 알릴 팀원이 없다.
  * </ul>
  */
 @RequiredArgsConstructor
@@ -33,6 +36,7 @@ public class LeaveTeam {
 
     private final Teams teams;
     private final TeamSchedules schedules;
+    private final TeamEvents events;
     private final Clock clock;
 
     /**
@@ -51,10 +55,12 @@ public class LeaveTeam {
                         if (locked.memberCount() > 1) {
                             throw new OwnerCannotLeaveTeamException(teamId);
                         }
+                        List<TeamJoinRequest> declined = locked.pendingRequests();
                         Team deleted = locked.team().markedForDeletion(now);
                         locked.save(deleted);
                         locked.declinePendingRequests(userId, now);
                         schedules.hide(teamId);
+                        declined.forEach(request -> events.joinDeclined(deleted, request));
                         return new LeftTeam(deleted, true, Map.of());
                     }
                     List<ScheduleHandover> needed = schedules.handoverNeededBy(teamId, userId);

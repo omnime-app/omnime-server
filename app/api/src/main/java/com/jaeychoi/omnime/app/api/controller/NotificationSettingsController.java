@@ -47,7 +47,8 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
                         request.heldRequestEnabled(),
                         request.marketingPushEnabled(),
                         request.marketingEnabled(),
-                        request.sharedChallengeEnabled()));
+                        request.sharedChallengeEnabled(),
+                        request.teamEnabled()));
         return NotificationSettingsResponse.from(updated);
     }
 
@@ -63,7 +64,8 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
             Boolean heldRequestEnabled,
             Boolean marketingPushEnabled,
             Boolean marketingEnabled,
-            Boolean sharedChallengeEnabled) {}
+            Boolean sharedChallengeEnabled,
+            Boolean teamEnabled) {}
 
     /** 마케팅 수신 여부는 {@code marketingAgreedAt}이 있는지로 정해진다. 같은 사실을 두 번 내려보내지 않는다. */
     public record NotificationSettingsResponse(
@@ -74,7 +76,8 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
             boolean heldRequestEnabled,
             boolean marketingPushEnabled,
             Instant marketingAgreedAt,
-            boolean sharedChallengeEnabled) {
+            boolean sharedChallengeEnabled,
+            boolean teamEnabled) {
 
         static NotificationSettingsResponse from(NotificationSettings settings) {
             return new NotificationSettingsResponse(
@@ -85,7 +88,8 @@ public class NotificationSettingsController implements NotificationSettingsApiSp
                     settings.heldRequestEnabled(),
                     settings.marketingPushEnabled(),
                     settings.marketingAgreedAt(),
-                    settings.sharedChallengeEnabled());
+                    settings.sharedChallengeEnabled(),
+                    settings.teamEnabled());
         }
     }
 }

@@ -39,6 +39,7 @@ import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.team.InMemoryTeams;
 import com.jaeychoi.omnime.domain.team.TeamAllowance;
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
+import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamFixtures;
 import com.jaeychoi.omnime.domain.team.invite.GetTeamInvite;
 import com.jaeychoi.omnime.domain.team.invite.InMemoryInviteCodeAttempts;
@@ -95,13 +96,13 @@ class TeamControllerTest {
             new CreateTeam(teams, allowances, TeamFixtures.DIGEST, CLOCK),
             new ListMyTeams(teams, allowances),
             getTeam,
-            new EditTeam(teams, allowances, TeamSchedules.NONE, CLOCK),
-            new DeleteTeam(teams, TeamSchedules.NONE, CLOCK),
-            new RestoreTeam(teams, allowances, TeamSchedules.NONE, CLOCK),
-            new LeaveTeam(teams, TeamSchedules.NONE, CLOCK),
+            new EditTeam(teams, allowances, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
+            new DeleteTeam(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
+            new RestoreTeam(teams, allowances, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
+            new LeaveTeam(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
             new ListTeamMembers(teams),
-            new KickTeamMember(teams, TeamSchedules.NONE, CLOCK),
-            new TransferTeamOwnership(teams),
+            new KickTeamMember(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
+            new TransferTeamOwnership(teams, TeamEvents.NONE, CLOCK),
             getTeamInvite,
             lookups);
     private final TeamInviteController inviteController = new TeamInviteController(
@@ -109,12 +110,12 @@ class TeamControllerTest {
             new RenewTeamInvite(teams, allowances, TeamFixtures.DIGEST, CLOCK),
             new RevokeTeamInvite(teams, CLOCK),
             new ResolveTeamInvite(teams, allowances, TeamFixtures.DIGEST, codeAttempts, CLOCK),
-            new JoinTeam(teams, allowances, TeamFixtures.DIGEST, codeAttempts, CLOCK),
+            new JoinTeam(teams, allowances, TeamFixtures.DIGEST, codeAttempts, TeamEvents.NONE, CLOCK),
             lookups);
     private final TeamJoinRequestController joinRequestController = new TeamJoinRequestController(
             new ListJoinRequests(teams),
-            new AcceptJoinRequest(teams, allowances, CLOCK),
-            new DeclineJoinRequest(teams, CLOCK),
+            new AcceptJoinRequest(teams, allowances, TeamEvents.NONE, CLOCK),
+            new DeclineJoinRequest(teams, TeamEvents.NONE, CLOCK),
             new CancelJoinRequest(teams, CLOCK),
             lookups);
 

@@ -66,7 +66,8 @@ public final class InMemoryNotificationSettings implements NotificationSettingsR
                         patch,
                         NotificationSettingsField.SHARED_CHALLENGE_ENABLED,
                         values.sharedChallengeEnabled(),
-                        current.sharedChallengeEnabled()));
+                        current.sharedChallengeEnabled()),
+                pick(patch, NotificationSettingsField.TEAM_ENABLED, values.teamEnabled(), current.teamEnabled()));
     }
 
     private static boolean pick(

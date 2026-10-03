@@ -9,9 +9,10 @@ public record NotificationSettingsUpdate(
         Boolean heldRequestEnabled,
         Boolean marketingPushEnabled,
         Boolean marketingEnabled,
-        Boolean sharedChallengeEnabled) {
+        Boolean sharedChallengeEnabled,
+        Boolean teamEnabled) {
 
-    /** 함께하는 챌린지 갈래가 생기기 전의 모양 — 그 갈래는 그대로 둔다. */
+    /** 함께하는 챌린지·모임 갈래가 생기기 전의 모양 — 그 갈래들은 그대로 둔다. */
     public NotificationSettingsUpdate(
             Boolean pushEnabled,
             Boolean connectedSourceEnabled,
@@ -28,6 +29,7 @@ public record NotificationSettingsUpdate(
                 heldRequestEnabled,
                 marketingPushEnabled,
                 marketingEnabled,
+                null,
                 null);
     }
 

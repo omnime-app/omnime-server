@@ -363,6 +363,7 @@ import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 import com.jaeychoi.omnime.domain.team.TeamAllowance;
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
+import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.Teams;
 import com.jaeychoi.omnime.domain.team.invite.GetTeamInvite;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
@@ -2066,6 +2067,17 @@ public class DomainConfig {
         return TeamSchedules.NONE;
     }
 
+    /** 모임 알림. 문구는 이 모듈에 있고 커밋된 뒤에 보낸다 — 모임 도메인은 알림 도메인을 모른다. */
+    @Bean
+    TeamEvents teamEvents(
+            SendPushNotification sendPushNotification,
+            ScheduleMembers scheduleMembers,
+            UserRepository users,
+            TeamAllowances teamAllowances,
+            AfterCommit afterCommit) {
+        return new TeamPushes(sendPushNotification, scheduleMembers, users, teamAllowances, afterCommit);
+    }
+
     /** 초대 코드 열쇠. 비었거나 짧으면 기동에서 멈춘다. */
     @Bean
     InviteCodeDigest inviteCodeDigest(TeamProperties team) {
@@ -2088,23 +2100,24 @@ public class DomainConfig {
     }
 
     @Bean
-    EditTeam editTeam(Teams teams, TeamAllowances teamAllowances, TeamSchedules teamSchedules) {
-        return new EditTeam(teams, teamAllowances, teamSchedules, Clock.systemUTC());
+    EditTeam editTeam(Teams teams, TeamAllowances teamAllowances, TeamSchedules teamSchedules, TeamEvents teamEvents) {
+        return new EditTeam(teams, teamAllowances, teamSchedules, teamEvents, Clock.systemUTC());
     }
 
     @Bean
-    DeleteTeam deleteTeam(Teams teams, TeamSchedules teamSchedules) {
-        return new DeleteTeam(teams, teamSchedules, Clock.systemUTC());
+    DeleteTeam deleteTeam(Teams teams, TeamSchedules teamSchedules, TeamEvents teamEvents) {
+        return new DeleteTeam(teams, teamSchedules, teamEvents, Clock.systemUTC());
     }
 
     @Bean
-    RestoreTeam restoreTeam(Teams teams, TeamAllowances teamAllowances, TeamSchedules teamSchedules) {
-        return new RestoreTeam(teams, teamAllowances, teamSchedules, Clock.systemUTC());
+    RestoreTeam restoreTeam(
+            Teams teams, TeamAllowances teamAllowances, TeamSchedules teamSchedules, TeamEvents teamEvents) {
+        return new RestoreTeam(teams, teamAllowances, teamSchedules, teamEvents, Clock.systemUTC());
     }
 
     @Bean
-    LeaveTeam leaveTeam(Teams teams, TeamSchedules teamSchedules) {
-        return new LeaveTeam(teams, teamSchedules, Clock.systemUTC());
+    LeaveTeam leaveTeam(Teams teams, TeamSchedules teamSchedules, TeamEvents teamEvents) {
+        return new LeaveTeam(teams, teamSchedules, teamEvents, Clock.systemUTC());
     }
 
     @Bean
@@ -2113,13 +2126,13 @@ public class DomainConfig {
     }
 
     @Bean
-    KickTeamMember kickTeamMember(Teams teams, TeamSchedules teamSchedules) {
-        return new KickTeamMember(teams, teamSchedules, Clock.systemUTC());
+    KickTeamMember kickTeamMember(Teams teams, TeamSchedules teamSchedules, TeamEvents teamEvents) {
+        return new KickTeamMember(teams, teamSchedules, teamEvents, Clock.systemUTC());
     }
 
     @Bean
-    TransferTeamOwnership transferTeamOwnership(Teams teams) {
-        return new TransferTeamOwnership(teams);
+    TransferTeamOwnership transferTeamOwnership(Teams teams, TeamEvents teamEvents) {
+        return new TransferTeamOwnership(teams, teamEvents, Clock.systemUTC());
     }
 
     @Bean
@@ -2152,8 +2165,9 @@ public class DomainConfig {
             Teams teams,
             TeamAllowances teamAllowances,
             InviteCodeDigest inviteCodeDigest,
-            InviteCodeAttempts inviteCodeAttempts) {
-        return new JoinTeam(teams, teamAllowances, inviteCodeDigest, inviteCodeAttempts, Clock.systemUTC());
+            InviteCodeAttempts inviteCodeAttempts,
+            TeamEvents teamEvents) {
+        return new JoinTeam(teams, teamAllowances, inviteCodeDigest, inviteCodeAttempts, teamEvents, Clock.systemUTC());
     }
 
     @Bean
@@ -2162,13 +2176,13 @@ public class DomainConfig {
     }
 
     @Bean
-    AcceptJoinRequest acceptJoinRequest(Teams teams, TeamAllowances teamAllowances) {
-        return new AcceptJoinRequest(teams, teamAllowances, Clock.systemUTC());
+    AcceptJoinRequest acceptJoinRequest(Teams teams, TeamAllowances teamAllowances, TeamEvents teamEvents) {
+        return new AcceptJoinRequest(teams, teamAllowances, teamEvents, Clock.systemUTC());
     }
 
     @Bean
-    DeclineJoinRequest declineJoinRequest(Teams teams) {
-        return new DeclineJoinRequest(teams, Clock.systemUTC());
+    DeclineJoinRequest declineJoinRequest(Teams teams, TeamEvents teamEvents) {
+        return new DeclineJoinRequest(teams, teamEvents, Clock.systemUTC());
     }
 
     @Bean
