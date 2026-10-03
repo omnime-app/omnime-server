@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -33,10 +34,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.jaeychoi.omnime.domain.team.EndPolicy;
 import com.jaeychoi.omnime.domain.team.JoinPolicy;
+import com.jaeychoi.omnime.domain.team.RecordingTeamEvents;
 import com.jaeychoi.omnime.domain.team.Team;
 import com.jaeychoi.omnime.domain.team.TeamAllowance;
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
+import com.jaeychoi.omnime.domain.team.TeamDraft;
 import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamFixtures;
 import com.jaeychoi.omnime.domain.team.TeamMember;
@@ -52,6 +56,7 @@ import com.jaeychoi.omnime.domain.team.join.JoinOutcome;
 import com.jaeychoi.omnime.domain.team.join.JoinTeam;
 import com.jaeychoi.omnime.domain.team.join.JoinedTeam;
 import com.jaeychoi.omnime.domain.team.join.TeamFullException;
+import com.jaeychoi.omnime.domain.team.lifecycle.AdvanceTeamLifecycle;
 import com.jaeychoi.omnime.domain.team.manage.CreateTeam;
 import com.jaeychoi.omnime.domain.team.manage.CreatedTeam;
 import com.jaeychoi.omnime.domain.team.manage.DeleteTeam;
@@ -75,6 +80,7 @@ import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 class JdbcTeamsTest {
 
     private static final Instant NOW = Instant.parse("2026-10-03T03:00:00Z");
+    private static final Duration LEAD = Duration.ofDays(3);
 
     @Container
     private static final MigratedPostgres POSTGRES = new MigratedPostgres();
@@ -337,6 +343,92 @@ class JdbcTeamsTest {
         assertThat(teams.pendingRequestsBy(member)).singleElement().satisfies(request -> assertThat(request.id())
                 .isEqualTo(requested.requestId()));
         assertThat(teams.teamCountOf(member)).isEqualTo(2);
+    }
+
+    /**
+     * 곧 끝남 알림은 끝나는 날마다 한 번 집히고(행의 표식), 끝나는 날을 바꾸면 다시 집힌다. 찾기는 한 회차 몫만 준다.
+     */
+    @Test
+    void findsTeamsToNoticeOncePerEndDateAndAgainAfterTheEndDateMoves() {
+        UUID first = endingTeam(EndPolicy.ARCHIVE, Duration.ofDays(10));
+        UUID second = endingTeam(EndPolicy.ARCHIVE, Duration.ofDays(11));
+        endingTeam(EndPolicy.ARCHIVE, Duration.ofDays(30));
+        Instant now = NOW.plus(Duration.ofDays(8));
+        RecordingTeamEvents events = new RecordingTeamEvents();
+        AdvanceTeamLifecycle lifecycle = lifecycle(events, now);
+
+        assertThat(teams.endingNoticeDue(now, LEAD, 1)).containsExactly(first);
+        assertThat(teams.endingNoticeDue(now, LEAD, 10)).containsExactly(first, second);
+        assertThat(lifecycle.noticeEnding(10)).isEqualTo(2);
+        assertThat(teams.endingNoticeDue(now, LEAD, 10)).isEmpty();
+        assertThat(lifecycle.noticeEnding(10)).isZero();
+        assertThat(events.events()).containsExactly("ending:" + owner, "ending:" + owner);
+
+        jdbc.update("UPDATE teams SET ends_at = ends_at + interval '1 hour' WHERE id = ?", first);
+
+        assertThat(teams.endingNoticeDue(now, LEAD, 10)).containsExactly(first);
+        assertThat(teams.endingNoticeDue(NOW.plus(Duration.ofDays(12)), LEAD, 10))
+                .as("끝나는 날이 지난 모임은 알림이 아니라 끝내기 대상이다")
+                .isEmpty();
+    }
+
+    /** 끝나는 날: 보관은 끝남, 삭제는 삭제 대기(기다리던 신청은 거절). 7일 뒤 완전 삭제는 행과 딸린 표를 함께 지운다. */
+    @Test
+    void endsArchivesOrSchedulesDeletionAndThenPurgesWithEverythingAttached() {
+        UUID archive = endingTeam(EndPolicy.ARCHIVE, Duration.ofDays(10));
+        UUID delete = endingTeam(EndPolicy.DELETE, Duration.ofDays(10));
+        UUID later = endingTeam(EndPolicy.DELETE, Duration.ofDays(20));
+        UUID applicant = user();
+        insertRequest(archive, applicant, "PENDING");
+        insertRequest(delete, applicant, "PENDING");
+        jdbc.update(
+                "INSERT INTO team_invite_denials (team_id, user_id, generation, reason, created_at) VALUES (?, ?, 1, 'KICKED', now())",
+                delete,
+                user());
+        Instant ended = NOW.plus(Duration.ofDays(10));
+
+        assertThat(teams.endDue(ended, 10)).containsExactly(archive, delete);
+        assertThat(lifecycle(TeamEvents.NONE, ended).endDue(10)).isEqualTo(2);
+
+        assertThat(teams.read(archive).orElseThrow().team().status()).isEqualTo(TeamStatus.ARCHIVED);
+        Team pending = teams.read(delete).orElseThrow().team();
+        assertThat(pending.status()).isEqualTo(TeamStatus.PENDING_DELETE);
+        assertThat(pending.purgeAt()).isEqualTo(ended.plus(Duration.ofDays(7)));
+        assertThat(jdbc.queryForList(
+                        "SELECT status FROM team_join_requests WHERE user_id = ? AND decided_by IS NULL",
+                        String.class,
+                        applicant))
+                .containsExactly("DECLINED", "DECLINED");
+        assertThat(teams.endDue(ended, 10)).isEmpty();
+        assertThat(teams.read(later).orElseThrow().team().status()).isEqualTo(TeamStatus.ACTIVE);
+
+        Instant purge = pending.purgeAt();
+        assertThat(teams.purgeDue(purge.minusSeconds(1), 10)).isEmpty();
+        assertThat(teams.purgeDue(purge, 10)).containsExactly(delete);
+        assertThat(lifecycle(TeamEvents.NONE, purge).purgeDue(10)).isEqualTo(1);
+
+        assertThat(teams.read(delete)).isEmpty();
+        for (String table : List.of("team_members", "team_invites", "team_join_requests", "team_invite_denials")) {
+            assertThat(jdbc.queryForObject(
+                            "SELECT COUNT(*) FROM " + table + " WHERE team_id = ?", Integer.class, delete))
+                    .as(table)
+                    .isZero();
+        }
+        assertThat(teams.read(archive)).as("끝난 모임은 지우지 않는다").isPresent();
+    }
+
+    private UUID endingTeam(EndPolicy policy, Duration after) {
+        return create(free())
+                .create(
+                        owner,
+                        new TeamDraft(
+                                "제주 여행", null, null, "#FF8A00", null, JoinPolicy.APPROVAL, NOW.plus(after), policy))
+                .team()
+                .id();
+    }
+
+    private AdvanceTeamLifecycle lifecycle(TeamEvents events, Instant now) {
+        return new AdvanceTeamLifecycle(teams, TeamSchedules.NONE, events, LEAD, Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private CreateTeam create(TeamAllowances allowances) {

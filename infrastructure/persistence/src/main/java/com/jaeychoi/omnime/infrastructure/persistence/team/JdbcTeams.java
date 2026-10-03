@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.infrastructure.persistence.team;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -132,6 +133,46 @@ final class JdbcTeams implements Teams {
     @Override
     public int teamCountOf(UUID userId) {
         return countTeamsOf(userId);
+    }
+
+    @Override
+    public List<UUID> endingNoticeDue(Instant now, Duration lead, int limit) {
+        return jdbc.queryForList(
+                """
+                SELECT id FROM teams
+                 WHERE status = 'ACTIVE' AND ends_at > :now AND ends_at <= :until
+                   AND ending_noticed_for IS DISTINCT FROM ends_at
+                 ORDER BY ends_at, id
+                 LIMIT :limit
+                """,
+                new MapSqlParameterSource("now", at(now))
+                        .addValue("until", at(now.plus(lead)))
+                        .addValue("limit", limit),
+                UUID.class);
+    }
+
+    @Override
+    public List<UUID> endDue(Instant now, int limit) {
+        return jdbc.queryForList(
+                """
+                SELECT id FROM teams WHERE status = 'ACTIVE' AND ends_at <= :now
+                 ORDER BY ends_at, id
+                 LIMIT :limit
+                """,
+                new MapSqlParameterSource("now", at(now)).addValue("limit", limit),
+                UUID.class);
+    }
+
+    @Override
+    public List<UUID> purgeDue(Instant now, int limit) {
+        return jdbc.queryForList(
+                """
+                SELECT id FROM teams WHERE status = 'PENDING_DELETE' AND purge_at <= :now
+                 ORDER BY purge_at, id
+                 LIMIT :limit
+                """,
+                new MapSqlParameterSource("now", at(now)).addValue("limit", limit),
+                UUID.class);
     }
 
     @Override
@@ -549,6 +590,23 @@ final class JdbcTeams implements Teams {
         @Override
         public boolean inviteCodeTaken(byte[] codeDigest) {
             return codeTaken(codeDigest);
+        }
+
+        @Override
+        public boolean markEndingNoticed(Instant endsAt) {
+            return jdbc.update(
+                            """
+                            UPDATE teams SET ending_noticed_for = :endsAt
+                             WHERE id = :teamId AND ending_noticed_for IS DISTINCT FROM :endsAt
+                            """,
+                            params().addValue("endsAt", at(endsAt)))
+                    > 0;
+        }
+
+        /** 팀원·초대·가입 신청·못 들어오는 사람은 외래 키 CASCADE로 함께 지워진다. */
+        @Override
+        public void delete() {
+            jdbc.update("DELETE FROM teams WHERE id = :teamId", params());
         }
     }
 

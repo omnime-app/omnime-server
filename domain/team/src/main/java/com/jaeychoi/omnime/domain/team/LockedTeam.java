@@ -45,4 +45,12 @@ public interface LockedTeam extends TeamState {
 
     /** 이 코드가 이미 어느 모임의 초대에 쓰이고 있다. */
     boolean inviteCodeTaken(byte[] codeDigest);
+
+    /**
+     * 이 끝나는 날의 곧 끝남 알림을 보냈다고 적는다. 이미 같은 날로 적혀 있으면 거짓이다 — 끝나는 날을 바꾸면 다시 참이 된다.
+     */
+    boolean markEndingNoticed(Instant endsAt);
+
+    /** 모임 행을 지운다. 팀원·초대·가입 신청·못 들어오는 사람이 함께 지워진다. 완전 삭제에서만 부른다. */
+    void delete();
 }

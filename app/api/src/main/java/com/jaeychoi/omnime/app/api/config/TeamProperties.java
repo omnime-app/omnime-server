@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.time.Duration;
 import java.util.Base64;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -10,9 +11,17 @@ import com.jaeychoi.omnime.domain.team.invite.InviteCodeDigest;
  * 모임 설정({@code team}). 한도 숫자는 여기가 아니라 요금제({@code application-plan.yml})에 있다.
  *
  * @param invite 초대 링크·코드
+ * @param lifecycle 끝나는 날·완전 삭제 정기 작업
  */
 @ConfigurationProperties(prefix = "team")
-public record TeamProperties(Invite invite) {
+public record TeamProperties(Invite invite, Lifecycle lifecycle) {
+
+    /**
+     * @param interval 정기 작업 회차 사이의 쉼
+     * @param batchSize 한 회차에 단계마다 다룰 모임 수
+     * @param endingNoticeLead 끝나는 날보다 이만큼 앞서 곧 끝남을 알린다
+     */
+    public record Lifecycle(Duration interval, int batchSize, Duration endingNoticeLead) {}
 
     /**
      * @param linkBaseUrl 초대 링크 주소의 앞부분. 뒤에 토큰이 붙는다

@@ -83,6 +83,35 @@ public record Team(
         return withStatus(TeamStatus.PENDING_DELETE, archivedAt, now, now.plus(RESTORE_WINDOW), now);
     }
 
+    /**
+     * 끝나는 날이 되었다 — 끝나면이 보관이면 끝남(보기만), 삭제면 삭제 대기로 간다. 끝나는 날 작업만 부른다.
+     *
+     * @throws IllegalStateException 끝나는 날이 없는 모임이다
+     */
+    public Team ended(Instant now) {
+        if (endPolicy == null) {
+            throw new IllegalStateException("team " + id + " has no end policy");
+        }
+        return endPolicy == EndPolicy.DELETE
+                ? markedForDeletion(now)
+                : withStatus(TeamStatus.ARCHIVED, now, null, null, now);
+    }
+
+    /** 진행 중이고 끝나는 날까지 {@code lead}보다 덜 남았지만 아직 끝나지 않았다 — 곧 끝남을 알릴 때다. */
+    public boolean endingSoonAt(Instant now, Duration lead) {
+        return isActive() && endsAt != null && now.isBefore(endsAt) && !now.isBefore(endsAt.minus(lead));
+    }
+
+    /** 진행 중이고 끝나는 날이 되었거나 지났다. */
+    public boolean endReachedAt(Instant now) {
+        return isActive() && endsAt != null && !now.isBefore(endsAt);
+    }
+
+    /** 삭제 대기이고 완전 삭제할 시각이 되었거나 지났다. */
+    public boolean purgeDueAt(Instant now) {
+        return isPendingDelete() && purgeAt != null && !now.isBefore(purgeAt);
+    }
+
     /** 삭제 대기 전의 상태로 — 끝난 적이 있으면 끝남, 아니면 진행. */
     public Team restored(Instant now) {
         return withStatus(archivedAt == null ? TeamStatus.ACTIVE : TeamStatus.ARCHIVED, archivedAt, null, null, now);

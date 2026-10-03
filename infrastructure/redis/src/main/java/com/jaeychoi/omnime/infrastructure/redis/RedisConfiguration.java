@@ -23,6 +23,7 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublishe
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
+import com.jaeychoi.omnime.domain.team.lifecycle.TeamLifecycleLock;
 import com.jaeychoi.omnime.domain.user.auth.port.RefreshTokenStore;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
@@ -78,6 +79,12 @@ public class RedisConfiguration {
     com.jaeychoi.omnime.domain.user.account.WithdrawnUserCleanupLock withdrawnUserCleanupLock(
             StringRedisTemplate redisTemplate) {
         return new RedisWithdrawnUserCleanupLock(redisTemplate);
+    }
+
+    /** 모임 수명 작업 한 회차를 한 대만 돌게 한다. 탈퇴 계정 정리 잠금과 같은 이유로 여기 둔다. */
+    @Bean
+    TeamLifecycleLock teamLifecycleLock(StringRedisTemplate redisTemplate) {
+        return new RedisTeamLifecycleLock(redisTemplate);
     }
 
     /**

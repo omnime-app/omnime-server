@@ -33,6 +33,9 @@ import lombok.extern.slf4j.Slf4j;
  * <p><b>한 관심사의 정리 실패가 나머지를 막지 않는다.</b> 여기서 예외를 올리면 호출자는 탈퇴가
  * 실패했다고 읽지만 표시는 이미 커밋된 뒤라 다시 부를 수도 없다 —— 두 번째 호출은 사용자를 찾지 못해
  * {@link UserNotFoundException}이다. 그래서 실패는 남기고 넘어가되, 무엇이 남았는지 로그에 적는다.
+ *
+ * <p><b>막는 일은 표시 전에 한다.</b> {@link WithdrawalBlocker} 중 하나라도 막으면 표시도 정리도 세션 폐기도 하지 않고
+ * {@link WithdrawalBlockedException}으로 끝난다 — 모임에 남아 있는 사람은 나가거나 넘긴 뒤에 탈퇴한다.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -40,12 +43,20 @@ public class WithdrawUser {
 
     private final UserRepository users;
     private final RefreshTokenStore refreshTokens;
+    private final List<WithdrawalBlocker> blockers;
     private final List<WithdrawalTeardown> teardowns;
     private final AfterCommit afterCommit;
     private final Clock clock;
 
+    /** @throws WithdrawalBlockedException 아직 탈퇴를 막는 소속이 있다(409) */
     public void withdraw(UUID userId) {
         users.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+        List<WithdrawalBlock> blocks = blockers.stream()
+                .flatMap(blocker -> blocker.blocksOf(userId).stream())
+                .toList();
+        if (!blocks.isEmpty()) {
+            throw new WithdrawalBlockedException(userId, blocks);
+        }
 
         users.softDeleteById(userId, clock.instant());
         teardowns.forEach(teardown -> tearDown(teardown, userId));

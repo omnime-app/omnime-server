@@ -376,6 +376,7 @@ import com.jaeychoi.omnime.domain.team.join.DeclineJoinRequest;
 import com.jaeychoi.omnime.domain.team.join.JoinTeam;
 import com.jaeychoi.omnime.domain.team.join.ListJoinRequests;
 import com.jaeychoi.omnime.domain.team.join.ResolveTeamInvite;
+import com.jaeychoi.omnime.domain.team.lifecycle.AdvanceTeamLifecycle;
 import com.jaeychoi.omnime.domain.team.manage.CreateTeam;
 import com.jaeychoi.omnime.domain.team.manage.DeleteTeam;
 import com.jaeychoi.omnime.domain.team.manage.EditTeam;
@@ -387,6 +388,7 @@ import com.jaeychoi.omnime.domain.team.manage.TransferTeamOwnership;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import com.jaeychoi.omnime.domain.team.view.GetTeam;
 import com.jaeychoi.omnime.domain.team.view.ListMyTeams;
+import com.jaeychoi.omnime.domain.team.view.ListTeamsBlockingWithdrawal;
 import com.jaeychoi.omnime.domain.theme.ColorThemeRepository;
 import com.jaeychoi.omnime.domain.theme.ListColorThemes;
 import com.jaeychoi.omnime.domain.theme.manage.ColorThemeStore;
@@ -398,6 +400,7 @@ import com.jaeychoi.omnime.domain.user.account.NicknameGenerator;
 import com.jaeychoi.omnime.domain.user.account.UserProvisioner;
 import com.jaeychoi.omnime.domain.user.account.UserRepository;
 import com.jaeychoi.omnime.domain.user.account.WithdrawUser;
+import com.jaeychoi.omnime.domain.user.account.WithdrawalBlocker;
 import com.jaeychoi.omnime.domain.user.account.WithdrawalTeardown;
 import com.jaeychoi.omnime.domain.user.auth.port.RefreshTokenStore;
 import com.jaeychoi.omnime.domain.user.auth.port.SignupTokenService;
@@ -1537,9 +1540,22 @@ public class DomainConfig {
     WithdrawUser withdrawUser(
             UserRepository users,
             RefreshTokenStore refreshTokens,
+            List<WithdrawalBlocker> withdrawalBlockers,
             List<WithdrawalTeardown> withdrawalTeardowns,
             AfterCommit afterCommit) {
-        return new WithdrawUser(users, refreshTokens, withdrawalTeardowns, afterCommit, Clock.systemUTC());
+        return new WithdrawUser(
+                users, refreshTokens, withdrawalBlockers, withdrawalTeardowns, afterCommit, Clock.systemUTC());
+    }
+
+    /** 모임에 남아 있으면 탈퇴를 막는다. {@code domain:user}는 모임을 모르므로 여기서 엮는다. */
+    @Bean
+    WithdrawalBlocker teamWithdrawalBlocker(ListTeamsBlockingWithdrawal listTeamsBlockingWithdrawal) {
+        return new TeamWithdrawalBlocker(listTeamsBlockingWithdrawal);
+    }
+
+    @Bean
+    WithdrawalTeardown teamWithdrawalTeardown(CancelJoinRequest cancelJoinRequest) {
+        return new TeamWithdrawalTeardown(cancelJoinRequest);
     }
 
     @Bean
@@ -2188,6 +2204,19 @@ public class DomainConfig {
     @Bean
     CancelJoinRequest cancelJoinRequest(Teams teams) {
         return new CancelJoinRequest(teams, Clock.systemUTC());
+    }
+
+    @Bean
+    ListTeamsBlockingWithdrawal listTeamsBlockingWithdrawal(Teams teams) {
+        return new ListTeamsBlockingWithdrawal(teams);
+    }
+
+    /** 곧 끝남 알림·끝나는 날·완전 삭제. {@code TeamLifecycleWorker}가 회차마다 부른다. */
+    @Bean
+    AdvanceTeamLifecycle advanceTeamLifecycle(
+            Teams teams, TeamSchedules teamSchedules, TeamEvents teamEvents, TeamProperties team) {
+        return new AdvanceTeamLifecycle(
+                teams, teamSchedules, teamEvents, team.lifecycle().endingNoticeLead(), Clock.systemUTC());
     }
 
     @Bean
