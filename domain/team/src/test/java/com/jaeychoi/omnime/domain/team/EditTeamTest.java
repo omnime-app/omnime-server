@@ -100,13 +100,13 @@ class EditTeamTest {
 
     @Test
     void rejectsADraftWithOnlyOneOfTheEndFieldsOrABlankName() {
-        assertThatThrownBy(() -> new TeamDraft("모임", null, null, "#000", null, null, Instant.now(), null))
+        assertThatThrownBy(() -> new TeamDraft("모임", null, null, "#000000", null, null, Instant.now(), null))
                 .isInstanceOf(InvalidTeamException.class);
-        assertThatThrownBy(() -> new TeamDraft(" ", null, null, "#000", null, null, null, null))
+        assertThatThrownBy(() -> new TeamDraft(" ", null, null, "#000000", null, null, null, null))
                 .isInstanceOf(InvalidTeamException.class);
-        assertThatThrownBy(() -> new TeamDraft("가".repeat(21), null, null, "#000", null, null, null, null))
+        assertThatThrownBy(() -> new TeamDraft("가".repeat(21), null, null, "#000000", null, null, null, null))
                 .isInstanceOf(InvalidTeamException.class);
-        TeamDraft defaults = new TeamDraft("모임", " ", null, "#000", null, null, null, null);
+        TeamDraft defaults = new TeamDraft("모임", " ", null, "#000000", null, null, null, null);
         assertThat(defaults.description()).isNull();
         assertThat(defaults.visibility()).isEqualTo(TeamVisibility.PRIVATE);
         assertThat(defaults.joinPolicy()).isEqualTo(JoinPolicy.APPROVAL);
