@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.team.Team;
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
+import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamMember;
 import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
@@ -34,6 +35,7 @@ public class RestoreTeam {
     private final Teams teams;
     private final TeamAllowances allowances;
     private final TeamSchedules schedules;
+    private final TeamEvents events;
     private final Clock clock;
 
     /**
@@ -69,6 +71,16 @@ public class RestoreTeam {
                     Team restored = team.restored(now);
                     locked.save(restored);
                     schedules.unhide(teamId);
+                    events.restored(
+                            restored,
+                            userId,
+                            locked.members().stream()
+                                    .map(TeamMember::userId)
+                                    .filter(member -> !excluded.contains(member))
+                                    .toList());
+                    if (!excluded.isEmpty()) {
+                        events.restoreExcluded(restored, excluded);
+                    }
                     return new RestoredTeam(restored, excluded);
                 })
                 .orElseThrow(() -> new TeamNotFoundException(teamId));

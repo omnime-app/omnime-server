@@ -9,6 +9,7 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.team.JoinPolicy;
 import com.jaeychoi.omnime.domain.team.TeamAllowances;
 import com.jaeychoi.omnime.domain.team.TeamEndedException;
+import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamMember;
 import com.jaeychoi.omnime.domain.team.Teams;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
@@ -32,13 +33,20 @@ public class JoinTeam {
     private final Teams teams;
     private final InviteLookup lookup;
     private final JoinGate gate;
+    private final TeamEvents events;
     private final Clock clock;
 
     public JoinTeam(
-            Teams teams, TeamAllowances allowances, InviteCodeDigest digest, InviteCodeAttempts attempts, Clock clock) {
+            Teams teams,
+            TeamAllowances allowances,
+            InviteCodeDigest digest,
+            InviteCodeAttempts attempts,
+            TeamEvents events,
+            Clock clock) {
         this.teams = teams;
         this.lookup = new InviteLookup(teams, digest, attempts);
         this.gate = new JoinGate(allowances);
+        this.events = events;
         this.clock = clock;
     }
 
@@ -72,11 +80,14 @@ public class JoinTeam {
                     }
                     gate.requireOpen(locked, invite, userId, now);
                     if (locked.team().joinPolicy() == JoinPolicy.AUTO) {
-                        locked.addMember(TeamMember.joined(teamId, userId, invite.generation(), now));
+                        TeamMember member = TeamMember.joined(teamId, userId, invite.generation(), now);
+                        locked.addMember(member);
+                        events.memberJoined(locked.team(), locked.ownerId(), member);
                         return new JoinedTeam(teamId, JoinOutcome.JOINED, null);
                     }
                     TeamJoinRequest request = TeamJoinRequest.pending(teamId, userId, invite.generation(), now);
                     locked.insertRequest(request);
+                    events.joinRequested(locked.team(), locked.ownerId(), request);
                     return new JoinedTeam(teamId, JoinOutcome.REQUESTED, request.id());
                 })
                 .orElseThrow(TeamInviteNotFoundException::new);

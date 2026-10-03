@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.team.InvalidTeamException;
 import com.jaeychoi.omnime.domain.team.TeamEndedException;
+import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamMember;
 import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
@@ -27,6 +28,7 @@ public class KickTeamMember {
 
     private final Teams teams;
     private final TeamSchedules schedules;
+    private final TeamEvents events;
     private final Clock clock;
 
     /**
@@ -56,6 +58,7 @@ public class KickTeamMember {
                     locked.invite()
                             .ifPresent(invite ->
                                     locked.deny(memberId, invite.generation(), InviteDenialReason.KICKED, now));
+                    events.memberRemoved(locked.team(), memberId, now);
                     return member;
                 })
                 .orElseThrow(() -> new TeamNotFoundException(teamId));

@@ -80,6 +80,26 @@ class UpdateNotificationSettingsTest {
         assertThat(back.heldRequestEnabled()).isTrue();
     }
 
+    /** 모임 갈래도 다른 갈래처럼 혼자 꺼지고, 마스터를 다시 켜면 함께 돌아온다. */
+    @Test
+    void turnsTheTeamCategoryOffAloneAndBackOnWithTheMaster() {
+        User user = User.create("재영", ZoneId.of("Asia/Seoul"));
+        users.save(user);
+
+        NotificationSettings off = updateNotificationSettings.update(
+                user.id(), new NotificationSettingsUpdate(null, null, null, null, null, null, null, null, false));
+
+        assertThat(off.teamEnabled()).isFalse();
+        assertThat(off.sharedChallengeEnabled()).isTrue();
+        assertThat(off.pushEnabled()).isTrue();
+
+        updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(false));
+        NotificationSettings back =
+                updateNotificationSettings.update(user.id(), NotificationSettingsUpdate.pushOnly(true));
+
+        assertThat(back.teamEnabled()).isTrue();
+    }
+
     /**
      * 꺼 두었던 광고성 푸시까지 우리가 켜 주면, 사용자가 명시적으로 거절한 광고가 다시 나간다.
      * 다른 갈래를 되살리는 것과 무게가 다르다.

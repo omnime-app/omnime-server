@@ -1,10 +1,13 @@
 package com.jaeychoi.omnime.domain.team.manage;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.team.InvalidTeamException;
 import com.jaeychoi.omnime.domain.team.TeamEndedException;
+import com.jaeychoi.omnime.domain.team.TeamEvents;
 import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
 import com.jaeychoi.omnime.domain.team.TeamRole;
@@ -17,6 +20,8 @@ import lombok.RequiredArgsConstructor;
 public class TransferTeamOwnership {
 
     private final Teams teams;
+    private final TeamEvents events;
+    private final Clock clock;
 
     /**
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)
@@ -26,6 +31,7 @@ public class TransferTeamOwnership {
      * @throws InvalidTeamException 자기 자신에게 넘기려 했다(400)
      */
     public void transfer(UUID userId, UUID teamId, UUID newOwnerId) {
+        Instant now = clock.instant();
         teams.locked(teamId, List.of(), locked -> {
                     locked.requireOwner(userId);
                     locked.requireNotPendingDelete();
@@ -37,6 +43,7 @@ public class TransferTeamOwnership {
                     }
                     locked.changeRole(userId, TeamRole.MEMBER);
                     locked.changeRole(newOwnerId, TeamRole.OWNER);
+                    events.ownerChanged(locked.team(), newOwnerId, now);
                     return newOwnerId;
                 })
                 .orElseThrow(() -> new TeamNotFoundException(teamId));

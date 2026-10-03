@@ -11,6 +11,7 @@ import jakarta.annotation.PostConstruct;
 
 import org.springframework.stereotype.Component;
 
+import com.jaeychoi.omnime.app.api.config.QuotedTitle;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEvent;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;

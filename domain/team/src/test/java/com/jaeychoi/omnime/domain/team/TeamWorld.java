@@ -41,17 +41,18 @@ final class TeamWorld {
 
     final InMemoryTeams teams = new InMemoryTeams();
     final RecordingTeamSchedules schedules = new RecordingTeamSchedules();
+    final RecordingTeamEvents events = new RecordingTeamEvents();
     final MovingClock clock = new MovingClock(START);
     final Map<UUID, TeamAllowance> limits = new HashMap<>();
     final TeamAllowances allowances = userId -> limits.getOrDefault(userId, FREE);
 
     final CreateTeam create = new CreateTeam(teams, allowances, TeamFixtures.DIGEST, clock);
-    final EditTeam edit = new EditTeam(teams, allowances, schedules, clock);
-    final DeleteTeam delete = new DeleteTeam(teams, schedules, clock);
-    final RestoreTeam restore = new RestoreTeam(teams, allowances, schedules, clock);
-    final LeaveTeam leave = new LeaveTeam(teams, schedules, clock);
-    final KickTeamMember kick = new KickTeamMember(teams, schedules, clock);
-    final TransferTeamOwnership transfer = new TransferTeamOwnership(teams);
+    final EditTeam edit = new EditTeam(teams, allowances, schedules, events, clock);
+    final DeleteTeam delete = new DeleteTeam(teams, schedules, events, clock);
+    final RestoreTeam restore = new RestoreTeam(teams, allowances, schedules, events, clock);
+    final LeaveTeam leave = new LeaveTeam(teams, schedules, events, clock);
+    final KickTeamMember kick = new KickTeamMember(teams, schedules, events, clock);
+    final TransferTeamOwnership transfer = new TransferTeamOwnership(teams, events, clock);
     final ListTeamMembers members = new ListTeamMembers(teams);
     final GetTeamInvite getInvite = new GetTeamInvite(teams, allowances, clock);
     final RenewTeamInvite renew = new RenewTeamInvite(teams, allowances, TeamFixtures.DIGEST, clock);
@@ -59,9 +60,9 @@ final class TeamWorld {
     final InMemoryInviteCodeAttempts codeAttempts = new InMemoryInviteCodeAttempts(10);
     final ResolveTeamInvite resolve =
             new ResolveTeamInvite(teams, allowances, TeamFixtures.DIGEST, codeAttempts, clock);
-    final JoinTeam join = new JoinTeam(teams, allowances, TeamFixtures.DIGEST, codeAttempts, clock);
-    final AcceptJoinRequest accept = new AcceptJoinRequest(teams, allowances, clock);
-    final DeclineJoinRequest decline = new DeclineJoinRequest(teams, clock);
+    final JoinTeam join = new JoinTeam(teams, allowances, TeamFixtures.DIGEST, codeAttempts, events, clock);
+    final AcceptJoinRequest accept = new AcceptJoinRequest(teams, allowances, events, clock);
+    final DeclineJoinRequest decline = new DeclineJoinRequest(teams, events, clock);
     final CancelJoinRequest cancel = new CancelJoinRequest(teams, clock);
     final GetTeam get = new GetTeam(teams, allowances);
     final ListMyTeams mine = new ListMyTeams(teams, allowances);

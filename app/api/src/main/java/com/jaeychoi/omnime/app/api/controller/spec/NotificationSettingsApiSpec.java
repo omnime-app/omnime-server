@@ -15,8 +15,10 @@ public interface NotificationSettingsApiSpec {
     @Operation(
             summary = "알림 설정 조회",
             description = "푸시 마스터 스위치와 갈래별 수신 여부, 마케팅 동의 시각을 조회한다."
-                    + " 갈래는 다섯이다 — connectedSource(연동 서비스에서 찾은 일정), requestedAnalysis(직접 요청한 분석 결과),"
-                    + " eventReminder(일정 시작 전), heldRequest(보관함·한도), marketingPush(광고성 정보를 푸시로도 받을지)."
+                    + " 갈래는 일곱이다 — connectedSource(연동 서비스에서 찾은 일정), requestedAnalysis(직접 요청한 분석 결과),"
+                    + " eventReminder(일정 시작 전), heldRequest(보관함·한도), sharedChallenge(함께하는 챌린지),"
+                    + " team(모임 — 가입 신청·승인·거절, 참여·내보냄, 팀장 넘김, 삭제·되살림, 곧 종료),"
+                    + " marketingPush(광고성 정보를 푸시로도 받을지)."
                     + " marketingPush는 수신 동의(marketingAgreedAt)가 있어야 의미가 있다 — 동의가 없으면 켜져 있어도 보내지 않는다."
                     + " pushEnabled가 false면 갈래 값과 무관하게 아무것도 보내지 않는다."
                     + " marketingAgreedAt이 있으면 수신 동의 상태다. 설정이 없으면 기본값으로 만들어 돌려준다.")

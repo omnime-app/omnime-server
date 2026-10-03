@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -26,6 +27,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.jaeychoi.omnime.domain.user.account.User;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettings;
+import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsField;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsPatch;
 import com.jaeychoi.omnime.domain.user.notification.NotificationSettingsRepository;
 import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
@@ -113,6 +115,33 @@ class NotificationSettingsBoundaryTest {
             assertThat(found.requestedAnalysisEnabled()).isTrue();
             assertThat(found.eventReminderEnabled()).isFalse();
             assertThat(found.heldRequestEnabled()).isTrue();
+        });
+    }
+
+    /**
+     * 모임 갈래는 자기 칸만 쓴다. 그것만 끄는 패치가 다른 갈래를 건드리지 않고, 다시 켜는 패치가 그대로 돌아와야 한다 — 설정
+     * 화면의 "모임" 줄이 이 왕복 하나에 걸려 있다.
+     */
+    @Test
+    void writesTheTeamCategoryOnItsOwnAndReadsItBack() {
+        notificationSettings.apply(NotificationSettingsPatch.replacing(NotificationSettings.of(userId, true, null)));
+
+        NotificationSettings off = notificationSettings.apply(new NotificationSettingsPatch(
+                new NotificationSettings(userId, true, true, true, true, true, true, null, true, false),
+                Set.of(NotificationSettingsField.TEAM_ENABLED)));
+
+        assertThat(off.teamEnabled()).isFalse();
+        assertThat(off.sharedChallengeEnabled()).isTrue();
+        assertThat(notificationSettings.findByUserId(userId))
+                .hasValueSatisfying(found -> assertThat(found.teamEnabled()).isFalse());
+
+        notificationSettings.apply(new NotificationSettingsPatch(
+                new NotificationSettings(userId, true, true, true, true, true, true, null, false, true),
+                Set.of(NotificationSettingsField.TEAM_ENABLED)));
+
+        assertThat(notificationSettings.findByUserId(userId)).hasValueSatisfying(found -> {
+            assertThat(found.teamEnabled()).isTrue();
+            assertThat(found.sharedChallengeEnabled()).isTrue();
         });
     }
 

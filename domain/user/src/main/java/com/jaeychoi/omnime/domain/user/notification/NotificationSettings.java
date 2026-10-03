@@ -27,9 +27,10 @@ public record NotificationSettings(
         boolean heldRequestEnabled,
         boolean marketingPushEnabled,
         Instant marketingAgreedAt,
-        boolean sharedChallengeEnabled) {
+        boolean sharedChallengeEnabled,
+        boolean teamEnabled) {
 
-    /** 함께하는 챌린지 갈래가 생기기 전의 모양. 새 갈래는 켜진 채로 시작한다. */
+    /** 함께하는 챌린지·모임 갈래가 생기기 전의 모양. 새 갈래는 켜진 채로 시작한다. */
     public NotificationSettings(
             UUID userId,
             boolean pushEnabled,
@@ -48,6 +49,7 @@ public record NotificationSettings(
                 heldRequestEnabled,
                 marketingPushEnabled,
                 marketingAgreedAt,
+                true,
                 true);
     }
 
@@ -98,6 +100,7 @@ public record NotificationSettings(
                 changed,
                 NotificationSettingsField.SHARED_CHALLENGE_ENABLED,
                 reopened || update.sharedChallengeEnabled() != null);
+        addIf(changed, NotificationSettingsField.TEAM_ENABLED, reopened || update.teamEnabled() != null);
         addIf(changed, NotificationSettingsField.MARKETING_PUSH_ENABLED, update.marketingPushEnabled() != null);
         addIf(changed, NotificationSettingsField.MARKETING_AGREED_AT, update.marketingEnabled() != null);
         return new NotificationSettingsPatch(applying(update, now), changed);
@@ -135,7 +138,8 @@ public record NotificationSettings(
                 applied(update.heldRequestEnabled(), reopened || heldRequestEnabled),
                 applied(update.marketingPushEnabled(), marketingPushEnabled),
                 marketingAgreedAtAfter(update.marketingEnabled(), now),
-                applied(update.sharedChallengeEnabled(), reopened || sharedChallengeEnabled));
+                applied(update.sharedChallengeEnabled(), reopened || sharedChallengeEnabled),
+                applied(update.teamEnabled(), reopened || teamEnabled));
     }
 
     /**
@@ -155,7 +159,8 @@ public record NotificationSettings(
      */
     public NotificationSettingsPatch silencing() {
         return new NotificationSettingsPatch(
-                new NotificationSettings(userId, false, false, false, false, false, false, marketingAgreedAt, false),
+                new NotificationSettings(
+                        userId, false, false, false, false, false, false, marketingAgreedAt, false, false),
                 EnumSet.complementOf(EnumSet.of(NotificationSettingsField.MARKETING_AGREED_AT)));
     }
 
@@ -168,7 +173,7 @@ public record NotificationSettings(
      */
     public NotificationSettingsPatch reopening() {
         return new NotificationSettingsPatch(
-                new NotificationSettings(userId, true, true, true, true, true, false, marketingAgreedAt, true),
+                new NotificationSettings(userId, true, true, true, true, true, false, marketingAgreedAt, true, true),
                 EnumSet.complementOf(EnumSet.of(NotificationSettingsField.MARKETING_AGREED_AT)));
     }
 
