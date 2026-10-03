@@ -10,7 +10,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
@@ -54,6 +53,7 @@ import com.jaeychoi.omnime.domain.team.view.MyTeams;
 import com.jaeychoi.omnime.domain.team.view.PendingTeamJoin;
 import com.jaeychoi.omnime.domain.team.view.TeamDetail;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -64,6 +64,14 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @RestController
 public class TeamController implements TeamApiSpec {
+
+    /*
+     * 본문 상한은 남용만 막는다. 이름·설명·색의 규칙(20자·100자·#RRGGBB·빈 이름)은 도메인이 보고 칸마다 코드를 싣는다 — 여기서
+     * 작게 잡으면 그 코드 없이 400이 나가 앱이 칸마다 다른 문구를 보일 수 없다. 그래서 도메인 한도와 겹치지 않게 넉넉히 둔다.
+     */
+    private static final int MAX_NAME_BODY = 1000;
+    private static final int MAX_DESCRIPTION_BODY = 5000;
+    private static final int MAX_COLOR_BODY = 64;
 
     private final CreateTeam createTeam;
     private final ListMyTeams listMyTeams;
@@ -187,20 +195,23 @@ public class TeamController implements TeamApiSpec {
     }
 
     /**
-     * 새 모임. 이름은 앞뒤 공백을 떼고 20자까지, 설명은 100자까지(글자 수는 이모지 하나를 한 글자로 센다).
+     * 새 모임. 이름은 앞뒤 공백을 떼고 20자까지, 설명은 100자까지(글자 수는 화면에 보이는 글자로 센다 — 👨‍👩‍👧·🇰🇷도 한 글자).
+     * 공백·보이지 않는 글자만인 이름은 빈 이름이다. 칸 규칙은 모두 도메인이 보고 칸마다 코드를 싣는다.
      *
      * @param imageObjectKey 대표 사진 — {@code POST /v1/assets/upload-url}이 준 {@code objectKey}. 내 사진이 아니면 404
-     * @param color 모임 색({@code #RRGGBB} 등, 16자까지). 캘린더의 모임 칩과 모임 일정 색이 된다
+     * @param color 모임 색 {@code #RRGGBB}(일정 분류의 색과 같은 규칙, 대문자로 저장). 캘린더의 모임 칩과 모임 일정 색이 된다
      * @param visibility 비우면 {@code PRIVATE}. 지금은 저장만 하고 어디에도 쓰지 않는다
      * @param joinPolicy 비우면 {@code APPROVAL}(팀장이 받으면)
      * @param endsAt 끝나는 날. {@code endPolicy}와 함께 보내거나 함께 비운다. 지금보다 뒤여야 한다
      * @param endPolicy 끝나면 {@code ARCHIVE}(보기만) 또는 {@code DELETE}(삭제 대기)
      */
     public record CreateTeamRequest(
-            @NotBlank @Size(max = 200) String name,
-            @Size(max = 1000) String description,
+            // 필수지만 본문 검증으로 막지 않는다 — 비면 도메인이 TEAM_NAME_BLANK·TEAM_COLOR_INVALID로 답한다. 명세에만 필수로 적는다.
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Size(max = MAX_NAME_BODY) String name,
+            @Size(max = MAX_DESCRIPTION_BODY) String description,
             @Size(max = 512) String imageObjectKey,
-            @NotBlank @Size(max = 16) String color,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, example = "#FF8A00") @Size(max = MAX_COLOR_BODY)
+                    String color,
             TeamVisibility visibility,
             JoinPolicy joinPolicy,
             OffsetDateTime endsAt,
@@ -231,11 +242,11 @@ public class TeamController implements TeamApiSpec {
      */
     public record EditTeamRequest(
             @NotNull Long version,
-            @Size(max = 200) String name,
-            @Size(max = 1000) String description,
+            @Size(max = MAX_NAME_BODY) String name,
+            @Size(max = MAX_DESCRIPTION_BODY) String description,
             @Size(max = 512) String imageObjectKey,
             boolean clearImage,
-            @Size(max = 16) String color,
+            @Size(max = MAX_COLOR_BODY) String color,
             TeamVisibility visibility,
             JoinPolicy joinPolicy,
             OffsetDateTime endsAt,

@@ -12000,7 +12000,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 모임 만들기
 인증: 필요 (Bearer)
 
-만든 사람이 팀장이 되고 초대 하나(7일)를 바로 만든다. 이름은 앞뒤 공백을 떼고 20자, 설명은 100자까지(이모지 하나를 한 글자로 센다). color는 필수. visibility는 비우면 PRIVATE(지금은 저장만 한다), joinPolicy는 비우면 APPROVAL. endsAt·endPolicy는 함께 보내거나 함께 비운다. imageObjectKey는 POST /v1/assets/upload-url이 준 objectKey(내 사진만). 내 모임 수(신청 중 포함)가 한도면 402.
+만든 사람이 팀장이 되고 초대 하나(7일)를 바로 만든다. 이름은 앞뒤 공백을 떼고 20자, 설명은 100자까지(화면에 보이는 글자로 센다 — 👨‍👩‍👧·🇰🇷도 한 글자). 공백·보이지 않는 글자만인 이름은 빈 이름. color는 필수, #RRGGBB(대문자로 저장). visibility는 비우면 PRIVATE(지금은 저장만 한다), joinPolicy는 비우면 APPROVAL. endsAt·endPolicy는 함께 보내거나 함께 비운다. imageObjectKey는 POST /v1/assets/upload-url이 준 objectKey(내 사진만). 내 모임 수(신청 중 포함)가 한도면 402.
 
 요청 본문:
 ```json
