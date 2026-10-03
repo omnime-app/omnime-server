@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.team;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -26,6 +27,15 @@ public interface Teams {
     Optional<TeamInvite> findInviteByCodeDigest(byte[] codeDigest);
 
     Optional<TeamJoinRequest> findRequest(UUID requestId);
+
+    /** 이 사람이 팀장·팀원인 모임 전부(삭제 대기 포함, 상태 무관), 들어온 차례. 잠그지 않는다. */
+    List<TeamState> teamsOf(UUID userId);
+
+    /** 이 사람이 남긴 기다리는 가입 신청, 신청한 차례. */
+    List<TeamJoinRequest> pendingRequestsBy(UUID userId);
+
+    /** 이 사람의 모임 수({@link TeamState#teamCountOf}). 잠그지 않고 센다 — 보여 주기만 하고 막는 데 쓰지 않는다. */
+    int teamCountOf(UUID userId);
 
     /** 이 사용자를 잠그고 한 트랜잭션에서 일한다. 모임을 만들 때 쓴다. */
     <T> T lockedUser(UUID userId, Function<LockedUser, T> work);

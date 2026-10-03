@@ -42,6 +42,7 @@ import com.jaeychoi.omnime.domain.team.TeamMember;
 import com.jaeychoi.omnime.domain.team.TeamRole;
 import com.jaeychoi.omnime.domain.team.TeamState;
 import com.jaeychoi.omnime.domain.team.TeamStatus;
+import com.jaeychoi.omnime.domain.team.invite.InMemoryInviteCodeAttempts;
 import com.jaeychoi.omnime.domain.team.invite.InviteCode;
 import com.jaeychoi.omnime.domain.team.invite.IssuedTeamInvite;
 import com.jaeychoi.omnime.domain.team.invite.RenewTeamInvite;
@@ -114,7 +115,7 @@ class JdbcTeamsTest {
     void letsOnlyOneOfManyConcurrentJoinersTakeTheLastSeat() throws Exception {
         TeamAllowances allowances = userId -> userId.equals(owner) ? new TeamAllowance(5, 3) : new TeamAllowance(5, 10);
         CreatedTeam created = create(allowances).create(owner, TeamFixtures.draft(JoinPolicy.AUTO));
-        JoinTeam join = new JoinTeam(teams, allowances, TeamFixtures.DIGEST, clock);
+        JoinTeam join = new JoinTeam(teams, allowances, TeamFixtures.DIGEST, new InMemoryInviteCodeAttempts(10), clock);
         InviteKey key = InviteKey.token(created.invite().token());
         join.join(user(), key);
         List<UUID> joiners = new ArrayList<>();
@@ -138,7 +139,7 @@ class JdbcTeamsTest {
         TeamAllowances allowances = userId -> userId.equals(me) ? new TeamAllowance(1, 10) : new TeamAllowance(5, 10);
         CreatedTeam first = create(allowances).create(owner, TeamFixtures.draft(JoinPolicy.AUTO));
         CreatedTeam second = create(allowances).create(user(), TeamFixtures.draft(JoinPolicy.APPROVAL));
-        JoinTeam join = new JoinTeam(teams, allowances, TeamFixtures.DIGEST, clock);
+        JoinTeam join = new JoinTeam(teams, allowances, TeamFixtures.DIGEST, new InMemoryInviteCodeAttempts(10), clock);
 
         List<Object> results = together(List.of(
                 () -> join.join(me, InviteKey.token(first.invite().token())),
@@ -198,7 +199,7 @@ class JdbcTeamsTest {
     void transfersOwnershipWithoutBreakingTheSingleOwnerIndex() {
         CreatedTeam created = create(free()).create(owner, TeamFixtures.draft(JoinPolicy.AUTO));
         UUID member = user();
-        new JoinTeam(teams, free(), TeamFixtures.DIGEST, clock)
+        new JoinTeam(teams, free(), TeamFixtures.DIGEST, new InMemoryInviteCodeAttempts(10), clock)
                 .join(member, InviteKey.token(created.invite().token()));
 
         new TransferTeamOwnership(teams).transfer(owner, created.team().id(), member);
@@ -260,7 +261,7 @@ class JdbcTeamsTest {
         assertThat(teams.findInviteByCodeDigest(
                         TeamFixtures.DIGEST.of(new InviteCode(created.invite().code()))))
                 .isEmpty();
-        assertThat(new JoinTeam(teams, free(), TeamFixtures.DIGEST, clock)
+        assertThat(new JoinTeam(teams, free(), TeamFixtures.DIGEST, new InMemoryInviteCodeAttempts(10), clock)
                         .join(user(), InviteKey.code(renewed.code()))
                         .outcome())
                 .isEqualTo(JoinOutcome.JOINED);
@@ -277,7 +278,7 @@ class JdbcTeamsTest {
                 userId -> userId.equals(member) ? new TeamAllowance(1, 10) : new TeamAllowance(5, 10);
         CreatedTeam created = create(allowances).create(owner, TeamFixtures.draft(JoinPolicy.AUTO));
         UUID team = created.team().id();
-        JoinTeam join = new JoinTeam(teams, allowances, TeamFixtures.DIGEST, clock);
+        JoinTeam join = new JoinTeam(teams, allowances, TeamFixtures.DIGEST, new InMemoryInviteCodeAttempts(10), clock);
         join.join(member, InviteKey.token(created.invite().token()));
         Team deleted = new DeleteTeam(teams, TeamSchedules.NONE, clock).delete(owner, team);
         assertThat(deleted.status()).isEqualTo(TeamStatus.PENDING_DELETE);
@@ -300,6 +301,29 @@ class JdbcTeamsTest {
                 "UPDATE teams SET status = 'ARCHIVED', archived_at = now() WHERE id = ?",
                 elsewhere.team().id());
         assertThat(teams.read(team).orElseThrow().teamCountOf(member)).isZero();
+    }
+
+    /** 내 모임 목록은 팀원 줄이 있는 모임 전부(상태 무관)이고, 내 신청 목록은 기다리는 것만이다. */
+    @Test
+    void listsTheTeamsIAmInAndTheRequestsIAmWaitingOn() {
+        UUID member = user();
+        CreatedTeam open = create(free()).create(owner, TeamFixtures.draft(JoinPolicy.AUTO));
+        CreatedTeam approval = create(free()).create(owner, TeamFixtures.draft(JoinPolicy.APPROVAL));
+        JoinTeam join = new JoinTeam(teams, free(), TeamFixtures.DIGEST, new InMemoryInviteCodeAttempts(10), clock);
+        join.join(member, InviteKey.token(open.invite().token()));
+        JoinedTeam requested =
+                join.join(member, InviteKey.token(approval.invite().token()));
+        insertRequest(open.team().id(), user(), "DECLINED");
+
+        assertThat(teams.teamsOf(member))
+                .extracting(state -> state.team().id())
+                .containsExactly(open.team().id());
+        assertThat(teams.teamsOf(owner))
+                .extracting(state -> state.team().id())
+                .containsExactlyInAnyOrder(open.team().id(), approval.team().id());
+        assertThat(teams.pendingRequestsBy(member)).singleElement().satisfies(request -> assertThat(request.id())
+                .isEqualTo(requested.requestId()));
+        assertThat(teams.teamCountOf(member)).isEqualTo(2);
     }
 
     private CreateTeam create(TeamAllowances allowances) {

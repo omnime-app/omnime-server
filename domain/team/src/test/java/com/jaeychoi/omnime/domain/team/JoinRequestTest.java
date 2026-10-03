@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.team.invite.InviteDenialReason;
 import com.jaeychoi.omnime.domain.team.join.JoinOutcome;
 import com.jaeychoi.omnime.domain.team.join.JoinRequestStatus;
 import com.jaeychoi.omnime.domain.team.join.TeamFullException;
+import com.jaeychoi.omnime.domain.team.join.TeamJoinRequestDecidedException;
 import com.jaeychoi.omnime.domain.team.join.TeamJoinRequestNotFoundException;
 
 class JoinRequestTest {
@@ -36,7 +37,7 @@ class JoinRequestTest {
                 });
         assertThat(world.teams.findRequest(request).orElseThrow().status()).isEqualTo(JoinRequestStatus.ACCEPTED);
         assertThatThrownBy(() -> world.accept.accept(owner, team, request))
-                .isInstanceOf(TeamJoinRequestNotFoundException.class);
+                .isInstanceOf(TeamJoinRequestDecidedException.class);
     }
 
     @Test
@@ -92,6 +93,6 @@ class JoinRequestTest {
         assertThat(world.teams.teamCountOf(me)).isZero();
         assertThat(world.teams.denial(team, me, 1)).isEmpty();
         assertThat(world.joinWithToken(me, team).outcome()).isEqualTo(JoinOutcome.REQUESTED);
-        assertThatThrownBy(() -> world.cancel.cancel(me, request)).isInstanceOf(TeamJoinRequestNotFoundException.class);
+        assertThatThrownBy(() -> world.cancel.cancel(me, request)).isInstanceOf(TeamJoinRequestDecidedException.class);
     }
 }

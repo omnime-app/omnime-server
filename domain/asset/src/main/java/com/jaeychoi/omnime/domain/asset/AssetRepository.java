@@ -9,6 +9,12 @@ public interface AssetRepository {
 
     Asset save(Asset asset);
 
+    /**
+     * 소유자를 보지 않고 찾는다. <b>읽는 사람이 볼 자격이 있는지를 부르는 쪽이 이미 확인한 자리에서만 쓴다</b> — 모임 사진처럼
+     * 팀원이 남(팀장)이 올린 자산을 보는 경우다.
+     */
+    Optional<Asset> findById(UUID id);
+
     /** 소유자까지 함께 확인한다. 다른 사용자의 asset이면 빈 값이다. */
     Optional<Asset> findByIdAndUserId(UUID id, UUID userId);
 

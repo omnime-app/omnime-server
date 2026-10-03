@@ -1,0 +1,18 @@
+# 모임(설계: 모임 서버 상세 설계 2026-10-03). 한도 숫자(모임 수·팀원 수)는 여기가 아니라 요금제(application-plan.yml)에 있다.
+team:
+  invite:
+    # 초대 링크의 주소 앞부분. 뒤에 토큰이 붙는다. 일정 공유 링크(schedule.sharing.link-base-url)와 같은 방식이다 — 앱이
+    # 유니버설 링크로 받고, 앱이 없으면 같은 주소가 랜딩의 설치 안내 페이지(/t/)로 열린다. 도메인을 바꾸면 랜딩의
+    # apple-app-site-association과 앱의 Associated Domains, nginx의 /t/ 자리도 함께 바꾼다.
+    link-base-url: ${TEAM_INVITE_LINK_BASE_URL:https://omnime.p-e.kr/t/}
+    # 6자리 초대 코드를 찾는 HMAC 열쇠. Base64로 적은 32바이트 이상. **열쇠는 DB 밖에 있다** — 코드는 10억 가지뿐이라 그냥
+    # 해시는 DB가 새면 전부 거꾸로 풀린다. 비면 기동이 멈춘다. 바꾸면 지금 나가 있는 코드가 모두 "없는 코드"가 된다(링크·QR은
+    # 그대로) — 팀장이 새 초대를 만들면 된다.
+    #
+    #     openssl rand -base64 32
+    code-secret: ${OMNIME_TEAM_INVITE_CODE_SECRET:}
+    # 코드를 마구 넣어 맞히는 것을 막는다. 사용자마다 이 창 안에 틀릴 수 있는 횟수 — 넘으면 창이 끝날 때까지 맞는 코드도
+    # 429다. 틀린 시도만 센다. 링크·QR의 토큰(43자)에는 걸지 않는다.
+    code-attempts:
+      max-failures: ${TEAM_INVITE_CODE_MAX_FAILURES:10}
+      window: ${TEAM_INVITE_CODE_ATTEMPT_WINDOW:10m}

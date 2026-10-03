@@ -22,6 +22,11 @@ final class JpaAssetRepository implements AssetRepository {
     }
 
     @Override
+    public Optional<Asset> findById(UUID id) {
+        return assets.findById(id).map(AssetEntity::toDomain);
+    }
+
+    @Override
     public Optional<Asset> findByIdAndUserId(UUID id, UUID userId) {
         return assets.findByIdAndUserId(id, userId).map(AssetEntity::toDomain);
     }

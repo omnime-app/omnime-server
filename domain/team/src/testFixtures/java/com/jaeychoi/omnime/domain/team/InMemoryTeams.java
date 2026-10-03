@@ -64,6 +64,24 @@ public final class InMemoryTeams implements Teams {
     }
 
     @Override
+    public synchronized List<TeamState> teamsOf(UUID userId) {
+        return members.entrySet().stream()
+                .flatMap(entry -> entry.getValue().stream()
+                        .filter(member -> member.userId().equals(userId)))
+                .sorted(Comparator.comparing(TeamMember::joinedAt))
+                .map(member -> (TeamState) new View(member.teamId()))
+                .toList();
+    }
+
+    @Override
+    public synchronized List<TeamJoinRequest> pendingRequestsBy(UUID userId) {
+        return requests.values().stream()
+                .filter(request -> request.userId().equals(userId) && request.isPending())
+                .sorted(Comparator.comparing(TeamJoinRequest::createdAt))
+                .toList();
+    }
+
+    @Override
     public synchronized <T> T lockedUser(UUID userId, Function<LockedUser, T> work) {
         return transaction(() -> work.apply(new LockedUser() {
             @Override
@@ -124,6 +142,7 @@ public final class InMemoryTeams implements Teams {
         return Optional.ofNullable(denials.get(new Denial(teamId, userId, generation)));
     }
 
+    @Override
     public synchronized int teamCountOf(UUID userId) {
         return countOf(userId);
     }

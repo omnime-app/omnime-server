@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.team.invite.GetTeamInvite;
+import com.jaeychoi.omnime.domain.team.invite.InMemoryInviteCodeAttempts;
 import com.jaeychoi.omnime.domain.team.invite.RenewTeamInvite;
 import com.jaeychoi.omnime.domain.team.invite.RevokeTeamInvite;
 import com.jaeychoi.omnime.domain.team.join.AcceptJoinRequest;
@@ -29,6 +30,8 @@ import com.jaeychoi.omnime.domain.team.manage.ListTeamMembers;
 import com.jaeychoi.omnime.domain.team.manage.RestoreTeam;
 import com.jaeychoi.omnime.domain.team.manage.TransferTeamOwnership;
 import com.jaeychoi.omnime.domain.team.schedule.RecordingTeamSchedules;
+import com.jaeychoi.omnime.domain.team.view.GetTeam;
+import com.jaeychoi.omnime.domain.team.view.ListMyTeams;
 
 /** 모임 유스케이스를 인메모리 저장소·움직이는 시계·사람마다 다른 한도로 한데 묶는다. 시험은 이것으로 상황을 만든다. */
 final class TeamWorld {
@@ -53,11 +56,15 @@ final class TeamWorld {
     final GetTeamInvite getInvite = new GetTeamInvite(teams, allowances, clock);
     final RenewTeamInvite renew = new RenewTeamInvite(teams, allowances, TeamFixtures.DIGEST, clock);
     final RevokeTeamInvite revoke = new RevokeTeamInvite(teams, clock);
-    final ResolveTeamInvite resolve = new ResolveTeamInvite(teams, allowances, TeamFixtures.DIGEST, clock);
-    final JoinTeam join = new JoinTeam(teams, allowances, TeamFixtures.DIGEST, clock);
+    final InMemoryInviteCodeAttempts codeAttempts = new InMemoryInviteCodeAttempts(10);
+    final ResolveTeamInvite resolve =
+            new ResolveTeamInvite(teams, allowances, TeamFixtures.DIGEST, codeAttempts, clock);
+    final JoinTeam join = new JoinTeam(teams, allowances, TeamFixtures.DIGEST, codeAttempts, clock);
     final AcceptJoinRequest accept = new AcceptJoinRequest(teams, allowances, clock);
     final DeclineJoinRequest decline = new DeclineJoinRequest(teams, clock);
     final CancelJoinRequest cancel = new CancelJoinRequest(teams, clock);
+    final GetTeam get = new GetTeam(teams, allowances);
+    final ListMyTeams mine = new ListMyTeams(teams, allowances);
 
     CreatedTeam team(UUID owner, JoinPolicy joinPolicy) {
         return create.create(owner, TeamFixtures.draft(joinPolicy));

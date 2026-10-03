@@ -11,8 +11,10 @@ import com.jaeychoi.omnime.domain.team.TeamAllowances;
 import com.jaeychoi.omnime.domain.team.TeamEndedException;
 import com.jaeychoi.omnime.domain.team.TeamMember;
 import com.jaeychoi.omnime.domain.team.Teams;
+import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeDigest;
 import com.jaeychoi.omnime.domain.team.invite.TeamInvite;
+import com.jaeychoi.omnime.domain.team.invite.TeamInviteCodeAttemptsException;
 import com.jaeychoi.omnime.domain.team.invite.TeamInviteDeniedException;
 import com.jaeychoi.omnime.domain.team.invite.TeamInviteGoneException;
 import com.jaeychoi.omnime.domain.team.invite.TeamInviteNotFoundException;
@@ -32,15 +34,17 @@ public class JoinTeam {
     private final JoinGate gate;
     private final Clock clock;
 
-    public JoinTeam(Teams teams, TeamAllowances allowances, InviteCodeDigest digest, Clock clock) {
+    public JoinTeam(
+            Teams teams, TeamAllowances allowances, InviteCodeDigest digest, InviteCodeAttempts attempts, Clock clock) {
         this.teams = teams;
-        this.lookup = new InviteLookup(teams, digest);
+        this.lookup = new InviteLookup(teams, digest, attempts);
         this.gate = new JoinGate(allowances);
         this.clock = clock;
     }
 
     /**
      * @throws TeamInviteNotFoundException 그런 토큰·코드가 없다(404)
+     * @throws TeamInviteCodeAttemptsException 코드를 너무 많이 틀렸다(429)
      * @throws TeamInviteGoneException 초대가 꺼졌거나 기간이 지났다(410)
      * @throws TeamEndedException 끝났거나 삭제 대기인 모임이다(410)
      * @throws TeamInviteDeniedException 이 회차로는 들어올 수 없다(403)
@@ -48,7 +52,7 @@ public class JoinTeam {
      * @throws PlanLimitExceededException 내 모임 수가 한도다(402 {@code TEAM_LIMIT})
      */
     public JoinedTeam join(UUID userId, InviteKey key) {
-        TeamInvite found = lookup.find(key);
+        TeamInvite found = lookup.find(userId, key);
         Instant now = clock.instant();
         return teams.locked(found.teamId(), List.of(userId), locked -> {
                     TeamInvite invite = lookup.current(locked, found);

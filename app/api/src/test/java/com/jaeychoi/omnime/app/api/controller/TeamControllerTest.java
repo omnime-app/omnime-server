@@ -1,0 +1,538 @@
+package com.jaeychoi.omnime.app.api.controller;
+
+import static org.hamcrest.Matchers.hasLength;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.jaeychoi.omnime.app.api.config.TeamProperties;
+import com.jaeychoi.omnime.domain.asset.Asset;
+import com.jaeychoi.omnime.domain.asset.AssetType;
+import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
+import com.jaeychoi.omnime.domain.asset.InMemoryAssetReadUrlCache;
+import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
+import com.jaeychoi.omnime.domain.asset.StubAssetStorage;
+import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+import com.jaeychoi.omnime.domain.team.InMemoryTeams;
+import com.jaeychoi.omnime.domain.team.TeamAllowance;
+import com.jaeychoi.omnime.domain.team.TeamAllowances;
+import com.jaeychoi.omnime.domain.team.TeamFixtures;
+import com.jaeychoi.omnime.domain.team.invite.GetTeamInvite;
+import com.jaeychoi.omnime.domain.team.invite.InMemoryInviteCodeAttempts;
+import com.jaeychoi.omnime.domain.team.invite.RenewTeamInvite;
+import com.jaeychoi.omnime.domain.team.invite.RevokeTeamInvite;
+import com.jaeychoi.omnime.domain.team.join.AcceptJoinRequest;
+import com.jaeychoi.omnime.domain.team.join.CancelJoinRequest;
+import com.jaeychoi.omnime.domain.team.join.DeclineJoinRequest;
+import com.jaeychoi.omnime.domain.team.join.JoinTeam;
+import com.jaeychoi.omnime.domain.team.join.ListJoinRequests;
+import com.jaeychoi.omnime.domain.team.join.ResolveTeamInvite;
+import com.jaeychoi.omnime.domain.team.manage.CreateTeam;
+import com.jaeychoi.omnime.domain.team.manage.DeleteTeam;
+import com.jaeychoi.omnime.domain.team.manage.EditTeam;
+import com.jaeychoi.omnime.domain.team.manage.KickTeamMember;
+import com.jaeychoi.omnime.domain.team.manage.LeaveTeam;
+import com.jaeychoi.omnime.domain.team.manage.ListTeamMembers;
+import com.jaeychoi.omnime.domain.team.manage.RestoreTeam;
+import com.jaeychoi.omnime.domain.team.manage.TransferTeamOwnership;
+import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
+import com.jaeychoi.omnime.domain.team.view.GetTeam;
+import com.jaeychoi.omnime.domain.team.view.ListMyTeams;
+
+/**
+ * 모임 API의 HTTP 계약 — 만들기 → 초대 → 들어가기(바로·신청 받기), 꽉 찬 모임의 409, 모임 수 한도의 402, 미리보기의
+ * {@code blockedReason}, 틀린 코드의 429, 팀장만의 403, 팀원이 아닌 사람의 404, 팀장 나가기의 409, 삭제·되살리기. 규칙 자체는
+ * {@code domain:team}의 시험이 본다.
+ */
+class TeamControllerTest {
+
+    private static final Instant NOW = Instant.parse("2026-10-04T03:00:00Z");
+    private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+    private static final UUID OWNER = UUID.randomUUID();
+    private static final UUID FRIEND = UUID.randomUUID();
+    private static final UUID LATE = UUID.randomUUID();
+    private static final UUID STRANGER = UUID.randomUUID();
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final InMemoryTeams teams = new InMemoryTeams();
+    private final Map<UUID, TeamAllowance> limits = new HashMap<>();
+    private final TeamAllowances allowances = userId -> limits.getOrDefault(userId, new TeamAllowance(5, 10));
+    private final InMemoryInviteCodeAttempts codeAttempts = new InMemoryInviteCodeAttempts(10);
+    private final InMemoryAssetRepository assets = new InMemoryAssetRepository();
+    private final InMemoryScheduleMembers people = new InMemoryScheduleMembers(new InMemoryScheduleRepository());
+    private final TeamLookups lookups = new TeamLookups(
+            assets,
+            new GetAssetReadUrl(assets, new StubAssetStorage(), new InMemoryAssetReadUrlCache()),
+            people,
+            new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", "unused")));
+
+    private final GetTeam getTeam = new GetTeam(teams, allowances);
+    private final GetTeamInvite getTeamInvite = new GetTeamInvite(teams, allowances, CLOCK);
+    private final TeamController teamController = new TeamController(
+            new CreateTeam(teams, allowances, TeamFixtures.DIGEST, CLOCK),
+            new ListMyTeams(teams, allowances),
+            getTeam,
+            new EditTeam(teams, allowances, TeamSchedules.NONE, CLOCK),
+            new DeleteTeam(teams, TeamSchedules.NONE, CLOCK),
+            new RestoreTeam(teams, allowances, TeamSchedules.NONE, CLOCK),
+            new LeaveTeam(teams, TeamSchedules.NONE, CLOCK),
+            new ListTeamMembers(teams),
+            new KickTeamMember(teams, TeamSchedules.NONE, CLOCK),
+            new TransferTeamOwnership(teams),
+            getTeamInvite,
+            lookups);
+    private final TeamInviteController inviteController = new TeamInviteController(
+            getTeamInvite,
+            new RenewTeamInvite(teams, allowances, TeamFixtures.DIGEST, CLOCK),
+            new RevokeTeamInvite(teams, CLOCK),
+            new ResolveTeamInvite(teams, allowances, TeamFixtures.DIGEST, codeAttempts, CLOCK),
+            new JoinTeam(teams, allowances, TeamFixtures.DIGEST, codeAttempts, CLOCK),
+            lookups);
+    private final TeamJoinRequestController joinRequestController = new TeamJoinRequestController(
+            new ListJoinRequests(teams),
+            new AcceptJoinRequest(teams, allowances, CLOCK),
+            new DeclineJoinRequest(teams, CLOCK),
+            new CancelJoinRequest(teams, CLOCK),
+            lookups);
+
+    {
+        people.nicknames.put(OWNER, "재용");
+        people.nicknames.put(FRIEND, "민수");
+    }
+
+    @Test
+    void createsATeamWithItsInviteAndLetsAFriendJoinRightAwayWithTheLink() throws Exception {
+        JsonNode created = create(OWNER, "{\"name\": \" 주말 등산 \", \"color\": \"#FF8A00\", \"joinPolicy\": \"AUTO\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.team.name").value("주말 등산"))
+                .andExpect(jsonPath("$.team.myRole").value("OWNER"))
+                .andExpect(jsonPath("$.team.visibility").value("PRIVATE"))
+                .andExpect(jsonPath("$.team.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.team.memberCount").value(1))
+                .andExpect(jsonPath("$.team.maxMembers").value(10))
+                .andExpect(jsonPath("$.team.pendingRequestCount").value(0))
+                .andExpect(jsonPath("$.invite.url", startsWith("https://omnime.p-e.kr/t/")))
+                .andExpect(jsonPath("$.invite.code", hasLength(6)))
+                .andExpect(jsonPath("$.invite.live").value(true))
+                .andExpect(jsonPath("$.invite.expiresAt").value("2026-10-11T03:00:00Z"))
+                .andExpect(jsonPath("$.invite.seatsLeft").value(9))
+                .andReturn()
+                .getResponse()
+                .getContentAsString()
+                .transform(TeamControllerTest::read);
+        String teamId = created.at("/team/id").asText();
+
+        join(FRIEND, token(created))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.teamId").value(teamId))
+                .andExpect(jsonPath("$.outcome").value("JOINED"));
+
+        as(FRIEND)
+                .perform(get("/v1/teams"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.teams[0].id").value(teamId))
+                .andExpect(jsonPath("$.teams[0].myRole").value("MEMBER"))
+                .andExpect(jsonPath("$.teams[0].memberCount").value(2))
+                .andExpect(jsonPath("$.teams[0].pendingRequestCount").doesNotExist())
+                .andExpect(jsonPath("$.limits.maxTeams").value(5))
+                .andExpect(jsonPath("$.limits.used").value(1));
+        as(FRIEND)
+                .perform(get("/v1/teams/{id}/members", teamId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].userId").value(OWNER.toString()))
+                .andExpect(jsonPath("$[0].name").value("재용"))
+                .andExpect(jsonPath("$[0].role").value("OWNER"))
+                .andExpect(jsonPath("$[0].isMe").value(false))
+                .andExpect(jsonPath("$[1].isMe").value(true));
+        as(OWNER)
+                .perform(get("/v1/teams/{id}/invite", teamId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.joinedCount").value(1))
+                .andExpect(jsonPath("$.seatsLeft").value(8));
+    }
+
+    @Test
+    void leavesARequestWithTheTypedCodeAndTheOwnerAcceptsItOnce() throws Exception {
+        JsonNode created = createTeam(OWNER, "APPROVAL");
+        String teamId = created.at("/team/id").asText();
+
+        String requestId = join(
+                        FRIEND,
+                        "{\"code\": \"" + created.at("/invite/code").asText().toLowerCase() + "\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome").value("REQUESTED"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString()
+                .transform(TeamControllerTest::read)
+                .get("requestId")
+                .asText();
+        as(FRIEND)
+                .perform(get("/v1/teams"))
+                .andExpect(jsonPath("$.teams").isEmpty())
+                .andExpect(jsonPath("$.requests[0].requestId").value(requestId))
+                .andExpect(jsonPath("$.requests[0].name").value("주말 등산"))
+                .andExpect(jsonPath("$.limits.used").value(1));
+        as(OWNER)
+                .perform(get("/v1/teams/{id}/join-requests", teamId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].requestId").value(requestId))
+                .andExpect(jsonPath("$[0].name").value("민수"));
+        as(FRIEND)
+                .perform(get("/v1/teams/{id}/join-requests", teamId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"));
+
+        as(OWNER)
+                .perform(post("/v1/teams/{id}/join-requests/{requestId}/accept", teamId, requestId))
+                .andExpect(status().isNoContent());
+
+        as(OWNER)
+                .perform(post("/v1/teams/{id}/join-requests/{requestId}/accept", teamId, requestId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEAM_JOIN_REQUEST_DECIDED"));
+        as(FRIEND)
+                .perform(get("/v1/teams/{id}", teamId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.memberCount").value(2))
+                .andExpect(jsonPath("$.pendingRequestCount").doesNotExist());
+    }
+
+    /** 팀원 자리는 팀장의 요금제로 잰다. 다 차면 들어오려는 사람이 409를 받고, 미리보기는 200으로 까닭을 싣는다. */
+    @Test
+    void refusesTheLastComerOfAFullTeamButStillPreviewsIt() throws Exception {
+        limits.put(OWNER, new TeamAllowance(5, 2));
+        JsonNode created = createTeam(OWNER, "AUTO");
+        join(FRIEND, token(created)).andExpect(status().isOk());
+
+        join(LATE, token(created))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEAM_FULL"));
+        as(LATE).perform(post("/v1/team-invites/resolve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(token(created)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("주말 등산"))
+                .andExpect(jsonPath("$.ownerName").value("재용"))
+                .andExpect(jsonPath("$.memberCount").value(2))
+                .andExpect(jsonPath("$.myState").value("NONE"))
+                .andExpect(jsonPath("$.blockedReason").value("TEAM_FULL"));
+    }
+
+    @Test
+    void refusesAFifthTeamWithThePlanLimitCode() throws Exception {
+        limits.put(FRIEND, new TeamAllowance(1, 10));
+        createTeam(FRIEND, "AUTO");
+        JsonNode others = createTeam(OWNER, "AUTO");
+
+        create(FRIEND, "{\"name\": \"독서\", \"color\": \"#00AAFF\"}")
+                .andExpect(status().isPaymentRequired())
+                .andExpect(jsonPath("$.code").value("TEAM_LIMIT"))
+                .andExpect(jsonPath("$.message").value("모임은 1개까지 함께할 수 있어요."));
+        join(FRIEND, token(others))
+                .andExpect(status().isPaymentRequired())
+                .andExpect(jsonPath("$.code").value("TEAM_LIMIT"));
+        resolve(FRIEND, token(others)).andExpect(jsonPath("$.blockedReason").value("TEAM_LIMIT"));
+    }
+
+    /** 끈 초대는 410이고 미리보기는 까닭을 싣는다. 새 초대를 만들면 옛 토큰은 없는 것(404)이다. */
+    @Test
+    void answersARevokedInviteWithGoneAndAnOldOneAfterRenewalWithNotFound() throws Exception {
+        JsonNode created = createTeam(OWNER, "AUTO");
+        String teamId = created.at("/team/id").asText();
+
+        as(OWNER).perform(delete("/v1/teams/{id}/invite", teamId)).andExpect(status().isNoContent());
+        resolve(FRIEND, token(created))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.blockedReason").value("INVITE_GONE"));
+        join(FRIEND, token(created))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.code").value("TEAM_INVITE_GONE"));
+        as(OWNER)
+                .perform(get("/v1/teams/{id}/invite", teamId))
+                .andExpect(jsonPath("$.live").value(false))
+                .andExpect(jsonPath("$.url").doesNotExist());
+
+        as(OWNER)
+                .perform(post("/v1/teams/{id}/invite", teamId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.live").value(true));
+
+        join(FRIEND, token(created))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TEAM_INVITE_NOT_FOUND"));
+    }
+
+    @Test
+    void blocksTypedCodesAfterTenWrongOnesEvenTheRightOne() throws Exception {
+        JsonNode created = createTeam(OWNER, "AUTO");
+
+        for (int i = 0; i < 10; i++) {
+            resolve(FRIEND, "{\"code\": \"ZZZZZZ\"}")
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("TEAM_INVITE_NOT_FOUND"))
+                    .andExpect(jsonPath("$.message").value("코드를 찾지 못했어요. 다시 확인해 주세요."));
+        }
+
+        join(FRIEND, "{\"code\": \"" + created.at("/invite/code").asText() + "\"}")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("TEAM_INVITE_CODE_ATTEMPTS"));
+        join(FRIEND, token(created))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome").value("JOINED"));
+    }
+
+    @Test
+    void refusesBothOrNeitherOfTokenAndCode() throws Exception {
+        join(FRIEND, "{\"token\": \"abc\", \"code\": \"ABCDEF\"}").andExpect(status().isBadRequest());
+        join(FRIEND, "{}").andExpect(status().isBadRequest());
+    }
+
+    /** 팀원이 팀장의 일을 하면 403, 팀원이 아닌 사람에게는 모임이 없는 것(404)이다. */
+    @Test
+    void answersAMemberDoingTheOwnersWorkWithForbiddenAndAStrangerWithNotFound() throws Exception {
+        JsonNode created = createTeam(OWNER, "AUTO");
+        String teamId = created.at("/team/id").asText();
+        join(FRIEND, token(created));
+
+        as(FRIEND)
+                .perform(get("/v1/teams/{id}/invite", teamId))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TEAM_OWNER_ONLY"));
+        as(FRIEND)
+                .perform(patch("/v1/teams/{id}", teamId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\": 0, \"name\": \"내 모임\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TEAM_OWNER_ONLY"));
+        as(FRIEND)
+                .perform(delete("/v1/teams/{id}/members/{userId}", teamId, OWNER))
+                .andExpect(status().isForbidden());
+        as(STRANGER)
+                .perform(get("/v1/teams/{id}", teamId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"));
+        as(STRANGER).perform(get("/v1/teams/{id}/members", teamId)).andExpect(status().isNotFound());
+        as(OWNER)
+                .perform(delete("/v1/teams/{id}/members/{userId}", teamId, STRANGER))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TEAM_MEMBER_NOT_FOUND"));
+    }
+
+    @Test
+    void editsOnlyWhatWasSentAndRefusesAStaleVersionAndATooLongName() throws Exception {
+        JsonNode created = createTeam(OWNER, "APPROVAL");
+        String teamId = created.at("/team/id").asText();
+
+        editTeam(teamId, "{\"version\": 0, \"description\": \"매주 토요일\", \"joinPolicy\": \"AUTO\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("주말 등산"))
+                .andExpect(jsonPath("$.description").value("매주 토요일"))
+                .andExpect(jsonPath("$.color").value("#FF8A00"))
+                .andExpect(jsonPath("$.joinPolicy").value("AUTO"))
+                .andExpect(jsonPath("$.version").value(1));
+
+        editTeam(teamId, "{\"version\": 0, \"name\": \"늦은 수정\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEAM_CHANGED"));
+        editTeam(teamId, "{\"version\": 1, \"name\": \"" + "가".repeat(21) + "\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TEAM_NAME_TOO_LONG"));
+        editTeam(teamId, "{\"version\": 1, \"description\": \"\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").doesNotExist());
+        editTeam(teamId, "{\"name\": \"버전 없음\"}").andExpect(status().isBadRequest());
+    }
+
+    /** 사진은 내가 올린 것만 받고, 팀원은 팀장의 사진을 서버가 만든 만료 주소로 본다. */
+    @Test
+    void takesOnlyMyOwnPhotoAndShowsItToMembersThroughASignedUrl() throws Exception {
+        Asset photo = assets.save(image(OWNER));
+        Asset someoneElses = assets.save(image(STRANGER));
+
+        create(
+                        OWNER,
+                        "{\"name\": \"사진 모임\", \"color\": \"#000000\", \"imageObjectKey\": \""
+                                + someoneElses.objectKey() + "\"}")
+                .andExpect(status().isNotFound());
+        JsonNode created = create(
+                        OWNER,
+                        "{\"name\": \"사진 모임\", \"color\": \"#000000\", \"joinPolicy\": \"AUTO\", \"imageObjectKey\": \""
+                                + photo.objectKey() + "\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.team.imageUrl", startsWith("https://")))
+                .andReturn()
+                .getResponse()
+                .getContentAsString()
+                .transform(TeamControllerTest::read);
+        join(FRIEND, token(created));
+
+        as(FRIEND)
+                .perform(get("/v1/teams/{id}", created.at("/team/id").asText()))
+                .andExpect(jsonPath("$.imageUrl")
+                        .value(created.at("/team/imageUrl").asText()))
+                .andExpect(jsonPath("$.imageUrlExpiresAt").exists());
+        editTeam(created.at("/team/id").asText(), "{\"version\": 0, \"clearImage\": true}")
+                .andExpect(jsonPath("$.imageUrl").doesNotExist());
+    }
+
+    @Test
+    void keepsTheOwnerInWhileMembersRemainAndDeletesTheTeamWhenTheLastOneLeaves() throws Exception {
+        JsonNode created = createTeam(OWNER, "AUTO");
+        String teamId = created.at("/team/id").asText();
+        join(FRIEND, token(created));
+
+        leave(OWNER, teamId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEAM_OWNER_CANNOT_LEAVE"));
+        leave(FRIEND, teamId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.teamDeleted").value(false));
+        leave(OWNER, teamId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.teamDeleted").value(true));
+        as(OWNER)
+                .perform(get("/v1/teams/{id}", teamId))
+                .andExpect(jsonPath("$.status").value("PENDING_DELETE"));
+    }
+
+    @Test
+    void handsTheTeamOverToAMember() throws Exception {
+        JsonNode created = createTeam(OWNER, "AUTO");
+        String teamId = created.at("/team/id").asText();
+        join(FRIEND, token(created));
+
+        as(OWNER)
+                .perform(put("/v1/teams/{id}/owner", teamId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\": \"" + FRIEND + "\"}"))
+                .andExpect(status().isNoContent());
+
+        as(FRIEND).perform(get("/v1/teams/{id}/invite", teamId)).andExpect(status().isOk());
+        leave(OWNER, teamId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.teamDeleted").value(false));
+    }
+
+    /** 삭제는 삭제 대기다 — 팀장에게만 보이고 purgeAt까지 되살릴 수 있다. */
+    @Test
+    void deletesIntoAWaitingStateOnlyTheOwnerSeesAndRestoresItOnce() throws Exception {
+        JsonNode created = createTeam(OWNER, "AUTO");
+        String teamId = created.at("/team/id").asText();
+        join(FRIEND, token(created));
+
+        as(OWNER)
+                .perform(delete("/v1/teams/{id}", teamId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING_DELETE"))
+                .andExpect(jsonPath("$.purgeAt").value("2026-10-11T03:00:00Z"));
+
+        as(FRIEND).perform(get("/v1/teams/{id}", teamId)).andExpect(status().isNotFound());
+        as(FRIEND).perform(get("/v1/teams")).andExpect(jsonPath("$.teams").isEmpty());
+        as(OWNER)
+                .perform(get("/v1/teams"))
+                .andExpect(jsonPath("$.teams[0].purgeAt").value("2026-10-11T03:00:00Z"))
+                .andExpect(jsonPath("$.limits.used").value(0));
+        as(OWNER)
+                .perform(post("/v1/teams/{id}/restore", teamId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.team.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.team.purgeAt").doesNotExist())
+                .andExpect(jsonPath("$.team.memberCount").value(2))
+                .andExpect(jsonPath("$.excludedMembers").isEmpty());
+        as(OWNER)
+                .perform(post("/v1/teams/{id}/restore", teamId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEAM_NOT_RESTORABLE"));
+    }
+
+    private JsonNode createTeam(UUID owner, String joinPolicy) throws Exception {
+        return create(owner, "{\"name\": \"주말 등산\", \"color\": \"#FF8A00\", \"joinPolicy\": \"" + joinPolicy + "\"}")
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString()
+                .transform(TeamControllerTest::read);
+    }
+
+    private ResultActions create(UUID user, String json) throws Exception {
+        return as(user).perform(post("/v1/teams")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    private ResultActions editTeam(String teamId, String json) throws Exception {
+        return as(OWNER)
+                .perform(patch("/v1/teams/{id}", teamId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json));
+    }
+
+    private ResultActions join(UUID user, String json) throws Exception {
+        return as(user).perform(post("/v1/team-invites/join")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    private ResultActions resolve(UUID user, String json) throws Exception {
+        return as(user).perform(post("/v1/team-invites/resolve")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    private ResultActions leave(UUID user, String teamId) throws Exception {
+        return as(user).perform(post("/v1/teams/{id}/leave", teamId));
+    }
+
+    private static String token(JsonNode created) {
+        String url = created.at("/invite/url").asText();
+        return "{\"token\": \"" + url.substring(url.lastIndexOf('/') + 1) + "\"}";
+    }
+
+    private static Asset image(UUID ownerId) {
+        UUID id = UUID.randomUUID();
+        return Asset.pending(id, ownerId, AssetType.IMAGE, ownerId + "/" + id + ".jpg", "image/jpeg", 2048)
+                .markUploaded();
+    }
+
+    private static JsonNode read(String body) {
+        try {
+            return JSON.readTree(body);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private MockMvc as(UUID user) {
+        return MockMvcBuilders.standaloneSetup(teamController, inviteController, joinRequestController)
+                .setCustomArgumentResolvers(new FixedAccessToken(user, NOW))
+                .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
+                        .findAndRegisterModules()
+                        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
+                .setControllerAdvice(new ApiExceptionHandler())
+                .build();
+    }
+}

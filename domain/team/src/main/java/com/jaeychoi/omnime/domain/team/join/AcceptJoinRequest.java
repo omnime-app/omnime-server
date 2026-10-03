@@ -29,7 +29,8 @@ public class AcceptJoinRequest {
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)
      * @throws TeamOwnerOnlyException 팀장이 아니다(403)
      * @throws TeamEndedException 진행 중인 모임이 아니다(410)
-     * @throws TeamJoinRequestNotFoundException 이 모임에 기다리는 그 신청이 없다(404)
+     * @throws TeamJoinRequestNotFoundException 이 모임에 그 신청이 없다(404)
+     * @throws TeamJoinRequestDecidedException 그 신청이 이미 정해졌다(409)
      * @throws TeamFullException 팀원 자리가 다 찼다(409). 신청은 기다리는 채로 남는다
      */
     public TeamJoinRequest accept(UUID userId, UUID teamId, UUID requestId) {
@@ -41,8 +42,8 @@ public class AcceptJoinRequest {
                     locked.requireOwner(userId);
                     locked.requireActive();
                     TeamJoinRequest request = locked.request(requestId)
-                            .filter(TeamJoinRequest::isPending)
-                            .orElseThrow(() -> new TeamJoinRequestNotFoundException(requestId));
+                            .orElseThrow(() -> new TeamJoinRequestNotFoundException(requestId))
+                            .requirePending();
                     int seats = allowances.of(locked.ownerId()).maxMembersPerTeam();
                     if (locked.memberCount() >= seats) {
                         throw new TeamFullException(teamId, seats);

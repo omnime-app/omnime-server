@@ -361,6 +361,31 @@ import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.SyncImportedSchedules;
 import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
+import com.jaeychoi.omnime.domain.team.TeamAllowance;
+import com.jaeychoi.omnime.domain.team.TeamAllowances;
+import com.jaeychoi.omnime.domain.team.Teams;
+import com.jaeychoi.omnime.domain.team.invite.GetTeamInvite;
+import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
+import com.jaeychoi.omnime.domain.team.invite.InviteCodeDigest;
+import com.jaeychoi.omnime.domain.team.invite.RenewTeamInvite;
+import com.jaeychoi.omnime.domain.team.invite.RevokeTeamInvite;
+import com.jaeychoi.omnime.domain.team.join.AcceptJoinRequest;
+import com.jaeychoi.omnime.domain.team.join.CancelJoinRequest;
+import com.jaeychoi.omnime.domain.team.join.DeclineJoinRequest;
+import com.jaeychoi.omnime.domain.team.join.JoinTeam;
+import com.jaeychoi.omnime.domain.team.join.ListJoinRequests;
+import com.jaeychoi.omnime.domain.team.join.ResolveTeamInvite;
+import com.jaeychoi.omnime.domain.team.manage.CreateTeam;
+import com.jaeychoi.omnime.domain.team.manage.DeleteTeam;
+import com.jaeychoi.omnime.domain.team.manage.EditTeam;
+import com.jaeychoi.omnime.domain.team.manage.KickTeamMember;
+import com.jaeychoi.omnime.domain.team.manage.LeaveTeam;
+import com.jaeychoi.omnime.domain.team.manage.ListTeamMembers;
+import com.jaeychoi.omnime.domain.team.manage.RestoreTeam;
+import com.jaeychoi.omnime.domain.team.manage.TransferTeamOwnership;
+import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
+import com.jaeychoi.omnime.domain.team.view.GetTeam;
+import com.jaeychoi.omnime.domain.team.view.ListMyTeams;
 import com.jaeychoi.omnime.domain.theme.ColorThemeRepository;
 import com.jaeychoi.omnime.domain.theme.ListColorThemes;
 import com.jaeychoi.omnime.domain.theme.manage.ColorThemeStore;
@@ -400,7 +425,12 @@ import com.jaeychoi.omnime.support.common.QuotaPeriods;
 import com.jaeychoi.omnime.support.common.UserLimit;
 
 @Configuration
-@EnableConfigurationProperties({PlanProperties.class, BillingProperties.class, SharingProperties.class})
+@EnableConfigurationProperties({
+    PlanProperties.class,
+    BillingProperties.class,
+    SharingProperties.class,
+    TeamProperties.class
+})
 public class DomainConfig {
 
     /** 요금제마다의 상한. 설정이 모든 요금제의 값을 갖고 있지 않으면 기동에서 멈춘다. */
@@ -2011,6 +2041,139 @@ public class DomainConfig {
                     sharing.shareHideFields(),
                     sharing.shareUntilRevoked());
         };
+    }
+
+    // ---- 모임 ----
+
+    /**
+     * 모임 한도. 이 도메인은 요금제를 모르고 숫자만 받는다 — 모임 수는 그 사람의 요금제로, 팀원 수는 팀장의 요금제로 잰다(유스케이스가
+     * 팀장 id로 묻는다).
+     */
+    @Bean
+    TeamAllowances teamAllowances(ResolveUserPlan plans) {
+        return userId -> {
+            PlanLimits limits = plans.of(userId).limits();
+            return new TeamAllowance(limits.maxTeams(), limits.maxMembersPerTeam());
+        };
+    }
+
+    /**
+     * 모임 일정 쪽 창구. 모임 일정(묶음 ②)이 들어오기 전까지는 "일정 없음"이다 — 삭제·끝나는 날 앞당기기·나가기가 일정 때문에
+     * 막히지 않는다. ②에서 일정 유스케이스로 채운 구현으로 바꾼다.
+     */
+    @Bean
+    TeamSchedules teamSchedules() {
+        return TeamSchedules.NONE;
+    }
+
+    /** 초대 코드 열쇠. 비었거나 짧으면 기동에서 멈춘다. */
+    @Bean
+    InviteCodeDigest inviteCodeDigest(TeamProperties team) {
+        return team.inviteCodeDigest();
+    }
+
+    @Bean
+    CreateTeam createTeam(Teams teams, TeamAllowances teamAllowances, InviteCodeDigest inviteCodeDigest) {
+        return new CreateTeam(teams, teamAllowances, inviteCodeDigest, Clock.systemUTC());
+    }
+
+    @Bean
+    GetTeam getTeam(Teams teams, TeamAllowances teamAllowances) {
+        return new GetTeam(teams, teamAllowances);
+    }
+
+    @Bean
+    ListMyTeams listMyTeams(Teams teams, TeamAllowances teamAllowances) {
+        return new ListMyTeams(teams, teamAllowances);
+    }
+
+    @Bean
+    EditTeam editTeam(Teams teams, TeamAllowances teamAllowances, TeamSchedules teamSchedules) {
+        return new EditTeam(teams, teamAllowances, teamSchedules, Clock.systemUTC());
+    }
+
+    @Bean
+    DeleteTeam deleteTeam(Teams teams, TeamSchedules teamSchedules) {
+        return new DeleteTeam(teams, teamSchedules, Clock.systemUTC());
+    }
+
+    @Bean
+    RestoreTeam restoreTeam(Teams teams, TeamAllowances teamAllowances, TeamSchedules teamSchedules) {
+        return new RestoreTeam(teams, teamAllowances, teamSchedules, Clock.systemUTC());
+    }
+
+    @Bean
+    LeaveTeam leaveTeam(Teams teams, TeamSchedules teamSchedules) {
+        return new LeaveTeam(teams, teamSchedules, Clock.systemUTC());
+    }
+
+    @Bean
+    ListTeamMembers listTeamMembers(Teams teams) {
+        return new ListTeamMembers(teams);
+    }
+
+    @Bean
+    KickTeamMember kickTeamMember(Teams teams, TeamSchedules teamSchedules) {
+        return new KickTeamMember(teams, teamSchedules, Clock.systemUTC());
+    }
+
+    @Bean
+    TransferTeamOwnership transferTeamOwnership(Teams teams) {
+        return new TransferTeamOwnership(teams);
+    }
+
+    @Bean
+    GetTeamInvite getTeamInvite(Teams teams, TeamAllowances teamAllowances) {
+        return new GetTeamInvite(teams, teamAllowances, Clock.systemUTC());
+    }
+
+    @Bean
+    RenewTeamInvite renewTeamInvite(Teams teams, TeamAllowances teamAllowances, InviteCodeDigest inviteCodeDigest) {
+        return new RenewTeamInvite(teams, teamAllowances, inviteCodeDigest, Clock.systemUTC());
+    }
+
+    @Bean
+    RevokeTeamInvite revokeTeamInvite(Teams teams) {
+        return new RevokeTeamInvite(teams, Clock.systemUTC());
+    }
+
+    /** 미리보기와 들어가기는 같은 틀린 코드 세기를 본다 — 미리보기로 코드를 맞혀 보는 길을 막는다. */
+    @Bean
+    ResolveTeamInvite resolveTeamInvite(
+            Teams teams,
+            TeamAllowances teamAllowances,
+            InviteCodeDigest inviteCodeDigest,
+            InviteCodeAttempts inviteCodeAttempts) {
+        return new ResolveTeamInvite(teams, teamAllowances, inviteCodeDigest, inviteCodeAttempts, Clock.systemUTC());
+    }
+
+    @Bean
+    JoinTeam joinTeam(
+            Teams teams,
+            TeamAllowances teamAllowances,
+            InviteCodeDigest inviteCodeDigest,
+            InviteCodeAttempts inviteCodeAttempts) {
+        return new JoinTeam(teams, teamAllowances, inviteCodeDigest, inviteCodeAttempts, Clock.systemUTC());
+    }
+
+    @Bean
+    ListJoinRequests listJoinRequests(Teams teams) {
+        return new ListJoinRequests(teams);
+    }
+
+    @Bean
+    AcceptJoinRequest acceptJoinRequest(Teams teams, TeamAllowances teamAllowances) {
+        return new AcceptJoinRequest(teams, teamAllowances, Clock.systemUTC());
+    }
+
+    @Bean
+    DeclineJoinRequest declineJoinRequest(Teams teams) {
+        return new DeclineJoinRequest(teams, Clock.systemUTC());
+    }
+
+    @Bean
+    CancelJoinRequest cancelJoinRequest(Teams teams) {
+        return new CancelJoinRequest(teams, Clock.systemUTC());
     }
 
     @Bean
