@@ -51,7 +51,10 @@ public interface TeamScheduleApiSpec {
             summary = "모임 일정 목록",
             description = "모임 화면 일정 칸. 내가 볼 수 있는 것만(myPlace가 정하는 자리), 줄마다 myPlace·participantCount(만든 사람 포함)·"
                     + "(일정 주인에게) pendingApplicationCount. scope=UPCOMING(기본, 시작 이른 차례)·PAST(시작 늦은 차례). 반복 계열은"
-                    + " 반복 끝으로 판정한다. cursor는 앞 페이지의 nextCursor, limit 1~50(기본 20). 끝난 모임도 볼 수 있다.")
+                    + " 반복 끝으로 판정한다. cursor는 앞 페이지의 nextCursor, limit 1~50(기본 20). 끝난 모임도 볼 수 있다."
+                    + " 내가 답하는 줄(myPlace INVITED·DECLINED·CAN_APPLY, 다시 묻기를 기다리는 PARTICIPANT)에는 conflicts{count,"
+                    + " first{title,startAt,endAt,allDay}}(겹치는 내 일정, POST /v1/me/schedule-conflicts와 같은 규칙 — 다시 묻기는"
+                    + " 바뀐 지금 시간, 회차 하나면 그 회차)가 실리고 다른 줄은 null이다. count 0은 확인했고 없다는 뜻이다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "limit·cursor가 틀림")
     @ApiResponse(responseCode = "404", description = "팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)")
@@ -60,7 +63,9 @@ public interface TeamScheduleApiSpec {
     @Operation(
             summary = "내가 답할 것",
             description = "기다리는 참여 요청(INVITE)과 다시 묻기(RECONFIRM)를 모든 모임에서 모은다(진행 중이고 내가 팀원인 모임만). 일정이"
-                    + " 이른 차례. count가 함께 탭·예정 탭 띠의 수다.")
+                    + " 이른 차례. count가 함께 탭·예정 탭 띠의 수다. 줄마다 conflicts{count, first{title,startAt,endAt,allDay}}"
+                    + "(겹치는 내 일정, POST /v1/me/schedule-conflicts와 같은 규칙)가 실린다 — 참여 요청은 그 일정 전부(반복이면 앞으로"
+                    + " 92일까지의 회차), 다시 묻기는 바뀐 지금 시간(회차 하나에 대한 것이면 그 회차). count 0은 확인했고 없다는 뜻이다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     MyTeamRequestsResponse myRequests(Jwt accessToken);
 

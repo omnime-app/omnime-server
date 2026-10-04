@@ -6166,6 +6166,65 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
 }
 ```
 
+## POST /v1/me/schedule-conflicts
+겹치는 내 일정
+인증: 필요 (Bearer)
+
+보낸 시간에 겹치는 내 일정(내가 만든 것 + 공유받아 함께하는 것 + 참여 중인 모임 일정)의 회차를 시작 순으로 돌려준다. 시간만 보내므로 만들기 화면(아직 없는 일정)·다시 묻기(바뀐 시간)·요청 상세가 모두 이것을 쓴다. 빼는 것: excludeScheduleId(확인하는 그 일정 자신)·할 일(성격 TODO)·취소된 일정·숨긴 모임 일정·내가 빠진 모임 일정 회차·지운 회차. 공휴일은 일정이 아니라 없다. 겹침은 반열린 구간이라 끝 = 시작은 겹치지 않는다. 하루 종일 일정은 그 일정 시간대의 날 전부로 재고 allDay=true로 나간다. 길이 없는 일정(시각 하나)은 그 순간이 안에 있으면 겹치고 overlapMinutes는 0이다. 반복(recurrence)이면 지금(시작이 더 늦으면 시작)부터 반복 끝과 앞으로 92일(회차 조회 /v1/schedules/occurrences의 상한과 같은 설정) 중 이른 때까지의 회차 전부와 견준다. 반복하지 않으면 그 시간 하나(92일보다 뒤여도)다. 내 일정 한 회차는 한 번만 든다 — at은 처음 겹친 회차의 날(사용자 시간대), overlapMinutes는 그 회차와 겹친 분. checkedUntil은 실제로 확인한 끝이다. 50개까지, 넘으면 truncated=true. 날은 사용자 프로필 시간대에서 센다. timezone이 없으면 프로필 시간대로 종일을 잰다.
+
+요청 본문:
+```json
+{
+  "allDay": "boolean",
+  "endAt": "string(date-time)",
+  "excludeScheduleId": "string(uuid)",
+  "recurrence": "NONE | DAILY | WEEKLY | MONTHLY | YEARLY",
+  "recurrenceEndAt": "string(date-time)",
+  "recurrenceWeekdays": [
+    "integer(int32)"
+  ],
+  "startAt": "string(date-time)",
+  "timezone": "string"
+}
+```
+
+응답 200 (확인 성공(없으면 conflicts가 빈 배열)):
+```json
+{
+  "checkedUntil": "string(date-time)",
+  "conflicts": [
+    {
+      "allDay": "...",
+      "at": "...",
+      "endAt": "...",
+      "overlapMinutes": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "truncated": "boolean"
+}
+```
+응답 400 (startAt 없음 · 종일이 아닌데 endAt 없음 · endAt이 startAt보다 앞섬 · recurrenceEndAt이 startAt보다 앞섬 · 반복하지 않는데 recurrenceEndAt · WEEKLY가 아닌데 recurrenceWeekdays · 요일이 1~7 밖 · timezone이 틀림):
+```json
+{
+  "checkedUntil": "string(date-time)",
+  "conflicts": [
+    {
+      "allDay": "...",
+      "at": "...",
+      "endAt": "...",
+      "overlapMinutes": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "truncated": "boolean"
+}
+```
+
 ## GET /v1/me/sharing
 내 공유 목록
 인증: 필요 (Bearer)
@@ -6262,7 +6321,7 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
 내가 답할 것
 인증: 필요 (Bearer)
 
-기다리는 참여 요청(INVITE)과 다시 묻기(RECONFIRM)를 모든 모임에서 모은다(진행 중이고 내가 팀원인 모임만). 일정이 이른 차례. count가 함께 탭·예정 탭 띠의 수다.
+기다리는 참여 요청(INVITE)과 다시 묻기(RECONFIRM)를 모든 모임에서 모은다(진행 중이고 내가 팀원인 모임만). 일정이 이른 차례. count가 함께 탭·예정 탭 띠의 수다. 줄마다 conflicts{count, first{title,startAt,endAt,allDay}}(겹치는 내 일정, POST /v1/me/schedule-conflicts와 같은 규칙)가 실린다 — 참여 요청은 그 일정 전부(반복이면 앞으로 92일까지의 회차), 다시 묻기는 바뀐 지금 시간(회차 하나에 대한 것이면 그 회차). count 0은 확인했고 없다는 뜻이다.
 
 응답 200 (조회 성공):
 ```json
@@ -6272,6 +6331,7 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
     {
       "allDay": "...",
       "categoryType": "...",
+      "conflicts": "...",
       "creatorId": "...",
       "creatorName": "...",
       "endAt": "...",
@@ -13678,7 +13738,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 모임 일정 목록
 인증: 필요 (Bearer)
 
-모임 화면 일정 칸. 내가 볼 수 있는 것만(myPlace가 정하는 자리), 줄마다 myPlace·participantCount(만든 사람 포함)·(일정 주인에게) pendingApplicationCount. scope=UPCOMING(기본, 시작 이른 차례)·PAST(시작 늦은 차례). 반복 계열은 반복 끝으로 판정한다. cursor는 앞 페이지의 nextCursor, limit 1~50(기본 20). 끝난 모임도 볼 수 있다.
+모임 화면 일정 칸. 내가 볼 수 있는 것만(myPlace가 정하는 자리), 줄마다 myPlace·participantCount(만든 사람 포함)·(일정 주인에게) pendingApplicationCount. scope=UPCOMING(기본, 시작 이른 차례)·PAST(시작 늦은 차례). 반복 계열은 반복 끝으로 판정한다. cursor는 앞 페이지의 nextCursor, limit 1~50(기본 20). 끝난 모임도 볼 수 있다. 내가 답하는 줄(myPlace INVITED·DECLINED·CAN_APPLY, 다시 묻기를 기다리는 PARTICIPANT)에는 conflicts{count, first{title,startAt,endAt,allDay}}(겹치는 내 일정, POST /v1/me/schedule-conflicts와 같은 규칙 — 다시 묻기는 바뀐 지금 시간, 회차 하나면 그 회차)가 실리고 다른 줄은 null이다. count 0은 확인했고 없다는 뜻이다.
 
 파라미터:
 - `teamId` (path, 필수): string(uuid)
@@ -13694,6 +13754,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
       "allDay": "...",
       "anniversarySinceYear": "...",
       "categoryType": "...",
+      "conflicts": "...",
       "creatorId": "...",
       "creatorName": "...",
       "endAt": "...",
@@ -13724,6 +13785,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
       "allDay": "...",
       "anniversarySinceYear": "...",
       "categoryType": "...",
+      "conflicts": "...",
       "creatorId": "...",
       "creatorName": "...",
       "endAt": "...",
@@ -13754,6 +13816,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
       "allDay": "...",
       "anniversarySinceYear": "...",
       "categoryType": "...",
+      "conflicts": "...",
       "creatorId": "...",
       "creatorName": "...",
       "endAt": "...",
@@ -13823,6 +13886,10 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "allDay": "boolean",
   "anniversarySinceYear": "integer(int32)",
   "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "endAt": "string(date-time)",
@@ -13856,6 +13923,10 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "allDay": "boolean",
   "anniversarySinceYear": "integer(int32)",
   "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "endAt": "string(date-time)",
@@ -13889,6 +13960,10 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "allDay": "boolean",
   "anniversarySinceYear": "integer(int32)",
   "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "endAt": "string(date-time)",
@@ -13922,6 +13997,10 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "allDay": "boolean",
   "anniversarySinceYear": "integer(int32)",
   "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "endAt": "string(date-time)",
@@ -13955,6 +14034,10 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "allDay": "boolean",
   "anniversarySinceYear": "integer(int32)",
   "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "endAt": "string(date-time)",
@@ -13988,6 +14071,10 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "allDay": "boolean",
   "anniversarySinceYear": "integer(int32)",
   "categoryType": "string",
+  "conflicts": {
+    "count": "integer(int32)",
+    "first": "..."
+  },
   "creatorId": "string(uuid)",
   "creatorName": "string",
   "endAt": "string(date-time)",
