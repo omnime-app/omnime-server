@@ -92,8 +92,11 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
         // 장소를 가린 사람의 앱은 이 회차의 장소를 모른다. 보낸 장소 대신 이 회차의 지금 장소를 둔다.
         ReviseOccurrence.Change change =
                 hidden.hides(HiddenField.LOCATION) ? request.toChange().keepingLocation() : request.toChange();
-        OccurrenceState state = editSharedSchedule.edit(
-                userId, id, ownerId -> reviseOccurrence.revise(ownerId, id, date, change, zone));
+        OccurrenceState state = OccurrenceState.of(
+                editSharedSchedule.editOccurrence(
+                        userId, id, date, zone, ownerId -> reviseOccurrence.write(ownerId, id, date, change, zone)),
+                date,
+                zone);
         return OccurrenceResponse.from(state, hidden);
     }
 
@@ -105,7 +108,8 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         ZoneId zone = zoneOf(userId);
-        editSharedSchedule.run(userId, id, ownerId -> cancelOccurrence.cancel(ownerId, id, date, zone));
+        editSharedSchedule.editOccurrence(
+                userId, id, date, zone, ownerId -> cancelOccurrence.cancel(ownerId, id, date, zone));
         return ResponseEntity.noContent().build();
     }
 
@@ -115,8 +119,9 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
             @AuthenticationPrincipal Jwt accessToken,
             @PathVariable UUID id,
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        editSharedSchedule.run(
-                AuthenticatedUserId.of(accessToken), id, ownerId -> restoreOccurrence.restore(ownerId, id, date));
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        editSharedSchedule.editOccurrence(
+                userId, id, date, zoneOf(userId), ownerId -> restoreOccurrence.restore(ownerId, id, date));
         return ResponseEntity.noContent().build();
     }
 
@@ -176,7 +181,7 @@ public class ScheduleOccurrenceController implements ScheduleOccurrenceApiSpec {
                 hidden.applyToSteps(steps.forSchedule(schedule.id())),
                 completions.forSchedule(schedule.id(), LocalDate.now(clock)),
                 hidden.applyTo(occurrences
-                        .overridesOf(List.of(schedule))
+                        .overridesOf(userId, List.of(schedule))
                         .getOrDefault(schedule.id(), OccurrenceOverrides.none())));
     }
 

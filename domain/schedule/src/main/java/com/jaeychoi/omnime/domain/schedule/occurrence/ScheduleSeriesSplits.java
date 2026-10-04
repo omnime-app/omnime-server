@@ -29,6 +29,23 @@ public interface ScheduleSeriesSplits {
     /**
      * @param previous 끝을 당긴 옛 계열. 첫 회차에서 쪼개면 쪼개지 않으므로 비어 있다
      * @param next 새 계열(첫 회차에서 쪼갰으면 고친 그 계열)
+     * @param unchanged {@code next}가 본문을 얹기 전 모습 — 무엇이 바뀌었는지 견줄 재료(모임 일정의 다시 묻기)
+     * @param from {@code next}의 첫 원래 날짜
      */
-    record Split(Optional<Schedule> previous, Schedule next) {}
+    record Split(Optional<Schedule> previous, Schedule next, Schedule unchanged, LocalDate from) {
+
+        /** 쓰는 곳(포트)이 돌려주는 모양 — 견줄 재료는 계획을 세운 쪽이 {@link #describing}으로 채운다. */
+        public Split(Optional<Schedule> previous, Schedule next) {
+            this(
+                    previous,
+                    next,
+                    next,
+                    next.startAt().atZoneSameInstant(next.timezone()).toLocalDate());
+        }
+
+        /** 견줄 재료를 채운 모양. */
+        public Split describing(Schedule unchangedNext, LocalDate firstDate) {
+            return new Split(previous, next, unchangedNext, firstDate);
+        }
+    }
 }

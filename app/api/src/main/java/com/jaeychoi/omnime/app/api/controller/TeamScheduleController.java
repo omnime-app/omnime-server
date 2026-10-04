@@ -43,8 +43,10 @@ import com.jaeychoi.omnime.domain.schedule.team.list.MyTeamRequest;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleRow;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleScope;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
+import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamReconfirm;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ApplyToTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.respond.DecideTeamApplication;
+import com.jaeychoi.omnime.domain.schedule.team.respond.ReconfirmAnswered;
 import com.jaeychoi.omnime.domain.schedule.team.respond.RejoinTeamAnniversary;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamResponder;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswer;
@@ -70,6 +72,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
     private final ApplyToTeamSchedule applyToTeamSchedule;
     private final DecideTeamApplication decideTeamApplication;
     private final RejoinTeamAnniversary rejoinTeamAnniversary;
+    private final AnswerTeamReconfirm answerTeamReconfirm;
     private final ViewTeamScheduleResponses viewTeamScheduleResponses;
     private final ChangeTeamScheduleType changeTeamScheduleType;
     private final ScheduleNotes scheduleNotes;
@@ -120,6 +123,18 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             @Valid @RequestBody AnswerRequest request) {
         return new TeamPlaceResponse(
                 id, answerTeamInvite.answer(AuthenticatedUserId.of(accessToken), id, request.answer()));
+    }
+
+    @Override
+    @PutMapping("/v1/schedules/{id}/team/reconfirm")
+    public ReconfirmAnswerResponse reconfirm(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID id,
+            @Valid @RequestBody ReconfirmRequest request) {
+        return ReconfirmAnswerResponse.from(
+                id,
+                answerTeamReconfirm.answer(
+                        AuthenticatedUserId.of(accessToken), id, request.occurrenceDate(), request.answer()));
     }
 
     @Override
@@ -344,6 +359,31 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
     public record TeamRefResponse(UUID id, String name, String color) {}
 
     public record AnswerRequest(@NotNull TeamScheduleAnswer answer) {}
+
+    /**
+     * 다시 묻기에 대한 답.
+     *
+     * @param occurrenceDate 회차 하나에 대한 다시 묻기면 그 회차의 원래 날짜({@code team.reconfirm.occurrenceDates}의 값). 비우면 계열
+     *     전체의 다시 묻기다
+     * @param answer {@code JOIN}(참여할게요) · {@code DECLINE}(못 가요 — 계열이면 일정에서 빠지고, 회차면 그 회차만 빠진다)
+     */
+    public record ReconfirmRequest(LocalDate occurrenceDate, @NotNull TeamScheduleAnswer answer) {}
+
+    /**
+     * 다시 묻기에 답한 뒤.
+     *
+     * @param myPlace 답한 뒤의 내 자리. 계열에 못 간다고 해 빠졌고 이제 이 일정이 보이지 않으면 없다
+     * @param reconfirm 아직 기다리는 다시 묻기
+     */
+    public record ReconfirmAnswerResponse(UUID scheduleId, String myPlace, ReconfirmResponse reconfirm) {
+
+        static ReconfirmAnswerResponse from(UUID scheduleId, ReconfirmAnswered answered) {
+            return new ReconfirmAnswerResponse(
+                    scheduleId,
+                    answered.place().map(Enum::name).orElse(null),
+                    ReconfirmResponse.of(answered.reconfirm()));
+        }
+    }
 
     /**
      * @param categoryType 새 성격. 기념일과 다른 성격 사이는 409

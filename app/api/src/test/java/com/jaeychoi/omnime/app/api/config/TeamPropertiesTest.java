@@ -32,6 +32,6 @@ class TeamPropertiesTest {
     }
 
     private static TeamProperties properties(String secret) {
-        return new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", secret), null);
+        return new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", secret), null, null);
     }
 }

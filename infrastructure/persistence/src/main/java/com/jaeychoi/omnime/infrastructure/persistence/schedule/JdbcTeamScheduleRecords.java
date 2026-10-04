@@ -18,6 +18,7 @@ import java.util.UUID;
 
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
@@ -26,6 +27,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
+import com.jaeychoi.omnime.support.common.UuidV7;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +43,7 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
             "SELECT id, user_id, team_id, team_audience, team_apply_open, team_hidden_at, team_category_type FROM schedules";
 
     private final NamedParameterJdbcTemplate jdbc;
+    private final TransactionTemplate transactions;
 
     @Override
     public Optional<ScheduleTeam> teamOf(UUID scheduleId) {
@@ -218,6 +221,138 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 ON CONFLICT DO NOTHING
                 """,
                 member(scheduleId, userId).addValue("occurrenceDate", occurrenceDate));
+    }
+
+    @Override
+    public Map<UUID, Set<LocalDate>> skipsOf(Collection<UUID> scheduleIds, UUID userId) {
+        Map<UUID, Set<LocalDate>> found = new HashMap<>();
+        if (scheduleIds.isEmpty()) {
+            return found;
+        }
+        jdbc.query(
+                """
+                SELECT schedule_id, occurrence_date FROM schedule_member_skips
+                 WHERE schedule_id IN (:ids) AND user_id = :userId
+                """,
+                new MapSqlParameterSource("ids", scheduleIds).addValue("userId", userId),
+                rs -> {
+                    found.computeIfAbsent(rs.getObject("schedule_id", UUID.class), ignored -> new HashSet<>())
+                            .add(rs.getObject("occurrence_date", LocalDate.class));
+                });
+        return found;
+    }
+
+    @Override
+    public Map<UUID, Map<LocalDate, Set<UUID>>> skipsFor(Collection<UUID> scheduleIds) {
+        Map<UUID, Map<LocalDate, Set<UUID>>> found = new HashMap<>();
+        if (scheduleIds.isEmpty()) {
+            return found;
+        }
+        jdbc.query(
+                "SELECT schedule_id, user_id, occurrence_date FROM schedule_member_skips WHERE schedule_id IN (:ids)",
+                new MapSqlParameterSource("ids", scheduleIds),
+                rs -> {
+                    found.computeIfAbsent(rs.getObject("schedule_id", UUID.class), ignored -> new HashMap<>())
+                            .computeIfAbsent(
+                                    rs.getObject("occurrence_date", LocalDate.class), ignored -> new HashSet<>())
+                            .add(rs.getObject("user_id", UUID.class));
+                });
+        return found;
+    }
+
+    /**
+     * 모임 칸은 원래 일정에서 그대로 옮겨 적고, 요청·신청 줄과 기다리는 계열 다시 묻기는 새 id로 복사한다(사람마다 한 줄 고유라 새
+     * 일정에도 한 줄). 기다리는 회차
+     * 다시 묻기와 회차별 빠짐은 일정 칸만 바꿔 옮긴다 — 같은 사람·같은 회차라 부분 고유 색인에 걸리지 않는다.
+     */
+    @Override
+    public void splitOff(UUID fromScheduleId, UUID toScheduleId, LocalDate from) {
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("from", fromScheduleId)
+                .addValue("to", toScheduleId)
+                .addValue("day", from);
+        transactions.executeWithoutResult(status -> {
+            jdbc.update(
+                    """
+                    UPDATE schedules AS tail
+                       SET team_id = source.team_id, team_audience = source.team_audience,
+                           team_apply_open = source.team_apply_open, team_hidden_at = source.team_hidden_at,
+                           team_category_type = source.team_category_type
+                      FROM schedules AS source
+                     WHERE tail.id = :to AND source.id = :from AND source.team_id IS NOT NULL
+                    """,
+                    params);
+            List<TeamScheduleRequest> copied = jdbc.query(
+                    """
+                    SELECT * FROM team_schedule_requests
+                     WHERE schedule_id = :from
+                       AND (kind IN ('INVITE', 'APPLY')
+                            OR (kind = 'RECONFIRM' AND status = 'PENDING' AND occurrence_date IS NULL))
+                     ORDER BY created_at, id
+                    """,
+                    params,
+                    (rs, rowNum) -> request(rs));
+            for (TeamScheduleRequest request : copied) {
+                save(new TeamScheduleRequest(
+                        UuidV7.generate(),
+                        toScheduleId,
+                        request.userId(),
+                        request.kind(),
+                        null,
+                        request.status(),
+                        request.createdAt(),
+                        request.decidedAt(),
+                        request.decidedBy()));
+            }
+            jdbc.update(
+                    """
+                    UPDATE team_schedule_requests SET schedule_id = :to
+                     WHERE schedule_id = :from AND kind = 'RECONFIRM' AND status = 'PENDING'
+                       AND occurrence_date >= :day
+                    """,
+                    params);
+            jdbc.update(
+                    """
+                    UPDATE schedule_member_skips SET schedule_id = :to
+                     WHERE schedule_id = :from AND occurrence_date >= :day
+                    """,
+                    params);
+        });
+    }
+
+    @Override
+    public List<TeamScheduleRequest> pendingStartedBy(TeamRequestKind kind, Instant at, UUID after, int limit) {
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("kind", kind.name())
+                .addValue("at", utc(at))
+                .addValue("limit", limit);
+        String cursor = "";
+        if (after != null) {
+            params.addValue("after", after);
+            cursor = " AND r.id > :after";
+        }
+        return jdbc.query(
+                """
+                SELECT r.* FROM team_schedule_requests r
+                  JOIN schedules s ON s.id = r.schedule_id
+                 WHERE r.status = 'PENDING' AND r.kind = :kind AND s.start_at <= :at
+                """
+                        + cursor
+                        + " ORDER BY r.id LIMIT :limit",
+                params,
+                (rs, rowNum) -> request(rs));
+    }
+
+    @Override
+    public boolean expire(UUID requestId, Instant at) {
+        return jdbc.update(
+                        """
+                        UPDATE team_schedule_requests
+                           SET status = 'EXPIRED', decided_at = :at, decided_by = NULL
+                         WHERE id = :id AND status = 'PENDING'
+                        """,
+                        new MapSqlParameterSource("id", requestId).addValue("at", utc(at)))
+                > 0;
     }
 
     private static ScheduleTeam team(ResultSet rs) throws SQLException {

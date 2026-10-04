@@ -5,20 +5,25 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleRangeException;
 import com.jaeychoi.omnime.domain.schedule.exception.ScheduleRangeTooLargeException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrences;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 
 /**
  * 기간 {@code [from, to)}에 <b>실제로 있는 회차</b>들. "이번 주에 무슨 일정이 있어?"에 답하는 조회다.
@@ -45,6 +50,8 @@ public class ListScheduleOccurrences {
     private final ScheduleRepository schedules;
     private final ScheduleOccurrenceOverrides overrides;
     private final int maxRangeDays;
+    /** 모임 일정의 회차별 빠짐 — 빠진 사람에게만 그 회차가 지운 회차로 보인다. */
+    private final TeamScheduleRecords teamRecords;
 
     public ListScheduleOccurrences(ScheduleRepository schedules, ScheduleOccurrenceOverrides overrides) {
         this(schedules, overrides, DEFAULT_MAX_RANGE_DAYS);
@@ -52,18 +59,27 @@ public class ListScheduleOccurrences {
 
     public ListScheduleOccurrences(
             ScheduleRepository schedules, ScheduleOccurrenceOverrides overrides, int maxRangeDays) {
+        this(schedules, overrides, maxRangeDays, TeamScheduleRecords.NONE);
+    }
+
+    public ListScheduleOccurrences(
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides overrides,
+            int maxRangeDays,
+            TeamScheduleRecords teamRecords) {
         if (maxRangeDays < 1) {
             throw new IllegalArgumentException("maxRangeDays must be positive");
         }
         this.schedules = schedules;
         this.overrides = overrides;
         this.maxRangeDays = maxRangeDays;
+        this.teamRecords = teamRecords;
     }
 
     /**
      * 회차 시작 순. 같은 시각이면 일정 id 순, 그다음 원래 날짜 순이다.
      *
-     * <p><b>회차 예외를 따른다.</b> 지운 회차는 없고, 옮긴 회차는 새 시각에 있다 — 기간 밖 계열에서 기간 안으로 옮겨 온
+     * <p><b>회차 예외를 따른다.</b> 이 사람이 빠진 모임 일정 회차도 지운 회차로 본다. 지운 회차는 없고, 옮긴 회차는 새 시각에 있다 — 기간 밖 계열에서 기간 안으로 옮겨 온
      * 회차도 든다(계열을 고르는 조회가 그 계열을 데려온다). 예외는 고른 계열들의 것을 조회 하나로 읽는다.
      */
     public List<ScheduleOccurrence> list(UUID userId, OffsetDateTime from, OffsetDateTime to, ZoneId zone) {
@@ -79,7 +95,7 @@ public class ListScheduleOccurrences {
         schedules
                 .findCountingDaysStartedBefore(userId, to)
                 .forEach(schedule -> candidates.putIfAbsent(schedule.id(), schedule));
-        Map<UUID, OccurrenceOverrides> exceptions = overridesOf(recurringIds(candidates.values()));
+        Map<UUID, OccurrenceOverrides> exceptions = overridesOf(userId, candidates.values());
         return candidates.values().stream()
                 .flatMap(schedule -> ScheduleOccurrences.of(
                         schedule, zone, exceptions.getOrDefault(schedule.id(), OccurrenceOverrides.none()))
@@ -98,6 +114,32 @@ public class ListScheduleOccurrences {
      */
     public Map<UUID, OccurrenceOverrides> overridesOf(Collection<Schedule> found) {
         return overridesOf(recurringIds(found));
+    }
+
+    /**
+     * {@link #overridesOf(Collection)}에 <b>이 사람이 빠진 회차</b>를 지운 회차로 얹은 것 — 그 사람에게 내려가는 목록·상세가 쓴다. 모임
+     * 일정의 회차별 빠짐은 그 사람에게만 취소로 보이고 다른 사람에게는 그대로다(설계 4절). 앱은 지금처럼 계열과 회차 예외로 펼치기만
+     * 하면 된다. 빠진 회차에 다른 예외(옮김·이름)가 있었으면 지움이 덮는다.
+     */
+    public Map<UUID, OccurrenceOverrides> overridesOf(UUID viewer, Collection<Schedule> found) {
+        List<UUID> recurring = recurringIds(found);
+        Map<UUID, OccurrenceOverrides> base = overridesOf(recurring);
+        if (recurring.isEmpty()) {
+            return base;
+        }
+        Map<UUID, Set<LocalDate>> skipped = teamRecords.skipsOf(recurring, viewer);
+        if (skipped.isEmpty()) {
+            return base;
+        }
+        Map<UUID, OccurrenceOverrides> merged = new HashMap<>(base);
+        skipped.forEach((scheduleId, dates) -> {
+            OccurrenceOverrides current = merged.getOrDefault(scheduleId, OccurrenceOverrides.none());
+            for (LocalDate date : dates) {
+                current = current.replacing(date, Optional.of(OccurrenceOverride.cancelled(date)));
+            }
+            merged.put(scheduleId, current);
+        });
+        return merged;
     }
 
     /**

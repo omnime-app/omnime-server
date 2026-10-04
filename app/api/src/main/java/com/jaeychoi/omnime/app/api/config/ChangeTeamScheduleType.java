@@ -14,6 +14,7 @@ import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleTypeChangeNotAllowedException;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 
 import lombok.RequiredArgsConstructor;
 
@@ -34,6 +35,18 @@ public final class ChangeTeamScheduleType {
     private final ScheduleRepository schedules;
     private final ScheduleCategoryTypeChangePlan plan;
     private final TransactionTemplate transactionTemplate;
+    /** 성격을 바꾸며 반복·종일이 바뀌면 새 성격의 규칙으로 다시 묻는다. */
+    private final TeamScheduleChanges teamChanges;
+
+    /** 다시 묻기를 모르는 조립. */
+    public ChangeTeamScheduleType(
+            ResolveScheduleAccess access,
+            TeamScheduleRecords records,
+            ScheduleRepository schedules,
+            ScheduleCategoryTypeChangePlan plan,
+            TransactionTemplate transactionTemplate) {
+        this(access, records, schedules, plan, transactionTemplate, TeamScheduleChanges.none());
+    }
 
     /**
      * @param recurrence 챌린지로 바꿀 때 쓸 반복(개인 성격 바꾸기와 같다). 비우면 지금 반복 그대로다
@@ -51,7 +64,7 @@ public final class ChangeTeamScheduleType {
         if (from.includesWholeTeam() || to.includesWholeTeam()) {
             throw new TeamScheduleTypeChangeNotAllowedException(scheduleId, from, to);
         }
-        transactionTemplate.executeWithoutResult(status -> {
+        Schedule before = transactionTemplate.execute(status -> {
             Schedule schedule = schedules
                     .findByIdAndUserId(scheduleId, granted.ownerId())
                     .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
@@ -64,6 +77,11 @@ public final class ChangeTeamScheduleType {
                     team.applyOpen(),
                     team.hiddenAt(),
                     to));
+            return schedule;
         });
+        // 새 성격의 규칙으로 견준다 — 챌린지로 가며 반복이 붙었거나 여정으로 가며 날짜로만 잡혔으면 다시 묻는다.
+        schedules
+                .findByIdAndUserId(scheduleId, granted.ownerId())
+                .ifPresent(after -> teamChanges.seriesChanged(userId, before, after));
     }
 }

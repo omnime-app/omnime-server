@@ -94,7 +94,7 @@ class TeamScheduleListPersistenceTest {
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
         NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(jdbc);
         schedules = new JpaScheduleRepository(scheduleJpaRepository, reminderJpaRepository, transactions);
-        records = new JdbcTeamScheduleRecords(named);
+        records = new JdbcTeamScheduleRecords(named, transactions);
         queries = new JdbcTeamScheduleQueries(named);
         members = new JdbcScheduleMembers(named, transactions);
         sharing = new JdbcMySharing(named, transactions);

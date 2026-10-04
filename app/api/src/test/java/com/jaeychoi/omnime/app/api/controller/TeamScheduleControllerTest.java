@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -11,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -45,7 +47,6 @@ import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowance;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.ManageScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.manage.StopSharing;
-import com.jaeychoi.omnime.domain.schedule.sharing.together.AfterSomeoneLeft;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.CheckOccurrence;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.InMemoryTogetherLedger;
 import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherChallenges;
@@ -62,7 +63,10 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChangeNotices;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
+import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamReconfirm;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ApplyToTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.respond.DecideTeamApplication;
 import com.jaeychoi.omnime.domain.schedule.team.respond.RejoinTeamAnniversary;
@@ -113,6 +117,19 @@ class TeamScheduleControllerTest {
     private final ListTeamSchedules listTeamSchedules =
             new ListTeamSchedules(queries, schedules, records, members, teams, CLOCK);
 
+    private final TeamScheduleChanges changes =
+            new TeamScheduleChanges(records, members, TeamScheduleChangeNotices.NONE, CLOCK);
+    private final TogetherChallenges together = new TogetherChallenges(
+            new InMemoryTogetherLedger(members),
+            completions,
+            members,
+            schedules,
+            TogetherEvents.none(),
+            CLOCK,
+            records);
+    private final DeleteOrLeaveSchedule deleteOrLeave = new DeleteOrLeaveSchedule(
+            access, new DeleteSchedule(schedules), members, together::settleOpen, records, CLOCK);
+
     private final TeamScheduleController teamController = new TeamScheduleController(
             new CreateTeamSchedule(schedules, teams, records, links, CLOCK),
             listTeamSchedules,
@@ -121,12 +138,11 @@ class TeamScheduleControllerTest {
             new ApplyToTeamSchedule(access, schedules, links, records, teams, CLOCK),
             new DecideTeamApplication(access, links, records, teams, CLOCK),
             new RejoinTeamAnniversary(access, links, records, teams, CLOCK),
+            new AnswerTeamReconfirm(access, links, records, teams, deleteOrLeave, together::settleOpen, CLOCK),
             new ViewTeamScheduleResponses(access, members, records),
             null,
             new ScheduleNotes(ownerId -> 1500));
 
-    private final TogetherChallenges together = new TogetherChallenges(
-            new InMemoryTogetherLedger(members), completions, members, schedules, TogetherEvents.none(), CLOCK);
     private final ScheduleController scheduleController = new ScheduleController(
             null,
             new ListSchedules(visible, CLOCK),
@@ -139,10 +155,10 @@ class TeamScheduleControllerTest {
                     schedules,
                     new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
                     members,
-                    CLOCK),
-            new DeleteOrLeaveSchedule(
-                    access, new DeleteSchedule(schedules), members, AfterSomeoneLeft.nothing(), records, CLOCK),
-            new EditSharedSchedule(access, members, CLOCK),
+                    CLOCK,
+                    changes),
+            deleteOrLeave,
+            new EditSharedSchedule(access, members, CLOCK, records, changes),
             new CheckOccurrence(
                     schedules,
                     overrides,
@@ -168,7 +184,7 @@ class TeamScheduleControllerTest {
             null,
             ItineraryCategories.NONE,
             new InterpretationProvenanceLookup(null, null),
-            new ListScheduleOccurrences(visible, overrides),
+            new ListScheduleOccurrences(visible, overrides, 92, records),
             new GetUserProfile(InMemoryUsers.with(LEADER, CREATOR, AMY, BEN, STRANGER)),
             new ScheduleNotes(ownerId -> 1500),
             new TeamScheduleBadges(records, teams),
@@ -382,6 +398,90 @@ class TeamScheduleControllerTest {
                 .perform(delete("/v1/schedules/{id}/sharing", id))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("TEAM_SCHEDULE_NOT_SHAREABLE"));
+    }
+
+    @Test
+    void aTimeChangeAsksParticipantsAgainAndTheyAnswer() throws Exception {
+        String id = idOf(create(CREATOR, weekly()));
+        answer(AMY, id, "JOIN");
+        answer(BEN, id, "JOIN");
+
+        as(CREATOR)
+                .perform(
+                        patch("/v1/schedules/{id}", id)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                {"startAt": "2026-10-05T15:00:00+09:00", "endAt": "2026-10-05T17:00:00+09:00"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.team.reconfirm.series").value(false));
+
+        as(AMY).perform(get("/v1/schedules/{id}", id))
+                .andExpect(jsonPath("$.team.myPlace").value("PARTICIPANT"))
+                .andExpect(jsonPath("$.team.reconfirm.series").value(true));
+        as(AMY).perform(put("/v1/schedules/{id}/team/reconfirm", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"answer\": \"JOIN\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myPlace").value("PARTICIPANT"))
+                .andExpect(jsonPath("$.reconfirm.series").value(false));
+        as(AMY).perform(put("/v1/schedules/{id}/team/reconfirm", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"answer\": \"JOIN\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEAM_SCHEDULE_RECONFIRM_NOT_PENDING"));
+        as(BEN).perform(put("/v1/schedules/{id}/team/reconfirm", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"answer\": \"DECLINE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myPlace").value("CAN_APPLY"));
+        as(BEN).perform(get("/v1/schedules")).andExpect(jsonPath("$.content", hasSize(0)));
+        as(CREATOR)
+                .perform(put("/v1/schedules/{id}/team/reconfirm", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"answer\": \"JOIN\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void aSkippedOccurrenceLooksCancelledOnlyToThePersonWhoSkippedIt() throws Exception {
+        String id = idOf(create(CREATOR, weekly()));
+        answer(AMY, id, "JOIN");
+        LocalDate second = LocalDate.parse("2026-10-12");
+        records.skip(UUID.fromString(id), AMY.id(), second);
+
+        as(AMY).perform(get("/v1/schedules/range")
+                        .param("from", "2026-10-05T00:00:00+09:00")
+                        .param("to", "2026-10-20T00:00:00+09:00"))
+                .andExpect(jsonPath("$[0].occurrenceOverrides", hasSize(1)))
+                .andExpect(jsonPath("$[0].occurrenceOverrides[0].date").value("2026-10-12"))
+                .andExpect(jsonPath("$[0].occurrenceOverrides[0].cancelled").value(true));
+        as(AMY).perform(get("/v1/schedules/occurrences")
+                        .param("from", "2026-10-05T00:00:00+09:00")
+                        .param("to", "2026-10-20T00:00:00+09:00"))
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].originalDate").value("2026-10-05"))
+                .andExpect(jsonPath("$[1].originalDate").value("2026-10-19"));
+        as(AMY).perform(get("/v1/schedules/{id}", id))
+                .andExpect(jsonPath("$.occurrenceOverrides[0].cancelled").value(true));
+        as(CREATOR)
+                .perform(get("/v1/schedules/range")
+                        .param("from", "2026-10-05T00:00:00+09:00")
+                        .param("to", "2026-10-20T00:00:00+09:00"))
+                .andExpect(jsonPath("$[0].occurrenceOverrides", hasSize(0)));
+        as(CREATOR)
+                .perform(get("/v1/schedules/occurrences")
+                        .param("from", "2026-10-05T00:00:00+09:00")
+                        .param("to", "2026-10-20T00:00:00+09:00"))
+                .andExpect(jsonPath("$", hasSize(3)));
+    }
+
+    private static String weekly() {
+        return """
+                {"title": "주간 회의", "startAt": "2026-10-05T10:00:00+09:00", "endAt": "2026-10-05T11:00:00+09:00",
+                 "timezone": "Asia/Seoul", "audience": "ALL", "categoryType": "PLAIN", "recurrence": "WEEKLY"}
+                """;
     }
 
     private static String body(String audience, String categoryType, String targets, String applyOpen) {

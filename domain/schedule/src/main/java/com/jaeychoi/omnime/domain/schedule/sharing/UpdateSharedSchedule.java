@@ -8,6 +8,7 @@ import com.jaeychoi.omnime.domain.schedule.exception.ScheduleNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
 import com.jaeychoi.omnime.domain.schedule.port.ScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,18 @@ public class UpdateSharedSchedule {
     private final UpdateSchedule updateSchedule;
     private final ScheduleMembers members;
     private final Clock clock;
+    /** 모임 일정이면 고친 뒤 다시 묻기를 건다(설계 7절). */
+    private final TeamScheduleChanges teamChanges;
+
+    /** 모임 일정을 모르는 조립. */
+    public UpdateSharedSchedule(
+            ResolveScheduleAccess access,
+            ScheduleRepository schedules,
+            UpdateSchedule updateSchedule,
+            ScheduleMembers members,
+            Clock clock) {
+        this(access, schedules, updateSchedule, members, clock, TeamScheduleChanges.none());
+    }
 
     /**
      * 수정 뒤의 일정 그대로를 돌려준다 — 이 사람이 보는 모습(종류 비움·알림)은 {@link ViewSchedule}이 입힌다.
@@ -97,6 +110,9 @@ public class UpdateSharedSchedule {
         }
         if (!SharedContent.same(before, after)) {
             members.markEdited(scheduleId, userId, clock.instant());
+            if (granted.teamPlace().isPresent()) {
+                teamChanges.seriesChanged(userId, before, after);
+            }
         }
         return after;
     }
@@ -118,6 +134,10 @@ public class UpdateSharedSchedule {
         Schedule after = updateSchedule.update(userId, scheduleId, applied);
         if (!SharedContent.same(before, after)) {
             members.markEdited(scheduleId, userId, clock.instant());
+            if (granted.teamPlace().isPresent()) {
+                // 만든 사람이 바꿔도 다시 묻는다 — 주인 자신은 묻지 않는다.
+                teamChanges.seriesChanged(userId, before, after);
+            }
         }
         return after;
     }

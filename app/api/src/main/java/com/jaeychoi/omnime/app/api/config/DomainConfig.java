@@ -355,10 +355,14 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.create.IncludeInTeamAnniversaries;
+import com.jaeychoi.omnime.domain.schedule.team.expiry.ExpireTeamScheduleRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleQueries;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChangeNotices;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
+import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamReconfirm;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ApplyToTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.respond.DecideTeamApplication;
 import com.jaeychoi.omnime.domain.schedule.team.respond.RejoinTeamAnniversary;
@@ -1046,7 +1050,8 @@ public class DomainConfig {
             ScheduleStepChecks stepChecks,
             RestoreOccurrence restoreOccurrence,
             UserTimezoneResolver interpretationTimezones,
-            CourseStops courseStops) {
+            CourseStops courseStops,
+            TeamScheduleChanges teamScheduleChanges) {
         return new ScheduleCopyArchive(
                 schedules,
                 scheduleSteps,
@@ -1057,7 +1062,8 @@ public class DomainConfig {
                 stepChecks,
                 restoreOccurrence,
                 interpretationTimezones,
-                courseStops);
+                courseStops,
+                teamScheduleChanges);
     }
 
     /**
@@ -1240,6 +1246,7 @@ public class DomainConfig {
             ItineraryCourses itineraryCourses,
             ReviseCourse reviseCourse,
             CourseStopLimits courseStopLimits,
+            TeamScheduleChanges teamScheduleChanges,
             PlatformTransactionManager transactionManager) {
         return new ProposalScheduleMutator(
                 getSchedule,
@@ -1261,7 +1268,8 @@ public class DomainConfig {
                         reviseCourse,
                         editSharedSchedule,
                         courseStopLimits,
-                        new TransactionTemplate(transactionManager)));
+                        new TransactionTemplate(transactionManager)),
+                teamScheduleChanges);
     }
 
     /** 코스 고치기 제안이 묻는 여정과 코스. 함께 편집하는 여정도 든다. */
@@ -1794,9 +1802,10 @@ public class DomainConfig {
             JoinedScheduleQueries joined,
             ScheduleMembers scheduleMembers,
             ScheduleOccurrenceOverrides occurrenceOverrides,
+            TeamScheduleRecords teamScheduleRecords,
             @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
         return new ListScheduleOccurrences(
-                withJoined(schedules, joined, scheduleMembers), occurrenceOverrides, maxRangeDays);
+                withJoined(schedules, joined, scheduleMembers), occurrenceOverrides, maxRangeDays, teamScheduleRecords);
     }
 
     @Bean
@@ -1890,8 +1899,13 @@ public class DomainConfig {
     }
 
     @Bean
-    EditSharedSchedule editSharedSchedule(ResolveScheduleAccess resolveScheduleAccess, ScheduleMembers members) {
-        return new EditSharedSchedule(resolveScheduleAccess, members, Clock.systemUTC());
+    EditSharedSchedule editSharedSchedule(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ScheduleMembers members,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamScheduleChanges teamScheduleChanges) {
+        return new EditSharedSchedule(
+                resolveScheduleAccess, members, Clock.systemUTC(), teamScheduleRecords, teamScheduleChanges);
     }
 
     @Bean
@@ -1899,8 +1913,19 @@ public class DomainConfig {
             ResolveScheduleAccess resolveScheduleAccess,
             ScheduleRepository schedules,
             UpdateSchedule updateSchedule,
-            ScheduleMembers members) {
-        return new UpdateSharedSchedule(resolveScheduleAccess, schedules, updateSchedule, members, Clock.systemUTC());
+            ScheduleMembers members,
+            TeamScheduleChanges teamScheduleChanges) {
+        return new UpdateSharedSchedule(
+                resolveScheduleAccess, schedules, updateSchedule, members, Clock.systemUTC(), teamScheduleChanges);
+    }
+
+    /**
+     * "모임 일정이 바뀌었다" 창구 — 날짜·시간을 바꿀 수 있는 고치기 길이 전부 부른다(다시 묻기). 시간·장소 변경 알림은 아직 잇지
+     * 않았다(받는 곳이 비어 있다). 다시 묻기 줄은 한 트랜잭션이다 — 유스케이스의 {@code @Transactional}.
+     */
+    @Bean
+    TeamScheduleChanges teamScheduleChanges(TeamScheduleRecords teamScheduleRecords, ScheduleMembers members) {
+        return new TeamScheduleChanges(teamScheduleRecords, members, TeamScheduleChangeNotices.NONE, Clock.systemUTC());
     }
 
     @Bean
@@ -1929,6 +1954,7 @@ public class DomainConfig {
             ScheduleMembers members,
             ScheduleRepository schedules,
             SendPushNotification sendPushNotification,
+            TeamScheduleRecords teamScheduleRecords,
             Clock clock) {
         return new TogetherChallenges(
                 ledger,
@@ -1936,7 +1962,8 @@ public class DomainConfig {
                 members,
                 schedules,
                 new TogetherChallengePushes(sendPushNotification, members),
-                clock);
+                clock,
+                teamScheduleRecords);
     }
 
     @Bean
@@ -2203,6 +2230,33 @@ public class DomainConfig {
     }
 
     @Bean
+    AnswerTeamReconfirm answerTeamReconfirm(
+            ResolveScheduleAccess resolveScheduleAccess,
+            ShareLinks shareLinks,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory,
+            DeleteOrLeaveSchedule deleteOrLeaveSchedule,
+            TogetherChallenges together) {
+        return new AnswerTeamReconfirm(
+                resolveScheduleAccess,
+                shareLinks,
+                teamScheduleRecords,
+                teamDirectory,
+                deleteOrLeaveSchedule,
+                together::settleOpen,
+                Clock.systemUTC());
+    }
+
+    /** 답 없이 그 시각이 지난 모임 일정 응답 닫기 — {@code TeamScheduleRequestWorker}가 부른다. */
+    @Bean
+    ExpireTeamScheduleRequests expireTeamScheduleRequests(
+            TeamScheduleRecords teamScheduleRecords,
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides) {
+        return new ExpireTeamScheduleRequests(teamScheduleRecords, schedules, occurrenceOverrides, Clock.systemUTC());
+    }
+
+    @Bean
     RejoinTeamAnniversary rejoinTeamAnniversary(
             ResolveScheduleAccess resolveScheduleAccess,
             ShareLinks shareLinks,
@@ -2233,6 +2287,7 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ScheduleSteps steps,
             CourseStops courseStops,
+            TeamScheduleChanges teamScheduleChanges,
             PlatformTransactionManager transactionManager) {
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
         return new ChangeTeamScheduleType(
@@ -2240,7 +2295,8 @@ public class DomainConfig {
                 teamScheduleRecords,
                 schedules,
                 new ScheduleCategoryTypeChangePlan(schedules, steps, transactions, courseStops::count),
-                transactions);
+                transactions,
+                teamScheduleChanges);
     }
 
     /** 일정 쪽이 모임에 묻는 창구 — 팀원·팀장·모임 상태·이름. 일정 도메인은 모임 도메인을 모른다. */
