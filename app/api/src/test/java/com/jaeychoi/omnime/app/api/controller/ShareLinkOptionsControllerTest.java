@@ -146,6 +146,7 @@ class ShareLinkOptionsControllerTest {
             new GetUserProfile(InMemoryUsers.with(OWNER, HIDDEN_FROM, CHECKER)),
             new ScheduleNotes(ownerId -> 1500),
             TeamScheduleBadges.none(),
+            NoPeoplePhotos.create(),
             CLOCK);
 
     private final Schedule weekly = weeklyWithStepsAndAMovedPlace();

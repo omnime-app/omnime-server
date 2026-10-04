@@ -228,6 +228,43 @@ class AssetBoundaryTest {
         return Asset.pending(id, ownerId, AssetType.IMAGE, ownerId + "/" + id + ".jpg", "image/jpeg", sizeBytes);
     }
 
+    /**
+     * {@code isReferenced}가 보는 칸이 스키마에서 자산을 가리키는 외래 키 전부와 같아야 한다. 새 표가 자산을 가리키는데 여기를 고치지
+     * 않으면, 프로필 사진을 바꿀 때 그 표의 사진이 함께 지워진다.
+     */
+    @Test
+    void checksEveryForeignKeyThatPointsAtAssets() {
+        @SuppressWarnings("unchecked")
+        List<String> columns = entityManager
+                .createNativeQuery(
+                        """
+                        SELECT c.conrelid::regclass::text || '.' || a.attname
+                          FROM pg_constraint c
+                          JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+                         WHERE c.contype = 'f' AND c.confrelid = 'assets'::regclass
+                         ORDER BY 1
+                        """)
+                .getResultList();
+
+        assertThat(columns)
+                .containsExactly(
+                        "interpretation_assets.asset_id", "teams.image_asset_id", "users.profile_photo_asset_id");
+    }
+
+    @Test
+    void seesAnAssetUsedAsAProfilePhotoAsReferenced() {
+        Asset photo = save(uploaded(userId));
+        Asset loose = save(uploaded(userId));
+        entityManager
+                .createNativeQuery("UPDATE users SET profile_photo_asset_id = :asset WHERE id = :id")
+                .setParameter("asset", photo.id())
+                .setParameter("id", userId)
+                .executeUpdate();
+
+        assertThat(assets.isReferenced(photo.id())).isTrue();
+        assertThat(assets.isReferenced(loose.id())).isFalse();
+    }
+
     private UUID insertUser() {
         UUID id = UUID.randomUUID();
         entityManager

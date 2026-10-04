@@ -4,6 +4,10 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -44,6 +48,29 @@ final class RedisAssetReadUrlCache implements AssetReadUrlCache {
     @Override
     public Optional<PresignedRead> find(String objectKey) {
         return Optional.ofNullable(redis.opsForValue().get(key(objectKey))).flatMap(RedisAssetReadUrlCache::parse);
+    }
+
+    /** {@code MGET} 한 번. 사람 목록의 사진이 여럿이어도 Redis에는 한 번 다녀온다. */
+    @Override
+    public Map<String, PresignedRead> findAll(Collection<String> objectKeys) {
+        Map<String, PresignedRead> found = new LinkedHashMap<>();
+        if (objectKeys.isEmpty()) {
+            return found;
+        }
+        List<String> keys = List.copyOf(objectKeys);
+        List<String> stored = redis.opsForValue()
+                .multiGet(keys.stream().map(RedisAssetReadUrlCache::key).toList());
+        if (stored == null) {
+            return found;
+        }
+        for (int i = 0; i < keys.size(); i++) {
+            String value = stored.get(i);
+            if (value != null) {
+                String objectKey = keys.get(i);
+                parse(value).ifPresent(read -> found.put(objectKey, read));
+            }
+        }
+        return found;
     }
 
     /**

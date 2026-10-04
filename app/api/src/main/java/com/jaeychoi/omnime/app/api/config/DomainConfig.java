@@ -1474,6 +1474,25 @@ public class DomainConfig {
         return new ChangeNickname(users);
     }
 
+    /** 프로필 사진 넣기·바꾸기·빼기. 바꾸면 옛 사진을 지운다. */
+    @Bean
+    com.jaeychoi.omnime.domain.user.account.ChangeProfilePhoto changeProfilePhoto(
+            UserRepository users, com.jaeychoi.omnime.domain.user.account.ProfilePhotoAssets profilePhotoAssets) {
+        return new com.jaeychoi.omnime.domain.user.account.ChangeProfilePhoto(users, profilePhotoAssets);
+    }
+
+    @Bean
+    com.jaeychoi.omnime.domain.asset.DeleteAsset deleteAsset(AssetRepository assets, AssetStorage storage) {
+        return new com.jaeychoi.omnime.domain.asset.DeleteAsset(assets, storage);
+    }
+
+    /** {@code domain:user}는 자산을 모르므로 프로필 사진의 자산 확인·지우기를 여기서 엮는다. */
+    @Bean
+    com.jaeychoi.omnime.domain.user.account.ProfilePhotoAssets profilePhotoAssets(
+            AssetRepository assets, com.jaeychoi.omnime.domain.asset.DeleteAsset deleteAsset) {
+        return new AssetProfilePhotos(assets, deleteAsset);
+    }
+
     /** 시간대를 바꾸는 유일한 자리. AI가 상대 날짜를 푸는 기준이라 사람이 옮겨 다니면 따라가야 한다. */
     @Bean
     ChangeUserTimezone changeUserTimezone(UserRepository users) {
@@ -1517,9 +1536,10 @@ public class DomainConfig {
     com.jaeychoi.omnime.domain.user.account.AnonymizeWithdrawnUsers anonymizeWithdrawnUsers(
             UserRepository users,
             com.jaeychoi.omnime.domain.user.account.WithdrawnUserAnonymizer anonymizer,
+            com.jaeychoi.omnime.domain.user.account.ProfilePhotoAssets profilePhotoAssets,
             @Value("${account.withdrawal.grace-period}") Duration withdrawalGracePeriod) {
         return new com.jaeychoi.omnime.domain.user.account.AnonymizeWithdrawnUsers(
-                users, anonymizer, withdrawalGracePeriod, Clock.systemUTC());
+                users, anonymizer, profilePhotoAssets, withdrawalGracePeriod, Clock.systemUTC());
     }
 
     @Bean

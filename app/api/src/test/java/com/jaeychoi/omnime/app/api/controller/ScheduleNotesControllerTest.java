@@ -108,6 +108,7 @@ class ScheduleNotesControllerTest {
             new GetUserProfile(InMemoryUsers.with(FREE, PLUS)),
             new ScheduleNotes(PLAN_LIMITS::get),
             TeamScheduleBadges.none(),
+            NoPeoplePhotos.create(),
             CLOCK);
 
     @Test

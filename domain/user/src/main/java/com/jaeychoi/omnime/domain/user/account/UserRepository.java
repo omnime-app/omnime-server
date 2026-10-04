@@ -1,7 +1,9 @@
 package com.jaeychoi.omnime.domain.user.account;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,6 +23,12 @@ public interface UserRepository {
     Optional<WithdrawnUser> findWithdrawnBySocial(SocialProvider provider, String subject);
 
     Optional<WithdrawnUser> findWithdrawnById(UUID userId);
+
+    /**
+     * 사람들의 프로필 사진(사용자 id → 자산 id). <b>살아 있는 사람만</b> — 탈퇴하는 순간 남에게 사진이 보이지 않아야 하므로
+     * 탈퇴 표시가 있는 사람은 유예 중이어도 빠진다(기획 2026-10-04). 사진이 없는 사람도 빠진다.
+     */
+    Map<UUID, UUID> profilePhotosOf(Collection<UUID> userIds);
 
     /**
      * {@code userId} 를 뺀 나머지 사용자 중에 이 닉네임을 쓰는 사람이 있는지. 대소문자와 유니코드

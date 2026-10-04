@@ -84,7 +84,8 @@ class TeamBoundaryTest {
             assets,
             new GetAssetReadUrl(assets, new StubAssetStorage(), new InMemoryAssetReadUrlCache()),
             people,
-            new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", "unused"), null, null));
+            new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", "unused"), null, null),
+            NoPeoplePhotos.create());
     private final GetTeam getTeam = new GetTeam(teams, allowances);
     private final GetTeamInvite getTeamInvite = new GetTeamInvite(teams, allowances, CLOCK);
     private final TeamController teamController = new TeamController(

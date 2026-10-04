@@ -150,10 +150,11 @@ public class TeamController implements TeamApiSpec {
         UUID userId = AuthenticatedUserId.of(accessToken);
         RestoredTeam restored = restoreTeam.restore(userId, id);
         Map<UUID, String> names = lookups.namesOf(restored.excludedMemberIds());
+        Map<UUID, AssetReadUrl> photos = lookups.photosOf(restored.excludedMemberIds());
         return new RestoreTeamResponse(
                 TeamResponse.from(getTeam.get(userId, id), lookups),
                 restored.excludedMemberIds().stream()
-                        .map(member -> new ExcludedMemberResponse(member, names.get(member)))
+                        .map(member -> ExcludedMemberResponse.of(member, names, photos))
                         .toList());
     }
 
@@ -173,10 +174,12 @@ public class TeamController implements TeamApiSpec {
     public LeavePreviewResponse leavePreview(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         LeavePreview preview = previewLeaveTeam.preview(AuthenticatedUserId.of(accessToken), id);
         LeaveOutlook outlook = preview.outlook();
-        Map<UUID, String> names = lookups.namesOf(outlook.needsManager().stream()
+        List<UUID> candidates = outlook.needsManager().stream()
                 .flatMap(handover -> handover.candidates().stream())
                 .distinct()
-                .toList());
+                .toList();
+        Map<UUID, String> names = lookups.namesOf(candidates);
+        Map<UUID, AssetReadUrl> photos = lookups.photosOf(candidates);
         return new LeavePreviewResponse(
                 preview.loneOwner(),
                 outlook.schedulesLeavingCalendar(),
@@ -186,7 +189,7 @@ public class TeamController implements TeamApiSpec {
                                 handover.title(),
                                 utc(handover.startAt()),
                                 handover.candidates().stream()
-                                        .map(candidate -> new CandidateResponse(candidate, names.get(candidate)))
+                                        .map(candidate -> CandidateResponse.of(candidate, names, photos))
                                         .toList()))
                         .toList(),
                 outlook.deletedOnLeave().stream()
@@ -201,10 +204,11 @@ public class TeamController implements TeamApiSpec {
     public List<TeamMemberResponse> members(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         List<TeamMember> members = listTeamMembers.list(userId, id);
-        Map<UUID, String> names =
-                lookups.namesOf(members.stream().map(TeamMember::userId).toList());
+        List<UUID> people = members.stream().map(TeamMember::userId).toList();
+        Map<UUID, String> names = lookups.namesOf(people);
+        Map<UUID, AssetReadUrl> photos = lookups.photosOf(people);
         return members.stream()
-                .map(member -> TeamMemberResponse.from(member, names, userId))
+                .map(member -> TeamMemberResponse.from(member, names, photos, userId))
                 .toList();
     }
 
@@ -468,23 +472,44 @@ public class TeamController implements TeamApiSpec {
 
     /**
      * @param name 닉네임. 탈퇴·익명화된 사람이면 비어 있다
+     * @param photoUrl 프로필 사진의 만료 주소({@code photoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
      * @param role {@code OWNER} 또는 {@code MEMBER}
      * @param isMe 나인가
      */
-    public record TeamMemberResponse(UUID userId, String name, String role, OffsetDateTime joinedAt, boolean isMe) {
+    public record TeamMemberResponse(
+            UUID userId,
+            String name,
+            String photoUrl,
+            OffsetDateTime photoUrlExpiresAt,
+            String role,
+            OffsetDateTime joinedAt,
+            boolean isMe) {
 
-        static TeamMemberResponse from(TeamMember member, Map<UUID, String> names, UUID me) {
+        static TeamMemberResponse from(
+                TeamMember member, Map<UUID, String> names, Map<UUID, AssetReadUrl> photos, UUID me) {
+            PersonPhoto photo = PersonPhoto.of(photos, member.userId());
             return new TeamMemberResponse(
                     member.userId(),
                     names.get(member.userId()),
+                    photo.url(),
+                    photo.expiresAt(),
                     member.role().name(),
                     utc(member.joinedAt()),
                     member.userId().equals(me));
         }
     }
 
-    /** @param name 닉네임. 익명화된 사람이면 비어 있다 */
-    public record ExcludedMemberResponse(UUID userId, String name) {}
+    /**
+     * @param name 닉네임. 익명화된 사람이면 비어 있다
+     * @param photoUrl 프로필 사진의 만료 주소({@code photoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
+     */
+    public record ExcludedMemberResponse(UUID userId, String name, String photoUrl, OffsetDateTime photoUrlExpiresAt) {
+
+        static ExcludedMemberResponse of(UUID userId, Map<UUID, String> names, Map<UUID, AssetReadUrl> photos) {
+            PersonPhoto photo = PersonPhoto.of(photos, userId);
+            return new ExcludedMemberResponse(userId, names.get(userId), photo.url(), photo.expiresAt());
+        }
+    }
 
     /**
      * @param excludedMembers 되살리면 모임 수 한도를 넘게 되어 돌아오지 못한 팀원. 초대로 다시 들어올 수 있다
@@ -514,8 +539,17 @@ public class TeamController implements TeamApiSpec {
     public record ManagerNeededResponse(
             UUID scheduleId, String title, OffsetDateTime startAt, List<CandidateResponse> candidates) {}
 
-    /** @param name 닉네임. 탈퇴·익명화된 사람은 비어 있다 */
-    public record CandidateResponse(UUID userId, String name) {}
+    /**
+     * @param name 닉네임. 탈퇴·익명화된 사람은 비어 있다
+     * @param photoUrl 프로필 사진의 만료 주소({@code photoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
+     */
+    public record CandidateResponse(UUID userId, String name, String photoUrl, OffsetDateTime photoUrlExpiresAt) {
+
+        static CandidateResponse of(UUID userId, Map<UUID, String> names, Map<UUID, AssetReadUrl> photos) {
+            PersonPhoto photo = PersonPhoto.of(photos, userId);
+            return new CandidateResponse(userId, names.get(userId), photo.url(), photo.expiresAt());
+        }
+    }
 
     public record DeletedOnLeaveResponse(UUID scheduleId, String title, OffsetDateTime startAt) {}
 

@@ -2,7 +2,10 @@ package com.jaeychoi.omnime.infrastructure.persistence.user;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -59,6 +62,18 @@ final class JpaUserRepository implements UserRepository {
     public Optional<WithdrawnUser> findWithdrawnById(UUID userId) {
         return users.findByIdAndDeletedAtIsNotNullAndAnonymizedAtIsNull(userId)
                 .map(entity -> new WithdrawnUser(entity.toDomain(), entity.deletedAt()));
+    }
+
+    @Override
+    public Map<UUID, UUID> profilePhotosOf(Collection<UUID> userIds) {
+        Map<UUID, UUID> photos = new HashMap<>();
+        if (userIds.isEmpty()) {
+            return photos;
+        }
+        for (Object[] row : users.findLiveProfilePhotos(userIds)) {
+            photos.put((UUID) row[0], (UUID) row[1]);
+        }
+        return photos;
     }
 
     @Override

@@ -37,11 +37,13 @@ public final class StubAssetStorage implements AssetStorage {
         deletedObjectKeys.add(objectKey);
     }
 
-    int signatureCount() {
+    /** 서명한 횟수. 목록이 캐시를 거치는지를 다른 모듈의 시험도 본다. */
+    public int signatureCount() {
         return signatures.get();
     }
 
-    List<String> deletedObjectKeys() {
+    /** 지운 객체 키, 지운 차례. */
+    public List<String> deletedObjectKeys() {
         return List.copyOf(deletedObjectKeys);
     }
 }

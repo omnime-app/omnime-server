@@ -26,6 +26,10 @@ class UserEntity {
     @Column(nullable = false)
     private String timezone;
 
+    /** 프로필 사진 자산. 사진이 없으면 비어 있다. 자산이 지워지면 외래 키가 비운다. */
+    @Column(name = "profile_photo_asset_id")
+    private UUID profilePhotoAssetId;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -45,19 +49,20 @@ class UserEntity {
 
     protected UserEntity() {}
 
-    private UserEntity(UUID id, String nickname, String timezone) {
+    private UserEntity(UUID id, String nickname, String timezone, UUID profilePhotoAssetId) {
         this.id = id;
         this.nickname = nickname;
         this.timezone = timezone;
+        this.profilePhotoAssetId = profilePhotoAssetId;
     }
 
     static UserEntity from(User user) {
         return new UserEntity(
-                user.id(), user.nickname().value(), user.timezone().getId());
+                user.id(), user.nickname().value(), user.timezone().getId(), user.profilePhotoAssetId());
     }
 
     User toDomain() {
-        return new User(id, Nickname.of(nickname), ZoneId.of(timezone));
+        return new User(id, Nickname.of(nickname), ZoneId.of(timezone), profilePhotoAssetId);
     }
 
     Instant deletedAt() {
