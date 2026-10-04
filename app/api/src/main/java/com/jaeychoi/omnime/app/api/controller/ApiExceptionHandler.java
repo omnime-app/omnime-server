@@ -185,6 +185,7 @@ import com.jaeychoi.omnime.domain.theme.manage.ColorThemeNotFoundException;
 import com.jaeychoi.omnime.domain.theme.manage.UnreadableColorThemeException;
 import com.jaeychoi.omnime.domain.user.account.InvalidNicknameException;
 import com.jaeychoi.omnime.domain.user.account.NicknameAlreadyTakenException;
+import com.jaeychoi.omnime.domain.user.account.ProfilePhotoNotFoundException;
 import com.jaeychoi.omnime.domain.user.account.UnknownTimezoneException;
 import com.jaeychoi.omnime.domain.user.account.UserNotFoundException;
 import com.jaeychoi.omnime.domain.user.account.WithdrawalBlockedException;
@@ -1390,9 +1391,9 @@ public class ApiExceptionHandler {
         return respond(HttpStatus.BAD_REQUEST, e, request);
     }
 
-    /** 다른 사용자의 asset에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. */
-    @ExceptionHandler(AssetNotFoundException.class)
-    ResponseEntity<ErrorResponse> handleAssetNotFound(AssetNotFoundException e, HttpServletRequest request) {
+    /** 다른 사용자의 asset에 접근한 경우도 여기로 온다. 403 대신 404로 존재 여부를 감춘다. 프로필 사진으로 남의 키를 고른 것도 같다. */
+    @ExceptionHandler({AssetNotFoundException.class, ProfilePhotoNotFoundException.class})
+    ResponseEntity<ErrorResponse> handleAssetNotFound(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
     }
 

@@ -115,6 +115,7 @@ class ScheduleCourseStopsControllerTest {
             new GetUserProfile(InMemoryUsers.with(USER)),
             new ScheduleNotes(ownerId -> 1500),
             TeamScheduleBadges.none(),
+            NoPeoplePhotos.create(),
             CLOCK);
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)

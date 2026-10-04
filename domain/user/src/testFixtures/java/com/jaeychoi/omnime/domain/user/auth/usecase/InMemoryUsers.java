@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.user.auth.usecase;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -82,6 +83,17 @@ public final class InMemoryUsers implements UserRepository {
             return Optional.empty();
         }
         return Optional.of(new WithdrawnUser(saved.get(userId), withdrawnAt.get(userId)));
+    }
+
+    @Override
+    public Map<UUID, UUID> profilePhotosOf(Collection<UUID> userIds) {
+        Map<UUID, UUID> photos = new HashMap<>();
+        for (UUID userId : userIds) {
+            findById(userId)
+                    .filter(user -> user.profilePhotoAssetId() != null)
+                    .ifPresent(user -> photos.put(userId, user.profilePhotoAssetId()));
+        }
+        return photos;
     }
 
     @Override

@@ -5859,7 +5859,7 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 내 프로필 조회
 인증: 필요 (Bearer)
 
-액세스 토큰의 사용자 id로 프로필과 연결된 소셜 계정을 조회한다.
+액세스 토큰의 사용자 id로 프로필과 연결된 소셜 계정을 조회한다. profilePhotoUrl은 프로필 사진의 만료 주소다(profilePhotoUrlExpiresAt까지). 사진이 없으면 둘 다 비어 있다.
 
 응답 200 (조회 성공):
 ```json
@@ -5867,6 +5867,8 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
   "email": "string",
   "id": "string(uuid)",
   "nickname": "string",
+  "profilePhotoUrl": "string",
+  "profilePhotoUrlExpiresAt": "string(date-time)",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -5878,7 +5880,8 @@ FAILED이고 사용자가 직접 넣은 요청만 다시 보낼 수 있다. NO_S
 
 계정에 탈퇴 표시를 남기고 세션·기기 토큰·연동을 끊는다. 30일 동안은 같은 소셜 계정으로 로그인하면
 복구할 수 있고(POST /v1/auth/restore), 그동안 같은 소셜 계정으로 새로 가입할 수 없다.
-30일이 지나면 계정 정보(소셜 신원·이메일·닉네임)와 연동 정보, 알림·자동화 설정이 지워진다.
+탈퇴하는 순간 다른 사람에게 내 프로필 사진이 보이지 않고, 복구하면 다시 보인다.
+30일이 지나면 계정 정보(소셜 신원·이메일·닉네임·프로필 사진)와 연동 정보, 알림·자동화 설정이 지워진다.
 일정·메시지 기록은 계정과 분리해 탈퇴 후 3년간 보관한 뒤 계정과 함께 모두 지운다.
 진행·끝난 모임에 팀장·팀원으로 있으면 탈퇴할 수 없다(409) — 나가거나, 팀장은 넘기거나 모임을 삭제한 뒤에
 탈퇴한다. 삭제 대기 중인 모임은 막지 않는다. 기다리던 가입 신청은 탈퇴하면 취소된다.
@@ -6062,6 +6065,8 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "email": "string",
   "id": "string(uuid)",
   "nickname": "string",
+  "profilePhotoUrl": "string",
+  "profilePhotoUrlExpiresAt": "string(date-time)",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -6072,6 +6077,8 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "email": "string",
   "id": "string(uuid)",
   "nickname": "string",
+  "profilePhotoUrl": "string",
+  "profilePhotoUrlExpiresAt": "string(date-time)",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -6165,6 +6172,52 @@ connectionOverrides의 키가 이 사용자의 연동이 아니면 404다. 값�
   "source": "string"
 }
 ```
+
+## PUT /v1/me/profile-photo
+프로필 사진 넣기·바꾸기
+인증: 필요 (Bearer)
+
+POST /v1/assets/upload-url(type IMAGE)로 올린 사진의 objectKey를 내 프로필 사진으로 둔다. 앱은 정사각형 512×512 JPEG로 줄여 올린다. 바꾸면 옛 사진은 서버에서 지운다(사진은 하나만 둔다). 지금 쓰는 사진을 다시 보내면 아무것도 바뀌지 않는다. 사진은 로그인한 누구나 본다 — 팀원·참여자·함께하는 사람 줄의 photoUrl. 응답은 GET /v1/me와 같고 profilePhotoUrl은 profilePhotoUrlExpiresAt까지만 쓴다.
+
+요청 본문:
+```json
+{
+  "objectKey": "string"
+}
+```
+
+응답 200 (바꿈):
+```json
+{
+  "email": "string",
+  "id": "string(uuid)",
+  "nickname": "string",
+  "profilePhotoUrl": "string",
+  "profilePhotoUrlExpiresAt": "string(date-time)",
+  "provider": "GOOGLE | APPLE | KAKAO",
+  "timezone": "string"
+}
+```
+응답 404 (내가 올린 사진(IMAGE)이 아니거나 없는 objectKey):
+```json
+{
+  "email": "string",
+  "id": "string(uuid)",
+  "nickname": "string",
+  "profilePhotoUrl": "string",
+  "profilePhotoUrlExpiresAt": "string(date-time)",
+  "provider": "GOOGLE | APPLE | KAKAO",
+  "timezone": "string"
+}
+```
+
+## DELETE /v1/me/profile-photo
+프로필 사진 지우기
+인증: 필요 (Bearer)
+
+내 프로필 사진을 빼고 그 사진을 서버에서 지운다. 사진이 없어도 204다.
+
+응답 204: 지움
 
 ## POST /v1/me/schedule-conflicts
 겹치는 내 일정
@@ -6368,6 +6421,8 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
   "email": "string",
   "id": "string(uuid)",
   "nickname": "string",
+  "profilePhotoUrl": "string",
+  "profilePhotoUrlExpiresAt": "string(date-time)",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -6378,6 +6433,8 @@ side=OWNED(내가 공유 중인 일정 — 함께하는 사람이나 켜진 링�
   "email": "string",
   "id": "string(uuid)",
   "nickname": "string",
+  "profilePhotoUrl": "string",
+  "profilePhotoUrlExpiresAt": "string(date-time)",
   "provider": "GOOGLE | APPLE | KAKAO",
   "timezone": "string"
 }
@@ -8679,7 +8736,9 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)"
   },
   "location": "string",
   "milestoneDays": [
@@ -8782,7 +8841,9 @@ Java 문자열 길이 즉 UTF-16 단위). 넘으면 402 `SCHEDULE_NOTES_LIMIT`�
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)"
   },
   "location": "string",
   "milestoneDays": [
@@ -9308,7 +9369,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)"
   },
   "location": "string",
   "milestoneDays": [
@@ -9411,7 +9474,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)"
   },
   "location": "string",
   "milestoneDays": [
@@ -9558,7 +9623,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)"
   },
   "location": "string",
   "milestoneDays": [
@@ -9661,7 +9728,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)"
   },
   "location": "string",
   "milestoneDays": [
@@ -9764,7 +9833,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)"
   },
   "location": "string",
   "milestoneDays": [
@@ -9867,7 +9938,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)"
   },
   "location": "string",
   "milestoneDays": [
@@ -9970,7 +10043,9 @@ from~to 기간 [from, to)에 실제로 있는 회차를 회차마다 한 줄씩,
   "lastEdit": {
     "at": "string(date-time)",
     "byMe": "boolean",
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)"
   },
   "location": "string",
   "milestoneDays": [
@@ -11726,6 +11801,8 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
       "joinedViaLabel": "...",
       "me": "...",
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "role": "...",
       "userId": "..."
     }
@@ -11768,6 +11845,8 @@ PATCH /v1/schedules/{id}로 보낼 본문을 그대로 받아, 저장하면 **�
       "joinedViaLabel": "...",
       "me": "...",
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "role": "...",
       "userId": "..."
     }
@@ -11942,6 +12021,8 @@ answer=JOIN(참여할게요 — 편집 자리로 캘린더에 들어간다)·DEC
   {
     "at": "string(date-time)",
     "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)",
     "userId": "string(uuid)"
   }
 ]
@@ -11952,6 +12033,8 @@ answer=JOIN(참여할게요 — 편집 자리로 캘린더에 들어간다)·DEC
   {
     "at": "string(date-time)",
     "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)",
     "userId": "string(uuid)"
   }
 ]
@@ -11962,6 +12045,8 @@ answer=JOIN(참여할게요 — 편집 자리로 캘린더에 들어간다)·DEC
   {
     "at": "string(date-time)",
     "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)",
     "userId": "string(uuid)"
   }
 ]
@@ -12210,6 +12295,8 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     {
       "at": "...",
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12217,6 +12304,8 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     {
       "at": "...",
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12224,6 +12313,8 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     {
       "at": "...",
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12231,6 +12322,8 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     {
       "at": "...",
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ]
@@ -12243,6 +12336,8 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     {
       "at": "...",
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12250,6 +12345,8 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     {
       "at": "...",
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12257,6 +12354,8 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     {
       "at": "...",
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12264,6 +12363,8 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     {
       "at": "...",
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ]
@@ -12276,6 +12377,8 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     {
       "at": "...",
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12283,6 +12386,8 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     {
       "at": "...",
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12290,6 +12395,8 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     {
       "at": "...",
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -12297,6 +12404,8 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     {
       "at": "...",
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ]
@@ -12381,7 +12490,9 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     "used": "integer(int32)"
   },
   "sharedBy": {
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)"
   },
   "startAt": "string(date-time)",
   "timezone": "string",
@@ -12407,7 +12518,9 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     "used": "integer(int32)"
   },
   "sharedBy": {
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)"
   },
   "startAt": "string(date-time)",
   "timezone": "string",
@@ -12433,7 +12546,9 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
     "used": "integer(int32)"
   },
   "sharedBy": {
-    "name": "string"
+    "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)"
   },
   "startAt": "string(date-time)",
   "timezone": "string",
@@ -12547,6 +12662,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "myState": "string",
   "name": "string",
   "ownerName": "string",
+  "ownerPhotoUrl": "string",
+  "ownerPhotoUrlExpiresAt": "string(date-time)",
   "teamId": "string(uuid)"
 }
 ```
@@ -12563,6 +12680,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "myState": "string",
   "name": "string",
   "ownerName": "string",
+  "ownerPhotoUrl": "string",
+  "ownerPhotoUrlExpiresAt": "string(date-time)",
   "teamId": "string(uuid)"
 }
 ```
@@ -12579,6 +12698,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "myState": "string",
   "name": "string",
   "ownerName": "string",
+  "ownerPhotoUrl": "string",
+  "ownerPhotoUrlExpiresAt": "string(date-time)",
   "teamId": "string(uuid)"
 }
 ```
@@ -12595,6 +12716,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "myState": "string",
   "name": "string",
   "ownerName": "string",
+  "ownerPhotoUrl": "string",
+  "ownerPhotoUrlExpiresAt": "string(date-time)",
   "teamId": "string(uuid)"
 }
 ```
@@ -13290,6 +13413,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   {
     "createdAt": "string(date-time)",
     "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)",
     "requestId": "string(uuid)",
     "userId": "string(uuid)"
   }
@@ -13301,6 +13426,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   {
     "createdAt": "string(date-time)",
     "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)",
     "requestId": "string(uuid)",
     "userId": "string(uuid)"
   }
@@ -13312,6 +13439,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   {
     "createdAt": "string(date-time)",
     "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)",
     "requestId": "string(uuid)",
     "userId": "string(uuid)"
   }
@@ -13513,6 +13642,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "isMe": "boolean",
     "joinedAt": "string(date-time)",
     "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)",
     "role": "string",
     "userId": "string(uuid)"
   }
@@ -13525,6 +13656,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
     "isMe": "boolean",
     "joinedAt": "string(date-time)",
     "name": "string",
+    "photoUrl": "string",
+    "photoUrlExpiresAt": "string(date-time)",
     "role": "string",
     "userId": "string(uuid)"
   }
@@ -13584,6 +13717,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "excludedMembers": [
     {
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -13615,6 +13750,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "excludedMembers": [
     {
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -13646,6 +13783,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "excludedMembers": [
     {
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -13677,6 +13816,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "excludedMembers": [
     {
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],
@@ -13708,6 +13849,8 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "excludedMembers": [
     {
       "name": "...",
+      "photoUrl": "...",
+      "photoUrlExpiresAt": "...",
       "userId": "..."
     }
   ],

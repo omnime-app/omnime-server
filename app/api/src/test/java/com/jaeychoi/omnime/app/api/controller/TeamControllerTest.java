@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
@@ -68,6 +69,9 @@ import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import com.jaeychoi.omnime.domain.team.schedule.UpcomingTeamSchedule;
 import com.jaeychoi.omnime.domain.team.view.GetTeam;
 import com.jaeychoi.omnime.domain.team.view.ListMyTeams;
+import com.jaeychoi.omnime.domain.user.account.Nickname;
+import com.jaeychoi.omnime.domain.user.account.User;
+import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
 
 /**
  * 모임 API의 HTTP 계약 — 만들기 → 초대 → 들어가기(바로·신청 받기), 꽉 찬 모임의 409, 모임 수 한도의 402, 미리보기의
@@ -90,11 +94,15 @@ class TeamControllerTest {
     private final InMemoryInviteCodeAttempts codeAttempts = new InMemoryInviteCodeAttempts(10);
     private final InMemoryAssetRepository assets = new InMemoryAssetRepository();
     private final InMemoryScheduleMembers people = new InMemoryScheduleMembers(new InMemoryScheduleRepository());
+    private final InMemoryUsers users = new InMemoryUsers();
+    private final GetAssetReadUrl readUrls =
+            new GetAssetReadUrl(assets, new StubAssetStorage(), new InMemoryAssetReadUrlCache());
     private final TeamLookups lookups = new TeamLookups(
             assets,
-            new GetAssetReadUrl(assets, new StubAssetStorage(), new InMemoryAssetReadUrlCache()),
+            readUrls,
             people,
-            new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", "unused"), null, null));
+            new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", "unused"), null, null),
+            new PeoplePhotos(users, readUrls));
 
     private final RecordingTeamSchedules schedules = new RecordingTeamSchedules();
     private final GetTeam getTeam = new GetTeam(teams, allowances);
@@ -408,6 +416,46 @@ class TeamControllerTest {
                 .andExpect(jsonPath("$.imageUrl").doesNotExist());
     }
 
+    /**
+     * 사람 줄마다 프로필 사진이 만료 주소로 실린다 — 팀원·가입 신청·초대 미리보기의 팀장(나가기 후보는 아래 시험). 탈퇴한
+     * 사람(유예 중이어도)은 비어 있다.
+     */
+    @Test
+    void showsEachPersonsProfilePhotoAndNoneForTheWithdrawn() throws Exception {
+        Asset ownerPhoto = assets.save(image(OWNER));
+        Asset latePhoto = assets.save(image(LATE));
+        users.save(new User(OWNER, Nickname.of("재용"), ZoneId.of("Asia/Seoul"), ownerPhoto.id()));
+        users.save(new User(LATE, Nickname.of("늦은이"), ZoneId.of("Asia/Seoul"), latePhoto.id()));
+        JsonNode created = createTeam(OWNER, "APPROVAL");
+        String teamId = created.at("/team/id").asText();
+        String code = "{\"code\": \"" + created.at("/invite/code").asText() + "\"}";
+        join(LATE, code);
+
+        as(OWNER)
+                .perform(get("/v1/teams/{id}/join-requests", teamId))
+                .andExpect(jsonPath("$[0].userId").value(LATE.toString()))
+                .andExpect(jsonPath("$[0].photoUrl", startsWith("https://")))
+                .andExpect(jsonPath("$[0].photoUrlExpiresAt").exists());
+        resolve(STRANGER, code)
+                .andExpect(jsonPath("$.ownerName").value("재용"))
+                .andExpect(jsonPath("$.ownerPhotoUrl", startsWith("https://")))
+                .andExpect(jsonPath("$.ownerPhotoUrlExpiresAt").exists());
+        as(OWNER)
+                .perform(get("/v1/teams/{id}/members", teamId))
+                .andExpect(jsonPath("$[0].userId").value(OWNER.toString()))
+                .andExpect(jsonPath("$[0].photoUrl", startsWith("https://")));
+
+        users.softDeleteById(OWNER, NOW);
+
+        as(OWNER)
+                .perform(get("/v1/teams/{id}/members", teamId))
+                .andExpect(jsonPath("$[0].userId").value(OWNER.toString()))
+                .andExpect(jsonPath("$[0].name").value("재용"))
+                .andExpect(jsonPath("$[0].photoUrl").doesNotExist())
+                .andExpect(jsonPath("$[0].photoUrlExpiresAt").doesNotExist());
+        resolve(STRANGER, code).andExpect(jsonPath("$.ownerPhotoUrl").doesNotExist());
+    }
+
     @Test
     void keepsTheOwnerInWhileMembersRemainAndDeletesTheTeamWhenTheLastOneLeaves() throws Exception {
         JsonNode created = createTeam(OWNER, "AUTO");
@@ -430,6 +478,11 @@ class TeamControllerTest {
 
     @Test
     void previewsWhatLeavingDoesToMySchedulesWithCandidateNames() throws Exception {
+        users.save(new User(
+                OWNER,
+                Nickname.of("재용"),
+                ZoneId.of("Asia/Seoul"),
+                assets.save(image(OWNER)).id()));
         JsonNode created = createTeam(OWNER, "AUTO");
         String teamId = created.at("/team/id").asText();
         join(FRIEND, token(created));
@@ -453,6 +506,7 @@ class TeamControllerTest {
                 .andExpect(jsonPath("$.needsManager[0].title").value("스프린트 회고"))
                 .andExpect(jsonPath("$.needsManager[0].candidates[0].userId").value(OWNER.toString()))
                 .andExpect(jsonPath("$.needsManager[0].candidates[0].name").value("재용"))
+                .andExpect(jsonPath("$.needsManager[0].candidates[0].photoUrl", startsWith("https://")))
                 .andExpect(jsonPath("$.deletedOnLeave[0].scheduleId").value(lonely.toString()))
                 .andExpect(jsonPath("$.autoHandedOver").value(1));
         as(OWNER)

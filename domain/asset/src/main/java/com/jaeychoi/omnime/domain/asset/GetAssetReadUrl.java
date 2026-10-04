@@ -1,5 +1,9 @@
 package com.jaeychoi.omnime.domain.asset;
 
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -37,6 +41,32 @@ public class GetAssetReadUrl {
      */
     public Optional<AssetReadUrl> byIdWithoutOwnerCheck(UUID assetId) {
         return assets.findById(assetId).map(this::readUrlOf);
+    }
+
+    /**
+     * {@link #byIdWithoutOwnerCheck}를 여러 건에 한 번에 한다 — 자산은 질의 하나, 캐시는 한 번에 묻고, 캐시에 없는 것만 서명해 넣는다.
+     * 사람 목록의 프로필 사진처럼 한 응답에 사진이 여럿일 때 쓴다.
+     *
+     * @return 자산 id → 읽기 주소. 지워진 자산은 빠진다
+     */
+    public Map<UUID, AssetReadUrl> byIdsWithoutOwnerCheck(Collection<UUID> assetIds) {
+        Map<UUID, AssetReadUrl> urls = new HashMap<>();
+        if (assetIds.isEmpty()) {
+            return urls;
+        }
+        List<Asset> found = assets.findAllByIdIn(assetIds);
+        Map<String, PresignedRead> cached =
+                readUrls.findAll(found.stream().map(Asset::objectKey).distinct().toList());
+        for (Asset asset : found) {
+            PresignedRead read = cached.get(asset.objectKey());
+            if (read == null) {
+                read = readUrls.putIfAbsent(
+                        asset.objectKey(),
+                        storage.presignedRead(asset.objectKey(), asset.type().visibility()));
+            }
+            urls.put(asset.id(), new AssetReadUrl(asset.id(), read.url(), read.expiresAt()));
+        }
+        return urls;
     }
 
     private AssetReadUrl readUrlOf(Asset asset) {

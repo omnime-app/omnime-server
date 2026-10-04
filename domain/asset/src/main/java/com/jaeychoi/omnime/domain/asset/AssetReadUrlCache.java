@@ -1,5 +1,8 @@
 package com.jaeychoi.omnime.domain.asset;
 
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -16,6 +19,18 @@ import java.util.Optional;
 public interface AssetReadUrlCache {
 
     Optional<PresignedRead> find(String objectKey);
+
+    /**
+     * 여러 객체를 한 번에 찾는다. 사람 목록처럼 한 응답에 사진이 여럿 실릴 때 캐시에 줄마다 다녀오지 않게 한다. 없는 키는 결과에서
+     * 빠진다. 기본 구현은 하나씩 묻는다 — 한 번에 물을 수 있는 어댑터가 덮어쓴다.
+     */
+    default Map<String, PresignedRead> findAll(Collection<String> objectKeys) {
+        Map<String, PresignedRead> found = new LinkedHashMap<>();
+        for (String objectKey : objectKeys) {
+            find(objectKey).ifPresent(read -> found.put(objectKey, read));
+        }
+        return found;
+    }
 
     /**
      * 캐시에 없을 때만 넣고, 최종적으로 캐시에 있는 값을 돌려준다. 같은 객체를 동시에 두 요청이

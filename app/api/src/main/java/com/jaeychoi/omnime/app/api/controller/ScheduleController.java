@@ -68,6 +68,7 @@ import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
 import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.HiddenFields;
+import com.jaeychoi.omnime.domain.schedule.sharing.LastEdit;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.SharingBadge;
@@ -143,6 +144,9 @@ public class ScheduleController implements ScheduleApiSpec {
 
     /** 모임 일정의 모임 표시({@code team}). 목록 하나에 조회가 많아야 셋이다. */
     private final TeamScheduleBadges teamBadges;
+
+    /** 마지막 수정 줄의 프로필 사진. */
+    private final PeoplePhotos photos;
 
     private final Clock clock;
 
@@ -675,12 +679,17 @@ public class ScheduleController implements ScheduleApiSpec {
                                 : viewed.liveLinkUntil().atOffset(ZoneOffset.UTC),
                         viewed.ownerCategoryType(),
                         TogetherResponse.of(togetherRecent(userId, viewed.schedule()))),
-                viewed.lastEdit() == null
-                        ? null
-                        : new LastEditResponse(
-                                names.get(viewed.lastEdit().userId()),
-                                viewed.lastEdit().userId().equals(userId),
-                                viewed.lastEdit().at().atOffset(ZoneOffset.UTC)));
+                viewed.lastEdit() == null ? null : lastEditOf(userId, viewed.lastEdit(), names));
+    }
+
+    private LastEditResponse lastEditOf(UUID userId, LastEdit lastEdit, Map<UUID, String> names) {
+        PersonPhoto photo = PersonPhoto.of(photos.of(List.of(lastEdit.userId())), lastEdit.userId());
+        return new LastEditResponse(
+                names.get(lastEdit.userId()),
+                photo.url(),
+                photo.expiresAt(),
+                lastEdit.userId().equals(userId),
+                lastEdit.at().atOffset(ZoneOffset.UTC));
     }
 
     /**
@@ -1205,9 +1214,11 @@ public class ScheduleController implements ScheduleApiSpec {
      * 함께 보는 값을 마지막으로 바꾼 사람. 카테고리·알림(각자의 것)과 사람·링크 관리는 수정이 아니다.
      *
      * @param name 닉네임. 익명화된 사람이면 비어 있다
+     * @param photoUrl 그 사람의 프로필 사진 만료 주소({@code photoUrlExpiresAt}까지). 사진이 없거나 탈퇴한 사람이면 비어 있다
      * @param byMe 내가 바꿨는가 — 앱이 "나"로 그린다
      */
-    public record LastEditResponse(String name, boolean byMe, OffsetDateTime at) {}
+    public record LastEditResponse(
+            String name, String photoUrl, OffsetDateTime photoUrlExpiresAt, boolean byMe, OffsetDateTime at) {}
 
     /**
      * 회차 예외 하나. {@code date}는 원래 날짜(사용자 시간대)이고 완료 기록·편집의 키다.

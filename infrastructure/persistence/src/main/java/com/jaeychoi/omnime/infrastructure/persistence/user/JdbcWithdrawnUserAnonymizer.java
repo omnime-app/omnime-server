@@ -23,6 +23,9 @@ import lombok.RequiredArgsConstructor;
  * {@code ON DELETE CASCADE}로 걸려 있어, 행을 지우면 남기기로 한 메시지까지 사라진다. 대신 자격증명과
  * 계정 정보를 비우고 외부 계정 id를 바꿔 어떤 제공자 이벤트와도 다시 맞지 않게 한다.
  *
+ * <p>프로필 사진은 가리키는 칸만 비운다. 파일과 자산 행은 이 트랜잭션이 커밋된 뒤
+ * {@code AnonymizeWithdrawnUsers}가 지운다 — 저장소 호출을 DB 트랜잭션 안에 두지 않는다.
+ *
  * <p>닉네임은 비울 수 없는 칸이라 사람을 알아볼 수 없는 값으로 바꾼다. 사용자 id에서 만들어 유니크
  * 인덱스와 부딪히지 않는다.
  */
@@ -41,6 +44,7 @@ final class JdbcWithdrawnUserAnonymizer implements WithdrawnUserAnonymizer {
                     """
                     UPDATE users
                     SET nickname = 'withdrawn-' || replace(id::text, '-', ''),
+                        profile_photo_asset_id = NULL,
                         anonymized_at = ?,
                         updated_at = NOW()
                     WHERE id = ? AND deleted_at IS NOT NULL AND anonymized_at IS NULL

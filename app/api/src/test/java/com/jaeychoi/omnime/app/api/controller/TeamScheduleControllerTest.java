@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.app.api.controller;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -31,6 +32,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.domain.asset.Asset;
+import com.jaeychoi.omnime.domain.asset.AssetType;
+import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
+import com.jaeychoi.omnime.domain.asset.InMemoryAssetReadUrlCache;
+import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
+import com.jaeychoi.omnime.domain.asset.StubAssetStorage;
 import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
 import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
@@ -110,6 +117,12 @@ class TeamScheduleControllerTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
+    private final InMemoryAssetRepository photoAssets = new InMemoryAssetRepository();
+    private final InMemoryUsers photoOwners = InMemoryUsers.with(
+            LEADER.withProfilePhoto(photoOf(photoAssets, LEADER.id())),
+            BEN.withProfilePhoto(photoOf(photoAssets, BEN.id())));
+    private final PeoplePhotos photos = new PeoplePhotos(
+            photoOwners, new GetAssetReadUrl(photoAssets, new StubAssetStorage(), new InMemoryAssetReadUrlCache()));
     private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
     private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
@@ -154,6 +167,7 @@ class TeamScheduleControllerTest {
             new ViewTeamScheduleResponses(access, members, records),
             null,
             new ScheduleNotes(ownerId -> 1500),
+            photos,
             new FindScheduleConflicts(
                     visible, new ListScheduleOccurrences(visible, overrides, 92, records), members, 92, CLOCK),
             new GetUserProfile(InMemoryUsers.with(LEADER, CREATOR, AMY, BEN, STRANGER)));
@@ -203,6 +217,7 @@ class TeamScheduleControllerTest {
             new GetUserProfile(InMemoryUsers.with(LEADER, CREATOR, AMY, BEN, STRANGER)),
             new ScheduleNotes(ownerId -> 1500),
             new TeamScheduleBadges(records, teams),
+            photos,
             CLOCK);
     private final SharingManagementController management = new SharingManagementController(
             new ManageScheduleMembers(
@@ -337,7 +352,9 @@ class TeamScheduleControllerTest {
                 .perform(get("/v1/schedules/{id}/team/applications", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].userId").value(BEN.id().toString()))
-                .andExpect(jsonPath("$[0].name").value("서연"));
+                .andExpect(jsonPath("$[0].name").value("서연"))
+                .andExpect(jsonPath("$[0].photoUrl", startsWith("https://")))
+                .andExpect(jsonPath("$[0].photoUrlExpiresAt").exists());
         as(AMY).perform(get("/v1/schedules/{id}/team/applications", id))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("SCHEDULE_OWNER_ONLY"));
@@ -372,7 +389,9 @@ class TeamScheduleControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(
                         jsonPath("$.participants[0].userId").value(LEADER.id().toString()))
+                .andExpect(jsonPath("$.participants[0].photoUrl", startsWith("https://")))
                 .andExpect(jsonPath("$.pending[0].name").value("현우"))
+                .andExpect(jsonPath("$.pending[0].photoUrl").doesNotExist())
                 .andExpect(jsonPath("$.declined", hasSize(0)))
                 .andExpect(jsonPath("$.noResponse", hasSize(0)));
     }
@@ -578,5 +597,12 @@ class TeamScheduleControllerTest {
                         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();
+    }
+
+    private static UUID photoOf(InMemoryAssetRepository assets, UUID ownerId) {
+        UUID id = UUID.randomUUID();
+        assets.save(Asset.pending(id, ownerId, AssetType.IMAGE, ownerId + "/" + id + ".jpg", "image/jpeg", 2048)
+                .markUploaded());
+        return id;
     }
 }

@@ -47,6 +47,24 @@ final class JpaAssetRepository implements AssetRepository {
     }
 
     @Override
+    public List<Asset> findAllByIdIn(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return assets.findAllById(ids).stream().map(AssetEntity::toDomain).toList();
+    }
+
+    @Override
+    public boolean isReferenced(UUID id) {
+        return assets.isReferenced(id);
+    }
+
+    @Override
+    public void deleteById(UUID id) {
+        assets.deleteById(id);
+    }
+
+    @Override
     public List<Asset> findAllByUserId(UUID userId) {
         return assets.findByUserId(userId).stream().map(AssetEntity::toDomain).toList();
     }

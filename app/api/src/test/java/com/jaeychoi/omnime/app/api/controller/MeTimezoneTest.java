@@ -30,7 +30,17 @@ class MeTimezoneTest {
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new MeController(
                     // 시간대 하나만 부른다. 프로필·닉네임·탈퇴·상한은 이 계약과 관계가 없다.
-                    null, null, new ChangeUserTimezone(users), null, null, null, null, null, null))
+                    null,
+                    null,
+                    new ChangeUserTimezone(users),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    NoPeoplePhotos.create()))
             .setCustomArgumentResolvers(new FixedAccessToken(me.id(), Instant.parse("2026-09-21T00:00:00Z")))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();

@@ -97,6 +97,7 @@ class ScheduleOccurrencesControllerTest {
             new GetUserProfile(InMemoryUsers.with(USER)),
             new ScheduleNotes(ownerId -> 1500),
             TeamScheduleBadges.none(),
+            NoPeoplePhotos.create(),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
