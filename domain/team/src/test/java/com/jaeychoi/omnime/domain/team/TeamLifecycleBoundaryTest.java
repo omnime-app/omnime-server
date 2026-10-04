@@ -122,7 +122,7 @@ class TeamLifecycleBoundaryTest {
 
     /**
      * 끝나는 날 전에 삭제했다가 끝나는 날이 지난 뒤 되살리면 진행 중으로 돌아왔다가 다음 회차에 바로 끝난다(고정). 곧 끝남 알림은 끝나는
-     * 날이 이미 지나 가지 않는다 — 되살린 팀원들은 알림 없이 끝남을 본다.
+     * 날이 이미 지나 가지 않는다 — 되살린 멤버들은 알림 없이 끝남을 본다.
      */
     @Test
     void restoringPastTheEndDateRevivesTheTeamOnlyUntilTheNextEndPass() {

@@ -12,9 +12,9 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
  * 종류가 없고 색은 모임 색이다).
  *
  * @param categoryType 성격. 반드시 있어야 한다
- * @param audience 누구에게. 비우면 팀원 모두. 기념일은 무엇을 보내도 팀원 모두다
- * @param targetUserIds 고른 팀원. {@link TeamAudience#SELECTED}일 때만 본다
- * @param applyOpen 신청 받기. 비우면 받는다. 팀원 모두에게 보낸 일정과 기념일은 늘 받는다
+ * @param audience 누구에게. 비우면 멤버 모두. 기념일은 무엇을 보내도 멤버 모두다
+ * @param targetUserIds 고른 멤버. {@link TeamAudience#SELECTED}일 때만 본다
+ * @param applyOpen 신청 받기. 비우면 받는다. 멤버 모두에게 보낸 일정과 기념일은 늘 받는다
  */
 public record NewTeamSchedule(
         NewSchedule schedule,

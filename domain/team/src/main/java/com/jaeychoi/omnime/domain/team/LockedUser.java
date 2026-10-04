@@ -15,6 +15,6 @@ public interface LockedUser {
 
     boolean inviteCodeTaken(byte[] codeDigest);
 
-    /** 모임과 팀장 줄과 첫 초대를 함께 넣는다. */
+    /** 모임과 모임장 줄과 첫 초대를 함께 넣는다. */
     void insertTeam(Team team, TeamMember owner, TeamInvite invite, InviteSecrets secrets);
 }

@@ -4,9 +4,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * 모임의 팀원 한 사람. 팀장도 여기 있다.
+ * 모임의 멤버 한 사람. 모임장도 여기 있다.
  *
- * @param joinedGeneration 어느 회차 초대로 들어왔나. 직접 만든 팀장은 비어 있다
+ * @param joinedGeneration 어느 회차 초대로 들어왔나. 직접 만든 모임장은 비어 있다
  */
 public record TeamMember(UUID teamId, UUID userId, TeamRole role, Instant joinedAt, Integer joinedGeneration) {
 

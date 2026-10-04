@@ -29,7 +29,7 @@ class MyTeamsTest {
         assertThat(mine.teams().getFirst().myRole()).isEqualTo(TeamRole.MEMBER);
         assertThat(mine.teams().getFirst().memberCount()).isEqualTo(2);
         assertThat(mine.teams().getFirst().pendingRequestCount())
-                .as("팀원에게는 가입 신청 수가 보이지 않는다")
+                .as("멤버에게는 가입 신청 수가 보이지 않는다")
                 .isZero();
         assertThat(mine.requests()).singleElement().satisfies(pending -> {
             assertThat(pending.request().id()).isEqualTo(request);

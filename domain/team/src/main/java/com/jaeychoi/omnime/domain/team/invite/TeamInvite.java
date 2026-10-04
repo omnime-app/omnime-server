@@ -5,16 +5,16 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * 모임의 초대. <b>모임마다 하나뿐이다</b> — 팀장 말고는 초대할 수 없고 초대마다 다른 권한도 없으니 여럿 둘 까닭이 없다. 토큰·코드
+ * 모임의 초대. <b>모임마다 하나뿐이다</b> — 모임장 말고는 초대할 수 없고 초대마다 다른 권한도 없으니 여럿 둘 까닭이 없다. 토큰·코드
  * 원문은 여기 없다(저장소는 해시와 암호문만 든다).
  *
  * <p>"새 초대 만들기"는 같은 행에서 토큰·코드를 새로 뽑고 회차를 올리고 기간을 다시 {@link #VALIDITY}로 둔다 — 이전 링크·QR·코드는
  * 그 순간 쓸 수 없다. "그 초대로는 못 들어옴"은 이 회차로 가른다.
  *
  * @param generation 새로 만들 때마다 1씩 오른다. 모임을 만들 때 1이다
- * @param issuedBy 만든 사람 = 그때의 팀장
+ * @param issuedBy 만든 사람 = 그때의 모임장
  * @param expiresAt 늘 {@code issuedAt + VALIDITY}
- * @param revokedAt 팀장이 끈 시각. 켜져 있으면 비어 있다
+ * @param revokedAt 모임장이 끈 시각. 켜져 있으면 비어 있다
  */
 public record TeamInvite(
         UUID teamId, int generation, UUID issuedBy, Instant issuedAt, Instant expiresAt, Instant revokedAt) {

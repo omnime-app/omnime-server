@@ -20,7 +20,7 @@ public class RevokeTeamInvite {
 
     /**
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)
-     * @throws TeamOwnerOnlyException 팀장이 아니다(403)
+     * @throws TeamOwnerOnlyException 모임장이 아니다(403)
      */
     public void revoke(UUID userId, UUID teamId) {
         Instant now = clock.instant();

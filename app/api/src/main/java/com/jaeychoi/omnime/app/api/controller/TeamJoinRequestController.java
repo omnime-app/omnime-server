@@ -24,7 +24,7 @@ import com.jaeychoi.omnime.domain.team.join.TeamJoinRequest;
 
 import lombok.RequiredArgsConstructor;
 
-/** 가입 신청 — 팀장의 받기·거절, 신청한 사람의 취소. */
+/** 가입 신청 — 모임장의 받기·거절, 신청한 사람의 취소. */
 @RequiredArgsConstructor
 @RestController
 public class TeamJoinRequestController implements TeamJoinRequestApiSpec {

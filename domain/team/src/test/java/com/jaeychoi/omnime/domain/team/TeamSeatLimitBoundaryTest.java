@@ -18,10 +18,10 @@ import com.jaeychoi.omnime.domain.team.join.TeamJoinRequest;
 import com.jaeychoi.omnime.domain.team.manage.EditedTeam;
 
 /**
- * 모임 하나의 팀원 자리(무료 10명, 팀장 포함)의 경계값. 9명이면 마지막 한 자리가 열려 있고 10명이면 바로 들어오기·신청·받기가 모두
+ * 모임 하나의 멤버 자리(무료 10명, 모임장 포함)의 경계값. 9명이면 마지막 한 자리가 열려 있고 10명이면 바로 들어오기·신청·받기가 모두
  * {@code TEAM_FULL}로 닫혀야 한다. 기다리는 신청은 자리를 차지하지 않는다 — 9명 + 신청 5개여도 자리는 하나다.
  *
- * <p>자리는 <b>팀장의</b> 요금제로 잰다. 들어오는 사람의 한도가 크다고 자리가 늘지 않고, 팀장의 한도가 크면 11번째도 들어온다.
+ * <p>자리는 <b>모임장의</b> 요금제로 잰다. 들어오는 사람의 한도가 크다고 자리가 늘지 않고, 모임장의 한도가 크면 11번째도 들어온다.
  */
 class TeamSeatLimitBoundaryTest {
 
@@ -114,7 +114,7 @@ class TeamSeatLimitBoundaryTest {
                 .isPresent();
     }
 
-    /** 들어오는 사람의 한도가 50이어도 자리는 팀장의 10이다. */
+    /** 들어오는 사람의 한도가 50이어도 자리는 모임장의 10이다. */
     @Test
     void ignoresTheJoinersBiggerPlan() {
         UUID team = teamWith(JoinPolicy.AUTO, 10);
@@ -124,7 +124,7 @@ class TeamSeatLimitBoundaryTest {
         assertThatThrownBy(() -> world.joinWithToken(rich, team)).isInstanceOf(TeamFullException.class);
     }
 
-    /** 팀장의 한도가 11이면 무료 사용자도 11번째로 들어온다 — 자리는 팀장의 요금제가 정한다. */
+    /** 모임장의 한도가 11이면 무료 사용자도 11번째로 들어온다 — 자리는 모임장의 요금제가 정한다. */
     @Test
     void opensAnEleventhSeatWhenTheOwnersPlanAllowsIt() {
         world.limits.put(owner, new TeamAllowance(5, 11));
@@ -134,7 +134,7 @@ class TeamSeatLimitBoundaryTest {
         assertThatThrownBy(() -> world.joinWithToken(UUID.randomUUID(), team)).isInstanceOf(TeamFullException.class);
     }
 
-    /** 팀장의 초대 화면이 보여 주는 남은 자리 — 9명이면 1, 10명이면 0이다. */
+    /** 모임장의 초대 화면이 보여 주는 남은 자리 — 9명이면 1, 10명이면 0이다. */
     @Test
     void showsOneSeatLeftAtNineAndNoneAtTen() {
         UUID team = teamWith(JoinPolicy.AUTO, 9);
@@ -169,7 +169,7 @@ class TeamSeatLimitBoundaryTest {
         assertThatThrownBy(() -> world.join.join(me, InviteKey.token(token))).isInstanceOf(TeamFullException.class);
     }
 
-    /** 팀장을 포함해 {@code members}명인 모임. 신청 모임이면 신청을 받아 채운다. */
+    /** 모임장을 포함해 {@code members}명인 모임. 신청 모임이면 신청을 받아 채운다. */
     private UUID teamWith(JoinPolicy policy, int members) {
         UUID team = world.team(owner, policy).team().id();
         for (int i = 1; i < members; i++) {

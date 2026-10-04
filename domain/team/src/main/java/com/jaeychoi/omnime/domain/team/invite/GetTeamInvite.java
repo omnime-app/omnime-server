@@ -11,7 +11,7 @@ import com.jaeychoi.omnime.domain.team.Teams;
 
 import lombok.RequiredArgsConstructor;
 
-/** 팀장이 지금 초대(주소·코드·기간·이 초대로 들어온 수·남은 자리)를 본다. */
+/** 모임장이 지금 초대(주소·코드·기간·이 초대로 들어온 수·남은 자리)를 본다. */
 @RequiredArgsConstructor
 public class GetTeamInvite {
 
@@ -21,7 +21,7 @@ public class GetTeamInvite {
 
     /**
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)
-     * @throws TeamOwnerOnlyException 팀장이 아니다(403)
+     * @throws TeamOwnerOnlyException 모임장이 아니다(403)
      */
     public OwnedTeamInvite get(UUID userId, UUID teamId) {
         TeamState state = teams.read(teamId).orElseThrow(() -> new TeamNotFoundException(teamId));

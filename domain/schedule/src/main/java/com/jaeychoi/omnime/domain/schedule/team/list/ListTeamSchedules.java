@@ -34,7 +34,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 모임 화면의 일정 칸({@code GET /v1/teams/{teamId}/schedules}). 이 사람에게 보이는 것만, 줄마다 내 자리·인원·(주인에게) 기다리는
- * 신청 수를 싣는다. 끝난 모임도 볼 수 있고, 삭제 대기 모임은 팀장에게 빈 칸이고 팀원에게는 404다(모임이 그렇게 보인다).
+ * 신청 수를 싣는다. 끝난 모임도 볼 수 있고, 삭제 대기 모임은 모임장에게 빈 칸이고 멤버에게는 404다(모임이 그렇게 보인다).
  *
  * <p>한 페이지에 조회가 고정이다 — id 고르기, 일정 내용, 모임 칸, 내 응답 줄, 사람 수, 내 멤버 줄, (주인 줄이 있으면) 신청 수, 닉네임.
  */
@@ -51,7 +51,7 @@ public class ListTeamSchedules {
     private final Clock clock;
 
     /**
-     * @throws TeamUnavailableException 팀원이 아니거나 보이지 않는 모임이다(404)
+     * @throws TeamUnavailableException 멤버이 아니거나 보이지 않는 모임이다(404)
      * @throws InvalidScheduleLimitException 개수가 1~50 밖이다(400)
      * @throws com.jaeychoi.omnime.domain.schedule.exception.InvalidScheduleCursorException 커서가 틀렸다(400)
      */

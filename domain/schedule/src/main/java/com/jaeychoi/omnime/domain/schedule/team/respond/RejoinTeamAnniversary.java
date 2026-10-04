@@ -18,7 +18,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 스스로 뺀 팀원 모두의 일정(기념일)을 내 캘린더에 다시 넣는다({@code POST /v1/schedules/{id}/team/rejoin}). 편집 자리의 멤버가
+ * 스스로 뺀 멤버 모두의 일정(기념일)을 내 캘린더에 다시 넣는다({@code POST /v1/schedules/{id}/team/rejoin}). 편집 자리의 멤버가
  * 되고 "뺐다" 표식(취소된 참여 요청 줄)은 받아들임으로 닫는다. 이미 참여자면 그대로 성공이다.
  */
 @RequiredArgsConstructor

@@ -11,7 +11,7 @@ import com.jaeychoi.omnime.domain.team.Teams;
 
 import lombok.RequiredArgsConstructor;
 
-/** 내 모임 목록과 내가 남긴 가입 신청, 그리고 내 모임 수와 한도. 삭제 대기 중인 모임은 팀장에게만 보인다. */
+/** 내 모임 목록과 내가 남긴 가입 신청, 그리고 내 모임 수와 한도. 삭제 대기 중인 모임은 모임장에게만 보인다. */
 @RequiredArgsConstructor
 public class ListMyTeams {
 

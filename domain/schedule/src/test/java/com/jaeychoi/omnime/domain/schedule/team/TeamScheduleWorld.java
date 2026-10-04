@@ -35,7 +35,7 @@ import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 
 /**
- * 모임 일정 시험의 바탕 — 모임 하나(팀장 LEADER, 팀원 CREATOR·AMY·BEN)와 대역·유스케이스를 한 벌로 묶는다. 시험은 신경 쓰는 것만
+ * 모임 일정 시험의 바탕 — 모임 하나(모임장 LEADER, 멤버 CREATOR·AMY·BEN)와 대역·유스케이스를 한 벌로 묶는다. 시험은 신경 쓰는 것만
  * 말한다.
  */
 final class TeamScheduleWorld {
@@ -99,7 +99,7 @@ final class TeamScheduleWorld {
         teams.join(team, CREATOR, TeamMemberRole.MEMBER);
         teams.join(team, AMY, TeamMemberRole.MEMBER);
         teams.join(team, BEN, TeamMemberRole.MEMBER);
-        members.nicknames.put(LEADER, "팀장");
+        members.nicknames.put(LEADER, "모임장");
         members.nicknames.put(CREATOR, "민지");
         members.nicknames.put(AMY, "현우");
         members.nicknames.put(BEN, "서연");

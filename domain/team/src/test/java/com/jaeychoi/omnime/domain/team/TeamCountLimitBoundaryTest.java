@@ -18,7 +18,7 @@ import com.jaeychoi.omnime.support.common.PlanLimit;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 /**
- * 내 모임 수 한도(무료 5개)의 경계값. 내 모임 수 = 팀장·팀원인 진행·끝난 모임 + 진행 중인 모임에 남긴 기다리는 신청이다. 4개일 때
+ * 내 모임 수 한도(무료 5개)의 경계값. 내 모임 수 = 모임장·멤버인 진행·끝난 모임 + 진행 중인 모임에 남긴 기다리는 신청이다. 4개일 때
  * 만들기·바로 들어가기·신청이 모두 열리고, 5개가 되는 순간 셋 다 {@code TEAM_LIMIT}으로 닫혀야 한다 — 하나라도 어긋나면 사용자는
  * 광고한 숫자보다 하나 적게 쓰거나 여섯 번째 모임에 들어간다.
  *
@@ -156,7 +156,7 @@ class TeamCountLimitBoundaryTest {
     }
 
     /**
-     * 진행 4 + 신청 1 = 5인 사람의 신청을 받아도 막지 않는다. 신청이 이미 한 자리를 차지하고 있으므로 팀원이 되어도 수는 5 그대로다 —
+     * 진행 4 + 신청 1 = 5인 사람의 신청을 받아도 막지 않는다. 신청이 이미 한 자리를 차지하고 있으므로 멤버이 되어도 수는 5 그대로다 —
      * 받기에서 다시 세어 막으면 한도 안에서 남긴 신청을 영영 받을 수 없다.
      */
     @Test
@@ -169,7 +169,7 @@ class TeamCountLimitBoundaryTest {
         world.accept.accept(owner, applied, requestId);
 
         assertThat(world.teams.read(applied).orElseThrow().roleOf(me)).contains(TeamRole.MEMBER);
-        assertThat(world.teams.teamCountOf(me)).as("신청이 팀원이 되었을 뿐 수는 그대로다").isEqualTo(5);
+        assertThat(world.teams.teamCountOf(me)).as("신청이 멤버이 되었을 뿐 수는 그대로다").isEqualTo(5);
     }
 
     /** 내 모임 수는 <b>내</b> 요금제로 잰다. 한도가 6인 사람은 5개에서 하나 더 들어간다. */

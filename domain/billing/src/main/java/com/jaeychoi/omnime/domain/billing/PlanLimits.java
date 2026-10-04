@@ -25,8 +25,8 @@ import java.util.List;
  * @param calendarImportInterval 붙여 둔 외부 캘린더(네이버 예약)를 다시 가져오기까지의 간격
  * @param integrationPollInterval 푸시가 없는 연동(네이버 밴드)의 고른 방을 다시 읽기까지의 간격
  * @param sharing 일정 공유의 상한. 늘 <b>공유하는 사람(소유자)</b>의 요금제로 잰다
- * @param maxTeams 함께할 수 있는 모임 수(팀장·팀원인 진행·끝난 모임 + 기다리는 가입 신청). 내 요금제로 잰다
- * @param maxMembersPerTeam 모임 하나의 팀원 수(팀장 포함). 늘 <b>팀장</b>의 요금제로 잰다
+ * @param maxTeams 함께할 수 있는 모임 수(모임장·멤버인 진행·끝난 모임 + 기다리는 가입 신청). 내 요금제로 잰다
+ * @param maxMembersPerTeam 모임 하나의 멤버 수(모임장 포함). 늘 <b>모임장</b>의 요금제로 잰다
  */
 public record PlanLimits(
         int monthlyInterpretations,

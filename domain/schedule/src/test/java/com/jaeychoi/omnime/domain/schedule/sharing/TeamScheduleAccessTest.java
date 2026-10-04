@@ -33,7 +33,7 @@ import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
 
 /**
- * 모임 일정의 권한 판단(설계 3절). 주인·멤버는 지금처럼, 그 밖의 팀원은 응답 기록·모임 자리·신청 받기로 보기 자리를 받거나
+ * 모임 일정의 권한 판단(설계 3절). 주인·멤버는 지금처럼, 그 밖의 멤버은 응답 기록·모임 자리·신청 받기로 보기 자리를 받거나
  * 404이고, 끝난 모임은 모두 보기만, 삭제 대기 모임은 모두 404다.
  */
 class TeamScheduleAccessTest {
@@ -118,7 +118,7 @@ class TeamScheduleAccessTest {
         assertThat(access.of(TEAMMATE, review.id()).role()).isEqualTo(ScheduleRole.VIEWER);
     }
 
-    /** 신청을 받지 않는 일정에서 요청도 받지 않은 팀원에게는 없는 일정이고, 팀장은 보기만 한다. */
+    /** 신청을 받지 않는 일정에서 요청도 받지 않은 멤버에게는 없는 일정이고, 모임장은 보기만 한다. */
     @Test
     void hidesAClosedScheduleFromUninvitedTeammatesButLetsTheLeaderView() {
         selectedOnly(false);

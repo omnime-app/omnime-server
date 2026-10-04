@@ -24,8 +24,8 @@ public class PreviewLeaveTeam {
 
     /**
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)
-     * @throws OwnerCannotLeaveTeamException 팀원이 남은 팀장이다(409)
-     * @throws TeamEndedException 이미 삭제 대기인 모임의 팀장이다(410)
+     * @throws OwnerCannotLeaveTeamException 멤버이 남은 모임장이다(409)
+     * @throws TeamEndedException 이미 삭제 대기인 모임의 모임장이다(410)
      */
     public LeavePreview preview(UUID userId, UUID teamId) {
         TeamState state = teams.read(teamId).orElseThrow(() -> new TeamNotFoundException(teamId));

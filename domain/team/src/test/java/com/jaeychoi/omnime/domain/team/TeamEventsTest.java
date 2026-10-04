@@ -121,7 +121,7 @@ class TeamEventsTest {
         assertThat(world.events.events()).isEmpty();
     }
 
-    /** 혼자 남은 팀장이 나가면 삭제를 알릴 팀원은 없다 — 기다리던 신청자에게 거절만 간다. */
+    /** 혼자 남은 모임장이 나가면 삭제를 알릴 멤버은 없다 — 기다리던 신청자에게 거절만 간다. */
     @Test
     void aLoneOwnerLeavingOnlyTellsTheWaitingRequesters() {
         UUID team = world.team(owner, JoinPolicy.APPROVAL).team().id();

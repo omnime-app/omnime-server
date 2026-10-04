@@ -28,19 +28,19 @@ public interface TeamScheduleApiSpec {
 
     @Operation(
             summary = "모임 일정 만들기",
-            description = "팀원만. 일정 칸은 POST /v1/schedules와 같고(종류·색·외부 캘린더 짝·코스 없음 — 색은 모임 색) categoryType(성격)이"
-                    + " 필수다. audience=ALL(기본)이면 지금 팀원 중 나를 뺀 모두에게 참여 요청을 남기고 신청은 늘 받는다. SELECTED면"
-                    + " targetUserIds에게만 남기고 applyOpen(기본 true)대로 신청을 받는다. ANNIVERSARY(기념일)는 요청·신청 없이 지금 팀원"
-                    + " 모두를 참여자로 넣고, 뒤에 들어오는 팀원도 들어올 때 넣는다. ITINERARY는 하루 종일·반복 없음으로 접는다. 모임이 끝나는"
+            description = "멤버만. 일정 칸은 POST /v1/schedules와 같고(종류·색·외부 캘린더 짝·코스 없음 — 색은 모임 색) categoryType(성격)이"
+                    + " 필수다. audience=ALL(기본)이면 지금 멤버 중 나를 뺀 모두에게 참여 요청을 남기고 신청은 늘 받는다. SELECTED면"
+                    + " targetUserIds에게만 남기고 applyOpen(기본 true)대로 신청을 받는다. ANNIVERSARY(기념일)는 요청·신청 없이 지금 멤버"
+                    + " 모두를 참여자로 넣고, 뒤에 들어오는 멤버도 들어올 때 넣는다. ITINERARY는 하루 종일·반복 없음으로 접는다. 모임이 끝나는"
                     + " 때보다 뒤에 시작하면 409. 만든 일정의 모임 칸 한 줄을 돌려준다.")
     @ApiResponse(responseCode = "201", description = "만들었다")
     @ApiResponse(
             responseCode = "400",
-            description = "칸이 틀림 · 성격 없음 (code TEAM_SCHEDULE_CATEGORY_TYPE_REQUIRED) · 고른 팀원 없음"
-                    + " (TEAM_SCHEDULE_TARGETS_EMPTY) · 팀원이 아닌 사람 (TEAM_SCHEDULE_TARGET_NOT_MEMBER) · 나 자신"
+            description = "칸이 틀림 · 성격 없음 (code TEAM_SCHEDULE_CATEGORY_TYPE_REQUIRED) · 고른 멤버 없음"
+                    + " (TEAM_SCHEDULE_TARGETS_EMPTY) · 멤버이 아닌 사람 (TEAM_SCHEDULE_TARGET_NOT_MEMBER) · 나 자신"
                     + " (TEAM_SCHEDULE_TARGET_IS_CREATOR)")
     @ApiResponse(responseCode = "402", description = "메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")
-    @ApiResponse(responseCode = "404", description = "팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)")
+    @ApiResponse(responseCode = "404", description = "멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)")
     @ApiResponse(
             responseCode = "409",
             description = "모임이 끝나는 때 뒤에 시작 (code TEAM_SCHEDULE_AFTER_END, details[{teamEndsAt}])")
@@ -57,12 +57,12 @@ public interface TeamScheduleApiSpec {
                     + " 바뀐 지금 시간, 회차 하나면 그 회차)가 실리고 다른 줄은 null이다. count 0은 확인했고 없다는 뜻이다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "limit·cursor가 틀림")
-    @ApiResponse(responseCode = "404", description = "팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)")
+    @ApiResponse(responseCode = "404", description = "멤버이 아니거나 없는 모임 (code TEAM_NOT_FOUND)")
     TeamSchedulePageResponse list(Jwt accessToken, UUID teamId, TeamScheduleScope scope, String cursor, int limit);
 
     @Operation(
             summary = "내가 답할 것",
-            description = "기다리는 참여 요청(INVITE)과 다시 묻기(RECONFIRM)를 모든 모임에서 모은다(진행 중이고 내가 팀원인 모임만). 일정이"
+            description = "기다리는 참여 요청(INVITE)과 다시 묻기(RECONFIRM)를 모든 모임에서 모은다(진행 중이고 내가 멤버인 모임만). 일정이"
                     + " 이른 차례. count가 함께 탭·예정 탭 띠의 수다. 줄마다 conflicts{count, first{title,startAt,endAt,allDay}}"
                     + "(겹치는 내 일정, POST /v1/me/schedule-conflicts와 같은 규칙)가 실린다 — 참여 요청은 그 일정 전부(반복이면 앞으로"
                     + " 92일까지의 회차), 다시 묻기는 바뀐 지금 시간(회차 하나에 대한 것이면 그 회차). count 0은 확인했고 없다는 뜻이다.")
@@ -145,7 +145,7 @@ public interface TeamScheduleApiSpec {
 
     @Operation(
             summary = "기념일을 내 캘린더에 다시 넣기",
-            description = "팀원 모두의 일정(ANNIVERSARY)을 스스로 뺀 팀원(myPlace=REMOVED)만. 편집 자리로 다시 들어간다. 이미 참여자면 그대로"
+            description = "멤버 모두의 일정(ANNIVERSARY)을 스스로 뺀 멤버(myPlace=REMOVED)만. 편집 자리로 다시 들어간다. 이미 참여자면 그대로"
                     + " 성공. 뺀 사람은 모임에 다시 들어와도 저절로 넣지 않는다.")
     @ApiResponse(responseCode = "200", description = "넣었다(myPlace=PARTICIPANT)")
     @ApiResponse(responseCode = "403", description = "끝난 모임의 일정 (code SCHEDULE_READ_ONLY)")

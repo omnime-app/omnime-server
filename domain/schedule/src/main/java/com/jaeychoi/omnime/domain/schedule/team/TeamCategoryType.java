@@ -11,12 +11,12 @@ public enum TeamCategoryType {
     TODO,
     /** 챌린지 — 함께하는 챌린지처럼 사람마다 체크하고 모두 체크하면 그 회차가 완료다. */
     CHALLENGE,
-    /** 기념일 — 요청·신청·답 없이 팀원 모두의 캘린더에 든다. */
+    /** 기념일 — 요청·신청·답 없이 멤버 모두의 캘린더에 든다. */
     ANNIVERSARY,
     /** 여정 — 하루 종일이고 반복하지 않는다. 참여자는 코스를 고칠 수 있다. */
     ITINERARY;
 
-    /** 기념일은 팀원 모두가 바로 참여자다 — 요청·신청을 쓰지 않는다. */
+    /** 기념일은 멤버 모두가 바로 참여자다 — 요청·신청을 쓰지 않는다. */
     public boolean includesWholeTeam() {
         return this == ANNIVERSARY;
     }
