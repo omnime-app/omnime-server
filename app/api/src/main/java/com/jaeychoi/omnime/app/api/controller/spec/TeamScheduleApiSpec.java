@@ -10,6 +10,8 @@ import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.AnswerReque
 import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.ChangeCategoryTypeRequest;
 import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.CreateTeamScheduleRequest;
 import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.MyTeamRequestsResponse;
+import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.ReconfirmAnswerResponse;
+import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.ReconfirmRequest;
 import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.TeamPersonResponse;
 import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.TeamPlaceResponse;
 import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.TeamResponsesResponse;
@@ -121,6 +123,20 @@ public interface TeamScheduleApiSpec {
     @ApiResponse(responseCode = "403", description = "주인이 아님 (code SCHEDULE_OWNER_ONLY)")
     @ApiResponse(responseCode = "404", description = "모임 일정이 아니거나 보이지 않음")
     TeamResponsesResponse responses(Jwt accessToken, UUID id);
+
+    @Operation(
+            summary = "다시 묻기에 답하기",
+            description = "날짜·시간이 바뀌어 다시 물은 것(team.reconfirm)에 답한다. occurrenceDate를 비우면 계열 전체, 있으면 그 회차의 것이다."
+                    + " JOIN — 참여로 남는다. DECLINE — 계열이면 일정에서 빠지고(나가기와 같다. 남은 요청·신청·회차 다시 묻기는 취소되고 신청 받는"
+                    + " 일정이면 다시 신청할 수 있다), 회차면 그 회차만 빠진다(그 회차는 나에게만 취소로 보이고 함께하는 챌린지의 그 회차 분모에서"
+                    + " 빠진다). 답하지 않으면 그 시각이 지나 닫히고 참여로 남는다. 일정 주인에게는 다시 묻기가 없다.")
+    @ApiResponse(responseCode = "200", description = "답했다 — 답한 뒤의 내 자리(빠져서 보이지 않게 됐으면 없음)와 남은 다시 묻기")
+    @ApiResponse(responseCode = "403", description = "끝난 모임의 일정 (code SCHEDULE_READ_ONLY)")
+    @ApiResponse(responseCode = "404", description = "모임 일정이 아니거나 보이지 않음")
+    @ApiResponse(
+            responseCode = "409",
+            description = "기다리는 그 다시 묻기가 없음 — 이미 답함·닫힘·주인 (code TEAM_SCHEDULE_RECONFIRM_NOT_PENDING)")
+    ReconfirmAnswerResponse reconfirm(Jwt accessToken, UUID id, ReconfirmRequest request);
 
     @Operation(
             summary = "기념일을 내 캘린더에 다시 넣기",

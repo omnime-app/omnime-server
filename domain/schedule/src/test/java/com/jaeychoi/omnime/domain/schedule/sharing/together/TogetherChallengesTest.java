@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
+import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 
 /**
@@ -40,8 +41,9 @@ class TogetherChallengesTest {
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
     private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
     private final RecordedEvents events = new RecordedEvents();
-    private final TogetherChallenges together =
-            new TogetherChallenges(new InMemoryTogetherLedger(members), completions, members, schedules, events, clock);
+    private final InMemoryTeamScheduleRecords teamRecords = new InMemoryTeamScheduleRecords();
+    private final TogetherChallenges together = new TogetherChallenges(
+            new InMemoryTogetherLedger(members), completions, members, schedules, events, clock, teamRecords);
 
     private final Schedule running = schedules.save(Schedule.create(A, dailyChallenge()));
 
@@ -148,6 +150,26 @@ class TogetherChallengesTest {
         members.join(solo.id(), V, ScheduleRole.VIEWER);
 
         assertThat(together.isTogether(solo)).isFalse();
+    }
+
+    @Test
+    void someoneWhoSkippedAnOccurrenceIsNotCountedForThatOccurrenceOnly() {
+        teamRecords.skip(running.id(), B, MON);
+
+        clock.set(at(MON, 8));
+        together.check(running, MON, A);
+        assertThat(completedOn(MON)).as("1/1 — B skipped Monday").isTrue();
+        assertThat(together.viewsOf(List.of(running), A, MON, MON)
+                        .get(running.id())
+                        .days())
+                .singleElement()
+                .satisfies(day -> assertThat(day.of()).isEqualTo(1));
+
+        clock.set(at(MON.plusDays(1), 8));
+        together.check(running, MON.plusDays(1), A);
+        assertThat(completedOn(MON.plusDays(1)))
+                .as("1/2 — B is back on Tuesday")
+                .isFalse();
     }
 
     private boolean completedOn(LocalDate date) {

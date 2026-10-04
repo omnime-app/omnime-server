@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.domain.schedule.team;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -81,6 +82,31 @@ public interface TeamScheduleRecords {
         public void skip(UUID scheduleId, UUID userId, LocalDate occurrenceDate) {
             throw new UnsupportedOperationException("team schedules are not wired");
         }
+
+        @Override
+        public Map<UUID, Set<LocalDate>> skipsOf(Collection<UUID> scheduleIds, UUID userId) {
+            return Map.of();
+        }
+
+        @Override
+        public Map<UUID, Map<LocalDate, Set<UUID>>> skipsFor(Collection<UUID> scheduleIds) {
+            return Map.of();
+        }
+
+        @Override
+        public void splitOff(UUID fromScheduleId, UUID toScheduleId, LocalDate from) {
+            throw new UnsupportedOperationException("team schedules are not wired");
+        }
+
+        @Override
+        public List<TeamScheduleRequest> pendingStartedBy(TeamRequestKind kind, Instant at, UUID after, int limit) {
+            return List.of();
+        }
+
+        @Override
+        public boolean expire(UUID requestId, Instant at) {
+            return false;
+        }
     };
 
     /** 모임 일정이면 그 모임 쪽 사실. 모임 일정이 아니거나 일정이 없으면 비어 있다. */
@@ -124,4 +150,29 @@ public interface TeamScheduleRecords {
 
     /** 이 사람을 이 회차에서 뺀다. 이미 빠져 있으면 아무 일도 없다. */
     void skip(UUID scheduleId, UUID userId, LocalDate occurrenceDate);
+
+    /** 일정마다 이 사람이 빠진 회차. 조회 하나로 읽는다. 빠진 회차가 없는 일정은 결과에 없다. */
+    Map<UUID, Set<LocalDate>> skipsOf(Collection<UUID> scheduleIds, UUID userId);
+
+    /** 일정마다 회차별로 빠진 사람들. 조회 하나로 읽는다. 빠진 사람이 없는 일정은 결과에 없다. 함께하는 챌린지의 분모가 쓴다. */
+    Map<UUID, Map<LocalDate, Set<UUID>>> skipsFor(Collection<UUID> scheduleIds);
+
+    /**
+     * 계열을 {@code from}에서 나눴다 — 뒷부분(새 일정)에 모임 칸(모임·누구에게·신청 받기·성격·숨김)을 옮겨 적고, 참여 요청·참여 신청
+     * 줄을 같은 상태로 복사하고, 기다리는 계열 전체의 다시 묻기도 복사하고(두 부분 모두에 답할 것이 남는다 — 원래 일정에도 그대로),
+     * 원래 날짜가 {@code from}이거나 뒤인 기다리는 회차 다시 묻기와 회차별 빠짐은 새 일정으로 옮긴다. 앞선 회차의 것은 원래 일정에
+     * 남는다. 한 트랜잭션이다.
+     */
+    void splitOff(UUID fromScheduleId, UUID toScheduleId, LocalDate from);
+
+    /**
+     * 그 갈래의 기다리는 줄 중 일정이 {@code at}까지 시작한 것({@code schedules.start_at <= at}), id 차례로 {@code after} 뒤부터
+     * {@code limit}개. 정기 작업이 닫을 후보를 훑는다 — 닫을지는 회차를 펼쳐 본 쪽이 정한다.
+     *
+     * @param after 앞 쪽의 마지막 id. 처음이면 비어 있다
+     */
+    List<TeamScheduleRequest> pendingStartedBy(TeamRequestKind kind, Instant at, UUID after, int limit);
+
+    /** 아직 기다리는 줄이면 답 없이 닫는다(EXPIRED, 답한 사람 없음). 그사이 누가 답했으면 아무 일도 없고 거짓이다. */
+    boolean expire(UUID requestId, Instant at);
 }

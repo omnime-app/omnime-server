@@ -3,12 +3,14 @@ package com.jaeychoi.omnime.infrastructure.persistence.schedule;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -94,7 +96,7 @@ class TeamSchedulePersistenceTest {
     void setUp() {
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
         schedules = new JpaScheduleRepository(scheduleJpaRepository, reminderJpaRepository, transactions);
-        records = new JdbcTeamScheduleRecords(new NamedParameterJdbcTemplate(jdbc));
+        records = new JdbcTeamScheduleRecords(new NamedParameterJdbcTemplate(jdbc), transactions);
         owner = user("주인");
         member = user("민수");
         team = UUID.randomUUID();
@@ -360,6 +362,101 @@ class TeamSchedulePersistenceTest {
                 .doesNotThrowAnyException();
         assertThatCode(() -> insertRequest(id, "RECONFIRM", null, "EXPIRED", NOW))
                 .doesNotThrowAnyException();
+    }
+
+    /** 빠진 회차를 일정 여럿·사람 여럿으로 한 번에 읽는다. */
+    @Test
+    void readsSkipsForAViewerAndPerOccurrence() {
+        Schedule first = teamSchedule(single("첫 모임", MONDAY.plusHours(10)));
+        Schedule second = teamSchedule(single("둘째 모임", MONDAY.plusHours(12)));
+        LocalDate date = LocalDate.parse("2026-10-12");
+        records.skip(first.id(), member, date);
+        records.skip(first.id(), owner, date);
+        records.skip(second.id(), member, date.plusDays(7));
+
+        assertThat(records.skipsOf(List.of(first.id(), second.id()), member))
+                .isEqualTo(Map.of(first.id(), Set.of(date), second.id(), Set.of(date.plusDays(7))));
+        assertThat(records.skipsFor(List.of(first.id())))
+                .isEqualTo(Map.of(first.id(), Map.of(date, Set.of(member, owner))));
+        assertThat(records.skipsOf(List.of(), member)).isEmpty();
+    }
+
+    /**
+     * 계열을 나누면 뒷부분에 모임 칸이 옮겨 적히고, 요청·신청은 같은 상태로 복사되고, 뒷부분 회차의 기다리는 다시 묻기와 빠짐은 옮겨 간다.
+     * 계열 전체의 다시 묻기와 앞선 회차의 것은 남는다.
+     */
+    @Test
+    void splitsTheTeamRecordsOffToTheTail() {
+        Schedule series = teamSchedule(single("주간 회의", MONDAY.plusHours(10)));
+        Schedule tail = save(single("주간 회의", MONDAY.plusDays(7).plusHours(10)));
+        LocalDate before = LocalDate.parse("2026-10-05");
+        LocalDate after = LocalDate.parse("2026-10-19");
+        TeamScheduleRequest invite = TeamScheduleRequest.pending(series.id(), member, TeamRequestKind.INVITE, null, NOW)
+                .decided(TeamRequestStatus.ACCEPTED, member, NOW.plusSeconds(1));
+        TeamScheduleRequest seriesQuestion =
+                TeamScheduleRequest.pending(series.id(), member, TeamRequestKind.RECONFIRM, null, NOW);
+        TeamScheduleRequest early =
+                TeamScheduleRequest.pending(series.id(), member, TeamRequestKind.RECONFIRM, before, NOW);
+        TeamScheduleRequest late =
+                TeamScheduleRequest.pending(series.id(), member, TeamRequestKind.RECONFIRM, after, NOW);
+        List.of(invite, seriesQuestion, early, late).forEach(records::save);
+        records.skip(series.id(), member, before);
+        records.skip(series.id(), member, after);
+
+        records.splitOff(series.id(), tail.id(), LocalDate.parse("2026-10-12"));
+
+        assertThat(records.teamOf(tail.id())).hasValueSatisfying(team -> {
+            assertThat(team.teamId()).isEqualTo(this.team);
+            assertThat(team.audience()).isEqualTo(TeamAudience.SELECTED);
+            assertThat(team.applyOpen()).isTrue();
+        });
+        assertThat(records.requestsOf(tail.id(), member))
+                .extracting(TeamScheduleRequest::kind, TeamScheduleRequest::occurrenceDate, TeamScheduleRequest::status)
+                .containsExactlyInAnyOrder(
+                        tuple(TeamRequestKind.INVITE, null, TeamRequestStatus.ACCEPTED),
+                        tuple(TeamRequestKind.RECONFIRM, null, TeamRequestStatus.PENDING),
+                        tuple(TeamRequestKind.RECONFIRM, after, TeamRequestStatus.PENDING));
+        assertThat(records.requestsOf(series.id(), member))
+                .extracting(TeamScheduleRequest::id)
+                .containsExactlyInAnyOrder(invite.id(), seriesQuestion.id(), early.id());
+        assertThat(records.skipsOf(tail.id(), member)).containsExactly(after);
+        assertThat(records.skipsOf(series.id(), member)).containsExactly(before);
+    }
+
+    /** 정기 작업의 후보는 일정이 시작한 기다리는 줄만, id 차례로 쪽을 나눠. 닫기는 아직 기다리는 줄에만 먹는다. */
+    @Test
+    void pagesPendingRequestsOfStartedSchedulesAndExpiresOnlyPendingOnes() {
+        Schedule started = teamSchedule(single("지난 회의", MONDAY.minusDays(2)));
+        Schedule ahead = teamSchedule(single("다음 회의", MONDAY.plusDays(2)));
+        UUID other = user("다른 사람");
+        TeamScheduleRequest first =
+                TeamScheduleRequest.pending(started.id(), member, TeamRequestKind.INVITE, null, NOW);
+        TeamScheduleRequest second =
+                TeamScheduleRequest.pending(started.id(), other, TeamRequestKind.INVITE, null, NOW);
+        TeamScheduleRequest notYet = TeamScheduleRequest.pending(ahead.id(), member, TeamRequestKind.INVITE, null, NOW);
+        TeamScheduleRequest apply = TeamScheduleRequest.pending(started.id(), owner, TeamRequestKind.APPLY, null, NOW);
+        List.of(first, second, notYet, apply).forEach(records::save);
+        Instant now = MONDAY.toInstant();
+        try {
+            List<TeamScheduleRequest> page = records.pendingStartedBy(TeamRequestKind.INVITE, now, null, 1);
+            List<TeamScheduleRequest> next = records.pendingStartedBy(
+                    TeamRequestKind.INVITE, now, page.getFirst().id(), 1);
+
+            assertThat(page).hasSize(1);
+            assertThat(List.of(page.getFirst().id(), next.getFirst().id()))
+                    .containsExactlyInAnyOrder(first.id(), second.id());
+            assertThat(records.pendingStartedBy(
+                            TeamRequestKind.INVITE, now, next.getFirst().id(), 1))
+                    .isEmpty();
+            assertThat(records.expire(first.id(), now)).isTrue();
+            assertThat(records.expire(first.id(), now)).as("already closed").isFalse();
+            assertThat(records.requestsOf(started.id(), member)).singleElement().satisfies(request -> {
+                assertThat(request.status()).isEqualTo(TeamRequestStatus.EXPIRED);
+                assertThat(request.decidedBy()).isNull();
+            });
+        } finally {
+            jdbc.update("DELETE FROM users WHERE id = ?", other);
+        }
     }
 
     private Schedule save(NewSchedule input) {

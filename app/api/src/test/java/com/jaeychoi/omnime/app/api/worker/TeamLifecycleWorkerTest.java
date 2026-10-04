@@ -35,8 +35,8 @@ class TeamLifecycleWorkerTest {
 
     private static final Instant CREATED = Instant.parse("2026-10-04T03:00:00Z");
     private static final Clock LATER = Clock.fixed(CREATED.plus(Duration.ofDays(11)), ZoneOffset.UTC);
-    private static final TeamProperties PROPERTIES =
-            new TeamProperties(null, new TeamProperties.Lifecycle(Duration.ofMinutes(5), 100, Duration.ofDays(3)));
+    private static final TeamProperties PROPERTIES = new TeamProperties(
+            null, new TeamProperties.Lifecycle(Duration.ofMinutes(5), 100, Duration.ofDays(3)), null);
 
     private final InMemoryTeams teams = new InMemoryTeams();
     private final FakeLock lock = new FakeLock();

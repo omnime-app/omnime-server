@@ -26,3 +26,11 @@ team:
     # 끝나는 날보다 이만큼 앞서 팀원 모두에게 "곧 종료돼요"를 보낸다. 끝나는 날마다 한 번이다. 기간이 끝나 저절로 삭제될 때는
     # 따로 알리지 않으므로(10/03 사용자) 이 알림이 마지막 안내다.
     ending-notice-lead: ${TEAM_LIFECYCLE_ENDING_NOTICE_LEAD:3d}
+  # 답 없이 그 시각이 지난 모임 일정 응답을 닫는 정기 작업(TeamScheduleRequestWorker) — 참여 요청은 일정(반복이면 첫 회차)이
+  # 시작하면, 참여 신청은 일정이 다 지나면, 다시 묻기는 그 회차가 시작하면 닫는다(다시 묻기는 참여로 남는다). 알림은 없다. 켜고 끄는
+  # 스위치는 다른 워커와 같은 omnime.worker.enabled다. 여러 대가 떠 있어도 Redis 잠금으로 한 회차에 한 대만 돈다.
+  schedule-requests:
+    # 화면은 닫히기 전에도 시각으로 "지남"을 그릴 수 있어 몇 분 늦어도 괜찮다.
+    interval: ${TEAM_SCHEDULE_REQUESTS_INTERVAL:5m}
+    # 한 번에 읽어 볼 줄 수. 한 회차는 기다리는 줄을 이만큼씩 끝까지 훑는다.
+    batch-size: ${TEAM_SCHEDULE_REQUESTS_BATCH_SIZE:100}

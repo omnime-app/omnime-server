@@ -33,9 +33,17 @@ import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrence
 import com.jaeychoi.omnime.domain.schedule.occurrence.OccurrenceOverride;
 import com.jaeychoi.omnime.domain.schedule.occurrence.RestoreOccurrence;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStep;
+import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
+import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
+import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
+import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChangeNotices;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 
 /** 지운 일정을 되살렸을 때 지운 일정과 같아야 한다. 다른 것은 id와 외부 캘린더 짝뿐이다. */
@@ -249,6 +257,42 @@ class ScheduleCopyArchiveTest {
 
         assertThat(overrides.of(weekly.id()).on(plain)).isEmpty();
         assertThat(overrides.of(weekly.id()).on(renamed)).contains(name);
+    }
+
+    /** 모임 일정의 지운 회차를 되돌리면 손으로 원래대로 돌린 것처럼 참여자에게 그 회차를 다시 묻는다. */
+    @Test
+    void restoringAnOccurrenceOfATeamScheduleAsksItsParticipantsAgain() {
+        InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
+        InMemoryTeamScheduleRecords records = new InMemoryTeamScheduleRecords();
+        ScheduleCopyArchive teamArchive = new ScheduleCopyArchive(
+                schedules,
+                steps,
+                completions,
+                categories,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                overrides,
+                stepChecks,
+                new RestoreOccurrence(overrides),
+                userId -> ZoneId.of("Asia/Seoul"),
+                courseStops,
+                new TeamScheduleChanges(
+                        records, members, TeamScheduleChangeNotices.NONE, Clock.fixed(NOW, ZoneOffset.UTC)));
+        Schedule weekly = schedules.save(Schedule.create(USER_ID, weeklyMeeting()));
+        UUID participant = UUID.randomUUID();
+        records.attach(weekly.id(), USER_ID, UUID.randomUUID(), TeamAudience.ALL, true);
+        members.join(weekly.id(), participant, ScheduleRole.EDITOR);
+        LocalDate date = LocalDate.of(2026, 10, 2);
+        CancelledSchedule copy = teamArchive.copyOfOccurrence(USER_ID, weekly.id(), date);
+        overrides.given(weekly.id(), OccurrenceOverride.cancelled(date));
+
+        teamArchive.restore(USER_ID, copy);
+
+        assertThat(records.requestsOf(weekly.id(), participant)).singleElement().satisfies(request -> {
+            assertThat(request.kind()).isEqualTo(TeamRequestKind.RECONFIRM);
+            assertThat(request.status()).isEqualTo(TeamRequestStatus.PENDING);
+            assertThat(request.occurrenceDate()).isEqualTo(date);
+        });
+        assertThat(records.requestsOf(weekly.id(), USER_ID)).isEmpty();
     }
 
     /** 그사이 계열이 지워졌으면 그 회차는 되살리지 못한다. */

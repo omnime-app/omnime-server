@@ -8194,6 +8194,75 @@
         "tags" : [ "Team schedules" ]
       }
     },
+    "/v1/schedules/{id}/team/reconfirm" : {
+      "put" : {
+        "description" : "날짜·시간이 바뀌어 다시 물은 것(team.reconfirm)에 답한다. occurrenceDate를 비우면 계열 전체, 있으면 그 회차의 것이다. JOIN — 참여로 남는다. DECLINE — 계열이면 일정에서 빠지고(나가기와 같다. 남은 요청·신청·회차 다시 묻기는 취소되고 신청 받는 일정이면 다시 신청할 수 있다), 회차면 그 회차만 빠진다(그 회차는 나에게만 취소로 보이고 함께하는 챌린지의 그 회차 분모에서 빠진다). 답하지 않으면 그 시각이 지나 닫히고 참여로 남는다. 일정 주인에게는 다시 묻기가 없다.",
+        "operationId" : "reconfirm",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReconfirmRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReconfirmAnswerResponse"
+                }
+              }
+            },
+            "description" : "답했다 — 답한 뒤의 내 자리(빠져서 보이지 않게 됐으면 없음)와 남은 다시 묻기"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReconfirmAnswerResponse"
+                }
+              }
+            },
+            "description" : "끝난 모임의 일정 (code SCHEDULE_READ_ONLY)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReconfirmAnswerResponse"
+                }
+              }
+            },
+            "description" : "모임 일정이 아니거나 보이지 않음"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReconfirmAnswerResponse"
+                }
+              }
+            },
+            "description" : "기다리는 그 다시 묻기가 없음 — 이미 답함·닫힘·주인 (code TEAM_SCHEDULE_RECONFIRM_NOT_PENDING)"
+          }
+        },
+        "summary" : "다시 묻기에 답하기",
+        "tags" : [ "Team schedules" ]
+      }
+    },
     "/v1/schedules/{id}/team/rejoin" : {
       "post" : {
         "description" : "팀원 모두의 일정(ANNIVERSARY)을 스스로 뺀 팀원(myPlace=REMOVED)만. 편집 자리로 다시 들어간다. 이미 참여자면 그대로 성공. 뺀 사람은 모임에 다시 들어와도 저절로 넣지 않는다.",
@@ -14287,6 +14356,35 @@
             "format" : "uri"
           }
         }
+      },
+      "ReconfirmAnswerResponse" : {
+        "type" : "object",
+        "properties" : {
+          "myPlace" : {
+            "type" : "string"
+          },
+          "reconfirm" : {
+            "$ref" : "#/components/schemas/ReconfirmResponse"
+          },
+          "scheduleId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "ReconfirmRequest" : {
+        "type" : "object",
+        "properties" : {
+          "answer" : {
+            "type" : "string",
+            "enum" : [ "JOIN", "DECLINE" ]
+          },
+          "occurrenceDate" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "answer" ]
       },
       "ReconfirmResponse" : {
         "type" : "object",

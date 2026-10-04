@@ -169,8 +169,9 @@ class SchedulePersistenceConfiguration {
     }
 
     @Bean
-    TeamScheduleRecords teamScheduleRecords(NamedParameterJdbcTemplate jdbc) {
-        return new JdbcTeamScheduleRecords(jdbc);
+    TeamScheduleRecords teamScheduleRecords(
+            NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+        return new JdbcTeamScheduleRecords(jdbc, new TransactionTemplate(transactionManager));
     }
 
     @Bean

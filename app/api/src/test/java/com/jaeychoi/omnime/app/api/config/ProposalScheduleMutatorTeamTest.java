@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -14,6 +15,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionOperations;
 
+import com.jaeychoi.omnime.domain.interpretation.proposal.ConfirmedScheduleMutator;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
 import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
 import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
@@ -28,6 +30,7 @@ import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ReviseCourse;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
@@ -46,6 +49,10 @@ import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
+import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
+import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChangeNotices;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
@@ -75,6 +82,8 @@ class ProposalScheduleMutatorTeamTest {
             new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll());
     private final ReplaceScheduleSteps replace =
             new ReplaceScheduleSteps(schedules, steps, checks, userId -> 10, 40, CLOCK);
+    private final TeamScheduleChanges changes =
+            new TeamScheduleChanges(records, members, TeamScheduleChangeNotices.NONE, CLOCK);
     private final ProposalScheduleMutator mutator = new ProposalScheduleMutator(
             new GetSchedule(schedules),
             updateSchedule,
@@ -87,8 +96,8 @@ class ProposalScheduleMutatorTeamTest {
             userId -> ZoneId.of("Asia/Seoul"),
             CLOCK,
             access,
-            new UpdateSharedSchedule(access, schedules, updateSchedule, members, CLOCK),
-            new EditSharedSchedule(access, members, CLOCK),
+            new UpdateSharedSchedule(access, schedules, updateSchedule, members, CLOCK, changes),
+            new EditSharedSchedule(access, members, CLOCK, records, changes),
             new ProposalCourseEditor(
                     access,
                     new ProposalItineraryCourses(
@@ -101,7 +110,8 @@ class ProposalScheduleMutatorTeamTest {
                             CLOCK),
                     new EditSharedSchedule(access, members, CLOCK),
                     new CourseStopLimits(100, 40, 100, 200),
-                    TransactionOperations.withoutTransaction()));
+                    TransactionOperations.withoutTransaction()),
+            changes);
 
     private final Schedule meeting = schedules.save(Schedule.create(OWNER, meeting()));
     private final UUID team = teams.team("디자인팀", OWNER);
@@ -120,6 +130,33 @@ class ProposalScheduleMutatorTeamTest {
                         .orElseThrow()
                         .title())
                 .isEqualTo("디자인 리뷰");
+    }
+
+    /** AI가 옮긴 시각도 앱의 수정처럼 다시 묻는다 — 주인이 받아들이면 참여자에게, 참여자가 받아들이면 그 사람은 빼고. */
+    @Test
+    void asksParticipantsAgainWhenAnAcceptedChangeMovesTheTime() {
+        mutator.update(shifting(OWNER, 60), meeting.id());
+
+        assertThat(records.requestsOf(meeting.id(), EDITOR)).singleElement().satisfies(request -> {
+            assertThat(request.kind()).isEqualTo(TeamRequestKind.RECONFIRM);
+            assertThat(request.status()).isEqualTo(TeamRequestStatus.PENDING);
+            assertThat(request.coversSeries()).isTrue();
+        });
+        assertThat(records.requestsOf(meeting.id(), OWNER)).isEmpty();
+    }
+
+    @Test
+    void asksAboutOneOccurrenceWhenTheOwnerAcceptsAThisOnlyChange() {
+        Schedule weekly = schedules.save(Schedule.create(OWNER, weekly()));
+        records.attach(weekly.id(), OWNER, team, TeamAudience.SELECTED, true);
+        members.join(weekly.id(), EDITOR, ScheduleRole.EDITOR);
+        LocalDate second = LocalDate.parse("2026-10-01");
+
+        mutator.update(shifting(OWNER, 60), weekly.id(), new ConfirmedScheduleMutator.Occurrence(true, second));
+
+        assertThat(records.requestsOf(weekly.id(), EDITOR))
+                .singleElement()
+                .satisfies(request -> assertThat(request.occurrenceDate()).isEqualTo(second));
     }
 
     /** 끝난 모임: 소유자가 받아들인 제안도 앱의 수정처럼 막힌다. 아무것도 적지 않는다. */
@@ -161,6 +198,50 @@ class ProposalScheduleMutatorTeamTest {
     private ScheduleProposal renaming(UUID userId, String newTitle) {
         return pending(userId, ProposalType.UPDATE, draftRenaming(newTitle), List.of())
                 .accepted();
+    }
+
+    private ScheduleProposal shifting(UUID userId, int minutes) {
+        return pending(userId, ProposalType.UPDATE, draftShifting(minutes), List.of())
+                .accepted();
+    }
+
+    private static ScheduleDraft draftShifting(int minutes) {
+        return new ScheduleDraft(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                DraftCategoryKind.PLAIN,
+                DraftRecurrence.NONE,
+                null,
+                null,
+                null,
+                minutes,
+                null,
+                null);
+    }
+
+    private static NewSchedule weekly() {
+        OffsetDateTime startAt = OffsetDateTime.parse("2026-09-24T15:00:00+09:00");
+        return new NewSchedule(
+                "주간 회의",
+                null,
+                startAt,
+                startAt.plusHours(1),
+                false,
+                "Asia/Seoul",
+                null,
+                null,
+                null,
+                List.of(),
+                ScheduleRecurrence.WEEKLY,
+                null);
     }
 
     private ScheduleProposal adding(UUID userId, List<String> additions) {

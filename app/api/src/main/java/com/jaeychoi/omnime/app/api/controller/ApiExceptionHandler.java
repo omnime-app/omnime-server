@@ -157,6 +157,7 @@ import com.jaeychoi.omnime.domain.schedule.team.create.TeamScheduleAfterEndExcep
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamApplicationNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswerNotAllowedException;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleApplyNotAllowedException;
+import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleReconfirmNotPendingException;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleRejoinNotAllowedException;
 import com.jaeychoi.omnime.domain.team.InvalidTeamException;
 import com.jaeychoi.omnime.domain.team.TeamChangedException;
@@ -1108,6 +1109,12 @@ public class ApiExceptionHandler {
             TeamScheduleRejoinNotAllowedException e, HttpServletRequest request) {
         return respond(
                 HttpStatus.CONFLICT, e, "이 일정은 내 캘린더에 다시 넣을 수 없어요.", request, "TEAM_SCHEDULE_REJOIN_NOT_ALLOWED");
+    }
+
+    @ExceptionHandler(TeamScheduleReconfirmNotPendingException.class)
+    ResponseEntity<ErrorResponse> handleTeamScheduleReconfirmNotPending(
+            TeamScheduleReconfirmNotPendingException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, e, "답할 다시 묻기가 없어요.", request, "TEAM_SCHEDULE_RECONFIRM_NOT_PENDING");
     }
 
     @ExceptionHandler(TeamScheduleTypeChangeNotAllowedException.class)

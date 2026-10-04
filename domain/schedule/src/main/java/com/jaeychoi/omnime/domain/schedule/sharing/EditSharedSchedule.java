@@ -1,6 +1,8 @@
 package com.jaeychoi.omnime.domain.schedule.sharing;
 
 import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -8,7 +10,10 @@ import java.util.function.Function;
 
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.occurrence.ScheduleSeriesSplits;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
+import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 
 import lombok.RequiredArgsConstructor;
 
@@ -31,6 +36,15 @@ public class EditSharedSchedule {
     private final ResolveScheduleAccess access;
     private final ScheduleMembers members;
     private final Clock clock;
+    /** 모임 일정의 모임 칸·응답 줄 — 계열을 나누면 뒷부분으로 옮겨 간다. */
+    private final TeamScheduleRecords teamRecords;
+    /** 모임 일정이면 고친 뒤 다시 묻기를 건다(설계 7절). */
+    private final TeamScheduleChanges teamChanges;
+
+    /** 모임 일정을 모르는 조립. */
+    public EditSharedSchedule(ResolveScheduleAccess access, ScheduleMembers members, Clock clock) {
+        this(access, members, clock, TeamScheduleRecords.NONE, TeamScheduleChanges.none());
+    }
 
     /** 바꾸고 결과를 돌려준다. {@code action}은 소유자 id를 받는다. */
     public <T> T edit(UUID userId, UUID scheduleId, Function<UUID, T> action) {
@@ -73,6 +87,27 @@ public class EditSharedSchedule {
     }
 
     /**
+     * 회차 하나를 바꾼다 — "이 회차만" 바꾸기·지우기·원래대로. 바꾼 뒤 모임 일정이면 그 회차의 다시 묻기를 건다(지웠으면 그 회차의
+     * 기다리는 다시 묻기를 닫는다). {@code action}은 소유자 id를 받아 쓴 결과를 돌려준다.
+     *
+     * @param zone 회차의 날을 세는 시간대 — 고치는 사람의 것
+     */
+    public ScheduleOccurrenceOverrides.Written editOccurrence(
+            UUID userId,
+            UUID scheduleId,
+            LocalDate date,
+            ZoneId zone,
+            Function<UUID, ScheduleOccurrenceOverrides.Written> action) {
+        ScheduleAccess granted = access.of(userId, scheduleId).requireEdit();
+        ScheduleOccurrenceOverrides.Written written = action.apply(granted.ownerId());
+        members.markEdited(scheduleId, userId, clock.instant());
+        if (granted.teamPlace().isPresent()) {
+            teamChanges.occurrenceChanged(userId, written, date, zone);
+        }
+        return written;
+    }
+
+    /**
      * 편집할 자리인지만 보고 수정 요청을 받는 읽기(나누기 미리보기)를 부른다. 마지막 수정을 적지 않는다. 함께하는 사람의
      * 요청에서는 그 사람의 칸(카테고리·알림·기기 캘린더 짝)을 뺀다 — 소유자의 일정에 대해 셈하기 때문이다.
      */
@@ -83,7 +118,8 @@ public class EditSharedSchedule {
     }
 
     /**
-     * 계열을 나눈다. 뒷부분은 새 일정이 되므로 함께하는 사람을 그대로 옮긴다(가린 칸도) — 편집자가 "이후 전부"를 바꿨다고
+     * 계열을 나눈다. 뒷부분은 새 일정이 되므로 함께하는 사람을 그대로 옮긴다(가린 칸도). 모임 일정이면 모임 칸·요청·신청을 복사하고
+     * 뒷부분 회차의 기다리는 다시 묻기·회차별 빠짐을 옮긴 뒤, 뒷부분의 바뀐 날짜·시간으로 다시 묻는다. 옮기는 까닭은 편집자가 "이후 전부"를 바꿨다고
      * 다른 사람 달력에서 뒷부분이 사라지면 안 된다. 함께하는 사람의 요청에서는 그 사람의 칸과 그 사람에게 가린 칸을 뺀다.
      */
     public ScheduleSeriesSplits.Split splitSeries(
@@ -94,12 +130,20 @@ public class EditSharedSchedule {
         ScheduleAccess granted = access.of(userId, scheduleId).requireEdit();
         ScheduleSeriesSplits.Split result = split.apply(granted.ownerId(), memberPartOf(userId, granted, update));
         Schedule tail = result.next();
+        boolean team = granted.teamPlace().isPresent();
         if (!tail.id().equals(scheduleId)) {
             members.copyMembers(scheduleId, tail.id());
+            if (team) {
+                teamRecords.splitOff(scheduleId, tail.id(), result.from());
+            }
         }
         members.markEdited(scheduleId, userId, clock.instant());
         if (!tail.id().equals(scheduleId)) {
             members.markEdited(tail.id(), userId, clock.instant());
+        }
+        if (team) {
+            // 뒷부분을 고친 것이다 — 고치지 않았으면 가졌을 모습과 견준다. 첫 회차에서 나눴으면 계열 자체를 고친 것과 같다.
+            teamChanges.seriesChanged(userId, result.unchanged(), tail);
         }
         return result;
     }

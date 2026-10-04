@@ -174,7 +174,7 @@ public class ScheduleController implements ScheduleApiSpec {
         Map<UUID, TeamBadge> teams = teamBadges.badgesOf(userId, page.content());
         return ScheduleCursorPageResponse.from(
                 page,
-                listScheduleOccurrences.overridesOf(page.content()),
+                listScheduleOccurrences.overridesOf(userId, page.content()),
                 badges,
                 togetherAround(userId, page.content()),
                 coursesOf(userId, page.content(), badges, teams),
@@ -201,7 +201,7 @@ public class ScheduleController implements ScheduleApiSpec {
         UUID userId = AuthenticatedUserId.of(accessToken);
         List<Schedule> schedules = listSchedulesInRange.list(userId, from, to);
         List<UUID> ids = schedules.stream().map(Schedule::id).toList();
-        Map<UUID, OccurrenceOverrides> overrides = listScheduleOccurrences.overridesOf(schedules);
+        Map<UUID, OccurrenceOverrides> overrides = listScheduleOccurrences.overridesOf(userId, schedules);
         Map<UUID, Set<LocalDate>> movedIn = movedInto(overrides, from, to);
         Map<UUID, List<LocalDate>> done = completedIn(ids, from.toLocalDate(), to.toLocalDate(), movedIn);
         Map<UUID, ScheduleStepProgress> progress = currentProgress(userId, schedules);
@@ -255,7 +255,7 @@ public class ScheduleController implements ScheduleApiSpec {
         Map<UUID, Schedule> series = new LinkedHashMap<>();
         found.forEach(occurrence -> series.putIfAbsent(occurrence.schedule().id(), occurrence.schedule()));
         List<UUID> ids = List.copyOf(series.keySet());
-        Map<UUID, OccurrenceOverrides> overrides = listScheduleOccurrences.overridesOf(series.values());
+        Map<UUID, OccurrenceOverrides> overrides = listScheduleOccurrences.overridesOf(userId, series.values());
         Map<UUID, Set<LocalDate>> movedIn = new HashMap<>();
         found.stream().filter(ScheduleOccurrence::moved).forEach(occurrence -> movedIn.computeIfAbsent(
                         occurrence.schedule().id(), key -> new HashSet<>())
@@ -579,7 +579,7 @@ public class ScheduleController implements ScheduleApiSpec {
         Map<UUID, TeamBadge> teams = teamBadges.badgesOf(userId, page.content());
         return ScheduleCursorPageResponse.from(
                 page,
-                listScheduleOccurrences.overridesOf(page.content()),
+                listScheduleOccurrences.overridesOf(userId, page.content()),
                 badges,
                 togetherAround(userId, page.content()),
                 coursesOf(userId, page.content(), badges, teams),
@@ -708,7 +708,7 @@ public class ScheduleController implements ScheduleApiSpec {
                 stepList,
                 completions.forSchedule(schedule.id(), LocalDate.now(clock)),
                 hidden.applyTo(listScheduleOccurrences
-                        .overridesOf(List.of(schedule))
+                        .overridesOf(userId, List.of(schedule))
                         .getOrDefault(schedule.id(), OccurrenceOverrides.none())));
     }
 

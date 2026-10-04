@@ -12026,6 +12026,76 @@ myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취�
 응답 404: 모임 일정이 아니거나 보이지 않음
 응답 409: 기념일과 다른 성격 사이 (code TEAM_SCHEDULE_TYPE_CHANGE_NOT_ALLOWED)
 
+## PUT /v1/schedules/{id}/team/reconfirm
+다시 묻기에 답하기
+인증: 필요 (Bearer)
+
+날짜·시간이 바뀌어 다시 물은 것(team.reconfirm)에 답한다. occurrenceDate를 비우면 계열 전체, 있으면 그 회차의 것이다. JOIN — 참여로 남는다. DECLINE — 계열이면 일정에서 빠지고(나가기와 같다. 남은 요청·신청·회차 다시 묻기는 취소되고 신청 받는 일정이면 다시 신청할 수 있다), 회차면 그 회차만 빠진다(그 회차는 나에게만 취소로 보이고 함께하는 챌린지의 그 회차 분모에서 빠진다). 답하지 않으면 그 시각이 지나 닫히고 참여로 남는다. 일정 주인에게는 다시 묻기가 없다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+요청 본문:
+```json
+{
+  "answer": "JOIN | DECLINE",
+  "occurrenceDate": "string(date)"
+}
+```
+
+응답 200 (답했다 — 답한 뒤의 내 자리(빠져서 보이지 않게 됐으면 없음)와 남은 다시 묻기):
+```json
+{
+  "myPlace": "string",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "scheduleId": "string(uuid)"
+}
+```
+응답 403 (끝난 모임의 일정 (code SCHEDULE_READ_ONLY)):
+```json
+{
+  "myPlace": "string",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "scheduleId": "string(uuid)"
+}
+```
+응답 404 (모임 일정이 아니거나 보이지 않음):
+```json
+{
+  "myPlace": "string",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "scheduleId": "string(uuid)"
+}
+```
+응답 409 (기다리는 그 다시 묻기가 없음 — 이미 답함·닫힘·주인 (code TEAM_SCHEDULE_RECONFIRM_NOT_PENDING)):
+```json
+{
+  "myPlace": "string",
+  "reconfirm": {
+    "occurrenceDates": [
+      "..."
+    ],
+    "series": "boolean"
+  },
+  "scheduleId": "string(uuid)"
+}
+```
+
 ## POST /v1/schedules/{id}/team/rejoin
 기념일을 내 캘린더에 다시 넣기
 인증: 필요 (Bearer)

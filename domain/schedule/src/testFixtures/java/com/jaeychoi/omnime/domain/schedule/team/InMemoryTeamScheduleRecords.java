@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -157,5 +158,117 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
     @Override
     public void skip(UUID scheduleId, UUID userId, LocalDate occurrenceDate) {
         skips.computeIfAbsent(scheduleId, ignored -> new HashSet<>()).add(new Skip(userId, occurrenceDate));
+    }
+
+    @Override
+    public Map<UUID, Set<LocalDate>> skipsOf(Collection<UUID> scheduleIds, UUID userId) {
+        Map<UUID, Set<LocalDate>> found = new HashMap<>();
+        scheduleIds.forEach(id -> {
+            Set<LocalDate> dates = skipsOf(id, userId);
+            if (!dates.isEmpty()) {
+                found.put(id, dates);
+            }
+        });
+        return found;
+    }
+
+    @Override
+    public Map<UUID, Map<LocalDate, Set<UUID>>> skipsFor(Collection<UUID> scheduleIds) {
+        Map<UUID, Map<LocalDate, Set<UUID>>> found = new HashMap<>();
+        scheduleIds.forEach(id -> skips.getOrDefault(id, Set.of())
+                .forEach(skip -> found.computeIfAbsent(id, ignored -> new HashMap<>())
+                        .computeIfAbsent(skip.occurrenceDate(), ignored -> new HashSet<>())
+                        .add(skip.userId())));
+        return found;
+    }
+
+    @Override
+    public void splitOff(UUID fromScheduleId, UUID toScheduleId, LocalDate from) {
+        ScheduleTeam team = teams.get(fromScheduleId);
+        if (team == null) {
+            return;
+        }
+        teams.put(
+                toScheduleId,
+                new ScheduleTeam(
+                        toScheduleId,
+                        team.ownerId(),
+                        team.teamId(),
+                        team.audience(),
+                        team.applyOpen(),
+                        team.hiddenAt(),
+                        team.categoryType()));
+        for (TeamScheduleRequest request : List.copyOf(requests.values())) {
+            if (!request.scheduleId().equals(fromScheduleId)) {
+                continue;
+            }
+            if (request.kind() != TeamRequestKind.RECONFIRM
+                    || (request.status() == TeamRequestStatus.PENDING && request.coversSeries())) {
+                TeamScheduleRequest copy = new TeamScheduleRequest(
+                        UUID.randomUUID(),
+                        toScheduleId,
+                        request.userId(),
+                        request.kind(),
+                        null,
+                        request.status(),
+                        request.createdAt(),
+                        request.decidedAt(),
+                        request.decidedBy());
+                requests.put(copy.id(), copy);
+            } else if (request.status() == TeamRequestStatus.PENDING
+                    && request.occurrenceDate() != null
+                    && !request.occurrenceDate().isBefore(from)) {
+                requests.put(
+                        request.id(),
+                        new TeamScheduleRequest(
+                                request.id(),
+                                toScheduleId,
+                                request.userId(),
+                                request.kind(),
+                                request.occurrenceDate(),
+                                request.status(),
+                                request.createdAt(),
+                                request.decidedAt(),
+                                request.decidedBy()));
+            }
+        }
+        Set<Skip> original = skips.getOrDefault(fromScheduleId, new HashSet<>());
+        Set<Skip> moved = new HashSet<>();
+        original.removeIf(skip -> {
+            boolean tail = !skip.occurrenceDate().isBefore(from);
+            if (tail) {
+                moved.add(skip);
+            }
+            return tail;
+        });
+        if (!moved.isEmpty()) {
+            skips.computeIfAbsent(toScheduleId, ignored -> new HashSet<>()).addAll(moved);
+        }
+    }
+
+    /** 대역은 일정 시작을 모른다 — 기다리는 줄 전부를 id 차례로 준다. 닫을지는 유스케이스가 정한다. */
+    @Override
+    public List<TeamScheduleRequest> pendingStartedBy(TeamRequestKind kind, Instant at, UUID after, int limit) {
+        return requests.values().stream()
+                .filter(request -> request.is(kind, TeamRequestStatus.PENDING))
+                .filter(request -> after == null || request.id().compareTo(after) > 0)
+                .sorted(Comparator.comparing(TeamScheduleRequest::id))
+                .limit(limit)
+                .toList();
+    }
+
+    @Override
+    public boolean expire(UUID requestId, Instant at) {
+        TeamScheduleRequest request = requests.get(requestId);
+        if (request == null || request.status() != TeamRequestStatus.PENDING) {
+            return false;
+        }
+        requests.put(requestId, request.decided(TeamRequestStatus.EXPIRED, null, at));
+        return true;
+    }
+
+    /** 이 일정의 회차별 빠짐 전부 — 시험이 결과를 볼 때. */
+    public Map<LocalDate, Set<UUID>> skipsOf(UUID scheduleId) {
+        return skipsFor(List.of(scheduleId)).getOrDefault(scheduleId, Map.of());
     }
 }
