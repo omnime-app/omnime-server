@@ -97,6 +97,53 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
     }
 
     @Override
+    public List<ScheduleTeam> ofTeam(UUID teamId) {
+        return jdbc.query(
+                TEAM_COLUMNS + " WHERE team_id = :teamId ORDER BY start_at, id",
+                new MapSqlParameterSource("teamId", teamId),
+                (rs, rowNum) -> team(rs));
+    }
+
+    @Override
+    public List<ScheduleTeam> involving(UUID teamId, UUID userId) {
+        return jdbc.query(
+                TEAM_COLUMNS
+                        + """
+                         s WHERE s.team_id = :teamId
+                           AND (s.user_id = :userId
+                                OR EXISTS (SELECT 1 FROM schedule_members m
+                                            WHERE m.schedule_id = s.id AND m.user_id = :userId)
+                                OR EXISTS (SELECT 1 FROM team_schedule_requests r
+                                            WHERE r.schedule_id = s.id AND r.user_id = :userId)
+                                OR EXISTS (SELECT 1 FROM schedule_member_skips k
+                                            WHERE k.schedule_id = s.id AND k.user_id = :userId))
+                         ORDER BY s.start_at, s.id
+                        """,
+                new MapSqlParameterSource("teamId", teamId).addValue("userId", userId),
+                (rs, rowNum) -> team(rs));
+    }
+
+    @Override
+    public void hideTeam(UUID teamId, Instant at) {
+        jdbc.update(
+                "UPDATE schedules SET team_hidden_at = :at WHERE team_id = :teamId AND team_hidden_at IS NULL",
+                new MapSqlParameterSource("teamId", teamId).addValue("at", utc(at)));
+    }
+
+    @Override
+    public void unhideTeam(UUID teamId) {
+        jdbc.update(
+                "UPDATE schedules SET team_hidden_at = NULL WHERE team_id = :teamId AND team_hidden_at IS NOT NULL",
+                new MapSqlParameterSource("teamId", teamId));
+    }
+
+    @Override
+    public int deleteTeam(UUID teamId) {
+        return jdbc.update(
+                "DELETE FROM schedules WHERE team_id = :teamId", new MapSqlParameterSource("teamId", teamId));
+    }
+
+    @Override
     public Set<UUID> ownedOfTypes(UUID ownerId, Set<TeamCategoryType> types) {
         if (types.isEmpty()) {
             return Set.of();
@@ -221,6 +268,13 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 ON CONFLICT DO NOTHING
                 """,
                 member(scheduleId, userId).addValue("occurrenceDate", occurrenceDate));
+    }
+
+    @Override
+    public void clearSkips(UUID scheduleId, UUID userId) {
+        jdbc.update(
+                "DELETE FROM schedule_member_skips WHERE schedule_id = :scheduleId AND user_id = :userId",
+                member(scheduleId, userId));
     }
 
     @Override

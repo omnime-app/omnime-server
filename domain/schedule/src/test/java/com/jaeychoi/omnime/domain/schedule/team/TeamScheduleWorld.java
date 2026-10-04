@@ -10,6 +10,7 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
@@ -18,9 +19,14 @@ import com.jaeychoi.omnime.domain.schedule.sharing.together.AfterSomeoneLeft;
 import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.create.IncludeInTeamAnniversaries;
 import com.jaeychoi.omnime.domain.schedule.team.create.NewTeamSchedule;
+import com.jaeychoi.omnime.domain.schedule.team.handover.DetachFromTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.handover.FindUpcomingTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.handover.InMemoryTeamScheduleOwners;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
+import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamReconfirm;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ApplyToTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.respond.DecideTeamApplication;
 import com.jaeychoi.omnime.domain.schedule.team.respond.RejoinTeamAnniversary;
@@ -50,23 +56,45 @@ final class TeamScheduleWorld {
     final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);
     final ResolveScheduleAccess access = new ResolveScheduleAccess(members, records, teams);
     final InMemoryTeamScheduleQueries queries = new InMemoryTeamScheduleQueries(schedules, members, records);
+    final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
+    final RecordingTeamScheduleEvents events = new RecordingTeamScheduleEvents();
 
-    final CreateTeamSchedule create = new CreateTeamSchedule(schedules, teams, records, links, clock);
+    final CreateTeamSchedule create = new CreateTeamSchedule(schedules, teams, records, links, events, clock);
     final IncludeInTeamAnniversaries anniversaries = new IncludeInTeamAnniversaries(records, links, clock);
-    final AnswerTeamInvite answer = new AnswerTeamInvite(access, links, records, teams, clock);
-    final ApplyToTeamSchedule apply = new ApplyToTeamSchedule(access, schedules, links, records, teams, clock);
-    final DecideTeamApplication decide = new DecideTeamApplication(access, links, records, teams, clock);
+    final AnswerTeamInvite answer = new AnswerTeamInvite(access, links, records, teams, events, clock);
+    final ApplyToTeamSchedule apply = new ApplyToTeamSchedule(access, schedules, links, records, teams, events, clock);
+    final DecideTeamApplication decide = new DecideTeamApplication(access, links, records, teams, events, clock);
     final RejoinTeamAnniversary rejoin = new RejoinTeamAnniversary(access, links, records, teams, clock);
     final ViewTeamScheduleResponses responses = new ViewTeamScheduleResponses(access, members, records);
     final ListTeamSchedules list = new ListTeamSchedules(queries, schedules, records, members, teams, clock);
     final ListMyTeamRequests requests = new ListMyTeamRequests(queries, schedules, records, members, teams);
     final DeleteOrLeaveSchedule deleteOrLeave = new DeleteOrLeaveSchedule(
-            access, new DeleteSchedule(schedules), members, AfterSomeoneLeft.nothing(), records, clock);
+            access, new DeleteSchedule(schedules), members, AfterSomeoneLeft.nothing(), records, events, clock);
+
+    final AnswerTeamReconfirm reconfirm =
+            new AnswerTeamReconfirm(access, links, records, teams, deleteOrLeave, AfterSomeoneLeft.nothing(), clock);
+    final FindUpcomingTeamSchedules upcoming =
+            new FindUpcomingTeamSchedules(records, schedules, overrides, members, clock);
+    final DetachFromTeamSchedules detach = new DetachFromTeamSchedules(
+            records,
+            schedules,
+            overrides,
+            members,
+            links,
+            new InMemoryTeamScheduleOwners(schedules, members, records),
+            anniversaries,
+            AfterSomeoneLeft.nothing(),
+            events,
+            clock);
+    final HideTeamSchedules hiding = new HideTeamSchedules(records, clock);
 
     final UUID team = teams.team("디자인팀", LEADER);
 
     TeamScheduleWorld() {
         members.teamRecords = records;
+        records.memberships =
+                (scheduleId, userId) -> members.find(scheduleId, userId).isPresent();
+        records.scheduleDeleter = schedules::deleteById;
         members.clock = clock;
         teams.join(team, CREATOR, TeamMemberRole.MEMBER);
         teams.join(team, AMY, TeamMemberRole.MEMBER);

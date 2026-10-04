@@ -41,12 +41,15 @@ import com.jaeychoi.omnime.domain.team.manage.CreatedTeam;
 import com.jaeychoi.omnime.domain.team.manage.DeleteTeam;
 import com.jaeychoi.omnime.domain.team.manage.EditTeam;
 import com.jaeychoi.omnime.domain.team.manage.KickTeamMember;
+import com.jaeychoi.omnime.domain.team.manage.LeavePreview;
 import com.jaeychoi.omnime.domain.team.manage.LeaveTeam;
 import com.jaeychoi.omnime.domain.team.manage.LeftTeam;
 import com.jaeychoi.omnime.domain.team.manage.ListTeamMembers;
+import com.jaeychoi.omnime.domain.team.manage.PreviewLeaveTeam;
 import com.jaeychoi.omnime.domain.team.manage.RestoreTeam;
 import com.jaeychoi.omnime.domain.team.manage.RestoredTeam;
 import com.jaeychoi.omnime.domain.team.manage.TransferTeamOwnership;
+import com.jaeychoi.omnime.domain.team.schedule.LeaveOutlook;
 import com.jaeychoi.omnime.domain.team.view.GetTeam;
 import com.jaeychoi.omnime.domain.team.view.ListMyTeams;
 import com.jaeychoi.omnime.domain.team.view.MyTeams;
@@ -80,6 +83,7 @@ public class TeamController implements TeamApiSpec {
     private final DeleteTeam deleteTeam;
     private final RestoreTeam restoreTeam;
     private final LeaveTeam leaveTeam;
+    private final PreviewLeaveTeam previewLeaveTeam;
     private final ListTeamMembers listTeamMembers;
     private final KickTeamMember kickTeamMember;
     private final TransferTeamOwnership transferTeamOwnership;
@@ -162,6 +166,34 @@ public class TeamController implements TeamApiSpec {
         LeftTeam left = leaveTeam.leave(
                 AuthenticatedUserId.of(accessToken), id, request == null ? Map.of() : request.managerBySchedule());
         return new LeaveTeamResponse(left.teamDeleted());
+    }
+
+    @Override
+    @GetMapping("/v1/teams/{id}/leave-preview")
+    public LeavePreviewResponse leavePreview(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID id) {
+        LeavePreview preview = previewLeaveTeam.preview(AuthenticatedUserId.of(accessToken), id);
+        LeaveOutlook outlook = preview.outlook();
+        Map<UUID, String> names = lookups.namesOf(outlook.needsManager().stream()
+                .flatMap(handover -> handover.candidates().stream())
+                .distinct()
+                .toList());
+        return new LeavePreviewResponse(
+                preview.loneOwner(),
+                outlook.schedulesLeavingCalendar(),
+                outlook.needsManager().stream()
+                        .map(handover -> new ManagerNeededResponse(
+                                handover.scheduleId(),
+                                handover.title(),
+                                utc(handover.startAt()),
+                                handover.candidates().stream()
+                                        .map(candidate -> new CandidateResponse(candidate, names.get(candidate)))
+                                        .toList()))
+                        .toList(),
+                outlook.deletedOnLeave().stream()
+                        .map(schedule -> new DeletedOnLeaveResponse(
+                                schedule.scheduleId(), schedule.title(), utc(schedule.startAt())))
+                        .toList(),
+                outlook.autoHandedOver());
     }
 
     @Override
@@ -461,6 +493,31 @@ public class TeamController implements TeamApiSpec {
 
     /** @param teamDeleted 혼자 남은 팀장이 나가 모임이 삭제 대기가 되었다(7일 안에 되살릴 수 있다) */
     public record LeaveTeamResponse(boolean teamDeleted) {}
+
+    /**
+     * 나가기 전에 보여 줄 것(D7·D7c).
+     *
+     * @param loneOwner 혼자 남은 팀장 — 나가면 모임 삭제와 같다(7일 안에 되살릴 수 있다). 이때 나머지 칸은 비어 있다
+     * @param schedulesLeavingCalendar 내 캘린더에서 사라지는 이 모임 일정 수(내가 만든 것·함께하는 것, 지난 것 포함)
+     * @param needsManager 내가 만든 앞으로 일정 중 관리자를 골라야 하는 것. 나가기의 managers로 보낸다
+     * @param deletedOnLeave 내가 만든 앞으로 일정 중 함께하는 사람이 없어 나가면 지워지는 것
+     * @param autoHandedOver 내가 만든 지난 일정 중 가장 먼저 참여한 사람에게 저절로 넘어가는 수
+     */
+    public record LeavePreviewResponse(
+            boolean loneOwner,
+            int schedulesLeavingCalendar,
+            List<ManagerNeededResponse> needsManager,
+            List<DeletedOnLeaveResponse> deletedOnLeave,
+            int autoHandedOver) {}
+
+    /** @param candidates 관리자로 고를 수 있는 사람 — 그 일정의 참여자, 들어온 차례 */
+    public record ManagerNeededResponse(
+            UUID scheduleId, String title, OffsetDateTime startAt, List<CandidateResponse> candidates) {}
+
+    /** @param name 닉네임. 탈퇴·익명화된 사람은 비어 있다 */
+    public record CandidateResponse(UUID userId, String name) {}
+
+    public record DeletedOnLeaveResponse(UUID scheduleId, String title, OffsetDateTime startAt) {}
 
     static OffsetDateTime utc(Instant instant) {
         return instant == null ? null : instant.atOffset(ZoneOffset.UTC);

@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.team.join.JoinRequestStatus;
 import com.jaeychoi.omnime.domain.team.lifecycle.AdvanceTeamLifecycle;
+import com.jaeychoi.omnime.domain.team.schedule.LeaveOutlook;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleHandover;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleManagers;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
@@ -244,6 +245,11 @@ class TeamLifecycleTest {
         @Override
         public List<ScheduleHandover> handoverNeededBy(UUID teamId, UUID userId) {
             return List.of();
+        }
+
+        @Override
+        public LeaveOutlook leaveOutlookOf(UUID teamId, UUID userId) {
+            return LeaveOutlook.none();
         }
 
         @Override

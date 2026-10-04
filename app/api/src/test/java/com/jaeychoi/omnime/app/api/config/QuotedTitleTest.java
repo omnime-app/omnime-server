@@ -39,4 +39,15 @@ class QuotedTitleTest {
         assertThat(new QuotedTitle("  ").isBlank()).isTrue();
         assertThat(new QuotedTitle("치과").isBlank()).isFalse();
     }
+
+    @Test
+    void picksTheDirectionParticleWithRieulTakingRo() {
+        assertThat(new QuotedTitle("회의실 B").withDirectionParticle()).isEqualTo("회의실 B로");
+        assertThat(new QuotedTitle("강당").withDirectionParticle()).isEqualTo("강당으로");
+        assertThat(new QuotedTitle("10월 20일").withDirectionParticle()).isEqualTo("10월 20일로");
+        assertThat(new QuotedTitle("15:00~17:00").withDirectionParticle()).isEqualTo("15:00~17:00으로");
+        assertThat(new QuotedTitle("09:05").withDirectionParticle()).isEqualTo("09:05로");
+        assertThat(new QuotedTitle("10:01").withDirectionParticle()).isEqualTo("10:01로");
+        assertThat(new QuotedTitle("하루 종일").withDirectionParticle()).isEqualTo("하루 종일로");
+    }
 }

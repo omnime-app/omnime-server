@@ -28,6 +28,7 @@ import com.jaeychoi.omnime.domain.team.manage.EditTeam;
 import com.jaeychoi.omnime.domain.team.manage.KickTeamMember;
 import com.jaeychoi.omnime.domain.team.manage.LeaveTeam;
 import com.jaeychoi.omnime.domain.team.manage.ListTeamMembers;
+import com.jaeychoi.omnime.domain.team.manage.PreviewLeaveTeam;
 import com.jaeychoi.omnime.domain.team.manage.RestoreTeam;
 import com.jaeychoi.omnime.domain.team.manage.TransferTeamOwnership;
 import com.jaeychoi.omnime.domain.team.schedule.RecordingTeamSchedules;
@@ -52,6 +53,7 @@ final class TeamWorld {
     final DeleteTeam delete = new DeleteTeam(teams, schedules, events, clock);
     final RestoreTeam restore = new RestoreTeam(teams, allowances, schedules, events, clock);
     final LeaveTeam leave = new LeaveTeam(teams, schedules, events, clock);
+    final PreviewLeaveTeam previewLeave = new PreviewLeaveTeam(teams, schedules);
     final KickTeamMember kick = new KickTeamMember(teams, schedules, events, clock);
     final TransferTeamOwnership transfer = new TransferTeamOwnership(teams, events, clock);
     final ListTeamMembers members = new ListTeamMembers(teams);

@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
  *
  * <ul>
  *   <li>참여할게요 — 그 다시 묻기를 받아들임으로 닫는다. 멤버는 그대로다.
- *   <li>계열에 못 가요 — 다시 묻기를 거절로 닫고 일정에서 빠진다. 빠지기와 같은 길이라({@link DeleteOrLeaveSchedule#leave}) 남은 요청·
+ *   <li>계열에 못 가요 — 다시 묻기를 거절로 닫고 일정에서 빠진다(주인에게 "참여를 거절했어요"). 빠지기와 같은 길이라({@link DeleteOrLeaveSchedule#leave}) 남은 요청·
  *       신청·기다리는 회차 다시 묻기는 취소로 닫히고, 신청 받는 일정이면 다시 신청할 수 있다.
  *   <li>회차에 못 가요 — 다시 묻기를 거절로 닫고 그 회차에서만 빠진다(회차별 빠짐). 그 회차는 이 사람에게만 취소로 보이고 함께하는 챌린지의
  *       그 회차 분모에서 빠진다 — 그래서 남은 사람이 모두 해냈으면 그 회차를 완료로 적는다.
@@ -67,9 +67,10 @@ public class AnswerTeamReconfirm {
                         records.save(pending.decided(TeamRequestStatus.ACCEPTED, userId, now));
                         return answered(scheduleId, userId, Optional.of(current.place()));
                     }
-                    records.save(pending.decided(TeamRequestStatus.DECLINED, userId, now));
+                    TeamScheduleRequest declined = pending.decided(TeamRequestStatus.DECLINED, userId, now);
+                    records.save(declined);
                     if (pending.coversSeries()) {
-                        leaving.leave(userId, scheduleId);
+                        leaving.leaveDeclining(userId, scheduleId, declined);
                         return answered(scheduleId, userId, placeAfterLeaving(current, userId));
                     }
                     records.skip(scheduleId, userId, occurrenceDate);

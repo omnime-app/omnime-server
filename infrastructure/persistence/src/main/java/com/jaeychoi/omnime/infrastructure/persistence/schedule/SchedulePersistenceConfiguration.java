@@ -29,6 +29,7 @@ import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherLedger;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
+import com.jaeychoi.omnime.domain.schedule.team.handover.TeamScheduleOwners;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleQueries;
 import com.jaeychoi.omnime.support.common.AfterCommit;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
@@ -172,6 +173,11 @@ class SchedulePersistenceConfiguration {
     TeamScheduleRecords teamScheduleRecords(
             NamedParameterJdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
         return new JdbcTeamScheduleRecords(jdbc, new TransactionTemplate(transactionManager));
+    }
+
+    @Bean
+    TeamScheduleOwners teamScheduleOwners(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcTeamScheduleOwners(jdbc);
     }
 
     @Bean

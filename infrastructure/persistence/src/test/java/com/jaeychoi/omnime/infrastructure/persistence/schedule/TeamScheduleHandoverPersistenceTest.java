@@ -1,0 +1,228 @@
+package com.jaeychoi.omnime.infrastructure.persistence.schedule;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+
+/**
+ * 모임 일정 정리의 SQL을 실제 Postgres에서 본다 — 주인 넘기기가 멤버 줄·알림·회차 예외·외부 캘린더 짝·체크 기간을 함께 옮기는지, 떠나는
+ * 사람이 걸린 일정 찾기, 모임 단위 숨김·되살리기·완전 삭제, 회차별 빠짐 지우기.
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Testcontainers
+class TeamScheduleHandoverPersistenceTest {
+
+    private static final OffsetDateTime MONDAY = OffsetDateTime.parse("2026-10-05T10:00:00+09:00");
+    private static final Instant NOW = Instant.parse("2026-10-04T03:00:00Z");
+
+    @Container
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        POSTGRES.describeTo(registry);
+    }
+
+    @Autowired
+    private ScheduleJpaRepository scheduleJpaRepository;
+
+    @Autowired
+    private ScheduleReminderJpaRepository reminderJpaRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private JpaScheduleRepository schedules;
+    private JdbcTeamScheduleRecords records;
+    private JdbcTeamScheduleOwners owners;
+    private UUID owner;
+    private UUID member;
+    private UUID stranger;
+    private UUID team;
+
+    @BeforeEach
+    void setUp() {
+        TransactionTemplate transactions = new TransactionTemplate(transactionManager);
+        NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(jdbc);
+        schedules = new JpaScheduleRepository(scheduleJpaRepository, reminderJpaRepository, transactions);
+        records = new JdbcTeamScheduleRecords(named, transactions);
+        owners = new JdbcTeamScheduleOwners(named);
+        owner = user("주인");
+        member = user("민수");
+        stranger = user("남");
+        team = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO teams (id, name_enc, color, created_at, updated_at) VALUES (?, ?, '#6366F2', now(), now())",
+                team,
+                new byte[] {1});
+    }
+
+    @AfterEach
+    void cleanUp() {
+        jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?)", owner, member, stranger);
+    }
+
+    @Test
+    void handingOverMovesTheScheduleWithTheNewOwnersReminders() {
+        Schedule meeting = teamSchedule(owner, "회의", List.of(60));
+        joinWithReminders(meeting.id(), member, 15, 5);
+        jdbc.update(
+                "INSERT INTO schedule_member_periods (schedule_id, user_id, started_at) VALUES (?, ?, now())",
+                meeting.id(),
+                member);
+        jdbc.update(
+                "INSERT INTO schedule_occurrence_overrides (schedule_id, occurrence_date, user_id, cancelled)"
+                        + " VALUES (?, DATE '2026-10-06', ?, TRUE)",
+                meeting.id(),
+                owner);
+        jdbc.update(
+                "UPDATE schedules SET external_calendar_provider = 'APPLE', external_calendar_event_id = 'e-1' WHERE id = ?",
+                meeting.id());
+
+        owners.handOver(meeting.id(), owner, member);
+
+        Schedule moved = schedules.findByIdAndUserId(meeting.id(), member).orElseThrow();
+        assertThat(moved.reminderMinutesBeforeList()).containsExactlyInAnyOrder(5, 15);
+        assertThat(moved.externalCalendar().isPresent()).isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM schedule_members WHERE schedule_id = ?", Integer.class, meeting.id()))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM schedule_member_reminders WHERE schedule_id = ?",
+                        Integer.class,
+                        meeting.id()))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT user_id FROM schedule_occurrence_overrides WHERE schedule_id = ?",
+                        UUID.class,
+                        meeting.id()))
+                .isEqualTo(member);
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM schedule_member_periods WHERE schedule_id = ? AND ended_at IS NULL",
+                        Integer.class,
+                        meeting.id()))
+                .isZero();
+        assertThat(records.teamOf(meeting.id()).map(ScheduleTeam::ownerId)).contains(member);
+        assertThatThrownBy(() -> owners.handOver(meeting.id(), owner, member))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void findsEveryTeamScheduleSomeoneIsTiedTo() {
+        Schedule owned = teamSchedule(owner, "내가 만든 것", List.of());
+        Schedule joined = teamSchedule(member, "함께하는 것", List.of());
+        joinWithReminders(joined.id(), owner);
+        Schedule asked = teamSchedule(member, "요청 받은 것", List.of());
+        jdbc.update(
+                "INSERT INTO team_schedule_requests (id, schedule_id, user_id, kind, status, created_at)"
+                        + " VALUES (?, ?, ?, 'INVITE', 'PENDING', now())",
+                UUID.randomUUID(),
+                asked.id(),
+                owner);
+        Schedule skipped = teamSchedule(member, "빠진 것", List.of());
+        records.skip(skipped.id(), owner, LocalDate.parse("2026-10-05"));
+        teamSchedule(member, "상관없는 것", List.of());
+        Schedule personal = schedules.save(Schedule.create(owner, single("개인 일정")));
+
+        assertThat(records.involving(team, owner))
+                .extracting(ScheduleTeam::scheduleId)
+                .containsExactlyInAnyOrder(owned.id(), joined.id(), asked.id(), skipped.id())
+                .doesNotContain(personal.id());
+
+        records.clearSkips(skipped.id(), owner);
+
+        assertThat(records.skipsOf(skipped.id(), owner)).isEmpty();
+    }
+
+    @Test
+    void hidesRestoresAndPurgesTheWholeTeam() {
+        Schedule first = teamSchedule(owner, "첫째", List.of());
+        Schedule second = teamSchedule(member, "둘째", List.of());
+        Schedule personal = schedules.save(Schedule.create(owner, single("개인 일정")));
+
+        records.hideTeam(team, NOW);
+
+        assertThat(records.ofTeam(team))
+                .extracting(ScheduleTeam::scheduleId, ScheduleTeam::hiddenAt)
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple(first.id(), NOW),
+                        org.assertj.core.groups.Tuple.tuple(second.id(), NOW));
+
+        records.unhideTeam(team);
+
+        assertThat(records.ofTeam(team)).noneMatch(ScheduleTeam::isHidden);
+
+        assertThat(records.deleteTeam(team)).isEqualTo(2);
+        assertThat(records.ofTeam(team)).isEmpty();
+        assertThat(schedules.findByIdAndUserId(personal.id(), owner)).isPresent();
+    }
+
+    private Schedule teamSchedule(UUID by, String title, List<Integer> reminders) {
+        Schedule saved = schedules.save(Schedule.create(
+                by,
+                new NewSchedule(title, null, MONDAY, MONDAY.plusHours(1), false, "Asia/Seoul", null, null, reminders)));
+        jdbc.update(
+                "UPDATE schedules SET team_id = ?, team_audience = 'SELECTED', team_apply_open = TRUE,"
+                        + " team_category_type = 'PLAIN' WHERE id = ?",
+                team,
+                saved.id());
+        return saved;
+    }
+
+    private void joinWithReminders(UUID scheduleId, UUID userId, int... minutes) {
+        jdbc.update(
+                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?, ?, 'EDITOR', now())",
+                scheduleId,
+                userId);
+        for (int minute : minutes) {
+            jdbc.update(
+                    "INSERT INTO schedule_member_reminders (schedule_id, user_id, minutes_before) VALUES (?, ?, ?)",
+                    scheduleId,
+                    userId,
+                    minute);
+        }
+    }
+
+    private static NewSchedule single(String title) {
+        return new NewSchedule(title, null, MONDAY, MONDAY.plusHours(1), false, "Asia/Seoul", null, null, List.of());
+    }
+
+    private UUID user(String name) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", id, name + "-" + id);
+        return id;
+    }
+}

@@ -11,9 +11,11 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.team.join.JoinRequestStatus;
+import com.jaeychoi.omnime.domain.team.manage.LeavePreview;
 import com.jaeychoi.omnime.domain.team.manage.LeftTeam;
 import com.jaeychoi.omnime.domain.team.manage.OwnerCannotLeaveTeamException;
 import com.jaeychoi.omnime.domain.team.manage.TeamManagerRequiredException;
+import com.jaeychoi.omnime.domain.team.schedule.LeaveOutlook;
 import com.jaeychoi.omnime.domain.team.schedule.RecordingTeamSchedules.Detached;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleHandover;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleManagers;
@@ -83,5 +85,23 @@ class LeaveTeamTest {
     @Test
     void strangersCannotLeave() {
         assertThatThrownBy(() -> world.leave.leave(me, team, Map.of())).isInstanceOf(TeamNotFoundException.class);
+    }
+
+    @Test
+    void thePreviewFollowsTheSameBranchesWithoutChangingAnything() {
+        world.joinWithToken(me, team);
+        LeaveOutlook outlook = new LeaveOutlook(
+                3, List.of(new ScheduleHandover(UUID.randomUUID(), "회고", Instant.now(), List.of(owner))), List.of(), 1);
+        world.schedules.outlook(me, outlook);
+
+        assertThat(world.previewLeave.preview(me, team)).isEqualTo(new LeavePreview(false, outlook));
+        assertThatThrownBy(() -> world.previewLeave.preview(owner, team))
+                .isInstanceOf(OwnerCannotLeaveTeamException.class);
+        assertThatThrownBy(() -> world.previewLeave.preview(friend, team)).isInstanceOf(TeamNotFoundException.class);
+        assertThat(world.teams.read(team).orElseThrow().roleOf(me)).isPresent();
+
+        world.leave.leave(me, team, Map.of());
+
+        assertThat(world.previewLeave.preview(owner, team)).isEqualTo(new LeavePreview(true, LeaveOutlook.none()));
     }
 }

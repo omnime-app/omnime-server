@@ -4,45 +4,149 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
 import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.AfterSomeoneLeft;
 import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
 import com.jaeychoi.omnime.domain.schedule.team.create.IncludeInTeamAnniversaries;
+import com.jaeychoi.omnime.domain.schedule.team.handover.DetachFromTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.handover.FindUpcomingTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.handover.InMemoryTeamScheduleOwners;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
 import com.jaeychoi.omnime.domain.team.schedule.ScheduleManagers;
+import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 
-/** 모임 쪽이 부르는 떼어 내기(나가기·내보내기·되살리기에서 빠짐)가 기념일의 "뺐다" 표식을 지워, 다시 들어오면 새 팀원이 된다. */
+/**
+ * 모임 쪽 창구의 값 옮기기 — 끝없는 반복은 {@link TeamSchedules#ENDLESS}로, 고른 관리자와 자동 넘기기는 일정 쪽의 고른 표로, 떠날 때
+ * 기념일의 "뺐다" 표식이 지워진다. 규칙 자체는 {@code domain:schedule}의 시험이 본다.
+ */
 class ScheduleSideTeamSchedulesTest {
 
     private static final Instant NOW = Instant.parse("2026-10-04T03:00:00Z");
+    private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+    private static final OffsetDateTime TOMORROW = OffsetDateTime.parse("2026-10-05T14:00:00+09:00");
+
+    private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
+    private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
+    private final InMemoryTeamScheduleRecords records = new InMemoryTeamScheduleRecords();
+    private final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);
+    private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
+    private final IncludeInTeamAnniversaries anniversaries = new IncludeInTeamAnniversaries(records, links, CLOCK);
+    private final ScheduleSideTeamSchedules side = new ScheduleSideTeamSchedules(
+            new FindUpcomingTeamSchedules(records, schedules, overrides, members, CLOCK),
+            new DetachFromTeamSchedules(
+                    records,
+                    schedules,
+                    overrides,
+                    members,
+                    links,
+                    new InMemoryTeamScheduleOwners(schedules, members, records),
+                    anniversaries,
+                    AfterSomeoneLeft.nothing(),
+                    TeamScheduleEvents.NONE,
+                    CLOCK),
+            new HideTeamSchedules(records, CLOCK),
+            anniversaries);
+    private final UUID team = UUID.randomUUID();
+    private final UUID creator = UUID.randomUUID();
+    private final UUID amy = UUID.randomUUID();
+    private final UUID ben = UUID.randomUUID();
+
+    ScheduleSideTeamSchedulesTest() {
+        records.memberships =
+                (scheduleId, userId) -> members.find(scheduleId, userId).isPresent();
+    }
+
+    @Test
+    void anEndlessRecurrenceIsTheEndlessLatestEnd() {
+        Schedule meeting = teamSchedule(ScheduleRecurrence.NONE);
+
+        assertThat(side.latestUpcomingEndOf(team)).contains(meeting.endAt().toInstant());
+        assertThat(side.upcomingOf(team)).singleElement().satisfies(upcoming -> {
+            assertThat(upcoming.scheduleId()).isEqualTo(meeting.id());
+            assertThat(upcoming.creatorId()).isEqualTo(creator);
+        });
+
+        teamSchedule(ScheduleRecurrence.WEEKLY);
+
+        assertThat(side.latestUpcomingEndOf(team)).contains(TeamSchedules.ENDLESS);
+    }
+
+    @Test
+    void handoverCandidatesAndChosenManagersCrossOverAsTheyAre() {
+        Schedule meeting = teamSchedule(ScheduleRecurrence.NONE);
+        members.join(meeting.id(), amy, ScheduleRole.EDITOR);
+        members.join(meeting.id(), ben, ScheduleRole.EDITOR);
+
+        assertThat(side.handoverNeededBy(team, creator))
+                .singleElement()
+                .satisfies(handover -> assertThat(handover.candidates()).containsExactly(amy, ben));
+
+        side.detach(team, creator, ScheduleManagers.chosen(Map.of(meeting.id(), ben)));
+
+        assertThat(schedules.findById(meeting.id()).orElseThrow().userId()).isEqualTo(ben);
+    }
+
+    @Test
+    void automaticHandoverPicksTheEarliestParticipant() {
+        Schedule meeting = teamSchedule(ScheduleRecurrence.NONE);
+        members.join(meeting.id(), amy, ScheduleRole.EDITOR);
+        members.join(meeting.id(), ben, ScheduleRole.EDITOR);
+
+        side.detach(team, creator, ScheduleManagers.automatic());
+
+        assertThat(schedules.findById(meeting.id()).orElseThrow().userId()).isEqualTo(amy);
+    }
 
     @Test
     void detachingClearsTheAnniversaryOptOutMarkers() {
-        InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
-        InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
-        InMemoryTeamScheduleRecords records = new InMemoryTeamScheduleRecords();
-        UUID team = UUID.randomUUID();
-        UUID creator = UUID.randomUUID();
-        UUID leaver = UUID.randomUUID();
         UUID birthday = UUID.randomUUID();
         records.attach(birthday, creator, team, TeamAudience.ALL, true, TeamCategoryType.ANNIVERSARY);
-        records.save(TeamScheduleRequest.pending(birthday, leaver, TeamRequestKind.INVITE, null, NOW)
-                .decided(TeamRequestStatus.CANCELED, leaver, NOW));
-        ScheduleSideTeamSchedules side = new ScheduleSideTeamSchedules(new IncludeInTeamAnniversaries(
-                records, new InMemoryShareLinks(schedules, members), Clock.fixed(NOW, ZoneOffset.UTC)));
+        records.save(TeamScheduleRequest.pending(birthday, amy, TeamRequestKind.INVITE, null, NOW)
+                .decided(TeamRequestStatus.CANCELED, amy, NOW));
 
-        side.detach(team, leaver, ScheduleManagers.automatic());
+        side.detach(team, amy, ScheduleManagers.automatic());
 
-        assertThat(records.requestsOf(birthday, leaver)).isEmpty();
+        assertThat(records.requestsOf(birthday, amy)).isEmpty();
+    }
+
+    private Schedule teamSchedule(ScheduleRecurrence recurrence) {
+        Schedule schedule = schedules.save(Schedule.create(
+                creator,
+                new NewSchedule(
+                        "디자인 리뷰",
+                        null,
+                        TOMORROW,
+                        TOMORROW.plusHours(1),
+                        false,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        recurrence,
+                        null)));
+        records.attach(schedule.id(), creator, team, TeamAudience.ALL, true);
+        return schedule;
     }
 }
