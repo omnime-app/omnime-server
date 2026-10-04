@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -20,6 +21,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
@@ -36,7 +38,7 @@ import lombok.RequiredArgsConstructor;
 final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
 
     private static final String TEAM_COLUMNS =
-            "SELECT id, user_id, team_id, team_audience, team_apply_open, team_hidden_at FROM schedules";
+            "SELECT id, user_id, team_id, team_audience, team_apply_open, team_hidden_at, team_category_type FROM schedules";
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -65,6 +67,94 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                     teams.put(team.scheduleId(), team);
                 });
         return teams;
+    }
+
+    @Override
+    public void attach(ScheduleTeam team) {
+        jdbc.update(
+                """
+                UPDATE schedules
+                   SET team_id = :teamId, team_audience = :audience, team_apply_open = :applyOpen,
+                       team_category_type = :categoryType
+                 WHERE id = :id
+                """,
+                new MapSqlParameterSource("id", team.scheduleId())
+                        .addValue("teamId", team.teamId())
+                        .addValue("audience", team.audience().name())
+                        .addValue("applyOpen", team.applyOpen())
+                        .addValue("categoryType", team.categoryType().name()));
+    }
+
+    @Override
+    public List<ScheduleTeam> ofTeam(UUID teamId, TeamCategoryType type) {
+        return jdbc.query(
+                TEAM_COLUMNS + " WHERE team_id = :teamId AND team_category_type = :type ORDER BY start_at, id",
+                new MapSqlParameterSource("teamId", teamId).addValue("type", type.name()),
+                (rs, rowNum) -> team(rs));
+    }
+
+    @Override
+    public Set<UUID> ownedOfTypes(UUID ownerId, Set<TeamCategoryType> types) {
+        if (types.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(jdbc.queryForList(
+                """
+                SELECT id FROM schedules
+                 WHERE user_id = :ownerId AND team_id IS NOT NULL AND team_hidden_at IS NULL
+                   AND team_category_type IN (:types)
+                """,
+                new MapSqlParameterSource("ownerId", ownerId)
+                        .addValue("types", types.stream().map(Enum::name).toList()),
+                UUID.class));
+    }
+
+    @Override
+    public Map<UUID, List<TeamScheduleRequest>> requestsOf(Collection<UUID> scheduleIds, UUID userId) {
+        Map<UUID, List<TeamScheduleRequest>> found = new HashMap<>();
+        if (scheduleIds.isEmpty()) {
+            return found;
+        }
+        jdbc.query(
+                """
+                SELECT * FROM team_schedule_requests
+                 WHERE schedule_id IN (:ids) AND user_id = :userId
+                 ORDER BY created_at, id
+                """,
+                new MapSqlParameterSource("ids", scheduleIds).addValue("userId", userId),
+                rs -> {
+                    TeamScheduleRequest request = request(rs);
+                    found.computeIfAbsent(request.scheduleId(), ignored -> new ArrayList<>())
+                            .add(request);
+                });
+        return found;
+    }
+
+    @Override
+    public List<TeamScheduleRequest> requestsFor(UUID scheduleId) {
+        return jdbc.query(
+                "SELECT * FROM team_schedule_requests WHERE schedule_id = :scheduleId ORDER BY created_at, id",
+                new MapSqlParameterSource("scheduleId", scheduleId),
+                (rs, rowNum) -> request(rs));
+    }
+
+    @Override
+    public Map<UUID, Integer> pendingApplicationCountsOf(Collection<UUID> scheduleIds) {
+        Map<UUID, Integer> counts = new HashMap<>();
+        if (scheduleIds.isEmpty()) {
+            return counts;
+        }
+        jdbc.query(
+                """
+                SELECT schedule_id, COUNT(*) AS pending FROM team_schedule_requests
+                 WHERE schedule_id IN (:ids) AND kind = 'APPLY' AND status = 'PENDING'
+                 GROUP BY schedule_id
+                """,
+                new MapSqlParameterSource("ids", scheduleIds),
+                rs -> {
+                    counts.put(rs.getObject("schedule_id", UUID.class), rs.getInt("pending"));
+                });
+        return counts;
     }
 
     @Override
@@ -104,6 +194,11 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
     }
 
     @Override
+    public void delete(TeamScheduleRequest request) {
+        jdbc.update("DELETE FROM team_schedule_requests WHERE id = :id", new MapSqlParameterSource("id", request.id()));
+    }
+
+    @Override
     public Set<LocalDate> skipsOf(UUID scheduleId, UUID userId) {
         return new HashSet<>(jdbc.queryForList(
                 """
@@ -133,7 +228,8 @@ final class JdbcTeamScheduleRecords implements TeamScheduleRecords {
                 rs.getObject("team_id", UUID.class),
                 TeamAudience.valueOf(rs.getString("team_audience")),
                 rs.getBoolean("team_apply_open"),
-                hiddenAt == null ? null : hiddenAt.toInstant());
+                hiddenAt == null ? null : hiddenAt.toInstant(),
+                TeamCategoryType.valueOf(rs.getString("team_category_type")));
     }
 
     private static TeamScheduleRequest request(ResultSet rs) throws SQLException {

@@ -102,6 +102,7 @@ public class EditTeam {
             if (locked.decide(request.id(), JoinRequestStatus.ACCEPTED, ownerId, now)) {
                 locked.addMember(
                         TeamMember.joined(locked.team().id(), request.userId(), request.inviteGeneration(), now));
+                schedules.memberJoined(locked.team().id(), request.userId());
                 accepted.add(request.userId());
                 events.joinApproved(edited, request);
             }

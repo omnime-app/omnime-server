@@ -21,7 +21,7 @@ final class ItineraryLookup {
         Schedule schedule = schedules
                 .findByIdAndUserId(scheduleId, ownerId)
                 .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
-        if (schedule.categoryId() == null || !itineraries.idsFor(ownerId).contains(schedule.categoryId())) {
+        if (!itineraries.isItinerary(ownerId, schedule)) {
             throw new NotItineraryScheduleException(scheduleId);
         }
         return ItineraryDays.of(schedule);

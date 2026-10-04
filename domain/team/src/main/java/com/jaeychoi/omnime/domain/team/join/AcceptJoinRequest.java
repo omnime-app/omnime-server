@@ -12,6 +12,7 @@ import com.jaeychoi.omnime.domain.team.TeamMember;
 import com.jaeychoi.omnime.domain.team.TeamNotFoundException;
 import com.jaeychoi.omnime.domain.team.TeamOwnerOnlyException;
 import com.jaeychoi.omnime.domain.team.Teams;
+import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 
 import lombok.RequiredArgsConstructor;
 
@@ -25,7 +26,13 @@ public class AcceptJoinRequest {
     private final Teams teams;
     private final TeamAllowances allowances;
     private final TeamEvents events;
+    private final TeamSchedules schedules;
     private final Clock clock;
+
+    /** 모임 일정을 모르는 조립(시험). */
+    public AcceptJoinRequest(Teams teams, TeamAllowances allowances, TeamEvents events, Clock clock) {
+        this(teams, allowances, events, TeamSchedules.NONE, clock);
+    }
 
     /**
      * @throws TeamNotFoundException 보이지 않는 모임이다(404)
@@ -52,6 +59,7 @@ public class AcceptJoinRequest {
                     }
                     locked.decide(requestId, JoinRequestStatus.ACCEPTED, userId, now);
                     locked.addMember(TeamMember.joined(teamId, request.userId(), request.inviteGeneration(), now));
+                    schedules.memberJoined(teamId, request.userId());
                     TeamJoinRequest accepted = new TeamJoinRequest(
                             request.id(),
                             teamId,

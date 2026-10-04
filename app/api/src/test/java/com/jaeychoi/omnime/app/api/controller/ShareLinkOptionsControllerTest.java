@@ -57,6 +57,7 @@ import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
@@ -144,6 +145,7 @@ class ShareLinkOptionsControllerTest {
             new ListScheduleOccurrences(visible, overrides),
             new GetUserProfile(InMemoryUsers.with(OWNER, HIDDEN_FROM, CHECKER)),
             new ScheduleNotes(ownerId -> 1500),
+            TeamScheduleBadges.none(),
             CLOCK);
 
     private final Schedule weekly = weeklyWithStepsAndAMovedPlace();

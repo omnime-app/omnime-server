@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.app.api.config;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -76,6 +77,16 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
 
     private final SharedTargetSchedules shared;
 
+    /** 일정마다 그 일정의 성격 — 종류가 없는 모임 일정은 성격이 일정에 적혀 있다({@code ScheduleMembers#ownerCategoryTypesOf}). */
+    private final Function<Collection<UUID>, Map<UUID, String>> scheduleTypes;
+
+    /**
+     * 이 사람이 주인인 할 일 성격의 모임 일정(숨긴 것 제외). 모임 일정은 종류가 없어 종류 id로 거르는 "할 일만" 조회에 걸리지 않는다
+     * — 따로 더하고, "할 일 아닌 것"에서는 뺀다. 참여자로 함께하는 모임 할 일은 함께하는 쪽({@link SharedTargetSchedules})이 성격으로
+     * 가른다.
+     */
+    private final Function<UUID, Set<UUID>> ownedTeamTodos;
+
     /** 의미 벡터 없이 가까운 것만 찾는 조회(시험). */
     ReferenceScheduleTargetFinder(
             ScheduleRepository schedules,
@@ -111,6 +122,40 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
             ScheduleOccurrenceOverrides occurrenceOverrides,
             ResolveScheduleAccess access,
             SharedTargetSchedules shared) {
+        this(
+                schedules,
+                categories,
+                completions,
+                timezones,
+                clock,
+                matchVectors,
+                indexer,
+                embeddings,
+                lazyFillLimit,
+                occurrenceOverrides,
+                access,
+                shared,
+                ids -> Map.of(),
+                userId -> Set.of());
+    }
+
+    ReferenceScheduleTargetFinder(
+            ScheduleRepository schedules,
+            ScheduleCategoryRepository categories,
+            ScheduleCompletions completions,
+            UserTimezoneResolver timezones,
+            Clock clock,
+            ScheduleMatchVectors matchVectors,
+            ScheduleMatchIndexer indexer,
+            EmbeddingGateway embeddings,
+            int lazyFillLimit,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ResolveScheduleAccess access,
+            SharedTargetSchedules shared,
+            Function<Collection<UUID>, Map<UUID, String>> scheduleTypes,
+            Function<UUID, Set<UUID>> ownedTeamTodos) {
+        this.scheduleTypes = scheduleTypes;
+        this.ownedTeamTodos = ownedTeamTodos;
         this.schedules = schedules;
         this.categories = categories;
         this.completions = completions;
@@ -141,8 +186,32 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
         Set<UUID> todoCategories = todoCategoriesOf(userId);
         List<ScheduleTargetCandidate> found = new ArrayList<>(
                 todoCategories.isEmpty() ? List.of() : find(userId, reference, limit, todoCategories, Set.of()));
+        found.addAll(teamTodosMatching(userId, reference, limit));
         found.addAll(sharedMatching(userId, reference, limit, todo -> todo));
         return found;
+    }
+
+    /**
+     * 내가 주인인 모임 할 일 중 조건에 맞는 것, 앵커에 가까운 순으로 {@code limit}건. 조건은 함께하는 일정의 것과 같다(기간 겹침·
+     * 종일·장소). 모임 할 일은 대개 몇 개뿐이라 일정을 읽어 거른다.
+     */
+    private List<ScheduleTargetCandidate> teamTodosMatching(UUID userId, ScheduleReference reference, int limit) {
+        Set<UUID> ids = ownedTeamTodos.apply(userId);
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        OffsetDateTime anchor = reference.anchor(OffsetDateTime.now(clock));
+        String location = loweredLocation(reference);
+        List<UUID> matching = schedules.findAllByIdInAndUserId(ids, userId).stream()
+                .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
+                .filter(schedule -> reference.allDay() == null || schedule.allDay() == reference.allDay())
+                .filter(schedule -> locatedAt(schedule, location))
+                .filter(schedule -> within(schedule, reference.from(), reference.to()))
+                .sorted(java.util.Comparator.comparingLong(schedule -> distance(schedule, anchor)))
+                .limit(limit)
+                .map(Schedule::id)
+                .toList();
+        return matching.isEmpty() ? List.of() : ownedByIds(userId, reference, matching);
     }
 
     /**
@@ -151,8 +220,11 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
      */
     @Override
     public List<ScheduleTargetCandidate> findNonTodoCandidates(UUID userId, ScheduleReference reference, int limit) {
+        Set<UUID> teamTodos = ownedTeamTodos.apply(userId);
         List<ScheduleTargetCandidate> found =
-                new ArrayList<>(find(userId, reference, limit, Set.of(), todoCategoriesOf(userId)));
+                new ArrayList<>(find(userId, reference, limit, Set.of(), todoCategoriesOf(userId)).stream()
+                        .filter(candidate -> !teamTodos.contains(candidate.scheduleId()))
+                        .toList());
         found.addAll(sharedMatching(userId, reference, limit, todo -> !todo));
         return found;
     }
@@ -177,10 +249,42 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
         Set<UUID> only = Set.of();
         if (todosOnly) {
             only = todoCategoriesOf(userId);
+            List<ScheduleMeaningVector> teamTodos = teamTodoMeaningVectors(userId, reference);
             if (only.isEmpty()) {
-                return List.of();
+                return teamTodos;
             }
+            List<ScheduleMeaningVector> vectors =
+                    new ArrayList<>(categorizedMeaningVectors(userId, reference, only, limit));
+            vectors.addAll(teamTodos);
+            return vectors;
         }
+        return categorizedMeaningVectors(userId, reference, only, limit);
+    }
+
+    /**
+     * 내가 주인인 모임 할 일의 벡터 — 종류가 없어 종류 id로 거르는 조회에 걸리지 않는다(가까운 순 찾기의 {@link #teamTodosMatching}과
+     * 같은 까닭). 종일 조건과, 살아 있고 가져온 것이 아닌지를 여기서 건다. 숨긴 모임 일정은 고르는 조회가 이미 뺐다.
+     */
+    private List<ScheduleMeaningVector> teamTodoMeaningVectors(UUID userId, ScheduleReference reference) {
+        Set<UUID> ids = ownedTeamTodos.apply(userId);
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> kept = schedules.findAllByIdInAndUserId(ids, userId).stream()
+                .filter(schedule -> schedule.status() == ScheduleStatus.ACTIVE)
+                .filter(schedule -> schedule.source() != ScheduleSource.IMPORTED)
+                .filter(schedule -> reference.allDay() == null || schedule.allDay() == reference.allDay())
+                .map(Schedule::id)
+                .toList();
+        if (kept.isEmpty()) {
+            return List.of();
+        }
+        return filledIn(
+                matchVectors.findForSchedules(kept, embeddings.model()), missing -> indexer.index(userId, missing));
+    }
+
+    private List<ScheduleMeaningVector> categorizedMeaningVectors(
+            UUID userId, ScheduleReference reference, Set<UUID> only, int limit) {
         ScheduleTargetQuery query = new ScheduleTargetQuery(
                 null,
                 null,
@@ -311,10 +415,11 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
         }
         Set<UUID> todoCategories = todoCategoriesOf(ownerId);
         boolean todo = schedules
-                .findByIdAndUserId(scheduleId, ownerId)
-                .map(Schedule::categoryId)
-                .filter(todoCategories::contains)
-                .isPresent();
+                        .findByIdAndUserId(scheduleId, ownerId)
+                        .map(Schedule::categoryId)
+                        .filter(todoCategories::contains)
+                        .isPresent()
+                || ownedTeamTodos.apply(ownerId).contains(scheduleId);
         return Optional.of(new WritableTarget(
                 granted.get().isOwner() ? found.get() : found.get().asShared(), todo));
     }
@@ -509,9 +614,17 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
             return Set.of();
         }
         Set<UUID> todoCategories = categoriesOf(userId, CategoryType.TODO);
+        List<UUID> uncategorized = views.stream()
+                .filter(view -> !view.recurring() && view.categoryId() == null)
+                .map(ScheduleTargetView::id)
+                .toList();
+        // 종류가 없는 일정 중 모임 일정은 일정에 적힌 성격으로 본다.
+        Map<UUID, String> teamTypes = uncategorized.isEmpty() ? Map.of() : scheduleTypes.apply(uncategorized);
         List<UUID> todos = views.stream()
                 .filter(view -> !view.recurring())
-                .filter(view -> view.categoryId() != null && todoCategories.contains(view.categoryId()))
+                .filter(view -> view.categoryId() == null
+                        ? CategoryType.TODO.name().equals(teamTypes.get(view.id()))
+                        : todoCategories.contains(view.categoryId()))
                 .map(ScheduleTargetView::id)
                 .toList();
         return todos.isEmpty() ? Set.of() : completions.completedAmong(todos);

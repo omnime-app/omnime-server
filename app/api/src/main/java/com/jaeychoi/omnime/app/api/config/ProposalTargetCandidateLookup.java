@@ -222,7 +222,8 @@ public class ProposalTargetCandidateLookup {
         Map<UUID, CategoryType> kinds = new HashMap<>();
         List<UUID> shared = new ArrayList<>();
         for (Schedule schedule : found) {
-            if (!schedule.userId().equals(userId)) {
+            if (!schedule.userId().equals(userId) || schedule.categoryId() == null) {
+                // 남의 일정과 종류가 없는 내 일정(모임 일정은 성격이 일정에 적혀 있다)은 일정의 성격으로 본다.
                 shared.add(schedule.id());
             } else if (schedule.categoryId() != null && own.containsKey(schedule.categoryId())) {
                 kinds.put(schedule.id(), own.get(schedule.categoryId()));

@@ -10,15 +10,34 @@ import java.util.UUID;
  *
  * @param ownerId 일정 주인({@code schedules.user_id}) — 만든 사람 또는 넘겨받은 관리자
  * @param hiddenAt 모임이 삭제 대기에 들어간 때. 있으면 모두에게 보이지 않는다
+ * @param categoryType 이 일정의 성격 — 모임 일정에는 개인 종류가 없어 일정에 바로 적는다
  */
 public record ScheduleTeam(
-        UUID scheduleId, UUID ownerId, UUID teamId, TeamAudience audience, boolean applyOpen, Instant hiddenAt) {
+        UUID scheduleId,
+        UUID ownerId,
+        UUID teamId,
+        TeamAudience audience,
+        boolean applyOpen,
+        Instant hiddenAt,
+        TeamCategoryType categoryType) {
 
     public ScheduleTeam {
+        categoryType = categoryType == null ? TeamCategoryType.PLAIN : categoryType;
         // 팀원 모두에게 보낸 일정은 늘 신청을 받는다 — DB의 CHECK와 같은 규칙이다.
         if (audience == TeamAudience.ALL && !applyOpen) {
             throw new IllegalArgumentException("a schedule for the whole team always accepts applications");
         }
+    }
+
+    /** 성격을 모르는 자리(시험·성격 전의 기록) — 일정이다. */
+    public ScheduleTeam(
+            UUID scheduleId, UUID ownerId, UUID teamId, TeamAudience audience, boolean applyOpen, Instant hiddenAt) {
+        this(scheduleId, ownerId, teamId, audience, applyOpen, hiddenAt, TeamCategoryType.PLAIN);
+    }
+
+    /** 참여 신청을 받는가. 기념일은 팀원 모두가 이미 참여자라 신청을 쓰지 않는다. */
+    public boolean acceptsApplications() {
+        return applyOpen && !categoryType.includesWholeTeam();
     }
 
     public boolean isHidden() {

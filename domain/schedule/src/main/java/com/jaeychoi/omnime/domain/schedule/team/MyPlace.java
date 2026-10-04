@@ -23,7 +23,9 @@ public enum MyPlace {
     /** 신청이 거절됐다 — 다시 신청하지 못한다. */
     APPLY_DECLINED,
     /** 팀장인데 위 어디에도 없다(신청을 받지 않는 일정 포함). */
-    VIEW_ONLY;
+    VIEW_ONLY,
+    /** 팀원 모두의 일정(기념일)을 내 캘린더에서 뺐다 — "내 캘린더에 넣기"로 다시 참여자가 된다. */
+    REMOVED;
 
     /** 개인 캘린더(목록)에 들어가는 자리인가 — 일정 주인과 멤버뿐이다. */
     public boolean inCalendar() {
@@ -49,6 +51,20 @@ public enum MyPlace {
             Optional<TeamMemberRole> teamRole,
             boolean applyOpen,
             Collection<TeamScheduleRequest> requests) {
+        return decide(owner, member, teamRole, applyOpen, requests, false);
+    }
+
+    /**
+     * {@code wholeTeam}이면 팀원 모두의 일정(기념일)이다 — 요청·신청이 없고 팀원이면 모두 참여자다. 참여자가 아닌 팀원은 스스로 뺀
+     * 사람이라 {@link #REMOVED}다.
+     */
+    public static Optional<MyPlace> decide(
+            boolean owner,
+            boolean member,
+            Optional<TeamMemberRole> teamRole,
+            boolean applyOpen,
+            Collection<TeamScheduleRequest> requests,
+            boolean wholeTeam) {
         if (owner) {
             return Optional.of(CREATOR);
         }
@@ -57,6 +73,9 @@ public enum MyPlace {
         }
         if (teamRole.isEmpty()) {
             return Optional.empty();
+        }
+        if (wholeTeam) {
+            return Optional.of(REMOVED);
         }
         Optional<TeamRequestStatus> invite = statusOf(requests, TeamRequestKind.INVITE);
         if (invite.isPresent()) {

@@ -19,6 +19,7 @@ public final class InMemoryTeamDirectory implements TeamDirectory {
         private final String name;
         private final String color;
         private TeamLifecycle status = TeamLifecycle.ACTIVE;
+        private Instant endsAt;
         private final List<TeamMembership> members = new ArrayList<>();
 
         private Entry(String name, String color) {
@@ -46,6 +47,15 @@ public final class InMemoryTeamDirectory implements TeamDirectory {
 
     public void changeStatus(UUID teamId, TeamLifecycle status) {
         teams.get(teamId).status = status;
+    }
+
+    public void endsAt(UUID teamId, Instant endsAt) {
+        teams.get(teamId).endsAt = endsAt;
+    }
+
+    @Override
+    public Optional<Instant> endsAtOf(UUID teamId) {
+        return Optional.ofNullable(teams.get(teamId)).map(entry -> entry.endsAt);
     }
 
     @Override

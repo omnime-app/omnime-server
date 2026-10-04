@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.jaeychoi.omnime.domain.category.CategoryType;
@@ -28,6 +29,14 @@ final class ProposalChosenTargetLookup implements ChosenTargetLookup {
     private final ScheduleRepository schedules;
     private final ScheduleCategoryRepository categories;
     private final SharedTargetSchedules shared;
+    /** 일정마다 그 일정의 성격 — 종류가 없는 모임 일정은 성격이 일정에 적혀 있다. */
+    private final Function<Collection<UUID>, Map<UUID, String>> scheduleTypes;
+
+    /** 모임 일정을 모르는 조립(시험). */
+    ProposalChosenTargetLookup(
+            ScheduleRepository schedules, ScheduleCategoryRepository categories, SharedTargetSchedules shared) {
+        this(schedules, categories, shared, ids -> Map.of());
+    }
 
     @Override
     public Map<UUID, ChosenTarget> findAll(UUID userId, Collection<UUID> scheduleIds) {
@@ -39,14 +48,22 @@ final class ProposalChosenTargetLookup implements ChosenTargetLookup {
                 .map(ScheduleCategory::id)
                 .collect(Collectors.toSet());
         Map<UUID, ChosenTarget> found = new java.util.HashMap<>();
-        schedules
-                .findAllByIdInAndUserId(scheduleIds, userId)
-                .forEach(schedule -> found.put(
-                        schedule.id(),
-                        new ChosenTarget(
-                                !schedule.isReadOnly(),
-                                schedule.categoryId() != null && todoCategories.contains(schedule.categoryId()),
-                                false)));
+        java.util.List<com.jaeychoi.omnime.domain.schedule.model.Schedule> mine =
+                schedules.findAllByIdInAndUserId(scheduleIds, userId);
+        java.util.List<UUID> uncategorized = mine.stream()
+                .filter(schedule -> schedule.categoryId() == null)
+                .map(com.jaeychoi.omnime.domain.schedule.model.Schedule::id)
+                .toList();
+        // 종류가 없는 내 일정 중 모임 일정은 일정에 적힌 성격으로 본다.
+        Map<UUID, String> teamTypes = uncategorized.isEmpty() ? Map.of() : scheduleTypes.apply(uncategorized);
+        mine.forEach(schedule -> found.put(
+                schedule.id(),
+                new ChosenTarget(
+                        !schedule.isReadOnly(),
+                        schedule.categoryId() == null
+                                ? CategoryType.TODO.name().equals(teamTypes.get(schedule.id()))
+                                : todoCategories.contains(schedule.categoryId()),
+                        false)));
         Set<UUID> asked = Set.copyOf(scheduleIds);
         shared.editableBy(userId).stream()
                 .filter(target -> asked.contains(target.seen().id()))

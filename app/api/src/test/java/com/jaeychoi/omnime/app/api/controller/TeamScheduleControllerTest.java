@@ -1,0 +1,430 @@
+package com.jaeychoi.omnime.app.api.controller;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.jaeychoi.omnime.app.api.config.InterpretationProvenanceLookup;
+import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
+import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
+import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
+import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
+import com.jaeychoi.omnime.domain.schedule.sharing.DeleteOrLeaveSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.SchedulesWithJoined;
+import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.ViewSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.InMemoryShareLinks;
+import com.jaeychoi.omnime.domain.schedule.sharing.link.SharingAllowance;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.ManageScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.manage.StopSharing;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.AfterSomeoneLeft;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.CheckOccurrence;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.InMemoryTogetherLedger;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherChallenges;
+import com.jaeychoi.omnime.domain.schedule.sharing.together.TogetherEvents;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamDirectory;
+import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleQueries;
+import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
+import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
+import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
+import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
+import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
+import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
+import com.jaeychoi.omnime.domain.schedule.team.respond.ApplyToTeamSchedule;
+import com.jaeychoi.omnime.domain.schedule.team.respond.DecideTeamApplication;
+import com.jaeychoi.omnime.domain.schedule.team.respond.RejoinTeamAnniversary;
+import com.jaeychoi.omnime.domain.schedule.team.respond.ViewTeamScheduleResponses;
+import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
+import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
+import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListOverdueSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleCompletions;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListScheduleOccurrences;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.ListSchedulesInRange;
+import com.jaeychoi.omnime.domain.schedule.usecase.SearchSchedules;
+import com.jaeychoi.omnime.domain.schedule.usecase.UncompleteScheduleOccurrence;
+import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
+import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
+import com.jaeychoi.omnime.domain.user.account.User;
+import com.jaeychoi.omnime.domain.user.auth.usecase.InMemoryUsers;
+
+/**
+ * 모임 일정 API의 HTTP 계약 — 만들기·목록·내가 답할 것·답하기·신청·받기·답 현황·기념일 다시 넣기의 모양과 주요 오류 코드, 그리고
+ * 기존 일정 응답(목록·기간·회차·상세)에 실리는 {@code team} 칸과 공유 멈추기의 409. 규칙 자체는 {@code domain:schedule}의 시험이 본다.
+ */
+class TeamScheduleControllerTest {
+
+    private static final Instant NOW = Instant.parse("2026-10-04T03:00:00Z");
+    private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    private static final User LEADER = User.create("팀장", SEOUL);
+    private static final User CREATOR = User.create("민지", SEOUL);
+    private static final User AMY = User.create("현우", SEOUL);
+    private static final User BEN = User.create("서연", SEOUL);
+    private static final User STRANGER = User.create("남", SEOUL);
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
+    private final InMemoryScheduleCompletions completions = new InMemoryScheduleCompletions();
+    private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
+    private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
+    private final InMemoryTeamScheduleRecords records = new InMemoryTeamScheduleRecords();
+    private final InMemoryTeamDirectory teams = new InMemoryTeamDirectory();
+    private final InMemoryShareLinks links = new InMemoryShareLinks(schedules, members);
+    private final ResolveScheduleAccess access = new ResolveScheduleAccess(members, records, teams);
+    private final SchedulesWithJoined visible =
+            new SchedulesWithJoined(schedules, schedules, members, Set.of("TODO"), records);
+    private final InMemoryTeamScheduleQueries queries = new InMemoryTeamScheduleQueries(schedules, members, records);
+    private final ListTeamSchedules listTeamSchedules =
+            new ListTeamSchedules(queries, schedules, records, members, teams, CLOCK);
+
+    private final TeamScheduleController teamController = new TeamScheduleController(
+            new CreateTeamSchedule(schedules, teams, records, links, CLOCK),
+            listTeamSchedules,
+            new ListMyTeamRequests(queries, schedules, records, members, teams),
+            new AnswerTeamInvite(access, links, records, teams, CLOCK),
+            new ApplyToTeamSchedule(access, schedules, links, records, teams, CLOCK),
+            new DecideTeamApplication(access, links, records, teams, CLOCK),
+            new RejoinTeamAnniversary(access, links, records, teams, CLOCK),
+            new ViewTeamScheduleResponses(access, members, records),
+            null,
+            new ScheduleNotes(ownerId -> 1500));
+
+    private final TogetherChallenges together = new TogetherChallenges(
+            new InMemoryTogetherLedger(members), completions, members, schedules, TogetherEvents.none(), CLOCK);
+    private final ScheduleController scheduleController = new ScheduleController(
+            null,
+            new ListSchedules(visible, CLOCK),
+            new ListSchedulesInRange(visible),
+            new SearchSchedules(visible, CLOCK),
+            access,
+            new ViewSchedule(access, schedules, members, links, CLOCK),
+            new UpdateSharedSchedule(
+                    access,
+                    schedules,
+                    new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll()),
+                    members,
+                    CLOCK),
+            new DeleteOrLeaveSchedule(
+                    access, new DeleteSchedule(schedules), members, AfterSomeoneLeft.nothing(), records, CLOCK),
+            new EditSharedSchedule(access, members, CLOCK),
+            new CheckOccurrence(
+                    schedules,
+                    overrides,
+                    new CompleteScheduleOccurrence(
+                            schedules,
+                            completions,
+                            new InMemoryScheduleSteps(),
+                            new InMemoryScheduleStepChecks(),
+                            overrides,
+                            CLOCK),
+                    new UncompleteScheduleOccurrence(schedules, completions, overrides),
+                    together),
+            together,
+            new ListScheduleCompletions(completions),
+            null,
+            null,
+            new ListScheduleSteps(new InMemoryScheduleSteps(), new InMemoryScheduleStepChecks()),
+            new ListOverdueSchedules(visible, userId -> Set.of()),
+            new ListCourseStops(new InMemoryCourseStops()),
+            null,
+            null,
+            null,
+            null,
+            ItineraryCategories.NONE,
+            new InterpretationProvenanceLookup(null, null),
+            new ListScheduleOccurrences(visible, overrides),
+            new GetUserProfile(InMemoryUsers.with(LEADER, CREATOR, AMY, BEN, STRANGER)),
+            new ScheduleNotes(ownerId -> 1500),
+            new TeamScheduleBadges(records, teams),
+            CLOCK);
+    private final SharingManagementController management = new SharingManagementController(
+            new ManageScheduleMembers(
+                    access, links, ownerId -> new SharingAllowance(10, 3, List.of(java.time.Duration.ofHours(1)), 1)),
+            new StopSharing(access, links),
+            null);
+
+    private final UUID team = teams.team("디자인팀", LEADER.id());
+
+    {
+        members.teamRecords = records;
+        members.clock = CLOCK;
+        teams.join(team, CREATOR.id(), TeamMemberRole.MEMBER);
+        teams.join(team, AMY.id(), TeamMemberRole.MEMBER);
+        teams.join(team, BEN.id(), TeamMemberRole.MEMBER);
+        members.nicknames.put(CREATOR.id(), "민지");
+        members.nicknames.put(AMY.id(), "현우");
+        members.nicknames.put(BEN.id(), "서연");
+    }
+
+    @Test
+    void createsATeamScheduleAndListsItWithEachPersonsPlace() throws Exception {
+        String id = create(CREATOR, body("ALL", "\"PLAIN\"", null, null))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.title").value("디자인 리뷰"))
+                .andExpect(jsonPath("$.categoryType").value("PLAIN"))
+                .andExpect(jsonPath("$.myPlace").value("CREATOR"))
+                .andExpect(jsonPath("$.participantCount").value(1))
+                .andExpect(jsonPath("$.pendingApplicationCount").value(0))
+                .andExpect(jsonPath("$.creatorName").value("민지"))
+                .andExpect(jsonPath("$.reconfirm.series").value(false))
+                .andReturn()
+                .getResponse()
+                .getContentAsString()
+                .transform(TeamScheduleControllerTest::read)
+                .get("id")
+                .asText();
+
+        as(AMY).perform(get("/v1/teams/{teamId}/schedules", team))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].id").value(id))
+                .andExpect(jsonPath("$.content[0].myPlace").value("INVITED"))
+                .andExpect(jsonPath("$.content[0].pendingApplicationCount").value(nullValue()))
+                .andExpect(jsonPath("$.hasNext").value(false));
+        as(AMY).perform(get("/v1/teams/{teamId}/schedules", team).param("scope", "PAST"))
+                .andExpect(jsonPath("$.content", hasSize(0)));
+        as(AMY).perform(get("/v1/me/team-requests"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(1))
+                .andExpect(jsonPath("$.items[0].scheduleId").value(id))
+                .andExpect(jsonPath("$.items[0].kind").value("INVITE"))
+                .andExpect(jsonPath("$.items[0].team.name").value("디자인팀"))
+                .andExpect(jsonPath("$.items[0].creatorName").value("민지"));
+    }
+
+    @Test
+    void refusesBadCreateRequestsWithTheirCodes() throws Exception {
+        create(CREATOR, body("ALL", null, null, null)).andExpect(status().isBadRequest());
+        create(CREATOR, body("SELECTED", "\"PLAIN\"", "[]", null))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TEAM_SCHEDULE_TARGETS_EMPTY"));
+        create(CREATOR, body("SELECTED", "\"PLAIN\"", "[\"" + STRANGER.id() + "\"]", null))
+                .andExpect(jsonPath("$.code").value("TEAM_SCHEDULE_TARGET_NOT_MEMBER"));
+        create(STRANGER, body("ALL", "\"PLAIN\"", null, null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TEAM_NOT_FOUND"));
+        teams.endsAt(team, Instant.parse("2026-10-04T12:00:00Z"));
+        create(CREATOR, body("ALL", "\"PLAIN\"", null, null))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEAM_SCHEDULE_AFTER_END"))
+                .andExpect(jsonPath("$.details[0].teamEndsAt").value("2026-10-04T12:00:00Z"));
+        teams.changeStatus(team, TeamLifecycle.ARCHIVED);
+        create(CREATOR, body("ALL", "\"PLAIN\"", null, null))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.code").value("TEAM_ENDED"));
+    }
+
+    @Test
+    void answersAppliesAndDecides() throws Exception {
+        String id = idOf(create(CREATOR, body("SELECTED", "\"PLAIN\"", "[\"" + AMY.id() + "\"]", "true")));
+
+        answer(AMY, id, "DECLINE")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myPlace").value("DECLINED"));
+        answer(AMY, id, "JOIN").andExpect(jsonPath("$.myPlace").value("PARTICIPANT"));
+        answer(BEN, id, "JOIN")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEAM_SCHEDULE_ANSWER_NOT_ALLOWED"));
+
+        as(BEN).perform(post("/v1/schedules/{id}/team/apply", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myPlace").value("APPLIED"));
+        as(CREATOR)
+                .perform(get("/v1/schedules/{id}/team/applications", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].userId").value(BEN.id().toString()))
+                .andExpect(jsonPath("$[0].name").value("서연"));
+        as(AMY).perform(get("/v1/schedules/{id}/team/applications", id))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_OWNER_ONLY"));
+        as(CREATOR)
+                .perform(post("/v1/schedules/{id}/team/applications/{userId}/decline", id, BEN.id()))
+                .andExpect(status().isNoContent());
+        as(BEN).perform(post("/v1/schedules/{id}/team/apply", id))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEAM_SCHEDULE_APPLY_NOT_ALLOWED"));
+        as(CREATOR)
+                .perform(post("/v1/schedules/{id}/team/applications/{userId}/accept", id, LEADER.id()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TEAM_SCHEDULE_APPLICATION_NOT_FOUND"));
+        as(STRANGER).perform(post("/v1/schedules/{id}/team/apply", id)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void cancelsAnApplicationAndTheCreatorAcceptsAnother() throws Exception {
+        String id = idOf(create(CREATOR, body("SELECTED", "\"PLAIN\"", "[\"" + AMY.id() + "\"]", null)));
+
+        as(BEN).perform(post("/v1/schedules/{id}/team/apply", id));
+        as(BEN).perform(delete("/v1/schedules/{id}/team/apply", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myPlace").value("CAN_APPLY"));
+        as(LEADER).perform(post("/v1/schedules/{id}/team/apply", id));
+        as(CREATOR)
+                .perform(post("/v1/schedules/{id}/team/applications/{userId}/accept", id, LEADER.id()))
+                .andExpect(status().isNoContent());
+
+        as(CREATOR)
+                .perform(get("/v1/schedules/{id}/team/responses", id))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.participants[0].userId").value(LEADER.id().toString()))
+                .andExpect(jsonPath("$.pending[0].name").value("현우"))
+                .andExpect(jsonPath("$.declined", hasSize(0)))
+                .andExpect(jsonPath("$.noResponse", hasSize(0)));
+    }
+
+    @Test
+    void carriesTheTeamBlockOnListRangeOccurrencesAndDetail() throws Exception {
+        String id = idOf(create(CREATOR, body("ALL", "\"TODO\"", null, null)));
+        answer(AMY, id, "JOIN");
+
+        as(AMY).perform(get("/v1/schedules"))
+                .andExpect(jsonPath("$.content[0].id").value(id))
+                .andExpect(jsonPath("$.content[0].team.id").value(team.toString()))
+                .andExpect(jsonPath("$.content[0].team.name").value("디자인팀"))
+                .andExpect(jsonPath("$.content[0].team.color").value("#6366F2"))
+                .andExpect(jsonPath("$.content[0].team.myPlace").value("PARTICIPANT"))
+                .andExpect(jsonPath("$.content[0].team.categoryType").value("TODO"))
+                .andExpect(jsonPath("$.content[0].team.reconfirm.series").value(false))
+                .andExpect(jsonPath("$.content[0].sharing.role").value("EDITOR"))
+                .andExpect(jsonPath("$.content[0].sharing.categoryType").value("TODO"));
+        as(CREATOR)
+                .perform(get("/v1/schedules/range")
+                        .param("from", "2026-10-05T00:00:00+09:00")
+                        .param("to", "2026-10-06T00:00:00+09:00"))
+                .andExpect(jsonPath("$[0].team.myPlace").value("CREATOR"))
+                .andExpect(jsonPath("$[0].color").value(nullValue()));
+        as(AMY).perform(get("/v1/schedules/occurrences")
+                        .param("from", "2026-10-05T00:00:00+09:00")
+                        .param("to", "2026-10-06T00:00:00+09:00"))
+                .andExpect(jsonPath("$[0].team.myPlace").value("PARTICIPANT"));
+        as(CREATOR)
+                .perform(get("/v1/schedules/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.team.myPlace").value("CREATOR"))
+                .andExpect(jsonPath("$.team.categoryType").value("TODO"))
+                .andExpect(jsonPath("$.team.pendingApplicationCount").value(0));
+        as(BEN).perform(get("/v1/schedules/{id}", id))
+                .andExpect(jsonPath("$.team.myPlace").value("INVITED"))
+                .andExpect(jsonPath("$.team.pendingApplicationCount").value(nullValue()));
+    }
+
+    @Test
+    void listsATeamScheduleOnlyInTheCalendarsOfItsCreatorAndParticipants() throws Exception {
+        String id = idOf(create(CREATOR, body("ALL", "\"PLAIN\"", null, null)));
+
+        as(CREATOR)
+                .perform(get("/v1/schedules"))
+                .andExpect(jsonPath("$.content[0].id").value(id))
+                .andExpect(jsonPath("$.content[0].team.myPlace").value("CREATOR"));
+        as(BEN).perform(get("/v1/schedules")).andExpect(jsonPath("$.content", hasSize(0)));
+    }
+
+    @Test
+    void anAnniversaryCanBeTakenOutAndPutBack() throws Exception {
+        String id = idOf(create(CREATOR, body("ALL", "\"ANNIVERSARY\"", null, null)));
+
+        as(AMY).perform(get("/v1/schedules/{id}", id))
+                .andExpect(jsonPath("$.team.myPlace").value("PARTICIPANT"));
+        as(AMY).perform(delete("/v1/schedules/{id}/members/me", id)).andExpect(status().isNoContent());
+        as(AMY).perform(get("/v1/schedules/{id}", id))
+                .andExpect(jsonPath("$.team.myPlace").value("REMOVED"));
+        as(AMY).perform(post("/v1/schedules/{id}/team/rejoin", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myPlace").value("PARTICIPANT"));
+        String plain = idOf(create(CREATOR, body("ALL", "\"PLAIN\"", null, null)));
+        as(AMY).perform(post("/v1/schedules/{id}/team/rejoin", plain))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEAM_SCHEDULE_REJOIN_NOT_ALLOWED"));
+    }
+
+    @Test
+    void refusesToStopSharingATeamSchedule() throws Exception {
+        String id = idOf(create(CREATOR, body("ALL", "\"PLAIN\"", null, null)));
+
+        as(CREATOR)
+                .perform(delete("/v1/schedules/{id}/sharing", id))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEAM_SCHEDULE_NOT_SHAREABLE"));
+    }
+
+    private static String body(String audience, String categoryType, String targets, String applyOpen) {
+        return """
+                {"title": "디자인 리뷰", "startAt": "2026-10-05T10:00:00+09:00", "endAt": "2026-10-05T11:00:00+09:00",
+                 "timezone": "Asia/Seoul", "audience": "%s", "categoryType": %s, "targetUserIds": %s, "applyOpen": %s}
+                """
+                .formatted(audience, categoryType, targets, applyOpen);
+    }
+
+    private ResultActions create(User user, String json) throws Exception {
+        return as(user).perform(post("/v1/teams/{teamId}/schedules", team)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    private ResultActions answer(User user, String id, String answer) throws Exception {
+        return as(user).perform(put("/v1/schedules/{id}/team/answer", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"answer\": \"" + answer + "\"}"));
+    }
+
+    private static String idOf(ResultActions created) throws Exception {
+        return read(created.andReturn().getResponse().getContentAsString())
+                .get("id")
+                .asText();
+    }
+
+    private static JsonNode read(String body) {
+        try {
+            return JSON.readTree(body);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private MockMvc as(User user) {
+        return MockMvcBuilders.standaloneSetup(teamController, scheduleController, management)
+                .setCustomArgumentResolvers(new FixedAccessToken(user.id(), NOW))
+                .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
+                        .findAndRegisterModules()
+                        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
+                .setControllerAdvice(new ApiExceptionHandler())
+                .build();
+    }
+}

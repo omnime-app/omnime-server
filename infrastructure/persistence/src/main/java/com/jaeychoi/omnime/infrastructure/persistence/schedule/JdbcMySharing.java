@@ -25,6 +25,9 @@ import lombok.RequiredArgsConstructor;
  * 한 사람의 공유 전부. "공유 중" = 함께하는 사람이 있거나 켜진 링크가 있는 일정 — 링크 쪽은 만든 사람(= 소유자) 색인으로, 멤버
  * 쪽은 소유자의 일정과 이어 찾는다. 공유 한도가 세는 것({@code JdbcShareLinks})과 같은 집합이다.
  *
+ * <p><b>모임 일정은 공유가 아니다</b> — 함께하는 사람은 모임의 참여자라 목록·수·공유 한도 어디에도 세지 않는다
+ * ({@code s.team_id IS NULL}).
+ *
  * <p>커서는 행 비교({@code (s.start_at, s.id) > (:startAt, :id)})다. 끝 시각이 빈 링크는 끄기 전까지 켜져 있다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -37,7 +40,7 @@ final class JdbcMySharing implements MySharing {
             UNION
             SELECT m.schedule_id FROM schedule_members m
               JOIN schedules s ON s.id = m.schedule_id
-             WHERE s.user_id = :userId
+             WHERE s.user_id = :userId AND s.team_id IS NULL
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -71,7 +74,7 @@ final class JdbcMySharing implements MySharing {
                        0 AS links
                   FROM schedule_members me
                   JOIN schedules s ON s.id = me.schedule_id
-                 WHERE me.user_id = :userId
+                 WHERE me.user_id = :userId AND s.team_id IS NULL
                 """
                         + after(after)
                         + " ORDER BY s.start_at, s.id LIMIT :limit",
@@ -85,11 +88,12 @@ final class JdbcMySharing implements MySharing {
         return jdbc.queryForObject(
                 """
                 SELECT (SELECT COUNT(*) FROM (%s) owned) AS owned,
-                       (SELECT COUNT(*) FROM schedule_members WHERE user_id = :userId) AS received,
+                       (SELECT COUNT(*) FROM schedule_members rm JOIN schedules rs ON rs.id = rm.schedule_id
+                         WHERE rm.user_id = :userId AND rs.team_id IS NULL) AS received,
                        (SELECT COUNT(*) FROM schedule_share_links
                          WHERE created_by = :userId AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > :now)) AS links,
                        (SELECT COUNT(*) FROM schedule_members m JOIN schedules s ON s.id = m.schedule_id
-                         WHERE s.user_id = :userId) AS members
+                         WHERE s.user_id = :userId AND s.team_id IS NULL) AS members
                 """
                         .formatted(OWNED_IDS),
                 params,

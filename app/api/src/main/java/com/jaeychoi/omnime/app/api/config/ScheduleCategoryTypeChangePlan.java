@@ -74,24 +74,33 @@ final class ScheduleCategoryTypeChangePlan implements CategoryTypeChangePlan {
         // 컨텍스트가 뜨지 않는다. 같은 까닭으로 `JpaScheduleSteps`도 템플릿을 쓴다.
         transactionTemplate.executeWithoutResult(status -> {
             for (Schedule schedule : schedules.findAllByCategoryId(userId, categoryId)) {
-                String description = from == CategoryType.TODO ? movedDescription(schedule) : null;
-                ScheduleRecurrence newRecurrence = resolveRecurrence(schedule, to, recurrence);
-
-                Schedule changed = description != null || newRecurrence != null
-                        ? schedule.applying(update(description, newRecurrence))
-                        : schedule;
-                // 여정은 날짜로만 잡는다. 시각이 있던 일정은 그 날짜들의 하루 종일이 된다.
-                if (to == CategoryType.ITINERARY) {
-                    changed = changed.asItinerary();
-                }
-                if (!changed.equals(schedule)) {
-                    schedules.save(changed);
-                }
-                if (from == CategoryType.TODO) {
-                    steps.replace(schedule.id(), List.of());
-                }
+                reshape(schedule, from, to, recurrence);
             }
         });
+    }
+
+    /**
+     * 일정 하나를 새 성격에 맞춘다 — 할 일에서 나가면 단계를 메모로 옮기고 지우며, 반복을 새 성격에 맞추고, 여정이면 날짜로만
+     * 잡는다. 완료·체크 기록은 지우지 않는다. 부르는 쪽의 트랜잭션 안에서 부른다. 모임 일정의 성격 바꾸기도 이것을 쓴다 — 개인
+     * 일정과 같은 규칙이다.
+     */
+    void reshape(Schedule schedule, CategoryType from, CategoryType to, String recurrence) {
+        String description = from == CategoryType.TODO ? movedDescription(schedule) : null;
+        ScheduleRecurrence newRecurrence = resolveRecurrence(schedule, to, recurrence);
+
+        Schedule changed = description != null || newRecurrence != null
+                ? schedule.applying(update(description, newRecurrence))
+                : schedule;
+        // 여정은 날짜로만 잡는다. 시각이 있던 일정은 그 날짜들의 하루 종일이 된다.
+        if (to == CategoryType.ITINERARY) {
+            changed = changed.asItinerary();
+        }
+        if (!changed.equals(schedule)) {
+            schedules.save(changed);
+        }
+        if (from == CategoryType.TODO) {
+            steps.replace(schedule.id(), List.of());
+        }
     }
 
     /** 옮겨 적을 것이 없으면 메모를 건드리지 않는다. 빈 머리글만 남기면 사용자 글에 군더더기가 는다. */

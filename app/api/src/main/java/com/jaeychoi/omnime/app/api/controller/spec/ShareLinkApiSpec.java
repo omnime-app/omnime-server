@@ -40,7 +40,9 @@ public interface ShareLinkApiSpec {
                     + " · 요금제가 허락하지 않는 옵션 — 권한·가림·무기한 (code SHARE_OPTION_LIMIT)")
     @ApiResponse(responseCode = "403", description = "소유자가 아님 (code SCHEDULE_OWNER_ONLY)")
     @ApiResponse(responseCode = "404", description = "다른 사용자의 일정이거나 존재하지 않음")
-    @ApiResponse(responseCode = "409", description = "외부 캘린더에서 가져온 일정 (code SCHEDULE_READ_ONLY)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "외부 캘린더에서 가져온 일정 (code SCHEDULE_READ_ONLY) · 모임 일정 (code TEAM_SCHEDULE_NOT_SHAREABLE)")
     ResponseEntity<ShareLinkResponse> create(Jwt accessToken, UUID id, CreateShareLinkRequest request);
 
     @Operation(

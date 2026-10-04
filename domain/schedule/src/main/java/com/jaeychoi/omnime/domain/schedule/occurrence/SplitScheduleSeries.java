@@ -52,7 +52,8 @@ public class SplitScheduleSeries {
         if (!series.isReadOnly()
                 && series.recurrence() != ScheduleRecurrence.NONE
                 && (series.anniversarySinceYear() != null
-                        || (series.categoryId() != null && unsplittable.contains(userId, series.categoryId())))) {
+                        || (series.categoryId() != null && unsplittable.contains(userId, series.categoryId()))
+                        || (series.categoryId() == null && unsplittable.containsTeamSchedule(series.id())))) {
             throw new SplitNotSupportedException(scheduleId);
         }
         occurrences.requireEditable(date);

@@ -1,0 +1,145 @@
+package com.jaeychoi.omnime.app.api.controller.spec;
+
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.oauth2.jwt.Jwt;
+
+import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.AnswerRequest;
+import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.ChangeCategoryTypeRequest;
+import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.CreateTeamScheduleRequest;
+import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.MyTeamRequestsResponse;
+import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.TeamPersonResponse;
+import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.TeamPlaceResponse;
+import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.TeamResponsesResponse;
+import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.TeamSchedulePageResponse;
+import com.jaeychoi.omnime.app.api.controller.TeamScheduleController.TeamScheduleRowResponse;
+import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleScope;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+@Tag(name = "Team schedules", description = "모임 일정 — 만들기·목록·내가 답할 것·답하기·신청·받기·답 현황·성격 바꾸기·기념일 다시 넣기")
+public interface TeamScheduleApiSpec {
+
+    @Operation(
+            summary = "모임 일정 만들기",
+            description = "팀원만. 일정 칸은 POST /v1/schedules와 같고(종류·색·외부 캘린더 짝·코스 없음 — 색은 모임 색) categoryType(성격)이"
+                    + " 필수다. audience=ALL(기본)이면 지금 팀원 중 나를 뺀 모두에게 참여 요청을 남기고 신청은 늘 받는다. SELECTED면"
+                    + " targetUserIds에게만 남기고 applyOpen(기본 true)대로 신청을 받는다. ANNIVERSARY(기념일)는 요청·신청 없이 지금 팀원"
+                    + " 모두를 참여자로 넣고, 뒤에 들어오는 팀원도 들어올 때 넣는다. ITINERARY는 하루 종일·반복 없음으로 접는다. 모임이 끝나는"
+                    + " 때보다 뒤에 시작하면 409. 만든 일정의 모임 칸 한 줄을 돌려준다.")
+    @ApiResponse(responseCode = "201", description = "만들었다")
+    @ApiResponse(
+            responseCode = "400",
+            description = "칸이 틀림 · 성격 없음 (code TEAM_SCHEDULE_CATEGORY_TYPE_REQUIRED) · 고른 팀원 없음"
+                    + " (TEAM_SCHEDULE_TARGETS_EMPTY) · 팀원이 아닌 사람 (TEAM_SCHEDULE_TARGET_NOT_MEMBER) · 나 자신"
+                    + " (TEAM_SCHEDULE_TARGET_IS_CREATOR)")
+    @ApiResponse(responseCode = "402", description = "메모가 요금제 한도를 넘음 (code SCHEDULE_NOTES_LIMIT)")
+    @ApiResponse(responseCode = "404", description = "팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "모임이 끝나는 때 뒤에 시작 (code TEAM_SCHEDULE_AFTER_END, details[{teamEndsAt}])")
+    @ApiResponse(responseCode = "410", description = "끝났거나 삭제 대기인 모임 (code TEAM_ENDED)")
+    ResponseEntity<TeamScheduleRowResponse> create(Jwt accessToken, UUID teamId, CreateTeamScheduleRequest request);
+
+    @Operation(
+            summary = "모임 일정 목록",
+            description = "모임 화면 일정 칸. 내가 볼 수 있는 것만(myPlace가 정하는 자리), 줄마다 myPlace·participantCount(만든 사람 포함)·"
+                    + "(일정 주인에게) pendingApplicationCount. scope=UPCOMING(기본, 시작 이른 차례)·PAST(시작 늦은 차례). 반복 계열은"
+                    + " 반복 끝으로 판정한다. cursor는 앞 페이지의 nextCursor, limit 1~50(기본 20). 끝난 모임도 볼 수 있다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "400", description = "limit·cursor가 틀림")
+    @ApiResponse(responseCode = "404", description = "팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)")
+    TeamSchedulePageResponse list(Jwt accessToken, UUID teamId, TeamScheduleScope scope, String cursor, int limit);
+
+    @Operation(
+            summary = "내가 답할 것",
+            description = "기다리는 참여 요청(INVITE)과 다시 묻기(RECONFIRM)를 모든 모임에서 모은다(진행 중이고 내가 팀원인 모임만). 일정이"
+                    + " 이른 차례. count가 함께 탭·예정 탭 띠의 수다.")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    MyTeamRequestsResponse myRequests(Jwt accessToken);
+
+    @Operation(
+            summary = "참여 요청에 답하기",
+            description = "answer=JOIN(참여할게요 — 편집 자리로 캘린더에 들어간다)·DECLINE(못 가요). 못 간다고 했거나 답 없이 닫힌 요청에도"
+                    + " JOIN할 수 있다(참여로 바꾸기). 같은 답을 다시 보내도 성공. 답한 뒤의 myPlace를 돌려준다.")
+    @ApiResponse(responseCode = "200", description = "답했다")
+    @ApiResponse(responseCode = "403", description = "끝난 모임의 일정 (code SCHEDULE_READ_ONLY)")
+    @ApiResponse(responseCode = "404", description = "모임 일정이 아니거나 보이지 않음")
+    @ApiResponse(responseCode = "409", description = "요청을 받은 자리가 아님 (code TEAM_SCHEDULE_ANSWER_NOT_ALLOWED)")
+    TeamPlaceResponse answer(Jwt accessToken, UUID id, AnswerRequest request);
+
+    @Operation(
+            summary = "참여 신청",
+            description = "myPlace가 CAN_APPLY일 때만. 거절된 신청은 다시 낼 수 없고, 취소했거나 나갔거나 닫힌 신청은 다시 낸다. 지난 일정에는"
+                    + " 신청하지 못한다. 이미 신청했으면 그대로 성공.")
+    @ApiResponse(responseCode = "200", description = "신청했다(myPlace=APPLIED)")
+    @ApiResponse(responseCode = "403", description = "끝난 모임의 일정 (code SCHEDULE_READ_ONLY)")
+    @ApiResponse(responseCode = "404", description = "모임 일정이 아니거나 보이지 않음")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "신청할 수 없음 — 거절된 적 있음·신청 안 받음·요청 받음·이미 참여·기념일·지난 일정 (code" + " TEAM_SCHEDULE_APPLY_NOT_ALLOWED)")
+    TeamPlaceResponse apply(Jwt accessToken, UUID id);
+
+    @Operation(summary = "참여 신청 취소", description = "기다리는 신청을 취소한다. 이미 취소했으면 그대로 성공. 취소한 뒤의 myPlace를 돌려준다.")
+    @ApiResponse(responseCode = "200", description = "취소했다")
+    @ApiResponse(responseCode = "404", description = "모임 일정이 아니거나 보이지 않음")
+    @ApiResponse(responseCode = "409", description = "기다리는 신청이 없음 (code TEAM_SCHEDULE_APPLY_NOT_ALLOWED)")
+    TeamPlaceResponse cancelApply(Jwt accessToken, UUID id);
+
+    @Operation(summary = "기다리는 참여 신청", description = "일정 주인만. 신청한 차례로 [{userId, name, at(신청한 때)}].")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "403", description = "주인이 아님 (code SCHEDULE_OWNER_ONLY)")
+    @ApiResponse(responseCode = "404", description = "모임 일정이 아니거나 보이지 않음")
+    List<TeamPersonResponse> applications(Jwt accessToken, UUID id);
+
+    @Operation(summary = "참여 신청 받기", description = "일정 주인만. 신청자가 편집 자리로 캘린더에 들어간다. 이미 받았으면 그대로 성공.")
+    @ApiResponse(responseCode = "204", description = "받았다")
+    @ApiResponse(responseCode = "403", description = "주인이 아님 (code SCHEDULE_OWNER_ONLY) · 끝난 모임 (SCHEDULE_READ_ONLY)")
+    @ApiResponse(
+            responseCode = "404",
+            description = "모임 일정이 아니거나 보이지 않음 · 그 사람의 기다리는 신청이 없음 (code TEAM_SCHEDULE_APPLICATION_NOT_FOUND)")
+    ResponseEntity<Void> acceptApplication(Jwt accessToken, UUID id, UUID userId);
+
+    @Operation(summary = "참여 신청 거절", description = "일정 주인만. 거절된 사람은 다시 신청하지 못한다. 이미 거절했으면 그대로 성공.")
+    @ApiResponse(responseCode = "204", description = "거절했다")
+    @ApiResponse(responseCode = "403", description = "주인이 아님 (code SCHEDULE_OWNER_ONLY) · 끝난 모임 (SCHEDULE_READ_ONLY)")
+    @ApiResponse(
+            responseCode = "404",
+            description = "모임 일정이 아니거나 보이지 않음 · 그 사람의 기다리는 신청이 없음 (code TEAM_SCHEDULE_APPLICATION_NOT_FOUND)")
+    ResponseEntity<Void> declineApplication(Jwt accessToken, UUID id, UUID userId);
+
+    @Operation(
+            summary = "답 현황",
+            description =
+                    "일정 주인만(끝난 모임도). participants(함께하는 사람, 주인 제외)·pending(요청에 답 기다림)·declined(못 가요)·noResponse(일정이 시작할 때까지 답이 없어 닫힘).")
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "403", description = "주인이 아님 (code SCHEDULE_OWNER_ONLY)")
+    @ApiResponse(responseCode = "404", description = "모임 일정이 아니거나 보이지 않음")
+    TeamResponsesResponse responses(Jwt accessToken, UUID id);
+
+    @Operation(
+            summary = "기념일을 내 캘린더에 다시 넣기",
+            description = "팀원 모두의 일정(ANNIVERSARY)을 스스로 뺀 팀원(myPlace=REMOVED)만. 편집 자리로 다시 들어간다. 이미 참여자면 그대로"
+                    + " 성공. 뺀 사람은 모임에 다시 들어와도 저절로 넣지 않는다.")
+    @ApiResponse(responseCode = "200", description = "넣었다(myPlace=PARTICIPANT)")
+    @ApiResponse(responseCode = "403", description = "끝난 모임의 일정 (code SCHEDULE_READ_ONLY)")
+    @ApiResponse(responseCode = "404", description = "모임 일정이 아니거나 보이지 않음")
+    @ApiResponse(responseCode = "409", description = "기념일이 아니거나 뺀 자리가 아님 (code TEAM_SCHEDULE_REJOIN_NOT_ALLOWED)")
+    TeamPlaceResponse rejoin(Jwt accessToken, UUID id);
+
+    @Operation(
+            summary = "모임 일정의 성격 바꾸기",
+            description = "일정 주인만. 정리 규칙은 개인 종류의 성격 바꾸기와 같다 — 할 일에서 나가면 하위 작업을 메모로 옮기고, 반복을 새"
+                    + " 성격에 맞추고(할 일·여정은 반복 없음, recurrence를 주면 챌린지는 그 반복), 여정이면 하루 종일로 접는다. 완료·체크"
+                    + " 기록은 지우지 않는다(챌린지로 오가면 체크 방식만 바뀐다). 기념일과 다른 성격 사이는 409.")
+    @ApiResponse(responseCode = "204", description = "바꿨다")
+    @ApiResponse(responseCode = "403", description = "주인이 아님 (code SCHEDULE_OWNER_ONLY) · 끝난 모임 (SCHEDULE_READ_ONLY)")
+    @ApiResponse(responseCode = "404", description = "모임 일정이 아니거나 보이지 않음")
+    @ApiResponse(responseCode = "409", description = "기념일과 다른 성격 사이 (code TEAM_SCHEDULE_TYPE_CHANGE_NOT_ALLOWED)")
+    ResponseEntity<Void> changeCategoryType(Jwt accessToken, UUID id, ChangeCategoryTypeRequest request);
+}

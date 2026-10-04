@@ -181,6 +181,45 @@ class ScheduleMatchIndexerTest {
         assertThat(found).extracting(ScheduleTargetCandidate::scheduleId).containsExactly(also, gangnam);
     }
 
+    /**
+     * 할 일만 찾는 의미 조회가 내가 만든 모임 할 일도 든다 — 모임 일정은 종류가 없어 종류 id로 거르는 조회에 걸리지 않는다. 할 일 종류가
+     * 하나도 없는 사람이어도 그렇다. 모임 할 일이 아닌 일정은 들지 않는다.
+     */
+    @Test
+    void theTodoOnlyMeaningLookupIncludesMyTeamTodos() {
+        InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
+        UUID teamTodo = schedules.save(schedule("보고서")).id();
+        UUID other = schedules.save(schedule("회의")).id();
+        stored.given(teamTodo, "보고서");
+        stored.given(other, "회의");
+        stored.vectors.put(teamTodo, new float[] {1f, 0f});
+        stored.vectors.put(other, new float[] {0f, 1f});
+        ReferenceScheduleTargetFinder finder = new ReferenceScheduleTargetFinder(
+                schedules,
+                new InMemoryScheduleCategoryRepository(),
+                new InMemoryScheduleCompletions(),
+                userId -> ZoneId.of("Asia/Seoul"),
+                Clock.fixed(Instant.from(NOW), ZoneOffset.UTC),
+                stored,
+                new ScheduleMatchIndexer(stored, embeddings, Runnable::run),
+                embeddings,
+                0,
+                null,
+                new ResolveScheduleAccess(new InMemoryScheduleMembers(schedules)),
+                SharedTargetSchedules.NONE,
+                ids -> Map.of(),
+                userId -> userId.equals(USER_ID) ? java.util.Set.of(teamTodo) : java.util.Set.of());
+
+        assertThat(finder.findMeaningVectors(USER_ID, undated("보고서"), true, 100))
+                .extracting(ScheduleMeaningVector::scheduleId)
+                .containsExactly(teamTodo);
+        assertThat(finder.findMeaningVectors(USER_ID, undated("보고서"), false, 100))
+                .extracting(ScheduleMeaningVector::scheduleId)
+                .containsExactly(teamTodo, other);
+        assertThat(finder.findMeaningVectors(UUID.randomUUID(), undated("보고서"), true, 100))
+                .isEmpty();
+    }
+
     private ReferenceScheduleTargetFinder finder(InMemoryScheduleRepository schedules, int lazyFillLimit) {
         return new ReferenceScheduleTargetFinder(
                 schedules,
@@ -249,7 +288,10 @@ class ScheduleMatchIndexerTest {
 
         @Override
         public List<ScheduleMatchVector> findForSchedules(Collection<UUID> scheduleIds, String model) {
-            throw new UnsupportedOperationException();
+            return texts.keySet().stream()
+                    .filter(scheduleIds::contains)
+                    .map(id -> new ScheduleMatchVector(id, 0, vectors.get(id)))
+                    .toList();
         }
 
         @Override

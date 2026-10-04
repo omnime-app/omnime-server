@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.config;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -37,6 +38,11 @@ final class StoredTeamDirectory implements TeamDirectory {
     public Optional<TeamLifecycle> statusOf(UUID teamId) {
         return teams.read(teamId)
                 .map(state -> TeamLifecycle.valueOf(state.team().status().name()));
+    }
+
+    @Override
+    public Optional<Instant> endsAtOf(UUID teamId) {
+        return teams.read(teamId).map(state -> state.team().endsAt());
     }
 
     @Override

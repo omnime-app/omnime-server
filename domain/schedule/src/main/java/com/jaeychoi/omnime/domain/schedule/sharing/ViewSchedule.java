@@ -58,9 +58,16 @@ public class ViewSchedule {
         if (granted.isOwner()) {
             liveLink = links.liveLinkSpansOf(List.of(schedule.id()), clock.instant())
                     .get(schedule.id());
+            if (granted.teamPlace().isPresent()) {
+                // 모임 일정은 주인에게도 종류가 없다 — 성격은 일정에 적힌 것이다.
+                ownerCategoryType =
+                        members.ownerCategoryTypesOf(List.of(schedule.id())).get(schedule.id());
+            }
         } else if (granted.isTeamVisitor()) {
-            // 멤버 줄 없이 보는 모임 일정의 자리 — 알림도 가린 칸도 없다. 모임 일정에는 종류가 없다.
+            // 멤버 줄 없이 보는 모임 일정의 자리 — 알림도 가린 칸도 없다. 모임 일정에는 종류가 없고 성격만 있다.
             seen = new ScheduleMember(schedule.id(), userId, granted.role(), null, List.of(), null).sees(schedule);
+            ownerCategoryType =
+                    members.ownerCategoryTypesOf(List.of(schedule.id())).get(schedule.id());
         } else {
             ScheduleMember member =
                     members.find(schedule.id(), userId).orElseThrow(() -> new ScheduleNotFoundException(schedule.id()));

@@ -22,6 +22,7 @@ public final class RecordingTeamSchedules implements TeamSchedules {
     private final Map<UUID, List<ScheduleHandover>> handovers = new HashMap<>();
     private final List<Detached> detached = new ArrayList<>();
     private final List<String> calls = new ArrayList<>();
+    private final List<String> joined = new ArrayList<>();
 
     public RecordingTeamSchedules upcoming(UUID teamId, UpcomingTeamSchedule... schedules) {
         upcoming.put(teamId, List.of(schedules));
@@ -40,6 +41,11 @@ public final class RecordingTeamSchedules implements TeamSchedules {
 
     public List<Detached> detached() {
         return List.copyOf(detached);
+    }
+
+    /** 들어온 팀원 알림 — {@code <teamId>:<userId>} 차례대로. */
+    public List<String> joined() {
+        return List.copyOf(joined);
     }
 
     /** {@code hide:<teamId>}·{@code unhide:<teamId>}·{@code purge:<teamId>} 차례대로. */
@@ -80,5 +86,10 @@ public final class RecordingTeamSchedules implements TeamSchedules {
     @Override
     public void purge(UUID teamId) {
         calls.add("purge:" + teamId);
+    }
+
+    @Override
+    public void memberJoined(UUID teamId, UUID userId) {
+        joined.add(teamId + ":" + userId);
     }
 }

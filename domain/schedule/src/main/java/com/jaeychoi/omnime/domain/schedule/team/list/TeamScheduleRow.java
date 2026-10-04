@@ -1,0 +1,23 @@
+package com.jaeychoi.omnime.domain.schedule.team.list;
+
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.team.MyPlace;
+import com.jaeychoi.omnime.domain.schedule.team.Reconfirm;
+import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
+
+/**
+ * 모임 화면 일정 칸의 한 줄.
+ *
+ * @param schedule 주인의 일정 그대로(알림은 줄에 싣지 않는다)
+ * @param participantCount 함께하는 사람 수 — 주인 포함
+ * @param pendingApplications 기다리는 참여 신청 수. 주인에게만 있다
+ * @param creatorName 주인의 닉네임. 익명화된 사람이면 비어 있다
+ */
+public record TeamScheduleRow(
+        Schedule schedule,
+        MyPlace myPlace,
+        TeamCategoryType categoryType,
+        int participantCount,
+        Integer pendingApplications,
+        Reconfirm reconfirm,
+        String creatorName) {}

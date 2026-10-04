@@ -52,6 +52,15 @@ public record TeamScheduleRequest(
         return new TeamScheduleRequest(id, scheduleId, userId, kind, occurrenceDate, next, createdAt, now, by);
     }
 
+    /**
+     * 같은 줄을 다시 기다리는 상태로 — 취소했던 신청을 다시 낼 때. 요청·신청은 사람마다 한 줄이라 새 줄을 만들지 않는다. 만든 때는
+     * 다시 낸 때로 바꾼다(기다리는 신청의 차례가 그것이다).
+     */
+    public TeamScheduleRequest reopened(Instant now) {
+        return new TeamScheduleRequest(
+                id, scheduleId, userId, kind, occurrenceDate, TeamRequestStatus.PENDING, now, null, null);
+    }
+
     public boolean is(TeamRequestKind expectedKind, TeamRequestStatus expectedStatus) {
         return kind == expectedKind && status == expectedStatus;
     }

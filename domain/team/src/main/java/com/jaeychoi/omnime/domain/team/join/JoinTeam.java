@@ -19,6 +19,7 @@ import com.jaeychoi.omnime.domain.team.invite.TeamInviteCodeAttemptsException;
 import com.jaeychoi.omnime.domain.team.invite.TeamInviteDeniedException;
 import com.jaeychoi.omnime.domain.team.invite.TeamInviteGoneException;
 import com.jaeychoi.omnime.domain.team.invite.TeamInviteNotFoundException;
+import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import com.jaeychoi.omnime.support.common.PlanLimitExceededException;
 
 /**
@@ -34,6 +35,7 @@ public class JoinTeam {
     private final InviteLookup lookup;
     private final JoinGate gate;
     private final TeamEvents events;
+    private final TeamSchedules schedules;
     private final Clock clock;
 
     public JoinTeam(
@@ -42,12 +44,25 @@ public class JoinTeam {
             InviteCodeDigest digest,
             InviteCodeAttempts attempts,
             TeamEvents events,
+            TeamSchedules schedules,
             Clock clock) {
         this.teams = teams;
         this.lookup = new InviteLookup(teams, digest, attempts);
         this.gate = new JoinGate(allowances);
         this.events = events;
+        this.schedules = schedules;
         this.clock = clock;
+    }
+
+    /** 모임 일정을 모르는 조립(시험). */
+    public JoinTeam(
+            Teams teams,
+            TeamAllowances allowances,
+            InviteCodeDigest digest,
+            InviteCodeAttempts attempts,
+            TeamEvents events,
+            Clock clock) {
+        this(teams, allowances, digest, attempts, events, TeamSchedules.NONE, clock);
     }
 
     /**
@@ -82,6 +97,7 @@ public class JoinTeam {
                     if (locked.team().joinPolicy() == JoinPolicy.AUTO) {
                         TeamMember member = TeamMember.joined(teamId, userId, invite.generation(), now);
                         locked.addMember(member);
+                        schedules.memberJoined(teamId, userId);
                         events.memberJoined(locked.team(), locked.ownerId(), member);
                         return new JoinedTeam(teamId, JoinOutcome.JOINED, null);
                     }
