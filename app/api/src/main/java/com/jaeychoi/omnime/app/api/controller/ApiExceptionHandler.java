@@ -110,6 +110,7 @@ import com.jaeychoi.omnime.domain.memo.TooManyMemosException;
 import com.jaeychoi.omnime.domain.notice.NoticeNotFoundException;
 import com.jaeychoi.omnime.domain.notification.InvalidDeviceTokenException;
 import com.jaeychoi.omnime.domain.policy.PolicyNotFoundException;
+import com.jaeychoi.omnime.domain.schedule.conflict.InconsistentRecurrenceException;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopNotFoundException;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopOutOfRangeException;
 import com.jaeychoi.omnime.domain.schedule.course.InvalidCourseStopException;
@@ -1294,7 +1295,8 @@ public class ApiExceptionHandler {
         InvalidRecurrenceWeekdaysException.class,
         InvalidMilestoneDaysException.class,
         InvalidAnniversarySinceYearException.class,
-        InvalidScheduleColorException.class
+        InvalidScheduleColorException.class,
+        InconsistentRecurrenceException.class
     })
     ResponseEntity<ErrorResponse> handleInvalidSchedule(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, e, request);
