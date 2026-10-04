@@ -1,19 +1,56 @@
 package com.jaeychoi.omnime.domain.schedule.sharing;
 
+import java.util.Optional;
 import java.util.UUID;
+
+import com.jaeychoi.omnime.domain.schedule.team.MyPlace;
 
 /**
  * 누가 어느 일정에 어떤 자리로 닿는지. 함께하는 사람의 쓰기는 소유자의 일정을 고치는 일이라, 기존 쓰기 유스케이스는
  * {@link #ownerId()}로 부른다 — 소유자 기준으로 짠 조회·잠금이 그대로 쓰인다.
+ *
+ * @param readOnly 끝난 모임의 일정이라 자리와 상관없이 보기만이다. 쓰기는 403 {@code SCHEDULE_READ_ONLY}다
+ * @param teamPlace 모임 일정이면 이 사람의 자리. 모임 일정이 아니면 비어 있다
  */
-public record ScheduleAccess(UUID scheduleId, UUID ownerId, ScheduleRole role) {
+public record ScheduleAccess(
+        UUID scheduleId, UUID ownerId, ScheduleRole role, boolean readOnly, Optional<MyPlace> teamPlace) {
+
+    public ScheduleAccess {
+        teamPlace = teamPlace == null ? Optional.empty() : teamPlace;
+    }
+
+    /** 모임 일정이 아닌 일정의 자리. */
+    public ScheduleAccess(UUID scheduleId, UUID ownerId, ScheduleRole role) {
+        this(scheduleId, ownerId, role, false, Optional.empty());
+    }
 
     public boolean isOwner() {
         return role.isOwner();
     }
 
-    /** @throws SchedulePermissionDeniedException 보기만 가능하거나 체크만 가능하다 */
+    /** 내용을 바꿀 수 있나 — 편집 자리이고 끝난 모임의 일정이 아니다. */
+    public boolean canEdit() {
+        return role.canEdit() && !readOnly;
+    }
+
+    /**
+     * 멤버 줄 없이 상세만 보는 모임 일정의 자리인가(요청받음·신청 가능 등). 이 사람에게는 알림·가린 칸이 없고 목록에 들지 않는다.
+     */
+    public boolean isTeamVisitor() {
+        return teamPlace.map(place -> !place.inCalendar()).orElse(false);
+    }
+
+    /** @throws SchedulePermissionDeniedException 끝난 모임의 일정이다 */
+    public ScheduleAccess requireWritable() {
+        if (readOnly) {
+            throw new SchedulePermissionDeniedException(scheduleId, SchedulePermissionDeniedException.Reason.READ_ONLY);
+        }
+        return this;
+    }
+
+    /** @throws SchedulePermissionDeniedException 끝난 모임의 일정이거나, 보기만 가능하거나 체크만 가능하다 */
     public ScheduleAccess requireEdit() {
+        requireWritable();
         if (!role.canEdit()) {
             throw new SchedulePermissionDeniedException(
                     scheduleId,
@@ -24,16 +61,18 @@ public record ScheduleAccess(UUID scheduleId, UUID ownerId, ScheduleRole role) {
         return this;
     }
 
-    /** 완료·하위 작업 체크. @throws SchedulePermissionDeniedException 보기만 가능하다 */
+    /** 완료·하위 작업 체크. @throws SchedulePermissionDeniedException 끝난 모임의 일정이거나 보기만 가능하다 */
     public ScheduleAccess requireCheck() {
+        requireWritable();
         if (!role.canCheck()) {
             throw new SchedulePermissionDeniedException(scheduleId, SchedulePermissionDeniedException.Reason.VIEW_ONLY);
         }
         return this;
     }
 
-    /** @throws SchedulePermissionDeniedException 소유자가 아니다 */
+    /** @throws SchedulePermissionDeniedException 끝난 모임의 일정이거나 소유자가 아니다 */
     public ScheduleAccess requireOwner() {
+        requireWritable();
         if (!role.isOwner()) {
             throw new SchedulePermissionDeniedException(
                     scheduleId, SchedulePermissionDeniedException.Reason.OWNER_ONLY);

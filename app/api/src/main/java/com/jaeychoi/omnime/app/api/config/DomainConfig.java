@@ -348,6 +348,8 @@ import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleStepChecks;
 import com.jaeychoi.omnime.domain.schedule.step.ScheduleSteps;
 import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
+import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.usecase.CompleteScheduleOccurrence;
 import com.jaeychoi.omnime.domain.schedule.usecase.CreateSchedule;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
@@ -1840,8 +1842,9 @@ public class DomainConfig {
      * 고치는 길은 여기를 지나지 않는다 — 소유자의 일정만 고친다(결정 2026-09-25).
      */
     @Bean
-    ResolveScheduleAccess resolveScheduleAccess(ScheduleMembers members) {
-        return new ResolveScheduleAccess(members);
+    ResolveScheduleAccess resolveScheduleAccess(
+            ScheduleMembers members, TeamScheduleRecords teamScheduleRecords, TeamDirectory teamDirectory) {
+        return new ResolveScheduleAccess(members, teamScheduleRecords, teamDirectory);
     }
 
     @Bean
@@ -2081,6 +2084,12 @@ public class DomainConfig {
     @Bean
     TeamSchedules teamSchedules() {
         return TeamSchedules.NONE;
+    }
+
+    /** 일정 쪽이 모임에 묻는 창구 — 팀원·팀장·모임 상태·이름. 일정 도메인은 모임 도메인을 모른다. */
+    @Bean
+    TeamDirectory teamDirectory(Teams teams) {
+        return new StoredTeamDirectory(teams);
     }
 
     /** 모임 알림. 문구는 이 모듈에 있고 커밋된 뒤에 보낸다 — 모임 도메인은 알림 도메인을 모른다. */

@@ -57,6 +57,9 @@ import lombok.RequiredArgsConstructor;
  * 빼고, 마지막 수정을 적는다. <b>취소는 소유자만이다</b> — 앱에서도 함께하는 사람의 삭제는 나가기이고, 남의 일정을 모두의
  * 달력에서 지우는 길을 AI 제안으로 새로 열지 않는다.
  *
+ * <p><b>끝난 모임의 일정은 소유자의 것이어도 고치지도 지우지도 못한다</b> — 앱의 수정과 같은 403 {@code SCHEDULE_READ_ONLY}다.
+ * 삭제 대기 모임의 일정은 없는 일정이다. 모임 일정에는 종류·색을 적지 않는다.
+ *
  * <p>없는 일정은 {@link ScheduleTargetGoneException}으로 바꿔 올린다. 일정 도메인의 예외를 그대로
  * 올리면 {@code domain:interpretation}이 그것을 알아볼 수 없어, 대상이 여럿일 때 "이 하나만 건너뛴다"를
  * 판단할 수 없다.
@@ -90,14 +93,20 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
      */
     private Writer writerOf(ScheduleProposal proposal, UUID targetId) {
         ScheduleAccess granted = access.of(proposal.userId(), targetId);
+        // 끝난 모임의 일정은 소유자에게도 보기만이다 — 앱의 수정과 같게 403 SCHEDULE_READ_ONLY.
+        granted.requireWritable();
         if (!granted.isOwner()) {
             granted.requireEdit();
         }
-        return new Writer(granted.ownerId(), granted.isOwner());
+        return new Writer(
+                granted.ownerId(), granted.isOwner(), granted.teamPlace().isPresent());
     }
 
-    /** @param owner 부른 사람이 소유자인가. 아니면 함께 편집하는 사람이다 */
-    private record Writer(UUID ownerId, boolean owner) {}
+    /**
+     * @param owner 부른 사람이 소유자인가. 아니면 함께 편집하는 사람이다
+     * @param team 모임 일정인가. 그러면 종류·색을 적지 않는다
+     */
+    private record Writer(UUID ownerId, boolean owner, boolean team) {}
 
     /**
      * <b>바뀐 값만 얹는다.</b> {@link ScheduleUpdate}에서 {@code null}은 "그대로 두기"라 초안이 모르는
@@ -127,7 +136,9 @@ final class ProposalScheduleMutator implements ConfirmedScheduleMutator {
                 // 앱의 수정과 같은 길 — 종류(그 사람의 분류)와 가린 칸은 빼고 소유자의 일정에 적고, 마지막 수정을 남긴다.
                 return updateShared.update(proposal.userId(), targetId, update).id();
             }
-            return updateSchedule.update(proposal.userId(), targetId, update).id();
+            return updateSchedule
+                    .update(proposal.userId(), targetId, writer.team() ? update.forTeamSchedule() : update)
+                    .id();
         } catch (ScheduleNotFoundException e) {
             throw new ScheduleTargetGoneException(targetId, e);
         }

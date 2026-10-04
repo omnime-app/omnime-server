@@ -568,7 +568,7 @@ final class JpaScheduleRepository implements ScheduleRepository {
     // JpaJoinedScheduleQueries가 이것들로 낸다 — 이 클래스가 직접 구현하면 일정 저장소 빈이 그 포트의 후보로도 잡힌다.
 
     List<Schedule> findAllByIdIn(Collection<UUID> ids) {
-        return ids.isEmpty() ? List.of() : withoutReminders(schedules.findAllById(ids));
+        return ids.isEmpty() ? List.of() : withoutReminders(schedules.findVisibleByIdIn(ids));
     }
 
     List<Schedule> findOverlapping(Collection<UUID> ids, OffsetDateTime from, OffsetDateTime to) {

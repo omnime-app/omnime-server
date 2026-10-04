@@ -299,7 +299,7 @@ final class ReferenceScheduleTargetFinder implements ScheduleTargetFinder {
     public Optional<WritableTarget> findWritable(UUID userId, ScheduleReference reference) {
         UUID scheduleId = reference.scheduleId();
         Optional<ScheduleAccess> granted = accessOf(userId, scheduleId);
-        if (granted.isEmpty() || !granted.get().role().canEdit()) {
+        if (granted.isEmpty() || !granted.get().canEdit()) {
             return Optional.empty();
         }
         UUID ownerId = granted.get().ownerId();

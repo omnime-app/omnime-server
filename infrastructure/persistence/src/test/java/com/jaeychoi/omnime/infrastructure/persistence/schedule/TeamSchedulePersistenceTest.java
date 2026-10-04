@@ -1,0 +1,444 @@
+package com.jaeychoi.omnime.infrastructure.persistence.schedule;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleCursor;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleMatchText;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleMatchVector;
+import com.jaeychoi.omnime.domain.schedule.model.SchedulePeriod;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleSearchCriteria;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetQuery;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleTargetView;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleUpdate;
+import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
+import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
+import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
+import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
+import com.jaeychoi.omnime.infrastructure.persistence.MigratedPostgres;
+import com.jaeychoi.omnime.support.common.CursorPage;
+import com.jaeychoi.omnime.support.common.crypto.DataCipher;
+
+/**
+ * 모임 일정을 실제 Postgres에서 본다 — 삭제 대기 모임의 일정이 주인의 목록과 멤버의 목록 <b>둘 다</b>에서 빠지는지, 모임 칸이 주인의
+ * 고치기에 지워지지 않는지, 응답·회차별 빠짐 기록, 그리고 CHECK와 부분 고유 색인이 가장자리에서 맞는 것을 받고 틀린 것을 거절하는지.
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Testcontainers
+class TeamSchedulePersistenceTest {
+
+    private static final OffsetDateTime MONDAY = OffsetDateTime.parse("2026-10-05T00:00:00+09:00");
+    private static final Instant NOW = Instant.parse("2026-10-04T03:00:00Z");
+
+    @Container
+    private static final MigratedPostgres POSTGRES = new MigratedPostgres();
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        POSTGRES.describeTo(registry);
+    }
+
+    @Autowired
+    private ScheduleJpaRepository scheduleJpaRepository;
+
+    @Autowired
+    private ScheduleReminderJpaRepository reminderJpaRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private DataCipher cipher;
+
+    private JpaScheduleRepository schedules;
+    private JdbcTeamScheduleRecords records;
+    private UUID owner;
+    private UUID member;
+    private UUID team;
+
+    @BeforeEach
+    void setUp() {
+        TransactionTemplate transactions = new TransactionTemplate(transactionManager);
+        schedules = new JpaScheduleRepository(scheduleJpaRepository, reminderJpaRepository, transactions);
+        records = new JdbcTeamScheduleRecords(new NamedParameterJdbcTemplate(jdbc));
+        owner = user("주인");
+        member = user("민수");
+        team = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO teams (id, name_enc, color, created_at, updated_at) VALUES (?, ?, '#6366F2', now(), now())",
+                team,
+                new byte[] {1});
+    }
+
+    @AfterEach
+    void cleanUp() {
+        jdbc.update("DELETE FROM teams WHERE id = ?", team);
+        jdbc.update("DELETE FROM users WHERE id IN (?, ?)", owner, member);
+    }
+
+    /** 숨긴 모임 일정은 주인의 기간·예정·검색·며칠째 목록에서 빠지고, 되살리면 돌아온다. 모임 일정이 아닌 것은 그대로다. */
+    @Test
+    void leavesHiddenTeamSchedulesOutOfTheOwnersLists() {
+        Schedule mine = save(single("내 일정", MONDAY.plusHours(9)));
+        Schedule hidden = teamSchedule(single("모임 회의", MONDAY.plusHours(10)));
+        Schedule after = save(single("그다음 내 일정", MONDAY.plusDays(3)));
+        Schedule counting = teamSchedule(counting(MONDAY.minusDays(99)));
+        hide(hidden.id(), counting.id());
+        OffsetDateTime anchor = MONDAY.minusDays(1);
+        ScheduleSearchCriteria all = new ScheduleSearchCriteria(null, null, SchedulePeriod.UPCOMING);
+
+        assertThat(schedules.findOverlapping(owner, MONDAY, MONDAY.plusDays(1)))
+                .extracting(Schedule::id)
+                .containsExactly(mine.id());
+        assertThat(schedules.findFromAnchor(owner, anchor, 10).content())
+                .extracting(Schedule::id)
+                .containsExactly(mine.id(), after.id());
+        CursorPage<Schedule> first = schedules.findFromAnchor(owner, anchor, 1);
+        assertThat(schedules
+                        .findAfterCursor(owner, ScheduleCursor.decode(first.nextCursor()), 10)
+                        .content())
+                .extracting(Schedule::id)
+                .containsExactly(after.id());
+        assertThat(schedules.search(owner, all, anchor, 10).content())
+                .extracting(Schedule::id)
+                .containsExactly(mine.id(), after.id());
+        assertThat(schedules.search(owner, all, anchor, 10).totalElements()).contains(2L);
+        assertThat(schedules.findCountingDaysStartedBefore(owner, MONDAY.plusDays(7)))
+                .isEmpty();
+
+        jdbc.update("UPDATE schedules SET team_hidden_at = NULL WHERE team_id = ?", team);
+
+        assertThat(schedules.findOverlapping(owner, MONDAY, MONDAY.plusDays(1)))
+                .extracting(Schedule::id)
+                .containsExactly(mine.id(), hidden.id());
+        assertThat(schedules.findCountingDaysStartedBefore(owner, MONDAY.plusDays(7)))
+                .extracting(Schedule::id)
+                .containsExactly(counting.id());
+    }
+
+    /** 멤버가 읽는 길(일정 id로)도 숨긴 모임 일정을 빼고 읽는다. */
+    @Test
+    void leavesHiddenTeamSchedulesOutOfTheMembersLists() {
+        Schedule shown = teamSchedule(single("보이는 회의", MONDAY.plusHours(9)));
+        Schedule hidden = teamSchedule(single("숨긴 회의", MONDAY.plusHours(10)));
+        Schedule late = teamSchedule(single("밀린 제출", MONDAY.minusDays(3)));
+        Schedule counting = teamSchedule(counting(MONDAY.minusDays(99)));
+        assertThat(schedules.countOverdue(List.of(late.id()), MONDAY.minusDays(90), MONDAY))
+                .isOne();
+        hide(hidden.id(), late.id(), counting.id());
+        List<UUID> ids = List.of(shown.id(), hidden.id(), late.id(), counting.id());
+        OffsetDateTime anchor = MONDAY.minusDays(1);
+        ScheduleSearchCriteria all = new ScheduleSearchCriteria(null, null, SchedulePeriod.ALL);
+
+        assertThat(schedules.findOverlapping(ids, MONDAY, MONDAY.plusDays(1)))
+                .extracting(Schedule::id)
+                .containsExactly(shown.id());
+        assertThat(schedules.findFromAnchor(ids, anchor, 10).content())
+                .extracting(Schedule::id)
+                .containsExactly(shown.id());
+        assertThat(schedules.search(ids, Map.of(), all, anchor, 10).content())
+                .extracting(Schedule::id)
+                .containsExactly(shown.id());
+        assertThat(schedules.findCountingDaysStartedBefore(ids, MONDAY.plusDays(7)))
+                .isEmpty();
+        assertThat(schedules.findOverdue(ids, MONDAY.minusDays(90), MONDAY, 10)).isEmpty();
+        assertThat(schedules.countOverdue(ids, MONDAY.minusDays(90), MONDAY)).isZero();
+    }
+
+    /**
+     * id로 고르는 읽기(달력 보기·AI 대상·공유 관리)와 AI 대상 찾기·의미 벡터도 숨긴 모임 일정을 보지 않는다 — 삭제 대기 모임의
+     * 일정은 어디에서도 보이지 않는다.
+     */
+    @Test
+    void leavesHiddenTeamSchedulesOutOfByIdReadsAndAiTargets() {
+        Schedule shown = teamSchedule(single("보이는 회의", MONDAY.plusHours(9)));
+        Schedule hidden = teamSchedule(single("숨긴 회의", MONDAY.plusHours(10)));
+        hide(hidden.id());
+        List<UUID> ids = List.of(shown.id(), hidden.id());
+        JdbcScheduleMatchVectors vectors = new JdbcScheduleMatchVectors(new NamedParameterJdbcTemplate(jdbc), cipher);
+
+        assertThat(schedules.findAllByIdInAndUserId(ids, owner))
+                .extracting(Schedule::id)
+                .containsExactly(shown.id());
+        assertThat(schedules.findAllByIdIn(ids)).extracting(Schedule::id).containsExactly(shown.id());
+        assertThat(schedules.findTargetCandidates(owner, new ScheduleTargetQuery(null, null, null, null, MONDAY, 10)))
+                .extracting(ScheduleTargetView::id)
+                .containsExactly(shown.id());
+        assertThat(vectors.findForSchedules(ids, "model"))
+                .extracting(ScheduleMatchVector::scheduleId)
+                .containsExactly(shown.id());
+        assertThat(vectors.textsOf(owner, ids))
+                .extracting(ScheduleMatchText::scheduleId)
+                .containsExactly(shown.id());
+    }
+
+    /** 일정 엔티티는 모임 칸을 쓰지 않는다 — 주인이 고쳐도 모임 칸과 숨김이 남는다. */
+    @Test
+    void keepsTheTeamColumnsWhenTheOwnerEditsTheSchedule() {
+        Schedule meeting = teamSchedule(single("모임 회의", MONDAY.plusHours(10)));
+        hide(meeting.id());
+
+        schedules.update(meeting.id(), owner, schedule -> schedule.applying(titled("모임 회의 4시")));
+
+        ScheduleTeam kept = records.teamOf(meeting.id()).orElseThrow();
+        assertThat(kept.teamId()).isEqualTo(team);
+        assertThat(kept.ownerId()).isEqualTo(owner);
+        assertThat(kept.audience()).isEqualTo(TeamAudience.SELECTED);
+        assertThat(kept.applyOpen()).isTrue();
+        assertThat(kept.isHidden()).isTrue();
+        assertThat(schedules
+                        .findByIdAndUserId(meeting.id(), owner)
+                        .orElseThrow()
+                        .title())
+                .isEqualTo("모임 회의 4시");
+    }
+
+    @Test
+    void readsTheTeamOnlyForTeamSchedules() {
+        Schedule mine = save(single("내 일정", MONDAY.plusHours(9)));
+        Schedule meeting = teamSchedule(single("모임 회의", MONDAY.plusHours(10)));
+
+        assertThat(records.teamOf(mine.id())).isEmpty();
+        assertThat(records.teamsOf(List.of(mine.id(), meeting.id()))).containsOnlyKeys(meeting.id());
+        assertThat(records.teamsOf(List.of())).isEmpty();
+    }
+
+    /** 응답 줄은 같은 id로 다시 적으면 상태가 바뀌고, 회차별 빠짐은 두 번 적어도 하나다. */
+    @Test
+    void savesRequestsAndSkips() {
+        Schedule meeting = teamSchedule(single("모임 회의", MONDAY.plusHours(10)));
+        TeamScheduleRequest invite =
+                TeamScheduleRequest.pending(meeting.id(), member, TeamRequestKind.INVITE, null, NOW);
+        LocalDate date = LocalDate.parse("2026-10-12");
+        TeamScheduleRequest reconfirm =
+                TeamScheduleRequest.pending(meeting.id(), member, TeamRequestKind.RECONFIRM, date, NOW.plusSeconds(1));
+
+        records.save(invite);
+        records.save(reconfirm);
+        records.save(invite.decided(TeamRequestStatus.DECLINED, member, NOW.plusSeconds(60)));
+        records.skip(meeting.id(), member, date);
+        records.skip(meeting.id(), member, date);
+
+        assertThat(records.requestsOf(meeting.id(), member))
+                .containsExactly(invite.decided(TeamRequestStatus.DECLINED, member, NOW.plusSeconds(60)), reconfirm);
+        assertThat(records.requestsOf(meeting.id(), owner)).isEmpty();
+        assertThat(records.skipsOf(meeting.id(), member)).containsExactly(date);
+    }
+
+    @Test
+    void deletingTheTeamDeletesItsSchedulesAndTheirRecords() {
+        Schedule meeting = teamSchedule(single("모임 회의", MONDAY.plusHours(10)));
+        records.save(TeamScheduleRequest.pending(meeting.id(), member, TeamRequestKind.INVITE, null, NOW));
+        records.skip(meeting.id(), member, LocalDate.parse("2026-10-12"));
+
+        jdbc.update("DELETE FROM teams WHERE id = ?", team);
+
+        assertThat(schedules.findByIdAndUserId(meeting.id(), owner)).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM team_schedule_requests WHERE schedule_id = ?", Long.class, meeting.id()))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM schedule_member_skips WHERE schedule_id = ?", Long.class, meeting.id()))
+                .isZero();
+    }
+
+    // ---- 일정의 모임 칸 CHECK ----
+
+    @Test
+    void acceptsTheTeamColumnsOnlyInTheirValidShapes() {
+        UUID id = save(single("일정", MONDAY)).id();
+
+        assertRejected(() -> setTeam(id, null, "SELECTED", true, null));
+        assertRejected(() -> setTeam(id, null, null, null, NOW));
+        assertRejected(() -> setTeam(id, team, null, true, null));
+        assertRejected(() -> setTeam(id, team, "SELECTED", null, null));
+        assertRejected(() -> setTeam(id, team, "ALL", false, null));
+        assertRejected(() -> setTeam(id, team, "SOME", true, null));
+        assertThatCode(() -> setTeam(id, team, "SELECTED", false, null)).doesNotThrowAnyException();
+        assertThatCode(() -> setTeam(id, team, "ALL", true, NOW)).doesNotThrowAnyException();
+        assertThatCode(() -> setTeam(id, null, null, null, null)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void refusesAColorOnATeamSchedule() {
+        UUID id = teamSchedule(single("모임 회의", MONDAY)).id();
+        UUID ordinary = save(single("내 일정", MONDAY)).id();
+
+        assertRejected(() -> jdbc.update("UPDATE schedules SET color = '#FF8A00' WHERE id = ?", id));
+        assertThatCode(() -> jdbc.update("UPDATE schedules SET color = '#FF8A00' WHERE id = ?", ordinary))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void refusesACategoryOnATeamSchedule() {
+        UUID category = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO schedule_categories (id, user_id, name, color, sort_order, type)"
+                        + " VALUES (?, ?, '일정', '#6366F2', 0, 'PLAIN')",
+                category,
+                owner);
+        UUID id = teamSchedule(single("모임 회의", MONDAY)).id();
+
+        assertRejected(() -> jdbc.update("UPDATE schedules SET category_id = ? WHERE id = ?", category, id));
+    }
+
+    // ---- 응답 줄 CHECK와 고유 색인 ----
+
+    @Test
+    void namesAnOccurrenceOnlyOnAReconfirmationAndDecidesExactlyWhenNotPending() {
+        UUID id = teamSchedule(single("모임 회의", MONDAY)).id();
+
+        assertRejected(() -> insertRequest(id, "INVITE", LocalDate.parse("2026-10-12"), "PENDING", null));
+        assertRejected(() -> insertRequest(id, "APPLY", LocalDate.parse("2026-10-12"), "PENDING", null));
+        assertRejected(() -> insertRequest(id, "INVITE", null, "PENDING", NOW));
+        assertRejected(() -> insertRequest(id, "INVITE", null, "DECLINED", null));
+        assertRejected(() -> insertRequest(id, "MAYBE", null, "PENDING", null));
+        assertRejected(() -> insertRequest(id, "INVITE", null, "LATER", null));
+        assertThatCode(() -> insertRequest(id, "RECONFIRM", LocalDate.parse("2026-10-12"), "PENDING", null))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> insertRequest(id, "INVITE", null, "EXPIRED", NOW)).doesNotThrowAnyException();
+    }
+
+    /** 요청·신청은 사람마다 갈래당 한 줄 — 상태와 상관없이. 요청과 신청은 서로 다른 줄이다. */
+    @Test
+    void keepsOneInviteAndOneApplicationPerPerson() {
+        UUID id = teamSchedule(single("모임 회의", MONDAY)).id();
+        insertRequest(id, "INVITE", null, "CANCELED", NOW);
+
+        assertRejected(() -> insertRequest(id, "INVITE", null, "PENDING", null));
+        assertThatCode(() -> insertRequest(id, "APPLY", null, "PENDING", null)).doesNotThrowAnyException();
+        assertRejected(() -> insertRequest(id, "APPLY", null, "DECLINED", NOW));
+    }
+
+    /** 기다리는 다시 묻기는 (사람, 회차)마다 하나 — 계열 전체(회차 없음)도 하나로 센다. 닫힌 줄은 얼마든지 남는다. */
+    @Test
+    void keepsOnePendingReconfirmationPerOccurrenceIncludingTheWholeSeries() {
+        UUID id = teamSchedule(single("모임 회의", MONDAY)).id();
+        LocalDate date = LocalDate.parse("2026-10-12");
+        insertRequest(id, "RECONFIRM", null, "PENDING", null);
+        insertRequest(id, "RECONFIRM", date, "PENDING", null);
+
+        assertRejected(() -> insertRequest(id, "RECONFIRM", null, "PENDING", null));
+        assertRejected(() -> insertRequest(id, "RECONFIRM", date, "PENDING", null));
+        assertThatCode(() -> insertRequest(id, "RECONFIRM", date.plusWeeks(1), "PENDING", null))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> insertRequest(id, "RECONFIRM", null, "ACCEPTED", NOW))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> insertRequest(id, "RECONFIRM", null, "EXPIRED", NOW))
+                .doesNotThrowAnyException();
+    }
+
+    private Schedule save(NewSchedule input) {
+        return schedules.save(Schedule.create(owner, input));
+    }
+
+    private Schedule teamSchedule(NewSchedule input) {
+        Schedule saved = save(input);
+        setTeam(saved.id(), team, "SELECTED", true, null);
+        return saved;
+    }
+
+    private void hide(UUID... scheduleIds) {
+        for (UUID id : scheduleIds) {
+            jdbc.update("UPDATE schedules SET team_hidden_at = now() WHERE id = ?", id);
+        }
+    }
+
+    private void setTeam(UUID scheduleId, UUID teamId, String audience, Boolean applyOpen, Instant hiddenAt) {
+        jdbc.update(
+                "UPDATE schedules SET team_id = ?, team_audience = ?, team_apply_open = ?, team_hidden_at = ? WHERE id = ?",
+                teamId,
+                audience,
+                applyOpen,
+                hiddenAt == null ? null : java.sql.Timestamp.from(hiddenAt),
+                scheduleId);
+    }
+
+    private void insertRequest(
+            UUID scheduleId, String kind, LocalDate occurrenceDate, String status, Instant decidedAt) {
+        jdbc.update(
+                "INSERT INTO team_schedule_requests (id, schedule_id, user_id, kind, occurrence_date, status, created_at,"
+                        + " decided_at) VALUES (?, ?, ?, ?, ?, ?, now(), ?)",
+                UUID.randomUUID(),
+                scheduleId,
+                member,
+                kind,
+                occurrenceDate,
+                status,
+                decidedAt == null ? null : java.sql.Timestamp.from(decidedAt));
+    }
+
+    private static void assertRejected(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private static ScheduleUpdate titled(String title) {
+        return new ScheduleUpdate(
+                title, null, null, null, null, null, null, null, null, false, null, null, null, null, null, null, false,
+                null, false);
+    }
+
+    private static NewSchedule single(String title, OffsetDateTime startAt) {
+        return new NewSchedule(title, null, startAt, startAt.plusHours(1), false, "Asia/Seoul", null, null, List.of());
+    }
+
+    private static NewSchedule counting(OffsetDateTime startAt) {
+        return new NewSchedule(
+                "사귄 날",
+                null,
+                startAt,
+                null,
+                true,
+                "Asia/Seoul",
+                null,
+                null,
+                null,
+                List.of(),
+                com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence.NONE,
+                null,
+                null,
+                List.of(),
+                null,
+                List.of(100));
+    }
+
+    private UUID user(String name) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, nickname, timezone) VALUES (?, ?, 'Asia/Seoul')", id, name + "-" + id);
+        return id;
+    }
+}
