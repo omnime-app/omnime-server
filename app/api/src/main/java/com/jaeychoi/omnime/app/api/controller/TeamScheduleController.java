@@ -3,6 +3,7 @@ package com.jaeychoi.omnime.app.api.controller;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,9 +29,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jaeychoi.omnime.app.api.config.ChangeTeamScheduleType;
+import com.jaeychoi.omnime.app.api.controller.ScheduleConflictController.ConflictSummaryResponse;
 import com.jaeychoi.omnime.app.api.controller.ScheduleController.ReconfirmResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.TeamScheduleApiSpec;
 import com.jaeychoi.omnime.domain.asset.AssetReadUrl;
+import com.jaeychoi.omnime.domain.schedule.conflict.ConflictSummary;
+import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
@@ -55,6 +59,7 @@ import com.jaeychoi.omnime.domain.schedule.team.respond.TeamResponder;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleAnswer;
 import com.jaeychoi.omnime.domain.schedule.team.respond.TeamScheduleResponses;
 import com.jaeychoi.omnime.domain.schedule.team.respond.ViewTeamScheduleResponses;
+import com.jaeychoi.omnime.domain.user.account.GetUserProfile;
 import com.jaeychoi.omnime.support.common.CursorPage;
 
 import lombok.RequiredArgsConstructor;
@@ -81,6 +86,11 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
     private final ScheduleNotes scheduleNotes;
     private final PeoplePhotos photos;
 
+    /** 내가 답하는 줄에 싣는 겹치는 내 일정 — 한 페이지를 한 번에 센다. */
+    private final FindScheduleConflicts findScheduleConflicts;
+
+    private final GetUserProfile getUserProfile;
+
     @Override
     @PostMapping("/v1/teams/{teamId}/schedules")
     public ResponseEntity<TeamScheduleRowResponse> create(
@@ -93,7 +103,7 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                 teamId,
                 request.toNewTeamSchedule(scheduleNotes.accepted(userId, request.description(), false)));
         TeamScheduleRow row = listTeamSchedules.rowsOf(userId, List.of(created)).getFirst();
-        return ResponseEntity.status(HttpStatus.CREATED).body(TeamScheduleRowResponse.from(row));
+        return ResponseEntity.status(HttpStatus.CREATED).body(TeamScheduleRowResponse.from(row, null));
     }
 
     @Override
@@ -104,19 +114,33 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             @RequestParam(defaultValue = "UPCOMING") TeamScheduleScope scope,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20") int limit) {
-        CursorPage<TeamScheduleRow> page =
-                listTeamSchedules.list(AuthenticatedUserId.of(accessToken), teamId, scope, cursor, limit);
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        CursorPage<TeamScheduleRow> page = listTeamSchedules.list(userId, teamId, scope, cursor, limit);
+        Map<UUID, ConflictSummary> conflicts = findScheduleConflicts.ofTeamRows(userId, zoneOf(userId), page.content());
         return new TeamSchedulePageResponse(
-                page.content().stream().map(TeamScheduleRowResponse::from).toList(), page.nextCursor(), page.hasNext());
+                page.content().stream()
+                        .map(row -> TeamScheduleRowResponse.from(
+                                row, conflicts.get(row.schedule().id())))
+                        .toList(),
+                page.nextCursor(),
+                page.hasNext());
     }
 
     @Override
     @GetMapping("/v1/me/team-requests")
     public MyTeamRequestsResponse myRequests(@AuthenticationPrincipal Jwt accessToken) {
-        List<MyTeamRequestResponse> items = listMyTeamRequests.list(AuthenticatedUserId.of(accessToken)).stream()
-                .map(MyTeamRequestResponse::from)
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        List<MyTeamRequest> found = listMyTeamRequests.list(userId);
+        Map<UUID, ConflictSummary> conflicts = findScheduleConflicts.ofTeamRequests(userId, zoneOf(userId), found);
+        List<MyTeamRequestResponse> items = found.stream()
+                .map(item -> MyTeamRequestResponse.from(
+                        item, conflicts.get(item.request().id())))
                 .toList();
         return new MyTeamRequestsResponse(items.size(), items);
+    }
+
+    private ZoneId zoneOf(UUID userId) {
+        return getUserProfile.byId(userId).user().timezone();
     }
 
     @Override
@@ -270,6 +294,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
      * @param participantCount 함께하는 사람 수(만든 사람 포함)
      * @param pendingApplicationCount 기다리는 참여 신청 수. 일정 주인에게만 있다
      * @param creatorName 일정 주인의 닉네임. 익명화된 사람이면 없다
+     * @param conflicts 겹치는 내 일정(수·가장 이른 것). 내가 답하는 줄(INVITED·DECLINED·CAN_APPLY, 다시 묻기를 기다리는 참여 줄)에만
+     *     있고 다른 줄은 null이다. 다시 묻기는 바뀐 지금 시간으로 센다
      */
     public record TeamScheduleRowResponse(
             UUID id,
@@ -290,9 +316,10 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             String myPlace,
             int participantCount,
             Integer pendingApplicationCount,
-            ReconfirmResponse reconfirm) {
+            ReconfirmResponse reconfirm,
+            ConflictSummaryResponse conflicts) {
 
-        static TeamScheduleRowResponse from(TeamScheduleRow row) {
+        static TeamScheduleRowResponse from(TeamScheduleRow row, ConflictSummary conflicts) {
             Schedule schedule = row.schedule();
             return new TeamScheduleRowResponse(
                     schedule.id(),
@@ -313,7 +340,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                     row.myPlace().name(),
                     row.participantCount(),
                     row.pendingApplications(),
-                    ReconfirmResponse.of(row.reconfirm()));
+                    ReconfirmResponse.of(row.reconfirm()),
+                    ConflictSummaryResponse.from(conflicts));
         }
     }
 
@@ -327,6 +355,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
      *
      * @param kind {@code INVITE}(참여 요청) · {@code RECONFIRM}(다시 묻기)
      * @param occurrenceDate 다시 묻기가 반복 일정의 한 회차에 대한 것이면 그 회차의 원래 날짜
+     * @param conflicts 겹치는 내 일정(수·가장 이른 것). 참여 요청은 그 일정 전부(반복이면 앞으로 92일까지의 회차), 다시 묻기는 바뀐
+     *     지금 시간(회차 하나에 대한 것이면 그 회차)으로 센다
      */
     public record MyTeamRequestResponse(
             UUID scheduleId,
@@ -342,9 +372,10 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
             String categoryType,
             TeamRefResponse team,
             UUID creatorId,
-            String creatorName) {
+            String creatorName,
+            ConflictSummaryResponse conflicts) {
 
-        static MyTeamRequestResponse from(MyTeamRequest item) {
+        static MyTeamRequestResponse from(MyTeamRequest item, ConflictSummary conflicts) {
             Schedule schedule = item.schedule();
             return new MyTeamRequestResponse(
                     schedule.id(),
@@ -363,7 +394,8 @@ public class TeamScheduleController implements TeamScheduleApiSpec {
                             item.team().name(),
                             item.team().color()),
                     schedule.userId(),
-                    item.creatorName());
+                    item.creatorName(),
+                    ConflictSummaryResponse.from(conflicts));
         }
     }
 

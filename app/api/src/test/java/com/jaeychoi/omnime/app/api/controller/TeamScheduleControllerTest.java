@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -37,8 +38,12 @@ import com.jaeychoi.omnime.domain.asset.GetAssetReadUrl;
 import com.jaeychoi.omnime.domain.asset.InMemoryAssetReadUrlCache;
 import com.jaeychoi.omnime.domain.asset.InMemoryAssetRepository;
 import com.jaeychoi.omnime.domain.asset.StubAssetStorage;
+import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
 import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ListCourseStops;
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.model.ScheduleRecurrence;
 import com.jaeychoi.omnime.domain.schedule.notes.ScheduleNotes;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
 import com.jaeychoi.omnime.domain.schedule.port.InMemoryScheduleCompletions;
@@ -162,7 +167,10 @@ class TeamScheduleControllerTest {
             new ViewTeamScheduleResponses(access, members, records),
             null,
             new ScheduleNotes(ownerId -> 1500),
-            photos);
+            photos,
+            new FindScheduleConflicts(
+                    visible, new ListScheduleOccurrences(visible, overrides, 92, records), members, 92, CLOCK),
+            new GetUserProfile(InMemoryUsers.with(LEADER, CREATOR, AMY, BEN, STRANGER)));
 
     private final ScheduleController scheduleController = new ScheduleController(
             null,
@@ -264,6 +272,43 @@ class TeamScheduleControllerTest {
                 .andExpect(jsonPath("$.items[0].kind").value("INVITE"))
                 .andExpect(jsonPath("$.items[0].team.name").value("디자인팀"))
                 .andExpect(jsonPath("$.items[0].creatorName").value("민지"));
+    }
+
+    @Test
+    void carriesMyOverlappingSchedulesOnTheRowsIAmDecidingOn() throws Exception {
+        schedules.save(Schedule.create(
+                AMY.id(),
+                new NewSchedule(
+                        "치과",
+                        null,
+                        OffsetDateTime.parse("2026-10-05T10:30:00+09:00"),
+                        OffsetDateTime.parse("2026-10-05T11:30:00+09:00"),
+                        false,
+                        "Asia/Seoul",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        ScheduleRecurrence.NONE,
+                        null)));
+        String id = idOf(create(CREATOR, body("ALL", "\"PLAIN\"", null, null)));
+
+        as(AMY).perform(get("/v1/teams/{teamId}/schedules", team))
+                .andExpect(jsonPath("$.content[0].id").value(id))
+                .andExpect(jsonPath("$.content[0].conflicts.count").value(1))
+                .andExpect(jsonPath("$.content[0].conflicts.first.title").value("치과"))
+                .andExpect(jsonPath("$.content[0].conflicts.first.startAt").value("2026-10-05T10:30:00+09:00"))
+                .andExpect(jsonPath("$.content[0].conflicts.first.allDay").value(false));
+        as(AMY).perform(get("/v1/me/team-requests"))
+                .andExpect(jsonPath("$.items[0].conflicts.count").value(1))
+                .andExpect(jsonPath("$.items[0].conflicts.first.title").value("치과"));
+        as(BEN).perform(get("/v1/me/team-requests"))
+                .andExpect(jsonPath("$.items[0].conflicts.count").value(0))
+                .andExpect(jsonPath("$.items[0].conflicts.first").value(nullValue()));
+        as(CREATOR)
+                .perform(get("/v1/teams/{teamId}/schedules", team))
+                .andExpect(jsonPath("$.content[0].myPlace").value("CREATOR"))
+                .andExpect(jsonPath("$.content[0].conflicts").value(nullValue()));
     }
 
     @Test

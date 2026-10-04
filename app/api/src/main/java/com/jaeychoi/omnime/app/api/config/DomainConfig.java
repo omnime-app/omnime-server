@@ -296,6 +296,7 @@ import com.jaeychoi.omnime.domain.policy.GetCurrentPolicy;
 import com.jaeychoi.omnime.domain.policy.Policy;
 import com.jaeychoi.omnime.domain.policy.PolicyRepository;
 import com.jaeychoi.omnime.domain.policy.PolicyType;
+import com.jaeychoi.omnime.domain.schedule.conflict.FindScheduleConflicts;
 import com.jaeychoi.omnime.domain.schedule.course.AddCourseStops;
 import com.jaeychoi.omnime.domain.schedule.course.ChangeCourseStop;
 import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
@@ -1831,6 +1832,22 @@ public class DomainConfig {
             @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
         return new ListScheduleOccurrences(
                 withJoined(schedules, joined, scheduleMembers), occurrenceOverrides, maxRangeDays, teamScheduleRecords);
+    }
+
+    /** 겹치는 내 일정. 반복을 볼 날 수는 회차 조회의 상한 설정 그대로다 — 새 숫자를 두지 않는다. */
+    @Bean
+    FindScheduleConflicts findScheduleConflicts(
+            ScheduleRepository schedules,
+            JoinedScheduleQueries joined,
+            ScheduleMembers scheduleMembers,
+            ListScheduleOccurrences listScheduleOccurrences,
+            @Value("${schedule.occurrences.max-range-days}") int maxRangeDays) {
+        return new FindScheduleConflicts(
+                withJoined(schedules, joined, scheduleMembers),
+                listScheduleOccurrences,
+                scheduleMembers,
+                maxRangeDays,
+                Clock.systemUTC());
     }
 
     @Bean
