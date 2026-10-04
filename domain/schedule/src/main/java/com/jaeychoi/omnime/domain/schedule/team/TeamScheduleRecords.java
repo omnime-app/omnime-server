@@ -39,6 +39,27 @@ public interface TeamScheduleRecords {
         }
 
         @Override
+        public List<ScheduleTeam> ofTeam(UUID teamId) {
+            return List.of();
+        }
+
+        @Override
+        public List<ScheduleTeam> involving(UUID teamId, UUID userId) {
+            return List.of();
+        }
+
+        @Override
+        public void hideTeam(UUID teamId, Instant at) {}
+
+        @Override
+        public void unhideTeam(UUID teamId) {}
+
+        @Override
+        public int deleteTeam(UUID teamId) {
+            return 0;
+        }
+
+        @Override
         public Set<UUID> ownedOfTypes(UUID ownerId, Set<TeamCategoryType> types) {
             return Set.of();
         }
@@ -89,6 +110,9 @@ public interface TeamScheduleRecords {
         }
 
         @Override
+        public void clearSkips(UUID scheduleId, UUID userId) {}
+
+        @Override
         public Map<UUID, Map<LocalDate, Set<UUID>>> skipsFor(Collection<UUID> scheduleIds) {
             return Map.of();
         }
@@ -124,6 +148,24 @@ public interface TeamScheduleRecords {
     /** 이 모임의 그 성격 일정 전부(숨긴 것 포함), 시작 차례. */
     List<ScheduleTeam> ofTeam(UUID teamId, TeamCategoryType type);
 
+    /** 이 모임의 일정 전부(성격·숨김 무관), 시작 차례. 앞으로 일정 찾기가 훑는다. */
+    List<ScheduleTeam> ofTeam(UUID teamId);
+
+    /**
+     * 이 모임의 일정 중 이 사람이 걸린 것(숨긴 것 포함) — 주인이거나, 멤버거나, 응답 줄이나 회차별 빠짐이 있다. 모임을 떠날 때 정리할
+     * 일정이다.
+     */
+    List<ScheduleTeam> involving(UUID teamId, UUID userId);
+
+    /** 모임이 삭제 대기에 들어갔다 — 그 모임 일정을 모두에게서 숨긴다(이미 숨긴 것은 그대로). 일정 행의 {@code @Version}은 건드리지 않는다. */
+    void hideTeam(UUID teamId, Instant at);
+
+    /** 되살린 모임 — 그 모임 일정의 숨김을 푼다. */
+    void unhideTeam(UUID teamId);
+
+    /** 완전 삭제 — 그 모임 일정을 모두 지운다(멤버·응답·빠짐·외부 캘린더 연결은 딸려 지워진다). 지운 수. */
+    int deleteTeam(UUID teamId);
+
     /** 이 사람이 주인인 모임 일정 중 그 성격인 것(숨긴 것 제외)의 id. 밀린 일이 할 일 성격의 모임 일정을 고를 때 쓴다. */
     Set<UUID> ownedOfTypes(UUID ownerId, Set<TeamCategoryType> types);
 
@@ -150,6 +192,9 @@ public interface TeamScheduleRecords {
 
     /** 이 사람을 이 회차에서 뺀다. 이미 빠져 있으면 아무 일도 없다. */
     void skip(UUID scheduleId, UUID userId, LocalDate occurrenceDate);
+
+    /** 이 사람의 회차별 빠짐을 모두 지운다 — 모임을 떠났거나 주인이 됐다. */
+    void clearSkips(UUID scheduleId, UUID userId);
 
     /** 일정마다 이 사람이 빠진 회차. 조회 하나로 읽는다. 빠진 회차가 없는 일정은 결과에 없다. */
     Map<UUID, Set<LocalDate>> skipsOf(Collection<UUID> scheduleIds, UUID userId);

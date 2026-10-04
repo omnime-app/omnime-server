@@ -20,6 +20,7 @@ public final class RecordingTeamSchedules implements TeamSchedules {
     private final Map<UUID, List<UpcomingTeamSchedule>> upcoming = new HashMap<>();
     private final Map<UUID, Instant> latestEnd = new HashMap<>();
     private final Map<UUID, List<ScheduleHandover>> handovers = new HashMap<>();
+    private final Map<UUID, LeaveOutlook> outlooks = new HashMap<>();
     private final List<Detached> detached = new ArrayList<>();
     private final List<String> calls = new ArrayList<>();
     private final List<String> joined = new ArrayList<>();
@@ -36,6 +37,11 @@ public final class RecordingTeamSchedules implements TeamSchedules {
 
     public RecordingTeamSchedules handovers(UUID userId, ScheduleHandover... needed) {
         handovers.put(userId, List.of(needed));
+        return this;
+    }
+
+    public RecordingTeamSchedules outlook(UUID userId, LeaveOutlook outlook) {
+        outlooks.put(userId, outlook);
         return this;
     }
 
@@ -66,6 +72,11 @@ public final class RecordingTeamSchedules implements TeamSchedules {
     @Override
     public List<ScheduleHandover> handoverNeededBy(UUID teamId, UUID userId) {
         return handovers.getOrDefault(userId, List.of());
+    }
+
+    @Override
+    public LeaveOutlook leaveOutlookOf(UUID teamId, UUID userId) {
+        return outlooks.getOrDefault(userId, LeaveOutlook.none());
     }
 
     @Override

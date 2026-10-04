@@ -10,6 +10,9 @@ public record QuotedTitle(String title) {
     /** 영·일·이·삼·사·오·육·칠·팔·구 — 받침이 있으면 참. */
     private static final boolean[] DIGIT_HAS_FINAL = {true, true, false, true, false, false, true, true, true, false};
 
+    /** 한글 음절의 받침 차례에서 ㄹ의 자리. */
+    private static final int RIEUL = 8;
+
     public QuotedTitle {
         title = title == null ? "" : title.strip();
     }
@@ -26,6 +29,14 @@ public record QuotedTitle(String title) {
     /** 홑낫표로 감싸고 이/가를 붙인다 — "「제주 여행 모임」이", "「스터디」가". 모임 알림이 쓴다. */
     public String bracketedWithSubjectParticle() {
         return bracketed() + (endsWithFinalConsonant() ? "이" : "가");
+    }
+
+    /**
+     * 따옴표 없이 로/으로를 붙인다 — "회의실 B로", "15:00~17:00으로", "10월 20일로". 받침이 없거나 ㄹ이면 "로"다. 모임 일정의 바뀐 장소·시간
+     * 알림이 쓴다.
+     */
+    public String withDirectionParticle() {
+        return title + (endsWithFinalConsonant() && !endsWithRieul() ? "으로" : "로");
     }
 
     /** 홑낫표로만 감싼다 — 뒤에 받침과 무관한 조사("에", "의", "에서")나 띄어 쓴 말이 온다. */
@@ -46,6 +57,19 @@ public record QuotedTitle(String title) {
             return false;
         }
         return (last - '가') % 28 != 0;
+    }
+
+    /** 끝소리가 ㄹ인가 — 일·칠·팔, 또는 ㄹ 받침 글자. */
+    private boolean endsWithRieul() {
+        String spoken = spokenEnding(title);
+        if (spoken.isEmpty()) {
+            return false;
+        }
+        char last = spoken.charAt(spoken.length() - 1);
+        if (last >= '0' && last <= '9') {
+            return last == '1' || last == '7' || last == '8';
+        }
+        return last >= '가' && last <= '힣' && (last - '가') % 28 == RIEUL;
     }
 
     private static String spokenEnding(String word) {

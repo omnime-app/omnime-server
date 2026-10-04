@@ -30,6 +30,7 @@ import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleTypeChangeNotAllowedException;
 import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.create.NewTeamSchedule;
@@ -64,7 +65,8 @@ class ChangeTeamScheduleTypeTest {
             schedules,
             new ScheduleCategoryTypeChangePlan(schedules, steps, transactions),
             transactions);
-    private final CreateTeamSchedule create = new CreateTeamSchedule(schedules, teams, records, links, clock);
+    private final CreateTeamSchedule create =
+            new CreateTeamSchedule(schedules, teams, records, links, TeamScheduleEvents.NONE, clock);
     private final UUID team = teams.team("디자인팀", LEADER);
 
     {
@@ -125,7 +127,8 @@ class ChangeTeamScheduleTypeTest {
     @Test
     void onlyTheOwnerChangesTheType() {
         Schedule meeting = typed(TeamCategoryType.PLAIN, ScheduleRecurrence.NONE);
-        new AnswerTeamInvite(access, links, records, teams, clock).answer(AMY, meeting.id(), TeamScheduleAnswer.JOIN);
+        new AnswerTeamInvite(access, links, records, teams, TeamScheduleEvents.NONE, clock)
+                .answer(AMY, meeting.id(), TeamScheduleAnswer.JOIN);
 
         assertThatThrownBy(() -> change.change(AMY, meeting.id(), TeamCategoryType.TODO, null))
                 .isInstanceOfSatisfying(SchedulePermissionDeniedException.class, e -> assertThat(e.reason())

@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 
 /** 모임 일정 기록 대역. 시험이 일정을 모임 일정으로 바로 만들 수도 있다({@link #attach(UUID, UUID, UUID, TeamAudience, boolean)}). */
 public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
@@ -20,6 +22,12 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
     private final Map<UUID, ScheduleTeam> teams = new HashMap<>();
     private final Map<UUID, TeamScheduleRequest> requests = new LinkedHashMap<>();
     private final Map<UUID, Set<Skip>> skips = new HashMap<>();
+
+    /** 이 사람이 이 일정의 멤버인가 — 대역은 멤버 줄을 모르므로 시험이 멤버 대역을 잇는다({@link #involving}이 쓴다). */
+    public BiPredicate<UUID, UUID> memberships = (scheduleId, userId) -> false;
+
+    /** 완전 삭제가 일정 행을 지울 때 — 시험이 일정 대역을 잇는다. */
+    public Consumer<UUID> scheduleDeleter = scheduleId -> {};
 
     private record Skip(UUID userId, LocalDate occurrenceDate) {}
 
@@ -56,6 +64,28 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
                         team.categoryType()));
     }
 
+    /** 주인이 바뀌었다 — 주인 넘기기 대역이 부른다. */
+    public void owner(UUID scheduleId, UUID ownerId) {
+        ScheduleTeam team = teams.get(scheduleId);
+        teams.put(
+                scheduleId,
+                new ScheduleTeam(
+                        team.scheduleId(),
+                        ownerId,
+                        team.teamId(),
+                        team.audience(),
+                        team.applyOpen(),
+                        team.hiddenAt(),
+                        team.categoryType()));
+    }
+
+    /** 일정 하나가 지워졌다 — 딸린 응답 줄·빠짐도 함께(DB의 CASCADE처럼). */
+    public void forget(UUID scheduleId) {
+        teams.remove(scheduleId);
+        requests.values().removeIf(request -> request.scheduleId().equals(scheduleId));
+        skips.remove(scheduleId);
+    }
+
     /** 모임 일정 전부 — 다른 대역이 훑을 때. */
     public List<ScheduleTeam> allTeams() {
         return List.copyOf(teams.values());
@@ -83,6 +113,53 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
         return teams.values().stream()
                 .filter(team -> team.teamId().equals(teamId) && team.categoryType() == type)
                 .toList();
+    }
+
+    @Override
+    public List<ScheduleTeam> ofTeam(UUID teamId) {
+        return teams.values().stream()
+                .filter(team -> team.teamId().equals(teamId))
+                .toList();
+    }
+
+    @Override
+    public List<ScheduleTeam> involving(UUID teamId, UUID userId) {
+        return ofTeam(teamId).stream()
+                .filter(team -> team.ownerId().equals(userId)
+                        || memberships.test(team.scheduleId(), userId)
+                        || !requestsOf(team.scheduleId(), userId).isEmpty()
+                        || !skipsOf(team.scheduleId(), userId).isEmpty())
+                .toList();
+    }
+
+    @Override
+    public void hideTeam(UUID teamId, Instant at) {
+        ofTeam(teamId).stream().filter(team -> !team.isHidden()).forEach(team -> hide(team.scheduleId(), at));
+    }
+
+    @Override
+    public void unhideTeam(UUID teamId) {
+        ofTeam(teamId)
+                .forEach(team -> teams.put(
+                        team.scheduleId(),
+                        new ScheduleTeam(
+                                team.scheduleId(),
+                                team.ownerId(),
+                                team.teamId(),
+                                team.audience(),
+                                team.applyOpen(),
+                                null,
+                                team.categoryType())));
+    }
+
+    @Override
+    public int deleteTeam(UUID teamId) {
+        List<ScheduleTeam> doomed = ofTeam(teamId);
+        doomed.forEach(team -> {
+            forget(team.scheduleId());
+            scheduleDeleter.accept(team.scheduleId());
+        });
+        return doomed.size();
     }
 
     @Override
@@ -158,6 +235,12 @@ public final class InMemoryTeamScheduleRecords implements TeamScheduleRecords {
     @Override
     public void skip(UUID scheduleId, UUID userId, LocalDate occurrenceDate) {
         skips.computeIfAbsent(scheduleId, ignored -> new HashSet<>()).add(new Skip(userId, occurrenceDate));
+    }
+
+    @Override
+    public void clearSkips(UUID scheduleId, UUID userId) {
+        skips.getOrDefault(scheduleId, new HashSet<>())
+                .removeIf(skip -> skip.userId().equals(userId));
     }
 
     @Override

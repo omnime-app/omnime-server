@@ -14,6 +14,7 @@ import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
 
@@ -21,7 +22,8 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 일정 주인이 참여 신청을 받거나 거절한다({@code POST /v1/schedules/{id}/team/applications/{userId}/accept|decline}). 받으면 신청자가
- * 편집 자리의 멤버가 되어 캘린더에 들어가고, 거절하면 그 사람은 다시 신청하지 못한다. 같은 결정을 두 번 보내면 두 번째도 성공이다.
+ * 편집 자리의 멤버가 되어 캘린더에 들어가고, 거절하면 그 사람은 다시 신청하지 못한다. 같은 결정을 두 번 보내면 두 번째도 성공이다(알림은
+ * 처음 한 번만). 신청한 사람에게 결정을 알린다.
  */
 @RequiredArgsConstructor
 public class DecideTeamApplication {
@@ -30,6 +32,7 @@ public class DecideTeamApplication {
     private final ShareLinks links;
     private final TeamScheduleRecords records;
     private final TeamDirectory teams;
+    private final TeamScheduleEvents events;
     private final Clock clock;
 
     /**
@@ -69,7 +72,9 @@ public class DecideTeamApplication {
                     if (decision == TeamRequestStatus.ACCEPTED) {
                         locked.addMember(applicantId, ScheduleRole.EDITOR, null, HiddenFields.none(), now);
                     }
-                    records.save(application.decided(decision, userId, now));
+                    TeamScheduleRequest decided = application.decided(decision, userId, now);
+                    records.save(decided);
+                    events.applicationDecided(team, decided);
                     return decision;
                 })
                 .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));

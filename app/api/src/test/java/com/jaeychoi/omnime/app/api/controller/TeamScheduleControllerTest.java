@@ -60,6 +60,7 @@ import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
 import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
@@ -128,15 +129,21 @@ class TeamScheduleControllerTest {
             CLOCK,
             records);
     private final DeleteOrLeaveSchedule deleteOrLeave = new DeleteOrLeaveSchedule(
-            access, new DeleteSchedule(schedules), members, together::settleOpen, records, CLOCK);
+            access,
+            new DeleteSchedule(schedules),
+            members,
+            together::settleOpen,
+            records,
+            TeamScheduleEvents.NONE,
+            CLOCK);
 
     private final TeamScheduleController teamController = new TeamScheduleController(
-            new CreateTeamSchedule(schedules, teams, records, links, CLOCK),
+            new CreateTeamSchedule(schedules, teams, records, links, TeamScheduleEvents.NONE, CLOCK),
             listTeamSchedules,
             new ListMyTeamRequests(queries, schedules, records, members, teams),
-            new AnswerTeamInvite(access, links, records, teams, CLOCK),
-            new ApplyToTeamSchedule(access, schedules, links, records, teams, CLOCK),
-            new DecideTeamApplication(access, links, records, teams, CLOCK),
+            new AnswerTeamInvite(access, links, records, teams, TeamScheduleEvents.NONE, CLOCK),
+            new ApplyToTeamSchedule(access, schedules, links, records, teams, TeamScheduleEvents.NONE, CLOCK),
+            new DecideTeamApplication(access, links, records, teams, TeamScheduleEvents.NONE, CLOCK),
             new RejoinTeamAnniversary(access, links, records, teams, CLOCK),
             new AnswerTeamReconfirm(access, links, records, teams, deleteOrLeave, together::settleOpen, CLOCK),
             new ViewTeamScheduleResponses(access, members, records),

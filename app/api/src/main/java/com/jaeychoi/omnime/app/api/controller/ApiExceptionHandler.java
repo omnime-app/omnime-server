@@ -178,6 +178,7 @@ import com.jaeychoi.omnime.domain.team.manage.TeamHasUpcomingSchedulesException;
 import com.jaeychoi.omnime.domain.team.manage.TeamManagerRequiredException;
 import com.jaeychoi.omnime.domain.team.manage.TeamMemberNotFoundException;
 import com.jaeychoi.omnime.domain.team.manage.TeamNotRestorableException;
+import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import com.jaeychoi.omnime.domain.theme.manage.ColorThemeAlreadyExistsException;
 import com.jaeychoi.omnime.domain.theme.manage.ColorThemeNotFoundException;
 import com.jaeychoi.omnime.domain.theme.manage.UnreadableColorThemeException;
@@ -1186,13 +1187,23 @@ public class ApiExceptionHandler {
         ResponseEntity<ErrorResponse> response =
                 respond(HttpStatus.CONFLICT, e, "앞으로 일정이 끝나기 전에는 모임을 끝낼 수 없어요.", request, "TEAM_ENDS_BEFORE_SCHEDULES");
         return ResponseEntity.status(response.getStatusCode())
-                .body(response.getBody()
-                        .withDetails(List.of(
-                                new TeamScheduleEndDetail(e.latestScheduleEnd().atOffset(java.time.ZoneOffset.UTC)))));
+                .body(response.getBody().withDetails(List.of(TeamScheduleEndDetail.of(e.latestScheduleEnd()))));
     }
 
-    /** 가장 늦게 끝나는 앞으로 일정의 끝. 끝나는 날을 이보다 앞당길 수 없다. */
-    public record TeamScheduleEndDetail(OffsetDateTime latestScheduleEnd) {}
+    /**
+     * 가장 늦게 끝나는 앞으로 일정의 끝. 끝나는 날을 이보다 앞당길 수 없다.
+     *
+     * @param latestScheduleEnd 끝없는 반복이면 비어 있다
+     * @param endless 반복 끝이 없는 앞으로 일정이 있다 — 그 일정의 반복을 끝내거나 지우기 전에는 모임을 끝낼 수 없다
+     */
+    public record TeamScheduleEndDetail(OffsetDateTime latestScheduleEnd, boolean endless) {
+
+        static TeamScheduleEndDetail of(java.time.Instant latest) {
+            return TeamSchedules.ENDLESS.equals(latest)
+                    ? new TeamScheduleEndDetail(null, true)
+                    : new TeamScheduleEndDetail(latest.atOffset(java.time.ZoneOffset.UTC), false);
+        }
+    }
 
     /** 앞으로 일정이 있어 모임을 삭제할 수 없다. 그 일정들을 {@code details}에 싣는다 — 화면이 목록을 보여 준다. */
     @ExceptionHandler(TeamHasUpcomingSchedulesException.class)

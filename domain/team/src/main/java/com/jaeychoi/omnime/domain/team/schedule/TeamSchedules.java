@@ -14,6 +14,9 @@ import java.util.UUID;
  */
 public interface TeamSchedules {
 
+    /** {@link #latestUpcomingEndOf}의 "끝없음" — 반복 끝이 없는 앞으로 일정이 있다. 어떤 끝나는 날도 이보다 앞이다. */
+    Instant ENDLESS = Instant.MAX;
+
     /** 일정이 하나도 없는 것으로 답하고 아무것도 하지 않는다. 모임 일정이 들어오기 전까지 쓴다. */
     TeamSchedules NONE = new TeamSchedules() {
         @Override
@@ -29,6 +32,11 @@ public interface TeamSchedules {
         @Override
         public List<ScheduleHandover> handoverNeededBy(UUID teamId, UUID userId) {
             return List.of();
+        }
+
+        @Override
+        public LeaveOutlook leaveOutlookOf(UUID teamId, UUID userId) {
+            return LeaveOutlook.none();
         }
 
         @Override
@@ -50,11 +58,23 @@ public interface TeamSchedules {
     /** 앞으로 일정. 있으면 모임을 삭제할 수 없다. */
     List<UpcomingTeamSchedule> upcomingOf(UUID teamId);
 
-    /** 앞으로 일정 중 가장 늦게 끝나는 때. 끝나는 날을 이보다 앞당길 수 없다. */
+    /**
+     * 앞으로 일정 중 가장 늦게 끝나는 때. 끝나는 날을 이보다 앞당길 수 없다. 끝없는 반복이 있으면 {@link #ENDLESS}, 앞으로 일정이
+     * 없으면 비어 있다.
+     */
     Optional<Instant> latestUpcomingEndOf(UUID teamId);
 
-    /** 이 사람이 만든 앞으로 일정 중 나가기 전에 관리자를 골라야 하는 것과 그 후보. */
+    /**
+     * 이 사람이 만든 앞으로 일정 중 나가기 전에 관리자를 골라야 하는 것과 그 후보. 참여자가 없는 앞으로 일정은 고를 것이 없어 빠진다 —
+     * 나가면 지워진다.
+     */
     List<ScheduleHandover> handoverNeededBy(UUID teamId, UUID userId);
+
+    /**
+     * 이 사람이 지금 모임을 나가면 일정에 무슨 일이 생기나 — 나가기 전 화면(D7·D7c)이 보여 준다. 바꾸지 않는다. 나가기의 409
+     * ({@link #handoverNeededBy})가 안전망으로 남는다.
+     */
+    LeaveOutlook leaveOutlookOf(UUID teamId, UUID userId);
 
     /**
      * 이 사람을 모임 일정에서 떼어 낸다 — 만든 일정은 관리자에게 넘기고, 참여자 없는 앞으로 일정은 지우고, 이 모임 일정의 이

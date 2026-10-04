@@ -25,6 +25,7 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMembership;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
 import com.jaeychoi.omnime.domain.schedule.team.TeamUnavailableException;
@@ -41,7 +42,8 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamUnavailableException;
  *
  * <p><b>여정은</b> 개인 일정의 여정처럼 하루 종일이고 반복하지 않는 모양으로 접는다.
  *
- * <p>일정·모임 칸·요청(참여자)은 한 트랜잭션이다. 하나라도 실패하면 일정도 남지 않는다.
+ * <p>일정·모임 칸·요청(참여자)은 한 트랜잭션이다. 하나라도 실패하면 일정도 남지 않는다. 요청 받은 사람에게는 커밋 뒤 알림이 간다
+ * ({@link TeamScheduleEvents#requested}).
  */
 public class CreateTeamSchedule {
 
@@ -49,6 +51,7 @@ public class CreateTeamSchedule {
     private final TeamDirectory teams;
     private final TeamScheduleRecords records;
     private final ShareLinks links;
+    private final TeamScheduleEvents events;
     private final Clock clock;
 
     public CreateTeamSchedule(
@@ -56,11 +59,13 @@ public class CreateTeamSchedule {
             TeamDirectory teams,
             TeamScheduleRecords records,
             ShareLinks links,
+            TeamScheduleEvents events,
             Clock clock) {
         this.schedules = schedules;
         this.teams = teams;
         this.records = records;
         this.links = links;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -102,7 +107,8 @@ public class CreateTeamSchedule {
 
         Schedule drafted = Schedule.create(userId, withoutPersonalFields(input.schedule()));
         Schedule created = schedules.save(type == TeamCategoryType.ITINERARY ? drafted.asItinerary() : drafted);
-        records.attach(new ScheduleTeam(created.id(), userId, teamId, audience, applyOpen, null, type));
+        ScheduleTeam team = new ScheduleTeam(created.id(), userId, teamId, audience, applyOpen, null, type);
+        records.attach(team);
         Instant now = clock.instant();
         if (wholeTeam) {
             links.locked(created.id(), locked -> {
@@ -111,8 +117,11 @@ public class CreateTeamSchedule {
                 return targets.size();
             });
         } else {
-            targets.forEach(target ->
-                    records.save(TeamScheduleRequest.pending(created.id(), target, TeamRequestKind.INVITE, null, now)));
+            List<TeamScheduleRequest> invites = targets.stream()
+                    .map(target -> TeamScheduleRequest.pending(created.id(), target, TeamRequestKind.INVITE, null, now))
+                    .toList();
+            invites.forEach(records::save);
+            events.requested(team, invites);
         }
         return created;
     }

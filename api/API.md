@@ -12926,7 +12926,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
   "visibility": "PRIVATE | PUBLIC"
 }
 ```
-응답 409 (그 사이 바뀜 (code TEAM_CHANGED) · 끝나는 날이 앞으로 일정보다 앞 (code TEAM_ENDS_BEFORE_SCHEDULES, details[{latestScheduleEnd}])):
+응답 409 (그 사이 바뀜 (code TEAM_CHANGED) · 끝나는 날이 앞으로 일정보다 앞 (code TEAM_ENDS_BEFORE_SCHEDULES, details[{latestScheduleEnd, endless}] — 끝없는 반복이면 latestScheduleEnd 없이 endless=true)):
 ```json
 {
   "color": "string",
@@ -13293,7 +13293,7 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 모임 나가기
 인증: 필요 (Bearer)
 
-팀원은 내가 만든 앞으로 일정마다 새 관리자를 managers로 고른다(고를 일정이 없으면 본문 없이). 빠졌거나 후보가 아니면 409 + 고를 일정·후보. 팀원이 남은 팀장은 나갈 수 없다(팀장을 넘기거나 삭제). 혼자 남은 팀장이 나가면 삭제와 같다 (teamDeleted=true, 7일 안에 되살릴 수 있다).
+팀원은 내가 만든 앞으로 일정마다 새 관리자를 managers로 고른다(고를 일정이 없으면 본문 없이). 빠졌거나 후보가 아니면 409 + 고를 일정·후보. 후보는 그 일정의 참여자다 — 참여자가 없는 앞으로 일정은 고를 것이 없어 나가면 지워지고, 지난 일정은 가장 먼저 참여한 사람에게 넘어간다(없으면 지워진다). 고른 사람에게는 "관리자가 됐어요" 알림이 간다. 팀원이 남은 팀장은 나갈 수 없다(팀장을 넘기거나 삭제). 혼자 남은 팀장이 나가면 삭제와 같다 (teamDeleted=true, 7일 안에 되살릴 수 있다).
 
 파라미터:
 - `id` (path, 필수): string(uuid)
@@ -13332,6 +13332,108 @@ token(링크·QR) 또는 code(6자리) 중 하나만 본문으로 보낸다. 아
 ```json
 {
   "teamDeleted": "boolean"
+}
+```
+
+## GET /v1/teams/{id}/leave-preview
+모임 나가기 미리 보기
+인증: 필요 (Bearer)
+
+나가기 전 화면(D7·D7c)이 쓴다. 바꾸지 않는다. 팀원이면 내 캘린더에서 사라질 이 모임 일정 수(지난 것 포함), 관리자를 골라야 하는 내 앞으로 일정과 후보(그 일정의 참여자, 이름 포함), 함께하는 사람이 없어 나가면 지워질 내 앞으로 일정, 가장 먼저 참여한 사람에게 저절로 넘어갈 내 지난 일정 수를 준다. 혼자 남은 팀장은 loneOwner=true(나가면 삭제와 같다). 보여 준 뒤 바뀐 것은 나가기의 409 TEAM_MANAGER_REQUIRED가 막는다.
+
+파라미터:
+- `id` (path, 필수): string(uuid)
+
+응답 200 (나가면 생길 일):
+```json
+{
+  "autoHandedOver": "integer(int32)",
+  "deletedOnLeave": [
+    {
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "loneOwner": "boolean",
+  "needsManager": [
+    {
+      "candidates": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "schedulesLeavingCalendar": "integer(int32)"
+}
+```
+응답 404 (팀원이 아니거나 없는 모임 (code TEAM_NOT_FOUND)):
+```json
+{
+  "autoHandedOver": "integer(int32)",
+  "deletedOnLeave": [
+    {
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "loneOwner": "boolean",
+  "needsManager": [
+    {
+      "candidates": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "schedulesLeavingCalendar": "integer(int32)"
+}
+```
+응답 409 (팀원이 남은 팀장 (code TEAM_OWNER_CANNOT_LEAVE)):
+```json
+{
+  "autoHandedOver": "integer(int32)",
+  "deletedOnLeave": [
+    {
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "loneOwner": "boolean",
+  "needsManager": [
+    {
+      "candidates": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "schedulesLeavingCalendar": "integer(int32)"
+}
+```
+응답 410 (이미 삭제 대기인 모임의 팀장 (code TEAM_ENDED)):
+```json
+{
+  "autoHandedOver": "integer(int32)",
+  "deletedOnLeave": [
+    {
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "loneOwner": "boolean",
+  "needsManager": [
+    {
+      "candidates": "...",
+      "scheduleId": "...",
+      "startAt": "...",
+      "title": "..."
+    }
+  ],
+  "schedulesLeavingCalendar": "integer(int32)"
 }
 ```
 

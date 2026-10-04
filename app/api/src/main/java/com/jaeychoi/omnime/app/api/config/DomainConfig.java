@@ -352,14 +352,18 @@ import com.jaeychoi.omnime.domain.schedule.step.SetScheduleStepDone;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCategoryType;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleBadges;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.create.CreateTeamSchedule;
 import com.jaeychoi.omnime.domain.schedule.team.create.IncludeInTeamAnniversaries;
 import com.jaeychoi.omnime.domain.schedule.team.expiry.ExpireTeamScheduleRequests;
+import com.jaeychoi.omnime.domain.schedule.team.handover.DetachFromTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.handover.FindUpcomingTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.handover.HideTeamSchedules;
+import com.jaeychoi.omnime.domain.schedule.team.handover.TeamScheduleOwners;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListMyTeamRequests;
 import com.jaeychoi.omnime.domain.schedule.team.list.ListTeamSchedules;
 import com.jaeychoi.omnime.domain.schedule.team.list.TeamScheduleQueries;
-import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChangeNotices;
 import com.jaeychoi.omnime.domain.schedule.team.reconfirm.TeamScheduleChanges;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamInvite;
 import com.jaeychoi.omnime.domain.schedule.team.respond.AnswerTeamReconfirm;
@@ -402,6 +406,7 @@ import com.jaeychoi.omnime.domain.team.manage.EditTeam;
 import com.jaeychoi.omnime.domain.team.manage.KickTeamMember;
 import com.jaeychoi.omnime.domain.team.manage.LeaveTeam;
 import com.jaeychoi.omnime.domain.team.manage.ListTeamMembers;
+import com.jaeychoi.omnime.domain.team.manage.PreviewLeaveTeam;
 import com.jaeychoi.omnime.domain.team.manage.RestoreTeam;
 import com.jaeychoi.omnime.domain.team.manage.TransferTeamOwnership;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
@@ -1920,12 +1925,38 @@ public class DomainConfig {
     }
 
     /**
-     * "모임 일정이 바뀌었다" 창구 — 날짜·시간을 바꿀 수 있는 고치기 길이 전부 부른다(다시 묻기). 시간·장소 변경 알림은 아직 잇지
-     * 않았다(받는 곳이 비어 있다). 다시 묻기 줄은 한 트랜잭션이다 — 유스케이스의 {@code @Transactional}.
+     * "모임 일정이 바뀌었다" 창구 — 날짜·시간을 바꿀 수 있는 고치기 길이 전부 부른다(다시 묻기). 시간·장소 변경 알림은 모임 일정 알림이
+     * 받는다. 다시 묻기 줄은 한 트랜잭션이다 — 유스케이스의 {@code @Transactional}.
      */
     @Bean
-    TeamScheduleChanges teamScheduleChanges(TeamScheduleRecords teamScheduleRecords, ScheduleMembers members) {
-        return new TeamScheduleChanges(teamScheduleRecords, members, TeamScheduleChangeNotices.NONE, Clock.systemUTC());
+    TeamScheduleChanges teamScheduleChanges(
+            TeamScheduleRecords teamScheduleRecords, ScheduleMembers members, TeamSchedulePushes teamSchedulePushes) {
+        return new TeamScheduleChanges(teamScheduleRecords, members, teamSchedulePushes, Clock.systemUTC());
+    }
+
+    /**
+     * 모임 일정 알림 — 일정 쪽 소식({@link TeamScheduleEvents})과 날짜·시간·장소 변경({@code TeamScheduleChangeNotices})을 함께
+     * 받는다. 문구는 이 모듈에 있고 커밋된 뒤에 보낸다 — 일정 도메인은 알림 도메인을 모른다.
+     */
+    @Bean
+    TeamSchedulePushes teamSchedulePushes(
+            SendPushNotification sendPushNotification,
+            ScheduleMembers scheduleMembers,
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            TeamScheduleRecords teamScheduleRecords,
+            TeamDirectory teamDirectory,
+            UserRepository users,
+            AfterCommit afterCommit) {
+        return new TeamSchedulePushes(
+                sendPushNotification,
+                scheduleMembers,
+                schedules,
+                occurrenceOverrides,
+                teamScheduleRecords,
+                teamDirectory,
+                users,
+                afterCommit);
     }
 
     @Bean
@@ -1934,13 +1965,15 @@ public class DomainConfig {
             DeleteSchedule deleteSchedule,
             ScheduleMembers members,
             TogetherChallenges together,
-            TeamScheduleRecords teamScheduleRecords) {
+            TeamScheduleRecords teamScheduleRecords,
+            TeamSchedulePushes teamSchedulePushes) {
         return new DeleteOrLeaveSchedule(
                 resolveScheduleAccess,
                 deleteSchedule,
                 members,
                 together::settleOpen,
                 teamScheduleRecords,
+                teamSchedulePushes,
                 Clock.systemUTC());
     }
 
@@ -2152,12 +2185,57 @@ public class DomainConfig {
     }
 
     /**
-     * 모임 일정 쪽 창구. 모임 일정(묶음 ②)이 들어오기 전까지는 "일정 없음"이다 — 삭제·끝나는 날 앞당기기·나가기가 일정 때문에
-     * 막히지 않는다. ②에서 일정 유스케이스로 채운 구현으로 바꾼다.
+     * 모임 쪽이 모임 일정에 묻고 시키는 창구 — 앞으로 일정(삭제·끝나는 날 막기), 나가기 전 관리자 후보, 떠나는 사람의 일정 정리, 숨김·
+     * 완전 삭제, 들어온 사람을 기념일에 넣기. 규칙은 일정 쪽 유스케이스에 있고 이것은 값만 옮긴다.
      */
     @Bean
-    TeamSchedules teamSchedules(IncludeInTeamAnniversaries includeInTeamAnniversaries) {
-        return new ScheduleSideTeamSchedules(includeInTeamAnniversaries);
+    TeamSchedules teamSchedules(
+            FindUpcomingTeamSchedules findUpcomingTeamSchedules,
+            DetachFromTeamSchedules detachFromTeamSchedules,
+            HideTeamSchedules hideTeamSchedules,
+            IncludeInTeamAnniversaries includeInTeamAnniversaries) {
+        return new ScheduleSideTeamSchedules(
+                findUpcomingTeamSchedules, detachFromTeamSchedules, hideTeamSchedules, includeInTeamAnniversaries);
+    }
+
+    @Bean
+    FindUpcomingTeamSchedules findUpcomingTeamSchedules(
+            TeamScheduleRecords teamScheduleRecords,
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ScheduleMembers scheduleMembers) {
+        return new FindUpcomingTeamSchedules(
+                teamScheduleRecords, schedules, occurrenceOverrides, scheduleMembers, Clock.systemUTC());
+    }
+
+    /** 떠나는 사람의 일정 정리 — 모임을 잠근 트랜잭션 안에서 일정을 id 차례로 하나씩 잠그며 넘기고 지우고 뺀다. */
+    @Bean
+    DetachFromTeamSchedules detachFromTeamSchedules(
+            TeamScheduleRecords teamScheduleRecords,
+            ScheduleRepository schedules,
+            ScheduleOccurrenceOverrides occurrenceOverrides,
+            ScheduleMembers scheduleMembers,
+            ShareLinks shareLinks,
+            TeamScheduleOwners teamScheduleOwners,
+            IncludeInTeamAnniversaries includeInTeamAnniversaries,
+            TogetherChallenges together,
+            TeamSchedulePushes teamSchedulePushes) {
+        return new DetachFromTeamSchedules(
+                teamScheduleRecords,
+                schedules,
+                occurrenceOverrides,
+                scheduleMembers,
+                shareLinks,
+                teamScheduleOwners,
+                includeInTeamAnniversaries,
+                together::settleOpen,
+                teamSchedulePushes,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    HideTeamSchedules hideTeamSchedules(TeamScheduleRecords teamScheduleRecords) {
+        return new HideTeamSchedules(teamScheduleRecords, Clock.systemUTC());
     }
 
     /** 모임에 들어온 사람을 그 모임의 기념일에 넣는다 — 기념일은 팀원 모두의 캘린더에 든다. */
@@ -2173,8 +2251,10 @@ public class DomainConfig {
             ScheduleRepository schedules,
             TeamDirectory teamDirectory,
             TeamScheduleRecords teamScheduleRecords,
-            ShareLinks shareLinks) {
-        return new CreateTeamSchedule(schedules, teamDirectory, teamScheduleRecords, shareLinks, Clock.systemUTC());
+            ShareLinks shareLinks,
+            TeamSchedulePushes teamSchedulePushes) {
+        return new CreateTeamSchedule(
+                schedules, teamDirectory, teamScheduleRecords, shareLinks, teamSchedulePushes, Clock.systemUTC());
     }
 
     @Bean
@@ -2203,9 +2283,15 @@ public class DomainConfig {
             ResolveScheduleAccess resolveScheduleAccess,
             ShareLinks shareLinks,
             TeamScheduleRecords teamScheduleRecords,
-            TeamDirectory teamDirectory) {
+            TeamDirectory teamDirectory,
+            TeamSchedulePushes teamSchedulePushes) {
         return new AnswerTeamInvite(
-                resolveScheduleAccess, shareLinks, teamScheduleRecords, teamDirectory, Clock.systemUTC());
+                resolveScheduleAccess,
+                shareLinks,
+                teamScheduleRecords,
+                teamDirectory,
+                teamSchedulePushes,
+                Clock.systemUTC());
     }
 
     @Bean
@@ -2214,9 +2300,16 @@ public class DomainConfig {
             ScheduleRepository schedules,
             ShareLinks shareLinks,
             TeamScheduleRecords teamScheduleRecords,
-            TeamDirectory teamDirectory) {
+            TeamDirectory teamDirectory,
+            TeamSchedulePushes teamSchedulePushes) {
         return new ApplyToTeamSchedule(
-                resolveScheduleAccess, schedules, shareLinks, teamScheduleRecords, teamDirectory, Clock.systemUTC());
+                resolveScheduleAccess,
+                schedules,
+                shareLinks,
+                teamScheduleRecords,
+                teamDirectory,
+                teamSchedulePushes,
+                Clock.systemUTC());
     }
 
     @Bean
@@ -2224,9 +2317,15 @@ public class DomainConfig {
             ResolveScheduleAccess resolveScheduleAccess,
             ShareLinks shareLinks,
             TeamScheduleRecords teamScheduleRecords,
-            TeamDirectory teamDirectory) {
+            TeamDirectory teamDirectory,
+            TeamSchedulePushes teamSchedulePushes) {
         return new DecideTeamApplication(
-                resolveScheduleAccess, shareLinks, teamScheduleRecords, teamDirectory, Clock.systemUTC());
+                resolveScheduleAccess,
+                shareLinks,
+                teamScheduleRecords,
+                teamDirectory,
+                teamSchedulePushes,
+                Clock.systemUTC());
     }
 
     @Bean
@@ -2356,6 +2455,12 @@ public class DomainConfig {
     @Bean
     LeaveTeam leaveTeam(Teams teams, TeamSchedules teamSchedules, TeamEvents teamEvents) {
         return new LeaveTeam(teams, teamSchedules, teamEvents, Clock.systemUTC());
+    }
+
+    /** 나가기 전 미리 보기 — 나가기와 같은 갈래로 가르고, 일정에 생길 일을 일정 쪽에 묻는다. */
+    @Bean
+    PreviewLeaveTeam previewLeaveTeam(Teams teams, TeamSchedules teamSchedules) {
+        return new PreviewLeaveTeam(teams, teamSchedules);
     }
 
     @Bean

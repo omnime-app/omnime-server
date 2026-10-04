@@ -2,11 +2,15 @@ package com.jaeychoi.omnime.domain.schedule.sharing;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.sharing.together.AfterSomeoneLeft;
+import com.jaeychoi.omnime.domain.schedule.team.ScheduleTeam;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestKind;
 import com.jaeychoi.omnime.domain.schedule.team.TeamRequestStatus;
+import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleEvents;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRecords;
 import com.jaeychoi.omnime.domain.schedule.team.TeamScheduleRequest;
 import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
@@ -17,6 +21,9 @@ import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
  *
  * <p>멤버의 삭제를 403으로 막지 않고 나가기로 받는 이유는 옛 앱이다(결정 2026-09-25). 옛 앱은 공유를 몰라 삭제만 부를 수
  * 있는데, 막으면 "지웠는데 안 지워진다"가 되고, 나가기로 받으면 그 사람 달력에서 사라진다 — 사람이 바란 결과와 같다.
+ *
+ * <p>모임 일정이면 주인의 삭제는 참여자에게, 참여자의 나가기는 주인에게 알린다({@link TeamScheduleEvents}). 기념일에서 빼기는 알리지
+ * 않는다 — 팀원 모두에게 저절로 붙는 일정이라 빼는 것은 각자의 캘린더 정리다.
  */
 public class DeleteOrLeaveSchedule {
 
@@ -25,6 +32,7 @@ public class DeleteOrLeaveSchedule {
     private final ScheduleMembers members;
     private final AfterSomeoneLeft afterLeaving;
     private final TeamScheduleRecords teamRecords;
+    private final TeamScheduleEvents teamEvents;
     private final Clock clock;
 
     public DeleteOrLeaveSchedule(
@@ -33,12 +41,14 @@ public class DeleteOrLeaveSchedule {
             ScheduleMembers members,
             AfterSomeoneLeft afterLeaving,
             TeamScheduleRecords teamRecords,
+            TeamScheduleEvents teamEvents,
             Clock clock) {
         this.access = access;
         this.deleteSchedule = deleteSchedule;
         this.members = members;
         this.afterLeaving = afterLeaving;
         this.teamRecords = teamRecords;
+        this.teamEvents = teamEvents;
         this.clock = clock;
     }
 
@@ -48,7 +58,14 @@ public class DeleteOrLeaveSchedule {
             DeleteSchedule deleteSchedule,
             ScheduleMembers members,
             AfterSomeoneLeft afterLeaving) {
-        this(access, deleteSchedule, members, afterLeaving, TeamScheduleRecords.NONE, Clock.systemUTC());
+        this(
+                access,
+                deleteSchedule,
+                members,
+                afterLeaving,
+                TeamScheduleRecords.NONE,
+                TeamScheduleEvents.NONE,
+                Clock.systemUTC());
     }
 
     public DeleteOrLeaveSchedule(ResolveScheduleAccess access, DeleteSchedule deleteSchedule, ScheduleMembers members) {
@@ -63,12 +80,9 @@ public class DeleteOrLeaveSchedule {
         ScheduleAccess granted = access.of(userId, scheduleId);
         if (granted.isOwner()) {
             granted.requireWritable();
-            deleteSchedule.delete(userId, scheduleId);
+            deleteOwned(userId, granted);
         } else {
-            requireMemberRow(granted);
-            members.remove(scheduleId, userId);
-            closeTeamAnswers(granted, userId);
-            afterLeaving.settle(granted.ownerId(), scheduleId);
+            leaveJoined(userId, granted, null);
         }
     }
 
@@ -78,10 +92,57 @@ public class DeleteOrLeaveSchedule {
         if (granted.isOwner()) {
             throw new OwnerCannotLeaveScheduleException(scheduleId);
         }
+        leaveJoined(userId, granted, null);
+    }
+
+    /**
+     * 계열 다시 묻기에 못 간다고 해서 빠진다 — 나가기와 같은 길이지만 주인에게는 "나갔어요"가 아니라 "참여를 거절했어요"가 간다.
+     *
+     * @param declined 거절로 닫은 계열 다시 묻기
+     */
+    public void leaveDeclining(UUID userId, UUID scheduleId, TeamScheduleRequest declined) {
+        ScheduleAccess granted = access.of(userId, scheduleId);
+        if (granted.isOwner()) {
+            throw new OwnerCannotLeaveScheduleException(scheduleId);
+        }
+        leaveJoined(userId, granted, declined);
+    }
+
+    /**
+     * 주인의 삭제. 모임 일정이면 지우기 전의 참여자와 제목을 잡아 두었다가 "일정이 삭제됐어요"를 알린다 — 지운 뒤에는 읽을 곳이 없다.
+     */
+    private void deleteOwned(UUID userId, ScheduleAccess granted) {
+        UUID scheduleId = granted.scheduleId();
+        Optional<ScheduleTeam> team =
+                granted.teamPlace().isPresent() ? teamRecords.teamOf(scheduleId) : Optional.empty();
+        List<UUID> joined = team.isPresent()
+                ? members.membersOf(scheduleId).stream()
+                        .map(ScheduleMember::userId)
+                        .toList()
+                : List.of();
+        String title = deleteSchedule.delete(userId, scheduleId).title();
+        team.ifPresent(found -> teamEvents.deleted(found, title, userId, joined, clock.instant()));
+    }
+
+    /** @param declined 계열 다시 묻기를 거절해 빠지면 그 줄. 그냥 나가면 비어 있다 */
+    private void leaveJoined(UUID userId, ScheduleAccess granted, TeamScheduleRequest declined) {
+        UUID scheduleId = granted.scheduleId();
         requireMemberRow(granted);
         members.remove(scheduleId, userId);
         closeTeamAnswers(granted, userId);
         afterLeaving.settle(granted.ownerId(), scheduleId);
+        if (granted.teamPlace().isPresent()) {
+            teamRecords
+                    .teamOf(scheduleId)
+                    .filter(team -> !team.categoryType().includesWholeTeam())
+                    .ifPresent(team -> {
+                        if (declined == null) {
+                            teamEvents.left(team, userId, clock.instant());
+                        } else {
+                            teamEvents.declined(team, declined);
+                        }
+                    });
+        }
     }
 
     /**

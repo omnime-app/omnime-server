@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -57,9 +58,14 @@ import com.jaeychoi.omnime.domain.team.manage.EditTeam;
 import com.jaeychoi.omnime.domain.team.manage.KickTeamMember;
 import com.jaeychoi.omnime.domain.team.manage.LeaveTeam;
 import com.jaeychoi.omnime.domain.team.manage.ListTeamMembers;
+import com.jaeychoi.omnime.domain.team.manage.PreviewLeaveTeam;
 import com.jaeychoi.omnime.domain.team.manage.RestoreTeam;
 import com.jaeychoi.omnime.domain.team.manage.TransferTeamOwnership;
+import com.jaeychoi.omnime.domain.team.schedule.LeaveOutlook;
+import com.jaeychoi.omnime.domain.team.schedule.RecordingTeamSchedules;
+import com.jaeychoi.omnime.domain.team.schedule.ScheduleHandover;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
+import com.jaeychoi.omnime.domain.team.schedule.UpcomingTeamSchedule;
 import com.jaeychoi.omnime.domain.team.view.GetTeam;
 import com.jaeychoi.omnime.domain.team.view.ListMyTeams;
 
@@ -90,6 +96,7 @@ class TeamControllerTest {
             people,
             new TeamProperties(new TeamProperties.Invite("https://omnime.p-e.kr/t/", "unused"), null, null));
 
+    private final RecordingTeamSchedules schedules = new RecordingTeamSchedules();
     private final GetTeam getTeam = new GetTeam(teams, allowances);
     private final GetTeamInvite getTeamInvite = new GetTeamInvite(teams, allowances, CLOCK);
     private final TeamController teamController = new TeamController(
@@ -100,6 +107,7 @@ class TeamControllerTest {
             new DeleteTeam(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
             new RestoreTeam(teams, allowances, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
             new LeaveTeam(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
+            new PreviewLeaveTeam(teams, schedules),
             new ListTeamMembers(teams),
             new KickTeamMember(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
             new TransferTeamOwnership(teams, TeamEvents.NONE, CLOCK),
@@ -418,6 +426,48 @@ class TeamControllerTest {
         as(OWNER)
                 .perform(get("/v1/teams/{id}", teamId))
                 .andExpect(jsonPath("$.status").value("PENDING_DELETE"));
+    }
+
+    @Test
+    void previewsWhatLeavingDoesToMySchedulesWithCandidateNames() throws Exception {
+        JsonNode created = createTeam(OWNER, "AUTO");
+        String teamId = created.at("/team/id").asText();
+        join(FRIEND, token(created));
+        UUID review = UUID.randomUUID();
+        UUID lonely = UUID.randomUUID();
+        Instant start = Instant.parse("2026-10-05T05:00:00Z");
+        schedules.outlook(
+                FRIEND,
+                new LeaveOutlook(
+                        4,
+                        List.of(new ScheduleHandover(review, "스프린트 회고", start, List.of(OWNER))),
+                        List.of(new UpcomingTeamSchedule(lonely, "1:1 면담", start, FRIEND)),
+                        1));
+
+        as(FRIEND)
+                .perform(get("/v1/teams/{id}/leave-preview", teamId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loneOwner").value(false))
+                .andExpect(jsonPath("$.schedulesLeavingCalendar").value(4))
+                .andExpect(jsonPath("$.needsManager[0].scheduleId").value(review.toString()))
+                .andExpect(jsonPath("$.needsManager[0].title").value("스프린트 회고"))
+                .andExpect(jsonPath("$.needsManager[0].candidates[0].userId").value(OWNER.toString()))
+                .andExpect(jsonPath("$.needsManager[0].candidates[0].name").value("재용"))
+                .andExpect(jsonPath("$.deletedOnLeave[0].scheduleId").value(lonely.toString()))
+                .andExpect(jsonPath("$.autoHandedOver").value(1));
+        as(OWNER)
+                .perform(get("/v1/teams/{id}/leave-preview", teamId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TEAM_OWNER_CANNOT_LEAVE"));
+        as(STRANGER).perform(get("/v1/teams/{id}/leave-preview", teamId)).andExpect(status().isNotFound());
+
+        leave(FRIEND, teamId).andExpect(status().isOk());
+
+        as(OWNER)
+                .perform(get("/v1/teams/{id}/leave-preview", teamId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loneOwner").value(true))
+                .andExpect(jsonPath("$.schedulesLeavingCalendar").value(0));
     }
 
     @Test

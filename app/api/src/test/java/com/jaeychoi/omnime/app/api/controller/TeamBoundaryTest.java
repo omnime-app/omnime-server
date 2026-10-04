@@ -50,6 +50,7 @@ import com.jaeychoi.omnime.domain.team.manage.EditTeam;
 import com.jaeychoi.omnime.domain.team.manage.KickTeamMember;
 import com.jaeychoi.omnime.domain.team.manage.LeaveTeam;
 import com.jaeychoi.omnime.domain.team.manage.ListTeamMembers;
+import com.jaeychoi.omnime.domain.team.manage.PreviewLeaveTeam;
 import com.jaeychoi.omnime.domain.team.manage.RestoreTeam;
 import com.jaeychoi.omnime.domain.team.manage.TransferTeamOwnership;
 import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
@@ -94,6 +95,7 @@ class TeamBoundaryTest {
             new DeleteTeam(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
             new RestoreTeam(teams, allowances, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
             new LeaveTeam(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
+            new PreviewLeaveTeam(teams, TeamSchedules.NONE),
             new ListTeamMembers(teams),
             new KickTeamMember(teams, TeamSchedules.NONE, TeamEvents.NONE, CLOCK),
             new TransferTeamOwnership(teams, TeamEvents.NONE, CLOCK),
