@@ -49,6 +49,8 @@ final class ProposalCourseEditor {
     UUID edit(ScheduleProposal proposal, UUID targetId) {
         try {
             ScheduleAccess granted = access.of(proposal.userId(), targetId);
+            // 끝난 모임의 일정은 소유자에게도 보기만이다.
+            granted.requireWritable();
             if (!granted.isOwner()) {
                 granted.requireEdit();
             }

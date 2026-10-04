@@ -66,7 +66,11 @@ public class UpdateSharedSchedule {
     public Schedule update(UUID userId, UUID scheduleId, ScheduleUpdate update) {
         ScheduleAccess granted = access.of(userId, scheduleId);
         if (granted.isOwner()) {
-            return updateAsOwner(userId, scheduleId, update);
+            return updateAsOwner(granted, userId, scheduleId, update);
+        }
+        if (granted.isTeamVisitor()) {
+            // 멤버 줄이 없어 적을 자기 알림도 없다 — 보기만이다.
+            granted.requireEdit();
         }
         Schedule before = schedules
                 .findByIdAndUserId(scheduleId, granted.ownerId())
@@ -75,6 +79,10 @@ public class UpdateSharedSchedule {
                 members.find(scheduleId, userId).orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
         // 가린 칸은 이 사람의 앱이 모르는 칸이라 비워 보내거나 빈 글을 보낸다. 그대로 적으면 소유자의 메모가 지워진다.
         ScheduleUpdate shared = member.hidden().applyTo(SharedContent.sharedPartOf(update));
+        if (granted.teamPlace().isPresent()) {
+            // 모임 일정의 색은 모임 색이다 — 멤버가 보내도 적지 않는다.
+            shared = shared.forTeamSchedule();
+        }
         boolean changesSharedContent = !SharedContent.same(before, before.applying(shared));
         if (changesSharedContent) {
             granted.requireEdit();
@@ -93,12 +101,21 @@ public class UpdateSharedSchedule {
         return after;
     }
 
-    /** 소유자는 지금 그대로다. 함께 보는 값이 바뀌었으면 마지막 수정을 적는다. */
-    private Schedule updateAsOwner(UUID userId, UUID scheduleId, ScheduleUpdate update) {
+    /**
+     * 소유자는 지금 그대로다. 함께 보는 값이 바뀌었으면 마지막 수정을 적는다.
+     *
+     * <p>모임 일정이면 종류·색은 보내도 적지 않는다 — 모임 일정에는 만든 사람에게도 종류가 없고 색은 모임 색이다. 끝난 모임의 일정이면 함께 보는 값을
+     * 바꾸지 못한다(403 {@code SCHEDULE_READ_ONLY}). 자기 알림은 멤버처럼 바꿀 수 있다.
+     */
+    private Schedule updateAsOwner(ScheduleAccess granted, UUID userId, UUID scheduleId, ScheduleUpdate update) {
         Schedule before = schedules
                 .findByIdAndUserId(scheduleId, userId)
                 .orElseThrow(() -> new ScheduleNotFoundException(scheduleId));
-        Schedule after = updateSchedule.update(userId, scheduleId, update);
+        ScheduleUpdate applied = granted.teamPlace().isPresent() ? update.forTeamSchedule() : update;
+        if (granted.readOnly() && !SharedContent.same(before, before.applying(applied))) {
+            granted.requireWritable();
+        }
+        Schedule after = updateSchedule.update(userId, scheduleId, applied);
         if (!SharedContent.same(before, after)) {
             members.markEdited(scheduleId, userId, clock.instant());
         }

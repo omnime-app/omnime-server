@@ -24,7 +24,7 @@ import com.jaeychoi.omnime.support.common.CursorPage;
  */
 public interface JoinedScheduleQueries {
 
-    /** 그 일정들을 상태·기간과 상관없이. 알림은 비어 있다(보는 사람의 것으로 갈아 끼울 자리다). */
+    /** 그 일정들을 상태·기간과 상관없이(삭제 대기 모임의 일정만 뺀다). 알림은 비어 있다(보는 사람의 것으로 갈아 끼울 자리다). */
     List<Schedule> findAllByIdIn(Collection<UUID> ids);
 
     List<Schedule> findOverlapping(Collection<UUID> ids, OffsetDateTime from, OffsetDateTime to);

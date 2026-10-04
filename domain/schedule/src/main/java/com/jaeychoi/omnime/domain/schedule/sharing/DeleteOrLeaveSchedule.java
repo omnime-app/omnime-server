@@ -34,11 +34,17 @@ public class DeleteOrLeaveSchedule {
         this(access, deleteSchedule, members, AfterSomeoneLeft.nothing());
     }
 
+    /**
+     * 끝난 모임의 일정은 소유자도 지우지 못한다(403 {@code SCHEDULE_READ_ONLY}). 멤버 줄 없이 보는 모임 일정의 자리는 나갈 곳이
+     * 없어 403 {@code SCHEDULE_VIEW_ONLY}다.
+     */
     public void delete(UUID userId, UUID scheduleId) {
         ScheduleAccess granted = access.of(userId, scheduleId);
         if (granted.isOwner()) {
+            granted.requireWritable();
             deleteSchedule.delete(userId, scheduleId);
         } else {
+            requireMemberRow(granted);
             members.remove(scheduleId, userId);
             afterLeaving.settle(granted.ownerId(), scheduleId);
         }
@@ -50,7 +56,15 @@ public class DeleteOrLeaveSchedule {
         if (granted.isOwner()) {
             throw new OwnerCannotLeaveScheduleException(scheduleId);
         }
+        requireMemberRow(granted);
         members.remove(scheduleId, userId);
         afterLeaving.settle(granted.ownerId(), scheduleId);
+    }
+
+    private static void requireMemberRow(ScheduleAccess granted) {
+        if (granted.isTeamVisitor()) {
+            throw new SchedulePermissionDeniedException(
+                    granted.scheduleId(), SchedulePermissionDeniedException.Reason.VIEW_ONLY);
+        }
     }
 }

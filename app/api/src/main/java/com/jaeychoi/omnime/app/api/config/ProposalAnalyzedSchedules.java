@@ -47,7 +47,7 @@ final class ProposalAnalyzedSchedules implements AnalyzedScheduleLookup {
             return Optional.empty();
         }
         Schedule schedule = viewed.schedule();
-        if (!viewed.access().role().canEdit() || schedule.status() != ScheduleStatus.ACTIVE || schedule.isReadOnly()) {
+        if (!viewed.access().canEdit() || schedule.status() != ScheduleStatus.ACTIVE || schedule.isReadOnly()) {
             return Optional.empty();
         }
         UUID ownerId = viewed.access().ownerId();

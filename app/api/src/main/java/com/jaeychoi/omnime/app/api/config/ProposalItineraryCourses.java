@@ -67,7 +67,7 @@ final class ProposalItineraryCourses implements ItineraryCourses {
     /** 부른 사람이 코스를 고칠 수 있는 여정. 소유자의 일정을 소유자의 종류로 본다. */
     private Optional<Schedule> itineraryOf(UUID userId, UUID scheduleId) {
         Optional<ScheduleAccess> access = members.accessOf(scheduleId, userId);
-        if (access.isEmpty() || !access.get().role().canEdit()) {
+        if (access.isEmpty() || !access.get().canEdit()) {
             return Optional.empty();
         }
         UUID ownerId = access.get().ownerId();

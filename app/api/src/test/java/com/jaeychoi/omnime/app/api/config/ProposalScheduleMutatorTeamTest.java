@@ -1,0 +1,223 @@
+package com.jaeychoi.omnime.app.api.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionOperations;
+
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftCategoryKind;
+import com.jaeychoi.omnime.domain.interpretation.proposal.DraftRecurrence;
+import com.jaeychoi.omnime.domain.interpretation.proposal.InterpretationTrace;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalReviewReason;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ProposalType;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleDraft;
+import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
+import com.jaeychoi.omnime.domain.interpretation.proposal.StepEdits;
+import com.jaeychoi.omnime.domain.interpretation.proposal.exception.ScheduleTargetGoneException;
+import com.jaeychoi.omnime.domain.schedule.course.CourseStopLimits;
+import com.jaeychoi.omnime.domain.schedule.course.InMemoryCourseStops;
+import com.jaeychoi.omnime.domain.schedule.course.ReviseCourse;
+import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
+import com.jaeychoi.omnime.domain.schedule.model.Schedule;
+import com.jaeychoi.omnime.domain.schedule.occurrence.CancelOccurrence;
+import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
+import com.jaeychoi.omnime.domain.schedule.occurrence.ReviseOccurrence;
+import com.jaeychoi.omnime.domain.schedule.port.ItineraryCategories;
+import com.jaeychoi.omnime.domain.schedule.sharing.EditSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
+import com.jaeychoi.omnime.domain.schedule.sharing.ResolveScheduleAccess;
+import com.jaeychoi.omnime.domain.schedule.sharing.SchedulePermissionDeniedException;
+import com.jaeychoi.omnime.domain.schedule.sharing.ScheduleRole;
+import com.jaeychoi.omnime.domain.schedule.sharing.UpdateSharedSchedule;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleStepChecks;
+import com.jaeychoi.omnime.domain.schedule.step.InMemoryScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ListScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.step.ReplaceScheduleSteps;
+import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamDirectory;
+import com.jaeychoi.omnime.domain.schedule.team.InMemoryTeamScheduleRecords;
+import com.jaeychoi.omnime.domain.schedule.team.TeamAudience;
+import com.jaeychoi.omnime.domain.schedule.team.TeamLifecycle;
+import com.jaeychoi.omnime.domain.schedule.usecase.DeleteSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.GetSchedule;
+import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleCategoryOwnership;
+import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
+import com.jaeychoi.omnime.domain.schedule.usecase.UpdateSchedule;
+
+/**
+ * 모임 일정을 겨눈 AI 제안. 소유자의 길도 앱의 수정과 같이 모임 상태를 본다 — 끝난 모임이면 고치기·하위 작업·취소 모두 403
+ * {@code SCHEDULE_READ_ONLY}이고, 삭제 대기 모임의 일정은 없는 일정이다.
+ */
+class ProposalScheduleMutatorTeamTest {
+
+    private static final Instant NOW = Instant.parse("2026-09-28T01:00:00Z");
+    private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+    private static final UUID OWNER = UUID.randomUUID();
+    private static final UUID EDITOR = UUID.randomUUID();
+
+    private final InMemoryScheduleRepository schedules = new InMemoryScheduleRepository();
+    private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
+    private final InMemoryTeamScheduleRecords records = new InMemoryTeamScheduleRecords();
+    private final InMemoryTeamDirectory teams = new InMemoryTeamDirectory();
+    private final ResolveScheduleAccess access = new ResolveScheduleAccess(members, records, teams);
+    private final InMemoryScheduleSteps steps = new InMemoryScheduleSteps();
+    private final InMemoryScheduleStepChecks checks = new InMemoryScheduleStepChecks();
+    private final InMemoryScheduleOccurrenceOverrides overrides = new InMemoryScheduleOccurrenceOverrides(schedules);
+    private final UpdateSchedule updateSchedule =
+            new UpdateSchedule(schedules, InMemoryScheduleCategoryOwnership.allowingAll());
+    private final ReplaceScheduleSteps replace =
+            new ReplaceScheduleSteps(schedules, steps, checks, userId -> 10, 40, CLOCK);
+    private final ProposalScheduleMutator mutator = new ProposalScheduleMutator(
+            new GetSchedule(schedules),
+            updateSchedule,
+            new DeleteSchedule(schedules),
+            new ListScheduleSteps(steps, checks),
+            replace,
+            overrides,
+            new ReviseOccurrence(overrides),
+            new CancelOccurrence(overrides),
+            userId -> ZoneId.of("Asia/Seoul"),
+            CLOCK,
+            access,
+            new UpdateSharedSchedule(access, schedules, updateSchedule, members, CLOCK),
+            new EditSharedSchedule(access, members, CLOCK),
+            new ProposalCourseEditor(
+                    access,
+                    new ProposalItineraryCourses(
+                            schedules, members, ItineraryCategories.NONE, new InMemoryCourseStops()),
+                    new ReviseCourse(
+                            schedules,
+                            ItineraryCategories.NONE,
+                            new InMemoryCourseStops(),
+                            new CourseStopLimits(100, 40, 100, 200),
+                            CLOCK),
+                    new EditSharedSchedule(access, members, CLOCK),
+                    new CourseStopLimits(100, 40, 100, 200),
+                    TransactionOperations.withoutTransaction()));
+
+    private final Schedule meeting = schedules.save(Schedule.create(OWNER, meeting()));
+    private final UUID team = teams.team("디자인팀", OWNER);
+
+    {
+        records.attach(meeting.id(), OWNER, team, TeamAudience.SELECTED, true);
+        members.join(meeting.id(), EDITOR, ScheduleRole.EDITOR);
+    }
+
+    @Test
+    void appliesTheOwnersChangeWhileTheTeamIsActive() {
+        mutator.update(renaming(OWNER, "디자인 리뷰"), meeting.id());
+
+        assertThat(schedules
+                        .findByIdAndUserId(meeting.id(), OWNER)
+                        .orElseThrow()
+                        .title())
+                .isEqualTo("디자인 리뷰");
+    }
+
+    /** 끝난 모임: 소유자가 받아들인 제안도 앱의 수정처럼 막힌다. 아무것도 적지 않는다. */
+    @Test
+    void refusesTheOwnersChangesOnceTheTeamHasEnded() {
+        teams.changeStatus(team, TeamLifecycle.ARCHIVED);
+
+        assertReadOnly(() -> mutator.update(renaming(OWNER, "끝난 뒤"), meeting.id()));
+        assertReadOnly(() -> mutator.update(renaming(EDITOR, "끝난 뒤"), meeting.id()));
+        assertReadOnly(() -> mutator.addSteps(adding(OWNER, List.of("자료 준비")), meeting.id()));
+        assertReadOnly(() -> mutator.cancel(cancelling(OWNER), meeting.id()));
+        assertThat(schedules
+                        .findByIdAndUserId(meeting.id(), OWNER)
+                        .orElseThrow()
+                        .title())
+                .isEqualTo("고객사 미팅");
+        assertThat(new ListScheduleSteps(steps, checks).forSchedule(meeting.id()))
+                .isEmpty();
+    }
+
+    /** 삭제 대기 모임의 일정은 AI에게도 없는 일정이다. */
+    @Test
+    void treatsAHiddenTeamScheduleAsGone() {
+        records.hide(meeting.id(), NOW);
+
+        assertThatThrownBy(() -> mutator.update(renaming(OWNER, "숨긴 뒤"), meeting.id()))
+                .isInstanceOf(ScheduleTargetGoneException.class);
+        assertThatThrownBy(() -> mutator.cancel(cancelling(OWNER), meeting.id()))
+                .isInstanceOf(ScheduleTargetGoneException.class);
+        assertThat(schedules.findByIdAndUserId(meeting.id(), OWNER)).isPresent();
+    }
+
+    private static void assertReadOnly(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOfSatisfying(SchedulePermissionDeniedException.class, e -> assertThat(e.reason())
+                        .isEqualTo(SchedulePermissionDeniedException.Reason.READ_ONLY));
+    }
+
+    private ScheduleProposal renaming(UUID userId, String newTitle) {
+        return pending(userId, ProposalType.UPDATE, draftRenaming(newTitle), List.of())
+                .accepted();
+    }
+
+    private ScheduleProposal adding(UUID userId, List<String> additions) {
+        return pending(userId, ProposalType.ADD_STEPS, ScheduleDraft.empty(), additions)
+                .accepted();
+    }
+
+    private ScheduleProposal cancelling(UUID userId) {
+        return pending(userId, ProposalType.CANCEL, ScheduleDraft.empty(), List.of())
+                .accepted();
+    }
+
+    private ScheduleProposal pending(UUID userId, ProposalType type, ScheduleDraft draft, List<String> additions) {
+        return ScheduleProposal.pending(
+                userId,
+                null,
+                type,
+                List.of(meeting.id()),
+                List.of(),
+                ProposalReviewReason.AUTOMATION_MODE,
+                0.9,
+                false,
+                "메모",
+                List.of(),
+                draft,
+                InterpretationTrace.unknown(),
+                additions,
+                StepEdits.none(),
+                null,
+                0);
+    }
+
+    private static ScheduleDraft draftRenaming(String newTitle) {
+        return new ScheduleDraft(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                DraftCategoryKind.PLAIN,
+                DraftRecurrence.NONE,
+                null,
+                null,
+                null,
+                null,
+                newTitle,
+                null);
+    }
+
+    private static NewSchedule meeting() {
+        OffsetDateTime startAt = OffsetDateTime.parse("2026-09-24T15:00:00+09:00");
+        return new NewSchedule(
+                "고객사 미팅", null, startAt, startAt.plusHours(1), false, "Asia/Seoul", null, null, List.of());
+    }
+}

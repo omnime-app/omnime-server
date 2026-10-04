@@ -118,11 +118,16 @@ public class EditSharedSchedule {
                 .orElse(HiddenFields.none());
     }
 
-    /** 함께하는 사람의 수정에서 그 사람의 칸(카테고리·알림·기기 캘린더 짝)과 그 사람에게 가린 칸을 뺀다. */
+    /**
+     * 함께하는 사람의 수정에서 그 사람의 칸(카테고리·알림·기기 캘린더 짝)과 그 사람에게 가린 칸을 뺀다. 모임 일정이면 누구의 수정이든
+     * 종류·색을 뺀다.
+     */
     private ScheduleUpdate memberPartOf(UUID userId, ScheduleAccess granted, ScheduleUpdate update) {
+        // 모임 일정에는 종류가 없고 색은 모임 색이다 — 주인이 보내도 적지 않는다.
+        ScheduleUpdate writable = granted.teamPlace().isPresent() ? update.forTeamSchedule() : update;
         if (granted.isOwner()) {
-            return update;
+            return writable;
         }
-        return hiddenFor(userId, granted).applyTo(SharedContent.sharedPartOf(update));
+        return hiddenFor(userId, granted).applyTo(SharedContent.sharedPartOf(writable));
     }
 }
